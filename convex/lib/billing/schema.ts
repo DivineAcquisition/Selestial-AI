@@ -91,6 +91,8 @@ export const billingTables = {
       scheduledAt: v.union(v.number(), v.null()),
       /** Autumn's own id for the scheduled plan, so the early-user move to "operate" is told apart. */
       scheduledAutumnPlanId: v.optional(v.union(v.string(), v.null())),
+      /** When the plan's free trial ends (Autumn's trial_ends_at), while it is still running. Unset or null: no trial running. */
+      trialEndsAt: v.optional(v.union(v.number(), v.null())),
     }),
     credits: v.union(
       v.object({
@@ -106,7 +108,7 @@ export const billingTables = {
     controls: spendingControlsValidator,
     /** The alert thresholds already sent for the current period. */
     alertsSent: v.object({ period: v.string(), percents: v.array(v.number()) }),
-    notices: v.array(v.object({ kind: v.union(v.literal("zero_balance"), v.literal("usage_alert"), v.literal("billing_unavailable"), v.literal("past_due"), v.literal("low_balance"), v.literal("messaging_low"), v.literal("messaging_empty"), v.literal("messaging_overdraft"), v.literal("messaging_topup_failed"), v.literal("messaging_held"), v.literal("messaging_limit_held"), v.literal("price_change")), at: v.number(), text: v.string() })),
+    notices: v.array(v.object({ kind: v.union(v.literal("zero_balance"), v.literal("usage_alert"), v.literal("billing_unavailable"), v.literal("past_due"), v.literal("low_balance"), v.literal("messaging_low"), v.literal("messaging_empty"), v.literal("messaging_overdraft"), v.literal("messaging_topup_failed"), v.literal("messaging_held"), v.literal("messaging_limit_held"), v.literal("price_change"), v.literal("card_check_declined")), at: v.number(), text: v.string() })),
     /** The messaging balance as Autumn last reported it, in units of $0.0001. Purchased and promotional funds are kept apart. */
     messaging: v.optional(
       v.object({
@@ -305,7 +307,9 @@ export const billingTables = {
      * Autumn's "operate_early" plan. Set when the preview is asked for; cleared if no place can be reserved
      * when the Owner confirms, and the purchase is previewed again at the full price.
      */
-    offer: v.optional(v.union(v.literal("early"), v.literal("recruiter_intro"))),
+    offer: v.optional(v.union(v.literal("early"), v.literal("recruiter_intro"), v.literal("recruiter_free"))),
+    /** Days of the card-required Operate trial sent with this purchase (lib/billing/catalog.ts OPERATE_TRIAL). Unset: no trial. */
+    trialDays: v.optional(v.number()),
     /** The cancellation flow a cancel or uncancel was asked from (convex/retention.ts), for the report. */
     flowId: v.optional(v.id("cancelFlows")),
     /** The Selestial page the Owner returns to from a payment page (lib/billing/returns.ts). Unset: Plan & usage. */
@@ -319,6 +323,36 @@ export const billingTables = {
    * Selestial's Stripe account, filled in by Stripe's Payment Element in the browser. The client secret is kept
    * only while the form is open; the card is made the default only after Stripe itself says it was saved.
    */
+  /**
+   * The $1.00 card check at the start of the Operate trial (convex/billingCardCheck.ts): one per trial purchase.
+   * A hold is placed on the saved card and released at once. A declined card ends the trial before anything is used.
+   */
+  billingCardChecks: defineTable({
+    companyId: v.id("companies"),
+    env: envValidator,
+    /** The trial purchase this check is for. */
+    intentId: v.id("billingIntents"),
+    stripeCustomerId: v.string(),
+    status: v.union(
+      v.literal("pending"), // waiting to place the hold (or to try again after Stripe was unreachable)
+      v.literal("releasing"), // the hold was approved; releasing it
+      v.literal("passed"), // approved and released
+      v.literal("declined"), // the card was declined; the trial is being ended
+      v.literal("trial_ended"), // declined, and Autumn ended the trial
+      v.literal("needs_authentication"), // the bank wants the Owner present (3-D Secure): the trial is kept
+      v.literal("skipped"), // the saved payment method can't take a hold (a bank account), or there is none
+      v.literal("unverified"), // Stripe couldn't be reached after every try: the trial is kept
+    ),
+    cents: v.number(),
+    paymentIntentId: v.optional(v.string()),
+    attempts: v.number(),
+    problem: v.optional(v.string()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_intent", ["intentId"])
+    .index("by_company_created", ["companyId", "createdAt"]),
+
   billingCardSetups: defineTable({
     companyId: v.id("companies"),
     env: envValidator,

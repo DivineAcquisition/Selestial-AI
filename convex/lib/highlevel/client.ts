@@ -60,9 +60,20 @@ export function highLevelApp(): HighLevelApp | null {
   return { clientId, clientSecret, installUrl, version: process.env.HIGHLEVEL_API_VERSION?.trim() || null };
 }
 
-export function highLevelRedirect(): string | null {
-  const site = process.env.CONVEX_SITE_URL?.trim().replace(/\/+$/, "");
-  return site && /^https?:\/\//.test(site) ? `${site}/oauth/highlevel/callback` : null;
+/** The canonical callback path for HighLevel OAuth. /oauth/crm/callback is preferred; /oauth/highlevel/callback also works. */
+export const HIGHLEVEL_CALLBACK_PATH = "/oauth/crm/callback";
+
+/**
+ * Where HighLevel sends the Owner back. HIGHLEVEL_REDIRECT_URI puts it on Selestial's own domain
+ * (https://app.selestial.io/oauth/crm/callback, passed straight through to this backend by
+ * next.config.ts); otherwise it is the backend's own site address. It must match a redirect URI on the
+ * HighLevel Marketplace app exactly. Accepts /oauth/crm/callback (preferred) or /oauth/highlevel/callback.
+ */
+export function highLevelRedirect(env: Record<string, string | undefined> = process.env): string | null {
+  const set = env.HIGHLEVEL_REDIRECT_URI?.trim();
+  if (set && /^https:\/\/[a-z0-9.-]+\/oauth\/(crm|highlevel)\/callback$/i.test(set)) return set;
+  const site = env.CONVEX_SITE_URL?.trim().replace(/\/+$/, "");
+  return site && /^https?:\/\//.test(site) ? `${site}${HIGHLEVEL_CALLBACK_PATH}` : null;
 }
 
 /** The app's own install link (from its settings) with this attempt's one-time state and our callback. */

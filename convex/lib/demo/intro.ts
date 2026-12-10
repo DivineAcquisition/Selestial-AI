@@ -21,7 +21,7 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import type { AutumnEnv } from "../billing/autumn";
-import { APPROVED_INCLUDED_CREDITS, AUTUMN, isFullPlan, RECRUITER_INTRO, type PlanId } from "../billing/catalog";
+import { APPROVED_INCLUDED_CREDITS, AUTUMN, isFreeAutumnPlan, isFullPlan, RECRUITER_INTRO, type PlanId } from "../billing/catalog";
 import type { Projection } from "../billing/projection";
 
 /** A reserved introductory month waits this long for its payment: as long as a payment page stays open. */
@@ -40,6 +40,14 @@ export function recruiterCredits(env: Record<string, string | undefined> = proce
 }
 export function recruiterCheckoutOn(env: Record<string, string | undefined> = process.env): boolean {
   return env.RECRUITER_CHECKOUT?.trim().toLowerCase() === "on";
+}
+
+/**
+ * Recruiter Free (lib/billing/catalog.ts RECRUITER_FREE) is offered only when switched on (RECRUITER_FREE=on). Off by
+ * default: the "recruiter_free" plan must exist in Autumn first (docs/billing/09-catalog-process.md).
+ */
+export function recruiterFreeOn(env: Record<string, string | undefined> = process.env): boolean {
+  return env.RECRUITER_FREE?.trim().toLowerCase() === "on";
 }
 
 export async function introFor(ctx: QueryCtx | MutationCtx, companyId: Id<"companies">, env: AutumnEnv): Promise<Doc<"recruiterIntros"> | null> {
@@ -74,7 +82,8 @@ const RECRUITER_PLAN_IDS: readonly string[] = [AUTUMN.plans.recruiter, AUTUMN.re
 export async function introEligibility(ctx: QueryCtx | MutationCtx, input: { companyId: Id<"companies">; env: AutumnEnv; account: Doc<"billingAccounts"> | null; now: number }): Promise<IntroVerdict> {
   const plan = (input.account?.plan ?? null) as PlanId | null;
   if (isFullPlan(plan)) return { kind: "included" };
-  if (plan === "recruiter") return { kind: "subscribed" };
+  // Recruiter Free is not a purchase: a company on it can still take the introductory month.
+  if (plan === "recruiter" && !isFreeAutumnPlan(input.account?.autumnPlanId)) return { kind: "subscribed" };
   const row = await introFor(ctx, input.companyId, input.env);
   if (row && (row.state === "claimed" || row.state === "ended")) return { kind: "used" };
   // New Recruiter subscribers only: any paid Recruiter invoice means it was had before.

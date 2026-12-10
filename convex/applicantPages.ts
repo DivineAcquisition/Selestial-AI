@@ -14,6 +14,7 @@ import type { Doc } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { applicantMutation, applicantQuery, type ApplicantAccess } from "./lib/builders";
 import { notFound, userError } from "./lib/errors";
+import { noteFirstGenuineApplicant } from "./lib/acquisition/applicants";
 import { recordEvent, type Actor } from "./lib/events";
 import { recordTextConsent } from "./lib/recruiter/consent";
 import { firstName, isActive, setStage, settleTask, withdrawApplication } from "./lib/recruiter/applications";
@@ -247,6 +248,7 @@ export const submit = applicantMutation({
     await setStage(ctx, fresh, "application_submitted", asApplicant(ctx), { facts, contact, formStartedAt: fresh.formStartedAt ?? now, submittedAt: now, questionSince: undefined, nextAction: { what: "Screen the application", by: "recruiter", dueAt: now + DAY } });
     await settleTask(ctx, fresh, "decision", "The applicant submitted the application.");
     await recordEvent(ctx, { companyId: ctx.companyId, type: "application.form_submitted", actor: asApplicant(ctx), subject: { table: "applications", id: fresh._id } });
+    await noteFirstGenuineApplicant(ctx, fresh._id);
     await runScreening(ctx, fresh._id);
     return { submittedAt: now };
   },

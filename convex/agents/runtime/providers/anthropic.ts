@@ -7,6 +7,7 @@
  */
 import Anthropic from "@anthropic-ai/sdk";
 
+import { nativeClaudeId } from "../../../lib/ai/claude";
 import { ProviderError, type ImageRef, type LLMMessage, type LLMProvider, type LLMReply, type LLMRequest } from "../provider";
 
 type Options = { apiKey: string; model: string; timeoutMs: number; rates: LLMProvider["rates"]; fetch?: typeof fetch };
@@ -46,6 +47,13 @@ export function toAnthropicMessages(messages: LLMMessage[]): Anthropic.MessagePa
   return out;
 }
 
+/** The provider's own short reason ("Your credit balance is too low…"), so a person can see what to fix. Never a key. */
+function providerSays(error: InstanceType<typeof Anthropic.APIError>): string {
+  const body = error.error as { error?: { message?: unknown } } | undefined;
+  const words = typeof body?.error?.message === "string" ? body.error.message.replace(/sk-[\w-]+/g, "[key]").slice(0, 200) : "";
+  return words ? ` Anthropic said: ${words}` : "";
+}
+
 export function anthropicProvider(options: Options): LLMProvider {
   const client = new Anthropic({ apiKey: options.apiKey, timeout: options.timeoutMs, maxRetries: 2, fetch: options.fetch });
   return {
@@ -70,11 +78,11 @@ export function anthropicProvider(options: Options): LLMProvider {
         const toolCalls = message.content.flatMap((block) => (block.type === "tool_use" ? [{ id: block.id, name: block.name, input: block.input }] : []));
         const stop = message.stop_reason === "refusal" ? "refusal" : message.stop_reason === "max_tokens" ? "max_tokens" : toolCalls.length > 0 ? "tool_use" : "end";
         const usage = message.usage;
-        return { stop, text, toolCalls, usage: { inputTokens: usage.input_tokens + (usage.cache_read_input_tokens ?? 0) + (usage.cache_creation_input_tokens ?? 0), outputTokens: usage.output_tokens }, model: message.model };
+        return { stop, text, toolCalls, usage: { inputTokens: usage.input_tokens + (usage.cache_read_input_tokens ?? 0) + (usage.cache_creation_input_tokens ?? 0), outputTokens: usage.output_tokens }, model: nativeClaudeId(message.model) };
       } catch (error) {
         if (error instanceof Anthropic.APIUserAbortError) throw new ProviderError("Stopped.", false);
-        if (error instanceof Anthropic.AuthenticationError || error instanceof Anthropic.PermissionDeniedError) throw new ProviderError("The model provider refused the key.", false);
-        if (error instanceof Anthropic.BadRequestError) throw new ProviderError("The model could not take this request.", false);
+        if (error instanceof Anthropic.AuthenticationError || error instanceof Anthropic.PermissionDeniedError) throw new ProviderError(`The model provider refused the key.${providerSays(error)}`, false);
+        if (error instanceof Anthropic.BadRequestError) throw new ProviderError(`The model could not take this request.${providerSays(error)}`, false);
         if (error instanceof Anthropic.RateLimitError || error instanceof Anthropic.APIConnectionError) throw new ProviderError("The model provider is busy or unreachable.", true);
         if (error instanceof Anthropic.APIError) throw new ProviderError("The model provider had a problem.", (error.status ?? 500) >= 500);
         throw new ProviderError("The model's answer was interrupted.", true);

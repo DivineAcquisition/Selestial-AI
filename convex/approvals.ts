@@ -135,6 +135,8 @@ function ownerDecides(approval: Doc<"approvals">, decision: DecisionInput["decis
   // Prices are the Owner's: a changed price, a recurring price change and custom proposal rates wait for them.
   const kind = approval.proposal?.kind;
   if (kind === "sales_price_override" || kind === "plan_change" || kind === "proposal_rates") return "Only the Owner decides price changes.";
+  // An agent's message naming a price the rules did not produce, and anything that moves money, wait for the Owner too.
+  if (approval.proposal?.kind === "agent_runtime" && approval.proposal.ownerOnly) return "Only the Owner decides prices and money the agent proposed.";
   if (kind === "retention_action" && ownerOnly(approval) && decision === "approved") return "Only the Owner approves refunds and compensation above the limit.";
   // The first-email review is the Owner's one check on Prospector's writing (docs/prospector/01-decisions.md, decision 7).
   if (approval.proposal?.kind === "prospector_outreach" && approval.proposal.firstReview) return "Only the Owner reviews Prospector's first email.";

@@ -68,6 +68,14 @@ Every agent also has `remember`, `recall` and `notify_owner`.
 - **STOP and consent** go through `lib/messaging/policy.ts`, before any approval is made and again on approval.
 - **Prompt injection:** anything a customer, applicant, cleaner or prospect wrote reaches the model only inside an
   `<untrusted>` wrapper, and a send to a recipient who is not on the run's record is held for approval.
+- **Owner-only decisions:** anything that moves money, and a message naming a price the company's rules did not
+  produce, waits for the Owner, not any manager (the approval's `ownerOnly`, checked in `approvals.ts` `ownerDecides`).
+- **Holds the older routing layers keep:** Sales holds every message for the Owner until they have approved one
+  (the first review batch); Recruiter sends an application link on its own only with automatic invitations on and
+  when nothing about the application needs a look (`lib/recruiter/invitations.ts` `autoEligible`).
+- **Act and notify me** sends the Owner the same "agent acted" notice as the older workflows (`lib/notify/fromEvents.ts`).
+- **The run log** (`agentRuntime.runs`, `run`) shows a manager only the agents their areas include, and a run started
+  from someone's own chat shows its words only to that person and the Owner.
 - **PII:** logs store redacted input and output (`runtime/redact.ts`).
 - **Kill switches:**
   - global: the `AGENT_RUNTIME_PAUSED` environment variable;
@@ -79,14 +87,20 @@ Every agent also has `remember`, `recall` and `notify_owner`.
 `agentMemories` holds company memory (rules, pricing notes, tone, service area) and memory about one record. Every
 run reads the 25 most recent of each. When Staff's embedding model is on, each entry is embedded, and a run also gets
 the entries most like its goal (vector search). The Owner can add, edit and delete company memory in Settings › Agents.
+An agent may save memory about the record it works on. Company-wide memory and rules are read by every later run of
+every agent, so an agent saves one only when the Owner tells it in their own chat (a run with no outside text); a
+customer's or applicant's message can never plant one.
 
 ## Configuration
 
+- **Daily ceiling:** every company's agents together stop for the day at $20 of model use (`COMPANY_DAILY_CAP_MICROS` in `runtime/settings.ts`, the owner's decision of December 10, 2026). The Owner's per-agent daily budgets apply under it.
+
 | Variable | Meaning |
 |---|---|
-| `AGENT_LLM_PROVIDER` | `anthropic` (default), `mock` (tests), or `off` |
-| `AGENT_LLM_API_KEY` | API key; falls back to `ANTHROPIC_API_KEY` |
-| `AGENT_LLM_MODEL` | model id; falls back to the platform's chat model |
+| `AGENT_LLM_PROVIDER` | `anthropic`, `openrouter`, `mock` (tests), or `off`. Unset: `anthropic` when its key is set, else `openrouter`. On Anthropic, OpenRouter answers a step Anthropic can't (rate limited, down) when `OPENROUTER_API_KEY` is set |
+| `AGENT_LLM_API_KEY` | API key; falls back to `ANTHROPIC_API_KEY` (or `OPENROUTER_API_KEY` on OpenRouter) |
+| `AGENT_LLM_MODEL` | model id; falls back to the platform's chat model. On OpenRouter a registry id (`claude-sonnet-5-5`) is sent as OpenRouter's (`anthropic/claude-sonnet-5.5`) |
+| `OPENROUTER_AGENT_MODEL` | on OpenRouter only: pins one model (any OpenRouter id) for every run |
 | `AGENT_RUNTIME_PAUSED` | `on` stops every runtime action everywhere |
 | `AGENT_RUNTIME_PROSPECTOR` | `on` offers Prospector's runtime before Prospector is released |
 

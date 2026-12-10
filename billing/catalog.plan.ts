@@ -12,10 +12,10 @@
  *   - the drift check refuses a push that would remove a plan or feature, change a live price, or send sandbox
  *     test values with a live key. Changing a price is a new plan id or a new version, never an edit in place.
  */
-import { AGENT_CATALOG, AGENT_IDS, APPROVED_INCLUDED_CREDITS, AUTUMN, CREDIT_PACKS, EARLY_OFFER, PLAN_FEATURES, PLANS, RECRUITER_INTRO, type PlanId } from "../convex/lib/billing/catalog";
+import { AGENT_CATALOG, AGENT_IDS, APPROVED_INCLUDED_CREDITS, AUTUMN, CREDIT_PACKS, EARLY_OFFER, PLAN_FEATURES, PLANS, RECRUITER_FREE, RECRUITER_INTRO, type PlanId } from "../convex/lib/billing/catalog";
 
 /** Bump when the planned catalog changes. Recorded in docs/billing/08-audit-2026-12.md with what changed. */
-export const CATALOG_VERSION = "2026-12-08.1";
+export const CATALOG_VERSION = "2026-12-10.1";
 
 export type PlannedFeature = { id: string; name: string; type: "boolean" | "metered" };
 export type PlannedItem = { featureId: string; included?: number; reset?: "month"; price?: { amount: number; billingUnits: number; interval: "one_off"; billingMethod: "prepaid" } };
@@ -55,11 +55,12 @@ export function plannedCatalog(env: Record<string, string | undefined> = process
     ...RETIRED_FEATURES,
   ];
 
-  const subscription = (plan: PlanId, included: number, variant?: { id: string; name: string; monthlyCents: number; extraAgents?: readonly string[] }): PlannedPlan => ({
+  // A free variant (monthlyCents null) has no price at all: Autumn treats it as a free plan.
+  const subscription = (plan: PlanId, included: number, variant?: { id: string; name: string; monthlyCents: number | null; extraAgents?: readonly string[] }): PlannedPlan => ({
     id: variant?.id ?? AUTUMN.plans[plan],
     name: variant?.name ?? PLANS[plan].name,
     group: "selestial",
-    monthlyCents: variant?.monthlyCents ?? PLANS[plan].monthlyCents,
+    ...(variant?.monthlyCents === null ? {} : { monthlyCents: variant?.monthlyCents ?? PLANS[plan].monthlyCents }),
     items: [
       // Included monthly credits, reset each billing period, no rollover.
       { featureId: AUTUMN.credits, included, reset: "month" },
@@ -79,6 +80,9 @@ export function plannedCatalog(env: Record<string, string | undefined> = process
   ];
   plans.push(subscription("recruiter", recruiterCredits));
   plans.push(subscription("recruiter", recruiterCredits, { id: AUTUMN.recruiterIntroPlan, name: "Recruiter (introductory month)", monthlyCents: RECRUITER_INTRO.firstMonthCents }));
+  // Recruiter Free (December 10, 2026): no price, the Recruiter agent and its features, a small monthly allowance.
+  const freeCredits = positive(env, "SELESTIAL_RECRUITER_FREE_CREDITS") ?? RECRUITER_FREE.credits;
+  plans.push(subscription("recruiter", freeCredits, { id: AUTUMN.recruiterFreePlan, name: "Recruiter Free", monthlyCents: null }));
   // The approved credit packs (catalog.ts CREDIT_PACKS): one prepaid, one-off add-on each, where one billing unit is
   // the whole pack, so buying a pack is quantity = its credits and the charge is exactly its price. Credits only.
   for (const pack of CREDIT_PACKS) plans.push({ id: pack.planId, name: `${pack.credits.toLocaleString("en-US")} credits`, addOn: true, items: [{ featureId: AUTUMN.credits, price: { amount: pack.priceCents / 100, billingUnits: pack.credits, interval: "one_off", billingMethod: "prepaid" } }] });

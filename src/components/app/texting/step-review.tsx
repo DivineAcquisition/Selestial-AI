@@ -42,7 +42,7 @@ export function ReviewStep() {
 
   return (
     <>
-      <StepHeading eyebrow="Step 5 of 6" title={correcting ? "Review your corrected details" : "Review & submit"} lead={view.numberOnly ? "The carriers approved everything below as you filed it. Only your number changed: check it, then send it back." : correcting ? "Everything you filled in before is kept. Check the changes, then send them back." : "Check everything once more. You can change any part before you submit."} />
+      <StepHeading eyebrow="Step 5 of 6" title={correcting ? "Review your corrected details" : "Review & submit"} lead={view.numberOnly ? "The carriers approved everything below as you filed it. Only your number changed: check it, and it's bought straight away. There's no second review." : correcting ? "Everything you filled in before is kept. Check the changes, then send them back." : "Check everything once more. You can change any part before you submit."} />
 
       <Summary title="Your business" step="business">
         <Row label="Name on texts" value={b.displayName} />
@@ -106,8 +106,12 @@ export function ReviewStep() {
         {!view.charges.required ? <Note>Messaging charges aren&apos;t switched on for your account yet. Your authorization is recorded now, and nothing is charged until they are.</Note> : null}
       </Section>
 
-      <Section title="Selestial review" lead="Submitting doesn't file anything with the carriers yet.">
-        <p className="text-sm text-muted-foreground">A person at Selestial checks your details first. Once they approve, Selestial files your registration with the carriers, and the carriers review it separately. You&apos;ll be told when anything needs you, and when your agents can start texting. Approval isn&apos;t guaranteed, and carriers don&apos;t give firm timelines.</p>
+      <Section title={view.numberOnly ? "Getting your number" : "Selestial review"} lead={view.numberOnly ? "Your registration is approved; only the number is new." : "Submitting doesn't file anything with the carriers yet."}>
+        {view.numberOnly ? (
+          <p className="text-sm text-muted-foreground">Selestial checks the number is still available, buys it and connects it to your approved registration. If it was taken in the meantime, you&apos;re asked to choose another; nothing is charged for a number that isn&apos;t bought.</p>
+        ) : (
+          <p className="text-sm text-muted-foreground">A person at Selestial checks your details first. Once they approve, Selestial files your registration with the carriers, and the carriers review it separately. You&apos;ll be told when anything needs you, and when your agents can start texting. Approval isn&apos;t guaranteed, and carriers don&apos;t give firm timelines.</p>
+        )}
         {missing.length ? (
           <div className="grid gap-2">
             <p className="text-sm font-medium text-strong">Before you can submit:</p>
@@ -122,7 +126,7 @@ export function ReviewStep() {
           <Button variant="primary" size="lg" disabled={!agreed || missing.length > 0 || frozen || !!card.problem} onClick={() => void (async () => {
             if (await run((revision) => submit({ companyId, revision, authorization: view.charges.wording }))) await go("progress");
           })()}>
-            {view.numberOnly ? "Send my new number to Selestial review" : correcting ? "Send my corrections to Selestial review" : "Submit for Selestial review"}
+            {view.numberOnly ? "Get this number" : correcting ? "Send my corrections to Selestial review" : "Submit for Selestial review"}
           </Button>
           {card.problem ? <p className="mt-2 text-xs text-muted-foreground">{card.checking ? "Submitting opens once your card on file is checked." : "Submitting opens once a current card is on file."}</p> : null}
         </div>

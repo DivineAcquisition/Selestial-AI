@@ -62,7 +62,8 @@ describe("Recruiter onboarding", () => {
     const s = await recruiterCompany(null);
     await s.as.mutation(api.recruiterOffer.enter, { companyId: s.companyId });
     const before = await s.as.query(api.setup.state, { companyId: s.companyId });
-    expect(before).toMatchObject({ required: false, recruiterRequired: false, recruiter: { status: "purchase" } });
+    // Not yet chosen how to start Recruiter: the Owner is taken back to its start page, never to the general setup.
+    expect(before).toMatchObject({ required: false, recruiterRequired: true, recruiter: { status: "purchase" } });
     // A checkout return, a URL or a click is not a payment: nothing can be prepared.
     expect(await refusal(s.as.mutation(api.recruiterOnboarding.saveCompany, { companyId: s.companyId, name: "Bright Homes", timezone: "America/Chicago" }))).toMatch(/isn't confirmed yet/);
     // The general setup was not marked entered: Recruiter being set up is its own record.

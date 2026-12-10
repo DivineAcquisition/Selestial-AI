@@ -88,7 +88,7 @@ function PlanUsageInner() {
       ) : (
         <ConnectedView data={data} />
       )}
-      {(!data.connected && tabOf(params) !== "impact") || (data.connected && tabOf(params) === "plan") ? <Comparison catalog={data.catalog} current={data.plan} canBuy={data.connected} /> : null}
+      {(!data.connected && tabOf(params) !== "impact") || (data.connected && tabOf(params) === "plan") ? <Comparison catalog={data.catalog} current={data.plan} canBuy={data.connected} trialDays={data.connected ? data.operateTrialDays : null} free={data.connected && data.account?.free === true} /> : null}
       {!data.connected && tabOf(params) !== "impact" ? (
         <Guard>
           <AiFeatures />
@@ -195,6 +195,8 @@ function CurrentPlan({ data, onIntent }: { data: Connected; onIntent: (id: Id<"b
   // The move to the full price after the early-user year is part of the offer: shown, never offered to undo.
   const earlyMove = !!early && sub?.scheduledAutumnPlanId === "operate";
   const name = plan ? data.catalog.plans.find((row) => row.id === plan)! : null;
+  const free = account?.free === true;
+  const trialEndsAt = sub?.trialEndsAt ?? null;
   const credits = account?.credits ?? null;
   const onPlan = plan ? data.catalog.agents.filter((row) => includedIn(row, plan)) : [];
   const working = onPlan.filter((row) => row.released);
@@ -213,14 +215,20 @@ function CurrentPlan({ data, onIntent }: { data: Connected; onIntent: (id: Id<"b
             <div>
               <p className="flex items-center gap-2 text-xs font-semibold tracking-[0.14em] text-brand-600 uppercase">
                 <span aria-hidden className={sub?.pastDue ? "size-2 rounded-full bg-destructive" : "live-pulse size-2 rounded-full bg-success"} />
-                {sub?.pastDue ? "Payment overdue" : sub?.endsAt ? "Ending" : "Active plan"}
+                {sub?.pastDue ? "Payment overdue" : sub?.endsAt ? "Ending" : trialEndsAt ? "Free trial" : "Active plan"}
               </p>
               <h2 className="mt-1 font-heading text-3xl tracking-tight text-strong">
-                {name.name} <span className="text-lg font-normal text-muted-foreground">· {money(early ? early.monthlyCents : name.monthlyCents)} a month</span>
+                {free ? `${name.name} Free` : name.name} <span className="text-lg font-normal text-muted-foreground">· {free ? "free" : `${money(early ? early.monthlyCents : name.monthlyCents)} a month`}</span>
               </h2>
               <p className="mt-1 text-sm text-muted-foreground">
                 {sub?.pastDue ? "Update your payment method on the Billing tab to keep agents working. " : ""}
-                {sub?.endsAt ? `Ends ${day(sub.endsAt)} and won't renew.` : `Renews ${day(sub?.periodEnd)}.`}
+                {free
+                  ? `No card, no charge. Your free credits reset ${day(credits?.nextResetAt ?? sub?.periodEnd)}; when they run out, upgrade to keep Recruiter working.`
+                  : trialEndsAt && !sub?.endsAt
+                    ? `Your free trial ends ${day(trialEndsAt)}. ${name.name} is ${money(name.monthlyCents)} a month from then, charged to your card, unless you cancel before.${account?.cardCheck?.status === "passed" ? " Your card was checked with a $1.00 hold that was released straight away." : ""}`
+                    : sub?.endsAt
+                      ? `Ends ${day(sub.endsAt)} and won't renew.`
+                      : `Renews ${day(sub?.periodEnd)}.`}
                 {earlyMove ? ` Operate's full price starts ${day(sub?.scheduledAt ?? sub?.periodEnd)}.` : sub?.scheduledPlan ? ` Changes to ${sub.scheduledPlan === "operate" ? "Operate" : "Expand"} on ${day(sub.scheduledAt ?? sub.periodEnd)}.` : ""}
               </p>
               <EarlyPriceLine offer={offer} />
@@ -256,10 +264,15 @@ function CurrentPlan({ data, onIntent }: { data: Connected; onIntent: (id: Id<"b
       </div>
       {plan ? (
         <div className="mt-5 flex flex-wrap gap-2 border-t border-border pt-4">
+          {free ? (
+            <Link href="/app/recruiter-start" className="inline-flex h-8 items-center rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground hover:bg-primary/90">
+              Upgrade to Recruiter
+            </Link>
+          ) : null}
           {plan === "operate" ? null : !sub?.scheduledPlan ? (
             // From Recruiter the move is an upgrade that starts now (prorated by billing); from Expand it waits for renewal.
             <Button size="sm" variant={plan === "recruiter" ? "default" : "outline"} loading={busy} onClick={() => void run(async () => onIntent(await change({ companyId, plan: "operate" })))}>
-              {plan === "recruiter" ? "Upgrade to Operate" : "Move to Operate at renewal"}
+              {plan === "recruiter" ? (data.operateTrialDays ? `Try Operate free for ${data.operateTrialDays} days` : "Upgrade to Operate") : "Move to Operate at renewal"}
             </Button>
           ) : null}
           {sub?.endsAt ? (
@@ -272,12 +285,13 @@ function CurrentPlan({ data, onIntent }: { data: Connected; onIntent: (id: Id<"b
             </Button>
           ) : (
             <Button size="sm" variant="ghost" onClick={() => setCancelOpen(true)}>
-              Cancel subscription
+              {free ? "Leave Recruiter Free" : "Cancel subscription"}
             </Button>
           )}
         </div>
       ) : null}
-      {plan === "recruiter" && !sub?.scheduledPlan && !sub?.endsAt ? <p className="mt-2 text-xs text-muted-foreground">Upgrading replaces Recruiter with Operate on the same subscription. Before anything is charged you see what is due today, prorated for the rest of this month, and the new monthly price. If you don&apos;t finish, Recruiter keeps working as it is.</p> : null}
+      {plan === "recruiter" && free && !sub?.endsAt ? <p className="mt-2 text-xs text-muted-foreground">Recruiter is {money(39_00)} a month with 650 credits. Operate adds every other agent and Selestial AI{data.operateTrialDays ? `, and you can try it free for ${data.operateTrialDays} days (card required, nothing charged until the trial ends)` : ""}.</p> : null}
+      {plan === "recruiter" && !free && !sub?.scheduledPlan && !sub?.endsAt ? <p className="mt-2 text-xs text-muted-foreground">Upgrading replaces Recruiter with Operate on the same subscription. Before anything is charged you see what is due today, prorated for the rest of this month, and the new monthly price. If you don&apos;t finish, Recruiter keeps working as it is.</p> : null}
       {sub?.endsAt ? <p className="mt-2 text-xs text-muted-foreground">Renewal is off. You can use Selestial until {day(sub.endsAt)}. Reactivating before then keeps your plan as it is, with nothing charged until your normal renewal.</p> : null}
       <CancelFlowDialog open={cancelOpen} onClose={() => setCancelOpen(false)} />
       <FormError message={error} />
@@ -454,7 +468,7 @@ function CardOnFile({ card, busy, onUpdate }: { card: NonNullable<Connected["acc
   );
 }
 
-function Comparison({ catalog, current, canBuy }: { catalog: Data["catalog"]; current: "operate" | "expand" | "recruiter" | null; canBuy: boolean }) {
+function Comparison({ catalog, current, canBuy, trialDays, free }: { catalog: Data["catalog"]; current: "operate" | "expand" | "recruiter" | null; canBuy: boolean; trialDays: number | null; free: boolean }) {
   // Recruiter on its own can buy Operate: an upgrade of the same subscription, not a second one.
   const upgrading = current === "recruiter";
   const { companyId } = useCompany();
@@ -557,9 +571,15 @@ function Comparison({ catalog, current, canBuy }: { catalog: Data["catalog"]; cu
                       const id = plan.id;
                       if (id !== "recruiter") void run(async () => setIntentId(await change({ companyId, plan: id })));
                     }}>
-                      {upgrading ? `Upgrade to ${plan.name}` : `Choose ${plan.name}`}
+                      {plan.id === "operate" && trialDays ? `Start your ${trialDays}-day free trial` : upgrading ? `Upgrade to ${plan.name}` : `Choose ${plan.name}`}
                     </Button>
-                    <p className="text-center text-xs text-muted-foreground">{upgrading ? "You’ll see what is due today, prorated, and the new monthly price before you pay." : "You’ll see the exact charge before you pay."}</p>
+                    <p className="text-center text-xs text-muted-foreground">
+                      {plan.id === "operate" && trialDays
+                        ? `Card required. Nothing is charged today: we place a $1.00 hold to check the card and release it right away. ${plan.name} is ${money(plan.monthlyCents)} a month from day ${trialDays + 1}, unless you cancel before then in Plan & Usage.`
+                        : upgrading && !free
+                          ? "You’ll see what is due today, prorated, and the new monthly price before you pay."
+                          : "You’ll see the exact charge before you pay."}
+                    </p>
                   </div>
                 ) : null}
               </div>
@@ -646,7 +666,7 @@ export function IntentDialog({ intentId, onClose, openedByClick = true }: { inte
   if (intent === undefined) return null;
   if (intent === null) return null;
   const preview = intent.preview;
-  const what = intent.kind === "messaging_top_up" ? `Add ${formatUnits(intent.quantity ?? 0)} to your messaging balance` : intent.kind === "top_up" ? `Add ${n(intent.quantity ?? 0)} credits` : intent.kind === "plan_change" ? (intent.planId === "recruiter" ? (intent.offer === "recruiter_intro" ? `Start Recruiter: ${money(RECRUITER_INTRO.firstMonthCents)} for your first month` : "Start Recruiter") : `Move to ${intent.planId === "expand" ? "Expand" : "Operate"}`) : intent.kind === "cancel" ? "End the plan at renewal" : intent.kind === "uncancel" ? "Keep the plan" : "Billing portal";
+  const what = intent.kind === "messaging_top_up" ? `Add ${formatUnits(intent.quantity ?? 0)} to your messaging balance` : intent.kind === "top_up" ? `Add ${n(intent.quantity ?? 0)} credits` : intent.kind === "plan_change" ? (intent.planId === "recruiter" ? (intent.offer === "recruiter_intro" ? `Start Recruiter: ${money(RECRUITER_INTRO.firstMonthCents)} for your first month` : intent.offer === "recruiter_free" ? "Start Recruiter Free" : "Start Recruiter") : intent.trialDays ? `Start your ${intent.trialDays}-day Operate trial` : `Move to ${intent.planId === "expand" ? "Expand" : "Operate"}`) : intent.kind === "cancel" ? "End the plan at renewal" : intent.kind === "uncancel" ? "Keep the plan" : "Billing portal";
   return (
     <div role="dialog" aria-label={what} className="rounded-2xl border border-brand-500/40 bg-card p-4">
       <h3 className="text-base font-semibold text-strong">{what}</h3>
@@ -660,6 +680,7 @@ export function IntentDialog({ intentId, onClose, openedByClick = true }: { inte
             </p>
           ) : null}
           <EarlyOfferConfirmNote early={intent.offer === "early"} offer={offer} />
+          {intent.trialDays ? <p className="rounded-lg border border-brand-500/30 bg-brand-500/[0.06] px-3 py-2 text-strong">Free for {intent.trialDays} days. Your card is saved on the next page and charged when the trial ends, unless you cancel before then in Plan &amp; Usage. To check the card, we place a $1.00 hold and release it right away; you are not charged for it. If the card is declined, the trial stops.</p> : null}
           <p className="text-strong">
             Charged now: {money(preview.dueNowCents)} {preview.currency.toUpperCase()}
           </p>

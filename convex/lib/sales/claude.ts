@@ -19,6 +19,7 @@ import { REGISTRY } from "../ai/registry";
 import { readByRule, type ReadInput } from "./interpret";
 import type { SalesModel, WordingInput } from "./model";
 import type { Reading } from "./agentSchema";
+import { claudeClient } from "../ai/claude";
 
 // Routine extraction: the inexpensive route from the registry. Wording uses the same route: it is a short rewrite, not reasoning.
 const MODEL = REGISTRY.classify.primary.model;
@@ -97,7 +98,7 @@ function typed(value: string, type: "number" | "choice" | "yes_no" | "text"): st
 
 export function claudeSalesModel(apiKey: string, options: { fetch?: typeof fetch; maxRetries?: number } = {}): SalesModel {
   // Retries for 429, 5xx and dropped connections are the SDK's own.
-  const client = new Anthropic({ apiKey, timeout: 45_000, maxRetries: options.maxRetries ?? 2, fetch: options.fetch });
+  const client = claudeClient({ apiKey, timeout: 45_000, maxRetries: options.maxRetries ?? 2, fetch: options.fetch });
   return {
     name: "claude",
     async read(input: ReadInput): Promise<Reading> {

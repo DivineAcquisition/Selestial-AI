@@ -16,7 +16,7 @@ const focus = "outline-none focus-visible:ring-2 focus-visible:ring-[#6838ef]/60
  * primary action. On small screens the links sit behind a disclosure button that closes on Escape, on
  * choosing a link, and returns focus to the button. Records the page view once.
  */
-export function RecruiterNav({ ctaHref, signInHref }: { ctaHref: string; signInHref: string }) {
+export function RecruiterNav({ ctaHref, signInHref, ctaLabel }: { ctaHref: string; signInHref: string; /** Set while Recruiter Free is on, so every button uses the same words. */ ctaLabel?: string }) {
   const [scrolled, setScrolled] = useState(false);
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement | null>(null);
@@ -66,7 +66,7 @@ export function RecruiterNav({ ctaHref, signInHref }: { ctaHref: string; signInH
             <a href={signInHref} className={cn("hidden h-10 items-center rounded-xl px-3 text-sm font-medium text-muted-foreground transition-colors hover:text-strong sm:inline-flex", focus)}>
               Sign in
             </a>
-            <RecruiterCta href={ctaHref} position="nav" variant="compact" className="hidden sm:inline-flex" />
+            <RecruiterCta href={ctaHref} position="nav" variant="compact" className="hidden lg:inline-flex" label={ctaLabel} />
             <button
               ref={button}
               type="button"
@@ -99,7 +99,7 @@ export function RecruiterNav({ ctaHref, signInHref }: { ctaHref: string; signInH
               </li>
             </ul>
           </nav>
-          <RecruiterCta href={ctaHref} position="menu" className="mt-2 w-full sm:hidden" onNavigate={() => setOpen(false)} />
+          <RecruiterCta href={ctaHref} position="menu" className="mt-2 w-full lg:hidden" onNavigate={() => setOpen(false)} label={ctaLabel} />
         </div>
       </div>
     </header>

@@ -12,6 +12,7 @@ import { addMember, company, NOW, person, staffWith, start, type T } from "../te
 import { billing } from "../tests/setupBilling";
 import { api, internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
+import { noteFirstGenuineApplicant } from "./lib/acquisition/applicants";
 import { recordEvent } from "./lib/events";
 import { setStripeTransportForTests, signForTests } from "./lib/finance/stripe";
 import { setMetaTransportForTests, sha256Hex } from "./lib/meta/capi";
@@ -172,6 +173,24 @@ describe("Selestial's acquisition tracking", () => {
       await settle(t);
       expect((await rows(t, "metaEvents")).filter((row) => row.eventName === "CompleteRegistration")).toHaveLength(1);
     });
+
+    it("waits until the email is verified, then records one CompleteRegistration", async () => {
+      const t = start();
+      const unverified = t.withIdentity(person("owner-u", { emailVerified: false }));
+      const companyId = await unverified.mutation(api.companies.create, { name: "Unverified Cleaning", timezone: "America/Chicago", journey: ADS_JOURNEY as never });
+      await settle(t);
+      expect(await rows(t, "metaEvents")).toHaveLength(0);
+      expect((await rows(t, "acquisitionJourneys"))[0].registrationAwaitingVerification).toBe(true);
+      await unverified.mutation(api.acquisition.confirmRegistration, {});
+      await settle(t);
+      expect(await rows(t, "metaEvents")).toHaveLength(0);
+      await t.withIdentity(person("owner-u")).mutation(api.acquisition.confirmRegistration, {});
+      await settle(t);
+      expect((await rows(t, "metaEvents")).map((row) => [row.eventName, row.eventId, row.status])).toEqual([["CompleteRegistration", `registration_${companyId}`, "accepted"]]);
+      await t.withIdentity(person("owner-u")).mutation(api.acquisition.confirmRegistration, {});
+      await settle(t);
+      expect(await rows(t, "metaEvents")).toHaveLength(1);
+    });
   });
 
   describe("first subscription payment", () => {
@@ -189,7 +208,9 @@ describe("Selestial's acquisition tracking", () => {
       const revenue = await rows(t, "revenueEvents");
       expect(revenue).toMatchObject([{ kind: "first_payment", product: "recruiter", amountCents: 2900, valueCents: 2900, currency: "usd", first: { campaign: "selestial_recruiter_39" } }]);
       const purchase = (await rows(t, "metaEvents")).find((row) => row.eventName === "Purchase")!;
+      const subscribe = (await rows(t, "metaEvents")).find((row) => row.eventName === "Subscribe")!;
       expect(purchase).toMatchObject({ eventId: `purchase_${revenue[0]._id}`, status: "accepted", valueCents: 2900, currency: "USD", product: "recruiter" });
+      expect(subscribe).toMatchObject({ eventId: `subscribe_${revenue[0]._id}`, status: "accepted", valueCents: 2900, currency: "USD", product: "recruiter" });
       const sent = metaCalls.find((call) => (call.body.data[0] as { event_name: string }).event_name === "Purchase")!;
       expect(sent.body.data[0]).toMatchObject({ event_id: purchase.eventId, event_time: Math.floor(revenue[0].occurredAt / 1000), custom_data: { value: 29, currency: "USD", content_ids: ["recruiter"], content_type: "product" } });
 
@@ -231,7 +252,11 @@ describe("Selestial's acquisition tracking", () => {
         ["upgrade", "platform"],
         ["credit_purchase", "credits"],
       ]);
-      expect((await rows(t, "metaEvents")).filter((row) => row.eventName === "Purchase")).toHaveLength(1);
+      const sent = (await rows(t, "metaEvents")).map((row) => row.eventName);
+      expect(sent.filter((name) => name === "Purchase")).toHaveLength(1);
+      expect(sent.filter((name) => name === "Subscribe")).toHaveLength(1);
+      expect(sent.filter((name) => name === "PlanUpgraded")).toEqual(["PlanUpgraded"]);
+      expect((await rows(t, "metaEvents")).find((row) => row.eventName === "PlanUpgraded")).toMatchObject({ valueCents: 26000, currency: "USD", product: "platform", status: "accepted" });
     });
 
     it("never reports a payment that failed, wasn't paid, or charged nothing", async () => {
@@ -323,12 +348,30 @@ describe("Selestial's acquisition tracking", () => {
       await settle(t);
       const checkouts = (await rows(t, "metaEvents")).filter((row) => row.eventName === "InitiateCheckout");
       expect(checkouts.map((row) => [row.eventId, row.product])).toEqual([[`checkout_${intentId}`, "platform"]]);
-      // The visitor closes the payment page. Time passes; nothing was paid.
+      // The visitor closes the payment page. Time passes; nothing was paid, and a trial never started.
       vi.setSystemTime(NOW + 2 * DAY);
       await t.action(internal.billing.syncCompany, { companyId });
       await settle(t);
       expect(await rows(t, "revenueEvents")).toHaveLength(0);
-      expect((await rows(t, "metaEvents")).filter((row) => row.eventName === "Purchase")).toHaveLength(0);
+      expect((await rows(t, "metaEvents")).filter((row) => row.eventName === "Purchase" || row.eventName === "Subscribe" || row.eventName === "StartTrial")).toHaveLength(0);
+    });
+
+    it("sends StartTrial only once Autumn shows the trial running, with no price, and a $0 invoice is not a purchase", async () => {
+      const { t, companyId } = await paying("owner-trial");
+      billing.seed(companyId, { plan: "operate", trialEndsAt: NOW + 14 * DAY, cardOnFile: true });
+      await t.action(internal.billing.syncCompany, { companyId });
+      await settle(t);
+      const trials = (await rows(t, "metaEvents")).filter((row) => row.eventName === "StartTrial");
+      expect(trials).toMatchObject([{ eventId: `trial_${companyId}`, status: "accepted", product: "platform" }]);
+      expect(trials[0].valueCents).toBeUndefined();
+      const sent = metaCalls.find((call) => (call.body.data[0] as { event_name: string }).event_name === "StartTrial")!;
+      expect(sent.body.data[0]).toMatchObject({ event_id: `trial_${companyId}`, custom_data: { content_ids: ["platform"], content_type: "product", content_name: "platform" } });
+      expect((sent.body.data[0] as { custom_data?: { value?: number } }).custom_data?.value).toBeUndefined();
+      await t.action(internal.billing.syncCompany, { companyId });
+      await settle(t);
+      expect((await rows(t, "metaEvents")).filter((row) => row.eventName === "StartTrial")).toHaveLength(1);
+      await deliver(t, paidEvent(companyId, { id: "in_zero", amount_paid: 0 }));
+      expect((await rows(t, "metaEvents")).filter((row) => row.eventName === "Purchase" || row.eventName === "Subscribe")).toHaveLength(0);
     });
 
     it("reports the purchase from the server even though no browser is open", async () => {
@@ -346,14 +389,20 @@ describe("Selestial's acquisition tracking", () => {
       const { companyId } = await newCompany(t, "owner-r", ADS_JOURNEY);
       await onPlan(t, companyId, "recruiter_intro");
       metaCalls = [];
-      metaAnswers = [{ status: 503, body: { error: { message: "Service unavailable", code: 2, is_transient: true } } }, { status: 200, body: { events_received: 1, fbtrace_id: "x" } }];
+      // Subscribe and Purchase are both sent. Each is refused once, then accepted, with its own id and time.
+      metaAnswers = [
+        { status: 503, body: { error: { message: "Service unavailable", code: 2, is_transient: true } } },
+        { status: 503, body: { error: { message: "Service unavailable", code: 2, is_transient: true } } },
+        { status: 200, body: { events_received: 1, fbtrace_id: "x" } },
+        { status: 200, body: { events_received: 1, fbtrace_id: "y" } },
+      ];
       await deliver(t, paidEvent(companyId, { id: "in_out" }));
       // Revenue and the plan are recorded whatever Meta said.
       expect(await rows(t, "revenueEvents")).toHaveLength(1);
       expect((await t.run((ctx) => ctx.db.get(companyId)))?.plan).toBe("recruiter");
       const purchase = (await rows(t, "metaEvents")).find((row) => row.eventName === "Purchase")!;
       expect(purchase).toMatchObject({ status: "accepted", attempts: 2 });
-      const sends = metaCalls.map((call) => call.body.data[0] as { event_id: string; event_time: number });
+      const sends = metaCalls.map((call) => call.body.data[0] as { event_name: string; event_id: string; event_time: number }).filter((event) => event.event_name === "Purchase");
       expect(sends).toHaveLength(2);
       expect(sends[0]).toEqual(sends[1]);
     });
@@ -409,6 +458,55 @@ describe("Selestial's acquisition tracking", () => {
       const [journey] = await rows(t, "acquisitionJourneys");
       expect(journey.recruiterActivatedAt! - NOW).toBeLessThan(60_000);
       expect(metaCalls).toHaveLength(0);
+    });
+  });
+
+  describe("the first genuine application", () => {
+    async function apply(t: T, companyId: Id<"companies">, source: "website" | "indeed" | "manual" | "direct", extra: { email?: string; submitted?: boolean; intake?: "inquiry" } = {}) {
+      await t.run(async (ctx) => {
+        const applicantId = await ctx.db.insert("applicants", { companyId, ...(extra.email ? { email: extra.email } : {}), name: "Maria Lopez", createdAt: Date.now() });
+        const applicationId = await ctx.db.insert("applications", {
+          companyId,
+          applicantId,
+          source,
+          ...(extra.intake ? { intake: extra.intake } : {}),
+          appliedAt: Date.now(),
+          stage: extra.submitted ? "application_submitted" : source === "website" ? "application_started" : "received",
+          contact: { status: "direct", ...(extra.email ? { address: extra.email, evidence: [{ address: extra.email, kind: "direct" as const, where: "test" }] } : { evidence: [] }) },
+          facts: [],
+          followUpsSent: 0,
+          ...(extra.submitted ? { submittedAt: Date.now() } : {}),
+          createdAt: Date.now(),
+        });
+        await noteFirstGenuineApplicant(ctx, applicationId);
+      });
+    }
+
+    it("counts a submitted public application and an inbound one, once, and ignores starts, inquiries, typed-in names and the owner's own email", async () => {
+      const t = start();
+      const { companyId } = await newCompany(t, "owner-app", ADS_JOURNEY);
+      metaCalls = [];
+      await apply(t, companyId, "website");
+      await apply(t, companyId, "manual");
+      await apply(t, companyId, "direct", { intake: "inquiry" });
+      await apply(t, companyId, "website", { email: "owner-app@example.com", submitted: true });
+      await settle(t);
+      expect((await rows(t, "metaEvents")).filter((row) => row.eventName === "FirstApplicantReceived")).toHaveLength(0);
+
+      await apply(t, companyId, "website", { email: "maria.lopez@example.test", submitted: true });
+      await settle(t);
+      const events = (await rows(t, "metaEvents")).filter((row) => row.eventName === "FirstApplicantReceived");
+      expect(events).toMatchObject([{ eventId: `applicant_${companyId}`, status: "accepted", product: "recruiter" }]);
+      expect(events[0].valueCents).toBeUndefined();
+      const sent = metaCalls.find((call) => (call.body.data[0] as { event_name: string }).event_name === "FirstApplicantReceived")!;
+      expect(sent.raw).not.toContain("maria.lopez@example.test");
+      expect(sent.raw).not.toContain("Maria Lopez");
+      expect(sent.body.data[0]).toMatchObject({ custom_data: { content_ids: ["recruiter"], content_type: "product" } });
+
+      await apply(t, companyId, "indeed", { email: "sam.rivera@example.test" });
+      await settle(t);
+      expect((await rows(t, "metaEvents")).filter((row) => row.eventName === "FirstApplicantReceived")).toHaveLength(1);
+      expect((await rows(t, "acquisitionJourneys"))[0].firstApplicantAt).toEqual(expect.any(Number));
     });
   });
 

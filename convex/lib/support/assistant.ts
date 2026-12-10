@@ -17,6 +17,7 @@ import { chatModel, type ChatModel } from "../chat/model";
 import type { Role } from "../roles";
 import { eligibility } from "./requests";
 import { modelChoice } from "../presenter/identity";
+import { claudeKey } from "../ai/claude";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -82,7 +83,7 @@ export type Availability =
 export function modelConfigured(): boolean {
   if (modelChoice("CHAT_MODEL")?.trim().toLowerCase() === "mock") return true;
   if (modelChoice("CHAT_MODEL")?.trim().toLowerCase() === "off") return false;
-  return Boolean(process.env.ANTHROPIC_API_KEY?.trim());
+  return Boolean(claudeKey());
 }
 
 async function used(ctx: QueryCtx | MutationCtx, key: string, windowMs: number, now: number): Promise<number> {
@@ -170,7 +171,7 @@ export function assistantModel(otherProviders: boolean): AssistantModel {
     if (!mock.model) return { model: null, why: mock.why };
     return { model: mock.model, label: "mock", entry: primary, fallback: mock.fallback && otherProviders ? { ...mock.fallback, entry: primary } : null };
   }
-  const key = process.env.ANTHROPIC_API_KEY?.trim();
+  const key = claudeKey();
   if (!key || modelChoice("CHAT_MODEL")?.trim().toLowerCase() === "off") return { model: null, why: "The assistant isn't available right now." };
   const backup = openRouterEntry();
   return {

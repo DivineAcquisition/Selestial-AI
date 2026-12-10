@@ -46,6 +46,13 @@ export const AUTUMN = {
    * price differs. A company is moved to `operate` at the end of its 12th month (convex/earlyOffer.ts).
    */
   earlyPlan: "operate_early",
+  /**
+   * Recruiter Free: $0, the Recruiter agent and a small monthly credit allowance (RECRUITER_FREE), same group and
+   * items as "recruiter". The self-serve start for a company that signs up on its own. The app reads it as
+   * Recruiter for every entitlement; only the price and the allowance differ. Credit packs are not sold on it:
+   * at the cap the Owner upgrades to Recruiter ($39) or starts the Operate trial.
+   */
+  recruiterFreePlan: "recruiter_free",
 } as const;
 
 /** The early-user offer: the first 25 companies whose first plan payment succeeds pay $199 a month for 12 months (raised from 15 by the Owner on November 22, 2026). */
@@ -54,6 +61,28 @@ export const AUTUMN = {
  * verified Selestial demo booking that never had Recruiter before. One introductory redemption per company.
  */
 export const RECRUITER_INTRO = { firstMonthCents: 29_00, plan: "recruiter" as PlanId, offerId: "recruiter-demo-intro", version: "2026-11-28.1" } as const;
+
+/**
+ * Recruiter Free (the Owner's decision of December 10, 2026: Recruiter free with a monthly credit cap, about 100 to 150
+ * credits, and an upgrade prompt at the cap). Free has no card and no invoice, so it is cancelled at once, never "at
+ * the end of the cycle" (Autumn refuses that for a free plan).
+ */
+export const RECRUITER_FREE = { plan: "recruiter" as PlanId, credits: 150, offerId: "recruiter-free", version: "2026-12-10.1" } as const;
+
+/** What a company on Recruiter Free is told when its monthly credits run out, or when it asks for a credit pack. */
+export const FREE_CAP_WORDS = `Recruiter Free includes ${RECRUITER_FREE.credits} credits a month, and they’re used up. Upgrade to Recruiter ($39 a month, 650 credits) or try Operate, and Recruiter carries on at once. Your free credits come back at the start of next month.`;
+
+/** Whether Autumn's plan id is the free Recruiter plan. */
+export function isFreeAutumnPlan(autumnPlanId: string | null | undefined): boolean {
+  return autumnPlanId === AUTUMN.recruiterFreePlan;
+}
+
+/**
+ * The card-required Operate trial (the Owner's decision of December 10, 2026): 14 days, a card collected first, billed
+ * at the end unless cancelled. Sent with the purchase itself (Autumn's attach `free_trial`), so the catalog doesn't
+ * change. Once per company, for a company that never paid for a full plan.
+ */
+export const OPERATE_TRIAL = { days: 14, plan: "operate" as PlanId, version: "2026-12-10.1" } as const;
 
 /** Plans that open the whole platform. Recruiter is a single-agent plan: Recruiter and nothing else. */
 export const FULL_PLANS = ["operate", "expand"] as const satisfies readonly PlanId[];
@@ -225,6 +254,7 @@ export function planIncludesFeature(plan: PlanId | null, feature: PlanFeature): 
 export function planIdFromAutumn(planId: string | null | undefined): PlanId | null {
   if (planId === AUTUMN.earlyPlan) return EARLY_OFFER.plan;
   if (planId === AUTUMN.recruiterIntroPlan) return RECRUITER_INTRO.plan;
+  if (planId === AUTUMN.recruiterFreePlan) return RECRUITER_FREE.plan;
   return (PLAN_IDS as readonly string[]).includes(planId ?? "") ? (planId as PlanId) : null;
 }
 
@@ -232,6 +262,7 @@ export function planIdFromAutumn(planId: string | null | undefined): PlanId | nu
 export function monthlyCentsOf(autumnPlanId: string | null | undefined): number | null {
   if (autumnPlanId === AUTUMN.earlyPlan) return EARLY_OFFER.monthlyCents;
   if (autumnPlanId === AUTUMN.recruiterIntroPlan) return RECRUITER_INTRO.firstMonthCents;
+  if (autumnPlanId === AUTUMN.recruiterFreePlan) return 0;
   const plan = planIdFromAutumn(autumnPlanId);
   return plan ? PLANS[plan].monthlyCents : null;
 }

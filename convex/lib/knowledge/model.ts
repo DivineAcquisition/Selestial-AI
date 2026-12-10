@@ -16,6 +16,7 @@ import { aiError, AiError } from "../ai/errors";
 import { bytesToBase64 } from "../ai/http";
 import { resolve, type ModelEntry } from "../ai/registry";
 import { ENTRY_KINDS, type EntryKind } from "./schema";
+import { claudeClient, claudeKey } from "../ai/claude";
 
 const BETAS = ["server-side-fallback-2026-07-01"];
 
@@ -169,9 +170,9 @@ export function setKnowledgeModelForTests(next: Stand | null) {
 // ── Calls ──────────────────────────────────────────────────────────────────────────────────────
 
 function client(model: ModelEntry, minimumTimeoutMs: number): Anthropic {
-  const apiKey = process.env.ANTHROPIC_API_KEY?.trim();
+  const apiKey = claudeKey();
   if (!apiKey) throw aiError("not_configured", "Selestial can't read documents right now.");
-  return new Anthropic({ apiKey, timeout: Math.max(model.timeoutMs, minimumTimeoutMs), maxRetries: 2 });
+  return claudeClient({ apiKey, timeout: Math.max(model.timeoutMs, minimumTimeoutMs), maxRetries: 2 });
 }
 
 function mapError(error: unknown, words: string): AiError {

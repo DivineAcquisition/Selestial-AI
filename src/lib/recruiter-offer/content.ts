@@ -40,6 +40,16 @@ export const RECRUITER_INTRO_PRICE = "$29";
 export const RECRUITER_PRICE_LINE = `${RECRUITER_PRICE}/month`;
 /** The introductory month, said as a secondary note: never the headline price. */
 export const RECRUITER_INTRO_NOTE = `New to Recruiter? Your first month is ${RECRUITER_INTRO_PRICE}, then ${RECRUITER_PRICE}/month. Once per company.`;
+/**
+ * Recruiter Free (convex/lib/billing/catalog.ts RECRUITER_FREE), said on the page only while it is switched on
+ * (RECRUITER_FREE=on, the same switch the workspace reads): never promised before it exists.
+ */
+export const RECRUITER_FREE_NOTE = "150 Selestial Credits a month, no card. Upgrade when you need more.";
+/** The button on the landing page while Recruiter Free is switched on. */
+export const RECRUITER_FREE_CTA = "Get My Free AI Recruiter";
+export function recruiterFreeShown(env: Record<string, string | undefined> = process.env): boolean {
+  return env.RECRUITER_FREE?.trim().toLowerCase() === "on";
+}
 export const SUPPORT_EMAIL = "support@selestial.io";
 
 /**
@@ -109,6 +119,8 @@ export const HERO = {
   /** Must be the end of `headline`: it is shown in violet. */
   highlight: "Get Your Own AI Agent To Automate Your Hiring.",
   subhead: `For ${RECRUITER_PRICE}/month, your AI Recruiter organizes applications and handles configured follow-ups through interviews and onboarding, starting with your hiring details and application link.`,
+  /** Used instead of `subhead` while Recruiter Free is on, so the hero does not lead with the paid price. */
+  freeSubhead: "Start free. Your AI Recruiter organizes applications and handles configured follow-ups through interviews and onboarding, starting with your hiring details and application link.",
   supporting: "You approve hiring decisions. Messaging and additional usage are billed separately.",
   capabilities: ["Shareable application link", "Applicant tracking", "Automated follow-ups", "Human-approved offers"],
   capabilityNote: "Automatic messages start switched off. You choose which ones run on their own.",
@@ -237,6 +249,7 @@ export const PRICING = {
   ],
   billing: "Billed monthly; cancel any time. Messaging and AI usage beyond your allowance are billed separately.",
   aiUsage: "AI work uses Selestial Credits. Recruiter’s monthly allowance hasn’t been published yet and will be shown here before checkout opens.",
+  freeAiUsage: "Recruiter Free includes 150 Selestial Credits a month. Work past that waits until the credits reset, or until you upgrade.",
   upsell: { title: "Need more than recruiting?", body: "Expand into the full Selestial workspace when you’re ready. Your recruiting records come with you." },
 };
 
@@ -281,6 +294,14 @@ export const FAQ = {
     },
   ],
 };
+
+/** The cost answer while Recruiter Free is the offer. The paid answer stays on FAQ.items for when the switch is off. */
+export const FREE_COST_ANSWER = "You can start Recruiter free: 150 Selestial Credits a month, and no card. Paid Recruiter is available when you need more credits. That covers the hiring workspace: application forms, the hiring inbox, screening, prepared communication, interviews and onboarding through readiness. Emails from your own connected Gmail have no Selestial delivery charge; emails sent through Selestial and text messages are charged from a prepaid messaging balance at the published rates below.";
+
+export function faqItems(free: boolean) {
+  if (!free) return FAQ.items;
+  return FAQ.items.map((item) => (item.q.startsWith("What does Recruiter cost") ? { ...item, a: FREE_COST_ANSWER } : item));
+}
 
 export const FINAL = {
   headline: "Build your team without chasing every applicant.",

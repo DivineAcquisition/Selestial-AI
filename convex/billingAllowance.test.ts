@@ -213,7 +213,7 @@ describe("billing allowances and purchase returns", () => {
 
     it("builds Recruiter and the credit packs from the approved values only", () => {
       const planned = plannedCatalog(env);
-      expect(planned.plans.map((row) => row.id)).toEqual(["operate", "operate_early", "expand", "recruiter", "recruiter_intro", "credit_pack_10", "credit_pack_25", "credit_pack_50", "credit_pack_100", "messaging_top_up"]);
+      expect(planned.plans.map((row) => row.id)).toEqual(["operate", "operate_early", "expand", "recruiter", "recruiter_intro", "recruiter_free", "credit_pack_10", "credit_pack_25", "credit_pack_50", "credit_pack_100", "messaging_top_up"]);
       const credits = (id: string) => planned.plans.find((row) => row.id === id)!.items.find((item) => item.featureId === "selestial_credits");
       expect(credits("recruiter")).toMatchObject({ included: 650, reset: "month" });
       expect(credits("recruiter_intro")).toMatchObject({ included: 650 });

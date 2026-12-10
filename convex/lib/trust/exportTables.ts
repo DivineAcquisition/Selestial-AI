@@ -120,6 +120,7 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "foundingClaims", index: "by_company", omit: ["claimKey", "userId"], why: "A random link key and the sign-in service's internal id." },
   { table: "billingIntents", index: "by_company_created", omit: ["url"], why: "A short-lived payment or portal address." },
   { table: "billingCardSetups", index: "by_company_created", omit: ["clientSecret", "setupIntentId", "stripeCustomerId"], why: "Stripe's references and a short-lived form secret, not the company's own data." },
+  { table: "billingCardChecks", index: "by_company_created", omit: ["stripeCustomerId", "paymentIntentId"], why: "Stripe's references, not the company's own data." },
   { table: "agentAccessRequests", index: "by_company_last" },
   { table: "messagingAttention", index: "by_company_at", omit: ["resolvedBy"], why: "Which Selestial staff member resolved it." },
   { table: "messagingTopUps", index: "by_company_created", omit: ["intentId", "applied"], why: "Internal references to a purchase request and to payment events already applied." },

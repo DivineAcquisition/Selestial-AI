@@ -9,12 +9,12 @@
  *
  * NOT VERIFIED against the live API in this build: no key was available.
  */
-import Anthropic from "@anthropic-ai/sdk";
 
 import { REGISTRY } from "../ai/registry";
 import type { CareModel, ReadInput } from "./model";
 import { checkedReading, readByRule, type Reading } from "./read";
 import { CARE_CATEGORIES, type CareCategory } from "./schema";
+import { claudeClient } from "../ai/claude";
 
 const MODEL = REGISTRY.classify.primary.model;
 const BETAS = ["server-side-fallback-2026-07-01"];
@@ -51,7 +51,7 @@ const SCHEMA = {
 type Answer = { requests: { kind: string; words: string; question: string }[]; acknowledgment: boolean };
 
 export function claudeCareModel(apiKey: string, options: { fetch?: typeof fetch; maxRetries?: number } = {}): CareModel {
-  const client = new Anthropic({ apiKey, timeout: 45_000, maxRetries: options.maxRetries ?? 2, fetch: options.fetch });
+  const client = claudeClient({ apiKey, timeout: 45_000, maxRetries: options.maxRetries ?? 2, fetch: options.fetch });
   return {
     name: "claude",
     async read(input: ReadInput): Promise<Reading> {

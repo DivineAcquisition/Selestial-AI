@@ -3,7 +3,7 @@ import { join } from "node:path";
 
 import { ImageResponse } from "next/og";
 
-import { HERO, RECRUITER_PRICE_LINE } from "@/lib/recruiter-offer/content";
+import { HERO, RECRUITER_PRICE_LINE, recruiterFreeShown } from "@/lib/recruiter-offer/content";
 
 export const alt = "Selestial Recruiter — AI recruiting for cleaning companies";
 export const size = { width: 1200, height: 630 };
@@ -25,7 +25,7 @@ export default async function Image() {
         </div>
         <div style={{ display: "flex", fontSize: 52, fontWeight: 700, lineHeight: 1.08, letterSpacing: -2, color: "#0f0b1e", maxWidth: 980 }}>{HERO.headline}</div>
         <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
-          <span style={{ display: "flex", fontSize: 28, fontWeight: 700, color: "#ffffff", background: "#6838ef", borderRadius: 14, padding: "10px 22px" }}>{RECRUITER_PRICE_LINE}</span>
+          <span style={{ display: "flex", fontSize: 28, fontWeight: 700, color: "#ffffff", background: "#6838ef", borderRadius: 14, padding: "10px 22px" }}>{recruiterFreeShown() ? "Free" : RECRUITER_PRICE_LINE}</span>
           <span style={{ fontSize: 24, color: "#5f5b6b" }}>{HERO.reassurance}</span>
         </div>
       </div>

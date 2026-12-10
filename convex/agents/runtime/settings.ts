@@ -9,7 +9,7 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { agentReleased } from "../../lib/billing/catalog";
-import type { Agent } from "../../lib/statuses";
+import { AGENTS, type Agent } from "../../lib/statuses";
 
 type Ctx = QueryCtx | MutationCtx;
 
@@ -45,12 +45,27 @@ export async function companyKilled(ctx: Ctx, companyId: Id<"companies">): Promi
   return row?.killed === true;
 }
 
+/**
+ * Selestial's own ceiling on model spend for agent work: $20 a day per company, across every agent (the owner's
+ * decision, December 10, 2026). Runs that stop early cost model time but no credits, and each Owner's per-agent
+ * budget is optional, so this keeps any one company's spend bounded. The Owner's budgets still apply under it.
+ */
+export const COMPANY_DAILY_CAP_MICROS = 20_000_000;
+
+/** What the company's agents have spent on models today (UTC day), in millionths of a dollar. */
+export async function companySpentToday(ctx: Ctx, companyId: Id<"companies">, now: number = Date.now()): Promise<number> {
+  let total = 0;
+  for (const agent of AGENTS) total += (await usageToday(ctx, companyId, agent, now))?.costMicros ?? 0;
+  return total;
+}
+
 /** Why no runtime action may happen for this agent right now, or null. */
 export async function stopReason(ctx: Ctx, company: Doc<"companies">, agent: Agent): Promise<string | null> {
   if (globallyPaused()) return "All agent actions are paused by Selestial.";
   if (await companyKilled(ctx, company._id)) return "All agent actions are paused for this company.";
   if (company.pausedAgents.includes(agent)) return "This agent is paused.";
   if (!(await runtimeEnabled(ctx, company._id, agent))) return "The agent runtime is off for this agent.";
+  if ((await companySpentToday(ctx, company._id)) >= COMPANY_DAILY_CAP_MICROS) return "Today's limit for agent work is reached. The agents pick up again tomorrow.";
   return null;
 }
 

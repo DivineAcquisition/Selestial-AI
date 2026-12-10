@@ -59,6 +59,10 @@ export function fakeStripe() {
       subscriptions: new Map<string, PlatformSub>(),
       /** SetupIntents for changing the card on file (convex/billingCardUpdate.ts). */
       setupIntents: new Map<string, { id: string; customer: string; status: "requires_payment_method" | "succeeded"; client_secret: string; payment_method: string | null; metadata: Record<string, string> }>(),
+      /** Card-check holds on Selestial's own account (convex/billingCardCheck.ts): manual-capture payment intents. */
+      holds: new Map<string, { id: string; customer: string; payment_method: string; amount: number; status: "requires_capture" | "canceled" | "requires_action"; metadata: Record<string, string> }>(),
+      /** How the bank answers a hold on a payment method: approved unless set here. */
+      cardAnswers: new Map<string, "insufficient_funds" | "authentication_required">(),
       coupons: new Map<string, { id: string; percent_off: number; duration: string; duration_in_months: number | null; applies_to: { products: string[] }; max_redemptions: number; metadata: Record<string, string> }>(),
     },
     /** New refunds start in this state. */
@@ -195,6 +199,28 @@ export function fakeStripe() {
       const coupon = { id, percent_off: Number(form.get("percent_off")), duration: form.get("duration") ?? "", duration_in_months: form.get("duration_in_months") ? Number(form.get("duration_in_months")) : null, applies_to: { products: form.getAll("applies_to[products][0]") }, max_redemptions: Number(form.get("max_redemptions")), metadata };
       p.coupons.set(id, coupon);
       return { status: 200, body: { ...coupon, object: "coupon" } };
+    }
+    if (method === "POST" && path === "/v1/payment_intents" && form.get("capture_method") === "manual") {
+      const pmId = form.get("payment_method") ?? "";
+      const pm = p.cards.get(pmId);
+      if (!pm || pm.customer !== form.get("customer")) return { status: 400, body: { error: { code: "resource_missing", message: "No such PaymentMethod" } } };
+      const answer = p.cardAnswers.get(pmId);
+      const id = next("pi");
+      const metadata: Record<string, string> = {};
+      for (const [key, value] of form) if (key.startsWith("metadata[")) metadata[key.slice(9, -1)] = value;
+      if (answer === "insufficient_funds") return { status: 402, body: { error: { type: "card_error", code: "card_declined", decline_code: "insufficient_funds", message: "Your card has insufficient funds.", payment_intent: { id, status: "requires_payment_method" } } } };
+      if (answer === "authentication_required") return { status: 402, body: { error: { type: "card_error", code: "authentication_required", message: "Your card was declined. This transaction requires authentication." } } };
+      const hold = { id, customer: pm.customer, payment_method: pmId, amount: Number(form.get("amount")), status: "requires_capture" as const, metadata };
+      p.holds.set(id, hold);
+      return { status: 200, body: { ...hold, object: "payment_intent" } };
+    }
+    if ((match = path.match(/^\/v1\/payment_intents\/(pi_\w+)(\/cancel)?$/)) && p.holds.has(match[1])) {
+      const hold = p.holds.get(match[1])!;
+      if (method === "POST" && match[2]) {
+        if (hold.status === "canceled") return { status: 400, body: { error: { code: "payment_intent_unexpected_state", message: "This PaymentIntent was already canceled." } } };
+        hold.status = "canceled";
+      }
+      return { status: 200, body: { ...hold, object: "payment_intent" } };
     }
     return null;
   }

@@ -18,7 +18,11 @@ import {
   PRICING,
   PROBLEM,
   RECRUITER_CTA,
+  faqItems,
+  RECRUITER_FREE_CTA,
+  RECRUITER_FREE_NOTE,
   RECRUITER_INTRO_NOTE,
+  recruiterFreeShown,
   RECRUITER_PRICE,
   SUPPORT_EMAIL,
   WORKFLOW,
@@ -80,7 +84,7 @@ function ModeNote({ className, inverse = false }: { className?: string; inverse?
  * Recruiter's desk (the agentic visual) beside them from lg and below them on smaller screens. The Recruiter video
  * follows. Buying is the primary path; booking a call stays available as a quiet link, never required.
  */
-function Hero({ bookHref, ctaHref }: { bookHref: string; ctaHref: string }) {
+function Hero({ bookHref, ctaHref, free }: { bookHref: string; ctaHref: string; free: boolean }) {
   const [before] = HERO.headline.split(HERO.highlight);
   return (
     <section id="recruiter-hero" aria-labelledby="recruiter-hero-title" className={cn(gutter, "relative isolate -mt-[72px] overflow-hidden bg-gradient-to-b from-white via-white to-[#f8f9fc] pt-28 pb-20 sm:-mt-[76px] sm:pt-36 sm:pb-24")}>
@@ -102,10 +106,10 @@ function Hero({ bookHref, ctaHref }: { bookHref: string; ctaHref: string }) {
             <RecruiterVideo />
           </div>
           <p data-hero="subhead" className="mt-8 max-w-2xl sm:mt-10 text-[16.5px] leading-relaxed text-strong sm:text-[18px]">
-            {HERO.subhead}
+            {free ? HERO.freeSubhead : HERO.subhead}
           </p>
           <div className="mt-7 flex w-full flex-col items-center gap-3 sm:w-auto sm:flex-row sm:gap-5">
-            <RecruiterCta href={ctaHref} position="hero" className="w-full sm:w-auto" />
+            <RecruiterCta href={ctaHref} position="hero" className="w-full sm:w-auto" label={free ? RECRUITER_FREE_CTA : undefined} />
             <RecruiterCta href={bookHref} position="hero-book" variant="link" label={HERO.book} />
           </div>
           <p data-hero="supporting" className="mt-4 max-w-2xl text-sm leading-relaxed text-muted-foreground">
@@ -258,7 +262,7 @@ function currentRates() {
   return rateCardAt(Date.now());
 }
 
-function Pricing({ ctaHref }: { ctaHref: string }) {
+function Pricing({ ctaHref, free }: { ctaHref: string; free: boolean }) {
   const card = currentRates();
   return (
     <Section id="pricing" label="Pricing" title="Simple pricing for your hiring workspace." className="border-t border-border bg-[#f8f9fc]">
@@ -272,11 +276,11 @@ function Pricing({ ctaHref }: { ctaHref: string }) {
             </div>
           </div>
           <p className="mt-7 flex items-baseline gap-1.5">
-            <span className="font-heading text-[52px] leading-none tracking-[-0.03em] text-strong">{RECRUITER_PRICE}</span>
-            <span className="text-[15px] text-muted-foreground">/month</span>
+            <span className="font-heading text-[52px] leading-none tracking-[-0.03em] text-strong">{free ? "Free" : RECRUITER_PRICE}</span>
+            {free ? null : <span className="text-[15px] text-muted-foreground">/month</span>}
           </p>
-          <p className="mt-2 text-sm text-muted-foreground">{PRICING.billing}</p>
-          <p className="mt-3 inline-block rounded-lg bg-[#eee8ff]/70 px-3 py-1.5 text-[13px] text-[#5126c7]">{RECRUITER_INTRO_NOTE}</p>
+          <p className="mt-2 text-sm text-muted-foreground">{free ? "No card to start. Messaging beyond the free allowance is billed separately." : PRICING.billing}</p>
+          <p className="mt-3 inline-block rounded-lg bg-[#eee8ff]/70 px-3 py-1.5 text-[13px] text-[#5126c7]">{free ? RECRUITER_FREE_NOTE : RECRUITER_INTRO_NOTE}</p>
           <ul className="mt-7 grid gap-2.5">
             {PRICING.included.map((item) => (
               <li key={item} className="flex gap-2.5 text-[15px] text-strong">
@@ -286,7 +290,7 @@ function Pricing({ ctaHref }: { ctaHref: string }) {
             ))}
           </ul>
           <div className="mt-8">
-            <RecruiterCta href={ctaHref} position="pricing" className="w-full sm:w-auto" />
+            <RecruiterCta href={ctaHref} position="pricing" className="w-full sm:w-auto" label={free ? RECRUITER_FREE_CTA : undefined} />
             <ModeNote className="mt-3" />
           </div>
         </div>
@@ -294,7 +298,7 @@ function Pricing({ ctaHref }: { ctaHref: string }) {
         <div className="flex flex-col gap-4">
           <div className="rounded-2xl border border-border bg-white p-6">
             <h3 className="font-heading text-[17px] tracking-tight text-strong">AI usage and messaging</h3>
-            <p className="mt-2 text-[14.5px] leading-relaxed text-muted-foreground">{PRICING.aiUsage}</p>
+            <p className="mt-2 text-[14.5px] leading-relaxed text-muted-foreground">{free ? PRICING.freeAiUsage : PRICING.aiUsage}</p>
             <dl className="mt-4 grid gap-2 text-[14px]">
               <div className="flex justify-between gap-3">
                 <dt className="text-muted-foreground">Email from your connected Gmail</dt>
@@ -325,22 +329,22 @@ function Pricing({ ctaHref }: { ctaHref: string }) {
   );
 }
 
-function Faq() {
+function Faq({ free }: { free: boolean }) {
   return (
     <Section id="faq" label="FAQs" title={FAQ.headline}>
-      <FaqList items={FAQ.items} />
+      <FaqList items={faqItems(free)} />
     </Section>
   );
 }
 
-function Footer({ ctaHref, signInHref, links }: { ctaHref: string; signInHref: string; links: { href: string; label: string }[] }) {
+function Footer({ ctaHref, signInHref, links, free }: { ctaHref: string; signInHref: string; links: { href: string; label: string }[]; free: boolean }) {
   return (
     <footer id="recruiter-footer" className={cn(gutter, "border-t border-border pt-20 pb-28 sm:pb-14")}>
       <div className={cn(shell, "rounded-3xl bg-[linear-gradient(135deg,#5126c7_0%,#6838ef_60%,#7d58f5_100%)] p-8 text-white sm:p-12")}>
         <h2 className="font-heading text-[30px] leading-tight tracking-[-0.02em] text-balance sm:text-[40px]">{FINAL.headline}</h2>
         <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-white/85 sm:text-[17px]">{FINAL.body}</p>
         <div className="mt-8">
-          <RecruiterCta href={ctaHref} position="final" variant="inverse" />
+          <RecruiterCta href={ctaHref} position="final" variant="inverse" label={free ? RECRUITER_FREE_CTA : undefined} />
           <ModeNote className="mt-3 max-w-xl" inverse />
         </div>
       </div>
@@ -391,24 +395,25 @@ export function RecruiterOfferPage() {
   // An existing account signing in from the offer lands on the offer and its checkout, not on a locked agent.
   const signInHref = hrefFor(`/login?next=${encodeURIComponent("/app/recruiter-start")}`, hosts);
   const links = FOOTER.links.map((link) => ({ ...link, href: hrefFor(link.href, hosts) }));
+  const free = recruiterFreeShown(process.env);
   return (
     <>
       <a href="#content" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:rounded-lg focus:bg-primary focus:px-3.5 focus:py-2 focus:text-sm focus:text-primary-foreground">
         Skip to content
       </a>
-      <RecruiterNav ctaHref={ctaHref} signInHref={signInHref} />
+      <RecruiterNav ctaHref={ctaHref} signInHref={signInHref} ctaLabel={free ? RECRUITER_FREE_CTA : undefined} />
       <main id="content">
-        <Hero bookHref={bookHref} ctaHref={ctaHref} />
+        <Hero bookHref={bookHref} ctaHref={ctaHref} free={free} />
         <Problem />
         <Workflow />
         <Included />
         <GettingStarted />
         <Control privacyHref={hrefFor("/privacy", hosts)} securityHref={hrefFor("/security", hosts)} />
-        <Pricing ctaHref={ctaHref} />
-        <Faq />
+        <Pricing ctaHref={ctaHref} free={free} />
+        <Faq free={free} />
       </main>
-      <Footer ctaHref={ctaHref} signInHref={signInHref} links={links} />
-      <RecruiterStickyCta ctaHref={ctaHref} />
+      <Footer ctaHref={ctaHref} signInHref={signInHref} links={links} free={free} />
+      <RecruiterStickyCta ctaHref={ctaHref} free={free} />
     </>
   );
 }

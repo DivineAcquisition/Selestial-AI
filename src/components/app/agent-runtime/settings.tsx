@@ -48,7 +48,7 @@ function AgentCard({ row, owner }: { row: AgentRow; owner: boolean }) {
             void run(() => save({ companyId, agent: row.agent, dailyBudgetDollars: budget.trim() === "" ? null : Number(budget), dailySendCap: cap.trim() === "" ? null : Number(cap), toneNotes: tone }));
           }}
         >
-          <Field label="Daily model budget ($)" hint="Runs stop for the day once this is spent. Empty: no limit beyond each run's own.">
+          <Field label="Daily model budget ($)" hint="Runs stop for the day once this is spent. Empty: no limit beyond each run's own. All agents together stop at $20 of model use a day.">
             <TextInput inputMode="decimal" value={budget} onChange={(event) => setBudget(event.target.value)} placeholder="No limit" />
           </Field>
           <Field label="Daily send cap" hint="The most messages to customers, applicants or cleaners in a day.">
@@ -234,7 +234,13 @@ export function AgentRuntimeSettings() {
             </Link>
           </p>
         </div>
-        {overview.killed ? <Badge variant="error">Stopped{overview.killReason ? `: ${overview.killReason}` : ""}</Badge> : overview.globallyPaused ? <Badge variant="warning">Paused by Selestial</Badge> : null}
+        {overview.killed ? (
+          // The Owner's reason can be long: it wraps beside the badge instead of widening the page on a phone.
+          <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+            <Badge variant="error">Stopped</Badge>
+            {overview.killReason ? <span className="min-w-0 text-xs break-words text-destructive-foreground">{overview.killReason}</span> : null}
+          </span>
+        ) : overview.globallyPaused ? <Badge variant="warning">Paused by Selestial</Badge> : null}
       </div>
       {owner ? (
         <div className="flex flex-wrap items-center gap-3 rounded-xl border border-destructive/20 bg-destructive/5 px-3 py-2">

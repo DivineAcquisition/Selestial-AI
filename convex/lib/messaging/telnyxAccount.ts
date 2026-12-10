@@ -96,15 +96,16 @@ const NO_NUMBERS_FOUND = "10031";
  * Local US numbers that can text, in an area code or, when `state` is given instead, anywhere in that state.
  * Nothing is held or bought by searching. A search that matches nothing is an empty list, as it means.
  */
-export async function searchNumbers(fetcher: Fetcher, input: { areaCode?: string; state?: string; endsWith?: string; limit: number }): Promise<Answer<AvailableNumber[]>> {
+export async function searchNumbers(fetcher: Fetcher, input: { areaCode?: string; state?: string; startsWith?: string; endsWith?: string; limit: number }): Promise<Answer<AvailableNumber[]>> {
   const found = await searchOnce(fetcher, input);
   return !found.ok && found.code === NO_NUMBERS_FOUND ? { ok: true, value: [] } : found;
 }
 
-function searchOnce(fetcher: Fetcher, input: { areaCode?: string; state?: string; endsWith?: string; limit: number }): Promise<Answer<AvailableNumber[]>> {
+function searchOnce(fetcher: Fetcher, input: { areaCode?: string; state?: string; startsWith?: string; endsWith?: string; limit: number }): Promise<Answer<AvailableNumber[]>> {
   const query = new URLSearchParams({ "filter[country_code]": "US", "filter[features][]": "sms", "filter[phone_number_type]": "local", "filter[limit]": String(input.limit) });
   if (input.areaCode) query.set("filter[national_destination_code]", input.areaCode);
   if (input.state) query.set("filter[administrative_area]", input.state);
+  if (input.startsWith) query.set("filter[phone_number][starts_with]", input.startsWith);
   if (input.endsWith) query.set("filter[phone_number][ends_with]", input.endsWith);
   return call(fetcher, "GET", `/available_phone_numbers?${query}`, null, (json) => {
     const rows = (json as { data?: unknown[] } | null)?.data;
@@ -123,7 +124,10 @@ function searchOnce(fetcher: Fetcher, input: { areaCode?: string; state?: string
 /** Whether this exact number can still be bought right now. A search never holds it. */
 export async function stillAvailable(fetcher: Fetcher, phoneNumber: string): Promise<Answer<boolean>> {
   const digits = phoneNumber.replace(/\D/g, "");
-  const found = await searchNumbers(fetcher, { areaCode: digits.slice(-10, -7), endsWith: digits.slice(-4), limit: 100 });
+  // The whole number after the area code (Telnyx matches these patterns without it when the area code is given), so
+  // the answer is about this exact number. Matching only its last four digits could list 100 other numbers in the
+  // area code first and leave this one out, reading an available number as taken.
+  const found = await searchNumbers(fetcher, { areaCode: digits.slice(-10, -7), startsWith: digits.slice(-7), endsWith: digits.slice(-4), limit: 10 });
   return found.ok ? { ok: true, value: found.value.some((row) => row.phoneNumber === phoneNumber) } : found;
 }
 

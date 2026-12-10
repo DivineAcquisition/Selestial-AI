@@ -20,6 +20,7 @@ import { checked, headerEvidence, interpretByRule, REPLY_INTENTS, type Interpret
 import { applicantForSender, ingestMessage, type IngestInput } from "./lib/recruiter/intake";
 import { addressOf, oneLine, plainText, type MessageBody, type MessageHeader } from "./lib/recruiter/mail";
 import { accessToken, gmailConnector, googleApp } from "./lib/recruiter/gmail";
+import { agentMayAct } from "./lib/billing/access";
 import { connectorFor, MailboxAuthError, type MailboxConnector } from "./lib/recruiter/mailbox";
 import { unseal } from "./lib/recruiter/secrets";
 import { hiringModel, type HiringModel } from "./lib/recruiter/model";
@@ -70,6 +71,8 @@ export const begin = internalQuery({
     if (!purposesOf(connection).includes("hiring")) return null;
     const company = await ctx.db.get(connection.companyId);
     if (!company || company.pausedAgents.includes("recruiter")) return null;
+    // Reading applicants' email is Recruiter's work: it needs a plan that includes Recruiter.
+    if (!(await agentMayAct(ctx, company, "recruiter")).ok) return null;
     const members = await ctx.db
       .query("members")
       .withIndex("by_company", (q) => q.eq("companyId", connection.companyId))

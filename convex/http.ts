@@ -566,15 +566,14 @@ http.route({
 });
 
 /**
- * GET /oauth/highlevel/callback  where HighLevel sends the Owner back after installing Selestial's app on a
- * sub-account (convex/highlevel.ts). The one-time state names the company; the code is exchanged for tokens, sealed
- * at once. A cleaning company's own HighLevel: not Selestial's acquisition account (/webhooks/ghl).
+ * GET /oauth/crm/callback and /oauth/highlevel/callback: where HighLevel sends the Owner back after installing
+ * Selestial's app on a sub-account (convex/highlevel.ts). The one-time state names the company; the code is
+ * exchanged for tokens, sealed at once. /oauth/crm/callback is the canonical path; /oauth/highlevel/callback
+ * is kept for compatibility. A cleaning company's own HighLevel: not Selestial's acquisition account (/webhooks/ghl).
  */
-http.route({
-  path: "/oauth/highlevel/callback",
-  method: "GET",
-  handler: oauthCallback({ handler: (ctx, params) => highLevelCallback(ctx, params) }),
-});
+const highLevelCallbackHandler = oauthCallback({ handler: (ctx, params) => highLevelCallback(ctx, params) });
+http.route({ path: "/oauth/crm/callback", method: "GET", handler: highLevelCallbackHandler });
+http.route({ path: "/oauth/highlevel/callback", method: "GET", handler: highLevelCallbackHandler });
 
 /**
  * POST /webhooks/highlevel  the Selestial app's events from HighLevel (one address for every installation):

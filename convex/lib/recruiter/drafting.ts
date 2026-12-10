@@ -20,7 +20,6 @@
  *
  * NOT VERIFIED against the live API in this build.
  */
-import Anthropic from "@anthropic-ai/sdk";
 
 import { costMicros } from "../../agents/runtime/provider";
 import { selectBest, type BestOfNResult, type Drawer, type SelectionSpec } from "../../intelligence/bestOfN";
@@ -29,6 +28,7 @@ import { roughTokens } from "../ai/taskBudget";
 import { plainText } from "./mail";
 import type { UsageMeter } from "../ai/meter";
 import { modelChoice } from "../presenter/identity";
+import { claudeClient, claudeKey } from "../ai/claude";
 
 export type DraftInput = {
   company: string;
@@ -116,7 +116,7 @@ ${strip(plainText(input.message, 3000))}
 }
 
 function claudeDrafter(apiKey: string, meter?: UsageMeter): ReplyDrafter {
-  const client = new Anthropic({ apiKey, timeout: 60_000, maxRetries: 2, fetch: meter?.fetch });
+  const client = claudeClient({ apiKey, timeout: 60_000, maxRetries: 2, fetch: meter?.fetch });
   return {
     name: "claude",
     async draft(input) {
@@ -156,7 +156,7 @@ const mock: ReplyDrafter = {
 export function replyDrafter(meter?: UsageMeter): ReplyDrafter | null {
   const choice = modelChoice("RECRUITER_MODEL")?.trim().toLowerCase();
   if (choice === "mock") return mock;
-  const key = process.env.ANTHROPIC_API_KEY?.trim();
+  const key = claudeKey();
   if (choice === "claude" && key) return claudeDrafter(key, meter);
   return null;
 }

@@ -206,7 +206,7 @@ export const proposalValidator = v.union(
   /** Hand one interested business to Sales with everything Prospector learned, if it is still Prospector's. */
   v.object({ kind: v.literal("prospector_handoff"), organizationId: v.id("prospectorOrganizations"), sequenceId: v.id("prospectorSequences") }),
   /** A tool call the agent runtime proposed: carried out once, exactly as frozen on its step (convex/agents/runtime/approvals.ts). */
-  v.object({ kind: v.literal("agent_runtime"), runId: v.id("agentRuns"), stepId: v.id("agentRunSteps"), tool: v.string(), urgent: v.optional(v.boolean()) }),
+  v.object({ kind: v.literal("agent_runtime"), runId: v.id("agentRuns"), stepId: v.id("agentRunSteps"), tool: v.string(), urgent: v.optional(v.boolean()), ownerOnly: v.optional(v.boolean()) }),
 );
 
 /** How Dispatch works for this company. Every value is the owner's, with a default in code. */

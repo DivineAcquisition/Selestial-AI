@@ -6,7 +6,7 @@
 import { CREDIT_PACKS } from "../convex/lib/billing/catalog";
 
 /** Autumn's plan ids: operate_early is the $199 early-user price of Operate, its own plan in the same group. */
-type PlanId = "operate" | "expand" | "operate_early" | "recruiter" | "recruiter_intro";
+type PlanId = "operate" | "expand" | "operate_early" | "recruiter" | "recruiter_intro" | "recruiter_free";
 type Lock = { customerId: string; credits: number; expiresAt: number; finalized: "confirm" | "release" | null; properties: Record<string, unknown>; feature?: string };
 type Customer = {
   id: string;
@@ -17,6 +17,8 @@ type Customer = {
   /** When the active subscription started (Autumn's `started_at`). */
   startedAt?: number;
   scheduled: PlanId | null;
+  /** When a free trial of the active plan ends (Autumn's `trial_ends_at`): nothing is invoiced until then. */
+  trialEndsAt?: number | null;
   /** Included credits this period. */
   grant: number;
   usage: number;
@@ -32,8 +34,8 @@ type Customer = {
 
 export type Outage = "none" | "network" | "server" | "degraded";
 
-export const GRANTS: Record<PlanId, number> = { operate: 1000, expand: 2000, operate_early: 1000, recruiter: 300, recruiter_intro: 300 };
-export const PRICES: Record<PlanId, number> = { operate: 299, expand: 499, operate_early: 199, recruiter: 39, recruiter_intro: 29 };
+export const GRANTS: Record<PlanId, number> = { operate: 1000, expand: 2000, operate_early: 1000, recruiter: 300, recruiter_intro: 300, recruiter_free: 150 };
+export const PRICES: Record<PlanId, number> = { operate: 299, expand: 499, operate_early: 199, recruiter: 39, recruiter_intro: 29, recruiter_free: 0 };
 
 export function fakeAutumn() {
   const state = {
@@ -117,7 +119,7 @@ export function fakeAutumn() {
     env: "sandbox",
     stripe_id: customer.stripeId ?? null,
     subscriptions: [
-      ...(customer.plan ? [{ plan_id: customer.plan, status: "active", past_due: customer.pastDue, canceled_at: customer.canceledAt, expires_at: customer.canceledAt ? customer.periodEnd : null, started_at: customer.startedAt ?? 1, current_period_start: customer.periodEnd - 30 * 86_400_000, current_period_end: customer.periodEnd }] : []),
+      ...(customer.plan ? [{ plan_id: customer.plan, status: customer.trialEndsAt && customer.trialEndsAt > Date.now() ? "trialing" : "active", trial_ends_at: customer.trialEndsAt ?? null, past_due: customer.pastDue, canceled_at: customer.canceledAt, expires_at: customer.canceledAt ? customer.periodEnd : null, started_at: customer.startedAt ?? 1, current_period_start: customer.periodEnd - 30 * 86_400_000, current_period_end: customer.periodEnd }] : []),
       ...(customer.scheduled ? [{ plan_id: customer.scheduled, status: "scheduled", past_due: false, canceled_at: null, expires_at: null, started_at: customer.periodEnd, current_period_start: null, current_period_end: null }] : []),
     ],
     balances: { selestial_credits: customer.plan || customer.purchased ? balance(customer) : null, messaging_balance: messagingBalance(customer) },
@@ -167,7 +169,10 @@ export function fakeAutumn() {
       customer.plan = target;
       customer.grant = GRANTS[target];
       if (!carry) customer.usage = 0;
-      customer.invoices.push({ id: `inv_${customer.invoices.length + 1}`, plan_ids: [target], status: "paid", total: PRICES[target], currency: "usd", created_at: Date.now(), hosted_invoice_url: "https://invoice.stripe.test/1" });
+      // A free trial (`free_trial`): the plan now, its first invoice when the trial ends. A free plan is never invoiced.
+      const trial = body.free_trial as { duration_length: number } | undefined;
+      customer.trialEndsAt = trial ? Date.now() + trial.duration_length * 86_400_000 : null;
+      if (!trial && PRICES[target] > 0) customer.invoices.push({ id: `inv_${customer.invoices.length + 1}`, plan_ids: [target], status: "paid", total: PRICES[target], currency: "usd", created_at: Date.now(), hosted_invoice_url: "https://invoice.stripe.test/1" });
     }
     return { customer_id: customer.id, payment_url: null };
   };
@@ -272,12 +277,13 @@ export function fakeAutumn() {
         // An immediate upgrade is prorated the way Stripe does by default: the price difference for the part of
         // the 30-day period that is left, to the cent. Never a flat difference of the two monthly prices.
         const left = Math.min(1, Math.max(0, (customer.periodEnd - Date.now()) / (30 * 86_400_000)));
-        const due = downgrade ? 0 : customer.plan ? Math.round((PRICES[target] - PRICES[customer.plan]) * left * 100) / 100 : PRICES[target];
+        const due = downgrade || body.free_trial ? 0 : customer.plan ? Math.round((PRICES[target] - PRICES[customer.plan]) * left * 100) / 100 : PRICES[target];
         return json(200, { currency: "usd", total: due, subtotal: due, line_items: [{ display_name: `${target} plan`, total: due }], next_cycle: { starts_at: customer.periodEnd, total: PRICES[target] }, plan_activates: downgrade ? "on_finalize" : "on_payment", resets_usage: false, incoming: [{ plan_id: target, effective_at: downgrade ? customer.periodEnd : null }] });
       }
       case "/v1/billing.attach": {
         const customer = customerFor(customerId);
-        if (!customer.cardOnFile) {
+        // A free plan needs no card; a card-required trial does, like any paid plan.
+        if (!customer.cardOnFile && PRICES[(body.plan_id as PlanId)] !== 0) {
           state.checkouts.set(customerId, body);
           return json(200, { customer_id: customerId, payment_url: "https://checkout.stripe.test/session", required_action: { code: "payment_method_required", reason: "Add a card." } });
         }
@@ -285,6 +291,8 @@ export function fakeAutumn() {
       }
       case "/v1/billing.update": {
         const customer = customerFor(customerId);
+        // Autumn's own answer, seen in production on December 9, 2026.
+        if (body.cancel_action === "cancel_end_of_cycle" && customer.plan && PRICES[customer.plan] === 0) return json(400, { code: "invalid_request", message: "Free products do not have billing cycles; use cancel: 'immediately' instead." });
         if (body.cancel_action === "cancel_end_of_cycle") customer.canceledAt = Date.now();
         if (body.cancel_action === "cancel_immediately") {
           customer.plan = null;

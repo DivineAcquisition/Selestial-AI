@@ -12,13 +12,13 @@ import { internalAction, internalMutation, internalQuery, type MutationCtx, type
 import { startIntent } from "./billing";
 import { accountFor, billingState, customerIdFor } from "./lib/billing/access";
 import { attach, attachBody } from "./lib/billing/autumn";
-import { AUTUMN, PLANS, RECRUITER_INTRO } from "./lib/billing/catalog";
+import { AUTUMN, isFreeAutumnPlan, PLANS, RECRUITER_FREE, RECRUITER_INTRO } from "./lib/billing/catalog";
 import { syncAccount } from "./lib/billing/reserve";
 import { areaBuilders, type MemberAccess } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { DEMO_FOCUS_WORDS, keyHash } from "./lib/demo/booking";
-import { introEligibility, introFor, linkedBooking, recruiterCheckoutOn, recruiterCredits, releaseIntro, type IntroVerdict } from "./lib/demo/intro";
+import { introEligibility, introFor, linkedBooking, recruiterCheckoutOn, recruiterCredits, recruiterFreeOn, releaseIntro, type IntroVerdict } from "./lib/demo/intro";
 import { appOrigin } from "./lib/invitations";
 import { rateCardAt } from "./lib/messagingBilling/rates";
 import { beginOnboarding } from "./lib/recruiter/onboarding";
@@ -37,6 +37,8 @@ export function recruiterTerms() {
     monthlyCents: PLANS.recruiter.monthlyCents,
     /** Selestial Credits included each month, or null when no allowance is configured (checkout stays closed). */
     credits: recruiterCredits(),
+    /** Recruiter Free's monthly credits (no card, no charge). */
+    freeCredits: RECRUITER_FREE.credits,
     /** The messaging rates in force (units of $0.0001), charged from the prepaid balance, apart from the plan. */
     messaging: rateCardAt(Date.now()).rates,
   };
@@ -139,14 +141,22 @@ export const state = companyQuery({
       .withIndex("by_company_created", (q) => q.eq("companyId", ctx.companyId).gt("createdAt", now - 24 * HOUR))
       .order("desc")
       .take(10);
-    const open = intents.find((row) => (row.offer === "recruiter_intro" || (row.kind === "plan_change" && row.planId === "recruiter")) && (row.stage === "previewing" || row.stage === "awaiting_confirmation" || row.stage === "submitting" || row.stage === "payment_needed"));
+    const open = intents.find((row) => row.offer !== "recruiter_free" && (row.offer === "recruiter_intro" || (row.kind === "plan_change" && row.planId === "recruiter")) && (row.stage === "previewing" || row.stage === "awaiting_confirmation" || row.stage === "submitting" || row.stage === "payment_needed"));
     const onRecruiter = account?.plan === "recruiter";
+    const onFree = onRecruiter && isFreeAutumnPlan(account?.autumnPlanId);
+    const startingFree = intents.find((row) => row.offer === "recruiter_free" && (row.stage === "submitting" || row.stage === "previewing"));
     return {
       role: ctx.role,
       connected: billing.connected,
       plan: account?.plan ?? null,
-      /** Recruiter is paid and active on Autumn's record. */
+      /** Recruiter is active on Autumn's record (paid, or Recruiter Free). */
       active: onRecruiter,
+      /** On Recruiter Free: the paid plans are offered as upgrades. */
+      free: onFree,
+      /** Recruiter Free can be started here: switched on, and the company has no plan yet. */
+      freeAvailable: billing.connected && recruiterFreeOn() && !account?.plan,
+      /** Recruiter Free is being started (no payment): shown as "starting", never offered twice. */
+      startingFree: !onRecruiter && startingFree !== undefined,
       introMonth: account?.autumnPlanId === AUTUMN.recruiterIntroPlan,
       eligibility: verdict.kind,
       /** A purchase is under way: shown as processing, never as "buy again". */
@@ -156,7 +166,7 @@ export const state = companyQuery({
       terms: recruiterTerms(),
       checkoutOpen: recruiterCheckoutOn(),
       /** Recruiter at its regular $39 a month, for a company the introductory month doesn't apply to. */
-      regular: billing.connected && recruiterCheckoutOn() && !onRecruiter && account?.plan !== "operate" && account?.plan !== "expand" && verdict.kind !== "eligible",
+      regular: billing.connected && recruiterCheckoutOn() && (!onRecruiter || onFree) && account?.plan !== "operate" && account?.plan !== "expand" && verdict.kind !== "eligible",
       renewsAt: account?.subscription.periodEnd ?? null,
       progress: onRecruiter || account?.plan === "operate" || account?.plan === "expand" ? await recruiterProgress(ctx, ctx.companyId) : null,
     };
@@ -221,11 +231,40 @@ export const startRegular = ownerMutation({
     if (open) return open._id;
     const account = await accountFor(ctx, ctx.companyId, billing.env);
     if (account?.plan === "operate" || account?.plan === "expand") throw userError(REFUSALS.included);
-    if (account?.plan === "recruiter") throw userError(REFUSALS.subscribed);
+    if (account?.plan === "recruiter" && !isFreeAutumnPlan(account.autumnPlanId)) throw userError(REFUSALS.subscribed);
     // Someone who can still get the $29 month is never charged $39 for it by mistake.
     if ((await introEligibility(ctx, { companyId: ctx.companyId, env: billing.env, account, now })).kind === "eligible") throw userError("Recruiter's $29 first month is available to you. Start it from the button for $29.");
     await recordEvent(ctx, { companyId: ctx.companyId, type: "recruiter.checkout_started", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId }, data: { price: "regular" } });
     return startIntent(ctx, { kind: "plan_change", planId: "recruiter", stage: "previewing", returnTo: "recruiter_start" });
+  },
+});
+
+/**
+ * Starts Recruiter Free, Owner only: no card and no charge, so there is nothing to preview or confirm. Autumn attaches
+ * the free plan at once; billing sync then moves Recruiter's guided setup on, as after a purchase. Offered to a company
+ * with no plan only (lib/billing/catalog.ts RECRUITER_FREE). A second click while one is on its way returns it.
+ */
+export const startFree = ownerMutation({
+  args: {},
+  handler: async (ctx) => {
+    const billing = billingState();
+    if (!billing.connected) throw userError("Billing isn’t available yet.", "limit");
+    if (!recruiterFreeOn()) throw userError("Recruiter Free isn't available yet. Nothing has been charged.");
+    const now = Date.now();
+    const open = (
+      await ctx.db
+        .query("billingIntents")
+        .withIndex("by_company_created", (q) => q.eq("companyId", ctx.companyId).gt("createdAt", now - 30 * 60_000))
+        .order("desc")
+        .take(10)
+    ).find((row) => row.offer === "recruiter_free" && row.stage === "submitting");
+    if (open) return open._id;
+    const account = await accountFor(ctx, ctx.companyId, billing.env);
+    if (account?.plan === "recruiter") throw userError(REFUSALS.subscribed);
+    if (account?.plan) throw userError(REFUSALS.included);
+    await enterForRecruiter(ctx, now);
+    await recordEvent(ctx, { companyId: ctx.companyId, type: "recruiter.free_started", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId }, data: { offer: RECRUITER_FREE.offerId, version: RECRUITER_FREE.version } });
+    return startIntent(ctx, { kind: "plan_change", planId: "recruiter", stage: "submitting", offer: "recruiter_free", returnTo: "recruiter_start" });
   },
 });
 

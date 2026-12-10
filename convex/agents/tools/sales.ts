@@ -12,6 +12,7 @@ import { planFollowUp } from "../../lib/sales/agentFollowUps";
 import { load, SALES, view, type Opp } from "../../lib/sales/agentOpportunity";
 import { openTimes, priceOpportunity, quoteService, quoteTotal, reviewReason, saveAgentQuote } from "../../lib/sales/agentQuotes";
 import { FOLLOW_UP_PURPOSES, type ActionKind, type FollowUpPurpose } from "../../lib/sales/agentSchema";
+import { salesSettings } from "../../lib/sales/settings";
 import { formatCents } from "../../lib/services/words";
 import { defineTool, type AgentTool, type Review, type ToolCtx } from "../runtime/tool";
 import { idField, isRunEntity, own, refuse, sendProblem } from "./common";
@@ -23,9 +24,23 @@ async function opportunityOf(ctx: ToolCtx, id: unknown): Promise<Opp | null> {
   return row ? view(row) : null;
 }
 
-/** Every dollar amount written in the words, in cents. */
+const NUMBER = String.raw`(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{2}))?`;
+/**
+ * Every money amount written in the words, in cents: "$99", "USD 99", "99 dollars", "99 bucks", "99 USD", and a bare
+ * "99.00" (not a time like "10.30 am"). When in doubt it counts as an amount, so the message waits for the owner.
+ */
+const AMOUNT_PATTERNS = [
+  new RegExp(String.raw`(?:\$|\bUSD\s?)\s?${NUMBER}`, "gi"),
+  new RegExp(String.raw`\b${NUMBER}\s?(?:dollars?|bucks|usd)\b`, "gi"),
+  new RegExp(String.raw`(?<![\d$.,:])\b(\d{1,3}(?:,\d{3})+|\d+)\.(\d{2})\b(?!\s?(?:a\.?m\b|p\.?m\b|%))`, "gi"),
+];
 export function amountsIn(text: string): number[] {
-  return [...text.matchAll(/\$\s?(\d{1,3}(?:,\d{3})*|\d+)(?:\.(\d{2}))?/g)].map((match) => Number(match[1].replace(/,/g, "")) * 100 + Number(match[2] ?? 0));
+  const found = new Map<number, number>();
+  for (const pattern of AMOUNT_PATTERNS) {
+    for (const match of text.matchAll(pattern)) found.set(match.index ?? 0, Number(match[1].replace(/,/g, "")) * 100 + Number(match[2] ?? 0));
+  }
+  // The same amount matched by two patterns ("$99.00") is one amount; the price check only needs the set.
+  return [...new Set(found.values())];
 }
 
 /** The amounts the pricing rules produced for this quote: what a message may name. */
@@ -45,13 +60,21 @@ async function customerSend(ctx: ToolCtx, opportunity: Opp | null, words: string
   if (problem) return refuse("Customer message", problem);
   const first = customer.name.split(/\s+/)[0] || "the customer";
   const review: Review = { summary: summary(first), recipient: to ?? undefined, recipientOnRecord: isRunEntity(ctx.run, "salesOpportunities", opportunity._id) };
+  // Before the Owner has seen any of Sales's work, every message waits for them, whatever the level (lib/sales/actions.ts routeAction).
+  if (salesSettings(ctx.company).firstBatchDecidedAt === null) {
+    review.propose = "The Owner reviews Sales's first messages before any goes out on its own.";
+    review.ownerOnly = true;
+  }
   // Prices: only what the rules produced for this opportunity's quote may be named without the owner.
   const named = words.flatMap(amountsIn);
   if (named.length) {
     const quote = opportunity.quoteId ? await ctx.db.get(opportunity.quoteId) : null;
     const allowed = quote ? quotedAmounts(quote) : [];
     const off = named.filter((cents) => !allowed.includes(cents));
-    if (off.length) review.propose = `The message names ${off.map(formatCents).join(", ")}, which the company's pricing rules did not produce for this quote. The owner decides prices.`;
+    if (off.length) {
+      review.propose = `The message names ${off.map(formatCents).join(", ")}, which the company's pricing rules did not produce for this quote. The owner decides prices.`;
+      review.ownerOnly = true;
+    }
   }
   return review;
 }
