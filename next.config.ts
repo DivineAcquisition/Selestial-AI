@@ -33,9 +33,10 @@ const nextConfig: NextConfig = {
   // Google's return after an Owner allows access lands on Selestial's own domain, which Google can verify, and
   // is passed straight through to the backend that handles it (convex/lib/google/oauth.ts, redirectUri). The
   // backend's answer, a redirect into the app, comes back to the browser unchanged. Nothing is read or kept here.
+  // QuickBooks' and HighLevel's returns are passed through the same way. HighLevel uses /oauth/crm/callback
+  // as the canonical path; /oauth/highlevel/callback is kept for compatibility.
   async rewrites() {
     const site = convexSite();
-    // QuickBooks' return (convex/lib/quickbooks/oauth.ts, quickbooksRedirect) is passed through the same way.
     return site
       ? {
           beforeFiles: [
@@ -45,6 +46,7 @@ const nextConfig: NextConfig = {
             // HighLevel wants both on a verified domain and refuses any address containing "highlevel".
             { source: "/oauth/crm/callback", destination: `${site}/oauth/crm/callback` },
             { source: "/webhooks/crm", destination: `${site}/webhooks/crm` },
+            { source: "/oauth/highlevel/callback", destination: `${site}/oauth/highlevel/callback` },
           ],
           afterFiles: [],
           fallback: [],
@@ -66,9 +68,9 @@ const nextConfig: NextConfig = {
           { key: "Cache-Control", value: "no-store" },
         ],
       },
-      // Google's return carries a one-time code in its address: never cached, indexed or sent on.
+      // OAuth returns carry a one-time code in their address: never cached, indexed or sent on.
       {
-        source: "/oauth/:provider(google|quickbooks|crm)/callback",
+        source: "/oauth/:provider(google|quickbooks|highlevel|crm)/callback",
         headers: [
           { key: "Referrer-Policy", value: "no-referrer" },
           { key: "Cache-Control", value: "no-store" },

@@ -286,6 +286,7 @@ import type * as lib_billing_retention from "../lib/billing/retention.js";
 import type * as lib_billing_returns from "../lib/billing/returns.js";
 import type * as lib_billing_simulator from "../lib/billing/simulator.js";
 import type * as lib_billing_simulatorAssumptions from "../lib/billing/simulatorAssumptions.js";
+import type * as lib_billing_trial from "../lib/billing/trial.js";
 import type * as lib_booking_agreement from "../lib/booking/agreement.js";
 import type * as lib_booking_agreementGate from "../lib/booking/agreementGate.js";
 import type * as lib_booking_capacity from "../lib/booking/capacity.js";
@@ -1364,6 +1365,7 @@ declare const fullApi: ApiFromModules<{
   "lib/billing/returns": typeof lib_billing_returns;
   "lib/billing/simulator": typeof lib_billing_simulator;
   "lib/billing/simulatorAssumptions": typeof lib_billing_simulatorAssumptions;
+  "lib/billing/trial": typeof lib_billing_trial;
   "lib/booking/agreement": typeof lib_booking_agreement;
   "lib/booking/agreementGate": typeof lib_booking_agreementGate;
   "lib/booking/capacity": typeof lib_booking_capacity;

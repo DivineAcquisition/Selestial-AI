@@ -29,7 +29,7 @@ export const touchValidator = v.object({
   at: v.number(),
 });
 
-export const META_EVENT_NAMES = ["CompleteRegistration", "InitiateCheckout", "Purchase"] as const;
+export const META_EVENT_NAMES = ["CompleteRegistration", "InitiateCheckout", "StartTrial", "FirstApplicantReceived", "Subscribe", "Purchase", "PlanUpgraded"] as const;
 export type MetaEventName = (typeof META_EVENT_NAMES)[number];
 
 /**
@@ -63,6 +63,15 @@ export const acquisitionTables = {
     registeredAt: v.optional(v.number()),
     /** The member who created the company: their email is the one Meta may receive (hashed). Invited members never are. */
     ownerMemberId: v.optional(v.id("members")),
+    /**
+     * The company was created before the owner's email was verified. CompleteRegistration waits until it is
+     * (acquisition.confirmRegistration). Absent or false: nothing is waiting.
+     */
+    registrationAwaitingVerification: v.optional(v.boolean()),
+    /** Autumn showed a card-required trial actually running. StartTrial was decided then, once. */
+    trialActivatedAt: v.optional(v.number()),
+    /** The first genuine application (lib/acquisition/applicants.ts). Once, so a later one is not another event. */
+    firstApplicantAt: v.optional(v.number()),
     recruiterActivatedAt: v.optional(v.number()),
     updatedAt: v.number(),
   }).index("by_company", ["companyId"]),

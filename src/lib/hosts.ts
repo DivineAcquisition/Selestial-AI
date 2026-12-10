@@ -163,10 +163,10 @@ export function roleOfPath(pathname: string): PathRole {
   if (path === "/api/address") return "shared";
   // Published tutorial videos, posters and captions: the docs host plays the same files the workspace does.
   if (under(path, "/tutorials")) return "shared";
-  // Google's and QuickBooks' return after an Owner allows access, passed straight through to the backend (next.config.ts).
+  // OAuth returns (Google, QuickBooks, HighLevel) after an Owner allows access, and HighLevel's signed events, passed
+  // straight through to the backend (next.config.ts). /oauth/highlevel/callback is HighLevel's first address, kept.
   if (path === "/oauth/google/callback" || path === "/oauth/quickbooks/callback") return "shared";
-  // HighLevel's install return and its events, passed through the same way.
-  if (path === "/oauth/crm/callback" || path === "/webhooks/crm") return "shared";
+  if (path === "/oauth/crm/callback" || path === "/oauth/highlevel/callback" || path === "/webhooks/crm") return "shared";
   // Selestial Partners: the program, the portal and partners' referral links.
   if (under(path, PARTNERS_PATH) || under(path, REFERRAL_LINK_PATH)) return "partners";
   // The access host: the campaign page and its booking page, the Recruiter offer, and Founding Access with its
@@ -214,11 +214,16 @@ export function decide(request: HostRequest, map: HostMap): Decision {
   const noindex = role !== "public" && role !== "founding" && role !== "docs" && !(role === "partners" && (request.pathname === "/" || request.pathname === ""));
   // The access host never takes a sign-in return: those belong to the workspace host.
   if (role === "founding" && under(request.pathname, "/oauth")) return { kind: "not_found", message: "Not found." };
+  // HighLevel's OAuth callback must land on the app host so the redirect_uri in the token exchange matches
+  // what HIGHLEVEL_REDIRECT_URI says. Installs that still have www registered are redirected to app.
+  const safe = request.method === undefined || request.method === "GET" || request.method === "HEAD";
+  if (role === "public" && safe && map.app && request.pathname === "/oauth/crm/callback") {
+    return { kind: "redirect", to: `${map.app}${request.pathname}${request.search ?? ""}` };
+  }
   if (path === "shared") return { kind: "next", noindex };
 
   if (UNBUILT_ROLES.includes(role)) return { kind: "not_found", message: UNBUILT_MESSAGE[role] };
 
-  const safe = request.method === undefined || request.method === "GET" || request.method === "HEAD";
   const send = (to: HostRole, pathname: string): Decision => {
     const origin = map[to];
     // The right host is not set up yet, so there is nowhere to send the person: serve it here.

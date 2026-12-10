@@ -150,9 +150,9 @@ To use a different event type, set the `NEXT_PUBLIC_CAL_BOOKING_URL` environment
 | `NEXT_PUBLIC_CAL_BOOKING_URL` | Vercel (Next.js) | The Cal.com booking URL. Defaults to `https://cal.com/malik-sannie-sfhzzi/30min`. Set this to change the calendar. |
 | `CAL_WEBHOOK_SECRET` | Convex | The secret of the Cal.com webhook. Must match the secret configured in Cal.com. Without it, every delivery is refused and pages stay "confirming". |
 
-The Recruiter landing page (/recruiter) also sells Recruiter directly: its buttons say "Start Recruiter — $39/month"
-and lead through sign-up to /app/recruiter-start, which offers the $29 month when a verified booking is linked
-and $39 otherwise (`recruiterOffer.startRegular`). The hero keeps "Book a call" beside it.
+The Recruiter landing page (/recruiter) also offers Recruiter directly. While `RECRUITER_FREE=on`, the price
+reads Free and the buttons say "Get My Free AI Recruiter". They lead through sign-up to /app/recruiter-start.
+The hero keeps "Book a call" beside the button.
 
 ## The videos
 

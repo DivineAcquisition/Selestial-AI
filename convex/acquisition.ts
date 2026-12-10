@@ -2,15 +2,18 @@
  * Selestial's own acquisition measurement: from a campaign click to a company's first paid subscription.
  * docs/marketing/meta-conversions.md is the event contract; this file is where each event is decided.
  *
- *   CompleteRegistration  a NEW company created by its Owner (companies.create). One per sign-in identity: the
- *                         same person creating a second company, or anyone joining by invitation, is not a
- *                         new registration.
+ *   CompleteRegistration  a NEW company created by its Owner (companies.create), and only once that owner's
+ *                         email is verified. One per sign-in identity: the same person creating a second company,
+ *                         or anyone joining by invitation, is not a new registration.
  *   InitiateCheckout      a real payment page was opened for a plan (Autumn answered with a checkout URL). Not a
  *                         button press, not a preview, not a top-up. Once per purchase attempt.
- *   Purchase              Stripe's signed invoice.paid for Selestial's own account, read back from Stripe, for
- *                         the company's FIRST successful non-zero plan payment. Its value is what was actually
- *                         paid, without tax, in the invoice's currency. Never from a browser, a success page, a
- *                         subscription record, a trial or a pending payment. Once per company, ever.
+ *   StartTrial            Autumn shows a card-required trial actually running (trial end in the future). Not the
+ *                         checkout page, not a $0 invoice. Once per company. No price is sent: nothing was paid.
+ *   FirstApplicantReceived  the company's first genuine application (lib/acquisition/applicants.ts). Once.
+ *   Subscribe             the company's first successful, non-zero recurring plan payment. The revenue conversion.
+ *   Purchase              that same first payment, with its value, for revenue attribution. Not a renewal, not an
+ *                         upgrade, not a top-up. Once per company, ever.
+ *   PlanUpgraded          a later verified payment that moved a Recruiter company onto the full platform.
  *   RecruiterActivated    internal only (acquisitionJourneys.recruiterActivatedAt). Not sent to Meta.
  *
  * Every payment, refund and cancellation is kept in revenueEvents by kind, so renewals, upgrades and top-ups
@@ -27,11 +30,11 @@ import { customerHintOf, customerHintOfCustomer } from "./lib/billing/lock";
 import { syncAccount } from "./lib/billing/reserve";
 import { classifyPaidInvoice, productOfPlan, reportedValueCents, type PaidInvoice, type Product } from "./lib/acquisition/classify";
 import { journeyArg, journeyOf, upsertJourney, type JourneyArg } from "./lib/acquisition/journey";
-import { ownerMutation, staffQuery } from "./lib/builders";
+import { mayRecordMetaEvent } from "./lib/acquisition/metaGate";
+import { ownerMutation, signedInMutation, staffQuery } from "./lib/builders";
 import { onRevenueEvent as partnerRevenue } from "./partners";
 import { notAllowed } from "./lib/errors";
 import { getPlatformCustomer, getPlatformInvoice, type RawPlatformInvoice } from "./lib/finance/stripe";
-import { metaConfig } from "./lib/meta/capi";
 import { queueMetaEvent } from "./metaConversions";
 import { onFirstPayment, onPlanEnded } from "./prospects";
 
@@ -43,17 +46,52 @@ const PLAN_RECHECKS = [1, 5, 15, 60].map((m) => m * MINUTE);
 
 /**
  * Called by companies.create in the same transaction as the company. Writes the journey and, for a person's
- * first company only, queues CompleteRegistration.
+ * first company only, queues CompleteRegistration once their email is verified.
  */
-export async function recordRegistration(ctx: MutationCtx, input: { companyId: Id<"companies">; memberId: Id<"members">; userId: string; journey: JourneyArg | undefined; now: number }): Promise<void> {
-  await upsertJourney(ctx, input.companyId, input.journey, { ownerMemberId: input.memberId, registeredAt: input.now });
+export async function recordRegistration(ctx: MutationCtx, input: { companyId: Id<"companies">; memberId: Id<"members">; userId: string; journey: JourneyArg | undefined; now: number; emailVerified: boolean }): Promise<void> {
+  const journey = await upsertJourney(ctx, input.companyId, input.journey, { ownerMemberId: input.memberId, registeredAt: input.now });
+  // An unverified session is not an account yet. The event waits until the same person comes back verified.
+  if (!input.emailVerified) {
+    await ctx.db.patch(journey._id, { registrationAwaitingVerification: true, updatedAt: input.now });
+    return;
+  }
+  await queueRegistration(ctx, input.userId, input.companyId, input.now);
+}
+
+/** One CompleteRegistration for a person's first company. A second company, or an invitation, is not one. */
+async function queueRegistration(ctx: MutationCtx, userId: string, companyId: Id<"companies">, occurredAt: number): Promise<void> {
   const earlier = await ctx.db
     .query("companies")
-    .withIndex("by_creator_setupKey", (q) => q.eq("createdBy", input.userId))
+    .withIndex("by_creator_setupKey", (q) => q.eq("createdBy", userId))
     .take(2);
-  if (earlier.some((company) => company._id !== input.companyId)) return;
-  await queueMetaEvent(ctx, { eventName: "CompleteRegistration", eventId: `registration_${input.companyId}`, companyId: input.companyId, occurredAt: input.now, sourcePath: "/signup" });
+  if (earlier.some((company) => company._id !== companyId)) return;
+  await queueMetaEvent(ctx, { eventName: "CompleteRegistration", eventId: `registration_${companyId}`, companyId, occurredAt, sourcePath: "/signup" });
 }
+
+/**
+ * The workspace calls this once a signed-in person is in a company. It does nothing unless that person
+ * created a company before their email was verified and the email is verified now.
+ */
+export const confirmRegistration = signedInMutation({
+  args: {},
+  handler: async (ctx) => {
+    if (!ctx.emailVerified) return null;
+    const companies = await ctx.db
+      .query("companies")
+      .withIndex("by_creator_setupKey", (q) => q.eq("createdBy", ctx.userId))
+      .take(20);
+    const waiting = [];
+    for (const company of companies) {
+      const journey = await journeyOf(ctx, company._id);
+      if (journey?.registrationAwaitingVerification) waiting.push({ company, journey });
+    }
+    if (waiting.length === 0) return null;
+    const first = [...waiting].sort((a, b) => a.company.createdAt - b.company.createdAt)[0];
+    for (const row of waiting) await ctx.db.patch(row.journey._id, { registrationAwaitingVerification: false, updatedAt: Date.now() });
+    await queueRegistration(ctx, ctx.userId, first.company._id, first.journey.registeredAt ?? first.company.createdAt);
+    return null;
+  },
+});
 
 /**
  * The Owner's browser refreshes the journey when it opens a checkout: a later campaign visit and the current
@@ -69,6 +107,25 @@ export const noteJourney = ownerMutation({
 });
 
 // ── Checkout ────────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Called from billing.storeAccount when Autumn's own record shows a trial still running. Once per company.
+ * A checkout page, a preview, and a $0 invoice are not a trial: those never reach here.
+ */
+export async function recordTrialActivated(ctx: MutationCtx, input: { companyId: Id<"companies">; autumnPlanId: string | null; at: number }): Promise<void> {
+  const product = productOfPlan(input.autumnPlanId);
+  if (product !== "recruiter" && product !== "platform") return;
+  const existing = await journeyOf(ctx, input.companyId);
+  if (existing?.trialActivatedAt !== undefined) return;
+  const now = Date.now();
+  // Autumn's start time, when it is a real recent moment. A missing or ancient one would be refused by Meta,
+  // so the moment Selestial first confirmed the trial is used instead.
+  const at = input.at <= now + MINUTE && now - input.at < 6 * 86_400_000 ? input.at : now;
+  if (existing) await ctx.db.patch(existing._id, { trialActivatedAt: at, updatedAt: now });
+  else await ctx.db.insert("acquisitionJourneys", { companyId: input.companyId, adsAllowed: false, trialActivatedAt: at, updatedAt: now });
+  if (!mayRecordMetaEvent()) return;
+  await queueMetaEvent(ctx, { eventName: "StartTrial", eventId: `trial_${input.companyId}`, companyId: input.companyId, occurredAt: at, sourcePath: "/app/settings/billing", product });
+}
 
 /** Called when a plan purchase got a real payment page. Only before the company's first payment. */
 export async function recordCheckoutOpened(ctx: MutationCtx, intent: Doc<"billingIntents">): Promise<void> {
@@ -212,9 +269,16 @@ export const recordPaid = internalMutation({
     if (classification.kind === "first_payment") {
       // Selestial's own acquisition pipeline: the opportunity is won only from this verified payment.
       await onFirstPayment(ctx, args.companyId, invoice.paidAt);
-      // Sandbox billing only ever reaches Meta as a test event.
-      if (state.env === "production" || metaConfig().testEventCode) {
-        await queueMetaEvent(ctx, { eventName: "Purchase", eventId: `purchase_${id}`, companyId: args.companyId, occurredAt: invoice.paidAt, sourcePath: "/app/settings/billing", product: classification.product, valueCents, currency: invoice.currency, revenueEventId: id });
+    }
+    // Sandbox billing only ever reaches Meta as a test event. A renewal is kept above and is not sent:
+    // it is not a new subscriber, a new purchase, or an upgrade.
+    if (mayRecordMetaEvent() && (classification.kind === "first_payment" || classification.kind === "upgrade")) {
+      const shared = { companyId: args.companyId, occurredAt: invoice.paidAt, sourcePath: "/app/settings/billing", product: classification.product, valueCents, currency: invoice.currency, revenueEventId: id };
+      if (classification.kind === "first_payment") {
+        await queueMetaEvent(ctx, { ...shared, eventName: "Subscribe", eventId: `subscribe_${id}` });
+        await queueMetaEvent(ctx, { ...shared, eventName: "Purchase", eventId: `purchase_${id}` });
+      } else {
+        await queueMetaEvent(ctx, { ...shared, eventName: "PlanUpgraded", eventId: `upgrade_${id}` });
       }
     }
     return classification.kind;
@@ -317,6 +381,7 @@ export const report = staffQuery({
     const campaigns = new Map<string, { label: string; companies: number; cents: Record<string, number> }>();
     let unattributed = 0;
     let activated = 0;
+    let applicants = 0;
     for (const row of rows) {
       const label = touchLabel(row.first);
       if (!label) unattributed += 1;
@@ -327,6 +392,7 @@ export const report = staffQuery({
       campaigns.set(key, entry);
       const journey = await journeyOf(ctx, row.companyId);
       if (journey?.recruiterActivatedAt !== undefined) activated += 1;
+      if (journey?.firstApplicantAt !== undefined) applicants += 1;
     }
     return {
       env,
@@ -336,6 +402,7 @@ export const report = staffQuery({
       recruiterFirstPurchases: rows.filter((row) => row.product === "recruiter").length,
       platformFirstPurchases: rows.filter((row) => row.product === "platform").length,
       activatedRecruiterCustomers: activated,
+      withFirstApplicant: applicants,
       unattributed,
       byFirstTouch: [...campaigns.values()].sort((a, b) => b.companies - a.companies).slice(0, 25),
       other: others,
