@@ -10,17 +10,13 @@ import type { Doc, Id } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
 import { needsOneByOne, reasonsFor, type DecisionReasons } from "./lib/approvalReasons";
 import { companyQuery, type MemberAccess } from "./lib/builders";
-import { agentVerdict, verifiedPlan } from "./lib/billing/access";
-import { isFullPlan } from "./lib/billing/catalog";
+import { agentVerdict } from "./lib/billing/access";
 import { AGENT_PROFILES, departmentOf, DEPARTMENTS } from "./lib/departments";
 import { staffing } from "./lib/dispatch/crew";
 import { coverRun, type RunStep } from "./lib/dispatch/run";
 import { dispatchSettings } from "./lib/dispatch/settings";
 import { coverKey, jobApprovals } from "./lib/dispatch/workflow";
 import { maySee, qualityTaskHidden } from "./lib/quality/cases";
-import { STAGES as APPLICATION_STAGES, type Stage as ApplicationStage } from "./lib/recruiter/schema";
-import { memberMayUse, type Area } from "./lib/areas";
-import { ownerCard } from "./lib/operations/owner";
 import { liveTaskByKey } from "./lib/taskState";
 import { isManager } from "./lib/roles";
 import { AGENTS, type Agent } from "./lib/statuses";
@@ -322,23 +318,7 @@ export type Decision = {
   reasons: DecisionReasons | null;
   /** Prices, refunds above the limit and hiring outcomes: decided one at a time, never in bulk. */
   oneByOne: boolean;
-  /**
-   * The open situation this decision belongs to (convex/intelligence), when there is one. Home shows it once, on the
-   * situation's card, and not again under Needs you; the Approvals page lists it with the situation named.
-   */
-  partOf: { id: Id<"situations">; title: string } | null;
 };
-
-/** Open situations' owner tasks, so a decision that is part of one is shown once. */
-async function situationTasks(ctx: Ctx): Promise<Map<string, { id: Id<"situations">; title: string }>> {
-  const open = await ctx.db
-    .query("situations")
-    .withIndex("by_company_status_seen", (q) => q.eq("companyId", ctx.companyId).eq("status", "open"))
-    .take(50);
-  const byTask = new Map<string, { id: Id<"situations">; title: string }>();
-  for (const row of open) if (row.ownerTaskId) byTask.set(row.ownerTaskId, { id: row._id, title: row.title });
-  return byTask;
-}
 
 async function runFor(ctx: Ctx, agent: Agent, about: Doc<"tasks">["about"], asOf: number): Promise<RunStep[]> {
   if (agent !== "dispatch" || about?.table !== "jobs") return [];
@@ -350,7 +330,6 @@ export const decisions = companyQuery({
   args: { asOf: v.number() },
   handler: async (ctx, args): Promise<Decision[]> => {
     const { approvals, tasks } = await openDecisions(ctx);
-    const partOf = await situationTasks(ctx);
     const items: Decision[] = [];
     for (const approval of approvals) {
       const context = await aboutContext(ctx, approval.about, args.asOf);
@@ -375,7 +354,6 @@ export const decisions = companyQuery({
         run: await runFor(ctx, approval.agent, approval.about, args.asOf),
         reasons: reasonsFor(approval),
         oneByOne: needsOneByOne(approval),
-        partOf: approval.taskId ? (partOf.get(approval.taskId) ?? null) : null,
       });
     }
     for (const task of tasks) {
@@ -396,7 +374,6 @@ export const decisions = companyQuery({
         run: await runFor(ctx, task.agent, task.about, args.asOf),
         reasons: null,
         oneByOne: false,
-        partOf: partOf.get(task._id) ?? null,
       });
     }
     return items.sort((a, b) => a.deadline - b.deadline);
@@ -511,231 +488,6 @@ export const sidebar = companyQuery({
   },
 });
 
-// ── Business health ───────────────────────────────────────────────────────────────────────────────
-
-/** Rows read per status for a health count. A count that reaches it is shown as "N+". */
-const HEALTH_CAP = 500;
-
-export type HealthRow = {
-  key: "sales" | "coverage" | "recruiting" | "customers" | "quality" | "systems";
-  label: string;
-  /** The headline, counted from the record. */
-  value: string;
-  /** What is behind it, in one clause. Null when the headline says it all. */
-  detail: string | null;
-  /** attention: a person has a step to take, or something is late or short. ok: nothing is waiting on anyone here. */
-  tone: "ok" | "attention";
-  /** Where the page behind it is: a navigation destination id (src/lib/app/navigation.ts), or a settings path. */
-  to: { nav: string } | { href: string };
-};
-
-/** Whether Home shows this agent's part of the business: the plan includes the agent and this person works in its area. */
-function covers(ctx: Ctx, agent: Agent, area: Area = "operations"): boolean {
-  return agentVerdict(ctx.company, agent).ok && memberMayUse(ctx.member, ctx.role, area);
-}
-
-/** A count from reads bounded by HEALTH_CAP. It reads "N+" when any read came back full, so a big number is never shown short. */
-function tally() {
-  let n = 0;
-  let full = false;
-  return {
-    /** `read` is how many rows the read returned, when `rows` is a filtered part of them. */
-    add<T>(rows: T[], read = rows.length): T[] {
-      n += rows.length;
-      if (read >= HEALTH_CAP) full = true;
-      return rows;
-    },
-    get n() {
-      return n;
-    },
-    get words() {
-      return `${n}${full ? "+" : ""}`;
-    },
-  };
-}
-
-/** Applications in each stage that is still in progress (not withdrawn or closed). */
-async function applicantCounts(ctx: Ctx): Promise<{ byStage: Record<ApplicationStage, number>; active: ReturnType<typeof tally> }> {
-  const byStage = Object.fromEntries(APPLICATION_STAGES.map((stage) => [stage, 0])) as Record<ApplicationStage, number>;
-  const active = tally();
-  for (const stage of APPLICATION_STAGES) {
-    if (stage === "withdrawn" || stage === "closed") continue;
-    const rows = await ctx.db
-      .query("applications")
-      .withIndex("by_company_stage", (q) => q.eq("companyId", ctx.companyId).eq("stage", stage))
-      .take(HEALTH_CAP);
-    byStage[stage] = active.add(rows).length;
-  }
-  return { byStage, active };
-}
-
-/**
- * The state of each part of the business this company has and this person works in, one row each, counted from the
- * record. A part the plan does not include is left out rather than shown as zero; nothing here is estimated.
- */
-export const health = companyQuery({
-  args: { asOf: v.number() },
-  handler: async (ctx, args): Promise<HealthRow[]> => {
-    const rows: HealthRow[] = [];
-    const withYou = async (agent: Agent) =>
-      (
-        await ctx.db
-          .query("tasks")
-          .withIndex("by_company_agent_status", (q) => q.eq("companyId", ctx.companyId).eq("agent", agent).eq("status", "needs_decision"))
-          .take(HEALTH_CAP)
-      ).length;
-
-    if (covers(ctx, "sales")) {
-      const stage = (name: "new" | "qualifying" | "quoting") =>
-        ctx.db
-          .query("salesOpportunities")
-          .withIndex("by_company_stage", (q) => q.eq("companyId", ctx.companyId).eq("stage", name))
-          .take(HEALTH_CAP);
-      const open = tally();
-      open.add(await stage("new"));
-      open.add(await stage("qualifying"));
-      const quotesOut = open.add(await stage("quoting")).filter((row) => row.milestone === "quote_sent").length;
-      const yours = await withYou("sales");
-      rows.push({
-        key: "sales",
-        label: "Sales",
-        value: open.n === 0 ? "No open opportunities" : `${open.words} open ${open.n === 1 ? "opportunity" : "opportunities"}`,
-        detail: yours > 0 ? `${yours} waiting on you` : quotesOut > 0 ? `${plural(quotesOut, "quote")} out, waiting on the customer` : null,
-        tone: yours > 0 ? "attention" : "ok",
-        to: { nav: "sales.pipeline" },
-      });
-    }
-
-    if (covers(ctx, "dispatch")) {
-      const ahead = (await visitsBetween(ctx, args.asOf, args.asOf + 7 * DAY)).filter((visit) => visit.state !== "cancelled" && visit.state !== "completed");
-      const short = ahead.filter((visit) => isUnstaffed(visit.state));
-      const soon = short.filter((visit) => visit.startsAt < args.asOf + DAY).length;
-      rows.push({
-        key: "coverage",
-        label: "Coverage",
-        value: ahead.length === 0 ? "No visits in the next 7 days" : short.length === 0 ? "Every visit covered" : `${plural(short.length, "visit")} short of a cleaner`,
-        detail:
-          ahead.length === 0
-            ? null
-            : short.length === 0
-              ? `${plural(ahead.length, "visit")} in the next 7 days, each with every cleaner accepted`
-              : `Of ${plural(ahead.length, "visit")} in the next 7 days${soon > 0 ? `; ${soon} start${soon === 1 ? "s" : ""} within a day` : ""}`,
-        tone: short.length > 0 ? "attention" : "ok",
-        to: { nav: "dispatch.offers-coverage" },
-      });
-    }
-
-    if (covers(ctx, "recruiter", "recruiting")) {
-      const { byStage, active } = await applicantCounts(ctx);
-      const yours = byStage.decision_pending + byStage.invitation_awaiting_approval;
-      const needs = (
-        await ctx.db
-          .query("hiringNeeds")
-          .withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", "open"))
-          .take(200)
-      ).length;
-      rows.push({
-        key: "recruiting",
-        label: "Recruiting",
-        value: active.n === 0 ? "No applicants in progress" : `${active.words} ${active.n === 1 ? "applicant" : "applicants"} in progress`,
-        detail: yours > 0 ? `${yours} waiting on your decision` : needs > 0 ? `${plural(needs, "open hiring need")}` : null,
-        tone: yours > 0 ? "attention" : "ok",
-        to: { nav: "recruiter.applicants" },
-      });
-    }
-
-    const care = covers(ctx, "customer-care");
-    const retention = covers(ctx, "retention");
-    if (care || retention) {
-      const open = tally();
-      let urgent = 0;
-      let late = 0;
-      if (care) {
-        for (const status of ["new", "in_progress", "waiting_customer", "waiting_team", "waiting_owner"] as const) {
-          const found = await ctx.db
-            .query("careRequests")
-            .withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", status))
-            .take(HEALTH_CAP);
-          open.add(found);
-          urgent += found.filter((row) => row.urgency === "urgent" && row.owner.kind !== "member").length;
-          late += found.filter((row) => row.promised && row.promised.by < args.asOf).length;
-        }
-      }
-      if (retention) {
-        for (const status of ["needs_attention", "needs_context", "action_underway", "waiting_on_customer", "monitoring"] as const) {
-          const found = await ctx.db
-            .query("retentionCases")
-            .withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", status))
-            .take(HEALTH_CAP);
-          open.add(found);
-          if (status === "needs_attention" || status === "needs_context") urgent += found.filter((row) => row.serious && !row.heldBy).length;
-          if (status !== "waiting_on_customer" && status !== "monitoring") late += found.filter((row) => row.dueAt < args.asOf).length;
-        }
-      }
-      const [one, many] = care && retention ? ["request or case", "requests and cases"] : care ? ["request", "requests"] : ["case", "cases"];
-      rows.push({
-        key: "customers",
-        label: "Customers",
-        value: open.n === 0 ? `No open ${many}` : `${open.words} open ${open.n === 1 ? one : many}`,
-        detail: urgent > 0 ? `${urgent} urgent or serious, not taken yet` : late > 0 ? `${late} past the time promised` : null,
-        tone: urgent > 0 || late > 0 ? "attention" : "ok",
-        to: { nav: care ? "customer-care.requests" : "retention.needs-attention" },
-      });
-    }
-
-    if (covers(ctx, "quality")) {
-      const open = tally();
-      let serious = 0;
-      let deciding = 0;
-      let overdue = 0;
-      for (const stage of ["needs_context", "investigating", "needs_decision", "action_underway", "verifying"] as const) {
-        // Only cases this person may see, so a restricted case is not hinted at by a count.
-        const read = await ctx.db
-          .query("qualityCases")
-          .withIndex("by_company_stage", (q) => q.eq("companyId", ctx.companyId).eq("stage", stage))
-          .take(HEALTH_CAP);
-        const found = open.add(
-          read.filter((row) => maySee(row, { role: ctx.role, memberId: ctx.member._id })),
-          read.length,
-        );
-        serious += found.filter((row) => row.serious && !row.serious.decision).length;
-        if (stage === "needs_decision") deciding += found.length;
-        overdue += found.filter((row) => row.dueAt < args.asOf).length;
-      }
-      rows.push({
-        key: "quality",
-        label: "Quality",
-        value: open.n === 0 ? "No open cases" : `${open.words} open ${open.n === 1 ? "case" : "cases"}`,
-        detail: serious > 0 ? `${serious} serious, waiting on the Owner` : deciding > 0 ? `${deciding} waiting on a decision` : overdue > 0 ? `${overdue} past due` : null,
-        tone: serious > 0 || deciding > 0 || overdue > 0 ? "attention" : "ok",
-        to: { nav: "quality.cases" },
-      });
-    }
-
-    // Problems with connections and Selestial's own systems: the same incidents the issue cards show, counted.
-    if (isManager(ctx.role)) {
-      const open = await ctx.db
-        .query("incidents")
-        .withIndex("by_company_resolved", (q) => q.eq("companyId", ctx.companyId).eq("resolvedAt", 0))
-        .take(50);
-      const cards = open.flatMap((incident) => {
-        const card = ownerCard(incident);
-        return card ? [card] : [];
-      });
-      const yours = cards.filter((card) => card.tone === "action").length;
-      rows.push({
-        key: "systems",
-        label: "Connections",
-        value: cards.length === 0 ? "No known problems" : yours > 0 ? `${plural(yours, "problem")} need${yours === 1 ? "s" : ""} you` : `${plural(cards.length, "problem")} being fixed`,
-        detail: cards.length === 0 ? null : yours > 0 && cards.length > yours ? `${cards.length - yours} more being fixed by Selestial` : yours > 0 ? null : "Selestial is handling it; nothing is needed from you",
-        tone: yours > 0 ? "attention" : "ok",
-        to: { href: "/app/settings/integrations" },
-      });
-    }
-    return rows;
-  },
-});
-
 export type AgentState = "not_built" | "paused" | "needs_you" | "waiting" | "working" | "clear";
 export type WorkLine = {
   taskId: Id<"tasks">;
@@ -747,53 +499,7 @@ export type WorkLine = {
   followUpAt: number | null;
 };
 
-/**
- * What an agent has actually carried out, from the runtime's run records (convex/agents/runtime) and closed tasks.
- * Counts only what the record shows; an agent that has done nothing today shows zeros, never an estimate.
- */
-export type Execution = {
-  /** Runtime runs queued or running now. */
-  running: number;
-  /** Runtime runs stopped on an approval. */
-  waitingApproval: number;
-  /** Runtime runs that ended done since the start of today, company time. */
-  doneToday: number;
-  /** Runtime runs that failed since the start of today. */
-  failedToday: number;
-  /** Tasks this agent closed since the start of today. */
-  closedToday: number;
-  /** Why the agent takes no steps, when it takes none: paused, not in the plan, or not released. Null when it may work. */
-  blocked: string | null;
-};
-
-/** The newest runs and closed tasks read per agent for Execution: today's work and anything still live sits within them. */
-const EXECUTION_READ = 100;
-
-async function executionOf(ctx: Ctx, agent: Agent, asOf: number): Promise<Execution> {
-  const dayStart = startOfLocalDay(asOf, ctx.company.timezone);
-  const runs = await ctx.db
-    .query("agentRuns")
-    .withIndex("by_company_agent_created", (q) => q.eq("companyId", ctx.companyId).eq("agent", agent))
-    .order("desc")
-    .take(EXECUTION_READ);
-  const closed = await ctx.db
-    .query("tasks")
-    .withIndex("by_company_agent_status", (q) => q.eq("companyId", ctx.companyId).eq("agent", agent).eq("status", "done"))
-    .order("desc")
-    .take(EXECUTION_READ);
-  const today = (at: number | undefined) => at !== undefined && at >= dayStart && at <= asOf;
-  const verdict = agentVerdict(ctx.company, agent);
-  return {
-    running: runs.filter((run) => run.status === "queued" || run.status === "running").length,
-    waitingApproval: runs.filter((run) => run.status === "waiting_approval").length,
-    doneToday: runs.filter((run) => run.status === "done" && today(run.finishedAt)).length,
-    failedToday: runs.filter((run) => run.status === "failed" && today(run.finishedAt)).length,
-    closedToday: closed.filter((task) => today(task.closedAt)).length,
-    blocked: ctx.company.pausedAgents.includes(agent) ? "Paused. It takes no steps until it is resumed." : verdict.ok ? null : verdict.message,
-  };
-}
-
-async function agentWork(ctx: Ctx, agent: Agent, asOf?: number) {
+async function agentWork(ctx: Ctx, agent: Agent) {
   const read = (status: "open" | "waiting" | "needs_decision") =>
     ctx.db
       .query("tasks")
@@ -829,8 +535,6 @@ async function agentWork(ctx: Ctx, agent: Agent, asOf?: number) {
     state,
     counts: { open: open.length, waiting: waiting.length, needsDecision: needsDecision.length },
     lines,
-    /** Present when the caller passed the time: Home's "In progress" shows it. */
-    execution: asOf !== undefined && profile.built ? await executionOf(ctx, agent, asOf) : null,
   };
 }
 
@@ -851,12 +555,12 @@ function summarize(agents: Awaited<ReturnType<typeof agentWork>>[]): string {
 
 /** Departments with the agents inside them and the actual state of their work. */
 export const team = companyQuery({
-  args: { asOf: v.optional(v.number()) },
-  handler: async (ctx, args) => {
+  args: {},
+  handler: async (ctx) => {
     const out = [];
     for (const department of DEPARTMENTS) {
       const agents = [];
-      for (const agent of department.agents) agents.push(await agentWork(ctx, agent, args.asOf));
+      for (const agent of department.agents) agents.push(await agentWork(ctx, agent));
       out.push({ id: department.id, name: department.name, purpose: department.purpose, summary: summarize(agents), agents });
     }
     return { timezone: ctx.company.timezone, departments: out };
