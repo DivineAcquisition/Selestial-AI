@@ -4,6 +4,7 @@
  * included, is seen once. Only the response's `model` and `usage` numbers and its request id are kept: never a
  * prompt, a message, an answer or a header. A run records its meter afterwards (convex/agentUsage.ts).
  */
+import { nativeClaudeId } from "./claude";
 
 export type MeteredCall = {
   provider: "anthropic";
@@ -36,7 +37,8 @@ export function usageOf(body: unknown): Pick<MeteredCall, "model" | "inputTokens
   const row = body as { model?: unknown; usage?: Record<string, unknown> };
   if (!row.usage || typeof row.usage !== "object") return null;
   return {
-    model: typeof row.model === "string" ? row.model.slice(0, 100) : "unknown",
+    // A model OpenRouter served ("anthropic/claude-sonnet-5.5") is recorded under the registry's id, so its rates are known.
+    model: typeof row.model === "string" ? nativeClaudeId(row.model).slice(0, 100) : "unknown",
     inputTokens: count(row.usage.input_tokens),
     outputTokens: count(row.usage.output_tokens),
     cacheReadTokens: count(row.usage.cache_read_input_tokens),

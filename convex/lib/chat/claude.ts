@@ -16,11 +16,12 @@ import Anthropic from "@anthropic-ai/sdk";
 
 import type { ModelEntry } from "../ai/registry";
 import { ModelError, type ChatModel, type ModelReply } from "./model";
+import { claudeClient } from "../ai/claude";
 
 const BETAS = ["server-side-fallback-2026-07-01"];
 
 export function claudeChatModel(apiKey: string, entry: ModelEntry, options: { fetch?: typeof fetch; maxRetries?: number } = {}): ChatModel {
-  const client = new Anthropic({ apiKey, timeout: entry.timeoutMs, maxRetries: options.maxRetries ?? 2, fetch: options.fetch });
+  const client = claudeClient({ apiKey, timeout: entry.timeoutMs, maxRetries: options.maxRetries ?? 2, fetch: options.fetch });
   return {
     name: "claude",
     async respond(request): Promise<ModelReply> {

@@ -12,12 +12,12 @@
  * a draft run says so and charges nothing. The Claude writer follows the same request pattern as the other readers
  * in this codebase and has NOT been verified against the live API from this work (no key was available).
  */
-import Anthropic from "@anthropic-ai/sdk";
 
 import { REGISTRY } from "../ai/registry";
 import type { UsageMeter } from "../ai/meter";
 import { isPresenterDemo, modelChoice } from "../presenter/identity";
 import { preparedCampaignDraft } from "../presenter/marketingDraft";
+import { claudeClient, claudeKey } from "../ai/claude";
 
 export type DraftInput = {
   company: string;
@@ -214,7 +214,7 @@ export function planPrompt(input: PlanInput): string {
 
 function claude(apiKey: string, meter?: UsageMeter): MarketingDrafter {
   const entry = REGISTRY.reasoning.primary;
-  const client = new Anthropic({ apiKey, timeout: entry.timeoutMs, maxRetries: 2, fetch: meter?.fetch });
+  const client = claudeClient({ apiKey, timeout: entry.timeoutMs, maxRetries: 2, fetch: meter?.fetch });
   const ask = async (content: string, schema: object, maxTokens: number): Promise<unknown | null> => {
     try {
       const response = await client.beta.messages.create({
@@ -249,13 +249,13 @@ function claude(apiKey: string, meter?: UsageMeter): MarketingDrafter {
 export function marketingDrafter(meter?: UsageMeter): MarketingDrafter | null {
   const choice = modelChoice("MARKETING_MODEL")?.trim().toLowerCase();
   if (choice === "mock") return mock;
-  const key = process.env.ANTHROPIC_API_KEY?.trim();
+  const key = claudeKey();
   return choice === "claude" && key ? claude(key, meter) : null;
 }
 
 export function drafterConfigured(): boolean {
   const choice = modelChoice("MARKETING_MODEL")?.trim().toLowerCase();
-  return choice === "mock" || (choice === "claude" && Boolean(process.env.ANTHROPIC_API_KEY?.trim()));
+  return choice === "mock" || (choice === "claude" && Boolean(claudeKey()));
 }
 
 /** Selestial's experience, from its Owner (December 5, 2026). Shown and used as that, never as the company's evidence. */

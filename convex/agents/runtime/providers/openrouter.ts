@@ -6,6 +6,7 @@
  * Model ids are OpenRouter's ("anthropic/claude-sonnet-5.5"). The registry's Anthropic ids ("claude-sonnet-5-5") are
  * translated by `openRouterModelId`, so the router's per-level choice still applies through OpenRouter.
  */
+import { openRouterModelId } from "../../../lib/ai/claude";
 import { AiError } from "../../../lib/ai/errors";
 import { providerFetch, readJson } from "../../../lib/ai/http";
 import { ProviderError, type ImageRef, type LLMMessage, type LLMProvider, type LLMReply, type LLMRequest } from "../provider";
@@ -26,14 +27,7 @@ type Completion = {
   error?: { message?: string; code?: number | string };
 };
 
-/** "claude-sonnet-5-5" → "anthropic/claude-sonnet-5.5"; an id that already names its vendor is kept. */
-export function openRouterModelId(model: string): string {
-  const id = model.trim();
-  if (id.includes("/")) return id;
-  const claude = /^claude-([a-z]+)-(\d+)-(\d+)$/.exec(id);
-  if (claude) return `anthropic/claude-${claude[1]}-${claude[2]}.${claude[3]}`;
-  return id;
-}
+export { openRouterModelId };
 
 const MEDIA_TYPES: readonly string[] = ["image/jpeg", "image/png", "image/gif", "image/webp"];
 function imageParts(images: ImageRef[] | undefined): Part[] {

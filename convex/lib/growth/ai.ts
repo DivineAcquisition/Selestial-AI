@@ -8,6 +8,7 @@ import Anthropic from "@anthropic-ai/sdk";
 
 import type { ModelEntry } from "../ai/registry";
 import { AI_RULES, AI_SCHEMA, cleanAnswer, type AiAnswer } from "./aiGuard";
+import { claudeClient, claudeKey } from "../ai/claude";
 
 export type KnowledgeItem = { id: string; kind: string; title: string; body: string; url: string | null };
 export type Turn = { from: "them" | "selestial"; channel: string; text: string };
@@ -30,9 +31,9 @@ export function promptOf(input: { knowledge: KnowledgeItem[]; turns: Turn[]; ton
 export type ModelResult = { answer: AiAnswer; inputTokens: number; outputTokens: number; model: string };
 
 export async function callModel(model: ModelEntry, prompt: string): Promise<ModelResult> {
-  const apiKey = process.env.ANTHROPIC_API_KEY?.trim();
+  const apiKey = claudeKey();
   if (!apiKey) throw new Error("ANTHROPIC_API_KEY isn't set");
-  const client = new Anthropic({ apiKey, timeout: model.timeoutMs, maxRetries: 1 });
+  const client = claudeClient({ apiKey, timeout: model.timeoutMs, maxRetries: 1 });
   const response = await client.beta.messages.create({
     model: model.model,
     max_tokens: 1500,

@@ -8,9 +8,9 @@
  * the rules reader. On any failure the rules reader answers, and the rules reader says "unclear" rather
  * than guess, so an outage never turns a text into a wrong change.
  */
-import Anthropic from "@anthropic-ai/sdk";
 import type { UsageMeter } from "../ai/meter";
 import { modelChoice } from "../presenter/identity";
+import { claudeClient, claudeKey } from "../ai/claude";
 
 export const REPLY_INTENTS = ["accept_offer", "decline_offer", "running_late", "cannot_attend", "other"] as const;
 export type ReplyIntent = (typeof REPLY_INTENTS)[number];
@@ -108,7 +108,7 @@ const SCHEMA = {
 const quote = (value: string) => value.replace(/<\/?text>/gi, "");
 
 export function claudeReplyModel(apiKey: string, options: { fetch?: typeof fetch; maxRetries?: number } = {}): ReplyModel {
-  const client = new Anthropic({ apiKey, timeout: 60_000, maxRetries: options.maxRetries ?? 2, fetch: options.fetch });
+  const client = claudeClient({ apiKey, timeout: 60_000, maxRetries: options.maxRetries ?? 2, fetch: options.fetch });
   return {
     name: "claude",
     async read(input) {
@@ -155,7 +155,7 @@ const mock: ReplyModel = {
 export function replyModel(meter?: UsageMeter): ReplyModel {
   const choice = modelChoice("DISPATCH_MODEL")?.trim().toLowerCase();
   if (choice === "mock") return mock;
-  const key = process.env.ANTHROPIC_API_KEY?.trim();
+  const key = claudeKey();
   if (choice === "claude" && key) return claudeReplyModel(key, { fetch: meter?.fetch });
   return rulesReplyModel;
 }

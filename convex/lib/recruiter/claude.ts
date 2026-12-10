@@ -23,6 +23,7 @@ import { interpretByRule, READ_CLASSIFICATIONS, REPLY_INTENTS, type Interpretati
 import { plainText, type MessageBody } from "./mail";
 import { rulesLooksLikeHiring, type HiringModel } from "./model";
 import { MAIL_SOURCES, type Classification, type Source } from "./schema";
+import { claudeClient } from "../ai/claude";
 
 // Routine extraction: the inexpensive route from the registry (Claude Haiku 5.5).
 const MODEL = REGISTRY.classify.primary.model;
@@ -123,7 +124,7 @@ async function ask<T>(client: Anthropic, prompt: string, schema: Record<string, 
 
 export function claudeModel(apiKey: string, options: { fetch?: typeof fetch; maxRetries?: number } = {}): HiringModel {
   // Retries for 429, 5xx and dropped connections are the SDK's own.
-  const client = new Anthropic({ apiKey, timeout: 60_000, maxRetries: options.maxRetries ?? 2, fetch: options.fetch });
+  const client = claudeClient({ apiKey, timeout: 60_000, maxRetries: options.maxRetries ?? 2, fetch: options.fetch });
   return {
     name: "claude",
     async looksLikeHiring({ from, subject }) {

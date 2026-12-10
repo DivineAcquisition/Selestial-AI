@@ -16,11 +16,11 @@
  *
  * NOT VERIFIED against the live API in this build.
  */
-import Anthropic from "@anthropic-ai/sdk";
 
 import { REGISTRY } from "../ai/registry";
 import type { UsageMeter } from "../ai/meter";
 import { modelChoice } from "../presenter/identity";
+import { claudeClient, claudeKey } from "../ai/claude";
 
 export type AssistKind = "suggest" | "shorter" | "friendlier" | "spanish" | "summary";
 
@@ -117,7 +117,7 @@ ${ASK[input.kind]}`;
 }
 
 function claudeWriter(apiKey: string, meter?: UsageMeter): InboxWriter {
-  const client = new Anthropic({ apiKey, timeout: 60_000, maxRetries: 2, fetch: meter?.fetch });
+  const client = claudeClient({ apiKey, timeout: 60_000, maxRetries: 2, fetch: meter?.fetch });
   return {
     name: "claude",
     async write(input) {
@@ -157,7 +157,7 @@ const mock: InboxWriter = {
 export function inboxWriter(meter?: UsageMeter): InboxWriter | null {
   const choice = modelChoice("INBOX_AI_MODEL")?.trim().toLowerCase();
   if (choice === "mock") return mock;
-  const key = process.env.ANTHROPIC_API_KEY?.trim();
+  const key = claudeKey();
   if (choice === "claude" && key) return claudeWriter(key, meter);
   return null;
 }

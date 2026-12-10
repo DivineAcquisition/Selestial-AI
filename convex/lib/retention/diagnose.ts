@@ -13,7 +13,6 @@
  * No diagnosis here says anything about a cleaner's pay or standing. Those are a person's decisions,
  * always (the permission catalog's person-only list).
  */
-import Anthropic from "@anthropic-ai/sdk";
 
 import type { Doc } from "../../_generated/dataModel";
 import { REGISTRY } from "../ai/registry";
@@ -22,6 +21,7 @@ import { about, type Evidence } from "./evidence";
 import type { Basis, Diagnosis } from "./schema";
 import type { UsageMeter } from "../ai/meter";
 import { modelChoice } from "../presenter/identity";
+import { claudeClient, claudeKey } from "../ai/claude";
 
 export const DIAGNOSIS_WORDS: Record<Diagnosis, string> = {
   quality_miss: "Quality miss",
@@ -168,7 +168,7 @@ const SCHEMA = {
 };
 
 function claude(apiKey: string, meter?: UsageMeter): RetentionModel {
-  const client = new Anthropic({ apiKey, timeout: 45_000, maxRetries: 2, fetch: meter?.fetch });
+  const client = claudeClient({ apiKey, timeout: 45_000, maxRetries: 2, fetch: meter?.fetch });
   return {
     name: "claude",
     async read(words) {
@@ -199,7 +199,7 @@ function claude(apiKey: string, meter?: UsageMeter): RetentionModel {
 export function retentionModel(meter?: UsageMeter): RetentionModel | null {
   const choice = modelChoice("RETENTION_MODEL")?.trim().toLowerCase();
   if (choice === "mock") return mock;
-  const key = process.env.ANTHROPIC_API_KEY?.trim();
+  const key = claudeKey();
   return choice === "claude" && key ? claude(key, meter) : null;
 }
 

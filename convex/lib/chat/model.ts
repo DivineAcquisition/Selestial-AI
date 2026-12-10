@@ -1,8 +1,8 @@
 /**
  * The model behind Company Chat, chosen by the deployment's settings:
  *  - CHAT_MODEL=mock: a scripted model for tests (no network, no key).
- *  - CHAT_MODEL=off, or no ANTHROPIC_API_KEY: no model. Chat says so; it never writes a canned answer.
- *  - otherwise, with ANTHROPIC_API_KEY set: Claude (claude.ts).
+ *  - CHAT_MODEL=off, or no Claude key (OPENROUTER_API_KEY or ANTHROPIC_API_KEY): no model. Chat says so; it never writes a canned answer.
+ *  - otherwise: Claude (claude.ts), through OpenRouter when its key is set (lib/ai/claude.ts).
  *
  * A model only ever returns text and tool calls. It writes nothing: tools do, after their own checks.
  */
@@ -12,6 +12,7 @@ import { providerConfigured, REGISTRY, resolve, type Override } from "../ai/regi
 import { claudeChatModel } from "./claude";
 import { isPresenterDemo, modelChoice } from "../presenter/identity";
 import { PREPARED_LABEL, preparedChat } from "../presenter/preparedChat";
+import { claudeKey } from "../ai/claude";
 
 /** One message in the provider's own shape. The run loop appends the model's own content unchanged. */
 export type ModelMessage = { role: "user" | "assistant"; content: unknown };
@@ -107,7 +108,8 @@ export function chatModel(override?: Override | null, key?: string | null): Mode
   if (choice === "off") return { model: null, why: "Company Chat is switched off." };
   const resolved = resolve("chat", override);
   if (!resolved.ready && resolved.reason !== "not_configured") return { model: null, why: resolved.words };
-  const anthropicKey = process.env.ANTHROPIC_API_KEY?.trim();
+  // Claude by Anthropic's key or through OpenRouter (lib/ai/claude.ts); claude.ts builds the client for either.
+  const anthropicKey = claudeKey();
   if (option.route === "openrouter") {
     if (!providerConfigured("openrouter")) return { model: null, why: `${option.label} isn’t available yet.` };
     return {

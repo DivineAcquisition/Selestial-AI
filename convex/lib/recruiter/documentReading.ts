@@ -20,6 +20,7 @@ import { REGISTRY, type ModelEntry } from "../ai/registry";
 import { escalationSignal, routeFor, routeLabel, tierModel, type PolicyId, type Signal, type Tier } from "../ai/routing";
 import { roughTokens, TaskBudget } from "../ai/taskBudget";
 import { DOCUMENT_TYPES, FIELDS, OTHER_ROLES, SECTIONS, SENSITIVE_KINDS, type DocumentType, type Section, type SensitiveKind } from "./briefSchema";
+import { claudeClient, claudeKey } from "../ai/claude";
 
 /** Applicant files are read by the default Claude model (Opus 5.5), the registry's reasoning entry, unless the routing policy's flag is on (routedDocumentReader). */
 export const READER_MODEL: ModelEntry = REGISTRY.reasoning.primary;
@@ -57,7 +58,7 @@ export function setDocumentReaderForTests(reader: DocumentReader | null) {
 
 /** Whether files can be read at all here: a stand-in in tests, or an Anthropic key on the deployment. */
 export function readerConfigured(): boolean {
-  return override !== null || Boolean(process.env.ANTHROPIC_API_KEY?.trim());
+  return override !== null || Boolean(claudeKey());
 }
 
 const ALL_FIELDS = [...new Set(Object.values(FIELDS).flat())];
@@ -150,9 +151,9 @@ function ask(input: ReaderInput, context: { role: string | null }): Anthropic.Be
 }
 
 async function claudeReader(input: ReaderInput, context: { role: string | null }, fetcher?: typeof fetch, entry: ModelEntry = READER_MODEL): Promise<ReaderOutcome> {
-  const apiKey = process.env.ANTHROPIC_API_KEY?.trim();
+  const apiKey = claudeKey();
   if (!apiKey) return { ok: false, state: "not_available", why: "Reading files isn't available right now." };
-  const client = new Anthropic({ apiKey, timeout: entry.timeoutMs, maxRetries: 2, fetch: fetcher });
+  const client = claudeClient({ apiKey, timeout: entry.timeoutMs, maxRetries: 2, fetch: fetcher });
   let response: Anthropic.Beta.BetaMessage;
   try {
     response = await client.beta.messages.create({
