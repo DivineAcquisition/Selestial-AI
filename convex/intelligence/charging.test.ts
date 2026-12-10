@@ -8,7 +8,7 @@ import { billing } from "../../tests/setupBilling";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { rateCard } from "../lib/billing/rateCards";
-import { chargeKey, openRunCharge, reserveRunCharge, settleRunCharge } from "./charging";
+import { chargeKey, chargeLapsed, openRunCharge, reserveRunCharge, settleRunCharge } from "./charging";
 
 const RUN = "k57run0000000000000000000000000" as Id<"agentRuns">;
 const settle = (t: T) => t.finishAllScheduledFunctions(vi.runAllTimers);
@@ -58,6 +58,39 @@ describe("credits for agent runtime runs", () => {
       await settle(t);
       expect(await t.run((ctx) => ctx.db.get(executionId!))).toMatchObject({ state: end === "stopped" ? "canceled" : "failed", charged: 0 });
     }
+  });
+
+  it("reopens the charge under a new key when the hold lapsed while the run waited, and still charges the run once", async () => {
+    const { t, companyId } = await world();
+    const first = await t.run((ctx) => openRunCharge(ctx, { runId: RUN, companyId, agent: "recruiter" }));
+    const firstId = first.ok ? first.executionId : null;
+    expect(await t.action(internal.billing.reserve, { executionId: firstId! })).toBe(true);
+    expect(await t.run((ctx) => chargeLapsed(ctx, firstId))).toBe(false);
+
+    // The run waits on an approval past the 15-minute hold; the sweep returns the credit.
+    vi.setSystemTime(NOW + 13.5 * 60_000);
+    expect(await t.run((ctx) => chargeLapsed(ctx, firstId))).toBe(true); // within the margin already
+    vi.setSystemTime(NOW + 20 * 60_000);
+    await t.mutation(internal.billing.sweep, {});
+    expect(await t.run((ctx) => ctx.db.get(firstId!))).toMatchObject({ state: "expired", charged: 0 });
+    expect(await t.run((ctx) => chargeLapsed(ctx, firstId))).toBe(true);
+
+    // On resume: settle the lapsed one (a no-op), open attempt 1, hold it, and finish.
+    await t.run((ctx) => settleRunCharge(ctx, firstId, "stopped"));
+    const second = await t.run((ctx) => openRunCharge(ctx, { runId: RUN, companyId, agent: "recruiter", attempt: 1 }));
+    const secondId = second.ok ? second.executionId : null;
+    expect(secondId).not.toEqual(firstId);
+    expect(await t.action(internal.billing.reserve, { executionId: secondId! })).toBe(true);
+    await t.run((ctx) => settleRunCharge(ctx, secondId, "done"));
+    await settle(t);
+    const rows = await t.run((ctx) => ctx.db.query("aiExecutions").collect());
+    expect(rows.map((row) => [row.key, row.state, row.charged])).toEqual([
+      [chargeKey(RUN), "expired", 0],
+      [chargeKey(RUN, 1), "completed", 1],
+    ]);
+    // A charged run never counts as lapsed, so it can't be charged again.
+    expect(await t.run((ctx) => chargeLapsed(ctx, secondId))).toBe(false);
+    expect(await t.run((ctx) => chargeLapsed(ctx, null))).toBe(false);
   });
 
   it("runs uncharged and marked unchecked only when billing isn't connected; any other refusal stops the run", async () => {

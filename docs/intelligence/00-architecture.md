@@ -20,7 +20,7 @@ runtime's exports and never edits its files or tables.
 | Reliability judged from evidence | **Built** for capacity: a read that was cut short, holds only, or a shortfall far ahead lowers it. |
 | Compute router: four levels (`router.ts`) | **Built, tested and live.** The runtime records each run's route (level, tier, model) when it is enqueued, and runs on the routed model. |
 | Pre-run check `mayRun` | **Built, tested and live.** The runtime calls it before every turn (Prospector excepted). It reads the plan and the local credit balance. It does not charge credits. |
-| Credits for runtime runs (`charging.ts`) | **Built and tested. Not wired yet:** the runtime session is adding the calls. 1 credit per finished run (`agent_run`), on rate card `2026-12r`, approved by the owner on December 9, 2026. It takes effect once `BILLING_RATE_CARD` is set to `2026-12r`. |
+| Credits for runtime runs (`charging.ts`) | **Built, tested and wired** into the runtime. 1 credit per finished run (`agent_run`), on rate card `2026-12r`, approved by the owner on December 9, 2026. It takes effect once `BILLING_RATE_CARD` is set to `2026-12r`. |
 | Business Context Engine (`context.ts`) | **Built, tested and live.** Company Chat uses it for open situations, and runtime runs get it in their prompt as "What you know about the business now" (`agentContext`). |
 | Best-of-N selection (`bestOfN.ts`) | **Built, tested and live** in Recruiter's replies to applicants' questions (`hiring_reply_draft`): up to three drafts, the best that passes the grounding check kept, charged once. |
 | Bounded simulation (`simulate.ts`) | **Built and tested.** Each capacity shortfall carries what would cover it, worked out on a copy: one more cleaner, the fewest cleaners needed, or visits moved to a day with room. Shown under "Why" on the Home card. |
@@ -127,10 +127,21 @@ AI work (`lib/billing/executions.ts`):
 2. Autumn holds the credit.
 3. The credit is charged if the run is done, and released if the run fails or is stopped.
 
-There is one charge per run (key `agent-run:<runId>`), so asking twice charges once. When billing isn't connected at
-all, the run goes ahead uncharged and is marked unchecked, as `mayRun` treats it. Any other refusal stops the run
-before its first model call: no rate on the card in force, out of credits, over a budget or threshold, or not in the
-plan.
+The runtime (`convex/agents/runtime/loop.ts`) opens the charge when the run first starts, holds it before the first
+model call, and settles it whenever the run ends. There is one charge per run (key `agent-run:<runId>`), so asking
+twice charges once.
+
+What happens when the charge can't open:
+- Billing isn't connected, the card in force has no `agent_run` rate (`not_approved`), or the agent isn't released
+  (`not_released`): the run goes ahead uncharged, as before charging existed. On a card without the rate, such as
+  `2026-12b`, every run is uncharged rather than stopped.
+- Any other refusal stops the run before its first model call: out of credits, over a budget or threshold, or not
+  in the plan.
+
+A run that waits longer than the 15-minute hold (on an approval, say) loses its hold, and the sweep returns the
+credit. When it resumes, `chargeLapsed` says so: the runtime settles the old charge (it charged nothing), opens
+attempt 1 (key `agent-run:<runId>:1`) and holds it before the next model call. A run is still charged once at most:
+a lapsed charge charges nothing, and a completed one never counts as lapsed.
 
 The proposed Prospector card (`2026-12p`) carries the 2026-12r rates, agent run included, so approving it keeps
 runs charged.
@@ -226,9 +237,7 @@ It returns text only. What happens to the text stays with the caller's gate and 
 
 ## Not built yet
 
-- **Charging wired into runs.** `charging.ts` is ready. The runtime calls it:
-  - `openRunCharge` when a run is enqueued;
-  - `reserveRunCharge` before the first model call;
-  - `settleRunCharge` when the run ends.
-
-  Until the runtime does, and until `BILLING_RATE_CARD` is `2026-12r`, runs stay uncharged.
+- **Charging switched on.** It is wired into runs, but charges only once `BILLING_RATE_CARD` is `2026-12r` (or a
+  later card with an `agent_run` rate). Until then every run is uncharged.
+- **Reopening a lapsed charge on resume.** `chargeLapsed` and `openRunCharge({ attempt })` are ready; the runtime
+  calls them when a run resumes after waiting. Until it does, a run that waits past its hold finishes uncharged.

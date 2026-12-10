@@ -6,6 +6,7 @@
  *   openRunCharge     (mutation, when the run is enqueued) prices it and checks plan, agent and spending controls
  *   reserveRunCharge  (action, before the first model call) has Autumn hold the credit
  *   settleRunCharge   (mutation, when the run ends) charges it if done, and releases it otherwise
+ *   chargeLapsed      (mutation, when a run resumes after waiting) says whether its hold lapsed, so it opens anew
  *
  * The agent runtime calls these (convex/agents/runtime/*): this layer never starts or stops a run itself.
  *
@@ -27,15 +28,38 @@ export type RunCharge =
 
 export type RunEnd = "done" | "failed" | "stopped";
 
-/** The charge's key: one per run, so asking twice for the same run opens nothing new. */
-export const chargeKey = (runId: Id<"agentRuns">) => `agent-run:${runId}`;
+/**
+ * The charge's key: one per run and attempt, so asking twice opens nothing new. Attempt 0 is the run's first charge;
+ * a later attempt is opened only when the earlier hold lapsed while the run waited (see `chargeLapsed`).
+ */
+export const chargeKey = (runId: Id<"agentRuns">, attempt = 0) => (attempt > 0 ? `agent-run:${runId}:${attempt}` : `agent-run:${runId}`);
 
-export async function openRunCharge(ctx: MutationCtx, input: { runId: Id<"agentRuns">; companyId: Id<"companies">; agent: Agent; memberId?: Id<"members"> }): Promise<RunCharge> {
+/** A hold this close to expiry counts as lapsed, so the next model call never runs on a hold about to go. */
+export const LAPSE_MARGIN_MS = 2 * 60_000;
+
+/**
+ * Whether a run's charge can no longer be settled as charged: its hold expired, was released, or never confirmed.
+ * A run resuming after a long wait (an approval, say) checks this. When true it settles the old charge as "stopped"
+ * (nothing was charged on it), opens a new one with the next attempt, and reserves it before its next model call.
+ * Only one charge per run can ever complete, because a lapsed charge charges nothing.
+ */
+export async function chargeLapsed(ctx: MutationCtx, executionId: Id<"aiExecutions"> | null, now = Date.now()): Promise<boolean> {
+  if (executionId === null) return false;
+  const execution = await ctx.db.get(executionId);
+  if (!execution) return true;
+  if (execution.allowance) return false;
+  if (execution.state === "reserved") return execution.lockExpiresAt !== undefined && execution.lockExpiresAt <= now + LAPSE_MARGIN_MS;
+  // Already charged: never lapsed, so a run can't be charged twice.
+  if (execution.state === "completed") return false;
+  return execution.state !== "pending" && execution.state !== "reserving";
+}
+
+export async function openRunCharge(ctx: MutationCtx, input: { runId: Id<"agentRuns">; companyId: Id<"companies">; agent: Agent; memberId?: Id<"members">; attempt?: number }): Promise<RunCharge> {
   const company = await ctx.db.get(input.companyId);
   if (!company) return { ok: false, block: "plan", message: "The company is gone." };
   const opened = await openExecution(ctx, {
     company,
-    key: chargeKey(input.runId),
+    key: chargeKey(input.runId, input.attempt),
     agent: input.agent,
     task: "agent_run",
     units: 1,
