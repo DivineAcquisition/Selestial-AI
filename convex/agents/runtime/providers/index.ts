@@ -1,5 +1,6 @@
 /** Picks the runtime's provider from the deployment's settings (see provider.ts for the variables). */
 import { anthropicWithStandIn } from "../../../lib/ai/claude";
+import { agentProviderName } from "../../../lib/ai/claudeRoute";
 import { knownModel, REGISTRY } from "../../../lib/ai/registry";
 import type { LLMProvider } from "../provider";
 import { anthropicProvider } from "./anthropic";
@@ -8,16 +9,7 @@ import { openRouterModelId, openRouterProvider } from "./openrouter";
 
 export type ProviderChoice = { ok: true; provider: LLMProvider } | { ok: false; why: string };
 
-/**
- * The provider this deployment's runtime uses. AGENT_LLM_PROVIDER names it; unset, Anthropic when its key is set, else
- * OpenRouter when OPENROUTER_API_KEY is (December 10, 2026: Anthropic first, OpenRouter as the stand-in).
- */
-export function agentProviderName(env: Record<string, string | undefined> = process.env): string {
-  const named = env.AGENT_LLM_PROVIDER?.trim().toLowerCase();
-  if (named) return named;
-  if ((env.AGENT_LLM_API_KEY ?? env.ANTHROPIC_API_KEY)?.trim()) return "anthropic";
-  return env.OPENROUTER_API_KEY?.trim() ? "openrouter" : "anthropic";
-}
+export { agentProviderName };
 
 /** Rates for a model the registry knows, by its Anthropic id or its OpenRouter id; another model's are unknown, never guessed. */
 function ratesFor(model: string): LLMProvider["rates"] {

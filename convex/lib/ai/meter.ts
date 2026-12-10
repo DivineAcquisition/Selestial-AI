@@ -4,7 +4,7 @@
  * included, is seen once. Only the response's `model` and `usage` numbers and its request id are kept: never a
  * prompt, a message, an answer or a header. A run records its meter afterwards (convex/agentUsage.ts).
  */
-import { nativeClaudeId } from "./claude";
+import { nativeClaudeId } from "./claudeRoute";
 
 export type MeteredCall = {
   provider: "anthropic";

@@ -20,7 +20,7 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { accountFor, agentMayAct, billingState } from "../lib/billing/access";
-import { agentProviderName } from "../agents/runtime/providers";
+import { agentProviderName } from "../lib/ai/claudeRoute";
 import { tierModel, type Tier } from "../lib/ai/routing";
 import type { Agent } from "../lib/statuses";
 

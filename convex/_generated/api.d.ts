@@ -249,6 +249,8 @@ import type * as lib_agreements_variables from "../lib/agreements/variables.js";
 import type * as lib_agreements_views from "../lib/agreements/views.js";
 import type * as lib_ai_anthropic from "../lib/ai/anthropic.js";
 import type * as lib_ai_chatModels from "../lib/ai/chatModels.js";
+import type * as lib_ai_claude from "../lib/ai/claude.js";
+import type * as lib_ai_claudeRoute from "../lib/ai/claudeRoute.js";
 import type * as lib_ai_elevenlabs from "../lib/ai/elevenlabs.js";
 import type * as lib_ai_errors from "../lib/ai/errors.js";
 import type * as lib_ai_eval_cases from "../lib/ai/eval/cases.js";
@@ -1330,6 +1332,8 @@ declare const fullApi: ApiFromModules<{
   "lib/agreements/views": typeof lib_agreements_views;
   "lib/ai/anthropic": typeof lib_ai_anthropic;
   "lib/ai/chatModels": typeof lib_ai_chatModels;
+  "lib/ai/claude": typeof lib_ai_claude;
+  "lib/ai/claudeRoute": typeof lib_ai_claudeRoute;
   "lib/ai/elevenlabs": typeof lib_ai_elevenlabs;
   "lib/ai/errors": typeof lib_ai_errors;
   "lib/ai/eval/cases": typeof lib_ai_eval_cases;
