@@ -1,4 +1,5 @@
 /** Picks the runtime's provider from the deployment's settings (see provider.ts for the variables). */
+import { anthropicWithStandIn } from "../../../lib/ai/claude";
 import { knownModel, REGISTRY } from "../../../lib/ai/registry";
 import type { LLMProvider } from "../provider";
 import { anthropicProvider } from "./anthropic";
@@ -8,12 +9,13 @@ import { openRouterModelId, openRouterProvider } from "./openrouter";
 export type ProviderChoice = { ok: true; provider: LLMProvider } | { ok: false; why: string };
 
 /**
- * The provider this deployment's runtime uses. AGENT_LLM_PROVIDER names it; unset, it is OpenRouter when
- * OPENROUTER_API_KEY is set (production's choice, December 10, 2026), else Anthropic.
+ * The provider this deployment's runtime uses. AGENT_LLM_PROVIDER names it; unset, Anthropic when its key is set, else
+ * OpenRouter when OPENROUTER_API_KEY is (December 10, 2026: Anthropic first, OpenRouter as the stand-in).
  */
 export function agentProviderName(env: Record<string, string | undefined> = process.env): string {
   const named = env.AGENT_LLM_PROVIDER?.trim().toLowerCase();
   if (named) return named;
+  if ((env.AGENT_LLM_API_KEY ?? env.ANTHROPIC_API_KEY)?.trim()) return "anthropic";
   return env.OPENROUTER_API_KEY?.trim() ? "openrouter" : "anthropic";
 }
 
@@ -39,7 +41,9 @@ export function agentProvider(env: Record<string, string | undefined> = process.
     const apiKey = (env.AGENT_LLM_API_KEY ?? env.ANTHROPIC_API_KEY)?.trim();
     if (!apiKey) return { ok: false, why: "No model key is set for the agent runtime." };
     const model = env.AGENT_LLM_MODEL?.trim() || entry.model;
-    return { ok: true, provider: anthropicProvider({ apiKey, model, timeoutMs: entry.timeoutMs, rates: ratesFor(model) }) };
+    // OpenRouter answers a step Anthropic can't answer now, when its key is set (lib/ai/claude.ts).
+    const standIn = env.OPENROUTER_API_KEY?.trim();
+    return { ok: true, provider: anthropicProvider({ apiKey, model, timeoutMs: entry.timeoutMs, rates: ratesFor(model), ...(standIn ? { fetch: anthropicWithStandIn(standIn) } : {}) }) };
   }
   if (name === "openrouter") {
     const apiKey = (env.AGENT_LLM_API_KEY ?? env.OPENROUTER_API_KEY)?.trim();

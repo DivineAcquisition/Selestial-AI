@@ -14,11 +14,11 @@ import { openRouterModelId } from "./providers/openrouter";
 afterEach(() => vi.unstubAllGlobals());
 
 describe("the agent runtime on OpenRouter", () => {
-  it("is chosen when the OpenRouter key is set and no provider is named", () => {
+  it("is chosen when only the OpenRouter key is set and no provider is named: Anthropic comes first", () => {
     expect(agentProviderName({ OPENROUTER_API_KEY: "or-key" })).toBe("openrouter");
-    expect(agentProviderName({ OPENROUTER_API_KEY: "or-key", ANTHROPIC_API_KEY: "a" })).toBe("openrouter");
+    expect(agentProviderName({ OPENROUTER_API_KEY: "or-key", ANTHROPIC_API_KEY: "a" })).toBe("anthropic");
     expect(agentProviderName({ ANTHROPIC_API_KEY: "a" })).toBe("anthropic");
-    expect(agentProviderName({ AGENT_LLM_PROVIDER: "anthropic", OPENROUTER_API_KEY: "or-key" })).toBe("anthropic");
+    expect(agentProviderName({ AGENT_LLM_PROVIDER: "openrouter", ANTHROPIC_API_KEY: "a", OPENROUTER_API_KEY: "or-key" })).toBe("openrouter");
     expect(agentProvider({})).toEqual({ ok: false, why: "No model key is set for the agent runtime." });
     expect(agentProvider({ AGENT_LLM_PROVIDER: "openrouter" })).toEqual({ ok: false, why: "No OpenRouter key is set for the agent runtime." });
   });
