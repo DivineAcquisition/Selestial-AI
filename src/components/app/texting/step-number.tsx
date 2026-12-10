@@ -9,6 +9,7 @@ import { useMutation, useQuery } from "convex/react";
 import { useState } from "react";
 
 import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
+import { useNow } from "@/components/app/use-now";
 import { Checkbox } from "@/components/ui/selection";
 import { Check, Phone, Search } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
@@ -135,6 +136,9 @@ function LocalNumber() {
   const [searchId, setSearchId] = useState<Id<"numberSearches"> | null>(view.setup.number?.searchId ?? null);
   const [problem, setProblem] = useState<string | null>(null);
   const results = useQuery(api.texting.search, searchId ? { companyId, searchId } : "skip");
+  // An earlier search's numbers may be gone: they're no longer offered, and a new search is asked for instead.
+  const now = useNow();
+  const stale = !!results && now > 0 && now > results.freshUntil;
   const chosen = view.setup.number;
   const monthly = view.charges.rows.find((row) => row.key === "number")?.amount ?? "";
   const needsNumber = view.numberOnly;
@@ -152,7 +156,7 @@ function LocalNumber() {
 
   return (
     <>
-      {needsNumber ? taken ? <Note tone="warning">{view.request?.needs?.words}</Note> : <Note>Your new number is chosen. Send it from Review: nothing else about your registration changes.</Note> : null}
+      {needsNumber ? taken ? <Note tone="warning">{view.request?.needs?.words}</Note> : <Note>Your new number is chosen. Send it from Review and it&apos;s bought straight away: nothing else about your registration changes.</Note> : null}
 
       {chosen ? (
         <div className={cn("flex flex-wrap items-center gap-3 rounded-xl border px-4 py-3", taken ? "border-warning/50 bg-warning/5" : "border-brand-500 bg-brand-500/5")}>
@@ -195,6 +199,10 @@ function LocalNumber() {
           <p role="alert" className="text-sm text-destructive-foreground">
             The search didn&apos;t work right now. Try again in a minute.
           </p>
+        ) : results && stale ? (
+          <Note>
+            The numbers from your search on {new Date(results.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })} may be gone by now. Search again to see the numbers available today.
+          </Note>
         ) : results ? (
           results.results.length === 0 ? (
             <Note>No numbers can be offered in {results.areaCode} right now. Try a nearby area code; numbers come and go through the day.</Note>
@@ -233,7 +241,11 @@ function LocalNumber() {
         ) : null}
       </Section>
 
-      <Note>Choosing a number doesn&apos;t hold it. It&apos;s bought only after the carriers approve your registration, and checked again first. If it&apos;s been taken by then, Selestial asks you to choose another instead of picking one for you.</Note>
+      {needsNumber ? (
+        <Note>Your registration is already approved, so the number you choose is bought as soon as you send it from Review. Search results are offered for 30 minutes; after that, search again.</Note>
+      ) : (
+        <Note>Choosing a number doesn&apos;t hold it. It&apos;s bought only after the carriers approve your registration, and checked again first. If it&apos;s been taken by then, Selestial asks you to choose another instead of picking one for you.</Note>
+      )}
     </>
   );
 }

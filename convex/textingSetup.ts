@@ -31,7 +31,7 @@ import { currentPage, ensureHandle, handleOf, linksFor, publishPage } from "./li
 import { describe, planFor, sampleFor, sampleKeys } from "./lib/texting/plan";
 import { findDetails, fill, sourceWords } from "./lib/texting/prefill";
 import { chargesAt, registrationPricesAt, registrationWording } from "./lib/texting/prices";
-import { BUSINESS_FIELDS, businessValidator, DRAFT_KEYS, PERMISSION_PLACES, SETUP_STEPS, type Business, type DraftKey, type EntityType, type SetupStep } from "./lib/texting/schema";
+import { BUSINESS_FIELDS, businessValidator, DRAFT_KEYS, PERMISSION_PLACES, SEARCH_FRESH_FOR, SETUP_STEPS, type Business, type DraftKey, type EntityType, type SetupStep } from "./lib/texting/schema";
 import { literals } from "./lib/statuses";
 
 const HOUR = 3_600_000;
@@ -411,6 +411,8 @@ export const chooseNumber = ownerMutation({
     const search = await ctx.db.get(args.searchId);
     const row = search && search.companyId === ctx.companyId ? search.results?.find((result) => result.phoneNumber === args.phoneNumber) : undefined;
     if (!row) throw userError("Choose a number from your search.");
+    // Numbers are bought by others all day: an old list would only be found taken later, so it isn't accepted.
+    if (Date.now() > search!.createdAt + SEARCH_FRESH_FOR) throw userError("Those numbers are from an earlier search and may be gone by now. Search again and choose from the numbers available now.");
     const features = row.features ?? ["sms"];
     const now = Date.now();
     const first = !setup.notes.some((note) => note.key === "number-hold");
@@ -648,7 +650,15 @@ export const submit = ownerMutation({
     let requestId: Id<"textingRequests">;
     let version = 1;
     const correcting = request?.status === "needs_you";
-    if (request && correcting) {
+    // Only the number changed after the carriers approved everything else: nothing for Selestial to review, and
+    // the number is bought now, while the search it came from is current, rather than after a wait in review.
+    const newNumberOnly = numberOnly(request);
+    if (request && correcting && newNumberOnly) {
+      version = (request.submissionVersion ?? 1) + 1;
+      requestId = request._id;
+      await ctx.db.patch(request._id, { ...filing, status: "approved", submissionVersion: version, needs: undefined, decidedAt: now, problem: undefined, step: "Buying your new number." });
+      await ctx.scheduler.runAfter(0, internal.texting.provision, { requestId });
+    } else if (request && correcting) {
       version = (request.submissionVersion ?? 1) + 1;
       requestId = request._id;
       // Back to Selestial review with the corrected details. What was already bought or filed is kept.
@@ -685,7 +695,7 @@ export const submit = ownerMutation({
       submittedAt: now,
       submittedBy: ctx.member._id,
     });
-    await ctx.db.patch(setup._id, { requestId, step: "progress", revision: setup.revision + 1, updatedAt: now, updatedBy: ctx.member._id, notes: [...setup.notes, { key: `submitted-${now}`, step: "progress" as SetupStep, words: correcting ? "I sent your corrected details to Selestial review. Everything else you'd filled in is unchanged." : "I sent your setup to Selestial review. Nothing is filed with the carriers or charged until Selestial approves it.", at: now }].slice(-40) });
+    await ctx.db.patch(setup._id, { requestId, step: "progress", revision: setup.revision + 1, updatedAt: now, updatedBy: ctx.member._id, notes: [...setup.notes, { key: `submitted-${now}`, step: "progress" as SetupStep, words: newNumberOnly ? "I'm buying your new number now and connecting it to your approved registration. Nothing else changed." : correcting ? "I sent your corrected details to Selestial review. Everything else you'd filled in is unchanged." : "I sent your setup to Selestial review. Nothing is filed with the carriers or charged until Selestial approves it.", at: now }].slice(-40) });
     await ctx.db.patch(setup._id, { configVersion });
     await syncRecommendations(ctx, setup._id);
     await recordEvent(ctx, { companyId: ctx.companyId, type: correcting ? "texting.resubmitted" : "texting.requested", actor: byMember(ctx), subject: { table: "textingRequests", id: requestId }, data: { phoneNumber: setup.number.phoneNumber, version } });
