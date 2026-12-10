@@ -80,8 +80,10 @@ export const agentRuntimeTables = {
      * or the rate card in force has no agent_run price).
      */
     executionId: v.optional(v.id("aiExecutions")),
-    /** Set once the charge was looked at, so a resumed run never opens or holds it again. */
+    /** Set once the charge was looked at; a resumed run opens a new one only if its hold lapsed while it waited. */
     chargeOpenedAt: v.optional(v.number()),
+    /** Which charge this is: 0 first, then one more each time a hold lapsed while the run waited on an approval. */
+    chargeAttempt: v.optional(v.number()),
     provider: v.optional(v.string()),
     model: v.optional(v.string()),
     /** Approvals this run is waiting on. It resumes when the last is decided or expires. */

@@ -19,7 +19,7 @@ import { memoryLine, recentMemory } from "../memory/store";
 import { runToolCall, logStep } from "./gate";
 import { costMicros, ProviderError, type ImageRef, type LLMMessage } from "./provider";
 import { agentContext } from "../../intelligence/context";
-import { openRunCharge, reserveRunCharge, settleRunCharge } from "../../intelligence/charging";
+import { chargeLapsed, openRunCharge, reserveRunCharge, settleRunCharge } from "../../intelligence/charging";
 import { mayRun } from "../../intelligence/router";
 import { agentProvider } from "./providers";
 import { systemPrompt } from "./prompt";
@@ -128,18 +128,24 @@ export const begin = internalMutation({
     const company = await ctx.db.get(run.companyId);
     if (!company) return null;
     const now = Date.now();
-    // The run's credit, the first time it starts (a resumed run already has its charge). Billing not connected, or a
-    // rate card with no agent_run price yet, means the run goes ahead uncharged, as before charging existed.
+    // The run's credit: opened the first time it starts, and opened again under the next attempt when a resumed run's
+    // hold lapsed while it waited (nothing was charged on the lapsed one). Billing not connected, or a rate card with
+    // no agent_run price yet, means the run goes ahead uncharged, as before charging existed.
     let reserve: Id<"aiExecutions"> | null = null;
-    if (run.chargeOpenedAt === undefined) {
-      const charge = await openRunCharge(ctx, { runId: run._id, companyId: run.companyId, agent: run.agent, ...(await starterOf(ctx, run)) });
+    const first = run.chargeOpenedAt === undefined;
+    const lapsed = !first && (await chargeLapsed(ctx, run.executionId ?? null, now));
+    if (first || lapsed) {
+      if (lapsed) await settleRunCharge(ctx, run.executionId ?? null, "stopped");
+      const attempt = lapsed ? (run.chargeAttempt ?? 0) + 1 : 0;
+      const charge = await openRunCharge(ctx, { runId: run._id, companyId: run.companyId, agent: run.agent, attempt, ...(await starterOf(ctx, run)) });
       if (!charge.ok && !UNPRICED.has(charge.block)) {
-        await ctx.db.patch(run._id, { chargeOpenedAt: now });
-        await finish(ctx, { ...run, chargeOpenedAt: now }, "stopped", charge.message);
+        const ended = { ...run, chargeOpenedAt: now, chargeAttempt: attempt, executionId: undefined };
+        await ctx.db.patch(run._id, { chargeOpenedAt: now, chargeAttempt: attempt, executionId: undefined });
+        await finish(ctx, ended, "stopped", charge.message);
         return null;
       }
       const executionId = charge.ok ? charge.executionId : null;
-      await ctx.db.patch(run._id, { chargeOpenedAt: now, ...(executionId ? { executionId } : {}) });
+      await ctx.db.patch(run._id, { chargeOpenedAt: now, chargeAttempt: attempt, executionId: executionId ?? undefined });
       reserve = executionId;
     }
     // What arrived while it waited (new events, decisions on its approvals) is read first.

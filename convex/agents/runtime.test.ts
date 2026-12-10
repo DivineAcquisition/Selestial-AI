@@ -185,6 +185,28 @@ describe("agent runtime", () => {
       expect(await execution(s, stopped!.runId)).toMatchObject({ state: "canceled", charged: 0 });
     });
 
+    it("still charges a run once when its hold lapsed while it waited on an approval", async () => {
+      const s = await setup();
+      await s.enable("recruiter");
+      await billed(s, { plan: "operate" });
+      mockAgentLLM.script = [{ toolCalls: [{ name: "t_send", input: { to: "maya@example.com", body: "Thanks for applying." } }] }, { text: "Asked the owner." }, { text: "Sent after approval." }];
+      const { runId } = (await s.enqueue("recruiter", "applications:24", "c5"))!;
+      await settle(s.t);
+      expect((await s.runOf(runId)).status).toBe("waiting_approval");
+      // The owner decides after the 15-minute hold; the billing sweep gives the credit back meanwhile.
+      vi.setSystemTime(Date.now() + 20 * 60_000);
+      await s.t.mutation(internal.billing.sweep, {});
+      const approval = await s.t.run(async (ctx) => (await ctx.db.query("approvals").collect())[0]);
+      await s.as.mutation(api.approvals.decide, { companyId: s.companyId, approvalId: approval._id, decision: "approved" });
+      await settle(s.t);
+      expect(await s.runOf(runId)).toMatchObject({ status: "done", chargeAttempt: 1 });
+      const rows = await s.t.run((ctx) => ctx.db.query("aiExecutions").collect());
+      expect(rows.filter((row) => row.task === "agent_run").map((row) => [row.state, row.charged])).toEqual([
+        ["expired", 0],
+        ["completed", 1],
+      ]);
+    });
+
     it("refuses a run the company has no credits for, before any model call", async () => {
       const s = await setup();
       await s.enable("recruiter");
