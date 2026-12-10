@@ -239,5 +239,3 @@ It returns text only. What happens to the text stays with the caller's gate and 
 
 - **Charging switched on.** It is wired into runs, but charges only once `BILLING_RATE_CARD` is `2026-12r` (or a
   later card with an `agent_run` rate). Until then every run is uncharged.
-- **Reopening a lapsed charge on resume.** `chargeLapsed` and `openRunCharge({ attempt })` are ready; the runtime
-  calls them when a run resumes after waiting. Until it does, a run that waits past its hold finishes uncharged.
