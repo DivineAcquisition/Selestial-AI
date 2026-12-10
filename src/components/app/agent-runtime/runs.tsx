@@ -39,6 +39,16 @@ const AGENT_FILTER = ["sales", "recruiter", "dispatch", "customer-care", "retent
 const when = (at: number, timezone: string) => new Intl.DateTimeFormat("en-US", { timeZone: timezone, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(at));
 
 /** Every run, newest first: which agent, why it started, what it did, and what it cost. */
+/** What started a run, in words: never the internal kind ("manual", "resume"). */
+function startedBy(trigger: { kind: string; name: string }): string {
+  if (trigger.kind === "event") return `the event ${trigger.name}`;
+  if (trigger.kind === "schedule") return "the daily check";
+  if (trigger.kind === "resume") return "a decision on its proposal";
+  if (trigger.name === "chat") return "a chat with the agent";
+  if (trigger.name === "selestial_ai") return "Selestial AI";
+  return "a person";
+}
+
 export function RunList() {
   const { companyId, timezone, role } = useCompany();
   const [agent, setAgent] = useState<(typeof AGENT_FILTER)[number] | "all">("all");
@@ -73,7 +83,7 @@ export function RunList() {
                   <span className="font-medium text-strong">{agentName(run.agent)}</span>
                   <Badge variant={STATUS[run.status]?.variant ?? "outline"}>{STATUS[run.status]?.words ?? run.status}</Badge>
                   <span className="text-xs text-muted-foreground">
-                    {when(run.createdAt, timezone)} · {run.trigger.kind === "event" ? run.trigger.name : run.trigger.kind} · {run.turns} steps · ${run.costDollars.toFixed(2)}
+                    {when(run.createdAt, timezone)} · {startedBy(run.trigger)} · {run.turns} steps · ${run.costDollars.toFixed(2)}
                   </span>
                 </span>
                 <span className="line-clamp-2 text-sm text-foreground">{run.result ?? run.error ?? run.goal}</span>
@@ -102,7 +112,7 @@ export function RunDetail({ runId }: { runId: Id<"agentRuns"> }) {
           {agentName(run.agent)} <Badge variant={STATUS[run.status]?.variant ?? "outline"}>{STATUS[run.status]?.words ?? run.status}</Badge>
         </h1>
         <p className="text-sm text-muted-foreground">
-          Started {when(run.createdAt, timezone)} by {run.trigger.kind === "event" ? `the event ${run.trigger.name}` : run.trigger.kind === "schedule" ? "the daily check" : run.trigger.kind} · {run.turns} model steps · {run.inputTokens + run.outputTokens} tokens · ${run.costDollars.toFixed(2)}
+          Started {when(run.createdAt, timezone)} by {startedBy(run.trigger)} · {run.turns} model steps · {run.inputTokens + run.outputTokens} tokens · ${run.costDollars.toFixed(2)}
         </p>
         <p className="rounded-lg bg-muted/60 px-3 py-2 text-sm">{run.goal}</p>
         {run.result || run.error ? <p className="text-sm font-medium text-strong">{run.result ?? run.error}</p> : null}
