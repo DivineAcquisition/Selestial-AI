@@ -292,7 +292,7 @@ the code has a safe default.
 | `GOOGLE_PUBSUB_TOPIC`, `GOOGLE_PUBSUB_PUSH_SERVICE_ACCOUNT` | Gmail push notifications | Config | Prod |
 | `GOOGLE_MAPS_SERVER_KEY` | Routes API drive times (server key) | Secret | Prod |
 | `GOOGLE_ADS_DEVELOPER_TOKEN`, `GOOGLE_ADS_API_VERSION` | Google Ads API | Secret / Config | Prod |
-| `HIGHLEVEL_CLIENT_ID`, `HIGHLEVEL_CLIENT_SECRET`, `HIGHLEVEL_INSTALL_URL`, `HIGHLEVEL_API_VERSION` | HighLevel marketplace app (each company installs it) | Secret for the secret | Prod |
+| `HIGHLEVEL_CLIENT_ID`, `HIGHLEVEL_CLIENT_SECRET`, `HIGHLEVEL_INSTALL_URL`, `HIGHLEVEL_API_VERSION`, `HIGHLEVEL_REDIRECT_URI` | HighLevel marketplace app (each company installs it) | Secret for the secret | Prod |
 | `GHL_PRIVATE_INTEGRATION_TOKEN`, `GHL_LOCATION_ID` | Selestial's **own** HighLevel sub-account, for its prospects | Secret / Config | Prod only |
 | `JOBBER_CLIENT_ID`, `JOBBER_CLIENT_SECRET` | Jobber OAuth app | Secret for the secret | Prod |
 | `ICLOSED_API_KEY`, `ICLOSED_WEBHOOK_SECRET` | Selestial's own call bookings (iClosed) | Secret | Prod only |

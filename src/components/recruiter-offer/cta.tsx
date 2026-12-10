@@ -63,7 +63,7 @@ export function RecruiterCta({ href, position, variant = "primary", className, o
       className={cn(STYLES[variant], focus, className)}
     >
       {label ?? (variant === "compact" ? labels.compact : labels.primary)}
-      {!label && variant !== "compact" && RECRUITER_CTA.mode === "checkout" ? (
+      {(variant === "primary" || variant === "inverse") && RECRUITER_CTA.mode === "checkout" ? (
         <svg aria-hidden viewBox="0 0 16 16" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
           <path d="M3 8h10M9 4l4 4-4 4" />
         </svg>

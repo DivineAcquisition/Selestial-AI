@@ -19,6 +19,7 @@ import type { MutationCtx } from "../../_generated/server";
 import { activeSuppressions, currentPermission, setPermission } from "../compliance/permissions";
 import { normalAddress } from "../compliance/recipients";
 import type { Category, Channel, Recipient } from "../compliance/schema";
+import { noteFirstGenuineApplicant } from "../acquisition/applicants";
 import { recordEvent, type Actor } from "../events";
 import { grantApplicationEmail } from "../recruiter/consent";
 import { isActive } from "../recruiter/applications";
@@ -226,6 +227,7 @@ export async function submitApplication(ctx: MutationCtx, auth: Authorized, inpu
     await ctx.db.patch(applicant._id, { smsConsent: { at: Math.min(text.captured_at, now), wording: text.disclosure_text.slice(0, 1000), phone } });
   }
   await recordEvent(ctx, { companyId: auth.company._id, type: "application.received", actor, subject: { table: "applications", id: applicationId }, data: { source: "api", contact: "direct", matchedRole: true } });
+  await noteFirstGenuineApplicant(ctx, applicationId);
   const record = await newRecord(ctx, auth, { type: "application", externalId: input.external_id, applicationId, roleId: role.id, now });
   await emitEvent(ctx, record, "application.received", eventData(record, "received", null));
   // Recruiter's own next step: approvals, pauses, sending hours and contact checks decide what happens.

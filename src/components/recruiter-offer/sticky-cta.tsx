@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-import { RECRUITER_PRICE } from "@/lib/recruiter-offer/content";
+import { RECRUITER_FREE_CTA, RECRUITER_PRICE } from "@/lib/recruiter-offer/content";
 
 import { RecruiterCta } from "./cta";
 
@@ -10,7 +10,7 @@ import { RecruiterCta } from "./cta";
  * Phones only: keeps the primary action reachable after the hero scrolls away. Hidden while the hero,
  * the pricing card, the footer or the cookie notice is on screen, so it never covers them.
  */
-export function RecruiterStickyCta({ ctaHref }: { ctaHref: string }) {
+export function RecruiterStickyCta({ ctaHref, free }: { ctaHref: string; free: boolean }) {
   const [clear, setClear] = useState(false);
   const [consentOpen, setConsentOpen] = useState(false);
   const show = clear && !consentOpen;
@@ -38,9 +38,10 @@ export function RecruiterStickyCta({ ctaHref }: { ctaHref: string }) {
     <div aria-hidden={!show} inert={!show} className={`fixed inset-x-0 bottom-0 z-40 border-t border-border bg-white/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur transition-transform duration-200 motion-reduce:transition-none sm:hidden ${show ? "translate-y-0" : "translate-y-full"}`}>
       <div className="flex items-center gap-3">
         <p className="min-w-0 flex-1 text-xs leading-snug text-muted-foreground">
-          <span className="block font-heading text-base text-strong">{RECRUITER_PRICE}/month</span>Cancel any time
+          <span className="block font-heading text-base text-strong">{free ? "Free" : `${RECRUITER_PRICE}/month`}</span>
+          {free ? "No card" : "Cancel any time"}
         </p>
-        <RecruiterCta href={ctaHref} position="sticky" className="h-11 flex-[1.6] px-3 text-sm" />
+        <RecruiterCta href={ctaHref} position="sticky" className="h-11 min-w-0 flex-[1.6] px-3 text-center text-sm whitespace-normal" label={free ? RECRUITER_FREE_CTA : undefined} />
       </div>
     </div>
   );

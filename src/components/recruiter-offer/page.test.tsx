@@ -8,7 +8,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { PLANS, RECRUITER_INTRO } from "../../../convex/lib/billing/catalog";
-import { DESK, HERO, RECRUITER_CTA, RECRUITER_INTRO_PRICE, RECRUITER_PRICE } from "@/lib/recruiter-offer/content";
+import { DESK, HERO, RECRUITER_CTA, RECRUITER_FREE_CTA, RECRUITER_INTRO_PRICE, RECRUITER_PRICE } from "@/lib/recruiter-offer/content";
 
 import { RecruiterOfferPage } from "./page";
 
@@ -53,5 +53,31 @@ describe("recruiter hero", () => {
     expect(cta?.[1]).toBe(RECRUITER_CTA.path.replace(/&/g, "&amp;"));
     expect(cta?.[1]).toContain(encodeURIComponent("/app/recruiter-start"));
     expect(cta?.[2]).toBe("Get My AI Recruiter");
+  });
+});
+
+describe("recruiter offer while Recruiter Free is on", () => {
+  const previous = process.env.RECRUITER_FREE;
+  process.env.RECRUITER_FREE = "on";
+  const freeHtml = renderToStaticMarkup(<RecruiterOfferPage />);
+  if (previous === undefined) delete process.env.RECRUITER_FREE;
+  else process.env.RECRUITER_FREE = previous;
+
+  it("leads with free access and does not show the monthly price", () => {
+    const hero = freeHtml.slice(freeHtml.indexOf('id="recruiter-hero"'), freeHtml.indexOf('id="problem"'));
+    expect(hero).toContain("Start free.");
+    expect(hero).not.toContain("$39");
+    expect(hero).not.toContain("/month");
+    expect(freeHtml).toContain(">Free<");
+    expect(freeHtml).not.toContain("$39");
+    expect(freeHtml).not.toContain("$29");
+    expect(freeHtml).toContain("150 Selestial Credits a month, no card.");
+  });
+
+  it("uses the free wording on every action button", () => {
+    const labels = [...freeHtml.matchAll(/data-cta-position="([^"]+)"[^>]*>([^<]*)/g)].map((match) => [match[1], match[2]?.trim()]);
+    const actions = labels.filter(([position]) => position !== "hero-book");
+    expect(actions.length).toBeGreaterThan(0);
+    for (const [, label] of actions) expect(label).toBe(RECRUITER_FREE_CTA);
   });
 });

@@ -46,7 +46,7 @@ describe("Connecting HighLevel", () => {
     fakeHighLevel();
     const { url, back, state } = await install(s);
     const target = new URL(url);
-    expect(target.searchParams.get("redirect_uri")).toBe("https://example.convex.site/oauth/highlevel/callback");
+    expect(target.searchParams.get("redirect_uri")).toBe("https://example.convex.site/oauth/crm/callback");
     expect(target.searchParams.get("scope")).toContain("conversations/message.write");
     expect(back.status).toBe(302);
     expect(back.headers.get("location")).toContain("/app/settings/integrations/highlevel?highlevel=installed");

@@ -6,7 +6,7 @@ import { useAuth } from "@clerk/nextjs";
 import { ConvexProviderWithAuth, useConvexAuth, useMutation, useQuery } from "convex/react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { AgentDock } from "@/components/app/agent-dock";
 import { LockedGate, PaymentWarning } from "@/components/app/billing/locked";
@@ -388,9 +388,25 @@ function WorkspaceInner({ companyId, role, userId, businesses, onSwitch, support
   );
 }
 
+/**
+ * CompleteRegistration waits when a company is created before the email is verified. Once this person is in
+ * a company and the session says the email is verified, ask once. A verified sign-up already sent the event
+ * at creation, and this call then does nothing.
+ */
+function useConfirmVerifiedAccount(hasCompany: boolean) {
+  const confirm = useMutation(api.acquisition.confirmRegistration);
+  const ran = useRef(false);
+  useEffect(() => {
+    if (!hasCompany || ran.current) return;
+    ran.current = true;
+    void confirm({}).catch(() => undefined);
+  }, [hasCompany, confirm]);
+}
+
 function Companies({ userId, whenEmpty, children }: { userId: string; whenEmpty?: React.ReactNode; children: React.ReactNode }) {
   const router = useRouter();
   const mine = useQuery(api.companies.mine, {});
+  useConfirmVerifiedAccount(Boolean(mine && mine.length > 0));
   const reconnect = useMutation(api.companies.reconnect);
   // Someone with no company may have one under an earlier sign-in (the sign-in service changed). Look
   // once, before offering to create a company; a reconnected membership arrives through `mine`.

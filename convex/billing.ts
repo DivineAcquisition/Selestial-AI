@@ -8,7 +8,7 @@
  */
 import { v } from "convex/values";
 
-import { recordCheckoutOpened, recordPlanEnded } from "./acquisition";
+import { recordCheckoutOpened, recordPlanEnded, recordTrialActivated } from "./acquisition";
 
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
@@ -288,6 +288,10 @@ export const storeAccount = internalMutation({
     // The trial's card gets a $1.00 hold, released at once; a declined card ends the trial (convex/billingCardCheck.ts).
     if (billingState().connected) await openTrialCardCheck(ctx, { companyId: args.companyId, env: args.env, projection, stripeCustomerId: account.stripeCustomerId ?? null, now });
     if (billingState().connected) await subscriptionNotices(ctx, args.companyId, args.env, before, projection, now);
+    // A trial counts only once Autumn itself shows it running. Opening the payment page does not.
+    if (billingState().connected && projection.plan && projection.subscription.trialEndsAt) {
+      await recordTrialActivated(ctx, { companyId: args.companyId, autumnPlanId: projection.autumnPlanId, at: projection.subscription.startedAt ?? now });
+    }
     // The early-user offer: a place is claimed only here, once Autumn shows the $199 plan paid and active.
     if (billingState().connected) {
       const offer = await onAccountSynced(ctx, { companyId: args.companyId, env: args.env, projection, now });
