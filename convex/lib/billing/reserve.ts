@@ -13,6 +13,7 @@ import type { Id } from "../../_generated/dataModel";
 import type { ActionCtx } from "../../_generated/server";
 import { finalizeLock, getOrCreateCustomer, listLedger, lockCredits, type RawLedgerEntry } from "./autumn";
 import { readCard, type CardRead } from "./card";
+import { FREE_CAP_WORDS } from "./catalog";
 import type { Block } from "./schema";
 import { projectCustomer } from "./projection";
 
@@ -95,7 +96,8 @@ export async function reserveExecution(ctx: ActionCtx, executionId: Id<"aiExecut
   }
   if (answer.kind === "ok" && answer.data.allowed === false && answer.data.customer_id === lock.customerId) {
     const remaining = answer.data.balance?.remaining ?? 0;
-    const message = remaining > 0 ? `This needs ${lock.credits} credits and ${remaining} are left. Nothing was charged.` : "This company has no Selestial Credits left, so new AI work is paused. Schedules, records and everything that does not use AI keep working.";
+    // Recruiter Free stops at its monthly cap: the Owner is told how to carry on (an upgrade), never to buy a pack.
+    const message = context.free ? FREE_CAP_WORDS : remaining > 0 ? `This needs ${lock.credits} credits and ${remaining} are left. Nothing was charged.` : "This company has no Selestial Credits left, so new AI work is paused. Schedules, records and everything that does not use AI keep working.";
     await ctx.runMutation(internal.billing.lockAnswered, { executionId, outcome: "denied", block: "credits", message, remaining });
     return { ok: false, block: "credits", message };
   }

@@ -129,7 +129,9 @@ export const state = companyQuery({
        * The Owner is taken to Recruiter's guided setup: their Recruiter plan is verified and Recruiter isn't set up.
        * A purchase still being confirmed is not (the page says so and waits). Staff are never taken there.
        */
-      recruiterRequired: owner && (recruiterStatus === "in_progress" || (!recruiter && scope.recruiterOnly && !hasOpenRole)),
+      // An Owner who came for Recruiter and hasn't chosen how to start it yet ("purchase": no plan) is taken back to its
+      // start page, not left in a workspace whose agents are all locked.
+      recruiterRequired: owner && (recruiterStatus === "in_progress" || (recruiterStatus === "purchase" && verifiedPlan(ctx.company) === null) || (!recruiter && scope.recruiterOnly && !hasOpenRole)),
       recruiter: recruiter ? { status: recruiterStatus, stage: recruiter.stage } : null,
       canEdit: owner,
       setup: view,

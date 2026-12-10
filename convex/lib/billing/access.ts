@@ -38,6 +38,13 @@ export type BillingState =
   | { connected: true; env: AutumnEnv; card: RateCard | null; problem: string | null };
 
 /** Whether this deployment can charge for AI work at all, and with which rate card. */
+/** Whether scheduled agent work needs a plan even for a company that never had one: always with live billing. */
+export function planRequired(env: Record<string, string | undefined> = process.env): boolean {
+  if (env.AGENT_PLAN_REQUIRED?.trim().toLowerCase() === "on") return true;
+  const state = billingState();
+  return state.connected && state.env === "production";
+}
+
 export function billingState(): BillingState {
   const config = autumnConfig();
   if (!config) return { connected: false, message: "AI work is paused while billing is being set up." };
@@ -80,6 +87,10 @@ export async function agentMayAct(ctx: QueryCtx | MutationCtx, company: Doc<"com
     return verdict.ok ? { ok: true } : { ok: false, words: verdict.message };
   }
   if (await planEnded(ctx, company)) return { ok: false, words: `The subscription has ended, so ${AGENT_CATALOG[agent].name} takes no steps.` };
+  // With live billing, a company with no plan gets no agent work on a schedule either: what a plan opens is never
+  // handed out for free (docs/launch/readiness.md, "Rules-based agent work ignores the plan"). The sandbox and local
+  // development keep working without a plan, as before, unless AGENT_PLAN_REQUIRED=on asks for the live rule.
+  if (planRequired()) return { ok: false, words: `${AGENT_CATALOG[agent].name} needs an active plan.` };
   return { ok: true };
 }
 

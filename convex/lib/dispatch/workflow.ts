@@ -12,6 +12,7 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { requestApproval } from "../approvalQueue";
 import { authorityFor } from "../authority";
+import { agentMayAct } from "../billing/access";
 import { recordEvent, type Actor } from "../events";
 import { liveTaskByKey, openTask, setTaskState } from "../taskState";
 import { jobCoverageRequests, settleCoverage } from "./coverage";
@@ -41,6 +42,8 @@ export type CoverState =
   | "gone"
   /** Imported by a migration and not released yet: Dispatch leaves it alone until the owner releases it. */
   | "held"
+  /** The company's plan doesn't include Dispatch (or there is none): nothing is offered to anyone. */
+  | "paused"
   | "closed"
   | "covered"
   | "underway"
@@ -257,6 +260,8 @@ export async function coverJob(ctx: MutationCtx, jobId: Id<"jobs">): Promise<Cov
     }
     return "closed";
   }
+  // Offering work to cleaners is Dispatch's: a company whose plan doesn't include it (or that has none) gets no offers.
+  if (!(await agentMayAct(ctx, company, "dispatch")).ok) return "paused";
 
   const assignments = await jobAssignments(ctx, job);
   const staff = staffing(job, assignments);

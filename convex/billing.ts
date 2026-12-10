@@ -15,10 +15,11 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { accountFor, agentVerdict, billingState, BLOCK_WORDS, customerIdFor, featureVerdict, verifiedPlan } from "./lib/billing/access";
 import { attach, attachBody, finalizeLock, openPortal, previewAttach, setupPayment, updateSubscription, type RawInvoice } from "./lib/billing/autumn";
-import { AGENT_CATALOG, AGENT_IDS, agentReleased, APPROVED_INCLUDED_CREDITS, AUTUMN, BOTH_PLANS_INCLUDE, CREDIT_PACKS, type CreditPack, isFullPlan, lostOnChange, PLAN_FEATURES, PLAN_IDS, planIncludesAgent, planIncludesFeature, planOnSale, PLANS, RETIRED_AGENT_NAMES, type PlanFeature } from "./lib/billing/catalog";
+import { AGENT_CATALOG, AGENT_IDS, agentReleased, APPROVED_INCLUDED_CREDITS, AUTUMN, BOTH_PLANS_INCLUDE, CREDIT_PACKS, type CreditPack, FREE_CAP_WORDS, isFreeAutumnPlan, isFullPlan, lostOnChange, PLAN_FEATURES, PLAN_IDS, planIncludesAgent, planIncludesFeature, planOnSale, PLANS, RETIRED_AGENT_NAMES, type PlanFeature } from "./lib/billing/catalog";
 import { eligibility, offerFor, onAccountSynced, releasePlace, reservePlace } from "./lib/billing/earlyOffer";
 import { returnAllowance } from "./lib/billing/allowance";
 import { HOLD_MS, noteExecution } from "./lib/billing/executions";
+import { operateTrial } from "./lib/billing/trial";
 import { remaining as remainingRenewals } from "./lib/billing/retention";
 import { introFor, onRecruiterSynced, recruiterCredits, releaseIntro, reserveIntro } from "./lib/demo/intro";
 import { entitlementsOf } from "./lib/billing/entitlements";
@@ -59,7 +60,7 @@ export const reserveContext = internalQuery({
     const execution = await ctx.db.get(args.executionId);
     if (!execution) return null;
     const account = await accountFor(ctx, execution.companyId, execution.env);
-    return { companyId: execution.companyId, state: execution.state, block: execution.block ?? null, message: execution.message ?? null, syncedAt: account?.syncedAt ?? null };
+    return { companyId: execution.companyId, state: execution.state, block: execution.block ?? null, message: execution.message ?? null, syncedAt: account?.syncedAt ?? null, free: isFreeAutumnPlan(account?.autumnPlanId) };
   },
 });
 
@@ -502,11 +503,11 @@ export function topUpPacks(): CreditPack[] {
   return CREDIT_PACKS.filter((pack) => sizes.has(pack.credits));
 }
 
-export async function startIntent(ctx: MutationCtx & { companyId: Id<"companies">; member: Doc<"members"> }, fields: { kind: Doc<"billingIntents">["kind"]; planId?: string; quantity?: number; stage: "previewing" | "submitting"; offer?: "early" | "recruiter_intro"; flowId?: Id<"cancelFlows">; returnTo?: ReturnPage }) {
+export async function startIntent(ctx: MutationCtx & { companyId: Id<"companies">; member: Doc<"members"> }, fields: { kind: Doc<"billingIntents">["kind"]; planId?: string; quantity?: number; stage: "previewing" | "submitting"; offer?: "early" | "recruiter_intro" | "recruiter_free"; trialDays?: number; flowId?: Id<"cancelFlows">; returnTo?: ReturnPage }) {
   const state = connectedOrRefuse();
   if (!(await allow(ctx, `billing:${ctx.companyId}`, 20, 10 * MINUTE))) throw userError("That is a lot of billing requests in a few minutes. Wait a moment and try again.", "limit");
   const now = Date.now();
-  const intentId = await ctx.db.insert("billingIntents", { companyId: ctx.companyId, env: state.env, kind: fields.kind, planId: fields.planId, quantity: fields.quantity, memberId: ctx.member._id, stage: fields.stage, createdAt: now, updatedAt: now, ...(fields.offer ? { offer: fields.offer } : {}), ...(fields.flowId ? { flowId: fields.flowId } : {}), ...(fields.returnTo ? { returnTo: fields.returnTo } : {}) });
+  const intentId = await ctx.db.insert("billingIntents", { companyId: ctx.companyId, env: state.env, kind: fields.kind, planId: fields.planId, quantity: fields.quantity, memberId: ctx.member._id, stage: fields.stage, createdAt: now, updatedAt: now, ...(fields.offer ? { offer: fields.offer } : {}), ...(fields.trialDays ? { trialDays: fields.trialDays } : {}), ...(fields.flowId ? { flowId: fields.flowId } : {}), ...(fields.returnTo ? { returnTo: fields.returnTo } : {}) });
   await recordEvent(ctx, { companyId: ctx.companyId, type: `billing.${fields.kind}_started`, actor: byMember(ctx), subject: { table: "billingIntents", id: intentId }, data: { planId: fields.planId ?? null, quantity: fields.quantity ?? null } });
   await ctx.scheduler.runAfter(0, internal.billing.runIntent, { intentId });
   return intentId;
@@ -525,7 +526,10 @@ export const startPlanChange = ownerMutation({
     // A first Operate purchase is previewed at the early-user price while a place is open (convex/lib/billing/earlyOffer.ts).
     // Nothing is reserved yet: that happens when the Owner confirms.
     const early = args.plan === "operate" && (!account?.plan || account.plan === "recruiter") && (await eligibility(ctx, ctx.companyId, state.env, account, Date.now())).eligible;
-    return startIntent(ctx, { kind: "plan_change", planId: args.plan, stage: "previewing", ...(early ? { offer: "early" as const } : {}) });
+    // The card-required 14-day trial (lib/billing/trial.ts), for a first Operate purchase. The early-user price is its
+    // own offer and is not combined with a trial.
+    const trial = args.plan === "operate" && !early ? await operateTrial(ctx, { companyId: ctx.companyId, env: state.env, account }) : null;
+    return startIntent(ctx, { kind: "plan_change", planId: args.plan, stage: "previewing", ...(early ? { offer: "early" as const } : {}), ...(trial?.eligible ? { trialDays: trial.days } : {}) });
   },
 });
 
@@ -537,6 +541,8 @@ export const startTopUp = ownerMutation({
     if (!pack) throw userError("That top-up is not offered.");
     const account = await accountFor(ctx, ctx.companyId, state.env);
     if (!account?.plan) throw userError("Top-ups add credits to an active plan. Choose a plan first.");
+    // Recruiter Free has its monthly allowance only: more credits come with a paid plan.
+    if (isFreeAutumnPlan(account.autumnPlanId)) throw userError(FREE_CAP_WORDS);
     return startIntent(ctx, { kind: "top_up", planId: pack.planId, quantity: pack.credits, stage: "previewing" });
   },
 });
@@ -781,7 +787,8 @@ export const runIntent = internalAction({
       return answer.kind === "ok" ? answered("done", { url: answer.data.url }) : failed(answer as never);
     }
     if (intent.kind === "cancel" || intent.kind === "uncancel") {
-      const answer = await updateSubscription({ customerId, planId: intent.planId!, cancelAction: intent.kind === "cancel" ? "cancel_end_of_cycle" : "uncancel" }, `intent:${intent._id}`);
+      // A free plan has no billing cycle: Autumn refuses to end it "at the end of the cycle", so it ends now.
+      const answer = await updateSubscription({ customerId, planId: intent.planId!, cancelAction: intent.kind === "cancel" ? (isFreeAutumnPlan(intent.planId) ? "cancel_immediately" : "cancel_end_of_cycle") : "uncancel" }, `intent:${intent._id}`);
       if (answer.kind === "ok" || answer.kind === "replayed") {
         await answered("done");
         await syncAccount(ctx, intent.companyId);
@@ -791,10 +798,10 @@ export const runIntent = internalAction({
     }
 
     // The early-user price is Autumn's own plan; the intent still names the app's plan (Operate).
-    const target = intent.offer === "early" ? AUTUMN.earlyPlan : intent.offer === "recruiter_intro" ? AUTUMN.recruiterIntroPlan : intent.planId!;
+    const target = intent.offer === "early" ? AUTUMN.earlyPlan : intent.offer === "recruiter_intro" ? AUTUMN.recruiterIntroPlan : intent.offer === "recruiter_free" ? AUTUMN.recruiterFreePlan : intent.planId!;
     const downgrade = intent.kind === "plan_change" && plan === "expand" && intent.planId === "operate";
     const topUp = intent.kind === "top_up" || intent.kind === "messaging_top_up";
-    const body = attachBody({ customerId, planId: target, successUrl: returnUrl, quantity: topUp ? intent.quantity : undefined, featureId: intent.kind === "messaging_top_up" ? AUTUMN.messaging : undefined, schedule: intent.kind === "plan_change" ? (downgrade ? "end_of_cycle" : "immediate") : undefined });
+    const body = attachBody({ customerId, planId: target, successUrl: returnUrl, quantity: topUp ? intent.quantity : undefined, featureId: intent.kind === "messaging_top_up" ? AUTUMN.messaging : undefined, schedule: intent.kind === "plan_change" ? (downgrade ? "end_of_cycle" : "immediate") : undefined, trialDays: intent.kind === "plan_change" ? intent.trialDays : undefined });
 
     if (intent.stage === "previewing") {
       const answer = await previewAttach(body);
@@ -927,7 +934,7 @@ export const intent = ownerQuery({
     const plan = row.kind === "plan_change" && row.planId && (PLAN_IDS as readonly string[]).includes(row.planId) ? (row.planId as keyof typeof PLANS) : null;
     // What the Owner agrees to, shown beside Autumn's exact charge before anything is paid.
     const terms = plan ? { planName: PLANS[plan].name, regularMonthlyCents: PLANS[plan].monthlyCents, includedCredits: plan === "recruiter" ? recruiterCredits() : APPROVED_INCLUDED_CREDITS[plan], agents: AGENT_IDS.filter((agent) => agentReleased(agent) && planIncludesAgent(plan, agent)).map((agent) => AGENT_CATALOG[agent].name) } : null;
-    return { id: row._id, kind: row.kind, planId: row.kind === "top_up" ? null : (row.planId ?? null), quantity: row.quantity ?? null, stage: row.stage, preview: row.preview ?? null, url: row.url ?? null, problem: row.problem ?? null, offer: row.offer ?? null, terms };
+    return { id: row._id, kind: row.kind, planId: row.kind === "top_up" ? null : (row.planId ?? null), quantity: row.quantity ?? null, stage: row.stage, preview: row.preview ?? null, url: row.url ?? null, problem: row.problem ?? null, offer: row.offer ?? null, trialDays: row.trialDays ?? null, terms };
   },
 });
 
@@ -1034,6 +1041,8 @@ export const planAndUsage = ownerQuery({
       account: account
         ? {
             plan: account.plan,
+            /** On Recruiter Free: no charge, a small monthly allowance, no credit packs; upgrades are offered instead. */
+            free: isFreeAutumnPlan(account.autumnPlanId),
             subscription: account.subscription,
             credits: account.credits,
             reserved: inPeriod.filter((row) => ACTIVE_STATES.has(row.state)).reduce((sum, row) => sum + row.credits, 0),
@@ -1048,7 +1057,12 @@ export const planAndUsage = ownerQuery({
         : null,
       usage: [...usage.values()].sort((a, b) => b.credits - a.credits),
       recent: executions.slice(0, 25).map((row) => ({ id: row._id, at: row.createdAt, agent: agentName(row.agent), task: TASKS[row.task].label, units: row.completedUnits ?? row.units, credits: row.charged ?? (ACTIVE_STATES.has(row.state) ? row.credits : 0), state: row.state, settlement: row.settlement, block: row.block ? BLOCK_WORDS[row.block] : null, rateCard: row.rateCardVersion, source: row.source ?? null })),
-      topUps: { packs: topUpPacks().map((pack) => ({ credits: pack.credits, priceCents: pack.priceCents, bonusPercent: pack.bonusPercent })), validity: "Purchased credits are used after the month's included credits run out. They do not reset or expire on a date, and can be used only while the company has an active plan.", consumption: "Included credits first, then purchased credits." },
+      /** The card-required Operate trial, when this company can still take it (lib/billing/trial.ts). */
+      operateTrialDays: await (async () => {
+        const trial = await operateTrial(ctx, { companyId: ctx.companyId, env: state.env, account });
+        return trial.eligible ? trial.days : null;
+      })(),
+      topUps: { packs: (isFreeAutumnPlan(account?.autumnPlanId) ? [] : topUpPacks()).map((pack) => ({ credits: pack.credits, priceCents: pack.priceCents, bonusPercent: pack.bonusPercent })), validity: "Purchased credits are used after the month's included credits run out. They do not reset or expire on a date, and can be used only while the company has an active plan.", consumption: "Included credits first, then purchased credits." },
       // A purchase still in progress is reopened for the Owner, unless they closed it or it has sat untouched for half an hour.
       pendingIntent: intents.find((row) => (row.stage === "previewing" || row.stage === "awaiting_confirmation" || row.stage === "submitting" || row.stage === "payment_needed") && row.dismissedAt === undefined && now - row.updatedAt < 30 * MINUTE)?._id ?? null,
     };

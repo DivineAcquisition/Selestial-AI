@@ -40,6 +40,14 @@ export const RECRUITER_INTRO_PRICE = "$29";
 export const RECRUITER_PRICE_LINE = `${RECRUITER_PRICE}/month`;
 /** The introductory month, said as a secondary note: never the headline price. */
 export const RECRUITER_INTRO_NOTE = `New to Recruiter? Your first month is ${RECRUITER_INTRO_PRICE}, then ${RECRUITER_PRICE}/month. Once per company.`;
+/**
+ * Recruiter Free (convex/lib/billing/catalog.ts RECRUITER_FREE), said on the page only while it is switched on
+ * (RECRUITER_FREE=on, the same switch the workspace reads): never promised before it exists.
+ */
+export const RECRUITER_FREE_NOTE = `Start free: 150 Selestial Credits a month, no card. Upgrade to ${RECRUITER_PRICE}/month when you need more.`;
+export function recruiterFreeShown(env: Record<string, string | undefined> = process.env): boolean {
+  return env.RECRUITER_FREE?.trim().toLowerCase() === "on";
+}
 export const SUPPORT_EMAIL = "support@selestial.io";
 
 /**

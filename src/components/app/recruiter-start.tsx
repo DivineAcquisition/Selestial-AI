@@ -50,6 +50,7 @@ export function RecruiterStart() {
   const link = useMutation(api.recruiterOffer.linkBooking);
   const start = useMutation(api.recruiterOffer.start);
   const startRegular = useMutation(api.recruiterOffer.startRegular);
+  const startFree = useMutation(api.recruiterOffer.startFree);
   const enter = useMutation(api.recruiterOffer.enter);
   const refresh = useMutation(api.billing.refresh);
   const state = useQuery(api.recruiterOffer.state, { companyId });
@@ -163,7 +164,7 @@ export function RecruiterStart() {
             ) : null}
           </Card>
         ) : (
-          <Body state={state} owner={owner} busy={busy} onStart={() => void run(async () => { const id = await start({ companyId }); trackDemo("recruiter_checkout_started"); setIntentId(id); })} onStartRegular={() => void run(async () => { const id = await startRegular({ companyId }); trackDemo("recruiter_checkout_started", { price: "regular" }); setIntentId(id); })} onContinue={() => state.openIntentId && setIntentId(state.openIntentId)} onRefresh={() => void run(() => refresh({ companyId }))} />
+          <Body state={state} owner={owner} busy={busy} onStart={() => void run(async () => { const id = await start({ companyId }); trackDemo("recruiter_checkout_started"); setIntentId(id); })} onStartRegular={() => void run(async () => { const id = await startRegular({ companyId }); trackDemo("recruiter_checkout_started", { price: "regular" }); setIntentId(id); })} onStartFree={() => void run(async () => { await startFree({ companyId }); trackDemo("recruiter_checkout_started", { price: "free" }); })} onContinue={() => state.openIntentId && setIntentId(state.openIntentId)} onRefresh={() => void run(() => refresh({ companyId }))} />
         )}
         <FormError message={error} />
       </main>
@@ -182,6 +183,25 @@ function Terms({ state }: { state: State }) {
       <li>Texts and email are charged separately from a prepaid messaging balance.</li>
       <li>Cancel any time in Plan &amp; Usage; access continues to the end of the month you paid for.</li>
     </ul>
+  );
+}
+
+/** On Recruiter Free: the paid Recruiter plan, offered as the upgrade (the $29 first month when it still applies). */
+function FreeUpgrade({ state, owner, busy, onStart, onStartRegular }: { state: State; owner: boolean; busy: boolean; onStart: () => void; onStartRegular: () => void }) {
+  if (!owner) return null;
+  const intro = state.eligibility === "eligible";
+  if (!intro && !state.regular) return null;
+  return (
+    <div className="mt-2 grid gap-2 rounded-xl border border-border bg-[#f8f9fc] p-4 text-sm">
+      <p className="text-strong">
+        You’re on Recruiter Free: {state.terms.freeCredits.toLocaleString("en-US")} credits a month. Recruiter is {intro ? `${usd(state.terms.firstMonthCents)} for your first month, then ${usd(state.terms.monthlyCents)}` : usd(state.terms.monthlyCents)} a month with {state.terms.credits ? state.terms.credits.toLocaleString("en-US") : "more"} credits.
+      </p>
+      <div>
+        <Button variant="outline" loading={busy} onClick={intro ? onStart : onStartRegular}>
+          Upgrade to Recruiter
+        </Button>
+      </div>
+    </div>
   );
 }
 
@@ -219,7 +239,7 @@ function Ready({ state }: { state: State }) {
   );
 }
 
-function Body({ state, owner, busy, onStart, onStartRegular, onContinue, onRefresh }: { state: State; owner: boolean; busy: boolean; onStart: () => void; onStartRegular: () => void; onContinue: () => void; onRefresh: () => void }) {
+function Body({ state, owner, busy, onStart, onStartRegular, onStartFree, onContinue, onRefresh }: { state: State; owner: boolean; busy: boolean; onStart: () => void; onStartRegular: () => void; onStartFree: () => void; onContinue: () => void; onRefresh: () => void }) {
   if (state.plan === "operate" || state.plan === "expand")
     return (
       <Card title="Recruiter is included in your plan">
@@ -230,10 +250,17 @@ function Body({ state, owner, busy, onStart, onStartRegular, onContinue, onRefre
   if (state.active)
     return (
       <Card title={state.progress?.kind === "ready" ? "Your Recruiter is set up" : "Your Recruiter is ready to set up."} tone="accent">
-        <p>{state.progress?.kind === "ready" ? (state.progress.applications === 0 ? "Next: share your application form so applicants start arriving." : "Your applicants are waiting in Recruiter.") : "Tell us about your next hire so we can make your demo more relevant."}</p>
+        <p>{state.progress?.kind === "ready" ? (state.progress.applications === 0 ? "Next: share your application form so applicants start arriving." : "Your applicants are waiting in Recruiter.") : state.booking ? "Tell us about your next hire so we can make your demo more relevant." : "Tell Recruiter about your next hire and it prepares your role, application form and agreement."}</p>
         {state.introMonth && state.renewsAt ? <p className="text-sm">Your first month is {usd(state.terms.firstMonthCents)}. From {day(state.renewsAt)}, Recruiter is {usd(state.terms.monthlyCents)} a month until you cancel.</p> : null}
         {state.booking?.focus ? <p className="text-sm">For your demo, you told us you’d most like help with: {state.booking.focus.toLowerCase()}</p> : null}
         <Ready state={state} />
+        {state.free ? <FreeUpgrade state={state} owner={owner} busy={busy} onStart={onStart} onStartRegular={onStartRegular} /> : null}
+      </Card>
+    );
+  if (state.startingFree)
+    return (
+      <Card title="Starting Recruiter Free">
+        <p>Billing is setting up your free plan. This takes a few seconds, and this page moves on by itself. Nothing is charged.</p>
       </Card>
     );
   if (state.processing)
@@ -258,6 +285,22 @@ function Body({ state, owner, busy, onStart, onStartRegular, onContinue, onRefre
     return (
       <Card title="Only the company Owner can start Recruiter">
         <p>Subscriptions are managed by the Owner. Ask them to open this page, or to start Recruiter from Plan &amp; Usage.</p>
+      </Card>
+    );
+  if (state.freeAvailable)
+    return (
+      <Card title="Start Recruiter free" tone="accent">
+        <p>No card and no charge. Recruiter screens applicants, books interviews and keeps your hiring moving, with {state.terms.freeCredits.toLocaleString("en-US")} Selestial Credits a month for its AI work.</p>
+        <ul className="grid gap-1.5 text-sm">
+          <li>Your first Recruiter setup is free: preparing your role, application form and contractor agreement uses no credits, up to 40 setup answers.</li>
+          <li>When the month’s credits run out, Recruiter pauses its AI work until they reset, or until you upgrade: Recruiter is {usd(state.terms.monthlyCents)} a month with {state.terms.credits ? state.terms.credits.toLocaleString("en-US") : "more"} credits.</li>
+          <li>Texts and email are charged separately from a prepaid messaging balance.</li>
+        </ul>
+        <div>
+          <Button className="h-11 px-5 text-[15px]" variant="default" loading={busy} onClick={onStartFree}>
+            Start Recruiter free
+          </Button>
+        </div>
       </Card>
     );
   if (state.eligibility !== "eligible" && state.regular)

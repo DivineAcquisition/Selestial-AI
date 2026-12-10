@@ -327,7 +327,7 @@ In priority order. The first six are required before the first pilot company.
 | Issue | Impact | Owner | Next action |
 |---|---|---|---|
 | ~~Google tools connection trusts the state alone~~ | Fixed: the signed-in Owner who started must confirm the Google account within 15 minutes (`convex/google.ts`) | Engineer | Done |
-| Rules-based agent work ignores the plan | A company with no plan keeps getting agent work while messaging charges are off | Engineer | Check the plan in each agent's sweep |
+| ~~Rules-based agent work ignores the plan~~ | Fixed December 10, 2026: with live billing `agentMayAct` refuses a company with no plan; Dispatch offers and Recruiter's inbox reading now check it too (docs/billing/10-self-serve-starts.md) | Engineer | Done |
 | Two recurring-plan systems | One client scheduled twice | Engineer | Make each check the other, then merge |
 | Manual top-up refund not matched | Customer keeps refunded funds | Engineer | Confirm Autumn's invoice id in sandbox |
 | No staff tool to clear and refile a rejected campaign | Staff fix it in Telnyx by hand | Engineer | Add after first live registration |

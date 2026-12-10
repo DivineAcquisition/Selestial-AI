@@ -91,6 +91,8 @@ export const billingTables = {
       scheduledAt: v.union(v.number(), v.null()),
       /** Autumn's own id for the scheduled plan, so the early-user move to "operate" is told apart. */
       scheduledAutumnPlanId: v.optional(v.union(v.string(), v.null())),
+      /** When the plan's free trial ends (Autumn's trial_ends_at), while it is still running. Unset or null: no trial running. */
+      trialEndsAt: v.optional(v.union(v.number(), v.null())),
     }),
     credits: v.union(
       v.object({
@@ -305,7 +307,9 @@ export const billingTables = {
      * Autumn's "operate_early" plan. Set when the preview is asked for; cleared if no place can be reserved
      * when the Owner confirms, and the purchase is previewed again at the full price.
      */
-    offer: v.optional(v.union(v.literal("early"), v.literal("recruiter_intro"))),
+    offer: v.optional(v.union(v.literal("early"), v.literal("recruiter_intro"), v.literal("recruiter_free"))),
+    /** Days of the card-required Operate trial sent with this purchase (lib/billing/catalog.ts OPERATE_TRIAL). Unset: no trial. */
+    trialDays: v.optional(v.number()),
     /** The cancellation flow a cancel or uncancel was asked from (convex/retention.ts), for the report. */
     flowId: v.optional(v.id("cancelFlows")),
     /** The Selestial page the Owner returns to from a payment page (lib/billing/returns.ts). Unset: Plan & usage. */

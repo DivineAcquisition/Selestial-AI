@@ -18,7 +18,9 @@ import {
   PRICING,
   PROBLEM,
   RECRUITER_CTA,
+  RECRUITER_FREE_NOTE,
   RECRUITER_INTRO_NOTE,
+  recruiterFreeShown,
   RECRUITER_PRICE,
   SUPPORT_EMAIL,
   WORKFLOW,
@@ -258,7 +260,7 @@ function currentRates() {
   return rateCardAt(Date.now());
 }
 
-function Pricing({ ctaHref }: { ctaHref: string }) {
+function Pricing({ ctaHref, free }: { ctaHref: string; free: boolean }) {
   const card = currentRates();
   return (
     <Section id="pricing" label="Pricing" title="Simple pricing for your hiring workspace." className="border-t border-border bg-[#f8f9fc]">
@@ -276,7 +278,7 @@ function Pricing({ ctaHref }: { ctaHref: string }) {
             <span className="text-[15px] text-muted-foreground">/month</span>
           </p>
           <p className="mt-2 text-sm text-muted-foreground">{PRICING.billing}</p>
-          <p className="mt-3 inline-block rounded-lg bg-[#eee8ff]/70 px-3 py-1.5 text-[13px] text-[#5126c7]">{RECRUITER_INTRO_NOTE}</p>
+          <p className="mt-3 inline-block rounded-lg bg-[#eee8ff]/70 px-3 py-1.5 text-[13px] text-[#5126c7]">{free ? RECRUITER_FREE_NOTE : RECRUITER_INTRO_NOTE}</p>
           <ul className="mt-7 grid gap-2.5">
             {PRICING.included.map((item) => (
               <li key={item} className="flex gap-2.5 text-[15px] text-strong">
@@ -404,7 +406,7 @@ export function RecruiterOfferPage() {
         <Included />
         <GettingStarted />
         <Control privacyHref={hrefFor("/privacy", hosts)} securityHref={hrefFor("/security", hosts)} />
-        <Pricing ctaHref={ctaHref} />
+        <Pricing ctaHref={ctaHref} free={recruiterFreeShown(process.env)} />
         <Faq />
       </main>
       <Footer ctaHref={ctaHref} signInHref={signInHref} links={links} />

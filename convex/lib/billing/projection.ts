@@ -6,7 +6,7 @@ export type Projection = {
   plan: PlanId | null;
   /** Autumn's own id for the active plan (operate_early for the early-user price, which `plan` reads as Operate). */
   autumnPlanId: string | null;
-  subscription: { pastDue: boolean; startedAt: number | null; periodEnd: number | null; endsAt: number | null; scheduledPlan: PlanId | null; scheduledAt: number | null; scheduledAutumnPlanId?: string | null };
+  subscription: { pastDue: boolean; startedAt: number | null; periodEnd: number | null; endsAt: number | null; scheduledPlan: PlanId | null; scheduledAt: number | null; scheduledAutumnPlanId?: string | null; trialEndsAt?: number | null };
   credits: {
     remaining: number;
     granted: number;
@@ -24,7 +24,8 @@ const when = (value: unknown) => (typeof value === "number" && Number.isFinite(v
 
 export function projectCustomer(customer: RawCustomer, now: number): Projection {
   const subscriptions = (customer.subscriptions ?? []).filter((row) => planIdFromAutumn(row.plan_id) !== null);
-  const active = subscriptions.find((row) => row.status === "active" && (row.expires_at === null || row.expires_at === undefined || row.expires_at > now)) ?? null;
+  // A plan in its free trial is the plan, with everything it includes, until the trial ends.
+  const active = subscriptions.find((row) => (row.status === "active" || row.status === "trialing") && (row.expires_at === null || row.expires_at === undefined || row.expires_at > now)) ?? null;
   const scheduled = subscriptions.find((row) => row.status === "scheduled") ?? null;
   const balance = customer.balances?.[AUTUMN.credits] ?? null;
   let credits: Projection["credits"] = null;
@@ -65,6 +66,7 @@ export function projectCustomer(customer: RawCustomer, now: number): Projection 
       scheduledPlan: scheduled ? planIdFromAutumn(scheduled.plan_id) : null,
       scheduledAt: scheduled ? (when(scheduled.started_at) ?? when(active?.current_period_end)) : null,
       scheduledAutumnPlanId: scheduled ? scheduled.plan_id : null,
+      trialEndsAt: active && typeof active.trial_ends_at === "number" && active.trial_ends_at > now ? active.trial_ends_at : null,
     },
     credits,
   };
