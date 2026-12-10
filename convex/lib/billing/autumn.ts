@@ -209,7 +209,7 @@ export function setMessagingAutoTopUp(input: { customerId: string; enabled: bool
 
 // ── Plans, top-ups and the billing portal ────────────────────────────────────────────────────────
 
-export type AttachData = { customer_id: string; payment_url: string | null; required_action?: { code: string; reason?: string }; invoice?: { status: string; total: number; currency: string; hosted_invoice_url: string | null } };
+export type AttachData = { customer_id: string; payment_url: string | null; required_action?: { code: string; reason?: string }; invoice?: { status: string; total: number; currency: string; hosted_invoice_url: string | null; /** Stripe's invoice id, when Autumn names it. */ stripe_id?: string | null } };
 export type PreviewData = {
   currency: string;
   total: number;

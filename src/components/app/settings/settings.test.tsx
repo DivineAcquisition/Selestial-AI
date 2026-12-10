@@ -436,9 +436,10 @@ describe("the Billing tab", () => {
     topUps: { packs: [], validity: "", consumption: "" },
     pendingIntent: null,
   });
-  const render = (card: unknown) => {
+  const render = (card: unknown, overview: unknown = { available: false, reason: "Billing isn’t connected yet." }) => {
     search = "tab=billing";
     data["billing:planAndUsage"] = plan(card);
+    data["billingWorkspace:overview"] = overview;
     const html = renderToStaticMarkup(
       <CompanyProvider company={{ companyId, name: "Elm", timezone: "UTC", role: "owner" }}>
         <PlanBilling />
@@ -447,6 +448,31 @@ describe("the Billing tab", () => {
     search = "";
     return html;
   };
+
+  it("shows the native billing workspace when Stripe can be read: methods, billing details and what is owed", () => {
+    data["billingWorkspace:invoices"] = [];
+    const html = render({ status: "valid", details: null }, {
+      available: true,
+      fetchedAt: Date.now(),
+      hasCustomer: true,
+      methods: [
+        { id: "pm_1", kind: "card", brand: "visa", last4: "4242", expMonth: 8, expYear: 2028, isDefault: true },
+        { id: "pm_2", kind: "link", brand: "link", last4: "", expMonth: null, expYear: null, isDefault: false },
+      ],
+      details: { name: "Elm Cleaning", email: "billing@elm.test", address: { line1: "1 Main St", line2: "", city: "Austin", state: "TX", postalCode: "78701", country: "US" }, taxIds: [] },
+      taxStatus: null,
+      problem: null,
+      moreInvoices: false,
+      outstanding: [{ invoiceId: "in_1", number: "A-1", createdAt: 1, status: "open", label: "Monthly subscription", currency: "usd", totalCents: 29900, dueCents: 29900, refundedCents: 0 }],
+      locked: false,
+    });
+    delete data["billingWorkspace:invoices"];
+    expect(html).toContain("Payment methods");
+    expect(html).toContain("4242");
+    expect(html).toContain("Elm Cleaning");
+    expect(html).toContain("Monthly subscription");
+    expect(html).not.toContain("Not checked yet");
+  });
 
   it("shows the card on file by brand, last four digits and expiry, with a way to update it", () => {
     const html = render({ status: "valid", details: { brand: "visa", last4: "4242", expMonth: 8, expYear: 2028 } });

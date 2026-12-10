@@ -8,6 +8,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { AiFeatures } from "@/components/app/billing/ai-features";
 import { CardForm, CARD_SETUP_PARAM } from "@/components/app/billing/card-form";
+import { PayInvoice } from "@/components/app/billing/pay-invoice";
+import { BillingWorkspace } from "@/components/app/billing/workspace";
 import { CancelFlowDialog, usd } from "@/components/app/billing/cancel-flow";
 import { EarlyOfferConfirmNote, EarlyOfferNote, EarlyPriceLine } from "@/components/app/billing/early-offer";
 import { ImpactTab } from "@/components/app/billing/impact";
@@ -19,7 +21,9 @@ import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
 import { Guard } from "@/components/app/settings/guard";
 import { Panel } from "@/components/app/shell";
-import { Check, Coins, Gauge, MessageSquareText, TrendingUp, Wallet } from "@/components/icons";
+import { Check, Coins, Gauge, MessageSquareText, ShieldCheck, TrendingUp, Wallet } from "@/components/icons";
+import { agentPath } from "@/lib/app/navigation";
+import type { AgentId } from "../../../../convex/lib/billing/catalog";
 import { BorderBeam } from "@/components/ui/border-beam";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -153,7 +157,14 @@ function ConnectedView({ data }: { data: Connected }) {
       {tab === "billing" ? (
         <>
           <TopUps data={data} onIntent={setIntentId} />
-          <Billing data={data} onIntent={setIntentId} />
+          <BillingWorkspace
+            plan={(() => {
+              const current = data.catalog.plans.find((row) => row.id === data.account?.plan) ?? null;
+              const sub = data.account?.subscription;
+              return { name: current?.name ?? null, monthlyCents: current?.monthlyCents ?? null, periodEnd: sub?.periodEnd ?? null, endsAt: sub?.endsAt ?? null, trialEndsAt: sub?.trialEndsAt ?? null, free: data.account?.free ?? false };
+            })()}
+            fallback={<Billing data={data} onIntent={setIntentId} />}
+          />
         </>
       ) : null}
       {tab === "impact" ? null : (
@@ -646,7 +657,10 @@ export function IntentDialog({ intentId, onClose, openedByClick = true }: { inte
   const [confirmedHere, setConfirmedHere] = useState(false);
   const went = useRef(false);
   const url = intent?.url ?? null;
-  const ready = !!url && (intent?.stage === "payment_needed" || intent?.stage === "done");
+  // An invoice that can be paid here (a declined card, or the bank asking) is paid here; only Stripe's checkout page,
+  // where the card is first collected, still opens on its own.
+  const native = !!intent?.payInvoiceId;
+  const ready = !!url && !native && (intent?.stage === "payment_needed" || intent?.stage === "done");
   const asked = confirmedHere || (openedByClick && (intent?.kind === "portal" || intent?.kind === "payment_method"));
   useEffect(() => {
     if (!ready || !asked || went.current || !url) return;
@@ -658,6 +672,8 @@ export function IntentDialog({ intentId, onClose, openedByClick = true }: { inte
   const dismiss = useMutation(api.billing.dismissIntent);
   const offer = useQuery(api.earlyOffer.mine, { companyId });
   const { busy, error, run } = useRun();
+  const [changingCard, setChangingCard] = useState(false);
+  const openPortal = useMutation(api.billing.openBillingPortal);
   // Closing is remembered, so a purchase that was closed is not put back in front of the Owner on the next visit.
   const close = () => {
     void dismiss({ companyId, intentId }).catch(() => undefined);
@@ -667,8 +683,13 @@ export function IntentDialog({ intentId, onClose, openedByClick = true }: { inte
   if (intent === null) return null;
   const preview = intent.preview;
   const what = intent.kind === "messaging_top_up" ? `Add ${formatUnits(intent.quantity ?? 0)} to your messaging balance` : intent.kind === "top_up" ? `Add ${n(intent.quantity ?? 0)} credits` : intent.kind === "plan_change" ? (intent.planId === "recruiter" ? (intent.offer === "recruiter_intro" ? `Start Recruiter: ${money(RECRUITER_INTRO.firstMonthCents)} for your first month` : intent.offer === "recruiter_free" ? "Start Recruiter Free" : "Start Recruiter") : intent.trialDays ? `Start your ${intent.trialDays}-day Operate trial` : `Move to ${intent.planId === "expand" ? "Expand" : "Operate"}`) : intent.kind === "cancel" ? "End the plan at renewal" : intent.kind === "uncancel" ? "Keep the plan" : "Billing portal";
+  const purchase = intent.kind === "top_up" || intent.kind === "messaging_top_up" || intent.kind === "plan_change";
+  const dueNow = preview ? money(preview.dueNowCents) : "";
+  const payLabel = intent.kind === "top_up" ? `Purchase credits · ${dueNow}` : intent.kind === "messaging_top_up" ? `Add funds · ${dueNow}` : intent.kind === "plan_change" ? (intent.trialDays ? "Start free trial" : preview && preview.dueNowCents > 0 ? `Confirm ${intent.change?.fromName ? "upgrade" : "purchase"} · ${dueNow}` : "Confirm change") : "Confirm and pay";
+  const card = intent.card?.details && intent.card.status === "valid" ? intent.card.details : null;
   return (
-    <div role="dialog" aria-label={what} className="rounded-2xl border border-brand-500/40 bg-card p-4">
+    <div role="dialog" aria-label={what} className="rounded-2xl border border-brand-500/40 bg-card p-4 sm:p-5">
+      {purchase ? <p className="text-xs font-medium uppercase tracking-wide text-brand-600">Secure checkout</p> : null}
       <h3 className="text-base font-semibold text-strong">{what}</h3>
       {intent.stage === "previewing" || (intent.stage === "submitting" && !intent.problem) ? <p className="mt-1 text-sm text-muted-foreground">Asking billing…</p> : null}
       {(intent.stage === "submitting" || intent.stage === "payment_needed") && intent.problem ? <p role="status" className="mt-1 text-sm text-strong">{intent.problem}</p> : null}
@@ -681,11 +702,75 @@ export function IntentDialog({ intentId, onClose, openedByClick = true }: { inte
           ) : null}
           <EarlyOfferConfirmNote early={intent.offer === "early"} offer={offer} />
           {intent.trialDays ? <p className="rounded-lg border border-brand-500/30 bg-brand-500/[0.06] px-3 py-2 text-strong">Free for {intent.trialDays} days. Your card is saved on the next page and charged when the trial ends, unless you cancel before then in Plan &amp; Usage. To check the card, we place a $1.00 hold and release it right away; you are not charged for it. If the card is declined, the trial stops.</p> : null}
-          <p className="text-strong">
-            Charged now: {money(preview.dueNowCents)} {preview.currency.toUpperCase()}
-          </p>
-          <p className="text-muted-foreground">Takes effect {preview.effectiveAt ? day(preview.effectiveAt) : "once the payment is confirmed"}.</p>
-          {preview.nextCycleCents !== null ? <p className="text-muted-foreground">Then {money(preview.nextCycleCents)} from {day(preview.nextCycleAt)}.</p> : null}
+          {intent.change && intent.change.fromName && intent.change.fromName !== intent.change.toName ? (
+            <div className="grid grid-cols-2 gap-2">
+              <div className="rounded-xl border border-border px-3 py-2">
+                <p className="text-xs text-muted-foreground">Current plan</p>
+                <p className="font-medium text-strong">{intent.change.fromName}</p>
+                {intent.change.fromMonthlyCents !== null ? <p className="text-xs text-muted-foreground">{money(intent.change.fromMonthlyCents)}/mo</p> : null}
+              </div>
+              <div className="rounded-xl border border-brand-500/40 bg-brand-500/[0.04] px-3 py-2">
+                <p className="text-xs text-muted-foreground">New plan</p>
+                <p className="font-medium text-strong">{intent.change.toName}</p>
+                <p className="text-xs text-muted-foreground">{money(intent.change.toMonthlyCents)}/mo</p>
+              </div>
+            </div>
+          ) : null}
+          {intent.change?.gains.length ? (
+            <div className="rounded-xl border border-border px-3 py-2">
+              <p className="text-xs font-medium text-strong">Your additional capabilities</p>
+              <ul className="mt-1 grid gap-0.5 text-muted-foreground">
+                {intent.change.gains.map((row) => (
+                  <li key={row.agent}>
+                    <Check className="mr-1 inline size-3.5 text-success-foreground" aria-hidden />
+                    {row.name}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+          <div className="rounded-xl border border-border px-3 py-2">
+            <p className="text-xs font-medium text-strong">Order summary</p>
+            <ul className="mt-1 grid gap-0.5">
+              {preview.lines.map((line, index) => (
+                <li key={index} className="flex justify-between gap-3 text-muted-foreground">
+                  <span>{line.label}</span>
+                  <span className="tabular-nums">{money(line.cents)}</span>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-1.5 flex justify-between gap-3 border-t border-border pt-1.5 font-semibold text-strong">
+              <span>Total due today</span>
+              <span className="tabular-nums">
+                {money(preview.dueNowCents)} {preview.currency.toUpperCase() !== "USD" ? preview.currency.toUpperCase() : ""}
+              </span>
+            </p>
+            <p className="text-xs text-muted-foreground">Takes effect {preview.effectiveAt ? day(preview.effectiveAt) : "once the payment is confirmed"}.{preview.nextCycleCents !== null ? ` Then ${money(preview.nextCycleCents)} from ${day(preview.nextCycleAt)}.` : ""} Any sales tax is added on the invoice.</p>
+          </div>
+          {purchase && preview.dueNowCents > 0 && !intent.trialDays ? (
+            changingCard ? (
+              <CardForm companyId={companyId} title="Pay with a different card" onClose={() => setChangingCard(false)} onFallback={() => {
+                setChangingCard(false);
+                void openPortal({ companyId, purpose: "payment_method" }).catch(() => undefined);
+              }} />
+            ) : (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border px-3 py-2">
+                <div>
+                  <p className="text-xs text-muted-foreground">Payment method</p>
+                  {card ? (
+                    <p className="font-medium text-strong">
+                      {card.brand === "link" ? "Stripe Link" : card.brand === "bank" ? `Bank account •••• ${card.last4}` : `${card.brand.charAt(0).toUpperCase()}${card.brand.slice(1)} ending in ${card.last4}`}
+                    </p>
+                  ) : (
+                    <p className="text-strong">{intent.card?.status === "expired" ? "Your card on file has expired." : "No card on file yet."} Add one here, or enter it on Stripe&apos;s secure page next.</p>
+                  )}
+                </div>
+                <Button size="sm" variant="ghost" onClick={() => setChangingCard(true)}>
+                  {card ? "Use a different card" : "Add a card"}
+                </Button>
+              </div>
+            )
+          ) : null}
           {intent.terms ? (
             <details className="mt-1 rounded-lg border border-border bg-[#f8f9fc] px-3 py-2 text-sm">
               <summary className="cursor-pointer font-medium text-strong focus-visible:outline-2 focus-visible:outline-[#6838ef]">What you&apos;re agreeing to</summary>
@@ -707,7 +792,7 @@ export function IntentDialog({ intentId, onClose, openedByClick = true }: { inte
               setConfirmedHere(true);
               await confirm({ companyId, intentId });
             })}>
-              Confirm and pay
+              {payLabel}
             </Button>
             <Button size="sm" variant="ghost" onClick={close}>
               Not now
@@ -715,7 +800,23 @@ export function IntentDialog({ intentId, onClose, openedByClick = true }: { inte
           </div>
         </div>
       ) : null}
-      {intent.url && (intent.stage === "payment_needed" || intent.stage === "done") ? (
+      {intent.stage === "payment_needed" && intent.payInvoiceId ? (
+        <div className="mt-2 grid gap-2 text-sm">
+          <p className="text-strong">{intent.problem ? null : "Your payment needs one more step."} Pay it here with your card on file, approve it with your bank if asked, or add a different card first.</p>
+          {changingCard ? (
+            <CardForm companyId={companyId} title="Pay with a different card" onClose={() => setChangingCard(false)} onFallback={() => setChangingCard(false)} />
+          ) : (
+            <div className="flex flex-wrap items-center gap-2">
+              <PayInvoice invoiceId={intent.payInvoiceId} label={preview ? `Pay ${money(preview.dueNowCents)}` : "Pay now"} />
+              <Button size="sm" variant="ghost" onClick={() => setChangingCard(true)}>
+                Use a different card
+              </Button>
+            </div>
+          )}
+          <span className="text-xs text-muted-foreground">Nothing changes here until billing confirms the payment. You won&apos;t be charged twice.</span>
+        </div>
+      ) : null}
+      {intent.url && !native && (intent.stage === "payment_needed" || intent.stage === "done") ? (
         <p className="mt-2 text-sm">
           {asked ? <span className="block text-muted-foreground">Taking you there now…</span> : null}
           <a className="font-medium underline underline-offset-2" href={intent.url}>
@@ -725,6 +826,22 @@ export function IntentDialog({ intentId, onClose, openedByClick = true }: { inte
         </p>
       ) : null}
       {intent.stage === "done" && !intent.url ? <p className="mt-2 text-sm text-strong">Done. This page updates when billing confirms it.</p> : null}
+      {intent.stage === "done" && intent.kind === "plan_change" && intent.change?.gains.length ? (
+        <div className="mt-2 rounded-xl border border-success/40 bg-success/10 px-3 py-2 text-sm">
+          <p className="font-medium text-strong">Set up your new agents</p>
+          <p className="text-xs text-muted-foreground">They unlock as soon as billing confirms the plan. Each one walks you through a short setup.</p>
+          <ul className="mt-1 flex flex-wrap gap-2">
+            {intent.change.gains.map((row) => (
+              <li key={row.agent}>
+                <Link className="font-medium underline underline-offset-2" href={agentPath(row.agent as AgentId)}>
+                  {row.name}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {purchase && intent.stage === "awaiting_confirmation" ? <p className="mt-3 flex items-center gap-1.5 text-xs text-muted-foreground"><ShieldCheck className="size-3.5" aria-hidden />Payments securely processed by Stripe</p> : null}
       {intent.stage === "failed" ? <p className="mt-2 text-sm text-destructive-foreground">{intent.problem}</p> : null}
       {intent.stage !== "awaiting_confirmation" || !preview ? (
         <Button className="mt-2" size="sm" variant="ghost" onClick={close}>
