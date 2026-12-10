@@ -26,6 +26,7 @@ import { companyQuery, ownerMutation, staffMutation, staffQuery } from "./lib/bu
 import { readProfile, writeProfile } from "./lib/compliance/profile";
 import { numberResultValidator } from "./lib/compliance/schema";
 import { notFound, userError } from "./lib/errors";
+import { SEARCH_FRESH_FOR } from "./lib/texting/schema";
 import { recordEvent, type Actor } from "./lib/events";
 import { campaignCorrection, campaignFor, campaignShape } from "./lib/messaging/campaign";
 import { telnyxWebhookUrl } from "./lib/messaging/telnyx";
@@ -120,7 +121,7 @@ export const search = companyQuery({
   handler: async (ctx, args) => {
     const row = await ctx.db.get(args.searchId);
     if (!row || row.companyId !== ctx.companyId) notFound();
-    return { status: row.status, areaCode: row.areaCode, results: row.results ?? [], nearbyRegion: row.nearbyRegion ?? null, problem: row.problem ?? null };
+    return { status: row.status, areaCode: row.areaCode, results: row.results ?? [], nearbyRegion: row.nearbyRegion ?? null, problem: row.problem ?? null, createdAt: row.createdAt, freshUntil: row.createdAt + SEARCH_FRESH_FOR };
   },
 });
 

@@ -74,8 +74,10 @@ export function fakeTelnyx(options: { brand?: (checks: number) => Record<string,
       ];
       // Like Telnyx: a search that matches nothing is refused with code 10031, not answered with an empty list.
       const none = () => json({ errors: [{ code: "10031", title: "Invalid request filter", detail: "No numbers found for the given filters. Please try again with best_effort=true." }] }, 400);
-      if (endsWith) {
-        const rows = all.filter((row) => row.phone_number.endsWith(endsWith) && (options.available?.() ?? true));
+      // Like Telnyx with an area code given: starts_with matches the number after the area code.
+      const startsWith = url.searchParams.get("filter[phone_number][starts_with]");
+      if (endsWith || startsWith) {
+        const rows = all.filter((row) => (!endsWith || row.phone_number.endsWith(endsWith)) && (!startsWith || row.phone_number.slice(-7).startsWith(startsWith)) && (options.available?.() ?? true));
         return rows.length ? json({ data: rows }) : none();
       }
       if (url.searchParams.get("filter[national_destination_code]") && url.searchParams.get("filter[national_destination_code]") !== "512") return none();
