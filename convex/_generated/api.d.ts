@@ -14,6 +14,7 @@ import type * as acquisitionWorkspace from "../acquisitionWorkspace.js";
 import type * as activation from "../activation.js";
 import type * as agentAccess from "../agentAccess.js";
 import type * as agentChat from "../agentChat.js";
+import type * as agentKnowledge from "../agentKnowledge.js";
 import type * as agentOutcomes from "../agentOutcomes.js";
 import type * as agentReadiness from "../agentReadiness.js";
 import type * as agentRuntime from "../agentRuntime.js";
@@ -1104,6 +1105,7 @@ declare const fullApi: ApiFromModules<{
   activation: typeof activation;
   agentAccess: typeof agentAccess;
   agentChat: typeof agentChat;
+  agentKnowledge: typeof agentKnowledge;
   agentOutcomes: typeof agentOutcomes;
   agentReadiness: typeof agentReadiness;
   agentRuntime: typeof agentRuntime;
