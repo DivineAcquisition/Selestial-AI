@@ -18,10 +18,10 @@ runtime's exports and never edits its files or tables.
 | Decision records (`decisionRecords`) | **Built and tested** for capacity decisions. |
 | Step-by-step checks inside a decision | **Built** for capacity: each step records passed, missing information, requires approval, blocked or execution failed. |
 | Reliability judged from evidence | **Built** for capacity: a read that was cut short, holds only, or a shortfall far ahead lowers it. |
-| Compute router: four levels (`router.ts`) | **Built and tested. Not wired yet:** the runtime calls it once its one-line change in `loop.ts` lands. |
-| Pre-run check `mayRun` | **Built and tested. Not wired yet.** It reads the plan and the local credit balance. It does not charge credits. |
-| Credits for runtime runs (`charging.ts`) | **Built and tested. Not wired yet:** the runtime calls it. 1 credit per finished run (`agent_run`), on rate card `2026-12r`, approved by the owner on December 9, 2026. It takes effect once `BILLING_RATE_CARD` is set to `2026-12r`. |
-| Business Context Engine (`context.ts`) | **Built and tested.** Company Chat uses it for open situations. For runtime runs it is exported as `agentContext`; it is not wired in until the runtime adds it to its prompt. |
+| Compute router: four levels (`router.ts`) | **Built, tested and live.** The runtime records each run's route (level, tier, model) when it is enqueued, and runs on the routed model. |
+| Pre-run check `mayRun` | **Built, tested and live.** The runtime calls it before every turn (Prospector excepted). It reads the plan and the local credit balance. It does not charge credits. |
+| Credits for runtime runs (`charging.ts`) | **Built and tested. Not wired yet:** the runtime session is adding the calls. 1 credit per finished run (`agent_run`), on rate card `2026-12r`, approved by the owner on December 9, 2026. It takes effect once `BILLING_RATE_CARD` is set to `2026-12r`. |
+| Business Context Engine (`context.ts`) | **Built, tested and live.** Company Chat uses it for open situations, and runtime runs get it in their prompt as "What you know about the business now" (`agentContext`). |
 | Best-of-N selection (`bestOfN.ts`) | **Built, tested and live** in Recruiter's replies to applicants' questions (`hiring_reply_draft`): up to three drafts, the best that passes the grounding check kept, charged once. |
 | Bounded simulation (`simulate.ts`) | **Built and tested.** Each capacity shortfall carries what would cover it, worked out on a copy: one more cleaner, the fewest cleaners needed, or visits moved to a day with room. Shown under "Why" on the Home card. |
 | Continuous improvement (`improvement.ts`, `improvementJobs.ts`) | **Built and tested.** Proposals for staff from what people did with agents' proposals and situations, and shadow experiments on the capacity thresholds. Recommends only. |
