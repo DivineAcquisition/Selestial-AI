@@ -42,6 +42,8 @@ export type Review = {
   amountCents?: number;
   /** A time-sensitive approval (a call-out replacement): the owner is notified at once. */
   urgent?: boolean;
+  /** Only the Owner may decide the approval this call waits on (a price the rules did not produce). Money always is. */
+  ownerOnly?: boolean;
 };
 
 /**

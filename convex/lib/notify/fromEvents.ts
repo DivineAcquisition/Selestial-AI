@@ -41,6 +41,8 @@ export const NOTICE_EVENT_TYPES = new Set([
   "retention.reported",
   "recruiter.reported",
   "customer-care.reported",
+  // The same, when the agent runtime acted at Act and notify me (convex/agents/runtime/gate.ts).
+  "agent_runtime.acted_reported",
   // HighLevel stopped working (convex/highlevel.ts).
   "highlevel.reconnect_required",
   "highlevel.uninstalled",
@@ -271,6 +273,20 @@ export async function noticesForEvent(ctx: MutationCtx, event: Recorded): Promis
       // One notice per piece of work and stage: a retry that reports the same thing again sends nothing new.
       const ref = typeof data.ref === "string" ? data.ref : event.subject.id;
       await notifyMembers(ctx, { ...base, event: "agent_acted", ref, key: `${event.actor.agent}:${action ?? "-"}:${stage}`, facts });
+      return;
+    }
+    case "agent_runtime.acted_reported": {
+      if (event.actor.kind !== "agent") return;
+      const data = event.data ?? {};
+      const action = typeof data.action === "string" ? data.action : null;
+      if (!action) return;
+      const facts: NoticeFacts = { agent: event.actor.agent, action, kind: null, stage: "completed", at };
+      // The record the run worked on ("applications:<id>"), so the email names it and links to it.
+      const [table, id] = typeof data.entityKey === "string" ? data.entityKey.split(":") : [];
+      const key = ({ jobs: "jobId", cleaners: "cleanerId", salesOpportunities: "opportunityId", retentionCases: "caseId", applications: "applicationId" } as const)[table as "jobs"];
+      if (key && id) facts[key] = id;
+      // One notice per run and action: the same action again in the same run sends nothing new.
+      await notifyMembers(ctx, { ...base, event: "agent_acted", ref: event.subject.id, key: `${event.actor.agent}:${action}:runtime`, facts });
       return;
     }
     case "prospector.needs_person": {

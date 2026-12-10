@@ -8,7 +8,8 @@
 import type { Id } from "../../_generated/dataModel";
 import { RECRUITER, isActive } from "../../lib/recruiter/applications";
 import { liveInterview, sendInterviewInvite } from "../../lib/recruiter/interviews";
-import { sendFollowUp, sendInvitation } from "../../lib/recruiter/invitations";
+import { autoEligible, sendFollowUp, sendInvitation } from "../../lib/recruiter/invitations";
+import { recruiterSettings } from "../../lib/recruiter/settings";
 import { liveOffer, prepareOffer } from "../../lib/recruiter/offers";
 import { createHandoff } from "../../lib/recruiter/handoff";
 import { sendInformationRequest } from "../../lib/recruiter/screening";
@@ -95,7 +96,18 @@ export const RECRUITER_TOOLS: AgentTool[] = [
     input: { type: "object", properties: { applicationId: idField("application"), subject: { type: "string", max: 200, optional: true }, body: { type: "string", max: 3000, optional: true } } },
     async review(ctx, args) {
       if (args.body !== undefined && !String(args.body).includes("{link}")) return refuse("Invitation", "The email must include {link} where the application link goes.");
-      return applicantSend(ctx, args.applicationId, [String(args.subject ?? ""), String(args.body ?? "")], (name) => `Email ${name} the application link`);
+      const review = await applicantSend(ctx, args.applicationId, [String(args.subject ?? ""), String(args.body ?? "")], (name) => `Email ${name} the application link`);
+      if (review.refuse) return review;
+      // As on the older path (lib/recruiter/act.ts mayAutomate): a link goes by itself only with automatic invitations
+      // on, and only when nothing about the application needs a look. Otherwise a person checks it first.
+      const application = (await own(ctx, "applications", args.applicationId))!;
+      const applicant = (await ctx.db.get(application.applicantId))!;
+      if (recruiterSettings(ctx.company).invitationMode !== "auto") review.propose ??= "Automatic invitations are off in Recruiter settings, so a person sends each one.";
+      else {
+        const eligible = await autoEligible(ctx, application, applicant);
+        if (!eligible.ok) review.propose ??= `${eligible.why} A person checks it before the link goes out.`;
+      }
+      return review;
     },
     async execute(ctx, args) {
       const override = args.body !== undefined ? { subject: String(args.subject ?? "Your application"), body: String(args.body) } : undefined;
