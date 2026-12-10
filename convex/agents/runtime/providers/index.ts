@@ -4,18 +4,11 @@ import type { LLMProvider } from "../provider";
 import { anthropicProvider } from "./anthropic";
 import { mockProvider } from "./mock";
 import { openRouterModelId, openRouterProvider } from "./openrouter";
+import { agentProviderName } from "../providerName";
+
+export { agentProviderName };
 
 export type ProviderChoice = { ok: true; provider: LLMProvider } | { ok: false; why: string };
-
-/**
- * The provider this deployment's runtime uses. AGENT_LLM_PROVIDER names it; unset, it is OpenRouter when
- * OPENROUTER_API_KEY is set (production's choice, December 10, 2026), else Anthropic.
- */
-export function agentProviderName(env: Record<string, string | undefined> = process.env): string {
-  const named = env.AGENT_LLM_PROVIDER?.trim().toLowerCase();
-  if (named) return named;
-  return env.OPENROUTER_API_KEY?.trim() ? "openrouter" : "anthropic";
-}
 
 /** Rates for a model the registry knows, by its Anthropic id or its OpenRouter id; another model's are unknown, never guessed. */
 function ratesFor(model: string): LLMProvider["rates"] {

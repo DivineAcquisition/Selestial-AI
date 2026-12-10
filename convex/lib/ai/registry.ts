@@ -10,7 +10,8 @@
  * Rates are USD per million tokens from the provider's published list on the verification date, used
  * only for estimates. A null rate is unknown and shown as unknown, never as zero.
  */
-import { claudeRoute } from "./claude";
+// Not "./claude": the registry is evaluated with the schema, which must not load the Anthropic SDK.
+import { claudeRoute } from "./claudeRoute";
 
 export const PROVIDERS = ["anthropic", "openai", "google", "openrouter", "elevenlabs"] as const;
 export type Provider = (typeof PROVIDERS)[number];

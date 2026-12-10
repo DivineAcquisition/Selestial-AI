@@ -20,7 +20,8 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { accountFor, agentMayAct, billingState } from "../lib/billing/access";
-import { agentProviderName } from "../agents/runtime/providers";
+// Not "../agents/runtime/providers": this file is reachable from the schema, which must not load the provider clients.
+import { agentProviderName } from "../agents/runtime/providerName";
 import { tierModel, type Tier } from "../lib/ai/routing";
 import type { Agent } from "../lib/statuses";
 
