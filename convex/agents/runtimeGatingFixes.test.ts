@@ -5,7 +5,8 @@
  * - money it proposes, and a price the rules didn't produce, wait for the Owner, not any manager;
  * - "Act and notify me" really notifies;
  * - an outside message can't plant a company-wide memory or rule (only the Owner's own chat can);
- * - the run log keeps a person's chat with an agent private, and follows the manager's areas.
+ * - the run log keeps a person's chat with an agent private, and follows the manager's areas;
+ * - every company's agents stop for the day at $20 of model use.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -18,6 +19,7 @@ import type { Level } from "../lib/permissionCatalog";
 import type { Agent } from "../lib/statuses";
 import { resetMockAgentLLM } from "./runtime/providers/mock";
 import { setTestTools } from "./runtime/registry";
+import { COMPANY_DAILY_CAP_MICROS, dayOf, stopReason } from "./runtime/settings";
 import { enqueueAgentRun } from "./runtime/runs";
 import { defineTool } from "./runtime/tool";
 
@@ -178,6 +180,29 @@ describe("agent runtime: what waits for the Owner, and who sees what", () => {
     expect(detail.goal).not.toContain("private words");
     const own = await s.as.query(api.agentRuntime.run, { companyId: s.companyId, runId });
     expect(own.goal).toContain("private words");
+  });
+
+  it("stops every agent for the day once the company's agents have spent $20 on models", async () => {
+    const s = await setup();
+    await s.enable("recruiter");
+    const reason = () => s.t.run(async (ctx) => stopReason(ctx, (await ctx.db.get(s.companyId))!, "recruiter"));
+    // Spent by two agents together, just under the ceiling: still working.
+    await s.t.run(async (ctx) => {
+      const day = dayOf(Date.now());
+      await ctx.db.insert("agentDailyUsage", { companyId: s.companyId, agent: "sales", day, costMicros: COMPANY_DAILY_CAP_MICROS - 1_000_000, sends: 0, runs: 3, proposed: 0, executed: 0 });
+      await ctx.db.insert("agentDailyUsage", { companyId: s.companyId, agent: "recruiter", day, costMicros: 999_999, sends: 0, runs: 1, proposed: 0, executed: 0 });
+    });
+    expect(await reason()).toBeNull();
+    // One more cent of model use reaches it: no new step, action or chat for any agent today.
+    await s.t.run(async (ctx) => {
+      const row = (await ctx.db.query("agentDailyUsage").withIndex("by_company_agent_day", (q) => q.eq("companyId", s.companyId).eq("agent", "recruiter").eq("day", dayOf(Date.now()))).unique())!;
+      await ctx.db.patch(row._id, { costMicros: row.costMicros + 10_000 });
+    });
+    expect(await reason()).toMatch(/Today's limit for agent work is reached/);
+    const { runId } = (await s.enqueue("recruiter", "applications:1", "e1"))!;
+    const answer = await s.call(runId, "c1", "t_send", { to: "maya@example.com", body: "Thanks for applying." });
+    expect(JSON.stringify(answer)).toMatch(/limit/);
+    expect(executed).toEqual([]);
   });
 
   it("leaves Recruiter's runs out of the log for a manager without the Recruiting area", async () => {
