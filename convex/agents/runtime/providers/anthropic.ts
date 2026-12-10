@@ -84,7 +84,7 @@ export function anthropicProvider(options: Options): LLMProvider {
         if (error instanceof Anthropic.AuthenticationError || error instanceof Anthropic.PermissionDeniedError) throw new ProviderError(`The model provider refused the key.${providerSays(error)}`, false);
         if (error instanceof Anthropic.BadRequestError) throw new ProviderError(`The model could not take this request.${providerSays(error)}`, false);
         if (error instanceof Anthropic.RateLimitError || error instanceof Anthropic.APIConnectionError) throw new ProviderError("The model provider is busy or unreachable.", true);
-        if (error instanceof Anthropic.APIError) throw new ProviderError("The model provider had a problem.", (error.status ?? 500) >= 500);
+        if (error instanceof Anthropic.APIError) throw new ProviderError(`The model provider had a problem.${providerSays(error)}`, (error.status ?? 500) >= 500);
         throw new ProviderError("The model's answer was interrupted.", true);
       }
     },

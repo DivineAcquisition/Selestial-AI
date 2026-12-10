@@ -21,6 +21,9 @@ describe("Claude's route", () => {
     expect(claudeRoute({ OPENROUTER_API_KEY: "o", ANTHROPIC_API_KEY: "a" })).toBe("anthropic");
     expect(claudeRoute({ OPENROUTER_API_KEY: "o", ANTHROPIC_API_KEY: "a", CLAUDE_PROVIDER: "openrouter" })).toBe("openrouter");
     expect(claudeRoute({ OPENROUTER_API_KEY: "o", CLAUDE_PROVIDER: "anthropic" })).toBeNull();
+    // An OpenRouter key pasted into ANTHROPIC_API_KEY is OpenRouter's, never sent to Anthropic.
+    expect(claudeRoute({ ANTHROPIC_API_KEY: "sk-or-v1-abc" })).toBe("openrouter");
+    expect(claudeKey({ ANTHROPIC_API_KEY: "sk-or-v1-abc" })).toBe("sk-or-v1-abc");
     expect(claudeKey({ OPENROUTER_API_KEY: " o ", ANTHROPIC_API_KEY: "a" })).toBe("a");
     expect(claudeKey({ OPENROUTER_API_KEY: " o " })).toBe("o");
   });

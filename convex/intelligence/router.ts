@@ -21,7 +21,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { accountFor, agentMayAct, billingState, pricing } from "../lib/billing/access";
 import { environment } from "../lib/environment";
-import { agentProviderName } from "../lib/ai/claudeRoute";
+import { agentProviderName, envWith } from "../lib/ai/claudeRoute";
 import { tierModel, type Tier } from "../lib/ai/routing";
 import type { Agent } from "../lib/statuses";
 
@@ -145,7 +145,7 @@ export async function routeFor(ctx: QueryCtx | MutationCtx, input: { companyId: 
  */
 export function chooseProvider(env: Record<string, string | undefined>, input: RouteInput): { env: Record<string, string | undefined>; route: Route } {
   const route = routeRun(input, env);
-  return { env: route.model ? { ...env, AGENT_LLM_MODEL: route.model } : env, route };
+  return { env: route.model ? envWith(env, { AGENT_LLM_MODEL: route.model }) : env, route };
 }
 
 export type MayRun = { ok: true; checked: "billing" | "unchecked"; why?: string } | { ok: false; why: string };

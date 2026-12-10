@@ -19,9 +19,9 @@
  */
 import Anthropic from "@anthropic-ai/sdk";
 
-import { claudeRoute, openRouterModelId } from "./claudeRoute";
+import { claudeRoute, openRouterKey, openRouterModelId } from "./claudeRoute";
 
-export { claudeKey, claudeRoute, nativeClaudeId, openRouterModelId, type ClaudeRoute } from "./claudeRoute";
+export { anthropicKey, claudeKey, claudeRoute, isOpenRouterKey, openRouterKey, nativeClaudeId, openRouterModelId, type ClaudeRoute } from "./claudeRoute";
 
 export const OPENROUTER_ANTHROPIC_BASE = "https://openrouter.ai/api";
 
@@ -87,7 +87,8 @@ export function anthropicWithStandIn(openRouterKey: string, inner?: typeof fetch
     }
     // Anthropic refusing this account (a key it doesn't accept, no credit left) is Anthropic unable to serve, not a
     // problem with the request: OpenRouter answers instead. Any other 400 is the request's own and is returned.
-    let accountProblem = response.status === 401 || response.status === 402 || response.status === 403;
+    // A model Anthropic doesn't serve to this account (404) is the same: OpenRouter may.
+    let accountProblem = response.status === 401 || response.status === 402 || response.status === 403 || response.status === 404;
     if (response.status === 400) {
       const text = await response.clone().text().catch(() => "");
       accountProblem = /credit balance|billing|purchase credits/i.test(text);
@@ -104,7 +105,7 @@ type ClientOptions = NonNullable<ConstructorParameters<typeof Anthropic>[0]> & {
 /** An Anthropic SDK client for the route in use. Callers pass the key `claudeKey()` gave them. */
 export function claudeClient(options: ClientOptions, env: Env = process.env): Anthropic {
   if (claudeRoute(env) !== "openrouter") {
-    const standIn = env.OPENROUTER_API_KEY?.trim();
+    const standIn = openRouterKey(env);
     return new Anthropic(standIn ? { ...options, fetch: anthropicWithStandIn(standIn, options.fetch) } : options);
   }
   const { apiKey, fetch: inner, ...rest } = options;
