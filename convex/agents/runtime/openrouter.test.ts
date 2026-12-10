@@ -80,4 +80,24 @@ describe("the agent runtime on OpenRouter", () => {
     vi.stubGlobal("fetch", async () => new Response("{}", { status: 429 }));
     await expect(choice.provider.chat(request)).rejects.toMatchObject({ retryable: true });
   });
+
+  it("copes with keys and model ids put in the wrong setting", async () => {
+    // An OpenRouter key pasted into ANTHROPIC_API_KEY or AGENT_LLM_API_KEY is still OpenRouter's.
+    expect(agentProviderName({ ANTHROPIC_API_KEY: "sk-or-v1-abc" })).toBe("openrouter");
+    expect(agentProviderName({ AGENT_LLM_API_KEY: "sk-or-v1-abc" })).toBe("openrouter");
+    expect(agentProviderName({ AGENT_LLM_API_KEY: "sk-or-v1-abc", ANTHROPIC_API_KEY: "sk-ant-x" })).toBe("openrouter");
+    const misplaced = agentProvider({ ANTHROPIC_API_KEY: "sk-or-v1-abc" });
+    expect(misplaced.ok).toBe(true);
+    // Anthropic is sent its own id even when the setting holds OpenRouter's.
+    const sent: Array<{ url: string; model: unknown }> = [];
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      sent.push({ url: String(input instanceof Request ? input.url : input), model: JSON.parse(String(init?.body)).model });
+      return new Response(JSON.stringify({ id: "m", type: "message", role: "assistant", model: "claude-sonnet-5-5", content: [{ type: "text", text: "Hi." }], stop_reason: "end_turn", usage: { input_tokens: 1, output_tokens: 1 } }), { status: 200, headers: { "content-type": "application/json" } });
+    });
+    const choice = agentProvider({ ANTHROPIC_API_KEY: "sk-ant-x", AGENT_LLM_MODEL: "anthropic/claude-sonnet-5.5" });
+    if (!choice.ok) throw new Error(choice.why);
+    await choice.provider.chat({ system: "s", maxTokens: 10, tools: [], messages: [{ role: "user", text: "hi" }] });
+    expect(sent[0].url).toContain("api.anthropic.com");
+    expect(sent[0].model).toBe("claude-sonnet-5-5");
+  });
 });

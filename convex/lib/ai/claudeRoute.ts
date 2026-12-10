@@ -7,11 +7,30 @@ export type ClaudeRoute = "anthropic" | "openrouter";
 
 type Env = Record<string, string | undefined>;
 
+/** OpenRouter's keys start "sk-or-": one pasted into an Anthropic setting is still OpenRouter's, and Anthropic would refuse it. */
+export function isOpenRouterKey(key: string | undefined): boolean {
+  return Boolean(key?.trim().startsWith("sk-or-"));
+}
+
+/** ANTHROPIC_API_KEY when it holds an Anthropic key (not an OpenRouter one pasted there). */
+export function anthropicKey(env: Env = process.env): string | undefined {
+  const key = env.ANTHROPIC_API_KEY?.trim();
+  return key && !isOpenRouterKey(key) ? key : undefined;
+}
+
+/** OPENROUTER_API_KEY, or an OpenRouter key that was put in ANTHROPIC_API_KEY. */
+export function openRouterKey(env: Env = process.env): string | undefined {
+  const key = env.OPENROUTER_API_KEY?.trim();
+  if (key && !key.startsWith("sk-ant-")) return key;
+  const misplaced = env.ANTHROPIC_API_KEY?.trim();
+  return isOpenRouterKey(misplaced) ? misplaced : undefined;
+}
+
 /** Which way Claude is reached on this deployment, or null when neither key is set. */
 export function claudeRoute(env: Env = process.env): ClaudeRoute | null {
   const named = env.CLAUDE_PROVIDER?.trim().toLowerCase();
-  const anthropic = Boolean(env.ANTHROPIC_API_KEY?.trim());
-  const openrouter = Boolean(env.OPENROUTER_API_KEY?.trim());
+  const anthropic = Boolean(anthropicKey(env));
+  const openrouter = Boolean(openRouterKey(env));
   if (named === "anthropic") return anthropic ? "anthropic" : null;
   if (named === "openrouter") return openrouter ? "openrouter" : null;
   if (anthropic) return "anthropic";
@@ -22,8 +41,8 @@ export function claudeRoute(env: Env = process.env): ClaudeRoute | null {
 /** The key for the route in use, or undefined when Claude can't be reached. */
 export function claudeKey(env: Env = process.env): string | undefined {
   const route = claudeRoute(env);
-  if (route === "openrouter") return env.OPENROUTER_API_KEY?.trim();
-  if (route === "anthropic") return env.ANTHROPIC_API_KEY?.trim();
+  if (route === "openrouter") return openRouterKey(env);
+  if (route === "anthropic") return anthropicKey(env);
   return undefined;
 }
 
@@ -49,6 +68,8 @@ export function nativeClaudeId(model: string): string {
 export function agentProviderName(env: Env = process.env): string {
   const named = env.AGENT_LLM_PROVIDER?.trim().toLowerCase();
   if (named) return named;
-  if ((env.AGENT_LLM_API_KEY ?? env.ANTHROPIC_API_KEY)?.trim()) return "anthropic";
-  return env.OPENROUTER_API_KEY?.trim() ? "openrouter" : "anthropic";
+  const agentKey = env.AGENT_LLM_API_KEY?.trim();
+  if (agentKey) return isOpenRouterKey(agentKey) ? "openrouter" : "anthropic";
+  if (anthropicKey(env)) return "anthropic";
+  return openRouterKey(env) ? "openrouter" : "anthropic";
 }

@@ -1,6 +1,6 @@
 /** Picks the runtime's provider from the deployment's settings (see provider.ts for the variables). */
 import { anthropicWithStandIn } from "../../../lib/ai/claude";
-import { agentProviderName } from "../../../lib/ai/claudeRoute";
+import { agentProviderName, anthropicKey, isOpenRouterKey, nativeClaudeId, openRouterKey } from "../../../lib/ai/claudeRoute";
 import { knownModel, REGISTRY } from "../../../lib/ai/registry";
 import type { LLMProvider } from "../provider";
 import { anthropicProvider } from "./anthropic";
@@ -30,15 +30,18 @@ export function agentProvider(env: Record<string, string | undefined> = process.
   if (name === "mock") return { ok: true, provider: mockProvider() };
   const entry = REGISTRY.chat.primary;
   if (name === "anthropic") {
-    const apiKey = (env.AGENT_LLM_API_KEY ?? env.ANTHROPIC_API_KEY)?.trim();
+    const agentKey = env.AGENT_LLM_API_KEY?.trim();
+    const apiKey = agentKey && !isOpenRouterKey(agentKey) ? agentKey : anthropicKey(env);
     if (!apiKey) return { ok: false, why: "No model key is set for the agent runtime." };
-    const model = env.AGENT_LLM_MODEL?.trim() || entry.model;
+    // Anthropic's own id, even when the setting holds OpenRouter's ("anthropic/claude-sonnet-5.5"), which Anthropic doesn't know.
+    const model = nativeClaudeId(env.AGENT_LLM_MODEL?.trim() || entry.model);
     // OpenRouter answers a step Anthropic can't answer now, when its key is set (lib/ai/claude.ts).
-    const standIn = env.OPENROUTER_API_KEY?.trim();
+    const standIn = openRouterKey(env);
     return { ok: true, provider: anthropicProvider({ apiKey, model, timeoutMs: entry.timeoutMs, rates: ratesFor(model), ...(standIn ? { fetch: anthropicWithStandIn(standIn) } : {}) }) };
   }
   if (name === "openrouter") {
-    const apiKey = (env.AGENT_LLM_API_KEY ?? env.OPENROUTER_API_KEY)?.trim();
+    const agentKey = env.AGENT_LLM_API_KEY?.trim();
+    const apiKey = agentKey && isOpenRouterKey(agentKey) ? agentKey : (openRouterKey(env) ?? agentKey);
     if (!apiKey) return { ok: false, why: "No OpenRouter key is set for the agent runtime." };
     const model = openRouterModelId(env.AGENT_LLM_MODEL?.trim() || env.OPENROUTER_AGENT_MODEL?.trim() || entry.model);
     return { ok: true, provider: openRouterProvider({ apiKey, model, timeoutMs: entry.timeoutMs, rates: ratesFor(model) }) };
