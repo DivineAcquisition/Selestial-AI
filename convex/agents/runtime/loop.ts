@@ -19,6 +19,7 @@ import { memoryLine, recentMemory } from "../memory/store";
 import { runToolCall, logStep } from "./gate";
 import { costMicros, ProviderError, type ImageRef, type LLMMessage } from "./provider";
 import { agentContext } from "../../intelligence/context";
+import { openRunCharge, reserveRunCharge, settleRunCharge } from "../../intelligence/charging";
 import { mayRun } from "../../intelligence/router";
 import { agentProvider } from "./providers";
 import { systemPrompt } from "./prompt";
@@ -44,6 +45,8 @@ export function fitTranscript(messages: LLMMessage[]): string {
 
 export async function finish(ctx: MutationCtx, run: Doc<"agentRuns">, status: "done" | "failed" | "stopped", words: string): Promise<void> {
   await ctx.db.patch(run._id, { status, ...(status === "done" ? { result: words.slice(0, 4000) } : { error: words.slice(0, 2000) }), finishedAt: Date.now() });
+  // Only a run that finished its work is charged; any other end releases the hold. Safe to call twice.
+  await settleRunCharge(ctx, run.executionId ?? null, status);
   await postRunState(ctx, run._id, status, words);
 }
 
@@ -105,6 +108,17 @@ export async function withImages(ctx: Pick<ActionCtx, "storage">, messages: LLMM
   );
 }
 
+/** Charge refusals that mean "no price yet" rather than "may not": the run goes ahead uncharged. */
+const UNPRICED = new Set(["not_connected", "not_approved", "not_released"]);
+
+/** The person a run works for, when one asked for it (agent chat), so the charge is attributed to them. */
+async function starterOf(ctx: MutationCtx, run: Doc<"agentRuns">): Promise<{ memberId?: Id<"members"> }> {
+  if (run.trigger.ref?.table !== "agentThreads") return {};
+  const threadId = ctx.db.normalizeId("agentThreads", run.trigger.ref.id);
+  const thread = threadId ? await ctx.db.get(threadId) : null;
+  return thread?.memberId ? { memberId: thread.memberId } : {};
+}
+
 /** Claims a queued run and hands the loop what it needs. A run already claimed or ended is left alone. */
 export const begin = internalMutation({
   args: { runId: v.id("agentRuns") },
@@ -114,6 +128,20 @@ export const begin = internalMutation({
     const company = await ctx.db.get(run.companyId);
     if (!company) return null;
     const now = Date.now();
+    // The run's credit, the first time it starts (a resumed run already has its charge). Billing not connected, or a
+    // rate card with no agent_run price yet, means the run goes ahead uncharged, as before charging existed.
+    let reserve: Id<"aiExecutions"> | null = null;
+    if (run.chargeOpenedAt === undefined) {
+      const charge = await openRunCharge(ctx, { runId: run._id, companyId: run.companyId, agent: run.agent, ...(await starterOf(ctx, run)) });
+      if (!charge.ok && !UNPRICED.has(charge.block)) {
+        await ctx.db.patch(run._id, { chargeOpenedAt: now });
+        await finish(ctx, { ...run, chargeOpenedAt: now }, "stopped", charge.message);
+        return null;
+      }
+      const executionId = charge.ok ? charge.executionId : null;
+      await ctx.db.patch(run._id, { chargeOpenedAt: now, ...(executionId ? { executionId } : {}) });
+      reserve = executionId;
+    }
     // What arrived while it waited (new events, decisions on its approvals) is read first.
     const messages = JSON.parse(run.transcript) as LLMMessage[];
     if (run.inbox?.length) messages.push({ role: "user", text: `Since your last step:\n${run.inbox.join("\n\n")}` });
@@ -123,6 +151,7 @@ export const begin = internalMutation({
     // What the agent should know about the business now (convex/intelligence/context.ts), within its own sections.
     const business = await agentContext(ctx, run.companyId, run.agent, now);
     return {
+      reserve,
       model: run.route?.model ?? null,
       agent: run.agent,
       companyId: run.companyId,
@@ -271,6 +300,14 @@ export const run = internalAction({
       return;
     }
     const provider = choice.provider;
+    // Hold the credit before the first model call. If it can't be held, nothing is charged and the run stops.
+    if (started.reserve) {
+      const held = await reserveRunCharge(ctx, { ok: true, executionId: started.reserve, credits: 1, unchecked: false });
+      if (!held.ok) {
+        await ctx.runMutation(internal.agents.runtime.loop.settleTurn, { runId: args.runId, transcript: fitTranscript(messages), end: { status: "stopped", words: held.message } });
+        return;
+      }
+    }
     const tools = specsFor(toolsFor(started.agent));
     // Memory most like this work, when embeddings are on; recent memory is already in the prompt.
     const related = await relatedMemory(ctx, { companyId: started.companyId, entityKey: started.entityKey, goal: started.goal });

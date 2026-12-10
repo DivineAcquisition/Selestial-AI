@@ -18,6 +18,7 @@ import { holdReason } from "./runtime/gate";
 import { mockAgentLLM, resetMockAgentLLM } from "./runtime/providers/mock";
 import { redactText } from "./runtime/redact";
 import { setTestTools } from "./runtime/registry";
+import { billing } from "../../tests/setupBilling";
 import { LEVEL_LIMITS } from "../intelligence/router";
 import { enqueueAgentRun } from "./runtime/runs";
 import { outboundProblem } from "./runtime/safety";
@@ -153,6 +154,58 @@ describe("agent runtime", () => {
       const run = await s.runOf(started!.runId);
       expect(run.status).toBe("stopped");
       expect(mockAgentLLM.seen).toHaveLength(0);
+    });
+  });
+
+  describe("credits", () => {
+    const execution = (s: Awaited<ReturnType<typeof setup>>, runId: Id<"agentRuns">) =>
+      s.t.run(async (ctx) => {
+        const run = (await ctx.db.get(runId))!;
+        return run.executionId ? await ctx.db.get(run.executionId) : null;
+      });
+    const billed = async (s: Awaited<ReturnType<typeof setup>>, fields: Parameters<typeof billing.seed>[1]) => {
+      billing.seed(s.companyId, fields);
+      await s.t.action(internal.billing.syncCompany, { companyId: s.companyId });
+    };
+
+    it("charges a run that finishes once, and nothing for a run that stops", async () => {
+      const s = await setup();
+      await s.enable("recruiter");
+      await billed(s, { plan: "operate" });
+      resetMockAgentLLM([{ text: "Done." }]);
+      const done = await s.enqueue("recruiter", "applications:20", "c1");
+      await settle(s.t);
+      expect(await s.runOf(done!.runId)).toMatchObject({ status: "done" });
+      expect(await execution(s, done!.runId)).toMatchObject({ task: "agent_run", agent: "recruiter", state: "completed", charged: 1, source: { table: "agentRuns", id: done!.runId } });
+
+      mockAgentLLM.script = Array.from({ length: 20 }, () => ({ toolCalls: [{ name: "t_read", input: { id: "a1" } }] }));
+      const stopped = await s.enqueue("recruiter", "applications:21", "c2");
+      await settle(s.t);
+      expect(await s.runOf(stopped!.runId)).toMatchObject({ status: "stopped" });
+      expect(await execution(s, stopped!.runId)).toMatchObject({ state: "canceled", charged: 0 });
+    });
+
+    it("refuses a run the company has no credits for, before any model call", async () => {
+      const s = await setup();
+      await s.enable("recruiter");
+      await billed(s, { plan: "operate", grant: 0 });
+      const run = await s.enqueue("recruiter", "applications:22", "c3");
+      await settle(s.t);
+      expect(await s.runOf(run!.runId)).toMatchObject({ status: "stopped" });
+      expect(mockAgentLLM.seen).toHaveLength(0);
+    });
+
+    it("runs uncharged on a rate card with no agent_run price yet", async () => {
+      const s = await setup();
+      await s.enable("recruiter");
+      await billed(s, { plan: "operate" });
+      process.env.BILLING_RATE_CARD = "2026-12k";
+      resetMockAgentLLM([{ text: "Done." }]);
+      const run = await s.enqueue("recruiter", "applications:23", "c4");
+      await settle(s.t);
+      process.env.BILLING_RATE_CARD = "fixture-2026-11";
+      expect(await s.runOf(run!.runId)).toMatchObject({ status: "done" });
+      expect((await s.runOf(run!.runId)).executionId).toBeUndefined();
     });
   });
 

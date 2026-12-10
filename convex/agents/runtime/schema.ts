@@ -74,6 +74,14 @@ export const agentRuntimeTables = {
      * the tier, the model it chose (absent when the deployment's own model was kept) and why.
      */
     route: v.optional(v.object({ level: v.number(), tier: v.string(), model: v.optional(v.string()), why: v.string(), version: v.string() })),
+    /**
+     * The credit charge for this run (convex/intelligence/charging.ts): opened when the run first starts, held before
+     * its first model call, charged only if it ends done. Absent when the run is not charged (billing not connected,
+     * or the rate card in force has no agent_run price).
+     */
+    executionId: v.optional(v.id("aiExecutions")),
+    /** Set once the charge was looked at, so a resumed run never opens or holds it again. */
+    chargeOpenedAt: v.optional(v.number()),
     provider: v.optional(v.string()),
     model: v.optional(v.string()),
     /** Approvals this run is waiting on. It resumes when the last is decided or expires. */
