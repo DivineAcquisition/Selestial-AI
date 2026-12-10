@@ -234,7 +234,13 @@ export function AgentRuntimeSettings() {
             </Link>
           </p>
         </div>
-        {overview.killed ? <Badge variant="error">Stopped{overview.killReason ? `: ${overview.killReason}` : ""}</Badge> : overview.globallyPaused ? <Badge variant="warning">Paused by Selestial</Badge> : null}
+        {overview.killed ? (
+          // The Owner's reason can be long: it wraps beside the badge instead of widening the page on a phone.
+          <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+            <Badge variant="error">Stopped</Badge>
+            {overview.killReason ? <span className="min-w-0 text-xs break-words text-destructive-foreground">{overview.killReason}</span> : null}
+          </span>
+        ) : overview.globallyPaused ? <Badge variant="warning">Paused by Selestial</Badge> : null}
       </div>
       {owner ? (
         <div className="flex flex-wrap items-center gap-3 rounded-xl border border-destructive/20 bg-destructive/5 px-3 py-2">
