@@ -80,8 +80,11 @@ describe("which host a path belongs to", () => {
   it("sorts the routes that exist", () => {
     expect(roleOfPath("/")).toBe("public");
     expect(roleOfPath("/sitemap.xml")).toBe("public");
-    // Google's return is passed through to the backend on whichever Selestial host it is registered on.
+    // OAuth callbacks are passed through to the backend on whichever Selestial host it is registered on.
     expect(roleOfPath("/oauth/google/callback")).toBe("shared");
+    expect(roleOfPath("/oauth/quickbooks/callback")).toBe("shared");
+    expect(roleOfPath("/oauth/crm/callback")).toBe("shared");
+    expect(roleOfPath("/oauth/highlevel/callback")).toBe("shared");
     expect(roleOfPath("/oauth/google/other")).toBe("public");
     expect(roleOfPath("/legal/privacy")).toBe("public");
     for (const path of ["/staff", "/staff/requests", "/staff/operations/billing"]) expect(roleOfPath(path)).toBe("admin");
@@ -162,6 +165,14 @@ describe("the public site", () => {
 
   it("sends link pages to the link host", () => {
     expect(get("www.example.test", "/c/offer/abc")).toEqual(goesTo("https://link.example.test/c/offer/abc"));
+  });
+
+  it("redirects HighLevel's OAuth callback to the app host so the redirect_uri matches", () => {
+    expect(get("www.example.test", "/oauth/crm/callback", FULL, "?code=abc&state=xyz")).toEqual(goesTo("https://app.example.test/oauth/crm/callback?code=abc&state=xyz"));
+    // Other OAuth callbacks stay on the host they arrived on (they're shared).
+    expect(get("www.example.test", "/oauth/google/callback")).toEqual(serves(false));
+    expect(get("www.example.test", "/oauth/quickbooks/callback")).toEqual(serves(false));
+    expect(get("www.example.test", "/oauth/highlevel/callback")).toEqual(serves(false));
   });
 });
 
@@ -361,7 +372,7 @@ describe("the founding host", () => {
     expect(at("/signup")).toEqual(goesTo("https://app.example.test/signup"));
     expect(at("/staff/operations")).toEqual(goesTo("https://admin.example.test/staff/operations"));
     expect(at("/terms", "", "POST")).toEqual(missing);
-    for (const path of ["/oauth/google/callback", "/oauth/quickbooks/callback"]) expect(at(path)).toEqual(missing);
+    for (const path of ["/oauth/google/callback", "/oauth/quickbooks/callback", "/oauth/crm/callback", "/oauth/highlevel/callback"]) expect(at(path)).toEqual(missing);
   });
 
   it("is reached from the main site only for its campaign pages; Founding Access only at its own address", () => {
