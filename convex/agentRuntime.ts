@@ -8,6 +8,7 @@
 import { v } from "convex/values";
 
 import type { Doc, Id } from "./_generated/dataModel";
+import type { QueryCtx } from "./_generated/server";
 import { scheduleEmbedding } from "./agents/memory/embed";
 import { MEMORY_CHARS, MEMORY_KINDS, remember } from "./agents/memory/store";
 import { toolFor, AGENT_TOOLS } from "./agents/runtime/registry";
@@ -19,6 +20,8 @@ import { check, InputError } from "./lib/chat/fields";
 import { notFound, userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { AGENTS, agentValidator, literals, type Agent } from "./lib/statuses";
+import { isOwner } from "./lib/roles";
+import { mayUse } from "./agents/chat/start";
 
 /** Admin area, as Agent Controls: every company function here is refused to a member whose areas leave it out. */
 const { managerQuery, ownerQuery, ownerMutation } = areaBuilders("admin");
@@ -121,6 +124,19 @@ const runSummary = (run: Doc<"agentRuns">) => ({
   finishedAt: run.finishedAt ?? null,
 });
 
+/**
+ * A run started from someone's own chat with an agent carries that conversation (docs/agents/chat.md: chats are private
+ * to the person). Only that person and the Owner see its words; everyone else sees that it happened and what it did.
+ */
+async function privateChat(ctx: QueryCtx & { member: Doc<"members">; role: Parameters<typeof isOwner>[0] }, run: Doc<"agentRuns">): Promise<boolean> {
+  const ref = run.trigger.ref;
+  if (ref?.table !== "agentThreads" || isOwner(ctx.role)) return false;
+  const threadId = ctx.db.normalizeId("agentThreads", ref.id);
+  const thread = threadId ? await ctx.db.get(threadId) : null;
+  return !thread || thread.memberId !== ctx.member._id;
+}
+const PRIVATE_GOAL = "A private chat with this agent. Only the person who chatted and the Owner see its words.";
+
 export const runs = managerQuery({
   args: { agent: v.optional(agentValidator), limit: v.optional(v.number()) },
   handler: async (ctx, args) => {
@@ -136,7 +152,14 @@ export const runs = managerQuery({
           .withIndex("by_company_created", (q) => q.eq("companyId", ctx.companyId))
           .order("desc")
           .take(limit);
-    return rows.map(runSummary);
+    // A manager sees the runs of the agents their areas include (as in agent chat), and not other people's chats.
+    const out = [];
+    for (const row of rows) {
+      if (!mayUse(ctx, row.agent)) continue;
+      const summary = runSummary(row);
+      out.push((await privateChat(ctx, row)) ? { ...summary, goal: PRIVATE_GOAL, result: null } : summary);
+    }
+    return out;
   },
 });
 
@@ -144,28 +167,30 @@ export const run = managerQuery({
   args: { runId: v.id("agentRuns") },
   handler: async (ctx, args) => {
     const row = await ctx.db.get(args.runId);
-    if (!row || row.companyId !== ctx.companyId) throw notFound();
+    if (!row || row.companyId !== ctx.companyId || !mayUse(ctx, row.agent)) throw notFound();
+    const hidden = await privateChat(ctx, row);
     const steps = await ctx.db
       .query("agentRunSteps")
       .withIndex("by_run_index", (q) => q.eq("runId", row._id))
       .take(400);
     return {
       ...runSummary(row),
+      ...(hidden ? { goal: PRIVATE_GOAL, result: null } : {}),
       inputTokens: row.inputTokens,
       outputTokens: row.outputTokens,
       model: row.model ?? null,
       steps: steps.map((step) => ({
         index: step.index,
         kind: step.kind,
-        text: step.text ?? null,
+        text: hidden ? null : (step.text ?? null),
         tool: step.tool ?? null,
         action: step.action ?? null,
         risk: step.risk ?? null,
         decision: step.decision ?? null,
         level: step.level ?? null,
         why: step.why ?? null,
-        input: step.input ?? null,
-        output: step.output ?? null,
+        input: hidden ? null : (step.input ?? null),
+        output: hidden ? null : (step.output ?? null),
         approvalId: step.approvalId ?? null,
         costDollars: step.costMicros !== undefined ? dollars(step.costMicros) : null,
         at: step.at,

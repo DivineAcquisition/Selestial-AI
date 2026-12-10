@@ -68,6 +68,14 @@ Every agent also has `remember`, `recall` and `notify_owner`.
 - **STOP and consent** go through `lib/messaging/policy.ts`, before any approval is made and again on approval.
 - **Prompt injection:** anything a customer, applicant, cleaner or prospect wrote reaches the model only inside an
   `<untrusted>` wrapper, and a send to a recipient who is not on the run's record is held for approval.
+- **Owner-only decisions:** anything that moves money, and a message naming a price the company's rules did not
+  produce, waits for the Owner, not any manager (the approval's `ownerOnly`, checked in `approvals.ts` `ownerDecides`).
+- **Holds the older routing layers keep:** Sales holds every message for the Owner until they have approved one
+  (the first review batch); Recruiter sends an application link on its own only with automatic invitations on and
+  when nothing about the application needs a look (`lib/recruiter/invitations.ts` `autoEligible`).
+- **Act and notify me** sends the Owner the same "agent acted" notice as the older workflows (`lib/notify/fromEvents.ts`).
+- **The run log** (`agentRuntime.runs`, `run`) shows a manager only the agents their areas include, and a run started
+  from someone's own chat shows its words only to that person and the Owner.
 - **PII:** logs store redacted input and output (`runtime/redact.ts`).
 - **Kill switches:**
   - global: the `AGENT_RUNTIME_PAUSED` environment variable;
@@ -79,6 +87,9 @@ Every agent also has `remember`, `recall` and `notify_owner`.
 `agentMemories` holds company memory (rules, pricing notes, tone, service area) and memory about one record. Every
 run reads the 25 most recent of each. When Staff's embedding model is on, each entry is embedded, and a run also gets
 the entries most like its goal (vector search). The Owner can add, edit and delete company memory in Settings › Agents.
+An agent may save memory about the record it works on. Company-wide memory and rules are read by every later run of
+every agent, so an agent saves one only when the Owner tells it in their own chat (a run with no outside text); a
+customer's or applicant's message can never plant one.
 
 ## Configuration
 

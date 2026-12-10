@@ -14,6 +14,7 @@ import { check, InputError } from "../../lib/chat/fields";
 import { recordEvent, type Actor } from "../../lib/events";
 import { remember } from "../memory/store";
 import { logStep, toolCtx } from "./gate";
+import { salesSettings } from "../../lib/sales/settings";
 import { toolFor } from "./registry";
 import { noteDecision } from "./runs";
 import { bumpUsage, stopReason } from "./settings";
@@ -78,6 +79,11 @@ export async function afterRuntimeDecision(ctx: MutationCtx, approval: Doc<"appr
   }
   const done = await tool.execute(tctx, input);
   if (!done.ok) return refuse(done.why);
+  // The Owner approving one of Sales's messages is their first look at its work (tools/sales.ts holds every message
+  // until then, as lib/sales/actions.ts routeAction does): after it, Sales follows its levels.
+  if (run.agent === "sales" && proposal.ownerOnly && salesSettings(company).firstBatchDecidedAt === null) {
+    await ctx.db.patch(company._id, { sales: { ...company.sales, firstBatchDecidedAt: Date.now() } });
+  }
   await settleStep(ctx, step, { why: "Approved by a person." });
   await logStep(ctx, run, { tool: tool.name, callId: step.callId ?? "approval", action: tool.action, risk: tool.risk, decision: "executed", level: "approved", input, output: done, idempotencyKey: key, approvalId: approval._id, amountCents: step.amountCents });
   await bumpUsage(ctx, run.companyId, run.agent, Date.now(), { executed: 1, ...(tool.risk === "external_send" ? { sends: 1 } : {}) });

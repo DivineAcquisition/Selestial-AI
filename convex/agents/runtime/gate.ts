@@ -273,7 +273,7 @@ export async function runToolCall(ctx: MutationCtx, runId: Id<"agentRuns">, call
       authorizes: `Exactly this, once: ${review.summary}`.slice(0, 2000),
       ifWaiting: "Nothing happens until someone decides. If nobody decides in time, it does not happen.",
       decideBy: now + (review.urgent ? URGENT_DECIDE_WITHIN_MS : DECIDE_WITHIN_MS),
-      proposal: { kind: "agent_runtime", runId: run._id, stepId, tool: tool.name, ...(review.urgent ? { urgent: true } : {}) },
+      proposal: { kind: "agent_runtime", runId: run._id, stepId, tool: tool.name, ...(review.urgent ? { urgent: true } : {}), ...(review.ownerOnly || tool.risk === "money" ? { ownerOnly: true } : {}) },
     });
     await ctx.db.patch(stepId, { approvalId });
     const fresh = (await ctx.db.get(run._id))!;
@@ -296,7 +296,7 @@ export async function runToolCall(ctx: MutationCtx, runId: Id<"agentRuns">, call
     type: reported ? "agent_runtime.acted_reported" : "agent_runtime.acted",
     actor: { kind: "agent", agent: run.agent },
     subject: { table: "agentRuns", id: run._id },
-    data: { tool: tool.name, action: tool.action ?? null, summary: done.summary.slice(0, 300), report: reported },
+    data: { tool: tool.name, action: tool.action ?? null, summary: done.summary.slice(0, 300), report: reported, entityKey: run.entityKey },
   });
   return answer({ status: "done", summary: done.summary, result: done.result ?? null }, false, undefined, done.images);
 }

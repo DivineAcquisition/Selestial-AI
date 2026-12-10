@@ -486,7 +486,9 @@ export const actionHistory = managerQuery({
       .withIndex("by_company_at", (q) => q.eq("companyId", company._id).gte("at", now - 30 * DAY))
       .order("desc")) {
       if (++scanned > 2000) break;
-      if (event.type !== `${def.agent}.reported`) continue;
+      // The older routing layers' reports, and the agent runtime's when it acted at Act and notify me.
+      const runtimeReport = event.type === "agent_runtime.acted_reported" && event.actor.kind === "agent" && event.actor.agent === def.agent;
+      if (event.type !== `${def.agent}.reported` && !runtimeReport) continue;
       const data = (event.data ?? {}) as Record<string, unknown>;
       if (data.action !== def.key) continue;
       reports.push({ at: event.at, stage: typeof data.stage === "string" ? data.stage : "completed", ok: typeof data.ok === "boolean" ? data.ok : null, kind: typeof data.kind === "string" ? data.kind : null, subject: `${event.subject.table}:${event.subject.id}` });
