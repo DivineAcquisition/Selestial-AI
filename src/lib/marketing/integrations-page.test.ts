@@ -63,7 +63,6 @@ describe("the home page's featured integrations", () => {
     const limit = (id: string) => featured.find((item) => item.id === id)?.limit ?? "";
     expect(limit("quickbooks-online")).toMatch(/connection only/i);
     expect(limit("google-ads")).toMatch(/never changes campaigns or spend/i);
-    expect(limit("housecall-pro")).toMatch(/MAX plan/);
   });
 
 });

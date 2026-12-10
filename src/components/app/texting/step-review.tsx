@@ -42,7 +42,7 @@ export function ReviewStep() {
 
   return (
     <>
-      <StepHeading eyebrow="Step 5 of 6" title={correcting ? "Review your corrected details" : "Review & submit"} lead={view.numberOnly ? "The carriers approved everything below as you filed it. Only your number changed: check it, then send it back." : correcting ? "Everything you filled in before is kept. Check the changes, then send them back." : "Check everything once more. You can change any part before you submit."} />
+      <StepHeading eyebrow="Step 5 of 6" title={correcting ? "Review your corrected details" : "Review & submit"} lead={view.numberOnly ? "Everything below is approved as you filed it. Only your number changes: choose it on Your number and Selestial buys it right away." : correcting ? "Everything you filled in before is kept. Check the changes, then send them back." : "Check everything once more. You can change any part before you submit."} />
 
       <Summary title="Your business" step="business">
         <Row label="Name on texts" value={b.displayName} />

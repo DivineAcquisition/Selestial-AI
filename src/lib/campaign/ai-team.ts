@@ -265,7 +265,7 @@ export const SETUP = {
   intro: "Setup follows the same steps for every company. How long it takes depends on what you’re moving and which workflows you start with, so we agree the timeline with you on the call.",
   steps: [
     { title: "Company context", body: "Your services, prices, service areas and policies, read from your own website where it helps and confirmed by you." },
-    { title: "Integrations", body: "Connect what you already use, such as Jobber, Housecall Pro or a Gmail hiring inbox, where a connection exists." },
+    { title: "Integrations", body: "Connect what you already use, such as Gmail, Google Calendar, Google Sheets, HighLevel or Stripe, where a connection exists." },
     { title: "Selected workflows", body: "Choose where to start and what each agent may do. Nothing is switched on just by finishing setup." },
     { title: "Migration scope", body: "Import clients, properties, recurring plans and upcoming bookings. You review every record before anything is released." },
     { title: "Activation", body: "Start your agents on a reviewed first batch of work, within the permissions you set." },
@@ -291,7 +291,7 @@ export const FAQ = {
     },
     {
       q: "What if I already use Jobber, Housecall Pro or BookingKoala?",
-      a: "Selestial runs your operation in its own workspace. A guided import brings in clients, properties, recurring plans and upcoming bookings from CSV exports of Jobber, Housecall Pro, BookingKoala or a spreadsheet; you review every record before anything is released. Read-only connections to Jobber and Housecall Pro are available too. We’ll talk through what moving over would involve for you.",
+      a: "Selestial replaces them, running your operation in one workspace. A guided import moves your clients, properties, recurring plans and upcoming bookings over from CSV exports of Jobber, Housecall Pro, BookingKoala or a spreadsheet; you review every record before anything is released. We’ll talk through what moving over would involve for you.",
     },
     {
       q: "What happens when an agent cannot resolve something?",

@@ -31,6 +31,7 @@ const MARKS: Record<string, Mark> = {
   "google-address": mark("google-maps.svg"),
   "google-maps-travel": mark("google-maps.svg"),
   "google-drive": mark("google-drive.svg"),
+  "google-sheets": mark("google-sheets.svg"),
   "google-calendar": mark("google-calendar.svg"),
   gmail: mark("gmail.svg"),
   "google-business-profile": mark("google.svg"),

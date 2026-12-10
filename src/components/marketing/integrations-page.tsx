@@ -224,6 +224,16 @@ export function IntegrationsPageView() {
         </div>
       </section>
 
+      <section id="switching" className={cn(marketingPageGutter, "scroll-mt-24 border-t border-border py-16 sm:py-24")}>
+        <div className={cn(marketingShell, "grid items-center gap-6 lg:grid-cols-[1fr_auto]")}>
+          <div className="min-w-0">
+            <h2 className={marketingSectionTitle}>{P.switchTitle}</h2>
+            <p className={cn(marketingLead, "mt-3")}>{P.switchBody}</p>
+          </div>
+          <EarlyAccessLink position="integrations-switching">{P.switchCta}</EarlyAccessLink>
+        </div>
+      </section>
+
       <section className={cn(marketingPageGutter, "pb-16 sm:pb-24")}>
         <div className={cn(marketingShell, "relative overflow-hidden rounded-3xl border border-border bg-card p-8 sm:p-12")}>
           <div aria-hidden className="pointer-events-none absolute -top-24 -right-24 size-72 rounded-full bg-brand-500/15 blur-3xl" />

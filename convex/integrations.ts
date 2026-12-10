@@ -16,9 +16,7 @@ import { BUILT, isIntegrationId } from "./lib/integrations";
 import { googleApp } from "./lib/recruiter/gmail";
 import { enabledFeatures, type Feature } from "./lib/google/features";
 import { activeConnections } from "./lib/google/connection";
-import type { Doc, Id } from "./_generated/dataModel";
-import type { QueryCtx } from "./_generated/server";
-import { jobberApp, jobberRedirect } from "./lib/connectors/jobber";
+import type { Doc } from "./_generated/dataModel";
 import { quickbooksApp, quickbooksRedirect } from "./lib/quickbooks/oauth";
 import { highLevelApp, highLevelRedirect } from "./lib/highlevel/client";
 import { secretsConfigured } from "./lib/recruiter/secrets";
@@ -29,19 +27,6 @@ import { squareState } from "./lib/finance/squareState";
 const { companyQuery, ownerMutation } = areaBuilders("admin");
 
 export type LiveState = "connected" | "in_progress" | "ready" | "not_set_up";
-
-/** Jobber or Housecall Pro: connected, being checked, ended (connect again), or ready to connect. */
-async function connectorCard(ctx: { db: QueryCtx["db"]; companyId: Id<"companies"> }, system: "jobber" | "housecall_pro", available: boolean): Promise<{ state: LiveState; detail: string | null }> {
-  const row = await ctx.db
-    .query("connectorConnections")
-    .withIndex("by_company_system", (q) => q.eq("companyId", ctx.companyId).eq("system", system))
-    .order("desc")
-    .first();
-  if (row?.status === "connected") return { state: "connected", detail: row.account ?? null };
-  if (row?.status === "checking") return { state: "in_progress", detail: null };
-  if (row?.status === "expired") return { state: "in_progress", detail: "Reconnect needed" };
-  return { state: available ? "ready" : "not_set_up", detail: null };
-}
 
 export const overview = companyQuery({
   args: {},
@@ -143,12 +128,12 @@ export const overview = companyQuery({
         square: squareCard,
         gmail: { state: gmailState, detail: brokenGmail ? "Reconnect needed" : gmail ? gmail.address : null },
         "google-drive": googleCard("drive", ["drive_source", "drive_output"]),
+        // Sheets go through the Drive connection: the same grant, the same chosen files.
+        "google-sheets": googleCard("drive", ["drive_source", "drive_output"]),
         "google-calendar": googleCard("calendar", ["calendar_sync", "calendar_busy"]),
         "google-business-profile": googleCard("business_profile", ["business_location"]),
         "google-ads": googleCard("ads", ["ads_account"]),
         "google-local-services-ads": googleCard("ads", ["ads_account"]),
-        jobber: await connectorCard(ctx, "jobber", jobberApp() !== null && jobberRedirect() !== null && (await secretsConfigured())),
-        "housecall-pro": await connectorCard(ctx, "housecall_pro", await secretsConfigured()),
         "texting-number": { state: textingState, detail: texting?.status === "active" ? (texting.phoneNumber ?? null) : null },
         quo: quoCard,
         highlevel: highlevelCard,

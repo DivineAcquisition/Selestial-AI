@@ -227,7 +227,7 @@ type Setup = Awaited<ReturnType<typeof qualitySetup>>;
 export async function install(s: Setup, code = "the-code") {
   const { url } = await s.as.mutation(api.highlevel.start, { companyId: s.companyId });
   const state = new URL(url).searchParams.get("state")!;
-  const back = await s.t.fetch(`/oauth/highlevel/callback?code=${code}&state=${encodeURIComponent(state)}`, { method: "GET" });
+  const back = await s.t.fetch(`/oauth/crm/callback?code=${code}&state=${encodeURIComponent(state)}`, { method: "GET" });
   await flush(s.t);
   return { url, back, state };
 }

@@ -6,7 +6,7 @@
  */
 import type { Doc } from "../../_generated/dataModel";
 
-export const MILESTONE_KEYS = ["submitted", "business", "messaging", "purchase", "connection", "ready"] as const;
+export const MILESTONE_KEYS = ["submitted", "purchase", "business", "messaging", "connection", "ready"] as const;
 export type MilestoneKey = (typeof MILESTONE_KEYS)[number];
 export type MilestoneState = "done" | "working" | "waiting" | "needs_you" | "problem";
 
@@ -55,7 +55,7 @@ export function milestones(row: Doc<"textingRequests">): Milestone[] {
     : needs?.kind === "correction" && row.campaignId
       ? m("messaging", "needs_you", needs.at, needs.words, true)
       : row.campaignId
-        ? m("messaging", "working", row.updatedAt ?? row.campaignFiledAt, "The carriers are reviewing how you'll text. This usually takes a few business days, sometimes longer.")
+        ? m("messaging", "working", row.updatedAt ?? row.campaignFiledAt, row.assignedAt !== undefined ? "The carriers accepted how you'll text and are finishing their review." : "The carriers are reviewing how you'll text. This usually takes a few business days, sometimes longer.")
         : m("messaging", "waiting", null, "Starts after your business is verified.");
 
   const bought = row.numberOrderedAt !== undefined || (legacy && row.brandId !== undefined);
@@ -65,14 +65,14 @@ export function milestones(row: Doc<"textingRequests">): Milestone[] {
       ? m("purchase", "needs_you", needs.at, needs.words, true)
       : row.orderReference
         ? m("purchase", "working", row.updatedAt, "Buying your number.")
-        : m("purchase", "waiting", null, legacy ? "Starts after Selestial review." : "Your number is bought once the carriers approve, so you never pay for a number you can't use.");
+        : m("purchase", "waiting", null, "Bought right after Selestial review, so it's yours while the carriers review.");
 
   const connected = row.status === "active" || row.status === "interrupted" || row.status === "released";
   const connection = connected
     ? m("connection", "done", row.activeAt, "Your number is connected to your approved registration.")
     : row.assignedAt !== undefined
       ? m("connection", "working", row.updatedAt ?? row.assignedAt, "The carriers are connecting your number. This can take several business days after approval, and texts wait until it's done.")
-      : m("connection", "waiting", null, "Starts after your number is bought.");
+      : m("connection", "waiting", null, "Starts once the carriers accept how you'll text.");
 
   const ready =
     row.status === "active"
@@ -83,7 +83,8 @@ export function milestones(row: Doc<"textingRequests">): Milestone[] {
           ? m("ready", "problem", row.releasedAt ?? row.updatedAt, row.step ?? "This number is no longer set up. Texts no longer go out from it.")
         : m("ready", "waiting", null, "Your agents start texting once every step above is done.");
 
-  const out = [submitted, business, messaging, purchase, connection, ready];
+  // The number is bought first, right after Selestial review, then the business and campaign are filed.
+  const out = [submitted, purchase, business, messaging, connection, ready];
   if (ended && row.status !== "rejected" && row.status !== "cancelled") {
     // A request Selestial could not finish: the first unfinished milestone says so, in plain words.
     const first = out.find((row) => row.state !== "done");

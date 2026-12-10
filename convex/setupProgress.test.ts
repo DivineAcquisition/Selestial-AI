@@ -11,7 +11,6 @@ import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 
 const STAFF = { subject: "user_staff", email: "ops@selestial.example", emailVerified: true, name: "Ops", fva: [1, 1] };
-const KEY = btoa(String.fromCharCode(...new Uint8Array(32).map((_, i) => i + 3)));
 
 async function agentMessage(t: T, companyId: Id<"companies">, at: number) {
   await t.run((ctx) => ctx.db.insert("messages", { companyId, purpose: "reminder", channel: "sms", to: "+15125550101", body: "Test message", dedupeKey: `m${at}`, status: "sent", attempts: 1, queuedAt: at, draftedBy: "agent" } as never));
@@ -88,22 +87,15 @@ describe("setup progress", () => {
     expect(await as.query(api.setupProgress.checklist, { companyId })).toBeNull();
   });
 
-  it("lists Jobber and Housecall Pro as built, with their real connection state", async () => {
+  it("never lists software a company is leaving as an integration, and lists Google Sheets", async () => {
     const { as, companyId } = await company(t, "owner", "Alpha");
-    let live = (await as.query(api.integrations.overview, { companyId })).live as Record<string, { state: string; detail: string | null }>;
-    // No sealing key and no Jobber app on this deployment: both say Selestial still has to switch them on.
-    expect(live.jobber).toEqual({ state: "not_set_up", detail: null });
-    expect(live["housecall-pro"]).toEqual({ state: "not_set_up", detail: null });
-    vi.stubEnv("MAILBOX_TOKEN_KEY", KEY);
-    live = (await as.query(api.integrations.overview, { companyId })).live as typeof live;
-    expect(live["housecall-pro"]).toEqual({ state: "ready", detail: null });
-    await t.run(async (ctx) => {
-      const member = (await ctx.db.query("members").collect()).find((row) => row.companyId === companyId)!;
-      await ctx.db.insert("connectorConnections", { companyId, system: "housecall_pro", status: "connected", account: "Sample Home Services", connectedBy: member._id, connectedAt: NOW });
-    });
-    live = (await as.query(api.integrations.overview, { companyId })).live as typeof live;
-    expect(live["housecall-pro"]).toEqual({ state: "connected", detail: "Sample Home Services" });
-    // Built integrations can't be "requested".
-    await refusal(as.mutation(api.integrations.request, { companyId, integrationId: "jobber" }));
+    const live = (await as.query(api.integrations.overview, { companyId })).live as Record<string, { state: string; detail: string | null }>;
+    // Jobber, Housecall Pro, BookingKoala: Selestial replaces them; moving records off them is the migration in Setup.
+    for (const id of ["jobber", "housecall-pro", "bookingkoala", "zenmaid", "launch27", "indeed", "checkr"]) {
+      expect(live[id], id).toBeUndefined();
+      await refusal(as.mutation(api.integrations.request, { companyId, integrationId: id }));
+    }
+    // Sheets go through the Drive connection.
+    expect(live["google-sheets"]).toEqual(live["google-drive"]);
   });
 });

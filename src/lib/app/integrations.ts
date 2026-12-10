@@ -8,12 +8,16 @@
  * which records the company's interest for Selestial (convex/integrations.ts) and promises no date.
  * convex/lib/integrations.ts lists the same ids for the server; a test keeps them equal.
  *
+ * Software a company is leaving (Jobber, Housecall Pro, BookingKoala and the like) is not an integration: Selestial
+ * replaces it, and moving a company's records off it is the migration in Setup (src/components/app/migration), never
+ * listed here. Background-check and job-board connections Selestial doesn't have (Checkr, Indeed) aren't listed either.
+ *
  * Only the Owner connects or disconnects an integration (the owner's decision of November 16, 2026).
  * Anyone in the company can see what is connected.
  */
 import type { AgentId } from "@/lib/app/navigation";
 
-export type IntegrationCategory = "payments" | "leads" | "google" | "microsoft" | "reviews" | "communication" | "accounting" | "hiring" | "import";
+export type IntegrationCategory = "payments" | "leads" | "google" | "microsoft" | "reviews" | "communication" | "accounting";
 
 export type IntegrationStatus =
   /** Built and ready to connect, at `href` ("#google": the card itself starts that Google tool's own connection). Its live state comes from the server. */
@@ -43,13 +47,11 @@ export type Integration = {
 export const CATEGORIES: readonly { id: IntegrationCategory; label: string; lead: string }[] = [
   { id: "payments", label: "Payments", lead: "Get paid by your customers. Selestial never holds your money: it goes to the account you connect." },
   { id: "leads", label: "Lead sources", lead: "Where new customers find you. Each new lead reaches Sales the moment it arrives, so nobody waits for a reply." },
-  { id: "google", label: "Google", lead: "Connect each Google tool on its own (Drive, Docs and Sheets, Calendar, Business Profile, Ads), with the Google account you choose for it, and choose exactly which files, calendars and locations it may use. Gmail is connected for the hiring inbox." },
+  { id: "google", label: "Google", lead: "Connect each Google tool on its own (Drive, Sheets, Calendar, Business Profile, Ads), with the Google account you choose for it, and choose exactly which files, calendars and locations it may use. Gmail is connected for the hiring inbox." },
   { id: "microsoft", label: "Microsoft 365", lead: "For companies on Microsoft instead of Google: the same jobs with Outlook and OneDrive." },
   { id: "reviews", label: "Reviews", lead: "Retention invites every customer to leave a review, never only the happy ones, and drafts replies for your approval." },
   { id: "communication", label: "Texting", lead: "Texts to customers, cleaners and applicants go through one sending policy: consent, quiet hours and limits." },
   { id: "accounting", label: "Accounting", lead: "Invoices, payments and fees land in your books without retyping." },
-  { id: "hiring", label: "Hiring", lead: "Where the Recruiter finds applicants and checks them before a first visit." },
-  { id: "import", label: "Moving in", lead: "Bring your customers, properties and recurring visits from the software you use today." },
 ];
 
 const planned = (phase: number): IntegrationStatus => ({ kind: "planned", phase });
@@ -68,6 +70,7 @@ export const INTEGRATIONS: readonly Integration[] = [
 
   // Google
   { id: "google-drive", name: "Google Drive", brief: "Read your docs, file photos and agreements.", category: "google", does: "Selestial reads the policies, checklists and price sheets you pick in Google Drive into Company knowledge; agents use them once an Owner or Manager approves them. Finished visit photos and signed agreements are saved to the folders you choose, and an agreement can be saved as a Google Doc and the schedule as a Google Sheet.", can: ["read documents", "save photos", "file agreements", "export to Docs and Sheets"], agents: ["marketing", "sales", "dispatch", "quality", "recruiter"], status: { kind: "available", href: "#google", setUpWhere: "this card" } },
+  { id: "google-sheets", name: "Google Sheets", brief: "Price sheets and lists in, schedules out.", category: "google", does: "Pick the Google Sheets your business runs on, such as price sheets, client lists and checklists, and Selestial reads them into Company knowledge for agents to use once an Owner or Manager approves them. The next two weeks of visits can be exported to a Google Sheet in the folder you choose.", can: ["read spreadsheets", "export the schedule", "use approved price sheets"], agents: ["sales", "dispatch", "marketing", "quality"], status: { kind: "available", href: "#google", setUpWhere: "this card" }, note: "Connected with Google Drive: Selestial sees only the sheets you pick in Google's own chooser." },
   { id: "google-calendar", name: "Google Calendar", brief: "Visits on your calendar, busy times respected.", category: "google", does: "Visits and interviews appear in your calendar. Busy times on the calendars you choose are skipped when Selestial offers times, and flagged when someone books over them. A visit moved in Google is flagged for you, never changed on its own.", can: ["read busy times", "add visits", "add interviews", "flag changes"], agents: ["dispatch", "recruiter"], status: { kind: "available", href: "#google", setUpWhere: "this card" } },
   { id: "gmail", name: "Gmail", brief: "Agents reply from your own address.", category: "google", does: "Connect your company's Gmail and choose what it's for: Sales, Hiring, Care & Retention or Operations. Agents reply from your own address in the same thread, Recruiter reads hiring mail, and Prospector writes to businesses only from an Outreach inbox.", can: ["send as your address", "reply in the thread", "read hiring mail"], agents: ["sales", "recruiter", "retention", "customer-care", "prospector"], status: { kind: "available", href: "/app/settings/integrations?tool=gmail", setUpWhere: "Connected apps" } },
   { id: "google-business-profile", name: "Google Business Profile", brief: "Review invites and drafted replies.", category: "google", does: "Retention drafts a reply to each new Google review for you to approve; nothing is posted until you do. The feedback page Retention sends after a first service invites every customer, whatever they answered, to review you on Google.", can: ["invite reviews", "read reviews", "draft replies"], agents: ["retention", "marketing"], status: { kind: "available", href: "#google", setUpWhere: "this card" } },
@@ -89,15 +92,6 @@ export const INTEGRATIONS: readonly Integration[] = [
   { id: "quickbooks-online", name: "QuickBooks Online", brief: "Connect your books; syncing comes next.", category: "accounting", does: "Connect your QuickBooks Online company. Selestial confirms the connection and keeps it working, and asks you to reconnect if QuickBooks ever ends it.", can: ["connect your company", "check the connection", "reconnect"], agents: [], status: { kind: "available", href: "/app/settings/integrations/quickbooks", setUpWhere: "Settings › Connected apps › QuickBooks" }, note: "Syncing customers, invoices and payments to QuickBooks is being built next. Nothing is written to QuickBooks yet." },
   { id: "xero", name: "Xero", brief: "Invoices, payments and fees in Xero.", category: "accounting", does: "Customers, invoices, payments and processing fees sync to Xero.", can: ["sync customers", "post invoices", "post payments", "post fees"], agents: [], status: planned(5) },
 
-  // Hiring
-  { id: "indeed", name: "Indeed", brief: "Post openings and receive applicants.", category: "hiring", does: "Post cleaner openings and bring applicants straight into the Recruiter.", can: ["post openings", "receive applicants"], agents: ["recruiter"], status: planned(5) },
-  { id: "checkr", name: "Checkr", brief: "Background checks, with consent.", category: "hiring", does: "Run a background check, with the applicant's consent, before a cleaner's first visit.", can: ["order checks", "read results"], agents: ["recruiter"], status: planned(5) },
-
-  // Moving in
-  { id: "jobber", name: "Jobber", brief: "Keep Jobber; your team gets the context.", category: "import", does: "Bring your clients and their properties in from Jobber, with upcoming visits noted on each client. Selestial only reads; nothing changes in Jobber.", can: ["import customers", "import properties", "note upcoming visits"], agents: [], status: { kind: "available", href: "/app/setup?step=records", setUpWhere: "Setup › Bring in what you already have" }, note: "Upcoming visits are noted, not booked. A Jobber export file works too." },
-  { id: "housecall-pro", name: "Housecall Pro", brief: "Import customers and addresses.", category: "import", does: "Bring your customers and service addresses in from Housecall Pro, with upcoming jobs noted on each client. Needs an Admin's API key; Selestial only reads.", can: ["import customers", "import properties", "note upcoming jobs"], agents: [], status: { kind: "available", href: "/app/setup?step=records", setUpWhere: "Setup › Bring in what you already have" }, note: "Housecall Pro offers its API on the MAX plan. On other plans, import its export file instead." },
-  { id: "zenmaid", name: "ZenMaid", brief: "Import customers and recurring visits.", category: "import", does: "Import customers, properties and recurring visits from ZenMaid.", can: ["import customers", "import properties", "import recurring visits"], agents: [], status: planned(5) },
-  { id: "launch27", name: "Launch27", brief: "Import customers and recurring bookings.", category: "import", does: "Import customers, properties and recurring bookings from Launch27.", can: ["import customers", "import properties", "import recurring bookings"], agents: [], status: planned(5) },
 ];
 
 export function integrationsIn(category: IntegrationCategory): Integration[] {

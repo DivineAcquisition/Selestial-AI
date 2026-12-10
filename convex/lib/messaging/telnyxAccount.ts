@@ -127,6 +127,14 @@ export async function stillAvailable(fetcher: Fetcher, phoneNumber: string): Pro
   return found.ok ? { ok: true, value: found.value.some((row) => row.phoneNumber === phoneNumber) } : found;
 }
 
+/**
+ * Telnyx turning a number order down because the number can't be had (sold, reserved, not in inventory): a request
+ * it refused as wrong (400, 404, 409, 422), not a refused key (401, 403), a limit (429) or an outage (5xx).
+ */
+export function numberGone(answer: Extract<Answer<unknown>, { ok: false }>): boolean {
+  return answer.status === 400 || answer.status === 404 || answer.status === 409 || answer.status === 422;
+}
+
 export type NumberOrder = { orderId: string; status: "pending" | "success" | "failure" | "cancelled" | "deleted" };
 
 /** Buys one number onto the messaging profile, tagged with a reference the order can be found by afterwards. */
@@ -431,7 +439,13 @@ export function releaseNumber(fetcher: Fetcher, id: string): Promise<Answer<true
 export const BRAND_READY = new Set(["VERIFIED", "VETTED_VERIFIED"]);
 /** Verification failed: the details need correcting. SELF_DECLARED is not here: a sole proprietor is SELF_DECLARED until its one-time code is confirmed. */
 export const brandFailed = (brand: Pick<BrandState, "identityStatus" | "status">) => brand.identityStatus === "UNVERIFIED" || brand.status === "REGISTRATION_FAILED";
-export const CAMPAIGN_READY = new Set(["MNO_PROVISIONED"]);
+/** Approved by the carriers. Telnyx reports MNO_PROVISIONED once every carrier has it; MNO_ACCEPTED is read the same way. */
+export const CAMPAIGN_READY = new Set(["MNO_PROVISIONED", "MNO_ACCEPTED"]);
+/**
+ * Accepted by The Campaign Registry and Telnyx and now with the carriers: a number can be put on it while they finish,
+ * and its connection completes when they do. Texting still starts only once it is in CAMPAIGN_READY.
+ */
+export const CAMPAIGN_ACCEPTED = new Set(["TELNYX_ACCEPTED", "MNO_PENDING"]);
 /** Turned down: the owner can correct it and it is filed again. */
 export const CAMPAIGN_REJECTED = new Set(["TCR_FAILED", "TELNYX_FAILED", "MNO_REJECTED", "MNO_PROVISIONING_FAILED"]);
 /** Telnyx accepts an appeal only from these. */

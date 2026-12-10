@@ -38,6 +38,7 @@ import {
   brandFailed,
   CAMPAIGN_APPEALABLE,
   CAMPAIGN_INTERRUPTED,
+  CAMPAIGN_ACCEPTED,
   CAMPAIGN_READY,
   CAMPAIGN_REJECTED,
   createBrand,
@@ -56,7 +57,7 @@ import {
   revetBrand,
   searchNumbers,
   sendBrandCode,
-  stillAvailable,
+  numberGone,
   unassignNumber,
   updateBrand,
   updateCampaign,
@@ -787,6 +788,8 @@ export const provision = internalAction({
       if (answer.retryable) await later(5 * MINUTE, { status: "provisioning", step: "Selestial is waiting on the carriers' systems and will try again shortly." });
       else await save({ status: "failed", problem: `${what}: ${answer.problem}`, step: "Selestial ran into a problem and is looking into it. Nothing more is charged." });
     };
+    // The carriers accepted the campaign in this run (not yet fully approved): go on to connect the number.
+    let acceptedThisRun = false;
     try {
       for (let pass = 0; pass < 8 && row; pass += 1) {
         const r: Doc<"textingRequests"> = row;
@@ -843,6 +846,82 @@ export const provision = internalAction({
             refiled = true;
           }
           await save({ status: "waiting_on_carriers", filedVersion: r.submissionVersion ?? 1, step: refiled ? "Your corrected details are filed. Waiting for the carriers." : "Continuing with your updated details.", ...(refiled ? { charge: "resubmission" as const } : {}) });
+          continue;
+        }
+
+        // D0. The company's own messaging profile, so its number never shares opt-outs with another company's
+        // (Telnyx keeps STOP blocks per profile). Made once: a creation whose answer was lost is found by name. First of
+        // all, right after Selestial review: the number is bought onto it before the brand and campaign are filed.
+        if (r.messagingProfileId === undefined) {
+          const hooks = telnyxWebhookUrl();
+          if (!hooks) return void (await fail({ ok: false, problem: "This backend has no public address for Telnyx's webhooks (CONVEX_SITE_URL or TELNYX_WEBHOOK_URL).", retryable: false }, "Setting up the texting profile"));
+          const name = profileName(r.brand.displayName, r._id);
+          if (r.profileAttemptAt !== undefined) {
+            const found = await findMessagingProfiles(fetch, name);
+            if (!found.ok) return void (await fail(found, "Looking for the texting profile"));
+            if (found.value[0]) {
+              await save({ messagingProfileId: found.value[0].id });
+              continue;
+            }
+            if (Date.now() - r.profileAttemptAt < SETTLE) return void (await later(SETTLE, { status: "provisioning" }));
+          }
+          await save({ profileAttemptAt: Date.now(), status: "provisioning", step: "Setting up your texting profile." });
+          const made = await createMessagingProfile(fetch, { name, webhookUrl: hooks });
+          if (!made.ok) return void (await fail(made, "Setting up the texting profile"));
+          await save({ messagingProfileId: made.value.id });
+          continue;
+        }
+        // D0'. Its answers to STOP, START and HELP, in the company's registered words. Not fatal: without them
+        // Telnyx still answers with its default words, and Selestial records every opt-out either way.
+        if (r.profileRepliesAt === undefined) {
+          const sender = r.brand.displayName;
+          const replies = [
+            { op: "stop" as const, keywords: ["STOP", "STOPALL", "UNSUBSCRIBE", "CANCEL", "END", "QUIT"], text: r.drafts?.stop_reply ?? `You will no longer receive texts from ${sender}. Reply START to resubscribe.` },
+            { op: "start" as const, keywords: ["START", "UNSTOP"], text: r.drafts?.start_reply ?? `You will receive texts from ${sender} again. Reply STOP to stop.` },
+            { op: "info" as const, keywords: ["HELP", "INFO"], text: r.drafts?.help_reply ?? `${sender}: for help, contact the business directly. Reply STOP to stop texts.` },
+          ];
+          const problems: string[] = [];
+          for (const reply of replies) {
+            const set = await setAutoResponse(fetch, r.messagingProfileId, reply);
+            if (!set.ok) problems.push(`${reply.op}: ${set.problem}`);
+          }
+          await save({ profileRepliesAt: Date.now(), ...(problems.length ? { diagnostics: { profileReplies: problems.join("; ").slice(0, 500) } } : {}) });
+          continue;
+        }
+
+        // D. The number, bought as soon as Selestial review approved, so it is the company's while the carriers review.
+        if (r.numberOrderedAt === undefined) {
+          if (!r.numberOrderId) {
+            const reference = r.orderReference ?? `sel-num-${r._id}-${r.phoneNumber.replace(/\D/g, "")}`;
+            if (r.orderAttemptAt !== undefined && r.orderReference) {
+              const found = await findOrders(fetch, r.orderReference);
+              if (!found.ok) return void (await fail(found, "Looking for the number order"));
+              const mine = found.value.find((order) => order.status === "success" || order.status === "pending");
+              if (mine) {
+                await save({ numberOrderId: mine.orderId, diagnostics: { order: mine.status } });
+                continue;
+              }
+              if (Date.now() - r.orderAttemptAt < SETTLE) return void (await later(SETTLE, { status: "provisioning" }));
+            }
+            await save({ orderReference: reference, orderAttemptAt: Date.now(), status: "provisioning", step: "Buying your number." });
+            // Onto the company's own profile (D0), never a profile shared with other companies. No search first: a
+            // search can miss a number that is still for sale (and one that is found isn't held), so the order itself
+            // is the check. Telnyx refusing it because the number is gone asks the owner to choose again.
+            const ordered = await orderNumber(fetch, { phoneNumber: r.phoneNumber, messagingProfileId: r.messagingProfileId, reference });
+            if (!ordered.ok && numberGone(ordered)) {
+              return void (await save({ status: "needs_you", needs: { kind: "number", words: `The number you chose, ${r.phoneNumber}, can't be bought any more. Choose another number; nothing was bought or charged for it.`, fields: [], at: Date.now() }, clear: ["orderReference", "orderAttemptAt"], diagnostics: { order: ordered.problem.slice(0, 300) }, step: "Choose another number." }));
+            }
+            if (!ordered.ok) return void (await fail(ordered, "Buying the number"));
+            await save({ numberOrderId: ordered.value.orderId, diagnostics: { order: ordered.value.status } });
+            continue;
+          }
+          const order = await getNumberOrder(fetch, r.numberOrderId);
+          if (!order.ok) return void (await fail(order, "Checking the number order"));
+          if (order.value.status === "pending") return void (await later(MINUTE, { status: "provisioning", diagnostics: { order: "pending" }, step: "Buying your number." }));
+          if (order.value.status !== "success") {
+            return void (await save({ status: "needs_you", needs: { kind: "number", words: `The number ${r.phoneNumber} couldn't be bought after all. Choose another number; nothing was charged for it.`, fields: [], at: Date.now() }, clear: ["numberOrderId", "orderReference", "orderAttemptAt"], diagnostics: { order: order.value.status }, step: "Choose another number." }));
+          }
+          await save({ numberOrderedAt: Date.now(), diagnostics: { order: "success" }, step: "Your number is bought." });
           continue;
         }
 
@@ -912,7 +991,7 @@ export const provision = internalAction({
           await save({ campaignId: campaign.value.campaignId, campaignFiledAt: Date.now(), campaignShape: campaignShape(r), status: "waiting_on_carriers", step: "How you'll text is filed and waiting for carrier review.", diagnostics: { campaign: campaign.value.campaignStatus ?? "" } });
           continue;
         }
-        if (r.campaignApprovedAt === undefined) {
+        if (r.campaignApprovedAt === undefined && !acceptedThisRun) {
           const campaign = await getCampaign(fetch, r.campaignId);
           if (!campaign.ok) return void (await fail(campaign, "Checking the campaign"));
           const status = campaign.value.campaignStatus ?? "";
@@ -925,82 +1004,14 @@ export const provision = internalAction({
             const said = campaign.value.failure ? ` The carriers said: "${campaign.value.failure.slice(0, 300)}"` : "";
             return void (await save({ status: "needs_you", needs: { kind: "correction", words: `The carriers asked for changes to how you'll text.${said} Review your sign-up wording, pages and sample messages, then send them again. Selestial can help: reply to the email about this.`, fields: [], at: Date.now() }, diagnostics: diag, step: "The carriers asked for a correction." }));
           }
-          return void (await later(30 * MINUTE, { status: "waiting_on_carriers", diagnostics: diag, step: "The carriers are reviewing how you'll text." }));
-        }
-
-        // D0. The company's own messaging profile, so its number never shares opt-outs with another company's
-        // (Telnyx keeps STOP blocks per profile). Made once: a creation whose answer was lost is found by name.
-        if (r.messagingProfileId === undefined) {
-          const hooks = telnyxWebhookUrl();
-          if (!hooks) return void (await fail({ ok: false, problem: "This backend has no public address for Telnyx's webhooks (CONVEX_SITE_URL or TELNYX_WEBHOOK_URL).", retryable: false }, "Setting up the texting profile"));
-          const name = profileName(r.brand.displayName, r._id);
-          if (r.profileAttemptAt !== undefined) {
-            const found = await findMessagingProfiles(fetch, name);
-            if (!found.ok) return void (await fail(found, "Looking for the texting profile"));
-            if (found.value[0]) {
-              await save({ messagingProfileId: found.value[0].id });
-              continue;
-            }
-            if (Date.now() - r.profileAttemptAt < SETTLE) return void (await later(SETTLE, { status: "provisioning" }));
-          }
-          await save({ profileAttemptAt: Date.now(), status: "provisioning", step: "Setting up your texting profile." });
-          const made = await createMessagingProfile(fetch, { name, webhookUrl: hooks });
-          if (!made.ok) return void (await fail(made, "Setting up the texting profile"));
-          await save({ messagingProfileId: made.value.id });
-          continue;
-        }
-        // D0'. Its answers to STOP, START and HELP, in the company's registered words. Not fatal: without them
-        // Telnyx still answers with its default words, and Selestial records every opt-out either way.
-        if (r.profileRepliesAt === undefined) {
-          const sender = r.brand.displayName;
-          const replies = [
-            { op: "stop" as const, keywords: ["STOP", "STOPALL", "UNSUBSCRIBE", "CANCEL", "END", "QUIT"], text: r.drafts?.stop_reply ?? `You will no longer receive texts from ${sender}. Reply START to resubscribe.` },
-            { op: "start" as const, keywords: ["START", "UNSTOP"], text: r.drafts?.start_reply ?? `You will receive texts from ${sender} again. Reply STOP to stop.` },
-            { op: "info" as const, keywords: ["HELP", "INFO"], text: r.drafts?.help_reply ?? `${sender}: for help, contact the business directly. Reply STOP to stop texts.` },
-          ];
-          const problems: string[] = [];
-          for (const reply of replies) {
-            const set = await setAutoResponse(fetch, r.messagingProfileId, reply);
-            if (!set.ok) problems.push(`${reply.op}: ${set.problem}`);
-          }
-          await save({ profileRepliesAt: Date.now(), ...(problems.length ? { diagnostics: { profileReplies: problems.join("; ").slice(0, 500) } } : {}) });
-          continue;
-        }
-
-        // D. The number: checked again, then bought, only now that the carriers approved.
-        if (r.numberOrderedAt === undefined) {
-          if (!r.numberOrderId) {
-            const reference = r.orderReference ?? `sel-num-${r._id}-${r.phoneNumber.replace(/\D/g, "")}`;
-            if (r.orderAttemptAt !== undefined && r.orderReference) {
-              const found = await findOrders(fetch, r.orderReference);
-              if (!found.ok) return void (await fail(found, "Looking for the number order"));
-              const mine = found.value.find((order) => order.status === "success" || order.status === "pending");
-              if (mine) {
-                await save({ numberOrderId: mine.orderId, diagnostics: { order: mine.status } });
-                continue;
-              }
-              if (Date.now() - r.orderAttemptAt < SETTLE) return void (await later(SETTLE, { status: "provisioning" }));
-            }
-            const available = await stillAvailable(fetch, r.phoneNumber);
-            if (!available.ok) return void (await fail(available, "Checking the number is still available"));
-            if (!available.value) {
-              return void (await save({ status: "needs_you", needs: { kind: "number", words: `The number you chose, ${r.phoneNumber}, was taken while the carriers reviewed your registration. Choose another number; nothing was bought or charged for it.`, fields: [], at: Date.now() }, clear: ["orderReference", "orderAttemptAt"], step: "Choose another number." }));
-            }
-            await save({ orderReference: reference, orderAttemptAt: Date.now(), status: "provisioning", step: "Buying your number." });
-            // Onto the company's own profile (D0), never a profile shared with other companies.
-            const ordered = await orderNumber(fetch, { phoneNumber: r.phoneNumber, messagingProfileId: r.messagingProfileId, reference });
-            if (!ordered.ok) return void (await fail(ordered, "Buying the number"));
-            await save({ numberOrderId: ordered.value.orderId, diagnostics: { order: ordered.value.status } });
+          if (CAMPAIGN_ACCEPTED.has(status)) {
+            // Accepted and with the carriers: the number can be put on it now. It is connected once they finish, and
+            // texting starts only then (E).
+            acceptedThisRun = true;
+            await save({ diagnostics: diag, status: "waiting_on_carriers", step: "The carriers accepted how you'll text. Connecting your number." });
             continue;
           }
-          const order = await getNumberOrder(fetch, r.numberOrderId);
-          if (!order.ok) return void (await fail(order, "Checking the number order"));
-          if (order.value.status === "pending") return void (await later(MINUTE, { status: "provisioning", diagnostics: { order: "pending" }, step: "Buying your number." }));
-          if (order.value.status !== "success") {
-            return void (await save({ status: "needs_you", needs: { kind: "number", words: `The number ${r.phoneNumber} couldn't be bought after all. Choose another number; nothing was charged for it.`, fields: [], at: Date.now() }, clear: ["numberOrderId", "orderReference", "orderAttemptAt"], diagnostics: { order: order.value.status }, step: "Choose another number." }));
-          }
-          await save({ numberOrderedAt: Date.now(), diagnostics: { order: "success" }, step: "Your number is bought." });
-          continue;
+          return void (await later(30 * MINUTE, { status: "waiting_on_carriers", diagnostics: diag, step: "The carriers are reviewing how you'll text." }));
         }
 
         // E. The number on the approved campaign. This can stay pending for days after approval.
@@ -1011,6 +1022,8 @@ export const provision = internalAction({
             await save({ assignedAt: Date.now(), diagnostics: { assignment: "already requested" } });
             continue;
           }
+          // Refused while the carriers are still finishing their review: asked again later, not sent to staff.
+          if (!assigned.ok && r.campaignApprovedAt === undefined && !assigned.retryable && assigned.status !== 401 && assigned.status !== 403) return void (await later(30 * MINUTE, { status: "waiting_on_carriers", diagnostics: { assignment: assigned.problem.slice(0, 300) }, step: "The carriers are finishing their review. Your number is connected right after." }));
           if (!assigned.ok) return void (await fail(assigned, "Connecting the number"));
           await save({ assignedAt: Date.now(), status: "waiting_on_carriers", diagnostics: { assignment: assigned.value.assignmentStatus ?? "" }, step: "The carriers are connecting your number." });
           continue;
@@ -1021,6 +1034,19 @@ export const provision = internalAction({
         // The assignment is forgotten, so staff's Retry asks for it again. The number stays bought (numberOrderedAt is kept): Retry never buys another.
         if (ASSIGNMENT_FAILED.has(status)) return void (await save({ status: "failed", clear: ["assignedAt"], problem: `The number could not be put on the campaign (${status}). ${assignment.value.failure ?? ""}`.trim(), diagnostics: { assignment: status }, step: "Connecting your number ran into a problem. Selestial is looking into it." }));
         if (status !== ASSIGNED) return void (await later(30 * MINUTE, { status: "waiting_on_carriers", diagnostics: { assignment: status }, step: "The carriers are connecting your number. Texts wait until it's done." }));
+        if (r.campaignApprovedAt === undefined) {
+          // Connected while the campaign was still with the carriers: it starts texting only once they approved it.
+          const campaign = await getCampaign(fetch, r.campaignId);
+          if (!campaign.ok) return void (await fail(campaign, "Checking the campaign"));
+          const live = campaign.value.campaignStatus ?? "";
+          if (!CAMPAIGN_READY.has(live)) {
+            // Turned down after all: the campaign step (C) asks for a correction on the next pass.
+            acceptedThisRun = false;
+            if (CAMPAIGN_ACCEPTED.has(live)) return void (await later(30 * MINUTE, { status: "waiting_on_carriers", diagnostics: { campaign: live, assignment: status }, step: "Your number is connected. Waiting for the last carrier approvals." }));
+            continue;
+          }
+          await save({ campaignApprovedAt: Date.now(), diagnostics: { campaign: live }, step: "The carriers approved how you'll text.", event: "texting.campaign_approved" });
+        }
         await ctx.runMutation(internal.texting.activate, { requestId: args.requestId, token });
         return null;
       }

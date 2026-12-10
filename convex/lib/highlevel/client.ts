@@ -60,9 +60,25 @@ export function highLevelApp(): HighLevelApp | null {
   return { clientId, clientSecret, installUrl, version: process.env.HIGHLEVEL_API_VERSION?.trim() || null };
 }
 
-export function highLevelRedirect(): string | null {
-  const site = process.env.CONVEX_SITE_URL?.trim().replace(/\/+$/, "");
-  return site && /^https?:\/\//.test(site) ? `${site}/oauth/highlevel/callback` : null;
+/**
+ * Where HighLevel sends the installer back. HighLevel's Marketplace refuses a redirect URL that contains "highlevel"
+ * (and asks for one on a domain the developer has verified), so the address is /oauth/crm/callback. Set
+ * HIGHLEVEL_REDIRECT_URI to the address registered on the app, on Selestial's own domain
+ * (https://app.selestial.io/oauth/crm/callback, passed straight through to this backend by next.config.ts); without it
+ * the deployment's own site address is used. It must match the app's registered redirect URL exactly: the code
+ * exchange and every refresh send it.
+ */
+export const HL_CALLBACK_PATH = "/oauth/crm/callback";
+/** The address HighLevel's events are sent to, without "highlevel" in it for the same reason. */
+export const HL_WEBHOOK_PATH = "/webhooks/crm";
+/** The first address, kept so an install already pointed at it still lands. */
+export const HL_LEGACY_CALLBACK_PATH = "/oauth/highlevel/callback";
+
+export function highLevelRedirect(env: Record<string, string | undefined> = process.env): string | null {
+  const set = env.HIGHLEVEL_REDIRECT_URI?.trim();
+  if (set && /^https:\/\/[a-z0-9.-]+(:\d+)?\/oauth\/(crm|highlevel)\/callback$/i.test(set)) return set;
+  const site = env.CONVEX_SITE_URL?.trim().replace(/\/+$/, "");
+  return site && /^https?:\/\//.test(site) ? `${site}${HL_CALLBACK_PATH}` : null;
 }
 
 /** The app's own install link (from its settings) with this attempt's one-time state and our callback. */
@@ -186,9 +202,20 @@ export const mockHighLevel: {
   installed: ((agencyId: string) => { id: string; name?: string }[]) | null;
 } = { api: null, tokens: null, installed: null };
 
+/**
+ * The install's code for tokens. A sub-account install answers with a Location token. An install made by an agency
+ * (on its sub-accounts, or in bulk) can only be exchanged for a Company token: HighLevel refuses the Location request,
+ * and the same code is then asked for as Company, whose answer names the sub-accounts (`agencyInstall`). A refused
+ * exchange does not spend the code.
+ */
 export async function exchangeCode(app: HighLevelApp, code: string, redirect: string, fetcher: Fetch = fetch): Promise<HighLevelTokens> {
-  if (mockHighLevel.tokens) return mockHighLevel.tokens("authorization_code", code, "Location");
-  return tokenRequest(fetcher, { client_id: app.clientId, client_secret: app.clientSecret, grant_type: "authorization_code", code, user_type: "Location", redirect_uri: redirect });
+  const ask = (userType: UserType) => (mockHighLevel.tokens ? Promise.resolve(mockHighLevel.tokens("authorization_code", code, userType)) : tokenRequest(fetcher, { client_id: app.clientId, client_secret: app.clientSecret, grant_type: "authorization_code", code, user_type: userType, redirect_uri: redirect }));
+  try {
+    return await ask("Location");
+  } catch (error) {
+    if (!(error instanceof HighLevelError) || error.kind !== "unauthorized") throw error;
+    return ask("Company");
+  }
 }
 
 /**

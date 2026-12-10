@@ -165,6 +165,8 @@ export function roleOfPath(pathname: string): PathRole {
   if (under(path, "/tutorials")) return "shared";
   // Google's and QuickBooks' return after an Owner allows access, passed straight through to the backend (next.config.ts).
   if (path === "/oauth/google/callback" || path === "/oauth/quickbooks/callback") return "shared";
+  // HighLevel's install return and its events, passed through the same way.
+  if (path === "/oauth/crm/callback" || path === "/webhooks/crm") return "shared";
   // Selestial Partners: the program, the portal and partners' referral links.
   if (under(path, PARTNERS_PATH) || under(path, REFERRAL_LINK_PATH)) return "partners";
   // The access host: the campaign page and its booking page, the Recruiter offer, and Founding Access with its

@@ -192,7 +192,7 @@ export function TextingFrame() {
                 <span>
                   {view.numberOnly ? (
                     <>
-                      The carriers approved your registration as you filed it, so only your number can change now.{" "}
+                      Your registration is approved as you filed it. Only your number couldn&apos;t be bought, so only it can change now.{" "}
                       <button type="button" className="font-medium text-brand-300 underline-offset-2 hover:underline" onClick={() => void go("number")}>
                         Choose another number
                       </button>

@@ -103,7 +103,7 @@ Selestial is an AI operations platform for residential and commercial cleaning b
 Installation:
 - From the Marketplace: after allowing access you land in Selestial (sign in with the test credentials). The Owner confirms the install for their company. The pending install is kept for one hour and can be used once.
 - From Selestial: Settings > Integrations > HighLevel > Connect HighLevel.
-- Redirect URL: <your redirect URL>/oauth/highlevel/callback
+- Redirect URL: https://app.selestial.io/oauth/crm/callback
 
 Safety by design:
 - Nothing is read for agents and no agent acts until the Owner reviews the setup and turns it on.
@@ -118,7 +118,7 @@ Safety by design:
 - Call recordings are never downloaded; only HighLevel's own transcriptions are read.
 - Writing is opt-in per kind: notes, tags, opportunities (an Owner-chosen pipeline and stages) and appointments (an Owner-chosen calendar, written with toNotify=false). Only for contacts matched to a Selestial record; Selestial never creates contacts and never deletes anything in HighLevel.
 
-Webhooks: InboundMessage, OutboundMessage, LocationUpdate, AppUninstall at <your webhook URL>/webhooks/highlevel. Signatures are verified with HighLevel's Ed25519 key, and repeat deliveries are dropped by webhookId. A 10-minute sync catches anything a webhook missed.
+Webhooks: InboundMessage, OutboundMessage, LocationUpdate, AppUninstall at https://app.selestial.io/webhooks/crm. Signatures are verified with HighLevel's Ed25519 key, and repeat deliveries are dropped by webhookId. A 10-minute sync catches anything a webhook missed.
 
 Uninstall: reading and sending stop at once, the connection shows "Reconnect needed" in Selestial, and Selestial deletes its tokens. The Owner can also Disconnect in Selestial.
 

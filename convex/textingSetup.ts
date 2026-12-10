@@ -71,7 +71,7 @@ const numberOnly = (request: Doc<"textingRequests"> | null) => request?.status =
  * would only be checked, found taken and sent back to the owner again, so it must be replaced first.
  */
 const stillTheTakenNumber = (setup: Doc<"textingSetups">, request: Doc<"textingRequests"> | null) => numberOnly(request) && !!setup.number && setup.number.phoneNumber === request!.phoneNumber;
-const TAKEN_WORDS = "The number you chose can't be bought any more. Choose another number, then send it from Review.";
+const TAKEN_WORDS = "The number you chose can't be bought any more. Choose another number: Selestial buys it right away.";
 
 /** The owner can change their answers when nothing is filed yet, or when a correction is asked for. Not while a code is awaited, and not when only a new number is needed. */
 /**
@@ -198,7 +198,7 @@ export const save = ownerMutation({
     const setup = await writable(ctx, ctx.companyId, args.revision);
     const request = await requestOf(ctx, setup);
     const changesAnswers = Object.keys(args).some((key) => !["revision", "step", "companyId"].includes(key));
-    if (changesAnswers && numberOnly(request)) throw userError("The carriers approved your registration as you filed it, so only the number can change now. Choose another number on Your number, then send it from Review. To change what you text, write to Selestial in Evidence & notes.");
+    if (changesAnswers && numberOnly(request)) throw userError("Your registration is approved as you filed it, so only the number can change now. Choose another number on Your number and Selestial buys it right away. To change what you text, write to Selestial in Evidence & notes.");
     if (changesAnswers && !editable(request)) throw userError("Your details are with Selestial and the carriers now, so they can't be changed here. If something is wrong, withdraw the request or write to support.");
     const now = Date.now();
     const patch: Partial<Doc<"textingSetups">> = { revision: setup.revision + 1, updatedAt: now, updatedBy: ctx.member._id };
@@ -407,6 +407,8 @@ export const chooseNumber = ownerMutation({
     const setup = await writable(ctx, ctx.companyId, args.revision);
     const request = await requestOf(ctx, setup);
     if (!editable(request) && !numberOnly(request)) throw userError("Your request is with Selestial now, so the number can't be changed here.");
+    // A number already bought stays the company's: a correction never swaps it for another.
+    if (request && !numberOnly(request) && (request.numberOrderId !== undefined || request.numberOrderedAt !== undefined)) throw userError(`Your number ${request.phoneNumber} is already bought, so it can't be changed here.`);
     if ((setup.numberRoute ?? "new_local") !== "new_local") throw userError("You chose to bring a number or use a toll-free number. Switch to a new local number first.");
     const search = await ctx.db.get(args.searchId);
     const row = search && search.companyId === ctx.companyId ? search.results?.find((result) => result.phoneNumber === args.phoneNumber) : undefined;
@@ -421,7 +423,15 @@ export const chooseNumber = ownerMutation({
       updatedAt: now,
       updatedBy: ctx.member._id,
     });
-    return { revision: setup.revision + 1 };
+    // Selestial already approved the registration and only the number couldn't be had: buying the new one goes on at
+    // once. Sending it back through review would only let this number be taken too while it waited.
+    if (request && numberOnly(request) && features.includes("sms") && row.phoneNumber !== request.phoneNumber) {
+      await ctx.db.patch(request._id, { phoneNumber: row.phoneNumber, status: "provisioning", needs: undefined, numberOrderId: undefined, orderReference: undefined, orderAttemptAt: undefined, leaseUntil: undefined, leaseToken: undefined, step: "Buying your new number.", updatedAt: now });
+      await recordEvent(ctx, { companyId: ctx.companyId, type: "texting.number_chosen_again", actor: byMember(ctx), subject: { table: "textingRequests", id: request._id }, data: { phoneNumber: row.phoneNumber } });
+      await ctx.scheduler.runAfter(0, internal.texting.provision, { requestId: request._id });
+      return { revision: setup.revision + 1, buying: true };
+    }
+    return { revision: setup.revision + 1, buying: false };
   },
 });
 
@@ -625,8 +635,10 @@ export const submit = ownerMutation({
     const samples = sampleKeys(setup.activities).map((key) => sampleFor(key, input.name, setup.samples));
     const drafts = Object.fromEntries(DRAFT_KEYS.filter((key) => setup.drafts[key]?.text).map((key) => [key, setup.drafts[key].text]));
     const prices = registrationPricesAt(now);
+    // The number Selestial already bought stays the one filed, whatever the setup shows.
+    const bought = request && (request.numberOrderId !== undefined || request.numberOrderedAt !== undefined) ? request.phoneNumber : null;
     const filing = {
-      phoneNumber: setup.number.phoneNumber,
+      phoneNumber: bought ?? setup.number.phoneNumber,
       brand,
       consentWording: setup.drafts.sms_consent.text,
       entityType: entityType!,

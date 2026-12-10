@@ -76,7 +76,7 @@ export const HERO = {
     href: `/agents/${BONUS_AGENTS[0]}`,
   },
   /** Live integrations with their own logo (checked by content.test.ts). Names and logos belong to their owners. */
-  worksWith: { label: "Works with", ids: ["gmail", "google-calendar", "square", "stripe", "jobber", "housecall-pro", "highlevel"] },
+  worksWith: { label: "Works with", ids: ["gmail", "google-calendar", "google-drive", "google-sheets", "square", "stripe", "highlevel"] },
 } as const;
 
 /**
@@ -395,6 +395,7 @@ export const INTEGRATIONS = {
     { id: "gmail", stays: "Gmail. Agents reply in the same thread from your address.", limit: "Outlook is not connected yet." },
     { id: "google-calendar", stays: "Google Calendar. A visit moved there is flagged for you, never changed on its own.", limit: "Busy times are read only from calendars you choose." },
     { id: "google-drive", stays: "Google Drive. Agents read only the files and folders you pick.", limit: null },
+    { id: "google-sheets", stays: "Google Sheets. Agents read only the sheets you pick, once you approve them.", limit: "Read for knowledge and schedule exports; Selestial doesn’t edit your own sheets." },
     { id: "google-business-profile", stays: "Google. Nothing is posted until you approve the reply.", limit: "Reply drafts and review invites; no review gating." },
     { id: "google-ads", stays: "Google Ads. Campaigns are launched and paid for in your account.", limit: "Lead forms and conversions only; Selestial never changes campaigns or spend." },
     { id: "google-local-services-ads", stays: "Google Local Services. Leads are read about every 15 minutes.", limit: "A lead isn’t permission to text; Sales writes once consent is on file." },
@@ -403,8 +404,6 @@ export const INTEGRATIONS = {
     { id: "square", stays: "Your Square account. Money goes straight to you.", limit: "No card readers, Tap to Pay or saved cards yet." },
     { id: "stripe", stays: "Your Stripe account. Selestial takes no fee.", limit: "Saved cards come later." },
     { id: "quickbooks-online", stays: "QuickBooks. Nothing is written to your books yet.", limit: "Connection only; syncing invoices and payments is being built." },
-    { id: "jobber", stays: "Jobber. Selestial only reads; nothing changes there.", limit: "Upcoming visits are noted on clients, not booked." },
-    { id: "housecall-pro", stays: "Housecall Pro. Selestial only reads.", limit: "API import needs Housecall Pro’s MAX plan; otherwise use its export file." },
   ],
   allLink: "See every integration",
   note: "Names and logos belong to their owners.",
@@ -419,7 +418,7 @@ export const SETUP = {
   steps: [
     { stage: "outcome", title: "Choose a first outcome", body: "More bookings, covered jobs, new cleaners, returning customers, pricing or a booking form." },
     { stage: "essentials", title: "Confirm the essentials", body: "Your services, service area, hours and the few facts every agent reads." },
-    { stage: "context", title: "Connect tools or bring in records", body: "Connect your inbox or texting, or import clients and properties from Jobber, Housecall Pro or a spreadsheet." },
+    { stage: "context", title: "Connect tools or bring in records", body: "Connect your inbox, texting and Google tools, and move your clients and properties over from your old software or a spreadsheet." },
     { stage: "build", title: "Review what’s proposed", body: "Service drafts, a booking form, a hiring role or answers to common questions: each waits for your approval." },
     { stage: "result", title: "Start agent work and see results", body: "Agents begin with what you allowed. Your first tasks and results appear on Home, and you’re told when they’re ready." },
   ],
@@ -507,7 +506,7 @@ export const FAQ = {
   eyebrow: "Questions",
   headline: "What owners ask before a call.",
   items: [
-    { q: "Do I have to stop using Jobber, Housecall Pro or HighLevel?", a: "No. Jobber and Housecall Pro imports only read; nothing changes there. HighLevel can stay your inbox, with agents answering inside it. Many owners start with one workflow beside their current tools." },
+    { q: "I run my business on Jobber, Housecall Pro or BookingKoala. Can I switch?", a: "Yes. Selestial replaces them: scheduling, booking, dispatch, invoicing and your AI team in one workspace. We help you move your clients, properties, recurring plans and upcoming bookings over from their exports, and you review every record before anything goes live. HighLevel can stay your inbox, with agents answering inside it." },
     { q: "Will an agent message my customers without me knowing?", a: "Not unless you allow it. Anything a customer, cleaner or applicant would see starts on Ask me first. Every message an agent sends is recorded, and you can loosen or tighten each action separately." },
     { q: "What does the agent do when it isn’t sure?", a: "It asks for what’s missing, or brings the decision to you with what it checked. It doesn’t invent prices, availability or policies; it works from the services, schedule and playbook in your workspace." },
     { q: "How do I know what happened?", a: "Activity records every action with the agent, the time and the reason. Approvals shows what is waiting for you. Each agent’s screen shows what it is working on now." },

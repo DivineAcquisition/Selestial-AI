@@ -152,7 +152,7 @@ function LocalNumber() {
 
   return (
     <>
-      {needsNumber ? taken ? <Note tone="warning">{view.request?.needs?.words}</Note> : <Note>Your new number is chosen. Send it from Review: nothing else about your registration changes.</Note> : null}
+      {needsNumber ? taken ? <Note tone="warning">{view.request?.needs?.words}</Note> : <Note>Your new number is chosen. Selestial buys it right away: nothing else about your registration changes.</Note> : null}
 
       {chosen ? (
         <div className={cn("flex flex-wrap items-center gap-3 rounded-xl border px-4 py-3", taken ? "border-warning/50 bg-warning/5" : "border-brand-500 bg-brand-500/5")}>

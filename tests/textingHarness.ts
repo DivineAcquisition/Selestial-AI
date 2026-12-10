@@ -100,6 +100,8 @@ export function fakeTelnyx(options: { brand?: (checks: number) => Record<string,
       return json({ data: { id: `ar-${autoReplies.length}`, op: body?.op } });
     }
     if (method === "POST" && path === "/number_orders") {
+      // Like Telnyx: a number that can't be had any more is refused, not ordered.
+      if (options.available && !options.available()) return json({ errors: [{ code: "10007", title: "Unprocessable entity", detail: "The number is not available." }] }, 422);
       const order = { id: `order-${orders.length + 1}`, reference: String(body?.customer_reference), checks: 0 };
       orders.push(order);
       if (options.loseFirstOrderAnswer && !lostOne) {

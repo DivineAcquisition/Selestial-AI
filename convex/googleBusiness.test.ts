@@ -101,6 +101,61 @@ describe("Google Business Profile", () => {
     expect((await t.run((ctx) => ctx.db.get(resourceId)))!.reviewUri).toBeUndefined();
   });
 
+  describe("listing the locations an Owner can choose", () => {
+    /** Google answering per address: a status and body for each. Anything not listed is a 404. */
+    const answers = (routes: Record<string, [number, object]>) =>
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (input: RequestInfo | URL) => {
+          const url = String(input);
+          const key = Object.keys(routes).find((part) => url.includes(part));
+          const [status, body] = key ? routes[key] : [404, { error: { message: "not faked" } }];
+          return new Response(JSON.stringify(body), { status });
+        }),
+      );
+    const connected = async () => {
+      const { companyId, as } = await company(t, "owner", "Alpha");
+      await connectBusiness(t, as, companyId);
+      const connection = (await t.run((ctx) => ctx.db.query("googleConnections").collect())).find((c) => c.companyId === companyId)!;
+      return { companyId, as, connectionId: connection._id };
+    };
+    const token = Object.fromEntries(Object.entries(TOKEN_ROUTE).map(([k, f]) => [k, [200, f("") as object]])) as Record<string, [number, object]>;
+
+    it("lists every account's locations even when Google refuses one account", async () => {
+      const { companyId, as, connectionId } = await connected();
+      answers({
+        ...token,
+        "/v1/accounts?": [200, { accounts: [{ name: "accounts/1" }, { name: "accounts/2" }] }],
+        "/v1/accounts/1/locations": [403, { error: { message: "The caller does not have permission" } }],
+        "/v1/accounts/2/locations": [200, { locations: [{ name: "locations/9", title: "Alpha Cleaning", storefrontAddress: { locality: "Austin", administrativeArea: "TX" } }] }],
+      });
+      await t.action(internal.googleWork.listChoices, { connectionId, kind: "locations" });
+      const choices = await as.query(api.google.choices, { companyId, kind: "locations" });
+      expect(choices).toMatchObject({ problem: null, items: [{ id: "locations/9", label: "Alpha Cleaning · Austin, TX", detail: "accounts/2" }] });
+    });
+
+    it("says plainly when Google hasn't opened Business Profile access for Selestial, instead of 'try again'", async () => {
+      const { companyId, as, connectionId } = await connected();
+      const quiet = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      answers({ ...token, "/v1/accounts?": [429, { error: { message: "Quota exceeded for quota metric 'Requests' and limit 'Requests per minute' of service 'mybusinessaccountmanagement.googleapis.com'", status: "RESOURCE_EXHAUSTED" } }] });
+      await t.action(internal.googleWork.listChoices, { connectionId, kind: "locations" });
+      const choices = await as.query(api.google.choices, { companyId, kind: "locations" });
+      expect(choices?.problem).toMatch(/hasn’t yet opened Business Profile access/);
+      expect(quiet).toHaveBeenCalled();
+      quiet.mockRestore();
+    });
+
+    it("says why when the Google sign-in can't be renewed, instead of looking forever", async () => {
+      const { companyId, as, connectionId } = await connected();
+      answers({ "oauth2.googleapis.com/token": [400, { error: "invalid_grant" }] });
+      await t.action(internal.googleWork.listChoices, { connectionId, kind: "locations" });
+      const choices = await as.query(api.google.choices, { companyId, kind: "locations" });
+      expect(choices).not.toBeNull();
+      expect(choices!.items).toEqual([]);
+      expect(choices!.problem).toBeTruthy();
+    });
+  });
+
   it("drafts a reply to each new review whatever its rating, for approval, and posts nothing", async () => {
     const { companyId } = await company(t, "owner", "Alpha");
     const { calls } = fake({});

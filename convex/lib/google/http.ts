@@ -122,6 +122,8 @@ export async function googleCall<T>(url: string, token: string | null, init: Cal
 /** What went wrong with Google, in words for the person using Selestial. Technical detail stays in the job record. */
 export function plainProblem(error: unknown): string {
   const kind = error instanceof GoogleError ? error.kind : null;
+  const platform = platformRefusal(error);
+  if (platform) return platform;
   if (kind === "not_found") return "Selestial can’t find this in your Google account. It may have been moved or deleted.";
   if (kind === "forbidden") return "Your Google account doesn’t let Selestial use this.";
   if (kind === "auth") return "Google access ended. Reconnect to continue.";
@@ -129,4 +131,19 @@ export function plainProblem(error: unknown): string {
   if (kind === "not_configured") return "This isn’t available yet.";
   if (kind === "rate_limited" || kind === "server" || kind === "uncertain") return "Google didn’t answer just now. Selestial will try again.";
   return "Something went wrong with Google. Please try again.";
+}
+
+/**
+ * Google refusing Selestial's own Google Cloud project, not the person's account: an API not turned on for the
+ * project, or an API whose allowance Google has not granted yet. The Business Profile APIs start every new project
+ * at 0 requests a minute until Google approves its access request, so each call answers "quota exceeded" — which
+ * otherwise reads as a busy moment that will pass, and never does. Waiting or reconnecting changes nothing: Selestial's
+ * team has to act, so the words say so. Null for anything else.
+ */
+export function platformRefusal(error: unknown): string | null {
+  if (!(error instanceof GoogleError)) return null;
+  const message = error.message;
+  if (/has not been used in project|is disabled|SERVICE_DISABLED|API not enabled/i.test(message)) return "Google hasn’t turned this on for Selestial yet. Selestial’s team has been told; nothing is needed from you.";
+  if (/mybusiness/i.test(message) && /quota|per minute|RESOURCE_EXHAUSTED/i.test(message)) return "Google hasn’t yet opened Business Profile access for Selestial. Selestial’s team has been told; nothing is needed from you.";
+  return null;
 }

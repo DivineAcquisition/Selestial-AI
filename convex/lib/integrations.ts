@@ -9,18 +9,16 @@
 export const INTEGRATION_IDS = [
   "stripe", "square", "quickbooks-payments", "paypal",
   "google-local-services-ads", "google-ads", "meta-lead-ads",
-  "google-drive", "google-calendar", "gmail", "google-business-profile",
+  "google-drive", "google-sheets", "google-calendar", "gmail", "google-business-profile",
   "outlook", "onedrive",
   "yelp", "facebook-reviews",
   "texting-number", "quo", "highlevel",
   "quickbooks-online", "xero",
-  "indeed", "checkr",
-  "jobber", "housecall-pro", "zenmaid", "launch27",
 ] as const;
 export type IntegrationId = (typeof INTEGRATION_IDS)[number];
 
 /** Built integrations: no request needed, the page links to where they are set up. */
-export const BUILT: readonly IntegrationId[] = ["stripe", "square", "gmail", "texting-number", "quo", "highlevel", "google-drive", "google-calendar", "google-business-profile", "google-ads", "google-local-services-ads", "jobber", "housecall-pro", "quickbooks-online"];
+export const BUILT: readonly IntegrationId[] = ["stripe", "square", "gmail", "texting-number", "quo", "highlevel", "google-drive", "google-sheets", "google-calendar", "google-business-profile", "google-ads", "google-local-services-ads", "quickbooks-online"];
 
 export function isIntegrationId(value: string): value is IntegrationId {
   return (INTEGRATION_IDS as readonly string[]).includes(value);

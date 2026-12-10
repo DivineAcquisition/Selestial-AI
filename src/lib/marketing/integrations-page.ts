@@ -43,8 +43,11 @@ export const INTEGRATIONS_PAGE = {
   principles: [
     { id: "owner", title: "Only the Owner connects", body: "Connecting or disconnecting an account is the Owner's decision. Everyone in the company can see what is connected." },
     { id: "scope", title: "You choose what each tool reaches", body: "Connect each Google tool on its own, with the account you choose, and pick exactly which files, calendars and locations it may use." },
-    { id: "yours", title: "Your accounts, your money", body: "Payments go straight to your own Stripe account. Imports from Jobber and Housecall Pro only read; nothing changes there." },
+    { id: "yours", title: "Your accounts, your money", body: "Payments go straight to your own Stripe or Square account. Selestial takes no fee on them." },
   ],
+  switchTitle: "Leaving Jobber, Housecall Pro or BookingKoala?",
+  switchBody: "Selestial isn't an add-on to them: it replaces them, with scheduling, booking, dispatch, invoicing and your AI team in one workspace. We move your clients, properties, recurring plans and upcoming bookings over from their exports, and you review every record before anything goes live.",
+  switchCta: "Talk to us about switching",
   askTitle: "Don't see what you use?",
   askBody: "Tell us which tool your business runs on. Requests from cleaning companies decide what we connect next.",
   askCta: "Tell us what you use",

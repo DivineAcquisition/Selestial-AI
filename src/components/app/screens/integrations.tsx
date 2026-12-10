@@ -109,7 +109,7 @@ const secondary = cn(action, "border border-border bg-card text-strong hover:bg-
  * Built in: nothing to do. The server checks the Owner again, so the button only saves a trip.
  */
 /** Google cards connect their own tool: Drive, Calendar, Business Profile, or Ads (Local Services leads come through Ads). */
-const GOOGLE_FEATURE: Record<string, Feature | undefined> = { "google-drive": "drive", "google-calendar": "calendar", "google-business-profile": "business_profile", "google-ads": "ads", "google-local-services-ads": "ads" };
+const GOOGLE_FEATURE: Record<string, Feature | undefined> = { "google-drive": "drive", "google-sheets": "drive", "google-calendar": "calendar", "google-business-profile": "business_profile", "google-ads": "ads", "google-local-services-ads": "ads" };
 const CARD_OF_FEATURE: Record<string, string> = { drive: "google-drive", calendar: "google-calendar", business_profile: "google-business-profile", ads: "google-ads", conversions: "google-ads" };
 
 /** A Google card's button: Connect goes straight to Google for that tool; once connected, Manage opens it. */

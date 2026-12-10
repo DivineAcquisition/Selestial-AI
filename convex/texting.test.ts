@@ -163,9 +163,9 @@ describe("Set up business texting", () => {
     const progress = (await as.query(api.textingSetup.view, { companyId }))!.request!;
     expect(progress.milestones.map((row) => [row.key, row.state])).toEqual([
       ["submitted", "working"],
+      ["purchase", "waiting"],
       ["business", "waiting"],
       ["messaging", "waiting"],
-      ["purchase", "waiting"],
       ["connection", "waiting"],
       ["ready", "waiting"],
     ]);
@@ -177,9 +177,10 @@ describe("Set up business texting", () => {
     const done = (await as.query(api.textingSetup.view, { companyId }))!.request!;
     expect(done.status).toBe("active");
     expect(done.milestones.every((row) => row.state === "done")).toBe(true);
-    // In order: the business, then the campaign, then (only after approval) the company's own messaging profile and its
-    // keyword answers, then the number onto that profile, then the connection.
-    expect(telnyx.posts()).toEqual(["POST /10dlc/brand", "POST /10dlc/campaignBuilder", "POST /messaging_profiles", "POST /messaging_profiles/profile-1/autoresp_configs", "POST /messaging_profiles/profile-1/autoresp_configs", "POST /messaging_profiles/profile-1/autoresp_configs", "POST /number_orders", "POST /10dlc/phone_number_campaigns"]);
+    // In order, right after Selestial review: the company's own messaging profile and its keyword answers, then the
+    // number bought onto that profile (so it is the company's while the carriers review), then the business, the
+    // campaign, and the connection.
+    expect(telnyx.posts()).toEqual(["POST /messaging_profiles", "POST /messaging_profiles/profile-1/autoresp_configs", "POST /messaging_profiles/profile-1/autoresp_configs", "POST /messaging_profiles/profile-1/autoresp_configs", "POST /number_orders", "POST /10dlc/brand", "POST /10dlc/campaignBuilder", "POST /10dlc/phone_number_campaigns"]);
     // The profile is this company's alone, sends incoming texts to this backend, and the number is bought onto it.
     expect(telnyx.profiles).toEqual([{ id: "profile-1", name: `Selestial · Alpha Cleaning · ${requestId}`, webhook: "https://deployment.convex.site.test/webhooks/telnyx" }]);
     expect(telnyx.autoReplies.map((row) => row.op).sort()).toEqual(["info", "start", "stop"]);
@@ -193,10 +194,8 @@ describe("Set up business texting", () => {
     expect(String(campaign.termsAndConditionsLink)).toMatch(/\/b\/alpha-cleaning\/legal\/texting$/);
     expect(JSON.stringify(campaign)).not.toContain("selestial.io/privacy");
     expect(String(campaign.description)).toContain("Promotional texts go only to people who separately agreed");
-    // The number was checked again right before it was bought.
-    const availability = telnyx.calls.findIndex((call) => call.path.includes("ends_with"));
-    expect(availability).toBeGreaterThan(-1);
-    expect(availability).toBeLessThan(telnyx.calls.findIndex((call) => call.path === "/number_orders" && call.method === "POST"));
+    // The order itself is the availability check: no search that could miss a number still for sale.
+    expect(telnyx.calls.some((call) => call.path.includes("ends_with"))).toBe(false);
 
     // Texting is ready, and covers exactly what was registered.
     const profile = await as.query(api.compliance.profile, { companyId });
@@ -230,24 +229,28 @@ describe("Set up business texting", () => {
     const view = (await as.query(api.textingSetup.view, { companyId }))!;
     expect(view.request).toMatchObject({ status: "needs_you", needs: { kind: "number" } });
     expect(view.request!.milestones.find((row) => row.key === "purchase")).toMatchObject({ state: "needs_you", ownerAction: true });
-    expect(telnyx.posts()).not.toContain("POST /number_orders");
+    // Telnyx refused the order; nothing was filed with the carriers yet.
+    expect(telnyx.posts().filter((post) => post === "POST /number_orders")).toHaveLength(1);
+    expect(telnyx.posts()).not.toContain("POST /10dlc/brand");
     // The taken number can't simply be sent back again: it would only be found taken once more.
     expect(view).toMatchObject({ numberOnly: true, numberTaken: true });
     expect(view.issues.number[0]).toContain("can't be bought any more");
     expect(await refusal(submit(as, companyId))).toContain("can't be bought any more");
     expect((await t.run(async (ctx) => ctx.db.get(requestId)))?.status).toBe("needs_you");
 
-    // The owner chooses another; it goes back through Selestial review; the brand and campaign are not filed again.
+    // The owner chooses another and it is bought at once: no second submission, no second Selestial review, so it
+    // can't be taken while it waits. The registration goes on from there and is filed once.
     available = true;
-    await as.mutation(api.textingSetup.chooseNumber, { companyId, revision: await revision(as, companyId), searchId, phoneNumber: OTHER });
-    expect(await as.query(api.textingSetup.view, { companyId })).toMatchObject({ numberOnly: true, numberTaken: false, issues: { number: [] } });
-    await submit(as, companyId);
-    await admin.mutation(api.texting.approve, { requestId });
+    const chosen = await as.mutation(api.textingSetup.chooseNumber, { companyId, revision: await revision(as, companyId), searchId, phoneNumber: OTHER });
+    expect(chosen.buying).toBe(true);
+    expect((await t.run(async (ctx) => ctx.db.get(requestId)))?.status).toBe("provisioning");
     await t.finishAllScheduledFunctions(vi.runAllTimers);
     const after = await t.run(async (ctx) => ctx.db.get(requestId));
     expect(after).toMatchObject({ status: "active", phoneNumber: OTHER });
+    expect(after!.submissionVersion ?? 1).toBe(1);
     expect(telnyx.posts().filter((post) => post === "POST /10dlc/brand" || post === "POST /10dlc/campaignBuilder")).toHaveLength(2);
-    expect(telnyx.posts().filter((post) => post === "POST /number_orders")).toHaveLength(1);
+    expect(telnyx.posts().filter((post) => post === "POST /number_orders")).toHaveLength(2);
+    expect((await as.query(api.compliance.profile, { companyId })).messaging.smsNumber).toBe(OTHER);
   });
 
   it("finds a number order whose answer was lost instead of buying a second one", async () => {
@@ -312,14 +315,44 @@ describe("Set up business texting", () => {
     expect(view.request!.status).toBe("waiting_on_carriers");
     expect(view.request!.milestones.map((row) => [row.key, row.state])).toEqual([
       ["submitted", "done"],
+      ["purchase", "done"],
       ["business", "done"],
       ["messaging", "done"],
-      ["purchase", "done"],
       ["connection", "working"],
       ["ready", "waiting"],
     ]);
     // Nothing can be texted yet: the profile has no number.
     expect((await as.query(api.compliance.profile, { companyId })).messaging.smsNumber).toBeUndefined();
+  });
+
+  it("connects the number once Telnyx accepted the campaign, and starts texting only when the carriers approve it", async () => {
+    let carriers = "MNO_PENDING";
+    const telnyx = fakeTelnyx({ campaign: () => carriers });
+    vi.stubGlobal("fetch", telnyx.fetcher);
+    const t = start();
+    const { as, companyId } = await company(t, "owner-a", "Alpha Cleaning");
+    await prepare(t, as, companyId);
+    const { requestId } = await submit(as, companyId);
+    await t.withIdentity(ADMIN).mutation(api.texting.approve, { requestId });
+    for (let i = 0; i < 6; i += 1) {
+      vi.advanceTimersByTime(31 * 60_000);
+      await t.finishInProgressScheduledFunctions();
+    }
+    // The number is bought and put on the campaign while the carriers finish; nothing is texted yet.
+    const waiting = (await t.run((ctx) => ctx.db.get(requestId)))!;
+    expect(waiting).toMatchObject({ status: "waiting_on_carriers" });
+    expect(waiting.numberOrderedAt).toBeDefined();
+    expect(waiting.campaignApprovedAt).toBeUndefined();
+    expect(telnyx.posts()).toContain("POST /10dlc/phone_number_campaigns");
+    expect((await as.query(api.compliance.profile, { companyId })).messaging.smsNumber).toBeUndefined();
+
+    // The carriers approve: texting starts on the next check, without anyone pressing anything.
+    carriers = "MNO_ACCEPTED";
+    vi.advanceTimersByTime(31 * 60_000);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect((await t.run((ctx) => ctx.db.get(requestId)))).toMatchObject({ status: "active" });
+    expect((await as.query(api.compliance.profile, { companyId })).messaging).toMatchObject({ smsNumber: NUMBER, registration: { status: "approved" } });
+    expect(telnyx.posts().filter((post) => post === "POST /number_orders")).toHaveLength(1);
   });
 
   it("asks for a correction in plain words, keeps everything else, and refiles only what changed, charging once", async () => {
@@ -363,7 +396,7 @@ describe("Set up business texting", () => {
     await admin.mutation(api.texting.approve, { requestId });
     await t.finishAllScheduledFunctions(vi.runAllTimers);
     expect((await t.run(async (ctx) => ctx.db.get(requestId)))?.status).toBe("active");
-    expect(telnyx.posts()).toEqual(["POST /10dlc/brand", "PUT /10dlc/brand/brand-1", "PUT /10dlc/brand/brand-1/revet", "POST /10dlc/campaignBuilder", "POST /messaging_profiles", "POST /messaging_profiles/profile-1/autoresp_configs", "POST /messaging_profiles/profile-1/autoresp_configs", "POST /messaging_profiles/profile-1/autoresp_configs", "POST /number_orders", "POST /10dlc/phone_number_campaigns"]);
+    expect(telnyx.posts()).toEqual(["POST /messaging_profiles", "POST /messaging_profiles/profile-1/autoresp_configs", "POST /messaging_profiles/profile-1/autoresp_configs", "POST /messaging_profiles/profile-1/autoresp_configs", "POST /number_orders", "POST /10dlc/brand", "PUT /10dlc/brand/brand-1", "PUT /10dlc/brand/brand-1/revet", "POST /10dlc/campaignBuilder", "POST /10dlc/phone_number_campaigns"]);
     const submissions = await t.run(async (ctx) => ctx.db.query("textingSubmissions").collect());
     expect(submissions.map((row) => [row.version, row.business.legalName])).toEqual([
       [1, "Alpha Cleaning LLC"],
@@ -599,15 +632,17 @@ describe("Texting launch fixes", () => {
     // Moving between steps is still saved.
     await as.mutation(api.textingSetup.save, { companyId, revision: await revision(as, companyId), step: "number" });
 
-    // Belt and braces: a request whose coverage changed after approval (however it happened) goes to staff, not to "active".
-    await t.run((ctx) => ctx.db.patch(requestId, { status: "approved", needs: undefined, submissionVersion: 2, activities: ["job_offers", "arrival_reminders", "promotions"], subUsecases: ["ACCOUNT_NOTIFICATION", "MARKETING"] }));
+    // Belt and braces: a request whose coverage changed after the carriers approved its campaign (however it happened)
+    // goes to staff, not to "active", and nothing more is bought.
+    await t.run((ctx) => ctx.db.patch(requestId, { status: "approved", needs: undefined, submissionVersion: 2, filedVersion: 1, brandId: "brand-1", brandShape: "filed", brandVerifiedAt: Date.now(), campaignId: "campaign-1", campaignFiledAt: Date.now(), campaignApprovedAt: Date.now(), campaignShape: "the approved coverage", activities: ["job_offers", "arrival_reminders", "promotions"], subUsecases: ["ACCOUNT_NOTIFICATION", "MARKETING"] }));
+    const ordersBefore = telnyx.posts().filter((post) => post === "POST /number_orders").length;
     available = true;
     await t.action(internal.texting.provision, { requestId });
     await t.finishAllScheduledFunctions(vi.runAllTimers);
     const stopped = (await t.run((ctx) => ctx.db.get(requestId)))!;
     expect(stopped.status).toBe("failed");
     expect(stopped.problem).toContain("changed after the carriers approved");
-    expect(telnyx.posts()).not.toContain("POST /number_orders");
+    expect(telnyx.posts().filter((post) => post === "POST /number_orders")).toHaveLength(ordersBefore);
     expect((await as.query(api.compliance.profile, { companyId })).messaging.registration.status).not.toBe("approved");
     expect(await attention(t)).toEqual(["needs_you", "failed"]);
     void searchId;
