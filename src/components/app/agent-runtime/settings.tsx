@@ -48,7 +48,7 @@ function AgentCard({ row, owner }: { row: AgentRow; owner: boolean }) {
             void run(() => save({ companyId, agent: row.agent, dailyBudgetDollars: budget.trim() === "" ? null : Number(budget), dailySendCap: cap.trim() === "" ? null : Number(cap), toneNotes: tone }));
           }}
         >
-          <Field label="Daily model budget ($)" hint="Runs stop for the day once this is spent. Empty: no limit beyond each run's own.">
+          <Field label="Daily model budget ($)" hint="Runs stop for the day once this is spent. Empty: no limit beyond each run's own. All agents together stop at $20 of model use a day.">
             <TextInput inputMode="decimal" value={budget} onChange={(event) => setBudget(event.target.value)} placeholder="No limit" />
           </Field>
           <Field label="Daily send cap" hint="The most messages to customers, applicants or cleaners in a day.">

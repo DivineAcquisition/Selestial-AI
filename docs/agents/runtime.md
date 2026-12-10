@@ -93,6 +93,8 @@ customer's or applicant's message can never plant one.
 
 ## Configuration
 
+- **Daily ceiling:** every company's agents together stop for the day at $20 of model use (`COMPANY_DAILY_CAP_MICROS` in `runtime/settings.ts`, the owner's decision of December 10, 2026). The Owner's per-agent daily budgets apply under it.
+
 | Variable | Meaning |
 |---|---|
 | `AGENT_LLM_PROVIDER` | `anthropic` (default), `mock` (tests), or `off` |
