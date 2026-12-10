@@ -47,9 +47,10 @@ export default async function SmsOptInPage() {
             </label>
 
             <label className="flex items-start gap-3 text-sm leading-6 text-zinc-700">
-              <input type="checkbox" name="sms_consent" required className="mt-1.5 size-4 shrink-0" />
+              <input type="checkbox" name="sms_consent" value="yes" className="mt-1.5 size-4 shrink-0" />
               <span>{SMS_OPT_IN_CONSENT}</span>
             </label>
+            <p className="-mt-2 text-xs leading-5 text-zinc-500">Optional. You can use {FACTS.product} without agreeing to texts. Program: {FACTS.product} Account Alerts.</p>
 
             <p className="text-xs leading-5 text-zinc-500">
               See our{" "}
