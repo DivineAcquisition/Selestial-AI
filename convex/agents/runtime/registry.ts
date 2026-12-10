@@ -4,6 +4,7 @@
  */
 import type { Agent } from "../../lib/statuses";
 import { CARE_TOOLS } from "../tools/care";
+import { configurationToolsFor } from "../tools/configuration";
 import { DISPATCH_TOOLS } from "../tools/dispatch";
 import { MARKETING_TOOLS } from "../tools/marketing";
 import { MEMORY_TOOLS } from "../tools/memory";
@@ -18,7 +19,8 @@ import type { LLMTool } from "./provider";
 import type { AgentTool } from "./tool";
 
 export const AGENT_TOOLS: Record<Agent, AgentTool[]> = {
-  recruiter: RECRUITER_TOOLS,
+  // Recruiter prepares its own hiring setup from its chat, with the same actions Company Chat uses.
+  recruiter: [...RECRUITER_TOOLS, ...configurationToolsFor("recruiter")],
   sales: SALES_TOOLS,
   dispatch: DISPATCH_TOOLS,
   "customer-care": CARE_TOOLS,

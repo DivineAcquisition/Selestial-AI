@@ -100,8 +100,8 @@ function outputOf(done: Executed): unknown {
   return rest;
 }
 
-export function toolCtx(ctx: MutationCtx, company: Doc<"companies">, run: Doc<"agentRuns">, idempotencyKey: string): ToolCtx {
-  return Object.assign(Object.create(null), ctx, { db: ctx.db, scheduler: ctx.scheduler, storage: ctx.storage, auth: ctx.auth, company, run, idempotencyKey, now: Date.now() }) as ToolCtx;
+export function toolCtx(ctx: MutationCtx, company: Doc<"companies">, run: Doc<"agentRuns">, idempotencyKey: string, approvedBy?: Id<"members">): ToolCtx {
+  return Object.assign(Object.create(null), ctx, { db: ctx.db, scheduler: ctx.scheduler, storage: ctx.storage, auth: ctx.auth, company, run, idempotencyKey, now: Date.now(), ...(approvedBy ? { approvedBy } : {}) }) as ToolCtx;
 }
 
 /** Money an action already moved today through the runtime, for its per-day limit. */

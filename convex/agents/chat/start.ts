@@ -144,6 +144,7 @@ export async function startAgentChat(ctx: MutationCtx, access: Access, input: St
     trigger: { kind: "manual", name: via === "selestial" ? "selestial_ai" : "chat", ref: { table: "agentThreads", id: thread._id } },
     entityKey,
     dedupKey: `chat:${messageId}`,
+    requestedBy: { memberId: access.member._id, via },
     // Joining a run already working: only the new words, as it already has the conversation.
     goal: busy ? `${via === "selestial" ? "Selestial AI" : access.member.name || "They"} added: ${text}` : goal,
     ...(images.length ? { images } : {}),

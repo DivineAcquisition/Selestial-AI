@@ -96,6 +96,8 @@ export const CAPABILITIES: Record<string, Capability> = {
   "recruiter.send_offer": ready(["email", "links"]),
   "recruiter.onboarding_reminder": ready(["outreach"], { routine: true }),
   "recruiter.urgent_outreach": ready(["email"]),
+  "recruiter.prepare_setup": ready([], { note: "Only when someone asks in Recruiter chat, and only what they may do themselves. Drafts are seen by nobody until published." }),
+  "recruiter.publish_application": ready([], { note: "Always waits for the Owner's approval of the exact preview. Nothing is emailed by publishing." }),
 
   "quality.review_completion": ready([], { routine: true, note: "A review never holds the visit, its invoice or anyone's pay. A manager still closes each visit." }),
   "quality.open_case": ready([], { routine: true }),

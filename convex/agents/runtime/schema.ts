@@ -55,6 +55,12 @@ export const agentRuntimeTables = {
      * any other action is refused, whatever its level.
      */
     allowedActions: v.optional(v.array(v.string())),
+    /**
+     * The person whose request this run works on: their message in the agent's chat, or Selestial AI handing their
+     * task over. Absent for work the agent does on its own (an event, a schedule): such a run acts for nobody, and
+     * actions that need a person's authority (setup changes) are refused there rather than given an invented owner.
+     */
+    requestedBy: v.optional(v.object({ memberId: v.id("members"), via: v.union(v.literal("person"), v.literal("selestial")) })),
     status: runStatusValidator,
     /** The conversation so far, provider-neutral JSON (provider.ts LLMMessage[]). */
     transcript: v.string(),

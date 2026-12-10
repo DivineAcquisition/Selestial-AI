@@ -51,6 +51,8 @@ export async function enqueueAgentRun(
     untrusted?: Untrusted[];
     /** The only catalog actions the run may take (a handoff's contract). Reads are always allowed. */
     allowedActions?: string[];
+    /** The person whose request the run works on (agent chat). Never set for work an agent starts on its own. */
+    requestedBy?: { memberId: Id<"members">; via: "person" | "selestial" };
     /** Pictures for the first message (agent chat). Not carried into another run's inbox. */
     images?: Id<"_storage">[];
     delayMs?: number;
@@ -86,6 +88,7 @@ export async function enqueueAgentRun(
     goal: input.goal.slice(0, 4000),
     ...(input.untrusted?.length ? { untrusted: input.untrusted.slice(0, 10) } : {}),
     ...(input.allowedActions ? { allowedActions: input.allowedActions.slice(0, 50) } : {}),
+    ...(input.requestedBy ? { requestedBy: input.requestedBy } : {}),
     status: "queued",
     transcript: JSON.stringify([{ role: "user", text: firstMessage(input.goal, input.untrusted), ...(input.images?.length ? { images: input.images.map((storageId) => ({ storageId })) } : {}) }]),
     steps: 0,

@@ -150,7 +150,7 @@ export function ChangeBar({ setup }: { setup: Setup }) {
   return (
     <div className="rounded-xl border border-border bg-muted/40 px-3 py-2 text-xs">
       <p className="text-foreground">
-        <span className="font-semibold">{change.via === "chat" ? "Recruiter changed" : "You changed"}:</span> {change.summary.join("; ")}
+        <span className="font-semibold">{change.via !== "controls" ? "Recruiter changed" : "You changed"}:</span> {change.summary.join("; ")}
       </p>
       {change.impact.length ? (
         <ul className="mt-1 grid list-disc gap-0.5 pl-4 text-warning-foreground">

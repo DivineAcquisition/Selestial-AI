@@ -25,6 +25,8 @@ export type ToolCtx = MutationCtx & {
   /** Names this one use. The same key is never carried out twice. */
   idempotencyKey: string;
   now: number;
+  /** Set only while carrying out an approved proposal: the person who approved it, who is then the one acting. */
+  approvedBy?: Id<"members">;
 };
 
 export type Review = {

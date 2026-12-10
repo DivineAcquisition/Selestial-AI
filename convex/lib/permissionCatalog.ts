@@ -148,6 +148,10 @@ export const ACTIONS: readonly ActionDef[] = [
   action("recruiter.send_offer", "recruiter", "Send a hiring offer on terms the Owner approved", "propose", { ceiling: "propose" }),
   action("recruiter.onboarding_reminder", "recruiter", "Send onboarding links and remind new cleaners about unfinished steps", "execute"),
   action("recruiter.urgent_outreach", "recruiter", "Contact existing applicants about an urgent staffing need", "propose"),
+  // Setup from Recruiter's own chat (docs/chat/configuration-actions.md): only when a person asks there, as that
+  // person, with the same functions as the setup workspace. Drafts reach nobody; publishing always waits for the Owner.
+  action("recruiter.prepare_setup", "recruiter", "Prepare hiring setup drafts (role, application, message wording, reminder timing) when you ask in Recruiter chat", "execute", { outsider: false }),
+  action("recruiter.publish_application", "recruiter", "Publish an application or change an open role, after the Owner approves the exact preview", "propose", { ceiling: "propose" }),
 ];
 
 /** These need a person at any setting. They are not permissions, so nothing can switch them on. */
