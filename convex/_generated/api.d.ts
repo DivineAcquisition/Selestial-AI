@@ -1006,6 +1006,7 @@ import type * as quo from "../quo.js";
 import type * as quoSend from "../quoSend.js";
 import type * as quoWebhook from "../quoWebhook.js";
 import type * as quotePage from "../quotePage.js";
+import type * as rateLimits from "../rateLimits.js";
 import type * as recruiter from "../recruiter.js";
 import type * as recruiterAutomation from "../recruiterAutomation.js";
 import type * as recruiterDrafts from "../recruiterDrafts.js";
@@ -2083,6 +2084,7 @@ declare const fullApi: ApiFromModules<{
   quoSend: typeof quoSend;
   quoWebhook: typeof quoWebhook;
   quotePage: typeof quotePage;
+  rateLimits: typeof rateLimits;
   recruiter: typeof recruiter;
   recruiterAutomation: typeof recruiterAutomation;
   recruiterDrafts: typeof recruiterDrafts;

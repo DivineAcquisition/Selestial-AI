@@ -6,6 +6,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { POST } from "./route";
 
+/** The backend's answer about limits, as the web server receives it (convex/rateLimits.ts allowAddressSearch). */
+const backend = vi.hoisted(() => ({ answer: vi.fn(), calls: [] as { url: string; args: Record<string, unknown> }[] }));
+vi.mock("convex/browser", () => ({
+  ConvexHttpClient: class {
+    constructor(private url: string) {}
+    mutation(_ref: unknown, args: Record<string, unknown>) {
+      backend.calls.push({ url: this.url, args });
+      return backend.answer();
+    }
+  },
+}));
+
 const original = globalThis.fetch;
 const ask = (body: unknown, headers: Record<string, string> = { "sec-fetch-site": "same-origin", origin: "https://link.example.com", "x-real-ip": "203.0.113.7" }) =>
   POST(new Request("https://link.example.com/api/address", { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) }));
@@ -74,5 +86,47 @@ describe("server address search", () => {
     for (let i = 0; i < 95; i += 1) statuses.push((await ask({ kind: "suggest", input: `500 E 4th ${i}`, session: "session-0001" }, headers)).status);
     expect(statuses.slice(0, 90).every((s) => s === 200)).toBe(true);
     expect(statuses.at(-1)).toBe(429);
+  });
+
+  describe("with the backend keeping the limits", () => {
+    beforeEach(() => {
+      vi.stubEnv("NEXT_PUBLIC_CONVEX_URL", "https://example-test-123.convex.cloud");
+      vi.stubEnv("PUBLIC_FORM_SECRET", "form-secret");
+      backend.calls.length = 0;
+      backend.answer.mockReset();
+      globalThis.fetch = vi.fn(async () => new Response(JSON.stringify({ suggestions: [] }))) as typeof fetch;
+    });
+    afterEach(() => vi.unstubAllEnvs());
+
+    it("asks the backend before asking Google, with a hash of the visitor's address and never the address", async () => {
+      backend.answer.mockResolvedValue({ ok: true });
+      expect((await ask({ kind: "suggest", input: "500 E 4th", session: "session-0001" })).status).toBe(200);
+      expect(backend.calls).toHaveLength(1);
+      expect(backend.calls[0]!.args).toEqual({ visitorKey: expect.stringMatching(/^[0-9a-f]{32}$/), secret: "form-secret" });
+      expect(JSON.stringify(backend.calls)).not.toContain("203.0.113.7");
+      expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+    });
+
+    it("refuses without asking Google when the backend says the visitor or everyone is over the limit", async () => {
+      for (const reason of ["visitor", "everyone"]) {
+        backend.answer.mockResolvedValueOnce({ ok: false, reason });
+        const answer = await ask({ kind: "suggest", input: "500 E 4th", session: "session-0001" });
+        expect(answer.status).toBe(429);
+        expect(await answer.json()).toEqual({ error: { cause: "quota", reason: "SELESTIAL_RATE_LIMIT" } });
+      }
+      expect(globalThis.fetch).not.toHaveBeenCalled();
+    });
+
+    it("doesn't count malformed or too-short questions, which never reach Google", async () => {
+      await ask({ kind: "suggest", input: "50", session: "session-0001" });
+      await ask({ kind: "details", placeId: "../../secrets", session: "session-0001" });
+      expect(backend.calls).toHaveLength(0);
+    });
+
+    it("keeps working on this server's own count when the backend can't answer", async () => {
+      backend.answer.mockRejectedValue(new Error("backend down"));
+      expect((await ask({ kind: "suggest", input: "500 E 4th", session: "session-0001" }, { "sec-fetch-site": "same-origin", "x-real-ip": "192.0.2.50" })).status).toBe(200);
+      expect(console.warn).toHaveBeenCalled();
+    });
   });
 });

@@ -204,4 +204,7 @@ crons.interval("api logs and old webhook events are deleted", { hours: 24 }, int
 // The Inbox: who had a conversation open is removed once nobody has refreshed it for a day.
 crons.interval("inbox presence is cleared", { hours: 1 }, internal.inbox.sweepPresence, {});
 
+// Rate-limit counters whose window ended long ago are deleted, so the table holds only live counts.
+crons.interval("old rate-limit counters are deleted", { hours: 6 }, internal.rateLimits.prune, {});
+
 export default crons;

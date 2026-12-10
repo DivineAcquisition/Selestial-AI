@@ -9,7 +9,7 @@ import { v } from "convex/values";
 import { internalQuery } from "./_generated/server";
 import { serverMutation } from "./lib/builders";
 import { checkedAnswers, HELP_FOCUS, phoneOk, websiteOk } from "./lib/assessment";
-import { allow } from "./lib/rateLimit";
+import { allow, allowShared } from "./lib/rateLimit";
 import { isEmail } from "./lib/text";
 
 
@@ -51,7 +51,7 @@ export const request = serverMutation({
 
     const visitorKey = args.visitorKey.trim().slice(0, 128) || "unknown";
     if (!(await allow(ctx, `early-access:visitor:${visitorKey}`, PER_VISITOR_PER_HOUR, HOUR))) return { status: "limited" };
-    if (!(await allow(ctx, "early-access:all", TOTAL_PER_HOUR, HOUR))) return { status: "limited" };
+    if (!(await allowShared(ctx, "early-access:all", TOTAL_PER_HOUR, HOUR))) return { status: "limited" };
 
     const now = Date.now();
     // Consent to texts is recorded only when the box was ticked, and is dropped again if a later request leaves it unticked.

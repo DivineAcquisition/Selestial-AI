@@ -26,7 +26,7 @@ import { introEligibility, introFor, recruiterCheckoutOn } from "./lib/demo/intr
 import { sha256 } from "./lib/agreements/hash";
 import { recordEvent } from "./lib/events";
 import { ghlAppointment } from "./prospects";
-import { allow } from "./lib/rateLimit";
+import { allow, allowShared } from "./lib/rateLimit";
 import { recruiterProgress, recruiterTerms } from "./recruiterOffer";
 
 const HOUR = 3_600_000;
@@ -297,7 +297,7 @@ export const confirm = serverMutation({
   handler: async (ctx, args): Promise<ConfirmResult> => {
     const uid = args.uid.trim();
     if (!UID.test(uid)) return { status: "invalid" };
-    if (!(await allow(ctx, `demo-confirm:${args.visitorKey.slice(0, 64)}`, 10, HOUR)) || !(await allow(ctx, "demo-confirm:all", 600, HOUR))) return { status: "limited" };
+    if (!(await allow(ctx, `demo-confirm:${args.visitorKey.slice(0, 64)}`, 10, HOUR)) || !(await allowShared(ctx, "demo-confirm:all", 600, HOUR))) return { status: "limited" };
     const now = Date.now();
     const plain = (value?: string) => (value && /^[\w.-]{1,80}$/.test(value) ? value : undefined);
     const attribution = args.attribution ? { source: plain(args.attribution.source), medium: plain(args.attribution.medium), campaign: plain(args.attribution.campaign) } : undefined;

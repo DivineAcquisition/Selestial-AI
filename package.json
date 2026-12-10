@@ -11,7 +11,8 @@
     "test": "vitest run",
     "auth:doctor": "node scripts/auth-doctor.mjs",
     "auth:emails": "node scripts/auth-emails.mjs",
-    "test:e2e:auth": "node tests/e2e/auth.mjs"
+    "test:e2e:auth": "node tests/e2e/auth.mjs",
+    "test:load": "k6 run tests/load/public.k6.js"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.8.0",

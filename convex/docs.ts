@@ -13,7 +13,7 @@ import { v } from "convex/values";
 
 import { publicQuery, serverMutation, staffMutation, staffQuery } from "./lib/builders";
 import { notAllowed, userError } from "./lib/errors";
-import { allow } from "./lib/rateLimit";
+import { allow, allowShared } from "./lib/rateLimit";
 import { capabilitiesOf } from "./lib/support/catalog";
 import { contentRows, dayOf } from "./lib/tutorials/content";
 import { LIBRARY_REVIEW_DAYS, reviewDue, type State } from "./lib/tutorials/catalog";
@@ -76,7 +76,7 @@ export const signal = serverMutation({
     if (!subject) return { ok: false as const, reason: "invalid" as const };
     const visitor = args.visitorKey.trim().slice(0, 64) || "unknown";
     if (!(await allow(ctx, `docs:visitor:${visitor}`, SIGNAL_LIMITS.perVisitorPerHour, HOUR))) return { ok: false as const, reason: "limited" as const };
-    if (!(await allow(ctx, "docs:all", SIGNAL_LIMITS.allPerHour, HOUR))) return { ok: false as const, reason: "limited" as const };
+    if (!(await allowShared(ctx, "docs:all", SIGNAL_LIMITS.allPerHour, HOUR))) return { ok: false as const, reason: "limited" as const };
     const day = dayOf(Date.now());
     const row = await ctx.db
       .query("docSignals")
