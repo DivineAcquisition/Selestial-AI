@@ -49,7 +49,7 @@ describe("asking an agent to think deeper", () => {
     expect(run.route).toMatchObject({ level: 4, tier: "advanced" });
     expect(run.route!.why).toContain("The Owner asked for deeper analysis.");
     // Chat keeps its own step limit; the level changes the model, not the chat's limits.
-    expect(run.limits.maxSteps).toBe(16);
+    expect(run.limits.maxSteps).toBe(24);
     expect(run.status).toBe("done");
     expect(mockAgentLLM.seen).toHaveLength(1);
   });

@@ -110,7 +110,7 @@ export function RecruiterSetupScreen() {
     if (seenChange !== undefined && latest) {
       const target = KIND_TAB[latest.kind] ?? "role";
       if (target !== active) setUpdated((prev) => new Set(prev).add(target));
-      setAnnounce(`${latest.via === "chat" ? "Recruiter" : "You"} changed: ${latest.summary.join(", ")}`);
+      setAnnounce(`${latest.via !== "controls" ? "Recruiter" : "You"} changed: ${latest.summary.join(", ")}`);
     }
   }
 

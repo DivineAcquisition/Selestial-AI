@@ -736,11 +736,11 @@ export const intentFor = internalQuery({
 });
 
 export const intentAnswered = internalMutation({
-  args: { intentId: v.id("billingIntents"), stage: v.union(v.literal("awaiting_confirmation"), v.literal("done"), v.literal("payment_needed"), v.literal("failed")), preview: v.optional(v.string()), url: v.optional(v.string()), problem: v.optional(v.string()) },
+  args: { intentId: v.id("billingIntents"), stage: v.union(v.literal("awaiting_confirmation"), v.literal("done"), v.literal("payment_needed"), v.literal("failed")), preview: v.optional(v.string()), url: v.optional(v.string()), problem: v.optional(v.string()), stripeInvoiceId: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const intent = await ctx.db.get(args.intentId);
     if (!intent) return;
-    await ctx.db.patch(intent._id, { stage: args.stage, preview: args.preview ? JSON.parse(args.preview) : intent.preview, url: args.url, problem: args.problem?.slice(0, 300), updatedAt: Date.now() });
+    await ctx.db.patch(intent._id, { stage: args.stage, preview: args.preview ? JSON.parse(args.preview) : intent.preview, url: args.url, problem: args.problem?.slice(0, 300), ...(args.stripeInvoiceId ? { stripeInvoiceId: args.stripeInvoiceId } : {}), updatedAt: Date.now() });
     // A real payment page was opened for a plan: InitiateCheckout (convex/acquisition.ts), once per purchase attempt.
     if (args.stage === "payment_needed" && args.url && intent.stage !== "payment_needed") await recordCheckoutOpened(ctx, intent);
     // A $199 purchase that was refused or never reached billing gives its reserved place back at once.
@@ -762,6 +762,7 @@ export const intentAnswered = internalMutation({
 });
 
 const cents = (major: number | undefined | null) => Math.round(Number(major ?? 0) * 100);
+const stripeInvoiceOf = (invoice: { stripe_id?: string | null } | undefined) => (invoice?.stripe_id && /^in_\w+$/.test(invoice.stripe_id) ? invoice.stripe_id : null);
 
 export const runIntent = internalAction({
   args: { intentId: v.id("billingIntents") },
@@ -775,7 +776,7 @@ export const runIntent = internalAction({
     // confirm the payment and then opens the guided setup. The return itself proves nothing: only sync does.
     const recruiterPurchase = intent.offer === "recruiter_intro" || (intent.kind === "plan_change" && intent.planId === "recruiter");
     const returnUrl = purchaseReturnUrl(appOrigin(), intent.returnTo ?? (recruiterPurchase ? "recruiter_start" : "billing"), intent._id, intent.companyId);
-    const answered = async (stage: "awaiting_confirmation" | "done" | "payment_needed" | "failed", extra: { preview?: string; url?: string; problem?: string } = {}): Promise<void> => {
+    const answered = async (stage: "awaiting_confirmation" | "done" | "payment_needed" | "failed", extra: { preview?: string; url?: string; problem?: string; stripeInvoiceId?: string } = {}): Promise<void> => {
       await ctx.runMutation(internal.billing.intentAnswered, { intentId: intent._id, stage, ...extra });
     };
     const failed = (answer: { kind: string; message?: string }): Promise<void> => answered("failed", { problem: answer.kind === "unavailable" ? "Billing could not be reached. Nothing was charged. Try again in a few minutes." : (answer.message ?? "Autumn refused this request. Nothing was charged.") });
@@ -837,7 +838,9 @@ export const runIntent = internalAction({
     const answer = await attach(body, `intent:${intent._id}`);
     if (answer.kind === "ok") {
       // Plans and credits count only once Autumn reports them; the sync below, or the webhook, does that.
-      if (answer.data.payment_url) await answered("payment_needed", { url: answer.data.payment_url, problem: answer.data.required_action?.reason });
+      // A Stripe invoice that still needs paying (a declined card, or the bank asking the Owner) can be paid in Selestial
+      // (convex/billingWorkspace.ts payInvoice): it is Autumn's own invoice, so Autumn sees the payment as usual.
+      if (answer.data.payment_url) await answered("payment_needed", { url: answer.data.payment_url, problem: answer.data.required_action?.reason, ...(stripeInvoiceOf(answer.data.invoice) ? { stripeInvoiceId: stripeInvoiceOf(answer.data.invoice)! } : {}) });
       else await answered("done");
       await syncAccount(ctx, intent.companyId);
       if (intent.kind === "messaging_top_up") await ctx.runMutation(internal.messagingFunds.purchaseAnswered, { intentId: intent._id, paid: !answer.data.payment_url, url: answer.data.payment_url ?? answer.data.invoice?.hosted_invoice_url ?? undefined });
@@ -941,7 +944,15 @@ export const intent = ownerQuery({
     const plan = row.kind === "plan_change" && row.planId && (PLAN_IDS as readonly string[]).includes(row.planId) ? (row.planId as keyof typeof PLANS) : null;
     // What the Owner agrees to, shown beside Autumn's exact charge before anything is paid.
     const terms = plan ? { planName: PLANS[plan].name, regularMonthlyCents: PLANS[plan].monthlyCents, includedCredits: plan === "recruiter" ? recruiterCredits() : APPROVED_INCLUDED_CREDITS[plan], agents: AGENT_IDS.filter((agent) => agentReleased(agent) && planIncludesAgent(plan, agent)).map((agent) => AGENT_CATALOG[agent].name) } : null;
-    return { id: row._id, kind: row.kind, planId: row.kind === "top_up" ? null : (row.planId ?? null), quantity: row.quantity ?? null, stage: row.stage, preview: row.preview ?? null, url: row.url ?? null, problem: row.problem ?? null, offer: row.offer ?? null, trialDays: row.trialDays ?? null, terms };
+    // An upgrade says what the company gains: the released agents the new plan includes that the current one doesn't.
+    const current = verifiedPlan(ctx.company);
+    const change = plan ? { fromName: current ? PLANS[current].name : null, fromMonthlyCents: current ? PLANS[current].monthlyCents : null, toName: PLANS[plan].name, toMonthlyCents: PLANS[plan].monthlyCents, gains: AGENT_IDS.filter((agent) => agentReleased(agent) && planIncludesAgent(plan, agent) && !(current && planIncludesAgent(current, agent))).map((agent) => ({ agent, name: AGENT_CATALOG[agent].name })) } : null;
+    // The payment method Autumn will charge, for the checkout: brand, last four and expiry only.
+    const state = billingState();
+    const account = state.connected ? await accountFor(ctx, ctx.companyId, state.env) : null;
+    const now = Date.now();
+    const card = account ? { status: cardStatus(account.card, now), details: account.card ? { brand: account.card.brand, last4: account.card.last4, expMonth: account.card.expMonth, expYear: account.card.expYear } : null } : null;
+    return { id: row._id, kind: row.kind, planId: row.kind === "top_up" ? null : (row.planId ?? null), quantity: row.quantity ?? null, stage: row.stage, preview: row.preview ?? null, url: row.url ?? null, problem: row.problem ?? null, offer: row.offer ?? null, trialDays: row.trialDays ?? null, terms, change, card, payInvoiceId: row.stage === "payment_needed" && row.stripeInvoiceId && cardReadable(row.env) ? row.stripeInvoiceId : null };
   },
 });
 

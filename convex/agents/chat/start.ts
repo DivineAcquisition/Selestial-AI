@@ -149,7 +149,7 @@ export async function startAgentChat(ctx: MutationCtx, access: Access, input: St
     // Joining a run already working: only the new words, as it already has the conversation.
     goal: busy ? `${via === "selestial" ? "Selestial AI" : access.member.name || "They"} added: ${text}` : goal,
     ...(images.length ? { images } : {}),
-    limits: { maxSteps: 16 },
+    limits: { maxSteps: 24 },
     ...(input.deep && via === "person" ? { reasoning: { deep: true, requestedBy: access.member._id } } : {}),
   });
   if (!started) throw userError(`${AGENT_PROFILES[input.agent].name} isn't switched on to work as an agent.`);

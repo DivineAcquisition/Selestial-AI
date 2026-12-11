@@ -18,9 +18,13 @@ import type { ChatTool, Outcome, ToolCtx } from "./tools";
 const refused = (why: string, data?: Record<string, unknown>): Outcome => ({ status: "refused", why, data });
 const LINK = { href: "/app/agents/recruiter/setup", label: "Open the setup workspace" };
 const asSetup = (ctx: ToolCtx) => ctx as unknown as SetupCtx;
-const via = (ctx: ToolCtx) => ({ via: "chat" as const, conversationId: ctx.conversationId, runId: ctx.runId });
+/** An agent runs these tools outside any chat (agents/tools/workspace.ts): no conversation, recorded as the agent's. */
+const inChat = (ctx: ToolCtx) => Boolean(ctx.conversationId);
+const via = (ctx: ToolCtx) => (inChat(ctx) ? { via: "chat" as const, conversationId: ctx.conversationId, runId: ctx.runId } : { via: "agent" as const });
+const staleOf = (ctx: ToolCtx, setup: Doc<"recruiterSetups">) => (inChat(ctx) ? staleChat(ctx as never, setup) : Promise.resolve(null));
 
 async function setupOf(ctx: ToolCtx): Promise<Doc<"recruiterSetups">> {
+  if (!inChat(ctx)) return ensureSetup(asSetup(ctx));
   const conversation = await ctx.db.get(ctx.conversationId);
   if (conversation?.origin?.kind === "recruiter_setup") {
     const setup = await ctx.db.get(conversation.origin.setupId);
@@ -104,7 +108,7 @@ export const RECRUITER_SETUP_TOOLS: ChatTool[] = [
       const blocked = await guard(ctx);
       if (blocked) return refused(blocked);
       const setup = await setupOf(ctx);
-      const stale = await staleChat(ctx as never, setup);
+      const stale = await staleOf(ctx, setup);
       if (stale) return refused(stale);
       const input: RoleInput = { ...(args as RoleInput) };
       if (args.clearPreferredExperience) input.preferredExperienceYears = null;
@@ -149,7 +153,7 @@ export const RECRUITER_SETUP_TOOLS: ChatTool[] = [
       const blocked = await guard(ctx);
       if (blocked) return refused(blocked);
       const setup = await setupOf(ctx);
-      const stale = await staleChat(ctx as never, setup);
+      const stale = await staleOf(ctx, setup);
       if (stale) return refused(stale);
       const raw = (args.ops as Record<string, unknown>[]) ?? [];
       const ops: never[] = [];
@@ -181,7 +185,7 @@ export const RECRUITER_SETUP_TOOLS: ChatTool[] = [
       const blocked = await guard(ctx);
       if (blocked) return refused(blocked);
       const setup = await setupOf(ctx);
-      const stale = await staleChat(ctx as never, setup);
+      const stale = await staleOf(ctx, setup);
       if (stale) return refused(stale);
       const reset = args.reset === true;
       if (!reset && (!args.subject || !args.body)) return refused("Give both the subject and the message, or set reset.");
@@ -202,7 +206,7 @@ export const RECRUITER_SETUP_TOOLS: ChatTool[] = [
       const blocked = await guard(ctx);
       if (blocked) return refused(blocked);
       const setup = await setupOf(ctx);
-      const stale = await staleChat(ctx as never, setup);
+      const stale = await staleOf(ctx, setup);
       if (stale) return refused(stale);
       const result = await savePreferences(asSetup(ctx), setup, { followUpHours: args.followUpHours as number[] | undefined, maxFollowUps: args.maxFollowUps as number | undefined }, via(ctx));
       if (!result.ok) return refused(result.why);

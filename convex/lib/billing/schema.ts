@@ -11,6 +11,7 @@ import { literals } from "../statuses";
 import { PLAN_IDS, STORED_AGENT_IDS } from "./catalog";
 import { TASK_IDS } from "./rateCards";
 import { RETURN_PAGE_KEYS } from "./returns";
+import { addressValidator, detailsValidator, invoiceFields, methodValidator } from "./workspace";
 import { CANCEL_REASONS, OFFER_IDS, STAY_NEEDS } from "./retention";
 
 export const envValidator = v.union(v.literal("sandbox"), v.literal("production"));
@@ -300,6 +301,8 @@ export const billingTables = {
     unconfirmed: v.optional(v.boolean()),
     /** Autumn's paid invoice that closed a purchase paid on the payment page, so one invoice closes one purchase. */
     invoiceId: v.optional(v.string()),
+    /** Stripe's invoice for a purchase that still needs paying (a declined card, or the bank asking the Owner to approve), when Autumn named it. */
+    stripeInvoiceId: v.optional(v.string()),
     /** The Owner closed the dialog for it. It is no longer reopened; the purchase itself is unchanged. */
     dismissedAt: v.optional(v.number()),
     /**
@@ -358,8 +361,63 @@ export const billingTables = {
     env: envValidator,
     memberId: v.id("members"),
     status: v.union(v.literal("creating"), v.literal("ready"), v.literal("saving"), v.literal("saved"), v.literal("failed"), v.literal("fallback")),
+    /** false: add the card without making it the default (when there is a default already). Unset: make it the default. */
+    makeDefault: v.optional(v.boolean()),
     stripeCustomerId: v.optional(v.string()),
     setupIntentId: v.optional(v.string()),
+    clientSecret: v.optional(v.string()),
+    problem: v.optional(v.string()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  }).index("by_company_created", ["companyId", "createdAt"]),
+
+  /**
+   * The billing workspace's copy of the company's Stripe customer on Selestial's own account (convex/billingWorkspace.ts):
+   * the saved payment methods (brand, last four digits, expiry) and the billing details Stripe prints on invoices.
+   * Read from Stripe on request; Stripe stays the record.
+   */
+  billingProfiles: defineTable({
+    companyId: v.id("companies"),
+    env: envValidator,
+    stripeCustomerId: v.optional(v.string()),
+    methods: v.array(methodValidator),
+    details: v.optional(detailsValidator),
+    /** Whether Stripe works out sales tax for this customer ("supported", "unrecognized_location", …), when Stripe says. */
+    taxStatus: v.optional(v.string()),
+    /** The last invoice of the pages read so far, to ask Stripe for the next page. */
+    invoiceCursor: v.optional(v.string()),
+    moreInvoices: v.optional(v.boolean()),
+    fetchedAt: v.optional(v.number()),
+    problem: v.optional(v.string()),
+    updatedAt: v.number(),
+  }).index("by_company_env", ["companyId", "env"]),
+
+  /** The company's Selestial invoices, read from Stripe for the invoice center. Stripe's own PDF is the document. */
+  billingInvoices: defineTable({
+    companyId: v.id("companies"),
+    env: envValidator,
+    ...invoiceFields,
+    updatedAt: v.number(),
+  })
+    .index("by_company_env_created", ["companyId", "env", "createdAt"])
+    .index("by_invoice", ["invoiceId"]),
+
+  /**
+   * Something the Owner asked of the billing workspace: read Stripe again, make a method the default, remove one, save
+   * billing details, or pay an open invoice. Each is checked against the company's own Stripe customer before it runs.
+   */
+  billingRequests: defineTable({
+    companyId: v.id("companies"),
+    env: envValidator,
+    memberId: v.id("members"),
+    kind: v.union(v.literal("refresh"), v.literal("more_invoices"), v.literal("set_default"), v.literal("remove_method"), v.literal("save_details"), v.literal("pay_invoice")),
+    /** The payment method or invoice it is about. */
+    target: v.optional(v.string()),
+    /** The card to pay with (pay_invoice); unset: the default. */
+    methodId: v.optional(v.string()),
+    details: v.optional(v.object({ name: v.string(), email: v.string(), address: addressValidator, taxId: v.optional(v.object({ type: v.string(), value: v.string() })), removeTaxIds: v.array(v.string()) })),
+    status: v.union(v.literal("pending"), v.literal("needs_action"), v.literal("done"), v.literal("failed")),
+    /** Only while the bank asks the Owner to approve a payment (3-D Secure); cleared once it is settled. */
     clientSecret: v.optional(v.string()),
     problem: v.optional(v.string()),
     createdAt: v.number(),

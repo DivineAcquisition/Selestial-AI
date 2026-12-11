@@ -88,6 +88,7 @@ export const CAPABILITIES: Record<string, Capability> = {
   }),
   "recruiter.run_interview": ready(["email"], { note: "Interviews are booked from your interview hours. Selestial doesn't check a calendar for conflicts yet." }),
   "recruiter.advance_candidate": missing("Recruiter never moves a candidate forward on its own. A person decides after screening or the interview."),
+  "recruiter.publish_application": ready([], { note: "Always waits for your approval. Publishing emails no one." }),
   "recruiter.send_invitation": ready(["email", "links"], { routine: true }),
   "recruiter.follow_up": ready(["email", "links"], { routine: true }),
   "recruiter.reply_inquiry": ready(["email", "links"], { routine: true }),

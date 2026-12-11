@@ -72,11 +72,11 @@ export function formEncode(params: Params, prefix = ""): string[] {
   return pairs;
 }
 
-async function call<T>(method: "GET" | "POST", path: string, params: Params, options: { account?: string; idempotencyKey?: string } = {}): Promise<Answer<T>> {
+async function call<T>(method: "GET" | "POST" | "DELETE", path: string, params: Params, options: { account?: string; idempotencyKey?: string } = {}): Promise<Answer<T>> {
   const config = stripeConfig();
   if (!config) return { kind: "unavailable", status: null, message: "Card payments aren’t set up for Selestial yet." };
   const body = formEncode(params).join("&");
-  const url = method === "GET" && body ? `${BASE}${path}?${body}` : `${BASE}${path}`;
+  const url = method !== "POST" && body ? `${BASE}${path}?${body}` : `${BASE}${path}`;
   let response: Response;
   try {
     response = await (transport ?? fetch)(url, {
@@ -715,4 +715,70 @@ export function releasePlatformHold(paymentIntentId: string, checkId: string) {
 /** Gives the dollar back if a card check was ever captured. Keyed, so it is refunded once. */
 export function refundPlatformCheck(paymentIntentId: string, checkId: string) {
   return call<{ id: string; status: string }>("POST", "/v1/refunds", { payment_intent: paymentIntentId, metadata: { selestial_card_check: checkId } }, { idempotencyKey: `card-check-refund:${checkId}` });
+}
+
+// ── The billing workspace (convex/billingWorkspace.ts): Selestial's own account, never a Connect account ────────────
+
+/** Every saved payment method of the customer, all types, newest first. */
+export function listPlatformPaymentMethods(customerId: string) {
+  return call<{ data: unknown[]; has_more?: boolean }>("GET", `/v1/customers/${encodeURIComponent(customerId)}/payment_methods`, { limit: 20 });
+}
+
+/** One payment method, to check whose it is before anything is done with it. */
+export function getPlatformPaymentMethod(paymentMethodId: string) {
+  return call<{ id: string; customer?: string | { id: string } | null; type?: string }>("GET", `/v1/payment_methods/${encodeURIComponent(paymentMethodId)}`, {});
+}
+
+/** Removes a saved payment method from the customer. It can't be charged again afterwards. */
+export function detachPlatformPaymentMethod(paymentMethodId: string) {
+  return call<{ id: string }>("POST", `/v1/payment_methods/${encodeURIComponent(paymentMethodId)}/detach`, {});
+}
+
+export type RawBillingCustomer = {
+  id: string;
+  deleted?: boolean;
+  metadata?: Record<string, string> | null;
+  name?: string | null;
+  email?: string | null;
+  phone?: string | null;
+  address?: { line1?: string | null; line2?: string | null; city?: string | null; state?: string | null; postal_code?: string | null; country?: string | null } | null;
+  invoice_settings?: { default_payment_method?: unknown } | null;
+  tax_ids?: { data?: { id: string; type: string; value: string }[] } | null;
+  tax?: { automatic_tax?: string | null } | null;
+};
+
+/** The customer with its default payment method and tax IDs filled in: what the billing workspace shows. */
+export function getPlatformBillingCustomer(customerId: string) {
+  return call<RawBillingCustomer>("GET", `/v1/customers/${encodeURIComponent(customerId)}`, { expand: ["invoice_settings.default_payment_method", "tax_ids", "tax"] });
+}
+
+/** The business name, billing email and address on the customer: what Stripe prints on invoices and receipts. */
+export function updatePlatformBillingCustomer(customerId: string, fields: { name: string; email: string; address: { line1: string; line2: string; city: string; state: string; postal_code: string; country: string } }) {
+  return call<RawBillingCustomer>("POST", `/v1/customers/${encodeURIComponent(customerId)}`, { name: fields.name, email: fields.email, address: fields.address });
+}
+
+export function createPlatformTaxId(customerId: string, type: string, value: string) {
+  return call<{ id: string; type: string; value: string }>("POST", `/v1/customers/${encodeURIComponent(customerId)}/tax_ids`, { type, value });
+}
+
+export function deletePlatformTaxId(customerId: string, taxId: string) {
+  return call<{ id: string; deleted: boolean }>("DELETE", `/v1/customers/${encodeURIComponent(customerId)}/tax_ids/${encodeURIComponent(taxId)}`, {});
+}
+
+/** A page of the customer's invoices, newest first. `startingAfter` is the last invoice id of the page before. */
+export function listPlatformInvoices(customerId: string, startingAfter: string | null, limit = 20) {
+  return call<{ data: unknown[]; has_more?: boolean }>("GET", "/v1/invoices", { customer: customerId, limit, ...(startingAfter ? { starting_after: startingAfter } : {}) });
+}
+
+/**
+ * One invoice with its payment filled in, to pay it from Selestial. Older API versions name the PaymentIntent on the
+ * invoice (`payment_intent`); newer ones list it under `payments`. Both are asked for; the one the account's version
+ * knows is returned.
+ */
+export function getPlatformInvoiceForPayment(invoiceId: string, newerApi: boolean) {
+  return call<RawPlatformInvoice & { amount_remaining?: number; payment_intent?: unknown; payments?: { data?: { payment?: { payment_intent?: unknown } | null }[] } | null }>(
+    "GET",
+    `/v1/invoices/${encodeURIComponent(invoiceId)}`,
+    { expand: [newerApi ? "payments.data.payment.payment_intent" : "payment_intent"] },
+  );
 }
