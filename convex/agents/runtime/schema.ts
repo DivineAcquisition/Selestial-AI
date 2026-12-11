@@ -175,6 +175,30 @@ export const agentRuntimeTables = {
     updatedBy: v.optional(v.id("members")),
   }).index("by_company", ["companyId"]),
 
+  /**
+   * Work an agent repeats on a schedule a person asked for ("check quiet customers every Monday"): each time it is due
+   * a run starts with the note, for the same person, under every check a run has. Anyone who can see the agent's
+   * chat stops it from Settings › Agents, and it stops by itself at its end date or after its number of runs.
+   */
+  agentRoutines: defineTable({
+    companyId: v.id("companies"),
+    agent: agentValidator,
+    note: v.string(),
+    everyHours: v.number(),
+    nextAt: v.number(),
+    /** When it stops by itself. */
+    until: v.number(),
+    timesRun: v.number(),
+    active: v.boolean(),
+    requestedBy: v.optional(v.object({ memberId: v.id("members"), via: v.union(v.literal("person"), v.literal("selestial")) })),
+    createdByRun: v.id("agentRuns"),
+    createdAt: v.number(),
+    stoppedAt: v.optional(v.number()),
+    stoppedBy: v.optional(v.id("members")),
+  })
+    .index("by_company_active", ["companyId", "active"])
+    .index("by_company_agent", ["companyId", "agent"]),
+
   /** What each agent used today: model cost and sends, for the daily caps and the metrics. */
   agentDailyUsage: defineTable({
     companyId: v.id("companies"),

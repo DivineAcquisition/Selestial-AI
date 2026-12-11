@@ -39,14 +39,21 @@ export async function settingsOf(ctx: Ctx, companyId: Id<"companies">, agent: Ag
  * It stops once the Owner switches the agent off (agentRuntimeSettings.switchedOff), and for pausing the agent
  * (company.pausedAgents), the company's or Selestial's kill switch, the plan, and the daily limit (stopReason).
  *
- * Work nobody asked for (an event or a schedule) needs the rollout flag, which is off until the Owner turns it on:
- * until then the older automatic paths handle those events (lib/authority.ts runtimeHandles), so nothing is done twice.
+ * Work nobody asked for (an event or a schedule) is on by default too (the same decision), unless Selestial sets
+ * AGENT_EVENTS_DEFAULT=off, when only an agent the Owner switched on takes it. The runtime then takes over only the
+ * actions its tools carry out, and only while it can work (takeover.ts); the older workflows do the rest.
  */
 export async function runtimeEnabled(ctx: Ctx, companyId: Id<"companies">, agent: Agent, forPerson = false): Promise<boolean> {
   if (!runtimeOffered(agent)) return false;
   const settings = await settingsOf(ctx, companyId, agent);
-  if (forPerson) return settings?.switchedOff !== true;
-  return settings?.enabled === true;
+  if (settings?.switchedOff === true) return false;
+  if (forPerson || settings?.enabled === true) return true;
+  return eventsOnByDefault();
+}
+
+/** Whether events and schedules go to the runtime by default. On, unless Selestial sets AGENT_EVENTS_DEFAULT=off. */
+export function eventsOnByDefault(env: Record<string, string | undefined> = process.env): boolean {
+  return env.AGENT_EVENTS_DEFAULT?.trim().toLowerCase() !== "off";
 }
 
 /** Whether a run is a person's request, or comes from one (asked of another agent, or a follow-up). */

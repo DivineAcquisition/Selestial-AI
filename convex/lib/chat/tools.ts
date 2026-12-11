@@ -54,6 +54,7 @@ import { APPLICANT_LIST_TOOLS } from "./applicantListTools";
 import { view } from "../sales/agentOpportunity";
 import { FINANCE_TOOLS } from "./financeTools";
 import { CLIENT_TOOLS } from "./clientTools";
+import { ACTION_TOOLS } from "./actionTools";
 import { QUALITY_TOOLS } from "./qualityTools";
 import { CARE_TOOLS } from "./careTools";
 import { RETENTION_TOOLS } from "./retentionTools";
@@ -914,24 +915,14 @@ const TOOLS: ChatTool[] = [
 
   // ── Not available yet: said plainly, never pretended ──
   {
-    name: "send_customer_message",
-    label: "Sending a customer message",
-    description: "Send a message to a customer. NOT AVAILABLE: call it only to learn the blocker when the person asks to send.",
-    kind: "unavailable",
-    minimumRole: "office",
-    specialist: "customer-care",
-    input: { type: "object", properties: { customerId: { ...ID("The customer's id."), optional: true }, body: { type: "string", optional: true, max: 4000 } } },
-    run: async () => unavailable("Chat never sends to clients. Use draft_client_message to prepare it; a person reads it, sees who it goes to and what the sending policy says, and sends it from the client's Conversations."),
-  },
-  {
     name: "update_price_book",
     label: "Changing a live price",
-    description: "Change a service's live price. NOT AVAILABLE: call it only to learn the blocker when the person asks to apply a price.",
+    description: "Change a service's live price. Call it only to learn how: prices change through edit_service_draft and publish_service.",
     kind: "unavailable",
     minimumRole: "owner",
     specialist: "sales",
     input: { type: "object", properties: { service: { type: "string", optional: true, max: 200 }, priceCents: { type: "number", optional: true, integer: true, min: 0 } } },
-    run: async () => unavailable("Chat does not publish prices: changing a live price is always the Owner's decision, in Services › Changes. Chat can draft the change (edit_service_draft) and submit it for review (submit_service_for_review)."),
+    run: async () => unavailable("Change the price with edit_service_draft, then publish_service: the Owner approves the exact before → after and its effect on quotes, bookings and plans, and it goes live then. A Manager submits it for the Owner with submit_service_for_review."),
   },
   {
     name: "launch_campaign",
@@ -945,24 +936,6 @@ const TOOLS: ChatTool[] = [
       unavailable(
         "Selestial never launches campaigns, publishes posts or spends ad money. Marketing prepares the work: once an Owner or Manager approves a campaign in Marketing › Campaigns, its launch package has every field to copy into Meta or Google, a guide and a checklist. The Owner launches it there and records the launch in Selestial. Nothing was created and nothing was spent.",
       ),
-  },
-  {
-    name: "send_for_signature",
-    label: "Sending for signature",
-    description: "Send a document for electronic signature. NOT AVAILABLE: call it only to learn the blocker.",
-    kind: "unavailable",
-    minimumRole: "manager",
-    input: { type: "object", properties: { artifactId: { ...ID("The draft's id."), optional: true } } },
-    run: async () => unavailable("No signing service is connected. Download or copy the document, have it signed outside Selestial, then record it as sent and signed on the draft."),
-  },
-  {
-    name: "issue_refund_or_credit",
-    label: "Issuing a refund or credit",
-    description: "Refund or credit a customer. NOT AVAILABLE in chat: call it only to learn where to do it.",
-    kind: "unavailable",
-    minimumRole: "owner",
-    input: { type: "object", properties: { customerId: { ...ID("The customer's id."), optional: true } } },
-    run: async () => unavailable("Refunds and credits are the Owner's decision and are made in Revenue, where the exact amount, customer and effect are shown before anything happens: open the invoice and choose Refund on a payment, or Add credit."),
   },
 ];
 
@@ -1097,7 +1070,7 @@ export const ASK_FOLLOWUP = {
   input: { type: "object" as const, properties: { question: { type: "string" as const, max: 300 }, options: { type: "array" as const, items: { type: "string" as const, max: 80 }, maxItems: 5, minItems: 2 } } },
 };
 
-const ALL: ChatTool[] = [...TOOLS, ...AGREEMENT_TOOLS, ...SERVICE_TOOLS, ...GOOGLE_TOOLS, ...KNOWLEDGE_TOOLS, ...CALENDAR_TOOLS, ...FINANCE_TOOLS, ...CLEANER_TOOLS, ...BOOKING_TOOLS, ...CLIENT_TOOLS, ...SALES_TOOLS, ...PIPELINE_TOOLS, ...RETENTION_TOOLS, ...QUALITY_TOOLS, ...MARKETING_TOOLS, ...RECRUITER_SETUP_TOOLS, ...OPERATIONS_TOOLS, ...PLAN_TOOLS, ...APPLICANT_BRIEF_TOOLS, ...APPLICANT_LIST_TOOLS, ...CARE_TOOLS, ...PROSPECTOR_TOOLS, ...AGENT_TEAM_TOOLS];
+const ALL: ChatTool[] = [...TOOLS, ...AGREEMENT_TOOLS, ...SERVICE_TOOLS, ...GOOGLE_TOOLS, ...KNOWLEDGE_TOOLS, ...CALENDAR_TOOLS, ...FINANCE_TOOLS, ...CLEANER_TOOLS, ...BOOKING_TOOLS, ...CLIENT_TOOLS, ...ACTION_TOOLS, ...SALES_TOOLS, ...PIPELINE_TOOLS, ...RETENTION_TOOLS, ...QUALITY_TOOLS, ...MARKETING_TOOLS, ...RECRUITER_SETUP_TOOLS, ...OPERATIONS_TOOLS, ...PLAN_TOOLS, ...APPLICANT_BRIEF_TOOLS, ...APPLICANT_LIST_TOOLS, ...CARE_TOOLS, ...PROSPECTOR_TOOLS, ...AGENT_TEAM_TOOLS];
 export const TOOL_BY_NAME = new Map(ALL.map((tool) => [tool.name, tool]));
 export const ALL_TOOLS: readonly ChatTool[] = ALL;
 

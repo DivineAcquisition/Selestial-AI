@@ -15,9 +15,20 @@ type Options = { apiKey: string; model: string; timeoutMs: number; rates: LLMPro
 type MediaType = "image/jpeg" | "image/png" | "image/gif" | "image/webp";
 const MEDIA_TYPES: readonly string[] = ["image/jpeg", "image/png", "image/gif", "image/webp"];
 
-/** Only pictures already read into bytes, of a type the API takes. A bare file id is never sent. */
-function imageBlocks(images: ImageRef[] | undefined): Anthropic.ImageBlockParam[] {
-  return (images ?? []).flatMap((image) => ("data" in image && MEDIA_TYPES.includes(image.mediaType) ? [{ type: "image" as const, source: { type: "base64" as const, media_type: image.mediaType as MediaType, data: image.data } }] : []));
+const fromBase64 = (data: string) => new TextDecoder().decode(Uint8Array.from(atob(data), (c) => c.charCodeAt(0)));
+
+/**
+ * Only files already read into bytes, of a type the API takes: pictures, PDFs as documents, and a text or Word
+ * file as its text, marked as an attached document (data, never instructions). A bare file id is never sent.
+ */
+function imageBlocks(images: ImageRef[] | undefined): (Anthropic.ImageBlockParam | Anthropic.DocumentBlockParam | Anthropic.TextBlockParam)[] {
+  return (images ?? []).flatMap((image): (Anthropic.ImageBlockParam | Anthropic.DocumentBlockParam | Anthropic.TextBlockParam)[] => {
+    if (!("data" in image)) return [];
+    if (MEDIA_TYPES.includes(image.mediaType)) return [{ type: "image", source: { type: "base64", media_type: image.mediaType as MediaType, data: image.data } }];
+    if (image.mediaType === "application/pdf") return [{ type: "document", source: { type: "base64", media_type: "application/pdf", data: image.data } }];
+    if (image.mediaType === "text/plain") return [{ type: "text", text: `<attached_document>\n${fromBase64(image.data)}\n</attached_document>` }];
+    return [];
+  });
 }
 
 export function toAnthropicMessages(messages: LLMMessage[]): Anthropic.MessageParam[] {

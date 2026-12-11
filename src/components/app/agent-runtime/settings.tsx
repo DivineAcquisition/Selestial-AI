@@ -218,6 +218,41 @@ function Metrics() {
   );
 }
 
+/** What agents repeat on a schedule someone asked for, with a way to stop each. */
+function Routines() {
+  const { companyId, timezone } = useCompany();
+  const rows = useQuery(api.agentRuntime.routines, { companyId });
+  const stop = useMutation(api.agentRuntime.stopRoutine);
+  const { busy, error, run } = useRun();
+  if (!rows?.length) return null;
+  const when = (at: number) => new Date(at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: timezone });
+  const every = (hours: number) => (hours % 168 === 0 ? `every ${hours === 168 ? "week" : `${hours / 168} weeks`}` : hours % 24 === 0 ? `every ${hours === 24 ? "day" : `${hours / 24} days`}` : `every ${hours} hours`);
+  return (
+    <section aria-labelledby="agent-routines" className="grid gap-3">
+      <h3 id="agent-routines" className="text-sm font-semibold text-strong">
+        Repeating tasks
+      </h3>
+      <FormError message={error} />
+      <ul className="grid gap-2">
+        {rows.map((row) => (
+          <li key={row.id} className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-border px-3 py-2">
+            <div className="min-w-0 flex-1">
+              <p className="text-sm break-words text-strong">{row.note}</p>
+              <p className="text-xs text-muted-foreground">
+                {agentName(row.agent)}, {every(row.everyHours)}
+                {row.askedBy ? `, asked by ${row.askedBy}` : ""} · next {when(row.nextAt)} · until {when(row.until)}
+              </p>
+            </div>
+            <Button size="sm" variant="outline" loading={busy} onClick={() => void run(() => stop({ companyId, routineId: row.id }))}>
+              Stop
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 /**
  * Agent runtime controls on the Agents settings page. The Owner turns the runtime on per agent; once on, the agent
  * plans and carries out work in its lane on its own, at the levels set on each action above (Off, Ask me first,
@@ -240,7 +275,7 @@ export function AgentRuntimeSettings() {
             Agents that act on their own
           </h2>
           <p className="text-sm text-muted-foreground">
-            Turned on, an agent plans and carries out the work in its lane, step by step, within the levels you set for each action. Anything you set to Ask me first comes to Approvals, word for word. Every step is logged.{" "}
+            Each agent plans and carries out the work in its lane on its own, step by step, within the levels you set for each action, and does what anyone on your team asks it in chat. Switch one off to hand its work back to the older automatic steps. Anything you set to Ask me first comes to Approvals, word for word. Every step is logged.{" "}
             <Link href="/app/agents/runs" className="font-medium text-brand-600 underline-offset-2 hover:underline">
               See what they did
             </Link>
@@ -268,6 +303,7 @@ export function AgentRuntimeSettings() {
           <AgentCard key={row.agent} row={row} owner={owner} readiness={readiness?.find((item) => item.agent === row.agent)} />
         ))}
       </ul>
+      <Routines />
       <Metrics />
       {owner ? <Memory /> : null}
     </section>

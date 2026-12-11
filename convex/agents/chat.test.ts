@@ -144,7 +144,7 @@ describe("agent chat", () => {
     expect(run.steps.find((step) => step.decision === "proposed")!.approval).toMatchObject({ status: "pending" });
   });
 
-  it("keeps a chat private to the person who wrote it, and refuses Office", async () => {
+  it("keeps a chat private to the person who wrote it, and lets Office chat but not read an agent's own feed", async () => {
     const s = await setup();
     await s.enable();
     const { threadId } = await s.as.mutation(api.agentChat.send, { companyId: s.companyId, agent: "recruiter", text: "Hi" });
@@ -154,7 +154,11 @@ describe("agent chat", () => {
     expect(await manager.query(api.agentChat.threads, { companyId: s.companyId })).toEqual([]);
     expect(await refusal(manager.mutation(api.agentChat.send, { companyId: s.companyId, threadId, agent: "recruiter", text: "Hi" }))).toBeTruthy();
     const office = await addMember(s.t, s.as, s.companyId, "office-c", "office");
-    expect(await refusal(office.mutation(api.agentChat.send, { companyId: s.companyId, agent: "recruiter", text: "Hi" }))).toBeTruthy();
+    const own = await office.mutation(api.agentChat.send, { companyId: s.companyId, agent: "recruiter", text: "Hi" });
+    expect(await office.query(api.agentChat.thread, { companyId: s.companyId, threadId: own.threadId })).not.toBeNull();
+    expect(await office.query(api.agentChat.thread, { companyId: s.companyId, threadId })).toBeNull();
+    expect((await office.query(api.agentChat.agents, { companyId: s.companyId })).every((a) => a.feedId === null)).toBe(true);
+    expect(await refusal(office.mutation(api.agentChat.openFeed, { companyId: s.companyId, agent: "recruiter" }))).toBeTruthy();
   });
 
   it("stops the agent's work on a thread", async () => {
@@ -241,29 +245,36 @@ describe("pictures for the model", () => {
     get: async (id: string) => (id === "gone" ? null : id === "pdf" ? new Blob([png], { type: "application/pdf" }) : new Blob([png], { type: "image/png" })),
   };
 
-  it("reads named files into bytes, leaves out what isn't a picture, and never passes a bare id", async () => {
+  it("reads named files into bytes, pictures and PDFs alike, and never passes a bare id", async () => {
     const messages: LLMMessage[] = [
       { role: "user", text: "Look", images: [{ storageId: "a" }, { storageId: "gone" }, { storageId: "pdf" }] },
       { role: "assistant", text: "", toolCalls: [{ id: "c1", name: "t", input: {} }] },
       { role: "tool", results: [{ id: "c1", content: "{}", isError: false, images: [{ storageId: "b" }] }] },
     ];
     const out = await withImages({ storage } as never, messages, new Map());
-    expect(out[0]).toEqual({ role: "user", text: "Look", images: [{ mediaType: "image/png", data: btoa(String.fromCharCode(...png)) }] });
+    expect(out[0]).toEqual({ role: "user", text: "Look", images: [{ mediaType: "image/png", data: btoa(String.fromCharCode(...png)) }, { mediaType: "application/pdf", data: btoa(String.fromCharCode(...png)) }] });
     expect((out[2] as { results: { images: unknown[] }[] }).results[0].images).toHaveLength(1);
     // The stored conversation is unchanged.
     expect(messages[0]).toMatchObject({ images: [{ storageId: "a" }, { storageId: "gone" }, { storageId: "pdf" }] });
 
     const sent = toAnthropicMessages(out);
-    expect(sent[0].content).toEqual([{ type: "image", source: { type: "base64", media_type: "image/png", data: expect.any(String) } }, { type: "text", text: "Look" }]);
+    expect(sent[0].content).toEqual([{ type: "image", source: { type: "base64", media_type: "image/png", data: expect.any(String) } }, { type: "document", source: { type: "base64", media_type: "application/pdf", data: expect.any(String) } }, { type: "text", text: "Look" }]);
     const toolTurn = sent[2].content as { type: string; content: unknown }[];
     expect(toolTurn[0]).toMatchObject({ type: "tool_result", content: [{ type: "text", text: "{}" }, { type: "image" }] });
   });
 
-  it("sends at most eight pictures, newest first", async () => {
-    const messages: LLMMessage[] = Array.from({ length: 5 }, (_, i) => ({ role: "user" as const, text: `m${i}`, images: [{ storageId: `x${i}` }, { storageId: `y${i}` }] }));
+  it("sends at most twelve files, newest first", async () => {
+    const messages: LLMMessage[] = Array.from({ length: 7 }, (_, i) => ({ role: "user" as const, text: `m${i}`, images: [{ storageId: `x${i}` }, { storageId: `y${i}` }] }));
     const out = await withImages({ storage } as never, messages, new Map());
     const counts = out.map((m) => (m.role === "user" ? (m.images?.length ?? 0) : 0));
-    expect(counts).toEqual([0, 2, 2, 2, 2]);
+    expect(counts).toEqual([0, 2, 2, 2, 2, 2, 2]);
+  });
+
+  it("sends a text file as its words, marked as an attached document", async () => {
+    const text = { get: async () => new Blob(["Quote: $180 for a deep clean."], { type: "text/plain" }) };
+    const out = await withImages({ storage: text } as never, [{ role: "user", text: "Read this", images: [{ storageId: "t" }] }], new Map());
+    const sent = toAnthropicMessages(out);
+    expect(JSON.stringify(sent[0].content)).toContain("<attached_document>\\nQuote: $180 for a deep clean.");
   });
 });
 

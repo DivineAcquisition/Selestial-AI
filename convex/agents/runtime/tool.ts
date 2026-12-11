@@ -66,7 +66,7 @@ export type Display =
   | { kind: "plan"; planId: Id<"configurationPlans"> };
 
 /** The most pictures one tool result shows the model. */
-export const MAX_TOOL_IMAGES = 6;
+export const MAX_TOOL_IMAGES = 10;
 
 export type Executed =
   | {

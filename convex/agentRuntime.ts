@@ -12,7 +12,7 @@ import type { QueryCtx } from "./_generated/server";
 import { isLive, MEMORY_CHARS, MEMORY_KINDS, remember, verificationOf } from "./agents/memory/store";
 import { toolFor, AGENT_TOOLS } from "./agents/runtime/registry";
 import { redact } from "./agents/runtime/redact";
-import { companyKilled, dayOf, globallyPaused, runtimeOffered, settingsOf } from "./agents/runtime/settings";
+import { companyKilled, dayOf, eventsOnByDefault, globallyPaused, runtimeOffered, settingsOf } from "./agents/runtime/settings";
 import { toolCtx } from "./agents/runtime/gate";
 import { areaBuilders } from "./lib/builders";
 import { check, InputError } from "./lib/chat/fields";
@@ -23,7 +23,7 @@ import { isOwner } from "./lib/roles";
 import { mayUse } from "./agents/chat/start";
 
 /** Admin area, as Agent Controls: every company function here is refused to a member whose areas leave it out. */
-const { managerQuery, ownerQuery, ownerMutation } = areaBuilders("admin");
+const { managerQuery, managerMutation, ownerQuery, ownerMutation } = areaBuilders("admin");
 
 const DAY = 24 * 60 * 60 * 1000;
 const dollars = (micros: number) => Math.round(micros / 10_000) / 100;
@@ -44,7 +44,8 @@ export const overview = managerQuery({
         .unique();
       agents.push({
         agent,
-        enabled: settings?.enabled ?? false,
+        /** Works on its own (events and schedules): on by default, unless switched off (settings.ts runtimeEnabled). */
+        enabled: settings?.switchedOff !== true && (settings?.enabled === true || eventsOnByDefault()),
         /** Answers and acts when someone asks in its chat: on unless the Owner switched it off. */
         chatOn: settings?.switchedOff !== true,
         dailyBudgetDollars: settings?.dailyBudgetMicros !== undefined ? dollars(settings.dailyBudgetMicros) : null,
@@ -88,6 +89,39 @@ export const setAgent = ownerMutation({
     if (existing) await ctx.db.patch(existing._id, fields);
     else await ctx.db.insert("agentRuntimeSettings", { companyId: ctx.companyId, agent: args.agent, enabled: false, ...fields });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "agent_runtime.settings_changed", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId }, data: { agent: args.agent, ...(args.enabled !== undefined ? { enabled: args.enabled } : {}) } });
+    return null;
+  },
+});
+
+// ── Repeating work (agents/runtime/routines.ts) ───────────────────────────────────────────────────
+
+/** Every repeating task an agent keeps, active first: what it does, how often, who asked and when it runs next. */
+export const routines = managerQuery({
+  args: {},
+  handler: async (ctx) => {
+    const active = await ctx.db
+      .query("agentRoutines")
+      .withIndex("by_company_active", (q) => q.eq("companyId", ctx.companyId).eq("active", true))
+      .take(50);
+    const out = [];
+    for (const row of active) {
+      if (!mayUse(ctx, row.agent)) continue;
+      const asker = row.requestedBy ? await ctx.db.get(row.requestedBy.memberId) : null;
+      out.push({ id: row._id, agent: row.agent, note: row.note, everyHours: row.everyHours, nextAt: row.nextAt, until: row.until, timesRun: row.timesRun, askedBy: asker?.name ?? null });
+    }
+    return out;
+  },
+});
+
+/** Stops a repeating task. Runs already started finish; nothing else is started for it. */
+export const stopRoutine = managerMutation({
+  args: { routineId: v.id("agentRoutines") },
+  handler: async (ctx, args) => {
+    const row = await ctx.db.get(args.routineId);
+    if (!row || row.companyId !== ctx.companyId || !mayUse(ctx, row.agent)) notFound();
+    if (!row.active) return null;
+    await ctx.db.patch(row._id, { active: false, stoppedAt: Date.now(), stoppedBy: ctx.member._id });
+    await recordEvent(ctx, { companyId: ctx.companyId, type: "agent_runtime.routine_stopped", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId }, data: { agent: row.agent, routineId: row._id } });
     return null;
   },
 });

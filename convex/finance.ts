@@ -1193,7 +1193,11 @@ async function creditFacts(invoice: Doc<"invoices">, amountCents: number) {
 
 export const creditPreview = ownerQuery({
   args: { invoiceId: v.id("invoices"), amountCents: v.number() },
-  handler: async (ctx, args) => {
+  handler: async (ctx, args) => creditPlan(ctx, args),
+});
+
+/** What a credit will do, before the Owner confirms it. Revenue's preview, and Chat's and agents' approval card. */
+export async function creditPlan(ctx: Ctx, args: { invoiceId: Id<"invoices">; amountCents: number }) {
     requireFinance(ctx, "edit");
     const invoice = await owned(ctx, args.invoiceId);
     const customer = await ctx.db.get(invoice.customerId);
@@ -1204,13 +1208,16 @@ export const creditPreview = ownerQuery({
       lines: [`${customer?.name ?? "The customer"} will owe ${dollars(args.amountCents)} less on ${invoice.number}.`, `New balance: ${dollars(invoice.totals.balanceCents - Math.max(0, args.amountCents))}.`, "No money moves. The credit and your reason are kept on the invoice."],
       bindsTo: await bindsTo("credit", await creditFacts(invoice, args.amountCents)),
     };
-  },
-});
+}
 
 export const addCredit = ownerMutation({
   fullPlan: true,
   args: { invoiceId: v.id("invoices"), amountCents: v.number(), reason: v.string(), bindsTo: v.string() },
-  handler: async (ctx, args) => {
+  handler: async (ctx, args) => applyCredit(ctx, args),
+});
+
+/** Adds a credit the Owner confirmed, bound to the preview they saw. */
+export async function applyCredit(ctx: MutationCtx & MemberAccess, args: { invoiceId: Id<"invoices">; amountCents: number; reason: string; bindsTo: string }) {
     requireFinance(ctx, "edit");
     const invoice = await owned(ctx, args.invoiceId);
     await requireSame(args.bindsTo, "credit", await creditFacts(invoice, args.amountCents));
@@ -1225,8 +1232,7 @@ export const addCredit = ownerMutation({
     await recordEvent(ctx, { companyId: ctx.companyId, type: "credit.added", actor: byMember(ctx), subject: { table: "invoiceCredits", id: creditId }, data: { amountCents: args.amountCents } });
     if (after.status === "paid") await cancelStartedPayments(ctx, invoice._id);
     return { creditId };
-  },
-});
+}
 
 export const reverseCredit = ownerMutation({
   fullPlan: true,
@@ -1266,7 +1272,11 @@ function refundRoom(payment: Doc<"payments">, inFlight: number): number {
 /** Exactly what a refund will do, before the Owner confirms it. */
 export const refundPreview = ownerQuery({
   args: { paymentId: v.id("payments"), amountCents: v.number(), alsoCredit: v.boolean() },
-  handler: async (ctx, args) => {
+  handler: async (ctx, args) => refundPlan(ctx, args),
+});
+
+/** Exactly what a refund will do, before the Owner confirms it. */
+export async function refundPlan(ctx: Ctx, args: { paymentId: Id<"payments">; amountCents: number; alsoCredit: boolean }) {
     requireFinance(ctx, "issue_refunds");
     const payment = await owned(ctx, args.paymentId);
     const invoice = await owned(ctx, payment.invoiceId);
@@ -1301,8 +1311,7 @@ export const refundPreview = ownerQuery({
       source: payment.source,
       bindsTo: await bindsTo("refund", facts),
     };
-  },
-});
+}
 
 /**
  * Starts a refund the Owner confirmed. A card refund is sent to Stripe once, under one request key; if
@@ -1312,7 +1321,11 @@ export const refundPreview = ownerQuery({
 export const requestRefund = ownerMutation({
   fullPlan: true,
   args: { paymentId: v.id("payments"), amountCents: v.number(), reason: v.string(), alsoCredit: v.boolean(), bindsTo: v.string(), clientKey: v.string(), confirmedReturned: v.optional(v.boolean()) },
-  handler: async (ctx, args) => {
+  handler: async (ctx, args) => startRefund(ctx, args),
+});
+
+/** Starts a refund the Owner confirmed, bound to the preview they saw (see requestRefund). */
+export async function startRefund(ctx: MutationCtx & MemberAccess, args: { paymentId: Id<"payments">; amountCents: number; reason: string; alsoCredit: boolean; bindsTo: string; clientKey: string; confirmedReturned?: boolean }) {
     requireFinance(ctx, "issue_refunds");
     if (!/^[\w-]{8,80}$/.test(args.clientKey)) throw userError("Reload the page and try again.");
     const repeat = await ctx.db
@@ -1360,8 +1373,7 @@ export const requestRefund = ownerMutation({
       await ctx.scheduler.runAfter(0, payment.source === "square" ? internal.financeSquarePay.sendRefund : internal.financeStripe.sendRefund, { refundId });
     }
     return { refundId, repeated: false };
-  },
-});
+}
 
 /** The credit that goes with a refund the Owner chose to also take off what is owed. Written once the money is back. */
 export async function addRefundCredit(ctx: MutationCtx, refundId: Id<"refunds">) {

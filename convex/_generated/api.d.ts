@@ -34,6 +34,7 @@ import type * as agents_runtime_providers_mock from "../agents/runtime/providers
 import type * as agents_runtime_providers_openrouter from "../agents/runtime/providers/openrouter.js";
 import type * as agents_runtime_redact from "../agents/runtime/redact.js";
 import type * as agents_runtime_registry from "../agents/runtime/registry.js";
+import type * as agents_runtime_routines from "../agents/runtime/routines.js";
 import type * as agents_runtime_runs from "../agents/runtime/runs.js";
 import type * as agents_runtime_safety from "../agents/runtime/safety.js";
 import type * as agents_runtime_send from "../agents/runtime/send.js";
@@ -1131,6 +1132,7 @@ declare const fullApi: ApiFromModules<{
   "agents/runtime/providers/openrouter": typeof agents_runtime_providers_openrouter;
   "agents/runtime/redact": typeof agents_runtime_redact;
   "agents/runtime/registry": typeof agents_runtime_registry;
+  "agents/runtime/routines": typeof agents_runtime_routines;
   "agents/runtime/runs": typeof agents_runtime_runs;
   "agents/runtime/safety": typeof agents_runtime_safety;
   "agents/runtime/send": typeof agents_runtime_send;

@@ -205,13 +205,13 @@ describe("Company Chat", () => {
     expect(decided.summary).toMatch(/changed since you saw it/);
   });
 
-  it("explains an action that is not available instead of pretending it ran", async () => {
+  it("never sends a client message it can't show exactly, and says why instead of pretending it ran", async () => {
     const { t, as, companyId } = await setup();
-    mockChat.script = [{ toolCalls: [{ name: "send_customer_message", input: { body: "Hi Dana, we're running late." } }] }, { text: "I can't send customer messages from Selestial yet; here is a draft you can send." }];
+    mockChat.script = [{ toolCalls: [{ name: "send_customer_message", input: { customerId: "nope", channel: "sms", body: "Hi Dana, we're running late." } }] }, { text: "I couldn't find Dana's record, so nothing was sent." }];
     const conversationId = await ask(t, as, companyId, "Text Dana that we're running late.");
     const view = await thread(as, companyId, conversationId);
-    expect(steps(view)[0]).toMatchObject({ tool: "send_customer_message", status: "unavailable" });
-    expect(steps(view)[0].summary).toMatch(/Chat never sends to clients/);
+    expect(steps(view)[0]).toMatchObject({ tool: "send_customer_message", status: "refused" });
+    expect(steps(view)[0].summary).toMatch(/No such client/);
     expect(await t.run((ctx) => ctx.db.query("messages").collect().then((rows) => rows.filter((m) => m.purpose !== "member_notice")))).toEqual([]);
   });
 

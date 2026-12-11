@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 
 import { useChat } from "@/components/app/chat/chat-context";
-import { canManage, useCompany } from "@/components/app/company";
+import { useCompany } from "@/components/app/company";
 import { ArrowUpRight, ChevronDown, Plus, X } from "@/components/icons";
 import { BorderBeam } from "@/components/ui/border-beam";
 import { cn } from "@/lib/utils";
@@ -78,9 +78,9 @@ export function AgentChatLauncher() {
   const { companyId, role } = useCompany();
   const { openChat } = useAgentChat();
   const pathname = usePathname();
-  const unread = useQuery(api.agentChat.unread, canManage(role) ? { companyId } : "skip");
-  const agents = useQuery(api.agentChat.agents, canManage(role) ? { companyId } : "skip");
-  if (!canManage(role)) return null;
+  const unread = useQuery(api.agentChat.unread, role ? { companyId } : "skip");
+  const agents = useQuery(api.agentChat.agents, role ? { companyId } : "skip");
+  if (!role) return null;
   const working = agents?.some((a) => a.activity === "working");
   const here = agentForPath(pathname ?? "");
   const remembered = typeof window === "undefined" ? null : (window.localStorage.getItem(LAST) as Agent | null);
@@ -181,7 +181,7 @@ export function AgentChatPanel() {
   const { companyId, role } = useCompany();
   const { open, target, close, openChat, setThread } = useAgentChat();
   const { openPanel } = useChat();
-  const agents = useQuery(api.agentChat.agents, open && canManage(role) ? { companyId } : "skip");
+  const agents = useQuery(api.agentChat.agents, open && role ? { companyId } : "skip");
   const context = usePageContext();
   useEffect(() => {
     if (!open) return;
@@ -189,7 +189,7 @@ export function AgentChatPanel() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [open, close]);
-  if (!open || !target.agent || !canManage(role)) return null;
+  if (!open || !target.agent || !role) return null;
   const row = agents?.find((a) => a.agent === target.agent);
   return (
     <section aria-label="Agent chat" className="live-enter fixed right-(--app-dock-offset) bottom-[calc(var(--app-dock-offset)+env(safe-area-inset-bottom))] left-(--app-dock-offset) z-floating flex h-[min(46rem,calc(100dvh-var(--app-chrome-height)-var(--app-dock-offset)*2))] flex-col overflow-hidden rounded-[1.6rem] border border-border bg-background/95 shadow-[0_30px_80px_-20px_rgba(81,38,199,0.55)] backdrop-blur-xl sm:left-auto sm:w-[30rem]">
