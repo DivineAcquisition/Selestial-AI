@@ -1,8 +1,9 @@
 /**
  * Company Chat over Booking Experiences (docs/booking/00-architecture.md). Chat reads experiences and
  * edits drafts through the same checked save the builder uses, as the member chatting, attributed
- * "Selestial, asked by <name> in Chat". It never publishes, never changes a price, a deposit or an
- * agreement (those live in Services and the booking rules), and every edit answers with what
+ * "Selestial, asked by <name> in Chat". It publishes only when the Owner approves the exact preview
+ * (publish_booking_experience), never changes a price, a deposit or an agreement (those live in
+ * Services and the booking rules), and every edit answers with what
  * changed, which existing settings it uses, what is missing, and whether the page could be published.
  *
  * These are workspace tools, not the Sales agent's: Sales is not released, so nothing here acts on its own.
@@ -13,6 +14,8 @@ import { normalizeDefinition, EXPERIENCE_KINDS, KIND_LABELS, STEP_IDS, STEP_LABE
 import { instantBlocker } from "../booking/logic";
 import { catalogOf, readiness, type Item } from "../booking/readiness";
 import { bookingSettingsOf } from "../booking/settings";
+import { chatToolFromAction } from "../actions/chatAdapter";
+import { BOOKING_ACTIONS } from "../actions/services";
 import type { ChatTool, Outcome, ToolCtx } from "./tools";
 
 const refused = (why: string): Outcome => ({ status: "refused", why });
@@ -291,13 +294,6 @@ export const BOOKING_TOOLS: ChatTool[] = [
       };
     },
   },
-  {
-    name: "publish_booking_experience",
-    label: "Publishing a booking experience",
-    description: "Publishing a booking experience is not something Chat does: the Owner publishes from the builder after checking the preview and the publish checklist.",
-    kind: "unavailable",
-    minimumRole: "owner",
-    input: { type: "object", properties: {} },
-    run: async () => ({ status: "unavailable", why: "Publishing is the Owner's, in Sales › Booking Forms, after the checklist and preview." }),
-  },
+  // Publishing is a shared action (lib/actions/services.ts): the Owner approves its exact preview before anything goes live.
+  ...BOOKING_ACTIONS.map((action) => chatToolFromAction(action)),
 ];

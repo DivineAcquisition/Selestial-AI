@@ -85,9 +85,11 @@ describe("configuration from Recruiter's chat", () => {
       expect(recruiter.has(name)).toBe(true);
       expect(toolsFor("sales").some((tool) => tool.name === name)).toBe(false);
     }
-    // Every change names a catalog action, so the Owner's level for it applies; nothing changes live without its exact preview.
+    // Every change an agent may ask for names a catalog action, so the Owner's level for it applies; nothing changes live
+    // without its exact preview. Publishing in Services and Booking Forms is offered to no agent at all.
     for (const action of CONFIGURATION_ACTIONS) {
-      if (action.risk !== "read") expect(action.catalogAction).toBeTruthy();
+      if (action.risk !== "read" && action.agents.length) expect(action.catalogAction).toBeTruthy();
+      if (action.domain === "services" || action.domain === "booking") expect(action.agents).toEqual([]);
       if (action.risk === "live") expect(action.approval).toBe("exact_preview");
     }
     expect(() => defineAction({ ...RECRUITER_SETUP_ACTIONS[1], id: "x", risk: "live", approval: "none" })).toThrow(/exact preview/);

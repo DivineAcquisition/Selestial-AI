@@ -104,6 +104,8 @@ export type ChatTool = {
   kind: ToolKind;
   minimumRole: Role;
   specialist?: Specialist;
+  /** Also offered in these specialists' own conversations, though it isn't theirs (a configuration plan spans domains). */
+  alsoIn?: readonly ("recruiter" | "marketing")[];
   /** The access area the tool reads or changes. Recruiter's tools are Recruiting unless they say otherwise. */
   area?: Area;
   /** The person approves the exact preview before anything happens. */
@@ -1113,7 +1115,7 @@ export function areaBlock(member: { areas?: readonly string[] }, role: Role, too
 
 /** The tools a member with this role is offered. A tool they may not use is not offered, and refused if called anyway. */
 export function toolsFor(role: Role, company: Pick<Doc<"companies">, "plan">, only?: "recruiter" | "marketing", member?: { areas?: readonly string[] }): ChatTool[] {
-  return ALL.filter((tool) => (!only || tool.specialist === only) && (tool.kind === "unavailable" || roleAllows(role, tool.minimumRole)) && specialistBlock(company, tool) === null && (!member || areaBlock(member, role, tool) === null));
+  return ALL.filter((tool) => (!only || tool.specialist === only || tool.alsoIn?.includes(only) === true) && (tool.kind === "unavailable" || roleAllows(role, tool.minimumRole)) && specialistBlock(company, tool) === null && (!member || areaBlock(member, role, tool) === null));
 }
 
 /** The tool definitions a model is given. */

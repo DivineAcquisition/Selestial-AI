@@ -346,9 +346,8 @@ describe("Services", () => {
       await as.mutation(api.chat.decideStep, { companyId, stepId: step.stepId, approve: true });
       const changes = (await as.query(api.services.changes, { companyId })).changes;
       expect(changes).toMatchObject([{ state: "in_review", version: 1 }]);
-      // Chat never publishes: that stays the Owner's act in the workspace.
+      // Submitting never publishes: the Owner publishes only by approving an exact preview (publish_service, approve_service_change).
       expect((await as.query(api.services.service, { companyId, serviceId })).live).toBeNull();
-      expect(mockChat.seen[0].tools).not.toContain("publish_service");
     });
 
     it("proposes a property's own price only after the person approves, quotes with it once the Owner approves, and never approves it itself", async () => {

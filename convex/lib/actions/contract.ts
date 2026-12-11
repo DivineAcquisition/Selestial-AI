@@ -24,7 +24,9 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { memberMayUse, outsideAreaWords, type Area } from "../areas";
-import { agentVerdict } from "../billing/access";
+import { agentVerdict, verifiedPlan } from "../billing/access";
+import { isFullPlan } from "../billing/catalog";
+import { RECRUITER_ONLY_WORDS } from "../builders";
 import { check, InputError, type Field } from "../chat/fields";
 import type { IntegrationId } from "../integrations";
 import type { Role } from "../roles";
@@ -109,14 +111,21 @@ export type AppAction = {
   connections: readonly IntegrationId[];
   risk: ActionRisk;
   approval: "none" | "exact_preview";
-  /** The permission catalog action whose level the runtime gate reads (lib/permissionCatalog.ts). Required unless risk is read. */
+  /** The permission catalog action whose level the runtime gate reads (lib/permissionCatalog.ts). Required when an agent may run it and it changes something. */
   catalogAction?: string;
   /** How a repeat is recognized: by the request (the same message or run asking again) and the input. */
   idempotency: "request_and_input";
   /** What undoing it means, in words: an undo the workspace offers, publishing the previous version, or nothing. */
   reversal: string;
-  /** The revision of the records this changes, now. Null when there is nothing yet. */
-  revision?: (ctx: ActionCtx, input: Record<string, unknown>) => Promise<number | null>;
+  /** The revision of the records this changes, now: a number or a hash of what identifies their state. Null when there is nothing yet. */
+  revision?: (ctx: ActionCtx, input: Record<string, unknown>) => Promise<number | string | null>;
+  /**
+   * Which record the revision is of, when the domain has many (one service, one booking form). A plan keeps one
+   * expected revision per domain and record. Without it the whole domain shares one (Recruiter's one workspace).
+   */
+  scope?: (input: Record<string, unknown>) => string;
+  /** Needs a full plan (not the Recruiter-only plan), as the workspace's own controls do. */
+  fullPlan?: boolean;
   preview?: (ctx: ActionCtx, input: Record<string, unknown>) => Promise<{ ok: true; preview: ActionPreview } | { ok: false; why: string }>;
   /**
    * For a configuration plan's review: what this draft change will do, before and after, read from the records now.
@@ -129,7 +138,7 @@ export type AppAction = {
 };
 
 export function defineAction(action: AppAction): AppAction {
-  if (action.risk !== "read" && !action.catalogAction) throw new Error(`Action ${action.id} changes something and must name its catalog action.`);
+  if (action.risk !== "read" && action.agents.length > 0 && !action.catalogAction) throw new Error(`Action ${action.id} changes something an agent may ask for and must name its catalog action.`);
   if (action.risk === "read" && action.catalogAction) throw new Error(`Action ${action.id} only reads and must not name a catalog action.`);
   if (action.risk === "live" && action.approval !== "exact_preview") throw new Error(`Action ${action.id} changes live behavior and must be approved from its exact preview.`);
   if (action.approval === "exact_preview" && !action.preview) throw new Error(`Action ${action.id} needs approval and must have a preview.`);
@@ -165,6 +174,10 @@ export function authorize(ctx: Pick<ActionCtx, "company" | "member" | "role" | "
   const least = leastRole(action, input);
   if (!options.ignoreRole && ROLE_RANK[ctx.role] < ROLE_RANK[least]) return ONLY_WORDS[least];
   if (action.area && !memberMayUse(ctx.member, ctx.role, action.area)) return outsideAreaWords(action.area);
+  if (action.fullPlan) {
+    const plan = verifiedPlan(ctx.company);
+    if (plan && !isFullPlan(plan)) return RECRUITER_ONLY_WORDS;
+  }
   if (action.entitlement) {
     const verdict = agentVerdict(ctx.company, action.entitlement);
     if (!verdict.ok) return verdict.message;

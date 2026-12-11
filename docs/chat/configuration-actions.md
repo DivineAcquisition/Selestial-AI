@@ -14,8 +14,8 @@ Every finding of the earlier audit holds:
 | --- | --- |
 | Recruiter setup tools work in Company Chat, publishing with exact-preview approval | `convex/lib/chat/recruiterSetupTools.ts` |
 | Setup controls and Chat share business functions | `convex/lib/recruiter/setupWork.ts`, `convex/recruiterSetup.ts` |
-| Services: drafts and review submission in Chat; publishing only in the workspace | `convex/lib/chat/serviceTools.ts` (`submit_service_for_review`), `convex/services.ts` (`publish`, owner) |
-| Booking forms: create and edit in Chat; `publish_booking_experience` is `unavailable` | `convex/lib/chat/bookingTools.ts` |
+| Services: drafts and review submission in Chat; publishing only in the workspace (before Phase 4) | `convex/lib/chat/serviceTools.ts` (`submit_service_for_review`), `convex/services.ts` (`publish`, owner) |
+| Booking forms: create and edit in Chat; `publish_booking_experience` was `unavailable` (before Phase 4) | `convex/lib/chat/bookingTools.ts` |
 | Agreements: drafting, revisions, approval, signature requests | `convex/lib/chat/agreementTools.ts` |
 | Approvals bind to the preview | `convex/lib/chat/steps.ts` (`decideStep` re-runs the preview, compares `bindsTo`) |
 | Delegation opens a separate agent conversation | `convex/lib/chat/agentTeamTools.ts` (`hand_to_agent`) |
@@ -56,10 +56,11 @@ Legend: ✅ available · 🟡 partial · ⛔ manual-only (says "do it in the wor
 | Recruiter | Workforce onboarding configuration | ✅ | 🟡 (`prepare_onboarding_reminders`) | — | — |
 | Services | Create / edit draft | ✅ | ✅ | — | ✅ `configure.ts` |
 | Services | Submit for review | ✅ | ✅ approval | — | — |
-| Services | Publish | ✅ Owner | ⛔ | — | — |
+| Services | Publish a draft | ✅ Owner | 🆕 ✅ Owner approval (`publish_service`) | — (by design) | — |
+| Services | Approve a submitted change | ✅ Owner | 🆕 ✅ Owner approval (`approve_service_change`) | — (by design) | — |
 | Booking | Create / edit form | ✅ | ✅ | — | ✅ `configure.ts` |
 | Booking | Publish checklist / preview | ✅ | 🟡 (readiness words) | — | — |
-| Booking | Publish | ✅ Owner | ⛔ `unavailable` | — | — |
+| Booking | Publish | ✅ Owner | 🆕 ✅ Owner approval (`publish_booking_experience`) | — (by design) | — |
 | Agreements | Draft, answer, revise | ✅ | ✅ | — | ✅ `configure.ts` |
 | Agreements | Approve terms | ✅ | ✅ approval | — | — |
 | Agreements | Send for signature | ✅ | ✅ approval | — | — |
@@ -152,7 +153,7 @@ or that an agent started on its own, is charged as usual, and so is every run on
 | 1 | Coverage audit and shared-action design | Done (this page) |
 | 2 | Recruiter configuration through both Company Chat and Recruiter chat | Done: actions, both adapters, identity, catalog, tests |
 | 3 | Durable configuration plans, selected-step approval, visual execution workspace | Done: plans, executor, both chats, plan panel, tests |
-| 4 | Services and Booking through publishing in Chat | Not started |
+| 4 | Services and Booking through publishing in Chat | Done: shared publish actions, Company Chat, plans, tests |
 | 5 | Communications, Dispatch, Knowledge; recovery and production readiness | Not started |
 
 ### Phase 3: configuration plans
@@ -213,6 +214,32 @@ a draft in Agreements with the existing `createAgreement`. Contractor and employ
 pay, classification and legal terms are never filled in; nothing is sent for signature. Recruiter's chat offers it
 as a tool; in Company Chat, `start_agreement` stays the standalone tool and this action is used inside plans.
 
+### Phase 4: Services and Booking Forms through publishing
+
+Three live actions and one read, in `lib/actions/services.ts`, each calling the function the workspace's own Review &
+publish calls, so every check it makes still applies:
+
+| Action (tool) | Who | Calls | Preview shows | Refuses |
+| --- | --- | --- | --- | --- |
+| `publish_service` | Owner | `services.ts` `publishServiceDraft` (submit → approve for the exact hash → publish or schedule, one transaction) | what changes, prices before → after, the live version it replaces, the effect on quotes, booked visits, proposals, recurring customers, property prices, booking forms, agreements; the reason; whether customers should be told or agreements reviewed | no draft, illustrative template amounts or another blocker, same as live, no reason, archived |
+| `approve_service_change` | Owner | `services.ts` `approveServiceChange` (publish: true) | the submitted change's reason, changes, prices, impact and concerns | not in review, the live version or the draft moved since it was submitted |
+| `list_service_changes` | Owner, Manager | read | open changes and their ids | — |
+| `publish_booking_experience` | Owner | `bookingExperiences.ts` `publishDefinition` | the public address, services offered (prices from Services), instant or request, payment and agreement from the booking rules, the version it replaces, checklist warnings | anything the publish checklist blocks, already live as drafted, archived |
+
+- Nothing is published until the Owner presses Approve on the exact preview; the preview is computed again at that
+  moment and the approval applies only while its binding (service, draft revision, live and latest versions, reason
+  and notice flags; for a form its draft revision, live version, status and address) is unchanged. An edit made after
+  the preview expires it.
+- No agent is offered these (`agents: []`, checked by a test). They need a full plan, like the workspace, so on the
+  Recruiter-only plan they are refused, and Recruiter's hiring setup conversation keeps its plans to Recruiter's setup.
+- Managers keep drafting and submitting (`submit_service_for_review`); the Owner approves the exact submitted change.
+- In a plan, each service and each form has its own revision (`scope`), so a plan can publish a service and then the
+  booking form that offers it: the form's step names the service step in `dependsOn`, waits, and gets its exact
+  preview, for its own approval, once the service is live.
+- Publishing is recorded in the service's history as approved in chat (`service.approved` with `inChat`), with the
+  approving Owner as the actor; rollback is unchanged (Services › history; Booking Forms › versions).
+- No AI credits: publishing is deterministic code.
+
 ## 5. Product decisions
 
 Decided by the Owner on December 10, 2026:
@@ -270,4 +297,16 @@ Decided by the Owner on December 10, 2026:
 `src/components/app/plans/plan-workspace.test.tsx`: the panel shows before → after, effects, the Owner's steps without
 a checkbox, publishing waiting for its exact preview, real progress and verified results, and decision chips.
 
-Existing suites for the setup workspace, Company Chat, agent chat, the runtime, the catalog and controls pass unchanged.
+`convex/publishingChat.test.ts`:
+
+- a service is published only after the Owner approves the exact preview, and is live, verified, recorded as in chat;
+- an edit after the preview expires the approval; illustrative amounts and a draft the same as live are refused;
+- a Manager submits and the Owner approves that exact change from chat; Managers are not offered publishing or
+  approving and are refused if they call it;
+- the Recruiter-only plan is refused, and the hiring setup conversation can't plan a publish;
+- a booking form the checklist blocks is refused; a ready one shows its public address and is published on approval;
+- a plan publishes a service, then shows the booking form's exact preview and publishes it on its own approval;
+- a draft edited after the plan's approval blocks the step and publishes nothing.
+
+Existing suites for the setup workspace, Company Chat, agent chat, the runtime, the catalog and controls pass (two
+assertions that Chat never publishes were updated to the new rule: publishing needs the Owner's approved preview).

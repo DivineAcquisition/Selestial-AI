@@ -52,7 +52,7 @@ async function memberName(ctx: QueryCtx, id: Id<"members"> | undefined): Promise
   return m?.name ?? "A former member";
 }
 
-function publicUrl(handle: string | undefined, slug: string): string | null {
+export function publicUrl(handle: string | undefined, slug: string): string | null {
   return handle ? `${siteOrigin()}/b/${handle}/${slug}` : null;
 }
 
@@ -484,7 +484,8 @@ async function versionRow(ctx: QueryCtx, experience: Doc<"bookingExperiences">, 
     .unique();
 }
 
-async function publishDefinition(ctx: MutationCtx & MemberAccess, experience: Doc<"bookingExperiences">, definition: Definition, note: string | undefined, restoredFrom?: number) {
+/** Publishes a definition as a new version, after its readiness check. Shared by the builder, rollback and Chat (lib/actions/booking.ts). */
+export async function publishDefinition(ctx: MutationCtx & MemberAccess, experience: Doc<"bookingExperiences">, definition: Definition, note: string | undefined, restoredFrom?: number) {
   const def = normalizeDefinition(definition);
   const settings = await bookingSettingsOf(ctx, ctx.company);
   const items = await readiness(ctx, ctx.company, def, settings, await catalogOf(ctx, ctx.companyId));

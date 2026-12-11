@@ -95,6 +95,11 @@ const NO_EFFECTS: Effects = {
   irreversible: [],
 };
 
+/** The record a step's revision is of: its domain, or one record in it (one service, one booking form). */
+export function scopeKey(action: AppAction, input: Record<string, unknown>): string {
+  return action.scope ? `${action.domain}:${action.scope(input)}` : action.domain;
+}
+
 function stripRevision(input: Record<string, unknown>): Record<string, unknown> {
   const copy = { ...input };
   delete copy.revision;
@@ -199,7 +204,7 @@ export async function preparePlan(ctx: ActionCtx, input: PrepareInput): Promise<
   // What each step will change, read now. A live step after earlier steps of its domain is previewed exactly once they are done.
   const rows: Omit<Step, "_id" | "_creationTime" | "planId">[] = [];
   const domains: string[] = [];
-  const revisions: { domain: string; revision: number | null }[] = [];
+  const revisions: { domain: string; revision: number | string | null }[] = [];
   let order = kept.length ? Math.max(...kept.map((step) => step.order)) + 1 : 0;
   for (const { spec, action, input: stepInput } of ready) {
     const earlierSameDomain = ready
@@ -207,11 +212,11 @@ export async function preparePlan(ctx: ActionCtx, input: PrepareInput): Promise<
         0,
         ready.findIndex((row) => row.spec.key === spec.key),
       )
-      .filter((row) => row.action.domain === action.domain);
-    if (!domains.includes(action.domain)) {
-      domains.push(action.domain);
+      .filter((row) => scopeKey(row.action, row.input) === scopeKey(action, stepInput));
+    if (!domains.includes(action.domain)) domains.push(action.domain);
+    if (!revisions.some((row) => row.domain === scopeKey(action, stepInput))) {
       revisions.push({
-        domain: action.domain,
+        domain: scopeKey(action, stepInput),
         revision: action.revision ? await action.revision(ctx, stepInput) : null,
       });
     }
@@ -220,8 +225,10 @@ export async function preparePlan(ctx: ActionCtx, input: PrepareInput): Promise<
     let dependencyNote: string | undefined;
     if (action.approval === "exact_preview") {
       for (const row of earlierSameDomain) if (!dependsOn.includes(row.spec.key)) dependsOn.push(row.spec.key);
-      if (earlierSameDomain.length) {
-        dependencyNote = "Waits for the earlier steps of this setup, so it uses what they save.";
+      // Also a step that depends on another one not done yet: its preview would describe the state before that step.
+      const waitsOnDependency = (spec.dependsOn ?? []).some((dep) => !doneKeys.has(dep));
+      if (earlierSameDomain.length || waitsOnDependency) {
+        dependencyNote = earlierSameDomain.length ? "Waits for the earlier steps of this setup, so it uses what they save." : "Waits for the steps it depends on, so its preview shows what they change.";
         preview = {
           kind: "after_dependencies",
           summary: action.label,
@@ -415,7 +422,7 @@ export async function approvePlan(
   // Fresh: nobody changed what the plan was prepared from, and every exact preview is still what was shown.
   for (const step of selected) {
     const action = ACTION_BY_ID.get(step.actionId)!;
-    const expected = plan.revisions.find((row) => row.domain === step.domain);
+    const expected = plan.revisions.find((row) => row.domain === scopeKey(action, step.input));
     if (action.revision && expected && expected.revision !== null && (await action.revision(actx, step.input)) !== expected.revision) {
       throw planError("Something this plan changes was edited after it was prepared. Ask for the plan again, so you approve what will really change.");
     }
@@ -605,7 +612,7 @@ export async function applyStep(ctx: MutationCtx, planId: Id<"configurationPlans
     const refusal = await agentRefusal(ctx, company, plan.origin.agent, action.catalogAction);
     if (refusal) throw planStop("blocked", refusal);
   }
-  const expected = plan.revisions.find((row) => row.domain === step.domain);
+  const expected = plan.revisions.find((row) => row.domain === scopeKey(action, step.input));
   if (action.revision && expected && expected.revision !== null && (await action.revision(actx, step.input)) !== expected.revision) {
     throw planStop("blocked", "Someone changed this setup after the plan was approved, so this step wasn't applied over their change. Ask for the rest of the plan again.");
   }
@@ -622,7 +629,7 @@ export async function applyStep(ctx: MutationCtx, planId: Id<"configurationPlans
   if (action.revision && expected) {
     const after = await action.revision(actx, step.input);
     await ctx.db.patch(planId, {
-      revisions: plan.revisions.map((row) => (row.domain === step.domain ? { domain: row.domain, revision: after } : row)),
+      revisions: plan.revisions.map((row) => (row.domain === scopeKey(action, step.input) ? { domain: row.domain, revision: after } : row)),
       heartbeatAt: at,
       updatedAt: at,
     });

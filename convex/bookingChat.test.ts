@@ -1,6 +1,6 @@
 /**
  * Booking Experiences through Company Chat. The model is the scripted mock, so what is checked is the
- * tools: they edit the same draft the builder shows, through the same revision check, never publish,
+ * tools: they edit the same draft the builder shows, through the same revision check, publish only from an Owner-approved preview,
  * never touch prices or payment rules, and say what changed and what still blocks publishing.
  *
  * @vitest-environment edge-runtime
@@ -108,7 +108,7 @@ describe("Booking Experiences in Company Chat", () => {
     expect(got.draft.steps.find((x: { id: string }) => x.id === "service")!.copy.title).toBe("Pick your clean");
     expect(got.experience.publishedVersion ?? null).toBeNull();
 
-    // Publishing is not a Chat action, and nothing was published.
+    // Publishing needs the form named and its exact preview approved by the Owner; asked without either, nothing was published.
     mockChat.script = [{ toolCalls: [{ name: "publish_booking_experience", input: {} }] }, { text: "The Owner publishes it in the builder." }];
     await ask(s, s.as, "Publish it.");
     const [publishing] = await resultsOf(s, "publish_booking_experience");

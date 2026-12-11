@@ -81,10 +81,10 @@ export const planTables = {
       }),
     ),
     /**
-     * The revision each domain must still have for the next step to apply: read when the plan was prepared, and
+     * The revision each domain (or each record in it, "services:<id>") must still have for the next step to apply: read when the plan was prepared, and
      * moved forward by each of the plan's own steps. Anyone else's change in between blocks the plan.
      */
-    revisions: v.array(v.object({ domain: v.string(), revision: v.union(v.number(), v.null()) })),
+    revisions: v.array(v.object({ domain: v.string(), revision: v.union(v.number(), v.string(), v.null()) })),
     /** The records the plan works on, fixed when it is prepared (the requester's setup workspace). */
     targets: v.object({
       recruiterSetupId: v.optional(v.id("recruiterSetups")),

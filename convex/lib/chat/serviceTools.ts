@@ -4,8 +4,9 @@
  * is now. Chat makes real, structured changes to the one draft the workspace shows; a person sees
  * "Selestial, asked by <name> in Chat" as its author.
  *
- * What Chat can never do: publish, approve, or confirm that template amounts suit the market. Those are
- * the Owner's, in the workspace. Prices come from the engine; the model passes inputs and amounts the
+ * Publishing and approving are the Owner's, and happen only when the Owner approves the exact preview
+ * (publish_service, approve_service_change in lib/actions/services.ts). Chat never confirms that template
+ * amounts suit the market: a draft that still has them is refused. Prices come from the engine; the model passes inputs and amounts the
  * person gave, and never computes a price itself.
  */
 import type { Doc, Id } from "../../_generated/dataModel";
@@ -25,6 +26,8 @@ import { dayOf, engineInput, priceInForce, propertyName, proposePropertyPrice, r
 import { formatCents, lowerFirst } from "../services/words";
 import { recordEdit, staleRequest } from "../services/edits";
 import { type Field, stableHash } from "./fields";
+import { chatToolFromAction } from "../actions/chatAdapter";
+import { SERVICE_ACTIONS } from "../actions/services";
 import type { ChatTool, Outcome, ToolCtx } from "./tools";
 
 const refused = (why: string, data?: Record<string, unknown>): Outcome => ({ status: "refused", why, data });
@@ -528,7 +531,7 @@ export const SERVICE_TOOLS: ChatTool[] = [
   {
     name: "submit_service_for_review",
     label: "Submitting for the Owner's review",
-    description: "Submit a service's draft for review: it becomes a new version waiting in Services › Changes. Owners and Managers, after the person approves in chat. It does not publish: only the Owner publishes, in the workspace. Say what blocks it if it is not ready.",
+    description: "Submit a service's draft for review: it becomes a new version waiting in Services › Changes. Owners and Managers, after the person approves in chat. It does not publish: the Owner publishes with publish_service or approves it with approve_service_change. Say what blocks it if it is not ready.",
     kind: "write",
     minimumRole: "manager",
     confirm: true,
@@ -720,4 +723,6 @@ export const SERVICE_TOOLS: ChatTool[] = [
       };
     },
   },
+  // Publishing and approving are shared actions (lib/actions/services.ts): the Owner approves the exact preview first.
+  ...SERVICE_ACTIONS.map((action) => chatToolFromAction(action)),
 ];
