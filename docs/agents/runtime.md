@@ -44,14 +44,24 @@ Every agent works for the people who ask it without being switched on: agent cha
 asks and follow-ups that come from them run with no `agentRuntimeSettings` row (`settings.ts` `runtimeEnabled` with
 `forPerson`). Once the Owner switches an agent off (`setAgent` with `enabled: false` stores `switchedOff`), it does
 not answer in its chat either, until switched on again; pausing the agent, both kill switches, the plan and the
-daily limits stop it as before. Work nobody asked for (events, schedules) still needs `enabled`: until then the
-older automatic paths below handle it, so nothing is handled twice. Settings › Agents says which applies per agent.
+daily limits stop it as before. Every member can chat with the agents they have access to, Office staff included; an
+agent's own feed (what it did on its own) stays with managers and the Owner.
 
-## The older workflows stand down
+Work nobody asked for (events, schedules) is on by default as well (`AGENT_EVENTS_DEFAULT=off` on the deployment
+returns to "only once switched on"; the test setup sets it). The daily sweeps reach every company in batches
+(`triggers/schedule.ts` `sweepBatch`).
 
-When the runtime is on for an agent, `authorityFor` reports that agent as **paused** to every mutation that is not
-the runtime's own, so the older automatic paths take no action and nothing is handled twice. The runtime's calls
-carry their run on the context and are not affected. Queries are not affected either, so pages show levels as before.
+## The older workflows stand down, one action at a time (`runtime/takeover.ts`)
+
+The runtime takes over only the catalog actions its own tools carry out (`RUNTIME_ACTIONS`, kept equal to the tools
+by `agents/noLimits.test.ts`). For those, `authorityFor` reports the agent as **paused** to every mutation that is not
+the runtime's own, so the older automatic paths take no action and nothing is handled twice. Every other action (a
+cleaner's visit reminder, an onboarding reminder, a feedback request, a detector) stays with its workflow.
+
+And only while the runtime can work (`whoWorks`): the agent isn't switched off, `mayRun` passes (plan, billing,
+credits) and today's spend is under the company's $20. Otherwise the workflow does the work as before, and no event
+run is opened. The kill switches stop both. The runtime's calls carry their run on the context and are not affected;
+queries are not affected either, so pages show levels as before.
 
 ## Tools per agent (`convex/agents/tools/`)
 
@@ -79,10 +89,11 @@ them sends a message or moves money):
 |---|---|---|
 | `look_up` | read | Runs any of Company Chat's read tools (schedule, customers, cleaners, jobs, invoices, pipeline, quality, services, hiring setup). In a run a person's agent chat started (directly, or through `ask_agent` and `follow_up_later` from it), the tool runs as that person would run it in Company Chat: their role and areas, so a manager's chat never reads what only the Owner may. A run nobody started in a chat (an event, a schedule) reads at the Owner's level. Arguments are a JSON object, checked against that tool's own input. |
 | `prepare_draft` | internal write | Every Company Chat drafting tool, saved drafts and agreements included (recorded as the agent's, `lib/chat/origin.ts`), and Recruiter's role, application and message wording. A draft sends nothing. |
-| `view_visit_photos` | read | Up to six of a visit's photos (after-photos first) with its checklist, shown to the model. Off when the Owner switched photo review off. |
+| `view_visit_photos` | read | Ten of a visit's photos at a time (after-photos first, `from` for the next ones) with its checklist, shown to the model. Off when the Owner switched photo review off. |
 | `search_saved_drafts` | read | Words in the title or text of the acting person's saved drafts. Off when document search is off. |
 | `ask_agent` | internal write | Starts a run of another agent, Prospector included, with a task (`trigger.name` `agent.ask`), for the same person. Work can be passed on at most 3 times (`MAX_ASK_DEPTH`). |
 | `follow_up_later` | internal write | Starts this agent again in 1 hour to 30 days with a note (`agent.follow_up`). |
+| `repeat_work`, `stop_repeating` | internal write | Repeats work on a schedule a person asked for (daily to monthly, up to a year, at most 104 times; `agentRoutines`, `runtime/routines.ts`). Each time a run starts for the same person under every run check; if the agent can't start then, that time is skipped. Listed with a Stop button in Settings › Agents; 25 per company at most. |
 
 Not offered (`NOT_FOR_AGENTS`): reading or handing work to agent chats (that is Selestial AI's), applicant briefs,
 video review, Company Chat's photo review and document search (the agent looks and searches itself, above), and
@@ -103,10 +114,15 @@ shared action (as that person, with the setup revision), any other run this Owne
 ### Doing what the person asked in the app (`appActions.ts`, December 11, 2026)
 
 Production showed agents answering "I can't" to plain requests: Sales asked twice to create a booking form, Recruiter
-asked to match an application to a role and to clear out 189 pending applicants. Every agent except Prospector now
-has `use_app_action`, which runs any of Company Chat's write and draft actions (the same functions, input checks,
-role rules, specialist and area limits). Marketing gets the drafting ones only. Actions that belong to one chat
-conversation are left out (`NOT_OFFERED`).
+asked to match an application to a role and to clear out 189 pending applicants. Every agent now has
+`use_app_action`, which runs any of Company Chat's write and draft actions (the same functions, input checks, role
+rules, specialist and area limits), including messaging a client, refunds and credits, and sending an agreement for
+signature (`lib/chat/actionTools.ts`), each after approval of its exact preview. Marketing gets the drafting ones and
+its own campaign draft and content plan. Only the applicant briefs and `hand_to_agent` are left out (`NOT_OFFERED`).
+
+Agent chat takes up to 8 pictures or documents per message: PDFs go to the model as documents, Word and text files
+as their text (`loop.ts` `readForModel`), up to 12 files per request. A run a person asked for has $2 of model spend
+and 20 minutes (`PERSON_LIMITS`).
 
 Who decides, under the catalog action `<agent>.app_action` (standard: act):
 

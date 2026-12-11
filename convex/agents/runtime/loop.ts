@@ -7,6 +7,8 @@
  * budget and the timeout. A run that proposes an action stops there and waits; a decision resumes it
  * (runs.ts noteDecision).
  */
+import { cleanText, docxText, WORD_TYPE } from "../../lib/recruiter/documentFiles";
+import { inflateRaw } from "../../lib/recruiter/inflate";
 import { v } from "convex/values";
 
 import { internal } from "../../_generated/api";
@@ -52,10 +54,30 @@ export async function finish(ctx: MutationCtx, run: Doc<"agentRuns">, status: "d
   await postRunState(ctx, run._id, status, words);
 }
 
-/** The most pictures sent with one request, newest first; older ones stay in the record, not in the request. */
-const MAX_IMAGES_PER_REQUEST = 8;
+/** The most pictures and documents sent with one request, newest first; older ones stay in the record, not in the request. */
+const MAX_IMAGES_PER_REQUEST = 12;
 /** Larger files are not sent: the provider refuses them. */
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const MAX_PDF_BYTES = 20 * 1024 * 1024;
+/** A text or Word document is sent as its text, up to this many characters. */
+const MAX_DOCUMENT_CHARS = 60_000;
+
+/**
+ * A file a person attached in agent chat, read for the model: a picture or a PDF as bytes, a text or Word file as
+ * its text (sent as "text/plain", base64). Anything else, or too large, is left out.
+ */
+async function readForModel(blob: Blob): Promise<ImageRef | null> {
+  if (/^image\/(jpeg|png|gif|webp)$/.test(blob.type)) return blob.size <= MAX_IMAGE_BYTES ? { mediaType: blob.type, data: base64(new Uint8Array(await blob.arrayBuffer())) } : null;
+  if (blob.type === "application/pdf") return blob.size <= MAX_PDF_BYTES ? { mediaType: "application/pdf", data: base64(new Uint8Array(await blob.arrayBuffer())) } : null;
+  let text: string | null = null;
+  if (blob.type === WORD_TYPE) {
+    const opened = docxText(new Uint8Array(await blob.arrayBuffer()), inflateRaw);
+    text = opened.ok ? cleanText(opened.text) : null;
+  } else if (/^text\/(plain|csv|markdown)$/.test(blob.type)) text = cleanText(await blob.text());
+  if (!text) return null;
+  const clipped = text.length > MAX_DOCUMENT_CHARS ? `${text.slice(0, MAX_DOCUMENT_CHARS)}\n[The rest of the document was not read.]` : text;
+  return { mediaType: "text/plain", data: base64(new TextEncoder().encode(clipped)) };
+}
 
 function base64(bytes: Uint8Array): string {
   let binary = "";
@@ -80,7 +102,7 @@ export async function withImages(ctx: Pick<ActionCtx, "storage">, messages: LLMM
       if (budget <= 0) continue;
       if (!cache.has(ref.storageId)) {
         const blob = await ctx.storage.get(ref.storageId as Id<"_storage">);
-        cache.set(ref.storageId, blob && blob.size <= MAX_IMAGE_BYTES && /^image\/(jpeg|png|gif|webp)$/.test(blob.type) ? { mediaType: blob.type, data: base64(new Uint8Array(await blob.arrayBuffer())) } : null);
+        cache.set(ref.storageId, blob ? await readForModel(blob) : null);
       }
       const loaded = cache.get(ref.storageId);
       if (loaded) {

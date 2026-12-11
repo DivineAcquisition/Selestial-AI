@@ -13,7 +13,7 @@ import { ProviderError, type ImageRef, type LLMMessage, type LLMProvider, type L
 
 type Options = { apiKey: string; model: string; timeoutMs: number; rates: LLMProvider["rates"] };
 
-type Part = { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } };
+type Part = { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } } | { type: "file"; file: { filename: string; file_data: string } };
 type OpenAiMessage =
   | { role: "system"; content: string }
   | { role: "user"; content: string | Part[] }
@@ -30,8 +30,17 @@ type Completion = {
 export { openRouterModelId };
 
 const MEDIA_TYPES: readonly string[] = ["image/jpeg", "image/png", "image/gif", "image/webp"];
+const fromBase64 = (data: string) => new TextDecoder().decode(Uint8Array.from(atob(data), (c) => c.charCodeAt(0)));
+
+/** Pictures, PDFs (as files) and a text or Word file as its text, marked as an attached document. */
 function imageParts(images: ImageRef[] | undefined): Part[] {
-  return (images ?? []).flatMap((image) => ("data" in image && MEDIA_TYPES.includes(image.mediaType) ? [{ type: "image_url" as const, image_url: { url: `data:${image.mediaType};base64,${image.data}` } }] : []));
+  return (images ?? []).flatMap((image): Part[] => {
+    if (!("data" in image)) return [];
+    if (MEDIA_TYPES.includes(image.mediaType)) return [{ type: "image_url", image_url: { url: `data:${image.mediaType};base64,${image.data}` } }];
+    if (image.mediaType === "application/pdf") return [{ type: "file", file: { filename: "document.pdf", file_data: `data:application/pdf;base64,${image.data}` } }];
+    if (image.mediaType === "text/plain") return [{ type: "text", text: `<attached_document>\n${fromBase64(image.data)}\n</attached_document>` }];
+    return [];
+  });
 }
 
 export function toOpenRouterMessages(system: string, messages: LLMMessage[]): OpenAiMessage[] {

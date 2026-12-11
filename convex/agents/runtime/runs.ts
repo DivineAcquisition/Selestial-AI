@@ -15,13 +15,19 @@ import { routeFor, type Reasoning } from "../../intelligence/router";
 import type { Agent } from "../../lib/statuses";
 import { untrusted as wrapUntrusted } from "./safety";
 import { ACTIVE_RUN_STATUSES } from "./schema";
-import { bumpUsage, runtimeEnabled } from "./settings";
+import { bumpUsage, runtimeEnabled, settingsOf } from "./settings";
+import { whoWorks } from "./takeover";
 
 const MINUTE = 60_000;
 export const DEFAULT_LIMITS = { maxSteps: 12, maxCostMicros: 500_000, timeoutMs: 8 * MINUTE } as const;
 
 /** Steps for work a person asked for, and the asks and follow-ups that come from it, as an agent chat gets. */
 export const PERSON_STEPS = 24;
+/**
+ * Model spend and time for work a person asked for (the Owner's decision of December 11, 2026): long requests with
+ * photos and several actions finish instead of stopping at the event budget. The company's $20 a day still applies.
+ */
+export const PERSON_LIMITS = { maxSteps: PERSON_STEPS, maxCostMicros: 2_000_000, timeoutMs: 20 * MINUTE } as const;
 
 /**
  * A run a person asked for (or one that comes from such a run) can take as many steps as an agent chat, whatever level
@@ -29,9 +35,9 @@ export const PERSON_STEPS = 24;
  */
 export function personLimits(route: Doc<"agentRuns">["limits"]): Doc<"agentRuns">["limits"] {
   return {
-    maxSteps: Math.max(route.maxSteps, PERSON_STEPS),
-    maxCostMicros: Math.max(route.maxCostMicros, DEFAULT_LIMITS.maxCostMicros),
-    timeoutMs: Math.max(route.timeoutMs, DEFAULT_LIMITS.timeoutMs),
+    maxSteps: Math.max(route.maxSteps, PERSON_LIMITS.maxSteps),
+    maxCostMicros: Math.max(route.maxCostMicros, PERSON_LIMITS.maxCostMicros),
+    timeoutMs: Math.max(route.timeoutMs, PERSON_LIMITS.timeoutMs),
   };
 }
 
@@ -77,6 +83,12 @@ export async function enqueueAgentRun(
   },
 ): Promise<Enqueued | null> {
   if (!(await runtimeEnabled(ctx, input.companyId, input.agent, input.requestedBy !== undefined))) return null;
+  // Work nobody asked for, on an agent the Owner didn't switch on by hand: the runtime starts it only while it can
+  // work (takeover.ts); otherwise the older workflow does it, as before, and no run is opened.
+  if (input.requestedBy === undefined && (await settingsOf(ctx, input.companyId, input.agent))?.enabled !== true) {
+    const company = await ctx.db.get(input.companyId);
+    if (!company || (await whoWorks(ctx, company, input.agent)) !== "runtime") return null;
+  }
   const dedupKey = input.dedupKey.slice(0, 300);
   const seen = await ctx.db
     .query("agentRuns")

@@ -208,7 +208,26 @@ export const send = companyMutation({
     /** An agent drafted it and this person approved it. */
     fromAgentDraft: v.optional(v.boolean()),
   },
-  handler: async (ctx, args) => {
+  handler: async (ctx, args) => sendClientMessage(ctx, args),
+});
+
+export type ClientMessageInput = {
+  customerId: Id<"customers">;
+  contactId: Id<"clientContacts"> | null;
+  channel: Channel;
+  to: string;
+  subject?: string;
+  body: string;
+  about?: { table: (typeof ABOUT_TABLES)[number]; id: string };
+  sendAt?: number;
+  fromAgentDraft?: boolean;
+};
+
+/**
+ * Sends a message to a client, now or at a time, to the recipient and address the person saw: the one way a
+ * person's Conversations and an approved Chat or agent message both send (lib/chat/clientTools.ts).
+ */
+export async function sendClientMessage(ctx: MutationCtx & MemberAccess, args: ClientMessageInput) {
     const customer = await owned(ctx, args.customerId);
     if (customer.status === "archived") throw userError("Restore the client before messaging them.");
     const draftedBy = args.fromAgentDraft ? "agent" : "person";
@@ -261,8 +280,7 @@ export const send = companyMutation({
     // A person's own words to a client whose question Selestial couldn't answer: offered to approvers as a possible answer.
     if (draftedBy === "person") await suggestFromReply(ctx, { companyId: ctx.companyId, customerId: customer._id, memberName: ctx.member.name, customerName: customer.name, body, messageId });
     return { messageId, status, sendAt: sendAt ?? null, words: status === "held" && !args.sendAt && !answer.ok ? answer.words : null };
-  },
-});
+}
 
 /** Cancels a scheduled follow-up that has not gone. */
 export const cancelScheduled = companyMutation({

@@ -22,29 +22,23 @@ import type { Field } from "../../lib/chat/fields";
 import type { Role } from "../../lib/roles";
 import type { Agent } from "../../lib/statuses";
 import { defineTool, type AgentTool, type Executed, type Review, type ToolCtx } from "../runtime/tool";
-import { ownerOf } from "./workspace";
+import { chatCtxFor, ownerOf } from "./workspace";
 
-/** Chat actions that read or write the chat conversation itself, or overlap a runtime tool: not offered. */
-const NOT_OFFERED = new Set([
-  "start_agreement",
-  "record_agreement_answers",
-  "revise_agreement_section",
-  "prepare_applicant_brief",
-  "correct_applicant_brief",
-  "propose_company_knowledge",
-  "draft_marketing_campaign",
-  "plan_marketing_content",
-  "edit_service_draft",
-  "start_research",
-  "save_draft",
-  "revise_draft",
-  "record_draft_status",
-  "hand_to_agent",
-]);
+/**
+ * Chat actions not offered: the applicant brief tools work on one Company Chat conversation's applicant files, and
+ * hand_to_agent is Company Chat's way to reach an agent (agents use ask_agent). Every other action is offered; the
+ * ones that belong to a chat conversation run with the agent's run as their origin (workspace.ts chatCtxFor,
+ * lib/chat/origin.ts), so drafts, agreements and research are recorded as the agent's.
+ */
+const NOT_OFFERED = new Set(["prepare_applicant_brief", "correct_applicant_brief", "hand_to_agent"]);
 
 export const APP_ACTIONS: readonly ChatTool[] = ALL_TOOLS.filter((tool) => (tool.kind === "write" || tool.kind === "draft") && !NOT_OFFERED.has(tool.name));
-/** Marketing only drafts: it never publishes, launches or sends (convex/marketingReadOnly.test.ts). */
-const DRAFT_ONLY: readonly ChatTool[] = APP_ACTIONS.filter((tool) => tool.kind === "draft");
+/**
+ * Marketing only drafts: it never publishes, launches or sends (convex/marketingReadOnly.test.ts). Its own campaign
+ * draft and content plan start drafting work and nothing more, and each waits for a person's approval first.
+ */
+export const MARKETING_DRAFTING = new Set(["draft_marketing_campaign", "plan_marketing_content"]);
+const DRAFT_ONLY: readonly ChatTool[] = APP_ACTIONS.filter((tool) => tool.kind === "draft" || MARKETING_DRAFTING.has(tool.name));
 
 function signature(tool: ChatTool): string {
   const args = Object.entries(tool.input.properties).map(([key, field]: [string, Field]) => `${key}${field.optional ? "?" : ""}`);
@@ -70,16 +64,7 @@ async function actingFor(ctx: ToolCtx): Promise<Acting | null> {
 }
 
 function chatCtxOf(ctx: ToolCtx, acting: Acting): ChatToolCtx {
-  return {
-    ...ctx,
-    company: ctx.company,
-    member: acting.member,
-    role: acting.role,
-    // Never read by the actions offered here (NOT_OFFERED keeps out the ones that do).
-    conversationId: "" as unknown as Id<"conversations">,
-    runId: ctx.run._id as unknown as Id<"chatRuns">,
-    idempotencyKey: ctx.idempotencyKey,
-  };
+  return chatCtxFor(ctx, acting.member, acting.role);
 }
 
 type Prepared = { tool: ChatTool; args: Record<string, unknown>; acting: Acting } | { why: string };

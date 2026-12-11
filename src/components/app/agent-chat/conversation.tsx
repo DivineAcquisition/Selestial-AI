@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { useCompany } from "@/components/app/company";
 import { messageOf } from "@/components/app/form";
 import { PlanAnswerContext } from "@/components/app/plans/plan-workspace";
-import { ArrowUp, Brain, MapPin, Paperclip, Square, X } from "@/components/icons";
+import { ArrowUp, Brain, FileText, MapPin, Paperclip, Square, X } from "@/components/icons";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 
@@ -29,10 +29,13 @@ export const SUGGESTIONS: Record<Agent, string[]> = {
   prospector: ["Show suitable accounts", "Which accounts still need research?", "Who looks like the best fit?"],
 };
 
-type Pending = { key: string; name: string; preview: string; storageId: string | null; error: string | null };
+type Pending = { key: string; name: string; preview: string; picture: boolean; storageId: string | null; error: string | null };
 
-const MAX_PICTURES = 4;
-const ACCEPT = "image/png,image/jpeg,image/webp";
+const MAX_PICTURES = 8;
+const PICTURE_TYPES = ["image/png", "image/jpeg", "image/webp"];
+/** Documents the agent reads: a PDF as is, a Word or text file as its text. */
+const DOCUMENT_TYPES = ["application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "text/plain", "text/csv", "text/markdown"];
+const ACCEPT = [...PICTURE_TYPES, ...DOCUMENT_TYPES].join(",");
 
 function Composer({ agent, name, disabled, busy, working, onSend, onStop, context, autoFocus, canDeep }: { agent: Agent; name: string; disabled: string | null; busy: boolean; working: boolean; onSend: (text: string, images: string[], withPage: boolean, deep: boolean) => Promise<boolean>; canDeep: boolean; onStop: () => void; context: { path: string; label?: string } | null; autoFocus?: boolean }) {
   const { companyId } = useCompany();
@@ -58,10 +61,12 @@ function Composer({ agent, name, disabled, busy, working, onSend, onStop, contex
   const add = async (files: FileList | File[]) => {
     for (const picked of Array.from(files).slice(0, MAX_PICTURES - pictures.length)) {
       const key = `${picked.name}-${picked.size}-${Math.random()}`;
-      setPictures((list) => [...list, { key, name: picked.name, preview: URL.createObjectURL(picked), storageId: null, error: null }]);
+      const picture = PICTURE_TYPES.includes(picked.type);
+      setPictures((list) => [...list, { key, name: picked.name, preview: picture ? URL.createObjectURL(picked) : "", picture, storageId: null, error: null }]);
       try {
-        if (!ACCEPT.split(",").includes(picked.type)) throw new Error("Attach a PNG, JPEG or WebP picture.");
-        if (picked.size > 5 * 1024 * 1024) throw new Error("Pictures up to 5 MB.");
+        if (!picture && !DOCUMENT_TYPES.includes(picked.type)) throw new Error("Attach a picture (PNG, JPEG, WebP), a PDF, a Word file or a text file.");
+        if (picture && picked.size > 5 * 1024 * 1024) throw new Error("Pictures up to 5 MB.");
+        if (!picture && picked.size > 20 * 1024 * 1024) throw new Error("Documents up to 20 MB.");
         const url = await uploadUrl({ companyId });
         const response = await fetch(url, { method: "POST", headers: { "Content-Type": picked.type }, body: picked });
         if (!response.ok) throw new Error("The upload didn't finish.");
@@ -84,7 +89,7 @@ function Composer({ agent, name, disabled, busy, working, onSend, onStop, contex
     if (sent) {
       setText("");
       setDeep(false);
-      for (const p of pictures) URL.revokeObjectURL(p.preview);
+      for (const p of pictures) if (p.preview) URL.revokeObjectURL(p.preview);
       setPictures([]);
     }
   };
@@ -102,8 +107,15 @@ function Composer({ agent, name, disabled, busy, working, onSend, onStop, contex
         <ul className="flex flex-wrap gap-2 px-3 pt-3">
           {pictures.map((p) => (
             <li key={p.key} className="relative">
-              {/* eslint-disable-next-line @next/next/no-img-element -- a local preview of the picked file */}
-              <img src={p.preview} alt={p.name} className={cn("size-14 rounded-lg border border-border object-cover", (!p.storageId || p.error) && "opacity-50")} />
+              {p.picture ? (
+                // eslint-disable-next-line @next/next/no-img-element -- a local preview of the picked file
+                <img src={p.preview} alt={p.name} className={cn("size-14 rounded-lg border border-border object-cover", (!p.storageId || p.error) && "opacity-50")} />
+              ) : (
+                <span title={p.name} className={cn("flex size-14 flex-col items-center justify-center gap-0.5 rounded-lg border border-border bg-muted px-1 text-center", (!p.storageId || p.error) && "opacity-50")}>
+                  <FileText className="size-4 text-muted-foreground" aria-hidden />
+                  <span className="w-full truncate text-[9px] text-muted-foreground">{p.name}</span>
+                </span>
+              )}
               {!p.storageId && !p.error ? <Spinner className="absolute inset-0 m-auto size-4" /> : null}
               {p.error ? <span className="absolute inset-x-0 bottom-0 truncate rounded-b-lg bg-destructive/90 px-1 text-[9px] text-white" title={p.error}>{p.error}</span> : null}
               <button type="button" onClick={() => setPictures((list) => list.filter((x) => x.key !== p.key))} aria-label={`Remove ${p.name}`} className="absolute -top-1.5 -right-1.5 inline-flex size-5 items-center justify-center rounded-full border border-border bg-card text-muted-foreground hover:text-strong">
@@ -138,7 +150,7 @@ function Composer({ agent, name, disabled, busy, working, onSend, onStop, contex
       />
       <div className="flex items-center gap-1.5 px-2.5 pt-1 pb-2.5">
         <input ref={file} type="file" accept={ACCEPT} multiple className="hidden" onChange={(event) => event.target.files && void add(event.target.files)} />
-        <button type="button" onClick={() => file.current?.click()} disabled={!!disabled || working || pictures.length >= MAX_PICTURES} aria-label="Attach pictures" title={working ? `Attach pictures once ${name} has answered` : "Attach pictures"} className="inline-flex size-8 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-strong disabled:opacity-40">
+        <button type="button" onClick={() => file.current?.click()} disabled={!!disabled || working || pictures.length >= MAX_PICTURES} aria-label="Attach pictures or documents" title={working ? `Attach files once ${name} has answered` : "Attach pictures or documents (PDF, Word, text)"} className="inline-flex size-8 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-strong disabled:opacity-40">
           <Paperclip className="size-4" aria-hidden />
         </button>
         {context ? (
@@ -167,7 +179,7 @@ function Composer({ agent, name, disabled, busy, working, onSend, onStop, contex
   );
 }
 
-function UserBubble({ text, images, context }: { text: string; images: string[]; context: { path: string; label?: string | null } | null }) {
+function UserBubble({ text, images, files, context }: { text: string; images: string[]; files: { url: string; contentType: string }[]; context: { path: string; label?: string | null } | null }) {
   const [open, setOpen] = useState<number | null>(null);
   return (
     <div className="live-enter ml-auto flex max-w-[85%] flex-col items-end gap-1.5">
@@ -180,6 +192,18 @@ function UserBubble({ text, images, context }: { text: string; images: string[];
             </button>
           ))}
         </div>
+      ) : null}
+      {files.length ? (
+        <ul className="flex flex-wrap justify-end gap-1.5">
+          {files.map((file, index) => (
+            <li key={file.url}>
+              <a href={file.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-card px-3 py-2 text-xs text-strong hover:bg-muted">
+                <FileText className="size-3.5 text-muted-foreground" aria-hidden />
+                {file.contentType === "application/pdf" ? "PDF" : file.contentType.startsWith("text/") ? "Text file" : "Word file"} {files.length > 1 ? index + 1 : ""}
+              </a>
+            </li>
+          ))}
+        </ul>
       ) : null}
       {text ? <p className="rounded-[1.25rem] rounded-br-md bg-brand-500/15 px-4 py-2.5 text-[15px] leading-relaxed whitespace-pre-wrap text-strong">{text}</p> : null}
       {context ? (
@@ -288,7 +312,7 @@ export function Conversation({ agent, name, threadId, onThread, context, about, 
                 {view!.messages.map((message) =>
                   message.role === "user" ? (
                     <div key={message.id} className="grid gap-6">
-                      <UserBubble text={message.text} images={message.images} context={message.context} />
+                      <UserBubble text={message.text} images={message.images} files={message.files} context={message.context} />
                       {message.run ? (
                         <AgentTurn agent={agent} activity={message.run.status === "running" || message.run.status === "queued" ? "working" : message.run.status === "waiting_approval" ? "waiting" : "idle"}>
                           <RunBlock run={message.run} />

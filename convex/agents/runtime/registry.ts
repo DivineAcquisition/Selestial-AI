@@ -52,7 +52,7 @@ function recruiterTools(): AgentTool[] {
 export const AGENT_TOOLS: Record<Agent, AgentTool[]> = {
   // Recruiter prepares its own hiring setup from its chat, with the same actions Company Chat uses.
   recruiter: [...recruiterTools(), ...RECRUITER_RECORD_TOOLS, appActionTool("recruiter")],
-  // Selestial's actions under each agent's own catalog action (tools/appActions.ts). Prospector stays research-only.
+  // Selestial's actions under each agent's own catalog action (tools/appActions.ts).
   // Each lane's own setup from its chat (the Owner's decision of December 11, 2026), as the person who asked and always
   // through approval of the exact preview (tools/configuration.ts): services for Sales, its rules for Dispatch, messaging,
   // email identity and knowledge for Customer Care.
@@ -62,7 +62,8 @@ export const AGENT_TOOLS: Record<Agent, AgentTool[]> = {
   retention: [...RETENTION_TOOLS, appActionTool("retention")],
   quality: [...QUALITY_TOOLS, appActionTool("quality")],
   marketing: [...MARKETING_TOOLS, appActionTool("marketing")],
-  prospector: PROSPECTOR_TOOLS,
+  // Prospector researches and writes to businesses under its own actions; in chat it also does what the person asks.
+  prospector: [...PROSPECTOR_TOOLS, appActionTool("prospector")],
 };
 
 /** Tools a test adds for one agent. Nothing outside a test calls this, and no Convex function exposes it. */

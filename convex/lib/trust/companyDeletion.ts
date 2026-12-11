@@ -287,6 +287,7 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("agentRuntimeSettings", "Per-agent runtime settings: on or off, budget, send cap and tone notes."),
   del("agentRuntimeCompany", "The company's kill switch for agent actions."),
   del("agentDailyUsage", "Daily counts of agent runs, sends and cost."),
+  del("agentRoutines", "Work an agent repeats on a schedule someone asked for: its note, how often and until when."),
   del("agentMemories", "What agents remember about the company and its customers, applicants and cleaners, and the Owner's notes."),
   // The intelligence layer (convex/intelligence/schema.ts).
   del("situations", "Situations found across the business (such as not enough cleaner time), with the forecast behind them."),

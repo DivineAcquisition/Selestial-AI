@@ -17,7 +17,7 @@ import { finish } from "./agents/runtime/loop";
 import { activeRun } from "./agents/runtime/runs";
 import { ACTIVE_RUN_STATUSES } from "./agents/runtime/schema";
 import type { Display } from "./agents/runtime/tool";
-import { managerMutation, managerQuery } from "./lib/builders";
+import { companyMutation, companyQuery } from "./lib/builders";
 import { AGENT_PROFILES } from "./lib/departments";
 import { notFound, userError } from "./lib/errors";
 import { requireAdmitted } from "./lib/files/intake";
@@ -25,7 +25,8 @@ import { allow } from "./lib/rateLimit";
 import { AGENTS, agentValidator } from "./lib/statuses";
 import { freshUpload } from "./lib/uploads";
 
-const MAX_IMAGES = 4;
+/** Pictures and documents (PDF, Word, text) one message can carry. */
+const MAX_IMAGES = 8;
 const WINDOW_MS = 5 * 60_000;
 
 const readable = (ctx: QueryCtx & Access, threadId: Id<"agentThreads">) => readableThread(ctx, ctx, threadId);
@@ -41,14 +42,15 @@ async function readAt(ctx: QueryCtx & Access, threadId: Id<"agentThreads">): Pro
 // ── Lists ────────────────────────────────────────────────────────────────────────────────────────
 
 /** Every agent, with whether this person can talk to it now, its feed and whether anything is unread. */
-export const agents = managerQuery({
+export const agents = companyQuery({
   args: {},
   handler: async (ctx) => {
     const out = [];
     for (const agent of AGENTS) {
       if (!mayUse(ctx, agent)) continue;
       const state = await availability(ctx, ctx, agent);
-      const feed = await ctx.db
+      // Office staff chat with agents for their own requests; what an agent did on its own (its feed) stays with managers.
+      const feed = ctx.role === "office" ? null : await ctx.db
         .query("agentThreads")
         .withIndex("by_company_kind_agent", (q) => q.eq("companyId", ctx.companyId).eq("kind", "feed").eq("agent", agent))
         .first();
@@ -76,7 +78,7 @@ export const agents = managerQuery({
 });
 
 /** This person's recent chats, newest first. */
-export const threads = managerQuery({
+export const threads = companyQuery({
   args: { agent: v.optional(agentValidator) },
   handler: async (ctx, args) => {
     const rows = await ctx.db
@@ -96,13 +98,13 @@ export const threads = managerQuery({
 });
 
 /** How many threads have something this person hasn't read: the launcher's dot. */
-export const unread = managerQuery({
+export const unread = companyQuery({
   args: {},
   handler: async (ctx) => {
     let count = 0;
     const feeds = [];
     for (const agent of AGENTS) {
-      if (!mayUse(ctx, agent)) continue;
+      if (!mayUse(ctx, agent) || ctx.role === "office") continue;
       const feed = await ctx.db
         .query("agentThreads")
         .withIndex("by_company_kind_agent", (q) => q.eq("companyId", ctx.companyId).eq("kind", "feed").eq("agent", agent))
@@ -199,7 +201,7 @@ async function runView(ctx: QueryCtx, companyId: Id<"companies">, runId: Id<"age
   };
 }
 
-export const thread = managerQuery({
+export const thread = companyQuery({
   args: { threadId: v.id("agentThreads") },
   handler: async (ctx, args) => {
     const thread = await readable(ctx, args.threadId);
@@ -214,9 +216,13 @@ export const thread = managerQuery({
     const messages = [];
     for (const message of rows) {
       const images: string[] = [];
+      const files: { url: string; contentType: string }[] = [];
       for (const id of message.images ?? []) {
         const url = await ctx.storage.getUrl(id);
-        if (url) images.push(url);
+        if (!url) continue;
+        const meta = await ctx.db.system.get(id);
+        if (meta?.contentType?.startsWith("image/")) images.push(url);
+        else files.push({ url, contentType: meta?.contentType ?? "application/octet-stream" });
       }
       // A run is shown once, under the first message it answers.
       let run = null;
@@ -224,7 +230,7 @@ export const thread = managerQuery({
         run = await runView(ctx, ctx.companyId, message.runId);
         runs.set(message.runId, run);
       }
-      messages.push({ id: message._id, role: message.role, text: message.text, images, context: message.context ?? null, createdAt: message.createdAt, run });
+      messages.push({ id: message._id, role: message.role, text: message.text, images, files, context: message.context ?? null, createdAt: message.createdAt, run });
     }
     const state = await availability(ctx, ctx, thread.agent);
     return {
@@ -242,7 +248,7 @@ export const thread = managerQuery({
 
 // ── Talking ──────────────────────────────────────────────────────────────────────────────────────
 
-export const send = managerMutation({
+export const send = companyMutation({
   args: {
     threadId: v.optional(v.id("agentThreads")),
     agent: agentValidator,
@@ -252,7 +258,7 @@ export const send = managerMutation({
     deep: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
-    if ((args.images?.length ?? 0) > MAX_IMAGES) throw userError(`Attach up to ${MAX_IMAGES} pictures at a time.`);
+    if ((args.images?.length ?? 0) > MAX_IMAGES) throw userError(`Attach up to ${MAX_IMAGES} files at a time.`);
     if (!(await allow(ctx, `agentChat.send:${ctx.member._id}`, 30, WINDOW_MS))) throw userError("That's a lot of messages in a few minutes. Wait a moment.", "limit");
     const started = await startAgentChat(ctx, ctx, args);
     return { threadId: started.threadId, runId: started.runId };
@@ -260,14 +266,14 @@ export const send = managerMutation({
 });
 
 /** Stops the agent's work on this thread. What it already did stays done. */
-export const stop = managerMutation({
+export const stop = companyMutation({
   args: { threadId: v.id("agentThreads") },
   handler: async (ctx, args) => {
     const thread = await readable(ctx, args.threadId);
     if (!thread || thread.kind !== "chat") notFound();
     const run = await activeRun(ctx, ctx.companyId, thread.agent, `${THREAD_PREFIX}${thread._id}`);
     if (!run || !ACTIVE_RUN_STATUSES.includes(run.status)) return null;
-    await finish(ctx, run, "stopped", `Stopped by ${ctx.member.name ?? "a manager"}.`);
+    await finish(ctx, run, "stopped", `Stopped by ${ctx.member.name ?? "a team member"}.`);
     return null;
   },
 });
@@ -281,7 +287,7 @@ async function markRead(ctx: MutationCtx & Access, threadId: Id<"agentThreads">,
   else await ctx.db.insert("agentThreadReads", { companyId: ctx.companyId, memberId: ctx.member._id, threadId, readAt: at });
 }
 
-export const read = managerMutation({
+export const read = companyMutation({
   args: { threadId: v.id("agentThreads") },
   handler: async (ctx, args) => {
     const thread = await readable(ctx, args.threadId);
@@ -292,15 +298,15 @@ export const read = managerMutation({
 });
 
 /** Opens (creating if needed) the agent's feed, so the person can read what it did on its own. */
-export const openFeed = managerMutation({
+export const openFeed = companyMutation({
   args: { agent: agentValidator },
   handler: async (ctx, args) => {
-    if (!mayUse(ctx, args.agent)) notFound();
+    if (!mayUse(ctx, args.agent) || ctx.role === "office") notFound();
     return feedThread(ctx, ctx.companyId, args.agent);
   },
 });
 
-export const remove = managerMutation({
+export const remove = companyMutation({
   args: { threadId: v.id("agentThreads") },
   handler: async (ctx, args) => {
     const thread = await readable(ctx, args.threadId);
@@ -325,7 +331,7 @@ export const remove = managerMutation({
 
 // ── Pictures ─────────────────────────────────────────────────────────────────────────────────────
 
-export const uploadUrl = managerMutation({
+export const uploadUrl = companyMutation({
   args: {},
   handler: async (ctx) => {
     if (!(await allow(ctx, `agentChat.upload:${ctx.member._id}`, 20, WINDOW_MS))) throw userError("Too many uploads in a few minutes. Wait a moment.", "limit");
@@ -333,8 +339,8 @@ export const uploadUrl = managerMutation({
   },
 });
 
-/** Claims a picture just uploaded for this person, after the file checks. Only they can attach it. */
-export const registerUpload = managerMutation({
+/** Claims a picture or document just uploaded for this person, after the file checks. Only they can attach it. */
+export const registerUpload = companyMutation({
   args: { storageId: v.id("_storage") },
   handler: async (ctx, args) => {
     const existing = await ctx.db
@@ -347,7 +353,8 @@ export const registerUpload = managerMutation({
     }
     const meta = await freshUpload(ctx, args.storageId);
     if (!meta) notFound();
-    await requireAdmitted(ctx, { storageId: args.storageId, policy: "web_image", source: "agent_chat.upload", companyId: ctx.companyId, fromLink: false });
+    // A picture is held to the web image rules; a PDF, Word or text file to the document rules.
+    await requireAdmitted(ctx, { storageId: args.storageId, policy: meta.contentType?.startsWith("image/") ? "web_image" : "document", source: "agent_chat.upload", companyId: ctx.companyId, fromLink: false });
     await ctx.db.insert("agentChatFiles", { companyId: ctx.companyId, memberId: ctx.member._id, storageId: args.storageId, createdAt: Date.now() });
     return null;
   },

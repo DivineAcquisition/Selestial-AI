@@ -4,7 +4,7 @@ import { useQuery } from "convex/react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
-import { canManage, useCompany } from "@/components/app/company";
+import { useCompany } from "@/components/app/company";
 import { Plus } from "@/components/icons";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
@@ -28,20 +28,21 @@ function ago(at: number): string {
 export function AgentChatScreen({ initialAgent, initialThread }: { initialAgent: string | null; initialThread: string | null }) {
   const { companyId, role } = useCompany();
   const router = useRouter();
-  const manager = canManage(role);
-  const agents = useQuery(api.agentChat.agents, manager ? { companyId } : "skip");
+  // Every member talks to the agents, for what their own role allows (agents act as the person asking).
+  const member = Boolean(role);
+  const agents = useQuery(api.agentChat.agents, member ? { companyId } : "skip");
   const [picked, setAgent] = useState<Agent | null>(AGENTS.includes(initialAgent as Agent) ? (initialAgent as Agent) : null);
   // Until someone is picked: the first agent that can talk now.
   const agent = picked ?? (agents?.find((a) => a.available) ?? agents?.[0])?.agent ?? null;
   const [threadId, setThreadId] = useState<Id<"agentThreads"> | null>((initialThread as Id<"agentThreads">) ?? null);
-  const threads = useQuery(api.agentChat.threads, manager && agent ? { companyId, agent } : "skip");
+  const threads = useQuery(api.agentChat.threads, member && agent ? { companyId, agent } : "skip");
 
   useEffect(() => {
     if (!agent) return;
     router.replace(`/app/agents/chat?agent=${agent}${threadId ? `&thread=${threadId}` : ""}`, { scroll: false });
   }, [agent, threadId, router]);
 
-  if (!manager) return <p className="p-8 text-sm text-muted-foreground">Owners and Managers talk to the agents.</p>;
+  if (!member) return null;
   const row = agents?.find((a) => a.agent === agent);
 
   return (

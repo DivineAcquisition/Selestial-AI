@@ -12,7 +12,7 @@ import { AGENT_PROFILES } from "../../lib/departments";
 import { notFound, userError } from "../../lib/errors";
 import type { Role } from "../../lib/roles";
 import type { Agent } from "../../lib/statuses";
-import { activeRun, enqueueAgentRun, PERSON_STEPS } from "../runtime/runs";
+import { activeRun, enqueueAgentRun, PERSON_LIMITS } from "../runtime/runs";
 import { runtimeEnabled, runtimeOffered, stopReason } from "../runtime/settings";
 import { THREAD_PREFIX } from "./feed";
 
@@ -45,6 +45,8 @@ export async function readableThread(ctx: QueryCtx | MutationCtx, access: Access
   const thread = await ctx.db.get(threadId);
   if (!thread || thread.companyId !== access.companyId) return null;
   if (thread.kind === "chat" && thread.memberId !== access.member._id) return null;
+  // An agent's feed (what it did on its own) is for managers and the Owner; office staff see their own chats.
+  if (thread.kind !== "chat" && access.role === "office") return null;
   if (!mayUse(access, thread.agent)) return null;
   return thread;
 }
@@ -74,7 +76,7 @@ async function goalFor(ctx: MutationCtx, access: Access, thread: Doc<"agentThrea
       else if (run?.error) lines.push(`You: (stopped: ${run.error.slice(0, 200)})`);
     }
   }
-  const who = `${access.member.name || "A manager"} (${access.role})`;
+  const who = `${access.member.name || "A team member"} (${access.role})`;
   const opening =
     via === "selestial"
       ? `Selestial AI, the company's assistant, handed you this task on behalf of ${who}. They will read your answer in this chat. Do the work in your lane with your tools, then answer briefly in plain words: what you found or did, and anything waiting on their approval. Anything outside your lane, say which agent or page handles it.`
@@ -121,13 +123,13 @@ export async function startAgentChat(ctx: MutationCtx, access: Access, input: St
     if (!found || found.kind !== "chat" || found.agent !== input.agent) notFound();
     thread = found;
   } else {
-    const id = await ctx.db.insert("agentThreads", { companyId: access.companyId, agent: input.agent, kind: "chat", memberId: access.member._id, title: titleFrom(text || "Pictures"), lastAt: now, createdAt: now });
+    const id = await ctx.db.insert("agentThreads", { companyId: access.companyId, agent: input.agent, kind: "chat", memberId: access.member._id, title: titleFrom(text || "Files"), lastAt: now, createdAt: now });
     thread = (await ctx.db.get(id))!;
   }
 
   const entityKey = `${THREAD_PREFIX}${thread._id}`;
   const busy = await activeRun(ctx, access.companyId, input.agent, entityKey);
-  if (busy && images.length) throw userError(`Send pictures once ${AGENT_PROFILES[input.agent].name} has answered, or stop it first.`);
+  if (busy && images.length) throw userError(`Send files once ${AGENT_PROFILES[input.agent].name} has answered, or stop it first.`);
 
   const goal = await goalFor(ctx, access, thread, text || "(see the pictures)", input.context, via);
   const messageId = await ctx.db.insert("agentThreadMessages", {
@@ -150,7 +152,7 @@ export async function startAgentChat(ctx: MutationCtx, access: Access, input: St
     // Joining a run already working: only the new words, as it already has the conversation.
     goal: busy ? `${via === "selestial" ? "Selestial AI" : access.member.name || "They"} added: ${text}` : goal,
     ...(images.length ? { images } : {}),
-    limits: { maxSteps: PERSON_STEPS },
+    limits: { ...PERSON_LIMITS },
     ...(input.deep && via === "person" ? { reasoning: { deep: true, requestedBy: access.member._id } } : {}),
   });
   if (!started) throw userError(`${AGENT_PROFILES[input.agent].name} can't take work as an agent right now.`);

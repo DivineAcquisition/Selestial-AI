@@ -22,6 +22,7 @@ import { AGENT_PROFILES } from "../../lib/departments";
 import { roleOf, type Role } from "../../lib/roles";
 import { AGENTS, type Agent } from "../../lib/statuses";
 import { enqueueAgentRun } from "../runtime/runs";
+import { startRoutine } from "../runtime/routines";
 import { defineTool, MAX_TOOL_IMAGES, type AgentTool, type Executed, type Review, type ToolCtx } from "../runtime/tool";
 
 const HOUR = 60 * 60_000;
@@ -131,7 +132,7 @@ async function actingNow(ctx: ToolCtx): Promise<Acting> {
  * Company Chat's tool context for an agent's run. There is no chat conversation or chat run: the tools record the
  * agent's run as the origin (lib/chat/origin.ts), and a look-up of the conversation finds none.
  */
-function chatCtxFor(ctx: ToolCtx, member: Doc<"members">, role: Role): ChatToolCtx {
+export function chatCtxFor(ctx: ToolCtx, member: Doc<"members">, role: Role): ChatToolCtx {
   const db = new Proxy(ctx.db, {
     get(target, prop) {
       if (prop === "get") return (...args: unknown[]) => (args.some((arg) => arg === undefined || arg === null || arg === "") ? Promise.resolve(null) : (target.get as (...a: unknown[]) => unknown)(...args));
@@ -250,9 +251,9 @@ const SHARED_WORKSPACE_TOOLS: AgentTool[] = [
   defineTool({
     name: "view_visit_photos",
     agent: "any",
-    description: "Look at the photos a cleaner uploaded for one visit, with its checklist: you are shown up to six photos, after-photos first. Describe what is visible; never judge a worker from photos.",
+    description: `Look at the photos a cleaner uploaded for one visit, with its checklist: you are shown up to ${MAX_TOOL_IMAGES} at a time, after-photos first; pass "from" to see the next ones. Describe what is visible; never judge a worker from photos.`,
     risk: "read",
-    input: { type: "object", properties: { jobId: { type: "string", max: 64, description: "The visit's id (jobs)." } } },
+    input: { type: "object", properties: { jobId: { type: "string", max: 64, description: "The visit's id (jobs)." }, from: { type: "number", integer: true, min: 0, optional: true, description: "Start at this photo (0 is the first), to see the next ones." } } },
     async execute(ctx, input) {
       const jobId = ctx.db.normalizeId("jobs", String(input.jobId));
       const job = jobId ? await ctx.db.get(jobId) : null;
@@ -265,12 +266,16 @@ const SHARED_WORKSPACE_TOOLS: AgentTool[] = [
         .query("checklistItems")
         .withIndex("by_company_job", (q) => q.eq("companyId", ctx.run.companyId).eq("jobId", job._id))
         .take(60);
+      const from = Math.min(Math.max(0, Number(input.from ?? 0) || 0), photos.length);
+      const shown = photos.slice(from, from + MAX_TOOL_IMAGES);
+      if (!shown.length) return { ok: false, why: `This visit has ${photos.length} photo${photos.length === 1 ? "" : "s"}; there are none from number ${from + 1}.` };
+      const more = from + shown.length < photos.length;
       return {
         ok: true,
-        summary: `Looked at ${Math.min(photos.length, MAX_TOOL_IMAGES)} of the visit's ${photos.length} photo${photos.length === 1 ? "" : "s"}.`,
-        images: photos.slice(0, MAX_TOOL_IMAGES).map((photo) => photo.storageId),
-        display: [{ kind: "images", title: `Visit photos (${photos.length})`, storageIds: photos.slice(0, 12).map((photo) => photo.storageId) }],
-        result: { scope: job.scope ?? null, photos: photos.slice(0, MAX_TOOL_IMAGES).map((photo) => ({ kind: photo.kind, uploadedAt: photo.uploadedAt })), checklist: items.map((item) => item.label) },
+        summary: `Looked at photos ${from + 1} to ${from + shown.length} of the visit's ${photos.length}.`,
+        images: shown.map((photo) => photo.storageId),
+        display: [{ kind: "images", title: `Visit photos (${photos.length})`, storageIds: shown.map((photo) => photo.storageId) }],
+        result: { scope: job.scope ?? null, photos: shown.map((photo, i) => ({ number: from + i + 1, kind: photo.kind, uploadedAt: photo.uploadedAt })), checklist: items.map((item) => item.label), ...(more ? { next: { from: from + shown.length } } : {}) },
       };
     },
   }),
@@ -336,6 +341,42 @@ const SHARED_WORKSPACE_TOOLS: AgentTool[] = [
       });
       if (!started) return { ok: false, why: `${AGENT_PROFILES[to].name} can't take work as an agent right now. Use notify_owner instead.` };
       return { ok: true, summary: `Asked ${AGENT_PROFILES[to].name}: ${String(input.task).slice(0, 160)}`, result: { runId: started.runId, outcome: started.outcome } };
+    },
+  }),
+  defineTool({
+    name: "repeat_work",
+    agent: "any",
+    description:
+      "Do something again and again on a schedule the person asked for (every day, every Monday, every month): each time, you start with this note and do it then. It keeps going until its end date or until someone stops it in Settings › Agents. Use follow_up_later for a single check.",
+    risk: "internal_write",
+    input: {
+      type: "object",
+      properties: {
+        everyHours: { type: "number", min: 24, max: 744, description: "How often, in hours: 24 daily, 168 weekly, 720 monthly." },
+        firstInHours: { type: "number", min: 1, max: 744, description: "When the first time is, in hours from now." },
+        forDays: { type: "number", min: 1, max: 366, description: "How long it keeps going, in days." },
+        note: { type: "string", max: 1500, description: "What to do each time, with the record ids." },
+      },
+    },
+    async execute(ctx, input) {
+      const started = await startRoutine(ctx, { run: ctx.run, agent: ctx.run.agent, note: String(input.note), everyHours: Number(input.everyHours), firstInHours: Number(input.firstInHours), forDays: Number(input.forDays) });
+      if (!started.ok) return started;
+      return { ok: true, summary: `Will repeat every ${Number(input.everyHours) % 24 === 0 ? `${Number(input.everyHours) / 24} day${Number(input.everyHours) === 24 ? "" : "s"}` : `${Number(input.everyHours)} hours`}`, result: { routineId: started.routineId, firstAt: new Date(started.nextAt).toISOString(), until: new Date(started.until).toISOString() } };
+    },
+  }),
+  defineTool({
+    name: "stop_repeating",
+    agent: "any",
+    description: "Stop a repeating task of yours (from repeat_work) when the person asks, or when it is no longer needed.",
+    risk: "internal_write",
+    input: { type: "object", properties: { routineId: { type: "string", max: 64 } } },
+    async execute(ctx, input) {
+      const id = ctx.db.normalizeId("agentRoutines", String(input.routineId));
+      const routine = id ? await ctx.db.get(id) : null;
+      if (!routine || routine.companyId !== ctx.run.companyId || routine.agent !== ctx.run.agent) return { ok: false, why: "There is no such repeating task of yours." };
+      if (!routine.active) return { ok: true, summary: "It had already stopped" };
+      await ctx.db.patch(routine._id, { active: false, stoppedAt: ctx.now });
+      return { ok: true, summary: "Stopped the repeating task" };
     },
   }),
   defineTool({

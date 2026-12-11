@@ -16,6 +16,9 @@ beforeEach(() => {
   process.env.BILLING_RATE_CARD = "fixture-2026-11";
   // The early-user offer's switch (convex/lib/billing/earlyOffer.ts): on in tests, so the offer is exercised.
   process.env.EARLY_OFFER = "on";
+  // Agents take events by default in production (agents/runtime/takeover.ts). Tests start with the older workflows
+  // doing that work, as each workflow's own tests expect; a test about the default turns it back on.
+  process.env.AGENT_EVENTS_DEFAULT = "off";
   setAutumnTransportForTests(billing.fetch);
 });
 
@@ -25,4 +28,5 @@ afterEach(() => {
   delete process.env.BILLING_RATE_CARD;
   delete process.env.BILLING_TOP_UP_PACKS;
   delete process.env.EARLY_OFFER;
+  delete process.env.AGENT_EVENTS_DEFAULT;
 });
