@@ -804,3 +804,37 @@ export function getPlatformDispute(disputeId: string) {
 export function getPlatformCharge(chargeId: string) {
   return call<{ id: string; customer?: string | { id?: string } | null }>("GET", `/v1/charges/${encodeURIComponent(chargeId)}`, {});
 }
+
+// ── Selestial's own revenue, read for the staff finance workspace (convex/staffFinance.ts) ─────────
+
+/** Paid invoices on Selestial's own account created in [from, to), a page at a time, with each one's customer. */
+export function listPlatformPaidInvoices(fromMs: number, toMs: number, startingAfter: string | null) {
+  return call<{ data: unknown[]; has_more: boolean }>("GET", "/v1/invoices", {
+    status: "paid",
+    created: { gte: Math.floor(fromMs / 1000), lt: Math.floor(toMs / 1000) },
+    limit: 100,
+    expand: ["data.customer"],
+    ...(startingAfter ? { starting_after: startingAfter } : {}),
+  });
+}
+
+export type RawBalanceTransaction = { id: string; type: string; reporting_category?: string; amount: number; fee: number; net: number; currency: string; created: number };
+
+/** Money movements on Selestial's own balance in [from, to): charges, refunds, dispute withdrawals and their fees. */
+export function listPlatformBalanceTransactions(fromMs: number, toMs: number, startingAfter: string | null) {
+  return call<{ data: RawBalanceTransaction[]; has_more: boolean }>("GET", "/v1/balance_transactions", {
+    created: { gte: Math.floor(fromMs / 1000), lt: Math.floor(toMs / 1000) },
+    limit: 100,
+    ...(startingAfter ? { starting_after: startingAfter } : {}),
+  });
+}
+
+/** Whether Stripe Tax is set up on Selestial's own account, and where its head office is. */
+export function getPlatformTaxSettings() {
+  return call<{ status?: string; status_details?: { pending?: { missing_fields?: string[] | null } | null } | null; head_office?: { address?: { state?: string | null; country?: string | null } | null } | null }>("GET", "/v1/tax/settings", {});
+}
+
+/** Stripe Tax registrations (the places Selestial collects tax), active ones only. */
+export function listPlatformTaxRegistrations() {
+  return call<{ data: { id: string; country: string; country_options?: Record<string, { state?: string; type?: string } | undefined>; status: string }[] }>("GET", "/v1/tax/registrations", { status: "active", limit: 50 });
+}

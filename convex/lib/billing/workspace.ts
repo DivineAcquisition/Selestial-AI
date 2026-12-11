@@ -180,3 +180,13 @@ export function invoicePaymentSecret(raw: unknown): { paymentIntentId: string; c
   const clientSecret = str(intent?.client_secret);
   return paymentIntentId && clientSecret ? { paymentIntentId, clientSecret, status: clip(intent?.status, 40) } : null;
 }
+
+export type InvoiceCategory = "subscriptions" | "credits" | "messaging" | "other";
+
+/** What an invoice paid for, from the label `invoiceRow` gives it: the staff finance workspace's columns. */
+export function categoryOf(label: string): InvoiceCategory {
+  if (label === "Monthly subscription" || label === "New subscription" || label === "Plan change") return "subscriptions";
+  if (label === "Messaging balance") return "messaging";
+  if (label === "AI credit purchase") return "credits";
+  return "other";
+}

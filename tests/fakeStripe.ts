@@ -67,6 +67,10 @@ export function fakeStripe() {
       /** Charges that paid an invoice, and chargebacks on them (convex/billingDisputes.ts). */
       charges: new Map<string, { id: string; customer: string; invoice: string | null }>(),
       disputes: new Map<string, { id: string; charge: string; amount: number; currency: string; reason: string; status: string; created: number; evidence_details: { due_by: number | null } }>(),
+      /** Balance transactions, Stripe Tax's status and registrations (convex/staffFinance.ts). */
+      balance: [] as { id: string; type: string; reporting_category: string; amount: number; fee: number; net: number; currency: string; created: number }[],
+      taxStatus: "pending",
+      taxRegistrations: [] as { id: string; country: string; country_options: Record<string, { state?: string }>; status: string }[],
     },
     /** New refunds start in this state. */
     refundStatus: "succeeded" as Refund["status"],
@@ -134,6 +138,9 @@ export function fakeStripe() {
       const charge = p.charges.get(match[1])!;
       return { status: 200, body: { object: "charge", ...charge } };
     }
+    if (method === "GET" && path === "/v1/balance_transactions") return { status: 200, body: { object: "list", data: p.balance, has_more: false } };
+    if (method === "GET" && path === "/v1/tax/settings") return { status: 200, body: { object: "tax.settings", status: p.taxStatus, head_office: { address: { country: "US", state: "MD" } } } };
+    if (method === "GET" && path === "/v1/tax/registrations") return { status: 200, body: { object: "list", data: p.taxRegistrations, has_more: false } };
     if (method === "GET" && (match = path.match(/^\/v1\/disputes\/(du_\w+)$/))) {
       const dispute = p.disputes.get(match[1]);
       return dispute ? { status: 200, body: { object: "dispute", ...dispute } } : { status: 404, body: { error: { message: "No such dispute" } } };
@@ -174,7 +181,15 @@ export function fakeStripe() {
     }
     if (method === "GET" && path === "/v1/invoices") {
       const customer = form.get("customer");
-      const all = [...state.invoices.values()].filter((row) => row.customer === customer).sort((a, b) => (b.created ?? 0) - (a.created ?? 0));
+      const status = form.get("status");
+      const gte = Number(form.get("created[gte]") ?? 0);
+      const lt = Number(form.get("created[lt]") ?? Number.MAX_SAFE_INTEGER);
+      const all = [...state.invoices.values()]
+        .filter((row) => (customer ? row.customer === customer : true) && (status ? row.status === status : true) && (row.created ?? 0) >= gte && (row.created ?? 0) < lt)
+        .sort((a, b) => (b.created ?? 0) - (a.created ?? 0));
+      if ([...form.entries()].some(([key, value]) => key.startsWith("expand[") && value === "data.customer")) {
+        return { status: 200, body: { object: "list", data: all.slice(0, Number(form.get("limit") ?? 10)).map((row) => ({ ...invoiceBody(row, []), customer: p.customers.get(row.customer as string) ?? row.customer })), has_more: false } };
+      }
       const after = form.get("starting_after");
       const start = after ? all.findIndex((row) => row.id === after) + 1 : 0;
       const limit = Number(form.get("limit") ?? 10);
@@ -449,7 +464,7 @@ export function fakeStripe() {
       return id;
     },
     /** A Selestial invoice on the platform account, as Autumn would have made it. Times in milliseconds. */
-    platformInvoice(customerId: string, fields: { status?: "open" | "paid" | "void" | "draft"; cents: number; createdAt: number; label?: string; payBehavior?: "decline" | "requires_action" }) {
+    platformInvoice(customerId: string, fields: { status?: "open" | "paid" | "void" | "draft"; cents: number; createdAt: number; label?: string; payBehavior?: "decline" | "requires_action"; reason?: string }) {
       const id = next("in");
       const open = (fields.status ?? "open") === "open";
       state.invoices.set(id, {
@@ -463,7 +478,7 @@ export function fakeStripe() {
         tax: 0,
         amount_paid: open ? 0 : fields.cents,
         amount_remaining: open ? fields.cents : 0,
-        billing_reason: "manual",
+        billing_reason: fields.reason ?? "manual",
         lines: { data: [{ description: fields.label ?? "Operate plan", amount: fields.cents, quantity: 1 }] },
         invoice_pdf: `https://pay.stripe.com/invoice/${id}/pdf`,
         hosted_invoice_url: `https://invoice.stripe.com/i/${id}`,

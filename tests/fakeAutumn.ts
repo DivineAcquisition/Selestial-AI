@@ -39,6 +39,9 @@ export const PRICES: Record<PlanId, number> = { operate: 299, expand: 499, opera
 
 export function fakeAutumn() {
   const state = {
+    /** Autumn's live catalog, as plans.list and features.list answer (convex/staffFinance.ts). */
+    livePlans: [] as { id: string; price?: { amount?: number } | null; archived?: boolean }[],
+    liveFeatures: [] as { id: string; archived?: boolean }[],
     /** A customer seen for the first time starts on this plan, with a card on file. */
     defaultPlan: "expand" as PlanId | null,
     defaultGrant: 1_000_000,
@@ -314,6 +317,10 @@ export function fakeAutumn() {
         return state.ledger ? json(200, { list: state.ledger, has_more: false, next_cursor: null }) : json(404, { code: "not_found", message: "No history" });
       case "/v1/billing.setup_payment":
         return json(200, { customer_id: customerId, url: "https://checkout.stripe.test/setup" });
+      case "/v1/plans.list":
+        return json(200, { list: state.livePlans });
+      case "/v1/features.list":
+        return json(200, { list: state.liveFeatures });
       default:
         return json(404, { code: "not_found", message: path });
     }

@@ -401,6 +401,31 @@ export const billingTables = {
    * them and Stripe's own records confirm. Kept for staff, who answer them in Stripe, and for the finance workspace.
    * `companyId` is missing when no company could be matched: that is itself something staff must look at.
    */
+  /**
+   * One month of Selestial's own revenue as Stripe reports it, read by staff (convex/staffFinance.ts): cash by what it
+   * paid for, refunds, disputes and fees, Stripe Tax's set-up, Autumn's catalog against the planned one, and paid
+   * invoices whose purchase Selestial has no record of. Replaced whole each time it is read again.
+   */
+  financeSnapshots: defineTable({
+    env: envValidator,
+    /** YYYY-MM, UTC. */
+    month: v.string(),
+    takenAt: v.number(),
+    currency: v.string(),
+    invoices: v.number(),
+    /** Gross paid on invoices, by what they paid for. */
+    byCategory: v.object({ subscriptions: v.number(), credits: v.number(), messaging: v.number(), other: v.number() }),
+    /** From Stripe's balance: charges, refunds, dispute withdrawals and reinstatements, Stripe's fees, and what was left. */
+    balance: v.object({ charges: v.number(), refunds: v.number(), disputes: v.number(), fees: v.number(), net: v.number() }),
+    /** True when there were more invoices or balance rows than one read takes: the totals are a floor. */
+    partial: v.boolean(),
+    tax: v.object({ status: v.string(), registrations: v.array(v.string()), missing: v.array(v.string()) }),
+    catalog: v.object({ blocking: v.array(v.string()), warnings: v.array(v.string()), missing: v.array(v.string()), problem: v.optional(v.string()) }),
+    /** Paid invoices Selestial could not tie to a company or to the purchase it paid for. */
+    unreconciled: v.array(v.object({ invoiceId: v.string(), number: v.union(v.string(), v.null()), companyId: v.union(v.id("companies"), v.null()), cents: v.number(), category: v.string(), problem: v.string() })),
+    problems: v.array(v.string()),
+  }).index("by_env_month", ["env", "month"]),
+
   billingDisputes: defineTable({
     companyId: v.optional(v.id("companies")),
     env: envValidator,
