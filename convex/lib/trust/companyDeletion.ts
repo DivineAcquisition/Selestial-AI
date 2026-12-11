@@ -261,6 +261,8 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("hiringNeeds", "Open roles."),
   del("recruiterSetups", "Recruiter setup workspaces."),
   del("recruiterSetupChanges", "Changes made through the Recruiter setup workspace."),
+  del("configurationPlans", "Setup plans prepared in chat: goals, approvals and progress."),
+  del("configurationPlanSteps", "The steps of those plans, with their inputs and results."),
   del("recruiterOnboardings", "Recruiter's guided setup: answers, milestones and preparation status."),
   del("mailboxConnections", "Connected inboxes, disconnected and revoked first."),
   // Quo (convex/quo.ts): the company's own phone account. What was sent is kept in messages.

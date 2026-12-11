@@ -94,6 +94,9 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "hiringNeeds", index: "by_company_status" },
   { table: "recruiterSetups", index: "by_company_member" },
   { table: "recruiterSetupChanges", index: "by_company_setup_at" },
+  // Configuration plans prepared in chat, and their steps (convex/lib/plans/schema.ts).
+  { table: "configurationPlans", index: "by_company_updated" },
+  { table: "configurationPlanSteps", index: "by_company" },
   { table: "recruiterOnboardings", index: "by_company" },
   { table: "applicants", index: "by_company_email" },
   { table: "applications", index: "by_company_stage" },
