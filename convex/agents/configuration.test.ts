@@ -295,7 +295,9 @@ describe("configuration from Recruiter's chat", () => {
     const save = RECRUITER_SETUP_ACTIONS.find((action) => action.tool === "save_role_draft")!;
     const runId = "x" as Id<"agentRuns">;
     expect(authorize({ company: companyDoc, member, role: "owner", origin: { kind: "controls" } }, save)).toBeNull();
-    expect(authorize({ company: companyDoc, member, role: "owner", origin: { kind: "agent_chat", agent: "sales", agentRunId: runId } }, save)).toMatch(/isn't part of this agent's work/);
+    // A person's request in any agent's chat is not tied to that agent's lane.
+    expect(authorize({ company: companyDoc, member, role: "owner", origin: { kind: "agent_chat", agent: "sales", agentRunId: runId } }, save)).toBeNull();
+    expect(authorize({ company: companyDoc, member, role: "owner", origin: { kind: "background", agent: "sales", agentRunId: runId } }, save)).toMatch(/isn't part of this agent's work/);
     // An agent working on its own may prepare a draft a Manager could (prepare_draft), never publish or set owner-only settings.
     const background = { company: companyDoc, member, role: "owner" as const, origin: { kind: "background" as const, agent: "recruiter" as const, agentRunId: runId } };
     expect(authorize(background, save)).toBeNull();

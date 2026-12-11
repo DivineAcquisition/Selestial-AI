@@ -110,10 +110,10 @@ async function askDepth(ctx: ToolCtx): Promise<number> {
   return depth;
 }
 
-type Acting = { ok: true; member: Doc<"members">; role: Role; person: boolean } | { ok: false; why: string };
+export type Acting = { ok: true; member: Doc<"members">; role: Role; person: boolean } | { ok: false; why: string };
 
 /** Who a chat tool runs as now: the person who approved this step, the person the work is for, or the Owner. */
-async function actingNow(ctx: ToolCtx): Promise<Acting> {
+export async function actingNow(ctx: ToolCtx): Promise<Acting> {
   if (ctx.approvedBy) {
     const approver = await activeMember(ctx, ctx.approvedBy);
     if (approver === "gone") return { ok: false, why: "The person who approved this no longer has access to the company." };
@@ -131,7 +131,7 @@ async function actingNow(ctx: ToolCtx): Promise<Acting> {
  * Company Chat's tool context for an agent's run. There is no chat conversation or chat run: the tools record the
  * agent's run as the origin (lib/chat/origin.ts), and a look-up of the conversation finds none.
  */
-function chatCtxFor(ctx: ToolCtx, member: Doc<"members">, role: Role): ChatToolCtx {
+export function chatCtxFor(ctx: ToolCtx, member: Doc<"members">, role: Role): ChatToolCtx {
   const db = new Proxy(ctx.db, {
     get(target, prop) {
       if (prop === "get") return (...args: unknown[]) => (args.some((arg) => arg === undefined || arg === null || arg === "") ? Promise.resolve(null) : (target.get as (...a: unknown[]) => unknown)(...args));

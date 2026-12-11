@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { emailsTo, flush, indeedApplication, recruiterTestEnv, setup, type Setup } from "../../tests/recruiterHarness";
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
+import type { Agent } from "../lib/statuses";
 import { mockOutbox } from "../lib/messaging/provider";
 import { SYSTEM } from "../lib/recruiter/applications";
 import { recordTextConsent } from "../lib/recruiter/consent";
@@ -27,12 +28,13 @@ describe("Recruiter's applicant records", () => {
     delete process.env.AGENT_LLM_PROVIDER;
   });
 
-  async function run(s: Setup, script: typeof mockAgentLLM.script, key: string) {
+  async function run(s: Setup, script: typeof mockAgentLLM.script, key: string, agent: Agent = "recruiter") {
     await s.t.run(async (ctx) => {
-      if (!(await ctx.db.query("agentRuntimeSettings").first())) await ctx.db.insert("agentRuntimeSettings", { companyId: s.companyId, agent: "recruiter", enabled: true, updatedAt: Date.now() });
+      const rows = await ctx.db.query("agentRuntimeSettings").collect();
+      if (!rows.some((row) => row.agent === agent)) await ctx.db.insert("agentRuntimeSettings", { companyId: s.companyId, agent, enabled: true, updatedAt: Date.now() });
     });
     mockAgentLLM.script = script;
-    const queued = await s.t.run((ctx) => enqueueAgentRun(ctx as unknown as MutationCtx, { companyId: s.companyId, agent: "recruiter", trigger: { kind: "manual", name: "test" }, entityKey: `recruiter:${key}`, dedupKey: key, goal: "Do what was asked." }));
+    const queued = await s.t.run((ctx) => enqueueAgentRun(ctx as unknown as MutationCtx, { companyId: s.companyId, agent, trigger: { kind: "manual", name: "test" }, entityKey: `${agent}:${key}`, dedupKey: key, goal: "Do what was asked." }));
     for (let i = 0; i < 20; i += 1) {
       await flush(s.t);
       const row = await s.t.run((ctx) => ctx.db.get(queued!.runId));
@@ -92,5 +94,47 @@ describe("Recruiter's applicant records", () => {
     expect(mockOutbox).toHaveLength(1);
     expect(mockOutbox[0]).toMatchObject({ to: "+15125550142" });
     expect(emailsTo("maria.lopez@example.test")).toHaveLength(0);
+  }, 30_000);
+
+  it("lets another agent use Recruiter's tools, under Recruiter's own permissions and approvals", async () => {
+    const s = await setup();
+    await s.t.run((ctx) => ctx.db.patch(s.companyId, { plan: "expand" }));
+    await s.receive(indeedApplication());
+    const [row] = await s.applications();
+    await s.t.run((ctx) => ctx.db.patch(row.applicationId, { needId: undefined }));
+    // Sales matches the application to the role with Recruiter's own tool.
+    const [matched] = await run(s, [{ toolCalls: [{ name: "use_agent_tool", input: { tool: "assign_role", arguments: JSON.stringify({ applicationId: row.applicationId, needId: s.needId }) } }] }, { text: "Matched." }], "lend-1", "sales");
+    expect(matched.tool).toBe("assign_role");
+    expect(matched.decision, matched.why).toBe("executed");
+    expect((await s.t.run((ctx) => ctx.db.get(row.applicationId)))!.needId).toBe(s.needId);
+    // A held action waits for the Owner exactly as it would for Recruiter, and the approval carries it out.
+    const [held] = await run(s, [{ toolCalls: [{ name: "use_agent_tool", input: { tool: "close_applications", arguments: JSON.stringify({ applicationIds: [row.applicationId], reason: "other" }) } }] }, { text: "Waiting." }], "lend-2", "sales");
+    expect(held.decision, held.why).toBe("proposed");
+    const approval = (await s.approvals()).find((item) => item.action === "recruiter.close_applications")!;
+    await s.decide(approval._id);
+    for (let i = 0; i < 5; i += 1) await flush(s.t);
+    expect((await s.t.run((ctx) => ctx.db.get(row.applicationId)))!.stage).toBe("closed");
+  }, 30_000);
+
+  it("refuses another agent's tool while that agent is paused, and explains an unknown one", async () => {
+    const s = await setup();
+    await s.t.run((ctx) => ctx.db.patch(s.companyId, { plan: "expand" }));
+    await s.receive(indeedApplication());
+    const [row] = await s.applications();
+    await s.t.run(async (ctx) => ctx.db.patch(s.companyId, { pausedAgents: ["recruiter"] }));
+    const steps = await run(
+      s,
+      [
+        { toolCalls: [{ name: "use_agent_tool", input: { tool: "close_applications", arguments: JSON.stringify({ applicationIds: [row.applicationId], reason: "other" }) } }] },
+        { toolCalls: [{ name: "use_agent_tool", input: { tool: "no_such_tool" } }] },
+        { text: "Done." },
+      ],
+      "lend-3",
+      "sales",
+    );
+    expect(steps[0].decision).toMatch(/blocked|refused/);
+    expect(steps[0].why).toContain("paused");
+    expect(steps[1].decision).toBe("invalid");
+    expect((await s.t.run((ctx) => ctx.db.get(row.applicationId)))!.stage).not.toBe("closed");
   }, 30_000);
 });

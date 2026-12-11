@@ -16,13 +16,13 @@
  *    what someone outside wrote can never make an agent act;
  *  - the Owner can set `<agent>.app_action` to "Ask me first" or off in Agent permissions.
  */
-import type { Doc, Id } from "../../_generated/dataModel";
+import type { Doc } from "../../_generated/dataModel";
 import { roleAllows, ALL_TOOLS, areaBlock, checkInput, specialistBlock, type ChatTool, type Outcome, type ToolCtx as ChatToolCtx } from "../../lib/chat/tools";
 import type { Field } from "../../lib/chat/fields";
 import type { Role } from "../../lib/roles";
 import type { Agent } from "../../lib/statuses";
 import { defineTool, type AgentTool, type Executed, type Review, type ToolCtx } from "../runtime/tool";
-import { ownerOf } from "./workspace";
+import { actingNow, chatCtxFor } from "./workspace";
 
 /** Chat actions that read or write the chat conversation itself, or overlap a runtime tool: not offered. */
 const NOT_OFFERED = new Set([
@@ -43,8 +43,6 @@ const NOT_OFFERED = new Set([
 ]);
 
 export const APP_ACTIONS: readonly ChatTool[] = ALL_TOOLS.filter((tool) => (tool.kind === "write" || tool.kind === "draft") && !NOT_OFFERED.has(tool.name));
-/** Marketing only drafts: it never publishes, launches or sends (convex/marketingReadOnly.test.ts). */
-const DRAFT_ONLY: readonly ChatTool[] = APP_ACTIONS.filter((tool) => tool.kind === "draft");
 
 function signature(tool: ChatTool): string {
   const args = Object.entries(tool.input.properties).map(([key, field]: [string, Field]) => `${key}${field.optional ? "?" : ""}`);
@@ -55,32 +53,18 @@ const catalog = (tools: readonly ChatTool[]) => tools.map((tool) => `- ${signatu
 
 type Acting = { member: Doc<"members">; role: Role; requested: boolean };
 
-/** Who the action runs as, and whether a person asked for it: the person whose message the run works on (agentRuns.requestedBy, set by agent chat and Selestial AI), read now with their current role. */
-async function actingFor(ctx: ToolCtx): Promise<Acting | null> {
-  const memberId = ctx.approvedBy ?? ctx.run.requestedBy?.memberId;
-  if (memberId) {
-    const member = await ctx.db.get(memberId);
-    if (member && member.companyId === ctx.run.companyId && member.status === "active") {
-      // Outside content in the run (an email, an application) never stands in for the person's request.
-      return { member, role: member.role, requested: Boolean(ctx.run.requestedBy) && !(ctx.run.untrusted?.length ?? 0) };
-    }
-  }
-  const owner = await ownerOf(ctx);
-  return owner ? { member: owner, role: "owner", requested: false } : null;
+/**
+ * Who the action runs as, and whether a person asked for it: the person who approved this step, the person the work is
+ * for (agentRuns.requestedBy, carried through asks and follow-ups), or else the Owner, with nobody having asked.
+ */
+async function actingFor(ctx: ToolCtx): Promise<Acting | { why: string }> {
+  const acting = await actingNow(ctx);
+  if (!acting.ok) return { why: acting.why };
+  // Outside content in the run (an email, an application) never stands in for the person's request.
+  return { member: acting.member, role: acting.role, requested: acting.person && !(ctx.run.untrusted?.length ?? 0) };
 }
 
-function chatCtxOf(ctx: ToolCtx, acting: Acting): ChatToolCtx {
-  return {
-    ...ctx,
-    company: ctx.company,
-    member: acting.member,
-    role: acting.role,
-    // Never read by the actions offered here (NOT_OFFERED keeps out the ones that do).
-    conversationId: "" as unknown as Id<"conversations">,
-    runId: ctx.run._id as unknown as Id<"chatRuns">,
-    idempotencyKey: ctx.idempotencyKey,
-  };
-}
+const chatCtxOf = (ctx: ToolCtx, acting: Acting): ChatToolCtx => chatCtxFor(ctx, acting.member, acting.role);
 
 type Prepared = { tool: ChatTool; args: Record<string, unknown>; acting: Acting } | { why: string };
 
@@ -103,7 +87,7 @@ async function prepare(ctx: ToolCtx, tools: readonly ChatTool[], input: Record<s
     return { why: `${signature(tool)}: ${error instanceof Error ? error.message : "the arguments don't fit."}` };
   }
   const acting = await actingFor(ctx);
-  if (!acting) return { why: "The company has no Owner on record." };
+  if ("why" in acting) return acting;
   if (!roleAllows(acting.role, tool.minimumRole)) return { why: `Only ${tool.minimumRole === "owner" ? "the Owner" : "a manager or the Owner"} can do this, and ${acting.member.name || "the person asking"} is ${acting.role === "office" ? "office staff" : `a ${acting.role}`}.` };
   const blocked = specialistBlock(ctx.company, tool) ?? areaBlock(acting.member, acting.role, tool);
   if (blocked) return { why: blocked };
@@ -126,7 +110,9 @@ function executed(outcome: Outcome): Executed {
 }
 
 export function appActionTool(agent: Agent): AgentTool {
-  const tools = agent === "marketing" ? DRAFT_ONLY : APP_ACTIONS;
+  // Every agent, Marketing and Prospector included: no lane decides what a person may ask for. Each action keeps its
+  // own role rules and confirmation, and the Owner's level for <agent>.app_action.
+  const tools = APP_ACTIONS;
   return defineTool({
     name: "use_app_action",
     agent,

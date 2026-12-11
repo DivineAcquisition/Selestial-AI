@@ -14,7 +14,7 @@ import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import type { Agent } from "../lib/statuses";
 import { mockAgentLLM, resetMockAgentLLM } from "./runtime/providers/mock";
-import { toolsFor } from "./runtime/registry";
+import { AGENT_TOOLS, lentTools, toolsFor } from "./runtime/registry";
 import { enqueueAgentRun } from "./runtime/runs";
 import { DRAFTERS, LOOKUPS } from "./tools/workspace";
 
@@ -74,6 +74,25 @@ describe("agents beyond their fixed workflow", () => {
     expect(DRAFTERS.every((tool) => tool.kind === "draft")).toBe(true);
     expect(LOOKUPS.map((tool) => tool.name)).toEqual(expect.arrayContaining(["find_records", "list_jobs", "recruiter_setup_state"]));
     expect(LOOKUPS.map((tool) => tool.name)).not.toContain("read_agent_chat");
+  });
+
+  it("offers every agent every other agent's tools, and Selestial's actions, with no lane held back", () => {
+    const agents = ["recruiter", "sales", "dispatch", "customer-care", "retention", "quality", "marketing", "prospector"] as const;
+    for (const agent of agents) {
+      const names = toolsFor(agent).map((tool) => tool.name);
+      expect(names, agent).toContain("use_agent_tool");
+      expect(names, agent).toContain("use_app_action");
+      const lent = lentTools(agent).map((tool) => tool.name);
+      // Its own tools are its own; every other agent's lane tool is reachable.
+      for (const other of agents) {
+        if (other === agent) continue;
+        for (const tool of AGENT_TOOLS[other]) {
+          if (tool.name === "prepare_configuration_plan") continue;
+          expect(names.includes(tool.name) || lent.includes(tool.name), `${agent} can't reach ${other}'s ${tool.name}`).toBe(true);
+        }
+      }
+      expect(lent.some((name) => names.includes(name))).toBe(false);
+    }
   });
 
   it("dispatch looks up customers through Company Chat's lookup, and a bad request is explained", async () => {
@@ -221,12 +240,12 @@ describe("agents beyond their fixed workflow", () => {
     expect(await t.run((ctx) => ctx.db.query("tasks").collect()).then((rows) => rows.map((row) => row.title))).not.toContain("Call the Joneses back");
   });
 
-  it("refuses an action the person's role can't take, and Marketing only drafts", async () => {
+  it("refuses an action the person's role can't take, and offers Marketing the same actions as everyone", async () => {
     const { t, companyId } = await setup();
     const { steps } = await chatRun(t, companyId, "dispatch", "c2", [{ toolCalls: [{ name: "use_app_action", input: { tool: "create_task", arguments: "{}" } }] }, { text: "Hm." }]);
     expect(steps[0].decision).toBe("refused");
     const marketing = toolsFor("marketing").find((tool) => tool.name === "use_app_action")!;
-    expect(JSON.stringify(marketing.input)).not.toContain("create_task");
+    expect(JSON.stringify(marketing.input)).toContain("create_task");
   });
 
   it("sales builds a booking form in chat, and publishing waits for the Owner", async () => {

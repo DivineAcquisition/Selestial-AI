@@ -182,7 +182,10 @@ export function authorize(ctx: Pick<ActionCtx, "company" | "member" | "role" | "
   // An agent working on its own (the Owner's direction of December 10, 2026) may prepare what a Manager could draft,
   // and nothing that takes effect: publishing, live settings and the Owner's own choices wait for a person.
   if (ctx.origin.kind === "background" && action.risk !== "read" && !(action.risk === "draft" && !roleAtLeast(leastRole(action, input), "owner"))) return "This changes setup, so it needs a person's request. Agents don't change setup on their own.";
-  const agent = ctx.origin.kind === "agent_chat" || ctx.origin.kind === "background" || ctx.origin.kind === "plan" ? ctx.origin.agent : undefined;
+  // A person's request in an agent's chat is not tied to that agent's lane (the Owner's direction of December 11, 2026:
+  // no static workflow limits): any agent does any action for the person who asked, as that person, with their role.
+  // An agent on its own, or a plan step, keeps to the actions that name it.
+  const agent = ctx.origin.kind === "background" || ctx.origin.kind === "plan" ? ctx.origin.agent : undefined;
   if (agent && !action.agents.includes(agent)) return "That isn't part of this agent's work.";
   if ((ctx.origin.kind === "company_chat" || (ctx.origin.kind === "plan" && !agent)) && !action.companyChat) return "Company Chat doesn't do this.";
   const least = leastRole(action, input);

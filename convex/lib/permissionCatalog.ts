@@ -143,6 +143,7 @@ export const ACTIONS: readonly ActionDef[] = [
   action("retention.app_action", "retention", "Do what you ask in chat with Selestial's own actions (records, drafts, booking forms, tasks); anything Chat would confirm still comes to you", "execute", { outsider: false }),
   action("quality.app_action", "quality", "Do what you ask in chat with Selestial's own actions (records, drafts, booking forms, tasks); anything Chat would confirm still comes to you", "execute", { outsider: false }),
   action("marketing.app_action", "marketing", "Do what you ask in chat with Selestial's own actions (records, drafts, booking forms, tasks); anything Chat would confirm still comes to you", "execute", { outsider: false }),
+  action("prospector.app_action", "prospector", "Do what you ask in chat with Selestial's own actions (records, drafts, booking forms, tasks); anything Chat would confirm still comes to you", "execute", { outsider: false }),
   action("sales.publish_booking_form", "sales", "Publish a booking form Sales prepared (always your approval first)", "propose", { ceiling: "propose", outsider: false }),
   // Setup from an agent's own chat (agents/tools/configuration.ts): only when a person asks there, as that person. Each
   // change takes effect for real people, so it always waits for approval of its exact preview.

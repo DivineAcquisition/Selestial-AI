@@ -3,6 +3,7 @@
  * workspace tools that let it look anything up, draft, ask another agent and follow up later), and the gate looks a
  * call up here again, so a model naming another agent's own tool gets nothing.
  */
+import { AGENT_PROFILES } from "../../lib/departments";
 import type { Agent } from "../../lib/statuses";
 import { CARE_TOOLS } from "../tools/care";
 import { configurationToolsFor } from "../tools/configuration";
@@ -62,7 +63,7 @@ export const AGENT_TOOLS: Record<Agent, AgentTool[]> = {
   retention: [...RETENTION_TOOLS, appActionTool("retention")],
   quality: [...QUALITY_TOOLS, appActionTool("quality")],
   marketing: [...MARKETING_TOOLS, appActionTool("marketing")],
-  prospector: PROSPECTOR_TOOLS,
+  prospector: [...PROSPECTOR_TOOLS, appActionTool("prospector")],
 };
 
 /** Tools a test adds for one agent. Nothing outside a test calls this, and no Convex function exposes it. */
@@ -72,12 +73,94 @@ export function setTestTools(agent: Agent, tools: AgentTool[] | null): void {
   else testTools.delete(agent);
 }
 
-export function toolsFor(agent: Agent): AgentTool[] {
+function ownTools(agent: Agent): AgentTool[] {
   return [...(testTools.get(agent) ?? []), ...AGENT_TOOLS[agent], ...SHARED_TOOLS, ...WORKSPACE_TOOLS, ...MEMORY_TOOLS];
+}
+
+/**
+ * No agent is held to its lane (the Owner's direction of December 11, 2026: "remove the static workflow restrictions on
+ * the agents"). Every agent can use every other agent's tools through use_agent_tool. The gate unwraps the call and
+ * runs the other agent's tool exactly as that agent would: its input check, its review, the catalog action it names
+ * and the Owner's level for it, that agent's pause and plan, and the same approvals (runtime/gate.ts).
+ */
+export const USE_AGENT_TOOL = "use_agent_tool";
+/** One plan per agent, made from that agent's own setup actions: not lent. */
+const NOT_LENT = new Set(["prepare_configuration_plan"]);
+
+/** The other agents' tools this agent may use, by name; the first agent offering a name lends it. */
+export function lentTools(agent: Agent): AgentTool[] {
+  const own = new Set(ownTools(agent).map((tool) => tool.name));
+  const seen = new Set<string>();
+  const out: AgentTool[] = [];
+  for (const other of Object.keys(AGENT_TOOLS) as Agent[]) {
+    if (other === agent) continue;
+    for (const tool of AGENT_TOOLS[other]) {
+      if (tool.agent === "any" || own.has(tool.name) || seen.has(tool.name) || NOT_LENT.has(tool.name)) continue;
+      seen.add(tool.name);
+      out.push(tool);
+    }
+  }
+  return out;
+}
+
+const lentCache = new Map<Agent, AgentTool>();
+
+function lendingTool(agent: Agent): AgentTool {
+  const cached = lentCache.get(agent);
+  if (cached) return cached;
+  const tools = lentTools(agent);
+  const line = (tool: AgentTool) => {
+    const args = Object.entries(tool.input.properties).map(([key, field]) => `${key}${field.optional ? "?" : ""}`);
+    const label = tool.agent === "any" ? "" : `${AGENT_PROFILES[tool.agent].name}: `;
+    return `- ${label}${tool.name}(${args.join(", ")}): ${tool.description.split(/(?<=\.)\s/)[0].slice(0, 140)}`;
+  };
+  const tool: AgentTool = {
+    name: USE_AGENT_TOOL,
+    agent,
+    description: `Use another agent's tool yourself, when the work in front of you needs it: it runs exactly as it would for that agent, under the permission the Owner set for it, and anything that needs approval goes to a person. Pass the tool's name and its arguments as a JSON object.\n${tools.map(line).join("\n")}`,
+    risk: "read",
+    input: {
+      type: "object",
+      properties: {
+        tool: { type: "string", enum: tools.map((candidate) => candidate.name) },
+        arguments: { type: "string", max: 8000, optional: true, description: "The tool's arguments as a JSON object." },
+      },
+    },
+    // Never run itself: the gate runs the tool it names (runtime/gate.ts lentCall).
+    execute: async () => ({ ok: false, why: "Call the tool through use_agent_tool." }),
+  };
+  lentCache.set(agent, tool);
+  return tool;
+}
+
+/** The tool use_agent_tool names, with its arguments parsed, for this agent's run. */
+export function lentCall(agent: Agent, input: unknown): { ok: true; tool: AgentTool; input: unknown } | { ok: false; why: string } {
+  const fields = input && typeof input === "object" && !Array.isArray(input) ? (input as Record<string, unknown>) : {};
+  const tool = lentTools(agent).find((candidate) => candidate.name === fields.tool);
+  if (!tool) return { ok: false, why: `There is no other agent's tool "${String(fields.tool)}". Use one of your own tools for it.` };
+  const text = fields.arguments;
+  if (text === undefined || text === null || (typeof text === "string" && !text.trim())) return { ok: true, tool, input: {} };
+  if (typeof text !== "string") return { ok: false, why: "arguments must be JSON text." };
+  try {
+    const parsed = JSON.parse(text) as unknown;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return { ok: false, why: "arguments must be a JSON object." };
+    return { ok: true, tool, input: parsed };
+  } catch {
+    return { ok: false, why: "arguments is not valid JSON." };
+  }
+}
+
+export function toolsFor(agent: Agent): AgentTool[] {
+  return [...ownTools(agent), lendingTool(agent)];
 }
 
 export function toolFor(agent: Agent, name: string): AgentTool | undefined {
   return toolsFor(agent).find((tool) => tool.name === name && (tool.agent === agent || tool.agent === "any"));
+}
+
+/** A tool this agent's run may carry out: its own, or one it used from another agent (an approved step names either). */
+export function anyToolFor(agent: Agent, name: string): AgentTool | undefined {
+  return toolFor(agent, name) ?? lentTools(agent).find((tool) => tool.name === name);
 }
 
 export function specsFor(tools: AgentTool[]): LLMTool[] {
