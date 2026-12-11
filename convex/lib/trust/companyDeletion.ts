@@ -183,6 +183,7 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   keep("partnerCommissions", "Commissions Selestial paid a partner on the company's plan payments: Selestial's accounting. Amounts and invoice ids only, no personal data."),
   keep("revenueEvents", "Selestial's own record of each plan payment, renewal, top-up, refund and cancellation, by kind and amount: accounting. No personal data, and the campaign labels kept with a first payment name a campaign, never a person."),
   keep("metaEvents", "Which conversion events Selestial sent to Meta, when, and Meta's answer. Holds no email, browser data or personal text: what was sent is rebuilt from acquisitionJourneys at the moment of sending."),
+  del("teamSetups", "Whether Selestial's team has set the company up as a promotion promised (holiday 2026): its state, when staff were told and their note. Not needed once the company is gone."),
   keep("earlyOffers", "The introductory $199 plan price: when it was reserved, claimed and ended. Selestial's own billing record, and what stops a returning company getting the introductory price again. No personal data.", { personal: ["switchProblem"] }),
   keep("chatUsage", "Monthly AI chat usage counted against the plan. Numbers only."),
   keep("mediaAllowances", "Monthly image and video usage counted against the plan. Numbers only."),
