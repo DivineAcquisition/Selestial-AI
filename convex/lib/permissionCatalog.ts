@@ -140,6 +140,7 @@ export const ACTIONS: readonly ActionDef[] = [
   action("recruiter.decline_fixed_requirement", "recruiter", "Decline an applicant who doesn't meet a published fixed requirement (decided from their answers, never on judgment)", "execute_and_report"),
   action("recruiter.run_interview", "recruiter", "Coordinate and run the interview", "execute"),
   action("recruiter.advance_candidate", "recruiter", "Move a candidate forward, mark a cleaner ready", "propose", { ceiling: "propose", outsider: false }),
+  action("recruiter.publish_application", "recruiter", "Publish an application form Recruiter prepared and open the role (always your approval first)", "propose", { ceiling: "propose", outsider: false }),
   action("recruiter.send_invitation", "recruiter", "Email an applicant the application link", "execute"),
   action("recruiter.follow_up", "recruiter", "Remind an applicant about an unfinished application", "execute"),
   action("recruiter.reply_inquiry", "recruiter", "Reply to someone asking about work with the open roles and the application link", "execute"),

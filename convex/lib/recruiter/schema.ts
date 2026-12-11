@@ -315,7 +315,7 @@ export const recruiterTables = {
     companyId: v.id("companies"),
     setupId: v.id("recruiterSetups"),
     kind: v.union(v.literal("role"), v.literal("application"), v.literal("messages"), v.literal("preferences"), v.literal("publish")),
-    via: v.union(v.literal("chat"), v.literal("controls")),
+    via: v.union(v.literal("chat"), v.literal("controls"), v.literal("agent")),
     actor: v.id("members"),
     needId: v.optional(v.id("hiringNeeds")),
     formId: v.optional(v.id("applicationForms")),

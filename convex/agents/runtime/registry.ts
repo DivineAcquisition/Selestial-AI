@@ -1,6 +1,7 @@
 /**
- * Which tools each agent has. A run is given only its own agent's tools and the shared memory tools, and the
- * gate looks a call up here again, so a model naming another agent's tool gets nothing.
+ * Which tools each agent has. A run is given its own agent's tools, the shared tools (memory, notify_owner, and the
+ * workspace tools that let it look anything up, draft, ask another agent and follow up later), and the gate looks a
+ * call up here again, so a model naming another agent's own tool gets nothing.
  */
 import type { Agent } from "../../lib/statuses";
 import { CARE_TOOLS } from "../tools/care";
@@ -10,15 +11,17 @@ import { MEMORY_TOOLS } from "../tools/memory";
 import { PROSPECTOR_TOOLS } from "../tools/prospector";
 import { QUALITY_TOOLS } from "../tools/quality";
 import { RECRUITER_TOOLS } from "../tools/recruiter";
+import { RECRUITER_SETUP_TOOLS } from "../tools/recruiterSetup";
 import { RETENTION_TOOLS } from "../tools/retention";
 import { SALES_TOOLS } from "../tools/sales";
 import { SHARED_TOOLS } from "../tools/shared";
+import { WORKSPACE_TOOLS } from "../tools/workspace";
 import { jsonSchema } from "../../lib/chat/fields";
 import type { LLMTool } from "./provider";
 import type { AgentTool } from "./tool";
 
 export const AGENT_TOOLS: Record<Agent, AgentTool[]> = {
-  recruiter: RECRUITER_TOOLS,
+  recruiter: [...RECRUITER_TOOLS, ...RECRUITER_SETUP_TOOLS],
   sales: SALES_TOOLS,
   dispatch: DISPATCH_TOOLS,
   "customer-care": CARE_TOOLS,
@@ -36,7 +39,7 @@ export function setTestTools(agent: Agent, tools: AgentTool[] | null): void {
 }
 
 export function toolsFor(agent: Agent): AgentTool[] {
-  return [...(testTools.get(agent) ?? []), ...AGENT_TOOLS[agent], ...SHARED_TOOLS, ...MEMORY_TOOLS];
+  return [...(testTools.get(agent) ?? []), ...AGENT_TOOLS[agent], ...SHARED_TOOLS, ...WORKSPACE_TOOLS, ...MEMORY_TOOLS];
 }
 
 export function toolFor(agent: Agent, name: string): AgentTool | undefined {
