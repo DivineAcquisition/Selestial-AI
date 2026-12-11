@@ -68,7 +68,7 @@ them sends a message or moves money):
 
 | Tool | Risk | What it does |
 |---|---|---|
-| `look_up` | read | Runs any of Company Chat's read tools (schedule, customers, cleaners, jobs, invoices, pipeline, quality, services, hiring setup), as the Owner would in chat. Arguments are a JSON object, checked against that tool's own input. |
+| `look_up` | read | Runs any of Company Chat's read tools (schedule, customers, cleaners, jobs, invoices, pipeline, quality, services, hiring setup). In a run a person's agent chat started (directly, or through `ask_agent` and `follow_up_later` from it), the tool runs as that person would run it in Company Chat: their role and areas, so a manager's chat never reads what only the Owner may. A run nobody started in a chat (an event, a schedule) reads at the Owner's level. Arguments are a JSON object, checked against that tool's own input. |
 | `prepare_draft` | internal write | Company Chat's drafting tools, including Recruiter's role, application and message wording. A draft sends nothing. |
 | `ask_agent` | internal write | Starts a run of another agent with a task (`trigger.name` `agent.ask`). An asked run can't ask again. |
 | `follow_up_later` | internal write | Starts this agent again in 1 hour to 30 days with a note (`agent.follow_up`). |
