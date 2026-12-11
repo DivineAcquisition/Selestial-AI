@@ -605,7 +605,10 @@ export const reviewPreview = companyQuery({
 export const publishDraft = ownerMutation({
   fullPlan: true,
   args: { serviceId: v.id("services"), expectedRevision: v.number(), reason: v.string(), effectiveAt: v.optional(v.number()), customerNotice: v.optional(noticeValidator), contractReview: v.optional(noticeValidator) },
-  handler: async (ctx, args) => publishServiceDraft(ctx, args),
+  handler: async (ctx, args) => {
+    const { state, version } = await publishServiceDraft(ctx, args);
+    return { state, version };
+  },
 });
 
 /**

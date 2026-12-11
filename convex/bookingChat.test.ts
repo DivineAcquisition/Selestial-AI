@@ -76,7 +76,7 @@ describe("Booking Experiences in Company Chat", () => {
     delete process.env.CHAT_MODEL;
   });
 
-  it("creates a draft from published services and edits the builder's draft, never publishing", async () => {
+  it("creates a draft from published services and edits the builder's draft, and won't publish what the checklist blocks", async () => {
     const s = await setup();
     mockChat.script = [{ toolCalls: [{ name: "create_booking_experience", input: { kind: "residential", name: "Spring homes" } }] }, { text: "Created." }];
     await ask(s, s.manager, "Make me a residential booking page.");
@@ -108,11 +108,13 @@ describe("Booking Experiences in Company Chat", () => {
     expect(got.draft.steps.find((x: { id: string }) => x.id === "service")!.copy.title).toBe("Pick your clean");
     expect(got.experience.publishedVersion ?? null).toBeNull();
 
-    // Publishing needs the form named and its exact preview approved by the Owner; asked without either, nothing was published.
-    mockChat.script = [{ toolCalls: [{ name: "publish_booking_experience", input: {} }] }, { text: "The Owner publishes it in the builder." }];
+    // Publishing needs the publish checklist clear and the Owner's approval of its exact preview: the unconfirmed trust
+    // statement blocks it, so it is refused with that reason and nothing is published.
+    mockChat.script = [{ toolCalls: [{ name: "publish_booking_experience", input: { experience: "Spring homes" } }] }, { text: "A trust statement needs confirming first." }];
     await ask(s, s.as, "Publish it.");
     const [publishing] = await resultsOf(s, "publish_booking_experience");
-    expect(publishing.status).not.toBe("done");
+    expect(publishing.status).toBe("refused");
+    expect(publishing.summary).toMatch(/can't be published yet/);
     const after = await s.as.query(api.bookingExperiences.get, { companyId: s.companyId, experienceId: experience.id as Id<"bookingExperiences"> });
     expect(after.experience.publishedVersion ?? null).toBeNull();
   });
