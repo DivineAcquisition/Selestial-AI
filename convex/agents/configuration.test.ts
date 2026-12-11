@@ -294,8 +294,12 @@ describe("configuration from Recruiter's chat", () => {
     const runId = "x" as Id<"agentRuns">;
     expect(authorize({ company: companyDoc, member, role: "owner", origin: { kind: "controls" } }, save)).toBeNull();
     expect(authorize({ company: companyDoc, member, role: "owner", origin: { kind: "agent_chat", agent: "sales", agentRunId: runId } }, save)).toMatch(/isn't part of this agent's work/);
-    expect(authorize({ company: companyDoc, member, role: "owner", origin: { kind: "background", agent: "recruiter", agentRunId: runId } }, save)).toMatch(/needs a person's request/);
+    // An agent working on its own may prepare a draft a Manager could (prepare_draft), never publish or set owner-only settings.
+    const background = { company: companyDoc, member, role: "owner" as const, origin: { kind: "background" as const, agent: "recruiter" as const, agentRunId: runId } };
+    expect(authorize(background, save)).toBeNull();
     const publish = RECRUITER_SETUP_ACTIONS.find((action) => action.tool === "publish_application")!;
+    expect(authorize(background, publish)).toMatch(/needs a person's request/);
+    expect(authorize(background, RECRUITER_SETUP_ACTIONS.find((action) => action.tool === "set_reminder_timing")!)).toMatch(/needs a person's request/);
     expect(authorize({ company: companyDoc, member, role: "manager", origin: { kind: "controls" } }, save)).toBeNull();
     expect(authorize({ company: companyDoc, member, role: "office", origin: { kind: "controls" } }, save)).toBe("Only Owners and Managers can do this.");
     expect(authorize({ company: companyDoc, member, role: "manager", origin: { kind: "controls" } }, publish)).toBe("Only the Owner can do this.");
