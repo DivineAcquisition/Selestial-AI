@@ -150,13 +150,13 @@ export const DEVELOPER_PAGES: DocPage[] = [
     ],
     sections: [
       { id: "templates", title: "Templates and their columns", blocks: [{ kind: "generated", id: "templates" }] },
-      { id: "client-columns", title: "Column names the client import recognizes", blocks: [{ kind: "p", text: "Headers are matched without regard to case. These include the names Jobber, Housecall Pro and BookingKoala exports use." }, { kind: "generated", id: "client-columns" }] },
+      { id: "client-columns", title: "Column names the client import recognizes", blocks: [{ kind: "p", text: "Headers are matched without regard to case. These include the names common scheduling platforms use in their exports." }, { kind: "generated", id: "client-columns" }] },
     ],
     openIn: { label: "Open Setup", href: "/app/setup" },
     next: { label: "Import records", href: "doc:help-import-records" },
     feature: "imports",
     routes: ["/app/setup", "/app/clients"],
-    keywords: ["csv", "spreadsheet", "migration", "jobber", "housecall pro", "bookingkoala", "columns"],
+    keywords: ["csv", "spreadsheet", "migration", "export", "columns"],
   },
   {
     ...BASE,
@@ -176,6 +176,6 @@ export const DEVELOPER_PAGES: DocPage[] = [
     next: null,
     feature: "integrations",
     routes: ["/app/integrations"],
-    keywords: ["oauth", "stripe", "quickbooks", "jobber", "google", "highlevel", "quo", "square", "connect"],
+    keywords: ["oauth", "stripe", "quickbooks", "google", "highlevel", "quo", "square", "connect"],
   },
 ];

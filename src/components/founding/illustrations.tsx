@@ -255,7 +255,7 @@ export function SetupIllustration({ label, caption }: { label: string; caption: 
   ];
   return (
     <figure>
-      <Frame label={label} title="Bring your business to Selestial">
+      <Frame label={label} title="Move to Selestial">
         <div className="grid items-center gap-3 sm:grid-cols-[1fr_auto_1.2fr]">
           <ul className="grid gap-1.5">
             {files.map((file) => (

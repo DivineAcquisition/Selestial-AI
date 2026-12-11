@@ -14,11 +14,28 @@ export type Picked = { id: string; name: string; mimeType: string };
 
 type PickerConfig = { clientId: string; apiKey: string; appId: string };
 
-export function pickerConfig(): PickerConfig | null {
-  const clientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID?.trim();
-  const apiKey = process.env.NEXT_PUBLIC_GOOGLE_PICKER_API_KEY?.trim();
-  const appId = process.env.NEXT_PUBLIC_GOOGLE_CLOUD_PROJECT_NUMBER?.trim();
-  return clientId && apiKey && appId ? { clientId, apiKey, appId } : null;
+/**
+ * Null unless all three settings are there and look like what they claim to be. A value of the wrong kind (an
+ * OAuth client secret, a project id instead of its number, a key pasted with quotes) makes Google's chooser open
+ * on "The API developer key is invalid", which tells the Owner nothing: the page says the chooser is being set up
+ * instead. A key of the right shape can still be refused by Google (wrong project, Picker API not enabled, or
+ * restricted away from app.selestial.io): that is fixed in Google Cloud, not here.
+ */
+export function pickerConfig(env: Record<string, string | undefined> = {
+  NEXT_PUBLIC_GOOGLE_CLIENT_ID: process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID,
+  NEXT_PUBLIC_GOOGLE_PICKER_API_KEY: process.env.NEXT_PUBLIC_GOOGLE_PICKER_API_KEY,
+  NEXT_PUBLIC_GOOGLE_CLOUD_PROJECT_NUMBER: process.env.NEXT_PUBLIC_GOOGLE_CLOUD_PROJECT_NUMBER,
+}): PickerConfig | null {
+  const clientId = env.NEXT_PUBLIC_GOOGLE_CLIENT_ID?.trim();
+  const apiKey = env.NEXT_PUBLIC_GOOGLE_PICKER_API_KEY?.trim();
+  const appId = env.NEXT_PUBLIC_GOOGLE_CLOUD_PROJECT_NUMBER?.trim();
+  if (!clientId || !apiKey || !appId) return null;
+  if (!/^[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com$/.test(clientId)) return null;
+  if (!/^AIza[0-9A-Za-z_-]{35}$/.test(apiKey)) return null;
+  if (!/^[0-9]{6,20}$/.test(appId)) return null;
+  // The client id starts with the project number: a key and client from different projects cannot work together.
+  if (!clientId.startsWith(`${appId}-`)) return null;
+  return { clientId, apiKey, appId };
 }
 
 /** A Drive file or folder id from a pasted link or id. Null when it does not look like one. */
@@ -42,7 +59,34 @@ function load(src: string): Promise<void> {
 }
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-export async function pickFromDrive(options: { folders: boolean; loginHint?: string; fileIds?: string[] }): Promise<Picked[]> {
+/**
+ * The chooser's tabs. Folders are listed with a Docs view narrowed to the folder type, opened at My Drive so the
+ * Owner can walk into sub-folders: Google's own FOLDERS view lists only a flat set and often shows nothing. Then the
+ * shared drives and what was shared with them, where a company's folders usually live. `spreadsheets`: only Google
+ * Sheets are listed (Settings › Integrations › Google Sheets).
+ */
+export function pickerViews(picker: any, options: { folders: boolean; spreadsheets?: boolean; fileIds?: string[] }): any[] {
+  const base = () => {
+    const view = new picker.DocsView(options.spreadsheets ? picker.ViewId.SPREADSHEETS : picker.ViewId.DOCS)
+      .setIncludeFolders(true)
+      .setSelectFolderEnabled(options.folders && !options.spreadsheets)
+      .setMode(picker.DocsViewMode.LIST);
+    if (options.folders && !options.spreadsheets) view.setMimeTypes(FOLDER_TYPE);
+    return view;
+  };
+  // A pasted link: the chooser opens on that file, so picking it grants Selestial access to it.
+  if (options.fileIds?.length) return [base().setFileIds(options.fileIds.join(","))];
+  const mine = base().setParent("root").setLabel("My Drive");
+  const drives = base().setEnableDrives(true).setLabel("Shared drives");
+  const shared = base().setOwnedByMe(false).setLabel("Shared with me");
+  const recent = options.folders || options.spreadsheets ? null : new picker.DocsView(picker.ViewId.RECENTLY_PICKED).setLabel("Recent");
+  return [mine, drives, shared, ...(recent ? [recent] : [])];
+}
+
+const FOLDER_TYPE = "application/vnd.google-apps.folder";
+
+/** `spreadsheets`: only Google Sheets are listed, and one is chosen at a time (Settings › Integrations › Google Sheets). */
+export async function pickFromDrive(options: { folders: boolean; spreadsheets?: boolean; loginHint?: string; fileIds?: string[] }): Promise<Picked[]> {
   const config = pickerConfig();
   if (!config) throw new Error("Choosing files from Google Drive is still being set up by Selestial’s team.");
   await Promise.all([load("https://accounts.google.com/gsi/client"), load("https://apis.google.com/js/api.js")]);
@@ -59,15 +103,17 @@ export async function pickFromDrive(options: { folders: boolean; loginHint?: str
   });
   return new Promise((resolve) => {
     const picker = w.google.picker;
-    const view = new picker.DocsView(options.folders ? picker.ViewId.FOLDERS : picker.ViewId.DOCS).setIncludeFolders(true).setSelectFolderEnabled(options.folders).setMode(picker.DocsViewMode.LIST);
-    // A pasted link: the chooser opens on that file, so picking it grants Selestial access to it.
-    if (options.fileIds?.length) view.setFileIds(options.fileIds.join(","));
-    new picker.PickerBuilder()
+    const views = pickerViews(picker, options);
+    const builder = new picker.PickerBuilder()
       .setAppId(config.appId)
       .setDeveloperKey(config.apiKey)
       .setOAuthToken(token)
-      .addView(view)
-      .enableFeature(picker.Feature.MULTISELECT_ENABLED)
+      .setOrigin(window.location.origin)
+      // Shared drives (a team's company drive) are only listed with this on.
+      .enableFeature(picker.Feature.SUPPORT_DRIVES);
+    if (!options.spreadsheets) builder.enableFeature(picker.Feature.MULTISELECT_ENABLED);
+    for (const view of views) builder.addView(view);
+    builder
       .setCallback((data: any) => {
         if (data.action === picker.Action.PICKED) resolve((data.docs ?? []).map((doc: any) => ({ id: doc.id, name: doc.name, mimeType: doc.mimeType })));
         else if (data.action === picker.Action.CANCEL) resolve([]);

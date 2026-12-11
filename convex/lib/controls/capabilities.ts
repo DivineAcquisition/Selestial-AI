@@ -88,7 +88,6 @@ export const CAPABILITIES: Record<string, Capability> = {
   }),
   "recruiter.run_interview": ready(["email"], { note: "Interviews are booked from your interview hours. Selestial doesn't check a calendar for conflicts yet." }),
   "recruiter.advance_candidate": missing("Recruiter never moves a candidate forward on its own. A person decides after screening or the interview."),
-  "recruiter.publish_application": ready([], { note: "Always waits for your approval. Publishing emails no one." }),
   "recruiter.close_applications": ready([], { note: "Always waits for your approval. Nobody is contacted." }),
   "sales.publish_booking_form": ready([], { note: "Always waits for your approval." }),
   "recruiter.app_action": ready([], { note: "Runs what you ask for in chat; anything Chat asks you to confirm, or the agent starts on its own, comes to you first." }),
@@ -106,6 +105,8 @@ export const CAPABILITIES: Record<string, Capability> = {
   "recruiter.send_offer": ready(["email", "links"]),
   "recruiter.onboarding_reminder": ready(["outreach"], { routine: true }),
   "recruiter.urgent_outreach": ready(["email"]),
+  "recruiter.prepare_setup": ready([], { note: "Only when someone asks in Recruiter chat, and only what they may do themselves. Drafts are seen by nobody until published." }),
+  "recruiter.publish_application": ready([], { note: "Always waits for the Owner's approval of the exact preview. Nothing is emailed by publishing." }),
 
   "quality.review_completion": ready([], { routine: true, note: "A review never holds the visit, its invoice or anyone's pay. A manager still closes each visit." }),
   "quality.open_case": ready([], { routine: true }),

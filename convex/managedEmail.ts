@@ -97,6 +97,39 @@ export const enable = ownerMutation({
   },
 });
 
+/**
+ * The team names and the signature, checked. Shared by `update` and Company Chat (lib/actions/communications.ts):
+ * a blank name goes back to the default; the signature is plain text.
+ */
+export function emailIdentityPatch(settings: Doc<"emailSettings">, args: { labels?: { hiring?: string; team?: string }; signature?: string }): { patch: Partial<Doc<"emailSettings">>; changed: string[] } {
+  const patch: Partial<Doc<"emailSettings">> = {};
+  const changed: string[] = [];
+  if (args.labels) {
+    const labels = { ...(settings.labels ?? {}) };
+    for (const team of EMAIL_TEAMS) {
+      const value = args.labels[team];
+      if (value === undefined) continue;
+      if (!value.trim()) {
+        delete labels[team];
+        continue;
+      }
+      const clean = cleanLabel(value);
+      if (!clean) throw userError("A team name is 2 to 30 letters and can't be a web address, an email address or say Selestial.");
+      labels[team] = clean;
+    }
+    patch.labels = labels;
+    changed.push("names");
+  }
+  if (args.signature !== undefined) {
+    const signature = args.signature.replace(/\r/g, "").trim();
+    if (signature.length > SIGNATURE_MAX) throw userError(`Keep the signature under ${SIGNATURE_MAX} characters.`);
+    if (/<[a-z!/]/i.test(signature)) throw userError("The signature is plain text: no HTML.");
+    patch.signature = signature || undefined;
+    changed.push("signature");
+  }
+  return { patch, changed };
+}
+
 /** The Owner's choices: how each team's name reads, the signature, where replies go, and the sending limit. */
 export const update = ownerMutation({
   args: {
@@ -111,31 +144,9 @@ export const update = ownerMutation({
   handler: async (ctx, args) => {
     const settings = await settingsOf(ctx, ctx.companyId);
     if (!settings) throw userError("Turn on Selestial business email first.");
-    const patch: Partial<Doc<"emailSettings">> = { updatedAt: Date.now(), updatedBy: ctx.member._id };
-    const changed: string[] = [];
-    if (args.labels) {
-      const labels = { ...(settings.labels ?? {}) };
-      for (const team of EMAIL_TEAMS) {
-        const value = args.labels[team];
-        if (value === undefined) continue;
-        if (!value.trim()) {
-          delete labels[team];
-          continue;
-        }
-        const clean = cleanLabel(value);
-        if (!clean) throw userError("A team name is 2 to 30 letters and can't be a web address, an email address or say Selestial.");
-        labels[team] = clean;
-      }
-      patch.labels = labels;
-      changed.push("names");
-    }
-    if (args.signature !== undefined) {
-      const signature = args.signature.replace(/\r/g, "").trim();
-      if (signature.length > SIGNATURE_MAX) throw userError(`Keep the signature under ${SIGNATURE_MAX} characters.`);
-      if (/<[a-z!/]/i.test(signature)) throw userError("The signature is plain text: no HTML.");
-      patch.signature = signature || undefined;
-      changed.push("signature");
-    }
+    const identity = emailIdentityPatch(settings, { labels: args.labels, signature: args.signature });
+    const patch: Partial<Doc<"emailSettings">> = { updatedAt: Date.now(), updatedBy: ctx.member._id, ...identity.patch };
+    const changed: string[] = [...identity.changed];
     if (args.replies !== undefined || args.businessReplyTo !== undefined) {
       const replies = args.replies ?? settings.replies;
       let businessReplyTo = args.businessReplyTo !== undefined ? args.businessReplyTo.trim().toLowerCase() : settings.businessReplyTo;

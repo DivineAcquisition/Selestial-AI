@@ -92,7 +92,7 @@ export const HERO = {
   proof: [
     { icon: "team", title: "Five agents, one workspace", body: "Sales, Recruiter, Dispatch, Retention and Care" },
     { icon: "shield", title: "A permission for every action", body: "Beyond your limits, it waits for you" },
-    { icon: "import", title: "Guided import", body: "From Jobber, Housecall Pro, BookingKoala or a spreadsheet" },
+    { icon: "import", title: "Guided import", body: "From your current software’s export or a spreadsheet" },
     { icon: "meter", title: "One monthly plan", body: "Texts, calls and extra AI usage priced openly" },
   ],
   transparency: "Selestial is AI software for your business: agents that work in your workspace, not a staffing agency or an outsourced admin team.",
@@ -118,7 +118,7 @@ export const BOOKING = {
     questions: [
       "What takes the most time away from running and growing your business?",
       "How many cleaners are working with you right now?",
-      "How are you managing the business today: Jobber, Housecall Pro, BookingKoala, ZenMaid, another platform, or spreadsheets and texts?",
+      "How are you managing the business today: scheduling software, spreadsheets, or texts and a calendar?",
     ],
     calendarHeading: "Pick a time for your session.",
     calendarCopy: "Choose a time that suits you. The call is with the Selestial team, about your business.",
@@ -265,7 +265,7 @@ export const SETUP = {
   intro: "Setup follows the same steps for every company. How long it takes depends on what you’re moving and which workflows you start with, so we agree the timeline with you on the call.",
   steps: [
     { title: "Company context", body: "Your services, prices, service areas and policies, read from your own website where it helps and confirmed by you." },
-    { title: "Integrations", body: "Connect what you already use, such as Jobber, Housecall Pro or a Gmail hiring inbox, where a connection exists." },
+    { title: "Integrations", body: "Connect what you already use, such as Google Calendar, Google Sheets or a Gmail hiring inbox, where a connection exists." },
     { title: "Selected workflows", body: "Choose where to start and what each agent may do. Nothing is switched on just by finishing setup." },
     { title: "Migration scope", body: "Import clients, properties, recurring plans and upcoming bookings. You review every record before anything is released." },
     { title: "Activation", body: "Start your agents on a reviewed first batch of work, within the permissions you set." },
@@ -290,8 +290,8 @@ export const FAQ = {
       a: "Yes. Each agent and each permission is switched on separately, so you can begin with the work that takes most of your time and hand over more as you gain confidence.",
     },
     {
-      q: "What if I already use Jobber, Housecall Pro or BookingKoala?",
-      a: "Selestial runs your operation in its own workspace. A guided import brings in clients, properties, recurring plans and upcoming bookings from CSV exports of Jobber, Housecall Pro, BookingKoala or a spreadsheet; you review every record before anything is released. Read-only connections to Jobber and Housecall Pro are available too. We’ll talk through what moving over would involve for you.",
+      q: "What if I already use other scheduling software?",
+      a: "Selestial runs your operation in its own workspace. A guided import brings in clients, properties, recurring plans and upcoming bookings from your current software’s CSV exports or a spreadsheet; you review every record before anything is released. We’ll talk through what moving over would involve for you.",
     },
     {
       q: "What happens when an agent cannot resolve something?",

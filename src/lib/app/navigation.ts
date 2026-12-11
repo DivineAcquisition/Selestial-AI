@@ -93,7 +93,7 @@ export const DEPARTMENTS: readonly Department[] = [
 
 // ── Company-wide items ──────────────────────────────────────────────────────────────────────────────
 
-export type NavItemId = "home" | "approvals" | "calendar" | "inbox" | "search" | "chat" | "services" | "customers" | "cleaners" | "agreements" | "knowledge" | "finance" | "reports" | "help" | "referrals" | "settings";
+export type NavItemId = "home" | "approvals" | "calendar" | "inbox" | "search" | "chat" | "services" | "customers" | "cleaners" | "agreements" | "knowledge" | "finance" | "migration" | "reports" | "help" | "referrals" | "settings";
 
 /**
  * A heading in the sidebar that holds several company-wide items. It has no page and no address of its own:
@@ -236,6 +236,17 @@ export const SHARED_ITEMS: readonly NavItem[] = [
     availability: LIVE,
     minimumRole: "owner",
     accessNote: "The Owner only, by the owner's decision on November 15, 2026. Invoices, payments, credits, refunds, Team Pay and Expenses are built; Profitability is shown as not built yet.",
+  },  {
+    // Under Company from December 11, 2026 (the owner's decision): the one place where the software a company is
+    // leaving is named, with its export guides. Those platforms are migration sources, never integrations.
+    id: "migration",
+    label: "Move to Selestial",
+    section: "shared",
+    purpose: "Move clients, properties, services and upcoming work in from the software you're leaving or a spreadsheet: export guides for each platform, upload, review every record, then import.",
+    path: `${APP_ROOT}/migration`,
+    availability: LIVE,
+    minimumRole: "manager",
+    accessNote: "Owners and Managers. Imported work is held until the Owner releases it; nothing is messaged, charged or assigned by importing history.",
   },
 ];
 
@@ -309,6 +320,7 @@ export const AGENT_RUN_PAGES: readonly { path: string; label: string; purpose: s
 export const INTEGRATION_PAGES: readonly { path: string; label: string; purpose: string }[] = [
   { path: `${APP_ROOT}/settings/integrations/quickbooks`, label: "QuickBooks Online", purpose: "Connect the company's QuickBooks Online company, check the connection, reconnect or disconnect it." },
   { path: `${APP_ROOT}/settings/integrations/highlevel`, label: "HighLevel", purpose: "Connect the company's HighLevel account: install, check what it allows, choose the agents and history, turn it on, and review contacts that matched no one." },
+  { path: `${APP_ROOT}/settings/integrations/google-sheets`, label: "Google Sheets", purpose: "Connect Google Sheets, choose a spreadsheet and worksheet, preview its rows, map fields and confirm a one-time reviewed import." },
   { path: `${APP_ROOT}/settings/integrations/quo`, label: "Quo", purpose: "Connect the company's own Quo (formerly OpenPhone) account: numbers, agents, the test text and recovery." },
 ];
 
@@ -353,7 +365,6 @@ export const SETUP_PAGES: readonly { path: string; label: string; purpose: strin
   { path: `${APP_ROOT}/recruiter-start`, label: "Start Recruiter", purpose: "An Owner arriving from a booked demo's confirmation page links the booking to the company, then sees whether the $29 introductory Recruiter month is available, being paid or active, pays through the same purchase as Plan & Usage, and goes on to Recruiter's hiring setup." },
   { path: `${APP_ROOT}/founding`, label: "Founding Access", purpose: "An Owner arriving from the Founding Access page links their claim to the company, sees whether founding access is claimed, processing, ready to pay or needs attention, and pays through the same purchase as Plan & Usage." },
   { path: `${APP_ROOT}/first-work`, label: "Your first work", purpose: "Where setup lands: what is prepared, what waits for a decision, what agents sent, and one next step." },
-  { path: `${APP_ROOT}/migration`, label: "Bring your business to Selestial", purpose: "Owners and Managers move customers, properties and upcoming work in from another system or a spreadsheet, review every record, and release the schedule when ready. Opened from setup, Settings, Clients and Home." },
   { path: `${APP_ROOT}/texting`, label: "Set up business texting", purpose: "The Owner gets the company its own number and texting registration, step by step, and follows it to ready. Opened from settings, agent pages and setup." },
 ];
 

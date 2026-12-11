@@ -1,5 +1,5 @@
 /**
- * "Bring your business to Selestial": the guided migration from Jobber, Housecall Pro, BookingKoala, a
+ * "Move to Selestial": the guided migration from Jobber, Housecall Pro, BookingKoala, a
  * spreadsheet or another system (docs/migration/00-migration.md).
  *
  * One saved migration per company, opened from onboarding, Settings, Customers or Home. The owner chooses a
@@ -34,7 +34,8 @@ import { userError } from "./lib/errors";
 import { byMember, recordEvent, type Actor } from "./lib/events";
 import { analyze, type Existing, type RowIn } from "./lib/migration/analyze";
 import { CATEGORIES, FIELDS, guessKind, guessMapping, IMPORTABLE, valuesOf, type FileKind, type Importable } from "./lib/migration/rules";
-import { categoryValidator, CHOICES, fileKindValidator, MIGRATION_STEPS, sourceValidator } from "./lib/migration/schema";
+import { categoryValidator, CHOICES, datasetValidator, fileKindValidator, MIGRATION_STEPS, sourceValidator } from "./lib/migration/schema";
+import { wantsFor } from "./lib/migration/sources";
 import { effective, linkSource, writeRow, type WriteCtx } from "./lib/migration/write";
 import { allow } from "./lib/rateLimit";
 import { roleOf } from "./lib/roles";
@@ -105,34 +106,37 @@ function stampOf(row: Pick<Doc<"migrationRows">, "values" | "edits" | "decision"
 
 // ── The saved migration ────────────────────────────────────────────────────────────────────────────
 
+/** The company's migration, made on first use. Every entry point (and a Google Sheets import) shares this one. */
+export async function ensureMigration(ctx: MutationCtx & MemberAccess): Promise<Id<"migrations">> {
+  const existing = await migrationOf(ctx, ctx.companyId);
+  if (existing) return existing._id;
+  const now = Date.now();
+  return ctx.db.insert("migrations", {
+    companyId: ctx.companyId,
+    status: "open",
+    step: "source",
+    source: null,
+    wants: ["customers"],
+    timezone: ctx.company.timezone,
+    timezoneConfirmed: false,
+    dateOrder: null,
+    serviceMap: [],
+    groups: [],
+    notes: [],
+    dirty: false,
+    revision: 1,
+    createdBy: byMember(ctx),
+    createdAt: now,
+    updatedAt: now,
+  });
+}
+
 /** Opens the company's migration, making it on the first visit. Every entry point opens this same one. */
 export const open = managerMutation({
   fullPlan: true,
   support: { capability: "records.edit", summary: "opened the migration workspace" },
   args: {},
-  handler: async (ctx) => {
-    const existing = await migrationOf(ctx, ctx.companyId);
-    if (existing) return existing._id;
-    const now = Date.now();
-    return ctx.db.insert("migrations", {
-      companyId: ctx.companyId,
-      status: "open",
-      step: "source",
-      source: null,
-      wants: ["customers"],
-      timezone: ctx.company.timezone,
-      timezoneConfirmed: false,
-      dateOrder: null,
-      serviceMap: [],
-      groups: [],
-      notes: [],
-      dirty: false,
-      revision: 1,
-      createdBy: byMember(ctx),
-      createdAt: now,
-      updatedAt: now,
-    });
-  },
+  handler: async (ctx) => ensureMigration(ctx),
 });
 
 /** For the entry points (onboarding, Settings, Clients, Home): whether there's a migration and where it stands. Anyone in the company may ask. */
@@ -168,6 +172,7 @@ export const view = managerQuery({
         step: migration.step,
         source: migration.source,
         wants: migration.wants,
+        datasets: migration.datasets ?? null,
         timezone: migration.timezone,
         timezoneConfirmed: migration.timezoneConfirmed,
         dateOrder: migration.dateOrder,
@@ -185,7 +190,7 @@ export const view = managerQuery({
         revision: migration.revision,
         releasedAt: migration.releasedAt ?? null,
       },
-      files: files.map((f) => ({ id: f._id, name: f.name, size: f.size, status: f.status, problem: f.problem ?? null, kind: f.kind, suggested: f.suggested, looksLike: f.looksLike, header: f.header, rowCount: f.rowCount, mapping: f.mapping, mappingConfirmed: f.mappingConfirmed, description: f.description ?? null, createdAt: f.createdAt })),
+      files: files.map((f) => ({ id: f._id, name: f.name, size: f.size, status: f.status, problem: f.problem ?? null, kind: f.kind, suggested: f.suggested, looksLike: f.looksLike, header: f.header, rowCount: f.rowCount, mapping: f.mapping, mappingConfirmed: f.mappingConfirmed, description: f.description ?? null, origin: f.origin ?? null, createdAt: f.createdAt })),
       run: run ? { id: run._id, status: run.status, phase: run.phase, total: run.total, done: run.done, counts: run.counts, problem: run.problem ?? null, startedAt: run.startedAt, finishedAt: run.finishedAt ?? null } : null,
       services,
       company: { timezone: ctx.company.timezone, name: ctx.company.name },
@@ -205,6 +210,7 @@ export const save = managerMutation({
     step: v.optional(literals(MIGRATION_STEPS)),
     source: v.optional(sourceValidator),
     wants: v.optional(v.array(fileKindValidator)),
+    datasets: v.optional(v.array(datasetValidator)),
     timezone: v.optional(v.string()),
     timezoneConfirmed: v.optional(v.boolean()),
     dateOrder: v.optional(v.union(v.literal("mdy"), v.literal("dmy"), v.null())),
@@ -216,6 +222,11 @@ export const save = managerMutation({
     if (args.step) patch.step = args.step;
     if (args.source) patch.source = args.source;
     if (args.wants) patch.wants = [...new Set(args.wants)];
+    if (args.datasets) {
+      patch.datasets = [...new Set(args.datasets)];
+      // The file kinds to expect follow from the datasets chosen.
+      if (!args.wants) patch.wants = wantsFor(patch.datasets);
+    }
     if (args.timezone !== undefined || args.timezoneConfirmed !== undefined || args.dateOrder !== undefined) editable(migration);
     if (args.timezone !== undefined) {
       try {

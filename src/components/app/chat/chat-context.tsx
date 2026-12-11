@@ -20,6 +20,9 @@ type ChatStore = {
   /** The draft open in the document workspace, if any. */
   artifactId: string | null;
   openArtifact: (artifactId: string | null) => void;
+  /** The configuration plan open beside the conversation, if any. One side column: opening it closes a draft. */
+  planId: string | null;
+  openPlan: (planId: string | null) => void;
   /** Where the person is, in words and as a path. */
   page: { path: string; label: string } | null;
   offered: OfferedRecord[];
@@ -59,6 +62,15 @@ export function ChatProvider({ userId, companyId, children }: { userId: string; 
   const key = chatStorageKey(userId, companyId);
   const [stored, setStored] = useState(() => parseStoredChat(read(key)));
   const [artifactId, setArtifactId] = useState<string | null>(null);
+  const [planId, setPlanId] = useState<string | null>(null);
+  const openArtifact = useCallback((id: string | null) => {
+    setArtifactId(id);
+    if (id) setPlanId(null);
+  }, []);
+  const openPlan = useCallback((id: string | null) => {
+    setPlanId(id);
+    if (id) setArtifactId(null);
+  }, []);
   const [offers, setOffers] = useState<{ id: number; records: OfferedRecord[] }[]>([]);
   const [detail, describe] = useState<{ path: string; label: string } | null>(null);
   // A message prepared elsewhere ("Ask Selestial"), numbered so asking twice with the same words still fills the box.
@@ -105,10 +117,10 @@ export function ChatProvider({ userId, companyId, children }: { userId: string; 
   }, [offers]);
 
   const value = useMemo<ChatStore>(
-    () => ({ conversationId: stored.conversationId, setConversationId, panelOpen: stored.panelOpen, openPanel, closePanel, artifactId, openArtifact: setArtifactId, page, offered, offer, describe, launcher, ask, prompt, clearPrompt }),
+    () => ({ conversationId: stored.conversationId, setConversationId, panelOpen: stored.panelOpen, openPanel, closePanel, artifactId, openArtifact, planId, openPlan, page, offered, offer, describe, launcher, ask, prompt, clearPrompt }),
     // `page` is derived from the path and the page's own description.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [stored, setConversationId, openPanel, closePanel, artifactId, pathname, owner, detail, offered, offer, ask, prompt, clearPrompt],
+    [stored, setConversationId, openPanel, closePanel, artifactId, openArtifact, planId, openPlan, pathname, owner, detail, offered, offer, ask, prompt, clearPrompt],
   );
   return <ChatContext.Provider value={value}>{children}</ChatContext.Provider>;
 }

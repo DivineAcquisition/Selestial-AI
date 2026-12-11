@@ -88,22 +88,18 @@ describe("setup progress", () => {
     expect(await as.query(api.setupProgress.checklist, { companyId })).toBeNull();
   });
 
-  it("lists Jobber and Housecall Pro as built, with their real connection state", async () => {
+  it("lists no platform a company moves from as an integration, and Google Sheets with its real state", async () => {
     const { as, companyId } = await company(t, "owner", "Alpha");
     let live = (await as.query(api.integrations.overview, { companyId })).live as Record<string, { state: string; detail: string | null }>;
-    // No sealing key and no Jobber app on this deployment: both say Selestial still has to switch them on.
-    expect(live.jobber).toEqual({ state: "not_set_up", detail: null });
-    expect(live["housecall-pro"]).toEqual({ state: "not_set_up", detail: null });
-    vi.stubEnv("MAILBOX_TOKEN_KEY", KEY);
-    live = (await as.query(api.integrations.overview, { companyId })).live as typeof live;
-    expect(live["housecall-pro"]).toEqual({ state: "ready", detail: null });
-    await t.run(async (ctx) => {
-      const member = (await ctx.db.query("members").collect()).find((row) => row.companyId === companyId)!;
-      await ctx.db.insert("connectorConnections", { companyId, system: "housecall_pro", status: "connected", account: "Sample Home Services", connectedBy: member._id, connectedAt: NOW });
-    });
-    live = (await as.query(api.integrations.overview, { companyId })).live as typeof live;
-    expect(live["housecall-pro"]).toEqual({ state: "connected", detail: "Sample Home Services" });
-    // Built integrations can't be "requested".
+    // Places to move from are migration sources (Company › Move to Selestial), never integrations.
+    for (const id of ["jobber", "housecall-pro", "zenmaid", "launch27", "bookingkoala"]) expect(live[id], id).toBeUndefined();
     await refusal(as.mutation(api.integrations.request, { companyId, integrationId: "jobber" }));
+    // No Google app or sealing key on this deployment: Selestial still has to switch it on.
+    expect(live["google-sheets"]).toEqual({ state: "not_set_up", detail: null });
+    vi.stubEnv("MAILBOX_TOKEN_KEY", KEY);
+    vi.stubEnv("GOOGLE_CLIENT_ID", "client.apps.googleusercontent.com");
+    vi.stubEnv("GOOGLE_CLIENT_SECRET", "secret");
+    live = (await as.query(api.integrations.overview, { companyId })).live as typeof live;
+    expect(live["google-sheets"]).toEqual({ state: "ready", detail: null });
   });
 });

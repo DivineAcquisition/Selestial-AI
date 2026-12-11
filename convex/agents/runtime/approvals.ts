@@ -71,7 +71,7 @@ export async function afterRuntimeDecision(ctx: MutationCtx, approval: Doc<"appr
     .first();
   if (already) return save(ctx, approval, { ok: true, detail: "Already carried out." });
 
-  const tctx = toolCtx(ctx, company, run, key);
+  const tctx = toolCtx(ctx, company, run, key, decidedBy.kind === "member" ? decidedBy.memberId : undefined);
   if (tool.review) {
     const review = await tool.review(tctx, input);
     // The person approved the hold; only what can never happen stops it now.

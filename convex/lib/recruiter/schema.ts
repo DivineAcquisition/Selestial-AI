@@ -315,7 +315,9 @@ export const recruiterTables = {
     companyId: v.id("companies"),
     setupId: v.id("recruiterSetups"),
     kind: v.union(v.literal("role"), v.literal("application"), v.literal("messages"), v.literal("preferences"), v.literal("publish")),
-    via: v.union(v.literal("chat"), v.literal("controls"), v.literal("agent")),
+    /** "agent": asked for in Recruiter's own chat (agentRunId names the run); the actor is still the person who asked. */
+    /** "plan": an approved step of a configuration plan (lib/plans), carried out for the person who approved it. */
+    via: v.union(v.literal("chat"), v.literal("controls"), v.literal("agent"), v.literal("plan")),
     actor: v.id("members"),
     needId: v.optional(v.id("hiringNeeds")),
     formId: v.optional(v.id("applicationForms")),
@@ -329,11 +331,14 @@ export const recruiterTables = {
     toRev: v.optional(v.number()),
     conversationId: v.optional(v.id("conversations")),
     runId: v.optional(v.id("chatRuns")),
+    agentRunId: v.optional(v.id("agentRuns")),
+    planId: v.optional(v.id("configurationPlans")),
     undoneAt: v.optional(v.number()),
     at: v.number(),
   })
     .index("by_company_setup_at", ["companyId", "setupId", "at"])
-    .index("by_run", ["runId"]),
+    .index("by_run", ["runId"])
+    .index("by_agent_run", ["agentRunId"]),
 
   /**
    * One read of one hiring inbox: when it started and finished, what it filed and opened, and how it ended.

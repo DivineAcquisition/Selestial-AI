@@ -20,7 +20,7 @@ import { listCalendars } from "./lib/google/calendar";
 import { accounts as businessAccounts, locations as businessLocations } from "./lib/google/business";
 import { accessibleCustomers, conversionAction, customerId as adsCustomerId, customerInfo, formatCustomerId, managedClients, search as adsSearch } from "./lib/google/ads";
 import { FOLDER, getFile, listChildren } from "./lib/google/drive";
-import { GoogleError, plainProblem } from "./lib/google/http";
+import { GoogleError, plainProblem, platformRefusal } from "./lib/google/http";
 import { backoff, MAX_ATTEMPTS } from "./lib/google/jobs";
 import { adsDeveloperToken } from "./lib/google/platform";
 import { allow } from "./lib/rateLimit";
@@ -232,6 +232,22 @@ export const verifyResource = internalAction({
   },
 });
 
+/** A Business Profile location as the Owner knows it: its name, and its town when several share a name. */
+function businessLabel(location: { name: string; title?: string; storefrontAddress?: { locality?: string; administrativeArea?: string } }): string {
+  const where = [location.storefrontAddress?.locality, location.storefrontAddress?.administrativeArea].filter(Boolean).join(", ");
+  const title = location.title?.trim() || location.name;
+  return where ? `${title} · ${where}` : title;
+}
+
+/** Whose connection this is, whatever its state: for saying on the page why nothing could be listed. */
+export const connectionCompany = internalQuery({
+  args: { connectionId: v.id("googleConnections") },
+  handler: async (ctx, args) => {
+    const connection = await ctx.db.get(args.connectionId);
+    return connection ? { companyId: connection.companyId } : null;
+  },
+});
+
 export const storeChoices = internalMutation({
   args: { companyId: v.id("companies"), kind: v.union(v.literal("calendars"), v.literal("locations"), v.literal("ads_accounts"), v.literal("folder_contents"), v.literal("conversion_actions")), scope: v.optional(v.string()), items: v.array(v.object({ id: v.string(), label: v.string(), detail: v.optional(v.string()) })), problem: v.optional(v.string()) },
   handler: async (ctx, args) => {
@@ -246,8 +262,13 @@ export const listChoices = internalAction({
   args: { connectionId: v.id("googleConnections"), kind: v.union(v.literal("calendars"), v.literal("locations"), v.literal("ads_accounts"), v.literal("folder_contents"), v.literal("conversion_actions")), scope: v.optional(v.string()) },
   handler: async (ctx, args): Promise<null> => {
     const access = await accessTokenFor(ctx, args.connectionId);
-    const companyId = access.ok ? access.companyId : null;
-    if (!access.ok || !companyId) return null;
+    if (!access.ok) {
+      // Said on the page, instead of leaving it on "Looking in your Google account…" for good.
+      const owner = await ctx.runQuery(internal.googleWork.connectionCompany, { connectionId: args.connectionId });
+      if (owner) await ctx.runMutation(internal.googleWork.storeChoices, { companyId: owner.companyId, kind: args.kind, scope: args.scope, items: [], problem: access.kind === "auth" ? "Google access ended. Reconnect to continue." : access.why });
+      return null;
+    }
+    const companyId = access.companyId;
     const store = (items: { id: string; label: string; detail?: string }[], problem?: string) => ctx.runMutation(internal.googleWork.storeChoices, { companyId, kind: args.kind, scope: args.scope, items, problem });
     try {
       if (args.kind === "calendars") {
@@ -255,10 +276,26 @@ export const listChoices = internalAction({
         await store(calendars.map((c) => ({ id: c.id, label: c.summary, detail: `${c.accessRole ?? ""}${c.timeZone ? ` · ${c.timeZone}` : ""}${c.primary ? " · primary" : ""}` })));
       } else if (args.kind === "locations") {
         const items: { id: string; label: string; detail?: string }[] = [];
+        const seen = new Set<string>();
+        // One account Google won't open (a location group the person was removed from) doesn't hide the others.
+        let refused: unknown = null;
         for (const account of await businessAccounts(access.token)) {
-          for (const location of await businessLocations(access.token, account.name)) items.push({ id: location.name, label: location.title ?? location.name, detail: account.name });
+          let found: Awaited<ReturnType<typeof businessLocations>>;
+          try {
+            found = await businessLocations(access.token, account.name);
+          } catch (error) {
+            if (platformRefusal(error)) throw error;
+            refused ??= error;
+            continue;
+          }
+          for (const location of found) {
+            if (seen.has(location.name)) continue;
+            seen.add(location.name);
+            items.push({ id: location.name, label: businessLabel(location), detail: account.name });
+          }
         }
-        await store(items, items.length ? undefined : "This Google account doesn’t manage any Business Profile locations.");
+        if (items.length === 0 && refused) throw refused;
+        await store(items, items.length ? undefined : "This Google account doesn’t manage any Business Profile locations. Sign in with the Google account that owns or manages your Business Profile.");
       } else if (args.kind === "ads_accounts") {
         const developer = adsDeveloperToken();
         if (!developer) return await store([], "Google Ads isn’t available yet."), null;
@@ -297,6 +334,9 @@ export const listChoices = internalAction({
         await store(children.map((f) => ({ id: f.id, label: f.name, detail: f.mimeType })), children.length ? undefined : "No files here yet.");
       }
     } catch (error) {
+      // Selestial's own project refused (an API off, Business Profile access not yet granted): a staff matter, kept in the logs.
+      const platform = platformRefusal(error);
+      if (platform) console.error(`Google refused Selestial's project while listing ${args.kind}: ${error instanceof Error ? error.message : String(error)}`);
       await store([], plainProblem(error));
     }
     return null;

@@ -112,4 +112,22 @@ describe("automatic AI credit top-ups", () => {
     expect(account.notices.map((row) => row.kind)).toContain("auto_top_up_failed");
     expect(await s.as.query(api.billing.creditAutoTopUp, { companyId: s.companyId })).toMatchObject({ waitingForPayment: true });
   });
+  it("buys nothing on terms the Owner didn't agree to: a changed price turns automatic top-up off and says so", async () => {
+    const s = await setUp();
+    const wording = creditAutoTopUpWording({ pack: PACK, belowCredits: 100, maxPerMonth: 2 });
+    await s.as.mutation(api.billing.setCreditAutoTopUp, { companyId: s.companyId, enabled: true, credits: 480, belowCredits: 100, maxPerMonth: 2, wording });
+    // The Owner agreed when the pack cost $20.00; it costs $25.00 now.
+    await s.t.run(async (ctx) => {
+      const account = (await ctx.db.query("billingAccounts").collect()).find((row) => row.companyId === s.companyId)!;
+      await ctx.db.patch(account._id, { controls: { ...account.controls, autoTopUp: { ...account.controls.autoTopUp, wording: creditAutoTopUpWording({ pack: { credits: 480, priceCents: 2_000 }, belowCredits: 100, maxPerMonth: 2 }) } } });
+    });
+    billing.customerFor(`company_${s.companyId}`).usage = 950;
+    await sync(s.t, s.companyId);
+    await settle(s.t);
+    expect(await automatic(s.t, s.companyId)).toHaveLength(0);
+    expect(billing.state.calls.filter((call) => call.path === "/v1/billing.attach")).toHaveLength(0);
+    expect(await s.as.query(api.billing.creditAutoTopUp, { companyId: s.companyId })).toMatchObject({ enabled: false });
+    const account = await s.t.run(async (ctx) => (await ctx.db.query("billingAccounts").collect()).find((row) => row.companyId === s.companyId)!);
+    expect(account.notices.find((row) => row.kind === "auto_top_up_failed")?.text).toMatch(/terms changed/);
+  });
 });

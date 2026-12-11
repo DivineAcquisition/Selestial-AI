@@ -6,14 +6,14 @@ import { v } from "convex/values";
 import { keepVersion } from "./lib/playbookHistory";
 
 import { internal } from "./_generated/api";
-import { internalMutation } from "./_generated/server";
+import { internalMutation, type MutationCtx } from "./_generated/server";
 import { owned } from "./lib/access";
-import { companyMutation, companyQuery, managerMutation, ownerMutation } from "./lib/builders";
+import { companyMutation, companyQuery, managerMutation, ownerMutation, type MemberAccess } from "./lib/builders";
 import { afterOfferTextRefused } from "./lib/dispatch/delivery";
 import { assignmentLinks, issueLink, linkPath, linkState, liveLink, revokeLink, siteOrigin, tokenFor } from "./lib/dispatch/links";
 import { reissueFocusLinks } from "./lib/dispatch/focusLinks";
 import { cannotAttend, declareNoShow, jobChecklist, noCheckInKey, noShowConditions, watchJob } from "./lib/dispatch/live";
-import { checkedPolicy, dispatchPolicy, POLICY_LIMITS } from "./lib/dispatch/policy";
+import { checkedPolicy, dispatchPolicy, POLICY_LIMITS, type DispatchPolicy } from "./lib/dispatch/policy";
 import { checkedSettings } from "./lib/dispatch/settings";
 import { beforePhotosSms, checkInNudgeSms, confirmedSms, endedSms, offerSms, reminderSms, withdrawnSms } from "./lib/dispatch/sms";
 import { serviceKey } from "./lib/dispatch/templates";
@@ -104,23 +104,32 @@ export const setRules = ownerMutation({
     policy: v.optional(dispatchPolicyValidator),
   },
   handler: async (ctx, args) => {
-    const settings = args.settings ? checkedSettings(args.settings) : undefined;
-    const policy = args.policy ? checkedPolicy(ctx.company.dispatchPolicy, args.policy) : undefined;
-    if (!settings && !policy) return null;
-    await ctx.db.patch(ctx.companyId, { ...(settings ? { dispatch: settings } : {}), ...(policy ? { dispatchPolicy: policy } : {}) });
-    await keepVersion(ctx, {
-      companyId: ctx.companyId,
-      agent: "dispatch",
-      memberId: ctx.member._id,
-      before: { settings: ctx.company.dispatch, policy: ctx.company.dispatchPolicy },
-      after: { settings: settings ?? ctx.company.dispatch, policy: policy ?? ctx.company.dispatchPolicy },
-    });
-    const subject = { table: "companies" as const, id: ctx.companyId };
-    if (settings) await recordEvent(ctx, { companyId: ctx.companyId, type: "company.dispatch_settings_changed", actor: byMember(ctx), subject, data: settings });
-    if (policy && args.policy) await recordEvent(ctx, { companyId: ctx.companyId, type: "company.dispatch_policy_changed", actor: byMember(ctx), subject, data: { changed: Object.keys(args.policy).join(",") } });
+    await saveDispatchRules(ctx, args);
     return null;
   },
 });
+
+/** setRules' work, shared with Company Chat (lib/actions/dispatch.ts). Answers with what it changed. */
+export async function saveDispatchRules(
+  ctx: MutationCtx & MemberAccess,
+  args: { settings?: { offerWindowMinutes: number; travelBufferMinutes: number; lookAheadDays: number }; policy?: Partial<DispatchPolicy> },
+): Promise<{ settings: boolean; policy: boolean }> {
+  const settings = args.settings ? checkedSettings(args.settings) : undefined;
+  const policy = args.policy ? checkedPolicy(ctx.company.dispatchPolicy, args.policy) : undefined;
+  if (!settings && !policy) return { settings: false, policy: false };
+  await ctx.db.patch(ctx.companyId, { ...(settings ? { dispatch: settings } : {}), ...(policy ? { dispatchPolicy: policy } : {}) });
+  await keepVersion(ctx, {
+    companyId: ctx.companyId,
+    agent: "dispatch",
+    memberId: ctx.member._id,
+    before: { settings: ctx.company.dispatch, policy: ctx.company.dispatchPolicy },
+    after: { settings: settings ?? ctx.company.dispatch, policy: policy ?? ctx.company.dispatchPolicy },
+  });
+  const subject = { table: "companies" as const, id: ctx.companyId };
+  if (settings) await recordEvent(ctx, { companyId: ctx.companyId, type: "company.dispatch_settings_changed", actor: byMember(ctx), subject, data: settings });
+  if (policy && args.policy) await recordEvent(ctx, { companyId: ctx.companyId, type: "company.dispatch_policy_changed", actor: byMember(ctx), subject, data: { changed: Object.keys(args.policy).join(",") } });
+  return { settings: settings !== undefined, policy: policy !== undefined };
+}
 
 // ── Checklist ────────────────────────────────────────────────────────────────────────────────────
 

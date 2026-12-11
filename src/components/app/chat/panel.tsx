@@ -9,6 +9,7 @@ import { useChat } from "@/components/app/chat/chat-context";
 import { SessionSwitcher } from "@/components/app/chat/sessions";
 import { ChatThread } from "@/components/app/chat/thread";
 import { DocumentWorkspace } from "@/components/app/chat/workspace";
+import { PlanWorkspace } from "@/components/app/plans/plan-workspace";
 import { AgentSwitcher, useAgentChat } from "@/components/app/agent-chat/panel";
 import { SelestialOrb } from "@/components/app/agent-chat/orb";
 import { canManage, useCompany } from "@/components/app/company";
@@ -61,7 +62,7 @@ function TeamRow() {
  * work keeps running on the server; expanding opens that conversation full size.
  */
 export function ChatPanel() {
-  const { panelOpen, closePanel, conversationId, setConversationId, artifactId, openArtifact } = useChat();
+  const { panelOpen, closePanel, conversationId, setConversationId, artifactId, openArtifact, planId, openPlan } = useChat();
   const pathname = usePathname();
   const panel = useRef<HTMLElement>(null);
   const hidden = onChatPage(pathname);
@@ -131,11 +132,11 @@ export function ChatPanel() {
           </div>
         </aside>
       ) : null}
-      {artifactId && !hidden ? (
+      {(artifactId || planId) && !hidden ? (
         <div className={cn("fixed inset-0 z-modal flex sm:inset-y-0 sm:left-auto sm:border-l sm:border-border sm:shadow-2xl", panelOpen ? "sm:right-[27rem] sm:w-[min(34rem,calc(100vw-28rem))]" : "sm:right-0 sm:w-[min(36rem,100vw)]")}>
           <div className="flex min-h-0 w-full flex-col">
             <ChatBoundary compact>
-              <DocumentWorkspace artifactId={artifactId} onClose={() => openArtifact(null)} />
+              {planId ? <PlanWorkspace planId={planId} onClose={() => openPlan(null)} /> : <DocumentWorkspace artifactId={artifactId!} onClose={() => openArtifact(null)} />}
             </ChatBoundary>
           </div>
         </div>

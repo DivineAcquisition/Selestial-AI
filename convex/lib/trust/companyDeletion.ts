@@ -265,6 +265,8 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("hiringNeeds", "Open roles."),
   del("recruiterSetups", "Recruiter setup workspaces."),
   del("recruiterSetupChanges", "Changes made through the Recruiter setup workspace."),
+  del("configurationPlans", "Setup plans prepared in chat: goals, approvals and progress."),
+  del("configurationPlanSteps", "The steps of those plans, with their inputs and results."),
   del("recruiterOnboardings", "Recruiter's guided setup: answers, milestones and preparation status."),
   del("mailboxConnections", "Connected inboxes, disconnected and revoked first."),
   // Quo (convex/quo.ts): the company's own phone account. What was sent is kept in messages.
@@ -389,6 +391,7 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("googleConversions", "Conversions sent to Google Ads; Google holds its own copy."),
   del("googleAdDrafts", "Ad drafts."),
   del("googleChoices", "Short-lived lists from Google."),
+  del("googleSheetSources", "Worksheet names and preview rows read from spreadsheets the Owner picked."),
   del("googleBusy", "Short-lived busy times."),
   del("googleAdsSnapshots", "Ads reports."),
   del("googleTravel", "Cached drive times."),

@@ -9,6 +9,7 @@ import { useChat } from "@/components/app/chat/chat-context";
 import { SessionActions, SessionSwitcher, StateBadge, type SessionRow } from "@/components/app/chat/sessions";
 import { ChatThread } from "@/components/app/chat/thread";
 import { DocumentWorkspace } from "@/components/app/chat/workspace";
+import { PlanWorkspace } from "@/components/app/plans/plan-workspace";
 import { useCompany } from "@/components/app/company";
 import { Brain, Plus, Search } from "@/components/icons";
 import { Button } from "@/components/ui/button";
@@ -78,14 +79,15 @@ function Header({ conversationId }: { conversationId: string | null }) {
  */
 export function ChatScreen({ conversationId }: { conversationId: string | null }) {
   const router = useRouter();
-  const { setConversationId, artifactId, openArtifact } = useChat();
+  const { setConversationId, artifactId, openArtifact, planId, openPlan } = useChat();
+  const side = Boolean(artifactId || planId);
   useEffect(() => {
     if (conversationId) setConversationId(conversationId);
   }, [conversationId, setConversationId]);
 
   return (
         // The conversation fills the page down to its bottom edge (cancelling the room the shell keeps there), so the composer sits at the bottom.
-    <div className={cn("-mb-[calc(var(--app-dock-clearance)+var(--app-bottom-bar))] grid min-h-[calc(100dvh-var(--app-chrome-height)-1.5rem)] gap-0", artifactId ? "@4xl/main:grid-cols-[minmax(0,1fr)_minmax(24rem,34rem)] @4xl/main:gap-5" : "")}>
+    <div className={cn("-mb-[calc(var(--app-dock-clearance)+var(--app-bottom-bar))] grid min-h-[calc(100dvh-var(--app-chrome-height)-1.5rem)] gap-0", side ? "@4xl/main:grid-cols-[minmax(0,1fr)_minmax(24rem,34rem)] @4xl/main:gap-5" : "")}>
       <div className="mx-auto flex w-full max-w-3xl min-w-0 flex-col">
         <Header conversationId={conversationId} />
         <ChatThread
@@ -102,9 +104,10 @@ export function ChatScreen({ conversationId }: { conversationId: string | null }
           </div>
         )}
       </div>
-      {artifactId ? (
+      {side ? (
+        // Beside the conversation on a wide screen; a full-screen sheet on a phone, closed with its own button.
         <div className="fixed inset-0 z-modal flex flex-col @4xl/main:sticky @4xl/main:top-app-sticky @4xl/main:z-auto @4xl/main:h-[calc(100dvh-var(--app-sticky-top)-var(--app-sticky-gap))] @4xl/main:overflow-hidden @4xl/main:rounded-2xl @4xl/main:border @4xl/main:border-border">
-          <DocumentWorkspace artifactId={artifactId} onClose={() => openArtifact(null)} />
+          {planId ? <PlanWorkspace planId={planId} onClose={() => openPlan(null)} /> : <DocumentWorkspace artifactId={artifactId!} onClose={() => openArtifact(null)} />}
         </div>
       ) : null}
     </div>

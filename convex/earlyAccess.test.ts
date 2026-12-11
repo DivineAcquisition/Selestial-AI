@@ -9,7 +9,7 @@ import { PER_VISITOR_PER_HOUR } from "./earlyAccess";
 import { NOT_FOUND } from "./lib/errors";
 
 const secret = "test-secret-value";
-const answers = { role: "owner", businessType: "residential", cleaners: "5_14", monthlyCleans: "50_149", bookingTool: "jobber", help: "dispatch", openTo: "test_one_workflow" };
+const answers = { role: "owner", businessType: "residential", cleaners: "5_14", monthlyCleans: "50_149", bookingTool: "scheduling_software", help: "dispatch", openTo: "test_one_workflow" };
 const entry = { secret, name: "Dana Whitfield", email: "Dana@SparkleCo.com", company: "Sparkle Co", phone: "(512) 555-0142", website: "sparkleco.com", ...answers, visitorKey: "visitor-1" };
 
 const rows = (t: T) => t.query(internal.earlyAccess.list, {});

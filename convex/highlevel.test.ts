@@ -13,6 +13,7 @@ import { connectAndActivate, fakeHighLevel, highLevelEnv, hlEvent, install, sign
 import { CUSTOMER_PHONE, DAY, flush, JOB_START, qualitySetup } from "../tests/qualityHarness";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
+import { HighLevelError, highLevelRedirect, mockHighLevel } from "./lib/highlevel/client";
 import { seal, unseal } from "./lib/recruiter/secrets";
 
 const MINUTE = 60_000;
@@ -46,6 +47,7 @@ describe("Connecting HighLevel", () => {
     fakeHighLevel();
     const { url, back, state } = await install(s);
     const target = new URL(url);
+    // HighLevel refuses a redirect URL containing "highlevel".
     expect(target.searchParams.get("redirect_uri")).toBe("https://example.convex.site/oauth/crm/callback");
     expect(target.searchParams.get("scope")).toContain("conversations/message.write");
     expect(back.status).toBe(302);
@@ -62,6 +64,36 @@ describe("Connecting HighLevel", () => {
     // A used state opens nothing a second time.
     const again = await s.t.fetch(`/oauth/highlevel/callback?code=x&state=${encodeURIComponent(state)}`, { method: "GET" });
     expect(again.headers.get("location")).toContain("highlevel=expired");
+  });
+
+  it("asks for an agency's token when HighLevel refuses an agency install's code as a sub-account's", async () => {
+    const s = await qualitySetup();
+    const fake = fakeHighLevel();
+    fake.agencyLocations = ["LOC-A"];
+    fake.agencyNames = { "LOC-A": "Sparkle North" };
+    const answer = mockHighLevel.tokens!;
+    const asked: string[] = [];
+    mockHighLevel.tokens = (grant, value, userType) => {
+      if (grant === "authorization_code") asked.push(userType);
+      // HighLevel's answer to a Company code asked for as Location.
+      if (grant === "authorization_code" && value === "agency-code" && userType === "Location") throw new HighLevelError("unauthorized", "refused");
+      return answer(grant, value, userType);
+    };
+    const { back } = await install(s, "agency-code");
+    expect(asked).toEqual(["Location", "Company"]);
+    expect(back.headers.get("location")).toContain("highlevel=installed");
+    const [connection] = await connections(s);
+    expect(connection).toMatchObject({ companyId: s.companyId, locationId: "LOC-A" });
+  });
+
+  it("takes its events at /webhooks/crm and the redirect from HIGHLEVEL_REDIRECT_URI on Selestial's own domain", async () => {
+    const s = await qualitySetup();
+    fakeHighLevel();
+    await install(s);
+    expect((await s.t.fetch("/webhooks/crm", await signed(env.pair, hlEvent({ body: "Hi", from: CUSTOMER_PHONE, messageId: "HL-CRM" })))).status).toBe(200);
+    expect((await s.t.fetch("/webhooks/crm", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" })).status).toBe(401);
+    expect(highLevelRedirect({ HIGHLEVEL_REDIRECT_URI: "https://app.selestial.io/oauth/crm/callback", CONVEX_SITE_URL: "https://x.convex.site" })).toBe("https://app.selestial.io/oauth/crm/callback");
+    expect(highLevelRedirect({ HIGHLEVEL_REDIRECT_URI: "https://evil.example/elsewhere", CONVEX_SITE_URL: "https://x.convex.site" })).toBe("https://x.convex.site/oauth/crm/callback");
   });
 
   it("isn't connected when HighLevel won't open the location", async () => {

@@ -5,6 +5,7 @@
  */
 import type { Agent } from "../../lib/statuses";
 import { CARE_TOOLS } from "../tools/care";
+import { configurationToolsFor } from "../tools/configuration";
 import { DISPATCH_TOOLS } from "../tools/dispatch";
 import { MARKETING_TOOLS } from "../tools/marketing";
 import { MEMORY_TOOLS } from "../tools/memory";
@@ -23,9 +24,35 @@ import { jsonSchema } from "../../lib/chat/fields";
 import type { LLMTool } from "./provider";
 import type { AgentTool } from "./tool";
 
-/** Each agent's own tools, and Selestial's actions under its own catalog action (tools/appActions.ts). Prospector stays research-only. */
+/**
+ * Recruiter's tools: its own, the shared setup actions (lib/actions) that act for the person whose message a run works
+ * on, and publish_application for a run Recruiter started on its own (agents/tools/recruiterSetup.ts), which proposes
+ * publishing to the Owner. The two publish tools share one name: a run asked for by a person uses the shared action,
+ * any other run the Owner-approved proposal.
+ */
+function recruiterTools(): AgentTool[] {
+  const shared = configurationToolsFor("recruiter");
+  const names = new Set(shared.map((tool) => tool.name));
+  const merged = shared.map((tool): AgentTool => {
+    const own = RECRUITER_SETUP_TOOLS.find((candidate) => candidate.name === tool.name);
+    if (!own) return tool;
+    const pick = (ctx: Parameters<AgentTool["execute"]>[0]) => (ctx.run.requestedBy ? tool : own);
+    return {
+      ...tool,
+      review: async (ctx, input) => {
+        const chosen = pick(ctx);
+        return chosen.review ? chosen.review(ctx, input) : { summary: chosen.name };
+      },
+      execute: (ctx, input) => pick(ctx).execute(ctx, input),
+    };
+  });
+  return [...RECRUITER_TOOLS, ...merged, ...RECRUITER_SETUP_TOOLS.filter((tool) => !names.has(tool.name))];
+}
+
 export const AGENT_TOOLS: Record<Agent, AgentTool[]> = {
-  recruiter: [...RECRUITER_TOOLS, ...RECRUITER_SETUP_TOOLS, ...RECRUITER_RECORD_TOOLS, appActionTool("recruiter")],
+  // Recruiter prepares its own hiring setup from its chat, with the same actions Company Chat uses.
+  recruiter: [...recruiterTools(), ...RECRUITER_RECORD_TOOLS, appActionTool("recruiter")],
+  // Selestial's actions under each agent's own catalog action (tools/appActions.ts). Prospector stays research-only.
   sales: [...SALES_TOOLS, ...SALES_BOOKING_TOOLS, appActionTool("sales")],
   dispatch: [...DISPATCH_TOOLS, appActionTool("dispatch")],
   "customer-care": [...CARE_TOOLS, appActionTool("customer-care")],

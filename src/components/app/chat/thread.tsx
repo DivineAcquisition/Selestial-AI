@@ -13,6 +13,7 @@ import { useCompany } from "@/components/app/company";
 import { useDetail } from "@/components/app/detail-panel";
 import { messageOf } from "@/components/app/form";
 import { useAgentChat } from "@/components/app/agent-chat/panel";
+import { PlanCard } from "@/components/app/plans/plan-workspace";
 import { AgentOrb, SelestialOrb, type Activity } from "@/components/app/agent-chat/orb";
 import {
   ArrowRight,
@@ -352,6 +353,12 @@ function ArtifactCard({ artifact, version }: { artifact: Artifact | undefined; v
   );
 }
 
+/** A configuration plan the reply prepared; it opens beside the conversation (a sheet on a phone). */
+function ThreadPlanCard({ planId }: { planId: string }) {
+  const { openPlan } = useChat();
+  return <PlanCard planId={planId} onOpen={() => openPlan(planId)} />;
+}
+
 function NoticeLine({ tone, text }: { tone: "info" | "warning" | "error"; text: string }) {
   const Icon = tone === "error" ? TriangleAlert : tone === "warning" ? CircleSlash : Info;
   return (
@@ -434,6 +441,7 @@ function AgentTurn({ message, thread, last, onChoice, onRetry }: { message: Mess
             if (part.kind === "text") return part.text.trim() ? <Markdown key={group.index} source={part.text} streaming={streaming && group.index === lastText} /> : null;
             if (part.kind === "agreement") return <AgreementCard key={group.index} agreement={(thread as { agreements?: Record<string, unknown> }).agreements?.[part.agreementId] as AgreementCardData | undefined} version={part.version} />;
             if (part.kind === "artifact") return <ArtifactCard key={group.index} artifact={thread.artifacts[part.artifactId] as Artifact | undefined} version={part.version} />;
+            if (part.kind === "plan") return <ThreadPlanCard key={group.index} planId={part.planId} />;
             if (part.kind === "notice") return <NoticeLine key={group.index} tone={part.tone} text={part.text} />;
             if (part.kind === "choices")
               return (

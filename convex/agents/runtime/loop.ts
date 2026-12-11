@@ -20,6 +20,7 @@ import { runToolCall, logStep } from "./gate";
 import { costMicros, ProviderError, type ImageRef, type LLMMessage } from "./provider";
 import { agentContext } from "../../intelligence/context";
 import { chargeLapsed, openRunCharge, reserveRunCharge, settleRunCharge } from "../../intelligence/charging";
+import { isSetupRun } from "../tools/configuration";
 import { mayRun } from "../../intelligence/router";
 import { envWith } from "../../lib/ai/claudeRoute";
 import { agentProvider } from "./providers";
@@ -47,7 +48,7 @@ export function fitTranscript(messages: LLMMessage[]): string {
 export async function finish(ctx: MutationCtx, run: Doc<"agentRuns">, status: "done" | "failed" | "stopped", words: string): Promise<void> {
   await ctx.db.patch(run._id, { status, ...(status === "done" ? { result: words.slice(0, 4000) } : { error: words.slice(0, 2000) }), finishedAt: Date.now() });
   // Only a run that finished its work is charged; any other end releases the hold. Safe to call twice.
-  await settleRunCharge(ctx, run.executionId ?? null, status);
+  await settleRunCharge(ctx, run.executionId ?? null, status, { setupWork: status === "done" && (await isSetupRun(ctx, run)) });
   await postRunState(ctx, run._id, status, words);
 }
 

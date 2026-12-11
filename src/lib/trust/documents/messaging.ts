@@ -139,3 +139,63 @@ export const MESSAGING: DocumentText = {
     },
   ],
 };
+
+/**
+ * Version of December 10, 2026: adds the terms of Selestial's own text program (codes and account notices to the
+ * people who use Selestial), which the carrier (10DLC) registration links to, and replaces the "not live yet" note,
+ * which no longer matched the registration. Every other section is the 2026-11-16 text, which stays published as it was.
+ */
+export const MESSAGING_2026_12_10: DocumentText = {
+  ...MESSAGING,
+  versionId: "messaging-2026-12-10",
+  lead: `How text messages from ${FACTS.product} work: the texts ${FACTS.product} sends to its own users, the texts cleaning companies send through ${FACTS.product}, what permission each needs, and how to stop them.`,
+  sections: [
+    {
+      id: "selestial-texts",
+      heading: `Texts from ${FACTS.product} itself`,
+      blocks: [
+        {
+          p: `Program name: ${FACTS.product} Account Alerts. ${FACTS.entity}, which runs ${FACTS.product}, texts people who have a ${FACTS.product} account and have opted in. These texts are:`,
+        },
+        {
+          list: [
+            "one-time verification codes, to sign in or to confirm a phone number;",
+            "security notices about your account, such as a new sign-in or a changed phone number;",
+            "account notifications, such as an AI agent's task waiting for your approval or a texting setup that needs attention.",
+          ],
+        },
+        {
+          p: `${FACTS.product} does not send marketing or promotional texts in this program.`,
+        },
+        {
+          p: `How to opt in: enter your mobile number in ${FACTS.product} (or on the [text message sign-up page](/sms-opt-in)), tick the box agreeing to texts, which is never ticked for you and is not required to use ${FACTS.product}, and enter the code we text you. We never text a number that has not been confirmed this way.`,
+        },
+        {
+          p: "Message frequency varies with your account activity. Message and data rates may apply. Consent is not a condition of any purchase.",
+        },
+        {
+          p: `Reply STOP to any of these texts to stop them; you get one confirmation and nothing more. Reply HELP for help, or write to [${FACTS.supportEmail}](mailto:${FACTS.supportEmail}). Carriers are not liable for delayed or undelivered messages.`,
+        },
+        {
+          p: `Mobile numbers and text message opt-in data and consent are never sold or shared with third parties or affiliates for marketing or promotional purposes. The [Privacy Notice](/privacy) explains how ${FACTS.product} handles them.`,
+        },
+      ],
+    },
+    ...MESSAGING.sections
+      .filter((section) => section.id !== "status")
+      .map((section) =>
+        section.id !== "who-sends"
+          ? section
+          : {
+              ...section,
+              heading: "Texts from cleaning companies",
+              blocks: [
+                {
+                  p: `When a cleaning company texts its cleaners, customers or applicants through ${FACTS.product}, the company is the sender. Each message comes from the company's own sender name and texting number, under the company's own carrier registration, and is about the company's own work. ${FACTS.product} is the platform the company uses to send it. The rest of this page describes those texts.`,
+                },
+                ...section.blocks.slice(1),
+              ],
+            },
+      ),
+  ],
+};

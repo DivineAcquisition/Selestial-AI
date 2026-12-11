@@ -13,7 +13,7 @@ import { actorValidator } from "../events";
 import { scheduleValidator } from "../services/spec";
 import { literals } from "../statuses";
 import { CATEGORIES, FILE_KINDS } from "./rules";
-import { SOURCES } from "./sources";
+import { DATASETS, SOURCES } from "./sources";
 import { RECORD_KINDS } from "./records";
 
 export const MIGRATION_STEPS = ["source", "files", "organize", "review", "import", "verify"] as const;
@@ -21,6 +21,7 @@ export type MigrationStep = (typeof MIGRATION_STEPS)[number];
 
 export const fileKindValidator = literals(FILE_KINDS);
 export const sourceValidator = literals(SOURCES);
+export const datasetValidator = literals(DATASETS);
 export const categoryValidator = literals(CATEGORIES);
 
 /** What Selestial proposes for a row after checking it. */
@@ -107,6 +108,8 @@ export const migrationTables = {
     source: v.union(sourceValidator, v.null()),
     /** What the owner wants to bring. */
     wants: v.array(fileKindValidator),
+    /** What the owner chose to bring over (sources.ts DATASETS). Absent on migrations saved before datasets were chosen. */
+    datasets: v.optional(v.array(literals(DATASETS))),
     /** The business's timezone, as the owner confirmed it for reading times in the files. */
     timezone: v.string(),
     timezoneConfirmed: v.boolean(),
@@ -177,6 +180,11 @@ export const migrationTables = {
     mappingConfirmed: v.boolean(),
     /** What the owner says the file is, in their words, when it's "other". */
     description: v.optional(v.string()),
+    /**
+     * Where the rows came from when they weren't an uploaded file: one worksheet of a Google spreadsheet the Owner
+     * picked (convex/googleSheets.ts). The rows were read once, written as CSV and checked like any upload.
+     */
+    origin: v.optional(v.object({ kind: v.literal("google_sheets"), spreadsheetId: v.string(), spreadsheetName: v.string(), sheetId: v.number(), sheetTitle: v.string() })),
     uploadedBy: actorValidator,
     createdAt: v.number(),
   })

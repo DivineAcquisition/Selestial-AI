@@ -5,14 +5,14 @@
 import { currentVersion, type DocumentKind } from "../../../../convex/lib/trust/documents";
 import { COOKIES, COOKIES_2026_11_29 } from "./cookies";
 import { EULA } from "./eula";
-import { MESSAGING } from "./messaging";
-import { PRIVACY, PRIVACY_2026_11_27 } from "./privacy";
+import { MESSAGING, MESSAGING_2026_12_10 } from "./messaging";
+import { PRIVACY, PRIVACY_2026_11_27, PRIVACY_2026_12_10 } from "./privacy";
 import { SECURITY } from "./security";
 import { TERMS } from "./terms";
 import type { DocumentText } from "./types";
 
 export const DOCUMENT_TEXTS: Record<string, DocumentText> = Object.fromEntries(
-  [TERMS, PRIVACY, PRIVACY_2026_11_27, COOKIES, COOKIES_2026_11_29, MESSAGING, SECURITY, EULA].map((text) => [text.versionId, text]),
+  [TERMS, PRIVACY, PRIVACY_2026_11_27, PRIVACY_2026_12_10, COOKIES, COOKIES_2026_11_29, MESSAGING, MESSAGING_2026_12_10, SECURITY, EULA].map((text) => [text.versionId, text]),
 );
 
 /** The text of the version in force for a kind. Throws if a listed version has no text, which is a build mistake. */

@@ -17,7 +17,7 @@ export type View = NonNullable<FunctionReturnType<typeof api.migration.view>>;
 export type StepId = View["migration"]["step"];
 export type FileView = View["files"][number];
 
-type Save = { step?: StepId; source?: NonNullable<View["migration"]["source"]>; wants?: View["migration"]["wants"]; timezone?: string; timezoneConfirmed?: boolean; dateOrder?: "mdy" | "dmy" | null };
+type Save = { step?: StepId; source?: NonNullable<View["migration"]["source"]>; wants?: View["migration"]["wants"]; datasets?: NonNullable<View["migration"]["datasets"]>; timezone?: string; timezoneConfirmed?: boolean; dateOrder?: "mdy" | "dmy" | null };
 
 type Value = {
   view: View;
@@ -35,7 +35,8 @@ type Value = {
 
 const MigrationContext = createContext<Value | null>(null);
 
-export function MigrationProvider({ view, companyId, initialStep, children }: { view: View; companyId: Id<"companies">; initialStep: StepId; children: React.ReactNode }) {
+/** `leave`: used outside /app/migration (Settings › Integrations › Google Sheets), to open a step there instead of switching in place. */
+export function MigrationProvider({ view, companyId, initialStep, leave, children }: { view: View; companyId: Id<"companies">; initialStep: StepId; leave?: (step: StepId) => void; children: React.ReactNode }) {
   const [step, setStep] = useState<StepId>(initialStep);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -60,6 +61,10 @@ export function MigrationProvider({ view, companyId, initialStep, children }: { 
   }
 
   async function go(next: StepId) {
+    if (leave) {
+      leave(next);
+      return;
+    }
     setStep(next);
     setError(null);
     if (typeof window !== "undefined") {

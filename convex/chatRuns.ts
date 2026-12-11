@@ -128,7 +128,14 @@ export const load = internalQuery({
           } else if (part.kind === "artifact") lines.push(`[Draft ${part.artifactId}, version ${part.version}]`);
           else if (part.kind === "agreement") lines.push(`[Agreement ${part.agreementId}, version ${part.version}]`);
           else if (part.kind === "choices") lines.push(`${part.question} (choices: ${part.options.join(" / ")})`);
-          else lines.push(`[${part.text}]`);
+          else if (part.kind === "plan") {
+            // The plan as it stands now, from its records: what the person approved and what really ran.
+            const plan = await ctx.db.get(part.planId);
+            if (plan) {
+              const steps = await ctx.db.query("configurationPlanSteps").withIndex("by_plan_order", (q) => q.eq("planId", plan._id)).take(48);
+              lines.push(`[Plan ${plan._id}, version ${plan.version}: ${plan.state}. Steps: ${steps.map((step) => `${step.key} ${step.state}${step.why ? ` (${step.why})` : ""}`).join("; ")}]`);
+            }
+          } else lines.push(`[${part.text}]`);
         }
         const text = lines.join("\n").trim();
         if (text) history.push({ role: "assistant" as const, text, page: undefined, records: [], attachments: [], messageId: message._id });

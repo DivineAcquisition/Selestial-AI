@@ -151,7 +151,6 @@ export const ACTIONS: readonly ActionDef[] = [
   action("recruiter.run_interview", "recruiter", "Coordinate and run the interview", "execute"),
   action("recruiter.advance_candidate", "recruiter", "Move a candidate forward, mark a cleaner ready", "propose", { ceiling: "propose", outsider: false }),
   action("recruiter.close_applications", "recruiter", "Close applications in bulk without contacting anyone, and erase applicants' details when you ask", "propose", { ceiling: "propose", outsider: false }),
-  action("recruiter.publish_application", "recruiter", "Publish an application form Recruiter prepared and open the role (always your approval first)", "propose", { ceiling: "propose", outsider: false }),
   action("recruiter.send_invitation", "recruiter", "Email an applicant the application link", "execute"),
   action("recruiter.follow_up", "recruiter", "Remind an applicant about an unfinished application", "execute"),
   action("recruiter.reply_inquiry", "recruiter", "Reply to someone asking about work with the open roles and the application link", "execute"),
@@ -160,6 +159,10 @@ export const ACTIONS: readonly ActionDef[] = [
   action("recruiter.send_offer", "recruiter", "Send a hiring offer on terms the Owner approved", "propose", { ceiling: "propose" }),
   action("recruiter.onboarding_reminder", "recruiter", "Send onboarding links and remind new cleaners about unfinished steps", "execute"),
   action("recruiter.urgent_outreach", "recruiter", "Contact existing applicants about an urgent staffing need", "propose"),
+  // Setup from Recruiter's own chat (docs/chat/configuration-actions.md): only when a person asks there, as that
+  // person, with the same functions as the setup workspace. Drafts reach nobody; publishing always waits for the Owner.
+  action("recruiter.prepare_setup", "recruiter", "Prepare hiring setup drafts (role, application, message wording, reminder timing) when you ask in Recruiter chat", "execute", { outsider: false }),
+  action("recruiter.publish_application", "recruiter", "Publish an application or change an open role, after the Owner approves the exact preview", "propose", { ceiling: "propose", outsider: false }),
 ];
 
 /** These need a person at any setting. They are not permissions, so nothing can switch them on. */

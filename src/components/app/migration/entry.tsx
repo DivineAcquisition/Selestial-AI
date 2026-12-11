@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * The ways into "Bring your business to Selestial": onboarding, Settings, the empty Clients list and a Home
+ * The ways into "Move to Selestial": onboarding, Settings, the empty Clients list and a Home
  * banner. Every one opens the same saved migration at /app/migration, on the step it was left on.
  */
 import { useQuery } from "convex/react";
@@ -17,7 +17,7 @@ import { api } from "../../../../convex/_generated/api";
 export const MIGRATION_PATH = "/app/migration";
 
 const WORDS: Record<string, { label: string; variant: "success" | "warning" | "info" | "outline"; action: string }> = {
-  none: { label: "Not started", variant: "outline", action: "Bring your business to Selestial" },
+  none: { label: "Not started", variant: "outline", action: "Move to Selestial" },
   open: { label: "In progress", variant: "info", action: "Continue your migration" },
   importing: { label: "Importing", variant: "info", action: "See progress" },
   imported: { label: "Ready to verify", variant: "warning", action: "Review your import" },
@@ -29,6 +29,8 @@ function useStatus() {
   return useQuery(api.migration.status, { companyId });
 }
 
+const ACTION = "inline-flex h-9 w-fit items-center gap-1.5 rounded-lg border border-border bg-card px-3 text-sm font-medium text-strong hover:border-brand-500/50 focus-visible:outline-2 focus-visible:outline-brand-500";
+
 /** A card for Settings and onboarding. */
 export function MigrationEntry({ className }: { className?: string }) {
   const status = useStatus();
@@ -37,16 +39,30 @@ export function MigrationEntry({ className }: { className?: string }) {
     <div className={cn("grid gap-3 rounded-xl border border-border p-4", className)}>
       <div className="flex flex-wrap items-center gap-2">
         <FolderOpen className="size-5 text-brand-300" aria-hidden />
-        <p className="text-sm font-semibold text-strong">Bring your business to Selestial</p>
+        <p className="text-sm font-semibold text-strong">Move to Selestial</p>
         <Badge variant={words.variant}>{words.label}</Badge>
         {status?.attention ? <Badge variant="warning">{status.attention} need attention</Badge> : null}
       </div>
-      <p className="text-sm text-muted-foreground">The full, guided move from Jobber, Housecall Pro, BookingKoala or a spreadsheet: customers, properties, your team, upcoming and recurring work, history and balances, with every record reviewed before anything goes live.</p>
+      <p className="text-sm text-muted-foreground">Switching from other software? Follow the export guide for the platform you use, upload the files, and review every client, property and visit before anything is created. Nothing goes live until you release it.</p>
       {status?.canOpen ? (
-        <Link href={MIGRATION_PATH} className="inline-flex h-9 w-fit items-center gap-1.5 rounded-lg border border-border bg-card px-3 text-sm font-medium text-strong hover:border-brand-500/50 focus-visible:outline-2 focus-visible:outline-brand-500">
-          {words.action}
-          <ArrowRight className="size-4" aria-hidden />
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          {status.status ? (
+            <Link href={MIGRATION_PATH} className={ACTION}>
+              {words.action}
+              <ArrowRight className="size-4" aria-hidden />
+            </Link>
+          ) : (
+            <>
+              <Link href={`${MIGRATION_PATH}?step=source`} className={ACTION}>
+                View export guide
+              </Link>
+              <Link href={`${MIGRATION_PATH}?step=files`} className={ACTION}>
+                Upload a file
+                <ArrowRight className="size-4" aria-hidden />
+              </Link>
+            </>
+          )}
+        </div>
       ) : status ? (
         <p className="text-xs text-muted-foreground">Your Owner or a Manager brings records in.</p>
       ) : null}

@@ -12,8 +12,9 @@
  *                               Also a hint for the acquisition pipeline, which re-reads the call from iClosed's API.
  * GET  /oauth/google/callback   where Google sends an Owner back after they allowed access: the company's
  *                               Google connection (convex/google.ts) or a Gmail hiring inbox, told apart by the state.
- * GET  /oauth/highlevel/callback  where HighLevel sends an Owner back after installing Selestial's app (shared by the agents).
- * POST /webhooks/highlevel      the Selestial HighLevel app's signed events.
+ * GET  /oauth/crm/callback       where HighLevel sends an Owner back after installing Selestial's app (shared by the agents).
+ *                                (/oauth/highlevel/callback too, the first address.)
+ * POST /webhooks/crm             the Selestial HighLevel app's signed events (/webhooks/highlevel too).
  * POST /webhooks/jobber          Jobber's signed webhooks: a record changed, or an account removed Selestial.
  * GET  /oauth/jobber/callback   where Jobber sends an Owner back after they allowed Selestial to read their clients.
  * GET  /oauth/apollo/callback   where Apollo sends an Owner back after connecting their own Apollo account to Prospector.
@@ -61,7 +62,7 @@ import { jobberApp } from "./lib/connectors/jobber";
 import { deliveryKey, parseDelivery, verifySignature as verifyJobberSignature } from "./lib/jobber/webhook";
 import { quickbooksCallback } from "./quickbooks";
 import { highLevelCallback } from "./highlevel";
-import { verifyHighLevel } from "./lib/highlevel/client";
+import { HL_CALLBACK_PATH, HL_LEGACY_CALLBACK_PATH, HL_WEBHOOK_PATH, verifyHighLevel } from "./lib/highlevel/client";
 import { exchange as googleExchange, googleApp as googleConnectApp, identityFrom, redirectUri as googleConnectRedirect } from "./lib/google/oauth";
 import { endpoints as googleEndpoints } from "./lib/google/platform";
 import { googleKeys, pushData, tokenKid, verifyOidc } from "./lib/google/pubsub";
@@ -572,30 +573,30 @@ http.route({
 });
 
 /**
- * GET /oauth/crm/callback and /oauth/highlevel/callback: where HighLevel sends the Owner back after installing
- * Selestial's app on a sub-account (convex/highlevel.ts). The one-time state names the company; the code is
- * exchanged for tokens, sealed at once. /oauth/crm/callback is the canonical path; /oauth/highlevel/callback
- * is kept for compatibility. A cleaning company's own HighLevel: not Selestial's acquisition account (/webhooks/ghl).
+ * GET /oauth/crm/callback  where HighLevel sends the Owner back after installing Selestial's app on a
+ * sub-account (convex/highlevel.ts). The one-time state names the company; the code is exchanged for tokens, sealed
+ * at once. A cleaning company's own HighLevel: not Selestial's acquisition account (/webhooks/ghl).
  */
-const highLevelCallbackHandler = oauthCallback({ handler: (ctx, params) => highLevelCallback(ctx, params) });
-http.route({ path: "/oauth/crm/callback", method: "GET", handler: highLevelCallbackHandler });
-http.route({ path: "/oauth/highlevel/callback", method: "GET", handler: highLevelCallbackHandler });
+const highLevelReturn = oauthCallback({ handler: (ctx, params) => highLevelCallback(ctx, params) });
+// HighLevel's Marketplace refuses a redirect URL containing "highlevel": the app is registered with /oauth/crm/callback
+// (on Selestial's own domain, passed through by next.config.ts). The first address stays for installs aimed at it.
+http.route({ path: HL_CALLBACK_PATH, method: "GET", handler: highLevelReturn });
+http.route({ path: HL_LEGACY_CALLBACK_PATH, method: "GET", handler: highLevelReturn });
 
 /**
  * POST /webhooks/highlevel  the Selestial app's events from HighLevel (one address for every installation):
  * InboundMessage, OutboundMessage, LocationUpdate, UNINSTALL. Accepted only with HighLevel's Ed25519 signature over
  * the exact body (lib/highlevel/client.ts); the location in the event names the company (convex/highlevelSync.ts).
  */
-http.route({
-  path: "/webhooks/highlevel",
-  method: "POST",
-  handler: providerWebhook({
-    verify: (request, body) => verifyHighLevel(body, request.headers.get("x-ghl-signature")),
-    handler: async (ctx, body) => {
-      await ctx.runMutation(internal.highlevelSync.webhook, { body });
-    },
-  }),
+const highLevelEvents = providerWebhook({
+  verify: (request, body) => verifyHighLevel(body, request.headers.get("x-ghl-signature")),
+  handler: async (ctx, body) => {
+    await ctx.runMutation(internal.highlevelSync.webhook, { body });
+  },
 });
+// Registered on the app as /webhooks/crm (the same "highlevel" rule); /webhooks/highlevel kept for earlier settings.
+http.route({ path: HL_WEBHOOK_PATH, method: "POST", handler: highLevelEvents });
+http.route({ path: "/webhooks/highlevel", method: "POST", handler: highLevelEvents });
 
 /**
  * GET /oauth/quickbooks/callback  where Intuit sends the Owner back after they allowed Selestial to use their

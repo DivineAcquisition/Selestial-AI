@@ -5,8 +5,9 @@
  *  - everyone in the company reads the catalog and its history;
  *  - Owners and Managers draft, submit for review, withdraw, and start a rollback;
  *  - only the Owner approves, publishes, schedules, returns a change, and reads costs and profitability.
- * Publishing is always a person's act: no agent and no Chat tool publishes (the owner's decision of
- * November 16, 2026, and PERSON_ONLY in lib/permissionCatalog.ts).
+ * Publishing is always a person's act: no agent publishes (the owner's decision of November 16, 2026, and
+ * PERSON_ONLY in lib/permissionCatalog.ts). Company Chat can prepare the exact preview, and the Owner's own
+ * approval of it publishes through publishServiceDraft or approveServiceChange (lib/actions/services.ts).
  *
  * Nothing here spends credits. Quotes and previews are deterministic code.
  */
@@ -605,18 +606,31 @@ export const publishDraft = ownerMutation({
   fullPlan: true,
   args: { serviceId: v.id("services"), expectedRevision: v.number(), reason: v.string(), effectiveAt: v.optional(v.number()), customerNotice: v.optional(noticeValidator), contractReview: v.optional(noticeValidator) },
   handler: async (ctx, args) => {
-    const service = await ownedService(ctx, ctx.companyId, args.serviceId);
-    const draft = await draftOf(ctx, ctx.companyId, service._id);
-    if (!draft) return { state: "nothing" as const, version: service.publishedVersion ?? null };
-    const { changeId, version } = await submitDraft(ctx, { serviceId: service._id, expectedRevision: args.expectedRevision, reason: args.reason, customerNotice: args.customerNotice ?? { required: false, note: "" }, contractReview: args.contractReview ?? { required: false, note: "" }, ...(args.effectiveAt !== undefined ? { effectiveAt: args.effectiveAt } : {}), actor: byMember(ctx) });
-    const change = (await ctx.db.get(changeId))!;
-    const now = Date.now();
-    await ctx.db.patch(change._id, { state: "approved", approval: { by: ctx.member._id, at: now, hash: change.hash }, updatedAt: now });
-    await recordEvent(ctx, { companyId: ctx.companyId, type: "service.approved", actor: byMember(ctx), subject: { table: "serviceChanges", id: change._id }, data: { version, inWorkspace: true } });
-    const result = await publishOrSchedule(ctx, (await ctx.db.get(change._id))!);
-    return { state: result.state, version };
+    const { state, version } = await publishServiceDraft(ctx, args);
+    return { state, version };
   },
 });
+
+/**
+ * The Owner's publish of the draft they reviewed, shared by the workspace and by chat (lib/actions/services.ts):
+ * submit, approve for the exact hash, then publish or schedule, all in one transaction.
+ */
+export async function publishServiceDraft(
+  ctx: WriteCtx,
+  args: { serviceId: Id<"services">; expectedRevision: number; reason: string; effectiveAt?: number; customerNotice?: { required: boolean; note: string }; contractReview?: { required: boolean; note: string }; via?: "chat" },
+): Promise<{ state: "nothing" | "published" | "scheduled"; version: number | null; changeId?: Id<"serviceChanges"> }> {
+  if (!isOwner(ctx.role)) throw userError("Only the Owner publishes services.", "not_allowed");
+  const service = await ownedService(ctx, ctx.companyId, args.serviceId);
+  const draft = await draftOf(ctx, ctx.companyId, service._id);
+  if (!draft) return { state: "nothing", version: service.publishedVersion ?? null };
+  const { changeId, version } = await submitDraft(ctx, { serviceId: service._id, expectedRevision: args.expectedRevision, reason: args.reason, customerNotice: args.customerNotice ?? { required: false, note: "" }, contractReview: args.contractReview ?? { required: false, note: "" }, ...(args.effectiveAt !== undefined ? { effectiveAt: args.effectiveAt } : {}), actor: byMember(ctx) });
+  const change = (await ctx.db.get(changeId))!;
+  const now = Date.now();
+  await ctx.db.patch(change._id, { state: "approved", approval: { by: ctx.member._id, at: now, hash: change.hash }, updatedAt: now });
+  await recordEvent(ctx, { companyId: ctx.companyId, type: "service.approved", actor: byMember(ctx), subject: { table: "serviceChanges", id: change._id }, data: { version, ...(args.via === "chat" ? { inChat: true } : { inWorkspace: true }) } });
+  const result = await publishOrSchedule(ctx, (await ctx.db.get(change._id))!);
+  return { state: result.state, version, changeId };
+}
 
 /** Asks to stop offering a live service. Visits already booked keep it; new ones cannot choose it. */
 export const requestArchive = managerMutation({
@@ -676,18 +690,22 @@ export const requestArchive = managerMutation({
 export const approve = ownerMutation({
   fullPlan: true,
   args: { changeId: v.id("serviceChanges"), hash: v.string(), note: v.optional(v.string()), publish: v.boolean() },
-  handler: async (ctx, args) => {
-    const change = await ownedChange(ctx, args.changeId);
-    if (change.state !== "in_review") throw userError(change.state === "approved" ? "This change is already approved." : "This change is not waiting for review.");
-    if (change.hash !== args.hash) throw userError("This change is different from the one you reviewed. Reload it and review again.");
-    await refuseIfMoved(ctx, change);
-    const now = Date.now();
-    await ctx.db.patch(change._id, { state: "approved", approval: { by: ctx.member._id, at: now, hash: change.hash, ...(args.note?.trim() ? { note: args.note.trim().slice(0, 500) } : {}) }, updatedAt: now });
-    await recordEvent(ctx, { companyId: ctx.companyId, type: "service.approved", actor: byMember(ctx), subject: { table: "serviceChanges", id: change._id }, data: { version: change.version ?? null } });
-    if (!args.publish) return { state: "approved" as const };
-    return publishOrSchedule(ctx, (await ctx.db.get(change._id))!);
-  },
+  handler: async (ctx, args) => approveServiceChange(ctx, args),
 });
+
+/** The Owner's approval of one exact submitted change (its hash), and with `publish` its publishing. Shared with chat. */
+export async function approveServiceChange(ctx: WriteCtx, args: { changeId: Id<"serviceChanges">; hash: string; note?: string; publish: boolean }): Promise<{ state: "approved" | "published" | "scheduled" }> {
+  if (!isOwner(ctx.role)) throw userError("Only the Owner approves service changes.", "not_allowed");
+  const change = await ownedChange(ctx, args.changeId);
+  if (change.state !== "in_review") throw userError(change.state === "approved" ? "This change is already approved." : "This change is not waiting for review.");
+  if (change.hash !== args.hash) throw userError("This change is different from the one you reviewed. Reload it and review again.");
+  await refuseIfMoved(ctx, change);
+  const now = Date.now();
+  await ctx.db.patch(change._id, { state: "approved", approval: { by: ctx.member._id, at: now, hash: change.hash, ...(args.note?.trim() ? { note: args.note.trim().slice(0, 500) } : {}) }, updatedAt: now });
+  await recordEvent(ctx, { companyId: ctx.companyId, type: "service.approved", actor: byMember(ctx), subject: { table: "serviceChanges", id: change._id }, data: { version: change.version ?? null } });
+  if (!args.publish) return { state: "approved" };
+  return publishOrSchedule(ctx, (await ctx.db.get(change._id))!);
+}
 
 /** Publishes an approved change (or schedules it for its start date). */
 export const publish = ownerMutation({

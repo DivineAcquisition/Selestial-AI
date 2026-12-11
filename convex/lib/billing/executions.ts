@@ -188,6 +188,36 @@ export async function openExecution(
   return { ok: true, executionId, credits: price.credits, repeated: false };
 }
 
+/**
+ * Pays for finished work from the free initial Recruiter setup instead of credits, when it turned out to be setup
+ * work only once it ended (a run in Recruiter's own chat: lib/billing/allowance.ts). Takes one unit if one is left;
+ * the credit hold is released, nothing is charged, and the row is marked as the allowance's with what it would have
+ * cost. Returns false, changing nothing, when the allowance does not apply or is used up: the work is then charged.
+ */
+export async function payWithSetupAllowance(ctx: MutationCtx, executionId: Id<"aiExecutions">): Promise<boolean> {
+  const execution = await ctx.db.get(executionId);
+  if (!execution || execution.allowance || execution.state !== "reserved") return false;
+  const company = await ctx.db.get(execution.companyId);
+  if (!company) return false;
+  const now = Date.now();
+  const free = await takeRecruiterSetupAllowance(ctx, { company, env: execution.env, task: execution.task, now });
+  if (!free.ok) return false;
+  await ctx.db.patch(executionId, {
+    state: "completed",
+    completedUnits: execution.units,
+    rate: 0,
+    credits: 0,
+    charged: 0,
+    allowance: "recruiter_setup",
+    settlement: execution.lockId ? "pending_release" : "none",
+    nextSettleAt: now,
+    updatedAt: now,
+  });
+  await noteExecution(ctx, executionId, { kind: "allowance", credits: 0, note: `Setup work in Recruiter's chat, paid by the free initial Recruiter setup (${free.used} of ${free.cap}). It would have cost ${execution.credits} credits; the hold is released and nothing is charged.` });
+  if (execution.lockId) await ctx.scheduler.runAfter(0, internal.billing.settle, { executionId });
+  return true;
+}
+
 /** Adds one step to an execution's charge history. */
 export async function noteExecution(ctx: MutationCtx, executionId: Id<"aiExecutions">, step: { kind: string; credits?: number; note?: string }): Promise<void> {
   const row = await ctx.db.get(executionId);

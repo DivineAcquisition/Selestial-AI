@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { useCompany } from "@/components/app/company";
 import { messageOf } from "@/components/app/form";
+import { PlanAnswerContext } from "@/components/app/plans/plan-workspace";
 import { ArrowUp, Brain, MapPin, Paperclip, Square, X } from "@/components/icons";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
@@ -266,55 +267,59 @@ export function Conversation({ agent, name, threadId, onThread, context, about, 
   };
 
   const empty = !threadId || (view && view.messages.length === 0);
+  // A plan's decision chips and edits are the person's own next message in this chat.
+  const answerPlan = (text: string) => void onSend(text, [], false, false);
   const unavailable = view ? (view.available ? null : view.why) : why;
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className={cn("min-h-0 flex-1 overflow-y-auto", compact ? "px-4" : "px-4 sm:px-8")}>
-        <div className={cn("mx-auto flex min-h-full w-full flex-col", compact ? "max-w-none" : "max-w-3xl")}>
-          {threadId && view === undefined ? (
-            <div className="flex flex-1 items-center justify-center py-16">
-              <Spinner className="size-5" />
-            </div>
-          ) : empty ? (
-            <Welcome agent={agent} name={name} about={about} why={unavailable} onPick={(text) => void onSend(text, [], true, false)} />
-          ) : (
-            <div className="grid gap-6 py-6">
-              {feed ? <p className="rounded-xl border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">What {name} did or asked on its own. Write below to start a chat about it.</p> : null}
-              {view!.messages.map((message) =>
-                message.role === "user" ? (
-                  <div key={message.id} className="grid gap-6">
-                    <UserBubble text={message.text} images={message.images} context={message.context} />
-                    {message.run ? (
-                      <AgentTurn agent={agent} activity={message.run.status === "running" || message.run.status === "queued" ? "working" : message.run.status === "waiting_approval" ? "waiting" : "idle"}>
-                        <RunBlock run={message.run} />
-                      </AgentTurn>
-                    ) : null}
-                  </div>
-                ) : (
-                  <AgentTurn key={message.id} agent={agent} activity={message.run?.status === "waiting_approval" ? "waiting" : "idle"}>
-                    <p className="mb-2 text-xs text-muted-foreground">{new Date(message.createdAt).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" })}</p>
-                    {message.run ? <RunBlock run={{ ...message.run, result: message.run.result ?? message.text }} /> : <p className="text-[15px] leading-relaxed text-strong">{message.text}</p>}
-                  </AgentTurn>
-                ),
-              )}
-              <div ref={end} />
-            </div>
-          )}
+    <PlanAnswerContext.Provider value={answerPlan}>
+      <div className="flex min-h-0 flex-1 flex-col">
+        <div className={cn("min-h-0 flex-1 overflow-y-auto", compact ? "px-4" : "px-4 sm:px-8")}>
+          <div className={cn("mx-auto flex min-h-full w-full flex-col", compact ? "max-w-none" : "max-w-3xl")}>
+            {threadId && view === undefined ? (
+              <div className="flex flex-1 items-center justify-center py-16">
+                <Spinner className="size-5" />
+              </div>
+            ) : empty ? (
+              <Welcome agent={agent} name={name} about={about} why={unavailable} onPick={(text) => void onSend(text, [], true, false)} />
+            ) : (
+              <div className="grid gap-6 py-6">
+                {feed ? <p className="rounded-xl border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">What {name} did or asked on its own. Write below to start a chat about it.</p> : null}
+                {view!.messages.map((message) =>
+                  message.role === "user" ? (
+                    <div key={message.id} className="grid gap-6">
+                      <UserBubble text={message.text} images={message.images} context={message.context} />
+                      {message.run ? (
+                        <AgentTurn agent={agent} activity={message.run.status === "running" || message.run.status === "queued" ? "working" : message.run.status === "waiting_approval" ? "waiting" : "idle"}>
+                          <RunBlock run={message.run} />
+                        </AgentTurn>
+                      ) : null}
+                    </div>
+                  ) : (
+                    <AgentTurn key={message.id} agent={agent} activity={message.run?.status === "waiting_approval" ? "waiting" : "idle"}>
+                      <p className="mb-2 text-xs text-muted-foreground">{new Date(message.createdAt).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" })}</p>
+                      {message.run ? <RunBlock run={{ ...message.run, result: message.run.result ?? message.text }} /> : <p className="text-[15px] leading-relaxed text-strong">{message.text}</p>}
+                    </AgentTurn>
+                  ),
+                )}
+                <div ref={end} />
+              </div>
+            )}
+          </div>
+        </div>
+        <div className={cn("shrink-0 pt-2 pb-3", compact ? "px-3" : "px-4 sm:px-8")}>
+          <div className={cn("mx-auto w-full", compact ? "" : "max-w-3xl")}>
+            {error ? (
+              <p role="alert" className="mb-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+                {error}
+              </p>
+            ) : null}
+            {waiting && !feed ? <p className="mb-2 text-center text-xs text-warning-foreground">Waiting on your decision above.</p> : null}
+            <Composer agent={agent} name={name} disabled={unavailable ? "Not available right now" : null} busy={busy} working={working} onSend={onSend} onStop={() => threadId && void stop({ companyId, threadId })} context={context} autoFocus canDeep={role === "owner" && !feed} />
+            <p className="mt-1.5 text-center text-[11px] text-muted-foreground">Agents act within the levels you set in Permissions. Anything that needs you waits for your approval.</p>
+          </div>
         </div>
       </div>
-      <div className={cn("shrink-0 pt-2 pb-3", compact ? "px-3" : "px-4 sm:px-8")}>
-        <div className={cn("mx-auto w-full", compact ? "" : "max-w-3xl")}>
-          {error ? (
-            <p role="alert" className="mb-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
-              {error}
-            </p>
-          ) : null}
-          {waiting && !feed ? <p className="mb-2 text-center text-xs text-warning-foreground">Waiting on your decision above.</p> : null}
-          <Composer agent={agent} name={name} disabled={unavailable ? "Not available right now" : null} busy={busy} working={working} onSend={onSend} onStop={() => threadId && void stop({ companyId, threadId })} context={context} autoFocus canDeep={role === "owner" && !feed} />
-          <p className="mt-1.5 text-center text-[11px] text-muted-foreground">Agents act within the levels you set in Permissions. Anything that needs you waits for your approval.</p>
-        </div>
-      </div>
-    </div>
+    </PlanAnswerContext.Provider>
   );
 }

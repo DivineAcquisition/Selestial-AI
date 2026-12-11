@@ -1,11 +1,11 @@
 "use client";
 
 /**
- * Help & tutorials: the getting-started setup guides first, then every published migration tutorial, searchable
- * and filterable by system. Opening one
- * uses the same dialog as everywhere else. Unpublished tutorials are not listed; the platforms' own help
- * centers and migration help are offered beside the list instead.
+ * Help & tutorials: the getting-started setup guides first, then Selestial's own and spreadsheet walkthroughs,
+ * searchable. Opening one uses the same dialog as everywhere else. Unpublished tutorials are not listed. Export
+ * guides for the software a company is leaving are only in Company › Move to Selestial.
  */
+import Link from "next/link";
 import { useQuery } from "convex/react";
 import { useMemo, useState } from "react";
 
@@ -19,36 +19,26 @@ import { PRODUCT_PAGES } from "../../../../convex/lib/docs/product";
 import { PLATFORM_WORDS, TASK_WORDS, type Platform } from "../../../../convex/lib/tutorials/catalog";
 import { audienceWords, isSetupGuide, lengthWords, supportHref, useTutorials } from "./host";
 import { GettingStarted } from "./setup-help";
-import { SegmentedControl } from "@/components/ui/selection";
 
-const FILTERS: { id: Platform | "all"; label: string }[] = [
-  { id: "all", label: "All" },
-  { id: "jobber", label: "Jobber" },
-  { id: "housecall_pro", label: "Housecall Pro" },
-  { id: "bookingkoala", label: "BookingKoala" },
-  { id: "spreadsheet", label: "Spreadsheets & Selestial" },
-];
-
-const HELP_CENTERS = [
-  { label: "Jobber Help Center", url: "https://help.getjobber.com/" },
-  { label: "Housecall Pro Help Center", url: "https://help.housecallpro.com/" },
-  { label: "BookingKoala Help Center", url: "https://help.bookingkoala.com/" },
-];
+/**
+ * Export guides for the software a company is leaving live only in Company › Move to Selestial
+ * (December 11, 2026). Help lists Selestial's own and spreadsheet walkthroughs; it never names those platforms.
+ */
+const MIGRATION_PLATFORMS: readonly Platform[] = ["jobber", "housecall_pro", "bookingkoala"];
 
 /** `embedded`: inside Help & Support's Setup guides tab, which has its own heading. */
 export function TutorialDirectory({ embedded = false }: { embedded?: boolean } = {}) {
   const { published, open } = useTutorials();
   const [query, setQuery] = useState("");
-  const [platform, setPlatform] = useState<Platform | "all">("all");
   const shown = useMemo(() => {
     const words = query.trim().toLowerCase();
     return (published ?? []).filter((tutorial) => {
       if (isSetupGuide(tutorial) || tutorial.library) return false;
-      if (platform !== "all" && tutorial.platform !== platform) return false;
+      if (MIGRATION_PLATFORMS.includes(tutorial.platform)) return false;
       if (!words) return true;
       return [tutorial.title, tutorial.purpose, TASK_WORDS[tutorial.task], PLATFORM_WORDS[tutorial.platform], ...tutorial.steps].join(" ").toLowerCase().includes(words);
     });
-  }, [published, query, platform]);
+  }, [published, query]);
 
   return (
     <div className="mx-auto grid w-full max-w-4xl gap-5">
@@ -61,9 +51,14 @@ export function TutorialDirectory({ embedded = false }: { embedded?: boolean } =
         <label className="relative block">
           <span className="sr-only">Search tutorials</span>
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-          <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search, for example “recurring” or “Jobber clients”" className="h-11 w-full rounded-xl border border-border bg-card pr-3 pl-9 text-sm text-strong placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-brand-500" />
+          <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search, for example “recurring” or “clients”" className="h-11 w-full rounded-xl border border-border bg-card pr-3 pl-9 text-sm text-strong placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-brand-500" />
         </label>
-        <SegmentedControl label="System" hideLabel density="compact" value={platform} options={FILTERS.map((filter) => ({ id: filter.id, label: filter.label }))} onChange={setPlatform} />
+        <p className="flex flex-wrap items-center gap-x-1.5 text-sm text-muted-foreground">
+          Switching from other software? Export guides for each platform are in
+          <Link href="/app/migration?step=source" className="font-medium text-brand-300 underline-offset-4 hover:underline">
+            Company › Move to Selestial
+          </Link>
+        </p>
       </div>
 
       {published === undefined ? (
@@ -88,7 +83,7 @@ export function TutorialDirectory({ embedded = false }: { embedded?: boolean } =
         </ul>
       ) : (
         <p className="rounded-2xl border border-border bg-card p-4 text-sm text-muted-foreground" role="status">
-          {(published ?? []).some((tutorial) => !isSetupGuide(tutorial) && !tutorial.library) ? "No tutorial matches that. Try another word, or choose All." : "Walkthroughs are being checked against each system and will appear here once verified. Until then, each system's own help center and migration help are below."}
+          {query.trim() ? "No tutorial matches that. Try another word." : "Walkthroughs are being checked and will appear here once verified. Until then, migration help is below."}
         </p>
       )}
 
@@ -97,15 +92,6 @@ export function TutorialDirectory({ embedded = false }: { embedded?: boolean } =
           Other help
         </h2>
         <ul className="flex flex-wrap gap-x-5 gap-y-1.5">
-          {HELP_CENTERS.map((center) => (
-            <li key={center.url}>
-              <a href={center.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-medium text-brand-300 underline-offset-4 hover:underline">
-                {center.label}
-                <ExternalLink className="size-3.5" aria-hidden />
-                <span className="sr-only">(opens in a new tab)</span>
-              </a>
-            </li>
-          ))}
           <li>
             <a href={supportHref(null, "help")} className="inline-flex items-center gap-1 font-medium text-strong underline-offset-4 hover:underline">
               <LifeBuoy className="size-3.5" aria-hidden />

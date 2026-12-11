@@ -55,16 +55,14 @@ const catalog = (tools: readonly ChatTool[]) => tools.map((tool) => `- ${signatu
 
 type Acting = { member: Doc<"members">; role: Role; requested: boolean };
 
-/** Who the action runs as, and whether a person in this run asked for it. */
+/** Who the action runs as, and whether a person asked for it: the person whose message the run works on (agentRuns.requestedBy, set by agent chat and Selestial AI), read now with their current role. */
 async function actingFor(ctx: ToolCtx): Promise<Acting | null> {
-  const ref = ctx.run.trigger.ref;
-  const fromChat = (ctx.run.trigger.name === "chat" || ctx.run.trigger.name === "selestial_ai") && ref?.table === "agentThreads";
-  if (fromChat) {
-    const thread = await ctx.db.get(ref.id as Id<"agentThreads">);
-    const member = thread?.memberId ? await ctx.db.get(thread.memberId) : null;
+  const memberId = ctx.approvedBy ?? ctx.run.requestedBy?.memberId;
+  if (memberId) {
+    const member = await ctx.db.get(memberId);
     if (member && member.companyId === ctx.run.companyId && member.status === "active") {
       // Outside content in the run (an email, an application) never stands in for the person's request.
-      return { member, role: member.role, requested: !(ctx.run.untrusted?.length ?? 0) };
+      return { member, role: member.role, requested: Boolean(ctx.run.requestedBy) && !(ctx.run.untrusted?.length ?? 0) };
     }
   }
   const owner = await ownerOf(ctx);

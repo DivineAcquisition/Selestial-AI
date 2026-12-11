@@ -163,9 +163,10 @@ export function roleOfPath(pathname: string): PathRole {
   if (path === "/api/address") return "shared";
   // Published tutorial videos, posters and captions: the docs host plays the same files the workspace does.
   if (under(path, "/tutorials")) return "shared";
-  // OAuth returns (Google, QuickBooks, HighLevel) after an Owner allows access, passed straight through to the backend (next.config.ts).
-  // HighLevel uses /oauth/crm/callback as the canonical path; /oauth/highlevel/callback is kept for compatibility.
-  if (path === "/oauth/google/callback" || path === "/oauth/quickbooks/callback" || path === "/oauth/crm/callback" || path === "/oauth/highlevel/callback") return "shared";
+  // OAuth returns (Google, QuickBooks, HighLevel) after an Owner allows access, and HighLevel's signed events, passed
+  // straight through to the backend (next.config.ts). /oauth/highlevel/callback is HighLevel's first address, kept.
+  if (path === "/oauth/google/callback" || path === "/oauth/quickbooks/callback") return "shared";
+  if (path === "/oauth/crm/callback" || path === "/oauth/highlevel/callback" || path === "/webhooks/crm") return "shared";
   // Selestial Partners: the program, the portal and partners' referral links.
   if (under(path, PARTNERS_PATH) || under(path, REFERRAL_LINK_PATH)) return "partners";
   // The access host: the campaign page and its booking page, the Recruiter offer, and Founding Access with its
@@ -176,8 +177,11 @@ export function roleOfPath(pathname: string): PathRole {
   if (under(path, "/staff")) return "admin";
   // My Work (/work): a cleaner signed in to their own assignments. Signed-in pages live on the workspace host.
   if (under(path, "/app") || under(path, "/work") || isAuthPath(path)) return "app";
-  // Link pages need no sign-in: cleaner links (/c), booking (/b) and notice unsubscribe pages (/n).
-  if (under(path, "/c") || under(path, "/b") || under(path, "/n")) return "link";
+  // Link pages need no sign-in: cleaner links (/c), booking (/b), the unsubscribe pages for notices (/n), Growth
+  // email (/g) and Prospector email (/p), and the company's application pages (/apply). Every one of these is
+  // linked on the link host (convex/lib/dispatch/links.ts, siteOrigin), which serves link pages only, so a path
+  // left out here is not found there.
+  if (["/c", "/b", "/n", "/g", "/p", "/apply"].some((base) => under(path, base))) return "link";
   return "public";
 }
 

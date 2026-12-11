@@ -57,6 +57,7 @@ import { jobberTables } from "./lib/jobber/schema";
 import { quickbooksTables } from "./lib/quickbooks/schema";
 import { agentChatTables } from "./agents/chat/schema";
 import { agentRuntimeTables } from "./agents/runtime/schema";
+import { planTables } from "./lib/plans/schema";
 import { intelligenceTables } from "./intelligence/schema";
 import { highlevelTables } from "./lib/highlevel/schema";
 import { migrationMarkValidator, migrationTables } from "./lib/migration/schema";
@@ -1429,6 +1430,7 @@ export default defineSchema({
   ...highlevelTables,
   // The shared agent runtime: runs, steps, settings, daily usage and memory (convex/agents).
   ...agentRuntimeTables,
+  ...planTables,
   ...intelligenceTables,
   ...agentChatTables,
   ...migrationTables,

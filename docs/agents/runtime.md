@@ -68,7 +68,7 @@ them sends a message or moves money):
 
 | Tool | Risk | What it does |
 |---|---|---|
-| `look_up` | read | Runs any of Company Chat's read tools (schedule, customers, cleaners, jobs, invoices, pipeline, quality, services, hiring setup), as the Owner would in chat. Arguments are a JSON object, checked against that tool's own input. |
+| `look_up` | read | Runs any of Company Chat's read tools (schedule, customers, cleaners, jobs, invoices, pipeline, quality, services, hiring setup). In a run a person's agent chat started (directly, or through `ask_agent` and `follow_up_later` from it), the tool runs as that person would run it in Company Chat: their role and areas, so a manager's chat never reads what only the Owner may. A run nobody started in a chat (an event, a schedule) reads at the Owner's level. Arguments are a JSON object, checked against that tool's own input. |
 | `prepare_draft` | internal write | Company Chat's drafting tools, including Recruiter's role, application and message wording. A draft sends nothing. |
 | `ask_agent` | internal write | Starts a run of another agent with a task (`trigger.name` `agent.ask`). An asked run can't ask again. |
 | `follow_up_later` | internal write | Starts this agent again in 1 hour to 30 days with a note (`agent.follow_up`). |
@@ -81,6 +81,10 @@ Recruiter builds a missing role and application (`recruiterSetup.ts`): `look_up 
 `prepare_draft save_role_draft / edit_application / save_message_wording`, asking the Owner for pay, engagement
 and openings. `publish_application` (`recruiter.publish_application`, fixed at propose, Owner only) always waits for
 the Owner's approval; publishing emails no one. Setup changes made this way are recorded with `via: "agent"`.
+The drafting tools are the shared setup actions (`lib/actions/recruiterSetup.ts`) run from a background origin,
+which allows drafts a Manager could make and nothing owner-only (live reminder wording and timing wait for a
+person). `publish_application` shares its name with the shared publish action: a run a person asked for uses the
+shared action (as that person, with the setup revision), any other run this Owner-approved proposal (`registry.ts`).
 
 ### Doing what the person asked in the app (`appActions.ts`, December 11, 2026)
 
@@ -92,8 +96,11 @@ conversation are left out (`NOT_OFFERED`).
 
 Who decides, under the catalog action `<agent>.app_action` (standard: act):
 
-- In agent chat or Selestial AI, the action runs as the person in the thread, with their role, when Company Chat
-  would run it for them without a confirmation.
+- In agent chat or Selestial AI, the action runs as the person who asked (`agentRuns.requestedBy`), with their
+  current role, when Company Chat would run it for them without a confirmation. After an approval it runs as the
+  person who approved it.
+- Shared actions (`lib/actions`) keep their own rule: from an agent they only read and prepare drafts. Publishing a
+  role or booking form goes through the lane tools below, which always wait for the Owner.
 - An action Company Chat asks a person to confirm becomes an approval, using Chat's own preview as the summary.
 - Work the agent started on its own (an event, a schedule, another agent), and any run carrying outside content,
   waits for a person.
