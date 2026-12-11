@@ -281,3 +281,41 @@ export const PRIVACY_2026_11_27: DocumentText = {
         },
   ),
 };
+
+const OLD_PROVIDERS_LINE = `Service providers that run parts of ${FACTS.product} for us. Today these are Clerk (sign-in), Convex (database and file storage for business records and cleaners' job photos) and Vercel (website hosting). Resend (email for workspace invitations) and Telnyx (text messages) are connected in code but not live yet. The [Subprocessors](/security/subprocessors) page lists each provider.`;
+const NEW_PROVIDERS_LINE = `Service providers that run parts of ${FACTS.product} for us. Today these are Clerk (sign-in), Convex (database and file storage for business records and cleaners' job photos), Vercel (website hosting) and Telnyx (delivering text messages). Resend (email for workspace invitations) is connected in code but not live yet. The [Subprocessors](/security/subprocessors) page lists each provider.`;
+
+/**
+ * Version of December 10, 2026: a section on mobile numbers and text messages, which the carrier (10DLC)
+ * registration of Selestial's own texts requires, and Telnyx named as the provider that delivers them.
+ * Every other word is the 2026-11-27 text, which stays published as it was.
+ */
+export const PRIVACY_2026_12_10: DocumentText = {
+  ...PRIVACY_2026_11_27,
+  versionId: "privacy-2026-12-10",
+  sections: PRIVACY_2026_11_27.sections.flatMap((section) => {
+    if (section.id !== "sharing") return [section];
+    const sharing = {
+      ...section,
+      blocks: section.blocks.map((block) =>
+        "list" in block && block.list ? { ...block, list: block.list.map((item) => (item === OLD_PROVIDERS_LINE ? NEW_PROVIDERS_LINE : item)) } : block,
+      ),
+    };
+    const texts = {
+      id: "text-messages",
+      heading: "Mobile numbers and text messages",
+      blocks: [
+        {
+          p: `If you give ${FACTS.product} your mobile number and agree to receive texts from us (verification codes, security notices and account notifications), we use the number and your consent record only to send you those texts, to honour STOP and HELP, and to keep a record of your consent and any opt-out.`,
+        },
+        {
+          p: "No mobile information will be shared with third parties or affiliates for marketing or promotional purposes. Text messaging originator opt-in data and consent will not be shared with any third parties, except the service providers that deliver our texts (such as Telnyx and the mobile carriers) when they need it to do so.",
+        },
+        {
+          p: "Reply STOP to any text to stop them, or HELP for help. [Messaging Practices](/messaging) gives the full terms of our text program.",
+        },
+      ],
+    };
+    return [sharing, texts];
+  }),
+};

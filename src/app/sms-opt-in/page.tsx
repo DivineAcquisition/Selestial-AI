@@ -17,7 +17,7 @@ export const metadata: Metadata = {
 export const revalidate = 300;
 
 /** The full opt-in wording, shown beside the phone number field exactly as a person sees it. */
-const SMS_OPT_IN_CONSENT = `By checking this box, I agree to receive text messages from ${FACTS.product} (${FACTS.entity}) at the mobile number I entered, including account notifications, one-time verification codes, and alerts about work awaiting my approval. Message frequency varies. Msg & data rates may apply. Reply HELP for help or STOP to opt out at any time. Consent is not a condition of any purchase. Your number is not sold or shared with third parties for their marketing.`;
+const SMS_OPT_IN_CONSENT = `By checking this box, I agree to receive text messages from ${FACTS.product} (${FACTS.entity}) at the mobile number I entered, including account notifications, one-time verification codes, and alerts about work awaiting my approval. Message frequency varies. Msg & data rates may apply. Reply HELP for help or STOP to opt out at any time. Consent is not a condition of any purchase. We will not share mobile information with third parties for promotional or marketing purposes.`;
 
 /** A public page that shows the text opt-in form: the phone number field, the unchecked consent box, and the links. Linked from the carrier (10DLC) campaign registration. */
 export default async function SmsOptInPage() {
@@ -47,9 +47,10 @@ export default async function SmsOptInPage() {
             </label>
 
             <label className="flex items-start gap-3 text-sm leading-6 text-zinc-700">
-              <input type="checkbox" name="sms_consent" required className="mt-1.5 size-4 shrink-0" />
+              <input type="checkbox" name="sms_consent" value="yes" className="mt-1.5 size-4 shrink-0" />
               <span>{SMS_OPT_IN_CONSENT}</span>
             </label>
+            <p className="-mt-2 text-xs leading-5 text-zinc-500">Optional. You can use {FACTS.product} without agreeing to texts. Program: {FACTS.product} Account Alerts.</p>
 
             <p className="text-xs leading-5 text-zinc-500">
               See our{" "}
