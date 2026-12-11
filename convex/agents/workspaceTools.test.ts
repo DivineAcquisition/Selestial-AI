@@ -6,7 +6,8 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { company, readyMessaging, start, type T } from "../../tests/harness";
+import { addMember, company, readyMessaging, start, type T } from "../../tests/harness";
+import { api } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import type { Agent } from "../lib/statuses";
@@ -90,6 +91,44 @@ describe("agents beyond their fixed workflow", () => {
     const passOn = askedSteps.find((step) => step.tool === "ask_agent")!;
     expect(JSON.stringify(passOn.output ?? passOn.why)).toContain("can't pass it on");
     expect(runs.some((row) => row.agent === "dispatch")).toBe(false);
+  });
+
+  it("looks things up as the person whose chat it answers, never above their role", async () => {
+    const t = start();
+    const { as: owner, companyId } = await company(t, "owner-a", "Alpha Cleaning");
+    await t.run((ctx) => ctx.db.patch(companyId, { plan: "expand" }));
+    await readyMessaging(t, companyId);
+    await enable(t, companyId, "dispatch");
+    await enable(t, companyId, "sales");
+    const manager = await addMember(t, owner, companyId, "manager-b", "manager");
+    const lookups = async (who: typeof owner, agent: Agent, script: typeof mockAgentLLM.script) => {
+      mockAgentLLM.script = script;
+      const { threadId } = await who.mutation(api.agentChat.send, { companyId, agent, text: "What do we owe and spend?" });
+      await settle(t);
+      const runs = await t.run((ctx) => ctx.db.query("agentRuns").collect());
+      const chat = runs.find((row) => row.trigger.ref?.id === threadId)!;
+      const steps = await t.run((ctx) => ctx.db.query("agentRunSteps").withIndex("by_run_index", (q) => q.eq("runId", chat._id)).collect());
+      return { chat, runs, steps: steps.filter((step) => step.kind === "tool").map((step) => JSON.stringify(step.output ?? step.why)) };
+    };
+    const ownerOnly = { name: "look_up", input: { tool: "list_expenses", arguments: "{}" } };
+
+    // A manager's chat reads what a manager may read, and is refused what only the Owner may.
+    const asManager = await lookups(manager, "dispatch", [{ toolCalls: [ownerOnly, { name: "look_up", input: { tool: "list_jobs", arguments: "{}" } }] }, { text: "Done." }]);
+    expect(asManager.chat.status, asManager.chat.error).toBe("done");
+    expect(asManager.steps[0]).toContain("isn't open to the person you're working for");
+    expect(asManager.steps[1]).not.toContain("isn't open");
+
+    // Work it asks of another agent is still the manager's: the asked run is held to the same role.
+    resetMockAgentLLM();
+    const asked = await lookups(manager, "dispatch", [{ toolCalls: [{ name: "ask_agent", input: { agent: "sales", task: "Tell me the expenses." } }] }, { text: "Asked." }, { toolCalls: [ownerOnly] }, { text: "Can't." }]);
+    const salesRun = asked.runs.find((row) => row.agent === "sales" && row.trigger.name === "agent.ask")!;
+    const salesSteps = await t.run((ctx) => ctx.db.query("agentRunSteps").withIndex("by_run_index", (q) => q.eq("runId", salesRun._id)).collect());
+    expect(JSON.stringify(salesSteps.filter((step) => step.kind === "tool").map((step) => step.output ?? step.why))).toContain("isn't open to the person you're working for");
+
+    // The Owner's own chat reads it.
+    resetMockAgentLLM();
+    const asOwner = await lookups(owner, "dispatch", [{ toolCalls: [ownerOnly] }, { text: "Done." }]);
+    expect(asOwner.steps[0]).not.toContain("isn't open");
   });
 
   it("comes back to its work later", async () => {
