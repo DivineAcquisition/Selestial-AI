@@ -28,7 +28,7 @@ const appearance = { theme: "stripe" as const, variables: { colorPrimary: "#6838
  * confirms the SetupIntent. Where the form can't be used (no Stripe customer yet, Stripe not set up), `onFallback`
  * sends the Owner to the hosted page instead, as before.
  */
-export function CardForm({ companyId, resume, onClose, onFallback }: { companyId: Id<"companies">; resume?: Id<"billingCardSetups"> | null; onClose: () => void; onFallback: () => void }) {
+export function CardForm({ companyId, resume, onClose, onFallback, makeDefault = true, title = "Update your card" }: { companyId: Id<"companies">; resume?: Id<"billingCardSetups"> | null; onClose: () => void; onFallback: () => void; makeDefault?: boolean; title?: string }) {
   const start = useMutation(api.billingCardUpdate.start);
   const confirmed = useMutation(api.billingCardUpdate.confirmed);
   const { error, run } = useRun();
@@ -39,8 +39,8 @@ export function CardForm({ companyId, resume, onClose, onFallback }: { companyId
     asked.current = true;
     // Back from a card that needed a redirect to verify: ask the server to check with Stripe. Otherwise start a new form.
     if (resume) void run(() => confirmed({ companyId, setupId: resume }));
-    else void run(async () => setSetupId(await start({ companyId })));
-  }, [companyId, confirmed, resume, run, start]);
+    else void run(async () => setSetupId(await start({ companyId, ...(makeDefault ? {} : { makeDefault: false }) })));
+  }, [companyId, confirmed, resume, run, start, makeDefault]);
   const setup = useQuery(api.billingCardUpdate.setup, setupId ? { companyId, setupId } : "skip");
   const fellBack = useRef(false);
   useEffect(() => {
@@ -53,14 +53,14 @@ export function CardForm({ companyId, resume, onClose, onFallback }: { companyId
   const stripe = useMemo(() => (publishableKey ? stripeFor(publishableKey) : null), [publishableKey]);
   const restart = () => {
     setSetupId(null);
-    void run(async () => setSetupId(await start({ companyId })));
+    void run(async () => setSetupId(await start({ companyId, ...(makeDefault ? {} : { makeDefault: false }) })));
   };
 
   return (
-    <div role="dialog" aria-label="Update your card" className="rounded-2xl border border-brand-500/40 bg-card p-4">
+    <div role="dialog" aria-label={title} className="rounded-2xl border border-brand-500/40 bg-card p-4">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <p className="font-medium text-strong">Update your card</p>
+          <p className="font-medium text-strong">{title}</p>
           <p className="mt-0.5 text-xs text-muted-foreground">Entered securely with Stripe. Selestial never sees the full card number.</p>
         </div>
         <Button size="sm" variant="ghost" onClick={onClose}>
@@ -80,7 +80,7 @@ export function CardForm({ companyId, resume, onClose, onFallback }: { companyId
           </p>
         ) : setup.status === "saved" ? (
           <div role="status" className="grid gap-3">
-            <p className="text-sm text-strong">Your card is saved. Plans, top-ups and texting fees are charged to it from now on.{setup.locked ? " Your unpaid invoice was sent to it; the app reopens as soon as Stripe reports the payment." : ""}</p>
+            <p className="text-sm text-strong">{makeDefault ? "Your card is saved. Plans, top-ups and texting fees are charged to it from now on." : "Your card is saved. Make it the default whenever you want charges to go to it."}{setup.locked ? " Your unpaid invoice was sent to it; the app reopens as soon as Stripe reports the payment." : ""}</p>
             <div>
               <Button size="sm" onClick={onClose}>
                 Done

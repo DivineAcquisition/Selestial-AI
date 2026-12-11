@@ -24,7 +24,7 @@ import { cardReadable, readCard } from "./lib/billing/card";
 import { ownerMutation, ownerQuery } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
-import { createPlatformSetupIntent, getPlatformSetupIntent, listPlatformSubscriptions, payPlatformInvoice, setPlatformDefaultCard, setPlatformSubscriptionCard, stripeConfig } from "./lib/finance/stripe";
+import { createPlatformSetupIntent, getPlatformCustomerCard, getPlatformSetupIntent, listPlatformSubscriptions, payPlatformInvoice, setPlatformDefaultCard, setPlatformSubscriptionCard, stripeConfig } from "./lib/finance/stripe";
 import { allow } from "./lib/rateLimit";
 
 const MINUTE = 60_000;
@@ -35,17 +35,19 @@ const UNREACHABLE = "Stripe could not be reached. Nothing was changed. Try again
 const idOf = (value: string | { id: string } | null | undefined) => (typeof value === "string" ? value : (value?.id ?? null));
 
 export const start = ownerMutation({
-  args: {},
+  // `makeDefault: false` adds a payment method without changing which one is charged (the billing workspace's "Add").
+  // A customer with no default yet always gets the new one as the default.
+  args: { makeDefault: v.optional(v.boolean()) },
   // Updating the card is how a locked account gets paid.
   whileLocked: true,
-  handler: async (ctx): Promise<Id<"billingCardSetups">> => {
+  handler: async (ctx, args): Promise<Id<"billingCardSetups">> => {
     const state = billingState();
     if (!state.connected) throw userError("Billing isn’t available yet.", "limit");
     if (!(await allow(ctx, `billing.cardSetup:${ctx.companyId}`, 10, 10 * MINUTE))) throw userError("That is a lot of card changes in a few minutes. Wait a moment and try again.", "limit");
     const now = Date.now();
     const account = await accountFor(ctx, ctx.companyId, state.env);
     const embedded = cardReadable(state.env) && !!stripeConfig()?.publishableKey;
-    const setupId = await ctx.db.insert("billingCardSetups", { companyId: ctx.companyId, env: state.env, memberId: ctx.member._id, status: embedded ? "creating" : "fallback", ...(account?.stripeCustomerId ? { stripeCustomerId: account.stripeCustomerId } : {}), createdAt: now, updatedAt: now });
+    const setupId = await ctx.db.insert("billingCardSetups", { companyId: ctx.companyId, env: state.env, memberId: ctx.member._id, status: embedded ? "creating" : "fallback", ...(args.makeDefault === false ? { makeDefault: false } : {}), ...(account?.stripeCustomerId ? { stripeCustomerId: account.stripeCustomerId } : {}), createdAt: now, updatedAt: now });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "billing.card_setup_started", actor: byMember(ctx), subject: { table: "billingCardSetups", id: setupId }, data: { embedded } });
     if (embedded) await ctx.scheduler.runAfter(0, internal.billingCardUpdate.create, { setupId });
     return setupId;
@@ -151,6 +153,15 @@ export const finish = internalAction({
     const paymentMethod = idOf(intent.payment_method);
     if (intent.status !== "succeeded" || !paymentMethod) return fail(intent.last_setup_error?.message?.slice(0, 300) || "The card wasn't saved. Nothing was changed.");
 
+    // Only added, not made the default, when the Owner asked for that and there is a default already.
+    if (setup.makeDefault === false) {
+      const customer = await getPlatformCustomerCard(setup.stripeCustomerId);
+      if (customer.kind === "ok" && customer.data.invoice_settings?.default_payment_method) {
+        await ctx.runMutation(internal.billingCardUpdate.update, { setupId: setup._id, status: "saved" });
+        await ctx.runAction(internal.billing.syncCompany, { companyId: setup.companyId });
+        return;
+      }
+    }
     const made = await setPlatformDefaultCard(setup.stripeCustomerId, paymentMethod);
     if (made.kind !== "ok") return fail("The card was saved but couldn't be made your default yet. Try again in a few minutes.");
     // A subscription that names its own card keeps charging that one unless it is moved too.
