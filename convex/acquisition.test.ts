@@ -51,10 +51,13 @@ const chargeInvoices = new Map<string, string>();
 type MetaCall = { url: string; body: { data: Record<string, unknown>[]; access_token?: string; test_event_code?: string }; raw: string };
 let metaCalls: MetaCall[] = [];
 let metaAnswers: { status: number; body: unknown }[] = [];
+/** Answers by the event sent, for tests where several events are delivered in an order the scheduler picks. */
+let metaAnswerFor: ((event: Record<string, unknown>) => { status: number; body: unknown }) | null = null;
 function metaTransport(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const raw = String(init?.body ?? "");
-  metaCalls.push({ url: String(input), body: JSON.parse(raw), raw });
-  const answer = metaAnswers.shift() ?? { status: 200, body: { events_received: 1, fbtrace_id: "trace_1" } };
+  const body = JSON.parse(raw) as MetaCall["body"];
+  metaCalls.push({ url: String(input), body, raw });
+  const answer = metaAnswerFor?.(body.data[0] ?? {}) ?? metaAnswers.shift() ?? { status: 200, body: { events_received: 1, fbtrace_id: "trace_1" } };
   return Promise.resolve(new Response(JSON.stringify(answer.body), { status: answer.status }));
 }
 
@@ -113,6 +116,7 @@ describe("Selestial's acquisition tracking", () => {
     stripeDown = false;
     metaCalls = [];
     metaAnswers = [];
+    metaAnswerFor = null;
     setStripeTransportForTests(stripeTransport as typeof fetch);
     setMetaTransportForTests(metaTransport as typeof fetch);
   });
@@ -389,13 +393,15 @@ describe("Selestial's acquisition tracking", () => {
       const { companyId } = await newCompany(t, "owner-r", ADS_JOURNEY);
       await onPlan(t, companyId, "recruiter_intro");
       metaCalls = [];
-      // Subscribe and Purchase are both sent. Each is refused once, then accepted, with its own id and time.
-      metaAnswers = [
-        { status: 503, body: { error: { message: "Service unavailable", code: 2, is_transient: true } } },
-        { status: 503, body: { error: { message: "Service unavailable", code: 2, is_transient: true } } },
-        { status: 200, body: { events_received: 1, fbtrace_id: "x" } },
-        { status: 200, body: { events_received: 1, fbtrace_id: "y" } },
-      ];
+      // Subscribe and Purchase are both sent. Each is refused once, then accepted, with its own id and time. The
+      // answer goes by the event, not by arrival: the two are delivered in whatever order the scheduler runs them.
+      const refused = new Set<string>();
+      metaAnswerFor = (event) => {
+        const id = String(event.event_id);
+        if (refused.has(id)) return { status: 200, body: { events_received: 1, fbtrace_id: "x" } };
+        refused.add(id);
+        return { status: 503, body: { error: { message: "Service unavailable", code: 2, is_transient: true } } };
+      };
       await deliver(t, paidEvent(companyId, { id: "in_out" }));
       // Revenue and the plan are recorded whatever Meta said.
       expect(await rows(t, "revenueEvents")).toHaveLength(1);
