@@ -1,4 +1,5 @@
 import dynamic from "next/dynamic";
+import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
@@ -69,6 +70,39 @@ function HeroBadge() {
   );
 }
 
+type Customer = (typeof HERO.usedBy.companies)[number];
+
+/** A customer's name as its own logo writes it: one part in its brand color where the logo has one. */
+function Wordmark({ company }: { company: Customer }) {
+  if (!("accent" in company)) return <>{company.name}</>;
+  const { text, color } = company.accent;
+  const rest = company.name.slice(0, company.name.lastIndexOf(text)).trimEnd();
+  return (
+    <>
+      {rest} <span style={{ color }}>{text}</span>
+    </>
+  );
+}
+
+/** Cleaning companies that run on Selestial, each with its own logo. */
+function UsedBy() {
+  return (
+    <div className="mt-8">
+      <p className="text-xs font-semibold tracking-[0.14em] text-muted-foreground uppercase">{HERO.usedBy.label}</p>
+      <ul className="mt-3 flex flex-wrap items-center gap-x-8 gap-y-3">
+        {HERO.usedBy.companies.map((company) => (
+          <li key={company.name} className="inline-flex items-center gap-2.5">
+            <Image src={company.logo} alt="" width={32} height={32} className="size-8 shrink-0 rounded-[9px] shadow-[0_6px_12px_-6px_rgba(104,56,239,0.45)]" />
+            <span className="text-[15px] font-semibold tracking-[-0.02em] whitespace-nowrap text-strong">
+              <Wordmark company={company} />
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 /** Real, live integrations with their own logos, by name. Not customers, and not presented as such. */
 function WorksWith() {
   const items = HERO.worksWith.ids.map((id) => CATALOG.find((item) => item.id === id)).filter((item) => item !== undefined);
@@ -113,6 +147,7 @@ export function LandingPage({ trustSection }: { trustSection?: ReactNode }) {
               </Button>
             </div>
             <p className="mt-6 max-w-xl text-sm leading-relaxed font-medium text-strong">{HERO.trust}</p>
+            <UsedBy />
             <WorksWith />
           </div>
           <div className="relative isolate">

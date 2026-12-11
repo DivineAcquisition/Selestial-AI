@@ -75,6 +75,18 @@ export const HERO = {
     short: `${agentDisplayName(BONUS_AGENTS[0])} reviews visit evidence`,
     href: `/agents/${BONUS_AGENTS[0]}`,
   },
+  /**
+   * Cleaning companies that run on Selestial, named at the Owner's direction (December 11, 2026).
+   * Each logo is the company's own: Bay Area Cleaning Pros' from its site's header, NovaraCleaning's from its owner.
+   * `accent` is the part of the wordmark its own logo colors. Names and logos belong to their owners.
+   */
+  usedBy: {
+    label: "Used by",
+    companies: [
+      { name: "Bay Area Cleaning Pros", logo: "/customers/bayareacleaningpros.svg", accent: { text: "Pros", color: "#7B13D4" } },
+      { name: "NovaraCleaning", logo: "/customers/novaracleaning.png" },
+    ],
+  },
   /** Live integrations with their own logo (checked by content.test.ts). Names and logos belong to their owners. */
   worksWith: { label: "Works with", ids: ["gmail", "google-calendar", "square", "stripe", "google-sheets", "highlevel"] },
 } as const;
