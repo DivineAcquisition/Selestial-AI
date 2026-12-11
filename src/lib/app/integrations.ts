@@ -14,11 +14,13 @@
  * (src/lib/app/integrations.test.ts) keeps the two catalogs from overlapping.
  *
  * Only the Owner connects or disconnects an integration (the owner's decision of November 16, 2026).
+ * Indeed and Checkr are not integrations (the owner's decision of December 11, 2026). Applicants who answer an
+ * Indeed job post still reach the Recruiter by email: that is where an applicant came from, not a connection.
  * Anyone in the company can see what is connected.
  */
 import type { AgentId } from "@/lib/app/navigation";
 
-export type IntegrationCategory = "payments" | "leads" | "google" | "microsoft" | "reviews" | "communication" | "accounting" | "hiring";
+export type IntegrationCategory = "payments" | "leads" | "google" | "microsoft" | "reviews" | "communication" | "accounting";
 
 export type IntegrationStatus =
   /** Built and ready to connect, at `href` ("#google": the card itself starts that Google tool's own connection). Its live state comes from the server. */
@@ -53,7 +55,6 @@ export const CATEGORIES: readonly { id: IntegrationCategory; label: string; lead
   { id: "reviews", label: "Reviews", lead: "Retention invites every customer to leave a review, never only the happy ones, and drafts replies for your approval." },
   { id: "communication", label: "Texting", lead: "Texts to customers, cleaners and applicants go through one sending policy: consent, quiet hours and limits." },
   { id: "accounting", label: "Accounting", lead: "Invoices, payments and fees land in your books without retyping." },
-  { id: "hiring", label: "Hiring", lead: "Where the Recruiter finds applicants and checks them before a first visit." },
 ];
 
 const planned = (phase: number): IntegrationStatus => ({ kind: "planned", phase });
@@ -93,10 +94,6 @@ export const INTEGRATIONS: readonly Integration[] = [
   // Accounting
   { id: "quickbooks-online", name: "QuickBooks Online", brief: "Connect your books; syncing comes next.", category: "accounting", does: "Connect your QuickBooks Online company. Selestial confirms the connection and keeps it working, and asks you to reconnect if QuickBooks ever ends it.", can: ["connect your company", "check the connection", "reconnect"], agents: [], status: { kind: "available", href: "/app/settings/integrations/quickbooks", setUpWhere: "Settings › Connected apps › QuickBooks" }, note: "Syncing customers, invoices and payments to QuickBooks is being built next. Nothing is written to QuickBooks yet." },
   { id: "xero", name: "Xero", brief: "Invoices, payments and fees in Xero.", category: "accounting", does: "Customers, invoices, payments and processing fees sync to Xero.", can: ["sync customers", "post invoices", "post payments", "post fees"], agents: [], status: planned(5) },
-
-  // Hiring
-  { id: "indeed", name: "Indeed", brief: "Post openings and receive applicants.", category: "hiring", does: "Post cleaner openings and bring applicants straight into the Recruiter.", can: ["post openings", "receive applicants"], agents: ["recruiter"], status: planned(5) },
-  { id: "checkr", name: "Checkr", brief: "Background checks, with consent.", category: "hiring", does: "Run a background check, with the applicant's consent, before a cleaner's first visit.", can: ["order checks", "read results"], agents: ["recruiter"], status: planned(5) },
 ];
 
 export function integrationsIn(category: IntegrationCategory): Integration[] {

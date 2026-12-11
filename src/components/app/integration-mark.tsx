@@ -44,9 +44,7 @@ const MARKS: Record<string, Mark> = {
   highlevel: mark("highlevel.png", "tile"),
   "quickbooks-online": mark("quickbooks.svg"),
   xero: mark("xero.svg"),
-  indeed: mark("indeed.svg"),
   ziprecruiter: mark("ziprecruiter.png", "tile"),
-  checkr: mark("checkr.png", "tile"),
   jobber: mark("jobber.png", "tile"),
   "housecall-pro": mark("housecall-pro.png"),
   // Jobber and Housecall Pro are kept only for companies that connected them before connections were retired, and

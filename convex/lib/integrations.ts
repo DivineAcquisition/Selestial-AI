@@ -17,7 +17,6 @@ export const INTEGRATION_IDS = [
   "yelp", "facebook-reviews",
   "texting-number", "quo", "highlevel",
   "quickbooks-online", "xero",
-  "indeed", "checkr",
 ] as const;
 export type IntegrationId = (typeof INTEGRATION_IDS)[number];
 
