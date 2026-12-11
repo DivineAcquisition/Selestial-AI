@@ -227,6 +227,9 @@ describe("Every company function is bound to the support session", () => {
     // Refer & earn: whether to invite this person to their own partner profile. Personal, never a workspace action,
     // so a support session must not see it; it answers only the company's Owner, and only show or not.
     outsideWorkspace.add("./partners.ts:invitation");
+    // Staff console: finance workspace, a company's billing timeline and its refresh. Staff only.
+    outsideWorkspace.add("./staffFinance.ts:companyTimeline");
+    outsideWorkspace.add("./staffFinance.ts:refreshCompany");
     // My Work: a cleaner's own sign-in (cleanerQuery/cleanerMutation), never a workspace member, so no support session can act through it.
     const cleanerSignIn = (name: string) => name.startsWith("./myWork.ts:");
     expect(missing.filter((name) => !outsideWorkspace.has(name) && !cleanerSignIn(name))).toEqual([]);
