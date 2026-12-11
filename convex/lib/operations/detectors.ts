@@ -1042,7 +1042,7 @@ const platformSms: Detector = {
       state: "needs_staff",
       title: `${bad.length} of ${tried.length} sign-in code texts failed in the last hour`,
       impact: "People asking for a code by text may not get one.",
-      nextAction: "Check the code sender in Telnyx (toll-free verification, messaging profile). If it can't be fixed quickly, turn \"Delivered by Clerk\" back on for Clerk's SMS templates so Clerk sends codes itself.",
+      nextAction: "Check the code sender in Telnyx (its registration: Selestial's 10DLC campaign and number assignment, or toll-free verification; and its messaging profile). If it can't be fixed quickly, turn \"Delivered by Clerk\" back on for Clerk's SMS templates so Clerk sends codes itself.",
       diagnostics: `${tried.length} sent, ${bad.length} failed or unconfirmed`,
     };
   },

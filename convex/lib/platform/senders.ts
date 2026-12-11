@@ -1,9 +1,14 @@
 /**
- * Selestial's own senders (docs/sms/00-architecture.md §4.5): one for sign-in codes, one for notices, each
- * a toll-free number on its own Telnyx messaging profile, so a problem with one never stops the other.
+ * Selestial's own senders (docs/sms/00-architecture.md §4.5): one for sign-in codes, one for notices. Each is a
+ * number registered for Selestial itself, on a Telnyx messaging profile that carries only Selestial's own texts
+ * (never a company's: STOP blocks per profile). Today that is a local number on Selestial's own 10DLC campaign
+ * (docs/sms/01-rollout.md step 4); a verified toll-free number works the same way. Codes and notices may share
+ * one number and profile until a second number is bought; then each gets its own, so one problem never stops
+ * the other.
  *
- * Settings on the deployment (set by Selestial staff once Telnyx shows the toll-free number "Verified";
- * an unverified toll-free number is blocked by US carriers, error 40329):
+ * Settings on the deployment, set by Selestial staff only once the number is live on its registration (the
+ * campaign shows MNO_PROVISIONED and the number is assigned to it, or a toll-free number shows "Verified");
+ * an unregistered number is blocked or filtered by US carriers:
  *   PLATFORM_SMS_CODES_FROM, PLATFORM_SMS_CODES_PROFILE_ID
  *   PLATFORM_SMS_NOTICES_FROM, PLATFORM_SMS_NOTICES_PROFILE_ID
  *
