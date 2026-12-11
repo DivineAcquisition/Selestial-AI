@@ -16,7 +16,7 @@ import { internalMutation } from "../_generated/server";
 import { areaBuilders, staffMutation, staffQuery } from "../lib/builders";
 import { notFound, userError } from "../lib/errors";
 import { CAPACITY_RULES_VERSION, HORIZON_DAYS, LIVE_RULES } from "./capacity";
-import { EXPERIMENT_LIMITS, IMPROVEMENT_RULES, IMPROVEMENT_RULES_VERSION } from "./improvement";
+import { CATEGORY_OF, EXPERIMENT_LIMITS, IMPROVEMENT_RULES, IMPROVEMENT_RULES_VERSION } from "./improvement";
 import { review as reviewImprovement, tallyOf } from "./improvementJobs";
 import type { CheckStatus, ExperimentStatus } from "./schema";
 import { detectSituations } from "./detectors";
@@ -279,13 +279,15 @@ export const improvement = staffQuery({
           .take(status === "stopped" ? 10 : 20)),
       );
     }
-    const proposal = (row: (typeof open)[number]) => ({ id: row._id, kind: row.kind, agent: row.agent, action: row.action ?? null, title: row.title, recommendation: row.recommendation, evidence: row.evidence, status: row.status, note: row.note ?? null, firstSeenAt: row.firstSeenAt, lastSeenAt: row.lastSeenAt });
+    const measures = await ctx.db.query("improvementMeasures").withIndex("by_at").order("desc").first();
+    const proposal = (row: (typeof open)[number]) => ({ id: row._id, kind: row.kind, category: row.category ?? CATEGORY_OF[row.kind], agent: row.agent, action: row.action ?? null, title: row.title, recommendation: row.recommendation, evidence: row.evidence, status: row.status, note: row.note ?? null, firstSeenAt: row.firstSeenAt, lastSeenAt: row.lastSeenAt });
     return {
       canDecide: ctx.staff.role === "admin",
       me: ctx.staff._id,
       rules: { version: IMPROVEMENT_RULES_VERSION, ...IMPROVEMENT_RULES },
       live: { version: CAPACITY_RULES_VERSION, ...LIVE_RULES },
       limits: EXPERIMENT_LIMITS,
+      measures: measures ? { at: measures.at, windowDays: measures.windowDays, capped: measures.capped, agents: measures.agents, withheld: measures.withheld, customerIssues: measures.customerIssues, companyPreferences: measures.companyPreferences } : null,
       proposals: { open: open.map(proposal), decided: decided.sort((a, b) => b.lastSeenAt - a.lastSeenAt).slice(0, 15).map(proposal) },
       experiments: experiments.map((row) => ({
         id: row._id,

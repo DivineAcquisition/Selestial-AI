@@ -20,7 +20,7 @@ import { areaBuilders } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { automate, draftable, startDraft } from "./lib/recruiter/act";
 import { firstName } from "./lib/recruiter/applications";
-import { checkDraft, draftBest, replyDrafter, type DraftInput } from "./lib/recruiter/drafting";
+import { checkDraft, draftBest, questionFromProblem, replyDrafter, type DraftInput } from "./lib/recruiter/drafting";
 import { payWords } from "./lib/recruiter/offers";
 import { OPEN_FINDING } from "./lib/recruiter/schema";
 import { recruiterSettings } from "./lib/recruiter/settings";
@@ -109,6 +109,10 @@ export const run = internalAction({
     const problem = draft.answerable ? checkDraft(draft.reply, input) : draft.why;
     // The applicant asked something approved information doesn't answer: a gap for the Owner, who can teach it.
     if (abstained) await ctx.runMutation(internal.knowledgeAgents.gap, { companyId: loaded.companyId, agent: "recruiter", question: loaded.input.message, record: { table: "applications", id: loaded.applicationId, label: "Application" }, blocking: true });
+    // A draft that claimed something nothing approved supports (pay, schedule, requirements, benefits, timing) leaves a
+    // specific question for the Owner to answer once, instead of a guess. Best-of-N never overrides it.
+    const missing = problem && !abstained ? questionFromProblem(problem) : null;
+    if (missing) await ctx.runMutation(internal.knowledgeAgents.gap, { companyId: loaded.companyId, agent: "recruiter", question: missing, record: { table: "applications", id: loaded.applicationId, label: "Application" }, blocking: true });
     await ctx.runMutation(internal.recruiterDrafts.settle, {
       findingId: args.findingId,
       executionId,

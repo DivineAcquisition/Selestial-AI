@@ -14,7 +14,9 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { reasonsFor } from "../lib/approvalReasons";
 import { judgeCapacity, type CapacityFinding, type Forecast, type Groups } from "./capacity";
-import { compareJudgements, exposed, guardrailVerdict, metricsFrom, proposalsFrom, WINDOW_DAYS, IMPROVEMENT_RULES_VERSION, type ApprovalSignal, type SituationSignal, type Tally } from "./improvement";
+import { AGENT_PROFILES } from "../lib/departments";
+import { AGENTS, type Agent } from "../lib/statuses";
+import { CATEGORY_OF, compareJudgements, exposed, guardrailVerdict, measuresFrom, metricsFrom, outcomeProposalsFrom, proposalsFrom, WINDOW_DAYS, IMPROVEMENT_RULES_VERSION, type ApprovalSignal, type GapSignal, type OutcomeSignal, type RunSignal, type SituationSignal, type Tally } from "./improvement";
 
 const DAY = 86_400_000;
 /** Decided proposals one review reads per outcome, and closed situations per status. Past it the counts are floors. */
@@ -78,12 +80,59 @@ export async function loadSignals(ctx: QueryCtx, now: number): Promise<{ approva
   return { approvals, situations, capped };
 }
 
+const AGENT_BY_NAME = new Map<string, Agent>(AGENTS.map((agent) => [AGENT_PROFILES[agent].name.toLowerCase(), agent]));
+
+/** What happened after the work: closed outcomes, finished runs and knowledge gaps, minimized as they are read. */
+export async function loadOutcomeSignals(ctx: QueryCtx, now: number): Promise<{ outcomes: OutcomeSignal[]; runs: RunSignal[]; gaps: GapSignal[]; capped: boolean }> {
+  const since = now - WINDOW_DAYS * DAY;
+  let capped = false;
+  const closed = await ctx.db
+    .query("outcomeRecords")
+    .withIndex("by_open_window", (q) => q.eq("open", false).gte("windowEndsAt", since))
+    .take(REVIEW_READ + 1);
+  if (closed.length > REVIEW_READ) capped = true;
+  const outcomes: OutcomeSignal[] = closed
+    .slice(0, REVIEW_READ)
+    .filter((row) => (row.closedAt ?? row.updatedAt) >= since)
+    .map((row) => ({ companyId: row.companyId, agent: row.agent, workflow: row.workflow, state: row.state, attempts: row.attempts, createdAt: row.createdAt, closedAt: row.closedAt ?? null, outcomeKind: row.outcome?.kind ?? null }));
+  const runs: RunSignal[] = [];
+  for (const status of ["done", "failed"] as const) {
+    const rows = await ctx.db
+      .query("agentRuns")
+      .withIndex("by_status_heartbeat", (q) => q.eq("status", status).gte("heartbeatAt", since))
+      .take(REVIEW_READ + 1);
+    if (rows.length > REVIEW_READ) capped = true;
+    // A run fails only when the provider can't be set up or a model call fails (agents/runtime/loop.ts); limits stop it.
+    for (const row of rows.slice(0, REVIEW_READ)) runs.push({ companyId: row.companyId, agent: row.agent, status, costMicros: row.costMicros, providerFailure: status === "failed" });
+  }
+  const gapRows = await ctx.db
+    .query("knowledgeReviews")
+    .withIndex("by_kind_created", (q) => q.eq("kind", "gap").gte("createdAt", since))
+    .take(REVIEW_READ + 1);
+  if (gapRows.length > REVIEW_READ) capped = true;
+  const gaps: GapSignal[] = [];
+  for (const row of gapRows.slice(0, REVIEW_READ)) {
+    if (row.detail.kind !== "gap") continue;
+    // Only who was stopped and whether it blocked: never the question, which is the company's own words.
+    for (const name of row.detail.agents) {
+      const agent = AGENT_BY_NAME.get(name.toLowerCase());
+      if (agent) gaps.push({ companyId: row.companyId, agent, blocking: row.detail.blocking });
+    }
+  }
+  return { outcomes, runs, gaps, capped };
+}
+
 export type ReviewResult = { proposals: { opened: number; refreshed: number; cleared: number }; experiments: { tallied: number; ended: number }; capped: boolean };
 
 export async function review(ctx: MutationCtx, now = Date.now()): Promise<ReviewResult> {
   const signals = await loadSignals(ctx, now);
-  const drafts = proposalsFrom(metricsFrom(signals.approvals), signals.situations);
-  const result: ReviewResult = { proposals: { opened: 0, refreshed: 0, cleared: 0 }, experiments: { tallied: 0, ended: 0 }, capped: signals.capped };
+  const after = await loadOutcomeSignals(ctx, now);
+  const drafts = [...proposalsFrom(metricsFrom(signals.approvals), signals.situations), ...outcomeProposalsFrom(after)];
+  const capped = signals.capped || after.capped;
+  const result: ReviewResult = { proposals: { opened: 0, refreshed: 0, cleared: 0 }, experiments: { tallied: 0, ended: 0 }, capped };
+  // The measures, kept for staff to compare agents by what happened, not by how often people approved.
+  await ctx.db.insert("improvementMeasures", { at: now, rulesVersion: IMPROVEMENT_RULES_VERSION, capped, ...measuresFrom({ approvals: signals.approvals, ...after }) });
+  for (const old of await ctx.db.query("improvementMeasures").withIndex("by_at", (q) => q.lt("at", now - 90 * DAY)).take(50)) await ctx.db.delete(old._id);
 
   const seen = new Set<string>();
   for (const draft of drafts) {
@@ -92,7 +141,7 @@ export async function review(ctx: MutationCtx, now = Date.now()): Promise<Review
       .query("improvementProposals")
       .withIndex("by_key", (q) => q.eq("key", draft.key))
       .first();
-    const fields = { kind: draft.kind, agent: draft.agent, ...(draft.action ? { action: draft.action } : {}), title: draft.title, recommendation: draft.recommendation, evidence: draft.evidence, rulesVersion: IMPROVEMENT_RULES_VERSION, lastSeenAt: now };
+    const fields = { kind: draft.kind, category: CATEGORY_OF[draft.kind], agent: draft.agent, ...(draft.action ? { action: draft.action } : {}), title: draft.title, recommendation: draft.recommendation, evidence: draft.evidence, rulesVersion: IMPROVEMENT_RULES_VERSION, lastSeenAt: now };
     if (!existing) {
       await ctx.db.insert("improvementProposals", { key: draft.key, ...fields, status: "open", firstSeenAt: now });
       result.proposals.opened += 1;
@@ -107,7 +156,7 @@ export async function review(ctx: MutationCtx, now = Date.now()): Promise<Review
     }
   }
   // An open proposal whose pattern is gone clears. Partial counts never clear one: a floor can't show it went away.
-  if (!signals.capped) {
+  if (!capped) {
     const open = await ctx.db
       .query("improvementProposals")
       .withIndex("by_status_seen", (q) => q.eq("status", "open"))

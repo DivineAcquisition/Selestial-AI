@@ -348,7 +348,9 @@ export const knowledgeTables = {
     .index("by_company_status_updated", ["companyId", "status", "updatedAt"])
     .index("by_company_key", ["companyId", "key"])
     .index("by_company_entry", ["companyId", "entryId"])
-    .index("by_company_source", ["companyId", "sourceId"]),
+    .index("by_company_source", ["companyId", "sourceId"])
+    // Continuous improvement counts gaps by agent across companies (intelligence/improvementJobs.ts); counts only.
+    .index("by_kind_created", ["kind", "createdAt"]),
 
   /** Which approved versions supported which work. Ids and labels, never the words sent. */
   knowledgeUses: defineTable({

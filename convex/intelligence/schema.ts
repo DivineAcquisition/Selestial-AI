@@ -18,10 +18,11 @@ import { defineTable } from "convex/server";
 import { v } from "convex/values";
 
 import { agentValidator, literals } from "../lib/statuses";
+import { PROPOSAL_CATEGORIES } from "./improvement";
 
 /** capacity_shortfall is found by the forecast (situations.ts); the rest by the shared detectors (detectors.ts). */
 export const SITUATION_KINDS = ["capacity_shortfall", "inquiry_waiting", "quote_follow_up_due", "onboarding_blocks_staffing", "visit_uncovered", "repeat_quality_issues", "complaint_before_visit", "booking_pattern_stopped"] as const;
-export const PROPOSAL_KINDS = ["often_skipped", "often_changed", "often_expires", "fails_when_carried_out", "situations_dismissed"] as const;
+export const PROPOSAL_KINDS = ["often_skipped", "often_changed", "often_expires", "fails_when_carried_out", "situations_dismissed", "rarely_verified", "provider_failures", "missing_context"] as const;
 export const PROPOSAL_STATUSES = ["open", "accepted", "rejected", "cleared"] as const;
 export const EXPERIMENT_STATUSES = ["proposed", "running", "suspended", "stopped"] as const;
 export type ExperimentStatus = (typeof EXPERIMENT_STATUSES)[number];
@@ -265,6 +266,8 @@ export const intelligenceTables = {
     /** One row per pattern ("often_skipped:<action>"): a later review refreshes it instead of adding another. */
     key: v.string(),
     kind: literals(PROPOSAL_KINDS),
+    /** Where the fix would sit (improvement.ts CATEGORY_OF). Absent on rows written before categories. */
+    category: v.optional(literals(PROPOSAL_CATEGORIES)),
     agent: agentValidator,
     action: v.optional(v.string()),
     title: v.string(),
@@ -289,6 +292,42 @@ export const intelligenceTables = {
   })
     .index("by_key", ["key"])
     .index("by_status_seen", ["status", "lastSeenAt"]),
+
+  /**
+   * What happened after agents' work, per agent, across companies, as of one review (improvement.ts measuresFrom).
+   * Counts only. An agent seen at fewer than two companies is left out. Observation only: nothing reads it to act.
+   */
+  improvementMeasures: defineTable({
+    at: v.number(),
+    rulesVersion: v.string(),
+    windowDays: v.number(),
+    capped: v.boolean(),
+    agents: v.array(
+      v.object({
+        agent: agentValidator,
+        companies: v.number(),
+        closed: v.number(),
+        verified: v.number(),
+        notAchieved: v.number(),
+        unverifiable: v.number(),
+        repeated: v.number(),
+        medianHoursToVerified: v.union(v.number(), v.null()),
+        corrections: v.number(),
+        decided: v.number(),
+        approvalRate: v.union(v.number(), v.null()),
+        runsDone: v.number(),
+        runsFailed: v.number(),
+        providerFailures: v.number(),
+        costMicrosPerVerified: v.union(v.number(), v.null()),
+        optOuts: v.number(),
+        bounced: v.number(),
+        gaps: v.number(),
+      }),
+    ),
+    withheld: v.number(),
+    customerIssues: v.number(),
+    companyPreferences: v.number(),
+  }).index("by_at", ["at"]),
 
   /**
    * A shadow experiment: alternative capacity thresholds judged next to the live ones on a sample of companies. It

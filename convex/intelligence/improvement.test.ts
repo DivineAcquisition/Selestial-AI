@@ -8,7 +8,7 @@ import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { NOT_ALLOWED } from "../lib/errors";
 import { LIVE_RULES } from "./capacity";
-import { compareJudgements, exposed, guardrailVerdict, metricsFrom, proposalsFrom, type ApprovalSignal } from "./improvement";
+import { CATEGORY_OF, compareJudgements, exposed, guardrailVerdict, measuresFrom, metricsFrom, outcomeProposalsFrom, proposalsFrom, type ApprovalSignal, type OutcomeSignal, type RunSignal } from "./improvement";
 
 const DAY = 86_400_000;
 
@@ -38,6 +38,39 @@ describe("improvement rules (pure)", () => {
     expect(proposalsFrom(failing, []).map((p) => p.kind)).toEqual(["fails_when_carried_out"]);
     const closed = Array.from({ length: 10 }, (_, i) => ({ companyId: i % 2 ? "a" : "b", kind: "capacity_shortfall", ownerDismissed: i < 5 }));
     expect(proposalsFrom([], closed)).toMatchObject([{ kind: "situations_dismissed", key: "situations_dismissed:capacity_shortfall", evidence: { decided: 10, matched: 5 } }]);
+  });
+
+  it("measures what happened after the work, not how often people approved, and leaves out one-company agents", () => {
+    const outcome = (i: number, state: string, extra: Partial<OutcomeSignal> = {}): OutcomeSignal => ({ companyId: i % 2 ? "a" : "b", agent: "recruiter", workflow: "applicant_follow_up", state, attempts: 1, createdAt: 0, closedAt: 10 * 3_600_000, outcomeKind: null, ...extra });
+    const outcomes = [outcome(0, "verified"), outcome(1, "verified", { closedAt: 30 * 3_600_000 }), outcome(2, "not_achieved", { attempts: 2 }), outcome(3, "owner_needed", { outcomeKind: "complained" }), { ...outcome(4, "verified"), agent: "sales" as const, companyId: "a" }];
+    const runs: RunSignal[] = [{ companyId: "a", agent: "recruiter", status: "done", costMicros: 3000, providerFailure: false }, { companyId: "b", agent: "recruiter", status: "failed", costMicros: 0, providerFailure: true }];
+    // People approved every proposal: approval rate says 100%, and verified completion says otherwise.
+    const approvals = signals(4, { outcome: "approved", agent: "recruiter" as const, action: "recruiter.reply" });
+    const m = measuresFrom({ approvals, outcomes, runs, gaps: [{ companyId: "a", agent: "recruiter", blocking: true }] });
+    expect(m.agents).toEqual([
+      expect.objectContaining({ agent: "recruiter", companies: 2, closed: 4, verified: 2, notAchieved: 1, repeated: 1, medianHoursToVerified: 20, approvalRate: 1, corrections: 0, runsDone: 1, runsFailed: 1, providerFailures: 1, costMicrosPerVerified: 1500, optOuts: 1, gaps: 1 }),
+    ]);
+    expect(m.withheld).toBe(1);
+  });
+
+  it("raises outcome, provider and missing-information proposals, each in its own category", () => {
+    const outcomes: OutcomeSignal[] = Array.from({ length: 10 }, (_, i) => ({ companyId: i % 2 ? "a" : "b", agent: "sales", workflow: "quote_follow_up", state: i < 2 ? "verified" : "not_achieved", attempts: 1, createdAt: 0, closedAt: 1, outcomeKind: null }));
+    const runs: RunSignal[] = Array.from({ length: 10 }, (_, i) => ({ companyId: i % 2 ? "a" : "b", agent: "dispatch", status: i < 3 ? "failed" : "done", costMicros: 0, providerFailure: i < 3 }));
+    const gaps = Array.from({ length: 10 }, (_, i) => ({ companyId: i % 2 ? "a" : "b", agent: "recruiter" as const, blocking: true }));
+    const drafts = outcomeProposalsFrom({ outcomes, runs, gaps });
+    expect(drafts.map((d) => [d.kind, CATEGORY_OF[d.kind], d.evidence.matched, d.evidence.decided])).toEqual([
+      ["rarely_verified", "agent_performance", 2, 10],
+      ["provider_failures", "infrastructure", 3, 10],
+      ["missing_context", "missing_context", 10, 10],
+    ]);
+    // At one company only, none of them is raised.
+    expect(outcomeProposalsFrom({ outcomes: outcomes.map((o) => ({ ...o, companyId: "a" })), runs: [], gaps: [] })).toEqual([]);
+  });
+
+  it("counts a pattern at one company as that company's preference, never a product proposal", () => {
+    const one = signals(10, { outcome: "skipped" }, ["a"]);
+    expect(proposalsFrom(metricsFrom(one), [])).toEqual([]);
+    expect(measuresFrom({ approvals: one, outcomes: [], runs: [], gaps: [] }).companyPreferences).toBe(1);
   });
 
   it("samples companies stably, compares judgements and trips guardrails", () => {
