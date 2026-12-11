@@ -330,6 +330,8 @@ export const billingTables = {
     offer: v.optional(v.union(v.literal("early"), v.literal("recruiter_intro"), v.literal("recruiter_free"))),
     /** Days of the card-required Operate trial sent with this purchase (lib/billing/catalog.ts OPERATE_TRIAL). Unset: no trial. */
     trialDays: v.optional(v.number()),
+    /** A promotion this purchase was made under, e.g. "holiday-2026" (lib/billing/catalog.ts HOLIDAY_OFFER). Unset: none. */
+    promo: v.optional(v.string()),
     /** The cancellation flow a cancel or uncancel was asked from (convex/retention.ts), for the report. */
     flowId: v.optional(v.id("cancelFlows")),
     /** The Selestial page the Owner returns to from a payment page (lib/billing/returns.ts). Unset: Plan & usage. */
@@ -534,10 +536,37 @@ export const billingTables = {
     releasedBy: v.optional(v.union(v.id("staff"), v.literal("system"))),
     /** The Founding Access offer version (convex/lib/founding/offer.ts) in force when the place was reserved or claimed. */
     offerVersion: v.optional(v.string()),
+    /**
+     * The end of the free trial the place was bought with (the holiday offer). The place is held through the trial and
+     * claimed at the first payment after it; the 12 months count from then.
+     */
+    trialEndsAt: v.optional(v.number()),
     updatedAt: v.number(),
   })
     .index("by_company_env", ["companyId", "env"])
     .index("by_env_state", ["env", "state"]),
+
+  /**
+   * A company Selestial's own team sets up with the Owner (convex/teamSetup.ts): part of the holiday offer. Opened once
+   * Autumn shows the holiday trial running; staff are emailed, and mark it done in Operations › Billing.
+   */
+  teamSetups: defineTable({
+    companyId: v.id("companies"),
+    env: envValidator,
+    /** The promotion it came with, e.g. "holiday-2026". */
+    promo: v.string(),
+    intentId: v.optional(v.id("billingIntents")),
+    state: v.union(v.literal("waiting"), v.literal("done"), v.literal("not_needed")),
+    requestedAt: v.number(),
+    /** When staff were emailed about it; 0 while that email is still to go. */
+    staffToldAt: v.number(),
+    doneAt: v.optional(v.number()),
+    doneBy: v.optional(v.id("staff")),
+    note: v.optional(v.string()),
+    updatedAt: v.number(),
+  })
+    .index("by_company_promo", ["companyId", "promo"])
+    .index("by_env_state", ["env", "state", "requestedAt"]),
 };
 
 export const offerIdValidator = literals(OFFER_IDS);

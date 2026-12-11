@@ -38,6 +38,16 @@ export function EarlyOfferNote({ offer }: { offer: OwnerOffer | undefined }) {
 
 /** On the active plan card: the price paid now, until when, and what follows. */
 export function EarlyPriceLine({ offer }: { offer: OwnerOffer | undefined }) {
+  if (offer?.kind === "trial") {
+    return (
+      <p className="mt-2 inline-flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg bg-brand-500/10 px-2.5 py-1 text-sm text-strong ring-1 ring-brand-500/25">
+        <Sparkles aria-hidden className="size-3.5 text-brand-600" />
+        <span>
+          Early-user price from {day(offer.startsAt)}: {whole(offer.monthlyCents)} a month for {offer.months} months, then {whole(offer.fullCents)}.
+        </span>
+      </p>
+    );
+  }
   if (!offer || offer.kind !== "active") return null;
   return (
     <p className="mt-2 inline-flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg bg-brand-500/10 px-2.5 py-1 text-sm text-strong ring-1 ring-brand-500/25">

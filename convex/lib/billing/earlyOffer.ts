@@ -194,11 +194,25 @@ export async function onAccountSynced(ctx: MutationCtx, input: { companyId: Id<"
   const onEarly = projection.plan !== null && projection.autumnPlanId === AUTUMN.earlyPlan;
   if (onEarly) {
     if (!row || row.state === "reserved" || row.state === "released") {
+      // Bought with a free trial (the holiday offer): nothing is paid yet. The place stays held through the trial and
+      // its first payment, and is claimed once Autumn shows the plan paid. A first payment that didn't go through
+      // keeps it held while Autumn retries.
+      const trialEndsAt = projection.subscription.trialEndsAt ?? null;
+      const trialWas = row?.trialEndsAt;
+      if ((trialEndsAt !== null && trialEndsAt > now) || (trialWas !== undefined && projection.subscription.pastDue)) {
+        const until = Math.max(row?.reservedUntil ?? 0, (trialEndsAt ?? now) + RESERVE_MS);
+        const hold = { state: "reserved" as const, reservedUntil: until, ...(trialEndsAt !== null ? { trialEndsAt } : {}), releasedAt: undefined, releaseReason: undefined, releasedBy: undefined, updatedAt: now };
+        if (row) {
+          if (row.state !== "reserved" || row.reservedUntil !== until || (trialEndsAt !== null && row.trialEndsAt !== trialEndsAt)) await ctx.db.patch(row._id, hold);
+        } else await ctx.db.insert("earlyOffers", { companyId: input.companyId, env: input.env, reservedAt: now, offerVersion: FOUNDING_OFFER.version, ...hold });
+        return null;
+      }
       // The first plan payment succeeded. Autumn's subscription start is used when it is plausible for a
-      // purchase that just happened; otherwise now. Not yet exercised against Autumn: that `started_at` is
-      // the start of the first paid period.
+      // purchase that just happened; otherwise now. After a free trial the 12 months count from the trial's end,
+      // the first paid period. Not yet exercised against Autumn: that `started_at` is the start of the first paid period.
       const started = projection.subscription.startedAt;
-      const startedAt = started !== null && started <= now && started > now - 40 * DAY ? started : now;
+      const plausible = started !== null && started <= now && started > now - 40 * DAY ? started : now;
+      const startedAt = trialWas !== undefined && trialWas <= now ? Math.max(plausible, trialWas) : plausible;
       // The version the company reserved under is kept; a payment with no reservation takes the current one.
       const fields = { state: "claimed" as const, claimedAt: now, startedAt, offerEndsAt: addMonthsUTC(startedAt, EARLY_OFFER.months), offerVersion: row?.offerVersion ?? FOUNDING_OFFER.version, updatedAt: now };
       if (row) await ctx.db.patch(row._id, fields);
@@ -218,6 +232,11 @@ export async function onAccountSynced(ctx: MutationCtx, input: { companyId: Id<"
     }
     return null;
   }
+  // A trial that ended without becoming a paid plan (cancelled, or its card check declined) gives the place back.
+  if (row?.state === "reserved" && row.trialEndsAt !== undefined) {
+    await releasePlace(ctx, row, "The free trial ended without a payment, so the place was given back.", "system", now);
+    return null;
+  }
   if (row?.state === "claimed") {
     const reason = projection.plan === null ? ("cancelled" as const) : ("moved_to_full_price" as const);
     await ctx.db.patch(row._id, { state: "ended", endedAt: now, endReason: reason, updatedAt: now });
@@ -231,6 +250,7 @@ export type OwnerOffer =
   | { kind: "none" }
   | { kind: "available"; placesLeft: number; places: number; monthlyCents: number; fullCents: number; months: number }
   | { kind: "reserved"; until: number; monthlyCents: number; fullCents: number; months: number }
+  | { kind: "trial"; startsAt: number; monthlyCents: number; fullCents: number; months: number }
   | { kind: "active"; endsAt: number; monthlyCents: number; fullCents: number; switchScheduled: boolean; ending: boolean };
 
 export async function ownerOffer(ctx: QueryCtx, companyId: Id<"companies">, env: AutumnEnv, account: Doc<"billingAccounts"> | null, now: number): Promise<OwnerOffer> {
@@ -239,6 +259,8 @@ export async function ownerOffer(ctx: QueryCtx, companyId: Id<"companies">, env:
   if (row?.state === "claimed" && row.offerEndsAt && account?.autumnPlanId === AUTUMN.earlyPlan) {
     return { kind: "active", endsAt: row.offerEndsAt, ...base, switchScheduled: row.switchConfirmedAt !== undefined, ending: account.subscription.endsAt !== null };
   }
+  // In the free trial the early-user price was bought with: it starts when the trial ends.
+  if (row?.state === "reserved" && row.trialEndsAt !== undefined && row.reservedUntil > now && account?.autumnPlanId === AUTUMN.earlyPlan) return { kind: "trial", startsAt: row.trialEndsAt, ...base, months: EARLY_OFFER.months };
   if (account?.plan && account.plan !== "recruiter") return { kind: "none" };
   if (row?.state === "reserved" && row.reservedUntil > now) return { kind: "reserved", until: row.reservedUntil, ...base, months: EARLY_OFFER.months };
   const verdict = await eligibility(ctx, companyId, env, account, now);

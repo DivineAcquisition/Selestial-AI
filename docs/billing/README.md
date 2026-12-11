@@ -327,10 +327,29 @@ environment (`billingAccounts.env`), so sandbox data never counts in production.
 - **Creative Studio's monthly caps** are now a provider-cost ceiling (150 images, 15 videos), with credits
   as the main limit.
 
+## Holiday offer (until January 31, 2027)
+
+The Owner's decision of December 11, 2026 (`HOLIDAY_OFFER` in `convex/lib/billing/catalog.ts`). Until January 31,
+2027 at 11:59 PM Central (February 1, 06:00 UTC):
+
+- The card-required Operate trial is **7 days** instead of 14, with the same $1.00 card check
+  (`convex/billingCardCheck.ts`). It needs `OPERATE_TRIAL=on`, as the 14-day trial does.
+- A company that can have the early-user price gets it **after** the trial: Autumn's `operate_early` is attached
+  with `free_trial` 7 days. Its place is held (reserved, counted as used) through the trial and its first payment,
+  claimed once Autumn shows the plan paid, and the 12 months count from the trial's end. A trial that ends without
+  a payment gives the place back. The early-user price is offered only while `EARLY_OFFER=on` and `operate_early`
+  exists in Autumn; otherwise the trial leads to Operate at $299.
+- **Team setup:** once Autumn shows the trial running, a `teamSetups` row is opened and admin and support staff
+  are emailed (`convex/teamSetup.ts`). Staff set the company up with the Owner and mark it done in
+  Operations › Billing.
+
+After the end date the trial is 14 days again and the early-user price goes back to having no trial, with no
+change needed. `HOLIDAY_OFFER=off` ends it sooner.
+
 ## Early-user offer
 
 The Owner's terms of November 22, 2026: **$199 a month for the first 12 months, for the first 25 companies
-whose first plan payment succeeds, then $299.** No trial. Code: `convex/lib/billing/earlyOffer.ts` (the rule),
+whose first plan payment succeeds, then $299.** No trial, except during the holiday offer below. Code: `convex/lib/billing/earlyOffer.ts` (the rule),
 `convex/earlyOffer.ts` (sweep, month-12 move, Owner and staff views).
 
 **Why a separate plan, not a coupon.** Autumn rewards (coupons with `duration: { type: "months", length: 12 }`,

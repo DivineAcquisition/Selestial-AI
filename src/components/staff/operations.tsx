@@ -14,7 +14,7 @@ import { PageTabs } from "@/components/app/layout";
 import { StatTile } from "@/components/staff/ui";
 import { SecondFactor } from "@/components/app/support/verify";
 import { CancellationsPanel } from "@/components/staff/cancellations";
-import { EarlyOfferPanel } from "@/components/staff/early-offer";
+import { EarlyOfferPanel, TeamSetupPanel } from "@/components/staff/early-offer";
 import { useNow } from "@/components/app/use-now";
 import { Activity, AlertTriangle, Building2, CheckCircle2, Clock, ExternalLink, Hourglass, RefreshCw, ShieldCheck } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
@@ -97,6 +97,7 @@ export function OperationsWorkspace({ view }: { view: OperationsView }) {
       {view === "billing" ? (
         <>
           <EarlyOfferPanel />
+          <TeamSetupPanel />
           <CancellationsPanel />
         </>
       ) : null}

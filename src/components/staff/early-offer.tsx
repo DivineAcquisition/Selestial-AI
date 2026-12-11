@@ -128,3 +128,63 @@ function ReleaseForm({ row, onDone }: { row: Row; onDone: () => void }) {
     </form>
   );
 }
+
+type SetupRow = FunctionReturnType<typeof api.teamSetup.list>["rows"][number];
+
+/**
+ * Team setups (convex/teamSetup.ts): companies whose holiday trial includes setup by Selestial's team. Staff reach out
+ * to the Owner, set the company up with them, and mark it done here; "Not needed" takes a reason.
+ */
+export function TeamSetupPanel() {
+  const data = useQuery(api.teamSetup.list, {});
+  const finish = useMutation(api.teamSetup.finish);
+  const [closing, setClosing] = useState<SetupRow | null>(null);
+  const [note, setNote] = useState("");
+  const { busy, error, run } = useRun();
+  if (data === undefined) return <Skeleton className="h-24 rounded-2xl" />;
+  const waiting = data.rows.filter((row) => row.state === "waiting");
+  const finished = data.rows.filter((row) => row.state !== "waiting").slice(0, 10);
+  return (
+    <Panel title="Team setup">
+      <div className="grid gap-3 px-4 py-4 sm:px-5">
+        <p className="text-xs text-muted-foreground">Holiday trial companies get their setup done by Selestial&apos;s team. Reach out to the Owner, set the company up with them, then mark it done.</p>
+        {waiting.length === 0 ? <p className="text-sm text-muted-foreground">No company is waiting for a setup.</p> : null}
+        {waiting.map((row) => (
+          <div key={row.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2 text-sm">
+            <div>
+              <p className="font-medium text-strong">{row.company}</p>
+              <p className="text-xs text-muted-foreground">
+                Trial started {day(row.requestedAt)} · {row.staffTold ? "staff emailed" : "staff email not sent yet"}
+              </p>
+            </div>
+            <div className="flex gap-2">
+              <Button size="sm" variant="primary" loading={busy} onClick={() => void run(async () => finish({ setupId: row.id as Id<"teamSetups">, outcome: "done" }))}>
+                Mark set up
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => (setClosing(row), setNote(""))}>
+                Not needed
+              </Button>
+            </div>
+          </div>
+        ))}
+        {closing ? (
+          <form aria-label={`Close the setup for ${closing.company}`} className="grid gap-3 rounded-xl border border-border p-4" onSubmit={(event) => (event.preventDefault(), void run(async () => (await finish({ setupId: closing.id as Id<"teamSetups">, outcome: "not_needed", note }), setClosing(null))))}>
+            <Field label="Why isn't a setup needed?" hint="Recorded with the setup.">
+              <TextArea value={note} onChange={(event) => setNote(event.target.value)} maxLength={300} autoFocus />
+            </Field>
+            <div className="flex gap-2">
+              <Button type="submit" size="sm" variant="primary" loading={busy} disabled={note.trim().length < 5}>
+                Close setup
+              </Button>
+              <Button type="button" size="sm" variant="ghost" onClick={() => setClosing(null)}>
+                Cancel
+              </Button>
+            </div>
+          </form>
+        ) : null}
+        <FormError message={error} />
+        {finished.length ? <p className="text-xs text-muted-foreground">Recently closed: {finished.map((row) => `${row.company} (${row.state === "done" ? `set up ${day(row.doneAt)}` : "not needed"})`).join(", ")}</p> : null}
+      </div>
+    </Panel>
+  );
+}

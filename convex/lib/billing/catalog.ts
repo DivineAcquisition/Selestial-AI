@@ -84,6 +84,17 @@ export function isFreeAutumnPlan(autumnPlanId: string | null | undefined): boole
  */
 export const OPERATE_TRIAL = { days: 14, plan: "operate" as PlanId, version: "2026-12-10.1" } as const;
 
+/**
+ * The holiday offer (the Owner's decision of December 11, 2026). Until January 31, 2027 at 11:59 PM Central:
+ *   - the card-required Operate trial is 7 days instead of 14, with the same $1.00 card check;
+ *   - a company that can have the early-user price gets it after the trial ($199 a month for 12 months, then $299,
+ *     while places last), so the trial and that price go together; any other company gets Operate after the trial;
+ *   - Selestial's own team sets the company up with the Owner (a team setup, convex/teamSetup.ts).
+ * After `endsAt` the trial is 14 days again and the early-user price goes back to its own, without a trial, with no
+ * change needed. HOLIDAY_OFFER=off ends it sooner.
+ */
+export const HOLIDAY_OFFER = { id: "holiday-2026", trialDays: 7, endsAt: Date.UTC(2027, 1, 1, 6, 0, 0), version: "2026-12-11.1" } as const;
+
 /** Plans that open the whole platform. Recruiter is a single-agent plan: Recruiter and nothing else. */
 export const FULL_PLANS = ["operate", "expand"] as const satisfies readonly PlanId[];
 export function isFullPlan(plan: PlanId | null): boolean {
