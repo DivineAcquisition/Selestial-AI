@@ -39,7 +39,12 @@ export type Origin =
   /** A person's message in an agent's own chat, or Selestial AI handing that person's task to the agent. */
   | { kind: "agent_chat"; agent: Agent; agentRunId: Id<"agentRuns"> }
   /** An agent working on its own (an event, a schedule). There is no person to act for. */
-  | { kind: "background"; agent: Agent; agentRunId: Id<"agentRuns"> };
+  | { kind: "background"; agent: Agent; agentRunId: Id<"agentRuns"> }
+  /**
+   * One approved step of a configuration plan (lib/plans), carried out by the plan's executor for the person who
+   * approved it. `agent` is set when the plan was prepared in that agent's chat, so its lane still applies.
+   */
+  | { kind: "plan"; planId: Id<"configurationPlans">; agent?: Agent };
 
 export type ActionCtx = MutationCtx & {
   company: Doc<"companies">;
@@ -76,6 +81,8 @@ export type Effects = {
   irreversible: string[];
 };
 
+export type Described = { summary: string; lines: string[]; effects: Effects };
+
 export type ActionResult =
   | { ok: true; summary: string; data: Record<string, unknown>; link?: { href: string; label: string }; verified?: { ok: boolean; detail: string } }
   | { ok: false; why: string; conflict?: boolean; data?: Record<string, unknown> };
@@ -90,6 +97,8 @@ export type AppAction = {
   description: string;
   input: Extract<Field, { type: "object" }>;
   minimumRole: Role;
+  /** A higher least role for some inputs (an Owner-only agreement type). Never lower than minimumRole. */
+  minimumRoleFor?: (input: Record<string, unknown>) => Role;
   /** The plan entitlement, read with the same verdict the agent's own screens use. Null: any plan. */
   entitlement: Agent | null;
   area?: Area;
@@ -109,6 +118,11 @@ export type AppAction = {
   /** The revision of the records this changes, now. Null when there is nothing yet. */
   revision?: (ctx: ActionCtx, input: Record<string, unknown>) => Promise<number | null>;
   preview?: (ctx: ActionCtx, input: Record<string, unknown>) => Promise<{ ok: true; preview: ActionPreview } | { ok: false; why: string }>;
+  /**
+   * For a configuration plan's review: what this draft change will do, before and after, read from the records now.
+   * Live actions use `preview` instead. Without it the review lists the input in words.
+   */
+  describe?: (ctx: ActionCtx, input: Record<string, unknown>) => Promise<Described>;
   execute: (ctx: ActionCtx, input: Record<string, unknown>) => Promise<ActionResult>;
   /** Reads what was saved and says whether it is what the action reported. */
   verify?: (ctx: ActionCtx, input: Record<string, unknown>, result: Extract<ActionResult, { ok: true }>) => Promise<{ ok: boolean; detail: string }>;
@@ -127,17 +141,29 @@ const ROLE_RANK: Record<Role, number> = { office: 0, manager: 1, owner: 2 };
 
 const ONLY_WORDS: Record<Role, string> = { owner: "Only the Owner can do this.", manager: "Only Owners and Managers can do this.", office: "" };
 
+/** The least role this action needs for this input. */
+export function leastRole(action: AppAction, input?: Record<string, unknown>): Role {
+  const forInput = input && action.minimumRoleFor ? action.minimumRoleFor(input) : action.minimumRole;
+  return ROLE_RANK[forInput] > ROLE_RANK[action.minimumRole] ? forInput : action.minimumRole;
+}
+
+export function roleAtLeast(role: Role, least: Role): boolean {
+  return ROLE_RANK[role] >= ROLE_RANK[least];
+}
+
 /**
  * Whether this member, in this company, from this origin, may carry out this action now. Asked again at every
  * execution, including after an approval, so a role, plan or access change in between is honored.
  */
-export function authorize(ctx: Pick<ActionCtx, "company" | "member" | "role" | "origin">, action: AppAction): string | null {
+export function authorize(ctx: Pick<ActionCtx, "company" | "member" | "role" | "origin">, action: AppAction, input?: Record<string, unknown>, options: { ignoreRole?: boolean } = {}): string | null {
   if (ctx.member.companyId !== ctx.company._id) return "That person isn't part of this company.";
   if (ctx.member.status !== "active") return "That person's access has ended.";
   if (ctx.origin.kind === "background" && action.risk !== "read") return "This changes setup, so it needs a person's request. Agents don't change setup on their own.";
-  if ((ctx.origin.kind === "agent_chat" || ctx.origin.kind === "background") && !action.agents.includes(ctx.origin.agent)) return "That isn't part of this agent's work.";
-  if (ctx.origin.kind === "company_chat" && !action.companyChat) return "Company Chat doesn't do this.";
-  if (ROLE_RANK[ctx.role] < ROLE_RANK[action.minimumRole]) return ONLY_WORDS[action.minimumRole];
+  const agent = ctx.origin.kind === "agent_chat" || ctx.origin.kind === "background" || ctx.origin.kind === "plan" ? ctx.origin.agent : undefined;
+  if (agent && !action.agents.includes(agent)) return "That isn't part of this agent's work.";
+  if ((ctx.origin.kind === "company_chat" || (ctx.origin.kind === "plan" && !agent)) && !action.companyChat) return "Company Chat doesn't do this.";
+  const least = leastRole(action, input);
+  if (!options.ignoreRole && ROLE_RANK[ctx.role] < ROLE_RANK[least]) return ONLY_WORDS[least];
   if (action.area && !memberMayUse(ctx.member, ctx.role, action.area)) return outsideAreaWords(action.area);
   if (action.entitlement) {
     const verdict = agentVerdict(ctx.company, action.entitlement);
@@ -167,10 +193,10 @@ export function errorWords(error: unknown, fallback: string): string {
  * needs around this (a chat's step card, the runtime's gate and approval), never a different business rule.
  */
 export async function performAction(ctx: ActionCtx, action: AppAction, rawInput: unknown): Promise<ActionResult> {
-  const blocked = authorize(ctx, action);
-  if (blocked) return { ok: false, why: blocked };
   const checked = checkActionInput(action, rawInput);
-  if (!checked.ok) return { ok: false, why: checked.why };
+  if (!checked.ok) return { ok: false, why: authorize(ctx, action) ?? checked.why };
+  const blocked = authorize(ctx, action, checked.input);
+  if (blocked) return { ok: false, why: blocked };
   let result: ActionResult;
   try {
     result = await action.execute(ctx, checked.input);

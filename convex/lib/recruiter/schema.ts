@@ -316,7 +316,8 @@ export const recruiterTables = {
     setupId: v.id("recruiterSetups"),
     kind: v.union(v.literal("role"), v.literal("application"), v.literal("messages"), v.literal("preferences"), v.literal("publish")),
     /** "agent": asked for in Recruiter's own chat (agentRunId names the run); the actor is still the person who asked. */
-    via: v.union(v.literal("chat"), v.literal("controls"), v.literal("agent")),
+    /** "plan": an approved step of a configuration plan (lib/plans), carried out for the person who approved it. */
+    via: v.union(v.literal("chat"), v.literal("controls"), v.literal("agent"), v.literal("plan")),
     actor: v.id("members"),
     needId: v.optional(v.id("hiringNeeds")),
     formId: v.optional(v.id("applicationForms")),
@@ -331,6 +332,7 @@ export const recruiterTables = {
     conversationId: v.optional(v.id("conversations")),
     runId: v.optional(v.id("chatRuns")),
     agentRunId: v.optional(v.id("agentRuns")),
+    planId: v.optional(v.id("configurationPlans")),
     undoneAt: v.optional(v.number()),
     at: v.number(),
   })

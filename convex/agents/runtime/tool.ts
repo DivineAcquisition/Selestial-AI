@@ -56,7 +56,9 @@ export type Display =
   | { kind: "records"; title?: string; items: { title: string; subtitle?: string; badge?: string; href?: string }[] }
   | { kind: "stats"; title?: string; items: { label: string; value: string }[] }
   | { kind: "chart"; title: string; unit?: string; points: { label: string; value: number }[] }
-  | { kind: "images"; title?: string; storageIds: Id<"_storage">[] };
+  | { kind: "images"; title?: string; storageIds: Id<"_storage">[] }
+  /** A configuration plan (lib/plans): the card opens the plan panel, where the person reviews and approves it. */
+  | { kind: "plan"; planId: Id<"configurationPlans"> };
 
 /** The most pictures one tool result shows the model. */
 export const MAX_TOOL_IMAGES = 6;

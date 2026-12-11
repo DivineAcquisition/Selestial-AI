@@ -151,20 +151,67 @@ or that an agent started on its own, is charged as usual, and so is every run on
 | --- | --- | --- |
 | 1 | Coverage audit and shared-action design | Done (this page) |
 | 2 | Recruiter configuration through both Company Chat and Recruiter chat | Done: actions, both adapters, identity, catalog, tests |
-| 3 | Durable configuration plans, selected-step approval, visual execution workspace | Not started |
+| 3 | Durable configuration plans, selected-step approval, visual execution workspace | Done: plans, executor, both chats, plan panel, tests |
 | 4 | Services and Booking through publishing in Chat | Not started |
 | 5 | Communications, Dispatch, Knowledge; recovery and production readiness | Not started |
 
-### Phase 3 design notes (for the next step)
+### Phase 3: configuration plans
 
-- Reuse before adding: a plan is a new `configurationPlans` table (company, member, conversation, goal, version,
-  state) with `configurationPlanSteps` (action id, frozen input, revision seen, preview with effects, depends-on,
-  responsible agent, state, idempotency key `plan:<planId>:<stepKey>`, result link, verification).
-- Approval binds to `{ planVersion, steps: [{ actionId, inputHash, revision }] }`; the approver must pass `authorize`
-  for every selected step. Executing re-runs `authorize`, `preview` and the revision check per step.
-- Execution is a scheduled mutation per step (a lease on the plan, bounded retries), so completed steps are never
-  re-run and partial completion is recorded step by step. Setup actions are internal and transactional per step.
-- The execution workspace reads only these rows: no simulated progress.
+A plan is one reviewable package of shared actions, prepared in Company Chat or in an agent's chat with
+`prepare_configuration_plan` (`lib/plans/tool.ts`; Company Chat `lib/chat/planTools.ts`, agent chat
+`agents/tools/configuration.ts` `runtimePlanTool`). Each step names one action and gives that action's own input, so
+the model sees the same schema and the same checks apply. Records: `configurationPlans` and `configurationPlanSteps`
+(`lib/plans/schema.ts`); rules: `lib/plans/engine.ts`; the panel's API and the executor: `convex/configurationPlans.ts`.
+
+**Preparing** changes nothing outside the plan. Every step is checked as it will be when it runs (the action exists
+in the registry and is not a read; this person, this company, this agent's lane, area and plan; valid input), except
+that a Manager may put a step in the plan that only the Owner can approve. Each step gets a preview read from the
+records now: before → after for drafts (each action's `describe`), the exact preview for a live step with nothing
+before it, and for a live step that depends on earlier steps (publishing after the drafts) a note that its exact
+preview is shown once they are done. Each domain's revision is recorded. Open decisions are questions with 2–5
+choices; a plan with an open question is *Needs information* and can't be approved. Asking again with the planId
+makes a new version: steps not done are replaced, approvals are cleared, done steps stay.
+
+States: Preparing, Needs information, Ready for review, Approved, Running, Paused, Partially completed, Completed,
+Blocked, Failed, Canceled. Step states: proposed, approved, running, done, blocked, failed, canceled, skipped.
+
+**Approval** (`configurationPlans.approve`, only from the panel, by a signed-in member; Selestial Support can't)
+names the plan version and the selected step keys. It is refused if the version moved, a question is open, a step's
+dependency is neither selected nor done ("Select it too"), the approver may not do a selected step themselves (role,
+area, plan, lane), a domain's revision changed since preparing, or an exact preview changed. Stored: who, their role,
+when, the version, the steps, and a binding hash of the version with each step's action, input hash and preview
+binding. A model saying a person approved is never an approval.
+
+**Carrying out**: an internal action claims one approved step at a time (a lease), then applies it in its own
+mutation. Applying reads the approver again with their current role and authorizes again; for a plan from an agent's
+chat it checks the agent isn't paused and the Owner hasn't switched the action off; it checks the domain's revision
+is still the plan's (each of the plan's own steps moves it forward, so anyone else's change in between blocks the
+rest); it recomputes an exact preview and compares its binding; then it executes and verifies against what was
+saved. Anything short of that throws, so the step's writes roll back with it, and the reason is recorded separately:
+a refusal blocks the step, a failed verification fails it, an unexpected error is retried with backoff up to 3 times
+and then fails. A done step is never claimed again. Steps depending on one that didn't finish are blocked with that
+reason. When nothing approved is left, a live step whose dependencies are now done gets its exact preview and the
+plan returns to *Ready for review* as a new version, so publishing is always approved from its exact preview. A cron
+(every 2 minutes) puts a lapsed step back and restarts a plan whose executor stopped answering.
+
+**Pause** stops between steps (a claimed step sees it and is put back). **Cancel** cancels everything not done and
+lists what was done and stays in effect, each with how to undo it. Changes recorded in the Recruiter setup log carry
+`via: "plan"` and the planId; the actor is the approver.
+
+**Billing**: carrying out steps uses no AI credits (saved settings); preparing the plan was the chat's answer. In
+Recruiter's chat, a run that only prepared setup (including a plan) still counts against the free 40 setup answers.
+
+**The panel** (`src/components/app/plans/plan-workspace.tsx`) opens beside the conversation on a wide screen (the
+same column as a draft) and as a full-screen sheet on a phone; in Recruiter's chat it opens as a sheet from the plan
+card. It shows each step's change, what it affects, whether it becomes public, sends messages or spends money, who
+approves it, what it needs first, and once running, each step's real state, verified result and link. Actions:
+Review changes (the card), Approve selected, Edit (sends what to change to the chat), Pause, Resume, Cancel plan.
+Decision chips send the person's answer as their next message.
+
+**Hiring agreement**: `draft_hiring_agreement` (`lib/actions/agreements.ts`) starts the agreement a new hire signs as
+a draft in Agreements with the existing `createAgreement`. Contractor and employee documents are the Owner's to draft;
+pay, classification and legal terms are never filled in; nothing is sent for signature. Recruiter's chat offers it
+as a tool; in Company Chat, `start_agreement` stays the standalone tool and this action is used inside plans.
 
 ## 5. Product decisions
 
@@ -204,5 +251,23 @@ Decided by the Owner on December 10, 2026:
 - publishing waits for the Owner's approval of the exact preview, then verifies the role is open and the version live;
 - an approval is not carried out after the setup changed or the plan stopped including Recruiter;
 - `authorize` refuses another agent's lane, background origins, a lower role and a missing plan.
+
+`convex/configurationPlans.test.ts`:
+
+- the first acceptance request becomes one plan (role, application, invitation, agreement, publish); preparing
+  changes nothing; approving the drafts carries them out, verified, recorded as the approver; publishing then shows
+  its exact preview as a new version, an approval of the old version is refused, and approving it opens the role;
+  nothing is sent to anyone;
+- a plan with an open decision can't be approved;
+- a dependency must be selected too; a manual edit after preparing refuses approval;
+- a change made while the plan runs blocks the rest, rolled back, and a finished step is never run again;
+- an error is retried 3 times, then the step fails with nothing applied, and can be approved again;
+- cancel stops pending steps and lists what stays in effect; pause puts a claimed step back and resume finishes;
+- a plan whose executor stopped is picked up by the sweep and its step runs once;
+- the approver's role is read again when each step runs; a Manager can't approve the Owner's step;
+- Recruiter's own chat prepares the same plan as the person who asked; pausing the agent stops its plan.
+
+`src/components/app/plans/plan-workspace.test.tsx`: the panel shows before → after, effects, the Owner's steps without
+a checkbox, publishing waiting for its exact preview, real progress and verified results, and decision chips.
 
 Existing suites for the setup workspace, Company Chat, agent chat, the runtime, the catalog and controls pass unchanged.

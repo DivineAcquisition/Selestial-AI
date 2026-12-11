@@ -17,7 +17,7 @@ import { stableHash, type Field } from "../chat/fields";
 import { availabilityImpact, conflictWords, criteriaConflicts, ROLE_KIND_KEYS } from "../recruiter/setup";
 import { activeOf, ensureSetup, messagePreviews, publishSetup, publicLink, readiness, saveApplication, savePreferences, saveRole, saveTemplate, STALE_SETUP, staleChat, workspaceRevision, wordingOf, type RoleInput, type SetupCtx, type Via } from "../recruiter/setupWork";
 import { recruiterSettings } from "../recruiter/settings";
-import { defineAction, type ActionCtx, type ActionResult, type AppAction } from "./contract";
+import { defineAction, type ActionCtx, type ActionResult, type AppAction, type Described, type Effects } from "./contract";
 
 const LINK = { href: "/app/agents/recruiter/setup", label: "Open the setup workspace" };
 const asSetup = (ctx: ActionCtx) => ctx as unknown as SetupCtx;
@@ -48,6 +48,12 @@ export async function setupFor(ctx: ActionCtx): Promise<Doc<"recruiterSetups">> 
       if (setup && setup.companyId === ctx.company._id && setup.createdBy === ctx.member._id) return setup;
     }
   }
+  if (ctx.origin.kind === "plan") {
+    // A plan works on the setup it was prepared for (the requester's), whoever approved it.
+    const plan = await ctx.db.get(ctx.origin.planId);
+    const setup = plan?.targets.recruiterSetupId ? await ctx.db.get(plan.targets.recruiterSetupId) : null;
+    if (setup && setup.companyId === ctx.company._id) return setup;
+  }
   return ensureSetup(asSetup(ctx));
 }
 
@@ -55,6 +61,7 @@ export function viaOf(ctx: ActionCtx): Via {
   const origin = ctx.origin;
   if (origin.kind === "company_chat") return { via: "chat", conversationId: origin.conversationId, runId: origin.chatRunId };
   if (origin.kind === "agent_chat" || origin.kind === "background") return { via: "agent", agentRunId: origin.agentRunId };
+  if (origin.kind === "plan") return { via: "plan", planId: origin.planId };
   return { via: "controls" };
 }
 
@@ -66,6 +73,8 @@ export async function currentRevision(ctx: ActionCtx, setup: Doc<"recruiterSetup
 /** Why this request is too late to apply, or null. Its own earlier changes in the same request never make it late. */
 export async function stale(ctx: ActionCtx, setup: Doc<"recruiterSetups">, asked: unknown): Promise<string | null> {
   const origin = ctx.origin;
+  // A plan's executor compares the setup's revision with the plan's own before every step (lib/plans/engine.ts).
+  if (origin.kind === "plan") return null;
   if (origin.kind === "company_chat" && asked === undefined) return staleChat(ctx as never, setup);
   if (origin.kind === "agent_chat" && asked === undefined) return "Read the setup first (recruiter_setup_state) and pass its revision, so newer edits are never overwritten.";
   if (asked === undefined) return null;
@@ -91,6 +100,34 @@ const refused = (why: string, extra: Partial<Extract<ActionResult, { ok: false }
 async function revisionAfter(ctx: ActionCtx, setup: Doc<"recruiterSetups">) {
   return currentRevision(ctx, (await ctx.db.get(setup._id))!);
 }
+
+/** The setup's revision now: every Recruiter setup action changes the same workspace, so they share it. */
+async function revisionNow(ctx: ActionCtx): Promise<number> {
+  return currentRevision(ctx, await setupFor(ctx));
+}
+
+const DRAFT_ONLY: Effects = { becomesPublic: false, sendsMessages: false, spendsMoney: false, affects: ["The role draft in the setup workspace"], irreversible: [] };
+const shown = (value: unknown): string => {
+  if (value === undefined || value === null || value === "") return "(empty)";
+  if (Array.isArray(value)) return value.length ? value.join(", ") : "(none)";
+  return String(value);
+};
+const clip = (text: string, max = 120) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
+
+const ROLE_FIELDS: Record<string, string> = {
+  title: "Role",
+  openings: "Openings",
+  location: "Location",
+  coverageAreas: "Postal codes",
+  engagement: "Contractor or employee",
+  requiredAvailability: "Availability",
+  responsibilities: "Responsibilities",
+  experience: "Experience",
+  equipment: "Equipment",
+  requiredSkills: "Skills",
+  preferredExperienceYears: "Preferred years of experience",
+  availableDays: "Preferred days",
+};
 
 export const SETUP_STATE = defineAction({
   ...COMMON,
@@ -177,8 +214,20 @@ export const SAVE_ROLE = defineAction({
   approval: "none",
   catalogAction: "recruiter.prepare_setup",
   reversal: "Undo in the setup workspace puts the role's parts back as they were.",
-  async revision(ctx) {
-    return currentRevision(ctx, await setupFor(ctx));
+  revision: revisionNow,
+  async describe(ctx, args): Promise<Described> {
+    const { need } = await activeOf(ctx, await setupFor(ctx));
+    const lines: string[] = [];
+    if (!need && args.kind) lines.push(`Starts a ${String(args.kind).replace("_", " ")} role draft`);
+    for (const [key, label] of Object.entries(ROLE_FIELDS)) {
+      if (args[key] === undefined) continue;
+      const before = need ? (need as Record<string, unknown>)[key] : undefined;
+      lines.push(need ? `${label}: ${clip(shown(before), 60)} → ${clip(shown(args[key]))}` : `${label}: ${clip(shown(args[key]))}`);
+    }
+    if (args.clearPreferredExperience) lines.push("Preferred years of experience: removed");
+    if (args.clearAvailableDays) lines.push("Preferred days: removed");
+    for (const field of (args.acceptSuggestions as string[] | undefined) ?? []) lines.push(`Accepts Recruiter's suggested ${field === "requiredSkills" ? "skills" : field}`);
+    return { summary: need ? `Update the role draft "${need.title}"` : "Save the role draft", lines: lines.length ? lines : ["No changes to the role's words"], effects: DRAFT_ONLY };
   },
   async execute(ctx, args) {
     const setup = await setupFor(ctx);
@@ -238,8 +287,18 @@ export const EDIT_APPLICATION = defineAction({
   approval: "none",
   catalogAction: "recruiter.prepare_setup",
   reversal: "The published application is untouched; the draft can be changed back the same way.",
-  async revision(ctx) {
-    return currentRevision(ctx, await setupFor(ctx));
+  revision: revisionNow,
+  async describe(_ctx, args): Promise<Described> {
+    const words: Record<string, (row: Record<string, unknown>) => string> = {
+      add_question: (row) => `Adds "${clip(shown(row.label), 80)}"${row.required ? " (required)" : ""}`,
+      remove_question: (row) => `Removes "${clip(shown(row.match ?? row.label), 80)}"`,
+      set_required: (row) => `Makes "${clip(shown(row.match ?? row.label), 80)}" ${row.required === false ? "optional" : "required"}`,
+      rename_question: (row) => `Rewords "${clip(shown(row.match), 60)}" → "${clip(shown(row.label), 80)}"`,
+      move_question: (row) => `Moves "${clip(shown(row.match), 80)}" ${row.direction === "up" ? "up" : "down"}`,
+      shorten: () => "Shortens the form to what screening needs",
+    };
+    const ops = (args.ops as Record<string, unknown>[] | undefined) ?? [];
+    return { summary: "Prepare the application draft", lines: ops.length ? ops.map((row) => (words[String(row.op)] ?? (() => String(row.op)))(row)) : ["Starts the application draft from the role"], effects: { ...DRAFT_ONLY, affects: ["The application draft (applicants see it only once it is published)"] } };
   },
   async execute(ctx, args) {
     const setup = await setupFor(ctx);
@@ -280,6 +339,17 @@ export const SAVE_WORDING = defineAction({
   approval: "none",
   catalogAction: "recruiter.prepare_setup",
   reversal: "Reset puts Recruiter's standard wording back.",
+  revision: revisionNow,
+  async describe(_ctx, args): Promise<Described> {
+    const names: Record<string, string> = { invitation: "application invitation", followUp: "unfinished-application reminder", interviewInvite: "interview invitation" };
+    const name = names[String(args.message)] ?? "message";
+    const live = args.message !== "invitation";
+    return {
+      summary: args.reset ? `Reset the ${name} to Recruiter's standard wording` : `Set the ${name}'s wording`,
+      lines: args.reset ? ["Recruiter's standard wording comes back"] : [`Subject: ${clip(shown(args.subject))}`, `Message: ${clip(shown(args.body), 240)}`, "Nothing is sent by saving it"],
+      effects: { becomesPublic: false, sendsMessages: false, spendsMoney: false, affects: [live ? `Recruiter's ${name}s use this wording as soon as it's saved` : "The application draft's invitation"], irreversible: [] },
+    };
+  },
   async execute(ctx, args) {
     const setup = await setupFor(ctx);
     const late = await stale(ctx, setup, args.revision);
@@ -306,6 +376,14 @@ export const SET_TIMING = defineAction({
   approval: "none",
   catalogAction: "recruiter.prepare_setup",
   reversal: "Set the timing again; nothing already sent is affected.",
+  revision: revisionNow,
+  async describe(ctx, args): Promise<Described> {
+    const settings = recruiterSettings(ctx.company);
+    const lines: string[] = [];
+    if (args.maxFollowUps !== undefined) lines.push(`Reminders: ${settings.maxFollowUps} → ${String(args.maxFollowUps)}`);
+    if (args.followUpHours !== undefined) lines.push(`Hours after the invitation: ${shown(settings.followUpHours.slice(0, settings.maxFollowUps))} → ${shown(args.followUpHours)}`);
+    return { summary: "Change when reminders go out", lines: lines.length ? lines : ["No change"], effects: { becomesPublic: false, sendsMessages: false, spendsMoney: false, affects: ["Recruiter's reminders use this timing as soon as it's saved; nothing already sent changes"], irreversible: [] } };
+  },
   async execute(ctx, args) {
     const setup = await setupFor(ctx);
     const late = await stale(ctx, setup, args.revision);
@@ -352,9 +430,7 @@ export const PUBLISH_APPLICATION = defineAction({
   approval: "exact_preview",
   catalogAction: "recruiter.publish_application",
   reversal: "Pause the role to stop new applications. Applications already started keep the version they began on.",
-  async revision(ctx) {
-    return currentRevision(ctx, await setupFor(ctx));
-  },
+  revision: revisionNow,
   async preview(ctx) {
     const setup = await setupFor(ctx);
     const { need, form } = await activeOf(ctx, setup);
@@ -406,6 +482,7 @@ export const UPDATE_OPEN_ROLE = defineAction({
   approval: "exact_preview",
   catalogAction: "recruiter.publish_application",
   reversal: "Change the role again the same way; applicants already in progress are not affected either way.",
+  revision: revisionNow,
   async preview(ctx, args) {
     const setup = await setupFor(ctx);
     const { need, form } = await activeOf(ctx, setup);

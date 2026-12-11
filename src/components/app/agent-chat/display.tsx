@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { ChevronRight, X } from "@/components/icons";
+import { PlanCard, PlanWorkspace } from "@/components/app/plans/plan-workspace";
 import { cn } from "@/lib/utils";
 
 /** What a tool shows beside its result (convex/agents/runtime/tool.ts Display), with pictures as addresses. */
@@ -11,7 +12,8 @@ export type ShownItem =
   | { kind: "records"; title?: string; items: { title: string; subtitle?: string; badge?: string; href?: string }[] }
   | { kind: "stats"; title?: string; items: { label: string; value: string }[] }
   | { kind: "chart"; title: string; unit?: string; points: { label: string; value: number }[] }
-  | { kind: "images"; title?: string; urls: string[] };
+  | { kind: "images"; title?: string; urls: string[] }
+  | { kind: "plan"; planId: string };
 
 const caption = "mb-1.5 text-[11px] font-semibold tracking-[0.12em] text-muted-foreground uppercase";
 
@@ -156,6 +158,31 @@ export function Lightbox({ urls, index, onIndex, onClose }: { urls: string[]; in
   );
 }
 
+/**
+ * A configuration plan the agent prepared. It opens in a sheet over the right edge (the whole screen on a phone),
+ * where the person reviews it and approves the steps they choose.
+ */
+function PlanItem({ planId }: { planId: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <PlanCard planId={planId} onOpen={() => setOpen(true)} />
+      {open ? (
+        <div
+          className="fixed inset-0 z-modal flex sm:inset-y-0 sm:left-auto sm:w-[min(36rem,100vw)] sm:border-l sm:border-border sm:shadow-2xl"
+          onKeyDown={(event) => {
+            if (event.key === "Escape") setOpen(false);
+          }}
+        >
+          <div className="flex min-h-0 w-full flex-col">
+            <PlanWorkspace planId={planId} onClose={() => setOpen(false)} />
+          </div>
+        </div>
+      ) : null}
+    </>
+  );
+}
+
 export function Shown({ items }: { items: ShownItem[] }) {
   if (!items.length) return null;
   return (
@@ -164,6 +191,7 @@ export function Shown({ items }: { items: ShownItem[] }) {
         if (item.kind === "records") return <Records key={index} item={item} />;
         if (item.kind === "stats") return <Stats key={index} item={item} />;
         if (item.kind === "chart") return <Chart key={index} item={item} />;
+        if (item.kind === "plan") return <PlanItem key={index} planId={item.planId} />;
         return <Images key={index} item={item} />;
       })}
     </div>

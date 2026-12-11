@@ -30,7 +30,7 @@ import { canonical } from "../services/store";
 
 export type SetupCtx = MutationCtx & { company: Doc<"companies">; member: Doc<"members">; role: Role };
 /** Where a change came from: the workspace's controls, Company Chat (or the setup chat), or Recruiter's own agent chat. */
-export type Via = { via: "chat" | "controls" | "agent"; conversationId?: Id<"conversations">; runId?: Id<"chatRuns">; agentRunId?: Id<"agentRuns"> };
+export type Via = { via: "chat" | "controls" | "agent" | "plan"; conversationId?: Id<"conversations">; runId?: Id<"chatRuns">; agentRunId?: Id<"agentRuns">; planId?: Id<"configurationPlans"> };
 type Source = "owner" | "company" | "imported";
 
 const actorOf = (ctx: SetupCtx): Actor => ({ kind: "member", memberId: ctx.member._id });
@@ -88,7 +88,7 @@ async function record(ctx: SetupCtx, setup: Doc<"recruiterSetups">, via: Via, in
   const fresh = (await ctx.db.get(setup._id))!;
   const { need, form } = await activeOf(ctx, fresh);
   const toRev = workspaceRevision(fresh, need, form);
-  return ctx.db.insert("recruiterSetupChanges", { companyId: ctx.company._id, setupId: setup._id, kind: input.kind, via: via.via, actor: ctx.member._id, needId: input.needId, formId: input.formId, summary: input.summary, impact: input.impact ?? [], before: input.before, fromRev: input.fromRev, toRev, conversationId: via.conversationId, runId: via.runId, ...(via.agentRunId ? { agentRunId: via.agentRunId } : {}), at: Date.now() });
+  return ctx.db.insert("recruiterSetupChanges", { companyId: ctx.company._id, setupId: setup._id, kind: input.kind, via: via.via, actor: ctx.member._id, needId: input.needId, formId: input.formId, summary: input.summary, impact: input.impact ?? [], before: input.before, fromRev: input.fromRev, toRev, conversationId: via.conversationId, runId: via.runId, ...(via.agentRunId ? { agentRunId: via.agentRunId } : {}), ...(via.planId ? { planId: via.planId } : {}), at: Date.now() });
 }
 
 // ── The role ────────────────────────────────────────────────────────────────────────────────────

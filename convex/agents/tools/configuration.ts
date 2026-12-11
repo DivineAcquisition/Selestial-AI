@@ -18,6 +18,9 @@ import type { MutationCtx } from "../../_generated/server";
 import type { Role } from "../../lib/roles";
 import type { Agent } from "../../lib/statuses";
 import { MEMORY_TOOLS } from "./memory";
+import { planForModel, preparePlan } from "../../lib/plans/engine";
+import { PLAN_DESCRIPTION, PLAN_TOOL, planActionsFor, planInput, stepsFromInput } from "../../lib/plans/tool";
+import type { Id } from "../../_generated/dataModel";
 import { defineTool, type AgentTool, type Display, type Review, type ToolCtx } from "../runtime/tool";
 
 const MEMORY_TOOL_NAMES = new Set(MEMORY_TOOLS.map((tool) => tool.name));
@@ -92,12 +95,51 @@ export function runtimeToolFromAction(action: AppAction, agent: Agent): AgentToo
   });
 }
 
-/** The configuration tools an agent's runs are offered: the actions that name it. */
-export function configurationToolsFor(agent: Agent): AgentTool[] {
-  return CONFIGURATION_ACTIONS.filter((action) => action.agents.includes(agent)).map((action) => runtimeToolFromAction(action, agent));
+/**
+ * prepare_configuration_plan in an agent's chat: the same plan Company Chat prepares, holding only this agent's
+ * actions. Preparing is internal (it changes nothing but the plan) and is decided by the agent's level for preparing
+ * its setup; the person approves the plan's steps in the plan panel, and each runs with that person's authority.
+ */
+export function runtimePlanTool(agent: Agent): AgentTool | null {
+  const actions = planActionsFor({ agent });
+  const catalogAction = actions.find((action) => action.catalogAction)?.catalogAction;
+  if (!actions.length || !catalogAction) return null;
+  return defineTool({
+    name: PLAN_TOOL,
+    agent,
+    description: PLAN_DESCRIPTION,
+    input: planInput(actions),
+    risk: "internal_write",
+    action: catalogAction,
+    async review(ctx): Promise<Review> {
+      const who = await actorOf(ctx);
+      return who.ok ? { summary: `Preparing a plan for ${who.actx.member.name || "a manager"} to review` } : { summary: "Preparing a plan", refuse: who.why };
+    },
+    async execute(ctx, input) {
+      const who = await actorOf(ctx);
+      if (!who.ok) return { ok: false, why: who.why };
+      const parsed = stepsFromInput(actions, input);
+      if (!parsed.ok) return { ok: false, why: parsed.why };
+      const prepared = await preparePlan(who.actx, { planId: input.planId as Id<"configurationPlans"> | undefined, goal: String(input.goal), steps: parsed.steps, questions: parsed.questions });
+      if (!prepared.ok) return { ok: false, why: prepared.why };
+      return {
+        ok: true,
+        summary: `${input.planId ? "Updated" : "Prepared"} a plan with ${prepared.steps.length} step${prepared.steps.length === 1 ? "" : "s"} for review`,
+        result: planForModel(prepared.plan, prepared.steps),
+        display: [{ kind: "plan", planId: prepared.plan._id }],
+      };
+    },
+  });
 }
 
-const SETUP_TOOLS = new Set(CONFIGURATION_ACTIONS.filter((action) => action.domain === "recruiter").map((action) => action.tool));
+/** The configuration tools an agent's runs are offered: the actions that name it, and its plan tool. */
+export function configurationToolsFor(agent: Agent): AgentTool[] {
+  const plan = runtimePlanTool(agent);
+  return [...CONFIGURATION_ACTIONS.filter((action) => action.agents.includes(agent)).map((action) => runtimeToolFromAction(action, agent)), ...(plan ? [plan] : [])];
+}
+
+/** Recruiter's setup work: its setup actions, the hiring agreement draft, and preparing a plan of them. */
+const SETUP_TOOLS = new Set([...CONFIGURATION_ACTIONS.filter((action) => action.agents.includes("recruiter")).map((action) => action.tool), PLAN_TOOL]);
 
 /**
  * Whether a finished run was Recruiter setup work only, so the free initial Recruiter setup may pay for it

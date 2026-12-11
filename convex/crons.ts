@@ -67,6 +67,8 @@ crons.interval("intelligence reviews what people did with agents' work", { hours
 
 // Company Chat: a response whose worker stopped reporting is closed honestly instead of spinning forever.
 crons.interval("chat closes interrupted responses", { minutes: 2 }, internal.chatRuns.sweep, {});
+// Configuration plans whose executor stopped answering: a lapsed step is put back (it was rolled back) and the plan goes on.
+crons.interval("configuration plans pick up stalled steps", { minutes: 2 }, internal.configurationPlans.sweep, {});
 
 // Agreements: signing requests past their expiry are closed, renewal dates open a task for a person (never a renewal), and abandoned uploads are removed.
 crons.interval("expire agreement signing requests", { minutes: 30 }, internal.agreementSigning.sweep, {});

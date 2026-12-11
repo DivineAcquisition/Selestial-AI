@@ -106,6 +106,7 @@ import type * as companies from "../companies.js";
 import type * as companyAgreements from "../companyAgreements.js";
 import type * as companyDeletion from "../companyDeletion.js";
 import type * as compliance from "../compliance.js";
+import type * as configurationPlans from "../configurationPlans.js";
 import type * as configure from "../configure.js";
 import type * as connectors from "../connectors.js";
 import type * as consent from "../consent.js";
@@ -1189,6 +1190,7 @@ declare const fullApi: ApiFromModules<{
   companyAgreements: typeof companyAgreements;
   companyDeletion: typeof companyDeletion;
   compliance: typeof compliance;
+  configurationPlans: typeof configurationPlans;
   configure: typeof configure;
   connectors: typeof connectors;
   consent: typeof consent;

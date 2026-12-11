@@ -55,6 +55,8 @@ export async function addPart(ctx: MutationCtx, messageId: Id<"chatMessages">, p
   // A step or draft already shown in this reply is not shown twice (a retried call returns the same receipt).
   if (part.kind === "step" && parts.some((existing) => existing.kind === "step" && existing.stepId === part.stepId)) return;
   if (part.kind === "artifact" && parts.some((existing) => existing.kind === "artifact" && existing.artifactId === part.artifactId && existing.version === part.version)) return;
+  // One card per plan in a reply: revising it shows the same live plan.
+  if (part.kind === "plan" && parts.some((existing) => existing.kind === "plan" && existing.planId === part.planId)) return;
   await ctx.db.patch(messageId, { parts: [...parts, part] });
 }
 
