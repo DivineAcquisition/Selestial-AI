@@ -42,6 +42,32 @@ function load(src: string): Promise<void> {
 }
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
+/**
+ * The chooser's tabs. Folders are listed with a Docs view narrowed to the folder type, opened at My Drive so the
+ * Owner can walk into sub-folders: Google's own FOLDERS view lists only a flat set and often shows nothing. Then the
+ * shared drives and what was shared with them, where a company's folders usually live. `spreadsheets`: only Google
+ * Sheets are listed (Settings › Integrations › Google Sheets).
+ */
+export function pickerViews(picker: any, options: { folders: boolean; spreadsheets?: boolean; fileIds?: string[] }): any[] {
+  const base = () => {
+    const view = new picker.DocsView(options.spreadsheets ? picker.ViewId.SPREADSHEETS : picker.ViewId.DOCS)
+      .setIncludeFolders(true)
+      .setSelectFolderEnabled(options.folders && !options.spreadsheets)
+      .setMode(picker.DocsViewMode.LIST);
+    if (options.folders && !options.spreadsheets) view.setMimeTypes(FOLDER_TYPE);
+    return view;
+  };
+  // A pasted link: the chooser opens on that file, so picking it grants Selestial access to it.
+  if (options.fileIds?.length) return [base().setFileIds(options.fileIds.join(","))];
+  const mine = base().setParent("root").setLabel("My Drive");
+  const drives = base().setEnableDrives(true).setLabel("Shared drives");
+  const shared = base().setOwnedByMe(false).setLabel("Shared with me");
+  const recent = options.folders || options.spreadsheets ? null : new picker.DocsView(picker.ViewId.RECENTLY_PICKED).setLabel("Recent");
+  return [mine, drives, shared, ...(recent ? [recent] : [])];
+}
+
+const FOLDER_TYPE = "application/vnd.google-apps.folder";
+
 /** `spreadsheets`: only Google Sheets are listed, and one is chosen at a time (Settings › Integrations › Google Sheets). */
 export async function pickFromDrive(options: { folders: boolean; spreadsheets?: boolean; loginHint?: string; fileIds?: string[] }): Promise<Picked[]> {
   const config = pickerConfig();
@@ -60,13 +86,16 @@ export async function pickFromDrive(options: { folders: boolean; spreadsheets?: 
   });
   return new Promise((resolve) => {
     const picker = w.google.picker;
-    const view = options.spreadsheets
-      ? new picker.DocsView(picker.ViewId.SPREADSHEETS).setIncludeFolders(true).setSelectFolderEnabled(false).setMode(picker.DocsViewMode.LIST)
-      : new picker.DocsView(options.folders ? picker.ViewId.FOLDERS : picker.ViewId.DOCS).setIncludeFolders(true).setSelectFolderEnabled(options.folders).setMode(picker.DocsViewMode.LIST);
-    // A pasted link: the chooser opens on that file, so picking it grants Selestial access to it.
-    if (options.fileIds?.length) view.setFileIds(options.fileIds.join(","));
-    const builder = new picker.PickerBuilder().setAppId(config.appId).setDeveloperKey(config.apiKey).setOAuthToken(token).addView(view);
+    const views = pickerViews(picker, options);
+    const builder = new picker.PickerBuilder()
+      .setAppId(config.appId)
+      .setDeveloperKey(config.apiKey)
+      .setOAuthToken(token)
+      .setOrigin(window.location.origin)
+      // Shared drives (a team's company drive) are only listed with this on.
+      .enableFeature(picker.Feature.SUPPORT_DRIVES);
     if (!options.spreadsheets) builder.enableFeature(picker.Feature.MULTISELECT_ENABLED);
+    for (const view of views) builder.addView(view);
     builder
       .setCallback((data: any) => {
         if (data.action === picker.Action.PICKED) resolve((data.docs ?? []).map((doc: any) => ({ id: doc.id, name: doc.name, mimeType: doc.mimeType })));

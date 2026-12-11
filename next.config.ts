@@ -42,7 +42,10 @@ const nextConfig: NextConfig = {
           beforeFiles: [
             { source: "/oauth/google/callback", destination: `${site}/oauth/google/callback` },
             { source: "/oauth/quickbooks/callback", destination: `${site}/oauth/quickbooks/callback` },
+            // HighLevel's install return and its signed events (convex/lib/highlevel/client.ts, HL_CALLBACK_PATH).
+            // HighLevel wants both on a verified domain and refuses any address containing "highlevel".
             { source: "/oauth/crm/callback", destination: `${site}/oauth/crm/callback` },
+            { source: "/webhooks/crm", destination: `${site}/webhooks/crm` },
             { source: "/oauth/highlevel/callback", destination: `${site}/oauth/highlevel/callback` },
           ],
           afterFiles: [],

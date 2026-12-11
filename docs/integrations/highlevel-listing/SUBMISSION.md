@@ -16,9 +16,12 @@ The portal doesn't publish limits for the tagline, the description length, the l
    - Still open: an agency-wide bulk install that names no single sub-account is answered with "choose one sub-account". Each location is connected from its own company.
 2. **Messages through HighLevel: built.** Agents reply to texts and emails. Missed calls and voicemails become callback tasks for a person, and the allowed agent texts once through HighLevel that the team will call back; answered calls are context and Quality evidence. No agent answers or places a call.
    - Guideline 5.1: the app may be rejected if it differs materially from the description or the demo.
-3. **Redirect URL domain.** Guideline 3 says redirect URLs must match a verified domain.
-   - Ours is the Convex site URL: `https://<deployment>.convex.site/oauth/highlevel/callback`.
-   - **You:** confirm HighLevel accepts that domain. If not, we add `https://selestial.io/oauth/highlevel/callback` and forward it to Convex.
+3. **Redirect URL domain: fixed (December 10, 2026).** Guideline 3 says redirect URLs must match a verified domain, and
+   HighLevel refuses any redirect URL containing "highlevel". The old address (`.../oauth/highlevel/callback` on
+   `*.convex.site`) broke both rules, so installs never came back to Selestial.
+   - The address is now `https://app.selestial.io/oauth/crm/callback`, on our own domain, passed straight through to
+     Convex by `next.config.ts`. Events go to `https://app.selestial.io/webhooks/crm` the same way.
+   - The old Convex routes still answer, so nothing aimed at them breaks.
 4. **Using HighLevel's logo.**
    - Guideline 1.1: HighLevel's logos and brand assets "must not be used unless authorization has been provided".
    - Guideline 2.2: third-party logos must not be used in screenshots "in a way that implies ownership, partnership, or endorsement".
@@ -98,8 +101,8 @@ Don't set up HighLevel billing meters: Selestial records each send once on its o
 
 ## 4. Build › Advanced Settings
 
-**Redirect URL:** `https://app.selestial.io/oauth/crm/callback` (or `https://<your-convex-deployment>.convex.site/oauth/crm/callback`; see blocker 3).
-When using Selestial's domain, set `HIGHLEVEL_REDIRECT_URI` on the Convex deployment to the same address.
+**Redirect URL:** `https://app.selestial.io/oauth/crm/callback` (see blocker 3). It must match `HIGHLEVEL_REDIRECT_URI`
+exactly: the code exchange and every token refresh send it.
 
 **Scopes.** Least privilege; each scope must be justified at review (guideline 6.1). These match `HL_SCOPES` in `convex/lib/highlevel/client.ts`.
 
@@ -117,7 +120,7 @@ When using Selestial's domain, set `HIGHLEVEL_REDIRECT_URI` on the Convex deploy
 
 Every scope is now used: notes, tags, opportunities and appointments are built (`convex/highlevelMirror.ts`). Reviewers check that every scope is used, so show each one in the scope video (APP-REVIEW.md).
 
-**Webhook URL:** `https://<your-convex-deployment>.convex.site/webhooks/highlevel`
+**Webhook URL:** `https://app.selestial.io/webhooks/crm`
 
 Events: **InboundMessage, OutboundMessage, LocationUpdate, AppInstall, AppUninstall** (`UNINSTALL`).
 - Signatures are verified with HighLevel's Ed25519 key.
@@ -140,6 +143,13 @@ npx convex env set HIGHLEVEL_CLIENT_SECRET <client secret>
 ```bash
 npx convex env set HIGHLEVEL_INSTALL_URL "<the app's install link from the portal>"
 ```
+
+```bash
+npx convex env set HIGHLEVEL_REDIRECT_URI "https://app.selestial.io/oauth/crm/callback"
+```
+
+An install made by an agency is exchanged as a Company token when HighLevel refuses it as a sub-account's
+(`exchangeCode`), and the Owner then picks their sub-account in Selestial.
 
 ## 6. Support (guideline 7)
 
