@@ -29,7 +29,7 @@ import { customInvitationEmail, followUpEmail, interviewInvitationEmail, invitat
 import { canonical } from "../services/store";
 
 export type SetupCtx = MutationCtx & { company: Doc<"companies">; member: Doc<"members">; role: Role };
-export type Via = { via: "chat" | "controls"; conversationId?: Id<"conversations">; runId?: Id<"chatRuns"> };
+export type Via = { via: "chat" | "controls" | "agent"; conversationId?: Id<"conversations">; runId?: Id<"chatRuns"> };
 type Source = "owner" | "company" | "imported";
 
 const actorOf = (ctx: SetupCtx): Actor => ({ kind: "member", memberId: ctx.member._id });

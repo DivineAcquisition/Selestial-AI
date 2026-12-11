@@ -236,7 +236,7 @@ export function BriefPreview({ setup, owner, goTab, ask }: { setup: Setup; owner
           <ul className="mt-2 grid gap-1.5 text-xs text-muted-foreground">
             {setup.changes.map((change) => (
               <li key={change.changeId}>
-                <span className="text-foreground">{change.summary.join("; ")}</span> · {change.via === "chat" ? "Recruiter" : "you"} · {new Date(change.at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}
+                <span className="text-foreground">{change.summary.join("; ")}</span> · {change.via !== "controls" ? "Recruiter" : "you"} · {new Date(change.at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}
                 {change.undone ? " · undone" : ""}
               </li>
             ))}
