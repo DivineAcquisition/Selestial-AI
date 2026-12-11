@@ -53,7 +53,7 @@ export function fakeStripe() {
      * metadata, their plan subscriptions, and the coupons put on them (convex/cancellation.ts).
      */
     platform: {
-      customers: new Map<string, { id: string; metadata: Record<string, string>; defaultPaymentMethod?: string | null; name?: string | null; email?: string | null; address?: Record<string, string> | null; taxIds?: { id: string; type: string; value: string }[] }>(),
+      customers: new Map<string, { id: string; metadata: Record<string, string>; defaultPaymentMethod?: string | null; name?: string | null; email?: string | null; address?: Record<string, string> | null; taxIds?: { id: string; type: string; value: string }[]; preferredLocales?: string[]; customFields?: { name: string; value: string }[] }>(),
       /** Saved cards (payment methods), newest last, as `GET /v1/payment_methods` lists them. */
       cards: new Map<string, { id: string; customer: string; card: { brand: string; last4: string; exp_month: number; exp_year: number; fingerprint: string }; kind?: string; extra?: Record<string, unknown> }>(),
       subscriptions: new Map<string, PlatformSub>(),
@@ -148,10 +148,10 @@ export function fakeStripe() {
     if (method === "GET" && (match = path.match(/^\/v1\/customers\/(cus_\w+)$/))) {
       const customer = p.customers.get(match[1]);
       if (!customer) return { status: 404, body: { error: { code: "resource_missing", message: "No such customer" } } };
-      const { defaultPaymentMethod, taxIds, ...rest } = customer;
+      const { defaultPaymentMethod, taxIds, preferredLocales, customFields, ...rest } = customer;
       const pm = defaultPaymentMethod ? p.cards.get(defaultPaymentMethod) : undefined;
       const expands = [...form.entries()].filter(([key]) => key.startsWith("expand")).map(([, value]) => value);
-      return { status: 200, body: { ...rest, object: "customer", invoice_settings: { default_payment_method: pm ? (expands.includes("invoice_settings.default_payment_method") ? cardBody(pm) : pm.id) : null }, ...(expands.includes("tax_ids") ? { tax_ids: { data: taxIds ?? [] } } : {}), ...(expands.includes("tax") ? { tax: { automatic_tax: customer.address?.postal_code ? "supported" : "unrecognized_location" } } : {}) } };
+      return { status: 200, body: { ...rest, object: "customer", preferred_locales: preferredLocales ?? [], invoice_settings: { custom_fields: customFields?.length ? customFields : null, default_payment_method: pm ? (expands.includes("invoice_settings.default_payment_method") ? cardBody(pm) : pm.id) : null }, ...(expands.includes("tax_ids") ? { tax_ids: { data: taxIds ?? [] } } : {}), ...(expands.includes("tax") ? { tax: { automatic_tax: customer.address?.postal_code ? "supported" : "unrecognized_location" } } : {}) } };
     }
     if ((match = path.match(/^\/v1\/customers\/(cus_\w+)\/tax_ids(?:\/(txi_\w+))?$/))) {
       const customer = p.customers.get(match[1]);
@@ -235,6 +235,10 @@ export function fakeStripe() {
       if (form.has("name")) customer.name = form.get("name");
       if (form.has("email")) customer.email = form.get("email");
       if (form.has("address[line1]")) customer.address = Object.fromEntries([...form.entries()].filter(([key]) => key.startsWith("address[")).map(([key, value]) => [key.slice(8, -1), value]));
+      if (form.has("preferred_locales")) customer.preferredLocales = [];
+      if (form.has("preferred_locales[0]")) customer.preferredLocales = [form.get("preferred_locales[0]")!];
+      if (form.has("invoice_settings[custom_fields]")) customer.customFields = [];
+      if (form.has("invoice_settings[custom_fields][0][name]")) customer.customFields = [{ name: form.get("invoice_settings[custom_fields][0][name]")!, value: form.get("invoice_settings[custom_fields][0][value]") ?? "" }];
       const card = form.get("invoice_settings[default_payment_method]");
       if (card) {
         if (p.cards.get(card)?.customer !== customer.id) return { status: 400, body: { error: { code: "resource_missing", message: "No such PaymentMethod" } } };

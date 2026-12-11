@@ -43,8 +43,21 @@ export const spendingControlsValidator = v.object({
   autonomousMonthly: v.optional(v.number()),
   /** Percentages of the included allowance at which the Owner is told. */
   alertPercents: v.array(v.number()),
-  /** Off unless the Owner turns it on, and then only within these limits. Purchases are not built yet. */
-  autoTopUp: v.object({ enabled: v.boolean(), credits: v.optional(v.number()), maxPerMonth: v.optional(v.number()) }),
+  /**
+   * Automatic AI credit top-ups (convex/lib/billing/autoTopUp.ts): off unless the Owner turns them on with the exact
+   * wording shown, and then one approved pack of `credits` whenever available credits fall below `belowCredits`,
+   * at most `maxPerMonth` times a calendar month.
+   */
+  autoTopUp: v.object({
+    enabled: v.boolean(),
+    credits: v.optional(v.number()),
+    maxPerMonth: v.optional(v.number()),
+    belowCredits: v.optional(v.number()),
+    authorizedAt: v.optional(v.number()),
+    authorizedBy: v.optional(v.id("members")),
+    /** The authorization the Owner agreed to, word for word. */
+    wording: v.optional(v.string()),
+  }),
 });
 
 export const messagingControlsValidator = v.object({
@@ -109,7 +122,7 @@ export const billingTables = {
     controls: spendingControlsValidator,
     /** The alert thresholds already sent for the current period. */
     alertsSent: v.object({ period: v.string(), percents: v.array(v.number()) }),
-    notices: v.array(v.object({ kind: v.union(v.literal("zero_balance"), v.literal("usage_alert"), v.literal("billing_unavailable"), v.literal("past_due"), v.literal("low_balance"), v.literal("messaging_low"), v.literal("messaging_empty"), v.literal("messaging_overdraft"), v.literal("messaging_topup_failed"), v.literal("messaging_held"), v.literal("messaging_limit_held"), v.literal("price_change"), v.literal("card_check_declined")), at: v.number(), text: v.string() })),
+    notices: v.array(v.object({ kind: v.union(v.literal("zero_balance"), v.literal("usage_alert"), v.literal("billing_unavailable"), v.literal("past_due"), v.literal("low_balance"), v.literal("messaging_low"), v.literal("messaging_empty"), v.literal("messaging_overdraft"), v.literal("messaging_topup_failed"), v.literal("messaging_held"), v.literal("messaging_limit_held"), v.literal("price_change"), v.literal("card_check_declined"), v.literal("auto_top_up_failed")), at: v.number(), text: v.string() })),
     /** The messaging balance as Autumn last reported it, in units of $0.0001. Purchased and promotional funds are kept apart. */
     messaging: v.optional(
       v.object({
@@ -305,6 +318,8 @@ export const billingTables = {
     invoiceId: v.optional(v.string()),
     /** Stripe's invoice for a purchase that still needs paying (a declined card, or the bank asking the Owner to approve), when Autumn named it. */
     stripeInvoiceId: v.optional(v.string()),
+    /** Bought by the Owner's automatic top-up authorization, not by a click: confirmed without a dialog once its price checks out. */
+    automatic: v.optional(v.boolean()),
     /** The Owner closed the dialog for it. It is no longer reopened; the purchase itself is unchanged. */
     dismissedAt: v.optional(v.number()),
     /**
@@ -475,7 +490,7 @@ export const billingTables = {
     target: v.optional(v.string()),
     /** The card to pay with (pay_invoice); unset: the default. */
     methodId: v.optional(v.string()),
-    details: v.optional(v.object({ name: v.string(), email: v.string(), address: addressValidator, taxId: v.optional(v.object({ type: v.string(), value: v.string() })), removeTaxIds: v.array(v.string()) })),
+    details: v.optional(v.object({ name: v.string(), email: v.string(), address: addressValidator, language: v.optional(v.string()), reference: v.optional(v.string()), taxId: v.optional(v.object({ type: v.string(), value: v.string() })), removeTaxIds: v.array(v.string()) })),
     status: v.union(v.literal("pending"), v.literal("needs_action"), v.literal("done"), v.literal("failed")),
     /** Only while the bank asks the Owner to approve a payment (3-D Secure); cleared once it is settled. */
     clientSecret: v.optional(v.string()),

@@ -192,7 +192,7 @@ export const removeMethod = ownerMutation({
 
 export const saveDetails = ownerMutation({
   whileLocked: true,
-  args: { name: v.string(), email: v.string(), address: addressValidator, taxId: v.optional(v.object({ type: v.string(), value: v.string() })), removeTaxIds: v.array(v.string()) },
+  args: { name: v.string(), email: v.string(), address: addressValidator, language: v.optional(v.string()), reference: v.optional(v.string()), taxId: v.optional(v.object({ type: v.string(), value: v.string() })), removeTaxIds: v.array(v.string()) },
   handler: async (ctx, args) => {
     const checked = checkDetails(args);
     if (!checked.ok) throw userError(checked.problem);
@@ -440,7 +440,7 @@ export const run = internalAction({
 
       case "save_details": {
         const details = request.details!;
-        const saved = await updatePlatformBillingCustomer(cus, { name: details.name, email: details.email, address: { line1: details.address.line1, line2: details.address.line2, city: details.address.city, state: details.address.state, postal_code: details.address.postalCode, country: details.address.country } });
+        const saved = await updatePlatformBillingCustomer(cus, { name: details.name, email: details.email, address: { line1: details.address.line1, line2: details.address.line2, city: details.address.city, state: details.address.state, postal_code: details.address.postalCode, country: details.address.country }, ...(details.language !== undefined ? { language: details.language } : {}), ...(details.reference !== undefined ? { reference: details.reference } : {}) });
         if (saved.kind !== "ok") return end("failed", saved.kind === "refused" ? saved.message : UNREACHABLE);
         const problems: string[] = [];
         // Only tax IDs already read from this customer can be removed.

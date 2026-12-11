@@ -241,15 +241,22 @@ const TAX_TYPES = [
   { id: "au_abn", label: "Australian ABN" },
 ];
 
+const LANGUAGES = [
+  { id: "", label: "Default (English)" },
+  { id: "en", label: "English" },
+  { id: "es", label: "Spanish" },
+  { id: "fr", label: "French" },
+];
+
 function BillingInformation({ details, taxStatus, hasCustomer }: { details: Details | null; taxStatus: string | null; hasCustomer: boolean }) {
   const { companyId } = useCompany();
   const save = useMutation(api.billingWorkspace.saveDetails);
   const { busy, error, run } = useRun();
   const request = useRequest();
   const [editing, setEditing] = useState(false);
-  const [form, setForm] = useState({ name: "", email: "", address: EMPTY_ADDRESS, taxType: "us_ein", taxValue: "", removeTaxIds: [] as string[] });
+  const [form, setForm] = useState({ name: "", email: "", address: EMPTY_ADDRESS, language: "", reference: "", taxType: "us_ein", taxValue: "", removeTaxIds: [] as string[] });
   const open = () => {
-    setForm({ name: details?.name ?? "", email: details?.email ?? "", address: details ? { ...details.address, country: details.address.country || "US" } : EMPTY_ADDRESS, taxType: "us_ein", taxValue: "", removeTaxIds: [] });
+    setForm({ name: details?.name ?? "", email: details?.email ?? "", address: details ? { ...details.address, country: details.address.country || "US" } : EMPTY_ADDRESS, language: details?.language ?? "", reference: details?.reference ?? "", taxType: "us_ein", taxValue: "", removeTaxIds: [] });
     request.track(null);
     setEditing(true);
   };
@@ -279,6 +286,8 @@ function BillingInformation({ details, taxStatus, hasCustomer }: { details: Deta
               <p className="text-warning-foreground">No billing address. Sales tax is worked out from it.</p>
             )}
             {details?.taxIds.length ? <p className="text-muted-foreground">Tax ID: {details.taxIds.map((row) => row.value).join(", ")}</p> : null}
+            {details?.reference ? <p className="text-muted-foreground">Reference on invoices: {details.reference}</p> : null}
+            {details?.language ? <p className="text-muted-foreground">Invoices and receipts in {LANGUAGES.find((row) => row.id === details.language)?.label ?? details.language}</p> : null}
             {taxStatus === "unrecognized_location" ? <p className="text-xs text-warning-foreground">Stripe can&apos;t place this address for sales tax. Check it.</p> : null}
           </div>
           <Button size="sm" variant="outline" onClick={open}>
@@ -290,7 +299,7 @@ function BillingInformation({ details, taxStatus, hasCustomer }: { details: Deta
           className="grid gap-3"
           onSubmit={(event) => {
             event.preventDefault();
-            void run(async () => request.track(await save({ companyId, name: form.name, email: form.email, address: form.address, ...(form.taxValue.trim() ? { taxId: { type: form.taxType, value: form.taxValue } } : {}), removeTaxIds: form.removeTaxIds })));
+            void run(async () => request.track(await save({ companyId, name: form.name, email: form.email, address: form.address, language: form.language, reference: form.reference, ...(form.taxValue.trim() ? { taxId: { type: form.taxType, value: form.taxValue } } : {}), removeTaxIds: form.removeTaxIds })));
           }}
         >
           <div className="grid gap-3 sm:grid-cols-2">
@@ -322,7 +331,21 @@ function BillingInformation({ details, taxStatus, hasCustomer }: { details: Deta
               <input aria-label="Tax ID" className="h-9 min-w-0 flex-1 rounded-lg border border-border bg-card px-3 text-sm" placeholder="Add a tax ID" value={form.taxValue} onChange={(event) => setForm({ ...form, taxValue: event.target.value })} />
             </div>
           </div>
-          <p className="text-xs text-muted-foreground">Saved on your billing record with Stripe and printed on future invoices and receipts. Receipts go to the billing email.</p>
+          <div className="grid gap-3 rounded-xl border border-border bg-muted/30 p-3 sm:grid-cols-2">
+            <p className="text-xs font-medium text-strong sm:col-span-2">Receipts</p>
+            <label className="grid gap-1 text-sm">
+              <span className="text-xs text-muted-foreground">Language of invoices and receipts</span>
+              <select className="h-9 rounded-lg border border-border bg-card px-2 text-sm" value={form.language} onChange={(event) => setForm({ ...form, language: event.target.value })}>
+                {LANGUAGES.map((row) => (
+                  <option key={row.id} value={row.id}>
+                    {row.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {field("Reference on every invoice (optional)", form.reference, (reference) => setForm({ ...form, reference }), { maxLength: 60, placeholder: "PO number or cost center" })}
+          </div>
+          <p className="text-xs text-muted-foreground">Saved on your billing record with Stripe and printed on future invoices and receipts. Stripe emails each receipt to the billing email.</p>
           <div className="flex gap-2">
             <Button size="sm" type="submit" loading={busy || request.pending}>
               Save billing details

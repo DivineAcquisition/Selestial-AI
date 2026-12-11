@@ -30,7 +30,12 @@ export type MethodRow = typeof methodValidator.type;
 
 export const addressValidator = v.object({ line1: v.string(), line2: v.string(), city: v.string(), state: v.string(), postalCode: v.string(), country: v.string() });
 export const taxIdValidator = v.object({ id: v.string(), type: v.string(), value: v.string() });
-export const detailsValidator = v.object({ name: v.string(), email: v.string(), address: addressValidator, taxIds: v.array(taxIdValidator) });
+/**
+ * `language` and `reference` are the receipt preferences Stripe keeps per customer: the language of invoices and
+ * receipts (preferred_locales; "" is the account default) and a reference, such as a PO number, printed on each one
+ * (an invoice custom field). Receipts themselves are Stripe's, sent to the billing email.
+ */
+export const detailsValidator = v.object({ name: v.string(), email: v.string(), address: addressValidator, taxIds: v.array(taxIdValidator), language: v.optional(v.string()), reference: v.optional(v.string()) });
 export type BillingDetails = typeof detailsValidator.type;
 
 /** A payment method as the workspace shows it, or null for one Stripe could charge but Selestial can't describe. */
@@ -63,15 +68,23 @@ export function detailsOf(customer: RawBillingCustomer): BillingDetails {
     email: clip(customer.email, 200),
     address: { line1: clip(address.line1, 200), line2: clip(address.line2, 200), city: clip(address.city, 120), state: clip(address.state, 120), postalCode: clip(address.postal_code, 30), country: clip(address.country, 2).toUpperCase() },
     taxIds: (customer.tax_ids?.data ?? []).slice(0, 10).map((row) => ({ id: clip(row.id, 80), type: clip(row.type, 40), value: clip(row.value, 80) })),
+    language: (RECEIPT_LANGUAGES as readonly string[]).includes(customer.preferred_locales?.[0] ?? "") ? customer.preferred_locales![0] : "",
+    reference: clip(customer.invoice_settings?.custom_fields?.find((row) => row.name === REFERENCE_FIELD)?.value, REFERENCE_MAX),
   };
 }
+
+/** Languages Stripe writes invoices and receipts in that the form offers; "" is the account's default. */
+export const RECEIPT_LANGUAGES = ["", "en", "es", "fr"] as const;
+/** The invoice custom field the reference is printed under. */
+export const REFERENCE_FIELD = "Reference";
+export const REFERENCE_MAX = 60;
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 /** The tax ID types the form offers. Stripe checks the number itself. */
 export const TAX_ID_TYPES = ["us_ein", "ca_bn", "ca_gst_hst", "eu_vat", "gb_vat", "au_abn"] as const;
 
 /** What the Owner typed, trimmed and checked, or the words for what is wrong. */
-export function checkDetails(input: { name: string; email: string; address: BillingDetails["address"] }): { ok: true; details: { name: string; email: string; address: BillingDetails["address"] } } | { ok: false; problem: string } {
+export function checkDetails(input: { name: string; email: string; address: BillingDetails["address"]; language?: string; reference?: string }): { ok: true; details: { name: string; email: string; address: BillingDetails["address"]; language: string; reference: string } } | { ok: false; problem: string } {
   const t = (value: string, max: number) => value.trim().slice(0, max);
   const name = t(input.name, 200);
   const email = t(input.email, 200).toLowerCase();
@@ -81,7 +94,11 @@ export function checkDetails(input: { name: string; email: string; address: Bill
   if (!/^[A-Z]{2}$/.test(address.country)) return { ok: false, problem: "Choose the billing country." };
   // Sales tax is worked out from the address, so it must be whole enough to place.
   if (!address.line1 || !address.postalCode) return { ok: false, problem: "Add the street address and postal code. Sales tax is worked out from them." };
-  return { ok: true, details: { name, email, address } };
+  const language = (input.language ?? "").trim();
+  if (!(RECEIPT_LANGUAGES as readonly string[]).includes(language)) return { ok: false, problem: "Choose a language for invoices and receipts." };
+  const reference = t(input.reference ?? "", 200);
+  if (reference.length > REFERENCE_MAX) return { ok: false, problem: `Keep the reference to ${REFERENCE_MAX} characters.` };
+  return { ok: true, details: { name, email, address, language, reference } };
 }
 
 export const invoiceLineValidator = v.object({ label: v.string(), cents: v.number(), quantity: v.union(v.number(), v.null()), periodStart: v.union(v.number(), v.null()), periodEnd: v.union(v.number(), v.null()) });

@@ -10,6 +10,7 @@ The code is in `convex/lib/billing/` and `convex/billing.ts`. The Owner's screen
 (`src/components/app/settings/billing.tsx`).
 
 The December 8, 2026 audit (what works, what is blocked, open questions, live cutover) is [08-audit-2026-12.md](08-audit-2026-12.md).
+Payments inside Selestial (billing workspace, checkout, disputes, automatic top-ups, receipts, Staff › Finance, the sandbox check) are in [11-native-billing.md](11-native-billing.md).
 
 Messaging (texts and business email, paid from a prepaid messaging balance) is described in
 [03-messaging-billing.md](03-messaging-billing.md), with the phase 1 audit in [02-messaging-audit.md](02-messaging-audit.md).
@@ -27,7 +28,7 @@ has today: routing is off until `AI_ROUTING` names a policy, and the proposed pl
 | Reserve, execute, finalize for AI work | Built: Company Chat answers, Recruiter's AI reading of hiring email, Creative Studio generations. |
 | Plan changes, cancellation, top-ups, billing portal, payment method | Built as Owner-confirmed intents against Autumn's attach, preview, update, portal and setup-payment APIs. |
 | Cancel subscription flow and retention offers | Built (`05-cancellation.md`). Offers are off until `RETENTION_OFFERS=on`, after the sandbox checks. |
-| Spending controls, usage alerts, zero-balance notices | Built. Automatic top-ups are not built and cannot be switched on. |
+| Spending controls, usage alerts, zero-balance notices | Built. Automatic AI credit top-ups are built, Owner-authorized, and only offered while packs are on sale. |
 | Autumn webhooks | Built: signed (Svix), deduplicated. The body only triggers a re-read from Autumn. |
 | Public pricing, FAQs, in-app comparison | Built. No credit allowance is shown because none is approved. |
 | **Verified against Autumn** | **No.** No Autumn or Stripe key exists in this environment. Every flow was verified against a stand-in that follows Autumn's documented API (`tests/fakeAutumn.ts`). |

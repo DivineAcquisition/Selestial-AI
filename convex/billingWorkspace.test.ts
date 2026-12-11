@@ -130,6 +130,14 @@ describe("the billing workspace", () => {
     const taxId = customer.taxIds![0].id;
     await ask(t, as, companyId, as.mutation(api.billingWorkspace.saveDetails, { companyId, name: "Alpha Cleaning LLC", email: "billing@alpha.example", address, removeTaxIds: [taxId] }));
     expect(customer.taxIds).toEqual([]);
+    // Receipt preferences: the language of invoices and receipts, and a reference printed on each.
+    expect(await refusal(as.mutation(api.billingWorkspace.saveDetails, { companyId, name: "Alpha Cleaning LLC", email: "billing@alpha.example", address, language: "xx", removeTaxIds: [] }))).toMatch(/language/);
+    await ask(t, as, companyId, as.mutation(api.billingWorkspace.saveDetails, { companyId, name: "Alpha Cleaning LLC", email: "billing@alpha.example", address, language: "es", reference: "PO-4471", removeTaxIds: [] }));
+    expect(customer).toMatchObject({ preferredLocales: ["es"], customFields: [{ name: "Reference", value: "PO-4471" }] });
+    const withReceipts = (await as.query(api.billingWorkspace.overview, { companyId }))!;
+    expect(withReceipts.available && withReceipts.details).toMatchObject({ language: "es", reference: "PO-4471" });
+    await ask(t, as, companyId, as.mutation(api.billingWorkspace.saveDetails, { companyId, name: "Alpha Cleaning LLC", email: "billing@alpha.example", address, language: "", reference: "", removeTaxIds: [] }));
+    expect(customer).toMatchObject({ preferredLocales: [], customFields: [] });
   });
 
   it("pays an open invoice with the card on file, once, however often it is clicked", async () => {

@@ -742,7 +742,8 @@ export type RawBillingCustomer = {
   email?: string | null;
   phone?: string | null;
   address?: { line1?: string | null; line2?: string | null; city?: string | null; state?: string | null; postal_code?: string | null; country?: string | null } | null;
-  invoice_settings?: { default_payment_method?: unknown } | null;
+  invoice_settings?: { default_payment_method?: unknown; custom_fields?: { name: string; value: string }[] | null } | null;
+  preferred_locales?: string[] | null;
   tax_ids?: { data?: { id: string; type: string; value: string }[] } | null;
   tax?: { automatic_tax?: string | null } | null;
 };
@@ -753,8 +754,15 @@ export function getPlatformBillingCustomer(customerId: string) {
 }
 
 /** The business name, billing email and address on the customer: what Stripe prints on invoices and receipts. */
-export function updatePlatformBillingCustomer(customerId: string, fields: { name: string; email: string; address: { line1: string; line2: string; city: string; state: string; postal_code: string; country: string } }) {
-  return call<RawBillingCustomer>("POST", `/v1/customers/${encodeURIComponent(customerId)}`, { name: fields.name, email: fields.email, address: fields.address });
+export function updatePlatformBillingCustomer(customerId: string, fields: { name: string; email: string; address: { line1: string; line2: string; city: string; state: string; postal_code: string; country: string }; language?: string; reference?: string }) {
+  // An empty value clears a list on Stripe's side: no language preference, or no reference printed.
+  return call<RawBillingCustomer>("POST", `/v1/customers/${encodeURIComponent(customerId)}`, {
+    name: fields.name,
+    email: fields.email,
+    address: fields.address,
+    ...(fields.language !== undefined ? { preferred_locales: fields.language ? [fields.language] : "" } : {}),
+    ...(fields.reference !== undefined ? { invoice_settings: { custom_fields: fields.reference ? [{ name: "Reference", value: fields.reference }] : "" } } : {}),
+  });
 }
 
 export function createPlatformTaxId(customerId: string, type: string, value: string) {
