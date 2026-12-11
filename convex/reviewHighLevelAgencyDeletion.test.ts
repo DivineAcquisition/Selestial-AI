@@ -28,7 +28,8 @@ const DESTROYER = { subject: "user_destroyer", email: "destroyer@selestial.examp
 
 describe("HighLevel agency token and company deletion", () => {
   // P3-092. Before the repair: the company's credential rows were deleted, but the agency's sealed token stayed with no company using it.
-  it("deleting the only company an agency install serves forgets the agency's token", async () => {
+  // A whole company deletion runs every scheduled step; it takes 4–5 s alone, so the 5 s default timed out under CI load.
+  it("deleting the only company an agency install serves forgets the agency's token", { timeout: 30_000 }, async () => {
     const s = await qualitySetup();
     fakeHighLevel();
     await install(s, "agency-code");
