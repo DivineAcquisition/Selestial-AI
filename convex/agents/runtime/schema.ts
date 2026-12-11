@@ -128,6 +128,8 @@ export const agentRuntimeTables = {
     output: v.optional(v.string()),
     /** The exact input to carry out on approval. Cleared once the approval is decided. */
     frozenInput: v.optional(v.string()),
+    /** What the approved preview was bound to (Review.bindsTo): approving applies only while it is still the same. */
+    bindsTo: v.optional(v.string()),
     idempotencyKey: v.optional(v.string()),
     approvalId: v.optional(v.id("approvals")),
     /** Money the call moved (or would move), for the per-day limit and the metrics. */
@@ -149,6 +151,11 @@ export const agentRuntimeTables = {
     companyId: v.id("companies"),
     agent: agentValidator,
     enabled: v.boolean(),
+    /**
+     * The Owner switched this agent off. Agents answer and act in their own chat without being switched on
+     * (settings.ts runtimeEnabled); once the Owner switches one off, it doesn't do that either until switched on again.
+     */
+    switchedOff: v.optional(v.boolean()),
     /** The most the agent may spend on models in one day, in millionths of a dollar. */
     dailyBudgetMicros: v.optional(v.number()),
     /** The most messages to customers, applicants or cleaners the agent may send in one day. */

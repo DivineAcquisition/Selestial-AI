@@ -38,6 +38,15 @@ Levels come from the permission catalog (`lib/permissionCatalog.ts`): Off, Ask m
 - Money actions also need the Owner's per-action and per-day limits before they run without review.
 - Person-only decisions (`PERSON_ONLY`) are not actions, so no level opens them.
 
+## On by default (Owner's decision, December 11, 2026)
+
+Every agent works for the people who ask it without being switched on: agent chat, Selestial AI's hand-offs, and the
+asks and follow-ups that come from them run with no `agentRuntimeSettings` row (`settings.ts` `runtimeEnabled` with
+`forPerson`). Once the Owner switches an agent off (`setAgent` with `enabled: false` stores `switchedOff`), it does
+not answer in its chat either, until switched on again; pausing the agent, both kill switches, the plan and the
+daily limits stop it as before. Work nobody asked for (events, schedules) still needs `enabled`: until then the
+older automatic paths below handle it, so nothing is handled twice. Settings › Agents says which applies per agent.
+
 ## The older workflows stand down
 
 When the runtime is on for an agent, `authorityFor` reports that agent as **paused** to every mutation that is not
@@ -69,13 +78,18 @@ them sends a message or moves money):
 | Tool | Risk | What it does |
 |---|---|---|
 | `look_up` | read | Runs any of Company Chat's read tools (schedule, customers, cleaners, jobs, invoices, pipeline, quality, services, hiring setup). In a run a person's agent chat started (directly, or through `ask_agent` and `follow_up_later` from it), the tool runs as that person would run it in Company Chat: their role and areas, so a manager's chat never reads what only the Owner may. A run nobody started in a chat (an event, a schedule) reads at the Owner's level. Arguments are a JSON object, checked against that tool's own input. |
-| `prepare_draft` | internal write | Company Chat's drafting tools, including Recruiter's role, application and message wording. A draft sends nothing. |
-| `ask_agent` | internal write | Starts a run of another agent with a task (`trigger.name` `agent.ask`). An asked run can't ask again. |
+| `prepare_draft` | internal write | Every Company Chat drafting tool, saved drafts and agreements included (recorded as the agent's, `lib/chat/origin.ts`), and Recruiter's role, application and message wording. A draft sends nothing. |
+| `view_visit_photos` | read | Up to six of a visit's photos (after-photos first) with its checklist, shown to the model. Off when the Owner switched photo review off. |
+| `search_saved_drafts` | read | Words in the title or text of the acting person's saved drafts. Off when document search is off. |
+| `ask_agent` | internal write | Starts a run of another agent, Prospector included, with a task (`trigger.name` `agent.ask`), for the same person. Work can be passed on at most 3 times (`MAX_ASK_DEPTH`). |
 | `follow_up_later` | internal write | Starts this agent again in 1 hour to 30 days with a note (`agent.follow_up`). |
 
-Chat tools that belong to one chat conversation or need the chat engine's model work are not offered (`CHAT_ONLY`).
+Not offered (`NOT_FOR_AGENTS`): reading or handing work to agent chats (that is Selestial AI's), applicant briefs,
+video review, Company Chat's photo review and document search (the agent looks and searches itself, above), and
+the configuration plan.
 The prompt treats the lane as a focus, not a script: plan the steps, use any tool that fits, and say what is left
-when no tool covers it. Chat runs get 24 steps.
+when no tool covers it. A run a person asked for, and every run started from it, gets at least 24 steps
+(`PERSON_STEPS`).
 
 Recruiter builds a missing role and application (`recruiterSetup.ts`): `look_up recruiter_setup_state`, then
 `prepare_draft save_role_draft / edit_application / save_message_wording`, asking the Owner for pay, engagement
@@ -99,9 +113,12 @@ Who decides, under the catalog action `<agent>.app_action` (standard: act):
 - In agent chat or Selestial AI, the action runs as the person who asked (`agentRuns.requestedBy`), with their
   current role, when Company Chat would run it for them without a confirmation. After an approval it runs as the
   person who approved it.
-- Shared actions (`lib/actions`) keep their own rule: from an agent they only read and prepare drafts. Publishing a
-  role or booking form goes through the lane tools below, which always wait for the Owner.
-- An action Company Chat asks a person to confirm becomes an approval, using Chat's own preview as the summary.
+- Shared actions (`lib/actions`) keep their own rule: work the agent started on its own only reads and prepares
+  drafts; a person's request runs as their agent chat, so only the actions that name that agent go further (lane
+  setup, below). Publishing a role or booking form goes through the lane tools below, which always wait for the Owner.
+- An action Company Chat asks a person to confirm becomes an approval, using Chat's own preview as the summary, bound
+  to that preview (`agentRunSteps.bindsTo`): on approval the preview is made again and, if what it would change
+  differs, nothing is done (`STALE_APPROVAL`, `runtime/approvals.ts`).
 - Work the agent started on its own (an event, a schedule, another agent), and any run carrying outside content,
   waits for a person.
 - The Owner can set `<agent>.app_action` to "Ask me first" or off in Agent permissions.
@@ -115,6 +132,12 @@ There are three more lane tools:
 | Sales `publish_booking_form` | `sales.publish_booking_form` (fixed at propose, Owner only) | Publishes a booking form built with `create_booking_experience` and `edit_booking_experience`, with the builder's full publish check. |
 
 The prompt tells every agent to check `use_app_action` and `look_up` before saying it can't do something.
+
+Each lane's own setup is offered from its chat as well (`tools/configuration.ts`), as the person who asked and always
+through approval of the exact preview, bound as above: Sales publishes services and approves service changes
+(`sales.configure`); Dispatch saves its rules (`dispatch.configure`); Customer Care sets messaging rules, email names
+and signature, and approves company knowledge (`care.configure`). The same shared actions reached through
+`use_app_action` run as the person's agent chat (`lib/actions/chatAdapter.ts`), under the same rules.
 
 ## Safety
 

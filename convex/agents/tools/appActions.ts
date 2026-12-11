@@ -145,13 +145,18 @@ export function appActionTool(agent: Agent): AgentTool {
       if ("why" in prepared) return { summary: `Use ${String(input.tool)}`, refuse: prepared.why };
       const { tool, args, acting } = prepared;
       let summary = `${tool.label}: ${signature(tool)}`;
+      let bindsTo: string | undefined;
       if (tool.confirm && tool.preview) {
         const preview = await tool.preview(chatCtxOf(ctx, acting), args);
         if (preview.status === "refused" || preview.status === "unavailable") return { summary, refuse: preview.why };
-        if (preview.status === "needs_approval") summary = [preview.preview.summary, ...preview.preview.lines].join(" · ");
+        if (preview.status === "needs_approval") {
+          summary = [preview.preview.summary, ...preview.preview.lines].join(" · ");
+          // The approval is of this preview: once what it would change differs, it no longer applies (runtime/approvals.ts).
+          bindsTo = preview.preview.bindsTo;
+        }
       }
       const ownerOnly = tool.minimumRole === "owner";
-      if (tool.confirm) return { summary: summary.slice(0, 900), propose: "Company Chat asks a person to confirm this, so a person approves it.", ownerOnly };
+      if (tool.confirm) return { summary: summary.slice(0, 900), propose: "Company Chat asks a person to confirm this, so a person approves it.", ownerOnly, ...(bindsTo ? { bindsTo } : {}) };
       if (!acting.requested) return { summary: summary.slice(0, 900), propose: "Nobody asked for this in chat, so a person approves it first.", ownerOnly };
       return { summary: summary.slice(0, 900) };
     },

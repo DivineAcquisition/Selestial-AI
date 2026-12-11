@@ -19,6 +19,7 @@ import { CONFIGURATION_ACTIONS } from "../lib/actions/registry";
 import { authorize, defineAction } from "../lib/actions/contract";
 import { ALL_TOOLS } from "../lib/chat/tools";
 import { STALE_SETUP } from "../lib/recruiter/setupWork";
+import { STALE_APPROVAL } from "./runtime/approvals";
 import { mockAgentLLM, resetMockAgentLLM } from "./runtime/providers/mock";
 import { toolsFor } from "./runtime/registry";
 import { enqueueAgentRun } from "./runtime/runs";
@@ -86,10 +87,11 @@ describe("configuration from Recruiter's chat", () => {
       expect(toolsFor("sales").some((tool) => tool.name === name)).toBe(false);
     }
     // Every change an agent may ask for names a catalog action, so the Owner's level for it applies; nothing changes live
-    // without its exact preview. Publishing in Services and Booking Forms is offered to no agent at all.
+    // without its exact preview. Services are Sales's own setup; Sales publishes booking forms with its own tool.
     for (const action of CONFIGURATION_ACTIONS) {
       if (action.risk !== "read" && action.agents.length) expect(action.catalogAction).toBeTruthy();
-      if (action.domain === "services" || action.domain === "booking") expect(action.agents).toEqual([]);
+      if (action.domain === "booking" && action.risk !== "read") expect(action.agents).toEqual([]);
+      if (action.domain === "services" && action.risk !== "read") expect(action.agents).toEqual(["sales"]);
       if (action.risk === "live") expect(action.approval).toBe("exact_preview");
     }
     expect(() => defineAction({ ...RECRUITER_SETUP_ACTIONS[1], id: "x", risk: "live", approval: "none" })).toThrow(/exact preview/);
@@ -240,7 +242,7 @@ describe("configuration from Recruiter's chat", () => {
     const first = await ask(w, "Publish it.");
     await w.as.mutation(api.recruiterSetup.saveRoleDraft, { companyId: w.companyId, responsibilities: "Clean homes and offices." });
     const stale = await w.as.mutation(api.approvals.decide, { companyId: w.companyId, approvalId: first.tool("publish_application").approvalId!, decision: "approved" });
-    expect(stale).toMatchObject({ carriedOut: { ok: false, detail: STALE_SETUP } });
+    expect(stale).toMatchObject({ carriedOut: { ok: false, detail: STALE_APPROVAL } });
     expect((await workspace(w)).role!.status).toBe("draft");
     // The first run reads the outcome and finishes.
     resetMockAgentLLM([{ text: "It changed, so I didn't publish." }]);

@@ -7,7 +7,9 @@
  * Review & publish calls (services.ts publishServiceDraft, approveServiceChange; bookingExperiences.ts publishDefinition),
  * so every check those make still applies, and the publish is checked again at that moment against what was shown.
  *
- * No agent is offered these (agents: []): an agent never publishes, and nothing here runs without a person's approval.
+ * Sales is offered the service actions (the Owner's decision of December 11, 2026), only when a person asks in Sales
+ * chat, as that person: nothing here runs without approval of its exact preview, in chat, in a plan or on an agent's
+ * approval card. Sales publishes booking forms with its own publish_booking_form (agents/tools/salesBooking.ts).
  * Managers keep drafting and submitting; the Owner approves what a Manager submitted, from the change's exact hash.
  */
 import type { Doc, Id } from "../../_generated/dataModel";
@@ -131,7 +133,8 @@ export const PUBLISH_SERVICE = defineAction({
   minimumRole: "owner",
   entitlement: null,
   fullPlan: true,
-  agents: [],
+  agents: ["sales"],
+  catalogAction: "sales.configure",
   companyChat: true,
   connections: [],
   risk: "live",
@@ -226,7 +229,8 @@ export const APPROVE_SERVICE_CHANGE = defineAction({
   minimumRole: "owner",
   entitlement: null,
   fullPlan: true,
-  agents: [],
+  agents: ["sales"],
+  catalogAction: "sales.configure",
   companyChat: true,
   connections: [],
   risk: "live",
@@ -289,7 +293,7 @@ export const LIST_SERVICE_CHANGES = defineAction({
   input: { type: "object", properties: {} },
   minimumRole: "manager",
   entitlement: null,
-  agents: [],
+  agents: ["sales"],
   companyChat: true,
   connections: [],
   risk: "read",

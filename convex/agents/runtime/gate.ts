@@ -26,7 +26,7 @@ import { actionDef, type Level } from "../../lib/permissionCatalog";
 import { redact, redactText } from "./redact";
 import { toolFor } from "./registry";
 import type { Decision } from "./schema";
-import { bumpUsage, dayOf, settingsOf, stopReason } from "./settings";
+import { bumpUsage, dayOf, forPerson, settingsOf, stopReason } from "./settings";
 import { MAX_TOOL_IMAGES, type AgentTool, type Display, type Executed, type Review, type ToolCtx } from "./tool";
 
 const HOUR = 60 * 60_000;
@@ -47,6 +47,7 @@ export type StepFields = {
   input?: unknown;
   output?: unknown;
   frozenInput?: string;
+  bindsTo?: string;
   idempotencyKey?: string;
   approvalId?: Id<"approvals">;
   amountCents?: number;
@@ -80,6 +81,7 @@ export async function logStep(ctx: MutationCtx, run: Doc<"agentRuns">, fields: S
     input: fields.input === undefined ? undefined : redact(fields.input),
     output: fields.output === undefined ? undefined : redact(fields.output),
     frozenInput: fields.frozenInput,
+    ...(fields.bindsTo ? { bindsTo: fields.bindsTo.slice(0, 200) } : {}),
     idempotencyKey: fields.idempotencyKey,
     approvalId: fields.approvalId,
     amountCents: fields.amountCents,
@@ -155,7 +157,7 @@ export async function runToolCall(ctx: MutationCtx, runId: Id<"agentRuns">, call
   const base = { tool: tool.name, callId: call.id, action: tool.action, risk: tool.risk, idempotencyKey: key };
 
   // 2. Stop.
-  const stop = await stopReason(ctx, company, run.agent);
+  const stop = await stopReason(ctx, company, run.agent, forPerson(run));
   if (stop) {
     await logStep(ctx, run, { ...base, idempotencyKey: undefined, decision: "blocked", why: stop, input: call.input });
     return answer({ status: "blocked", why: stop }, true);
@@ -264,7 +266,7 @@ export async function runToolCall(ctx: MutationCtx, runId: Id<"agentRuns">, call
   }
   if (level === "propose" || hold) {
     const why = hold ?? "The owner asked to approve this first.";
-    const stepId = await logStep(ctx, run, { ...base, decision: "proposed", level, why, input, frozenInput: JSON.stringify(input), amountCents: review.amountCents });
+    const stepId = await logStep(ctx, run, { ...base, decision: "proposed", level, why, input, frozenInput: JSON.stringify(input), bindsTo: review.bindsTo, amountCents: review.amountCents });
     const approvalId = await requestApproval(ctx, {
       companyId: run.companyId,
       action: tool.action!,

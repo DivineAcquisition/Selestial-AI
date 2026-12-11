@@ -254,7 +254,8 @@ export const chatTables = {
     version: v.number(),
     /** Markdown. */
     content: v.string(),
-    author: v.union(v.object({ kind: v.literal("assistant"), runId: v.id("chatRuns") }), v.object({ kind: v.literal("member"), memberId: v.id("members") })),
+    /** "agent": an agent wrote it while working for someone (agents/tools/workspace.ts), not Company Chat's assistant. */
+    author: v.union(v.object({ kind: v.literal("assistant"), runId: v.id("chatRuns") }), v.object({ kind: v.literal("member"), memberId: v.id("members") }), v.object({ kind: v.literal("agent"), agent: v.string(), runId: v.id("agentRuns") })),
     note: v.optional(v.string()),
     createdAt: v.number(),
   }).index("by_company_artifact_version", ["companyId", "artifactId", "version"]),

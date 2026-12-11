@@ -46,6 +46,11 @@ export type Review = {
   urgent?: boolean;
   /** Only the Owner may decide the approval this call waits on (a price the rules did not produce). Money always is. */
   ownerOnly?: boolean;
+  /**
+   * What the preview a person approves is bound to (a Company Chat preview's bindsTo). Kept with the proposal; when
+   * the approval is carried out the review runs again, and if this changed, nothing is done.
+   */
+  bindsTo?: string;
 };
 
 /**

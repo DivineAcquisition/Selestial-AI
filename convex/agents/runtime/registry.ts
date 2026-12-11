@@ -53,9 +53,12 @@ export const AGENT_TOOLS: Record<Agent, AgentTool[]> = {
   // Recruiter prepares its own hiring setup from its chat, with the same actions Company Chat uses.
   recruiter: [...recruiterTools(), ...RECRUITER_RECORD_TOOLS, appActionTool("recruiter")],
   // Selestial's actions under each agent's own catalog action (tools/appActions.ts). Prospector stays research-only.
-  sales: [...SALES_TOOLS, ...SALES_BOOKING_TOOLS, appActionTool("sales")],
-  dispatch: [...DISPATCH_TOOLS, appActionTool("dispatch")],
-  "customer-care": [...CARE_TOOLS, appActionTool("customer-care")],
+  // Each lane's own setup from its chat (the Owner's decision of December 11, 2026), as the person who asked and always
+  // through approval of the exact preview (tools/configuration.ts): services for Sales, its rules for Dispatch, messaging,
+  // email identity and knowledge for Customer Care.
+  sales: [...SALES_TOOLS, ...SALES_BOOKING_TOOLS, ...configurationToolsFor("sales"), appActionTool("sales")],
+  dispatch: [...DISPATCH_TOOLS, ...configurationToolsFor("dispatch"), appActionTool("dispatch")],
+  "customer-care": [...CARE_TOOLS, ...configurationToolsFor("customer-care"), appActionTool("customer-care")],
   retention: [...RETENTION_TOOLS, appActionTool("retention")],
   quality: [...QUALITY_TOOLS, appActionTool("quality")],
   marketing: [...MARKETING_TOOLS, appActionTool("marketing")],

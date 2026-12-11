@@ -45,6 +45,8 @@ export const overview = managerQuery({
       agents.push({
         agent,
         enabled: settings?.enabled ?? false,
+        /** Answers and acts when someone asks in its chat: on unless the Owner switched it off. */
+        chatOn: settings?.switchedOff !== true,
         dailyBudgetDollars: settings?.dailyBudgetMicros !== undefined ? dollars(settings.dailyBudgetMicros) : null,
         dailySendCap: settings?.dailySendCap ?? null,
         toneNotes: settings?.toneNotes ?? "",
@@ -76,7 +78,7 @@ export const setAgent = ownerMutation({
     const now = Date.now();
     const existing = await settingsOf(ctx, ctx.companyId, args.agent);
     const fields = {
-      ...(args.enabled !== undefined ? { enabled: args.enabled } : {}),
+      ...(args.enabled !== undefined ? { enabled: args.enabled, switchedOff: args.enabled ? undefined : true } : {}),
       ...(args.dailyBudgetDollars !== undefined ? { dailyBudgetMicros: args.dailyBudgetDollars === null ? undefined : Math.round(args.dailyBudgetDollars * 1_000_000) } : {}),
       ...(args.dailySendCap !== undefined ? { dailySendCap: args.dailySendCap ?? undefined } : {}),
       ...(args.toneNotes !== undefined ? { toneNotes: args.toneNotes.trim() || undefined } : {}),

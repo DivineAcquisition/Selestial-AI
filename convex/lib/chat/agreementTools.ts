@@ -23,6 +23,7 @@ import { isManager, type Role } from "../roles";
 import { localParts } from "../availability";
 import { type Field, stableHash } from "./fields";
 import type { ChatTool, Outcome, ToolCtx } from "./tools";
+import { assistantAuthor } from "./origin";
 
 const ID = (description: string): Field => ({ type: "string", description, max: 64 });
 const refused = (why: string, data?: Record<string, unknown>): Outcome => ({ status: "refused", why, data });
@@ -96,7 +97,7 @@ export const AGREEMENT_TOOLS: ChatTool[] = [
       const open = await ctx.db.query("agreements").withIndex("by_company_conversation", (q) => q.eq("companyId", ctx.company._id).eq("conversationId", ctx.conversationId)).take(20);
       const same = open.find((a) => a.docType === type.key && !a.archivedAt && (a.workflow === "draft" || a.workflow === "needs_review") && mayRead(ctx.role, a.access));
       try {
-        const id = same?._id ?? (await createAgreement(ctx, { docType: type.key, title: args.title as string | undefined, origin: "chat", links: args.links as never, conversationId: ctx.conversationId, author: { kind: "assistant", runId: ctx.runId } }));
+        const id = same?._id ?? (await createAgreement(ctx, { docType: type.key, title: args.title as string | undefined, origin: "chat", links: args.links as never, conversationId: ctx.conversationId, author: assistantAuthor(ctx) }));
         const agreement = (await ctx.db.get(id))!;
         const snap = await snapshot(ctx, agreement);
         return { status: "done", summary: same ? `Continuing "${agreement.title}" (version ${agreement.currentVersion})` : `Started "${agreement.title}" as a draft`, data: { ...snap, reused: Boolean(same), readiness: type.readiness, note: type.note ?? null }, link: link(id), agreement: { agreementId: id, version: agreement.currentVersion } };
@@ -161,7 +162,7 @@ export const AGREEMENT_TOOLS: ChatTool[] = [
         for (const key of (args.markForReview as string[] | undefined) ?? []) await setSkipped(ctx, agreement, key, true);
         if (args.assumption) await confirmAssumption(ctx, agreement, args.assumption as string);
         const fresh = (await ctx.db.get(agreement._id))!;
-        const result = Object.keys(answers).length ? await recordAnswers(ctx, fresh, { baseVersion: args.baseVersion as number, answers, regenerate: args.regenerate as boolean | undefined, author: { kind: "assistant", runId: ctx.runId } }) : null;
+        const result = Object.keys(answers).length ? await recordAnswers(ctx, fresh, { baseVersion: args.baseVersion as number, answers, regenerate: args.regenerate as boolean | undefined, author: assistantAuthor(ctx) }) : null;
         if (result && !result.ok) return refused(result.message, { reason: result.reason, ...(result.reason === "edited" ? { affectedClauses: result.affected } : { errors: result.errors }) });
         const after = (await ctx.db.get(agreement._id))!;
         const snap = await snapshot(ctx, after);
@@ -196,7 +197,7 @@ export const AGREEMENT_TOOLS: ChatTool[] = [
         if (at < 0) return refused("That section is not in this version's text (it may have been removed by hand).");
         const heading = blocks[at].split("\n")[0];
         blocks[at] = `${heading}\n\n${(args.text as string).trim()}`;
-        const saved = await saveVersion(ctx, agreement, { baseVersion: args.baseVersion as number, markdown: blocks.join("\n"), terms: current.terms, note: (args.note as string | undefined) ?? `Revised ${clause.title}`, author: { kind: "assistant", runId: ctx.runId } });
+        const saved = await saveVersion(ctx, agreement, { baseVersion: args.baseVersion as number, markdown: blocks.join("\n"), terms: current.terms, note: (args.note as string | undefined) ?? `Revised ${clause.title}`, author: assistantAuthor(ctx) });
         return { status: "done", summary: saved.changed ? `Revised "${clause.title}"; now version ${saved.version}${saved.reopened ? ". Approval was cleared." : ""}` : "That section already said this", data: { version: saved.version, reopenedApproval: saved.reopened }, link: link(agreement._id), agreement: { agreementId: agreement._id, version: saved.version } };
       } catch (error) {
         return refused(say(error, "The section could not be revised."));

@@ -33,7 +33,7 @@ export function Versions({ detail, onOpen }: { detail: Detail; onOpen: (version:
                 {row.version === detail.signedVersion ? <span className="ml-2 text-xs text-success-foreground">signed</span> : null}
                 {row.version === detail.sentVersion ? <span className="ml-2 text-xs text-warning-foreground">sent</span> : null}
                 <span className="block text-xs text-muted-foreground">
-                  {row.author === "assistant" ? "Selestial, in Chat" : row.author === "system" ? "System" : "A team member"}, {when(row.createdAt, timezone)} · {row.note ?? "No note"} · #{row.hash}
+                  {row.author === "assistant" ? "Selestial, in Chat" : row.author === "agent" ? "An agent, as asked" : row.author === "system" ? "System" : "A team member"}, {when(row.createdAt, timezone)} · {row.note ?? "No note"} · #{row.hash}
                   {row.unresolved ? ` · ${row.unresolved} to confirm` : ""}
                 </span>
               </span>

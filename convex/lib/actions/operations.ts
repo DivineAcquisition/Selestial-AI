@@ -11,7 +11,9 @@
  *
  * Left out on purpose: the texting number and from address (they reset carrier registration and verification), reply
  * routing and senders (verified domains), the sending limit (a staff ceiling), and crew pay (pay is never set from chat).
- * No agent is offered these (agents: []).
+ * Each is also offered to the agent whose lane it is (Customer Care: messaging rules, email names and signature, and
+ * knowledge; Dispatch: its rules), only when a person asks in that agent's chat, as that person, and always held for
+ * approval of the exact preview (agents/tools/configuration.ts).
  */
 import type { Doc } from "../../_generated/dataModel";
 import { saveDispatchRules } from "../../dispatchOps";
@@ -88,7 +90,8 @@ export const SET_MESSAGING_RULES = defineAction({
   },
   minimumRole: "owner",
   entitlement: null,
-  agents: [],
+  agents: ["customer-care"],
+  catalogAction: "care.configure",
   companyChat: true,
   connections: [],
   risk: "live",
@@ -156,7 +159,8 @@ export const SET_EMAIL_IDENTITY = defineAction({
   },
   minimumRole: "owner",
   entitlement: null,
-  agents: [],
+  agents: ["customer-care"],
+  catalogAction: "care.configure",
   companyChat: true,
   connections: [],
   risk: "live",
@@ -290,7 +294,8 @@ export const SET_DISPATCH_RULES = defineAction({
   minimumRole: "owner",
   entitlement: null,
   fullPlan: true,
-  agents: [],
+  agents: ["dispatch"],
+  catalogAction: "dispatch.configure",
   companyChat: true,
   connections: [],
   risk: "live",
@@ -376,7 +381,8 @@ export const APPROVE_KNOWLEDGE = defineAction({
   minimumRole: "manager",
   entitlement: null,
   fullPlan: true,
-  agents: [],
+  agents: ["customer-care"],
+  catalogAction: "care.configure",
   companyChat: true,
   connections: [],
   risk: "live",
@@ -449,7 +455,7 @@ export const LIST_KNOWLEDGE_REVIEWS = defineAction({
   input: { type: "object", properties: {} },
   minimumRole: "manager",
   entitlement: null,
-  agents: [],
+  agents: ["customer-care"],
   companyChat: true,
   connections: [],
   risk: "read",

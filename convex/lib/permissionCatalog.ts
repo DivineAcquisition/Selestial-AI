@@ -144,6 +144,11 @@ export const ACTIONS: readonly ActionDef[] = [
   action("quality.app_action", "quality", "Do what you ask in chat with Selestial's own actions (records, drafts, booking forms, tasks); anything Chat would confirm still comes to you", "execute", { outsider: false }),
   action("marketing.app_action", "marketing", "Do what you ask in chat with Selestial's own actions (records, drafts, booking forms, tasks); anything Chat would confirm still comes to you", "execute", { outsider: false }),
   action("sales.publish_booking_form", "sales", "Publish a booking form Sales prepared (always your approval first)", "propose", { ceiling: "propose", outsider: false }),
+  // Setup from an agent's own chat (agents/tools/configuration.ts): only when a person asks there, as that person. Each
+  // change takes effect for real people, so it always waits for approval of its exact preview.
+  action("sales.configure", "sales", "Publish services and approve service changes when you ask in Sales chat, after the exact preview is approved", "execute", { outsider: false }),
+  action("dispatch.configure", "dispatch", "Change Dispatch timing, reminders and escalation when you ask in Dispatch chat, after the exact preview is approved", "execute", { outsider: false }),
+  action("care.configure", "customer-care", "Change messaging rules and email names and signature, and approve company knowledge, when you ask in Customer Care chat, after the exact preview is approved", "execute", { outsider: false }),
 
   action("recruiter.acknowledge_and_collect", "recruiter", "Acknowledge, answer questions, request missing details", "execute"),
   // An owner opt-in (decided November 15 and confirmed November 22, 2026): only a published fixed requirement, decided in code from the answers.

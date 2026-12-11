@@ -88,7 +88,7 @@ export const lifecycleValidator = v.object({
 });
 export type Lifecycle = typeof lifecycleValidator.type;
 
-export const authorValidator = v.union(v.object({ kind: v.literal("member"), memberId: v.id("members") }), v.object({ kind: v.literal("assistant"), runId: v.id("chatRuns") }), v.object({ kind: v.literal("system") }));
+export const authorValidator = v.union(v.object({ kind: v.literal("member"), memberId: v.id("members") }), v.object({ kind: v.literal("assistant"), runId: v.id("chatRuns") }), v.object({ kind: v.literal("system") }), v.object({ kind: v.literal("agent"), agent: v.string(), runId: v.id("agentRuns") }));
 
 export const agreementTables = {
   agreements: defineTable({

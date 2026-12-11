@@ -7,6 +7,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { addMember, company, readyMessaging, start, type T } from "../../tests/harness";
+
+type As = ReturnType<T["withIdentity"]>;
 import { api } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
@@ -58,8 +60,16 @@ describe("agents beyond their fixed workflow", () => {
   it("offers every agent the workspace tools, and only chat tools that work outside a chat", () => {
     for (const agent of ["recruiter", "sales", "dispatch", "customer-care", "retention", "quality", "marketing"] as const) {
       const names = toolsFor(agent).map((tool) => tool.name);
-      for (const name of ["look_up", "prepare_draft", "ask_agent", "follow_up_later", "notify_owner"]) expect(names, agent).toContain(name);
+      for (const name of ["look_up", "prepare_draft", "view_visit_photos", "search_saved_drafts", "ask_agent", "follow_up_later", "notify_owner"]) expect(names, agent).toContain(name);
+      expect(new Set(names).size, agent).toBe(names.length);
     }
+    // Each lane's own setup, from its own chat.
+    expect(toolsFor("dispatch").map((tool) => tool.name)).toContain("set_dispatch_rules");
+    expect(toolsFor("sales").map((tool) => tool.name)).toEqual(expect.arrayContaining(["publish_service", "approve_service_change", "publish_booking_form"]));
+    expect(toolsFor("customer-care").map((tool) => tool.name)).toEqual(expect.arrayContaining(["set_messaging_rules", "set_email_names_and_signature", "approve_company_knowledge"]));
+    // Every agent can be asked, Prospector included.
+    const ask = toolsFor("sales").find((tool) => tool.name === "ask_agent")!;
+    expect(JSON.stringify(ask.input)).toContain("prospector");
     expect(LOOKUPS.every((tool) => tool.kind === "read")).toBe(true);
     expect(DRAFTERS.every((tool) => tool.kind === "draft")).toBe(true);
     expect(LOOKUPS.map((tool) => tool.name)).toEqual(expect.arrayContaining(["find_records", "list_jobs", "recruiter_setup_state"]));
@@ -81,20 +91,23 @@ describe("agents beyond their fixed workflow", () => {
     expect(JSON.stringify(steps[1].output)).toContain("not valid JSON");
   });
 
-  it("asks another agent once, and an asked agent can't pass the work on", async () => {
+  it("passes work on up to three times, and no further", async () => {
     const { t, companyId } = await setup();
-    await enable(t, companyId, "sales");
-    const { run } = await runOnce(t, companyId, "customer-care", [{ toolCalls: [{ name: "ask_agent", input: { agent: "sales", task: "Quote a deep clean for customer X." } }] }, { text: "Asked Sales." }, { toolCalls: [{ name: "ask_agent", input: { agent: "dispatch", task: "Staff it." } }] }, { text: "Done." }]);
+    for (const agent of ["sales", "dispatch", "quality"] as const) await enable(t, companyId, agent);
+    const pass = (agent: Agent, task: string) => [{ toolCalls: [{ name: "ask_agent", input: { agent, task } }] }, { text: "Asked." }];
+    const { run } = await runOnce(t, companyId, "customer-care", [...pass("sales", "Quote a deep clean for customer X."), ...pass("dispatch", "Staff it."), ...pass("quality", "Check the visit after."), ...pass("retention", "Follow up."), { text: "Done." }]);
     expect(run.status, run.error).toBe("done");
     const runs = await t.run((ctx) => ctx.db.query("agentRuns").collect());
     const asked = runs.find((row) => row.agent === "sales")!;
     expect(asked).toMatchObject({ trigger: { kind: "manual", name: "agent.ask" } });
     expect(asked.goal).toMatch(/Care asked you: Quote a deep clean/);
-    const askedSteps = await t.run((ctx) => ctx.db.query("agentRunSteps").withIndex("by_run_index", (q) => q.eq("runId", asked._id)).collect());
-    const passOn = askedSteps.find((step) => step.tool === "ask_agent")!;
-    expect(JSON.stringify(passOn.output ?? passOn.why)).toContain("can't pass it on");
-    expect(runs.some((row) => row.agent === "dispatch")).toBe(false);
+    expect(runs.map((row) => row.agent).sort()).toEqual(["customer-care", "dispatch", "quality", "sales"]);
+    const quality = runs.find((row) => row.agent === "quality")!;
+    const qualitySteps = await t.run((ctx) => ctx.db.query("agentRunSteps").withIndex("by_run_index", (q) => q.eq("runId", quality._id)).collect());
+    const passOn = qualitySteps.find((step) => step.tool === "ask_agent")!;
+    expect(JSON.stringify(passOn.output ?? passOn.why)).toContain("can't be passed on again");
   });
+
 
   it("looks things up as the person whose chat it answers, never above their role", async () => {
     const t = start();
@@ -226,5 +239,104 @@ describe("agents beyond their fixed workflow", () => {
     expect(published.steps[0].decision, published.steps[0].why).toBe("proposed");
     const approval = await t.run((ctx) => ctx.db.query("approvals").collect()).then((rows) => rows.find((row) => row.action === "sales.publish_booking_form"));
     expect(approval?.summary).toContain("Home cleaning");
+  });
+
+  async function chatOnce(t: T, who: As, companyId: Id<"companies">, agent: Agent, script: typeof mockAgentLLM.script, text = "Please do it.") {
+    mockAgentLLM.script = script;
+    const { threadId } = await who.mutation(api.agentChat.send, { companyId, agent, text });
+    await settle(t);
+    const run = await t.run(async (ctx) => (await ctx.db.query("agentRuns").collect()).find((row) => row.trigger.ref?.id === threadId)!);
+    const steps = await t.run((ctx) => ctx.db.query("agentRunSteps").withIndex("by_run_index", (q) => q.eq("runId", run._id)).collect());
+    return { run, steps: steps.filter((step) => step.kind === "tool") };
+  }
+  const due = () => new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const createTask = (title: string) => ({ name: "use_app_action", input: { tool: "create_task", arguments: JSON.stringify({ agent: "dispatch", title, nextAction: "Call the client back.", due: due(), completionCondition: "The client has a new time." }) } });
+
+  it("does what a person asks in its chat, without being switched on, with 24 steps to do it", async () => {
+    const t = start();
+    const { as: owner, companyId } = await company(t, "owner-a", "Alpha Cleaning");
+    await t.run((ctx) => ctx.db.patch(companyId, { plan: "expand" }));
+    expect(await t.run((ctx) => ctx.db.query("agentRuntimeSettings").collect())).toEqual([]);
+    const { run, steps } = await chatOnce(t, owner, companyId, "dispatch", [{ toolCalls: [createTask("Move the Smiths' visit")] }, { text: "Done." }]);
+    expect(run.status, run.error).toBe("done");
+    expect(run.limits.maxSteps).toBe(24);
+    expect(steps[0].decision, steps[0].why).toBe("executed");
+    const task = await t.run((ctx) => ctx.db.query("tasks").collect()).then((rows) => rows.find((row) => row.title === "Move the Smiths' visit"));
+    expect(task).toBeTruthy();
+
+    // Work nobody asked for still waits for the Owner to switch the agent on.
+    const queued = await t.run((ctx) => enqueueAgentRun(ctx as unknown as MutationCtx, { companyId, agent: "dispatch", trigger: { kind: "manual", name: "test" }, entityKey: "dispatch:1", dedupKey: "dispatch:e1", goal: "Check today." }));
+    expect(queued).toBeNull();
+
+    // Once the Owner switches it off, its chat stops too.
+    await owner.mutation(api.agentRuntime.setAgent, { companyId, agent: "dispatch", enabled: true });
+    await owner.mutation(api.agentRuntime.setAgent, { companyId, agent: "dispatch", enabled: false });
+    await expect(owner.mutation(api.agentChat.send, { companyId, agent: "dispatch", text: "Hello" })).rejects.toThrow(/switched off/);
+  });
+
+  it("keeps setup with the Owner in a manager's chat, and asks a person first when nobody asked", async () => {
+    const t = start();
+    const { as: owner, companyId } = await company(t, "owner-a", "Alpha Cleaning");
+    await t.run((ctx) => ctx.db.patch(companyId, { plan: "expand" }));
+    const manager = await addMember(t, owner, companyId, "manager-b", "manager");
+    // Saving Dispatch's rules is the Owner's: a manager's request is refused, not held.
+    const asManager = await chatOnce(t, manager, companyId, "dispatch", [{ toolCalls: [{ name: "set_dispatch_rules", input: { offerWindowMinutes: 90 } }] }, { text: "Can't." }]);
+    expect(asManager.steps[0].decision).toBe("refused");
+    expect(asManager.steps[0].why).toMatch(/Owner/);
+
+    // An event run (no person) proposes even an ordinary change.
+    resetMockAgentLLM();
+    const { run, steps } = await runOnce(t, companyId, "dispatch", [{ toolCalls: [createTask("Nobody asked")] }, { text: "Asked the Owner." }]);
+    expect(run.status, run.error).toBe("waiting_approval");
+    expect(steps[0].decision).toBe("proposed");
+    expect(await t.run((ctx) => ctx.db.query("tasks").collect()).then((rows) => rows.some((row) => row.title === "Nobody asked"))).toBe(false);
+  });
+
+  it("holds what Company Chat would hold for the Owner's approval of the exact preview, and drops it once things change", async () => {
+    const t = start();
+    const { as: owner, companyId } = await company(t, "owner-a", "Alpha Cleaning");
+    await t.run((ctx) => ctx.db.patch(companyId, { plan: "expand" }));
+    const ask = (minutes: number) => chatOnce(t, owner, companyId, "dispatch", [{ toolCalls: [{ name: "set_dispatch_rules", input: { offerWindowMinutes: minutes } }] }, { text: "It's waiting for you." }], "Give cleaners longer to answer offers.");
+    const approvalFor = async (runId: Id<"agentRuns">) => (await t.run((ctx) => ctx.db.query("approvals").collect())).find((row) => JSON.stringify(row.proposal).includes(runId))!;
+    const offerWindow = () => t.run(async (ctx) => (await ctx.db.get(companyId))!.dispatch?.offerWindowMinutes);
+
+    const first = await ask(90);
+    expect(first.steps[0].decision, first.steps[0].why).toBe("proposed");
+    expect(first.steps[0].bindsTo).toBeTruthy();
+    const approval = await approvalFor(first.run._id);
+    expect(approval.summary).toContain("Change Dispatch's rules");
+    expect(await offerWindow()).not.toBe(90);
+    await owner.mutation(api.approvals.decide, { companyId, approvalId: approval._id, decision: "approved" });
+    await settle(t);
+    expect(await offerWindow()).toBe(90);
+
+    // Asked for again, then the rules change before the Owner approves: the approval no longer applies.
+    resetMockAgentLLM();
+    const second = await ask(120);
+    const stale = await approvalFor(second.run._id);
+    await t.run(async (ctx) => ctx.db.patch(companyId, { dispatch: { ...(await ctx.db.get(companyId))!.dispatch!, offerWindowMinutes: 45 } }));
+    await owner.mutation(api.approvals.decide, { companyId, approvalId: stale._id, decision: "approved" });
+    await settle(t);
+    expect(await offerWindow()).toBe(45);
+    const after = await t.run((ctx) => ctx.db.query("agentRunSteps").withIndex("by_run_index", (q) => q.eq("runId", second.run._id)).collect());
+    expect(JSON.stringify(after.map((step) => step.why ?? ""))).toContain("changed after the approval was asked for");
+  });
+
+  it("looks at a visit's photos and searches the person's saved drafts", async () => {
+    const t = start();
+    const { as: owner, companyId } = await company(t, "owner-a", "Alpha Cleaning");
+    await t.run((ctx) => ctx.db.patch(companyId, { plan: "expand" }));
+    const ownerId = await t.run(async (ctx) => (await ctx.db.query("members").withIndex("by_company", (q) => q.eq("companyId", companyId)).first())!._id);
+    await t.run(async (ctx) => {
+      const artifactId = await ctx.db.insert("chatArtifacts", { companyId, createdBy: ownerId, title: "Window cleaning terms", kind: "sop", currentVersion: 1, state: "draft", createdAt: Date.now(), updatedAt: Date.now() } as never);
+      await ctx.db.insert("chatArtifactVersions", { companyId, artifactId, version: 1, content: "Exterior windows are cleaned twice a year.", author: { kind: "member", memberId: ownerId }, createdAt: Date.now() } as never);
+    });
+    const { steps } = await chatOnce(t, owner, companyId, "quality", [
+      { toolCalls: [{ name: "view_visit_photos", input: { jobId: "nope" } }, { name: "search_saved_drafts", input: { query: "exterior windows" } }, { name: "search_saved_drafts", input: { query: "gutters" } }] },
+      { text: "Done." },
+    ]);
+    expect(JSON.stringify(steps[0].output ?? steps[0].why)).toContain("no such visit");
+    expect(JSON.stringify(steps[1].output)).toContain("Window cleaning terms");
+    expect(JSON.stringify(steps[2].output)).not.toContain("Window cleaning terms");
   });
 });

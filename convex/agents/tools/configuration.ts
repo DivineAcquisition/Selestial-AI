@@ -77,6 +77,7 @@ export function runtimeToolFromAction(action: AppAction, agent: Agent): AgentToo
         summary: [shown.preview.summary, ...shown.preview.lines, ...facts].join("\n").slice(0, 1000),
         propose: "This changes what applicants or customers see, so the Owner approves this exact preview first. It applies only if nothing changed since.",
         ownerOnly: action.minimumRole === "owner",
+        bindsTo: shown.preview.bindsTo,
       };
     },
     async execute(ctx, input) {
