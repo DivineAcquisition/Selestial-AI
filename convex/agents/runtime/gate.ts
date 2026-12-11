@@ -24,7 +24,7 @@ import { check, InputError } from "../../lib/chat/fields";
 import { recordEvent } from "../../lib/events";
 import { actionDef, type Level } from "../../lib/permissionCatalog";
 import { redact, redactText } from "./redact";
-import { toolFor } from "./registry";
+import { lentCall, toolFor, USE_AGENT_TOOL } from "./registry";
 import type { Decision } from "./schema";
 import { bumpUsage, dayOf, forPerson, settingsOf, stopReason } from "./settings";
 import { MAX_TOOL_IMAGES, type AgentTool, type Display, type Executed, type Review, type ToolCtx } from "./tool";
@@ -148,28 +148,39 @@ export async function runToolCall(ctx: MutationCtx, runId: Id<"agentRuns">, call
   const company = (await ctx.db.get(run.companyId))!;
   const key = `${run._id}:${call.id}`;
 
-  // 1. Lane.
-  const tool = toolFor(run.agent, call.name);
+  // 1. The tool: the agent's own, or another agent's it uses (use_agent_tool), which runs from here on exactly as it
+  // would for that agent.
+  let tool = toolFor(run.agent, call.name);
   if (!tool) {
-    await logStep(ctx, run, { tool: call.name, callId: call.id, decision: "invalid", why: "Not a tool in this agent's lane.", input: call.input });
+    await logStep(ctx, run, { tool: call.name, callId: call.id, decision: "invalid", why: "Not one of this agent's tools.", input: call.input });
     return answer({ status: "refused", why: `There is no tool "${call.name}" for this agent.` }, true);
+  }
+  let rawInput: unknown = call.input;
+  if (tool.name === USE_AGENT_TOOL) {
+    const lent = lentCall(run.agent, call.input);
+    if (!lent.ok) {
+      await logStep(ctx, run, { tool: call.name, callId: call.id, decision: "invalid", why: lent.why, input: call.input });
+      return answer({ status: "invalid_input", why: lent.why }, true);
+    }
+    tool = lent.tool;
+    rawInput = lent.input;
   }
   const base = { tool: tool.name, callId: call.id, action: tool.action, risk: tool.risk, idempotencyKey: key };
 
   // 2. Stop.
   const stop = await stopReason(ctx, company, run.agent, forPerson(run));
   if (stop) {
-    await logStep(ctx, run, { ...base, idempotencyKey: undefined, decision: "blocked", why: stop, input: call.input });
+    await logStep(ctx, run, { ...base, idempotencyKey: undefined, decision: "blocked", why: stop, input: rawInput });
     return answer({ status: "blocked", why: stop }, true);
   }
 
   // 3. Input.
   let input: Record<string, unknown>;
   try {
-    input = check(tool.input, call.input) as Record<string, unknown>;
+    input = check(tool.input, rawInput) as Record<string, unknown>;
   } catch (error) {
     if (!(error instanceof InputError)) throw error;
-    await logStep(ctx, run, { ...base, idempotencyKey: undefined, decision: "invalid", why: error.message, input: call.input });
+    await logStep(ctx, run, { ...base, idempotencyKey: undefined, decision: "invalid", why: error.message, input: rawInput });
     return answer({ status: "invalid_input", why: error.message }, true);
   }
 
@@ -207,7 +218,8 @@ export async function runToolCall(ctx: MutationCtx, runId: Id<"agentRuns">, call
   let perDayCents: number | undefined;
   if (tool.action) {
     const def = actionDef(tool.action);
-    if (!def || def.agent !== run.agent) {
+    // The action belongs to the agent whose tool this is: the run's own, or the one it used it from.
+    if (!def || def.agent !== (tool.agent === "any" ? run.agent : tool.agent)) {
       await logStep(ctx, run, { ...base, decision: "refused", why: "The action is not this agent's.", input });
       return answer({ status: "refused", why: "That action does not belong to this agent." }, true);
     }

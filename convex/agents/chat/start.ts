@@ -79,8 +79,8 @@ async function goalFor(ctx: MutationCtx, access: Access, thread: Doc<"agentThrea
   const who = `${access.member.name || "A team member"} (${access.role})`;
   const opening =
     via === "selestial"
-      ? `Selestial AI, the company's assistant, handed you this task on behalf of ${who}. They will read your answer in this chat. Do the work in your lane with your tools, then answer briefly in plain words: what you found or did, and anything waiting on their approval. Anything outside your lane, say which agent or page handles it.`
-      : `You are talking with ${who} of this company in Selestial's agent chat. Answer them directly and briefly, in plain words. Use your tools to look things up and to act in your lane; anything outside it, say which agent or page handles it. When a tool shows records, refer to them by name rather than repeating every detail.`;
+      ? `Selestial AI, the company's assistant, handed you this task on behalf of ${who}. They will read your answer in this chat. Do the work with any tool that fits (your own, other agents' through use_agent_tool, and Selestial's actions through use_app_action), then answer briefly in plain words: what you found or did, and anything waiting on their approval. Only what no tool can do is left to a person: say what it is and where they do it.`
+      : `You are talking with ${who} of this company in Selestial's agent chat. Answer them directly and briefly, in plain words. Do what they ask with any tool that fits: your own, other agents' (use_agent_tool) and Selestial's actions (use_app_action). You are not limited to your usual work. Only what no tool can do is left to a person: say what it is and where they do it. When a tool shows records, refer to them by name rather than repeating every detail.`;
   const parts = [opening];
   if (lines.length) parts.push(`The conversation so far:\n${lines.join("\n").slice(-12_000)}`);
   if (context) parts.push(`They are looking at ${context.label ? `"${context.label.slice(0, 120)}" ` : ""}(${context.path.slice(0, 200)}). "This" likely means what is on that page.`);

@@ -15,7 +15,7 @@ import { recordEvent, type Actor } from "../../lib/events";
 import { remember } from "../memory/store";
 import { logStep, toolCtx } from "./gate";
 import { salesSettings } from "../../lib/sales/settings";
-import { toolFor } from "./registry";
+import { anyToolFor } from "./registry";
 import { noteDecision } from "./runs";
 import { bumpUsage, forPerson, stopReason } from "./settings";
 
@@ -51,7 +51,7 @@ export async function afterRuntimeDecision(ctx: MutationCtx, approval: Doc<"appr
   }
 
   const company = (await ctx.db.get(run.companyId))!;
-  const tool = toolFor(run.agent, proposal.tool);
+  const tool = anyToolFor(run.agent, proposal.tool);
   const refuse = async (detail: string) => {
     await settleStep(ctx, step, { decision: "refused", why: `Approved, but not carried out: ${detail}` });
     await noteDecision(ctx, run._id, approval._id, `"${approval.summary}" was approved but could not be carried out: ${detail}`);

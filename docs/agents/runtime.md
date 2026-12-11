@@ -1,7 +1,8 @@
 # Agent runtime
 
-The agent runtime (`convex/agents/`) lets each of Selestial's eight agents plan and carry out work in its own lane:
-it reads records, decides, acts, observes the result and continues, within the levels the Owner set for each action.
+The agent runtime (`convex/agents/`) lets each of Selestial's eight agents plan and carry out work: it reads records,
+decides, acts, observes the result and continues, within the levels the Owner set for each action. No agent is held to
+its own lane (see "No lanes" below).
 It is off for every agent until the Owner turns it on in **Settings › Agents**. While it is off, the older
 workflows handle everything as before.
 
@@ -14,7 +15,8 @@ workflows handle everything as before.
    A checkpoint before each turn checks: the kill switches, pause, plan, the step limit (12), the run's budget, the
    timeout (8 minutes) and the agent's daily budget.
 3. **Gate.** `runtime/gate.ts` `runToolCall` checks these in order:
-   - the tool is in this agent's lane;
+   - the tool is this agent's own, or another agent's it calls through `use_agent_tool` (then it runs as that
+     agent's tool from here on);
    - no stop reason applies (global kill switch, company kill switch, paused agent, rollout flag);
    - the input passes the tool's schema;
    - the call has not already run (idempotency key `run:callId`);
@@ -117,8 +119,8 @@ Production showed agents answering "I can't" to plain requests: Sales asked twic
 asked to match an application to a role and to clear out 189 pending applicants. Every agent now has
 `use_app_action`, which runs any of Company Chat's write and draft actions (the same functions, input checks, role
 rules, specialist and area limits), including messaging a client, refunds and credits, and sending an agreement for
-signature (`lib/chat/actionTools.ts`), each after approval of its exact preview. Marketing gets the drafting ones and
-its own campaign draft and content plan. Only the applicant briefs and `hand_to_agent` are left out (`NOT_OFFERED`).
+signature (`lib/chat/actionTools.ts`), each after approval of its exact preview. Marketing and Prospector get the same
+set. Only the applicant briefs and `hand_to_agent` are left out (`NOT_OFFERED`).
 
 Agent chat takes up to 8 pictures or documents per message: PDFs go to the model as documents, Word and text files
 as their text (`loop.ts` `readForModel`), up to 12 files per request. A run a person asked for has $2 of model spend
@@ -129,9 +131,10 @@ Who decides, under the catalog action `<agent>.app_action` (standard: act):
 - In agent chat or Selestial AI, the action runs as the person who asked (`agentRuns.requestedBy`), with their
   current role, when Company Chat would run it for them without a confirmation. After an approval it runs as the
   person who approved it.
-- Shared actions (`lib/actions`) keep their own rule: work the agent started on its own only reads and prepares
-  drafts; a person's request runs as their agent chat, so only the actions that name that agent go further (lane
-  setup, below). Publishing a role or booking form goes through the lane tools below, which always wait for the Owner.
+- Shared actions (`lib/actions`) keep their own rule for work the agent started on its own: it only reads and
+  prepares drafts, and only the actions that name that agent. A person's request runs as their agent chat, and any
+  agent may take any shared action for them (`authorize` in `lib/actions/contract.ts`), with their role and the
+  action's own approval. Publishing a role or booking form goes through the lane tools below, which always wait for the Owner.
 - An action Company Chat asks a person to confirm becomes an approval, using Chat's own preview as the summary, bound
   to that preview (`agentRunSteps.bindsTo`): on approval the preview is made again and, if what it would change
   differs, nothing is done (`STALE_APPROVAL`, `runtime/approvals.ts`).
@@ -154,6 +157,23 @@ through approval of the exact preview, bound as above: Sales publishes services 
 (`sales.configure`); Dispatch saves its rules (`dispatch.configure`); Customer Care sets messaging rules, email names
 and signature, and approves company knowledge (`care.configure`). The same shared actions reached through
 `use_app_action` run as the person's agent chat (`lib/actions/chatAdapter.ts`), under the same rules.
+
+### No lanes (the Owner's direction, December 11, 2026: "remove the static workflow restrictions on the agents")
+
+An agent's lane is what it usually works on, not a limit:
+
+- **Any agent's tools.** Every agent has `use_agent_tool`, which lists the other agents' own tools (`lentTools` in
+  `runtime/registry.ts`). The gate unwraps the call and runs that tool exactly as its own agent would: its input
+  check, its review, the catalog action it names and the Owner's level for it, that agent's pause and plan, the send
+  cap, and the same approvals. An approved step is carried out by the same tool (`anyToolFor`). Each agent's
+  `prepare_configuration_plan` is not lent, because a plan is made from one agent's own setup actions.
+- **Selestial's actions for everyone:** `use_app_action` for all eight agents, Marketing and Prospector included.
+- **The prompt** describes each lane as "usually" and drops the rule "act only with your own tools". Agent chat and
+  Selestial AI hand-offs no longer tell the agent to send anything outside its lane elsewhere.
+- **What stays fixed** is enforced in code, not by lane: the Owner's level for each action, approvals and their
+  previews, consent and STOP, money and price decisions to the Owner, the person's role and area, the plan, pauses and
+  kill switches, and the narrower scope of a hand-off contract (`allowedActions`). Marketing's own code still never
+  reaches an ad launch or a post (`marketingReadOnly.test.ts`); launching and spending stay with the Owner.
 
 ## Safety
 

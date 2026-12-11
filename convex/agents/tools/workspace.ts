@@ -111,10 +111,10 @@ async function askDepth(ctx: ToolCtx): Promise<number> {
   return depth;
 }
 
-type Acting = { ok: true; member: Doc<"members">; role: Role; person: boolean } | { ok: false; why: string };
+export type Acting = { ok: true; member: Doc<"members">; role: Role; person: boolean } | { ok: false; why: string };
 
 /** Who a chat tool runs as now: the person who approved this step, the person the work is for, or the Owner. */
-async function actingNow(ctx: ToolCtx): Promise<Acting> {
+export async function actingNow(ctx: ToolCtx): Promise<Acting> {
   if (ctx.approvedBy) {
     const approver = await activeMember(ctx, ctx.approvedBy);
     if (approver === "gone") return { ok: false, why: "The person who approved this no longer has access to the company." };

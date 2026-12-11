@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { AGENT_PROFILES } from "../../../convex/lib/departments";
@@ -139,6 +141,9 @@ describe("the announcement and the hero label", () => {
 
   it("names the early-user bonus agent and links to its page", () => {
     expect(BONUS_AGENTS.length).toBeGreaterThan(0);
+    // The companies named as using Selestial each show their own logo, which is in public/.
+    expect(HERO.usedBy.companies.map((company) => company.name)).toEqual(["Bay Area Cleaning Pros", "NovaraCleaning"]);
+    for (const company of HERO.usedBy.companies) expect(existsSync(join(process.cwd(), "public", company.logo)), company.logo).toBe(true);
     expect(HERO.badge.href).toBe(`/agents/${BONUS_AGENTS[0]}`);
     expect(HERO.badge.text).toContain(AGENT_PROFILES[BONUS_AGENTS[0]].name);
     expect(HERO.badge.short).toContain(AGENT_PROFILES[BONUS_AGENTS[0]].name);

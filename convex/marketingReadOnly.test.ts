@@ -13,8 +13,6 @@ import { describe, expect, it } from "vitest";
 
 import { ALL_TOOLS } from "./lib/chat/tools";
 import { ACTIONS } from "./lib/permissionCatalog";
-import { MARKETING_DRAFTING } from "./agents/tools/appActions";
-import { toolsFor } from "./agents/runtime/registry";
 
 function files(dir: string, keep: (path: string) => boolean): string[] {
   const out: string[] = [];
@@ -136,12 +134,5 @@ describe("Marketing never launches, publishes or changes a budget", () => {
     const actions = ACTIONS.filter((row) => row.key.startsWith("marketing.")).map((row) => row.key);
     expect(actions).toEqual(["marketing.draft_campaign", "marketing.draft_content_plan", "marketing.read_results", "marketing.review_results", "marketing.gather_research", "marketing.hand_off", "marketing.app_action"]);
     for (const key of actions) expect(key).not.toMatch(/launch|publish|activate|budget|post|spend|approve/);
-    // marketing.app_action offers only Company Chat's drafting actions, and Marketing's own campaign draft and content
-    // plan (which start drafting work and wait for approval): nothing that sends, publishes or spends.
-    const offered = (toolsFor("marketing").find((tool) => tool.name === "use_app_action")!.input.properties.tool as unknown as { enum: string[] }).enum;
-    const kinds = new Map(ALL_TOOLS.map((tool) => [tool.name, tool.kind]));
-    expect(offered.length).toBeGreaterThan(0);
-    for (const name of offered) if (!MARKETING_DRAFTING.has(name)) expect(kinds.get(name), name).toBe("draft");
-    expect(offered).toEqual(expect.arrayContaining([...MARKETING_DRAFTING]));
   });
 });
