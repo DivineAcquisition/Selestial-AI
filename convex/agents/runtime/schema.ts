@@ -190,6 +190,19 @@ export const agentRuntimeTables = {
     source: v.union(v.literal("agent"), v.literal("owner"), v.literal("approval")),
     runId: v.optional(v.id("agentRuns")),
     embedding: v.optional(v.array(v.float64())),
+    /**
+     * confirmed: the Owner wrote it, or it came from their decision. inferred: an agent concluded it, nobody confirmed
+     * it. Absent on rows written before: read from `source` (memory/store.ts verificationOf).
+     */
+    verification: v.optional(v.union(v.literal("confirmed"), v.literal("inferred"))),
+    /** When an inferred memory is worth a person's look. */
+    reviewAt: v.optional(v.number()),
+    /** After this, agents no longer read it. Inferred memories expire; confirmed ones don't unless set. */
+    expiresAt: v.optional(v.number()),
+    /** The Owner's edit that replaced it. Agents read only the newest. */
+    supersededBy: v.optional(v.id("agentMemories")),
+    /** restricted: read only by runs about its own record, never retrieved for another. */
+    sensitivity: v.optional(v.union(v.literal("normal"), v.literal("restricted"))),
     createdAt: v.number(),
     updatedAt: v.number(),
   })

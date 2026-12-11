@@ -39,19 +39,23 @@ Detector situations can only be dismissed, never approved into action. Every 2 h
 
 Tests: `detectors.test.ts` (found, resolved, dismissed with cooldown, missing data).
 
-## Phase 5: what each agent knows (e7f9280c)
+## Phase 5: what each agent knows, and how far to trust memory (e7f9280c, and the memory commit)
 
 Each agent's page shows, to the Owner, the business context it reads (with how old each part is and a link to its
 source), what is withheld, and what it remembers, with who wrote each memory and whether it was confirmed. "Current
 records always win over anything remembered."
 
-**Not done: the memory fields.** Verification, review and expiry dates, supersession and sensitivity on
-`agentMemories`, and the retrieval rules that use them, are written and agreed with the session that owns the agent
-runtime. Applying them was stopped because they change that session's files (`convex/agents/*`,
-`convex/agentRuntime.ts`); it waits for the Owner's go-ahead. Until then an agent's memory is not labelled as
-inference in its prompt, does not expire, and an Owner's edit changes the row in place.
+Memory now carries how far to trust it. An agent's own conclusion is stored as **inferred**: the agent reads it
+labelled "inferred, not confirmed", it is flagged for review after 90 days, and it expires after 180 unless the
+Owner confirms it. The Owner's words and decisions are **confirmed** and do not expire. An Owner's edit replaces the
+memory with a new confirmed row; agents read only the newest, and deleting it deletes the words it replaced.
+A **restricted** memory is read only by runs about its own record, in recent and vector retrieval alike. Every
+memory list put in front of an agent starts with "Current records override anything remembered". Rows written
+before these fields still read, labelled by who wrote them. Customers' and applicants' messages still can't write
+company memory or rules (the existing `remember` tool rule).
 
-Tests: `knowledge.test.ts`.
+Tests: `knowledge.test.ts`, `agents/memory.test.ts` (inference label and expiry, old rows, edit and delete,
+restricted and cross-company isolation), `agents/api.test.ts`.
 
 ## Phase 6: grounded drafting, measures, simulation (a3e42caa, 59fe4aaf)
 

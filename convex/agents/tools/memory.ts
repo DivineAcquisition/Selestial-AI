@@ -1,7 +1,7 @@
 /** Memory tools every agent has. They only write the company's own agent memory, which the owner can edit. */
 import type { Id } from "../../_generated/dataModel";
 import { isOwner, roleOf } from "../../lib/roles";
-import { MEMORY_CHARS, memoryLine, MEMORY_KINDS, remember } from "../memory/store";
+import { isLive, MEMORY_CHARS, memoryLine, MEMORY_KINDS, readableFor, remember } from "../memory/store";
 import { defineTool, type AgentTool, type ToolCtx } from "../runtime/tool";
 
 /**
@@ -54,7 +54,9 @@ export const MEMORY_TOOLS: AgentTool[] = [
         .withIndex("by_company_entity", (q) => q.eq("companyId", ctx.run.companyId).eq("entityKey", String(input.entityKey)))
         .order("desc")
         .take(25);
-      return { ok: true, summary: `${rows.length} remembered.`, result: rows.map(memoryLine) };
+      const now = Date.now();
+      const live = rows.filter((row) => isLive(row, now) && readableFor(row, ctx.run.entityKey));
+      return { ok: true, summary: `${live.length} remembered.`, result: live.map(memoryLine) };
     },
   }),
 ];

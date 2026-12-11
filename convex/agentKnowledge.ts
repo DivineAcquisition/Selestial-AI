@@ -7,6 +7,7 @@
 import { ownerQuery } from "./lib/builders";
 import { agentValidator } from "./lib/statuses";
 import { resolveAgentContext, type Section } from "./intelligence/context";
+import { isLive, verificationOf } from "./agents/memory/store";
 
 const SECTION_WORDS: Record<Section, string> = {
   company: "Your business",
@@ -54,12 +55,14 @@ export const forAgent = ownerQuery({
       missing: resolved.missing,
       withheld: resolved.withheld.map((s) => SECTION_WORDS[s]),
       // Company memory: every agent reads it. An agent's own note is not a confirmed fact, and the page says so.
-      memories: memories.map((row) => ({
+      // Only what agents still read: not replaced by an edit, and not expired.
+      memories: memories.filter((row) => isLive(row, now)).map((row) => ({
         memoryId: row._id,
         kind: row.kind,
         text: row.text,
         by: row.source === "owner" ? "You" : row.source === "approval" ? "Your decision" : "An agent (not confirmed)",
-        confirmed: row.source !== "agent",
+        confirmed: verificationOf(row) === "confirmed",
+        expiresAt: row.expiresAt ?? null,
         updatedAt: row.updatedAt,
       })),
       version: resolved.version,
