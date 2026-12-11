@@ -429,7 +429,7 @@ describe("Recruiter's screens", () => {
     for (const text of ["Let Recruiter read the paperwork", "Add resumes, applications, or interview notes. Recruiter will organize the information and identify what still needs clarification.", "Choose files", "or drag and drop them here", "Up to 50 files at a time.", "Role they applied for"]) expect(fresh, text).toContain(text);
     expect(fresh).not.toMatch(/Google Drive|scanned for viruses/i);
     // With Google's chooser set up and Drive connected, the Owner can pick files there; files being fetched show as not read yet.
-    for (const [name, value] of Object.entries({ NEXT_PUBLIC_GOOGLE_CLIENT_ID: "id.apps.test", NEXT_PUBLIC_GOOGLE_PICKER_API_KEY: "picker-key-test", NEXT_PUBLIC_GOOGLE_CLOUD_PROJECT_NUMBER: "123456" })) vi.stubEnv(name, value);
+    for (const [name, value] of Object.entries({ NEXT_PUBLIC_GOOGLE_CLIENT_ID: "123456-abc.apps.googleusercontent.com", NEXT_PUBLIC_GOOGLE_PICKER_API_KEY: "AIzaTestTestTestTestTestTestTestTestTes", NEXT_PUBLIC_GOOGLE_CLOUD_PROJECT_NUMBER: "123456" })) vi.stubEnv(name, value);
     data["applicantBriefs:driveChooser"] = { email: "owner@alpha.test" };
     (data["applicantBriefs:importDetail"] as { fromDrive: unknown[] }).fromDrive = [
       { fileId: "d1", name: "Lee Wong resume.pdf", state: "fetching", problem: null },

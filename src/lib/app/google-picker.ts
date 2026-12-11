@@ -14,11 +14,28 @@ export type Picked = { id: string; name: string; mimeType: string };
 
 type PickerConfig = { clientId: string; apiKey: string; appId: string };
 
-export function pickerConfig(): PickerConfig | null {
-  const clientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID?.trim();
-  const apiKey = process.env.NEXT_PUBLIC_GOOGLE_PICKER_API_KEY?.trim();
-  const appId = process.env.NEXT_PUBLIC_GOOGLE_CLOUD_PROJECT_NUMBER?.trim();
-  return clientId && apiKey && appId ? { clientId, apiKey, appId } : null;
+/**
+ * Null unless all three settings are there and look like what they claim to be. A value of the wrong kind (an
+ * OAuth client secret, a project id instead of its number, a key pasted with quotes) makes Google's chooser open
+ * on "The API developer key is invalid", which tells the Owner nothing: the page says the chooser is being set up
+ * instead. A key of the right shape can still be refused by Google (wrong project, Picker API not enabled, or
+ * restricted away from app.selestial.io): that is fixed in Google Cloud, not here.
+ */
+export function pickerConfig(env: Record<string, string | undefined> = {
+  NEXT_PUBLIC_GOOGLE_CLIENT_ID: process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID,
+  NEXT_PUBLIC_GOOGLE_PICKER_API_KEY: process.env.NEXT_PUBLIC_GOOGLE_PICKER_API_KEY,
+  NEXT_PUBLIC_GOOGLE_CLOUD_PROJECT_NUMBER: process.env.NEXT_PUBLIC_GOOGLE_CLOUD_PROJECT_NUMBER,
+}): PickerConfig | null {
+  const clientId = env.NEXT_PUBLIC_GOOGLE_CLIENT_ID?.trim();
+  const apiKey = env.NEXT_PUBLIC_GOOGLE_PICKER_API_KEY?.trim();
+  const appId = env.NEXT_PUBLIC_GOOGLE_CLOUD_PROJECT_NUMBER?.trim();
+  if (!clientId || !apiKey || !appId) return null;
+  if (!/^[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com$/.test(clientId)) return null;
+  if (!/^AIza[0-9A-Za-z_-]{35}$/.test(apiKey)) return null;
+  if (!/^[0-9]{6,20}$/.test(appId)) return null;
+  // The client id starts with the project number: a key and client from different projects cannot work together.
+  if (!clientId.startsWith(`${appId}-`)) return null;
+  return { clientId, apiKey, appId };
 }
 
 /** A Drive file or folder id from a pasted link or id. Null when it does not look like one. */
