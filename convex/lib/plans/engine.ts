@@ -19,10 +19,12 @@ import { ConvexError } from "convex/values";
 
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
-import { authorize, checkActionInput, leastRole, roleAtLeast, type ActionCtx, type AppAction, type Effects, type Origin } from "../actions/contract";
+import { authorize, checkActionInput, configurationPaused, leastRole, PAUSED_WORDS, roleAtLeast, type ActionCtx, type AppAction, type Effects, type Origin } from "../actions/contract";
 import { ACTION_BY_ID, ACTION_BY_TOOL } from "../actions/registry";
 import { setupFor } from "../actions/recruiterSetup";
 import { stableHash } from "../chat/fields";
+import { recordEvent, type EventData } from "../events";
+import { allow } from "../rateLimit";
 import { actionDef, initialLevel } from "../permissionCatalog";
 import type { Role } from "../roles";
 import type { Agent } from "../statuses";
@@ -33,6 +35,10 @@ export const MAX_ATTEMPTS = 3;
 export const LEASE_MS = 60_000;
 /** A running plan with no heartbeat for this long has lost its executor; the sweep picks it up again. */
 export const STALL_MS = 2 * 60_000;
+/** A plan nobody approved or changed for this long is canceled: what it was prepared from is likely out of date. */
+export const IDLE_MS = 14 * 24 * 60 * 60_000;
+/** How many plans one person may prepare or revise in an hour. */
+export const PREPARE_LIMIT = 30;
 
 const USAGE = {
   credits: 0,
@@ -59,6 +65,17 @@ export type QuestionSpec = {
 type Plan = Doc<"configurationPlans">;
 type Step = Doc<"configurationPlanSteps">;
 type Member = { company: Doc<"companies">; member: Doc<"members">; role: Role };
+
+/** One line in the company's activity log for a plan: who (a person, or Selestial carrying out an approval) and what. */
+async function planEvent(ctx: MutationCtx, plan: Pick<Plan, "_id" | "companyId">, type: string, memberId: Id<"members"> | null, data: EventData) {
+  await recordEvent(ctx, {
+    companyId: plan.companyId,
+    type: `configuration_plan.${type}`,
+    actor: memberId ? { kind: "member", memberId } : { kind: "system" },
+    subject: { table: "configurationPlans", id: plan._id },
+    data,
+  });
+}
 
 /** A step stopped short of applying. Thrown inside the step's transaction so its writes roll back with it. */
 export function planStop(kind: "blocked" | "failed" | "stopped", why: string): ConvexError<{ code: "plan_stop"; kind: string; why: string }> {
@@ -134,6 +151,8 @@ export async function preparePlan(ctx: ActionCtx, input: PrepareInput): Promise<
     };
   if (!roleAtLeast(ctx.role, "manager")) return { ok: false, why: "Only Owners and Managers prepare setup plans." };
   if (input.steps.length === 0) return { ok: false, why: "A plan needs at least one step." };
+  if (configurationPaused()) return { ok: false, why: PAUSED_WORDS };
+  if (!(await allow(ctx, `configuration-plan:prepare:${ctx.member._id}`, PREPARE_LIMIT, 60 * 60_000))) return { ok: false, why: `That's ${PREPARE_LIMIT} plans in the last hour. Wait a little, or finish one of the open plans first.` };
 
   let existing: Plan | null = null;
   let kept: Step[] = [];
@@ -343,9 +362,11 @@ export async function preparePlan(ctx: ActionCtx, input: PrepareInput): Promise<
     });
   }
   for (const row of rows) await ctx.db.insert("configurationPlanSteps", { ...row, planId });
+  const prepared = (await ctx.db.get(planId))!;
+  await planEvent(ctx, prepared, existing ? "revised" : "prepared", ctx.member._id, { version: prepared.version, steps: rows.map((row) => row.key).join(","), state: prepared.state });
   return {
     ok: true,
-    plan: (await ctx.db.get(planId))!,
+    plan: prepared,
     steps: await stepsOf(ctx, planId),
   };
 }
@@ -461,6 +482,7 @@ export async function approvePlan(
     updatedAt: at,
     note: undefined,
   });
+  await planEvent(ctx, plan, "approved", who.member._id, { version: plan.version, steps: keys.join(",") });
   return { token };
 }
 
@@ -482,6 +504,11 @@ export async function claimNext(ctx: MutationCtx, planId: Id<"configurationPlans
   const plan = await ctx.db.get(planId);
   if (!plan || plan.runToken !== token || !STOPPABLE.includes(plan.state)) return { kind: "stopped" };
   const now = Date.now();
+  // Paused by Selestial: claim nothing. The sweep tries again, so approved steps carry on once it is lifted.
+  if (configurationPaused()) {
+    if (plan.note !== PAUSED_WORDS) await ctx.db.patch(planId, { note: PAUSED_WORDS, updatedAt: now });
+    return { kind: "stopped" };
+  }
   const steps = await stepsOf(ctx, planId);
   const byKey = new Map(steps.map((step) => [step.key, step]));
   for (const step of steps) {
@@ -509,6 +536,7 @@ export async function claimNext(ctx: MutationCtx, planId: Id<"configurationPlans
       state: "running",
       heartbeatAt: now,
       updatedAt: now,
+      ...(plan.note === PAUSED_WORDS ? { note: undefined } : {}),
     });
     return { kind: "step", stepId: step._id };
   }
@@ -577,6 +605,7 @@ async function settle(ctx: MutationCtx, plan: Plan, steps: Step[]): Promise<Plan
     })),
     updatedAt: now,
   });
+  await planEvent(ctx, plan, "settled", null, { state, done: done.length, steps: steps.length });
   return state;
 }
 
@@ -647,6 +676,7 @@ export async function applyStep(ctx: MutationCtx, planId: Id<"configurationPlans
       ...(verified ? { verified } : {}),
     },
   });
+  await planEvent(ctx, plan, "step_done", member._id, { step: step.key, action: step.actionId, summary: result.summary.slice(0, 200), verified: verified ? verified.ok : null });
 }
 
 export type Next = { next: "continue" } | { next: "stop" } | { next: "retry"; delayMs: number };
@@ -673,6 +703,7 @@ export async function recordOutcome(ctx: MutationCtx, planId: Id<"configurationP
       finishedAt: now,
       leaseUntil: undefined,
     });
+    await planEvent(ctx, plan, "step_stopped", null, { step: step.key, action: step.actionId, state: kind, why: why.slice(0, 300) });
     return { next: "continue" };
   }
   if (step.attempts < MAX_ATTEMPTS) {
@@ -690,6 +721,7 @@ export async function recordOutcome(ctx: MutationCtx, planId: Id<"configurationP
     finishedAt: now,
     leaseUntil: undefined,
   });
+  await planEvent(ctx, plan, "step_stopped", null, { step: step.key, action: step.actionId, state: "failed", why: why.slice(0, 300), attempts: step.attempts });
   return { next: "continue" };
 }
 
@@ -711,6 +743,7 @@ export async function pausePlan(ctx: MutationCtx, who: Member, planId: Id<"confi
     updatedAt: Date.now(),
     note: "Paused. A step that had already started finishes or is put back; nothing else runs until it's resumed.",
   });
+  await planEvent(ctx, plan, "paused", who.member._id, {});
 }
 
 export async function resumePlan(ctx: MutationCtx, who: Member & { support: unknown }, planId: Id<"configurationPlans">): Promise<{ token: string }> {
@@ -728,6 +761,7 @@ export async function resumePlan(ctx: MutationCtx, who: Member & { support: unkn
     updatedAt: at,
     note: undefined,
   });
+  await planEvent(ctx, plan, "resumed", who.member._id, {});
   return { token };
 }
 
@@ -755,7 +789,36 @@ export async function cancelPlan(ctx: MutationCtx, who: Member, planId: Id<"conf
     updatedAt: now,
     note: remains.length ? "Canceled. The steps already done stay in effect; each says how to undo it." : "Canceled before anything changed.",
   });
+  await planEvent(ctx, plan, "canceled", who.member._id, { done: remains.length });
   return { remains };
+}
+
+/**
+ * Plans left waiting for a person's review or answer for IDLE_MS are canceled: the records they were prepared from have
+ * likely moved, and an old card shouldn't stay one click from changing setup. Steps already done stay in effect.
+ */
+export async function expireIdle(ctx: MutationCtx, now = Date.now()): Promise<number> {
+  let expired = 0;
+  for (const state of ["needs_information", "ready_for_review"] as const) {
+    const idle = await ctx.db
+      .query("configurationPlans")
+      .withIndex("by_state_updated", (q) => q.eq("state", state).lt("updatedAt", now - IDLE_MS))
+      .take(25);
+    for (const plan of idle) {
+      const steps = await stepsOf(ctx, plan._id);
+      for (const step of steps) if (step.state === "proposed" || step.state === "approved") await ctx.db.patch(step._id, { state: "canceled", finishedAt: now });
+      const remains = steps.filter((step) => step.state === "done").map((step) => ({ step: step.key, summary: step.result?.summary ?? step.preview.summary, reversal: step.reversal }));
+      await ctx.db.patch(plan._id, {
+        state: "canceled",
+        remains,
+        updatedAt: now,
+        note: `Closed after ${Math.round(IDLE_MS / (24 * 60 * 60_000))} days without a decision, so nothing more of it will run. Ask again for a fresh plan.${remains.length ? " The steps already done stay in effect." : ""}`,
+      });
+      await planEvent(ctx, plan, "expired", null, { state, done: remains.length });
+      expired += 1;
+    }
+  }
+  return expired;
 }
 
 /** Plans whose executor stopped answering: put a lapsed step back (or fail it after its tries) and start again. */

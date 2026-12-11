@@ -12,7 +12,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation } from "./_generated/server";
 import { companyMutation, companyQuery } from "./lib/builders";
 import { roleAtLeast } from "./lib/actions/contract";
-import { applyStep, approvePlan, cancelPlan, claimNext, pausePlan, recordOutcome, recoverStalled, resumePlan, stepsOf, type Claim, type Next } from "./lib/plans/engine";
+import { applyStep, approvePlan, cancelPlan, claimNext, expireIdle, pausePlan, recordOutcome, recoverStalled, resumePlan, stepsOf, type Claim, type Next } from "./lib/plans/engine";
 import type { Role } from "./lib/roles";
 
 /** Who may see a plan: whoever asked for it, and the company's Owners and Managers, who may be the ones to approve it. */
@@ -209,10 +209,11 @@ export const drive = internalAction({
   },
 });
 
-/** Picks up plans whose executor stopped answering (cron). */
+/** Closes plans left without a decision too long, and picks up plans whose executor stopped answering (cron). */
 export const sweep = internalMutation({
   args: {},
   handler: async (ctx) => {
+    await expireIdle(ctx);
     for (const { planId, token } of await recoverStalled(ctx))
       await ctx.scheduler.runAfter(0, internal.configurationPlans.drive, {
         planId,

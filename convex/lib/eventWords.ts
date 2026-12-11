@@ -326,6 +326,23 @@ export async function describeEvents(ctx: QueryCtx, company: Doc<"companies">, e
       text = { created: "added a webhook endpoint", updated: "changed a webhook endpoint's events", enabled: "turned a webhook endpoint on", disabled: data.reason === "failures" ? "turned a webhook endpoint off after repeated failed deliveries" : "turned a webhook endpoint off", deleted: "removed a webhook endpoint", secret_rotated: "rotated a webhook signing secret" }[what] ?? null;
     } else if (subject.table === "webhookDeliveries") {
       text = event.type === "webhook.redelivered" ? "sent a webhook event again" : event.type === "webhook_endpoint.test_sent" ? "sent a test webhook event" : null;
+    } else if (subject.table === "configurationPlans") {
+      // Configuration plans from chat (lib/plans). A step carried out reads as the person who approved it.
+      const step = typeof data.summary === "string" ? data.summary : null;
+      const approved = typeof data.steps === "string" && data.steps ? data.steps.split(",").length : 0;
+      text =
+        {
+          prepared: "prepared a setup plan for review",
+          revised: "revised a setup plan",
+          approved: approved ? `approved ${approved} step${approved === 1 ? "" : "s"} of a setup plan` : "approved a setup plan",
+          step_done: step ? `carried out an approved step: ${step}` : "carried out an approved step of a setup plan",
+          step_stopped: `stopped a setup plan step: ${typeof data.why === "string" ? data.why : "it couldn't be applied"}`,
+          settled: `finished carrying out a setup plan (${String(data.state ?? "").replace(/_/g, " ")})`,
+          paused: "paused a setup plan",
+          resumed: "resumed a setup plan",
+          canceled: "canceled a setup plan",
+          expired: "closed a setup plan nobody decided on",
+        }[what] ?? null;
     } else if (subject.table === "companies") {
       text = { created: "created the company", updated: "updated the company's details", agents_paused_changed: data.paused ? `paused ${String(data.paused)}` : "resumed every agent", dispatch_settings_changed: "changed how Dispatch works", dispatch_policy_changed: "changed Dispatch's day-of and evidence rules", field_saved: "changed the field settings", business_settings_changed: data.sections ? `changed business settings (${String(data.sections)})` : "changed business settings", playbook_changed: event.type === "sales.playbook_changed" ? "changed the Sales Playbook" : "changed the recruiting rules" }[what] ?? null;
     }

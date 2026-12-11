@@ -26,7 +26,7 @@ import type { MutationCtx } from "../../_generated/server";
 import { memberMayUse, outsideAreaWords, type Area } from "../areas";
 import { agentVerdict, verifiedPlan } from "../billing/access";
 import { isFullPlan } from "../billing/catalog";
-import { RECRUITER_ONLY_WORDS } from "../builders";
+import { RECRUITER_ONLY_WORDS, type MemberAccess } from "../builders";
 import { check, InputError, type Field } from "../chat/fields";
 import type { IntegrationId } from "../integrations";
 import type { Role } from "../roles";
@@ -161,12 +161,24 @@ export function roleAtLeast(role: Role, least: Role): boolean {
 }
 
 /**
+ * Selestial's switch for an incident: with SELESTIAL_CHAT_CONFIGURATION=paused on the deployment, nothing that changes
+ * setup runs from Company Chat, an agent's chat or a plan; reads still answer and the workspace's own screens still
+ * work. Approved plan steps wait and carry on when it is lifted.
+ */
+export function configurationPaused(): boolean {
+  return process.env.SELESTIAL_CHAT_CONFIGURATION === "paused";
+}
+
+export const PAUSED_WORDS = "Changing setup from chat is paused by Selestial for now, so nothing was changed. The workspace's own screens still work.";
+
+/**
  * Whether this member, in this company, from this origin, may carry out this action now. Asked again at every
  * execution, including after an approval, so a role, plan or access change in between is honored.
  */
 export function authorize(ctx: Pick<ActionCtx, "company" | "member" | "role" | "origin">, action: AppAction, input?: Record<string, unknown>, options: { ignoreRole?: boolean } = {}): string | null {
   if (ctx.member.companyId !== ctx.company._id) return "That person isn't part of this company.";
   if (ctx.member.status !== "active") return "That person's access has ended.";
+  if (ctx.origin.kind !== "controls" && action.risk !== "read" && configurationPaused()) return PAUSED_WORDS;
   if (ctx.origin.kind === "background" && action.risk !== "read") return "This changes setup, so it needs a person's request. Agents don't change setup on their own.";
   const agent = ctx.origin.kind === "agent_chat" || ctx.origin.kind === "background" || ctx.origin.kind === "plan" ? ctx.origin.agent : undefined;
   if (agent && !action.agents.includes(agent)) return "That isn't part of this agent's work.";
@@ -183,6 +195,22 @@ export function authorize(ctx: Pick<ActionCtx, "company" | "member" | "role" | "
     if (!verdict.ok) return verdict.message;
   }
   return null;
+}
+
+/**
+ * The workspace's own functions take a signed-in member's access. An action carries the same facts (the member, read
+ * again now, their role, the company), so it calls those functions as that member. Never a support session.
+ */
+export function asMemberAccess(ctx: ActionCtx): ActionCtx & MemberAccess {
+  return Object.assign(Object.create(null), ctx, {
+    db: ctx.db,
+    scheduler: ctx.scheduler,
+    storage: ctx.storage,
+    auth: ctx.auth,
+    companyId: ctx.company._id,
+    identity: { subject: ctx.member.userId ?? "", tokenIdentifier: "", issuer: "" },
+    support: null,
+  }) as ActionCtx & MemberAccess;
 }
 
 export function checkActionInput(action: AppAction, input: unknown): { ok: true; input: Record<string, unknown> } | { ok: false; why: string } {

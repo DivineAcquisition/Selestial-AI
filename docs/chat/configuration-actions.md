@@ -64,9 +64,15 @@ Legend: ✅ available · 🟡 partial · ⛔ manual-only (says "do it in the wor
 | Agreements | Draft, answer, revise | ✅ | ✅ | — | ✅ `configure.ts` |
 | Agreements | Approve terms | ✅ | ✅ approval | — | — |
 | Agreements | Send for signature | ✅ | ✅ approval | — | — |
-| Communications | Branding, signatures, templates, schedules | ✅ | 🟡 (Recruiter wording only) | — | — |
-| Dispatch | Assignment, reminder, escalation settings | ✅ | — | — | — |
+| Communications | Quiet hours, weekly limits, sender name | ✅ Owner | 🆕 ✅ Owner approval (`set_messaging_rules`) | — (by design) | — |
+| Communications | Business email team names and signature | ✅ Owner | 🆕 ✅ Owner approval (`set_email_names_and_signature`) | — (by design) | — |
+| Communications | Texting number, from address, reply routing, senders, sending limit | ✅ | — (by design: registration, verification, staff ceiling) | — | — |
+| Communications | Recruiter message wording and timing | ✅ | ✅ | ✅ | — |
+| Communications | Client Care tone and signature (Care Playbook) | ✅ Owner | — (not yet) | — | — |
+| Dispatch | Offer window, travel buffer, look-ahead, backup offers, reminders, check-in escalation, photos | ✅ Owner | 🆕 ✅ Owner approval (`set_dispatch_rules`) | — (by design) | — |
+| Dispatch | Crew pay rules | ✅ Owner | — (by design: pay is never set from chat) | — | — |
 | Knowledge | Propose company knowledge | ✅ | ✅ draft | — | — |
+| Knowledge | Approve a waiting version | ✅ Owner / Manager | 🆕 ✅ approval of the exact words (`approve_company_knowledge`) | — | — |
 | Quality | Job standards | ✅ | — | — | ✅ `configure.ts` |
 
 Who may do what in Recruiter setup, the same in the controls, Company Chat and Recruiter chat (decision 2, below):
@@ -154,7 +160,7 @@ or that an agent started on its own, is charged as usual, and so is every run on
 | 2 | Recruiter configuration through both Company Chat and Recruiter chat | Done: actions, both adapters, identity, catalog, tests |
 | 3 | Durable configuration plans, selected-step approval, visual execution workspace | Done: plans, executor, both chats, plan panel, tests |
 | 4 | Services and Booking through publishing in Chat | Done: shared publish actions, Company Chat, plans, tests |
-| 5 | Communications, Dispatch, Knowledge; recovery and production readiness | Not started |
+| 5 | Communications, Dispatch, Knowledge; recovery and production readiness | Done: four live actions, activity trail, pause switch, rate limit, idle expiry, tests |
 
 ### Phase 3: configuration plans
 
@@ -240,6 +246,37 @@ publish calls, so every check it makes still applies:
   approving Owner as the actor; rollback is unchanged (Services › history; Booking Forms › versions).
 - No AI credits: publishing is deterministic code.
 
+### Phase 5: Communications, Dispatch, Knowledge, and running it in production
+
+Live actions in `lib/actions/operations.ts`, offered in Company Chat (`lib/chat/operationsTools.ts`) and in plans, to no
+agent. Each changes something people feel at once, so each shows the exact before → after and changes nothing until it
+is approved; each calls the function the workspace's own screen calls:
+
+| Action (tool) | Who | Calls | Refuses |
+| --- | --- | --- | --- |
+| `set_messaging_rules` | Owner | the compliance profile helpers `compliance.updateMessaging` uses | a bad time or limit (the same words), nothing changing |
+| `set_email_names_and_signature` | Owner | `managedEmail.ts` `emailIdentityPatch`, shared with `managedEmail.update` | email not on, HTML, a name that says Selestial or is an address, nothing changing |
+| `set_dispatch_rules` | Owner, full plan | `dispatchOps.ts` `saveDispatchRules`, shared with `dispatchOps.setRules` (history kept) | out of range, escalation out of order, nothing changing |
+| `approve_company_knowledge` | Owner or Manager; Owner-only entries the Owner | `lib/knowledge/store.ts` `approveVersion` | [FILL IN], empty, already decided, archived, a reader who may not approve |
+| `list_knowledge_reviews` | Owner, Manager | read | — |
+
+Left out on purpose: the texting number and from address (a change resets carrier registration), reply routing and
+custom senders (verified domains), the daily sending limit (a staff ceiling), and crew pay (never from chat). The
+Client Care Playbook (tone, signature, notice) is the next candidate.
+
+**Running plans in production** (`lib/plans/engine.ts`, `convex/configurationPlans.ts`):
+
+- **Activity trail.** Every plan writes to Settings › Activity: prepared, revised, approved (how many steps), each step
+  carried out (as the person who approved it), a step stopped and why, finished, paused, resumed, canceled, closed.
+  Words in `lib/eventWords.ts`, titles in `src/lib/app/activity.ts`.
+- **Pause switch.** `SELESTIAL_CHAT_CONFIGURATION=paused` on the deployment stops every change from Company Chat, agent
+  chat and plans (reads still answer; the workspace's own screens are unaffected). Approved plan steps wait, with a note
+  on the plan, and carry on by themselves once it is lifted (the 2-minute sweep).
+- **Rate limit.** One person prepares or revises at most 30 plans an hour.
+- **Idle plans close.** A plan waiting 14 days for an answer or a review is canceled by the sweep, with what it already
+  did listed; an old card can no longer change setup.
+- **Recovery, as before:** leases, the stalled-plan sweep, bounded retries with backoff, all-or-nothing steps, never twice.
+
 ## 5. Product decisions
 
 Decided by the Owner on December 10, 2026:
@@ -307,6 +344,17 @@ a checkbox, publishing waiting for its exact preview, real progress and verified
 - a booking form the checklist blocks is refused; a ready one shows its public address and is published on approval;
 - a plan publishes a service, then shows the booking form's exact preview and publishes it on its own approval;
 - a draft edited after the plan's approval blocks the step and publishes nothing.
+
+`convex/operationsChat.test.ts`:
+
+- messaging rules change only from the Owner's approved before → after; bad times and no-op requests are refused;
+- Dispatch's rules: escalation order enforced, exact before → after, history and events kept, crew pay not offered,
+  Managers refused;
+- email names and signature: refused while email is off and for HTML, saved on approval;
+- knowledge: templates with [FILL IN] refused, office members not offered approval, a Manager approves the exact words;
+- a plan leaves a readable activity trail, recorded as the approver;
+- the pause switch refuses changes, holds an approved plan step, and the plan finishes once it is lifted;
+- a plan nobody decided on closes after 14 days and can't be approved after.
 
 Existing suites for the setup workspace, Company Chat, agent chat, the runtime, the catalog and controls pass (two
 assertions that Chat never publishes were updated to the new rule: publishing needs the Owner's approved preview).

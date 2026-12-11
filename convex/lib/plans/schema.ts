@@ -121,6 +121,7 @@ export const planTables = {
   })
     .index("by_company_updated", ["companyId", "updatedAt"])
     .index("by_state_heartbeat", ["state", "heartbeatAt"])
+    .index("by_state_updated", ["state", "updatedAt"])
     .index("by_conversation", ["companyId", "origin.conversationId"]),
 
   configurationPlanSteps: defineTable({

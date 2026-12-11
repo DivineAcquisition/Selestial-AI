@@ -13,7 +13,6 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import { publicUrl, publishDefinition } from "../../bookingExperiences";
 import { approveServiceChange, publishServiceDraft } from "../../services";
-import type { MemberAccess } from "../builders";
 import { blockersOf, catalogOf, readiness } from "../booking/readiness";
 import { bookingSettingsOf } from "../booking/settings";
 import { stableHash } from "../chat/fields";
@@ -21,18 +20,9 @@ import { priceSummary } from "../services/engine";
 import { canonical, describeChanges, draftOf, priceComparison, publishedSpec, submissionProblems } from "../services/store";
 import { formatCents } from "../services/words";
 import { bookingForms, impactLines } from "../services/workflow";
-import { defineAction, errorWords, type ActionCtx, type AppAction, type Effects } from "./contract";
+import { asMemberAccess, defineAction, errorWords, type ActionCtx, type AppAction, type Effects } from "./contract";
 
-const MutationAccess = (ctx: ActionCtx) =>
-  Object.assign(Object.create(null), ctx, {
-    db: ctx.db,
-    scheduler: ctx.scheduler,
-    storage: ctx.storage,
-    auth: ctx.auth,
-    companyId: ctx.company._id,
-    identity: { subject: ctx.member.userId ?? "", tokenIdentifier: "", issuer: "" },
-    support: null,
-  }) as ActionCtx & MemberAccess;
+const MutationAccess = asMemberAccess;
 
 const serviceLink = (serviceId: Id<"services">) => ({ href: `/app/services/${serviceId}`, label: "Open in Services" });
 const changeLink = (changeId: Id<"serviceChanges">) => ({ href: `/app/services/changes/${changeId}`, label: "Open the change" });
