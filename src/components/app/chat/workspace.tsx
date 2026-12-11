@@ -124,7 +124,7 @@ export function DocumentWorkspace({ artifactId, onClose }: { artifactId: string;
         </div>
         <label className="ml-auto flex items-center gap-1.5 text-xs text-muted-foreground">
           Version
-          <Select value={String(doc.version?.version ?? doc.currentVersion)} onValueChange={(next) => setVersion(Number(next ?? "") === doc.currentVersion ? null : Number(next ?? ""))} options={doc.versions.map((row) => ({ value: String(row.version), label: `${row.version}${row.version === doc.currentVersion ? " (latest)" : ""} · ${row.author === "assistant" ? "Selestial" : "you"}${row.note ? ` · ${row.note}` : ""}` }))} searchable="auto" density="compact" />
+          <Select value={String(doc.version?.version ?? doc.currentVersion)} onValueChange={(next) => setVersion(Number(next ?? "") === doc.currentVersion ? null : Number(next ?? ""))} options={doc.versions.map((row) => ({ value: String(row.version), label: `${row.version}${row.version === doc.currentVersion ? " (latest)" : ""} · ${row.author === "assistant" ? "Selestial" : row.author === "agent" ? "an agent" : "you"}${row.note ? ` · ${row.note}` : ""}` }))} searchable="auto" density="compact" />
         </label>
       </div>
 

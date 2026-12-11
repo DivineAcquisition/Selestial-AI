@@ -13,6 +13,7 @@ import { defaultsFor, STARTERS } from "../knowledge/collections";
 import { consult } from "../knowledge/use";
 import type { WorkContext } from "../knowledge/retrieve";
 import type { ChatTool, Outcome, ToolCtx } from "./tools";
+import { chatRecord } from "./origin";
 
 const ID = (description: string) => ({ type: "string" as const, description, max: 64, optional: true });
 const refused = (why: string): Outcome => ({ status: "refused", why });
@@ -60,7 +61,7 @@ export const KNOWLEDGE_TOOLS: ChatTool[] = [
         query,
         context: await workContext(ctx, args),
         purpose: "Company Chat answer",
-        record: { table: "conversations", id: ctx.conversationId, label: "Company Chat" },
+        record: chatRecord(ctx),
       });
       const titles = [...new Set(found.passages.map((p) => p.title))];
       const summary = found.missing
@@ -112,7 +113,7 @@ export const KNOWLEDGE_TOOLS: ChatTool[] = [
         body: text,
         origin: "chat",
         author: { kind: "member", memberId: ctx.member._id },
-        provenance: { record: { table: "conversations", id: ctx.conversationId, label: "Company Chat" } },
+        provenance: { record: chatRecord(ctx) },
         createdBy: ctx.member._id,
       });
       return {

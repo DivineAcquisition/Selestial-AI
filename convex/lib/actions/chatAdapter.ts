@@ -9,15 +9,22 @@ import type { Doc } from "../../_generated/dataModel";
 import { authorize, performAction, type ActionCtx, type AppAction, type Origin } from "./contract";
 
 /**
- * An agent runs chat tools outside any chat (agents/tools/workspace.ts: look_up, prepare_draft), as the Owner, with
- * no conversation and its own run. That is the agent working on its own: authorize() lets it read and prepare drafts
- * a Manager could, and nothing more, and the change is recorded as the agent's.
+ * An agent runs chat tools outside any chat (agents/tools/workspace.ts: look_up, prepare_draft, use_app_action), with no
+ * conversation and its own run. For a person's request (the run's requestedBy, carried into the asks and follow-ups
+ * that come from it) the member is that person and this is their agent chat: their role, area and the action's own
+ * approval apply. With nobody behind the run it is the agent working on its own: authorize() lets it read and prepare
+ * drafts a Manager could, and nothing more. Either way the change is recorded as the agent's.
  */
 type AgentRunCtx = { run?: Doc<"agentRuns"> };
 
 export function actionCtxFromChat(ctx: ToolCtx): ActionCtx {
   const run = (ctx as ToolCtx & AgentRunCtx).run;
-  const origin: Origin = !ctx.conversationId && run?.agent ? { kind: "background", agent: run.agent, agentRunId: run._id } : { kind: "company_chat", conversationId: ctx.conversationId, chatRunId: ctx.runId };
+  const origin: Origin =
+    !ctx.conversationId && run?.agent
+      ? run.requestedBy
+        ? { kind: "agent_chat", agent: run.agent, agentRunId: run._id }
+        : { kind: "background", agent: run.agent, agentRunId: run._id }
+      : { kind: "company_chat", conversationId: ctx.conversationId, chatRunId: ctx.runId };
   return Object.assign(Object.create(null), ctx, { db: ctx.db, scheduler: ctx.scheduler, storage: ctx.storage, auth: ctx.auth, origin }) as ActionCtx;
 }
 

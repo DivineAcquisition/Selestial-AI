@@ -31,11 +31,26 @@ export async function settingsOf(ctx: Ctx, companyId: Id<"companies">, agent: Ag
     .unique();
 }
 
-/** The rollout flag: the runtime handles this agent's work for this company. Off by default. */
-export async function runtimeEnabled(ctx: Ctx, companyId: Id<"companies">, agent: Agent): Promise<boolean> {
+/**
+ * Whether the runtime may work for this agent now.
+ *
+ * Work a person asks for (agent chat, a Company Chat hand-off, and the asks and follow-ups that come from it) is on
+ * without being switched on: every agent works for the people who ask it (the Owner's decision of December 11, 2026).
+ * It stops once the Owner switches the agent off (agentRuntimeSettings.switchedOff), and for pausing the agent
+ * (company.pausedAgents), the company's or Selestial's kill switch, the plan, and the daily limit (stopReason).
+ *
+ * Work nobody asked for (an event or a schedule) needs the rollout flag, which is off until the Owner turns it on:
+ * until then the older automatic paths handle those events (lib/authority.ts runtimeHandles), so nothing is done twice.
+ */
+export async function runtimeEnabled(ctx: Ctx, companyId: Id<"companies">, agent: Agent, forPerson = false): Promise<boolean> {
   if (!runtimeOffered(agent)) return false;
-  return (await settingsOf(ctx, companyId, agent))?.enabled === true;
+  const settings = await settingsOf(ctx, companyId, agent);
+  if (forPerson) return settings?.switchedOff !== true;
+  return settings?.enabled === true;
 }
+
+/** Whether a run is a person's request, or comes from one (asked of another agent, or a follow-up). */
+export const forPerson = (run: Pick<Doc<"agentRuns">, "requestedBy">): boolean => run.requestedBy !== undefined;
 
 export async function companyKilled(ctx: Ctx, companyId: Id<"companies">): Promise<boolean> {
   const row = await ctx.db
@@ -60,11 +75,11 @@ export async function companySpentToday(ctx: Ctx, companyId: Id<"companies">, no
 }
 
 /** Why no runtime action may happen for this agent right now, or null. */
-export async function stopReason(ctx: Ctx, company: Doc<"companies">, agent: Agent): Promise<string | null> {
+export async function stopReason(ctx: Ctx, company: Doc<"companies">, agent: Agent, person = false): Promise<string | null> {
   if (globallyPaused()) return "All agent actions are paused by Selestial.";
   if (await companyKilled(ctx, company._id)) return "All agent actions are paused for this company.";
   if (company.pausedAgents.includes(agent)) return "This agent is paused.";
-  if (!(await runtimeEnabled(ctx, company._id, agent))) return "The agent runtime is off for this agent.";
+  if (!(await runtimeEnabled(ctx, company._id, agent, person))) return "The agent runtime is off for this agent.";
   if ((await companySpentToday(ctx, company._id)) >= COMPANY_DAILY_CAP_MICROS) return "Today's limit for agent work is reached. The agents pick up again tomorrow.";
   return null;
 }

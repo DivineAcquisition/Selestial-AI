@@ -29,7 +29,7 @@ import { isRelayAddress } from "../recruiter/mail";
 export type Ctx = MutationCtx & { company: Doc<"companies">; member: Doc<"members">; role: Role };
 export type ReadCtx = QueryCtx & { company: Doc<"companies">; member: Doc<"members">; role: Role };
 
-export type Author = { kind: "member"; memberId: Id<"members"> } | { kind: "assistant"; runId: Id<"chatRuns"> } | { kind: "system" };
+export type Author = { kind: "member"; memberId: Id<"members"> } | { kind: "assistant"; runId: Id<"chatRuns"> } | { kind: "system" } | { kind: "agent"; agent: string; runId: Id<"agentRuns"> };
 
 const actorOf = (ctx: Ctx): Actor => ({ kind: "member", memberId: ctx.member._id });
 const authorOf = (ctx: Ctx, author?: Author): Author => author ?? { kind: "member", memberId: ctx.member._id };

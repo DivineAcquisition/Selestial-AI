@@ -38,6 +38,11 @@ function AgentCard({ row, owner, readiness }: { row: AgentRow; owner: boolean; r
           <p className="text-xs text-muted-foreground">
             {row.tools.length} tools{sends ? `, ${sends} that write to people` : ", none that write to people"} · today: {row.today.runs} runs, {row.today.executed} done, {row.today.proposed} asked, ${row.today.costDollars.toFixed(2)}
           </p>
+          {!row.enabled ? (
+            <p className="mt-1 text-xs text-muted-foreground" data-chat={row.chatOn ? "on" : "off"}>
+              {row.chatOn ? "Answers and acts when someone asks in its chat. Switch on to also let it work on its own." : "Switched off: it doesn't answer in its chat either."}
+            </p>
+          ) : null}
           {readiness ? (
             <p className="mt-1 text-sm text-strong" data-readiness={readiness.status}>
               {readiness.headline}

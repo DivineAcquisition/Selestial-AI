@@ -17,9 +17,12 @@ import { logStep, toolCtx } from "./gate";
 import { salesSettings } from "../../lib/sales/settings";
 import { toolFor } from "./registry";
 import { noteDecision } from "./runs";
-import { bumpUsage, stopReason } from "./settings";
+import { bumpUsage, forPerson, stopReason } from "./settings";
 
 export type CarriedOut = { ok: boolean; detail: string };
+
+/** Why an approved preview was not carried out: what it would change is no longer what the person saw. */
+export const STALE_APPROVAL = "This was changed after the approval was asked for, so nothing was changed, to keep the newer edits. Ask again to see the new preview.";
 
 export function isRuntimeProposal(approval: Pick<Doc<"approvals">, "proposal">): boolean {
   return approval.proposal?.kind === "agent_runtime";
@@ -55,7 +58,7 @@ export async function afterRuntimeDecision(ctx: MutationCtx, approval: Doc<"appr
     return save(ctx, approval, { ok: false, detail });
   };
   if (!tool) return refuse("The tool is no longer available.");
-  const stop = await stopReason(ctx, company, run.agent);
+  const stop = await stopReason(ctx, company, run.agent, forPerson(run));
   if (stop) return refuse(stop);
   let input: Record<string, unknown>;
   try {
@@ -76,6 +79,8 @@ export async function afterRuntimeDecision(ctx: MutationCtx, approval: Doc<"appr
     const review = await tool.review(tctx, input);
     // The person approved the hold; only what can never happen stops it now.
     if (review.refuse) return refuse(review.refuse);
+    // An approved preview applies only while what it would change is what the person saw.
+    if (step.bindsTo !== undefined && review.bindsTo !== undefined && review.bindsTo.slice(0, 200) !== step.bindsTo) return refuse(STALE_APPROVAL);
   }
   const done = await tool.execute(tctx, input);
   if (!done.ok) return refuse(done.why);

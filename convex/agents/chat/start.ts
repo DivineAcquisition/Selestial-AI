@@ -12,7 +12,7 @@ import { AGENT_PROFILES } from "../../lib/departments";
 import { notFound, userError } from "../../lib/errors";
 import type { Role } from "../../lib/roles";
 import type { Agent } from "../../lib/statuses";
-import { activeRun, enqueueAgentRun } from "../runtime/runs";
+import { activeRun, enqueueAgentRun, PERSON_STEPS } from "../runtime/runs";
 import { runtimeEnabled, runtimeOffered, stopReason } from "../runtime/settings";
 import { THREAD_PREFIX } from "./feed";
 
@@ -34,8 +34,8 @@ export async function availability(ctx: QueryCtx | MutationCtx, access: Access, 
   if (!runtimeOffered(agent)) return { ok: false, why: `${AGENT_PROFILES[agent].name} isn't available to chat with yet.` };
   const verdict = agentVerdict(access.company, agent);
   if (!verdict.ok && agent !== "prospector") return { ok: false, why: verdict.message, fix: "plan" };
-  if (!(await runtimeEnabled(ctx, access.companyId, agent))) return { ok: false, why: `${AGENT_PROFILES[agent].name} isn't switched on to work as an agent. The Owner turns it on in Settings → Agents.`, fix: "settings" };
-  const stop = await stopReason(ctx, access.company, agent);
+  if (!(await runtimeEnabled(ctx, access.companyId, agent, true))) return { ok: false, why: `${AGENT_PROFILES[agent].name} is switched off. The Owner switches it back on in Settings → Agents.`, fix: "settings" };
+  const stop = await stopReason(ctx, access.company, agent, true);
   if (stop) return { ok: false, why: stop };
   return { ok: true };
 }
@@ -150,10 +150,10 @@ export async function startAgentChat(ctx: MutationCtx, access: Access, input: St
     // Joining a run already working: only the new words, as it already has the conversation.
     goal: busy ? `${via === "selestial" ? "Selestial AI" : access.member.name || "They"} added: ${text}` : goal,
     ...(images.length ? { images } : {}),
-    limits: { maxSteps: 24 },
+    limits: { maxSteps: PERSON_STEPS },
     ...(input.deep && via === "person" ? { reasoning: { deep: true, requestedBy: access.member._id } } : {}),
   });
-  if (!started) throw userError(`${AGENT_PROFILES[input.agent].name} isn't switched on to work as an agent.`);
+  if (!started) throw userError(`${AGENT_PROFILES[input.agent].name} can't take work as an agent right now.`);
   await ctx.db.patch(messageId, { runId: started.runId });
   await ctx.db.patch(thread._id, { lastAt: now, preview: (text || "Pictures").slice(0, 160) });
   const read = await ctx.db

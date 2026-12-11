@@ -1,42 +1,46 @@
 /**
- * Tools that free an agent from its fixed workflow (the Owner's direction, December 10, 2026): any agent can look
- * anything up, prepare drafts, ask another agent for work, and come back to a task later. Its own lane's tools
- * still do the work that reaches people or moves money, through the gate at the Owner's level.
+ * Tools that free an agent from its fixed workflow (the Owner's direction, December 10, 2026), and let it do in the
+ * app whatever a person asks of it (December 11, 2026, with use_app_action in tools/appActions.ts):
  *
- *  - look_up: any of Company Chat's read tools (lib/chat/tools.ts), the same functions a person's chat uses: the
- *    schedule, customers, cleaners, jobs, invoices, quality cases, sales pipeline, services and prices, documents.
- *  - prepare_draft: Company Chat's drafting tools. A draft sends nothing.
- *  - ask_agent: starts a run of another agent with a task. A run that was itself asked can't ask again, so a chain
- *    of requests never fans out.
+ *  - look_up: any of Company Chat's read tools (lib/chat/tools.ts), the same functions a person's chat uses.
+ *  - prepare_draft: any of Company Chat's drafting tools. A draft sends nothing.
+ *  - view_visit_photos, search_saved_drafts: a visit's photos for the agent to look at, and the person's saved drafts.
+ *  - ask_agent: starts a run of another agent with a task, up to three hand-offs deep.
  *  - follow_up_later: starts a run of this agent later with a note of what to do, for work that takes days.
  *
- * A chat tool runs here as the person the work is for would run it in chat: whoever wrote in the agent chat this run
- * answers, or a run it was asked or scheduled from. A manager reads and drafts only what their own role and areas allow,
- * so an agent's chat never opens a record to someone Company Chat would refuse. A run nobody asked for in a chat (an
- * event, a schedule) works at the Owner's level, as agents do; the gate decides every action that changes anything
- * outside drafts. Chat tools that belong to one chat conversation, and those that need the chat engine's model work,
- * are not offered.
+ * Who acts. A run a person asked for (agentRuns.requestedBy, carried into the asks and follow-ups that come from it)
+ * acts as that person, read again with their current role and areas at every call: an agent's chat never does or reads
+ * what Company Chat would refuse them. A run nobody asked for (an event, a schedule) reads and drafts at the Owner's
+ * level. Pausing, the kill switches and the daily limit apply as to every runtime tool.
  */
 import type { Doc, Id } from "../../_generated/dataModel";
-import { ALL_TOOLS, areaBlock, checkInput, roleAllows, specialistBlock, type ChatTool, type ToolCtx as ChatToolCtx } from "../../lib/chat/tools";
+import { ALL_TOOLS, areaBlock, checkInput, roleAllows, specialistBlock, type ChatTool, type Outcome, type ToolCtx as ChatToolCtx } from "../../lib/chat/tools";
 import type { Field } from "../../lib/chat/fields";
+import { featureOn } from "../../lib/ai/media";
+import { jobEvidence } from "../../lib/dispatch/live";
 import { AGENT_PROFILES } from "../../lib/departments";
 import { roleOf, type Role } from "../../lib/roles";
 import { AGENTS, type Agent } from "../../lib/statuses";
 import { enqueueAgentRun } from "../runtime/runs";
-import { defineTool, type AgentTool, type Executed, type ToolCtx } from "../runtime/tool";
+import { defineTool, MAX_TOOL_IMAGES, type AgentTool, type Executed, type Review, type ToolCtx } from "../runtime/tool";
 
 const HOUR = 60 * 60_000;
 const DAY = 24 * HOUR;
 
-/** Chat tools tied to one chat conversation, or that hand work to the chat engine: not offered to agents. */
-const CHAT_ONLY = new Set(["read_applicant_brief", "read_agent_chat", "review_visit_photos", "review_video", "search_company_documents"]);
-/** Drafting tools that create nothing outside a draft and need no conversation. */
-const DRAFTS = new Set(["save_role_draft", "edit_application", "save_message_wording", "set_reminder_timing", "draft_client_message", "draft_customer_message", "draft_coaching_follow_up", "draft_google_review_reply", "prepare_payment_reminders"]);
+/**
+ * Company Chat tools an agent is not given, each for a reason:
+ *  - read_agent_chat: reads another person's agent chat, from Company Chat;
+ *  - the applicant brief tools: they belong to one Company Chat conversation's applicant files;
+ *  - review_visit_photos, review_video, search_company_documents: Company Chat's engine does their model work. An agent
+ *    looks at a visit's photos itself (view_visit_photos) and searches saved drafts (search_saved_drafts);
+ *  - prepare_configuration_plan: an agent prepares its own plan of its own setup (agents/tools/configuration.ts);
+ *  - hand_to_agent: Company Chat's way to reach an agent. Agents use ask_agent.
+ */
+export const NOT_FOR_AGENTS: ReadonlySet<string> = new Set(["read_agent_chat", "read_applicant_brief", "prepare_applicant_brief", "correct_applicant_brief", "review_visit_photos", "review_video", "search_company_documents", "prepare_configuration_plan", "hand_to_agent"]);
 
-export const LOOKUPS: readonly ChatTool[] = ALL_TOOLS.filter((tool) => tool.kind === "read" && !tool.confirm && !CHAT_ONLY.has(tool.name));
-export const DRAFTERS: readonly ChatTool[] = ALL_TOOLS.filter((tool) => tool.kind === "draft" && DRAFTS.has(tool.name));
-
+const offered = (tool: ChatTool) => !NOT_FOR_AGENTS.has(tool.name);
+export const LOOKUPS: readonly ChatTool[] = ALL_TOOLS.filter((tool) => offered(tool) && tool.kind === "read" && !tool.confirm);
+export const DRAFTERS: readonly ChatTool[] = ALL_TOOLS.filter((tool) => offered(tool) && tool.kind === "draft" && !tool.confirm);
 /** "find_records(kind, query)" with optional arguments marked "?". */
 function signature(tool: ChatTool): string {
   const args = Object.entries(tool.input.properties).map(([key, field]: [string, Field]) => `${key}${field.optional ? "?" : ""}`);
@@ -47,39 +51,107 @@ function catalog(tools: readonly ChatTool[]): string {
   return tools.map((tool) => `- ${signature(tool)}: ${tool.description.split(/(?<=\.)\s/)[0].slice(0, 160)}`).join("\n");
 }
 
-/** The company's Owner, as whom a chat tool runs here. */
+/** The company's Owner, as whom a chat tool runs when nobody asked for the work. */
 export async function ownerOf(ctx: ToolCtx): Promise<Doc<"members"> | null> {
   const members = await ctx.db.query("members").withIndex("by_company", (q) => q.eq("companyId", ctx.run.companyId)).take(200);
   return members.find((member) => member.role === "owner" && member.status === "active") ?? members.find((member) => member.role === "owner") ?? null;
 }
 
-/** How far back through asked and scheduled runs the person behind a run is looked for. */
+/** How far back through asked and scheduled runs the person or the hand-offs behind a run are looked for. */
 const MAX_CHAIN = 8;
+/** How many times one piece of work may be passed from agent to agent. */
+export const MAX_ASK_DEPTH = 3;
+
+async function activeMember(ctx: ToolCtx, memberId: Id<"members">): Promise<Doc<"members"> | "gone"> {
+  const member = await ctx.db.get(memberId);
+  return member && member.companyId === ctx.run.companyId && member.status === "active" ? member : "gone";
+}
+
+async function parentOf(ctx: ToolCtx, run: Doc<"agentRuns">): Promise<Doc<"agentRuns"> | null> {
+  const ref = run.trigger.ref;
+  if (ref?.table !== "agentRuns") return null;
+  const parentId: Id<"agentRuns"> | null = ctx.db.normalizeId("agentRuns", ref.id);
+  const parent: Doc<"agentRuns"> | null = parentId ? await ctx.db.get(parentId) : null;
+  return parent && parent.companyId === ctx.run.companyId ? parent : null;
+}
 
 /**
- * The person this run works for: the one who wrote in the agent chat that started it, directly or through runs it
- * asked or scheduled (ask_agent, follow_up_later). Null when no person's chat is behind it (an event or a schedule);
- * "gone" when that person is no longer an active member of the company.
+ * The person this run works for: the one whose request started it (agentRuns.requestedBy), directly or through the runs
+ * it was asked or scheduled from. Null when no person is behind it (an event or a schedule); "gone" when that person is
+ * no longer an active member of the company.
  */
 export async function actingMember(ctx: ToolCtx): Promise<Doc<"members"> | null | "gone"> {
   let run: Doc<"agentRuns"> | null = ctx.run;
   for (let depth = 0; run && depth < MAX_CHAIN; depth++) {
+    if (run.requestedBy) return activeMember(ctx, run.requestedBy.memberId);
     const ref: { table: string; id: string } | undefined = run.trigger.ref;
     if (!ref) return null;
+    // Runs from before requestedBy was recorded: the chat thread names its person.
     if (ref.table === "agentThreads") {
       const threadId = ctx.db.normalizeId("agentThreads", ref.id);
       const thread = threadId ? await ctx.db.get(threadId) : null;
       if (!thread || thread.companyId !== ctx.run.companyId || thread.kind !== "chat" || !thread.memberId) return null;
-      const member = await ctx.db.get(thread.memberId);
-      return member && member.companyId === ctx.run.companyId && member.status === "active" ? member : "gone";
+      return activeMember(ctx, thread.memberId);
     }
-    if (ref.table !== "agentRuns") return null;
-    const parentId: Id<"agentRuns"> | null = ctx.db.normalizeId("agentRuns", ref.id);
-    const parent: Doc<"agentRuns"> | null = parentId ? await ctx.db.get(parentId) : null;
-    run = parent && parent.companyId === ctx.run.companyId ? parent : null;
+    run = await parentOf(ctx, run);
   }
-  // A chain longer than any the tools make: treated as nobody's, so it is never read above a person's level by accident.
+  // A chain longer than any the tools make: treated as nobody's, so it is never done above a person's level by accident.
   return run ? "gone" : null;
+}
+
+/** How many hand-offs (ask_agent) led to this run. */
+async function askDepth(ctx: ToolCtx): Promise<number> {
+  let depth = 0;
+  let run: Doc<"agentRuns"> | null = ctx.run;
+  for (let hops = 0; run && hops < MAX_CHAIN; hops++) {
+    if (run.trigger.name === "agent.ask") depth++;
+    run = await parentOf(ctx, run);
+  }
+  return depth;
+}
+
+type Acting = { ok: true; member: Doc<"members">; role: Role; person: boolean } | { ok: false; why: string };
+
+/** Who a chat tool runs as now: the person who approved this step, the person the work is for, or the Owner. */
+async function actingNow(ctx: ToolCtx): Promise<Acting> {
+  if (ctx.approvedBy) {
+    const approver = await activeMember(ctx, ctx.approvedBy);
+    if (approver === "gone") return { ok: false, why: "The person who approved this no longer has access to the company." };
+    return { ok: true, member: approver, role: roleOf(approver.role), person: true };
+  }
+  const person = await actingMember(ctx);
+  if (person === "gone") return { ok: false, why: "The person this work is for no longer has access to the company, so nothing is done for them." };
+  if (person) return { ok: true, member: person, role: roleOf(person.role), person: true };
+  const owner = await ownerOf(ctx);
+  if (!owner) return { ok: false, why: "The company has no Owner on record." };
+  return { ok: true, member: owner, role: "owner", person: false };
+}
+
+/**
+ * Company Chat's tool context for an agent's run. There is no chat conversation or chat run: the tools record the
+ * agent's run as the origin (lib/chat/origin.ts), and a look-up of the conversation finds none.
+ */
+function chatCtxFor(ctx: ToolCtx, member: Doc<"members">, role: Role): ChatToolCtx {
+  const db = new Proxy(ctx.db, {
+    get(target, prop) {
+      if (prop === "get") return (...args: unknown[]) => (args.some((arg) => arg === undefined || arg === null || arg === "") ? Promise.resolve(null) : (target.get as (...a: unknown[]) => unknown)(...args));
+      const value = Reflect.get(target, prop, target) as unknown;
+      return typeof value === "function" ? (value as (...a: unknown[]) => unknown).bind(target) : value;
+    },
+  });
+  return Object.assign(Object.create(null), ctx, {
+    db,
+    scheduler: ctx.scheduler,
+    storage: ctx.storage,
+    auth: ctx.auth,
+    company: ctx.company,
+    member,
+    role,
+    conversationId: undefined as unknown as Id<"conversations">,
+    runId: undefined as unknown as Id<"chatRuns">,
+    idempotencyKey: ctx.idempotencyKey,
+    agentRun: { id: ctx.run._id, agent: ctx.run.agent },
+  }) as ChatToolCtx;
 }
 
 function parseArgs(text: unknown): Record<string, unknown> | string {
@@ -93,7 +165,10 @@ function parseArgs(text: unknown): Record<string, unknown> | string {
   }
 }
 
-async function runChatTool(ctx: ToolCtx, tools: readonly ChatTool[], input: Record<string, unknown>): Promise<Executed> {
+type Prepared = { ok: true; tool: ChatTool; args: Record<string, unknown>; chatCtx: ChatToolCtx; acting: Extract<Acting, { ok: true }> } | { ok: false; why: string };
+
+/** The chat tool asked for, its checked arguments, and the context it runs in, after every check Company Chat makes. */
+async function prepare(ctx: ToolCtx, tools: readonly ChatTool[], input: Record<string, unknown>): Promise<Prepared> {
   const tool = tools.find((candidate) => candidate.name === input.tool);
   if (!tool) return { ok: false, why: `There is no tool "${String(input.tool)}" here.` };
   const args = parseArgs(input.arguments);
@@ -106,26 +181,27 @@ async function runChatTool(ctx: ToolCtx, tools: readonly ChatTool[], input: Reco
   }
   const blocked = specialistBlock(ctx.company, tool);
   if (blocked) return { ok: false, why: blocked };
-  // As the person the work is for, when a person's chat is behind it; otherwise at the Owner's level.
-  const person = await actingMember(ctx);
-  if (person === "gone") return { ok: false, why: "The person this work is for no longer has access to the company, so nothing is looked up for them." };
-  const member = person ?? (await ownerOf(ctx));
-  if (!member) return { ok: false, why: "The company has no Owner on record, so this can't be looked up." };
-  const role: Role = person ? roleOf(person.role) : "owner";
-  if (!roleAllows(role, tool.minimumRole)) return { ok: false, why: `${signature(tool)} isn't open to the person you're working for (their role is ${role}). Tell them to ask the Owner.` };
-  const area = areaBlock(member, role, tool);
+  const acting = await actingNow(ctx);
+  if (!acting.ok) return acting;
+  if (!roleAllows(acting.role, tool.minimumRole)) return { ok: false, why: `${signature(tool)} isn't open to the person you're working for (their role is ${acting.role}). Tell them to ask the Owner.` };
+  const area = areaBlock(acting.member, acting.role, tool);
   if (area) return { ok: false, why: area };
-  const chatCtx: ChatToolCtx = {
-    ...ctx,
-    company: ctx.company,
-    member,
-    role,
-    // Never read by the tools offered here (CHAT_ONLY keeps out the ones that do).
-    conversationId: "" as unknown as Id<"conversations">,
-    runId: ctx.run._id as unknown as Id<"chatRuns">,
-    idempotencyKey: ctx.idempotencyKey,
-  };
-  const outcome = await tool.run(chatCtx, checked);
+  return { ok: true, tool, args: checked, chatCtx: chatCtxFor(ctx, acting.member, acting.role), acting };
+}
+
+/** A chat tool's step, as Company Chat runs it: a refusal it throws is an answer, not a failure of the run. */
+async function attempt(step: (ctx: ChatToolCtx, args: Record<string, unknown>) => Promise<Outcome>, chatCtx: ChatToolCtx, args: Record<string, unknown>): Promise<Outcome> {
+  try {
+    return await step(chatCtx, args);
+  } catch (error) {
+    const message = (error as { data?: { message?: unknown } }).data?.message;
+    if (typeof message === "string") return { status: "refused", why: message };
+    if (error instanceof Error && error.message) return { status: "refused", why: error.message.slice(0, 300) };
+    return { status: "refused", why: "This step failed inside Selestial; nothing more was done for it." };
+  }
+}
+
+function executed(outcome: Outcome): Executed {
   switch (outcome.status) {
     case "done":
     case "proposed":
@@ -134,27 +210,33 @@ async function runChatTool(ctx: ToolCtx, tools: readonly ChatTool[], input: Reco
     case "unavailable":
       return { ok: false, why: outcome.why };
     case "needs_approval":
-      return { ok: false, why: "That needs a person's approval in Company Chat. Use your own tool for it, or notify_owner." };
+      return { ok: false, why: "That needs a person to approve its exact preview first. Use use_app_action for it." };
     case "deferred":
       return { ok: false, why: "That one only runs in Company Chat." };
   }
 }
 
-const OTHER_AGENTS = AGENTS.filter((agent) => agent !== "prospector");
+async function runChatTool(ctx: ToolCtx, tools: readonly ChatTool[], input: Record<string, unknown>): Promise<Executed> {
+  const prepared = await prepare(ctx, tools, input);
+  if (!prepared.ok) return prepared;
+  return executed(await attempt(prepared.tool.run, prepared.chatCtx, prepared.args));
+}
 
-export const WORKSPACE_TOOLS: AgentTool[] = [
+const toolInput = (tools: readonly ChatTool[], example: string) => ({
+  type: "object" as const,
+  properties: {
+    tool: { type: "string" as const, enum: tools.map((tool) => tool.name) },
+    arguments: { type: "string" as const, max: 4000, optional: true, description: `The arguments as a JSON object, for example ${example}.` },
+  },
+});
+
+const SHARED_WORKSPACE_TOOLS: AgentTool[] = [
   defineTool({
     name: "look_up",
     agent: "any",
     description: `Look anything up in the company's records, beyond your own tools: pick one of these and pass its arguments as a JSON object (names with "?" are optional).\n${catalog(LOOKUPS)}`,
     risk: "read",
-    input: {
-      type: "object",
-      properties: {
-        tool: { type: "string", enum: LOOKUPS.map((tool) => tool.name) },
-        arguments: { type: "string", max: 4000, optional: true, description: 'The arguments as a JSON object, for example {"kind":"customers","query":"smith"}.' },
-      },
-    },
+    input: toolInput(LOOKUPS, '{"kind":"customers","query":"smith"}'),
     execute: (ctx, input) => runChatTool(ctx, LOOKUPS, input),
   }),
   defineTool({
@@ -162,32 +244,85 @@ export const WORKSPACE_TOOLS: AgentTool[] = [
     agent: "any",
     description: `Prepare a draft a person or your own send tools can use. A draft sends nothing. Pick one and pass its arguments as a JSON object.\n${catalog(DRAFTERS)}`,
     risk: "internal_write",
-    input: {
-      type: "object",
-      properties: {
-        tool: { type: "string", enum: DRAFTERS.map((tool) => tool.name) },
-        arguments: { type: "string", max: 4000, optional: true, description: "The arguments as a JSON object." },
-      },
-    },
+    input: toolInput(DRAFTERS, '{"title":"Welcome letter","kind":"letter","content":"..."}'),
     execute: (ctx, input) => runChatTool(ctx, DRAFTERS, input),
+  }),
+  defineTool({
+    name: "view_visit_photos",
+    agent: "any",
+    description: "Look at the photos a cleaner uploaded for one visit, with its checklist: you are shown up to six photos, after-photos first. Describe what is visible; never judge a worker from photos.",
+    risk: "read",
+    input: { type: "object", properties: { jobId: { type: "string", max: 64, description: "The visit's id (jobs)." } } },
+    async execute(ctx, input) {
+      const jobId = ctx.db.normalizeId("jobs", String(input.jobId));
+      const job = jobId ? await ctx.db.get(jobId) : null;
+      if (!job || job.companyId !== ctx.run.companyId) return { ok: false, why: "There is no such visit." };
+      if (!featureOn(ctx.company, "photoReview")) return { ok: false, why: "The Owner has switched photo review off for this company." };
+      const order = { after: 0, issue: 1, item: 2, before: 3 } as const;
+      const photos = (await jobEvidence(ctx, job)).sort((a, b) => order[a.kind] - order[b.kind] || a.uploadedAt - b.uploadedAt);
+      if (!photos.length) return { ok: false, why: "No photos were uploaded for this visit." };
+      const items = await ctx.db
+        .query("checklistItems")
+        .withIndex("by_company_job", (q) => q.eq("companyId", ctx.run.companyId).eq("jobId", job._id))
+        .take(60);
+      return {
+        ok: true,
+        summary: `Looked at ${Math.min(photos.length, MAX_TOOL_IMAGES)} of the visit's ${photos.length} photo${photos.length === 1 ? "" : "s"}.`,
+        images: photos.slice(0, MAX_TOOL_IMAGES).map((photo) => photo.storageId),
+        display: [{ kind: "images", title: `Visit photos (${photos.length})`, storageIds: photos.slice(0, 12).map((photo) => photo.storageId) }],
+        result: { scope: job.scope ?? null, photos: photos.slice(0, MAX_TOOL_IMAGES).map((photo) => ({ kind: photo.kind, uploadedAt: photo.uploadedAt })), checklist: items.map((item) => item.label) },
+      };
+    },
+  }),
+  defineTool({
+    name: "search_saved_drafts",
+    agent: "any",
+    description: "Search the saved drafts (documents made in Company Chat or by an agent) of the person you're working for, by words in the title or text. Returns matching drafts with a passage from each.",
+    risk: "read",
+    input: { type: "object", properties: { query: { type: "string", max: 200 } } },
+    async execute(ctx, input) {
+      if (!featureOn(ctx.company, "documentSearch")) return { ok: false, why: "The Owner has switched document search off for this company." };
+      const acting = await actingNow(ctx);
+      if (!acting.ok) return acting;
+      const words = String(input.query).toLowerCase().split(/\s+/).filter((word) => word.length > 1).slice(0, 8);
+      if (!words.length) return { ok: false, why: "Say what to look for." };
+      const drafts = await ctx.db
+        .query("chatArtifacts")
+        .withIndex("by_company_creator_updated", (q) => q.eq("companyId", ctx.run.companyId).eq("createdBy", acting.member._id))
+        .order("desc")
+        .take(60);
+      const found: { artifactId: Id<"chatArtifacts">; title: string; version: number; passage: string }[] = [];
+      for (const draft of drafts) {
+        const version = await ctx.db
+          .query("chatArtifactVersions")
+          .withIndex("by_company_artifact_version", (q) => q.eq("companyId", ctx.run.companyId).eq("artifactId", draft._id).eq("version", draft.currentVersion))
+          .first();
+        const text = `${draft.title}\n${version?.content ?? ""}`;
+        const lower = text.toLowerCase();
+        if (!words.every((word) => lower.includes(word))) continue;
+        const at = Math.max(0, lower.indexOf(words[0]) - 120);
+        found.push({ artifactId: draft._id, title: draft.title, version: draft.currentVersion, passage: text.slice(at, at + 400) });
+        if (found.length >= 8) break;
+      }
+      return { ok: true, summary: found.length ? `Found ${found.length} saved draft${found.length === 1 ? "" : "s"}` : "No saved draft matches", result: { drafts: found } };
+    },
   }),
   defineTool({
     name: "ask_agent",
     agent: "any",
-    description:
-      "Ask another agent to do a piece of work that is theirs (Sales books and quotes, Dispatch staffs visits, Customer Care answers clients, Retention keeps customers, Quality reviews visits, Marketing drafts content, Recruiter hires). Say exactly what to do and give the facts and record ids they need. They work under their own permissions.",
+    description: `Ask another agent to do a piece of work that is theirs (Sales books and quotes, Dispatch staffs visits, Customer Care answers clients, Retention keeps customers, Quality reviews visits, Marketing drafts content, Recruiter hires, Prospector finds new business accounts). Say exactly what to do and give the facts and record ids they need. They work under their own permissions, for the same person. Work can be passed on at most ${MAX_ASK_DEPTH} times.`,
     risk: "internal_write",
     input: {
       type: "object",
       properties: {
-        agent: { type: "string", enum: OTHER_AGENTS },
+        agent: { type: "string", enum: [...AGENTS] },
         task: { type: "string", max: 1500, description: "What to do, with the facts and record ids." },
       },
     },
     async execute(ctx, input) {
       const to = input.agent as Agent;
       if (to === ctx.run.agent) return { ok: false, why: "That is you. Do the work, or use follow_up_later." };
-      if (ctx.run.trigger.name === "agent.ask") return { ok: false, why: "This work was asked of you by another agent, so you can't pass it on. Do what you can, or notify_owner." };
+      if ((await askDepth(ctx)) >= MAX_ASK_DEPTH) return { ok: false, why: `This work has already been passed on ${MAX_ASK_DEPTH} times, so it can't be passed on again. Do what you can, or notify_owner.` };
       const from = AGENT_PROFILES[ctx.run.agent].name;
       const started = await enqueueAgentRun(ctx, {
         companyId: ctx.run.companyId,
@@ -196,8 +331,10 @@ export const WORKSPACE_TOOLS: AgentTool[] = [
         entityKey: `ask:${ctx.idempotencyKey}`.slice(0, 200),
         dedupKey: `ask:${ctx.idempotencyKey}`,
         goal: `${from} asked you: ${String(input.task)}`,
+        // Still the person's request: the asked agent works for them, as far as their role allows.
+        ...(ctx.run.requestedBy ? { requestedBy: ctx.run.requestedBy } : {}),
       });
-      if (!started) return { ok: false, why: `${AGENT_PROFILES[to].name} isn't switched on to work as an agent. Use notify_owner instead.` };
+      if (!started) return { ok: false, why: `${AGENT_PROFILES[to].name} can't take work as an agent right now. Use notify_owner instead.` };
       return { ok: true, summary: `Asked ${AGENT_PROFILES[to].name}: ${String(input.task).slice(0, 160)}`, result: { runId: started.runId, outcome: started.outcome } };
     },
   }),
@@ -224,6 +361,7 @@ export const WORKSPACE_TOOLS: AgentTool[] = [
         dedupKey: `later:${ctx.idempotencyKey}`,
         goal: `Your follow-up from earlier (${ctx.run.entityKey}): ${String(input.note)}`,
         delayMs: Math.round(Math.min(hours * HOUR, 30 * DAY)),
+        ...(ctx.run.requestedBy ? { requestedBy: ctx.run.requestedBy } : {}),
       });
       if (!started) return { ok: false, why: "The agent runtime is off for you, so nothing was scheduled." };
       const at = new Date(ctx.now + hours * HOUR).toISOString();
@@ -231,3 +369,6 @@ export const WORKSPACE_TOOLS: AgentTool[] = [
     },
   }),
 ];
+
+/** The workspace tools every agent has. Actions in the app are use_app_action (tools/appActions.ts). */
+export const WORKSPACE_TOOLS: AgentTool[] = SHARED_WORKSPACE_TOOLS;

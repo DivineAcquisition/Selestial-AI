@@ -20,6 +20,21 @@ import { bumpUsage, runtimeEnabled } from "./settings";
 const MINUTE = 60_000;
 export const DEFAULT_LIMITS = { maxSteps: 12, maxCostMicros: 500_000, timeoutMs: 8 * MINUTE } as const;
 
+/** Steps for work a person asked for, and the asks and follow-ups that come from it, as an agent chat gets. */
+export const PERSON_STEPS = 24;
+
+/**
+ * A run a person asked for (or one that comes from such a run) can take as many steps as an agent chat, whatever level
+ * the router chose, so asked-for work isn't cut off half done. Its cost and time are never below the defaults either.
+ */
+export function personLimits(route: Doc<"agentRuns">["limits"]): Doc<"agentRuns">["limits"] {
+  return {
+    maxSteps: Math.max(route.maxSteps, PERSON_STEPS),
+    maxCostMicros: Math.max(route.maxCostMicros, DEFAULT_LIMITS.maxCostMicros),
+    timeoutMs: Math.max(route.timeoutMs, DEFAULT_LIMITS.timeoutMs),
+  };
+}
+
 export type Trigger = Doc<"agentRuns">["trigger"];
 export type Untrusted = { from?: string; channel?: string; text: string };
 
@@ -61,7 +76,7 @@ export async function enqueueAgentRun(
     reasoning?: Reasoning;
   },
 ): Promise<Enqueued | null> {
-  if (!(await runtimeEnabled(ctx, input.companyId, input.agent))) return null;
+  if (!(await runtimeEnabled(ctx, input.companyId, input.agent, input.requestedBy !== undefined))) return null;
   const dedupKey = input.dedupKey.slice(0, 300);
   const seen = await ctx.db
     .query("agentRuns")
@@ -98,7 +113,7 @@ export async function enqueueAgentRun(
     inputTokens: 0,
     outputTokens: 0,
     costMicros: 0,
-    limits: input.limits ? { ...DEFAULT_LIMITS, ...input.limits } : { ...route.limits },
+    limits: input.limits ? { ...DEFAULT_LIMITS, ...input.limits } : input.requestedBy ? personLimits(route.limits) : { ...route.limits },
     route: { level: route.level, tier: route.tier, ...(route.model ? { model: route.model } : {}), why: route.why.slice(0, 400), version: route.version },
     createdAt: now,
   });

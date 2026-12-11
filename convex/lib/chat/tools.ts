@@ -29,6 +29,9 @@ import type { Actor } from "../events";
 import { runTool as recruiterTool, type ToolInput as RecruiterInput, type ToolName as RecruiterToolName } from "../recruiter/tools";
 import { isManager, isOwner, type Role } from "../roles";
 import { AGENTS, type Agent } from "../statuses";
+import { assistantAuthor, chatRecord } from "./origin";
+
+export { assistantAuthor, chatRecord };
 import { qualityTaskHidden } from "../quality/cases";
 import { liveTaskByKey, openTask } from "../taskState";
 import { addLocalDays, atLocalMinute, clock, dayName } from "../time";
@@ -80,6 +83,11 @@ export type ToolCtx = MutationCtx & {
   runId: Id<"chatRuns">;
   /** Names this one action. A specialist tool is recorded under it, so a retry is carried out once. */
   idempotencyKey: string;
+  /**
+   * Set when an agent runs this tool for someone (agents/tools/workspace.ts), outside any Company Chat: there is no
+   * conversation or chat run then, and what the tool writes is recorded as that agent's work.
+   */
+  agentRun?: { id: Id<"agentRuns">; agent: Agent };
 };
 
 export type Preview = { summary: string; lines: string[]; bindsTo: string };
@@ -826,7 +834,7 @@ const TOOLS: ChatTool[] = [
       },
     },
     run: async (ctx, args) => {
-      const artifactId = await createArtifact(ctx, { companyId: ctx.company._id, memberId: ctx.member._id, conversationId: ctx.conversationId, title: args.title as string, kind: args.kind as ArtifactKind, content: args.content as string, linked: args.linked as never, author: { kind: "assistant", runId: ctx.runId }, actor: CHAT_ACTOR(ctx) });
+      const artifactId = await createArtifact(ctx, { companyId: ctx.company._id, memberId: ctx.member._id, conversationId: ctx.conversationId, title: args.title as string, kind: args.kind as ArtifactKind, content: args.content as string, linked: args.linked as never, author: assistantAuthor(ctx), actor: CHAT_ACTOR(ctx) });
       const open = unresolvedFields(args.content as string);
       return { status: "done", summary: `Saved "${String(args.title)}" as a draft (version 1)`, data: { artifactId, version: 1, unresolved: open }, artifact: { artifactId, version: 1 } };
     },
@@ -860,7 +868,7 @@ const TOOLS: ChatTool[] = [
       const artifact = await readableArtifact(ctx, ctx.company._id, ctx.member._id, args.artifactId as string).catch(() => null);
       if (!artifact) return refused("No such draft.");
       try {
-        const version = await reviseArtifact(ctx, artifact, { baseVersion: args.baseVersion as number, content: args.content as string, note: args.note as string | undefined, author: { kind: "assistant", runId: ctx.runId }, actor: CHAT_ACTOR(ctx) });
+        const version = await reviseArtifact(ctx, artifact, { baseVersion: args.baseVersion as number, content: args.content as string, note: args.note as string | undefined, author: assistantAuthor(ctx), actor: CHAT_ACTOR(ctx) });
         return { status: "done", summary: version === artifact.currentVersion ? `"${artifact.title}" was already this text (version ${version})` : `Saved "${artifact.title}" version ${version}`, data: { artifactId: artifact._id, version, unresolved: unresolvedFields(args.content as string) }, artifact: { artifactId: artifact._id, version } };
       } catch (error) {
         return refused((error as { data?: { message?: string } }).data?.message ?? "The draft could not be revised.");

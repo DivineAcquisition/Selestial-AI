@@ -14,7 +14,7 @@ import type { ArtifactKind, ArtifactState, ContextRef } from "./schema";
 
 export const MAX_CONTENT = 200_000;
 
-type Author = { kind: "assistant"; runId: Id<"chatRuns"> } | { kind: "member"; memberId: Id<"members"> };
+type Author = { kind: "assistant"; runId: Id<"chatRuns"> } | { kind: "member"; memberId: Id<"members"> } | { kind: "agent"; agent: string; runId: Id<"agentRuns"> };
 
 function content(value: string): string {
   if (value.length > MAX_CONTENT) throw userError("The document is too long to save.");

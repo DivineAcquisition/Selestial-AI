@@ -76,11 +76,15 @@ describe("agent chat", () => {
     setTestTools("recruiter", null);
   });
 
-  it("says why an agent can't chat until the Owner switches it on", async () => {
+  it("answers without being switched on, and says why once the Owner switches it off", async () => {
     const s = await setup();
+    const before = await s.as.query(api.agentChat.agents, { companyId: s.companyId });
+    expect(before.find((a) => a.agent === "recruiter")).toMatchObject({ available: true });
+    await s.as.mutation(api.agentRuntime.setAgent, { companyId: s.companyId, agent: "recruiter", enabled: true });
+    await s.as.mutation(api.agentRuntime.setAgent, { companyId: s.companyId, agent: "recruiter", enabled: false });
     const listed = await s.as.query(api.agentChat.agents, { companyId: s.companyId });
     expect(listed.find((a) => a.agent === "recruiter")).toMatchObject({ available: false, fix: "settings" });
-    expect(await refusal(s.as.mutation(api.agentChat.send, { companyId: s.companyId, agent: "recruiter", text: "Who applied today?" }))).toMatch(/switched on/);
+    expect(await refusal(s.as.mutation(api.agentChat.send, { companyId: s.companyId, agent: "recruiter", text: "Who applied today?" }))).toMatch(/switched off/);
   });
 
   it("answers through a run, showing its steps and what its tools display", async () => {
@@ -197,7 +201,8 @@ describe("agent chat", () => {
         return tool(name).run({ ...ctx, company, member, role: "owner", conversationId: "c" as never, runId: "r" as never, idempotencyKey: "k" }, args);
       });
 
-    // Off: the agent can't take work, and nothing is opened.
+    // Switched off by the Owner: the agent can't take work, and nothing is opened.
+    await s.as.mutation(api.agentRuntime.setAgent, { companyId: s.companyId, agent: "recruiter", enabled: false });
     expect(await call("hand_to_agent", { agent: "recruiter", task: "Who applied today?" })).toMatchObject({ status: "unavailable" });
     expect(await s.as.query(api.agentChat.threads, { companyId: s.companyId })).toEqual([]);
 
