@@ -22,7 +22,7 @@ import { applicationMessages, queueApplicantMessage, sendProblem } from "./outbo
 import { AWAITING_FORM, USABLE_CONTACT, type Stage } from "./schema";
 import { DAY, HOUR, recruiterSettings } from "./settings";
 import { invitationWords } from "./forms";
-import { followUpEmail, followUpText, partsFor } from "./words";
+import { followUpEmail, followUpText, invitationText, partsFor } from "./words";
 
 export const SEND_INVITATION = "recruiter.send_invitation";
 export const FOLLOW_UP = "recruiter.follow_up";
@@ -40,12 +40,12 @@ async function load(ctx: QueryCtx | MutationCtx, applicationId: Id<"applications
 }
 
 /**
- * The invitation emails planned for an application, oldest first, and whether one of them still stands.
- * One that failed, bounced or could not be planned never reached anyone, so it does not stand. One whose
+ * The invitations planned for an application (emails and texts), oldest first, and whether one of them still
+ * stands. One that failed, bounced or could not be planned never reached anyone, so it does not stand. One whose
  * fate is unknown does: it is not sent again without a person.
  */
 export async function invitationState(ctx: QueryCtx | MutationCtx, application: Pick<Doc<"applications">, "_id" | "companyId">): Promise<{ all: Doc<"messages">[]; standing: Doc<"messages"> | null; last: Doc<"messages"> | null }> {
-  const all = (await applicationMessages(ctx, application)).filter((message) => message.purpose === "application_invitation" && message.channel === "email").sort((a, b) => a.queuedAt - b.queuedAt);
+  const all = (await applicationMessages(ctx, application)).filter((message) => message.purpose === "application_invitation").sort((a, b) => a.queuedAt - b.queuedAt);
   const standing = all.find((message) => message.status !== "failed" && message.status !== "not_sent") ?? null;
   return { all, standing, last: all.at(-1) ?? null };
 }
@@ -70,8 +70,32 @@ export async function autoEligible(ctx: QueryCtx | MutationCtx, application: Doc
   return { ok: true, why: "A job board's notification, one clear address, a clear name, and an open role." };
 }
 
-/** Sends the invitation: one link, one email, once. The same call again returns the same message. */
-export async function sendInvitation(ctx: MutationCtx, applicationId: Id<"applications">, actor: Actor, options: { /** A person asked for it to be sent again. */ again?: boolean; /** The words a person edited, or an inquiry reply that carries the link. "{link}" is where the link goes. */ override?: { subject: string; body: string } } = {}): Promise<CarriedOut> {
+/**
+ * How the application link goes. A text goes only to an applicant who agreed to be texted (applicants.smsConsent,
+ * given on a form with the carrier wording); a phone number alone is not permission.
+ */
+export type InvitationChannels = "email" | "text" | "email_and_text";
+
+/**
+ * Sends the invitation: one link, once, by email and, where the applicant agreed to texts, by text too. The same
+ * call again returns the same messages. Without `by`, it emails, and also texts when they agreed to it; when there is
+ * no usable email address but they agreed to texts, the text alone goes.
+ */
+export async function sendInvitation(
+  ctx: MutationCtx,
+  applicationId: Id<"applications">,
+  actor: Actor,
+  options: {
+    /** A person asked for it to be sent again. */
+    again?: boolean;
+    /** The words a person edited, or an inquiry reply that carries the link. "{link}" is where the link goes. */
+    override?: { subject: string; body: string };
+    /** How it goes. Default: email, plus a text when the applicant agreed to texts. */
+    by?: InvitationChannels;
+    /** The text's own words, with "{link}" where the link goes. Default: the standard invitation text. */
+    text?: string;
+  } = {},
+): Promise<CarriedOut> {
   const found = await load(ctx, applicationId);
   if (!found) return { ok: false, detail: "The application no longer exists." };
   const { application, applicant, company, need } = found;
@@ -82,21 +106,41 @@ export async function sendInvitation(ctx: MutationCtx, applicationId: Id<"applic
   if (!stages.includes(application.stage)) return { ok: false, detail: `The application is already ${application.stage.replace(/_/g, " ")}.` };
   const gate = await sendProblem(ctx, application, applicant, "application_invitation", settings);
   if (gate || !need) return { ok: false, detail: gate ?? "The application is not matched to a role." };
-  if (!USABLE_CONTACT.includes(application.contact.status)) return { ok: false, detail: CONTACT_WORDS[application.contact.status] };
+
+  const consented = applicant.smsConsent !== undefined;
+  const by: InvitationChannels = options.by ?? (consented ? "email_and_text" : "email");
+  if (by !== "email" && !consented) return { ok: false, detail: `${applicant.name ?? "The applicant"} has not agreed to be texted, so the link can only be emailed.` };
+  const emailUsable = USABLE_CONTACT.includes(application.contact.status);
+  if (by === "email" && !emailUsable) return { ok: false, detail: CONTACT_WORDS[application.contact.status] };
+  if (options.text !== undefined && !options.text.includes("{link}")) return { ok: false, detail: "The text must include {link} where the application link goes." };
+  // Both asked for, and no usable address: the text alone goes, rather than nothing.
+  const sendEmail = by !== "text" && emailUsable;
+  const sendText = by !== "email";
 
   const link = await issueApplicantLink(ctx, { application, purpose: "apply", expiresAt: Date.now() + settings.linkTtlDays * DAY, actor });
-  const email = options.override ?? (await invitationWords(ctx, need, partsFor(company, settings.fromName, applicant, need.title), application.source));
-  // Every earlier attempt stays on the record. The next one is planned under its own key, so asking twice for the same attempt is still one email.
+  const parts = partsFor(company, settings.fromName, applicant, need.title);
+  // Every earlier attempt stays on the record. The next one is planned under its own key, so asking twice for the same attempt is still one message.
   const dedupeKey = invitations.last ? `${inviteKey(application._id)}:after:${invitations.last._id}` : inviteKey(application._id);
-  const message = await queueApplicantMessage(ctx, { company, application, applicant, purpose: "application_invitation", channel: "email", subject: email.subject, body: email.body, link, dedupeKey, actor });
-  if (message.status === "not_sent") {
-    await setNextAction(ctx, application, { what: `The invitation could not be sent. ${message.problem ?? ""}`.trim(), by: "owner", dueAt: Date.now() + DAY });
-    await askPerson(ctx, application, { what: "invitation", title: `Invitation not sent to ${applicant.name ?? "an applicant"}`, question: `${message.problem ?? "The invitation could not be sent."} Fix it, then send the invitation again.`, dueAt: Date.now() + DAY, completionCondition: "The invitation was sent, or the application was closed" });
-    return { ok: false, detail: message.problem ?? "The invitation could not be sent." };
+  const sent: Doc<"messages">[] = [];
+  if (sendEmail) {
+    const email = options.override ?? (await invitationWords(ctx, need, parts, application.source));
+    sent.push(await queueApplicantMessage(ctx, { company, application, applicant, purpose: "application_invitation", channel: "email", subject: email.subject, body: email.body, link, dedupeKey, actor }));
+  }
+  if (sendText) {
+    sent.push(await queueApplicantMessage(ctx, { company, application, applicant, purpose: "application_invitation", channel: "sms", body: options.text ?? invitationText(parts), link, dedupeKey: `${dedupeKey}:sms`, actor }));
+  }
+  const went = sent.filter((message) => message.status !== "not_sent");
+  if (!went.length) {
+    const problem = sent.map((message) => message.problem).filter(Boolean).join(" ") || "The invitation could not be sent.";
+    await setNextAction(ctx, application, { what: `The invitation could not be sent. ${problem}`.trim(), by: "owner", dueAt: Date.now() + DAY });
+    await askPerson(ctx, application, { what: "invitation", title: `Invitation not sent to ${applicant.name ?? "an applicant"}`, question: `${problem} Fix it, then send the invitation again.`, dueAt: Date.now() + DAY, completionCondition: "The invitation was sent, or the application was closed" });
+    return { ok: false, detail: problem };
   }
   await settleTask(ctx, application, "invitation", "The invitation was sent.");
   await setNextAction(ctx, application, { what: "Send the application invitation", by: "recruiter", dueAt: Date.now() + DAY });
-  return { ok: true, detail: `The invitation to ${applicant.name ?? "the applicant"} was handed to the email service.` };
+  const how = went.map((message) => (message.channel === "email" ? "handed to the email service" : "texted")).join(" and ");
+  const missed = sent.find((message) => message.status === "not_sent");
+  return { ok: true, detail: `The invitation to ${applicant.name ?? "the applicant"} was ${how}.${missed ? ` The ${missed.channel === "email" ? "email" : "text"} did not go: ${missed.problem ?? "it could not be sent."}` : ""}` };
 }
 
 /** Does the one next thing for an application that has not been invited yet. Safe to run again at any time. */

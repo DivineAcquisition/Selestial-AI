@@ -26,7 +26,8 @@ export async function afterApplicantMessage(ctx: MutationCtx, message: Doc<"mess
   const email = message.channel === "email";
 
   if (event === "accepted") {
-    if (message.purpose === "application_invitation" && email) {
+    // An invitation counts once either its email or its text was taken (a text goes only with the applicant's permission).
+    if (message.purpose === "application_invitation") {
       const link = message.applicantLinkId ? await ctx.db.get(message.applicantLinkId) : null;
       const next = { what: "Complete the application form", by: "applicant" as const, dueAt: link?.expiresAt };
       if (application.stage === "received" || application.stage === "contact_needed" || application.stage === "invitation_awaiting_approval") await setStage(ctx, application, "invited", SYSTEM, { invitedAt: application.invitedAt ?? Date.now(), nextAction: next });

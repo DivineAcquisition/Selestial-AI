@@ -56,6 +56,11 @@ export function followUpEmail(parts: Parts): { subject: string; body: string } {
   };
 }
 
+/** The application link by text, for an applicant who agreed to be texted. Short enough for one or two segments. */
+export function invitationText(parts: Parts): string {
+  return `${parts.company}: thanks for your interest in the ${parts.role} role. Apply here: {link} Reply STOP to opt out.`;
+}
+
 export function followUpText(parts: Parts): string {
   return `${parts.company}: your ${parts.role} application is not finished yet. Continue here: {link} Reply STOP to opt out.`;
 }

@@ -6,9 +6,12 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { flush, indeedApplication, recruiterTestEnv, setup, type Setup } from "../../tests/recruiterHarness";
+import { emailsTo, flush, indeedApplication, recruiterTestEnv, setup, type Setup } from "../../tests/recruiterHarness";
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
+import { mockOutbox } from "../lib/messaging/provider";
+import { SYSTEM } from "../lib/recruiter/applications";
+import { recordTextConsent } from "../lib/recruiter/consent";
 import { mockAgentLLM, resetMockAgentLLM } from "./runtime/providers/mock";
 import { enqueueAgentRun } from "./runtime/runs";
 
@@ -65,5 +68,29 @@ describe("Recruiter's applicant records", () => {
     for (let i = 0; i < 5; i += 1) await flush(s.t);
     const after = await s.t.run((ctx) => ctx.db.query("applications").collect());
     expect(after.every((row) => row.stage === "closed")).toBe(true);
+  }, 30_000);
+
+  it("texts the application link when asked, only to an applicant who agreed to texts, after a person approves", async () => {
+    const s = await setup();
+    await s.receive(indeedApplication());
+    const [row] = await s.applications();
+    const application = await s.t.run(async (ctx) => (await ctx.db.get(row.applicationId))!);
+    // Not agreed yet: refused, nothing sent.
+    const [refused] = await run(s, [{ toolCalls: [{ name: "send_application_invitation", input: { applicationId: row.applicationId, by: "text" } }] }, { text: "Can't." }], "text-1");
+    expect(refused.decision).toBe("refused");
+    expect(refused.why).toContain("has not agreed to be texted");
+    await s.t.run(async (ctx) => {
+      await ctx.db.patch(application.applicantId, { smsConsent: { at: Date.now(), wording: "I agree to receive texts.", phone: "15125550142" } });
+      await recordTextConsent(ctx, (await ctx.db.get(application.applicantId))!, true, SYSTEM);
+    });
+    const [step] = await run(s, [{ toolCalls: [{ name: "send_application_invitation", input: { applicationId: row.applicationId, by: "text" } }] }, { text: "Waiting." }], "text-2");
+    expect(step.decision, step.why).toBe("proposed");
+    expect(mockOutbox).toEqual([]);
+    const approval = (await s.approvals()).find((item) => item.action === "recruiter.send_invitation" && item.summary.startsWith("Text"))!;
+    await s.decide(approval._id);
+    for (let i = 0; i < 5; i += 1) await flush(s.t);
+    expect(mockOutbox).toHaveLength(1);
+    expect(mockOutbox[0]).toMatchObject({ to: "+15125550142" });
+    expect(emailsTo("maria.lopez@example.test")).toHaveLength(0);
   }, 30_000);
 });

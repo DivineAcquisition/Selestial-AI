@@ -4,7 +4,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { refusal } from "../tests/harness";
-import { ANSWERS, DAY, emailsTo, flush, HOUR, indeedApplication, invited, later, mail, MONDAY_10AM, recruiterTestEnv, setup, submitted, tokenFor, zipApplication } from "../tests/recruiterHarness";
+import { ANSWERS, DAY, emailsTo, flush, HOUR, indeedApplication, invited, later, mail, MONDAY_10AM, recruiterTestEnv, setup, submitted, tokenFor, zipApplication, type Setup } from "../tests/recruiterHarness";
+import type { Id } from "./_generated/dataModel";
+import { SYSTEM } from "./lib/recruiter/applications";
+import { recordTextConsent } from "./lib/recruiter/consent";
+import { sendInvitation } from "./lib/recruiter/invitations";
 import { api, internal } from "./_generated/api";
 import { mockEmails } from "./lib/messaging/email";
 import { mockOutbox } from "./lib/messaging/provider";
@@ -282,6 +286,60 @@ describe("Recruiter: invitation, the application page, reminders and replies", (
     expect(mockOutbox[0]).toMatchObject({ to: "+15125550142" });
     expect(mockOutbox[0].body).toContain("Alpha Cleaning: your House Cleaner application is not finished yet.");
     expect(mockOutbox[0].body).toContain("Reply STOP");
+  });
+
+  /** The applicant ticks "Permission to text" with their number, as on the form (applicantPages.saveDraft). */
+  const agreeToTexts = (s: Setup, applicantId: Id<"applicants">) =>
+    s.t.run(async (ctx) => {
+      await ctx.db.patch(applicantId, { smsConsent: { at: Date.now(), wording: "I agree to receive texts.", phone: "15125550142" } });
+      await recordTextConsent(ctx, (await ctx.db.get(applicantId))!, true, SYSTEM);
+    });
+  const invite = (s: Setup, applicationId: Id<"applications">, options: Parameters<typeof sendInvitation>[3] = {}) => s.t.run((ctx) => sendInvitation(ctx, applicationId, SYSTEM, options));
+
+  it("texts the application link too, only to an applicant who agreed to be texted", async () => {
+    const s = await setup();
+    await s.receive(indeedApplication());
+    const [row] = await s.applications();
+    const application = await s.t.run(async (ctx) => (await ctx.db.get(row.applicationId))!);
+    await agreeToTexts(s, application.applicantId);
+    await s.approveAll();
+    await flush(s.t);
+    expect(emailsTo(MARIA)).toHaveLength(1);
+    expect(mockOutbox).toHaveLength(1);
+    expect(mockOutbox[0]).toMatchObject({ to: "+15125550142" });
+    expect(mockOutbox[0].body).toContain("Alpha Cleaning: thanks for your interest in the House Cleaner role. Apply here:");
+    expect(mockOutbox[0].body).not.toContain("{link}");
+    expect(mockOutbox[0].body).toContain("Reply STOP");
+    expect((await s.applications("invited")).map((item) => item.applicationId)).toEqual([row.applicationId]);
+  });
+
+  it("sends the link by text alone when there is no usable email address but the applicant agreed to texts", async () => {
+    const s = await setup();
+    await s.receive(indeedApplication());
+    const [row] = await s.applications();
+    const application = await s.t.run(async (ctx) => (await ctx.db.get(row.applicationId))!);
+    await s.t.run((ctx) => ctx.db.patch(application._id, { contact: { ...application.contact, status: "notification_only", address: undefined } }));
+    await agreeToTexts(s, application.applicantId);
+    const sent = await invite(s, application._id);
+    expect(sent).toMatchObject({ ok: true });
+    await flush(s.t);
+    expect(emailsTo(MARIA)).toHaveLength(0);
+    expect(mockOutbox).toHaveLength(1);
+    expect((await s.applications("invited")).map((item) => item.applicationId)).toEqual([row.applicationId]);
+    // Asked again, nothing goes twice.
+    const again = await invite(s, application._id, { by: "text" });
+    expect(again).toMatchObject({ ok: true, detail: "The invitation was already sent." });
+    expect(mockOutbox).toHaveLength(1);
+  });
+
+  it("never texts the link to an applicant who did not agree, even when asked to", async () => {
+    const s = await setup();
+    await s.receive(indeedApplication());
+    const [row] = await s.applications();
+    const sent = await invite(s, row.applicationId, { by: "text" });
+    expect(sent.ok).toBe(false);
+    expect(sent.detail).toContain("has not agreed to be texted");
+    expect(mockOutbox).toEqual([]);
   });
 
   it("pauses reminders while an applicant's question is unanswered", async () => {

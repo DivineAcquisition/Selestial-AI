@@ -124,7 +124,7 @@ export async function runTool(ctx: MutationCtx, company: Doc<"companies">, tool:
       if (!mine || !applicant) return noApplication();
       if (!need) return refused("read", "The application is not matched to a role.", mine._id);
       const email = await invitationWords(ctx, need, partsFor(company, settings.fromName, applicant, need.title), mine.source);
-      return read({ to: mine.contact.address ?? null, contact: mine.contact.status, subject: email.subject, body: email.body, blockedBy: await sendProblem(ctx, mine, applicant, "application_invitation", settings), withoutReview: await autoEligible(ctx, mine, applicant), mode: settings.invitationMode }, mine._id);
+      return read({ to: mine.contact.address ?? null, contact: mine.contact.status, subject: email.subject, body: email.body, textsToo: applicant.smsConsent !== undefined, blockedBy: await sendProblem(ctx, mine, applicant, "application_invitation", settings), withoutReview: await autoEligible(ctx, mine, applicant), mode: settings.invitationMode }, mine._id);
     }
     case "request_approval": {
       if (!mine) return noApplication();

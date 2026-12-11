@@ -185,7 +185,7 @@ export async function derive(ctx: QueryCtx | MutationCtx, application: Doc<"appl
         headline: `${name} wrote about the ${need.title} role`,
         explanation: `${said} They have not been sent your application link yet.`,
         next: "Reply with your application link. It says the role is open and lets them apply.",
-        prepared: { kind: "application_link", channel: "email", ...to, subject: email.subject, body: email.body, link: "apply", reason: "Answers them and collects what you need, through your application form.", writtenBy: "template" },
+        prepared: { kind: "application_link", channel: "email", ...to, subject: email.subject, body: email.body, link: "apply", reason: "Answers them and collects what you need, through your application form.", writtenBy: "template" , ...(applicant.smsConsent ? { limitation: [to.limitation, "The link is also texted: they agreed to be texted."].filter(Boolean).join(" ") } : {}) },
         status: "ready",
       };
     }
@@ -253,7 +253,7 @@ export async function derive(ctx: QueryCtx | MutationCtx, application: Doc<"appl
       headline: `${name} applied for ${need.title}`,
       explanation: application.source === "direct" ? "They wrote in by email." : application.source === "manual" ? "Added by hand." : `Applied through ${source}.`,
       next: "Send your application link to collect their availability, experience and service area.",
-      prepared: { kind: "application_link", channel: "email", ...to, subject: email.subject, body: email.body, link: "apply", reason: "Collects what you need to review them, through your application form.", writtenBy: "template" },
+      prepared: { kind: "application_link", channel: "email", ...to, subject: email.subject, body: email.body, link: "apply", reason: "Collects what you need to review them, through your application form.", writtenBy: "template" , ...(applicant.smsConsent ? { limitation: [to.limitation, "The link is also texted: they agreed to be texted."].filter(Boolean).join(" ") } : {}) },
       status: "ready",
     };
   }

@@ -9,6 +9,7 @@ import type { Id } from "../../_generated/dataModel";
 import { RECRUITER, isActive } from "../../lib/recruiter/applications";
 import { liveInterview, sendInterviewInvite } from "../../lib/recruiter/interviews";
 import { autoEligible, sendFollowUp, sendInvitation } from "../../lib/recruiter/invitations";
+import { USABLE_CONTACT } from "../../lib/recruiter/schema";
 import { recruiterSettings } from "../../lib/recruiter/settings";
 import { liveOffer, prepareOffer } from "../../lib/recruiter/offers";
 import { createHandoff } from "../../lib/recruiter/handoff";
@@ -39,13 +40,14 @@ function readTool(name: string, existing: ToolName, description: string, input: 
 }
 
 /** The application, its applicant and the review every applicant send shares. */
-async function applicantSend(ctx: ToolCtx, applicationId: unknown, words: string[], summary: (name: string) => string): Promise<Review> {
+async function applicantSend(ctx: ToolCtx, applicationId: unknown, words: string[], summary: (name: string) => string, channel: "email" | "sms" = "email"): Promise<Review> {
   const application = await own(ctx, "applications", applicationId);
   if (!application || !isActive(application)) return refuse("Applicant message", "There is no open application with that id.");
   const applicant = await ctx.db.get(application.applicantId);
   if (!applicant || applicant.redactedAt || applicant.doNotContact) return refuse("Applicant message", "This applicant can't be contacted.");
-  const to = application.contact.bouncedAt ? null : application.contact.address;
-  const problem = await sendProblem(ctx, { channel: "email", to, recipient: { kind: "applicant", id: applicant._id }, category: "recruiting", words });
+  // A text goes only to the number the applicant agreed to be texted at.
+  const to = channel === "sms" ? (applicant.smsConsent ? `+${applicant.smsConsent.phone}` : null) : application.contact.bouncedAt ? null : application.contact.address;
+  const problem = await sendProblem(ctx, { channel, to, recipient: { kind: "applicant", id: applicant._id }, category: "recruiting", words });
   if (problem) return refuse("Applicant message", problem);
   return { summary: summary(applicant.name ?? "the applicant"), recipient: to ?? undefined, recipientOnRecord: isRunEntity(ctx.run, "applications", application._id) };
 }
@@ -90,18 +92,36 @@ export const RECRUITER_TOOLS: AgentTool[] = [
   defineTool({
     name: "send_application_invitation",
     agent: "recruiter",
-    description: "Email the applicant the link to the role's application form. Optionally write the email yourself; put {link} where the link goes.",
+    description:
+      "Send the applicant the link to the role's application form: by email, and by text too when they agreed to be texted (by: email | text | email_and_text; default email, plus a text when they agreed). A text goes only to an applicant who gave permission on a form; a phone number alone is not permission. Optionally write the email or the text yourself; put {link} where the link goes.",
     risk: "external_send",
     action: "recruiter.send_invitation",
-    input: { type: "object", properties: { applicationId: idField("application"), subject: { type: "string", max: 200, optional: true }, body: { type: "string", max: 3000, optional: true } } },
+    input: {
+      type: "object",
+      properties: {
+        applicationId: idField("application"),
+        by: { type: "string", enum: ["email", "text", "email_and_text"], optional: true },
+        subject: { type: "string", max: 200, optional: true },
+        body: { type: "string", max: 3000, optional: true },
+        text: { type: "string", max: 320, optional: true, description: "The text's words, with {link}." },
+      },
+    },
     async review(ctx, args) {
       if (args.body !== undefined && !String(args.body).includes("{link}")) return refuse("Invitation", "The email must include {link} where the application link goes.");
-      const review = await applicantSend(ctx, args.applicationId, [String(args.subject ?? ""), String(args.body ?? "")], (name) => `Email ${name} the application link`);
+      if (args.text !== undefined && !String(args.text).includes("{link}")) return refuse("Invitation", "The text must include {link} where the application link goes.");
+      const application = await own(ctx, "applications", args.applicationId);
+      const applicant = application ? await ctx.db.get(application.applicantId) : null;
+      if (!application || !applicant) return refuse("Invitation", "There is no open application with that id.");
+      const consented = applicant.smsConsent !== undefined;
+      const by = (args.by as "email" | "text" | "email_and_text" | undefined) ?? (consented ? "email_and_text" : "email");
+      if (by !== "email" && !consented) return refuse("Invitation", `${applicant.name ?? "The applicant"} has not agreed to be texted, so the link can only go by email. A phone number alone is not permission.`);
+      const emailUsable = USABLE_CONTACT.includes(application.contact.status) && !application.contact.bouncedAt;
+      const viaText = by === "text" || (by === "email_and_text" && !emailUsable);
+      const how = by === "text" || viaText ? "Text" : by === "email_and_text" ? "Email and text" : "Email";
+      const review = await applicantSend(ctx, args.applicationId, [String(args.subject ?? ""), String(args.body ?? ""), String(args.text ?? "")], (name) => `${how} ${name} the application link`, viaText ? "sms" : "email");
       if (review.refuse) return review;
       // As on the older path (lib/recruiter/act.ts mayAutomate): a link goes by itself only with automatic invitations
       // on, and only when nothing about the application needs a look. Otherwise a person checks it first.
-      const application = (await own(ctx, "applications", args.applicationId))!;
-      const applicant = (await ctx.db.get(application.applicantId))!;
       if (recruiterSettings(ctx.company).invitationMode !== "auto") review.propose ??= "Automatic invitations are off in Recruiter settings, so a person sends each one.";
       else {
         const eligible = await autoEligible(ctx, application, applicant);
@@ -111,7 +131,13 @@ export const RECRUITER_TOOLS: AgentTool[] = [
     },
     async execute(ctx, args) {
       const override = args.body !== undefined ? { subject: String(args.subject ?? "Your application"), body: String(args.body) } : undefined;
-      return done(await sendInvitation(ctx, args.applicationId as Id<"applications">, RECRUITER, override ? { override } : {}));
+      return done(
+        await sendInvitation(ctx, args.applicationId as Id<"applications">, RECRUITER, {
+          ...(override ? { override } : {}),
+          ...(args.by ? { by: args.by as "email" | "text" | "email_and_text" } : {}),
+          ...(args.text !== undefined ? { text: String(args.text) } : {}),
+        }),
+      );
     },
   }),
 

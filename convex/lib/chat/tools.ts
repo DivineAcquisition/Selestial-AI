@@ -591,6 +591,7 @@ const TOOLS: ChatTool[] = [
           lines: [
             authority.level === "propose" ? "Recruiter puts the invitation in the Approvals queue; nothing is emailed until it is approved there." : "Recruiter may email the invitation now if the company's rules allow sending without review; otherwise it waits in Approvals.",
             `Subject: ${String(prepared.result.subject ?? "")}`,
+            ...(prepared.result.textsToo ? ["The link is also texted: they agreed to be texted."] : []),
             ...(blocked ? [`Sending is currently blocked: ${blocked}`] : []),
           ],
           bindsTo: stableHash({ application: application._id, stage: application.stage, level: authority.level, to: prepared.result.to }),

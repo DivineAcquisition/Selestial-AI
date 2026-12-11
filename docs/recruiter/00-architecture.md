@@ -46,6 +46,7 @@ hiring inbox ──list headers──▶ classify (sender+subject) ──only hi
                                          routeApplication: role? open? contact? permission?
                                                                                   │
                              approval (review first) ──approved──▶ one invitation email + link
+                                                    (and a text with the link, if they agreed to texts)
                                                                                   │
                     applicant page: save draft · return · submit ──▶ screening ──▶ owner review
                                                                                   │
@@ -53,6 +54,14 @@ hiring inbox ──list headers──▶ classify (sender+subject) ──only hi
                                                                                   │
                                                              onboarding handoff (worker: onboarding)
 ```
+
+**Texting the application link (December 11, 2026).** `sendInvitation` emails the link, and also texts it when the
+applicant agreed to be texted: `applicants.smsConsent` plus a recorded recruiting permission, given on a form against
+the carrier wording. A phone number alone is not permission, and the shared policy refuses a text without it. With no
+usable email address, an applicant who agreed gets the text alone. A person or Recruiter can choose `by: "email" |
+"text" | "email_and_text"`, and asking to text someone who didn't agree is refused. The application counts as
+invited once the email or the text is taken, and invitations of either kind count toward "already sent". Previews in
+Company Chat and the prepared message on the Applicants screen say when a text goes too.
 
 | Step | Code |
 |---|---|
