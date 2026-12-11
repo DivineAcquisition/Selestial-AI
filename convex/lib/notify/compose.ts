@@ -1064,6 +1064,18 @@ async function planAccess(ctx: MutationCtx, company: Doc<"companies">, ref: stri
   const stopAt = row.lockedAt !== undefined ? stopDueAt(row.lockedAt) : null;
   const open = row.resolvedAt === undefined;
   switch (kind) {
+    case "needs_authentication":
+      if (!open || row.lockedAt !== undefined) return { problem: "The payment was settled, or the account already locked, before this notice went." };
+      return alertEmail({
+        ...base,
+        tone: "warning",
+        subject: "Your bank needs you to approve your Selestial payment",
+        heading: "Approve your payment",
+        body: `Your bank asked for a quick check before it pays ${amount} for your Selestial plan. Open Billing in Selestial and choose Pay: your bank's approval step opens right there.`,
+        note: `Nothing has changed yet. If it isn't approved by ${when(lockAt, c.timezone)}, your team can't open the workspace until it's paid.`,
+        facts: [{ label: "Amount due", value: amount }],
+        button: { label: "Approve the payment", path: "/app/settings/billing?tab=billing" },
+      });
     case "first_failure":
       if (!open || row.lockedAt !== undefined) return { problem: "The payment was settled, or the account already locked, before this notice went." };
       return alertEmail({

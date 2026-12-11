@@ -782,3 +782,25 @@ export function getPlatformInvoiceForPayment(invoiceId: string, newerApi: boolea
     { expand: [newerApi ? "payments.data.payment.payment_intent" : "payment_intent"] },
   );
 }
+
+/** A chargeback on Selestial's own Stripe account, read back by id so an event can't set its state by what it claims. */
+export type RawPlatformDispute = {
+  id: string;
+  charge: string | { id?: string } | null;
+  payment_intent?: string | { id?: string } | null;
+  amount: number;
+  currency: string;
+  reason?: string | null;
+  status: string;
+  created: number;
+  evidence_details?: { due_by?: number | null } | null;
+};
+
+export function getPlatformDispute(disputeId: string) {
+  return call<RawPlatformDispute>("GET", `/v1/disputes/${encodeURIComponent(disputeId)}`, {});
+}
+
+/** A charge on Selestial's own Stripe account: only its customer is used, to find the company. */
+export function getPlatformCharge(chargeId: string) {
+  return call<{ id: string; customer?: string | { id?: string } | null }>("GET", `/v1/charges/${encodeURIComponent(chargeId)}`, {});
+}

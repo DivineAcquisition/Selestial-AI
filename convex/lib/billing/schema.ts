@@ -218,6 +218,8 @@ export const billingTables = {
     nextAttemptAt: v.union(v.number(), v.null()),
     /** Why the last attempt failed, in Stripe's words (a decline message), when given. */
     lastFailure: v.optional(v.string()),
+    /** When the bank asked the cardholder to approve the payment (3-D Secure): the Owner approves it in Billing. */
+    actionRequiredAt: v.optional(v.number()),
     lockedAt: v.optional(v.number()),
     /** When the company's systems stopped for this invoice (7 days after the lock, convex/lib/billing/lock.ts). */
     stoppedAt: v.optional(v.number()),
@@ -390,7 +392,39 @@ export const billingTables = {
     fetchedAt: v.optional(v.number()),
     problem: v.optional(v.string()),
     updatedAt: v.number(),
-  }).index("by_company_env", ["companyId", "env"]),
+  })
+    .index("by_company_env", ["companyId", "env"])
+    .index("by_env_customer", ["env", "stripeCustomerId"]),
+
+  /**
+   * Chargebacks on payments to Selestial (plans, credit packs, messaging funds), as Stripe's signed events report
+   * them and Stripe's own records confirm. Kept for staff, who answer them in Stripe, and for the finance workspace.
+   * `companyId` is missing when no company could be matched: that is itself something staff must look at.
+   */
+  billingDisputes: defineTable({
+    companyId: v.optional(v.id("companies")),
+    env: envValidator,
+    disputeId: v.string(),
+    chargeId: v.string(),
+    invoiceId: v.optional(v.string()),
+    stripeCustomerId: v.optional(v.string()),
+    amountCents: v.number(),
+    currency: v.string(),
+    reason: v.string(),
+    /** Stripe's dispute status: warning_needs_response, needs_response, under_review, won, lost, … */
+    status: v.string(),
+    /** The last moment evidence can be sent to the bank. */
+    evidenceDueBy: v.optional(v.number()),
+    openedAt: v.number(),
+    closedAt: v.optional(v.number()),
+    /** Stripe event ids already applied, so a delivery seen twice changes nothing. */
+    events: v.array(v.string()),
+    updatedAt: v.number(),
+  })
+    .index("by_dispute", ["disputeId"])
+    .index("by_company", ["companyId", "openedAt"])
+    .index("by_env_status", ["env", "status"])
+    .index("by_env_opened", ["env", "openedAt"]),
 
   /** The company's Selestial invoices, read from Stripe for the invoice center. Stripe's own PDF is the document. */
   billingInvoices: defineTable({
@@ -409,7 +443,8 @@ export const billingTables = {
   billingRequests: defineTable({
     companyId: v.id("companies"),
     env: envValidator,
-    memberId: v.id("members"),
+    /** Who asked. Unset: Selestial itself read Stripe again (a webhook said something changed). */
+    memberId: v.optional(v.id("members")),
     kind: v.union(v.literal("refresh"), v.literal("more_invoices"), v.literal("set_default"), v.literal("remove_method"), v.literal("save_details"), v.literal("pay_invoice")),
     /** The payment method or invoice it is about. */
     target: v.optional(v.string()),

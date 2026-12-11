@@ -274,7 +274,8 @@ http.route({ path: "/webhooks/iclosed", method: "POST", handler: iclosedWebhook 
 /**
  * Stripe, Selestial's own account (the one Autumn charges through), needs STRIPE_BILLING_WEBHOOK_SECRET:
  *  - refunds of messaging top-ups: a refunded top-up takes its funds back from the messaging balance, once
- *    per event (convex/messagingFunds.ts). Disputes name the charge, not the invoice, so staff match those by hand.
+ *    per event (convex/messagingFunds.ts).
+ *  - disputes (charge.dispute.*): recorded and matched to the company, funds held back, staff told (convex/billingDisputes.ts).
  *  - plan invoices that fail, are paid or are voided (invoice.payment_failed, invoice.paid, invoice.voided,
  *    invoice.marked_uncollectible): the second failed attempt locks the account until it's paid
  *    (convex/billingLock.ts).
@@ -306,6 +307,11 @@ http.route({
         return;
       }
       const object = parsed.data?.object;
+      // A chargeback on a payment to Selestial: recorded, read back from Stripe, with funds held back and staff told (convex/billingDisputes.ts).
+      if (typeof parsed.type === "string" && parsed.type.startsWith("charge.dispute.") && typeof parsed.id === "string") {
+        const disputeId = (parsed.data?.object as { id?: unknown } | undefined)?.id;
+        if (typeof disputeId === "string") await ctx.runAction(internal.billingDisputes.received, { eventId: parsed.id.slice(0, 100), disputeId: disputeId.slice(0, 100) });
+      }
       // A chargeback on a plan payment closed: a lost one reverses the referring partner's commission (convex/partners.ts).
       if (parsed.type === "charge.dispute.closed") {
         const dispute = parsed.data?.object as { id?: unknown; charge?: unknown; payment_intent?: unknown; status?: unknown; amount?: unknown } | undefined;

@@ -150,6 +150,7 @@ export const DELETION_PLAN: readonly TablePlan[] = [
 
   // ── Selestial's own billing ledger: kept ─────────────────────────────────────────────────────────
   keep("billingAccounts", "Selestial's billing record for the company: the plan, Autumn customer id and balances. Selestial's own accounting."),
+  keep("billingDisputes", "Chargebacks on payments to Selestial: Selestial's own accounting, answered in Stripe."),
   keep("billingDunning", "Unpaid Selestial invoices and what happened to each: Selestial's own accounting."),
   keep("billingAllowances", "How much of the free initial Recruiter setup the company used: Selestial's own billing record, and what keeps the allowance to once per company. No personal data."),
   keep("billingIntents", "Purchases the company started with Selestial. The short-lived payment address is removed.", { personal: ["url", "problem"] }),

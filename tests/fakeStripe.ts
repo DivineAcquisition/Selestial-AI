@@ -64,6 +64,9 @@ export function fakeStripe() {
       /** How the bank answers a hold on a payment method: approved unless set here. */
       cardAnswers: new Map<string, "insufficient_funds" | "authentication_required">(),
       coupons: new Map<string, { id: string; percent_off: number; duration: string; duration_in_months: number | null; applies_to: { products: string[] }; max_redemptions: number; metadata: Record<string, string> }>(),
+      /** Charges that paid an invoice, and chargebacks on them (convex/billingDisputes.ts). */
+      charges: new Map<string, { id: string; customer: string; invoice: string | null }>(),
+      disputes: new Map<string, { id: string; charge: string; amount: number; currency: string; reason: string; status: string; created: number; evidence_details: { due_by: number | null } }>(),
     },
     /** New refunds start in this state. */
     refundStatus: "succeeded" as Refund["status"],
@@ -126,6 +129,14 @@ export function fakeStripe() {
     if (method === "GET" && path === "/v1/customers/search") {
       const wanted = /'([^']+)'$/.exec(form.get("query") ?? "")?.[1];
       return { status: 200, body: { data: [...p.customers.values()].filter((c) => Object.values(c.metadata).includes(wanted ?? "-")) } };
+    }
+    if (method === "GET" && (match = path.match(/^\/v1\/charges\/(ch_\w+)$/)) && p.charges.has(match[1])) {
+      const charge = p.charges.get(match[1])!;
+      return { status: 200, body: { object: "charge", ...charge } };
+    }
+    if (method === "GET" && (match = path.match(/^\/v1\/disputes\/(du_\w+)$/))) {
+      const dispute = p.disputes.get(match[1]);
+      return dispute ? { status: 200, body: { object: "dispute", ...dispute } } : { status: 404, body: { error: { message: "No such dispute" } } };
     }
     if (method === "GET" && (match = path.match(/^\/v1\/customers\/(cus_\w+)$/))) {
       const customer = p.customers.get(match[1]);
@@ -396,6 +407,18 @@ export function fakeStripe() {
       const sub: PlatformSub = { id, customer: customerId, status: fields.status ?? "active", cents: fields.cents, product: fields.product ?? `prod_${fields.cents}`, interval: fields.interval ?? "month", currentPeriodEnd: Math.floor(fields.periodEnd / 1000), anchor: Math.floor((fields.anchor ?? fields.periodEnd) / 1000), cancelAtPeriodEnd: fields.cancelAtPeriodEnd ?? false, schedule: fields.schedule ?? null, trialEnd: fields.trialEnd ?? null, discounts: fields.discounts ?? [], metadata: {} };
       state.platform.subscriptions.set(id, sub);
       return sub;
+    },
+    /** A chargeback on a payment to Selestial: the charge that paid `invoiceId`, disputed by the cardholder's bank. */
+    platformDispute(customerId: string, invoiceId: string | null, fields: { cents: number; status?: string; reason?: string; dueBy?: number }) {
+      const chargeId = next("ch");
+      state.platform.charges.set(chargeId, { id: chargeId, customer: customerId, invoice: invoiceId });
+      const id = next("du");
+      state.platform.disputes.set(id, { id, charge: chargeId, amount: fields.cents, currency: "usd", reason: fields.reason ?? "fraudulent", status: fields.status ?? "needs_response", created: Math.floor(Date.now() / 1000), evidence_details: { due_by: fields.dueBy ? Math.floor(fields.dueBy / 1000) : null } });
+      return id;
+    },
+    /** The bank moved a dispute on (under_review, won, lost). */
+    disputeStatus(disputeId: string, status: string) {
+      state.platform.disputes.get(disputeId)!.status = status;
     },
     /** A Stripe customer for a company on Selestial's own account, the way Autumn makes it, with no card yet. */
     platformCustomer(companyId: string) {

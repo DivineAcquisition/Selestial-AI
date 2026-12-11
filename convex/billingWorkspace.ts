@@ -160,6 +160,22 @@ const checkId = (value: string, prefix: string) => {
 };
 
 export const refresh = ownerMutation({ whileLocked: true, args: {}, handler: (ctx) => startRequest(ctx, "refresh") });
+
+/**
+ * Reads a company's billing from Stripe again because Stripe said something changed (a renewal that needs the
+ * bank's approval, convex/billingLock.ts). Nobody asked, so no member is named; it is skipped when Stripe can't be read.
+ */
+export const refreshFor = internalMutation({
+  args: { companyId: v.id("companies") },
+  handler: async (ctx, args) => {
+    const state = billingState();
+    if (!state.connected || !cardReadable(state.env)) return null;
+    const now = Date.now();
+    const requestId = await ctx.db.insert("billingRequests", { companyId: args.companyId, env: state.env, kind: "refresh", status: "pending", createdAt: now, updatedAt: now });
+    await ctx.scheduler.runAfter(0, internal.billingWorkspace.run, { requestId });
+    return requestId;
+  },
+});
 export const loadMoreInvoices = ownerMutation({ whileLocked: true, args: {}, handler: (ctx) => startRequest(ctx, "more_invoices") });
 
 export const setDefault = ownerMutation({
