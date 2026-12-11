@@ -901,6 +901,14 @@ async function maybeAutoTopUp(ctx: MutationCtx, account: Doc<"billingAccounts">,
   if (!company || company.billingLockedAt !== undefined) return;
   const pack = topUpPacks().find((row) => row.credits === policy.credits);
   if (!pack) return;
+  // The Owner agreed to these words, price included. If they read differently now (the pack's price changed), nothing
+  // is bought on the old agreement: automatic top-up turns off and the Owner is asked to agree to the new terms.
+  if (creditAutoTopUpWording({ pack, belowCredits: policy.belowCredits, maxPerMonth: policy.maxPerMonth }) !== policy.wording) {
+    await ctx.db.patch(account._id, { controls: { ...account.controls, autoTopUp: { enabled: false, credits: policy.credits, belowCredits: policy.belowCredits, maxPerMonth: policy.maxPerMonth } } });
+    await recordEvent(ctx, { companyId: account.companyId, type: "billing.auto_top_up_off", actor: { kind: "system" }, subject: { table: "billingAccounts", id: account._id }, data: { reason: "terms_changed" } });
+    await notify(ctx, account, "auto_top_up_failed", "Automatic credit top-ups are off: the credit pack's terms changed since you agreed to them. Nothing was charged. Agree to the new terms under Automatic top-up to turn them back on.");
+    return;
+  }
   const member = await ctx.db.get(policy.authorizedBy);
   if (!member || member.companyId !== account.companyId) return;
   const recent = await ctx.db

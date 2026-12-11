@@ -78,6 +78,7 @@ The `stripe-billing` webhook passes every `charge.dispute.*` event on. The handl
   - the account is locked;
   - another automatic top-up is still running or was done in the last 15 minutes.
 - **A top-up that can't be charged** stops further ones and tells the Owner, until it is paid.
+- **Changed terms** (a pack's price is no longer the one in the words the Owner agreed to) buy nothing: automatic top-up turns off and the Owner is asked to agree to the new terms.
 
 ## Receipts
 
