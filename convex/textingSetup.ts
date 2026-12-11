@@ -603,7 +603,7 @@ export const submit = ownerMutation({
     const { version: configVersion, config } = await activeConfig(ctx, now);
     problems.push(...(await caseConfigProblems(ctx, setup, config)).map((row) => row.words));
     // This builder registers a cleaning company's own texts, under its own brand. It never registers Selestial
-    // itself: Selestial's own texts go through toll-free verification (docs/sms/00-architecture.md §4.5).
+    // itself: Selestial's own texts have their own registration, filed by Selestial (docs/sms/01-rollout.md step 4).
     if (describesSelestial(setup.business)) problems.unshift("This setup registers your cleaning company's own texts. Selestial's own texts are registered separately by Selestial.");
     const plan = planFor(setup.activities, entityType);
     if (problems.length || !plan || !links || !setup.number) throw userError(problems[0] ?? "Something is still missing.");

@@ -152,7 +152,7 @@ async function handleSms(ctx: MutationCtx, args: ReceiveSms): Promise<InboundRes
     if (to && !args.companyId && platformNumbers().includes(to)) {
       const from = normalAddress("sms", args.from);
       if (!from) return { kind: "bad_number", replied: false };
-      const answered = await answerNoReply(ctx, { from, keyword: args.answeredBy ?? classify(args.body), at: args.receivedAt });
+      const answered = await answerNoReply(ctx, { from, keyword: args.answeredBy ?? classify(args.body), at: args.receivedAt, providerAnswered: args.answeredBy !== undefined });
       return { kind: "platform_number", replied: answered.answered };
     }
     const companyId = args.companyId ?? (to ? await companyForNumber(ctx, to) : null);
