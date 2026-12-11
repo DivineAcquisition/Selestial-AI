@@ -120,7 +120,7 @@ export const apply = internalMutation({
       // The hint is only a pointer: the account must be Selestial's own record, under the id derived from its company.
       if (!account || account.customerId !== customerIdFor(account.companyId)) return "unmatched";
       const now = Date.now();
-      if (event.type !== "invoice.payment_failed") {
+      if (event.type !== "invoice.payment_failed" && event.type !== "invoice.payment_action_required") {
         // Paid or voided before any failure was seen. Stripe's events can arrive out of order, so the invoice
         // is recorded as settled: a failure for it that arrives late finds this and locks nothing.
         await ctx.db.insert("billingDunning", {
@@ -164,12 +164,27 @@ export const apply = internalMutation({
     if (row.resolvedAt !== undefined) return "applied";
 
     if (event.type === "invoice.payment_failed") await failed(ctx, row, event);
+    else if (event.type === "invoice.payment_action_required") await actionRequired(ctx, row, event);
     else if (event.type === "invoice.paid") await resolve(ctx, row._id, "paid");
     else if (event.type === "invoice.voided") await resolve(ctx, row._id, "voided");
     // marked_uncollectible: Stripe has stopped retrying. It's still owed, so the lock and the stop follow the calendar until paid.
     return "applied";
   },
 });
+
+/**
+ * The bank wants the cardholder to approve this renewal (3-D Secure). Stripe can't finish it off-session, so the
+ * Owner is told once and approves it in Plan & Usage › Billing, where the invoice is paid in-page with the bank's
+ * check (convex/billingWorkspace.ts). It is still unpaid, so the usual countdown applies if nobody approves it.
+ */
+async function actionRequired(ctx: MutationCtx, row: Doc<"billingDunning">, event: InvoiceEvent) {
+  if (row.actionRequiredAt !== undefined) return;
+  await ctx.db.patch(row._id, { actionRequiredAt: event.at, amountCents: event.amountCents, currency: event.currency, hostedUrl: event.hostedUrl ?? row.hostedUrl, firstFailedAt: Math.min(row.firstFailedAt, event.at) });
+  await recordEvent(ctx, { companyId: row.companyId, type: "billing.plan_payment_needs_authentication", actor: { kind: "system" }, subject: { table: "billingDunning", id: row._id }, data: { amountCents: event.amountCents } });
+  if (row.lockedAt === undefined) await notifyMembers(ctx, { companyId: row.companyId, event: "plan_access", ref: row._id, key: "needs_authentication", facts: { kind: "needs_authentication" } });
+  // The workspace's copy of the invoice is read again, so it shows under "Outstanding" with a way to approve it.
+  await ctx.scheduler.runAfter(0, internal.billingWorkspace.refreshFor, { companyId: row.companyId });
+}
 
 async function failed(ctx: MutationCtx, row: Doc<"billingDunning">, event: InvoiceEvent) {
   // Events can arrive out of order: the count only ever goes up, and the newest failure's details win.

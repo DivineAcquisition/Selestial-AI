@@ -97,6 +97,7 @@ export const KINDS = [
   "messaging_inbound_spike",
   "messaging_unmetered",
   "early_offer_switch",
+  "billing_dispute",
   // Company deletion (convex/companyDeletion.ts)
   "company_deletion_due",
   "company_deletion_failed",
@@ -151,6 +152,7 @@ export const KIND_LABELS: Record<Kind, string> = {
   company_deletion_failed: "Company deletion run failed",
   knowledge_erasure_stalled: "Erasure from Company Knowledge keeps failing",
   early_offer_switch: "Early-user price not moved to $299",
+  billing_dispute: "Payment to Selestial disputed",
   telnyx_key_refused: "Telnyx refuses Selestial's API key",
   telnyx_unreachable: "Telnyx not answering",
   telnyx_balance_low: "Telnyx account balance low",

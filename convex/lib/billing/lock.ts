@@ -26,7 +26,7 @@ export const LOCK_AFTER_FIRST_FAILURE_MS = 7 * DAY;
 export const STOP_AFTER_LOCK_MS = 7 * DAY;
 
 /** The Stripe invoice events that matter here. */
-export const DUNNING_EVENTS = ["invoice.payment_failed", "invoice.paid", "invoice.voided", "invoice.marked_uncollectible"] as const;
+export const DUNNING_EVENTS = ["invoice.payment_failed", "invoice.paid", "invoice.voided", "invoice.marked_uncollectible", "invoice.payment_action_required"] as const;
 export type DunningEventType = (typeof DUNNING_EVENTS)[number];
 
 export type InvoiceEvent = {

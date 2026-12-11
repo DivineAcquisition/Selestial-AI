@@ -272,3 +272,13 @@ export type RawLedgerEntry = { id: string; occurred_at: number; why: { type: str
 export function listLedger(customerId: string) {
   return call<{ list: RawLedgerEntry[] }>("/v1/balances.list_ledger", { customer_id: customerId, feature_id: AUTUMN.credits, types: ["top_ups", "resets", "plan_changes", "adjustments"], limit: 30 });
 }
+
+// ── The catalog, read for the staff finance workspace's drift check (convex/staffFinance.ts) ───────
+
+export function listPlans() {
+  return call<{ list?: unknown[]; data?: unknown[] }>("/v1/plans.list", { include_archived: true });
+}
+
+export function listFeatures() {
+  return call<{ list?: unknown[]; data?: unknown[] }>("/v1/features.list", {});
+}

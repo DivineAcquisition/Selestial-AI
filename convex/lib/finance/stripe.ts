@@ -742,7 +742,8 @@ export type RawBillingCustomer = {
   email?: string | null;
   phone?: string | null;
   address?: { line1?: string | null; line2?: string | null; city?: string | null; state?: string | null; postal_code?: string | null; country?: string | null } | null;
-  invoice_settings?: { default_payment_method?: unknown } | null;
+  invoice_settings?: { default_payment_method?: unknown; custom_fields?: { name: string; value: string }[] | null } | null;
+  preferred_locales?: string[] | null;
   tax_ids?: { data?: { id: string; type: string; value: string }[] } | null;
   tax?: { automatic_tax?: string | null } | null;
 };
@@ -753,8 +754,15 @@ export function getPlatformBillingCustomer(customerId: string) {
 }
 
 /** The business name, billing email and address on the customer: what Stripe prints on invoices and receipts. */
-export function updatePlatformBillingCustomer(customerId: string, fields: { name: string; email: string; address: { line1: string; line2: string; city: string; state: string; postal_code: string; country: string } }) {
-  return call<RawBillingCustomer>("POST", `/v1/customers/${encodeURIComponent(customerId)}`, { name: fields.name, email: fields.email, address: fields.address });
+export function updatePlatformBillingCustomer(customerId: string, fields: { name: string; email: string; address: { line1: string; line2: string; city: string; state: string; postal_code: string; country: string }; language?: string; reference?: string }) {
+  // An empty value clears a list on Stripe's side: no language preference, or no reference printed.
+  return call<RawBillingCustomer>("POST", `/v1/customers/${encodeURIComponent(customerId)}`, {
+    name: fields.name,
+    email: fields.email,
+    address: fields.address,
+    ...(fields.language !== undefined ? { preferred_locales: fields.language ? [fields.language] : "" } : {}),
+    ...(fields.reference !== undefined ? { invoice_settings: { custom_fields: fields.reference ? [{ name: "Reference", value: fields.reference }] : "" } } : {}),
+  });
 }
 
 export function createPlatformTaxId(customerId: string, type: string, value: string) {
@@ -781,4 +789,60 @@ export function getPlatformInvoiceForPayment(invoiceId: string, newerApi: boolea
     `/v1/invoices/${encodeURIComponent(invoiceId)}`,
     { expand: [newerApi ? "payments.data.payment.payment_intent" : "payment_intent"] },
   );
+}
+
+/** A chargeback on Selestial's own Stripe account, read back by id so an event can't set its state by what it claims. */
+export type RawPlatformDispute = {
+  id: string;
+  charge: string | { id?: string } | null;
+  payment_intent?: string | { id?: string } | null;
+  amount: number;
+  currency: string;
+  reason?: string | null;
+  status: string;
+  created: number;
+  evidence_details?: { due_by?: number | null } | null;
+};
+
+export function getPlatformDispute(disputeId: string) {
+  return call<RawPlatformDispute>("GET", `/v1/disputes/${encodeURIComponent(disputeId)}`, {});
+}
+
+/** A charge on Selestial's own Stripe account: only its customer is used, to find the company. */
+export function getPlatformCharge(chargeId: string) {
+  return call<{ id: string; customer?: string | { id?: string } | null }>("GET", `/v1/charges/${encodeURIComponent(chargeId)}`, {});
+}
+
+// ── Selestial's own revenue, read for the staff finance workspace (convex/staffFinance.ts) ─────────
+
+/** Paid invoices on Selestial's own account created in [from, to), a page at a time, with each one's customer. */
+export function listPlatformPaidInvoices(fromMs: number, toMs: number, startingAfter: string | null) {
+  return call<{ data: unknown[]; has_more: boolean }>("GET", "/v1/invoices", {
+    status: "paid",
+    created: { gte: Math.floor(fromMs / 1000), lt: Math.floor(toMs / 1000) },
+    limit: 100,
+    expand: ["data.customer"],
+    ...(startingAfter ? { starting_after: startingAfter } : {}),
+  });
+}
+
+export type RawBalanceTransaction = { id: string; type: string; reporting_category?: string; amount: number; fee: number; net: number; currency: string; created: number };
+
+/** Money movements on Selestial's own balance in [from, to): charges, refunds, dispute withdrawals and their fees. */
+export function listPlatformBalanceTransactions(fromMs: number, toMs: number, startingAfter: string | null) {
+  return call<{ data: RawBalanceTransaction[]; has_more: boolean }>("GET", "/v1/balance_transactions", {
+    created: { gte: Math.floor(fromMs / 1000), lt: Math.floor(toMs / 1000) },
+    limit: 100,
+    ...(startingAfter ? { starting_after: startingAfter } : {}),
+  });
+}
+
+/** Whether Stripe Tax is set up on Selestial's own account, and where its head office is. */
+export function getPlatformTaxSettings() {
+  return call<{ status?: string; status_details?: { pending?: { missing_fields?: string[] | null } | null } | null; head_office?: { address?: { state?: string | null; country?: string | null } | null } | null }>("GET", "/v1/tax/settings", {});
+}
+
+/** Stripe Tax registrations (the places Selestial collects tax), active ones only. */
+export function listPlatformTaxRegistrations() {
+  return call<{ data: { id: string; country: string; country_options?: Record<string, { state?: string; type?: string } | undefined>; status: string }[] }>("GET", "/v1/tax/registrations", { status: "active", limit: 50 });
 }

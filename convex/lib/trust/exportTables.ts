@@ -101,6 +101,7 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   // Plans and credits (convex/lib/billing/schema.ts).
   { table: "billingAccounts", index: "by_company_env" },
   { table: "billingDunning", index: "by_company_resolved" },
+  { table: "billingDisputes", index: "by_company", omit: ["chargeId", "stripeCustomerId"], why: "Stripe's internal references." },
   { table: "billingAllowances", index: "by_company_env_kind" },
   { table: "aiExecutions", index: "by_company_created", omit: ["lockId"], why: "Autumn's internal reference for a credit hold." },
   // The Impact report (convex/lib/impact/schema.ts): the work counted, and every version of the Owner's assumptions.

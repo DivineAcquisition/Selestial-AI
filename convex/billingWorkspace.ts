@@ -160,6 +160,22 @@ const checkId = (value: string, prefix: string) => {
 };
 
 export const refresh = ownerMutation({ whileLocked: true, args: {}, handler: (ctx) => startRequest(ctx, "refresh") });
+
+/**
+ * Reads a company's billing from Stripe again because Stripe said something changed (a renewal that needs the
+ * bank's approval, convex/billingLock.ts). Nobody asked, so no member is named; it is skipped when Stripe can't be read.
+ */
+export const refreshFor = internalMutation({
+  args: { companyId: v.id("companies") },
+  handler: async (ctx, args) => {
+    const state = billingState();
+    if (!state.connected || !cardReadable(state.env)) return null;
+    const now = Date.now();
+    const requestId = await ctx.db.insert("billingRequests", { companyId: args.companyId, env: state.env, kind: "refresh", status: "pending", createdAt: now, updatedAt: now });
+    await ctx.scheduler.runAfter(0, internal.billingWorkspace.run, { requestId });
+    return requestId;
+  },
+});
 export const loadMoreInvoices = ownerMutation({ whileLocked: true, args: {}, handler: (ctx) => startRequest(ctx, "more_invoices") });
 
 export const setDefault = ownerMutation({
@@ -176,7 +192,7 @@ export const removeMethod = ownerMutation({
 
 export const saveDetails = ownerMutation({
   whileLocked: true,
-  args: { name: v.string(), email: v.string(), address: addressValidator, taxId: v.optional(v.object({ type: v.string(), value: v.string() })), removeTaxIds: v.array(v.string()) },
+  args: { name: v.string(), email: v.string(), address: addressValidator, language: v.optional(v.string()), reference: v.optional(v.string()), taxId: v.optional(v.object({ type: v.string(), value: v.string() })), removeTaxIds: v.array(v.string()) },
   handler: async (ctx, args) => {
     const checked = checkDetails(args);
     if (!checked.ok) throw userError(checked.problem);
@@ -424,7 +440,7 @@ export const run = internalAction({
 
       case "save_details": {
         const details = request.details!;
-        const saved = await updatePlatformBillingCustomer(cus, { name: details.name, email: details.email, address: { line1: details.address.line1, line2: details.address.line2, city: details.address.city, state: details.address.state, postal_code: details.address.postalCode, country: details.address.country } });
+        const saved = await updatePlatformBillingCustomer(cus, { name: details.name, email: details.email, address: { line1: details.address.line1, line2: details.address.line2, city: details.address.city, state: details.address.state, postal_code: details.address.postalCode, country: details.address.country }, ...(details.language !== undefined ? { language: details.language } : {}), ...(details.reference !== undefined ? { reference: details.reference } : {}) });
         if (saved.kind !== "ok") return end("failed", saved.kind === "refused" ? saved.message : UNREACHABLE);
         const problems: string[] = [];
         // Only tax IDs already read from this customer can be removed.
