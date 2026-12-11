@@ -30,8 +30,8 @@ Companion to `00-architecture.md`. Branch `claude/loving-clarke-8ys51f`, checked
 - **Inbox replies, test texts, Business texting panel, Texting operations:** live on deploy.
 - **Per-company profiles:** for companies set up from now on. Numbers bought before stay on
   `TELNYX_MESSAGING_PROFILE_ID` until moved (step 8 below).
-- **Selestial's own texts (codes, notices, alerts, personal texts):** built, but inactive until the two toll-free
-  senders are verified and set (steps 4–6). Until then Clerk keeps delivering its own SMS, and screens say texts
+- **Selestial's own texts (codes, notices, alerts, personal texts):** built, but inactive until Selestial's sender
+  is live on its 10DLC campaign and set (steps 4–6). Until then Clerk keeps delivering its own SMS, and screens say texts
   to people aren't available yet.
 - **Not built, because no product records exist:** Selestial onboarding-appointment and support-ticket texts.
 
@@ -51,7 +51,8 @@ Companion to `00-architecture.md`. Branch `claude/loving-clarke-8ys51f`, checked
 ## 4. Needed before turning it on
 
 - Telnyx balance of at least $30 (campaign filings are refused below it); $50+ recommended (the alert threshold).
-- Two US toll-free numbers for Selestial (codes, notices), each verified (EIN required since 2026-02-17; 1–4 weeks).
+- A number registered for Selestial's own texts: a local number on Selestial's own 10DLC campaign (step 4). A second
+  number, so codes and notices each have their own, is recommended but not required.
 - A Clerk webhook endpoint and its signing secret.
 - `PLATFORM_SMS_KEY`: a random secret of 32+ characters (keys phone hashes).
 - Your own phone for the controlled live test.
@@ -67,8 +68,8 @@ Rates: the approved `msg-2026-11` card and `reg-2026-11` registration prices are
   approval references and template versions are not yet stored on each message.
 - **Inbound:** media isn't stored; the thread keeps a 200-character excerpt.
 - **Pay links** still have no time limit (unchanged).
-- **Selestial's toll-free registration** is filed in the Telnyx portal by hand (content in step 4), not by an
-  in-app builder.
+- **Selestial's own registration** (its 10DLC brand and campaign) is filed and corrected by hand through the Telnyx
+  API or portal (step 4), not by an in-app builder.
 - A delivery report for a platform text that arrives before the send settles isn't applied (it stays "sent").
 
 ## 6. Activation, in order (production `stoic-gazelle-731`)
@@ -79,17 +80,26 @@ Rates: the approved `msg-2026-11` card and `reg-2026-11` registration prices are
    hour.
 3. **Backend settings** (Convex › stoic-gazelle-731 › Environment Variables): `PLATFORM_SMS_KEY`; optionally
    `TELNYX_BALANCE_ALERT_DOLLARS`, `SMS_COMPANY_PER_MINUTE`, `SMS_NUMBER_PER_MINUTE`, `PLATFORM_SMS_CODES_PER_HOUR`.
-4. **Selestial's senders, in the Telnyx portal:**
-   - Buy two toll-free numbers. Create two messaging profiles, "Selestial codes" and "Selestial notices", webhook
-     `https://api.selestial.io/webhooks/telnyx`, US only; put one number on each.
-   - File toll-free verification for each, as **Selestial (the legal entity on the EIN)**, website
-     `https://selestial.io`. Codes: use case "2FA / one-time passcodes", sample "Selestial: 123456 is your
-     verification code. It expires in 10 minutes." Notices: use case "Account notifications", sample "Selestial ·
-     Alpha Cleaning: an agent is waiting for your approval. Open Selestial to see it." Opt-in: a person enters their
-     own phone in Selestial and confirms it with a code; link the privacy policy and SMS terms.
-   - Never use the cleaning-company setup for this (it now refuses Selestial's details).
-5. **Once both say Verified:** set `PLATFORM_SMS_CODES_FROM`, `PLATFORM_SMS_CODES_PROFILE_ID`,
-   `PLATFORM_SMS_NOTICES_FROM`, `PLATFORM_SMS_NOTICES_PROFILE_ID`.
+4. **Selestial's sender (10DLC), in Telnyx.** Selestial registered its own texts as a 10DLC campaign, not toll-free:
+   - Brand: "Selestial" / Divine Agency LLC, `4b20019c-3b64-e5a4-b27f-664884a36ad6` (TCR `BBM8XQV`), verified.
+   - Campaign: `4b3001a2-130e-a7d8-c9b4-3bd0d305414d` (TCR `C4HKG0A`), MIXED: account notifications, 2FA,
+     customer care. Opt-in: the public form at `https://selestial.io/sms-opt-in`; privacy and SMS terms at
+     `/privacy` and `/messaging` (versions `privacy-2026-12-10`, `messaging-2026-12-10`, which must be published in
+     Staff › Trust). Rejected after its 2026-11-25 filing for a dead opt-in screenshot link; corrected and accepted by
+     Telnyx on 2026-12-11, then waiting on the carriers (`MNO_PENDING`).
+   - Messaging profile: "Selestial · own texts (codes and notices)" `4001a265-8223-406e-b9bb-721871d6bb0a`, US only,
+     $50/day spend cap, webhook `https://api.selestial.io/webhooks/telnyx`. Its STOP, HELP and START auto-replies
+     are the campaign's registered words, so Selestial never answers those keywords a second time. Nothing else is
+     on this profile: STOP blocks per profile, so no company number may ever be added to it.
+   - Number: `+14433795670`, on that profile. **Assign it to the campaign once the campaign reaches
+     `MNO_PROVISIONED`** (Telnyx refuses earlier): `POST /v2/10dlc/phone_number_campaigns` with `phoneNumber` and
+     `campaignId`, then wait until T-Mobile and AT&T show the number as added (a few business days).
+   - Optional: buy a second local number, put it on the same profile and campaign, and use it for codes, so a
+     problem with notices never stops codes.
+   - Never use the cleaning-company setup for this (it refuses Selestial's details).
+5. **Once the number is assigned and live:** set `PLATFORM_SMS_CODES_FROM` and `PLATFORM_SMS_NOTICES_FROM` to
+   `+14433795670` (or the codes number, if there are two), and both `_PROFILE_ID`s to
+   `4001a265-8223-406e-b9bb-721871d6bb0a`.
 6. **Clerk:** add a webhook endpoint `https://api.selestial.io/webhooks/clerk` for `sms.created`, and set its
    signing secret as `CLERK_WEBHOOK_SECRET`. Run `node scripts/auth-doctor.mjs` with production keys. Only after
    step 5, run it with `--sms-selestial --live`; to fail back, `--sms-clerk --live`.

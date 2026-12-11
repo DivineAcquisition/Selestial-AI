@@ -218,10 +218,12 @@ export async function applyPlatformReceipt(ctx: MutationCtx, args: { provider: s
 
 /**
  * Someone texted one of Selestial's own numbers. They take no replies: one automatic answer pointing to
- * help, at most once a day per number. Never after a STOP (the carriers handle STOP on toll-free numbers).
+ * help, at most once a day per number. Never to a STOP or START, and never when the messaging profile already
+ * answered the keyword itself (`providerAnswered`: Telnyx's auto-response in the campaign's registered words),
+ * so nobody gets two answers to one HELP.
  */
-export async function answerNoReply(ctx: MutationCtx, input: { from: string; keyword: "stop" | "help" | "start" | "plain_stop" | "ignored"; at: number }) {
-  if (input.keyword === "stop" || input.keyword === "plain_stop") return { answered: false };
+export async function answerNoReply(ctx: MutationCtx, input: { from: string; keyword: "stop" | "help" | "start" | "plain_stop" | "ignored"; at: number; providerAnswered?: boolean }) {
+  if (input.providerAnswered || input.keyword === "stop" || input.keyword === "plain_stop" || input.keyword === "start") return { answered: false };
   const key = await phoneKey(input.from);
   if (!(await allow(ctx, `platform-noreply:${key}`, 1, DAY))) return { answered: false };
   await queueNoticeIn(ctx, { kind: "no_reply_answer", reason: "reply to a no-reply number", dedupeKey: `noreply:${key}:${Math.floor(input.at / DAY)}`, to: input.from, body: NO_REPLY_ANSWER });

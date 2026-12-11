@@ -191,6 +191,14 @@ describe("Platform SMS: replies to Selestial's numbers", () => {
     expect(answers).toHaveLength(1);
     expect(answers[0].body).toContain("doesn't take replies");
     expect(await text("STOP")).toEqual({ kind: "platform_number", replied: false });
+    // From someone not yet answered today: a HELP the messaging profile already answered (in the campaign's
+    // registered words) isn't answered a second time, and START is never answered by Selestial.
+    const OTHER = "+15125550166";
+    const helped = await s.t.mutation(internal.inbound.telnyx, { eventId: "evt-help", to: NOTICES_FROM, from: OTHER, body: "HELP", receivedAt: Date.now(), autoresponseType: "help" });
+    expect(helped).toEqual({ kind: "platform_number", replied: false });
+    expect(await s.t.mutation(internal.inbound.sms, { to: NOTICES_FROM, from: OTHER, body: "START", receivedAt: Date.now() })).toEqual({ kind: "platform_number", replied: false });
+    await flush(s.t);
+    expect(mockOutbox.filter((row) => row.from === NOTICES_FROM)).toHaveLength(1);
     // Nothing reached any company's inbox.
     expect(await s.t.run(async (ctx) => (await ctx.db.query("smsInbound").collect()).length)).toBe(0);
   });
