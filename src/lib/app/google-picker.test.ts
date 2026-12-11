@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { pickerViews } from "./google-picker";
+import { pickerConfig, pickerViews } from "./google-picker";
 
 /** Google's picker classes, recording what each view was asked for. */
 function fakePicker() {
@@ -57,5 +57,25 @@ describe("Google Drive chooser", () => {
       expect(view.calls).toMatchObject({ selectFolder: false });
       expect(view.calls.mimeTypes).toBeUndefined();
     }
+  });
+});
+
+describe("pickerConfig", () => {
+  const good = {
+    NEXT_PUBLIC_GOOGLE_CLIENT_ID: "123456789-abc123.apps.googleusercontent.com",
+    NEXT_PUBLIC_GOOGLE_PICKER_API_KEY: `AIza${"x".repeat(35)}`,
+    NEXT_PUBLIC_GOOGLE_CLOUD_PROJECT_NUMBER: "123456789",
+  };
+
+  it("is ready when all three settings are there and belong together", () => {
+    expect(pickerConfig(good)).toEqual({ clientId: good.NEXT_PUBLIC_GOOGLE_CLIENT_ID, apiKey: good.NEXT_PUBLIC_GOOGLE_PICKER_API_KEY, appId: "123456789" });
+  });
+
+  it("refuses a key Google would call invalid instead of opening the chooser on that error", () => {
+    expect(pickerConfig({ ...good, NEXT_PUBLIC_GOOGLE_PICKER_API_KEY: "GOCSPX-not-a-browser-key" })).toBeNull();
+    expect(pickerConfig({ ...good, NEXT_PUBLIC_GOOGLE_PICKER_API_KEY: `"AIza${"x".repeat(35)}"` })).toBeNull();
+    expect(pickerConfig({ ...good, NEXT_PUBLIC_GOOGLE_CLOUD_PROJECT_NUMBER: "selestial-prod" })).toBeNull();
+    expect(pickerConfig({ ...good, NEXT_PUBLIC_GOOGLE_CLOUD_PROJECT_NUMBER: "987654321" })).toBeNull();
+    expect(pickerConfig({ ...good, NEXT_PUBLIC_GOOGLE_CLIENT_ID: undefined })).toBeNull();
   });
 });
