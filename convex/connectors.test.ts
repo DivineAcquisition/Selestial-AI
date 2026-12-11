@@ -615,8 +615,24 @@ describe("Housecall Pro", () => {
     return calls;
   }
 
+  /** Only a company that connected Housecall Pro before connections were retired may enter a key again. */
+  async function earlierHousecall(companyId: Id<"companies">) {
+    await t.run(async (ctx) => {
+      const member = (await ctx.db.query("members").collect()).find((m) => m.companyId === companyId)!;
+      await ctx.db.insert("connectorConnections", { companyId, system: "housecall_pro", status: "disconnected", connectedBy: member._id, connectedAt: Date.now() - 86_400_000, disconnectedAt: Date.now() - 3_600_000 });
+    });
+  }
+
+  it("refuses a new Housecall Pro connection: it's a place to move from, not an integration", async () => {
+    const { as, companyId } = await company(t, "owner", "Alpha");
+    fakeHousecall(true);
+    expect(await refusal(as.mutation(api.connectors.connectHousecall, { companyId, apiKey: HCP_KEY }))).toMatch(/Move to Selestial/);
+    expect(await t.run(async (ctx) => (await ctx.db.query("connectorCredentials").collect()).length)).toBe(0);
+  });
+
   it("checks the key before counting it as connected, and a refused key is not kept", async () => {
     const { as, companyId } = await company(t, "owner", "Alpha");
+    await earlierHousecall(companyId);
     expect(
       await refusal(
         as.mutation(api.connectors.connectHousecall, {
@@ -652,6 +668,7 @@ describe("Housecall Pro", () => {
 
   it("reads customers and upcoming jobs with GET requests only, then disconnecting deletes the key and the read", async () => {
     const { as, companyId } = await company(t, "owner", "Alpha");
+    await earlierHousecall(companyId);
     const calls = fakeHousecall(true);
     await as.mutation(api.connectors.connectHousecall, {
       companyId,

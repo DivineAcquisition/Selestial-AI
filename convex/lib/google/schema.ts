@@ -270,6 +270,34 @@ export const googleTables = {
     fetchedAt: v.number(),
   }).index("by_company_kind", ["companyId", "kind"]),
 
+  /**
+   * A Google spreadsheet the Owner picked in Google's chooser for a one-time import (convex/googleSheets.ts). The
+   * grant is the whole file; the worksheet is chosen here. Worksheets and a short preview are kept as Google last
+   * answered, so the page can show them without asking Google again. Removed when Google Sheets is disconnected.
+   */
+  googleSheetSources: defineTable({
+    companyId: v.id("companies"),
+    connectionId: v.id("googleConnections"),
+    spreadsheetId: v.string(),
+    name: v.string(),
+    /** checking: being read · ready: worksheets listed · access_removed: deleted, trashed or unshared · failed: Google didn't answer. */
+    status: v.union(v.literal("checking"), v.literal("ready"), v.literal("access_removed"), v.literal("failed")),
+    problem: v.optional(v.string()),
+    worksheets: v.array(v.object({ sheetId: v.number(), title: v.string(), rows: v.number(), columns: v.number() })),
+    /** The worksheet chosen to import, and the first rows Google returned for it. */
+    sheetId: v.optional(v.number()),
+    preview: v.optional(v.object({ sheetId: v.number(), header: v.array(v.string()), rows: v.array(v.array(v.string())), rowCount: v.number(), fetchedAt: v.number() })),
+    previewing: v.optional(v.boolean()),
+    /** A worksheet being read in full and added to the company's migration as a file. */
+    staging: v.optional(v.object({ sheetId: v.number(), startedAt: v.number(), by: v.id("members") })),
+    lastFileId: v.optional(v.id("migrationFiles")),
+    chosenBy: v.id("members"),
+    checkedAt: v.optional(v.number()),
+    createdAt: v.number(),
+  })
+    .index("by_company", ["companyId"])
+    .index("by_connection", ["connectionId"]),
+
   /** Busy times from the calendars the Owner chose, refreshed on a timer, so scheduling can check them without waiting on Google. */
   googleBusy: defineTable({
     companyId: v.id("companies"),

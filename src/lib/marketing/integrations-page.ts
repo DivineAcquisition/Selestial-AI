@@ -43,7 +43,7 @@ export const INTEGRATIONS_PAGE = {
   principles: [
     { id: "owner", title: "Only the Owner connects", body: "Connecting or disconnecting an account is the Owner's decision. Everyone in the company can see what is connected." },
     { id: "scope", title: "You choose what each tool reaches", body: "Connect each Google tool on its own, with the account you choose, and pick exactly which files, calendars and locations it may use." },
-    { id: "yours", title: "Your accounts, your money", body: "Payments go straight to your own Stripe account. Imports from Jobber and Housecall Pro only read; nothing changes there." },
+    { id: "yours", title: "Your accounts, your money", body: "Payments go straight to your own Stripe account. Imports from a spreadsheet or another system’s export only read; nothing changes there." },
   ],
   askTitle: "Don't see what you use?",
   askBody: "Tell us which tool your business runs on. Requests from cleaning companies decide what we connect next.",

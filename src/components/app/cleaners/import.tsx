@@ -13,7 +13,7 @@ import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
 import { Select } from "@/components/ui/selection";
 import { PageHeader } from "@/components/app/shell";
-import { TutorialCard, useSource } from "@/components/app/tutorials/offer";
+import { TutorialCard } from "@/components/app/tutorials/offer";
 import { ArrowLeft, Check, FileSpreadsheet, TriangleAlert, Upload } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -32,7 +32,6 @@ const SAMPLE = "Name,Type,Phone,Email,Service areas,Skills\nRosa Diaz,Contractor
 
 export function ImportScreen() {
   const { companyId, role } = useCompany();
-  const [source] = useSource();
   const convex = useConvex();
   const importRows = useMutation(api.workforce.importRows);
   const { busy, error, run, setError } = useRun();
@@ -87,7 +86,7 @@ export function ImportScreen() {
       <PageHeader title="Import cleaners" lead="Bring in a list from a spreadsheet. Nothing is written until you have reviewed every row." />
       {step === 1 ? (
         <div className="mb-5">
-          <TutorialCard placement="import.team" platform={source} />
+          <TutorialCard placement="import.team" platform={null} />
         </div>
       ) : null}
       <ol className="mb-5 flex flex-wrap gap-2 text-sm" aria-label="Steps">

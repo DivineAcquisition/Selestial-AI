@@ -12,7 +12,6 @@ import { useSyncExternalStore } from "react";
 
 import { useCompany } from "@/components/app/company";
 import { CircleHelp, ExternalLink, LifeBuoy, PlayCircle, X } from "@/components/icons";
-import { SegmentedControl } from "@/components/ui/selection";
 import { cn } from "@/lib/utils";
 
 import { matches, NO_EXPORT, PLATFORM_WORDS, TUTORIALS, type Placement, type Platform, type Task } from "../../../../convex/lib/tutorials/catalog";
@@ -94,7 +93,7 @@ function Fallback({ placement, pending, noExport, compact = false }: { placement
 
 // ── Presentations ───────────────────────────────────────────────────────────────────────────────
 
-/** "See how to export from Jobber": an inline card, dismissible when `dismissKey` is given. */
+/** "See how to export your records": an inline card, dismissible when `dismissKey` is given. */
 export function TutorialCard({ placement, platform, task, title, onUpload, dismissKey }: { placement: Placement; platform: Platform | null; task?: Task; title?: string; onUpload?: () => void; dismissKey?: string }) {
   if (!useTutorialsOptional()) return null;
   return <TutorialCardBody placement={placement} platform={platform} task={task} title={title} onUpload={onUpload} dismissKey={dismissKey} />;
@@ -174,48 +173,3 @@ export function TutorialPreview({ placement, platform, onUpload }: { placement: 
   );
 }
 
-// ── Where the owner's records are now ───────────────────────────────────────────────────────────
-
-const SOURCE_CHOICES: { id: Platform; label: string }[] = [
-  { id: "jobber", label: "Jobber" },
-  { id: "housecall_pro", label: "Housecall Pro" },
-  { id: "bookingkoala", label: "BookingKoala" },
-  { id: "gohighlevel", label: "GoHighLevel" },
-  { id: "spreadsheet", label: "A spreadsheet" },
-];
-
-/** Remembered on this device per company, so it survives leaving and coming back to setup. */
-export function useSource(): [Platform | null, (next: Platform) => void] {
-  const { companyId } = useCompany();
-  const name = `selestial:migration-source:${companyId}`;
-  const value = useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    () => {
-      try {
-        return window.localStorage.getItem(name);
-      } catch {
-        return null;
-      }
-    },
-    () => null,
-  );
-  const platform = SOURCE_CHOICES.some((choice) => choice.id === value) ? (value as Platform) : null;
-  return [
-    platform,
-    (next) => {
-      try {
-        window.localStorage.setItem(name, next);
-      } catch {
-        // Kept for this visit only.
-      }
-      listeners.forEach((listener) => listener());
-    },
-  ];
-}
-
-export function SourcePicker({ value, onChange }: { value: Platform | null; onChange: (next: Platform) => void }) {
-  return <SegmentedControl label="Where are your records now?" value={value} onChange={onChange} options={SOURCE_CHOICES} />;
-}

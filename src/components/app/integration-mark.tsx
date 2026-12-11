@@ -31,6 +31,7 @@ const MARKS: Record<string, Mark> = {
   "google-address": mark("google-maps.svg"),
   "google-maps-travel": mark("google-maps.svg"),
   "google-drive": mark("google-drive.svg"),
+  "google-sheets": mark("google-sheets.svg"),
   "google-calendar": mark("google-calendar.svg"),
   gmail: mark("gmail.svg"),
   "google-business-profile": mark("google.svg"),
@@ -48,10 +49,9 @@ const MARKS: Record<string, Mark> = {
   checkr: mark("checkr.png", "tile"),
   jobber: mark("jobber.png", "tile"),
   "housecall-pro": mark("housecall-pro.png"),
-  zenmaid: mark("zenmaid.png"),
-  launch27: mark("launch27.png", "wide"),
-  // The same marks under the names other lists use: the public site's Google Maps line, and the import
-  // source ids of setup and tutorials (convex/lib/tutorials/catalog.ts).
+  // Jobber and Housecall Pro are kept only for companies that connected them before connections were retired, and
+  // for where imported records came from. The same marks under the names other lists use: the public site's Google
+  // Maps line, and the import source ids of tutorials (convex/lib/tutorials/catalog.ts).
   "google-maps": mark("google-maps.svg"),
   housecall_pro: mark("housecall-pro.png"),
 };

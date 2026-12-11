@@ -32,6 +32,36 @@ Rules that hold everywhere:
 - Campaign drafts cost nothing. The Owner approves a draft and budget (created **paused**), and turning it on is a second Owner decision.
 - Conversions are sent only with a click id, the Owner's recorded consent basis and a chosen conversion action, once per visit (transaction id = visit id).
 
+## Google Sheets (December 11, 2026)
+
+Settings › Integrations › Google Sheets (`/app/settings/integrations/google-sheets`, `convex/googleSheets.ts`):
+"Import business records from a spreadsheet you choose." One-time, reviewed imports only. Nothing syncs and nothing
+is written to the sheet.
+
+- **Its own connection.** Feature `sheets` (`convex/lib/google/features.ts`) with the same `drive.file` scope as
+  Drive, so its account, reconnect and disconnect are separate from Drive's. Only the Owner connects or chooses
+  spreadsheets; Owners and Managers choose the worksheet, preview and import. Tokens stay in Convex.
+- **File granted vs worksheet chosen.** Picking a spreadsheet in Google's chooser (Picker, Sheets-only view, one
+  file) grants access to that file (`googleSheetSources`). The worksheet (tab) is chosen afterwards in Selestial;
+  only that tab is read (`spreadsheets.get` with a field mask, then `spreadsheets.values.get`, GET only).
+- **Same import as a CSV.** "Review this worksheet" reads the whole tab once on the server, writes it as CSV and
+  adds it to the company's migration as a file with `origin.kind = "google_sheets"`. From there it is the same
+  reader, column mapping, duplicate checks, held import, report, undo and history as an upload. Content already
+  added (same SHA-256) is refused. Limits match uploads: 2,000 rows, 120 columns, 5 MB.
+- **States.** Connected; Reconnect required (Google ended the authorization or not everything was granted);
+  Access removed (a chosen spreadsheet was deleted, trashed or unshared — choose it again or remove it);
+  Disconnected (chosen spreadsheets are forgotten; imported records and their history stay). Each is on the card
+  and the page with its fix.
+
+Production setup for Sheets, beyond what Drive already needs:
+
+1. In the Google Cloud project of `GOOGLE_CLIENT_ID`, **enable the Google Sheets API** (`sheets.googleapis.com`).
+   Until it is on, reading a spreadsheet fails with "Reading Google Sheets isn't switched on for Selestial yet".
+2. The Picker API key (`NEXT_PUBLIC_GOOGLE_PICKER_API_KEY`) must allow the Google Picker API; no new key is needed.
+3. The OAuth consent screen needs no new scope: `drive.file` is already requested for Drive (non-sensitive). If the
+   consent screen's scope list was trimmed to what is verified, confirm `drive.file` is on it.
+4. No new environment variables.
+
 ## Configuration
 
 Convex (per deployment, `npx convex env set NAME value`; never commit values):

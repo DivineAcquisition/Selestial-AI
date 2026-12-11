@@ -488,9 +488,18 @@ export const saveJobberConnection = internalMutation({
 
 // ── Housecall Pro key ───────────────────────────────────────────────────────────────────────────
 
+export const NEW_HOUSECALL_REFUSED = "New Housecall Pro connections aren't offered. Export your customers and jobs from Housecall Pro and upload the files in Company › Move to Selestial.";
+
 export const connectHousecall = ownerMutation({
   args: { apiKey: v.string() },
   handler: async (ctx, args) => {
+    // Housecall Pro is a place to move from, not an integration (December 11, 2026). Only a company that already
+    // connected it may enter a key again, to reconnect; everyone else exports and uploads in Move to Selestial.
+    const earlier = await ctx.db
+      .query("connectorConnections")
+      .withIndex("by_company_system", (q) => q.eq("companyId", ctx.companyId).eq("system", "housecall_pro"))
+      .first();
+    if (!earlier) throw userError(NEW_HOUSECALL_REFUSED);
     const problem = keyProblem(args.apiKey);
     if (problem) throw userError(problem);
     if (!(await secretsConfigured()))

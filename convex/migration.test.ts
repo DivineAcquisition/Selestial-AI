@@ -1,7 +1,7 @@
 /**
  * @vitest-environment edge-runtime
  *
- * "Bring your business to Selestial": the rules that read files, and a migration end to end. Repeated
+ * "Move to Selestial": the rules that read files, and a migration end to end. Repeated
  * files, interrupted imports, ambiguous dates, several properties for one company, duplicate contacts,
  * recurring visits that are also listed as bookings, partial failures, another company's access, kept
  * opt-outs and, above all, that nothing imported starts agent work until the Owner releases it.
@@ -13,7 +13,7 @@ import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { analyze, type RowIn } from "./lib/migration/analyze";
 import { dateOrderOf, guessKind, guessMapping, isOptOut, parseAvailability, parseCents, parseDay, parseEngagement, parseFrequency, parseMinutes, parseTime, suggestCategory } from "./lib/migration/rules";
-import { SOURCE_CARDS, templateCsv } from "./lib/migration/sources";
+import { CHOOSABLE, DATASETS, guideFor, NO_PASSWORDS, SOURCE_CARDS, templateCsv } from "./lib/migration/sources";
 import { blankSpec, type Spec } from "./lib/services/spec";
 
 const notice = { required: false, note: "" };
@@ -102,7 +102,18 @@ describe("Reading a file: deterministic rules", () => {
     for (const card of Object.values(SOURCE_CARDS)) expect(card.notSupported.join(" ")).toMatch(/Saved cards|can't approve/);
     expect(SOURCE_CARDS.bookingkoala.connector).toBeNull();
     expect(SOURCE_CARDS.housecall_pro.verifiedFrom?.url).toContain("help.housecallpro.com");
-    expect(SOURCE_CARDS.jobber.verifiedFrom).toBeNull();
+    expect(SOURCE_CARDS.jobber.verifiedFrom?.url).toContain("help.getjobber.com");
+    // An export guide is "verified" only with the platform's own help page; anything else says it awaits verification.
+    for (const source of CHOOSABLE)
+      for (const dataset of DATASETS) {
+        const guide = guideFor(source, dataset);
+        if (guide.status === "verified") expect(guide.help?.url, `${source} ${dataset}`).toMatch(/^https:\/\/help\./);
+        if (guide.status === "verified") expect(guide.generic, `${source} ${dataset}`).toBeFalsy();
+      }
+    // Launch27 and ZenMaid weren't confirmed against their help centers: general steps only.
+    for (const source of ["launch27", "zenmaid"] as const) for (const dataset of DATASETS) expect(guideFor(source, dataset).status).not.toBe("verified");
+    expect(NO_PASSWORDS).toMatch(/password/i);
+    expect(NO_PASSWORDS).toMatch(/card/i);
     expect(templateCsv("customers").split("\n")[0]).toContain("Do Not Contact");
   });
 });

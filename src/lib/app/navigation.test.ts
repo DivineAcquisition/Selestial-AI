@@ -94,7 +94,7 @@ describe("the navigation definition", () => {
     // Services joined Company on November 16, 2026, moved out of Settings at the owner's request. Company knowledge
     // joined on December 6, 2026. On December 9, 2026 Knowledge and Agreements were grouped under Library, and
     // Reports was folded into Home.
-    expect(SHARED_ITEMS.map((item) => item.label)).toEqual(["Services", "Clients", "Cleaners", "Knowledge", "Agreements", "Revenue"]);
+    expect(SHARED_ITEMS.map((item) => item.label)).toEqual(["Services", "Clients", "Cleaners", "Knowledge", "Agreements", "Revenue", "Move to Selestial"]);
     expect(SHARED_ITEMS.filter((item) => item.group === "library").map((item) => item.id)).toEqual(["knowledge", "agreements"]);
     expect(NAV_GROUPS.map((group) => group.label)).toEqual(["Library"]);
     expect(HOME_ITEMS.map((item) => item.id)).toEqual(["reports"]);
@@ -252,7 +252,9 @@ describe("what is available today", () => {
     const undecided = { ...finance, minimumRole: "undecided" as const };
     expect([mayShow(undecided, "owner"), mayShow(undecided, "manager"), mayShow(undecided, "office")]).toEqual([true, false, false]);
     // Everything else is drawn for everyone in the company; what they may do there is checked in Convex.
-    for (const { id, destination } of allDestinations()) if (id !== "finance") expect(mayShow(destination, "office"), id).toBe(true);
+    const migration = SHARED_ITEMS.find((item) => item.id === "migration")!;
+    expect([mayShow(migration, "owner"), mayShow(migration, "manager"), mayShow(migration, "office")]).toEqual([true, true, false]);
+    for (const { id, destination } of allDestinations()) if (id !== "finance" && id !== "migration") expect(mayShow(destination, "office"), id).toBe(true);
     for (const { id, destination } of allDestinations()) expect(mayShow(destination, "owner"), id).toBe(true);
     // mayShow takes a destination and a role and nothing else, so a paused agent cannot hide its records.
     expect(mayShow.length).toBe(2);

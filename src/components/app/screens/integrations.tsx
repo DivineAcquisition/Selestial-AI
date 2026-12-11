@@ -66,6 +66,8 @@ function Status({ integration, live, requested, explain = false }: { integration
             ? { dot: "bg-destructive", word: "Needs reconnection", pulse: true, title: "Access ended. Reconnect to accept new payments." }
             : live.detail === "Setup incomplete"
               ? { dot: "bg-warning", word: "Setup incomplete", pulse: false, title: "Choose a location for payments." }
+              : live.detail === "Access removed"
+                ? { dot: "bg-warning", word: "Access removed", pulse: false, title: "A spreadsheet Selestial was given was deleted, trashed or unshared. Choose it again, or remove it." }
               : live.detail === "Reconnect needed"
             ? { dot: "bg-destructive", word: "Needs attention", pulse: true, title: "Access ended. Reconnect to keep it working." }
             : live.detail?.toLowerCase().endsWith("choose what selestial may use")
@@ -110,7 +112,7 @@ const secondary = cn(action, "border border-border bg-card text-strong hover:bg-
  */
 /** Google cards connect their own tool: Drive, Calendar, Business Profile, or Ads (Local Services leads come through Ads). */
 const GOOGLE_FEATURE: Record<string, Feature | undefined> = { "google-drive": "drive", "google-calendar": "calendar", "google-business-profile": "business_profile", "google-ads": "ads", "google-local-services-ads": "ads" };
-const CARD_OF_FEATURE: Record<string, string> = { drive: "google-drive", calendar: "google-calendar", business_profile: "google-business-profile", ads: "google-ads", conversions: "google-ads" };
+const CARD_OF_FEATURE: Record<string, string> = { drive: "google-drive", sheets: "google-sheets", calendar: "google-calendar", business_profile: "google-business-profile", ads: "google-ads", conversions: "google-ads" };
 
 /** A Google card's button: Connect goes straight to Google for that tool; once connected, Manage opens it. */
 function GoogleCardAction({ feature, live, owner, onOpen, name }: { feature: Feature; live: Live | null; owner: boolean; onOpen: () => void; name: string }) {

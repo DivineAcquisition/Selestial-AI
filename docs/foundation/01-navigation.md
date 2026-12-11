@@ -76,7 +76,9 @@ directly above the agents they choose between.
    unless one of its tabs is really built (`disclosedTabs`): its name opens
    the coming-soon page, which says what each tab will do.
 5. **Shared business navigation**, under "Company": Services, Clients,
-   Cleaners, Library (Knowledge and Agreements), Revenue. Company-wide.
+   Cleaners, Library (Knowledge and Agreements), Revenue, Move to Selestial. Company-wide.
+   Move to Selestial (December 11, 2026) is for Owners and Managers: export guides for the
+   software a company is leaving, then upload, review and import (`docs/migration/00-migration.md`).
    Library is a heading that opens to its two items. It has no page or
    address of its own, and Knowledge and Agreements keep theirs
    (`NAV_GROUPS`). Reports was folded into Home on December 9, 2026: Home's
@@ -218,6 +220,7 @@ Three states describe each destination:
 | Finance | `/app/finance` | **Live** (November 17, 2026): Overview, Invoices & Payments, Expenses and Team Pay, with Payments setup at `/app/finance/setup`. Profitability shows as not built yet. Owner only. See `docs/finance/00-plan.md`. |
 | Reports | `/app/reports` | **Interim** at `/app/insights`. Weekly measures only. Reached from Home, not the sidebar, since December 9, 2026. |
 | Integrations | `/app/integrations` | **Live** as a list of every integration, what it does and which agents use it. Each connection is built in phases (`docs/integrations/00-plan.md`); none connects yet. |
+| Move to Selestial | `/app/migration` | **Live.** Under Company, for Owners and Managers (December 11, 2026). Choose the software you're leaving, what to bring, follow its export guide, upload, review, import. The only place in the product where those platforms are named; they are migration sources, never integrations. |
 | Agreements | `/app/agreements` | **Live.** Under Library, with Knowledge. The company's own customer, workforce and business agreements (`docs/agreements/00-architecture.md`). Selestial's own Terms are under Settings. |
 | Refer & earn | `/app/referrals` | **Live.** In the footer above Settings. Selestial Partners inside the app: the person's own referral link, referrals, earnings and Stripe payout setup, on the same partner record as the portal (`convex/partners.ts`). Personal, not the company's. |
 | Settings | `/app/settings` | **Live.** A routed workspace; its sections are listed in `src/lib/app/settings.ts` and described in `05-settings.md`. |

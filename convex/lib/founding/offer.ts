@@ -84,10 +84,11 @@ export function remaining(endsAt: number, now: number): { days: number; hours: n
 
 // ── What a claim collects ───────────────────────────────────────────────────────────────────────
 
+// Other field-service platforms are one answer: the only place Selestial names them is the signed-in migration
+// flow (Company › Move to Selestial). Claims made before December 11, 2026 may hold "jobber", "housecall_pro" or
+// "bookingkoala"; they are still read (LEGACY_SOFTWARE).
 export const CURRENT_SOFTWARE = [
-  ["jobber", "Jobber"],
-  ["housecall_pro", "Housecall Pro"],
-  ["bookingkoala", "BookingKoala"],
+  ["scheduling_software", "Scheduling or booking software"],
   ["gohighlevel", "GoHighLevel"],
   ["another_platform", "Another platform"],
   ["manual", "Spreadsheets, calendar or mostly manual"],
@@ -105,10 +106,13 @@ export const TEAM_SIZES = [
 /** Setup's priority (convex/lib/setup/path.ts) for each founding priority. */
 export const SETUP_PRIORITY: Record<Priority, "sales" | "dispatch" | "recruiter" | "retention"> = { bookings: "sales", staffing: "dispatch", recruiting: "recruiter", retention: "retention" };
 
+/** Answers older claims may hold, read but no longer offered. */
+const LEGACY_SOFTWARE: Record<string, string> = { jobber: "Jobber", housecall_pro: "Housecall Pro", bookingkoala: "BookingKoala" };
+
 /** The words for a booking platform, for setup's "Other tools"; manual tools have no platform. */
 export function platformName(software: string): string | null {
-  if (software === "manual" || software === "another_platform") return null;
-  return CURRENT_SOFTWARE.find(([key]) => key === software)?.[1] ?? null;
+  if (software === "manual" || software === "another_platform" || software === "scheduling_software") return null;
+  return CURRENT_SOFTWARE.find(([key]) => key === software)?.[1] ?? LEGACY_SOFTWARE[software] ?? null;
 }
 
 export const PRIORITIES = [

@@ -141,7 +141,7 @@ export const SETUP = {
     title: "The setup help we provide",
     items: [
       "A setup conversation with the Selestial team about how your company runs today.",
-      "Guided import of customers, properties, recurring plans and upcoming bookings from CSV exports of Jobber, Housecall Pro, BookingKoala or a spreadsheet.",
+      "Guided import of customers, properties, recurring plans and upcoming bookings from your current software’s CSV exports or a spreadsheet.",
       "Help reviewing what Selestial read from your files: duplicates, missing details and anything that didn’t transfer.",
       "Your services, pricing and booking page prepared as drafts for you to review.",
     ],
@@ -217,7 +217,7 @@ export const FAQ = {
     { q: "What can I use today?", a: "Marketing, Sales, Dispatch, Recruiter, Retention and Care, plus Quality for founding customers. You also get booking pages priced from your services, clients and properties, cleaners, services and pricing, finance, Company Chat, approvals and agreements. Marketing prepares campaigns and posts for you to launch yourself; it never publishes or spends on ads. Connecting a Gmail inbox for Recruiter is done with our team during setup." },
     { q: "What does joining early mean?", a: `You start on the founding price, get help setting up, and talk directly with the people building Selestial. Founding places go to the first ${CAPACITY} companies whose first payment goes through while enrollment is open.` },
     { q: "Can I keep my current software during setup?", a: "Yes. Imported visits and recurring plans stay on hold until you release them, so nothing is booked twice while you review. Customer payments and subscriptions stay with your current provider." },
-    { q: "What can you help migrate?", a: "Customers, properties, recurring plans and upcoming bookings, from CSV exports of Jobber, Housecall Pro, BookingKoala or a spreadsheet. Payment methods, card details, subscriptions and other record types aren’t imported. You review every record before anything goes live." },
+    { q: "What can you help migrate?", a: "Customers, properties, recurring plans and upcoming bookings, from your current software’s CSV exports or a spreadsheet. Payment methods, card details, subscriptions and other record types aren’t imported. You review every record before anything goes live." },
     { q: "What costs extra?", a: "Texts and email sent through Selestial are billed from a prepaid messaging balance at published rates (texts from 1.5¢ per segment, email 0.2¢ per recipient; email from your own Gmail is included). A business texting number is $3/month plus carrier registration at cost. AI work uses your plan’s monthly credits; if they run out, new AI work pauses until the next reset. Nothing is bought automatically." },
     { q: "How long does my founding price last?", a: `For your first ${FOUNDING_MONTHS} monthly billing periods, counted from your first payment. Then Operate is ${RENEWAL_PRICE}/month, and we tell you about 30 days before it changes.` },
     { q: "What happens after enrollment closes?", a: "No new founding places are offered, and new companies start on Operate at the standard price. Founding customers keep their founding price for their full founding period, and keep Quality." },

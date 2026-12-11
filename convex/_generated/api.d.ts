@@ -163,6 +163,7 @@ import type * as googleChecks from "../googleChecks.js";
 import type * as googleDrive from "../googleDrive.js";
 import type * as googleExecutors from "../googleExecutors.js";
 import type * as googleRoutes from "../googleRoutes.js";
+import type * as googleSheets from "../googleSheets.js";
 import type * as googleWork from "../googleWork.js";
 import type * as growth from "../growth.js";
 import type * as growthAi from "../growthAi.js";
@@ -1259,6 +1260,7 @@ declare const fullApi: ApiFromModules<{
   googleDrive: typeof googleDrive;
   googleExecutors: typeof googleExecutors;
   googleRoutes: typeof googleRoutes;
+  googleSheets: typeof googleSheets;
   googleWork: typeof googleWork;
   growth: typeof growth;
   growthAi: typeof growthAi;

@@ -42,7 +42,8 @@ function load(src: string): Promise<void> {
 }
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-export async function pickFromDrive(options: { folders: boolean; loginHint?: string; fileIds?: string[] }): Promise<Picked[]> {
+/** `spreadsheets`: only Google Sheets are listed, and one is chosen at a time (Settings › Integrations › Google Sheets). */
+export async function pickFromDrive(options: { folders: boolean; spreadsheets?: boolean; loginHint?: string; fileIds?: string[] }): Promise<Picked[]> {
   const config = pickerConfig();
   if (!config) throw new Error("Choosing files from Google Drive is still being set up by Selestial’s team.");
   await Promise.all([load("https://accounts.google.com/gsi/client"), load("https://apis.google.com/js/api.js")]);
@@ -59,15 +60,14 @@ export async function pickFromDrive(options: { folders: boolean; loginHint?: str
   });
   return new Promise((resolve) => {
     const picker = w.google.picker;
-    const view = new picker.DocsView(options.folders ? picker.ViewId.FOLDERS : picker.ViewId.DOCS).setIncludeFolders(true).setSelectFolderEnabled(options.folders).setMode(picker.DocsViewMode.LIST);
+    const view = options.spreadsheets
+      ? new picker.DocsView(picker.ViewId.SPREADSHEETS).setIncludeFolders(true).setSelectFolderEnabled(false).setMode(picker.DocsViewMode.LIST)
+      : new picker.DocsView(options.folders ? picker.ViewId.FOLDERS : picker.ViewId.DOCS).setIncludeFolders(true).setSelectFolderEnabled(options.folders).setMode(picker.DocsViewMode.LIST);
     // A pasted link: the chooser opens on that file, so picking it grants Selestial access to it.
     if (options.fileIds?.length) view.setFileIds(options.fileIds.join(","));
-    new picker.PickerBuilder()
-      .setAppId(config.appId)
-      .setDeveloperKey(config.apiKey)
-      .setOAuthToken(token)
-      .addView(view)
-      .enableFeature(picker.Feature.MULTISELECT_ENABLED)
+    const builder = new picker.PickerBuilder().setAppId(config.appId).setDeveloperKey(config.apiKey).setOAuthToken(token).addView(view);
+    if (!options.spreadsheets) builder.enableFeature(picker.Feature.MULTISELECT_ENABLED);
+    builder
       .setCallback((data: any) => {
         if (data.action === picker.Action.PICKED) resolve((data.docs ?? []).map((doc: any) => ({ id: doc.id, name: doc.name, mimeType: doc.mimeType })));
         else if (data.action === picker.Action.CANCEL) resolve([]);

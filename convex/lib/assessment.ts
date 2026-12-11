@@ -8,7 +8,7 @@ export const ASSESSMENT = {
   businessType: ["residential", "commercial", "short_term_rental", "combination"],
   cleaners: ["just_me", "1_4", "5_14", "15_29", "30_plus"],
   monthlyCleans: ["under_20", "20_49", "50_149", "150_299", "300_plus"],
-  bookingTool: ["jobber", "housecall_pro", "bookingkoala", "gohighlevel", "another_platform", "manual"],
+  bookingTool: ["scheduling_software", "gohighlevel", "another_platform", "manual"],
   help: ["sales", "recruiting", "dispatch", "retention"],
   openTo: ["test_one_workflow", "broader_move", "explore_later"],
 } as const;

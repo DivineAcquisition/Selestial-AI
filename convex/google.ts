@@ -38,6 +38,7 @@ import { featureValidator, resourceKindValidator } from "./lib/google/schema";
 import { appOrigin, returnOrigin } from "./lib/invitations";
 import { hashToken, randomToken, seal, secretsConfigured, unseal } from "./lib/recruiter/secrets";
 import { stopDriveChoice, stopDriveConnection } from "./knowledgeDrive";
+import { stopSheetsConnection } from "./googleSheets";
 import { keywordJobEnded } from "./marketingResearch";
 
 const STATE_LIFE = 10 * 60 * 1000;
@@ -45,6 +46,8 @@ const STATE_LIFE = 10 * 60 * 1000;
 export function afterGoogle(outcome: string, origin?: string | null, feature?: string | null, confirm?: string): string {
   // "confirm" carries the one-time value the app page needs to show the Google account and finish.
   const pending = outcome === "confirm" && confirm ? `&pending=${encodeURIComponent(confirm)}` : "";
+  // Google Sheets has its own page, where the Owner confirms the account and goes on to choose a spreadsheet.
+  if (feature === "sheets") return `${returnOrigin(origin) ?? appOrigin() ?? ""}/app/settings/integrations/google-sheets?result=${encodeURIComponent(outcome)}${pending}`;
   return `${returnOrigin(origin) ?? appOrigin() ?? ""}/app/settings/integrations?${feature ? `tool=${encodeURIComponent(feature)}&` : ""}result=${encodeURIComponent(outcome)}${pending}`;
 }
 
@@ -313,6 +316,8 @@ async function stopConnection(ctx: MutationCtx, connection: Doc<"googleConnectio
   for (const resource of await db.query("googleResources").withIndex("by_connection", (q) => q.eq("connectionId", connection._id)).take(500)) await db.delete(resource._id);
   // Company knowledge read from this Drive stops now: its text is purged and entries from it wait for a person.
   await stopDriveConnection(ctx, connection);
+  // Spreadsheets chosen for Google Sheets imports are forgotten; worksheets already added to an import stay there.
+  await stopSheetsConnection(ctx, connection);
 }
 
 export const disconnect = ownerMutation({

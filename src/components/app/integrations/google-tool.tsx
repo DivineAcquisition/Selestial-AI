@@ -16,7 +16,7 @@ import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { Checkbox, Select } from "@/components/ui/selection";
 
-export type Feature = "drive" | "calendar" | "business_profile" | "ads" | "conversions";
+export type Feature = "drive" | "sheets" | "calendar" | "business_profile" | "ads" | "conversions";
 const PURPOSES = ["photos", "resumes", "agreements", "reports", "creative", "documents"] as const;
 
 /** What Google sent the Owner back with, in words. */

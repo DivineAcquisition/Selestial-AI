@@ -199,6 +199,28 @@ export function HandoffButton({ href, children, onLeave, variant = "outline" }: 
   );
 }
 
+/**
+ * For an Owner who said their records are in other software: the export guide for that platform and the upload,
+ * both in Company › Move to Selestial. Optional here; setup goes on without it and the page stays there for later.
+ */
+function Switching({ onLeave }: { onLeave: (href: string) => void }) {
+  return (
+    <div className="grid gap-2 rounded-xl bg-muted/50 p-3">
+      <p className="text-sm font-medium text-strong">Switching from other software?</p>
+      <p className="text-xs text-muted-foreground">Export your records from the software you use now, then upload the files. Every record is reviewed before anything is created, and nothing is sent to customers.</p>
+      <div className="flex flex-wrap gap-2">
+        <HandoffButton href="/app/migration?step=source" onLeave={onLeave}>
+          View export guide
+        </HandoffButton>
+        <HandoffButton href="/app/migration?step=files" onLeave={onLeave}>
+          Upload a file
+        </HandoffButton>
+      </div>
+      <p className="text-xs text-muted-foreground">Not now? Skip it and carry on. It&apos;s under Company › Move to Selestial whenever you&apos;re ready.</p>
+    </div>
+  );
+}
+
 function FirstService({ prepared }: { prepared: View["prepared"]["service"] }) {
   const { companyId } = useCompany();
   const saveFirst = useMutation(api.setup.saveFirstService);
@@ -322,10 +344,13 @@ function ContextQuestions({ view, form, update, records, onLeave, outcome }: { v
             <HandoffButton href="/app/cleaners/import" onLeave={onLeave}>
               Import cleaners
             </HandoffButton>
-            <HandoffButton href="/app/migration" onLeave={onLeave} variant="ghost">
-              Bring in your schedule
-            </HandoffButton>
+            {form.answers["jobs.where"] === "software" ? null : (
+              <HandoffButton href="/app/migration" onLeave={onLeave} variant="ghost">
+                Bring in your schedule
+              </HandoffButton>
+            )}
           </div>
+          {form.answers["jobs.where"] === "software" ? <Switching onLeave={onLeave} /> : null}
         </section>
       ) : null}
 
@@ -342,13 +367,16 @@ function ContextQuestions({ view, form, update, records, onLeave, outcome }: { v
             {records.customers === 0 ? "Retention needs your customer list and past visits to find real follow-up opportunities. It never guesses who is at risk." : "Retention reviews these records for follow-ups that are actually due. Nothing is sent to a customer from setup."}
           </p>
           <div className="flex flex-wrap gap-2">
-            <HandoffButton href="/app/migration" onLeave={onLeave} variant={records.customers === 0 ? "primary" : "outline"}>
-              Import customers and past visits
-            </HandoffButton>
+            {form.answers["customers.where"] === "software" ? null : (
+              <HandoffButton href="/app/migration" onLeave={onLeave} variant={records.customers === 0 ? "primary" : "outline"}>
+                Import customers and past visits
+              </HandoffButton>
+            )}
             <HandoffButton href="/app/clients" onLeave={onLeave} variant="ghost">
               Add a customer
             </HandoffButton>
           </div>
+          {form.answers["customers.where"] === "software" ? <Switching onLeave={onLeave} /> : null}
         </section>
       ) : null}
 

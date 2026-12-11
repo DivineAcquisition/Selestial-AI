@@ -352,8 +352,8 @@ function DirectoryTable({ state, view, canManage, owners, onQuickView, openId, o
                                           <Button variant="primary" onClick={onAdd}>
                                             <Plus aria-hidden /> Add your first client
                                           </Button>
-                                        } detail={<>Add a client with their first property, then book a visit or set up a recurring plan. Moving from Jobber, Housecall Pro, BookingKoala or a spreadsheet?{" "}<Link href={MIGRATION_PATH} className="font-medium text-brand-300 underline-offset-2 hover:underline">
-                                          Bring your business to Selestial
+                                        } detail={<>Add a client with their first property, then book a visit or set up a recurring plan. Switching from other software or a spreadsheet?{" "}<Link href={MIGRATION_PATH} className="font-medium text-brand-300 underline-offset-2 hover:underline">
+                                          Move to Selestial
                                         </Link>.</>} />
         ) : (
           <EmptyState title="No clients in this view" detail={VIEWS.find((v) => v.id === view)?.detail ?? RESIDENTIAL_VIEWS.find((v) => v.id === view && "detail" in v)?.label} />

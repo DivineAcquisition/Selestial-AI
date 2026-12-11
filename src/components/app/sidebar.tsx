@@ -33,6 +33,7 @@ import {
   Search,
   SirenIcon,
   Sparkles,
+  Upload,
   Wallet,
   type LucideIcon,
 } from "@/components/icons";
@@ -70,6 +71,7 @@ const ITEM_ICON: Record<NavItemId, LucideIcon> = {
   knowledge: BookOpen,
   cleaners: BroomIcon,
   finance: Wallet,
+  migration: Upload,
   reports: InsightsIcon,
   help: LifeBuoy,
   referrals: GiftIcon,

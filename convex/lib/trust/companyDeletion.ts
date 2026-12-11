@@ -391,6 +391,7 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("googleConversions", "Conversions sent to Google Ads; Google holds its own copy."),
   del("googleAdDrafts", "Ad drafts."),
   del("googleChoices", "Short-lived lists from Google."),
+  del("googleSheetSources", "Worksheet names and preview rows read from spreadsheets the Owner picked."),
   del("googleBusy", "Short-lived busy times."),
   del("googleAdsSnapshots", "Ads reports."),
   del("googleTravel", "Cached drive times."),

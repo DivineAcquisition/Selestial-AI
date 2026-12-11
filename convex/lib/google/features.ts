@@ -25,7 +25,7 @@ export const SCOPE = {
   dataManager: "https://www.googleapis.com/auth/datamanager",
 } as const;
 
-export const FEATURES = ["drive", "calendar", "business_profile", "ads", "conversions"] as const;
+export const FEATURES = ["drive", "sheets", "calendar", "business_profile", "ads", "conversions"] as const;
 export type Feature = (typeof FEATURES)[number];
 
 export const FEATURE_INFO: Record<Feature, { label: string; scopes: readonly string[]; does: string; needsPlatform?: string[] }> = {
@@ -33,6 +33,14 @@ export const FEATURE_INFO: Record<Feature, { label: string; scopes: readonly str
     label: "Google Drive, Docs and Sheets",
     scopes: [SCOPE.driveFile],
     does: "Selestial reads the files you pick and saves photos, agreements, reports and documents to the folders you pick. It only sees what you pick or what it creates.",
+  },
+  sheets: {
+    // Its own connection, with the same per-file permission as Drive: Selestial opens only the spreadsheets the
+    // Owner picks in Google's chooser (convex/googleSheets.ts). Imports are one time and reviewed; nothing is
+    // written back to the sheet.
+    label: "Google Sheets",
+    scopes: [SCOPE.driveFile],
+    does: "Import business records from a spreadsheet you choose. Selestial opens only the spreadsheets you pick in Google's chooser, reads the worksheet you choose, and never writes to it.",
   },
   calendar: {
     label: "Google Calendar",

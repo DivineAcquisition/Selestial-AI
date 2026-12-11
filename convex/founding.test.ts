@@ -15,7 +15,7 @@ const secret = "test-secret-value";
 const settle = (t: T) => t.finishAllScheduledFunctions(vi.runAllTimers);
 const sync = (t: T, companyId: Id<"companies">) => t.action(internal.billing.syncCompany, { companyId });
 const STAFF = { subject: "staff-1", email: "ops@selestial.io", name: "Ops" };
-const answers = { companyName: "Sparkle Co", currentSoftware: "jobber", teamSize: "6-15", priority: "bookings" };
+const answers = { companyName: "Sparkle Co", currentSoftware: "scheduling_software", teamSize: "6-15", priority: "bookings" };
 let keys = 0;
 const newKey = () => `claimkey_${String((keys += 1)).padStart(4, "0")}_abcdefghijklmnopqrstu`;
 
@@ -137,7 +137,7 @@ describe("founding enrollment", () => {
     const other = await company(t, "owner-b", "Beta Cleaning");
     expect(await other.as.query(api.founding.claimPreview, { claimKey: key })).toBeNull();
     expect(await refusal(other.as.mutation(api.founding.attachClaim, { companyId: other.companyId, claimKey: key }))).toMatch(/not found/);
-    expect((await t.run((ctx) => ctx.db.get(a.companyId)))!.foundingProfile).toEqual({ currentSoftware: "jobber", teamSize: "6-15", priority: "bookings", offerVersion: FOUNDING_OFFER.version });
+    expect((await t.run((ctx) => ctx.db.get(a.companyId)))!.foundingProfile).toEqual({ currentSoftware: "scheduling_software", teamSize: "6-15", priority: "bookings", offerVersion: FOUNDING_OFFER.version });
 
     expect((await a.as.query(api.founding.mine, { companyId: a.companyId })).step).toEqual({ kind: "ready_to_pay", placesLeft: EARLY_OFFER.places });
     // A started account is not a founding customer.

@@ -18,29 +18,26 @@ import { enabledFeatures, type Feature } from "./lib/google/features";
 import { activeConnections } from "./lib/google/connection";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
-import { jobberApp, jobberRedirect } from "./lib/connectors/jobber";
 import { quickbooksApp, quickbooksRedirect } from "./lib/quickbooks/oauth";
 import { highLevelApp, highLevelRedirect } from "./lib/highlevel/client";
 import { secretsConfigured } from "./lib/recruiter/secrets";
 import { stripeState } from "./lib/finance/stripeState";
 import { squareState } from "./lib/finance/squareState";
+import { sheetsState } from "./googleSheets";
 
 /** Admin area (convex/lib/areas.ts): every company function here is refused to a member whose areas leave it out. */
 const { companyQuery, ownerMutation } = areaBuilders("admin");
 
 export type LiveState = "connected" | "in_progress" | "ready" | "not_set_up";
 
-/** Jobber or Housecall Pro: connected, being checked, ended (connect again), or ready to connect. */
-async function connectorCard(ctx: { db: QueryCtx["db"]; companyId: Id<"companies"> }, system: "jobber" | "housecall_pro", available: boolean): Promise<{ state: LiveState; detail: string | null }> {
-  const row = await ctx.db
-    .query("connectorConnections")
-    .withIndex("by_company_system", (q) => q.eq("companyId", ctx.companyId).eq("system", system))
-    .order("desc")
-    .first();
-  if (row?.status === "connected") return { state: "connected", detail: row.account ?? null };
-  if (row?.status === "checking") return { state: "in_progress", detail: null };
-  if (row?.status === "expired") return { state: "in_progress", detail: "Reconnect needed" };
-  return { state: available ? "ready" : "not_set_up", detail: null };
+/** Google Sheets: connected, needing a reconnect, a spreadsheet whose access was removed, or ready to connect. */
+async function sheetsCard(ctx: QueryCtx & { companyId: Id<"companies"> }, googleReady: boolean): Promise<{ state: LiveState; detail: string | null }> {
+  const { state, connection } = await sheetsState(ctx, ctx.companyId);
+  if (state === "connected") return { state: "connected", detail: connection?.email ?? null };
+  if (state === "reconnect_required") return { state: "in_progress", detail: "Reconnect needed" };
+  if (state === "access_removed") return { state: "in_progress", detail: "Access removed" };
+  if (!googleReady) return { state: "not_set_up", detail: null };
+  return { state: "ready", detail: state === "disconnected" ? "Disconnected" : null };
 }
 
 export const overview = companyQuery({
@@ -147,14 +144,14 @@ export const overview = companyQuery({
         "google-business-profile": googleCard("business_profile", ["business_location"]),
         "google-ads": googleCard("ads", ["ads_account"]),
         "google-local-services-ads": googleCard("ads", ["ads_account"]),
-        jobber: await connectorCard(ctx, "jobber", jobberApp() !== null && jobberRedirect() !== null && (await secretsConfigured())),
-        "housecall-pro": await connectorCard(ctx, "housecall_pro", await secretsConfigured()),
+        "google-sheets": await sheetsCard(ctx, googleReady),
         "texting-number": { state: textingState, detail: texting?.status === "active" ? (texting.phoneNumber ?? null) : null },
         quo: quoCard,
         highlevel: highlevelCard,
         "quickbooks-online": quickbooksCard,
       },
-      requested: requests.map((row) => ({ integrationId: row.integrationId, requestedAt: row.requestedAt })),
+      // Requests for something no longer in the catalog (an old "Moving in" card) aren't shown.
+      requested: requests.filter((row) => isIntegrationId(row.integrationId)).map((row) => ({ integrationId: row.integrationId, requestedAt: row.requestedAt })),
     };
   },
 });

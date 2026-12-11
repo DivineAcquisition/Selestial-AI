@@ -1,6 +1,50 @@
-# Bring your business to Selestial: guided migration
+# Move to Selestial: guided migration
 
-**An owner moving from Jobber, Housecall Pro, BookingKoala, a spreadsheet or another system uploads CSV exports, confirms how Selestial reads them, reviews every record, imports in the background, verifies the result, and releases the imported schedule when ready.**
+**An owner moving from other software or a spreadsheet chooses where their data is now and what to bring, follows that platform's export guide, uploads the files (or adds a Google Sheets worksheet), reviews every record, imports in the background, verifies the result, and releases the imported schedule when ready.**
+
+## December 11, 2026: migration hub
+
+- **Where it lives.** Company › Move to Selestial (`/app/migration`, Owners and Managers). Linked from onboarding
+  when the Owner says their records are in software ("View export guide", "Upload a file", or skip and come back),
+  from Settings › Business, the empty Clients list and the Home banner.
+- **Migration sources are not integrations.** Jobber, Housecall Pro, BookingKoala, Launch27 and ZenMaid (the maid
+  product found in this repo) are named only inside this signed-in flow. They were removed from the integration
+  catalogs (`src/lib/app/integrations.ts`, `convex/lib/integrations.ts`), the public site, the founding and campaign
+  pages, the assessment and claim forms, Help & Support's tutorial filters and the developer docs.
+  `src/lib/app/integrations.test.ts` keeps the two catalogs apart.
+- **Step 1 now has three parts** (`step-source.tsx`, `convex/lib/migration/sources.ts`): choose the source; choose
+  what to bring (clients, properties, services, upcoming work first; cleaners, recurring schedules, quotes,
+  invoices after); and the export guide for each dataset with three facts — *Can export* (documented by the
+  platform, steps awaiting verification, or no documented export), *Can import into Selestial* and *Needs manual
+  setup* — numbered steps, who can do it, download or email, the platform's help link and the review date. Never
+  asks for passwords or card details.
+- **What actually imports** (`DATASET_INFO`): clients and properties import; upcoming work and cleaners import held
+  (no Dispatch, messages, payments or assignments until the Owner releases); recurring schedules import after
+  review (an exported frequency is not a rebuilt recurrence); invoices are kept for reference only (history and
+  balances, never charged); services and quotes are not imported (services are set up in Services).
+- **Google Sheets** (`docs/integrations/google.md`): a worksheet joins the same migration as an uploaded file.
+
+### Export guides: what was verified (checked 2026-12-11 against each platform's help center)
+
+| Source | Verified | Awaiting verification | No documented export |
+|---|---|---|---|
+| Jobber | Clients and properties, upcoming visits, recurring jobs, quotes, invoices (Insights › Reports, emailed), services (Pricebook) | — | Team members |
+| Housecall Pro | Customers, jobs (upcoming work), price book (all emailed, Admin) | Properties, recurring, quotes, invoices | Employees |
+| BookingKoala | Customers (download), invoices (download) | Properties, bookings, recurring, providers, services, quotes | — |
+| Launch27 | — | Clients, upcoming bookings, recurring and the rest (its help center didn't load for automated reading) | — |
+| ZenMaid | — | Clients, upcoming appointments, recurring and the rest (its help center didn't resolve) | — |
+
+Unverified guides show general CSV steps with "Steps awaiting verification", never invented menus.
+
+### Legacy connectors still running
+
+Jobber (OAuth, signed webhooks, the 10-minute `jobberSync.sweep` cron, Settings › Jobber, calendar `jobber_visit`
+items, Dispatch write actions, operations detectors) and Housecall Pro (API key) keep working for companies that
+connected them. New connections: Settings › Jobber is no longer listed or searchable (it still opens for an
+existing connection), and `connectors.connectHousecall` refuses a company with no earlier Housecall Pro connection.
+New Jobber connections were already invite-only (`jobberInvites`); staff should stop issuing invites. Decommissioning
+needs an owner decision: notify connected companies, stop the cron and webhooks, revoke tokens, keep imported
+records and `importedRecords` history, then remove `JOBBER_CLIENT_ID/SECRET`.
 
 Built November 20, 2026. This covers phases 1–4 of the brief: audit, the guided workspace with uploads and templates, mapping/preview/duplicates/corrections, and customer, property, recurring and upcoming-booking imports. Phases 5–7 (more record types, assisted-migration tools, undo, the full activation review) are listed under "Not yet".
 
@@ -14,7 +58,7 @@ Built November 20, 2026. This covers phases 1–4 of the brief: audit, the guide
 | AI cost | Free during assisted migrations. This pass uses no model at all (see "AI") |
 | Imported recurring price | Proposed as the property's own price, for the Owner's approval |
 | Entry points | Settings › Business card, Clients empty state, onboarding, and a Home banner until the migration is released |
-| Jobber / Housecall Pro connectors | CSV first; the read-only connection is mentioned only when it is configured |
+| Jobber / Housecall Pro connectors | CSV first; the read-only connection is mentioned only when the company already has one (December 11) |
 | Assistance panel | Step guide plus live findings |
 
 ## Phase 1 audit: what existed
