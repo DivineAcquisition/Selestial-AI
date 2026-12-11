@@ -127,14 +127,19 @@ describe("operations settings from Company Chat", () => {
     const kept = await s.t.run(async (ctx) => {
       const rows = (await ctx.db.query("emailSettings").collect()).filter((row) => row.companyId === s.companyId);
       for (const row of rows) await ctx.db.delete(row._id);
-      return rows.map(({ _id, _creationTime, ...rest }) => rest);
+      return rows.map((row) => {
+        const copy: Record<string, unknown> = { ...row };
+        delete copy._id;
+        delete copy._creationTime;
+        return copy;
+      });
     });
     const off = await callTool(s, s.as, "set_email_names_and_signature", { signature: "The Alpha team" });
     expect(off.step.status).toBe("refused");
     expect(off.step.summary).toMatch(/isn't turned on/);
 
     await s.t.run(async (ctx) => {
-      if (kept.length) for (const row of kept) await ctx.db.insert("emailSettings", row);
+      if (kept.length) for (const row of kept) await ctx.db.insert("emailSettings", row as never);
       else await ctx.db.insert("emailSettings", { companyId: s.companyId, enabledAt: NOW, replies: "selestial", senders: { hiring: { kind: "managed" }, team: { kind: "managed" } } } as never);
     });
     const html = await callTool(s, s.as, "set_email_names_and_signature", { signature: "<b>Alpha</b>" });
