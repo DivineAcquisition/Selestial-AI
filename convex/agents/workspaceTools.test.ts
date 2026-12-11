@@ -37,7 +37,10 @@ describe("agents beyond their fixed workflow", () => {
   }
 
   async function enable(t: T, companyId: Id<"companies">, agent: Agent) {
-    await t.run((ctx) => ctx.db.insert("agentRuntimeSettings", { companyId, agent, enabled: true, updatedAt: Date.now() }));
+    await t.run(async (ctx) => {
+      const rows = await ctx.db.query("agentRuntimeSettings").collect();
+      if (!rows.some((row) => row.companyId === companyId && row.agent === agent)) await ctx.db.insert("agentRuntimeSettings", { companyId, agent, enabled: true, updatedAt: Date.now() });
+    });
   }
 
   async function runOnce(t: T, companyId: Id<"companies">, agent: Agent, script: typeof mockAgentLLM.script, goal = "Do what was asked.") {
@@ -136,5 +139,53 @@ describe("agents beyond their fixed workflow", () => {
     // Nothing is open until the Owner approves.
     const still = await t.run(async (ctx) => (await ctx.db.get(need!._id))!);
     expect(still.status).toBe("draft");
+  });
+
+  async function chatRun(t: T, companyId: Id<"companies">, agent: Agent, key: string, script: typeof mockAgentLLM.script) {
+    await enable(t, companyId, agent);
+    const owner = await t.run(async (ctx) => (await ctx.db.query("members").collect()).find((row) => row.companyId === companyId && row.role === "owner")!);
+    const threadId = await t.run((ctx) => ctx.db.insert("agentThreads", { companyId, agent, kind: "chat", memberId: owner._id, title: "Chat", lastAt: Date.now(), createdAt: Date.now() }));
+    mockAgentLLM.script = script;
+    const queued = await t.run((ctx) => enqueueAgentRun(ctx as unknown as MutationCtx, { companyId, agent, trigger: { kind: "manual", name: "chat", ref: { table: "agentThreads", id: threadId } }, entityKey: `chat:${key}`, dedupKey: key, goal: "The person asked in chat." }));
+    if (!queued) throw new Error("not queued");
+    await settle(t);
+    const run = await t.run(async (ctx) => (await ctx.db.get(queued.runId))!);
+    const steps = await t.run((ctx) => ctx.db.query("agentRunSteps").withIndex("by_run_index", (q) => q.eq("runId", queued.runId)).collect());
+    return { run, steps: steps.filter((step) => step.kind === "tool") };
+  }
+
+  const task = JSON.stringify({ agent: "dispatch", title: "Call the Smiths back", nextAction: "Call about Friday's visit.", due: "2099-01-05", completionCondition: "They confirmed Friday." });
+
+  it("does what the person asked in chat with the app's own actions, and asks first when nobody asked", async () => {
+    const { t, companyId } = await setup();
+    const { run, steps } = await chatRun(t, companyId, "dispatch", "c1", [{ toolCalls: [{ name: "use_app_action", input: { tool: "create_task", arguments: task } }] }, { text: "Done." }]);
+    expect(run.status, run.error).toBe("done");
+    expect(steps[0].decision, steps[0].why).toBe("executed");
+    expect(await t.run((ctx) => ctx.db.query("tasks").collect()).then((rows) => rows.map((row) => row.title))).toContain("Call the Smiths back");
+
+    // The same action, started by the agent on its own, waits for a person.
+    const own = await runOnce(t, companyId, "dispatch", [{ toolCalls: [{ name: "use_app_action", input: { tool: "create_task", arguments: task.replace("Smiths", "Joneses") } }] }, { text: "Asked." }]);
+    expect(own.steps[0].decision, own.steps[0].why).toBe("proposed");
+    expect(await t.run((ctx) => ctx.db.query("tasks").collect()).then((rows) => rows.map((row) => row.title))).not.toContain("Call the Joneses back");
+  });
+
+  it("refuses an action the person's role can't take, and Marketing only drafts", async () => {
+    const { t, companyId } = await setup();
+    const { steps } = await chatRun(t, companyId, "dispatch", "c2", [{ toolCalls: [{ name: "use_app_action", input: { tool: "create_task", arguments: "{}" } }] }, { text: "Hm." }]);
+    expect(steps[0].decision).toBe("refused");
+    const marketing = toolsFor("marketing").find((tool) => tool.name === "use_app_action")!;
+    expect(JSON.stringify(marketing.input)).not.toContain("create_task");
+  });
+
+  it("sales builds a booking form in chat, and publishing waits for the Owner", async () => {
+    const { t, companyId } = await setup();
+    const built = await chatRun(t, companyId, "sales", "b1", [{ toolCalls: [{ name: "use_app_action", input: { tool: "create_booking_experience", arguments: JSON.stringify({ kind: "residential", name: "Home cleaning" }) } }] }, { text: "Drafted." }]);
+    expect(built.steps[0].decision, built.steps[0].why).toBe("executed");
+    const experience = await t.run((ctx) => ctx.db.query("bookingExperiences").first());
+    expect(experience?.name).toBe("Home cleaning");
+    const published = await chatRun(t, companyId, "sales", "b2", [{ toolCalls: [{ name: "publish_booking_form", input: { experienceId: experience!._id } }] }, { text: "Waiting for the Owner." }]);
+    expect(published.steps[0].decision, published.steps[0].why).toBe("proposed");
+    const approval = await t.run((ctx) => ctx.db.query("approvals").collect()).then((rows) => rows.find((row) => row.action === "sales.publish_booking_form"));
+    expect(approval?.summary).toContain("Home cleaning");
   });
 });

@@ -134,12 +134,23 @@ export const ACTIONS: readonly ActionDef[] = [
   action("prospector.send_follow_up", "prospector", "Send up to the follow-ups your strategy allows when a first email gets no reply", "execute_and_report"),
   action("prospector.reply_and_qualify", "prospector", "Answer a prospect's basic question from approved company knowledge and ask what Sales needs to know", "execute_and_report"),
   action("prospector.hand_off", "prospector", "Hand qualified interest to Sales with its full context; Sales then owns the conversation", "execute", { outsider: false }),
+  // Selestial's own actions for agents (convex/agents/tools/appActions.ts): what a person asks for in agent chat runs as
+  // Company Chat would run it for them; anything Chat confirms, or the agent starts on its own, waits for a person.
+  action("recruiter.app_action", "recruiter", "Do what you ask in chat with Selestial's own actions (records, drafts, booking forms, tasks); anything Chat would confirm still comes to you", "execute", { outsider: false }),
+  action("sales.app_action", "sales", "Do what you ask in chat with Selestial's own actions (records, drafts, booking forms, tasks); anything Chat would confirm still comes to you", "execute", { outsider: false }),
+  action("dispatch.app_action", "dispatch", "Do what you ask in chat with Selestial's own actions (records, drafts, booking forms, tasks); anything Chat would confirm still comes to you", "execute", { outsider: false }),
+  action("customer-care.app_action", "customer-care", "Do what you ask in chat with Selestial's own actions (records, drafts, booking forms, tasks); anything Chat would confirm still comes to you", "execute", { outsider: false }),
+  action("retention.app_action", "retention", "Do what you ask in chat with Selestial's own actions (records, drafts, booking forms, tasks); anything Chat would confirm still comes to you", "execute", { outsider: false }),
+  action("quality.app_action", "quality", "Do what you ask in chat with Selestial's own actions (records, drafts, booking forms, tasks); anything Chat would confirm still comes to you", "execute", { outsider: false }),
+  action("marketing.app_action", "marketing", "Do what you ask in chat with Selestial's own actions (records, drafts, booking forms, tasks); anything Chat would confirm still comes to you", "execute", { outsider: false }),
+  action("sales.publish_booking_form", "sales", "Publish a booking form Sales prepared (always your approval first)", "propose", { ceiling: "propose", outsider: false }),
 
   action("recruiter.acknowledge_and_collect", "recruiter", "Acknowledge, answer questions, request missing details", "execute"),
   // An owner opt-in (decided November 15 and confirmed November 22, 2026): only a published fixed requirement, decided in code from the answers.
   action("recruiter.decline_fixed_requirement", "recruiter", "Decline an applicant who doesn't meet a published fixed requirement (decided from their answers, never on judgment)", "execute_and_report"),
   action("recruiter.run_interview", "recruiter", "Coordinate and run the interview", "execute"),
   action("recruiter.advance_candidate", "recruiter", "Move a candidate forward, mark a cleaner ready", "propose", { ceiling: "propose", outsider: false }),
+  action("recruiter.close_applications", "recruiter", "Close applications in bulk without contacting anyone, and erase applicants' details when you ask", "propose", { ceiling: "propose", outsider: false }),
   action("recruiter.publish_application", "recruiter", "Publish an application form Recruiter prepared and open the role (always your approval first)", "propose", { ceiling: "propose", outsider: false }),
   action("recruiter.send_invitation", "recruiter", "Email an applicant the application link", "execute"),
   action("recruiter.follow_up", "recruiter", "Remind an applicant about an unfinished application", "execute"),

@@ -12,6 +12,9 @@ import { PROSPECTOR_TOOLS } from "../tools/prospector";
 import { QUALITY_TOOLS } from "../tools/quality";
 import { RECRUITER_TOOLS } from "../tools/recruiter";
 import { RECRUITER_SETUP_TOOLS } from "../tools/recruiterSetup";
+import { RECRUITER_RECORD_TOOLS } from "../tools/recruiterRecords";
+import { SALES_BOOKING_TOOLS } from "../tools/salesBooking";
+import { appActionTool } from "../tools/appActions";
 import { RETENTION_TOOLS } from "../tools/retention";
 import { SALES_TOOLS } from "../tools/sales";
 import { SHARED_TOOLS } from "../tools/shared";
@@ -20,14 +23,15 @@ import { jsonSchema } from "../../lib/chat/fields";
 import type { LLMTool } from "./provider";
 import type { AgentTool } from "./tool";
 
+/** Each agent's own tools, and Selestial's actions under its own catalog action (tools/appActions.ts). Prospector stays research-only. */
 export const AGENT_TOOLS: Record<Agent, AgentTool[]> = {
-  recruiter: [...RECRUITER_TOOLS, ...RECRUITER_SETUP_TOOLS],
-  sales: SALES_TOOLS,
-  dispatch: DISPATCH_TOOLS,
-  "customer-care": CARE_TOOLS,
-  retention: RETENTION_TOOLS,
-  quality: QUALITY_TOOLS,
-  marketing: MARKETING_TOOLS,
+  recruiter: [...RECRUITER_TOOLS, ...RECRUITER_SETUP_TOOLS, ...RECRUITER_RECORD_TOOLS, appActionTool("recruiter")],
+  sales: [...SALES_TOOLS, ...SALES_BOOKING_TOOLS, appActionTool("sales")],
+  dispatch: [...DISPATCH_TOOLS, appActionTool("dispatch")],
+  "customer-care": [...CARE_TOOLS, appActionTool("customer-care")],
+  retention: [...RETENTION_TOOLS, appActionTool("retention")],
+  quality: [...QUALITY_TOOLS, appActionTool("quality")],
+  marketing: [...MARKETING_TOOLS, appActionTool("marketing")],
   prospector: PROSPECTOR_TOOLS,
 };
 

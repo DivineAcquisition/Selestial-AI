@@ -82,6 +82,33 @@ Recruiter builds a missing role and application (`recruiterSetup.ts`): `look_up 
 and openings. `publish_application` (`recruiter.publish_application`, fixed at propose, Owner only) always waits for
 the Owner's approval; publishing emails no one. Setup changes made this way are recorded with `via: "agent"`.
 
+### Doing what the person asked in the app (`appActions.ts`, December 11, 2026)
+
+Production showed agents answering "I can't" to plain requests: Sales asked twice to create a booking form, Recruiter
+asked to match an application to a role and to clear out 189 pending applicants. Every agent except Prospector now
+has `use_app_action`, which runs any of Company Chat's write and draft actions (the same functions, input checks,
+role rules, specialist and area limits). Marketing gets the drafting ones only. Actions that belong to one chat
+conversation are left out (`NOT_OFFERED`).
+
+Who decides, under the catalog action `<agent>.app_action` (standard: act):
+
+- In agent chat or Selestial AI, the action runs as the person in the thread, with their role, when Company Chat
+  would run it for them without a confirmation.
+- An action Company Chat asks a person to confirm becomes an approval, using Chat's own preview as the summary.
+- Work the agent started on its own (an event, a schedule, another agent), and any run carrying outside content,
+  waits for a person.
+- The Owner can set `<agent>.app_action` to "Ask me first" or off in Agent permissions.
+
+There are three more lane tools:
+
+| Tool | Action | What it does |
+|---|---|---|
+| Recruiter `assign_role` | none (internal write) | Matches an application to an open role and routes it, as the Applicants screen does. |
+| Recruiter `close_applications` | `recruiter.close_applications` (fixed at propose, Owner only) | Closes applications by id or by stage and age, optionally erasing details. Contacts nobody. |
+| Sales `publish_booking_form` | `sales.publish_booking_form` (fixed at propose, Owner only) | Publishes a booking form built with `create_booking_experience` and `edit_booking_experience`, with the builder's full publish check. |
+
+The prompt tells every agent to check `use_app_action` and `look_up` before saying it can't do something.
+
 ## Safety
 
 - **Hard rules** (`runtime/safety.ts`, checked in every send's review): no guarantees, no invented statistics, and

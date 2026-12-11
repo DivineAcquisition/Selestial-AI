@@ -484,7 +484,7 @@ async function versionRow(ctx: QueryCtx, experience: Doc<"bookingExperiences">, 
     .unique();
 }
 
-async function publishDefinition(ctx: MutationCtx & MemberAccess, experience: Doc<"bookingExperiences">, definition: Definition, note: string | undefined, restoredFrom?: number) {
+export async function publishDefinition(ctx: MutationCtx & MemberAccess, experience: Doc<"bookingExperiences">, definition: Definition, note: string | undefined, restoredFrom?: number) {
   const def = normalizeDefinition(definition);
   const settings = await bookingSettingsOf(ctx, ctx.company);
   const items = await readiness(ctx, ctx.company, def, settings, await catalogOf(ctx, ctx.companyId));
