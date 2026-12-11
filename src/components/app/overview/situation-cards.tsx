@@ -53,11 +53,11 @@ export function SituationCards({ className }: { className?: string }) {
   );
 }
 
-export function SituationCard({ situation }: { situation: Situation }) {
+export function SituationCard({ situation, initiallyOpen = false }: { situation: Situation; initiallyOpen?: boolean }) {
   const { companyId, role } = useCompany();
   const decide = useMutation(api.intelligence.api.decide);
   const { busy, error, run } = useRun();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(initiallyOpen);
   const detailsId = `situation-${situation.situationId}`;
   const urgent = situation.severity === "critical" || situation.needsOwner;
   const shortDays = situation.days.filter((day) => day.shortMinutes > 0);
@@ -200,17 +200,45 @@ export function SituationCard({ situation }: { situation: Situation }) {
             <div>
               <h4 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">What would cover it</h4>
               <ul className="mt-1.5 grid gap-1">
+                {situation.assessment ? <li className="text-strong">Now: {situation.assessment.current}</li> : null}
                 {situation.options.map((option) => (
                   <li key={option.kind}>
                     <span className="text-strong">{option.label}</span>
                     <span className="text-muted-foreground">
-                      {option.clears ? ": covers every short day." : `: still ${option.shortDaysLeft} short ${option.shortDaysLeft === 1 ? "day" : "days"}.`}
+                      {option.clears ? ": the minutes would cover every short day." : `: still ${option.shortDaysLeft} short ${option.shortDaysLeft === 1 ? "day" : "days"}.`}
                       {option.moves?.length ? ` ${option.moves.map((m) => `${dayLabel(m.from)} to ${dayLabel(m.to)}`).join("; ")}.` : ""}
                     </span>
+                    {option.evidenceNeeded?.length ? <span className="block text-xs text-muted-foreground">Before acting: {option.evidenceNeeded.join(" ")}</span> : null}
                   </li>
                 ))}
               </ul>
-              <p className="mt-1 text-xs text-muted-foreground">Worked out on a copy of the schedule. Selestial doesn&apos;t move visits or hire anyone on its own.</p>
+              {situation.assessment ? (
+                <details className="mt-1.5 text-xs text-muted-foreground">
+                  <summary className="cursor-pointer">Inputs, assumptions and what isn&apos;t modeled</summary>
+                  <dl className="mt-1.5 grid gap-1.5">
+                    {(
+                      [
+                        ["Inputs", situation.assessment.inputs],
+                        ["Assumed", situation.assessment.assumptions],
+                        ["Counted", situation.assessment.modeled],
+                        ["Not modeled", situation.assessment.notModeled],
+                      ] as const
+                    ).map(([label, lines]) => (
+                      <div key={label}>
+                        <dt className="font-medium text-strong">{label}</dt>
+                        <dd>
+                          <ul className="list-disc pl-4">
+                            {lines.map((line) => (
+                              <li key={line}>{line}</li>
+                            ))}
+                          </ul>
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                </details>
+              ) : null}
+              <p className="mt-1 text-xs text-muted-foreground">Worked out on a copy of the schedule: covering the minutes doesn&apos;t prove each visit can be assigned. Selestial doesn&apos;t move visits or hire anyone on its own; acting goes through the normal steps, which check the schedule again.</p>
             </div>
           ) : null}
           {situation.explanation ? (

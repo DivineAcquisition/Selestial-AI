@@ -21,7 +21,8 @@ const situation = {
   days: [{ day: "2027-03-02", availableMinutes: 540, committedMinutes: 0, openMinutes: 720, openVisits: 6, utilization: 1.33, shortMinutes: 180 }],
   areas: [],
   skills: [],
-  options: [{ kind: "add_one", label: "One more cleaner on the short days", clears: true, shortDaysLeft: 0, shortMinutesLeft: 0, cleanersAdded: 1 }],
+  options: [{ kind: "add_one", label: "One more cleaner on the short days", clears: true, shortDaysLeft: 0, shortMinutesLeft: 0, cleanersAdded: 1, evidenceNeeded: ["A real cleaner is hired."] }],
+  assessment: { current: "1 day is short in the next 14 days, 3 hours short in total.", inputs: ["1 active cleaner"], assumptions: ["No real person is meant."], modeled: ["Service areas"], notModeled: ["Travel time between visits"] },
   handoff: null,
   explanation: { rationale: "Level: Ask me first.", alternatives: [], checks: [{ name: "Authority", status: "requires_approval", detail: "Ask me first." }], assumptions: [], evidence: [{ fact: "x", kind: "verified" }] },
   firstSeenAt: 0,
@@ -43,6 +44,15 @@ describe("Situation cards", () => {
     // Progressive disclosure: how it was decided is collapsed until asked for.
     expect(page).toContain('aria-expanded="false"');
     expect(page).not.toContain("How it was decided");
+  });
+
+  it("shows the simulation's starting point, what must be checked before acting, and what it doesn't model", () => {
+    const page = renderToStaticMarkup(<SituationCard situation={situation} initiallyOpen />);
+    expect(page).toContain("Now: 1 day is short in the next 14 days");
+    expect(page).toContain("Before acting: A real cleaner is hired.");
+    expect(page).toContain("Not modeled");
+    expect(page).toContain("Travel time between visits");
+    expect(page).toContain("doesn&#x27;t prove each visit can be assigned");
   });
 
   it("gives the Owner the decision, and tells anyone else it is the Owner's", () => {

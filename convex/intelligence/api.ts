@@ -123,6 +123,7 @@ export const situations = companyQuery({
         areas: row.capacity?.areas ?? [],
         skills: row.capacity?.skills ?? [],
         options: row.capacity?.options ?? [],
+        assessment: row.capacity?.assessment ?? null,
         handoff: handoff ? { to: handoff.to, status: handoff.status, taskId: handoff.taskId ?? null, runId: handoff.runId ?? null, outcome: handoff.outcome ?? null } : null,
         // The explanation, for when it is asked for: shown collapsed.
         explanation: decision ? { rationale: decision.rationale, alternatives: decision.alternatives, checks: decision.checks, assumptions: decision.assumptions, evidence: decision.evidence.map((e) => ({ fact: e.fact, kind: e.kind })) } : null,

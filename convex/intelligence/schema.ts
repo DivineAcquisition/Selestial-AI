@@ -149,8 +149,20 @@ export const intelligenceTables = {
               shortMinutesLeft: v.number(),
               cleanersAdded: v.optional(v.number()),
               moves: v.optional(v.array(v.object({ from: v.string(), to: v.string() }))),
+              /** What must be true, and checked again, before anyone acts on it. Absent on rows found before. */
+              evidenceNeeded: v.optional(v.array(v.string())),
             }),
           ),
+        ),
+        /** How to read the options (simulate.ts assessmentFor). Absent on rows found before it was written. */
+        assessment: v.optional(
+          v.object({
+            current: v.string(),
+            inputs: v.array(v.string()),
+            assumptions: v.array(v.string()),
+            modeled: v.array(v.string()),
+            notModeled: v.array(v.string()),
+          }),
         ),
       }),
     ),

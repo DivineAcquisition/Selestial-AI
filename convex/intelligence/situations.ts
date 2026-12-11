@@ -192,7 +192,7 @@ export async function observeCapacity(ctx: MutationCtx, companyId: Id<"companies
   const reliability = capacityReliability(forecast, finding, { areasCut: areaRead.cut, sharedCleaners: supply.cleaners.some((c) => c.areas.length > 1), multiSkilled: supply.cleaners.some((c) => c.skills.length > 1) });
   const capacity = { horizonDays: HORIZON_DAYS, days: forecast.days, cleanersNeeded: finding.cleanersNeeded, firstShortDay: finding.firstShortDay ?? finding.nearDays[0]!.day, ...(finding.areaShort.length > 0 ? { areas: finding.areaShort } : {}), ...(finding.skillShort.length > 0 ? { skills: finding.skillShort } : {}),
     // What would clear it, tried on a copy of the forecast (simulate.ts). Nothing is changed.
-    ...(finding.needsStaffing ? { options: simulateCapacity(supply, areaRead.demand, now).options } : {}) };
+    ...(finding.needsStaffing ? (({ options, assessment }) => ({ options, ...(assessment ? { assessment } : {}) }))(simulateCapacity(supply, areaRead.demand, now)) : {}) };
   const { title, summary } = describe(forecast, finding);
 
   if (!open) {
