@@ -36,9 +36,77 @@ export type SimOption = {
   /** What it would take: cleaners added, or visits moved (start, then the day it would move to). */
   cleanersAdded?: number;
   moves?: { from: string; to: string }[];
+  /** What must be true, and checked again, before anyone acts on it. A simulation is never proof it can be done. */
+  evidenceNeeded: string[];
 };
 
-export type Simulation = { options: SimOption[]; forecasts: number; capped: boolean };
+/**
+ * How to read the options: what the schedule shows now, what went in, what was assumed, and what the forecast does
+ * not model. Aggregate minutes are not an assignment: a day that "clears" may still have no cleaner who can take a
+ * particular visit once travel and the order of visits are counted.
+ */
+export type Assessment = {
+  current: string;
+  inputs: string[];
+  assumptions: string[];
+  modeled: string[];
+  notModeled: string[];
+};
+
+export type Simulation = { options: SimOption[]; assessment: Assessment | null; forecasts: number; capped: boolean };
+
+const EVIDENCE: Record<OptionKind, string[]> = {
+  add_one: [
+    "A real cleaner is hired, onboarded and free on the short days, in the short areas, with the short skills.",
+    "The schedule is checked again when they start: the shortfall may have changed by then.",
+  ],
+  add_needed: [
+    "Each new cleaner is hired, onboarded and free on the short days, in the short areas, with the short skills.",
+    "The schedule is checked again when they start: the shortfall may have changed by then.",
+  ],
+  move_visits: [
+    "Each customer agrees to the new day before anything moves.",
+    "Each moved visit gets a cleaner at its new time, checked by the normal assignment steps.",
+  ],
+};
+
+const MODELED = [
+  "Each cleaner's working hours, time off and visits already assigned",
+  "Service areas: an area can be short even when the team's total fits",
+  "Skills a visit needs",
+];
+const NOT_MODELED = [
+  "Travel time between visits, and distance within an area",
+  "Whether one particular cleaner can take each visit: the forecast adds up free and needed minutes, it doesn't build an assignment",
+  "The order of visits within a cleaner's day, so overlaps beyond the minutes counted are not checked",
+  "Hiring lead time and cost, and whether a customer accepts a new day",
+  "Prices and pay: no option changes either",
+];
+
+function hoursWords(minutes: number): string {
+  const hours = Math.round((minutes / 60) * 10) / 10;
+  return `${hours} ${hours === 1 ? "hour" : "hours"}`;
+}
+
+/** The frame around the options: current condition, inputs, assumptions and limits. Pure. */
+export function assessmentFor(supply: Supply, visits: AreaDemand[], finding: CapacityFinding, shortMinutes: number, dayMinutes: number): Assessment {
+  const days = staffingDays(finding).length;
+  return {
+    current: `${days} ${days === 1 ? "day is" : "days are"} short in the next ${HORIZON_DAYS} days, ${hoursWords(shortMinutes)} short in total.`,
+    inputs: [
+      `${supply.cleaners.length} active ${supply.cleaners.length === 1 ? "cleaner" : "cleaners"} and their availability`,
+      `${supply.demand.length} scheduled ${supply.demand.length === 1 ? "visit" : "visits"} in the next ${HORIZON_DAYS} days`,
+      `${visits.length} of them not yet accepted by a cleaner, the only ones a move would touch`,
+    ],
+    assumptions: [
+      `A simulated cleaner works from 8am for the team's average day (${hoursWords(dayMinutes)}), in every short area, with every short skill. No real person is meant.`,
+      "A moved visit keeps its time and crew, one to three days later, and the customer agrees.",
+      "Nothing else changes in the meantime: no cancellations, new bookings or time off.",
+    ],
+    modeled: MODELED,
+    notModeled: NOT_MODELED,
+  };
+}
 
 type World = { supply: Supply; visits: AreaDemand[] };
 
@@ -92,24 +160,24 @@ export function simulateCapacity(supply: Supply, visits: AreaDemand[], now: numb
   const budget = { left: MAX_FORECASTS };
   const base: World = { supply, visits };
   const start = outcome(base, now, budget);
-  if (!start.finding) return { options: [], forecasts: MAX_FORECASTS - budget.left, capped: false };
+  if (!start.finding) return { options: [], assessment: null, forecasts: MAX_FORECASTS - budget.left, capped: false };
   const dayMinutes = forecastCapacity(supply, now).averageDayMinutes;
   const options: SimOption[] = [];
   const withExtra = (n: number): World => ({ supply: { ...supply, cleaners: [...supply.cleaners, ...extraCleaners(base, start.finding!, n, now, dayMinutes)] }, visits });
 
   const one = summary(outcome(withExtra(1), now, budget));
-  options.push({ kind: "add_one", label: "One more cleaner on the short days", cleanersAdded: 1, ...one });
+  options.push({ kind: "add_one", label: "One more cleaner on the short days", cleanersAdded: 1, evidenceNeeded: EVIDENCE.add_one, ...one });
 
   if (!one.clears) {
     let found: SimOption | null = null;
     for (let n = 2; n <= MAX_EXTRA && budget.left > 0; n += 1) {
       const result = summary(outcome(withExtra(n), now, budget));
       if (result.clears) {
-        found = { kind: "add_needed", label: `${n} more cleaners on the short days`, cleanersAdded: n, ...result };
+        found = { kind: "add_needed", label: `${n} more cleaners on the short days`, cleanersAdded: n, evidenceNeeded: EVIDENCE.add_needed, ...result };
         break;
       }
     }
-    options.push(found ?? { kind: "add_needed", label: `More than ${MAX_EXTRA} cleaners would be needed`, cleanersAdded: MAX_EXTRA, ...summary(outcome(withExtra(MAX_EXTRA), now, budget)) });
+    options.push(found ?? { kind: "add_needed", label: `More than ${MAX_EXTRA} cleaners would be needed`, cleanersAdded: MAX_EXTRA, evidenceNeeded: EVIDENCE.add_needed, ...summary(outcome(withExtra(MAX_EXTRA), now, budget)) });
   }
 
   // Move visits later, one at a time, keeping each move only if it leaves less short and the target day clear.
@@ -144,7 +212,7 @@ export function simulateCapacity(supply: Supply, visits: AreaDemand[], now: numb
     }
     if (!moved) break;
   }
-  if (moves.length > 0) options.push({ kind: "move_visits", label: `Move ${moves.length} ${moves.length === 1 ? "visit" : "visits"} to a day with room`, moves, ...summary(current) });
+  if (moves.length > 0) options.push({ kind: "move_visits", label: `Move ${moves.length} ${moves.length === 1 ? "visit" : "visits"} to a day with room`, moves, evidenceNeeded: EVIDENCE.move_visits, ...summary(current) });
 
-  return { options, forecasts: MAX_FORECASTS - budget.left, capped: budget.left <= 0 };
+  return { options, assessment: assessmentFor(supply, visits, start.finding, start.shortMinutes, dayMinutes), forecasts: MAX_FORECASTS - budget.left, capped: budget.left <= 0 };
 }

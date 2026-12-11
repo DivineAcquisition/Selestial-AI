@@ -26,7 +26,7 @@ describe("bounded simulation of a capacity shortfall", () => {
   it("finds that one more cleaner covers it, and that moving visits can't when nobody works the days after", () => {
     const { supply, visits } = world([2], 3); // 12 hours booked against 9 on Tuesday
     const sim = simulateCapacity(supply, visits, NOW);
-    expect(sim.options).toEqual([{ kind: "add_one", label: "One more cleaner on the short days", cleanersAdded: 1, clears: true, shortDaysLeft: 0, shortMinutesLeft: 0 }]);
+    expect(sim.options).toEqual([{ kind: "add_one", label: "One more cleaner on the short days", cleanersAdded: 1, clears: true, shortDaysLeft: 0, shortMinutesLeft: 0, evidenceNeeded: expect.arrayContaining([expect.stringContaining("A real cleaner is hired")]) }]);
     expect(sim.forecasts).toBeLessThanOrEqual(MAX_FORECASTS);
   });
 
@@ -45,9 +45,25 @@ describe("bounded simulation of a capacity shortfall", () => {
     expect(move).toMatchObject({ clears: false, shortDaysLeft: 1, shortMinutesLeft: 11 * 60 });
   });
 
+  it("says what it started from, what it assumed, what it doesn't model, and what must be checked before acting", () => {
+    const { supply, visits } = world([2, 3], 7);
+    const sim = simulateCapacity(supply, visits, NOW);
+    expect(sim.assessment).toMatchObject({
+      current: expect.stringMatching(/^1 day is short in the next \d+ days, 19 hours short in total\.$/),
+      inputs: [expect.stringContaining("1 active cleaner"), expect.stringContaining("7 scheduled visits"), expect.stringContaining("7 of them not yet accepted")],
+    });
+    expect(sim.assessment!.assumptions.join(" ")).toContain("No real person is meant");
+    // Aggregate minutes are not an assignment, and travel isn't modeled: both are said, not implied.
+    expect(sim.assessment!.notModeled.join(" ")).toMatch(/Travel time/);
+    expect(sim.assessment!.notModeled.join(" ")).toMatch(/doesn't build an assignment/);
+    expect(sim.assessment!.modeled.join(" ")).toMatch(/Service areas/);
+    for (const option of sim.options) expect(option.evidenceNeeded.length).toBeGreaterThan(0);
+    expect(sim.options.find((o) => o.kind === "move_visits")!.evidenceNeeded[0]).toContain("customer agrees");
+  });
+
   it("offers nothing when the days ahead fit, never changes its input, and stays inside its budget", () => {
     const fits = world([2], 2);
-    expect(simulateCapacity(fits.supply, fits.visits, NOW)).toMatchObject({ options: [] });
+    expect(simulateCapacity(fits.supply, fits.visits, NOW)).toMatchObject({ options: [], assessment: null });
 
     const { supply, visits } = world([2, 3, 4, 5], 15);
     const before = JSON.stringify({ supply, visits });

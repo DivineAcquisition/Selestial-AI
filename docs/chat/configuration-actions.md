@@ -106,8 +106,9 @@ Who may do what in Recruiter setup, the same in the controls, Company Chat and R
 | `idempotency`, `reversal` | How a repeat is recognized; what undoing means |
 
 `authorize()` runs at every execution, including after an approval: the member belongs to the company and is active,
-background origins may not change anything, the agent is one the action names, the role, the access area and the
-plan all allow it.
+a background origin (an agent working on its own) may only read and prepare drafts a Manager could (the Owner's
+direction of December 10, 2026: `prepare_draft` in `agents/tools/workspace.ts`), the agent is one the action names,
+the role, the access area and the plan all allow it.
 
 What the contract never allows: a generic database write, calling an internal function by name, or browser automation.
 

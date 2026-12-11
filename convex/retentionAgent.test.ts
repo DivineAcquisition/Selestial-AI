@@ -921,6 +921,10 @@ describe("a recurring plan offered after a good first service", () => {
     expect(`${offer.summary} ${offer.reason}`).not.toMatch(/\$|%|discount of/i);
     const task = await s.t.run(async (ctx) => (await ctx.db.query("tasks").collect()).find((t) => t.companyId === s.companyId && t.agent === "sales" && t.key?.startsWith("retention.handoff:"))!);
     expect(task).toMatchObject({ status: "needs_decision" });
+    // The common contract record: Retention to Sales, held by a person in Sales's queue, carried out by this workflow.
+    const contract = () => s.t.run(async (ctx) => (await ctx.db.query("agentHandoffs").collect()).filter((h) => h.companyId === s.companyId && h.to === "sales"));
+    expect(await contract()).toHaveLength(1);
+    expect((await contract())[0]).toMatchObject({ from: "retention", kind: "retention_recurring_offer", status: "open", holder: "owner", taskId: task._id, capabilities: [], specialized: { table: "retentionActions" } });
     // Feedback again, or a second read, prepares nothing more.
     await s.reconcile();
     expect((await s.cases()).filter((c) => c.key.startsWith("recurring:"))).toHaveLength(1);
@@ -930,6 +934,8 @@ describe("a recurring plan offered after a good first service", () => {
     await s.reconcile();
     detail = await s.detail(row._id);
     expect(detail.card).toMatchObject({ status: "monitoring", outcome: null });
+    expect(await contract()).toHaveLength(1);
+    expect((await contract())[0]).toMatchObject({ status: "done", closingEvidence: { kind: "returned", words: "Offered biweekly service by phone. They will think about it." } });
     // A recurring plan appears on the record: now, and only now, it is closed as started.
     await weeklyPlan(s);
     vi.setSystemTime(Date.now() + HOUR);

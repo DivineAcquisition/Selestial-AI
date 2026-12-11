@@ -16,9 +16,11 @@ import { internalMutation } from "../_generated/server";
 import { areaBuilders, staffMutation, staffQuery } from "../lib/builders";
 import { notFound, userError } from "../lib/errors";
 import { CAPACITY_RULES_VERSION, HORIZON_DAYS, LIVE_RULES } from "./capacity";
-import { EXPERIMENT_LIMITS, IMPROVEMENT_RULES, IMPROVEMENT_RULES_VERSION } from "./improvement";
+import { CATEGORY_OF, EXPERIMENT_LIMITS, IMPROVEMENT_RULES, IMPROVEMENT_RULES_VERSION } from "./improvement";
 import { review as reviewImprovement, tallyOf } from "./improvementJobs";
 import type { CheckStatus, ExperimentStatus } from "./schema";
+import { detectSituations } from "./detectors";
+import { closeLapsed } from "./outcomes";
 import { decideSituation, observeCapacity } from "./situations";
 
 const { companyQuery, ownerMutation } = areaBuilders("operations");
@@ -47,6 +49,32 @@ export const sweep = internalMutation({
     for (const companyId of companies) await ctx.scheduler.runAfter(0, internal.intelligence.api.observe, { companyId });
     if (!page.isDone) await ctx.scheduler.runAfter(0, internal.intelligence.api.sweep, { cursor: page.continueCursor });
     return companies.size;
+  },
+});
+
+/** The shared detectors (detectors.ts), over every company a page at a time. Every two hours. */
+export const detectSweep = internalMutation({
+  args: { cursor: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    const page = await ctx.db.query("companies").paginate({ numItems: PAGE, cursor: args.cursor ?? null });
+    for (const company of page.page) if (company.deletedAt === undefined && company.closingAt === undefined) await ctx.scheduler.runAfter(0, internal.intelligence.api.detect, { companyId: company._id });
+    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.intelligence.api.detectSweep, { cursor: page.continueCursor });
+    return page.page.length;
+  },
+});
+
+export const detect = internalMutation({
+  args: { companyId: v.id("companies") },
+  handler: async (ctx, args) => detectSituations(ctx, args.companyId),
+});
+
+/** Outcome records whose window ended with no evidence (outcomes.ts). Hourly; a full page schedules another. */
+export const closeOutcomes = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    const closed = await closeLapsed(ctx, Date.now(), PAGE);
+    if (closed === PAGE) await ctx.scheduler.runAfter(0, internal.intelligence.api.closeOutcomes, {});
+    return closed;
   },
 });
 
@@ -86,13 +114,16 @@ export const situations = companyQuery({
         title: row.title,
         summary: row.summary,
         response: row.response,
-        needsOwner: row.status === "open" && row.responseState === "awaiting_owner",
+        // Only the capacity shortfall asks the Owner to commit another agent's work; a detector's situation points to its lane.
+        needsOwner: row.kind === "capacity_shortfall" && row.status === "open" && row.responseState === "awaiting_owner",
+        findings: row.findings ?? null,
         responseState: row.responseState,
         reliability: row.reliability,
         days: row.capacity?.days ?? [],
         areas: row.capacity?.areas ?? [],
         skills: row.capacity?.skills ?? [],
         options: row.capacity?.options ?? [],
+        assessment: row.capacity?.assessment ?? null,
         handoff: handoff ? { to: handoff.to, status: handoff.status, taskId: handoff.taskId ?? null, runId: handoff.runId ?? null, outcome: handoff.outcome ?? null } : null,
         // The explanation, for when it is asked for: shown collapsed.
         explanation: decision ? { rationale: decision.rationale, alternatives: decision.alternatives, checks: decision.checks, assumptions: decision.assumptions, evidence: decision.evidence.map((e) => ({ fact: e.fact, kind: e.kind })) } : null,
@@ -249,13 +280,15 @@ export const improvement = staffQuery({
           .take(status === "stopped" ? 10 : 20)),
       );
     }
-    const proposal = (row: (typeof open)[number]) => ({ id: row._id, kind: row.kind, agent: row.agent, action: row.action ?? null, title: row.title, recommendation: row.recommendation, evidence: row.evidence, status: row.status, note: row.note ?? null, firstSeenAt: row.firstSeenAt, lastSeenAt: row.lastSeenAt });
+    const measures = await ctx.db.query("improvementMeasures").withIndex("by_at").order("desc").first();
+    const proposal = (row: (typeof open)[number]) => ({ id: row._id, kind: row.kind, category: row.category ?? CATEGORY_OF[row.kind], agent: row.agent, action: row.action ?? null, title: row.title, recommendation: row.recommendation, evidence: row.evidence, status: row.status, note: row.note ?? null, firstSeenAt: row.firstSeenAt, lastSeenAt: row.lastSeenAt });
     return {
       canDecide: ctx.staff.role === "admin",
       me: ctx.staff._id,
       rules: { version: IMPROVEMENT_RULES_VERSION, ...IMPROVEMENT_RULES },
       live: { version: CAPACITY_RULES_VERSION, ...LIVE_RULES },
       limits: EXPERIMENT_LIMITS,
+      measures: measures ? { at: measures.at, windowDays: measures.windowDays, capped: measures.capped, agents: measures.agents, withheld: measures.withheld, customerIssues: measures.customerIssues, companyPreferences: measures.companyPreferences } : null,
       proposals: { open: open.map(proposal), decided: decided.sort((a, b) => b.lastSeenAt - a.lastSeenAt).slice(0, 15).map(proposal) },
       experiments: experiments.map((row) => ({
         id: row._id,

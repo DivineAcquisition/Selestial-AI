@@ -33,6 +33,7 @@ import { relayToCare } from "../clientCare/relay";
 import { applyPlanChange, CHANGE_OUTCOME, NEEDS_PERSON } from "./planChanges";
 import { retentionSettings } from "./settings";
 import { enqueueQualityRun } from "../quality/runs";
+import { closeContract, recordContract } from "../../intelligence/contracts";
 import type { ActionKind, HandoffTo, LinkPurpose } from "./schema";
 
 type Ctx = QueryCtx | MutationCtx;
@@ -304,10 +305,31 @@ async function openHandoff(ctx: MutationCtx, row: Case, action: Action, input: {
   if (input.to === "finance" || input.to === "quality") return (await handToQueue(ctx, { ...common, to: input.to, question: input.question }))._id;
   const existing = await liveTaskByKey(ctx, row.companyId, key);
   if (existing) return existing._id;
-  const taskId = await openTask(ctx, { companyId: row.companyId, agent: input.to === "owner" ? "retention" : input.to, title: input.title.slice(0, 200), nextAction: input.question.slice(0, 500), dueAt: input.dueAt, completionCondition: input.expected, about: common.about, key, actor: RETENTION });
+  const receiver = input.to;
+  const taskId = await openTask(ctx, { companyId: row.companyId, agent: receiver === "owner" ? "retention" : receiver, title: input.title.slice(0, 200), nextAction: input.question.slice(0, 500), dueAt: input.dueAt, completionCondition: input.expected, about: common.about, key, actor: RETENTION });
   await ctx.db.patch(taskId, { trigger: row.happened.slice(0, 500), escalation: common.escalation });
   // Sales and Dispatch act on their own records; work Retention hands them outside those is held for a person in that queue.
   await setTaskState(ctx, (await ctx.db.get(taskId))!, "needs_decision", { openQuestion: input.question.slice(0, 1000), dueAt: input.dueAt, withPersonSince: Date.now() }, RETENTION);
+  // The common contract record for a handoff to another agent (intelligence/contracts.ts). A person in that agent's
+  // queue holds it, as the task above says; this workflow keeps carrying it out.
+  if (receiver === "sales" || receiver === "dispatch") {
+    await recordContract(ctx, {
+      companyId: row.companyId,
+      from: "retention",
+      to: receiver,
+      kind: `retention_${action.kind}`,
+      objective: input.title,
+      context: { actionKind: action.kind },
+      expectedOutput: input.expected,
+      verification: "The task is done or cancelled, or the record it names changed; Retention reads it back.",
+      dedupKey: `retention_action:${action._id}`,
+      specialized: { table: "retentionActions", id: action._id },
+      related: [{ table: "retentionCases", id: row._id }, { table: "customers", id: row.customerId }],
+      holder: "owner",
+      taskId,
+      deadlineAt: input.dueAt,
+    });
+  }
   return taskId;
 }
 
@@ -529,6 +551,7 @@ export async function syncHandoff(ctx: MutationCtx, action: Action): Promise<boo
   const row = (await ctx.db.get(action.caseId))!;
   const finish = async (ok: boolean, result: string, extra: Partial<Action> = {}) => {
     await setAction(ctx, action, { status: ok ? "done" : "failed", handoff: { ...handoff, status: ok ? "returned" : "failed", result, returnedAt: Date.now() }, result, ...extra });
+    await closeContract(ctx, action.companyId, `retention_action:${action._id}`, ok ? "done" : "failed", result, { kind: ok ? "returned" : "failed", ref: { table: "retentionActions", id: action._id } });
     await addEntry(ctx, row, { kind: "handoff", text: `Back from ${HANDOFF_WORDS[handoff.to]}: ${result}`, actor: SYSTEM });
     return true;
   };

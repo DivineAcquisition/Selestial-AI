@@ -11,7 +11,7 @@
 import { internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
-import { routeRun } from "../../intelligence/router";
+import { routeFor, type Reasoning } from "../../intelligence/router";
 import type { Agent } from "../../lib/statuses";
 import { untrusted as wrapUntrusted } from "./safety";
 import { ACTIVE_RUN_STATUSES } from "./schema";
@@ -57,6 +57,8 @@ export async function enqueueAgentRun(
     images?: Id<"_storage">[];
     delayMs?: number;
     limits?: Partial<Doc<"agentRuns">["limits"]>;
+    /** A person's request for deeper reasoning, and signals from the caller. Deep is honoured only for an active Owner's manual run. */
+    reasoning?: Reasoning;
   },
 ): Promise<Enqueued | null> {
   if (!(await runtimeEnabled(ctx, input.companyId, input.agent))) return null;
@@ -78,7 +80,7 @@ export async function enqueueAgentRun(
   const now = Date.now();
   // The reasoning level from what started the run. A caller that set its own limits (chat, handoff contracts)
   // keeps them; otherwise the level's limits apply, which are never above the runtime's defaults.
-  const route = routeRun({ agent: input.agent, trigger: { kind: input.trigger.kind, name: input.trigger.name } });
+  const route = await routeFor(ctx, { companyId: input.companyId, agent: input.agent, trigger: { kind: input.trigger.kind, name: input.trigger.name }, reasoning: input.reasoning });
   const runId = await ctx.db.insert("agentRuns", {
     companyId: input.companyId,
     agent: input.agent,

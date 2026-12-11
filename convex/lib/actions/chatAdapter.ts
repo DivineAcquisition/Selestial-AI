@@ -5,10 +5,20 @@
  * re-runs the preview and applies only while it is unchanged (steps.ts decideStep), then authorizes again here.
  */
 import type { ChatTool, Outcome, Specialist, ToolCtx, ToolKind } from "../chat/tools";
-import { authorize, performAction, type ActionCtx, type AppAction } from "./contract";
+import type { Doc } from "../../_generated/dataModel";
+import { authorize, performAction, type ActionCtx, type AppAction, type Origin } from "./contract";
+
+/**
+ * An agent runs chat tools outside any chat (agents/tools/workspace.ts: look_up, prepare_draft), as the Owner, with
+ * no conversation and its own run. That is the agent working on its own: authorize() lets it read and prepare drafts
+ * a Manager could, and nothing more, and the change is recorded as the agent's.
+ */
+type AgentRunCtx = { run?: Doc<"agentRuns"> };
 
 export function actionCtxFromChat(ctx: ToolCtx): ActionCtx {
-  return Object.assign(Object.create(null), ctx, { db: ctx.db, scheduler: ctx.scheduler, storage: ctx.storage, auth: ctx.auth, origin: { kind: "company_chat", conversationId: ctx.conversationId, chatRunId: ctx.runId } }) as ActionCtx;
+  const run = (ctx as ToolCtx & AgentRunCtx).run;
+  const origin: Origin = !ctx.conversationId && run?.agent ? { kind: "background", agent: run.agent, agentRunId: run._id } : { kind: "company_chat", conversationId: ctx.conversationId, chatRunId: ctx.runId };
+  return Object.assign(Object.create(null), ctx, { db: ctx.db, scheduler: ctx.scheduler, storage: ctx.storage, auth: ctx.auth, origin }) as ActionCtx;
 }
 
 const KIND: Record<AppAction["risk"], ToolKind> = { read: "read", draft: "draft", live: "write", external_send: "write", money: "write" };

@@ -249,6 +249,7 @@ export const send = managerMutation({
     text: v.string(),
     images: v.optional(v.array(v.id("_storage"))),
     context: v.optional(v.object({ path: v.string(), label: v.optional(v.string()) })),
+    deep: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
     if ((args.images?.length ?? 0) > MAX_IMAGES) throw userError(`Attach up to ${MAX_IMAGES} pictures at a time.`);

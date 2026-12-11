@@ -287,6 +287,31 @@ describe("Recruiter's automatic sends and drafted replies", () => {
     expect(executions.filter((row) => row.task === "hiring_reply_draft").every((row) => row.state !== "completed")).toBe(true);
   });
 
+  it("never lets three unsupported drafts through: declines, charges nothing, and asks the Owner the one specific question", async () => {
+    process.env.RECRUITER_MODEL = "mock";
+    const s = await setup();
+    billing.seed(s.companyId, { plan: "operate", grant: 50 });
+    await s.as.mutation(api.recruiter.updatePlaybook, { companyId: s.companyId, settings: { hiringFaq: "Equipment: we provide all supplies and vacuums." } });
+    await invited(s);
+    await s.receive(mail({ from: `Maria Lopez <${MARIA}>`, subject: "Re: Next step", text: "Does the job come with health insurance?" }));
+    const [finding] = (await s.findings()).open;
+    const replies = ["Yes, the role comes with health insurance.", "The role includes dental and health insurance.", "Health insurance is one of the benefits."];
+    let asked = 0;
+    mockDrafter.answer = () => ({ answerable: true, reply: replies[asked++ % 3]! });
+    await s.as.mutation(api.recruiterDrafts.request, { companyId: s.companyId, findingId: finding.findingId });
+    await flush(s.t);
+    expect(asked).toBe(3);
+    const [after] = (await s.findings()).open;
+    expect(after).toMatchObject({ status: "needs_attention", prepared: { body: "" } });
+    expect(emailsTo(MARIA)).toHaveLength(1);
+    const executions = await s.t.run(async (ctx) => ctx.db.query("aiExecutions").collect());
+    expect(executions.filter((row) => row.task === "hiring_reply_draft").every((row) => row.state !== "completed")).toBe(true);
+    const gaps = await s.as.query(api.knowledgeBase.reviews, { companyId: s.companyId, kind: "gap" });
+    expect(gaps).toHaveLength(1);
+    expect(JSON.stringify(gaps[0])).toContain("Which benefits does this role come with, if any?");
+    expect(gaps[0]).toMatchObject({ detail: expect.objectContaining({ agents: ["Recruiter"], blocking: true }) });
+  });
+
   it("asks for another draft when one fails the check, uses the one that passes, and charges one credit", async () => {
     process.env.RECRUITER_MODEL = "mock";
     const s = await setup();

@@ -17,6 +17,7 @@ import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
+import { creditAutoTopUpWording } from "../../../../convex/lib/billing/autoTopUp";
 import { Checkbox, SegmentedControl, Select } from "@/components/ui/selection";
 import { ListInput, NumberField } from "@/components/ui/fields";
 
@@ -57,6 +58,7 @@ export function UsageDashboard({ afterOverview }: { afterOverview?: React.ReactN
       <WorkDelivered data={data} />
       <ActivityAndHistory data={data} filters={filters} onFilters={setFilters} />
       <SpendingControls data={data} />
+      <CreditAutoTopUp />
       <PriceList data={data} />
       <Communication data={data} />
     </div>
@@ -660,6 +662,111 @@ function BalanceHistory({ data }: { data: Usage }) {
   );
 }
 
+// ── Automatic AI credit top-ups ────────────────────────────────────────────────────────────────
+
+/**
+ * Off unless the Owner turns it on by agreeing to the exact terms shown (convex/lib/billing/autoTopUp.ts): one
+ * approved pack whenever credits fall below a level, at most a set number of times a month.
+ */
+function CreditAutoTopUp() {
+  const { companyId } = useCompany();
+  const data = useQuery(api.billing.creditAutoTopUp, { companyId });
+  const save = useMutation(api.billing.setCreditAutoTopUp);
+  const { busy, error, run } = useRun();
+  const [editing, setEditing] = useState(false);
+  const [credits, setCredits] = useState<number | null>(null);
+  const [below, setBelow] = useState("");
+  const [max, setMax] = useState("1");
+  const [agreed, setAgreed] = useState(false);
+  if (!data) return null;
+  const pack = data.packs.find((row) => row.credits === (credits ?? data.credits ?? data.packs[0]?.credits)) ?? null;
+  const belowValue = Number((below || String(data.belowCredits ?? "")).replace(/,/g, ""));
+  const maxValue = Number(max);
+  const ready = !!pack && Number.isInteger(belowValue) && belowValue >= data.limits.below.min && belowValue <= data.limits.below.max && Number.isInteger(maxValue) && maxValue >= 1 && maxValue <= data.limits.maxPerMonth;
+  const wording = ready ? creditAutoTopUpWording({ pack: pack!, belowCredits: belowValue, maxPerMonth: maxValue }) : null;
+  const usd = (cents: number) => `$${(cents / 100).toFixed(2)}`;
+  return (
+    <section id="auto-top-up" className="scroll-mt-24">
+      <Panel title="Automatic top-up">
+        {data.packs.length === 0 ? (
+          <p className="text-sm text-muted-foreground">Not available: credit packs aren&apos;t on sale for this plan yet. Credits are never bought without you.</p>
+        ) : data.enabled && !editing ? (
+          <div className="grid gap-2 text-sm">
+            <p className="text-strong">
+              When credits fall below <strong>{data.belowCredits?.toLocaleString("en-US")}</strong>, buy <strong>{data.credits?.toLocaleString("en-US")} credits</strong>, up to {data.maxPerMonth} time{data.maxPerMonth === 1 ? "" : "s"} a month.
+            </p>
+            <p className="text-muted-foreground">
+              {data.usedThisMonth} bought automatically this month. Authorized {data.authorizedBy ? `by ${data.authorizedBy} ` : ""}
+              {data.authorizedAt ? `on ${new Date(data.authorizedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}` : ""}.
+            </p>
+            {data.waitingForPayment ? <p className="text-warning-foreground">The last automatic top-up couldn&apos;t be charged. Pay it under Billing or update the card; no more are bought until then.</p> : null}
+            <div className="mt-1 flex flex-wrap gap-2">
+              <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
+                Change
+              </Button>
+              <Button size="sm" variant="ghost" loading={busy} onClick={() => void run(() => save({ companyId, enabled: false }))}>
+                Turn off
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <form
+            className="grid gap-3"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!ready || !agreed || !wording) return;
+              void run(async () => {
+                await save({ companyId, enabled: true, credits: pack!.credits, belowCredits: belowValue, maxPerMonth: maxValue, wording });
+                setEditing(false);
+                setAgreed(false);
+              });
+            }}
+          >
+            <p className="text-sm text-muted-foreground">Off unless you turn it on. Agents can never buy credits or change this.</p>
+            <div className="grid gap-2 sm:grid-cols-3">
+              <label className="grid gap-1 text-xs font-medium text-strong">
+                Pack
+                <select value={pack?.credits ?? ""} onChange={(event) => (setCredits(Number(event.target.value)), setAgreed(false))} className="h-9 rounded-lg border border-border bg-background px-2 text-sm">
+                  {data.packs.map((row) => (
+                    <option key={row.credits} value={row.credits}>
+                      {row.credits.toLocaleString("en-US")} credits · {usd(row.priceCents)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <Field label="When credits fall below">
+                <NumberField value={below || String(data.belowCredits ?? "")} onChange={(text) => (setBelow(text), setAgreed(false))} suffix="credits" />
+              </Field>
+              <Field label="At most, a month">
+                <NumberField value={max} onChange={(text) => (setMax(text), setAgreed(false))} suffix="times" />
+              </Field>
+            </div>
+            {!ready ? <p className="text-xs text-destructive-foreground">Choose a level from {data.limits.below.min} to {data.limits.below.max.toLocaleString("en-US")} credits, and from 1 to {data.limits.maxPerMonth} top-ups a month.</p> : null}
+            {!data.hasPlan ? <p className="text-xs text-muted-foreground">Automatic top-ups need an active paid plan.</p> : !data.cardValid ? <p className="text-xs text-muted-foreground">Add a valid card under Billing first.</p> : null}
+            {wording ? (
+              <label className="flex items-start gap-2 rounded-xl border border-border bg-muted/50 p-3 text-sm text-strong">
+                <Checkbox className="mt-1" checked={agreed} onCheckedChange={(checked) => setAgreed(checked)} />
+                <span>{wording}</span>
+              </label>
+            ) : null}
+            <div className="flex flex-wrap gap-2">
+              <Button type="submit" size="sm" variant="primary" loading={busy} disabled={!ready || !agreed || !data.hasPlan || !data.cardValid}>
+                {data.enabled ? "Save" : "Turn on automatic top-up"}
+              </Button>
+              {editing ? (
+                <Button size="sm" variant="ghost" onClick={() => setEditing(false)}>
+                  Cancel
+                </Button>
+              ) : null}
+            </div>
+          </form>
+        )}
+        <FormError message={error} />
+      </Panel>
+    </section>
+  );
+}
+
 // ── 6. Spending controls ─────────────────────────────────────────────────────────────────────────
 
 function SpendingControls({ data }: { data: Usage }) {
@@ -675,7 +782,6 @@ function SpendingControls({ data }: { data: Usage }) {
     lowBalance: text(controls?.lowBalance),
     alertPercents: (controls?.alertPercents ?? [50, 80, 100]).map(String),
     budgets: Object.fromEntries(Object.entries(controls?.agentBudgets ?? {}).map(([key, value]) => [key, String(value)])) as Record<string, string>,
-    autoCap: text(controls?.autoTopUp.maxPerMonth),
   }));
   const [saved, setSaved] = useState(false);
   const number = (value: string) => (value.trim() ? Number(value.replace(/,/g, "")) : null);
@@ -709,7 +815,7 @@ function SpendingControls({ data }: { data: Usage }) {
                 lowBalance: number(form.lowBalance),
                 agentBudgets: Object.fromEntries(Object.entries(form.budgets).filter(([, value]) => value.trim()).map(([key, value]) => [key, Number(value.replace(/,/g, ""))])),
                 alertPercents: form.alertPercents.map(Number).filter((value) => value > 0).sort((a, b) => a - b),
-                autoTopUp: { enabled: false, maxPerMonth: number(form.autoCap) ?? undefined },
+                autoTopUp: { enabled: controls.autoTopUp.enabled },
               });
               setSaved(true);
             });
@@ -740,15 +846,6 @@ function SpendingControls({ data }: { data: Usage }) {
               ))}
             </div>
           </fieldset>
-          <div className="rounded-lg border border-dashed border-border px-3 py-2 text-sm sm:col-span-2 lg:col-span-3">
-            <p className="font-medium text-strong">Automatic top-ups: off</p>
-            <p className="text-muted-foreground">Not available yet. Credits are never bought without you. When automatic top-ups arrive, they stay off until you turn them on, and never go past this monthly purchase cap.</p>
-            <div className="mt-2 max-w-xs">
-              <Field label="Monthly purchase cap (credits)">
-                <NumberField value={form.autoCap} onChange={(text) => set("autoCap", text)} suffix="credits" />
-              </Field>
-            </div>
-          </div>
           <div className="flex items-center gap-2 sm:col-span-2 lg:col-span-3">
             <Button type="submit" size="sm" variant="primary" loading={busy}>
               Save controls

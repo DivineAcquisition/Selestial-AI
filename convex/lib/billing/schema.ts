@@ -11,6 +11,7 @@ import { literals } from "../statuses";
 import { PLAN_IDS, STORED_AGENT_IDS } from "./catalog";
 import { TASK_IDS } from "./rateCards";
 import { RETURN_PAGE_KEYS } from "./returns";
+import { addressValidator, detailsValidator, invoiceFields, methodValidator } from "./workspace";
 import { CANCEL_REASONS, OFFER_IDS, STAY_NEEDS } from "./retention";
 
 export const envValidator = v.union(v.literal("sandbox"), v.literal("production"));
@@ -42,8 +43,21 @@ export const spendingControlsValidator = v.object({
   autonomousMonthly: v.optional(v.number()),
   /** Percentages of the included allowance at which the Owner is told. */
   alertPercents: v.array(v.number()),
-  /** Off unless the Owner turns it on, and then only within these limits. Purchases are not built yet. */
-  autoTopUp: v.object({ enabled: v.boolean(), credits: v.optional(v.number()), maxPerMonth: v.optional(v.number()) }),
+  /**
+   * Automatic AI credit top-ups (convex/lib/billing/autoTopUp.ts): off unless the Owner turns them on with the exact
+   * wording shown, and then one approved pack of `credits` whenever available credits fall below `belowCredits`,
+   * at most `maxPerMonth` times a calendar month.
+   */
+  autoTopUp: v.object({
+    enabled: v.boolean(),
+    credits: v.optional(v.number()),
+    maxPerMonth: v.optional(v.number()),
+    belowCredits: v.optional(v.number()),
+    authorizedAt: v.optional(v.number()),
+    authorizedBy: v.optional(v.id("members")),
+    /** The authorization the Owner agreed to, word for word. */
+    wording: v.optional(v.string()),
+  }),
 });
 
 export const messagingControlsValidator = v.object({
@@ -108,7 +122,7 @@ export const billingTables = {
     controls: spendingControlsValidator,
     /** The alert thresholds already sent for the current period. */
     alertsSent: v.object({ period: v.string(), percents: v.array(v.number()) }),
-    notices: v.array(v.object({ kind: v.union(v.literal("zero_balance"), v.literal("usage_alert"), v.literal("billing_unavailable"), v.literal("past_due"), v.literal("low_balance"), v.literal("messaging_low"), v.literal("messaging_empty"), v.literal("messaging_overdraft"), v.literal("messaging_topup_failed"), v.literal("messaging_held"), v.literal("messaging_limit_held"), v.literal("price_change"), v.literal("card_check_declined")), at: v.number(), text: v.string() })),
+    notices: v.array(v.object({ kind: v.union(v.literal("zero_balance"), v.literal("usage_alert"), v.literal("billing_unavailable"), v.literal("past_due"), v.literal("low_balance"), v.literal("messaging_low"), v.literal("messaging_empty"), v.literal("messaging_overdraft"), v.literal("messaging_topup_failed"), v.literal("messaging_held"), v.literal("messaging_limit_held"), v.literal("price_change"), v.literal("card_check_declined"), v.literal("auto_top_up_failed")), at: v.number(), text: v.string() })),
     /** The messaging balance as Autumn last reported it, in units of $0.0001. Purchased and promotional funds are kept apart. */
     messaging: v.optional(
       v.object({
@@ -217,6 +231,8 @@ export const billingTables = {
     nextAttemptAt: v.union(v.number(), v.null()),
     /** Why the last attempt failed, in Stripe's words (a decline message), when given. */
     lastFailure: v.optional(v.string()),
+    /** When the bank asked the cardholder to approve the payment (3-D Secure): the Owner approves it in Billing. */
+    actionRequiredAt: v.optional(v.number()),
     lockedAt: v.optional(v.number()),
     /** When the company's systems stopped for this invoice (7 days after the lock, convex/lib/billing/lock.ts). */
     stoppedAt: v.optional(v.number()),
@@ -300,6 +316,10 @@ export const billingTables = {
     unconfirmed: v.optional(v.boolean()),
     /** Autumn's paid invoice that closed a purchase paid on the payment page, so one invoice closes one purchase. */
     invoiceId: v.optional(v.string()),
+    /** Stripe's invoice for a purchase that still needs paying (a declined card, or the bank asking the Owner to approve), when Autumn named it. */
+    stripeInvoiceId: v.optional(v.string()),
+    /** Bought by the Owner's automatic top-up authorization, not by a click: confirmed without a dialog once its price checks out. */
+    automatic: v.optional(v.boolean()),
     /** The Owner closed the dialog for it. It is no longer reopened; the purchase itself is unchanged. */
     dismissedAt: v.optional(v.number()),
     /**
@@ -358,8 +378,121 @@ export const billingTables = {
     env: envValidator,
     memberId: v.id("members"),
     status: v.union(v.literal("creating"), v.literal("ready"), v.literal("saving"), v.literal("saved"), v.literal("failed"), v.literal("fallback")),
+    /** false: add the card without making it the default (when there is a default already). Unset: make it the default. */
+    makeDefault: v.optional(v.boolean()),
     stripeCustomerId: v.optional(v.string()),
     setupIntentId: v.optional(v.string()),
+    clientSecret: v.optional(v.string()),
+    problem: v.optional(v.string()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  }).index("by_company_created", ["companyId", "createdAt"]),
+
+  /**
+   * The billing workspace's copy of the company's Stripe customer on Selestial's own account (convex/billingWorkspace.ts):
+   * the saved payment methods (brand, last four digits, expiry) and the billing details Stripe prints on invoices.
+   * Read from Stripe on request; Stripe stays the record.
+   */
+  billingProfiles: defineTable({
+    companyId: v.id("companies"),
+    env: envValidator,
+    stripeCustomerId: v.optional(v.string()),
+    methods: v.array(methodValidator),
+    details: v.optional(detailsValidator),
+    /** Whether Stripe works out sales tax for this customer ("supported", "unrecognized_location", …), when Stripe says. */
+    taxStatus: v.optional(v.string()),
+    /** The last invoice of the pages read so far, to ask Stripe for the next page. */
+    invoiceCursor: v.optional(v.string()),
+    moreInvoices: v.optional(v.boolean()),
+    fetchedAt: v.optional(v.number()),
+    problem: v.optional(v.string()),
+    updatedAt: v.number(),
+  })
+    .index("by_company_env", ["companyId", "env"])
+    .index("by_env_customer", ["env", "stripeCustomerId"]),
+
+  /**
+   * Chargebacks on payments to Selestial (plans, credit packs, messaging funds), as Stripe's signed events report
+   * them and Stripe's own records confirm. Kept for staff, who answer them in Stripe, and for the finance workspace.
+   * `companyId` is missing when no company could be matched: that is itself something staff must look at.
+   */
+  /**
+   * One month of Selestial's own revenue as Stripe reports it, read by staff (convex/staffFinance.ts): cash by what it
+   * paid for, refunds, disputes and fees, Stripe Tax's set-up, Autumn's catalog against the planned one, and paid
+   * invoices whose purchase Selestial has no record of. Replaced whole each time it is read again.
+   */
+  financeSnapshots: defineTable({
+    env: envValidator,
+    /** YYYY-MM, UTC. */
+    month: v.string(),
+    takenAt: v.number(),
+    currency: v.string(),
+    invoices: v.number(),
+    /** Gross paid on invoices, by what they paid for. */
+    byCategory: v.object({ subscriptions: v.number(), credits: v.number(), messaging: v.number(), other: v.number() }),
+    /** From Stripe's balance: charges, refunds, dispute withdrawals and reinstatements, Stripe's fees, and what was left. */
+    balance: v.object({ charges: v.number(), refunds: v.number(), disputes: v.number(), fees: v.number(), net: v.number() }),
+    /** True when there were more invoices or balance rows than one read takes: the totals are a floor. */
+    partial: v.boolean(),
+    tax: v.object({ status: v.string(), registrations: v.array(v.string()), missing: v.array(v.string()) }),
+    catalog: v.object({ blocking: v.array(v.string()), warnings: v.array(v.string()), missing: v.array(v.string()), problem: v.optional(v.string()) }),
+    /** Paid invoices Selestial could not tie to a company or to the purchase it paid for. */
+    unreconciled: v.array(v.object({ invoiceId: v.string(), number: v.union(v.string(), v.null()), companyId: v.union(v.id("companies"), v.null()), cents: v.number(), category: v.string(), problem: v.string() })),
+    problems: v.array(v.string()),
+  }).index("by_env_month", ["env", "month"]),
+
+  billingDisputes: defineTable({
+    companyId: v.optional(v.id("companies")),
+    env: envValidator,
+    disputeId: v.string(),
+    chargeId: v.string(),
+    invoiceId: v.optional(v.string()),
+    stripeCustomerId: v.optional(v.string()),
+    amountCents: v.number(),
+    currency: v.string(),
+    reason: v.string(),
+    /** Stripe's dispute status: warning_needs_response, needs_response, under_review, won, lost, … */
+    status: v.string(),
+    /** The last moment evidence can be sent to the bank. */
+    evidenceDueBy: v.optional(v.number()),
+    openedAt: v.number(),
+    closedAt: v.optional(v.number()),
+    /** Stripe event ids already applied, so a delivery seen twice changes nothing. */
+    events: v.array(v.string()),
+    updatedAt: v.number(),
+  })
+    .index("by_dispute", ["disputeId"])
+    .index("by_company", ["companyId", "openedAt"])
+    .index("by_env_status", ["env", "status"])
+    .index("by_env_opened", ["env", "openedAt"]),
+
+  /** The company's Selestial invoices, read from Stripe for the invoice center. Stripe's own PDF is the document. */
+  billingInvoices: defineTable({
+    companyId: v.id("companies"),
+    env: envValidator,
+    ...invoiceFields,
+    updatedAt: v.number(),
+  })
+    .index("by_company_env_created", ["companyId", "env", "createdAt"])
+    .index("by_invoice", ["invoiceId"]),
+
+  /**
+   * Something the Owner asked of the billing workspace: read Stripe again, make a method the default, remove one, save
+   * billing details, or pay an open invoice. Each is checked against the company's own Stripe customer before it runs.
+   */
+  billingRequests: defineTable({
+    companyId: v.id("companies"),
+    env: envValidator,
+    /** Who asked. Unset: Selestial itself read Stripe again (a webhook said something changed). */
+    memberId: v.optional(v.id("members")),
+    kind: v.union(v.literal("refresh"), v.literal("more_invoices"), v.literal("set_default"), v.literal("remove_method"), v.literal("save_details"), v.literal("pay_invoice")),
+    /** The payment method or invoice it is about. */
+    target: v.optional(v.string()),
+    /** The card to pay with (pay_invoice); unset: the default. */
+    methodId: v.optional(v.string()),
+    details: v.optional(v.object({ name: v.string(), email: v.string(), address: addressValidator, language: v.optional(v.string()), reference: v.optional(v.string()), taxId: v.optional(v.object({ type: v.string(), value: v.string() })), removeTaxIds: v.array(v.string()) })),
+    status: v.union(v.literal("pending"), v.literal("needs_action"), v.literal("done"), v.literal("failed")),
+    /** Only while the bank asks the Owner to approve a payment (3-D Secure); cleared once it is settled. */
     clientSecret: v.optional(v.string()),
     problem: v.optional(v.string()),
     createdAt: v.number(),

@@ -27,6 +27,7 @@ import { entitlementsOf } from "./lib/billing/entitlements";
 import { effectiveStatus, onboardingOf, onPlanSynced } from "./lib/recruiter/onboarding";
 import type { Projection } from "./lib/billing/projection";
 import { TASKS } from "./lib/billing/rateCards";
+import { AUTO_TOP_UP_BELOW, AUTO_TOP_UP_MAX_PER_MONTH, creditAutoTopUpWording, monthStart } from "./lib/billing/autoTopUp";
 import { cardReadable, cardStatus } from "./lib/billing/card";
 import { reserveExecution, syncAccount } from "./lib/billing/reserve";
 import { purchaseReturnUrl, type ReturnPage } from "./lib/billing/returns";
@@ -284,6 +285,7 @@ export const storeAccount = internalMutation({
     if (low !== undefined && projection.credits && projection.credits.remaining > 0 && projection.credits.remaining < low) await notify(ctx, account, "low_balance", `Fewer than ${low.toLocaleString("en-US")} credits are left. AI work pauses at zero; buy a top-up or wait for the monthly reset.`);
     if (projection.subscription.pastDue) await notify(ctx, account, "past_due", "The last payment for this plan did not go through. Update the payment method in Plan & usage to keep the plan.");
     await usageAlerts(ctx, account);
+    if (billingState().connected) await maybeAutoTopUp(ctx, account, projection, now);
     await closePaidIntents(ctx, args.companyId, args.env, projection, rawInvoices, now);
     // The trial's card gets a $1.00 hold, released at once; a declined card ends the trial (convex/billingCardCheck.ts).
     if (billingState().connected) await openTrialCardCheck(ctx, { companyId: args.companyId, env: args.env, projection, stripeCustomerId: account.stripeCustomerId ?? null, now });
@@ -736,11 +738,11 @@ export const intentFor = internalQuery({
 });
 
 export const intentAnswered = internalMutation({
-  args: { intentId: v.id("billingIntents"), stage: v.union(v.literal("awaiting_confirmation"), v.literal("done"), v.literal("payment_needed"), v.literal("failed")), preview: v.optional(v.string()), url: v.optional(v.string()), problem: v.optional(v.string()) },
+  args: { intentId: v.id("billingIntents"), stage: v.union(v.literal("awaiting_confirmation"), v.literal("done"), v.literal("payment_needed"), v.literal("failed")), preview: v.optional(v.string()), url: v.optional(v.string()), problem: v.optional(v.string()), stripeInvoiceId: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const intent = await ctx.db.get(args.intentId);
     if (!intent) return;
-    await ctx.db.patch(intent._id, { stage: args.stage, preview: args.preview ? JSON.parse(args.preview) : intent.preview, url: args.url, problem: args.problem?.slice(0, 300), updatedAt: Date.now() });
+    await ctx.db.patch(intent._id, { stage: args.stage, preview: args.preview ? JSON.parse(args.preview) : intent.preview, url: args.url, problem: args.problem?.slice(0, 300), ...(args.stripeInvoiceId ? { stripeInvoiceId: args.stripeInvoiceId } : {}), updatedAt: Date.now() });
     // A real payment page was opened for a plan: InitiateCheckout (convex/acquisition.ts), once per purchase attempt.
     if (args.stage === "payment_needed" && args.url && intent.stage !== "payment_needed") await recordCheckoutOpened(ctx, intent);
     // A $199 purchase that was refused or never reached billing gives its reserved place back at once.
@@ -757,11 +759,16 @@ export const intentAnswered = internalMutation({
       const flow = await ctx.db.get(intent.flowId);
       if (flow) await ctx.db.patch(flow._id, { outcome: args.stage === "done" ? "canceled" : args.stage === "failed" ? undefined : flow.outcome, updatedAt: Date.now() });
     }
+    if (intent.automatic && (args.stage === "payment_needed" || args.stage === "failed")) {
+      const account = await accountFor(ctx, intent.companyId, intent.env);
+      if (account) await notify(ctx, account, "auto_top_up_failed", args.stage === "payment_needed" ? "An automatic credit top-up couldn't be charged to the card on file. Pay it under Billing, or update the card. Automatic top-ups wait until it is settled." : "An automatic credit top-up didn't go through. Nothing was charged. Check the card on file and the top-up settings.");
+    }
     if (args.stage === "done" || args.stage === "failed") await recordEvent(ctx, { companyId: intent.companyId, type: `billing.${intent.kind}_${args.stage}`, actor: { kind: "system" }, subject: { table: "billingIntents", id: intent._id }, data: { planId: intent.planId ?? null } });
   },
 });
 
 const cents = (major: number | undefined | null) => Math.round(Number(major ?? 0) * 100);
+const stripeInvoiceOf = (invoice: { stripe_id?: string | null } | undefined) => (invoice?.stripe_id && /^in_\w+$/.test(invoice.stripe_id) ? invoice.stripe_id : null);
 
 export const runIntent = internalAction({
   args: { intentId: v.id("billingIntents") },
@@ -775,7 +782,7 @@ export const runIntent = internalAction({
     // confirm the payment and then opens the guided setup. The return itself proves nothing: only sync does.
     const recruiterPurchase = intent.offer === "recruiter_intro" || (intent.kind === "plan_change" && intent.planId === "recruiter");
     const returnUrl = purchaseReturnUrl(appOrigin(), intent.returnTo ?? (recruiterPurchase ? "recruiter_start" : "billing"), intent._id, intent.companyId);
-    const answered = async (stage: "awaiting_confirmation" | "done" | "payment_needed" | "failed", extra: { preview?: string; url?: string; problem?: string } = {}): Promise<void> => {
+    const answered = async (stage: "awaiting_confirmation" | "done" | "payment_needed" | "failed", extra: { preview?: string; url?: string; problem?: string; stripeInvoiceId?: string } = {}): Promise<void> => {
       await ctx.runMutation(internal.billing.intentAnswered, { intentId: intent._id, stage, ...extra });
     };
     const failed = (answer: { kind: string; message?: string }): Promise<void> => answered("failed", { problem: answer.kind === "unavailable" ? "Billing could not be reached. Nothing was charged. Try again in a few minutes." : (answer.message ?? "Autumn refused this request. Nothing was charged.") });
@@ -830,6 +837,11 @@ export const runIntent = internalAction({
       // A credit pack is sold only at its approved price: if Autumn would charge anything else, nothing is offered.
       const pack = intent.kind === "top_up" ? CREDIT_PACKS.find((row) => row.planId === intent.planId) : undefined;
       if (intent.kind === "top_up" && (!pack || preview.dueNowCents !== pack.priceCents)) return answered("failed", { problem: "This credit pack can't be bought right now. Nothing was charged. Please contact support@selestial.io." });
+      // An automatic top-up was agreed in advance (convex/lib/billing/autoTopUp.ts): at the approved price, it goes ahead.
+      if (intent.automatic) {
+        await ctx.runMutation(internal.billing.autoTopUpConfirm, { intentId: intent._id, preview: JSON.stringify(preview) });
+        return;
+      }
       // A note made before this preview (the last early-user place was taken) stays in front of the Owner.
       return answered("awaiting_confirmation", { preview: JSON.stringify(preview), ...(intent.problem ? { problem: intent.problem } : {}) });
     }
@@ -837,7 +849,9 @@ export const runIntent = internalAction({
     const answer = await attach(body, `intent:${intent._id}`);
     if (answer.kind === "ok") {
       // Plans and credits count only once Autumn reports them; the sync below, or the webhook, does that.
-      if (answer.data.payment_url) await answered("payment_needed", { url: answer.data.payment_url, problem: answer.data.required_action?.reason });
+      // A Stripe invoice that still needs paying (a declined card, or the bank asking the Owner) can be paid in Selestial
+      // (convex/billingWorkspace.ts payInvoice): it is Autumn's own invoice, so Autumn sees the payment as usual.
+      if (answer.data.payment_url) await answered("payment_needed", { url: answer.data.payment_url, problem: answer.data.required_action?.reason, ...(stripeInvoiceOf(answer.data.invoice) ? { stripeInvoiceId: stripeInvoiceOf(answer.data.invoice)! } : {}) });
       else await answered("done");
       await syncAccount(ctx, intent.companyId);
       if (intent.kind === "messaging_top_up") await ctx.runMutation(internal.messagingFunds.purchaseAnswered, { intentId: intent._id, paid: !answer.data.payment_url, url: answer.data.payment_url ?? answer.data.invoice?.hosted_invoice_url ?? undefined });
@@ -856,6 +870,119 @@ export const runIntent = internalAction({
     if (answer.kind === "unavailable") return unknown();
     if (intent.kind === "messaging_top_up") await ctx.runMutation(internal.messagingFunds.purchaseAnswered, { intentId: intent._id, paid: false, problem: "The purchase was refused. Nothing was charged." });
     return failed(answer as never);
+  },
+});
+
+/** An automatic top-up's price checked out: it is sent, as if the Owner had confirmed it, under its own key. */
+export const autoTopUpConfirm = internalMutation({
+  args: { intentId: v.id("billingIntents"), preview: v.string() },
+  handler: async (ctx, args) => {
+    const intent = await ctx.db.get(args.intentId);
+    if (!intent?.automatic || intent.stage !== "previewing") return;
+    await ctx.db.patch(intent._id, { stage: "submitting", preview: JSON.parse(args.preview), updatedAt: Date.now() });
+    await ctx.scheduler.runAfter(0, internal.billing.runIntent, { intentId: intent._id });
+  },
+});
+
+/** Automatic top-ups still running, or done so recently that the balance may not show them yet. */
+const AUTO_TOP_UP_SETTLING = 15 * MINUTE;
+
+/**
+ * After billing sync: buys one approved credit pack when the Owner's automatic top-up says to, within the limits they
+ * agreed. Each step that could buy twice is checked here, in one transaction, before a purchase is opened.
+ */
+async function maybeAutoTopUp(ctx: MutationCtx, account: Doc<"billingAccounts">, projection: Projection, now: number) {
+  const policy = account.controls.autoTopUp;
+  if (!policy.enabled || !policy.credits || !policy.belowCredits || !policy.maxPerMonth || !policy.authorizedBy) return;
+  const remaining = projection.credits?.remaining;
+  if (remaining === undefined || remaining >= policy.belowCredits) return;
+  if (!projection.plan || projection.subscription.pastDue || isFreeAutumnPlan(projection.autumnPlanId)) return;
+  const company = await ctx.db.get(account.companyId);
+  if (!company || company.billingLockedAt !== undefined) return;
+  const pack = topUpPacks().find((row) => row.credits === policy.credits);
+  if (!pack) return;
+  const member = await ctx.db.get(policy.authorizedBy);
+  if (!member || member.companyId !== account.companyId) return;
+  const recent = await ctx.db
+    .query("billingIntents")
+    .withIndex("by_company_created", (q) => q.eq("companyId", account.companyId).gte("createdAt", monthStart(now)))
+    .collect();
+  const automatic = recent.filter((row) => row.automatic && row.env === account.env);
+  const busy = automatic.some((row) => row.stage === "previewing" || row.stage === "submitting" || row.stage === "awaiting_confirmation" || (row.stage === "done" && now - row.updatedAt < AUTO_TOP_UP_SETTLING));
+  if (busy) return;
+  // A top-up that couldn't be paid stops the next until the Owner deals with it: no retry loop on a failing card.
+  if (automatic.some((row) => row.stage === "payment_needed")) return;
+  const used = automatic.filter((row) => row.stage === "done").length;
+  if (used >= Math.min(policy.maxPerMonth, AUTO_TOP_UP_MAX_PER_MONTH)) return;
+  const intentId = await ctx.db.insert("billingIntents", { companyId: account.companyId, env: account.env, kind: "top_up", planId: pack.planId, quantity: pack.credits, memberId: member._id, stage: "previewing", automatic: true, createdAt: now, updatedAt: now });
+  await recordEvent(ctx, { companyId: account.companyId, type: "billing.auto_top_up_started", actor: { kind: "system" }, subject: { table: "billingIntents", id: intentId }, data: { credits: pack.credits, below: policy.belowCredits, remaining } });
+  await ctx.scheduler.runAfter(0, internal.billing.runIntent, { intentId });
+}
+
+/**
+ * The Owner turns automatic AI credit top-ups on (with the exact wording they agreed to) or off. Only approved packs
+ * on sale can be chosen, and only with an active plan and a card on file.
+ */
+export const setCreditAutoTopUp = ownerMutation({
+  args: { enabled: v.boolean(), credits: v.optional(v.number()), belowCredits: v.optional(v.number()), maxPerMonth: v.optional(v.number()), wording: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    const state = connectedOrRefuse();
+    const account = await accountFor(ctx, ctx.companyId, state.env);
+    if (!account) throw userError("Open Plan & usage once so the billing account can be set up, then try again.");
+    const current = account.controls.autoTopUp;
+    if (!args.enabled) {
+      await ctx.db.patch(account._id, { controls: { ...account.controls, autoTopUp: { enabled: false, credits: current.credits, belowCredits: current.belowCredits, maxPerMonth: current.maxPerMonth } } });
+      if (current.enabled) await recordEvent(ctx, { companyId: ctx.companyId, type: "billing.auto_top_up_off", actor: byMember(ctx), subject: { table: "billingAccounts", id: account._id }, data: {} });
+      return null;
+    }
+    const pack = topUpPacks().find((row) => row.credits === args.credits);
+    if (!pack) throw userError("Choose one of the credit packs on sale.");
+    if (!account.plan || isFreeAutumnPlan(account.autumnPlanId)) throw userError("Automatic top-ups need an active paid plan.");
+    if (cardStatus(account.card, Date.now()) !== "valid") throw userError("Add a valid card first: automatic top-ups charge the card on file.");
+    const below = args.belowCredits ?? 0;
+    if (!Number.isInteger(below) || below < AUTO_TOP_UP_BELOW.min || below > AUTO_TOP_UP_BELOW.max) throw userError(`Choose a whole number of credits from ${AUTO_TOP_UP_BELOW.min} to ${AUTO_TOP_UP_BELOW.max.toLocaleString("en-US")}.`);
+    const max = args.maxPerMonth ?? 0;
+    if (!Number.isInteger(max) || max < 1 || max > AUTO_TOP_UP_MAX_PER_MONTH) throw userError(`Choose from 1 to ${AUTO_TOP_UP_MAX_PER_MONTH} top-ups a month.`);
+    const wording = creditAutoTopUpWording({ pack, belowCredits: below, maxPerMonth: max });
+    if (args.wording !== wording) throw userError("The terms changed while you were reading them. Check them again and agree to the ones shown.");
+    const now = Date.now();
+    await ctx.db.patch(account._id, { controls: { ...account.controls, autoTopUp: { enabled: true, credits: pack.credits, belowCredits: below, maxPerMonth: max, authorizedAt: now, authorizedBy: ctx.member._id, wording } } });
+    await recordEvent(ctx, { companyId: ctx.companyId, type: "billing.auto_top_up_authorized", actor: byMember(ctx), subject: { table: "billingAccounts", id: account._id }, data: { credits: pack.credits, below, max } });
+    return null;
+  },
+});
+
+/** What Plan & Usage shows for automatic AI credit top-ups: the policy, the packs it can use, and this month's use. */
+export const creditAutoTopUp = ownerQuery({
+  args: {},
+  handler: async (ctx) => {
+    const state = billingState();
+    if (!state.connected) return null;
+    const account = await accountFor(ctx, ctx.companyId, state.env);
+    if (!account) return null;
+    const policy = account.controls.autoTopUp;
+    const now = Date.now();
+    const intents = await ctx.db
+      .query("billingIntents")
+      .withIndex("by_company_created", (q) => q.eq("companyId", ctx.companyId).gte("createdAt", monthStart(now)))
+      .collect();
+    const automatic = intents.filter((row) => row.automatic && row.env === state.env);
+    const member = policy.authorizedBy ? await ctx.db.get(policy.authorizedBy) : null;
+    return {
+      enabled: policy.enabled,
+      credits: policy.credits ?? null,
+      belowCredits: policy.belowCredits ?? null,
+      maxPerMonth: policy.maxPerMonth ?? null,
+      wording: policy.enabled ? (policy.wording ?? null) : null,
+      authorizedAt: policy.enabled ? (policy.authorizedAt ?? null) : null,
+      authorizedBy: policy.enabled && member ? member.name : null,
+      usedThisMonth: automatic.filter((row) => row.stage === "done").length,
+      waitingForPayment: automatic.some((row) => row.stage === "payment_needed"),
+      packs: isFreeAutumnPlan(account.autumnPlanId) ? [] : topUpPacks().map((pack) => ({ credits: pack.credits, priceCents: pack.priceCents })),
+      hasPlan: !!account.plan && !isFreeAutumnPlan(account.autumnPlanId),
+      cardValid: cardStatus(account.card, now) === "valid",
+      limits: { below: AUTO_TOP_UP_BELOW, maxPerMonth: AUTO_TOP_UP_MAX_PER_MONTH },
+    };
   },
 });
 
@@ -888,7 +1015,7 @@ export const setSpendingControls = ownerMutation({
     };
     const alerts = [...new Set(args.alertPercents)].sort((a, b) => a - b);
     if (alerts.length > 5 || alerts.some((value) => !Number.isInteger(value) || value < 1 || value > 100)) throw userError("Alerts are up to five percentages between 1 and 100.");
-    if (args.autoTopUp.enabled) throw userError("Automatic top-ups are not available yet: top-ups are not on sale. Nothing is ever bought without you.");
+    if (args.autoTopUp.enabled && !account.controls.autoTopUp.enabled) throw userError("Turn automatic top-ups on under Automatic top-up, where you agree to their terms.");
     const budgets: Record<string, number> = {};
     for (const [agent, value] of Object.entries(args.agentBudgets)) {
       if (agent !== "chat" && agent !== "studio" && agent !== "services" && agent !== "knowledge" && !(AGENT_IDS as readonly string[]).includes(agent)) throw userError("That agent is not known.");
@@ -897,7 +1024,7 @@ export const setSpendingControls = ownerMutation({
     const maxPerExecution = whole(args.maxPerExecution, "The maximum for one piece of work");
     const approvalThreshold = whole(args.approvalThreshold, "The approval threshold");
     if (maxPerExecution !== undefined && approvalThreshold !== undefined && approvalThreshold > maxPerExecution) throw userError("The approval threshold must not be above the maximum for one piece of work.");
-    await ctx.db.patch(account._id, { controls: { maxPerExecution, approvalThreshold, autonomousMonthly: whole(args.autonomousMonthly, "The monthly budget"), agentBudgets: budgets, lowBalance: whole(args.lowBalance, "The low-balance alert"), alertPercents: alerts, autoTopUp: { enabled: false, maxPerMonth: args.autoTopUp.maxPerMonth } } });
+    await ctx.db.patch(account._id, { controls: { maxPerExecution, approvalThreshold, autonomousMonthly: whole(args.autonomousMonthly, "The monthly budget"), agentBudgets: budgets, lowBalance: whole(args.lowBalance, "The low-balance alert"), alertPercents: alerts, autoTopUp: account.controls.autoTopUp } });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "billing.controls_changed", actor: byMember(ctx), subject: { table: "billingAccounts", id: account._id }, data: { maxPerExecution: args.maxPerExecution, approvalThreshold: args.approvalThreshold, autonomousMonthly: args.autonomousMonthly, lowBalance: args.lowBalance } });
     return null;
   },
@@ -941,7 +1068,15 @@ export const intent = ownerQuery({
     const plan = row.kind === "plan_change" && row.planId && (PLAN_IDS as readonly string[]).includes(row.planId) ? (row.planId as keyof typeof PLANS) : null;
     // What the Owner agrees to, shown beside Autumn's exact charge before anything is paid.
     const terms = plan ? { planName: PLANS[plan].name, regularMonthlyCents: PLANS[plan].monthlyCents, includedCredits: plan === "recruiter" ? recruiterCredits() : APPROVED_INCLUDED_CREDITS[plan], agents: AGENT_IDS.filter((agent) => agentReleased(agent) && planIncludesAgent(plan, agent)).map((agent) => AGENT_CATALOG[agent].name) } : null;
-    return { id: row._id, kind: row.kind, planId: row.kind === "top_up" ? null : (row.planId ?? null), quantity: row.quantity ?? null, stage: row.stage, preview: row.preview ?? null, url: row.url ?? null, problem: row.problem ?? null, offer: row.offer ?? null, trialDays: row.trialDays ?? null, terms };
+    // An upgrade says what the company gains: the released agents the new plan includes that the current one doesn't.
+    const current = verifiedPlan(ctx.company);
+    const change = plan ? { fromName: current ? PLANS[current].name : null, fromMonthlyCents: current ? PLANS[current].monthlyCents : null, toName: PLANS[plan].name, toMonthlyCents: PLANS[plan].monthlyCents, gains: AGENT_IDS.filter((agent) => agentReleased(agent) && planIncludesAgent(plan, agent) && !(current && planIncludesAgent(current, agent))).map((agent) => ({ agent, name: AGENT_CATALOG[agent].name })) } : null;
+    // The payment method Autumn will charge, for the checkout: brand, last four and expiry only.
+    const state = billingState();
+    const account = state.connected ? await accountFor(ctx, ctx.companyId, state.env) : null;
+    const now = Date.now();
+    const card = account ? { status: cardStatus(account.card, now), details: account.card ? { brand: account.card.brand, last4: account.card.last4, expMonth: account.card.expMonth, expYear: account.card.expYear } : null } : null;
+    return { id: row._id, kind: row.kind, planId: row.kind === "top_up" ? null : (row.planId ?? null), quantity: row.quantity ?? null, stage: row.stage, preview: row.preview ?? null, url: row.url ?? null, problem: row.problem ?? null, offer: row.offer ?? null, trialDays: row.trialDays ?? null, terms, change, card, payInvoiceId: row.stage === "payment_needed" && row.stripeInvoiceId && cardReadable(row.env) ? row.stripeInvoiceId : null };
   },
 });
 

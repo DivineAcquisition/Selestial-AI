@@ -143,8 +143,11 @@ describe("agent runtime: triggers and owner controls", () => {
       const s = await setup();
       const memoryId = await s.as.mutation(api.agentRuntime.addMemory, { companyId: s.companyId, text: "We never clean on Sundays.", kind: "rule" });
       await s.as.mutation(api.agentRuntime.editMemory, { companyId: s.companyId, memoryId, text: "We never clean on Sundays or holidays." });
-      expect(await s.as.query(api.agentRuntime.memories, { companyId: s.companyId })).toEqual([expect.objectContaining({ text: "We never clean on Sundays or holidays.", source: "owner", scope: "company" })]);
-      await s.as.mutation(api.agentRuntime.deleteMemory, { companyId: s.companyId, memoryId });
+      const [edited] = await s.as.query(api.agentRuntime.memories, { companyId: s.companyId });
+      expect(edited).toEqual(expect.objectContaining({ text: "We never clean on Sundays or holidays.", source: "owner", scope: "company" }));
+      // The edit replaced the memory: the new row is the one to delete.
+      expect(edited!.memoryId).not.toBe(memoryId);
+      await s.as.mutation(api.agentRuntime.deleteMemory, { companyId: s.companyId, memoryId: edited!.memoryId });
       expect(await s.as.query(api.agentRuntime.memories, { companyId: s.companyId })).toEqual([]);
     });
 

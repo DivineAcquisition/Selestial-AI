@@ -87,6 +87,7 @@ export const STAFF_NAV: StaffNavGroup[] = [
       { href: "/staff/growth/data-rights", label: "Growth data rights", hint: "Export or erase one person’s Growth and Partner data", icon: ShieldCheck, keywords: "privacy gdpr ccpa erase erasure delete forget export download person prospect contact partner data rights opt out suppression" },
       { href: "/staff/setup", label: "Setup funnel", hint: "Demo bookings and setup progress", icon: FunnelIcon, keywords: "demo onboarding activation ghl" },
       { href: "/staff/agent-requests", label: "Agent requests", hint: "Early access asks for unreleased agents", icon: Rocket, count: "agentRequests", keywords: "early access beta" },
+      { href: "/staff/finance", label: "Finance", hint: "Recurring revenue, cash collected, refunds, disputes, tax, catalog and payments to check", icon: Wallet, keywords: "revenue mrr arr cash refunds disputes chargebacks fees net tax stripe autumn catalog reconciliation invoices timeline" },
       { href: "/staff/economics", label: "Account economics", hint: "Revenue, provider costs and margin per company", icon: BarChart3, keywords: "margin cost of service unit economics profitability provider costs allocations" },
       { href: "/staff/tracking", label: "Tracking", hint: "Pixels, attribution and event health", icon: Activity, keywords: "meta pixel attribution events" },
     ],

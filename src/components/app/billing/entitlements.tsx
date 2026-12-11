@@ -8,6 +8,9 @@
  *
  * While the answer is loading nothing is shown as available, so a locked agent never flashes open.
  */
+import { KnowledgeCard } from "@/components/app/agent-runtime/knowledge";
+import { OutcomesCard } from "@/components/app/agent-runtime/outcomes";
+import { ReadinessCard, type Readiness } from "@/components/app/agent-runtime/readiness";
 import { Lock } from "@phosphor-icons/react";
 import { useQuery } from "convex/react";
 import Link from "next/link";
@@ -20,6 +23,7 @@ import { Dialog, DialogDescription, DialogFooter, DialogHeader, DialogPopup, Dia
 import { Skeleton } from "@/components/ui/skeleton";
 
 import { api } from "../../../../convex/_generated/api";
+import { AGENT_PROFILES } from "../../../../convex/lib/departments";
 
 export type Entitlements = NonNullable<ReturnType<typeof useQuery<typeof api.billing.entitlements>>>;
 export type AgentAccess = Entitlements["agents"][number];
@@ -136,7 +140,22 @@ export function AgentLockGate({ children }: { children: React.ReactNode }) {
   if (!agent) return <>{children}</>;
   if (entitlements === undefined) return <Skeleton className="m-6 h-64 rounded-2xl" />;
   const access = entitlements.agents.find((row) => row.agent === agent);
-  if (!access || !isLocked(access) || viewing === agent) return <>{children}</>;
+  if (!access || !isLocked(access) || viewing === agent) {
+    // On the agent's own overview, what it can do now and what stops more (components/app/agent-runtime/readiness.tsx).
+    if (access && !isLocked(access) && pathname.replace(/\/+$/, "") === `/app/agents/${agent}`) {
+      return (
+        <>
+          <div className="grid gap-3 px-4 pt-4 sm:px-6">
+            <ReadinessCard agent={agent as Readiness["agent"]} />
+            <OutcomesCard agent={agent as Readiness["agent"]} />
+            <KnowledgeCard agent={agent as Readiness["agent"]} name={AGENT_PROFILES[agent as Readiness["agent"]]?.name ?? "This agent"} />
+          </div>
+          {children}
+        </>
+      );
+    }
+    return <>{children}</>;
+  }
   return <LockedAgentPage access={access} plan={entitlements.upgradePlan} onView={() => setViewing(agent)} />;
 }
 

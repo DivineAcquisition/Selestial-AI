@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
+import Link from "next/link";
 import { useState } from "react";
 
 import { canManage, useCompany } from "@/components/app/company";
@@ -52,11 +53,11 @@ export function SituationCards({ className }: { className?: string }) {
   );
 }
 
-export function SituationCard({ situation }: { situation: Situation }) {
+export function SituationCard({ situation, initiallyOpen = false }: { situation: Situation; initiallyOpen?: boolean }) {
   const { companyId, role } = useCompany();
   const decide = useMutation(api.intelligence.api.decide);
   const { busy, error, run } = useRun();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(initiallyOpen);
   const detailsId = `situation-${situation.situationId}`;
   const urgent = situation.severity === "critical" || situation.needsOwner;
   const shortDays = situation.days.filter((day) => day.shortMinutes > 0);
@@ -72,6 +73,17 @@ export function SituationCard({ situation }: { situation: Situation }) {
           <p className="mt-0.5 text-sm text-muted-foreground">{situation.summary}</p>
           <p className="mt-2 text-sm text-strong">{situation.response}</p>
           {situation.needsOwner && role !== "owner" ? <p className="mt-1 text-xs text-muted-foreground">The Owner decides this.</p> : null}
+          {situation.findings ? (
+            <ul className="mt-2 grid gap-1 text-sm">
+              {situation.findings.items.slice(0, 3).map((item) => (
+                <li key={`${item.source.table}:${item.source.id}`} className="text-muted-foreground">
+                  <span className="font-medium text-strong">{item.label}</span>: {item.fact}
+                </li>
+              ))}
+              {situation.findings.count > 3 ? <li className="text-xs text-muted-foreground">And {situation.findings.count - 3} more.</li> : null}
+            </ul>
+          ) : null}
+          {situation.findings?.dataState === "partial" ? <p className="mt-1 text-xs text-muted-foreground">Not everything could be read: {situation.findings.missing.join(" ")}</p> : null}
         </div>
         <div className="flex w-full shrink-0 flex-wrap items-center gap-2 sm:w-auto">
           {situation.needsOwner && role === "owner" ? (
@@ -82,6 +94,18 @@ export function SituationCard({ situation }: { situation: Situation }) {
               <Button size="sm" variant="outline" disabled={busy} onClick={() => void run(() => decide({ companyId, situationId: situation.situationId, decision: "dismiss" }))}>
                 Dismiss
               </Button>
+            </>
+          ) : null}
+          {situation.findings ? (
+            <>
+              <Button size="sm" variant="outline" asChild>
+                <Link href={situation.findings.href}>Open</Link>
+              </Button>
+              {role === "owner" ? (
+                <Button size="sm" variant="ghost" disabled={busy} onClick={() => void run(() => decide({ companyId, situationId: situation.situationId, decision: "dismiss" }))}>
+                  Dismiss
+                </Button>
+              ) : null}
             </>
           ) : null}
           <Button size="sm" variant="ghost" aria-expanded={open} aria-controls={detailsId} onClick={() => setOpen(!open)}>
@@ -176,17 +200,45 @@ export function SituationCard({ situation }: { situation: Situation }) {
             <div>
               <h4 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">What would cover it</h4>
               <ul className="mt-1.5 grid gap-1">
+                {situation.assessment ? <li className="text-strong">Now: {situation.assessment.current}</li> : null}
                 {situation.options.map((option) => (
                   <li key={option.kind}>
                     <span className="text-strong">{option.label}</span>
                     <span className="text-muted-foreground">
-                      {option.clears ? ": covers every short day." : `: still ${option.shortDaysLeft} short ${option.shortDaysLeft === 1 ? "day" : "days"}.`}
+                      {option.clears ? ": the minutes would cover every short day." : `: still ${option.shortDaysLeft} short ${option.shortDaysLeft === 1 ? "day" : "days"}.`}
                       {option.moves?.length ? ` ${option.moves.map((m) => `${dayLabel(m.from)} to ${dayLabel(m.to)}`).join("; ")}.` : ""}
                     </span>
+                    {option.evidenceNeeded?.length ? <span className="block text-xs text-muted-foreground">Before acting: {option.evidenceNeeded.join(" ")}</span> : null}
                   </li>
                 ))}
               </ul>
-              <p className="mt-1 text-xs text-muted-foreground">Worked out on a copy of the schedule. Selestial doesn&apos;t move visits or hire anyone on its own.</p>
+              {situation.assessment ? (
+                <details className="mt-1.5 text-xs text-muted-foreground">
+                  <summary className="cursor-pointer">Inputs, assumptions and what isn&apos;t modeled</summary>
+                  <dl className="mt-1.5 grid gap-1.5">
+                    {(
+                      [
+                        ["Inputs", situation.assessment.inputs],
+                        ["Assumed", situation.assessment.assumptions],
+                        ["Counted", situation.assessment.modeled],
+                        ["Not modeled", situation.assessment.notModeled],
+                      ] as const
+                    ).map(([label, lines]) => (
+                      <div key={label}>
+                        <dt className="font-medium text-strong">{label}</dt>
+                        <dd>
+                          <ul className="list-disc pl-4">
+                            {lines.map((line) => (
+                              <li key={line}>{line}</li>
+                            ))}
+                          </ul>
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                </details>
+              ) : null}
+              <p className="mt-1 text-xs text-muted-foreground">Worked out on a copy of the schedule: covering the minutes doesn&apos;t prove each visit can be assigned. Selestial doesn&apos;t move visits or hire anyone on its own; acting goes through the normal steps, which check the schedule again.</p>
             </div>
           ) : null}
           {situation.explanation ? (

@@ -94,6 +94,8 @@ export type StartInput = {
   context?: { path: string; label?: string };
   /** Who wrote the message: the person, or Selestial AI on their behalf. */
   via?: "person" | "selestial";
+  /** The person asked for deeper analysis. Only an Owner's own message gets it; anyone else's runs at the Strategic level. */
+  deep?: boolean;
 };
 
 /** Sends one message to an agent: a new chat when there is no thread. Returns where it went and the run that answers. */
@@ -148,7 +150,8 @@ export async function startAgentChat(ctx: MutationCtx, access: Access, input: St
     // Joining a run already working: only the new words, as it already has the conversation.
     goal: busy ? `${via === "selestial" ? "Selestial AI" : access.member.name || "They"} added: ${text}` : goal,
     ...(images.length ? { images } : {}),
-    limits: { maxSteps: 16 },
+    limits: { maxSteps: 24 },
+    ...(input.deep && via === "person" ? { reasoning: { deep: true, requestedBy: access.member._id } } : {}),
   });
   if (!started) throw userError(`${AGENT_PROFILES[input.agent].name} isn't switched on to work as an agent.`);
   await ctx.db.patch(messageId, { runId: started.runId });

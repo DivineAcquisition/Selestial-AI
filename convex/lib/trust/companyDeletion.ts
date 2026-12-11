@@ -150,10 +150,14 @@ export const DELETION_PLAN: readonly TablePlan[] = [
 
   // ── Selestial's own billing ledger: kept ─────────────────────────────────────────────────────────
   keep("billingAccounts", "Selestial's billing record for the company: the plan, Autumn customer id and balances. Selestial's own accounting."),
+  keep("billingDisputes", "Chargebacks on payments to Selestial: Selestial's own accounting, answered in Stripe."),
   keep("billingDunning", "Unpaid Selestial invoices and what happened to each: Selestial's own accounting."),
   keep("billingAllowances", "How much of the free initial Recruiter setup the company used: Selestial's own billing record, and what keeps the allowance to once per company. No personal data."),
   keep("billingIntents", "Purchases the company started with Selestial. The short-lived payment address is removed.", { personal: ["url", "problem"] }),
   del("billingCardSetups", "Times the Owner changed the card on file in Selestial's page. The card itself is kept by Stripe, never by Selestial; these are not needed once the company is gone."),
+  del("billingProfiles", "A copy of the company's billing details and saved payment methods read from Stripe. Stripe keeps the record; the copy isn't needed once the company is gone."),
+  del("billingInvoices", "A copy of the company's Selestial invoices read from Stripe for the invoice center. Stripe keeps the invoices themselves, which are Selestial's accounting record."),
+  del("billingRequests", "Billing changes the Owner asked for in Selestial (default card, billing details, invoice payments). Their outcome is in the events and in Stripe."),
   del("billingCardChecks", "The $1.00 holds that checked the trial's card, each released at once. Stripe keeps its own record; these are not needed once the company is gone."),
   keep("recruiterIntros", "The booked-demo introductory Recruiter month: when it was reserved, paid and ended. Selestial's own billing record, and what keeps it to once per company. No personal data.", { personal: ["switchProblem", "releaseReason"] }),
   del("demoBookings", "The company's own Selestial demo bookings (who booked, when, and what they wanted to cover). Selestial's sales record of a person, not needed once the company is gone."),
@@ -289,6 +293,7 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("agentHandoffs", "Task contracts from one agent to another: objective, facts, allowed actions, budget and outcome."),
   del("experimentObservations", "How this company's capacity checks compared under a shadow experiment's thresholds: counts only."),
   del("decisionRecords", "How each response was decided: evidence and its source, alternatives, checks and reliability."),
+  del("outcomeRecords", "What each tracked agent action came to: the action, its evidence and whether its outcome was verified."),
   // Agent chat (convex/agents/chat/schema.ts).
   del("agentThreads", "Agent chats and each agent's feed."),
   del("agentThreadMessages", "Messages in agent chats and feed posts, with attached pictures."),

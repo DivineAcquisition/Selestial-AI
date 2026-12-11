@@ -9,8 +9,7 @@ import { v } from "convex/values";
 
 import type { Doc, Id } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
-import { scheduleEmbedding } from "./agents/memory/embed";
-import { MEMORY_CHARS, MEMORY_KINDS, remember } from "./agents/memory/store";
+import { isLive, MEMORY_CHARS, MEMORY_KINDS, remember, verificationOf } from "./agents/memory/store";
 import { toolFor, AGENT_TOOLS } from "./agents/runtime/registry";
 import { redact } from "./agents/runtime/redact";
 import { companyKilled, dayOf, globallyPaused, runtimeOffered, settingsOf } from "./agents/runtime/settings";
@@ -267,7 +266,7 @@ export const editProposal = ownerMutation({
 
 // ── Memory ───────────────────────────────────────────────────────────────────────────────────────
 
-const memoryView = (row: Doc<"agentMemories">) => ({ memoryId: row._id, scope: row.scope, entityKey: row.entityKey ?? null, agent: row.agent ?? null, kind: row.kind, text: row.text, source: row.source, updatedAt: row.updatedAt });
+const memoryView = (row: Doc<"agentMemories">) => ({ memoryId: row._id, scope: row.scope, entityKey: row.entityKey ?? null, agent: row.agent ?? null, kind: row.kind, text: row.text, source: row.source, verification: verificationOf(row), expiresAt: row.expiresAt ?? null, expired: !isLive(row, Date.now()), updatedAt: row.updatedAt });
 
 export const memories = ownerQuery({
   args: { entityKey: v.optional(v.string()) },
@@ -283,7 +282,8 @@ export const memories = ownerQuery({
           .withIndex("by_company_scope", (q) => q.eq("companyId", ctx.companyId).eq("scope", "company"))
           .order("desc")
           .take(200);
-    return rows.map(memoryView);
+    // A replaced memory is history: the Owner sees the newest only.
+    return rows.filter((row) => !row.supersededBy).map(memoryView);
   },
 });
 
@@ -312,8 +312,9 @@ export const editMemory = ownerMutation({
     const text = args.text.trim();
     if (!text) throw userError("A memory can't be empty. Delete it instead.");
     if (text.length > MEMORY_CHARS) throw userError(`Keep a memory under ${MEMORY_CHARS} characters.`);
-    await ctx.db.patch(row._id, { text, ...(args.kind ? { kind: args.kind } : {}), source: "owner", embedding: undefined, updatedAt: Date.now() });
-    await scheduleEmbedding(ctx, row._id);
+    // The Owner's words replace the old memory: a new confirmed row, the old one kept as replaced so agents read only this.
+    const next = await remember(ctx, { companyId: row.companyId, scope: row.scope, entityKey: row.entityKey, ...(row.agent ? { agent: row.agent } : {}), kind: args.kind ?? row.kind, text, source: "owner", verification: "confirmed", ...(row.sensitivity ? { sensitivity: row.sensitivity } : {}) });
+    await ctx.db.patch(row._id, { supersededBy: next, updatedAt: Date.now() });
     return null;
   },
 });
@@ -322,7 +323,21 @@ export const deleteMemory = ownerMutation({
   args: { memoryId: v.id("agentMemories") },
   handler: async (ctx, args) => {
     const row = await ownMemory(ctx, args.memoryId);
-    await ctx.db.delete(row._id);
+    // The versions an edit replaced go too: deleting a memory deletes its older words.
+    const siblings = row.entityKey
+      ? await ctx.db.query("agentMemories").withIndex("by_company_entity", (q) => q.eq("companyId", ctx.companyId).eq("entityKey", row.entityKey)).take(500)
+      : await ctx.db.query("agentMemories").withIndex("by_company_scope", (q) => q.eq("companyId", ctx.companyId).eq("scope", row.scope)).take(500);
+    const gone = new Set<string>([row._id]);
+    for (let added = true; added; ) {
+      added = false;
+      for (const other of siblings) {
+        if (other.supersededBy && gone.has(other.supersededBy) && !gone.has(other._id)) {
+          gone.add(other._id);
+          added = true;
+        }
+      }
+    }
+    for (const id of gone) await ctx.db.delete(id as Id<"agentMemories">);
     return null;
   },
 });

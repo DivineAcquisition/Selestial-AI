@@ -14,6 +14,7 @@ import { maskAddress } from "../cleaners/portal";
 import type { Area, Check, Kind, OpenState, Severity } from "./catalog";
 import { UNMETERED_WARNING, unmeteredWithoutReason } from "./readiness";
 import { ERASURE_REPORT_AFTER } from "../knowledge/schema";
+import { environment } from "../environment";
 
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
@@ -631,6 +632,39 @@ async function earlyOfferSwitch(ctx: QueryCtx, source: Related, now: number): Pr
   };
 }
 
+/** A run that called a model with no charge open. Prospector before release is hidden and staff-only, and is still counted. */
+function unmeteredRun(run: Doc<"agentRuns">): boolean {
+  return run.chargeOpenedAt !== undefined && run.executionId === undefined && run.turns > 0;
+}
+
+/** Stripe's statuses for a dispute still open (convex/billingDisputes.ts). */
+const DISPUTE_OPEN = ["warning_needs_response", "needs_response", "warning_under_review", "under_review"] as const;
+
+/** An open chargeback on a payment to Selestial: answered in Stripe before the bank's deadline, or lost by default. */
+async function openDispute(ctx: QueryCtx, source: Related, now: number): Promise<Finding | null> {
+  const row = await load(ctx, "billingDisputes", source);
+  if (!row || !(DISPUTE_OPEN as readonly string[]).includes(row.status)) return null;
+  const needsAnswer = row.status === "needs_response" || row.status === "warning_needs_response";
+  const due = row.evidenceDueBy !== undefined ? new Date(row.evidenceDueBy).toISOString().slice(0, 10) : null;
+  const dollars = `$${(row.amountCents / 100).toFixed(2)}`;
+  return {
+    key: `billing_dispute:${row.disputeId}`,
+    kind: "billing_dispute",
+    area: "billing",
+    ...(row.companyId ? { companyId: row.companyId } : {}),
+    provider: "stripe",
+    severity: needsAnswer ? (row.evidenceDueBy !== undefined && row.evidenceDueBy - now < 3 * DAY ? "critical" : "high") : "medium",
+    state: needsAnswer ? "needs_staff" : "recovering",
+    title: needsAnswer ? "A payment to Selestial is disputed and needs an answer" : "A disputed payment is with the bank",
+    impact: `${dollars} (${row.reason.replace(/_/g, " ")}) is held by Stripe.${row.companyId ? "" : " No company was matched to this payment."}${needsAnswer && due ? ` Evidence is due by ${due}; with none, the dispute is lost.` : ""}`,
+    nextAction: needsAnswer ? "Open the dispute in Stripe, gather the invoice, plan terms and usage from Staff › Finance, and submit evidence." : "Nothing to do until the bank decides. Stripe sends the outcome.",
+    diagnostics: [`dispute ${row.disputeId}`, row.invoiceId ? `invoice ${row.invoiceId}` : null, `status ${row.status}`].filter(Boolean).join(" · "),
+    source,
+    since: row.openedAt,
+    attempts: 0,
+  };
+}
+
 const aiBilling: Detector = {
   check: "ai_billing",
   everyMinutes: 10,
@@ -654,11 +688,32 @@ const aiBilling: Detector = {
       .order("desc")
       .take(100);
     out.push(...unbilled.filter((row) => row.updatedAt > now - BILLING_REVIEW_WINDOW).map((row) => ref("aiExecutions", row._id)));
+    // Production agent runs that reached a model with no charge open (convex/intelligence/charging.ts): the router
+    // refuses these before every model call, so any found means a path around it.
+    if (environment() === "production") {
+      for (const status of ["running", "done", "failed", "stopped"] as const) {
+        const runs = await ctx.db
+          .query("agentRuns")
+          .withIndex("by_status_heartbeat", (q) => q.eq("status", status).gt("heartbeatAt", now - BILLING_REVIEW_WINDOW))
+          .take(200);
+        out.push(...runs.filter(unmeteredRun).map((row) => ref("agentRuns", row._id)));
+      }
+    }
     const strangers = await ctx.db
       .query("billingWebhooks")
       .withIndex("by_type_received", (q) => q.eq("type", UNMATCHED_PLAN_FAILURE).gt("receivedAt", now - BILLING_REVIEW_WINDOW))
       .take(50);
     out.push(...strangers.map((row) => ref("billingWebhooks", row._id)));
+    // Open chargebacks on payments to Selestial (convex/billingDisputes.ts).
+    for (const env of ["sandbox", "production"] as const) {
+      for (const status of DISPUTE_OPEN) {
+        const open = await ctx.db
+          .query("billingDisputes")
+          .withIndex("by_env_status", (q) => q.eq("env", env).eq("status", status))
+          .take(100);
+        out.push(...open.map((row) => ref("billingDisputes", row._id)));
+      }
+    }
     // Early-user companies whose move to $299 is failing or late (convex/earlyOffer.ts).
     for (const env of ["sandbox", "production"] as const) {
       const claimed = await ctx.db
@@ -671,6 +726,27 @@ const aiBilling: Detector = {
   },
   async evaluate(ctx, source, now) {
     if (source.table === "earlyOffers") return earlyOfferSwitch(ctx, source, now);
+    if (source.table === "billingDisputes") return openDispute(ctx, source, now);
+    if (source.table === "agentRuns") {
+      const run = await load(ctx, "agentRuns", source);
+      if (!run || environment() !== "production" || !unmeteredRun(run) || (run.heartbeatAt ?? 0) <= now - BILLING_REVIEW_WINDOW) return null;
+      return {
+        key: `agent_run_unmetered:${run.companyId}`,
+        kind: "agent_run_unmetered",
+        area: "billing",
+        companyId: run.companyId,
+        severity: "high",
+        state: "needs_staff",
+        title: "Agent work ran without a charge",
+        impact: "A production agent run called a model with no credit charge open. The company was not charged; Selestial paid the model cost.",
+        nextAction: "Find how the run got past the router's billing check (intelligence/router.ts mayRun) and close that path. Check that the rate card in force prices agent_run.",
+        diagnostics: `run ${run._id} (${run.agent}, ${run.turns} model turns, ${run.costMicros} µ$, ${run.status})`,
+        source,
+        since: run.startedAt ?? run.createdAt,
+        attempts: 0,
+        plural: (n) => ({ title: `${many(n, "agent run", "agent runs")} ran without a charge`, impact: "Production agent runs called a model with no credit charge open. The company was not charged; Selestial paid the model cost." }),
+      };
+    }
     if (source.table === "billingWebhooks") {
       const event = await load(ctx, "billingWebhooks", source);
       if (!event || event.type !== UNMATCHED_PLAN_FAILURE || event.receivedAt <= now - BILLING_REVIEW_WINDOW) return null;

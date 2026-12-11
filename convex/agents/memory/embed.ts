@@ -10,7 +10,7 @@ import type { Id } from "../../_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type ActionCtx, type MutationCtx } from "../../_generated/server";
 import { embed } from "../../lib/ai/openai";
 import { resolve } from "../../lib/ai/registry";
-import { memoryLine } from "./store";
+import { isLive, memoryLine, readableFor } from "./store";
 
 export function embeddingReady(): boolean {
   return resolve("embed").ready;
@@ -51,10 +51,12 @@ export const linesOf = internalQuery({
   args: { ids: v.array(v.id("agentMemories")), companyId: v.id("companies"), entityKey: v.string() },
   handler: async (ctx, args) => {
     const lines: string[] = [];
+    const now = Date.now();
     for (const id of args.ids) {
       const row = await ctx.db.get(id);
       // Company memory, or memory about this run's own record: never another client's.
-      if (row && row.companyId === args.companyId && (row.scope === "company" || row.entityKey === args.entityKey)) lines.push(memoryLine(row));
+      // Not replaced, not expired, and a restricted row only for its own record.
+      if (row && row.companyId === args.companyId && isLive(row, now) && readableFor(row, args.entityKey)) lines.push(memoryLine(row));
     }
     return lines;
   },

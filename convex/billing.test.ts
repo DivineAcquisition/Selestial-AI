@@ -691,7 +691,7 @@ describe("billing", () => {
       const s = await setup();
       await sync(s.t, s.companyId);
       await s.as.mutation(api.billing.setSpendingControls, { companyId: s.companyId, maxPerExecution: 50, approvalThreshold: 20, autonomousMonthly: 1, agentBudgets: { chat: 1 }, lowBalance: null, alertPercents: [80], autoTopUp: { enabled: false } });
-      expect(await refusal(s.as.mutation(api.billing.setSpendingControls, { companyId: s.companyId, maxPerExecution: null, approvalThreshold: null, autonomousMonthly: null, agentBudgets: {}, lowBalance: null, alertPercents: [80], autoTopUp: { enabled: true, credits: 500 } }))).toMatch(/not available yet/);
+      expect(await refusal(s.as.mutation(api.billing.setSpendingControls, { companyId: s.companyId, maxPerExecution: null, approvalThreshold: null, autonomousMonthly: null, agentBudgets: {}, lowBalance: null, alertPercents: [80], autoTopUp: { enabled: true, credits: 500 } }))).toMatch(/Turn automatic top-ups on under Automatic top-up/);
       const results = await s.t.run(async (ctx) => {
         const { openExecution } = await import("./lib/billing/executions");
         const company = (await ctx.db.get(s.companyId))!;

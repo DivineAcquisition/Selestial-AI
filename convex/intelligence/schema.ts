@@ -18,9 +18,11 @@ import { defineTable } from "convex/server";
 import { v } from "convex/values";
 
 import { agentValidator, literals } from "../lib/statuses";
+import { PROPOSAL_CATEGORIES } from "./improvement";
 
-export const SITUATION_KINDS = ["capacity_shortfall"] as const;
-export const PROPOSAL_KINDS = ["often_skipped", "often_changed", "often_expires", "fails_when_carried_out", "situations_dismissed"] as const;
+/** capacity_shortfall is found by the forecast (situations.ts); the rest by the shared detectors (detectors.ts). */
+export const SITUATION_KINDS = ["capacity_shortfall", "inquiry_waiting", "quote_follow_up_due", "onboarding_blocks_staffing", "visit_uncovered", "repeat_quality_issues", "complaint_before_visit", "booking_pattern_stopped"] as const;
+export const PROPOSAL_KINDS = ["often_skipped", "often_changed", "often_expires", "fails_when_carried_out", "situations_dismissed", "rarely_verified", "provider_failures", "missing_context"] as const;
 export const PROPOSAL_STATUSES = ["open", "accepted", "rejected", "cleared"] as const;
 export const EXPERIMENT_STATUSES = ["proposed", "running", "suspended", "stopped"] as const;
 export type ExperimentStatus = (typeof EXPERIMENT_STATUSES)[number];
@@ -42,6 +44,19 @@ export const reliabilityValidator = v.object({ level: literals(RELIABILITY), rea
  */
 export const RESPONSE_STATES = ["acted", "awaiting_owner", "observed", "held", "declined"] as const;
 export type ResponseState = (typeof RESPONSE_STATES)[number];
+
+/**
+ * Verified outcome tracking (outcomes.ts). An action an agent took (or proposed) and what it was for are kept apart:
+ * the action's evidence is what Selestial or a provider recorded doing; the outcome's evidence is a record someone
+ * else made happen (a form submitted, a booking confirmed). A model never marks its own objective achieved.
+ */
+export const OUTCOME_WORKFLOWS = ["applicant_follow_up", "interview_coordination", "staffing_request", "quote_follow_up", "customer_issue", "retention_outreach"] as const;
+export type OutcomeWorkflow = (typeof OUTCOME_WORKFLOWS)[number];
+export const OUTCOME_STATES = ["proposed", "authorized", "attempted", "completed", "awaiting_evidence", "verified", "not_achieved", "unverifiable", "owner_needed"] as const;
+export type OutcomeState = (typeof OUTCOME_STATES)[number];
+/** `direct`: the outcome came through what the action carried (a reply, the invitation's own booking link). `associated`: it happened afterwards and may have other causes, so it is never counted as caused. */
+export const ATTRIBUTIONS = ["direct", "associated"] as const;
+const outcomeRefValidator = v.object({ table: v.string(), id: v.string() });
 
 export const HANDOFF_STATUSES = ["open", "accepted", "done", "failed", "cancelled"] as const;
 export type HandoffStatus = (typeof HANDOFF_STATUSES)[number];
@@ -96,7 +111,7 @@ const skillDayValidator = v.object({
 export const intelligenceTables = {
   situations: defineTable({
     companyId: v.id("companies"),
-    kind: v.literal("capacity_shortfall"),
+    kind: literals(SITUATION_KINDS),
     /** One open row per company and key. */
     key: v.string(),
     status: literals(SITUATION_STATUSES),
@@ -134,9 +149,34 @@ export const intelligenceTables = {
               shortMinutesLeft: v.number(),
               cleanersAdded: v.optional(v.number()),
               moves: v.optional(v.array(v.object({ from: v.string(), to: v.string() }))),
+              /** What must be true, and checked again, before anyone acts on it. Absent on rows found before. */
+              evidenceNeeded: v.optional(v.array(v.string())),
             }),
           ),
         ),
+        /** How to read the options (simulate.ts assessmentFor). Absent on rows found before it was written. */
+        assessment: v.optional(
+          v.object({
+            current: v.string(),
+            inputs: v.array(v.string()),
+            assumptions: v.array(v.string()),
+            modeled: v.array(v.string()),
+            notModeled: v.array(v.string()),
+          }),
+        ),
+      }),
+    ),
+    /**
+     * A detector's grouped finding (detectors.ts): how many records show it, up to ten of them with the fact each
+     * shows, and whether every record needed could be read (`partial` says what could not).
+     */
+    findings: v.optional(
+      v.object({
+        count: v.number(),
+        items: v.array(v.object({ label: v.string(), fact: v.string(), source: v.object({ table: v.string(), id: v.string() }), asOf: v.number() })),
+        dataState: v.union(v.literal("confirmed"), v.literal("partial")),
+        missing: v.array(v.string()),
+        href: v.string(),
       }),
     ),
     rulesVersion: v.string(),
@@ -178,6 +218,22 @@ export const intelligenceTables = {
     dedupKey: v.string(),
     status: literals(HANDOFF_STATUSES),
     outcome: v.optional(v.string()),
+    /** The records the work is about, e.g. the situation or the customer. Absent on contracts opened before 2026-12-10. */
+    related: v.optional(v.array(v.object({ table: v.string(), id: v.string() }))),
+    /** When the facts in `context` were read. The receiver reads its own records again before acting. */
+    evidenceAsOf: v.optional(v.number()),
+    /** When the work is due: the receiver's task's due time. */
+    deadlineAt: v.optional(v.number()),
+    /** Who holds the work now: the receiving agent's run, or the Owner when the receiver is not switched on. */
+    holder: v.optional(v.union(v.literal("agent"), v.literal("owner"))),
+    /**
+     * The specialized workflow that carries the work out, when the contract records an existing handoff
+     * (contracts.ts): onboarding, a Care hand-off, a Retention case. That workflow keeps its own records, tasks and
+     * permissions; the contract is the common account of who has what, by when, and how it ended.
+     */
+    specialized: v.optional(v.object({ table: v.string(), id: v.string() })),
+    /** What closed it: the evidence of completion, or why it was escalated. */
+    closingEvidence: v.optional(v.object({ kind: v.string(), words: v.string(), ref: v.optional(v.object({ table: v.string(), id: v.string() })) })),
     createdAt: v.number(),
     closedAt: v.optional(v.number()),
   })
@@ -222,6 +278,8 @@ export const intelligenceTables = {
     /** One row per pattern ("often_skipped:<action>"): a later review refreshes it instead of adding another. */
     key: v.string(),
     kind: literals(PROPOSAL_KINDS),
+    /** Where the fix would sit (improvement.ts CATEGORY_OF). Absent on rows written before categories. */
+    category: v.optional(literals(PROPOSAL_CATEGORIES)),
     agent: agentValidator,
     action: v.optional(v.string()),
     title: v.string(),
@@ -246,6 +304,42 @@ export const intelligenceTables = {
   })
     .index("by_key", ["key"])
     .index("by_status_seen", ["status", "lastSeenAt"]),
+
+  /**
+   * What happened after agents' work, per agent, across companies, as of one review (improvement.ts measuresFrom).
+   * Counts only. An agent seen at fewer than two companies is left out. Observation only: nothing reads it to act.
+   */
+  improvementMeasures: defineTable({
+    at: v.number(),
+    rulesVersion: v.string(),
+    windowDays: v.number(),
+    capped: v.boolean(),
+    agents: v.array(
+      v.object({
+        agent: agentValidator,
+        companies: v.number(),
+        closed: v.number(),
+        verified: v.number(),
+        notAchieved: v.number(),
+        unverifiable: v.number(),
+        repeated: v.number(),
+        medianHoursToVerified: v.union(v.number(), v.null()),
+        corrections: v.number(),
+        decided: v.number(),
+        approvalRate: v.union(v.number(), v.null()),
+        runsDone: v.number(),
+        runsFailed: v.number(),
+        providerFailures: v.number(),
+        costMicrosPerVerified: v.union(v.number(), v.null()),
+        optOuts: v.number(),
+        bounced: v.number(),
+        gaps: v.number(),
+      }),
+    ),
+    withheld: v.number(),
+    customerIssues: v.number(),
+    companyPreferences: v.number(),
+  }).index("by_at", ["at"]),
 
   /**
    * A shadow experiment: alternative capacity thresholds judged next to the live ones on a sample of companies. It
@@ -288,4 +382,38 @@ export const intelligenceTables = {
   })
     .index("by_company_experiment", ["companyId", "experimentId"])
     .index("by_experiment", ["experimentId"]),
+
+  /** One tracked action and its outcome (outcomes.ts). One open row per company, workflow and key. */
+  outcomeRecords: defineTable({
+    companyId: v.id("companies"),
+    workflow: literals(OUTCOME_WORKFLOWS),
+    agent: agentValidator,
+    /** What the outcome is about, e.g. "application:<id>" or "customer:<id>". */
+    key: v.string(),
+    state: literals(OUTCOME_STATES),
+    /** True while the row can still change; false once verified, not achieved or unverifiable. */
+    open: v.boolean(),
+    /** The person or record the owner knows it by, captured when it opened. */
+    about: v.string(),
+    /** The latest action and its evidence. Repeated actions on the same key add to `attempts`. */
+    action: v.object({ kind: v.string(), ref: outcomeRefValidator, at: v.number() }),
+    attempts: v.number(),
+    outcome: v.optional(v.object({ kind: v.string(), ref: v.optional(outcomeRefValidator), at: v.number(), attribution: literals(ATTRIBUTIONS) })),
+    /** What the owner reads, in a sentence or two. */
+    summary: v.string(),
+    /** When Selestial stops waiting for outcome evidence. */
+    windowEndsAt: v.number(),
+    handoffId: v.optional(v.id("agentHandoffs")),
+    situationId: v.optional(v.id("situations")),
+    history: v.array(v.object({ state: literals(OUTCOME_STATES), at: v.number(), words: v.string() })),
+    rulesVersion: v.string(),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+    closedAt: v.optional(v.number()),
+  })
+    .index("by_company_workflow_key_open", ["companyId", "workflow", "key", "open"])
+    .index("by_company_updated", ["companyId", "updatedAt"])
+    .index("by_company_agent_updated", ["companyId", "agent", "updatedAt"])
+    .index("by_company_handoff", ["companyId", "handoffId"])
+    .index("by_open_window", ["open", "windowEndsAt"]),
 };

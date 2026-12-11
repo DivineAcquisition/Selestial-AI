@@ -14,6 +14,9 @@ import { ACTIVATION_WAKE_TYPES, wakeActivation } from "./activation/wake";
 import { noteRecruiterActivated } from "./acquisition/journey";
 import { noteRecordChange } from "./developer/records";
 import { EVENT_TRIGGERS, runForEvent } from "../agents/triggers/events";
+import { ACTIVATE_ON, activateAfterOnboarding } from "../intelligence/activation";
+import { CONTRACT_EVENTS, trackContract } from "../intelligence/contracts";
+import { OUTCOME_EVENTS, trackOutcome } from "../intelligence/outcomes";
 
 export const actorValidator = v.union(
   v.object({ kind: v.literal("member"), memberId: v.id("members") }),
@@ -111,6 +114,8 @@ export const subjectValidator = v.union(
   v.object({ table: v.literal("aiExecutions"), id: v.id("aiExecutions") }),
   v.object({ table: v.literal("billingIntents"), id: v.id("billingIntents") }),
   v.object({ table: v.literal("billingCardSetups"), id: v.id("billingCardSetups") }),
+  v.object({ table: v.literal("billingRequests"), id: v.id("billingRequests") }),
+  v.object({ table: v.literal("billingDisputes"), id: v.id("billingDisputes") }),
   v.object({ table: v.literal("billingCardChecks"), id: v.id("billingCardChecks") }),
   v.object({ table: v.literal("messagingCharges"), id: v.id("messagingCharges") }),
   v.object({ table: v.literal("messagingTopUps"), id: v.id("messagingTopUps") }),
@@ -264,6 +269,12 @@ export async function recordEvent(
   }
   // An inquiry or application the API accepted may have changed status: checked after this commits (lib/developer/records.ts).
   if (event.subject.table === "salesOpportunities" || event.subject.table === "applications") await noteRecordChange(ctx, event.subject);
+  // Onboarding finished: a new company's entitled, set-up agents get the runtime on, at the levels the Owner confirmed (intelligence/activation.ts).
+  if (ACTIVATE_ON.has(event.type)) await activateAfterOnboarding(ctx, event.companyId, event.actor);
+  // An action an agent took, or the evidence of what it was for, moves its outcome record (intelligence/outcomes.ts).
+  if (OUTCOME_EVENTS.has(event.type)) await trackOutcome(ctx, { companyId: event.companyId, type: event.type, actor: event.actor, subject: event.subject, data: event.data as Record<string, unknown> | undefined });
+  // A handoff in an existing workflow gets the common contract record, and closes with its evidence (intelligence/contracts.ts).
+  if (CONTRACT_EVENTS.has(event.type)) await trackContract(ctx, { companyId: event.companyId, type: event.type, subject: event.subject, data: event.data as Record<string, unknown> | undefined });
   // Where the Owner turned the agent runtime on, an event in an agent's lane starts or joins its run (convex/agents/triggers/events.ts).
   if (event.type in EVENT_TRIGGERS) await runForEvent(ctx, { id, companyId: event.companyId, type: event.type, actor: event.actor, subject: event.subject });
   return id;

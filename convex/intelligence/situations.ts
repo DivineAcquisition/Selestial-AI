@@ -26,6 +26,8 @@ import { recordEvent, type Actor } from "../lib/events";
 import { setTaskState } from "../lib/taskState";
 import { capacityReliability, CAPACITY_RULES_VERSION, dayWords, forecastAreas, forecastCapacity, forecastSkills, HORIZON_DAYS, judgeCapacity, staffingDays, type AreaDemand, type CapacityFinding, type Forecast } from "./capacity";
 import { ContractError, closeHandoff, openHandoff, type Opened } from "./handoffs";
+import { dismissDetected } from "./detectors";
+import { recordOutcome } from "./outcomes";
 import { shadowCapacity } from "./improvementJobs";
 import { simulateCapacity } from "./simulate";
 import type { CheckStatus, ResponseState, Severity } from "./schema";
@@ -190,7 +192,7 @@ export async function observeCapacity(ctx: MutationCtx, companyId: Id<"companies
   const reliability = capacityReliability(forecast, finding, { areasCut: areaRead.cut, sharedCleaners: supply.cleaners.some((c) => c.areas.length > 1), multiSkilled: supply.cleaners.some((c) => c.skills.length > 1) });
   const capacity = { horizonDays: HORIZON_DAYS, days: forecast.days, cleanersNeeded: finding.cleanersNeeded, firstShortDay: finding.firstShortDay ?? finding.nearDays[0]!.day, ...(finding.areaShort.length > 0 ? { areas: finding.areaShort } : {}), ...(finding.skillShort.length > 0 ? { skills: finding.skillShort } : {}),
     // What would clear it, tried on a copy of the forecast (simulate.ts). Nothing is changed.
-    ...(finding.needsStaffing ? { options: simulateCapacity(supply, areaRead.demand, now).options } : {}) };
+    ...(finding.needsStaffing ? (({ options, assessment }) => ({ options, ...(assessment ? { assessment } : {}) }))(simulateCapacity(supply, areaRead.demand, now)) : {}) };
   const { title, summary } = describe(forecast, finding);
 
   if (!open) {
@@ -359,6 +361,8 @@ export async function staffingHandoff(ctx: MutationCtx, company: Doc<"companies"
       verification: "A later capacity check shows no short day, or the Owner has decided how to cover them.",
       dedupKey: `situation:${situation._id}:staffing`,
       situationId: situation._id,
+      evidenceAsOf: situation.lastSeenAt,
+      tracked: { workflow: "staffing_request", key: `situation:${situation._id}`, about: "staffing" },
       ...(existingTaskId ? { existingTaskId } : {}),
       task: {
         key: `recruiter.staffing_gap:forecast:${situation._id}`,
@@ -398,8 +402,11 @@ async function resolve(ctx: MutationCtx, situation: Doc<"situations">, now: numb
   await ctx.db.patch(situation._id, { status: "resolved", closedAt: now, closedBy: "condition_cleared", lastSeenAt: now });
   if (situation.handoffId) {
     const handoff = await ctx.db.get(situation.handoffId);
-    if (handoff) await closeHandoff(ctx, handoff, "done", "A later capacity check shows no short day.", DISPATCH);
+    if (handoff) await closeHandoff(ctx, handoff, "done", "A later capacity check shows no short day.", DISPATCH, { kind: "forecast_clear", ref: { table: "situations", id: situation._id } });
   }
+  // The forecast is the evidence: the open visits now have cleaners who accepted them. Counted as associated, since
+  // cleaners may have come from anywhere, not only from Recruiter's outreach.
+  await recordOutcome(ctx, { companyId: situation.companyId, workflow: "staffing_request", key: `situation:${situation._id}`, state: "verified", kind: "forecast_clear", ref: { table: "situations", id: situation._id }, attribution: "associated", at: now });
   if (situation.ownerTaskId) {
     const task = await ctx.db.get(situation.ownerTaskId);
     if (task && (task.status === "open" || task.status === "needs_decision" || task.status === "waiting")) await setTaskState(ctx, task, "cancelled", { outcome: "The days ahead fit the team's time again.", closedAt: now }, DISPATCH);
@@ -411,6 +418,14 @@ async function resolve(ctx: MutationCtx, situation: Doc<"situations">, now: numb
 export async function decideSituation(ctx: MutationCtx, member: Doc<"members">, situationId: Id<"situations">, decision: "send" | "dismiss"): Promise<{ state: ResponseState | "dismissed" }> {
   const situation = await ctx.db.get(situationId);
   if (!situation || situation.companyId !== member.companyId) notFound();
+  // A detector's situation (detectors.ts) asks nothing of another agent: it can only be dismissed.
+  if (situation.kind !== "capacity_shortfall") {
+    if (decision === "dismiss" && situation.status === "open") {
+      await dismissDetected(ctx, member, situation);
+      return { state: "dismissed" };
+    }
+    return { state: situation.status === "dismissed" ? "dismissed" : situation.responseState };
+  }
   if (situation.status !== "open" || situation.responseState !== "awaiting_owner") return { state: situation.status === "dismissed" ? "dismissed" : situation.responseState };
   const actor: Actor = { kind: "member", memberId: member._id };
   const now = Date.now();
@@ -421,6 +436,7 @@ export async function decideSituation(ctx: MutationCtx, member: Doc<"members">, 
 
   if (decision === "dismiss") {
     await ctx.db.patch(situation._id, { status: "dismissed", responseState: "declined", response: "Dismissed by the Owner.", closedAt: now, closedBy: "owner" });
+    await recordOutcome(ctx, { companyId: situation.companyId, workflow: "staffing_request", key: `situation:${situation._id}`, state: "unverifiable", kind: "dismissed", ref: { table: "situations", id: situation._id }, at: now, detail: "The Owner dismissed it." });
     await closeTask("Dismissed by the Owner.");
     await recordEvent(ctx, { companyId: situation.companyId, type: "intelligence.situation_dismissed", actor, subject: { table: "companies", id: situation.companyId }, data: { situationId: situation._id } });
     return { state: "dismissed" };

@@ -61,6 +61,31 @@ Tools reuse the executors each agent's approval queue already calls, so the gate
 
 Every agent also has `remember`, `recall` and `notify_owner`.
 
+## Beyond the fixed workflow (`convex/agents/tools/workspace.ts`)
+
+Owner's direction, December 10, 2026: agents take tasks no routine covers. Every agent also has these (none of
+them sends a message or moves money):
+
+| Tool | Risk | What it does |
+|---|---|---|
+| `look_up` | read | Runs any of Company Chat's read tools (schedule, customers, cleaners, jobs, invoices, pipeline, quality, services, hiring setup), as the Owner would in chat. Arguments are a JSON object, checked against that tool's own input. |
+| `prepare_draft` | internal write | Company Chat's drafting tools, including Recruiter's role, application and message wording. A draft sends nothing. |
+| `ask_agent` | internal write | Starts a run of another agent with a task (`trigger.name` `agent.ask`). An asked run can't ask again. |
+| `follow_up_later` | internal write | Starts this agent again in 1 hour to 30 days with a note (`agent.follow_up`). |
+
+Chat tools that belong to one chat conversation or need the chat engine's model work are not offered (`CHAT_ONLY`).
+The prompt treats the lane as a focus, not a script: plan the steps, use any tool that fits, and say what is left
+when no tool covers it. Chat runs get 24 steps.
+
+Recruiter builds a missing role and application (`recruiterSetup.ts`): `look_up recruiter_setup_state`, then
+`prepare_draft save_role_draft / edit_application / save_message_wording`, asking the Owner for pay, engagement
+and openings. `publish_application` (`recruiter.publish_application`, fixed at propose, Owner only) always waits for
+the Owner's approval; publishing emails no one. Setup changes made this way are recorded with `via: "agent"`.
+The drafting tools are the shared setup actions (`lib/actions/recruiterSetup.ts`) run from a background origin,
+which allows drafts a Manager could make and nothing owner-only (live reminder wording and timing wait for a
+person). `publish_application` shares its name with the shared publish action: a run a person asked for uses the
+shared action (as that person, with the setup revision), any other run this Owner-approved proposal (`registry.ts`).
+
 ## Safety
 
 - **Hard rules** (`runtime/safety.ts`, checked in every send's review): no guarantees, no invented statistics, and

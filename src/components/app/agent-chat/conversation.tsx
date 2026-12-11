@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { useCompany } from "@/components/app/company";
 import { messageOf } from "@/components/app/form";
 import { PlanAnswerContext } from "@/components/app/plans/plan-workspace";
-import { ArrowUp, MapPin, Paperclip, Square, X } from "@/components/icons";
+import { ArrowUp, Brain, MapPin, Paperclip, Square, X } from "@/components/icons";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 
@@ -34,13 +34,14 @@ type Pending = { key: string; name: string; preview: string; storageId: string |
 const MAX_PICTURES = 4;
 const ACCEPT = "image/png,image/jpeg,image/webp";
 
-function Composer({ agent, name, disabled, busy, working, onSend, onStop, context, autoFocus }: { agent: Agent; name: string; disabled: string | null; busy: boolean; working: boolean; onSend: (text: string, images: string[], withPage: boolean) => Promise<boolean>; onStop: () => void; context: { path: string; label?: string } | null; autoFocus?: boolean }) {
+function Composer({ agent, name, disabled, busy, working, onSend, onStop, context, autoFocus, canDeep }: { agent: Agent; name: string; disabled: string | null; busy: boolean; working: boolean; onSend: (text: string, images: string[], withPage: boolean, deep: boolean) => Promise<boolean>; canDeep: boolean; onStop: () => void; context: { path: string; label?: string } | null; autoFocus?: boolean }) {
   const { companyId } = useCompany();
   const uploadUrl = useMutation(api.agentChat.uploadUrl);
   const register = useMutation(api.agentChat.registerUpload);
   const [text, setText] = useState("");
   const [pictures, setPictures] = useState<Pending[]>([]);
   const [withPage, setWithPage] = useState(true);
+  const [deep, setDeep] = useState(false);
   const area = useRef<HTMLTextAreaElement>(null);
   const file = useRef<HTMLInputElement>(null);
 
@@ -79,9 +80,10 @@ function Composer({ agent, name, disabled, busy, working, onSend, onStop, contex
 
   const submit = async () => {
     if (!canSend) return;
-    const sent = await onSend(text, ready, withPage);
+    const sent = await onSend(text, ready, withPage, canDeep && deep && !working);
     if (sent) {
       setText("");
+      setDeep(false);
       for (const p of pictures) URL.revokeObjectURL(p.preview);
       setPictures([]);
     }
@@ -143,6 +145,12 @@ function Composer({ agent, name, disabled, busy, working, onSend, onStop, contex
           <button type="button" onClick={() => setWithPage((v) => !v)} aria-pressed={withPage} title={withPage ? "The agent knows which page you're on. Select to leave it out." : "Select to tell the agent which page you're on."} className={cn("inline-flex h-7 max-w-[14rem] items-center gap-1 rounded-full border px-2.5 text-[11px] font-medium transition-colors", withPage ? "border-brand-500/40 bg-brand-500/10 text-brand-300" : "border-border text-muted-foreground line-through")}>
             <MapPin className="size-3 shrink-0" aria-hidden />
             <span className="truncate">{context.label ?? context.path}</span>
+          </button>
+        ) : null}
+        {canDeep ? (
+          <button type="button" onClick={() => setDeep((v) => !v)} disabled={!!disabled || working} aria-pressed={deep} title={working ? `Ask for deeper analysis once ${name} has answered` : deep ? `${name} takes more time and care on this message. Uses the same 1 credit. Select to turn off.` : `Ask ${name} to think deeper about this message. Uses the same 1 credit. Owners only.`} className={cn("inline-flex h-7 items-center gap-1 rounded-full border px-2.5 text-[11px] font-medium transition-colors disabled:opacity-40", deep ? "border-brand-500/40 bg-brand-500/10 text-brand-300" : "border-border text-muted-foreground hover:text-strong")}>
+            <Brain className="size-3 shrink-0" aria-hidden />
+            Think deeper
           </button>
         ) : null}
         <span className="flex-1" />
@@ -221,7 +229,7 @@ function Welcome({ agent, name, about, onPick, why }: { agent: Agent; name: stri
  * `threadId` null starts a new chat on the first message; a feed thread is read here and answered in a new chat.
  */
 export function Conversation({ agent, name, threadId, onThread, context, about, why, compact }: { agent: Agent; name: string; threadId: Id<"agentThreads"> | null; onThread: (id: Id<"agentThreads">) => void; context: { path: string; label?: string } | null; about: string | null; why: string | null; compact?: boolean }) {
-  const { companyId } = useCompany();
+  const { companyId, role } = useCompany();
   const view = useQuery(api.agentChat.thread, threadId ? { companyId, threadId } : "skip");
   const send = useMutation(api.agentChat.send);
   const stop = useMutation(api.agentChat.stop);
@@ -243,11 +251,11 @@ export function Conversation({ agent, name, threadId, onThread, context, about, 
     if (threadId && view) void read({ companyId, threadId }).catch(() => undefined);
   }, [threadId, stamp, companyId, read, view]);
 
-  const onSend = async (text: string, images: string[], withPage: boolean): Promise<boolean> => {
+  const onSend = async (text: string, images: string[], withPage: boolean, deep: boolean): Promise<boolean> => {
     setBusy(true);
     setError(null);
     try {
-      const result = await send({ companyId, agent, text, ...(threadId && !feed ? { threadId } : {}), ...(images.length ? { images: images as Id<"_storage">[] } : {}), ...(withPage && context ? { context } : {}) });
+      const result = await send({ companyId, agent, text, ...(threadId && !feed ? { threadId } : {}), ...(images.length ? { images: images as Id<"_storage">[] } : {}), ...(withPage && context ? { context } : {}), ...(deep ? { deep: true } : {}) });
       if (result.threadId !== threadId) onThread(result.threadId);
       return true;
     } catch (caught) {
@@ -260,7 +268,7 @@ export function Conversation({ agent, name, threadId, onThread, context, about, 
 
   const empty = !threadId || (view && view.messages.length === 0);
   // A plan's decision chips and edits are the person's own next message in this chat.
-  const answerPlan = (text: string) => void onSend(text, [], false);
+  const answerPlan = (text: string) => void onSend(text, [], false, false);
   const unavailable = view ? (view.available ? null : view.why) : why;
 
   return (
@@ -273,7 +281,7 @@ export function Conversation({ agent, name, threadId, onThread, context, about, 
                 <Spinner className="size-5" />
               </div>
             ) : empty ? (
-              <Welcome agent={agent} name={name} about={about} why={unavailable} onPick={(text) => void onSend(text, [], true)} />
+              <Welcome agent={agent} name={name} about={about} why={unavailable} onPick={(text) => void onSend(text, [], true, false)} />
             ) : (
               <div className="grid gap-6 py-6">
                 {feed ? <p className="rounded-xl border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">What {name} did or asked on its own. Write below to start a chat about it.</p> : null}
@@ -307,7 +315,7 @@ export function Conversation({ agent, name, threadId, onThread, context, about, 
               </p>
             ) : null}
             {waiting && !feed ? <p className="mb-2 text-center text-xs text-warning-foreground">Waiting on your decision above.</p> : null}
-            <Composer agent={agent} name={name} disabled={unavailable ? "Not available right now" : null} busy={busy} working={working} onSend={onSend} onStop={() => threadId && void stop({ companyId, threadId })} context={context} autoFocus />
+            <Composer agent={agent} name={name} disabled={unavailable ? "Not available right now" : null} busy={busy} working={working} onSend={onSend} onStop={() => threadId && void stop({ companyId, threadId })} context={context} autoFocus canDeep={role === "owner" && !feed} />
             <p className="mt-1.5 text-center text-[11px] text-muted-foreground">Agents act within the levels you set in Permissions. Anything that needs you waits for your approval.</p>
           </div>
         </div>

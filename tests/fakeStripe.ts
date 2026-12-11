@@ -44,7 +44,7 @@ export function fakeStripe() {
     intents: new Map<string, Intent>(),
     refunds: new Map<string, Refund>(),
     /** Invoices on the platform's own account (the Selestial plan), by id: what `GET /v1/invoices/:id` answers. */
-    invoices: new Map<string, { id: string; status: "draft" | "open" | "paid" | "void" | "uncollectible"; customer: string }>(),
+    invoices: new Map<string, { id: string; status: "draft" | "open" | "paid" | "void" | "uncollectible"; customer: string; created?: number; total?: number; amount_remaining?: number; number?: string; lines?: { data: { description: string; amount: number; quantity?: number }[] }; invoice_pdf?: string; hosted_invoice_url?: string; billing_reason?: string; post_payment_credit_notes_amount?: number; total_discount_amounts?: { amount: number }[]; tax?: number; subtotal?: number; amount_paid?: number; paidWith?: string; payBehavior?: "decline" | "requires_action"; pi?: { id: string; status: string; client_secret: string } }>(),
     replies: new Map<string, { status: number; body: unknown }>(),
     calls: [] as { method: string; path: string; key: string | null; account: string | null }[],
     losses: [] as Loss[],
@@ -53,7 +53,7 @@ export function fakeStripe() {
      * metadata, their plan subscriptions, and the coupons put on them (convex/cancellation.ts).
      */
     platform: {
-      customers: new Map<string, { id: string; metadata: Record<string, string>; defaultPaymentMethod?: string | null }>(),
+      customers: new Map<string, { id: string; metadata: Record<string, string>; defaultPaymentMethod?: string | null; name?: string | null; email?: string | null; address?: Record<string, string> | null; taxIds?: { id: string; type: string; value: string }[]; preferredLocales?: string[]; customFields?: { name: string; value: string }[] }>(),
       /** Saved cards (payment methods), newest last, as `GET /v1/payment_methods` lists them. */
       cards: new Map<string, { id: string; customer: string; card: { brand: string; last4: string; exp_month: number; exp_year: number; fingerprint: string }; kind?: string; extra?: Record<string, unknown> }>(),
       subscriptions: new Map<string, PlatformSub>(),
@@ -64,6 +64,13 @@ export function fakeStripe() {
       /** How the bank answers a hold on a payment method: approved unless set here. */
       cardAnswers: new Map<string, "insufficient_funds" | "authentication_required">(),
       coupons: new Map<string, { id: string; percent_off: number; duration: string; duration_in_months: number | null; applies_to: { products: string[] }; max_redemptions: number; metadata: Record<string, string> }>(),
+      /** Charges that paid an invoice, and chargebacks on them (convex/billingDisputes.ts). */
+      charges: new Map<string, { id: string; customer: string; invoice: string | null }>(),
+      disputes: new Map<string, { id: string; charge: string; amount: number; currency: string; reason: string; status: string; created: number; evidence_details: { due_by: number | null } }>(),
+      /** Balance transactions, Stripe Tax's status and registrations (convex/staffFinance.ts). */
+      balance: [] as { id: string; type: string; reporting_category: string; amount: number; fee: number; net: number; currency: string; created: number }[],
+      taxStatus: "pending",
+      taxRegistrations: [] as { id: string; country: string; country_options: Record<string, { state?: string }>; status: string }[],
     },
     /** New refunds start in this state. */
     refundStatus: "succeeded" as Refund["status"],
@@ -114,6 +121,12 @@ export function fakeStripe() {
     return { id: pm.id, object: "payment_method", type: "card", customer: pm.customer, billing_details: { name: "Pat Owner", email: "pat@alpha.example" }, card: pm.card };
   }
 
+  function invoiceBody(row: typeof state.invoices extends Map<string, infer R> ? R : never, expands: string[]) {
+    const { paidWith, payBehavior, pi, ...rest } = row;
+    void [paidWith, payBehavior];
+    return { ...rest, object: "invoice", ...(expands.includes("payment_intent") ? { payment_intent: pi ?? null } : {}) };
+  }
+
   function handlePlatform(method: string, path: string, form: URLSearchParams): { status: number; body: unknown } | null {
     let match: RegExpMatchArray | null;
     const p = state.platform;
@@ -121,13 +134,67 @@ export function fakeStripe() {
       const wanted = /'([^']+)'$/.exec(form.get("query") ?? "")?.[1];
       return { status: 200, body: { data: [...p.customers.values()].filter((c) => Object.values(c.metadata).includes(wanted ?? "-")) } };
     }
+    if (method === "GET" && (match = path.match(/^\/v1\/charges\/(ch_\w+)$/)) && p.charges.has(match[1])) {
+      const charge = p.charges.get(match[1])!;
+      return { status: 200, body: { object: "charge", ...charge } };
+    }
+    if (method === "GET" && path === "/v1/balance_transactions") return { status: 200, body: { object: "list", data: p.balance, has_more: false } };
+    if (method === "GET" && path === "/v1/tax/settings") return { status: 200, body: { object: "tax.settings", status: p.taxStatus, head_office: { address: { country: "US", state: "MD" } } } };
+    if (method === "GET" && path === "/v1/tax/registrations") return { status: 200, body: { object: "list", data: p.taxRegistrations, has_more: false } };
+    if (method === "GET" && (match = path.match(/^\/v1\/disputes\/(du_\w+)$/))) {
+      const dispute = p.disputes.get(match[1]);
+      return dispute ? { status: 200, body: { object: "dispute", ...dispute } } : { status: 404, body: { error: { message: "No such dispute" } } };
+    }
     if (method === "GET" && (match = path.match(/^\/v1\/customers\/(cus_\w+)$/))) {
       const customer = p.customers.get(match[1]);
       if (!customer) return { status: 404, body: { error: { code: "resource_missing", message: "No such customer" } } };
-      const { defaultPaymentMethod, ...rest } = customer;
+      const { defaultPaymentMethod, taxIds, preferredLocales, customFields, ...rest } = customer;
       const pm = defaultPaymentMethod ? p.cards.get(defaultPaymentMethod) : undefined;
-      const expanded = [...form.entries()].some(([key, value]) => key.startsWith("expand") && value === "invoice_settings.default_payment_method");
-      return { status: 200, body: { ...rest, object: "customer", invoice_settings: { default_payment_method: pm ? (expanded ? cardBody(pm) : pm.id) : null } } };
+      const expands = [...form.entries()].filter(([key]) => key.startsWith("expand")).map(([, value]) => value);
+      return { status: 200, body: { ...rest, object: "customer", preferred_locales: preferredLocales ?? [], invoice_settings: { custom_fields: customFields?.length ? customFields : null, default_payment_method: pm ? (expands.includes("invoice_settings.default_payment_method") ? cardBody(pm) : pm.id) : null }, ...(expands.includes("tax_ids") ? { tax_ids: { data: taxIds ?? [] } } : {}), ...(expands.includes("tax") ? { tax: { automatic_tax: customer.address?.postal_code ? "supported" : "unrecognized_location" } } : {}) } };
+    }
+    if ((match = path.match(/^\/v1\/customers\/(cus_\w+)\/tax_ids(?:\/(txi_\w+))?$/))) {
+      const customer = p.customers.get(match[1]);
+      if (!customer) return { status: 404, body: { error: { code: "resource_missing", message: "No such customer" } } };
+      customer.taxIds ??= [];
+      if (method === "POST") {
+        const value = form.get("value") ?? "";
+        if (!/^\d{2}-?\d{7}$/.test(value) && form.get("type") === "us_ein") return { status: 400, body: { error: { code: "tax_id_invalid", message: "Invalid value for us_ein." } } };
+        const row = { id: next("txi"), type: form.get("type") ?? "", value };
+        customer.taxIds.push(row);
+        return { status: 200, body: { ...row, object: "tax_id" } };
+      }
+      if (method === "DELETE" && match[2]) {
+        customer.taxIds = customer.taxIds.filter((row) => row.id !== match![2]);
+        return { status: 200, body: { id: match[2], deleted: true } };
+      }
+    }
+    if ((match = path.match(/^\/v1\/payment_methods\/(pm_\w+)(\/detach)?$/))) {
+      const pm = p.cards.get(match[1]);
+      if (!pm) return { status: 404, body: { error: { code: "resource_missing", message: "No such PaymentMethod" } } };
+      if (method === "POST" && match[2]) {
+        p.cards.delete(pm.id);
+        for (const customer of p.customers.values()) if (customer.defaultPaymentMethod === pm.id) customer.defaultPaymentMethod = null;
+        return { status: 200, body: { ...cardBody(pm), customer: null } };
+      }
+      return { status: 200, body: cardBody(pm) };
+    }
+    if (method === "GET" && path === "/v1/invoices") {
+      const customer = form.get("customer");
+      const status = form.get("status");
+      const gte = Number(form.get("created[gte]") ?? 0);
+      const lt = Number(form.get("created[lt]") ?? Number.MAX_SAFE_INTEGER);
+      const all = [...state.invoices.values()]
+        .filter((row) => (customer ? row.customer === customer : true) && (status ? row.status === status : true) && (row.created ?? 0) >= gte && (row.created ?? 0) < lt)
+        .sort((a, b) => (b.created ?? 0) - (a.created ?? 0));
+      if ([...form.entries()].some(([key, value]) => key.startsWith("expand[") && value === "data.customer")) {
+        return { status: 200, body: { object: "list", data: all.slice(0, Number(form.get("limit") ?? 10)).map((row) => ({ ...invoiceBody(row, []), customer: p.customers.get(row.customer as string) ?? row.customer })), has_more: false } };
+      }
+      const after = form.get("starting_after");
+      const start = after ? all.findIndex((row) => row.id === after) + 1 : 0;
+      const limit = Number(form.get("limit") ?? 10);
+      const page = all.slice(start, start + limit);
+      return { status: 200, body: { object: "list", data: page.map((row) => invoiceBody(row, [])), has_more: start + limit < all.length } };
     }
     if (method === "GET" && (match = path.match(/^\/v1\/customers\/(cus_\w+)\/payment_methods$/))) {
       const customer = match[1];
@@ -165,6 +232,13 @@ export function fakeStripe() {
     if (method === "POST" && (match = path.match(/^\/v1\/customers\/(cus_\w+)$/))) {
       const customer = p.customers.get(match[1]);
       if (!customer) return { status: 404, body: { error: { code: "resource_missing", message: "No such customer" } } };
+      if (form.has("name")) customer.name = form.get("name");
+      if (form.has("email")) customer.email = form.get("email");
+      if (form.has("address[line1]")) customer.address = Object.fromEntries([...form.entries()].filter(([key]) => key.startsWith("address[")).map(([key, value]) => [key.slice(8, -1), value]));
+      if (form.has("preferred_locales")) customer.preferredLocales = [];
+      if (form.has("preferred_locales[0]")) customer.preferredLocales = [form.get("preferred_locales[0]")!];
+      if (form.has("invoice_settings[custom_fields]")) customer.customFields = [];
+      if (form.has("invoice_settings[custom_fields][0][name]")) customer.customFields = [{ name: form.get("invoice_settings[custom_fields][0][name]")!, value: form.get("invoice_settings[custom_fields][0][value]") ?? "" }];
       const card = form.get("invoice_settings[default_payment_method]");
       if (card) {
         if (p.cards.get(card)?.customer !== customer.id) return { status: 400, body: { error: { code: "resource_missing", message: "No such PaymentMethod" } } };
@@ -189,8 +263,15 @@ export function fakeStripe() {
     if (method === "POST" && (match = path.match(/^\/v1\/invoices\/(in_\w+)\/pay$/))) {
       const invoice = state.invoices.get(match[1]);
       if (!invoice) return { status: 404, body: { error: { code: "resource_missing", message: "No such invoice" } } };
-      if (invoice.status === "open") invoice.status = "paid";
-      return { status: 200, body: { ...invoice, object: "invoice" } };
+      const pmId = form.get("payment_method");
+      if (pmId && p.cards.get(pmId)?.customer !== invoice.customer) return { status: 400, body: { error: { code: "resource_missing", message: "No such PaymentMethod" } } };
+      if (invoice.status === "open" && invoice.payBehavior === "decline") return { status: 402, body: { error: { code: "card_declined", message: "Your card was declined." } } };
+      if (invoice.status === "open" && invoice.payBehavior === "requires_action") {
+        invoice.pi = { id: next("pi"), status: "requires_action", client_secret: "pi_secret_for_bank" };
+        return { status: 402, body: { error: { code: "invoice_payment_intent_requires_action", message: "This payment requires additional user action before it can be completed successfully." } } };
+      }
+      if (invoice.status === "open") Object.assign(invoice, { status: "paid", amount_paid: invoice.total ?? 0, amount_remaining: 0, paidWith: pmId ?? undefined });
+      return { status: 200, body: invoiceBody(invoice, []) };
     }
     if (method === "POST" && path === "/v1/coupons") {
       const id = next("coupon");
@@ -242,7 +323,8 @@ export function fakeStripe() {
     }
     if (method === "GET" && (match = path.match(/^\/v1\/invoices\/(in_\w+)$/))) {
       const invoice = state.invoices.get(match[1]);
-      return invoice ? { status: 200, body: { ...invoice, object: "invoice" } } : { status: 404, body: { error: { code: "resource_missing", message: "No such invoice" } } };
+      const expands = [...form.entries()].filter(([key]) => key.startsWith("expand")).map(([, value]) => value);
+      return invoice ? { status: 200, body: invoiceBody(invoice, expands) } : { status: 404, body: { error: { code: "resource_missing", message: "No such invoice" } } };
     }
     if (method === "POST" && path === "/v1/payment_intents") {
       const id = next("pi");
@@ -345,6 +427,18 @@ export function fakeStripe() {
       state.platform.subscriptions.set(id, sub);
       return sub;
     },
+    /** A chargeback on a payment to Selestial: the charge that paid `invoiceId`, disputed by the cardholder's bank. */
+    platformDispute(customerId: string, invoiceId: string | null, fields: { cents: number; status?: string; reason?: string; dueBy?: number }) {
+      const chargeId = next("ch");
+      state.platform.charges.set(chargeId, { id: chargeId, customer: customerId, invoice: invoiceId });
+      const id = next("du");
+      state.platform.disputes.set(id, { id, charge: chargeId, amount: fields.cents, currency: "usd", reason: fields.reason ?? "fraudulent", status: fields.status ?? "needs_response", created: Math.floor(Date.now() / 1000), evidence_details: { due_by: fields.dueBy ? Math.floor(fields.dueBy / 1000) : null } });
+      return id;
+    },
+    /** The bank moved a dispute on (under_review, won, lost). */
+    disputeStatus(disputeId: string, status: string) {
+      state.platform.disputes.get(disputeId)!.status = status;
+    },
     /** A Stripe customer for a company on Selestial's own account, the way Autumn makes it, with no card yet. */
     platformCustomer(companyId: string) {
       const customerId = next("cus");
@@ -372,6 +466,35 @@ export function fakeStripe() {
       state.platform.cards.set(id, { id, customer: row.customer, card: { brand: card.brand ?? "visa", last4: card.last4, exp_month: card.expMonth, exp_year: card.expYear, fingerprint: "fp_secret" } });
       Object.assign(row, { status: "succeeded", payment_method: id });
       return id;
+    },
+    /** A Selestial invoice on the platform account, as Autumn would have made it. Times in milliseconds. */
+    platformInvoice(customerId: string, fields: { status?: "open" | "paid" | "void" | "draft"; cents: number; createdAt: number; label?: string; payBehavior?: "decline" | "requires_action"; reason?: string }) {
+      const id = next("in");
+      const open = (fields.status ?? "open") === "open";
+      state.invoices.set(id, {
+        id,
+        customer: customerId,
+        status: fields.status ?? "open",
+        created: Math.floor(fields.createdAt / 1000),
+        number: `SEL-${id.slice(-4)}`,
+        subtotal: fields.cents,
+        total: fields.cents,
+        tax: 0,
+        amount_paid: open ? 0 : fields.cents,
+        amount_remaining: open ? fields.cents : 0,
+        billing_reason: fields.reason ?? "manual",
+        lines: { data: [{ description: fields.label ?? "Operate plan", amount: fields.cents, quantity: 1 }] },
+        invoice_pdf: `https://pay.stripe.com/invoice/${id}/pdf`,
+        hosted_invoice_url: `https://invoice.stripe.com/i/${id}`,
+        payBehavior: fields.payBehavior,
+      });
+      return id;
+    },
+    /** The Owner approved the payment with their bank (3-D Secure): Stripe settles the invoice. */
+    approveInvoice(invoiceId: string) {
+      const invoice = state.invoices.get(invoiceId)!;
+      Object.assign(invoice, { status: "paid", amount_paid: invoice.total ?? 0, amount_remaining: 0, payBehavior: undefined });
+      if (invoice.pi) invoice.pi.status = "succeeded";
     },
     intentsFor(paymentId: string) {
       return [...state.intents.values()].filter((pi) => pi.metadata.selestial_payment === paymentId);

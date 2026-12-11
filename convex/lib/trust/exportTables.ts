@@ -104,6 +104,7 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   // Plans and credits (convex/lib/billing/schema.ts).
   { table: "billingAccounts", index: "by_company_env" },
   { table: "billingDunning", index: "by_company_resolved" },
+  { table: "billingDisputes", index: "by_company", omit: ["chargeId", "stripeCustomerId"], why: "Stripe's internal references." },
   { table: "billingAllowances", index: "by_company_env_kind" },
   { table: "aiExecutions", index: "by_company_created", omit: ["lockId"], why: "Autumn's internal reference for a credit hold." },
   // The Impact report (convex/lib/impact/schema.ts): the work counted, and every version of the Owner's assumptions.
@@ -123,6 +124,9 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "foundingClaims", index: "by_company", omit: ["claimKey", "userId"], why: "A random link key and the sign-in service's internal id." },
   { table: "billingIntents", index: "by_company_created", omit: ["url"], why: "A short-lived payment or portal address." },
   { table: "billingCardSetups", index: "by_company_created", omit: ["clientSecret", "setupIntentId", "stripeCustomerId"], why: "Stripe's references and a short-lived form secret, not the company's own data." },
+  { table: "billingProfiles", index: "by_company_env", omit: ["stripeCustomerId", "invoiceCursor"], why: "Stripe's internal references." },
+  { table: "billingInvoices", index: "by_company_env_created" },
+  { table: "billingRequests", index: "by_company_created", omit: ["clientSecret"], why: "A short-lived payment secret." },
   { table: "billingCardChecks", index: "by_company_created", omit: ["stripeCustomerId", "paymentIntentId"], why: "Stripe's references, not the company's own data." },
   { table: "agentAccessRequests", index: "by_company_last" },
   { table: "messagingAttention", index: "by_company_at", omit: ["resolvedBy"], why: "Which Selestial staff member resolved it." },
@@ -270,6 +274,7 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "situations", index: "by_company_status_seen" },
   { table: "agentHandoffs", index: "by_company_dedup" },
   { table: "decisionRecords", index: "by_company_agent_created" },
+  { table: "outcomeRecords", index: "by_company_updated" },
   // How the company's own capacity checks compared under a shadow experiment's thresholds: counts only.
   { table: "experimentObservations", index: "by_company_experiment" },
   { table: "agentMemories", index: "by_company_scope", omit: ["embedding"], why: "Numbers computed from the memory's own text, which is exported." },

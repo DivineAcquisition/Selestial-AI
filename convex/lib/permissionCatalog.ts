@@ -151,7 +151,7 @@ export const ACTIONS: readonly ActionDef[] = [
   // Setup from Recruiter's own chat (docs/chat/configuration-actions.md): only when a person asks there, as that
   // person, with the same functions as the setup workspace. Drafts reach nobody; publishing always waits for the Owner.
   action("recruiter.prepare_setup", "recruiter", "Prepare hiring setup drafts (role, application, message wording, reminder timing) when you ask in Recruiter chat", "execute", { outsider: false }),
-  action("recruiter.publish_application", "recruiter", "Publish an application or change an open role, after the Owner approves the exact preview", "propose", { ceiling: "propose" }),
+  action("recruiter.publish_application", "recruiter", "Publish an application or change an open role, after the Owner approves the exact preview", "propose", { ceiling: "propose", outsider: false }),
 ];
 
 /** These need a person at any setting. They are not permissions, so nothing can switch them on. */

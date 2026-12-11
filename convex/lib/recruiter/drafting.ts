@@ -60,6 +60,102 @@ export function approvedText(input: DraftInput): string {
 
 const DECISION = /\b(hired|you'?re hired|offer(ed)?|congratulations|shortlist(ed)?|approved|accepted|rejected|not (moving|selected)|guarantee[ds]?)\b/i;
 
+// ── Claims ──────────────────────────────────────────────────────────────────────────────────────────────────────
+//
+// A figure appearing somewhere in approved text doesn't make a pay, schedule or policy claim true: "$25" from the
+// equipment deposit is not the hourly pay. So each sentence of a draft is read for the kinds of claim it makes, and
+// each claim must be supported by the approved sources for that kind: pay by the approved pay (or approved words
+// about pay), schedule by the role's availability, classification by the role's worker type, and so on. Code only.
+
+export type Claim = "pay" | "schedule" | "classification" | "requirements" | "benefits" | "promise";
+
+const CLAIM_WORDS: Record<Exclude<Claim, "classification" | "promise">, RegExp> = {
+  pay: /\$|\bpay(s|ing)?\b|\bpaid\b|\bper hour\b|\bhourly\b|\bwage|\bsalary|\bcommission|\btips?\b|\bbonus|%|\bearn/i,
+  schedule: /\bschedul|\bshifts?\b|\bweekends?\b|\bweekdays?\b|\bmornings?\b|\bevenings?\b|\bfull[- ]time\b|\bpart[- ]time\b|\bhours? (a|per) (day|week)\b|\bdays? a week\b|\bstart (date|on|next|this|monday|tuesday|wednesday|thursday|friday)\b|\b(monday|tuesday|wednesday|thursday|friday|saturday|sunday)s?\b|\b\d{1,2}(:\d{2})?\s?(am|pm)\b/i,
+  requirements: /\brequire|\bmust (have|be|bring)\b|\byou('ll| will)? need\b|\bneed (your|a|an) |\blicen[cs]e|\bbackground check|\bown (car|vehicle|transport|supplies|equipment|vacuum)|\bexperience\b|\binsurance\b|\bcertif/i,
+  benefits: /\bbenefits?\b|\bhealth (insurance|plan|care)\b|\bdental\b|\bpto\b|\bpaid time off\b|\bvacation\b|\b401\(?k|\bretirement\b|\bmileage\b|\breimburs|\bpaid training\b|\bdiscount\b/i,
+};
+// The approved lines that are about pay. A money sign alone doesn't make a line about pay: "a $25 key deposit" isn't.
+const PAY_TOPIC = /\bpay(s|ing)?\b|\bpaid\b|\bper hour\b|\ban hour\b|\bhourly\b|\bwage|\bsalary|\bcommission|\btips?\b|\bbonus|\bearn/i;
+const TIMED_PROMISE = /\b(we('ll| will)|you('ll| will)|i('ll| will))\b[^.!?]*\b(within \d+|tomorrow|today|this week|next week|by (monday|tuesday|wednesday|thursday|friday|saturday|sunday|the end))/i;
+const GUARANTEE = /\bguarantee|\bpromise\b|\bdefinitely\b|\bfor sure\b/i;
+const EMPLOYEE = /\b(employee|w-?2|on (our )?payroll|employed by)\b/i;
+const CONTRACTOR = /\b(contractor|1099|self[- ]employed|freelance)\b/i;
+const FIGURE = /\$\s?\d[\d,.]*|\d[\d,.]*\s?%|\b\d+(?:\.\d+)?\s?(?:hours?|hrs?|days?|weeks?|dollars?|am|pm)\b/gi;
+const TERMS: Record<"requirements" | "benefits", RegExp> = {
+  requirements: /\b(licen[cs]e|background check|car|vehicle|transport|supplies|equipment|vacuum|experience|insurance|certifi\w*|uniform|phone|smartphone|english|spanish|lift \d+)\b/gi,
+  benefits: /\b(health (?:insurance|plan|care)|dental|pto|paid time off|vacation|401\(?k\)?|retirement|mileage|reimburse\w*|paid training|discount|bonus\w*|tips?)\b/gi,
+};
+
+export type Grounding = { ok: true } | { ok: false; claim: Claim; sentence: string; why: string; missing: boolean; question: string };
+
+const QUESTIONS: Record<Claim, string> = {
+  pay: "What does this role pay? Approve the pay on the role, or answer it in the Hiring FAQ, so Recruiter can answer pay questions.",
+  schedule: "What schedule or hours does this role need? Add it to the role's availability or the Hiring FAQ.",
+  classification: "Is this role for employees or independent contractors? The role's worker type is what Recruiter may say.",
+  requirements: "What must an applicant have for this role? Add it to the role's details or the Hiring FAQ.",
+  benefits: "Which benefits does this role come with, if any? Add them to the Hiring FAQ.",
+  promise: "What should applicants be told about timing and next steps? Add it to the Hiring FAQ.",
+};
+
+function sentencesOf(text: string): string[] {
+  return text.split(/(?<=[.!?])\s+|\n+/).map((part) => part.trim()).filter(Boolean);
+}
+
+/** The approved words for each kind of claim, lower-cased. The role's own fields are the authority for theirs. */
+function sourcesFor(input: DraftInput): Record<Claim, string> {
+  const extra = [input.faq ?? "", input.knowledgeText ?? ""].flatMap((text) => sentencesOf(text));
+  const about = (pattern: RegExp) => extra.filter((line) => pattern.test(line)).join("\n");
+  const role = input.role;
+  return {
+    pay: [role.pay ?? "", role.payNote ?? "", about(PAY_TOPIC)].join("\n").toLowerCase(),
+    schedule: [role.availability, about(CLAIM_WORDS.schedule)].join("\n").toLowerCase(),
+    classification: role.engagement.toLowerCase(),
+    requirements: [role.responsibilities, role.availability, about(CLAIM_WORDS.requirements)].join("\n").toLowerCase(),
+    benefits: [role.payNote ?? "", about(CLAIM_WORDS.benefits)].join("\n").toLowerCase(),
+    promise: [input.faq ?? "", input.knowledgeText ?? ""].join("\n").toLowerCase(),
+  };
+}
+
+const fail = (claim: Claim, sentence: string, why: string, missing: boolean): Grounding => ({ ok: false, claim, sentence, why, missing, question: QUESTIONS[claim] });
+
+/** Checks every claim in a draft against the approved sources for its kind. Missing evidence and contradiction both fail. */
+export function groundClaims(reply: string, input: DraftInput): Grounding {
+  const sources = sourcesFor(input);
+  const approved = approvedText(input);
+  const contractor = /contractor/i.test(input.role.engagement);
+  for (const sentence of sentencesOf(reply)) {
+    const lower = sentence.toLowerCase();
+    // Classification: the role's worker type is the only authority, and saying the other one is a contradiction.
+    if (EMPLOYEE.test(sentence) && contractor) return fail("classification", sentence, `The draft says the work is employment, but the role is for ${input.role.engagement.toLowerCase()}s.`, false);
+    if (CONTRACTOR.test(sentence) && !contractor) return fail("classification", sentence, `The draft says the work is contract work, but the role is for ${input.role.engagement.toLowerCase()}s.`, false);
+    if (GUARANTEE.test(sentence)) return fail("promise", sentence, "The draft makes a guarantee or promise, which only a person can make.", false);
+    if (TIMED_PROMISE.test(sentence)) {
+      const when = sentence.match(TIMED_PROMISE)?.[0].match(/within \d+[^.!?,]*|tomorrow|today|this week|next week|by \w+/i)?.[0]?.toLowerCase() ?? "";
+      if (!when || !sources.promise.includes(when)) return fail("promise", sentence, `The draft promises timing ("${when || sentence}") that nothing approved says.`, true);
+    }
+    // A money sign alone marks a pay claim only when nothing else in the sentence says what the money is.
+    const kinds = (Object.keys(CLAIM_WORDS) as (keyof typeof CLAIM_WORDS)[]).filter((kind) => (kind === "pay" ? PAY_TOPIC.test(sentence) || (CLAIM_WORDS.pay.test(sentence) && !/\bdeposit|\bfee\b|\bcost|\bprice|\bcharge/i.test(sentence)) : CLAIM_WORDS[kind].test(sentence)));
+    if (kinds.includes("pay") && !input.role.pay && !sources.pay.replace(/\s/g, "")) return fail("pay", sentence, "The draft talks about pay, but no pay is approved for this role.", true);
+    // A figure must come from the approved words for the kind of claim it is part of, not from anywhere.
+    for (const figure of sentence.match(FIGURE) ?? []) {
+      const bare = figure.toLowerCase().replace(/\s+/g, " ").trim();
+      const digits = bare.match(/\d[\d,.]*/)?.[0] ?? "";
+      const pool = kinds.length ? kinds.map((kind) => sources[kind]).join("\n") : "";
+      if (kinds.length && !pool.includes(bare) && !pool.includes(digits)) return fail(kinds[0]!, sentence, `The draft states "${figure.trim()}" about ${kinds[0] === "pay" ? "pay" : kinds[0]}, which the approved ${kinds[0] === "pay" ? "pay" : "information for that"} doesn't say.`, true);
+    }
+    // Benefits first: "health insurance" is a benefit, though "insurance" alone can be a requirement.
+    for (const kind of ["benefits", "requirements"] as const) {
+      if (!kinds.includes(kind)) continue;
+      for (const term of lower.match(TERMS[kind]) ?? []) {
+        // A requirement or benefit is a named thing: it must be named in approved information, wherever it is written.
+        if (!approved.includes(term)) return fail(kind, sentence, `The draft mentions "${term}" as a ${kind === "requirements" ? "requirement" : "benefit"}, which nothing approved says.`, true);
+      }
+    }
+  }
+  return { ok: true };
+}
+
 /** A draft is used only if everything it states can be traced to approved information. Returns why not, or null. */
 export function checkDraft(reply: string, input: DraftInput): string | null {
   const text = reply.trim();
@@ -75,7 +171,15 @@ export function checkDraft(reply: string, input: DraftInput): string | null {
     const digits = bare.match(/\d[\d,.]*/)?.[0] ?? "";
     if (!approved.includes(bare) && !approved.includes(digits)) return `The draft stated "${figure}", which is not in the role's details or your Hiring FAQ.`;
   }
+  const grounded = groundClaims(text, input);
+  if (!grounded.ok) return `${grounded.why} ${grounded.missing ? `To answer it: ${grounded.question}` : ""}`.trim();
   return null;
+}
+
+/** The grounding question a failed draft leaves for the Owner, when its evidence was missing rather than contradicted. */
+export function questionFromProblem(problem: string): string | null {
+  const at = problem.indexOf("To answer it: ");
+  return at === -1 ? null : problem.slice(at + "To answer it: ".length);
 }
 
 const SYSTEM = `You draft short replies from a cleaning company to people who applied to work there.

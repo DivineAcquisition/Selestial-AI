@@ -72,11 +72,11 @@ export function formEncode(params: Params, prefix = ""): string[] {
   return pairs;
 }
 
-async function call<T>(method: "GET" | "POST", path: string, params: Params, options: { account?: string; idempotencyKey?: string } = {}): Promise<Answer<T>> {
+async function call<T>(method: "GET" | "POST" | "DELETE", path: string, params: Params, options: { account?: string; idempotencyKey?: string } = {}): Promise<Answer<T>> {
   const config = stripeConfig();
   if (!config) return { kind: "unavailable", status: null, message: "Card payments aren’t set up for Selestial yet." };
   const body = formEncode(params).join("&");
-  const url = method === "GET" && body ? `${BASE}${path}?${body}` : `${BASE}${path}`;
+  const url = method !== "POST" && body ? `${BASE}${path}?${body}` : `${BASE}${path}`;
   let response: Response;
   try {
     response = await (transport ?? fetch)(url, {
@@ -715,4 +715,134 @@ export function releasePlatformHold(paymentIntentId: string, checkId: string) {
 /** Gives the dollar back if a card check was ever captured. Keyed, so it is refunded once. */
 export function refundPlatformCheck(paymentIntentId: string, checkId: string) {
   return call<{ id: string; status: string }>("POST", "/v1/refunds", { payment_intent: paymentIntentId, metadata: { selestial_card_check: checkId } }, { idempotencyKey: `card-check-refund:${checkId}` });
+}
+
+// ── The billing workspace (convex/billingWorkspace.ts): Selestial's own account, never a Connect account ────────────
+
+/** Every saved payment method of the customer, all types, newest first. */
+export function listPlatformPaymentMethods(customerId: string) {
+  return call<{ data: unknown[]; has_more?: boolean }>("GET", `/v1/customers/${encodeURIComponent(customerId)}/payment_methods`, { limit: 20 });
+}
+
+/** One payment method, to check whose it is before anything is done with it. */
+export function getPlatformPaymentMethod(paymentMethodId: string) {
+  return call<{ id: string; customer?: string | { id: string } | null; type?: string }>("GET", `/v1/payment_methods/${encodeURIComponent(paymentMethodId)}`, {});
+}
+
+/** Removes a saved payment method from the customer. It can't be charged again afterwards. */
+export function detachPlatformPaymentMethod(paymentMethodId: string) {
+  return call<{ id: string }>("POST", `/v1/payment_methods/${encodeURIComponent(paymentMethodId)}/detach`, {});
+}
+
+export type RawBillingCustomer = {
+  id: string;
+  deleted?: boolean;
+  metadata?: Record<string, string> | null;
+  name?: string | null;
+  email?: string | null;
+  phone?: string | null;
+  address?: { line1?: string | null; line2?: string | null; city?: string | null; state?: string | null; postal_code?: string | null; country?: string | null } | null;
+  invoice_settings?: { default_payment_method?: unknown; custom_fields?: { name: string; value: string }[] | null } | null;
+  preferred_locales?: string[] | null;
+  tax_ids?: { data?: { id: string; type: string; value: string }[] } | null;
+  tax?: { automatic_tax?: string | null } | null;
+};
+
+/** The customer with its default payment method and tax IDs filled in: what the billing workspace shows. */
+export function getPlatformBillingCustomer(customerId: string) {
+  return call<RawBillingCustomer>("GET", `/v1/customers/${encodeURIComponent(customerId)}`, { expand: ["invoice_settings.default_payment_method", "tax_ids", "tax"] });
+}
+
+/** The business name, billing email and address on the customer: what Stripe prints on invoices and receipts. */
+export function updatePlatformBillingCustomer(customerId: string, fields: { name: string; email: string; address: { line1: string; line2: string; city: string; state: string; postal_code: string; country: string }; language?: string; reference?: string }) {
+  // An empty value clears a list on Stripe's side: no language preference, or no reference printed.
+  return call<RawBillingCustomer>("POST", `/v1/customers/${encodeURIComponent(customerId)}`, {
+    name: fields.name,
+    email: fields.email,
+    address: fields.address,
+    ...(fields.language !== undefined ? { preferred_locales: fields.language ? [fields.language] : "" } : {}),
+    ...(fields.reference !== undefined ? { invoice_settings: { custom_fields: fields.reference ? [{ name: "Reference", value: fields.reference }] : "" } } : {}),
+  });
+}
+
+export function createPlatformTaxId(customerId: string, type: string, value: string) {
+  return call<{ id: string; type: string; value: string }>("POST", `/v1/customers/${encodeURIComponent(customerId)}/tax_ids`, { type, value });
+}
+
+export function deletePlatformTaxId(customerId: string, taxId: string) {
+  return call<{ id: string; deleted: boolean }>("DELETE", `/v1/customers/${encodeURIComponent(customerId)}/tax_ids/${encodeURIComponent(taxId)}`, {});
+}
+
+/** A page of the customer's invoices, newest first. `startingAfter` is the last invoice id of the page before. */
+export function listPlatformInvoices(customerId: string, startingAfter: string | null, limit = 20) {
+  return call<{ data: unknown[]; has_more?: boolean }>("GET", "/v1/invoices", { customer: customerId, limit, ...(startingAfter ? { starting_after: startingAfter } : {}) });
+}
+
+/**
+ * One invoice with its payment filled in, to pay it from Selestial. Older API versions name the PaymentIntent on the
+ * invoice (`payment_intent`); newer ones list it under `payments`. Both are asked for; the one the account's version
+ * knows is returned.
+ */
+export function getPlatformInvoiceForPayment(invoiceId: string, newerApi: boolean) {
+  return call<RawPlatformInvoice & { amount_remaining?: number; payment_intent?: unknown; payments?: { data?: { payment?: { payment_intent?: unknown } | null }[] } | null }>(
+    "GET",
+    `/v1/invoices/${encodeURIComponent(invoiceId)}`,
+    { expand: [newerApi ? "payments.data.payment.payment_intent" : "payment_intent"] },
+  );
+}
+
+/** A chargeback on Selestial's own Stripe account, read back by id so an event can't set its state by what it claims. */
+export type RawPlatformDispute = {
+  id: string;
+  charge: string | { id?: string } | null;
+  payment_intent?: string | { id?: string } | null;
+  amount: number;
+  currency: string;
+  reason?: string | null;
+  status: string;
+  created: number;
+  evidence_details?: { due_by?: number | null } | null;
+};
+
+export function getPlatformDispute(disputeId: string) {
+  return call<RawPlatformDispute>("GET", `/v1/disputes/${encodeURIComponent(disputeId)}`, {});
+}
+
+/** A charge on Selestial's own Stripe account: only its customer is used, to find the company. */
+export function getPlatformCharge(chargeId: string) {
+  return call<{ id: string; customer?: string | { id?: string } | null }>("GET", `/v1/charges/${encodeURIComponent(chargeId)}`, {});
+}
+
+// ── Selestial's own revenue, read for the staff finance workspace (convex/staffFinance.ts) ─────────
+
+/** Paid invoices on Selestial's own account created in [from, to), a page at a time, with each one's customer. */
+export function listPlatformPaidInvoices(fromMs: number, toMs: number, startingAfter: string | null) {
+  return call<{ data: unknown[]; has_more: boolean }>("GET", "/v1/invoices", {
+    status: "paid",
+    created: { gte: Math.floor(fromMs / 1000), lt: Math.floor(toMs / 1000) },
+    limit: 100,
+    expand: ["data.customer"],
+    ...(startingAfter ? { starting_after: startingAfter } : {}),
+  });
+}
+
+export type RawBalanceTransaction = { id: string; type: string; reporting_category?: string; amount: number; fee: number; net: number; currency: string; created: number };
+
+/** Money movements on Selestial's own balance in [from, to): charges, refunds, dispute withdrawals and their fees. */
+export function listPlatformBalanceTransactions(fromMs: number, toMs: number, startingAfter: string | null) {
+  return call<{ data: RawBalanceTransaction[]; has_more: boolean }>("GET", "/v1/balance_transactions", {
+    created: { gte: Math.floor(fromMs / 1000), lt: Math.floor(toMs / 1000) },
+    limit: 100,
+    ...(startingAfter ? { starting_after: startingAfter } : {}),
+  });
+}
+
+/** Whether Stripe Tax is set up on Selestial's own account, and where its head office is. */
+export function getPlatformTaxSettings() {
+  return call<{ status?: string; status_details?: { pending?: { missing_fields?: string[] | null } | null } | null; head_office?: { address?: { state?: string | null; country?: string | null } | null } | null }>("GET", "/v1/tax/settings", {});
+}
+
+/** Stripe Tax registrations (the places Selestial collects tax), active ones only. */
+export function listPlatformTaxRegistrations() {
+  return call<{ data: { id: string; country: string; country_options?: Record<string, { state?: string; type?: string } | undefined>; status: string }[] }>("GET", "/v1/tax/registrations", { status: "active", limit: 50 });
 }

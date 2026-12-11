@@ -29,12 +29,79 @@ export type ImprovementActions = {
 };
 
 const pct = (rate: number) => `${Math.round(rate * 100)}%`;
+const CATEGORY_WORDS: Record<string, string> = {
+  company_preference: "One company's preference",
+  product_reliability: "Product reliability",
+  agent_performance: "Agent performance",
+  infrastructure: "Provider or infrastructure",
+  missing_context: "Missing business information",
+};
+type Measures = NonNullable<Improvement["measures"]>;
+
+/** Per agent, what happened after the work. Verified completion first: approval rate alone isn't business success. */
+function MeasuresTable({ measures }: { measures: Measures }) {
+  const rate = (part: number, whole: number) => (whole ? pct(part / whole) : "—");
+  return (
+    <>
+      {measures.agents.length ? (
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="text-left text-xs text-muted-foreground">
+              <tr>
+                <th className="py-1 pr-3 font-medium">Agent</th>
+                <th className="py-1 pr-3 font-medium">Verified</th>
+                <th className="py-1 pr-3 font-medium">Owner corrections</th>
+                <th className="py-1 pr-3 font-medium">Repeated</th>
+                <th className="py-1 pr-3 font-medium">Hours to verified</th>
+                <th className="py-1 pr-3 font-medium">Cost per verified</th>
+                <th className="py-1 pr-3 font-medium">Opt-outs</th>
+                <th className="py-1 pr-3 font-medium">Provider failures</th>
+                <th className="py-1 font-medium">Approved</th>
+              </tr>
+            </thead>
+            <tbody>
+              {measures.agents.map((row) => (
+                <tr key={row.agent} className="border-t border-border/60">
+                  <td className="py-1.5 pr-3 font-medium text-strong">
+                    {row.agent} <span className="text-xs font-normal text-muted-foreground">({row.companies} companies)</span>
+                  </td>
+                  <td className="py-1.5 pr-3">
+                    {rate(row.verified, row.closed)} <span className="text-xs text-muted-foreground">of {row.closed}</span>
+                  </td>
+                  <td className="py-1.5 pr-3">{rate(row.corrections, row.decided)}</td>
+                  <td className="py-1.5 pr-3">{row.repeated}</td>
+                  <td className="py-1.5 pr-3">{row.medianHoursToVerified ?? "—"}</td>
+                  <td className="py-1.5 pr-3">{row.costMicrosPerVerified === null ? "—" : `$${(row.costMicrosPerVerified / 1_000_000).toFixed(3)}`}</td>
+                  <td className="py-1.5 pr-3">
+                    {row.optOuts}
+                    {row.bounced ? <span className="text-xs text-muted-foreground"> · {row.bounced} bounced</span> : null}
+                  </td>
+                  <td className="py-1.5 pr-3">{rate(row.providerFailures, row.runsDone + row.runsFailed)}</td>
+                  <td className="py-1.5">{row.approvalRate === null ? "—" : pct(row.approvalRate)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <p className="text-sm text-muted-foreground">No agent has closed outcomes at two companies or more yet.</p>
+      )}
+      <p className="mt-2 text-xs text-muted-foreground">
+        Last {measures.windowDays} days, as of {new Date(measures.at).toLocaleString()}
+        {measures.capped ? " (counts are floors: more rows than one review reads)" : ""}. {measures.customerIssues} customer issues opened. {measures.companyPreferences} patterns showed at one company only: that company&apos;s preference, not proposed.
+        {measures.withheld ? ` ${measures.withheld} agents seen at one company only are left out.` : ""} Cost is the model cost of runtime runs only. Observation only: nothing here changes what agents do.
+      </p>
+    </>
+  );
+}
+
 const STATUS_WORDS: Record<string, string> = { proposed: "Waiting for approval", running: "Running", suspended: "Suspended by its guardrail", stopped: "Stopped", accepted: "Accepted", rejected: "Rejected", cleared: "Pattern went away" };
 
 function ProposalRow({ row, actions, canDecide }: { row: Proposal; actions: ImprovementActions; canDecide: boolean }) {
   return (
     <li className="grid gap-1 border-t border-border/60 py-3 first:border-t-0 first:pt-0">
       <p className="font-medium text-strong">{row.title}</p>
+      <p className="text-xs font-medium text-primary">{CATEGORY_WORDS[row.category] ?? row.category}</p>
       <p className="text-sm text-muted-foreground">{row.recommendation}</p>
       <p className="text-xs text-muted-foreground">
         {row.evidence.matched} of {row.evidence.decided} ({pct(row.evidence.rate)}) at {row.evidence.companies} companies, last {row.evidence.windowDays} days
@@ -86,6 +153,9 @@ function ExperimentRow({ row, data, actions }: { row: Experiment; data: Improvem
 export function ImprovementView({ data, actions, form }: { data: Improvement; actions: ImprovementActions; form?: React.ReactNode }) {
   return (
     <>
+      <Panel title="What happened after agents' work">
+        {data.measures ? <MeasuresTable measures={data.measures} /> : <p className="text-sm text-muted-foreground">No review has run yet.</p>}
+      </Panel>
       <Panel title="Improvement proposals">
         {data.proposals.open.length ? (
           <ul className="grid">
@@ -106,7 +176,7 @@ export function ImprovementView({ data, actions, form }: { data: Improvement; ac
             </ul>
           </details>
         ) : null}
-        <p className="mt-2 text-xs text-muted-foreground">Built from what people did with agents&apos; proposals and situations: outcomes and the reason picked from the list only, never what anyone wrote. Accepting one changes nothing by itself.</p>
+        <p className="mt-2 text-xs text-muted-foreground">Built from what people did with agents&apos; proposals, what happened afterwards, provider failures and missing information: counts and the reason picked from the list only, never what anyone wrote. Accepting one changes nothing by itself.</p>
       </Panel>
       <Panel title="Shadow experiments on the capacity rules">
         {data.experiments.length ? (

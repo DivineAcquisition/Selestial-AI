@@ -209,7 +209,7 @@ export function setMessagingAutoTopUp(input: { customerId: string; enabled: bool
 
 // ── Plans, top-ups and the billing portal ────────────────────────────────────────────────────────
 
-export type AttachData = { customer_id: string; payment_url: string | null; required_action?: { code: string; reason?: string }; invoice?: { status: string; total: number; currency: string; hosted_invoice_url: string | null } };
+export type AttachData = { customer_id: string; payment_url: string | null; required_action?: { code: string; reason?: string }; invoice?: { status: string; total: number; currency: string; hosted_invoice_url: string | null; /** Stripe's invoice id, when Autumn names it. */ stripe_id?: string | null } };
 export type PreviewData = {
   currency: string;
   total: number;
@@ -271,4 +271,14 @@ export type RawLedgerEntry = { id: string; occurred_at: number; why: { type: str
 /** Balance changes other than usage: monthly resets, top-ups, plan changes and adjustments. */
 export function listLedger(customerId: string) {
   return call<{ list: RawLedgerEntry[] }>("/v1/balances.list_ledger", { customer_id: customerId, feature_id: AUTUMN.credits, types: ["top_ups", "resets", "plan_changes", "adjustments"], limit: 30 });
+}
+
+// ── The catalog, read for the staff finance workspace's drift check (convex/staffFinance.ts) ───────
+
+export function listPlans() {
+  return call<{ list?: unknown[]; data?: unknown[] }>("/v1/plans.list", { include_archived: true });
+}
+
+export function listFeatures() {
+  return call<{ list?: unknown[]; data?: unknown[] }>("/v1/features.list", {});
 }

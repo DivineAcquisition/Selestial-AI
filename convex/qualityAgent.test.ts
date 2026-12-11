@@ -168,6 +168,10 @@ describe("cases, findings and corrections", () => {
     expect(remedy).toMatchObject({ kind: "correction_visit", status: "proposed" });
     const episode = (await s.cases()).find((c) => c._id === correction.retentionCaseId)!;
     expect(episode).toMatchObject({ kind: "recovery", origin: "inspection", jobId });
+    // The common contract record: Quality to Retention, carried out by Retention's own case (intelligence/contracts.ts).
+    const contracts = await s.t.run(async (ctx) => (await ctx.db.query("agentHandoffs").collect()).filter((h) => h.from === "quality"));
+    expect(contracts).toHaveLength(1);
+    expect(contracts[0]).toMatchObject({ to: "retention", kind: "service_issue", status: "accepted", holder: "agent", capabilities: [], specialized: { table: "retentionCases", id: episode._id } });
     // Nothing was sent to the customer by opening it.
     expect((await s.t.run(async (ctx) => (await ctx.db.query("messages").collect()).filter((m) => m.customerId === s.place.customerId && m.purpose !== "member_notice")))).toEqual([]);
     // The Owner sets the crew's pay, which books it: an ordinary visit Dispatch staffs.
