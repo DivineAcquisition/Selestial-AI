@@ -176,8 +176,10 @@ export function roleOfPath(pathname: string): PathRole {
   if (under(path, "/staff")) return "admin";
   // My Work (/work): a cleaner signed in to their own assignments. Signed-in pages live on the workspace host.
   if (under(path, "/app") || under(path, "/work") || isAuthPath(path)) return "app";
-  // Link pages need no sign-in: cleaner links (/c), booking (/b) and notice unsubscribe pages (/n).
-  if (under(path, "/c") || under(path, "/b") || under(path, "/n")) return "link";
+  // Link pages need no sign-in: cleaner links (/c), booking (/b), notice unsubscribe pages (/n) and the company's
+  // application pages (/apply). Application links are built on the link host (convex/lib/dispatch/links.ts,
+  // siteOrigin), which serves link pages only, so /apply must be one of them or those links are not found.
+  if (under(path, "/c") || under(path, "/b") || under(path, "/n") || under(path, "/apply")) return "link";
   return "public";
 }
 

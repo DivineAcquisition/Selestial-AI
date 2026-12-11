@@ -90,7 +90,7 @@ describe("which host a path belongs to", () => {
     for (const path of ["/staff", "/staff/requests", "/staff/operations/billing"]) expect(roleOfPath(path)).toBe("admin");
     expect(roleOfPath("/staffing")).toBe("public");
     for (const path of ["/app", "/app/approvals", "/app/agents/dispatch/schedule", "/login", "/signup", "/forgot-password", "/reset-password", "/auth/callback", "/auth/check-email", "/invite/abc.def", "/sign-in", "/sign-in/factor-one", "/sign-up"]) expect(roleOfPath(path)).toBe("app");
-    for (const path of ["/c", "/c/offer/abc", "/c/job/abc/photos", "/n/unsubscribe"]) expect(roleOfPath(path)).toBe("link");
+    for (const path of ["/c", "/c/offer/abc", "/c/job/abc/photos", "/n/unsubscribe", "/apply/acme", "/apply/acme/cleaner", "/apply/acme/cleaner/embed"]) expect(roleOfPath(path)).toBe("link");
     // A marketing page that only starts with the same letter stays public.
     expect(roleOfPath("/news")).toBe("public");
     for (const path of ["/robots.txt", "/icon.svg", "/favicon.ico", "/.well-known/security.txt", "/__clerk/v1/client"]) expect(roleOfPath(path)).toBe("shared");
@@ -165,6 +165,7 @@ describe("the public site", () => {
 
   it("sends link pages to the link host", () => {
     expect(get("www.example.test", "/c/offer/abc")).toEqual(goesTo("https://link.example.test/c/offer/abc"));
+    expect(get("www.example.test", "/apply/acme/cleaner")).toEqual(goesTo("https://link.example.test/apply/acme/cleaner"));
   });
 
   it("redirects HighLevel's OAuth callback to the app host so the redirect_uri matches", () => {
@@ -231,6 +232,7 @@ describe("the staff host", () => {
 describe("the link host", () => {
   it("serves link pages only", () => {
     expect(get("link.example.test", "/c/offer/abc")).toEqual(serves(true));
+    expect(get("link.example.test", "/apply/acme/cleaner")).toEqual(serves(true));
     expect(get("link.example.test", "/app")).toEqual({ kind: "not_found", message: "Not found." });
     expect(get("link.example.test", "/staff")).toEqual({ kind: "not_found", message: "Not found." });
     expect(get("link.example.test", "/sign-in")).toEqual({ kind: "not_found", message: "Not found." });
