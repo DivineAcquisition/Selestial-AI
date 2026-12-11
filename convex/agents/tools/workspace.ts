@@ -10,14 +10,18 @@
  *    of requests never fans out.
  *  - follow_up_later: starts a run of this agent later with a note of what to do, for work that takes days.
  *
- * A chat tool runs here as the company's Owner would run it in chat (agents act at the Owner's level; the gate decides
- * every action that changes anything outside drafts). Chat tools that belong to one chat conversation, and those that
- * need the chat engine's model work, are not offered.
+ * A chat tool runs here as the person the work is for would run it in chat: whoever wrote in the agent chat this run
+ * answers, or a run it was asked or scheduled from. A manager reads and drafts only what their own role and areas allow,
+ * so an agent's chat never opens a record to someone Company Chat would refuse. A run nobody asked for in a chat (an
+ * event, a schedule) works at the Owner's level, as agents do; the gate decides every action that changes anything
+ * outside drafts. Chat tools that belong to one chat conversation, and those that need the chat engine's model work,
+ * are not offered.
  */
 import type { Doc, Id } from "../../_generated/dataModel";
-import { ALL_TOOLS, areaBlock, checkInput, specialistBlock, type ChatTool, type ToolCtx as ChatToolCtx } from "../../lib/chat/tools";
+import { ALL_TOOLS, areaBlock, checkInput, roleAllows, specialistBlock, type ChatTool, type ToolCtx as ChatToolCtx } from "../../lib/chat/tools";
 import type { Field } from "../../lib/chat/fields";
 import { AGENT_PROFILES } from "../../lib/departments";
+import { roleOf, type Role } from "../../lib/roles";
 import { AGENTS, type Agent } from "../../lib/statuses";
 import { enqueueAgentRun } from "../runtime/runs";
 import { defineTool, type AgentTool, type Executed, type ToolCtx } from "../runtime/tool";
@@ -49,6 +53,35 @@ export async function ownerOf(ctx: ToolCtx): Promise<Doc<"members"> | null> {
   return members.find((member) => member.role === "owner" && member.status === "active") ?? members.find((member) => member.role === "owner") ?? null;
 }
 
+/** How far back through asked and scheduled runs the person behind a run is looked for. */
+const MAX_CHAIN = 8;
+
+/**
+ * The person this run works for: the one who wrote in the agent chat that started it, directly or through runs it
+ * asked or scheduled (ask_agent, follow_up_later). Null when no person's chat is behind it (an event or a schedule);
+ * "gone" when that person is no longer an active member of the company.
+ */
+export async function actingMember(ctx: ToolCtx): Promise<Doc<"members"> | null | "gone"> {
+  let run: Doc<"agentRuns"> | null = ctx.run;
+  for (let depth = 0; run && depth < MAX_CHAIN; depth++) {
+    const ref: { table: string; id: string } | undefined = run.trigger.ref;
+    if (!ref) return null;
+    if (ref.table === "agentThreads") {
+      const threadId = ctx.db.normalizeId("agentThreads", ref.id);
+      const thread = threadId ? await ctx.db.get(threadId) : null;
+      if (!thread || thread.companyId !== ctx.run.companyId || thread.kind !== "chat" || !thread.memberId) return null;
+      const member = await ctx.db.get(thread.memberId);
+      return member && member.companyId === ctx.run.companyId && member.status === "active" ? member : "gone";
+    }
+    if (ref.table !== "agentRuns") return null;
+    const parentId: Id<"agentRuns"> | null = ctx.db.normalizeId("agentRuns", ref.id);
+    const parent: Doc<"agentRuns"> | null = parentId ? await ctx.db.get(parentId) : null;
+    run = parent && parent.companyId === ctx.run.companyId ? parent : null;
+  }
+  // A chain longer than any the tools make: treated as nobody's, so it is never read above a person's level by accident.
+  return run ? "gone" : null;
+}
+
 function parseArgs(text: unknown): Record<string, unknown> | string {
   if (text === undefined || text === null || (typeof text === "string" && !text.trim())) return {};
   if (typeof text !== "string") return "arguments must be JSON text.";
@@ -73,15 +106,20 @@ async function runChatTool(ctx: ToolCtx, tools: readonly ChatTool[], input: Reco
   }
   const blocked = specialistBlock(ctx.company, tool);
   if (blocked) return { ok: false, why: blocked };
-  const owner = await ownerOf(ctx);
-  if (!owner) return { ok: false, why: "The company has no Owner on record, so this can't be looked up." };
-  const area = areaBlock(owner, "owner", tool);
+  // As the person the work is for, when a person's chat is behind it; otherwise at the Owner's level.
+  const person = await actingMember(ctx);
+  if (person === "gone") return { ok: false, why: "The person this work is for no longer has access to the company, so nothing is looked up for them." };
+  const member = person ?? (await ownerOf(ctx));
+  if (!member) return { ok: false, why: "The company has no Owner on record, so this can't be looked up." };
+  const role: Role = person ? roleOf(person.role) : "owner";
+  if (!roleAllows(role, tool.minimumRole)) return { ok: false, why: `${signature(tool)} isn't open to the person you're working for (their role is ${role}). Tell them to ask the Owner.` };
+  const area = areaBlock(member, role, tool);
   if (area) return { ok: false, why: area };
   const chatCtx: ChatToolCtx = {
     ...ctx,
     company: ctx.company,
-    member: owner,
-    role: "owner" as const,
+    member,
+    role,
     // Never read by the tools offered here (CHAT_ONLY keeps out the ones that do).
     conversationId: "" as unknown as Id<"conversations">,
     runId: ctx.run._id as unknown as Id<"chatRuns">,
