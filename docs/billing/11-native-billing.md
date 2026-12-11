@@ -52,7 +52,7 @@ The `stripe-billing` webhook passes every `charge.dispute.*` event on. The handl
 - Every open dispute is an Operations incident (`billing_dispute`) with the evidence deadline. It is critical when fewer than 3 days remain.
 - Staff answer disputes in Stripe's dashboard.
 
-**Stripe setting:** the live `stripe-billing` endpoint must subscribe to:
+**Stripe setting (done 2026-12-11):** the live `stripe-billing` endpoint (`we_1UeekwFf3bMythdk5dO9amkF`) subscribes to:
 - `charge.dispute.created`
 - `charge.dispute.updated`
 - `charge.dispute.closed`
@@ -105,6 +105,10 @@ The Owner can choose:
 - paid invoices Selestial can't tie to a company or to the purchase they paid for.
 
 **Each company** has a financial timeline at `/staff/finance/<companyId>`.
+
+**Stripe Tax (checked 2026-12-11):** active, head office in Baltimore, MD, default tax code `txcd_10103001` (SaaS, business use).
+No registrations are added yet, so Stripe calculates no tax anywhere. Add each state Selestial is registered in under
+Stripe → Tax → Registrations; Finance shows the list and flags it while it is empty.
 
 Provider costs and margins stay in Account economics.
 
