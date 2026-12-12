@@ -9,7 +9,9 @@
  * Pure: no reads, no writes.
  */
 import type { Agent } from "../statuses";
-import { CALLOUT, type CalloutField } from "./callout";
+import { APPLICATION_REMINDERS } from "./applicationReminders";
+import { CALLOUT } from "./callout";
+import { QUOTE_FOLLOW_UP } from "./quoteFollowUp";
 
 /** Who performs an effect: an agent through its own domain functions, a person, or Selestial itself (events, notices). */
 export type Owner = Agent | "person" | "selestial";
@@ -42,7 +44,7 @@ export type WorkflowContract = {
   /** The plan feature or agent access it needs, in words. */
   entitlement: string;
   /** Where each setting is stored: the domain setting the agent already reads. */
-  settings: Record<CalloutField, string>;
+  settings: Record<string, string>;
   steps: readonly StepContract[];
   /** Every way it ends without a person stepping in, in words. */
   stops: readonly string[];
@@ -79,4 +81,51 @@ export const CALLOUT_CONTRACT: WorkflowContract = {
   stops: ["Someone accepts and is verified", "The ask limit is reached or nobody is left to ask: the owner is alerted", "A person assigns someone by hand", "The visit is cancelled or completed, or its time has passed", "Selestial staff switch Workflows off: Dispatch covers as it did before"],
 };
 
-export const CONTRACTS: readonly WorkflowContract[] = [CALLOUT_CONTRACT];
+/** "Follow up a sent quote": Sales' reminder sequence under the owner's published rule (docs/workflows/04-quote-follow-up.md). */
+export const QUOTE_CONTRACT: WorkflowContract = {
+  key: QUOTE_FOLLOW_UP,
+  agent: "sales",
+  title: "Follow up a sent quote",
+  trigger: { event: "quote.sent", handler: "lib/sales/agentQuotes.ts#markSent" },
+  entitlement: "Sales on the company's plan; Selestial Workflows switched on by Selestial staff (companies.workflows) to publish or run the rule.",
+  settings: {
+    kinds: "companies.quoteRule.kinds",
+    steps: "companies.quoteRule.steps",
+  },
+  steps: [
+    { id: "quote", kind: "trigger", owner: "sales", authority: "sales.reply_and_quote", handler: "lib/sales/actions.ts#sendAction", evidence: "The quote marked sent, and the first reminder planned with the rule revision it follows", recovery: "Planning the same reminder twice plans it once (its key)", cost: "sms" },
+    { id: "playbook", kind: "end", owner: "sales", handler: "lib/sales/agentFollowUps.ts#sequenceHours", evidence: "A reminder planned on the Playbook's quote timing, with no rule on it", recovery: "As any Playbook reminder", cost: "sms" },
+    { id: "wait", kind: "wait", owner: "sales", handler: "lib/sales/agentFollowUps.ts#planFollowUp", evidence: "A scheduled reminder with its due time, reason and the rule revision it follows", recovery: "A wake-up at the due time (salesFollowUps.due); a reminder that came due is checked again before anything is written", cost: "none" },
+    { id: "remind", kind: "message", owner: "sales", authority: "sales.follow_up", handler: "lib/sales/actions.ts#sendAction", evidence: "The reminder marked sent, the message in the outbox, the next reminder planned on the same revision", recovery: "One reminder per key: a second wake-up finds it handled; quiet hours hold the text", cost: "sms" },
+    { id: "approve", kind: "person", owner: "person", authority: "sales.follow_up", handler: "lib/sales/actions.ts#routeAction", evidence: "A drafted follow-up in Approvals", recovery: "A draft that a reply or a change makes stale is withdrawn and never sent", cost: "none" },
+    { id: "stopped", kind: "end", owner: "sales", handler: "lib/sales/agentFollowUps.ts#dueProblem", evidence: "The reminder stopped, with the reason kept", recovery: "Nothing further is sent", cost: "none" },
+    { id: "you", kind: "end", owner: "person", handler: "lib/sales/actions.ts#sendAction", evidence: "The opportunity's next action set for a person after the last reminder", recovery: "Sales sends no more until a person decides", cost: "none" },
+  ],
+  stops: ["The customer replies, accepts, books or declines", "The quote is revised, withdrawn or expires", "The customer opts out", "A person takes over", "The last reminder goes: a person decides what happens next", "Selestial staff switch Workflows off: Sales follows its Playbook timing again"],
+};
+
+/** "Remind applicants to finish": Recruiter's link and reminders under the owner's published times (docs/workflows/05-application-reminders.md). */
+export const APPLICATION_CONTRACT: WorkflowContract = {
+  key: APPLICATION_REMINDERS,
+  agent: "recruiter",
+  title: "Remind applicants to finish",
+  trigger: { event: "application.received", handler: "lib/recruiter/intake.ts#ingestMessage" },
+  entitlement: "Recruiter on the company's plan, the Recruiter plan included; Selestial Workflows switched on by Selestial staff (companies.workflows) to publish or run the rule.",
+  settings: {
+    hours: "companies.applicationReminderRule.hours",
+  },
+  steps: [
+    { id: "arrives", kind: "trigger", owner: "recruiter", handler: "lib/recruiter/invitations.ts#routeApplication", evidence: "The application on file with its source, address and role, and the link prepared as a finding", recovery: "Routing the same application again does the one next thing; a second notification adds nothing", cost: "none" },
+    { id: "send_link", kind: "person", owner: "person", authority: "recruiter.send_invitation", handler: "recruiterFindings.ts#send", evidence: "The prepared link in Recruiter's findings, sent when a person chooses Send", recovery: "A prepared link that went stale can no longer be sent", cost: "none" },
+    { id: "link", kind: "message", owner: "recruiter", authority: "recruiter.send_invitation", handler: "lib/recruiter/invitations.ts#sendInvitation", evidence: "The invitation in the outbox; once accepted, the application invited and pinned to the reminder revision it follows", recovery: "One invitation per application unless a person sends it again; sending hours hold it", cost: "email" },
+    { id: "wait", kind: "wait", owner: "recruiter", handler: "lib/recruiter/invitations.ts#followUpSweep", evidence: "The reminder finding scheduled for its due time, and the revision the application follows", recovery: "The sweep runs every half hour and reads the application again each time", cost: "none" },
+    { id: "send_reminder", kind: "person", owner: "person", authority: "recruiter.follow_up", handler: "recruiterFindings.ts#send", evidence: "The prepared reminder in Recruiter's findings", recovery: "A reminder that went stale (they finished, asked, withdrew) can no longer be sent", cost: "none" },
+    { id: "remind", kind: "message", owner: "recruiter", authority: "recruiter.follow_up", handler: "lib/recruiter/invitations.ts#sendFollowUp", evidence: "The reminder in the outbox under its own key, counted once the email service accepts it", recovery: "One reminder per key; sending hours hold it, and it is checked again at the moment it goes", cost: "email" },
+    { id: "finished", kind: "end", owner: "person", handler: "applicantPages.ts#submit", evidence: "The submitted application, read against the role's requirements, as a decision for a person", recovery: "Any reminder still waiting is refused at the moment it would go", cost: "none" },
+    { id: "stopped", kind: "end", owner: "recruiter", handler: "lib/recruiter/outbox.ts#sendProblem", evidence: "The reminder not sent, with the reason kept on the message", recovery: "Nothing further is sent", cost: "none" },
+    { id: "you", kind: "end", owner: "person", handler: "lib/recruiter/invitations.ts#followUpSweep", evidence: "A task for a person: not finished after the last reminder, or the link closed", recovery: "Silence is never a rejection; a person decides", cost: "none" },
+  ],
+  stops: ["The applicant finishes the form: a person decides who advances", "They withdraw, or ask not to be contacted", "They ask a question: reminders wait until it is answered", "A person takes the application over", "The role closes or the link closes", "The last reminder goes: a person decides what happens next", "Selestial staff switch Workflows off: Recruiter follows its Playbook reminder times again"],
+};
+
+export const CONTRACTS: readonly WorkflowContract[] = [CALLOUT_CONTRACT, QUOTE_CONTRACT, APPLICATION_CONTRACT];

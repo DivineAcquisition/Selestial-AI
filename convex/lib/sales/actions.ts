@@ -252,7 +252,8 @@ export async function sendAction(ctx: MutationCtx, company: Doc<"companies">, op
     const followUp = action.followUpId ? await ctx.db.get(action.followUpId) : null;
     if (followUp) {
       await ctx.db.patch(followUp._id, { status: "sent", actionId: action._id, doneAt: now });
-      const next = await planFollowUp(ctx, company, fresh, { purpose: followUp.purpose, attempt: followUp.attempt + 1, reason: followUp.reason, preview: action.body, quoteId: followUp.basis.quoteId, actor: SALES });
+      // The next reminder follows the same rule as this one: a revision published since applies to quotes sent from then on.
+      const next = await planFollowUp(ctx, company, fresh, { purpose: followUp.purpose, attempt: followUp.attempt + 1, reason: followUp.reason, preview: action.body, quoteId: followUp.basis.quoteId, actor: SALES, ...(followUp.purpose === "quote" ? { pinned: followUp.rule ?? null } : {}) });
       // The last reminder in a sequence is the last one. After it, a person decides what happens next.
       if (next) await setNext(ctx, fresh, { what: `Waiting for ${first} to answer; reminder ${followUp.attempt} of ${followUp.maxAttempts} sent`, by: "customer", dueAt: next.dueAt });
       else await setNext(ctx, fresh, { what: `${first} has not answered after ${followUp.maxAttempts} ${followUp.maxAttempts === 1 ? "reminder" : "reminders"}. Close it, defer it, or reach out yourself. The agent will not send more.`, by: "owner", dueAt: now + 3 * DAY });

@@ -18,6 +18,8 @@ import { v } from "convex/values";
 import { channelValidator } from "../compliance/schema";
 import { actorValidator } from "../events";
 import { literals } from "../statuses";
+import { quotePinValidator } from "./quoteSteps";
+import { SERVICE_KINDS, serviceKindValidator, type ServiceKind } from "./serviceKinds";
 
 // ── The agent's view of an opportunity ─────────────────────────────────────────────────────────────
 
@@ -34,10 +36,7 @@ export const SOURCES = ["form", "sms", "email", "manual", "import", "google_lead
 export type Source = (typeof SOURCES)[number];
 export const sourceKindValidator = literals(SOURCES);
 
-/** Which questions apply. It follows the service once one is chosen. */
-export const SERVICE_KINDS = ["residential", "commercial", "short_term_rental"] as const;
-export type ServiceKind = (typeof SERVICE_KINDS)[number];
-export const serviceKindValidator = literals(SERVICE_KINDS);
+export { SERVICE_KINDS, serviceKindValidator, type ServiceKind };
 
 export const LOST_REASONS = ["price", "timing", "no_response", "out_of_area", "unsupported_service", "chose_another", "duplicate", "spam", "opted_out", "other"] as const;
 export type LostReason = (typeof LOST_REASONS)[number];
@@ -328,6 +327,11 @@ export const agentTables = {
     key: v.string(),
     /** What it was planned against. Any reply since then stops it. */
     basis: v.object({ lastInboundAt: v.optional(v.number()), quoteId: v.optional(v.id("salesQuotes")) }),
+    /**
+     * The owner's quote follow-up rule this sequence runs under (lib/sales/quoteRule.ts), kept so the next reminder
+     * follows the same revision. Absent: the Playbook's timing.
+     */
+    rule: v.optional(quotePinValidator),
     createdBy: actorValidator,
     createdAt: v.number(),
     doneAt: v.optional(v.number()),
