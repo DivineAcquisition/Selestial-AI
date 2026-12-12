@@ -25,7 +25,7 @@ export function PublicPage({ trust, onHome = false, offer, holiday, children }: 
       <SkipToContent />
       {holiday ? <HolidayStrip holiday={holiday} signupHref={TRIAL_SIGNUP_PATH} /> : <AnnouncementBar />}
       <SiteHeader onHome={onHome} />
-      <main id="content">{children}</main>
+      <main id="content" className="site-headlines">{children}</main>
       <SiteFooter entity={footerEntity(trust)} />
       <ConsentControls tools={tools} />
       <Suspense fallback={null}>

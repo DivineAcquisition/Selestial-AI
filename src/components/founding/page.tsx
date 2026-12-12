@@ -384,7 +384,7 @@ function Final({ copy }: { copy: HolidayCopy | null }) {
 export function FoundingPage({ holiday = null }: { holiday?: Holiday }) {
   const copy = holiday ? holidayCopy(holiday.trialDays, holiday.endsAt) : null;
   return (
-    <>
+    <div className="site-headlines contents">
       <a href="#content" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:rounded-lg focus:bg-primary focus:px-3.5 focus:py-2 focus:text-sm focus:text-primary-foreground">
         Skip to content
       </a>
@@ -401,6 +401,6 @@ export function FoundingPage({ holiday = null }: { holiday?: Holiday }) {
       </main>
       <Final copy={copy} />
       <StickyCta priceLine={copy ? { big: copy.price + "/mo", small: `after ${holiday?.trialDays} days free` } : undefined} />
-    </>
+    </div>
   );
 }

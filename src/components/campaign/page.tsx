@@ -264,7 +264,7 @@ function HolidaySection({ holiday }: { holiday: NonNullable<HolidayView> }) {
  */
 export function AiTeamPage({ holiday = null }: { holiday?: HolidayView }) {
   return (
-    <div className="min-h-dvh bg-[#f8f9fc] text-strong">
+    <div className="site-headlines min-h-dvh bg-[#f8f9fc] text-strong">
       <a href="#content" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:rounded-lg focus:bg-[#6838ef] focus:px-3.5 focus:py-2 focus:text-sm focus:text-white">
         Skip to content
       </a>

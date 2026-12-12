@@ -43,7 +43,6 @@ export function holidayCopy(trialDays: number, endsAt: number) {
     points: [
       `Card required. Nothing is charged today: we place a $1.00 hold to check the card and release it right away.`,
       `${HOLIDAY_PRICE}/month from day ${trialDays + 1}, unless you cancel before then in Plan & Usage.`,
-      `Sales, Recruiter, Dispatch, Retention and Care, with a monthly allowance of Selestial Credits for AI work.`,
       `Selestial’s team sets up your company with you once the trial starts.`,
     ],
     who: "For companies that haven’t paid for Operate before. One trial per company.",

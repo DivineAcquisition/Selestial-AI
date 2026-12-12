@@ -3363,3 +3363,13 @@ html[data-calm="true"] .agent-bar {
     animation: none !important;
   }
 }
+
+/*
+ * Public sites (the main site, the access host's pages, Founding Access and the Recruiter offer): every word of a
+ * headline starts with a capital (the Owner's decision of December 12, 2026). Only the look changes: the words in the
+ * code, the page's text for search engines and what a screen reader reads stay as written.
+ */
+.site-headlines :is(h1, h2),
+.site-headlines [data-headline] {
+  text-transform: capitalize;
+}
