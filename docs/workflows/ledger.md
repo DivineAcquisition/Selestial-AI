@@ -2,6 +2,34 @@
 
 A short record so a later session can resume accurately. Newest entry first.
 
+## 12 December 2026, Phase 2: Sales and Recruiter workflows (on top of `eb7ff5f`)
+
+- **Owner's decision (asked in this session):** built-in workflow templates are on **every plan that includes the
+  agent**, the Recruiter-only plan included for Recruiter. Expand's `advanced_workflows` is kept for custom workflows,
+  which are not built. *This settles the open plan question of the earlier entries.*
+- **Done:** the shared draft/test/publish store (`convex/lib/workflows/store.ts`, used by Dispatch, Sales and
+  Recruiter); **Sales › Follow up a sent quote** ([04-quote-follow-up.md](04-quote-follow-up.md)) and **Recruiter ›
+  Remind applicants to finish** ([05-application-reminders.md](05-application-reminders.md)), each with its
+  contract in `catalog.ts`, simulator, real-path test, map, Workflows section, review and revisions. Both compile
+  into one setting the agent already reads (`companies.quoteRule`, `companies.applicationReminderRule`) and pin each
+  sequence to the revision it started under. The Playbooks say when a published rule is in force.
+- **Suppression shown through the real functions:** a customer's Saturday reply stops the quote reminder pending for
+  Monday (`workflowsQuoteFollowUp.test.ts`); an applicant finishing on Sunday stops the reminder queued for Monday's
+  sending hours, refused at the last safe point with "The application was already submitted."
+  (`workflowsApplicationReminders.test.ts`). The Test run shows both.
+- **Off by default:** unchanged. No company is switched on; nothing was deployed.
+- **Tests:** `npm run lint` (0 errors, the same 18 warnings, none in files this work touches); `tsc --noEmit` for the
+  site and for `convex/`; `npx vitest run` (520 files and 4,609 tests passed, 2 files and 25 tests skipped; the one
+  failure, `areas.test.ts`, asked for `workflowsRecruiter` in the area catalog, added and passing since); the
+  Recruiter suites (16 files, 249 tests) unchanged and passing; `npm run build` with `CONVEX_DEPLOY_KEY` unset (site
+  only); `node tests/interaction/run.mjs` (49 of 49, 2 new: *sales Workflows*, *recruiter Workflows*).
+- **Phases:** Phase 2's Sales and Recruiter workflows and the suppression demonstration are done. Still open in
+  Phase 2: the communication designer (message inspector, writing modes, merge-field picker, record preview). The
+  owner decided (this session) that edited wording is **part of the workflow** (drafted, tested, published and
+  pinned with it; publishing also updates Recruiter's own reminder template) and that the two **AI writing modes are
+  built too**, not only exact words. Phases 3 to 6 not started.
+- **Blockers:** none.
+
 ## 12 December 2026, same home first (on top of `e0f7648`)
 
 - **Done:** the brief's "prefer someone who has worked at the property". Under a published callout rule, a lost

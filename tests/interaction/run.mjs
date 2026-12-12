@@ -614,6 +614,223 @@ await check("dispatch Workflows: an edit marks the steps it changes, the draft i
   if (shots) await page.screenshot({ path: path.join(shots, "dispatch-workflows.png"), fullPage: true });
 });
 
+// --- Selestial Workflows: Sales' quote follow-up -------------------------------------------------------
+
+await check("sales Workflows: homes only, the next business day then 3 days later; the draft is sent once, the test previews the reminder, and Publish waits for the switch", async (page) => {
+  await page.addInitScript(() => {
+    const draftOf = (view, settings, version) => ({
+      ...view,
+      draft: {
+        settings,
+        version,
+        origin: "edit",
+        restoredFrom: null,
+        updatedAt: Date.UTC(2026, 11, 12, 15),
+        updatedBy: "Owner A",
+        stale: false,
+        fingerprint: "draft",
+        changes: [
+          { field: "kinds", label: "Which quotes", before: "Every quote", after: "Homes", steps: ["quote", "playbook"] },
+          { field: "steps", label: "Reminders", before: "48 hours later, then 120 hours later", after: "The next business day, then 3 days later", steps: ["wait", "remind", "you"] },
+        ],
+      },
+    });
+    window.__afterCall = {
+      "workflowsSales:saveDraft": (answers, args) => {
+        const key = "workflowsSales:quoteFollowUp";
+        answers[key] = draftOf(answers[key], args.settings, (answers[key].draft?.version ?? 0) + 1);
+        return { version: answers[key].draft.version };
+      },
+      "workflowsSales:testRun": () => ({
+        runId: "run-1",
+        passed: true,
+        fingerprint: "draft",
+        runs: [
+          {
+            scenario: "dana_no_reply",
+            title: "Dana never answers",
+            trace: [
+              { at: Date.UTC(2027, 2, 5, 22), step: "quote", title: "Quote sent to Dana", tone: "neutral" },
+              { at: Date.UTC(2027, 2, 8, 15), step: "remind", title: "Reminder 1 sent", message: { to: "Dana", channel: "sms", body: "Hi Dana, just checking in on your quote for the clean on Mar 12: [secure link]", segments: 1 }, tone: "neutral" },
+              { at: Date.UTC(2027, 2, 11, 15), step: "you", title: "No answer after 2 reminders", tone: "warn" },
+            ],
+            outcome: { kind: "with_person", words: "Two reminders, then it comes to you." },
+            broken: [],
+            passed: true,
+            texts: 2,
+            segments: 2,
+            costCents: 2,
+          },
+        ],
+      }),
+    };
+  });
+  await open(page, "sales", "#workflows");
+  const panel = page.locator('[role="tabpanel"]:not([hidden])');
+  await panel.getByText("Not switched on yet").waitFor();
+  const list = panel.getByRole("list", { name: "Quote follow-up" });
+  same(await list.getByText("Changed", { exact: true }).count(), 0, "steps marked Changed before any edit");
+
+  // Homes only.
+  await panel.getByRole("checkbox", { name: "Short-term rentals" }).click();
+  await panel.getByRole("checkbox", { name: "Commercial spaces" }).click();
+  // The first reminder the next business day, the second 3 days after it.
+  await panel.getByRole("textbox", { name: "Wait before reminder 1" }).fill("1");
+  await panel.getByRole("combobox", { name: "Unit for reminder 1" }).click();
+  await page.getByRole("option", { name: "business days" }).click();
+  await panel.getByRole("textbox", { name: "Wait before reminder 2" }).fill("3");
+  await panel.getByRole("combobox", { name: "Unit for reminder 2" }).click();
+  await page.getByRole("option", { name: "days", exact: true }).click();
+  // Which quotes marks the start and the Playbook branch; the reminders mark the wait, the reminder and the hand-off.
+  await settles(() => list.getByText("Changed", { exact: true }).count(), 5, "steps marked Changed after the edit");
+  truthy(await list.getByText("The next business day, then 3 days later").isVisible(), "the wait should say when each reminder goes");
+  truthy(await panel.getByText(/You have unsaved edits/).isVisible(), "the edit should be called unsaved");
+  same(await panel.getByRole("button", { name: "Test what is live" }).isDisabled(), true, "the test waits for the edit to be saved");
+  same((await calls(page)).length, 0, "nothing is sent while editing");
+
+  await panel.getByRole("button", { name: "Start a draft" }).click();
+  await settles(async () => (await calls(page)).map((c) => c.name), ["workflowsSales:saveDraft"], "calls after starting the draft");
+  same(
+    (await calls(page))[0].args.settings,
+    { kinds: ["residential"], steps: [{ wait: 1, unit: "business_days" }, { wait: 3, unit: "days" }] },
+    "the draft sent",
+  );
+  same((await calls(page))[0].args.expectedVersion, null, "a first draft names no earlier version");
+  await panel.getByText("Draft · version 1").waitFor();
+
+  const publish = page.getByRole("button", { name: "Publish" });
+  await page.getByRole("region", { name: "What publishing changes" }).waitFor();
+  same(await publish.isDisabled(), true, "Publish before the test");
+  truthy(await page.getByText("Run the test on this draft first.").isVisible(), "Publish should say it needs a test");
+
+  await panel.getByRole("button", { name: "Test this draft" }).click();
+  await settles(async () => (await calls(page)).map((c) => c.name), ["workflowsSales:saveDraft", "workflowsSales:testRun"], "calls after testing");
+  same((await calls(page))[1].args.draftVersion, 1, "the test names the saved draft version");
+  await panel.getByText("Every case passed").waitFor();
+  await panel.getByText("Dana never answers").click();
+  truthy(await panel.getByText("Reminder 1 sent").isVisible(), "an opened case shows each step it took");
+  truthy(await panel.getByText(/nothing is sent from here/).first().isVisible(), "the reminder it would send is a preview");
+  same(await panel.getByText(/selestial\.io\/q\//).count(), 0, "no real quote link is shown");
+
+  same(await publish.isDisabled(), true, "Publish before Workflows are switched on");
+  truthy(await page.getByText(/Workflows aren’t switched on for your company yet/).first().isVisible(), "Publish should say it waits for the switch");
+  same((await calls(page)).length, 2, "nothing else was sent");
+  if (shots) await page.screenshot({ path: path.join(shots, "sales-workflows.png"), fullPage: true });
+});
+
+await check("recruiter Workflows: one reminder a day after the link; the draft is sent once, the test shows a held reminder not sent after Maria finishes, and Publish waits for the switch", async (page) => {
+  await page.addInitScript(() => {
+    const at = (day, hour, minute = 0) => Date.UTC(2027, 2, day, hour + 6, minute);
+    window.__afterCall = {
+      "workflowsRecruiter:saveDraft": (answers, args) => {
+        const key = "workflowsRecruiter:applicationReminders";
+        const version = (answers[key].draft?.version ?? 0) + 1;
+        answers[key] = {
+          ...answers[key],
+          draft: {
+            settings: args.settings,
+            version,
+            origin: "edit",
+            restoredFrom: null,
+            updatedAt: Date.UTC(2026, 11, 12, 15),
+            updatedBy: "Owner A",
+            stale: false,
+            fingerprint: "draft",
+            changes: [{ field: "hours", label: "Reminders", before: "2 days and 5 days after the link", after: "1 day after the link", steps: ["wait", "remind", "you"] }],
+          },
+        };
+        return { version };
+      },
+      "workflowsRecruiter:testRun": () => ({
+        runId: "run-1",
+        passed: true,
+        fingerprint: "draft",
+        runs: [
+          {
+            scenario: "maria_never_finishes",
+            title: "Maria applies on Monday morning and never finishes",
+            trace: [
+              { at: at(1, 10), step: "arrives", title: "Maria Test (fictional) applies for House Cleaner (sample role)", tone: "neutral" },
+              { at: at(1, 10, 30), step: "link", title: "Application link emailed to Maria", tone: "neutral" },
+              { at: at(2, 10, 30), step: "remind", title: "Reminder 1 sent", message: { to: "maria.test@example.test", channel: "email", subject: "Reminder: your House Cleaner (sample role) application at Alpha Cleaning", body: "Hi Maria, your application isn't finished yet. You can pick up where you left off: [secure link]", segments: 1 }, tone: "neutral" },
+              { at: at(4, 10, 30), step: "you", title: "Maria didn't finish after the reminder", tone: "warn" },
+            ],
+            outcome: { kind: "with_person", words: "Maria didn't finish after 1 reminder. It comes to you; silence is never treated as a no." },
+            broken: [],
+            passed: true,
+            texts: 0,
+            emails: 2,
+            segments: 0,
+            costCents: 1,
+          },
+          {
+            scenario: "maria_finishes_on_sunday",
+            title: "Maria finishes on Sunday while Saturday's reminder waits for Monday",
+            trace: [
+              { at: at(5, 10), step: "link", title: "Application link emailed to Maria", tone: "neutral" },
+              { at: at(6, 10), step: "wait", title: "Reminder 1 planned, held for your sending hours", tone: "neutral" },
+              { at: at(8, 9), step: "finished", title: "Reminder 1 not sent", detail: "Checked again just before it went: the application was already submitted.", tone: "good" },
+            ],
+            outcome: { kind: "finished", words: "Maria finished on Sunday. Reminder 1 was not sent, and you decide who advances." },
+            broken: [],
+            passed: true,
+            texts: 0,
+            emails: 1,
+            segments: 0,
+            costCents: 1,
+          },
+        ],
+      }),
+    };
+  });
+  await open(page, "recruiter", "#workflows");
+  const panel = page.locator('[role="tabpanel"]:not([hidden])');
+  await panel.getByText("Not switched on yet").waitFor();
+  const list = panel.getByRole("list", { name: "Application reminders" });
+  same(await list.getByText("Changed", { exact: true }).count(), 0, "steps marked Changed before any edit");
+  // The Playbook's 48 and 120 hours read as 2 and 5 days.
+  same(await panel.getByRole("textbox", { name: "Wait before reminder 2" }).inputValue(), "5", "the second reminder in days");
+
+  // One reminder, a day after the link.
+  await panel.getByRole("button", { name: "Remove the second reminder" }).click();
+  await panel.getByRole("textbox", { name: "Wait before reminder 1" }).fill("1");
+  // The reminders mark the wait, the reminder and the hand-off.
+  await settles(() => list.getByText("Changed", { exact: true }).count(), 3, "steps marked Changed after the edit");
+  truthy(await list.getByText("1 day after the link").isVisible(), "the wait should say when the reminder goes");
+  truthy(await panel.getByText(/You have unsaved edits/).isVisible(), "the edit should be called unsaved");
+  same(await panel.getByRole("button", { name: "Test what is live" }).isDisabled(), true, "the test waits for the edit to be saved");
+  same((await calls(page)).length, 0, "nothing is sent while editing");
+
+  await panel.getByRole("button", { name: "Start a draft" }).click();
+  await settles(async () => (await calls(page)).map((c) => c.name), ["workflowsRecruiter:saveDraft"], "calls after starting the draft");
+  same((await calls(page))[0].args.settings, { hours: [24] }, "the draft sent");
+  same((await calls(page))[0].args.expectedVersion, null, "a first draft names no earlier version");
+  await panel.getByText("Draft · version 1").waitFor();
+
+  const publish = page.getByRole("button", { name: "Publish" });
+  await page.getByRole("region", { name: "What publishing changes" }).waitFor();
+  same(await publish.isDisabled(), true, "Publish before the test");
+  truthy(await page.getByText("Run the test on this draft first.").isVisible(), "Publish should say it needs a test");
+
+  await panel.getByRole("button", { name: "Test this draft" }).click();
+  await settles(async () => (await calls(page)).map((c) => c.name), ["workflowsRecruiter:saveDraft", "workflowsRecruiter:testRun"], "calls after testing");
+  same((await calls(page))[1].args.draftVersion, 1, "the test names the saved draft version");
+  await panel.getByText("Every case passed").waitFor();
+  truthy(await panel.getByText(/3 emails in all, none sent/).isVisible(), "the run counts emails, not texts");
+  await panel.getByText("Maria applies on Monday morning and never finishes").click();
+  truthy(await panel.getByText("Subject: Reminder: your House Cleaner (sample role) application at Alpha Cleaning").isVisible(), "an opened case shows the reminder email with its subject");
+  same(await panel.getByText(/\/c\/apply\//).count(), 0, "no real application link is shown");
+  await panel.getByText("Maria finishes on Sunday while Saturday's reminder waits for Monday").click();
+  truthy(await panel.getByText("Checked again just before it went: the application was already submitted.").isVisible(), "the held reminder is not sent once she finishes");
+
+  same(await publish.isDisabled(), true, "Publish before Workflows are switched on");
+  truthy(await page.getByText(/Workflows aren’t switched on for your company yet/).first().isVisible(), "Publish should say it waits for the switch");
+  truthy(await page.getByText("Each reminder still waits for you to send it, because Remind applicants is set to ask you first.").isVisible(), "the review says publishing approves no send");
+  truthy(await page.getByText("Saving this sends nothing to applicants.").isVisible(), "the review says publishing contacts no applicant");
+  same((await calls(page)).length, 2, "nothing else was sent");
+  if (shots) await page.screenshot({ path: path.join(shots, "recruiter-workflows.png"), fullPage: true });
+});
+
 // Each Playbook's own save, driven from the first switch or checkbox in a section that is the Playbook's own
 // (not Permissions, which saves each change at once, nor history or connections). Dispatch's rules are read back
 // from the server after a save, which the harness does not do, so its "Saved." is not looked for here.

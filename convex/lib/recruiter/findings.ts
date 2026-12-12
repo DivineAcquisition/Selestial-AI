@@ -25,6 +25,7 @@ import { liveInterview, openSlots } from "./interviews";
 import { applicantLinkState, liveApplicantLink } from "./links";
 import { payWords } from "./offers";
 import { applicationMessages } from "./outbox";
+import { remindersFor } from "./reminderRule";
 import { AWAITING_FORM, OPEN_FINDING, USABLE_CONTACT, type FindingKind, type FindingStatus, type PreparedKind } from "./schema";
 import { DAY, HOUR, recruiterSettings } from "./settings";
 import { invitationWords } from "./forms";
@@ -260,11 +261,12 @@ export async function derive(ctx: QueryCtx | MutationCtx, application: Doc<"appl
 
   // 6. Invited, the form not finished.
   if (AWAITING_FORM.includes(application.stage) && application.invitedAt) {
+    const { hours } = remindersFor(company, application);
     const attempt = application.followUpsSent + 1;
-    const gap = settings.followUpHours[attempt - 1];
+    const gap = hours[attempt - 1];
     const link = await liveApplicantLink(ctx, application, "apply");
     const linkOpen = link !== null && applicantLinkState(link, now) === "active";
-    if (attempt > settings.maxFollowUps || gap === undefined || !linkOpen) {
+    if (gap === undefined || !linkOpen) {
       const what = linkOpen ? `No finished application after ${application.followUpsSent} reminder${application.followUpsSent === 1 ? "" : "s"}.` : "The application link has closed and the form was not finished.";
       return { ...base, kind: "follow_up_ended", headline: `${name} has not finished the ${need.title} application`, explanation: `${what} Not answering is not a no.`, next: "Send a new link, reach them another way, or close the application.", status: "needs_attention" };
     }
@@ -276,7 +278,7 @@ export async function derive(ctx: QueryCtx | MutationCtx, application: Doc<"appl
       ...base,
       kind: "incomplete_application",
       headline: `${name} has not finished the ${need.title} application`,
-      explanation: `${application.stage === "application_started" ? "They started the form and have not submitted it." : "They have not opened the form yet."} Reminder ${attempt} of ${settings.maxFollowUps}.`,
+      explanation: `${application.stage === "application_started" ? "They started the form and have not submitted it." : "They have not opened the form yet."} Reminder ${attempt} of ${hours.length}.`,
       next: now >= due ? "Send a reminder with their link." : "A reminder is due later. It stops if they finish, reply or withdraw.",
       prepared: { kind: "reminder", channel: "email", ...to, subject: email.subject, body: email.body, link: "apply", reason: "Their application is not finished; this brings them back to it.", writtenBy: "template", attempt, ...(applicant.smsConsent ? {} : { limitation: [to.limitation, "Email only: they have not agreed to texts."].filter(Boolean).join(" ") }) },
       status: now >= due ? "ready" : "scheduled",

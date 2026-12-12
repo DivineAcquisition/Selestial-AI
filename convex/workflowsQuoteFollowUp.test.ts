@@ -1,0 +1,190 @@
+/**
+ * @vitest-environment edge-runtime
+ *
+ * "Follow up a sent quote" through the real functions (docs/workflows/04-quote-follow-up.md): the owner's rule
+ * "For homes, follow up the next business day, then once more after three days. Stop when they reply or book."
+ * A fictional prospect gets a quote on Friday at 4 PM. Sales' own planner, due-time check and sender do the work;
+ * the Test run's simulator (lib/workflows/quoteSim.ts) must tell the same story.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { AREA, person, refusal, staffWith } from "../tests/harness";
+import { agentSetup, agentTestEnv, flush, PROSPECT } from "../tests/salesHarness";
+import { api, internal } from "./_generated/api";
+import { atLocalMinute, startOfDate } from "./lib/time";
+import type { QuoteFollowUpSettings } from "./lib/workflows/quoteWords";
+import { simulateQuote, type QuoteScenario } from "./lib/workflows/quoteSim";
+
+const TZ = "America/Chicago";
+const local = (date: string, hour: number, minute = 0) => atLocalMinute(startOfDate(date, TZ), hour * 60 + minute, TZ);
+const FRIDAY_4PM = local("2027-03-05", 16);
+const MONDAY_9AM = local("2027-03-08", 9);
+const THURSDAY_9AM = local("2027-03-11", 9);
+
+const HOMES: QuoteFollowUpSettings = { kinds: ["residential"], steps: [{ wait: 1, unit: "business_days" }, { wait: 3, unit: "days" }] };
+const REMINDER = /Checking in on your/;
+
+type S = Awaited<ReturnType<typeof agentSetup>>;
+
+async function setup() {
+  const s = await agentSetup({ autonomous: true });
+  const staff = person("staff-ada");
+  await staffWith(s.t, staff, []);
+  const staffAs = s.t.withIdentity(staff);
+  const enable = (enabled = true) => staffAs.mutation(api.workflows.setEnabled, { companyId: s.companyId, enabled });
+  const view = () => s.as.query(api.workflowsSales.quoteFollowUp, { companyId: s.companyId });
+  /** Saves, tests and publishes a draft as the Owner. */
+  const publish = async (settings: QuoteFollowUpSettings) => {
+    const current = await view();
+    const { version } = await s.as.mutation(api.workflowsSales.saveDraft, { companyId: s.companyId, settings, expectedVersion: current.draft?.version ?? null });
+    const run = await s.as.mutation(api.workflowsSales.testRun, { companyId: s.companyId, draftVersion: version });
+    expect(run.passed, JSON.stringify(run.runs.filter((row) => !row.passed).map((row) => row.broken))).toBe(true);
+    return (await s.as.mutation(api.workflowsSales.publish, { companyId: s.companyId, draftVersion: version })).revision;
+  };
+  return { ...s, enable, view, publish };
+}
+
+/** A prospect who has been sent a quote, by text, at the current time. */
+async function quoted(s: S) {
+  await s.text(PROSPECT.phone, `House cleaning please, 3 bed 2 bath, ${AREA}`, `evt-q-${Date.now()}`);
+  await flush(s.t);
+  return (await s.opportunities()).at(-1)!;
+}
+
+const scheduled = async (s: S) => (await s.followUps()).filter((row) => row.status === "scheduled");
+const reminders = (s: S) => s.textsTo(PROSPECT.phone).filter((body) => REMINDER.test(body));
+
+/** The same quote, as the Test run's simulator sees it. */
+function simulated(settings: QuoteFollowUpSettings, sentAt: number, events: QuoteScenario["events"] = []) {
+  return simulateQuote(settings, {
+    key: "real",
+    title: "real",
+    timezone: TZ,
+    voice: { company: "Alpha Cleaning", tone: "warm", signature: null, firstContact: false, channel: "sms" },
+    customer: { name: "Maria Lopez", phone: PROSPECT.phone },
+    kind: "residential",
+    service: "Standard clean",
+    totalCents: 18000,
+    sentAt,
+    validDays: 14,
+    level: "execute",
+    hours: [],
+    playbookSteps: [{ wait: 48, unit: "hours" }, { wait: 120, unit: "hours" }],
+    events,
+    expect: ["with_person", "stopped"],
+  });
+}
+
+describe("Workflows: follow up a sent quote, through Sales' own functions", () => {
+  let undo: () => void;
+  beforeEach(() => {
+    undo = agentTestEnv();
+  });
+  afterEach(() => undo());
+
+  it("needs the staff switch to publish, and changes nothing for Sales until it is published", async () => {
+    const s = await setup();
+    const view = await s.view();
+    // What is live is read from Sales' Playbook: its quote timing, for every kind of work.
+    expect(view.live).toMatchObject({ revision: 0, settings: { kinds: ["residential", "commercial", "short_term_rental"], steps: [{ wait: 48, unit: "hours" }, { wait: 120, unit: "hours" }] } });
+    const { version } = await s.as.mutation(api.workflowsSales.saveDraft, { companyId: s.companyId, settings: HOMES, expectedVersion: null });
+    await s.as.mutation(api.workflowsSales.testRun, { companyId: s.companyId, draftVersion: version });
+    expect(await refusal(s.as.mutation(api.workflowsSales.publish, { companyId: s.companyId, draftVersion: version }))).toMatch(/aren't switched on/);
+    vi.setSystemTime(FRIDAY_4PM);
+    await quoted(s);
+    // Drafted and tested, not published: the Playbook's 48 hours.
+    const [first] = await scheduled(s);
+    expect(first).toMatchObject({ purpose: "quote", attempt: 1 });
+    expect(Math.abs(first.dueAt - (FRIDAY_4PM + 48 * 3_600_000))).toBeLessThan(60_000);
+    expect(first.rule).toBeUndefined();
+  });
+
+  it("follows up the next business day, then three days later, then leaves it with a person, as the Test run says", async () => {
+    const s = await setup();
+    await s.enable();
+    expect(await s.publish(HOMES)).toBe(1);
+    vi.setSystemTime(FRIDAY_4PM);
+    const sentAt = Date.now();
+    const opportunity = await quoted(s);
+    const sim = simulated(HOMES, sentAt);
+
+    // Friday's quote: the first reminder is Monday at 9 AM, the company's opening time with no hours listed.
+    const [first] = await scheduled(s);
+    expect(first).toMatchObject({ purpose: "quote", attempt: 1, maxAttempts: 2, dueAt: MONDAY_9AM, rule: { revision: 1 } });
+    expect(sim.trace.filter((entry) => entry.step === "remind").map((entry) => entry.at)).toEqual([MONDAY_9AM, THURSDAY_9AM]);
+
+    // A revision published now changes quotes sent from now on, not this one.
+    await s.publish({ kinds: ["residential"], steps: [{ wait: 1, unit: "business_days" }] });
+
+    vi.setSystemTime(MONDAY_9AM + 1000);
+    await s.t.mutation(internal.salesFollowUps.due, { followUpId: first._id });
+    // The wake-up firing twice sends it once.
+    await s.t.mutation(internal.salesFollowUps.due, { followUpId: first._id });
+    await flush(s.t);
+    expect(reminders(s)).toHaveLength(1);
+    const [second] = await scheduled(s);
+    expect(second).toMatchObject({ attempt: 2, maxAttempts: 2, rule: { revision: 1 } });
+    // Three days after Monday's reminder went (it went a moment after 9 AM).
+    expect(Math.abs(second.dueAt - THURSDAY_9AM)).toBeLessThan(60_000);
+
+    vi.setSystemTime(second.dueAt + 1000);
+    await s.t.mutation(internal.salesFollowUps.due, { followUpId: second._id });
+    await flush(s.t);
+    expect(reminders(s)).toHaveLength(2);
+    expect(await scheduled(s)).toHaveLength(0);
+    expect((await s.opportunity(opportunity._id)).card.nextAction).toMatchObject({ by: "owner" });
+    expect(sim.outcome.kind).toBe("with_person");
+  });
+
+  it("stops the pending reminder the moment the customer replies, and sends nothing on Monday", async () => {
+    const s = await setup();
+    await s.enable();
+    await s.publish(HOMES);
+    vi.setSystemTime(FRIDAY_4PM);
+    await quoted(s);
+    const [pending] = await scheduled(s);
+    expect(pending.dueAt).toBe(MONDAY_9AM);
+
+    // Saturday morning, a question about the quote.
+    const replyAt = local("2027-03-06", 10, 12);
+    vi.setSystemTime(replyAt);
+    await s.text(PROSPECT.phone, "Does that include inside the fridge?", "evt-reply");
+    await flush(s.t);
+
+    // Monday 9 AM comes. The reminder planned before the reply does not go.
+    vi.setSystemTime(MONDAY_9AM + 1000);
+    await s.t.mutation(internal.salesFollowUps.due, { followUpId: pending._id });
+    await flush(s.t);
+    expect(reminders(s)).toHaveLength(0);
+    const row = (await s.followUps()).find((followUp) => followUp._id === pending._id)!;
+    expect(row.status).not.toBe("scheduled");
+    expect(row.status).not.toBe("sent");
+    expect(row.stopReason ?? "").toMatch(/replied|answer|conversation|Replaced/i);
+    // The Test run tells the same story.
+    const sim = simulated(HOMES, FRIDAY_4PM, [{ at: replyAt, kind: "reply" }]);
+    expect(sim.outcome.kind).toBe("stopped");
+    expect(sim.texts).toBe(0);
+  });
+
+  it("goes back to the Playbook for the next reminder when staff switch Workflows off, even mid-sequence", async () => {
+    const s = await setup();
+    await s.enable();
+    await s.publish(HOMES);
+    // The Playbook's Follow-ups say which quotes the published rule times, while Workflows are on.
+    const playbook = async () => (await s.as.query(api.salesInquiries.playbook, { companyId: s.companyId })).quoteRule;
+    expect(await playbook()).toEqual({ revision: 1, kinds: "homes", allKinds: false, steps: "The next business day, then 3 days later" });
+    vi.setSystemTime(FRIDAY_4PM);
+    await quoted(s);
+    const [first] = await scheduled(s);
+
+    // Switched off: the next reminder Sales plans follows the Playbook again, even for a sequence that began under the rule.
+    await s.enable(false);
+    vi.setSystemTime(MONDAY_9AM + 1000);
+    await s.t.mutation(internal.salesFollowUps.due, { followUpId: first._id });
+    await flush(s.t);
+    const [second] = await scheduled(s);
+    expect(second.rule).toBeUndefined();
+    expect(await playbook()).toBeNull();
+    expect(Math.abs(second.dueAt - (MONDAY_9AM + 120 * 3_600_000))).toBeLessThan(60_000);
+  });
+});

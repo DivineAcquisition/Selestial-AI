@@ -5,12 +5,13 @@ effect has one owner. Read at branch `claude/gracious-lovelace-69pl73`, 12 Decem
 
 **How far each entry was checked.** *Traced* means the path was followed through the code and exercised by tests in
 this work. *Located* means the module, permission and schedule were found and named, but the path was not followed
-end to end in this session. Only Dispatch's callout cover is traced. Treat every *located* line as unverified until a
-later phase traces it.
+end to end in this session. Dispatch's callout cover, Sales' quote follow-up and Recruiter's application reminders are
+traced. Treat every *located* line as unverified until a later phase traces it.
 
 **Status words.** **Existing**: the domain behaviour is there and runs today. **Partial**: some of it is there; the
 gap is named. **New**: added by Selestial Workflows. **Not located**: nothing found; it needs building or the
-dependency needs reporting before a template can offer it. No agent other than Dispatch has a Workflows surface yet.
+dependency needs reporting before a template can offer it. Dispatch, Sales and Recruiter have a Workflows section in
+their Playbook; no other agent has one yet.
 
 ## The boundaries this keeps
 
@@ -94,11 +95,12 @@ manual fill. Before this rule, Dispatch already covered lost places; the rule ch
 
 | Workflow | Status |
 | --- | --- |
-| Intake from permitted sources, application invitation, incomplete-application follow-up, interview reminders, onboarding | Existing (located) |
+| Intake from permitted sources, interview reminders, onboarding | Existing (located) |
+| Application link and incomplete-application reminders | Existing, traced; reminder timing **New** as a workflow ([05-application-reminders.md](05-application-reminders.md)) |
 | Document extraction for review | Existing (located): `applicantBriefs`, `documentReading.ts` |
 | Human-reviewed offer | Existing (located): capped at Ask first |
 | Interview no-show recovery | Partial (located): no-show is recorded in `interviews.ts`; no recovery sequence found |
-| Stop nudges when a form completes | Not traced. Phase 2 must show it before a template offers it |
+| Stop nudges when a form completes | Existing, traced: the sweep skips a submitted application and `outbox.ts#sendProblem` refuses a queued reminder at claim time (`workflowsApplicationReminders.test.ts`) |
 
 ## Sales
 
@@ -113,8 +115,9 @@ manual fill. Before this rule, Dispatch already covered lost places; the rule ch
 
 | Workflow | Status |
 | --- | --- |
-| New inquiry, missing details, quote follow-up, booking confirmation | Existing (located) |
-| Stop follow-ups on reply or booking | Existing (located): `stopFollowUps` |
+| New inquiry, missing details, booking confirmation | Existing (located) |
+| Quote follow-up | Existing, traced; timing by kind of work **New** as a workflow ([04-quote-follow-up.md](04-quote-follow-up.md)) |
+| Stop follow-ups on reply or booking | Existing, traced: a reply stops the pending reminder (`workflowsQuoteFollowUp.test.ts`) |
 | Commercial proposal follow-up | Partial (located): proposal expiry sweep |
 | Deposit request | Partial (located): deposit settings and words |
 | Missed inquiry recovery, abandoned booking, welcome, recurring invitation | Not traced |
