@@ -339,7 +339,7 @@ export const SERVICE_TOOLS: ChatTool[] = [
           all.push({ id: row._id, key: row.key, name: row.name, status: row.status, livePrice: published ? priceSummary(published.version.spec) : null, liveVersion: row.publishedVersion ?? null, draft: draft ? { revision: draft.revision, price: priceSummary(draft.spec), problems: checkSpec(draft.spec).filter((p) => p.severity === "blocker").map((p) => p.message) } : null });
         }
       }
-      return { status: "done", summary: `${all.length} service${all.length === 1 ? "" : "s"} in the catalog`, data: { services: all, templates: TEMPLATES.map((t) => ({ id: t.id, category: t.category, name: t.name, blurb: t.blurb })), note: "Template amounts are illustrative, not local rates. Publishing is the Owner's, in Services." }, link: { href: "/app/services", label: "Open Services" } };
+      return { status: "done", summary: `${all.length} service${all.length === 1 ? "" : "s"} in the catalog`, data: { services: all, templates: TEMPLATES.map((t) => ({ id: t.id, category: t.category, name: t.name, blurb: t.blurb })), note: "Template amounts are illustrative, not local rates. To put a draft live, call publish_service if it is offered to you: the Owner approves the exact preview. Otherwise it waits for the Owner in Services." }, link: { href: "/app/services", label: "Open Services" } };
     },
   },
   {
@@ -559,7 +559,7 @@ export const SERVICE_TOOLS: ChatTool[] = [
       if (!draft) return refused("There is no draft to submit.");
       try {
         const { changeId, version } = await submitDraft(asMember(ctx), { serviceId: service._id, expectedRevision: draft.revision, reason: String(args.reason), customerNotice: { required: args.customersToBeTold === true, note: "" }, contractReview: { required: args.agreementsToReview === true, note: "" }, actor: CHAT(ctx) });
-        return { status: "done", summary: `Submitted version ${version} of ${service.name} for review`, data: { changeId, version, next: "The Owner reviews and publishes it in Services › Changes." }, link: { href: `/app/services/changes/${changeId}`, label: "Open the review" } };
+        return { status: "done", summary: `Submitted version ${version} of ${service.name} for review`, data: { changeId, version, next: "Waiting for the Owner. If approve_service_change is offered to you, call it with this change so the Owner gets the exact preview to approve; otherwise it waits for them in Services › Changes." }, link: { href: `/app/services/changes/${changeId}`, label: "Open the review" } };
       } catch (error) {
         return refused(say(error, "It could not be submitted."));
       }
@@ -615,7 +615,7 @@ export const SERVICE_TOOLS: ChatTool[] = [
       if ("why" in proposal) return refused(proposal.why);
       try {
         const { changeId, title } = await proposePropertyPrice(asMember(ctx), { ...proposal, actor: CHAT(ctx), via: "chat" });
-        return { status: "done", summary: `Proposed: ${title}. Waiting for the Owner's approval.`, data: { changeId, state: "in_review", next: "The Owner approves it in Services › Changes. Until then visits there use the service's price." }, link: { href: `/app/services/changes/${changeId}`, label: "Open the review" } };
+        return { status: "done", summary: `Proposed: ${title}. Waiting for the Owner's approval.`, data: { changeId, state: "in_review", next: "Waiting for the Owner. If approve_service_change is offered to you, call it with this change so the Owner gets the exact preview to approve; otherwise it waits for them in Services › Changes. Until then visits there use the service's price." }, link: { href: `/app/services/changes/${changeId}`, label: "Open the review" } };
       } catch (error) {
         return refused(say(error, "It could not be proposed."));
       }

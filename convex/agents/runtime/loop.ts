@@ -19,6 +19,7 @@ import { postRunState } from "../chat/feed";
 import { relatedMemory } from "../memory/embed";
 import { MEMORY_RULE, memoryLine, recentMemory } from "../memory/store";
 import { runToolCall, logStep } from "./gate";
+import { innerCall } from "./stepWords";
 import { costMicros, ProviderError, type ImageRef, type LLMMessage } from "./provider";
 import { agentContext } from "../../intelligence/context";
 import { chargeLapsed, openRunCharge, reserveRunCharge, settleRunCharge } from "../../intelligence/charging";
@@ -361,7 +362,8 @@ export const run = internalAction({
         runId: args.runId,
         transcript: fitTranscript(messages),
         text: reply.text,
-        toolCalls: reply.toolCalls.map((call) => ({ id: call.id, name: call.name })),
+        // The action inside a wrapper (use_app_action and the like), so the live view can say what is running.
+        toolCalls: reply.toolCalls.map((call) => ({ id: call.id, name: innerCall(call.name, call.input).name })),
         inputTokens: reply.usage.inputTokens,
         outputTokens: reply.usage.outputTokens,
         costMicros: costMicros(provider.rates, reply.usage),

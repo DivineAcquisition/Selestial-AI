@@ -16,6 +16,7 @@ import { availability, mayUse, readableThread, startAgentChat, type Access } fro
 import { finish } from "./agents/runtime/loop";
 import { activeRun } from "./agents/runtime/runs";
 import { ACTIVE_RUN_STATUSES } from "./agents/runtime/schema";
+import { pendingLabels, stepWords, type StepWords } from "./agents/runtime/stepWords";
 import type { Display } from "./agents/runtime/tool";
 import { companyMutation, companyQuery } from "./lib/builders";
 import { AGENT_PROFILES } from "./lib/departments";
@@ -135,6 +136,10 @@ type Step = {
   display: (Display | { kind: "images"; title?: string; urls: string[] })[];
   approval: { id: Id<"approvals">; status: string; summary: string } | null;
   at: number;
+  /** A tool step in plain words (stepWords.ts); null for a model turn or a note. */
+  words: StepWords | null;
+  /** A model turn: the actions it asked for, by their plain labels, so the view can say what is running. */
+  asked: string[];
 };
 
 async function displayOf(ctx: QueryCtx, json: string | undefined): Promise<Step["display"]> {
@@ -187,6 +192,8 @@ async function runView(ctx: QueryCtx, companyId: Id<"companies">, runId: Id<"age
       display: await displayOf(ctx, step.display),
       approval,
       at: step.at,
+      words: step.kind === "tool" ? stepWords({ tool: step.tool ?? null, decision: step.decision ?? null, why: step.why ?? null, input: step.input ?? null, output: step.output ?? null }) : null,
+      asked: step.kind === "model" ? pendingLabels(step.output ?? null) : [],
     });
   }
   return {

@@ -288,7 +288,7 @@ export const BOOKING_TOOLS: ChatTool[] = [
           },
           publishReady: words(items).blockers.length === 0,
           ...words(items),
-          note: "The draft is saved. Publishing is the Owner's, in the builder.",
+          note: "The draft is saved. To put it live, call publish_booking_experience if it is offered to you: the Owner gets the exact page to approve with one click. Don't ask them to publish it themselves; only if that tool isn't offered, it waits for the Owner in the builder.",
         },
         link: link(experience._id, experience.name),
       };
