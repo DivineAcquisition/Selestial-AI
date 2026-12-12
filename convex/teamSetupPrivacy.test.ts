@@ -67,7 +67,7 @@ describe("team setups and the company's data rights", () => {
   it("are classified for both the export and a deletion", () => {
     const exported = EXPORT_TABLES.find((row) => row.table === "teamSetups");
     expect(exported?.omit).toEqual(expect.arrayContaining(["note", "doneBy", "intentId", "staffToldAt"]));
-    expect(DELETION_PLAN.find((row) => row.table === "teamSetups")?.treatment).toBe("delete");
+    expect(DELETION_PLAN.find((row) => row.table === "teamSetups")).toMatchObject({ treatment: "retain", personal: ["note"] });
   });
 
   it("export the setup's status and dates, never the staff note, staff id or internal references, and only this company's", async () => {
@@ -118,11 +118,12 @@ describe("team setups and the company's data rights", () => {
     expect(listed.rows.map((row) => row.companyId)).toEqual([b.companyId]);
   });
 
-  it("are deleted with the company, its pending email is never sent, and the other company's setup is untouched, across an interrupted run", async () => {
+  it("are kept without the staff note when the company is deleted, its pending email is never sent, and the other company's setup is untouched, across an interrupted run", async () => {
     const t = start();
     await staffWith(t, OPS, []);
     const a = await withSetup(t, "owner-a", "Alpha Cleaning", "waiting");
     const b = await withSetup(t, "owner-b", "Beta Cleaning", "done");
+    await t.run((ctx) => ctx.db.patch(a.setupId, { note: STAFF_NOTE }));
     // A's staff email is still to go (a retry five minutes out) when the deletion starts.
     await t.run((ctx) => ctx.scheduler.runAfter(5 * 60_000, internal.teamSetup.tellStaff, { setupId: a.setupId, attempt: 1 }));
     const { reference } = await a.as.mutation(api.dataRights.requestCompanyDeletion, { companyId: a.companyId });
@@ -138,8 +139,11 @@ describe("team setups and the company's data rights", () => {
 
     const done = (await t.run((ctx) => ctx.db.get(deletionId)))!;
     expect(done.status).toBe("completed");
-    expect(done.tables.find((row) => row.table === "teamSetups")).toMatchObject({ deleted: 1, done: true });
-    expect(await t.run((ctx) => ctx.db.get(a.setupId))).toBeNull();
+    expect(done.tables.find((row) => row.table === "teamSetups")).toMatchObject({ done: true });
+    // Kept as Selestial's record of the promise made with the purchase, with the staff note removed.
+    const kept = (await t.run((ctx) => ctx.db.get(a.setupId)))!;
+    expect(kept).toMatchObject({ companyId: a.companyId, state: "waiting" });
+    expect(kept.note).not.toBe(STAFF_NOTE);
     expect(mockEmailOutbox.filter((mail) => /Alpha/.test(mail.subject))).toHaveLength(0);
     // B's setup, its note and its staff reference are as they were.
     expect(await t.run((ctx) => ctx.db.get(b.setupId))).toMatchObject({ companyId: b.companyId, state: "done", note: STAFF_NOTE, doneBy: b.staffId });
