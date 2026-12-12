@@ -18,7 +18,7 @@ import { internalAction, internalMutation, internalQuery, type MutationCtx } fro
 import { billingState } from "./lib/billing/access";
 import type { AutumnEnv } from "./lib/billing/autumn";
 import { HOLIDAY_OFFER } from "./lib/billing/catalog";
-import { staffMutation, staffQuery } from "./lib/builders";
+import { isClosing, staffMutation, staffQuery } from "./lib/builders";
 import { emailLayout, emailText, escapeHtml } from "./lib/email/layout";
 import { emailProvider } from "./lib/email/provider";
 import { notFound, userError } from "./lib/errors";
@@ -38,6 +38,9 @@ const TEAM_SETUP_PROMOS: ReadonlySet<string> = new Set([HOLIDAY_OFFER.id]);
  */
 export async function openTeamSetup(ctx: MutationCtx, input: { companyId: Id<"companies">; env: AutumnEnv; trialRunning: boolean; now: number }): Promise<boolean> {
   if (!input.trialRunning) return false;
+  // A company being deleted gets nothing new (docs/operations/07-account-closure.md).
+  const company = await ctx.db.get(input.companyId);
+  if (!company || isClosing(company)) return false;
   const intents = await ctx.db
     .query("billingIntents")
     .withIndex("by_company_created", (q) => q.eq("companyId", input.companyId))
@@ -63,9 +66,11 @@ export const forEmail = internalQuery({
     const row = await ctx.db.get(args.setupId);
     if (!row || row.state !== "waiting" || row.staffToldAt !== 0) return null;
     const company = await ctx.db.get(row.companyId);
+    // Once the company is closing, an email still scheduled (or a retry) is never sent.
+    if (!company || isClosing(company)) return null;
     const staff = (await ctx.db.query("staff").take(200)).filter((person) => person.status === "active" && (person.role === "admin" || person.role === "support"));
     const origin = process.env.ADMIN_ORIGIN?.trim() || process.env.APP_ORIGIN?.trim() || null;
-    return { company: company?.name ?? "A company", requestedAt: row.requestedAt, recipients: staff.map((person) => ({ email: person.email, name: person.name })), consoleUrl: origin ? `${origin.replace(/\/$/, "")}/staff/operations` : null };
+    return { company: company.name, requestedAt: row.requestedAt, recipients: staff.map((person) => ({ email: person.email, name: person.name })), consoleUrl: origin ? `${origin.replace(/\/$/, "")}/staff/operations` : null };
   },
 });
 
@@ -130,7 +135,9 @@ export const list = staffQuery({
     const out = [];
     for (const row of rows) {
       const company = await ctx.db.get(row.companyId);
-      out.push({ id: row._id, companyId: row.companyId, company: company?.name ?? "Deleted company", promo: row.promo, state: row.state, requestedAt: row.requestedAt, staffTold: row.staffToldAt > 0, doneAt: row.doneAt ?? null, note: row.note ?? null });
+      // A company being deleted is not waiting for anyone: its setup leaves the list (and is deleted with it).
+      if (!company || isClosing(company)) continue;
+      out.push({ id: row._id, companyId: row.companyId, company: company.name, promo: row.promo, state: row.state, requestedAt: row.requestedAt, staffTold: row.staffToldAt > 0, doneAt: row.doneAt ?? null, note: row.note ?? null });
     }
     return { rows: out };
   },

@@ -112,6 +112,8 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "impactAssumptions", index: "by_company_version" },
   { table: "messagingCharges", index: "by_company_created", omit: ["lockId"], why: "Autumn's internal reference for a messaging hold." },
   { table: "earlyOffers", index: "by_company_env" },
+  // The holiday offer's setup by Selestial's team (convex/teamSetup.ts): whether it is waiting or finished, and when.
+  { table: "teamSetups", index: "by_company_promo", omit: ["note", "doneBy", "intentId", "staffToldAt"], why: "Selestial staff's internal note, which staff member closed it, the internal purchase reference and when staff were emailed are Selestial's own; the status and its dates are included." },
   // Selestial's own acquisition records (convex/lib/acquisition/schema.ts).
   { table: "acquisitionJourneys", index: "by_company" },
   { table: "companyIntakes", index: "by_company" },
