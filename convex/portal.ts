@@ -35,7 +35,6 @@ import { optionalEmail, optionalText, tags, text } from "./lib/text";
 import { localParts } from "./lib/availability";
 import { addLocalDays, startOfLocalDay } from "./lib/time";
 import { syncHandoffRequirement } from "./lib/cleaners/handoff";
-import { conflictsOf } from "./lib/cleaners/attention";
 import { cleanerTextWording } from "./lib/texting/wording";
 
 type Ctx = (QueryCtx | MutationCtx) & PortalAccess;
@@ -497,7 +496,7 @@ export const requestCode = portalMutation({
       { code },
     );
     await ctx.db.patch(codeId, { messageId: message._id });
-    if (message.status === "not_sent") throw userError(`The code could not be sent: ${message.problem ?? "sending is not set up"} Ask the office.`);
+    if (message.status === "not_sent") throw userError("The code could not be sent. Ask the office for help.");
     return { sentTo: maskAddress(channel, channel === "sms" ? cleaner.phone! : cleaner.email!) };
   },
 });

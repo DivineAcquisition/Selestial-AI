@@ -1,5 +1,6 @@
 "use client";
 
+import { messageOf } from "@/lib/app/request-error";
 import { useMutation, useQuery } from "convex/react";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
@@ -123,7 +124,7 @@ function PasteDescription({ onSend, onClose }: { onSend: (text: string) => Promi
               await onSend(`Here is my existing job description. Pull out the role, location, availability and requirements, tell me where each came from, and ask me only about what's unclear.\n\n<job_description>\n${text.trim()}\n</job_description>`);
               onClose();
             } catch (caught) {
-              setError((caught as { data?: { message?: string } }).data?.message ?? "That couldn't be sent. Your text is still here.");
+              setError(messageOf(caught));
             } finally {
               setBusy(false);
             }

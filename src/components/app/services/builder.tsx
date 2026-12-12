@@ -1,5 +1,6 @@
 "use client";
 
+import { InputNotice, messageOf } from "@/lib/app/request-error";
 import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -122,7 +123,7 @@ function ServiceWorkspace({ view, costs, canSeeCosts }: { view: View; costs: Cos
         setState({ kind: "saved", at: Date.now() });
         return result.revision;
       } catch (error) {
-        setState({ kind: "error", message: (error as { data?: { message?: string } }).data?.message ?? "That could not be saved. Your edits are still here." });
+        setState({ kind: "error", message: messageOf(error) });
         return null;
       }
     },
@@ -193,7 +194,7 @@ function ServiceWorkspace({ view, costs, canSeeCosts }: { view: View; costs: Cos
   /** Sends a request to Selestial beside this service, from exactly what is on screen, and shows the panel. */
   const askNow = async (text: string) => {
     const revision = await settle();
-    if (revision === null) throw new Error("Your latest edits aren't saved yet, so nothing was sent. Resolve the save above, then try again.");
+    if (revision === null) throw new InputNotice("Your latest edits aren't saved yet, so nothing was sent. Resolve the save above, then try again.");
     await sendChat({ companyId, conversationId: found?.conversationId ?? undefined, text, clientKey: newClientKey(), origin: { kind: "service_draft", serviceId: view.service.id }, draftRevision: revision, page: window.location.pathname });
     open("assistant");
   };
@@ -453,12 +454,12 @@ function AssistantPanel({ serviceId, settle, seed }: { serviceId: Id<"services">
       try {
         // Unsaved edits are saved first, so Selestial works from exactly what is on screen.
         const revision = await settle();
-        if (revision === null) throw new Error("Your latest edits aren't saved yet, so nothing was sent. Resolve the save above, then ask again.");
+        if (revision === null) throw new InputNotice("Your latest edits aren't saved yet, so nothing was sent. Resolve the save above, then ask again.");
         const result = await send({ companyId, conversationId: conversationId ?? undefined, text: message, clientKey: newClientKey(), origin: { kind: "service_draft", serviceId }, draftRevision: revision, page: typeof window === "undefined" ? undefined : window.location.pathname });
         setStarted(result.conversationId as string);
         setText("");
       } catch (caught) {
-        setError((caught as { data?: { message?: string } }).data?.message ?? (caught as Error).message ?? "That couldn't be sent.");
+        setError(messageOf(caught));
       } finally {
         setSending(false);
       }
@@ -770,7 +771,7 @@ function ReviewPanel({ view, spec, edit, kept, revision, dirty, blockers, goTo, 
                   cancelLabel: "Not yet",
                   action: async () => {
                     const settled = await settle();
-                    if (settled === null || settled !== revision) throw new Error("Your latest edits were saved just now. Check the review again, then publish.");
+                    if (settled === null || settled !== revision) throw new InputNotice("Your latest edits were saved just now. Check the review again, then publish.");
                     await publish({ companyId, serviceId: view.service.id, expectedRevision: revision, reason, customerNotice: notice, contractReview: contracts, ...later });
                   },
                 })

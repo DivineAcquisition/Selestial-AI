@@ -1,5 +1,6 @@
 "use client";
 
+import { InputNotice } from "@/lib/app/request-error";
 import { useMutation, useQuery } from "convex/react";
 import { useRef, useState } from "react";
 
@@ -53,7 +54,7 @@ export function useAttachments(companyId: Id<"companies">) {
       try {
         const url = await uploadUrl({ companyId });
         const sent = await fetch(url, { method: "POST", headers: { "Content-Type": declared.contentType }, body: file });
-        if (!sent.ok) throw new Error("The upload didn't finish. Try the file again.");
+        if (!sent.ok) throw new InputNotice("The upload didn't finish. Try the file again.");
         const { storageId } = (await sent.json()) as { storageId: Id<"_storage"> };
         const id = await add({ companyId, storageId, name: file.name });
         setFiles((before) => before.map((row) => (row.key === key ? { ...row, id } : row)));
