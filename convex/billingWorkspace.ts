@@ -17,6 +17,7 @@
  *   refresh, loadMoreInvoices, setDefault, removeMethod, saveDetails, payInvoice, authenticated   (Owner) requests
  *   run                                        does a request against Stripe and stores the answer
  */
+import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
 
 import { internal } from "./_generated/api";
@@ -102,6 +103,26 @@ export const invoices = ownerQuery({
       .order("desc")
       .take(Math.max(1, Math.min(200, Math.floor(args.limit))));
     return rows.map(invoiceSummary);
+  },
+});
+
+/**
+ * The whole invoice history, newest first, a page at a time. `invoices` stops at 200 rows; this has no ceiling, and its
+ * cursor never skips or repeats invoices that share a date. Kept beside `invoices` so older tabs keep working.
+ */
+export const invoicePage = ownerQuery({
+  whileLocked: true,
+  args: { paginationOpts: paginationOptsValidator },
+  handler: async (ctx, args) => {
+    const state = billingState();
+    if (!state.connected) return { page: [], isDone: true, continueCursor: "" };
+    const numItems = Math.max(1, Math.min(100, Math.floor(args.paginationOpts.numItems)));
+    const result = await ctx.db
+      .query("billingInvoices")
+      .withIndex("by_company_env_created", (q) => q.eq("companyId", ctx.companyId).eq("env", state.env))
+      .order("desc")
+      .paginate({ ...args.paginationOpts, numItems });
+    return { page: result.page.map(invoiceSummary), isDone: result.isDone, continueCursor: result.continueCursor };
   },
 });
 
