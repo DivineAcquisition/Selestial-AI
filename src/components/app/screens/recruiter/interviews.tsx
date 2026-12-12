@@ -1,5 +1,7 @@
 "use client";
 
+import { InputNotice } from "@/lib/app/request-error";
+
 import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
 import { useState } from "react";
@@ -35,6 +37,7 @@ export function InterviewsScreen() {
   const now = useNow();
   const board = useQuery(api.interviews.board, { companyId });
   const removeSlot = useMutation(api.interviews.removeSlot);
+  const removing = useRun();
   const canRemove = role !== "office";
   if (!board) {
     return (
@@ -98,6 +101,7 @@ export function InterviewsScreen() {
 
         <div className="grid items-start gap-5 @4xl/main:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
           <Panel title="The days ahead">
+            <FormError message={removing.error} />
             {agenda.length === 0 ? (
               <p className="text-sm text-muted-foreground">No interviews booked and no open times. Add times so applicants can pick one.</p>
             ) : (
@@ -115,7 +119,7 @@ export function InterviewsScreen() {
                               <span className="font-medium tabular-nums text-strong">{clock(item.at, timezone)}</span> <span className="text-strong">{item.label}</span>
                               <span className="block text-xs text-muted-foreground">{item.sub}</span>
                               {item.slotId && canRemove ? (
-                                <button type="button" onClick={() => void removeSlot({ companyId, slotId: item.slotId! }).catch(() => undefined)} className="mt-1 text-xs font-medium text-muted-foreground underline-offset-2 hover:text-strong hover:underline focus-visible:outline-2 focus-visible:outline-brand-500">
+                                <button type="button" disabled={removing.busy} onClick={() => void removing.run(() => removeSlot({ companyId, slotId: item.slotId! }))} className="mt-1 text-xs font-medium text-muted-foreground underline-offset-2 hover:text-strong hover:underline focus-visible:outline-2 focus-visible:outline-brand-500">
                                   Remove this time
                                 </button>
                               ) : null}
@@ -213,7 +217,7 @@ function AddTimes() {
           const startsAt = zonedInstant(form.date, form.from, timezone);
           const endsAt = zonedInstant(form.date, form.to, timezone);
           void run(async () => {
-            if (startsAt === null || endsAt === null) throw new Error("Choose a day and times.");
+            if (startsAt === null || endsAt === null) throw new InputNotice("Choose a day and times.");
             await add({ companyId, interviewerId: form.interviewerId as Id<"members">, startsAt, endsAt });
             setAdded("Added. Applicants waiting for a time can pick from them now.");
           });

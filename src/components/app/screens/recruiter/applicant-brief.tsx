@@ -18,6 +18,7 @@ import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
 import type { BriefView } from "../../../../../convex/lib/recruiter/briefView";
 import { DocumentLine, DriveChooser, DriveWaiting, FileDrop, LocalRows, PrepareBar, useApplicantUploads } from "./applicant-files";
+import { copyText } from "@/lib/app/clipboard";
 
 /**
  * Applicant Brief on an applicant's profile (docs/recruiter/12-applicant-brief.md). The files on one side, the
@@ -825,7 +826,7 @@ function ActionBody({
           </ol>
           <p className="text-xs text-muted-foreground">About the work only. Nothing about age, family, health, religion, origin or other protected characteristics.</p>
           <div>
-            <Button size="xs" variant="ghost" onClick={() => void navigator.clipboard?.writeText(view.interviewQuestions.map((q, i) => `${i + 1}. ${q.text}`).join("\n")).then(() => setResult("Copied."))}>
+            <Button size="xs" variant="ghost" onClick={() => void copyText(view.interviewQuestions.map((q, i) => `${i + 1}. ${q.text}`).join("\n")).then((ok) => setResult(ok ? "Copied." : "Your browser didn’t allow copying. Select the questions and copy them yourself."))}>
               Copy questions
             </Button>
           </div>

@@ -5,6 +5,7 @@ import { useState } from "react";
 
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextInput, useRun } from "@/components/app/form";
+import { InputNotice } from "@/lib/app/request-error";
 import { Select } from "@/components/ui/selection";
 import { WeekMeasures } from "@/components/app/overview/week-measures";
 import Link from "next/link";
@@ -20,6 +21,7 @@ import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { INVITATION_DAYS } from "../../../../convex/lib/invitationTerms";
 import { EmailInput } from "@/components/ui/fields";
+import { COPY_REFUSED, copyText } from "@/lib/app/clipboard";
 
 export function InsightsScreen() {
   const { companyId, timezone, role } = useCompany();
@@ -91,7 +93,7 @@ export function Invitations() {
     await rowRun.run(async () => {
       const { token } = await link({ companyId, invitationId });
       if (!token) return;
-      await navigator.clipboard.writeText(`${window.location.origin}${invitePath(token)}`);
+      if (!(await copyText(`${window.location.origin}${invitePath(token)}`))) throw new InputNotice(COPY_REFUSED);
       setCopied(invitationId);
       window.setTimeout(() => setCopied((current) => (current === invitationId ? null : current)), 2500);
     });

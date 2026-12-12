@@ -345,6 +345,15 @@ describe("Agent Controls: Test these rules", () => {
     const { jobId } = await seedVisit(a.as, a.companyId);
     expect(await refusal(b.as.query(api.controls.simulate, { companyId: b.companyId, scenario: "cleaner_declines", recordId: jobId }))).toBeTruthy();
   });
+
+  it("answers a mistyped id, or an id from another table, as not found rather than failing", async () => {
+    const t = start();
+    const a = await company(t, "owner-a", "Alpha Cleaning");
+    const { jobId } = await seedVisit(a.as, a.companyId);
+    for (const recordId of ["not-an-id", jobId]) {
+      expect(await refusal(a.as.query(api.controls.simulate, { companyId: a.companyId, scenario: "quote_unanswered", recordId }))).toBe("Not found.");
+    }
+  });
 });
 
 describe("Agent Controls: approval routing", () => {

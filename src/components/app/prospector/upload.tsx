@@ -1,5 +1,7 @@
 "use client";
 
+import { InputNotice } from "@/lib/app/request-error";
+
 /**
  * An uploaded list: how Prospector works with no paid data provider at all (convex/prospectorImports.ts). The
  * browser reads the CSV and matches its columns; the server previews what it would keep and why it skips the
@@ -82,7 +84,7 @@ export function UploadList({ canManage }: { canManage: boolean }) {
       setPreview(null);
       setDone(null);
       if (!picked) return;
-      if (picked.size > 5 * 1024 * 1024) throw new Error("The file is larger than 5 MB. Split it and upload the parts.");
+      if (picked.size > 5 * 1024 * 1024) throw new InputNotice("The file is larger than 5 MB. Split it and upload the parts.");
       const text = await picked.text();
       const { rows, problem } = rowsOf(parseCsv(text));
       if (problem) {

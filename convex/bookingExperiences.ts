@@ -42,7 +42,7 @@ import { startingCents } from "./lib/services/engine";
 import { CATEGORY_LABELS, type Category } from "./lib/services/spec";
 import { scheduleLabel } from "./lib/services/words";
 import { requireAdmitted, fileUrl } from "./lib/files/intake";
-import { keptByARecord } from "./lib/uploads";
+import { freshUpload } from "./lib/uploads";
 
 export const STALE_EXPERIENCE = "Someone else saved this experience after you opened it.";
 
@@ -623,19 +623,11 @@ async function claimImage(ctx: MutationCtx & MemberAccess, storageId: Id<"_stora
     if (mine.companyId !== ctx.companyId) throw gone();
     return;
   }
-  const meta = await ctx.db.system.get(storageId);
+  const meta = await freshUpload(ctx, storageId);
   if (!meta) throw gone();
   if (!IMAGE_TYPES.test(meta.contentType ?? "")) throw userError("Use a PNG, JPEG or WebP image.");
   if (meta.size > 2 * 1024 * 1024) throw userError("Use an image under 2 MB.");
   if (meta._creationTime < Date.now() - FRESH_UPLOAD) throw gone();
-  for (const table of ["mediaAssets", "agreementFiles", "expenseReceipts", "chatUploads"] as const) {
-    const claimed = await ctx.db
-      .query(table)
-      .withIndex("by_storage", (q) => q.eq("storageId", storageId))
-      .first();
-    if (claimed) throw gone();
-  }
-  if (await keptByARecord(ctx, storageId)) throw gone();
   await requireAdmitted(ctx, { storageId, policy: "web_image", source: "booking.image", companyId: ctx.companyId, fromLink: false });
   await ctx.db.insert("bookingImages", { companyId: ctx.companyId, storageId, uploadedBy: ctx.member._id, createdAt: Date.now() });
 }

@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { useCompany } from "@/components/app/company";
 import { FormError, messageOf, useRun } from "@/components/app/form";
+import { InputNotice } from "@/lib/app/request-error";
 import { FileImage, FileText, FolderOpen, Lock, RotateCcw, Trash2, Upload, X } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { pickerConfig, pickFromDrive } from "@/lib/app/google-picker";
@@ -73,17 +74,17 @@ function send(url: string, file: File, onProgress: (sent: number, total: number)
       if (event.lengthComputable) onProgress(event.loaded, event.total);
     };
     xhr.onload = () => {
-      if (xhr.status < 200 || xhr.status >= 300) return reject(new Error("The upload was refused. Try again."));
+      if (xhr.status < 200 || xhr.status >= 300) return reject(new InputNotice("The upload was refused. Try again."));
       try {
         const body = JSON.parse(xhr.responseText) as { storageId?: string };
         if (!body.storageId) throw new Error("no id");
         resolve(body.storageId as Id<"_storage">);
       } catch {
-        reject(new Error("The upload didn't finish. Try again."));
+        reject(new InputNotice("The upload didn't finish. Try again."));
       }
     };
-    xhr.onerror = () => reject(new Error("The upload stopped: Selestial couldn't be reached. Check your connection and try again."));
-    xhr.ontimeout = () => reject(new Error("The upload took too long and stopped. Try again."));
+    xhr.onerror = () => reject(new InputNotice("The upload stopped: Selestial couldn't be reached. Check your connection and try again."));
+    xhr.ontimeout = () => reject(new InputNotice("The upload took too long and stopped. Try again."));
     xhr.onabort = () => reject(new DOMException("Cancelled", "AbortError"));
     keepAbort(() => xhr.abort());
     xhr.send(file);
@@ -123,7 +124,7 @@ export function useApplicantUploads(ensureImport: () => Promise<Id<"applicantImp
     });
     try {
       const importId = await ensureImport();
-      if (!importId) throw new Error("The batch couldn't be started. Try again.");
+      if (!importId) throw new InputNotice("The batch couldn't be started. Try again.");
       const url = await uploadUrl({ companyId });
       const storageId = await send(
         url,
@@ -149,7 +150,7 @@ export function useApplicantUploads(ensureImport: () => Promise<Id<"applicantImp
       else
         patch(item.key, {
           state: "failed",
-          error: caught instanceof Error && !("data" in caught) ? caught.message : messageOf(caught),
+          error: messageOf(caught),
         });
     } finally {
       running.current.delete(item.key);

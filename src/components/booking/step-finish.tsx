@@ -5,6 +5,7 @@
  * Checkout is one centered column of stacked cards; payment is the company's own Stripe account; and
  * the confirmation says exactly which state the booking is in, never more.
  */
+import { usePaymentConfirmation } from "@/lib/app/payment-confirmation";
 import { Elements, PaymentElement, useElements, useStripe } from "@stripe/react-stripe-js";
 import { loadStripe, type Stripe } from "@stripe/stripe-js";
 import { ArrowLeft, Bank, CalendarBlank, CalendarCheck, CheckCircle, Clock, Envelope, House, Lock, MapPin, PencilSimple, Receipt, ShieldCheck, Sparkle, Star, WarningCircle } from "@phosphor-icons/react";
@@ -312,35 +313,27 @@ function PayForm({ paymentId, amountCents }: { paymentId: string; amountCents: n
   const stripe = useStripe();
   const elements = useElements();
   const { actions } = useBooking();
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
+  const { busy, problem, checkOnly, submit } = usePaymentConfirmation();
   return (
     <form
       onSubmit={async (event) => {
         event.preventDefault();
         if (!stripe || !elements) return;
-        setBusy(true);
-        setProblem(null);
-        const url = new URL(window.location.href);
-        url.search = `?payment=${paymentId}`;
-        const result = await stripe.confirmPayment({ elements, confirmParams: { return_url: url.toString() }, redirect: "if_required" });
-        if (result.error) {
-          setProblem(result.error.message ?? "The payment didn't go through. Nothing was charged.");
-          setBusy(false);
-          return;
-        }
-        // Asks Stripe sooner; the booking moves only on Stripe's own answer.
-        await actions.paymentReturned(paymentId);
-        setBusy(false);
+        await submit(() => {
+          const url = new URL(window.location.href);
+          url.search = `?payment=${paymentId}`;
+          return stripe.confirmPayment({ elements, confirmParams: { return_url: url.toString() }, redirect: "if_required" });
+        }, () => actions.paymentReturned(paymentId));
       }}
       className="space-y-4"
     >
       <div className="rounded-lg border border-[color:var(--bk-hairline)] bg-white p-4">
         <PaymentElement options={{ layout: "tabs" }} />
       </div>
+      {checkOnly && !busy && !problem ? <p role="status" className="my-2 text-sm">Waiting for confirmation. Checking status won’t submit again.</p> : null}
       {problem ? <Notice tone="bad" title={problem} /> : null}
       <button type="submit" disabled={!stripe || busy} className="bk-btn h-14 w-full text-lg">
-        {busy ? "Paying…" : `Pay ${moneyExact(amountCents)}`}
+        {checkOnly ? (busy ? "Checking…" : "Check payment status") : busy ? "Paying…" : `Pay ${moneyExact(amountCents)}`}
       </button>
     </form>
   );
@@ -437,7 +430,7 @@ function Payment() {
   if (!stripe || !attempt?.clientSecret) return <div className="h-40 animate-pulse rounded-lg bg-[var(--bk-muted)] motion-reduce:animate-none" />;
   return (
     <Elements stripe={stripe} options={{ clientSecret: attempt.clientSecret, appearance: { theme: "stripe", variables: { colorPrimary: getComputedStyle(document.documentElement).getPropertyValue("--bk-brand") || "#6838ef", borderRadius: "10px" } } }}>
-      <PayForm paymentId={paymentId} amountCents={attempt.amountCents} />
+      <PayForm key={paymentId} paymentId={paymentId} amountCents={attempt.amountCents} />
     </Elements>
   );
 }

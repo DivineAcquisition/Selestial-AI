@@ -13,6 +13,7 @@ import { PayInvoice } from "@/components/app/billing/pay-invoice";
 import { useCompany } from "@/components/app/company";
 import { useNow } from "@/components/app/use-now";
 import { FormError, useRun } from "@/components/app/form";
+import { useHostedCardPage } from "@/components/app/billing/hosted-card";
 import { Panel } from "@/components/app/shell";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetPanel, SheetPopup, SheetTitle } from "@/components/ui/sheet";
@@ -143,9 +144,10 @@ function PaymentMethods({ overview }: { overview: Overview }) {
   const { companyId } = useCompany();
   const setDefault = useMutation(api.billingWorkspace.setDefault);
   const remove = useMutation(api.billingWorkspace.removeMethod);
-  const portal = useMutation(api.billing.openBillingPortal);
   const { busy, error, run } = useRun();
   const request = useRequest();
+  const page = useHostedCardPage(companyId);
+  const openPage = page.open;
   // Back from a card that needed a redirect to verify: the form reopens and checks the card with Stripe.
   const [resume] = useState(() => (typeof window === "undefined" ? null : (new URLSearchParams(window.location.search).get(CARD_SETUP_PARAM) as Id<"billingCardSetups"> | null)));
   const [adding, setAdding] = useState(resume !== null);
@@ -153,8 +155,8 @@ function PaymentMethods({ overview }: { overview: Overview }) {
   const now = useNow();
   const hosted = useCallback(() => {
     setAdding(false);
-    void portal({ companyId, purpose: "payment_method" }).catch(() => undefined);
-  }, [companyId, portal]);
+    openPage();
+  }, [openPage]);
   const first = overview.methods.length === 0;
   return (
     <Panel title="Payment methods">
@@ -226,6 +228,8 @@ function PaymentMethods({ overview }: { overview: Overview }) {
         </Button>
       )}
       {request.failed ? <p role="alert" className="mt-2 text-sm text-destructive-foreground">{request.failed}</p> : null}
+      {page.waiting ? <p role="status" className="mt-2 text-sm text-muted-foreground">Opening Stripe&rsquo;s secure card page…</p> : null}
+      {page.problem ? <p role="alert" className="mt-2 text-sm text-destructive-foreground">{page.problem}</p> : null}
       <FormError message={error} />
     </Panel>
   );

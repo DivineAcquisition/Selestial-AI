@@ -11,6 +11,8 @@ import type { FunctionReturnType } from "convex/server";
 import Link from "next/link";
 import { useRef, useState, type ReactNode } from "react";
 
+import { InputNotice } from "@/lib/app/request-error";
+
 import type { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { Action, Card, Notice, Page, Problem, problemWords, Row, TextBox, useDraft } from "./shell";
@@ -81,14 +83,14 @@ function sendFile(url: string, file: File, progress: (percent: number) => void):
       if (event.lengthComputable) progress(Math.round((event.loaded / event.total) * 100));
     };
     xhr.onload = () => {
-      if (xhr.status < 200 || xhr.status >= 300) return reject(new Error("upload failed"));
+      if (xhr.status < 200 || xhr.status >= 300) return reject(new InputNotice("The photo didn’t upload. Try again."));
       try {
         resolve((JSON.parse(xhr.responseText) as { storageId: Id<"_storage"> }).storageId);
       } catch {
-        reject(new Error("upload failed"));
+        reject(new InputNotice("The photo didn’t upload. Try again."));
       }
     };
-    xhr.onerror = () => reject(new Error("upload failed"));
+    xhr.onerror = () => reject(new InputNotice("The photo didn’t upload: no connection. Try again when you have signal."));
     xhr.send(file);
   });
 }
@@ -101,6 +103,7 @@ function sendFile(url: string, file: File, progress: (percent: number) => void):
 export function Photos({ kind, itemId, photos, required, locked, title }: { kind: PhotoKind; itemId?: Id<"checklistItems">; photos: Detail["photos"]["before"]; required?: number; locked: boolean; title: string }) {
   const actions = useVisitActions();
   const [uploads, setUploads] = useState<Upload[]>([]);
+  const [removeProblem, setRemoveProblem] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const patch = (key: string, change: Partial<Upload>) => setUploads((list) => list.map((row) => (row.key === key ? { ...row, ...change } : row)));
 
@@ -141,13 +144,21 @@ export function Photos({ kind, itemId, photos, required, locked, title }: { kind
               {entry.url ? <img src={entry.url} alt={`${kind} photo by ${entry.by}`} className="h-full w-full object-cover" /> : null}
               <span className="absolute bottom-1 left-1 rounded-full bg-black/70 px-2 py-0.5 text-[11px] text-white">Received</span>
               {entry.mine && !locked ? (
-                <button type="button" onClick={() => void actions.remove(entry.id).catch(() => undefined)} className="absolute top-1 right-1 rounded-full bg-black/70 px-2 py-0.5 text-xs text-white" aria-label="Remove photo">
+                <button type="button" onClick={() => {
+                    setRemoveProblem(null);
+                    void actions.remove(entry.id).catch((error: unknown) => setRemoveProblem(problemWords(error)));
+                  }} className="absolute top-1 right-1 rounded-full bg-black/70 px-2 py-0.5 text-xs text-white" aria-label="Remove photo">
                   Remove
                 </button>
               ) : null}
             </li>
           ))}
         </ul>
+      ) : null}
+      {removeProblem ? (
+        <p role="alert" className="text-sm text-destructive-foreground">
+          {removeProblem}
+        </p>
       ) : null}
       {uploads.length > 0 ? (
         <ul className="flex flex-col gap-1" aria-live="polite">

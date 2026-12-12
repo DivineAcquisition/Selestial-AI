@@ -12,6 +12,7 @@ import { Select } from "@/components/ui/selection";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/app/agentic";
 import { entryPath, KNOWLEDGE_ROOT, whenTime } from "@/lib/app/knowledge";
+import { InputNotice } from "@/lib/app/request-error";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -43,7 +44,7 @@ export function TestKnowledge() {
             void run(async () => {
               const result = await ask({ companyId, question, reader: chosen as never });
               if (result.ok) setQuestion("");
-              else throw new Error(result.message);
+              else throw new InputNotice(result.message);
             });
           }}
         >

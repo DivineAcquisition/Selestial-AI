@@ -14,7 +14,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useCompany } from "@/components/app/company";
-import { messageOf } from "@/components/app/form";
+import { FormError, messageOf, useRun } from "@/components/app/form";
 import { Modal } from "@/components/app/modal";
 import { ArrowLeft, ArrowRight, Check, ChevronDown, Rocket, Sparkles } from "@/components/icons";
 import { Button } from "@/components/ui/button";
@@ -42,6 +42,7 @@ export function SetupScreen() {
   const { companyId } = useCompany();
   const view = useQuery(api.setup.state, { companyId });
   const begin = useMutation(api.setup.begin);
+  const beginning = useRun();
   const [version, setVersion] = useState(0);
   if (view === undefined) {
     return (
@@ -55,9 +56,10 @@ export function SetupScreen() {
   if (!view.setup) {
     return (
       <Message title="Your company is already working in Selestial" body="Setup is optional for you. Going through it lets you confirm what Selestial knows about your company and choose what it helps with first. Nothing you have is changed, and no permission is reset.">
-        <Button variant="primary" onClick={() => void begin({ companyId })}>
+        <Button variant="primary" loading={beginning.busy} onClick={() => void beginning.run(() => begin({ companyId }))}>
           Go through setup
         </Button>
+        <FormError message={beginning.error} />
       </Message>
     );
   }

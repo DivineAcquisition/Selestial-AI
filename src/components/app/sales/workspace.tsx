@@ -31,6 +31,7 @@ import { BookingSummary } from "./summary";
 import { useDraft, type SaveState, type Segment, type Working } from "./use-draft";
 import { SegmentedControl, Select } from "@/components/ui/selection";
 import { useRetryKey } from "@/lib/app/retry-key";
+import { blankTab } from "@/lib/app/new-tab";
 
 const SEGMENTS: { id: Segment; label: string }[] = [
   { id: "residential", label: "Residential" },
@@ -202,15 +203,20 @@ export function SalesWorkspace({ draftId, from }: { draftId: Id<"salesDrafts">; 
     setChatError(null);
     const text = question.trim();
     if (!text) return;
+    const tab = blankTab();
     void flush()
       .then(() => sendChat({ companyId, text, clientKey: chatKey.key(text), origin: { kind: "sales_draft", draftId }, page: window.location.pathname }))
       .then((result) => {
         chatKey.done();
         setAsking(false);
         setQuestion("");
-        window.open(`/app/chat/${result.conversationId}`, "_blank", "noopener");
+        if (tab.opened) tab.go(`/app/chat/${result.conversationId}`);
+        else setChatError("Sent. Your browser blocked the new tab, so open the conversation from Chat.");
       })
-      .catch((caught: unknown) => setChatError(messageOf(caught)));
+      .catch((caught: unknown) => {
+        tab.close();
+        setChatError(messageOf(caught));
+      });
   };
 
   return (

@@ -13,29 +13,9 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 const FRESH_MS = 2 * 60 * 60 * 1000;
 
 export async function discardUpload(ctx: MutationCtx, storageId: Id<"_storage">): Promise<boolean> {
-  const file = await ctx.db.system.get(storageId);
-  if (!file) return false;
-  if (Date.now() - file._creationTime > FRESH_MS) return false;
-  const evidence = await ctx.db
-    .query("evidence")
-    .withIndex("by_storage", (q) => q.eq("storageId", storageId))
-    .first();
-  if (evidence) return false;
-  const attachment = await ctx.db
-    .query("applicantAttachments")
-    .withIndex("by_storage", (q) => q.eq("storageId", storageId))
-    .first();
-  if (attachment) return false;
-  const applicantFile = await ctx.db
-    .query("applicantDocuments")
-    .withIndex("by_storage", (q) => q.eq("storageId", storageId))
-    .first();
-  if (applicantFile) return false;
-  const kept = await ctx.db
-    .query("qualityFiles")
-    .withIndex("by_storage", (q) => q.eq("storageId", storageId))
-    .first();
-  if (kept) return false;
+  // A duplicate or rejected upload can arrive through any link. Use the
+  // same ownership check as intake, including agreements and private files.
+  if (!(await freshUpload(ctx, storageId))) return false;
   await ctx.storage.delete(storageId);
   return true;
 }
@@ -81,6 +61,10 @@ export type StoredFile = { _id: Id<"_storage">; _creationTime: number; contentTy
 export async function freshUpload(ctx: MutationCtx, storageId: Id<"_storage">): Promise<StoredFile | null> {
   const file = await ctx.db.system.get(storageId);
   if (!file || Date.now() - file._creationTime > FRESH_MS) return null;
-  if (await keptByARecord(ctx, storageId)) return null;
+  // Some attachments live inline (walkthrough photos, cleaner profiles, requirement files).
+  // Their intake record reserves the bytes even without a separate attachment row.
+  // Keep this separate from keptByARecord so the owning feature can still remove its own file.
+  const admitted = await ctx.db.query("fileChecks").withIndex("by_storage", (q) => q.eq("storageId", storageId)).first();
+  if (admitted || await keptByARecord(ctx, storageId)) return null;
   return file;
 }

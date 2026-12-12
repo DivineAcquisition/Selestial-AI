@@ -1,23 +1,28 @@
-/** The password rules route answers "not signed in", never a crash, when Clerk did not run for the request. */
+/** The password rules route answers with the public rules whether or not a session could be read. */
 import { describe, expect, it, vi } from "vitest";
 
-let session: () => Promise<{ userId: string | null }> = async () => ({ userId: null });
-vi.mock("@clerk/nextjs/server", () => ({ auth: () => session() }));
+let rules: unknown = { min_length: 10, require_numbers: true };
+vi.mock("@/lib/auth/policy.server", () => ({ passwordSettings: async () => rules }));
+vi.mock("@clerk/nextjs/server", () => ({
+  auth: () => {
+    throw new Error("Clerk: auth() was called but Clerk can't detect usage of clerkMiddleware().");
+  },
+}));
 
 const { GET } = await import("./route");
 
 describe("password policy route", () => {
-  it("answers 401 when the proxy did not run Clerk (auth() throws)", async () => {
-    session = async () => {
-      throw new Error("Clerk: auth() was called but Clerk can't detect usage of clerkMiddleware().");
-    };
+  it("answers the public rules without a session", async () => {
     const response = await GET();
-    expect(response.status).toBe(401);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ min_length: 10, require_numbers: true });
     expect(response.headers.get("cache-control")).toBe("private, no-store");
   });
 
-  it("answers 401 when nobody is signed in", async () => {
-    session = async () => ({ userId: null });
-    expect((await GET()).status).toBe(401);
+  it("answers null when the sign-in service's settings can't be read", async () => {
+    rules = null;
+    const response = await GET();
+    expect(response.status).toBe(200);
+    expect(await response.json()).toBeNull();
   });
 });

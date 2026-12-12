@@ -21,6 +21,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Sheet, SheetPopup, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { whenLabel } from "@/lib/app/format";
+import { InputNotice } from "@/lib/app/request-error";
 import { useStableQuery } from "@/lib/app/stable-query";
 import { cn } from "@/lib/utils";
 
@@ -136,7 +137,7 @@ export function RequestWorkspaceBody({ requestId }: { requestId: Id<"careRequest
   const submit = () =>
     run(async () => {
       const text = words.trim();
-      if (!text) throw new Error(closing === "note" ? "Write the note first." : "Say what happened first.");
+      if (!text) throw new InputNotice(closing === "note" ? "Write the note first." : "Say what happened first.");
       if (closing === "resolve") await resolve({ companyId, requestId, note: text });
       if (closing === "close") await close({ companyId, requestId, reason: text });
       if (closing === "reopen") await reopen({ companyId, requestId, reason: text });

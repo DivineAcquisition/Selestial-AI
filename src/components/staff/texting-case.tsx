@@ -19,6 +19,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
+import { openInNewTab } from "@/lib/app/new-tab";
 
 const when = (at: number) => new Date(at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 const READY: Record<string, { label: string; variant: "success" | "outline" | "error" | "warning" }> = {
@@ -108,7 +109,7 @@ export function TextingCasePanel({ setupId }: { setupId: Id<"textingSetups"> }) 
               ) : null}
               <div className="flex flex-wrap gap-1.5">
                 {item.file ? (
-                  <Button size="sm" variant="outline" loading={busy} onClick={() => void run(async () => window.open((await openFile({ evidenceId: item.id })).url, "_blank", "noopener,noreferrer"))}>
+                  <Button size="sm" variant="outline" loading={busy} onClick={() => void run(() => openInNewTab(async () => (await openFile({ evidenceId: item.id })).url))}>
                     Open file
                   </Button>
                 ) : null}

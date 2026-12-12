@@ -1,5 +1,7 @@
 "use client";
 
+import { InputNotice } from "@/lib/app/request-error";
+
 /**
  * Staff › Growth › Journeys: the automated sequences, as a list and as a visual step editor. Editing changes a
  * working copy; publishing makes an immutable version; turning a journey on is a separate, explicit step, and a
@@ -491,7 +493,7 @@ function Editor({ detail }: { detail: Detail }) {
                     if (dirty) {
                       const result = await save({ journeyId: detail.id, name, description, steps, onPublish });
                       setProblems(result.problems);
-                      if (result.problems.length) throw new Error(`Fix before publishing: ${result.problems[0]}`);
+                      if (result.problems.length) throw new InputNotice(`Fix before publishing: ${result.problems[0]}`);
                     }
                     await publish({ journeyId: detail.id, note: note || undefined });
                     setNote("");

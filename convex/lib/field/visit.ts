@@ -25,7 +25,7 @@ import { qualityOnEvidence } from "../quality/hooks";
 import { agentState } from "../quality/runs";
 import { onConcern } from "../quality/workflow";
 import { openTask, setTaskState } from "../taskState";
-import { discardUpload } from "../uploads";
+import { discardUpload, freshUpload } from "../uploads";
 import { DEFAULT_EMERGENCY, ISSUE_RULES, OWNER_WORDS, responseWords, type IssueOwner } from "./issues";
 import type { IssueCategory, IssueUrgency } from "./schema";
 import { assignmentEntries, checkOut, endBreak, requestCorrection, startBreak, startWork, summarize, viaOf, type Position } from "./time";
@@ -232,19 +232,13 @@ export async function attachPhoto(ctx: MutationCtx, caller: VisitCaller, args: {
     if (existing.storageId !== args.storageId) await discardUpload(ctx, args.storageId);
     return { evidenceId: existing._id, duplicate: true };
   }
-  const file = await ctx.db.system.get(args.storageId);
-  if (!file) throw userError("That upload was not found. Try again.");
+  const file = await freshUpload(ctx, args.storageId);
+  if (!file) throw userError("This photo is already recorded or no longer available. Choose the photo again.");
   if (!file.contentType?.startsWith("image/") || file.size > MAX_PHOTO_BYTES) {
     await discardUpload(ctx, args.storageId);
     throw userError("Photos must be images, 15 MB or smaller.");
   }
   const all = await jobEvidence(ctx, job);
-  // One upload is one photo: a stored file is never attached twice, here or on another job.
-  const kept = await ctx.db
-    .query("evidence")
-    .withIndex("by_storage", (q) => q.eq("storageId", args.storageId))
-    .first();
-  if (kept || all.some((row) => row.storageId === args.storageId)) throw userError("This photo is already recorded.");
   const admitted = await admitFile(ctx, { storageId: args.storageId, policy: "photo", source: "visit.photo", companyId: caller.companyId, fromLink: true });
   if ("refused" in admitted) {
     await discardUpload(ctx, args.storageId);

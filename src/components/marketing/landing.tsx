@@ -4,6 +4,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { IntegrationMark } from "@/components/app/integration-mark";
+import { HolidayOffer } from "@/components/holiday/offer";
 import { ArrowRight } from "@/components/icons";
 import { AutonomyDial } from "@/components/marketing/autonomy-dial";
 import { EarlyAccessLink, outlineCta } from "@/components/marketing/chrome";
@@ -14,7 +15,8 @@ import { OwnerQuestions, PricingPlans, SetupSection } from "@/components/marketi
 import { BlurFade } from "@/components/ui/blur-fade";
 import { Button } from "@/components/ui/button";
 import { INTEGRATIONS as CATALOG } from "@/lib/app/integrations";
-import { CONTROL, COORDINATION, DEMO, DEPARTMENTS_SECTION, FAQ, FINAL_CTA, HERO, INTEGRATIONS, PLATFORM, PRICING, SETUP } from "@/lib/marketing/content";
+import { holidayCopy, TRIAL_SIGNUP_PATH } from "@/lib/holiday/content";
+import { BOOK_CALL_PATH, CONTROL, COORDINATION, DEMO, DEPARTMENTS_SECTION, FAQ, FINAL_CTA, HERO, INTEGRATIONS, PLATFORM, PRICING, SETUP } from "@/lib/marketing/content";
 import { marketingDisplayTitle, marketingLead, marketingPageGutter, marketingSectionTitle, marketingShell, marketingSubhead } from "@/lib/marketing/ui";
 import { sectionLabel } from "@/lib/ui";
 import { cn } from "@/lib/utils";
@@ -126,7 +128,7 @@ function LegacyAnchor({ id }: { id: string }) {
   return <span id={id} aria-hidden className="block scroll-mt-24" />;
 }
 
-export function LandingPage({ trustSection }: { trustSection?: ReactNode }) {
+export function LandingPage({ trustSection, holiday }: { trustSection?: ReactNode; /** The holiday offer while it runs (src/lib/founding/view.ts holidayFrom). */ holiday?: { trialDays: number; endsAt: number; placesLeft: number } | null }) {
   return (
     <>
       {/* 1. Hero */}
@@ -202,7 +204,21 @@ export function LandingPage({ trustSection }: { trustSection?: ReactNode }) {
 
       {/* 8. Pricing */}
       <Section id={PRICING.id} eyebrow={PRICING.eyebrow} headline={PRICING.headline} lead={PRICING.lead}>
-        <PricingPlans />
+        <div className="grid gap-8">
+          {holiday ? (
+            <HolidayOffer
+              holiday={holiday}
+              signupHref={TRIAL_SIGNUP_PATH}
+              page="site"
+              talk={
+                <Link href={BOOK_CALL_PATH} data-cta-position="holiday-talk" className="font-medium text-[#5126c7] underline-offset-4 hover:underline">
+                  {holidayCopy(holiday.trialDays, holiday.endsAt).talk}
+                </Link>
+              }
+            />
+          ) : null}
+          <PricingPlans holiday={holiday} />
+        </div>
       </Section>
 
       {/* 9. Trust, questions, final call to action */}

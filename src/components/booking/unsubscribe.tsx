@@ -10,6 +10,7 @@ import { useState, useSyncExternalStore } from "react";
 
 import { api } from "../../../convex/_generated/api";
 import { unsubscribeFromBookingEmail } from "../../app/b/actions";
+import { messageOf } from "@/lib/app/request-error";
 import { Unavailable } from "./live";
 
 function subscribe(listener: () => void) {
@@ -38,7 +39,7 @@ export function Unsubscribe() {
           disabled={state === "busy"}
           onClick={async () => {
             setState("busy");
-            const result = await unsubscribeFromBookingEmail({ token });
+            const result = await unsubscribeFromBookingEmail({ token }).catch((caught: unknown) => ({ ok: false as const, why: messageOf(caught) }));
             setState(result.ok ? "done" : result.why);
           }}
           className="h-11 rounded-full bg-zinc-900 px-6 text-sm font-medium text-white disabled:opacity-60"

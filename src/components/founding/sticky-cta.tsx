@@ -11,7 +11,7 @@ import { ClaimCta } from "./enrollment";
  * the claim form or the footer is on screen, so it never covers a form field, the consent controls or the
  * legal links, and the page leaves room for it at the bottom.
  */
-export function StickyCta() {
+export function StickyCta({ priceLine }: { priceLine?: { big: string; small: string } }) {
   const [clear, setClear] = useState(false);
   const [consentOpen, setConsentOpen] = useState(false);
   const show = clear && !consentOpen;
@@ -24,7 +24,7 @@ export function StickyCta() {
     return () => mutations.disconnect();
   }, []);
   useEffect(() => {
-    const watched = ["founding-hero", "claim", "founding-footer"].map((id) => document.getElementById(id)).filter((el): el is HTMLElement => el !== null);
+    const watched = ["founding-hero", "claim", "holiday", "founding-footer"].map((id) => document.getElementById(id)).filter((el): el is HTMLElement => el !== null);
     const visible = new Set<string>();
     const observer = new IntersectionObserver(
       (entries) => {
@@ -43,7 +43,8 @@ export function StickyCta() {
     <div aria-hidden={!show} inert={!show} className={`fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur transition-transform duration-200 motion-reduce:transition-none sm:hidden ${show ? "translate-y-0" : "translate-y-full"}`}>
       <div className="flex items-center gap-3">
         <p className="min-w-0 flex-1 text-xs leading-snug text-muted-foreground">
-          <span className="block font-heading text-base text-strong">{FOUNDING_PRICE}/mo</span>first {FOUNDING_MONTHS} months
+          <span className="block font-heading text-base text-strong">{priceLine ? priceLine.big : `${FOUNDING_PRICE}/mo`}</span>
+          {priceLine ? priceLine.small : `first ${FOUNDING_MONTHS} months`}
         </p>
         <ClaimCta position="sticky" className="h-11! flex-[1.6]" />
       </div>

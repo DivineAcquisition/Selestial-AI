@@ -5,6 +5,7 @@
  * the routine follow-ups Selestial is running, and skills waiting for a person. Each state is shown in words
  * and kept apart: prepared, sent, delivered and acted on are four different facts.
  */
+import { messageOf, InputNotice } from "@/lib/app/request-error";
 import { useConvex, useMutation, useQuery } from "convex/react";
 import { useState } from "react";
 
@@ -22,6 +23,8 @@ import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import type { Profile } from "./profile";
 import { Checkbox } from "@/components/ui/selection";
+import { COPY_REFUSED, copyText } from "@/lib/app/clipboard";
+import { openInNewTab } from "@/lib/app/new-tab";
 
 type Requirement = Profile["requirements"][number];
 
@@ -131,10 +134,7 @@ function Files({ profile, row }: { profile: Profile; row: Requirement }) {
               type="button"
               className="inline-flex items-center gap-2 rounded-lg border border-border px-2.5 py-1.5 text-sm text-strong hover:border-brand-500/50"
               onClick={() =>
-                void run(async () => {
-                  const found = await convex.query(api.requirements.fileUrl, { companyId, cleanerId: profile.cleanerId, key: row.key, index });
-                  if (found?.url) window.open(found.url, "_blank", "noopener,noreferrer");
-                })
+                void run(() => openInNewTab(async () => (await convex.query(api.requirements.fileUrl, { companyId, cleanerId: profile.cleanerId, key: row.key, index }))?.url))
               }
             >
               <FileText className="size-4 text-muted-foreground" aria-hidden />
@@ -246,8 +246,7 @@ export function PortalAccessCard({ profile }: { profile: Pick<Profile, "cleanerI
                 onClick={() =>
                   void run(async () => {
                     const { url } = await reveal({ companyId, linkId: live.linkId });
-                    if (!navigator.clipboard) throw new Error("Copying is unavailable in this browser. Open Selestial in a secure browser and try again.");
-                    await navigator.clipboard.writeText(url);
+                    if (!(await copyText(url))) throw new InputNotice(COPY_REFUSED);
                     setCopied(live.linkId);
                     window.setTimeout(() => setCopied(null), 2500);
                   })
@@ -463,7 +462,7 @@ export function InviteManyDialog({ people, onClose }: { people: { cleanerId: str
                   const answer = await invite({ companyId, cleanerId: id as Id<"cleaners"> });
                   out.push({ name: person.name, words: answer.words, ok: answer.status !== "not_sent" });
                 } catch (caught) {
-                  out.push({ name: person.name, words: (caught as { data?: { message?: string } }).data?.message ?? "Not sent.", ok: false });
+                  out.push({ name: person.name, words: messageOf(caught), ok: false });
                 }
               }
               setResults(out);

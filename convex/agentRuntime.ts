@@ -21,6 +21,7 @@ import { byMember, recordEvent } from "./lib/events";
 import { AGENTS, agentValidator, literals, type Agent } from "./lib/statuses";
 import { isOwner } from "./lib/roles";
 import { mayUse } from "./agents/chat/start";
+import { stepWords } from "./agents/runtime/stepWords";
 
 /** Admin area, as Agent Controls: every company function here is refused to a member whose areas leave it out. */
 const { managerQuery, managerMutation, ownerQuery, ownerMutation } = areaBuilders("admin");
@@ -229,6 +230,8 @@ export const run = managerQuery({
         approvalId: step.approvalId ?? null,
         costDollars: step.costMicros !== undefined ? dollars(step.costMicros) : null,
         at: step.at,
+        // The step in plain words; without its input when the run is hidden from this person.
+        words: step.kind === "tool" ? stepWords({ tool: step.tool ?? null, decision: step.decision ?? null, why: step.why ?? null, input: hidden ? null : (step.input ?? null), output: hidden ? null : (step.output ?? null) }) : null,
       })),
     };
   },
