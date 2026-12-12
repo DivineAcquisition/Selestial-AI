@@ -9,6 +9,7 @@
  */
 
 import type * as acquisition from "../acquisition.js";
+import type * as acquisitionFunnel from "../acquisitionFunnel.js";
 import type * as acquisitionIntake from "../acquisitionIntake.js";
 import type * as acquisitionWorkspace from "../acquisitionWorkspace.js";
 import type * as activation from "../activation.js";
@@ -445,10 +446,12 @@ import type * as lib_controls_rules from "../lib/controls/rules.js";
 import type * as lib_coverage from "../lib/coverage.js";
 import type * as lib_csv from "../lib/csv.js";
 import type * as lib_demo_booking from "../lib/demo/booking.js";
+import type * as lib_demo_chain from "../lib/demo/chain.js";
 import type * as lib_demo_fit from "../lib/demo/fit.js";
 import type * as lib_demo_ghl from "../lib/demo/ghl.js";
 import type * as lib_demo_iclosed from "../lib/demo/iclosed.js";
 import type * as lib_demo_intro from "../lib/demo/intro.js";
+import type * as lib_demo_schedule from "../lib/demo/schedule.js";
 import type * as lib_departments from "../lib/departments.js";
 import type * as lib_developer_access from "../lib/developer/access.js";
 import type * as lib_developer_contract from "../lib/developer/contract.js";
@@ -1132,6 +1135,7 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   acquisition: typeof acquisition;
+  acquisitionFunnel: typeof acquisitionFunnel;
   acquisitionIntake: typeof acquisitionIntake;
   acquisitionWorkspace: typeof acquisitionWorkspace;
   activation: typeof activation;
@@ -1568,10 +1572,12 @@ declare const fullApi: ApiFromModules<{
   "lib/coverage": typeof lib_coverage;
   "lib/csv": typeof lib_csv;
   "lib/demo/booking": typeof lib_demo_booking;
+  "lib/demo/chain": typeof lib_demo_chain;
   "lib/demo/fit": typeof lib_demo_fit;
   "lib/demo/ghl": typeof lib_demo_ghl;
   "lib/demo/iclosed": typeof lib_demo_iclosed;
   "lib/demo/intro": typeof lib_demo_intro;
+  "lib/demo/schedule": typeof lib_demo_schedule;
   "lib/departments": typeof lib_departments;
   "lib/developer/access": typeof lib_developer_access;
   "lib/developer/contract": typeof lib_developer_contract;

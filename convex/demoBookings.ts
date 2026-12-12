@@ -23,7 +23,9 @@ import { isIclosedUid, type IclosedEvent } from "./lib/demo/iclosed";
 import { GHL_SECRET_GRACE_MS, ghlSecretHint, ghlSecretHash, isGhlUid, newGhlSecret, type GhlEvent } from "./lib/demo/ghl";
 import { demoFocusValidator } from "./lib/demo/schema";
 import { introEligibility, introFor, recruiterCheckoutOn } from "./lib/demo/intro";
-import { sha256 } from "./lib/agreements/hash";
+import { checkedJourney, journeyArg, type JourneyArg } from "./lib/acquisition/journey";
+import { chainTo, conversionRef, firstVerifiedAt } from "./lib/demo/chain";
+import { queueBookingSchedule } from "./lib/demo/schedule";
 import { recordEvent } from "./lib/events";
 import { ghlAppointment } from "./prospects";
 import { allow, allowShared } from "./lib/rateLimit";
@@ -101,11 +103,21 @@ export const webhookReceived = internalMutation({
     }
     if (event.trigger === "rescheduled" && event.rescheduleUid && event.rescheduleUid !== event.uid) {
       const old = await rowFor(ctx, event.rescheduleUid);
-      const carried = { ...(old?.companyId ? { companyId: old.companyId, linkedBy: old.linkedBy, linkedAt: old.linkedAt } : {}), ...(old?.focus && !row?.focus ? { focus: old.focus, focusSource: old.focusSource, focusAt: old.focusAt } : {}), ...(old?.attribution ? { attribution: old.attribution } : {}) };
+      const carried = {
+        ...(old?.companyId ? { companyId: old.companyId, linkedBy: old.linkedBy, linkedAt: old.linkedAt } : {}),
+        ...(old?.focus && !row?.focus ? { focus: old.focus, focusSource: old.focusSource, focusAt: old.focusAt } : {}),
+        // The acquisition relationship stays with the first booking's campaign and choice.
+        ...(old?.attribution ? { attribution: old.attribution } : {}),
+        ...(old?.touches ? { touches: old.touches } : {}),
+        ...(old?.meta && !row?.meta ? { meta: old.meta } : {}),
+      };
       if (old) await ctx.db.patch(old._id, { status: "rescheduled", rescheduledTo: event.uid, updatedAt: now });
       else await ctx.db.insert("demoBookings", { uid: event.rescheduleUid, status: "rescheduled", rescheduledTo: event.uid, events: [], firstSeenAt: now, updatedAt: now });
       if (row) await ctx.db.patch(row._id, { rescheduledFrom: event.rescheduleUid, ...carried });
     }
+    // Meta's "Schedule", once per booking chain, when the visitor's choice allows it (convex/lib/demo/schedule.ts).
+    const latest = await rowFor(ctx, event.uid);
+    if (latest) await queueBookingSchedule(ctx, latest);
   },
 });
 
@@ -172,6 +184,8 @@ export const ghlReceived = internalMutation({
     } else {
       await ctx.db.insert("demoBookings", { uid: event.uid, provider: "ghl", status, ...facts, ...fit, ...(status === "accepted" ? { verifiedAt: now } : {}), ...focus, events: [event.key], firstSeenAt: now, updatedAt: now });
     }
+    const latest = await rowFor(ctx, event.uid);
+    if (latest) await queueBookingSchedule(ctx, latest);
     return "ok";
   },
 });
@@ -225,6 +239,8 @@ export const iclosedReceived = internalMutation({
     } else {
       await ctx.db.insert("demoBookings", { uid: event.uid, provider: "iclosed", status: event.status, ...facts, ...fit, ...(event.status === "accepted" ? { verifiedAt: now } : {}), events: [event.key], firstSeenAt: now, updatedAt: now });
     }
+    const latest = await rowFor(ctx, event.uid);
+    if (latest) await queueBookingSchedule(ctx, latest);
     return null;
   },
 });
@@ -292,8 +308,35 @@ export type ConfirmResult = { status: "ok"; key: string } | { status: "invalid" 
  * from the browser, so it proves nothing by itself: the page shows details only once Cal.com's signed webhook
  * has confirmed that booking, and an id the webhook never confirms shows nothing at all.
  */
+/**
+ * What the confirmation page's request carried about the visitor (src/lib/attribution/request.ts): campaign
+ * visits, the advertising choice, and Meta's browser facts. Checked again here; nothing unchecked is kept.
+ */
+function bookingFacts(journey: JourneyArg | undefined, now: number): { touches: Doc<"demoBookings">["touches"]; meta: Doc<"demoBookings">["meta"] } {
+  if (!journey) return { touches: undefined, meta: undefined };
+  const facts = checkedJourney(journey, now);
+  const first = facts.attribution?.first;
+  const last = facts.attribution?.last;
+  return {
+    touches: first || last ? { ...(first ? { first } : {}), ...(last ? { last } : {}) } : undefined,
+    meta:
+      facts.consentAt === undefined && !facts.adsAllowed
+        ? undefined
+        : { adsAllowed: facts.adsAllowed, ...(facts.consentAt !== undefined ? { consentAt: facts.consentAt } : {}), ...(facts.fbp ? { fbp: facts.fbp } : {}), ...(facts.fbc ? { fbc: facts.fbc } : {}), ...(facts.userAgent ? { userAgent: facts.userAgent } : {}) },
+  };
+}
+
+/** The choice to keep: a newer one replaces an older one, either way. */
+function newerMeta(existing: Doc<"demoBookings">["meta"], incoming: Doc<"demoBookings">["meta"]): Doc<"demoBookings">["meta"] | null {
+  if (!incoming) return null;
+  if (!existing) return incoming;
+  if ((incoming.consentAt ?? 0) < (existing.consentAt ?? 0)) return null;
+  const same = existing.adsAllowed === incoming.adsAllowed && existing.consentAt === incoming.consentAt && existing.fbp === incoming.fbp && existing.fbc === incoming.fbc;
+  return same ? null : incoming;
+}
+
 export const confirm = serverMutation({
-  args: { uid: v.string(), visitorKey: v.string(), attribution: v.optional(v.object({ source: v.optional(v.string()), medium: v.optional(v.string()), campaign: v.optional(v.string()) })) },
+  args: { uid: v.string(), visitorKey: v.string(), attribution: v.optional(v.object({ source: v.optional(v.string()), medium: v.optional(v.string()), campaign: v.optional(v.string()) })), journey: v.optional(journeyArg) },
   handler: async (ctx, args): Promise<ConfirmResult> => {
     const uid = args.uid.trim();
     if (!UID.test(uid)) return { status: "invalid" };
@@ -301,9 +344,20 @@ export const confirm = serverMutation({
     const now = Date.now();
     const plain = (value?: string) => (value && /^[\w.-]{1,80}$/.test(value) ? value : undefined);
     const attribution = args.attribution ? { source: plain(args.attribution.source), medium: plain(args.attribution.medium), campaign: plain(args.attribution.campaign) } : undefined;
+    const { touches, meta } = bookingFacts(args.journey, now);
+    // The latest campaign visit names the booking's source when the redirect itself carried none.
+    const lastTouch = touches?.last ?? touches?.first;
+    const source = attribution?.source || attribution?.campaign ? attribution : lastTouch ? { source: plain(lastTouch.source), medium: plain(lastTouch.medium), campaign: plain(lastTouch.campaign) } : undefined;
     const row = await rowFor(ctx, uid);
-    if (!row) await ctx.db.insert("demoBookings", { uid, status: "pending", events: [], firstSeenAt: now, updatedAt: now, ...(attribution ? { attribution } : {}) });
-    else if (!row.attribution && attribution) await ctx.db.patch(row._id, { attribution, updatedAt: now });
+    if (!row) {
+      await ctx.db.insert("demoBookings", { uid, status: "pending", events: [], firstSeenAt: now, updatedAt: now, ...(source ? { attribution: source } : {}), ...(touches ? { touches } : {}), ...(meta ? { meta } : {}) });
+    } else {
+      const nextMeta = newerMeta(row.meta, meta);
+      const patch = { ...(!row.attribution && source ? { attribution: source } : {}), ...(!row.touches && touches ? { touches } : {}), ...(nextMeta ? { meta: nextMeta } : {}) };
+      if (Object.keys(patch).length) await ctx.db.patch(row._id, { ...patch, updatedAt: now });
+      // The webhook may already have confirmed it: this request may be what makes it countable.
+      await queueBookingSchedule(ctx, (await ctx.db.get(row._id))!);
+    }
     const key = newKey();
     await ctx.db.insert("demoBookingKeys", { hash: keyHash(key), kind: "confirm", uid, createdAt: now, expiresAt: now + CONFIRM_KEY_LIFE_MS });
     return { status: "ok", key };
@@ -371,7 +425,7 @@ export const view = publicQuery({
        * same on every visit, so the browser and Meta can count it once; and whether it was confirmed recently
        * enough (48 hours, Meta's deduplication window) to count at all. Never the uid itself.
        */
-      conversion: phase === "confirmed" && row.verifiedAt !== undefined ? { ref: conversionRef(row.uid), fresh: now - row.verifiedAt < 48 * HOUR, provider: providerOf(row) } : null,
+      conversion: phase === "confirmed" && row.verifiedAt !== undefined ? await conversionOf(ctx, row, now) : null,
       focus: row.focus ?? null,
       offer: await offerView(ctx, row, now),
     };
@@ -382,10 +436,41 @@ function providerOf(row: Doc<"demoBookings">): "cal" | "ghl" | "iclosed" {
   return row.provider ?? (isGhlUid(row.uid) ? "ghl" : isIclosedUid(row.uid) ? "iclosed" : "cal");
 }
 
-/** A short, stable, non-reversible reference to a booking (letters and digits only). */
-function conversionRef(uid: string): string {
-  return sha256(`selestial.booking-conversion.v1:${uid}`).slice(0, 24);
+/**
+ * The booking chain's conversion: the reference of its FIRST booking, so a reschedule is the same appointment (the
+ * same event id as the server copy, convex/lib/demo/schedule.ts), and fresh only within 48 hours of the first
+ * confirmation.
+ */
+async function conversionOf(ctx: QueryCtx, row: Doc<"demoBookings">, now: number): Promise<{ ref: string; fresh: boolean; provider: "cal" | "ghl" | "iclosed" }> {
+  const chain = await chainTo(ctx, row);
+  const confirmedAt = firstVerifiedAt(chain) ?? row.verifiedAt ?? now;
+  return { ref: conversionRef(chain[0].uid), fresh: now - confirmedAt < 48 * HOUR, provider: providerOf(row) };
 }
+
+export type NoteConsentResult = { status: "ok" } | { status: "invalid" } | { status: "limited" };
+
+/**
+ * The visitor made (or changed) their cookie choice on the confirmation page itself: the web server passes what
+ * the request now carries. A "yes" can make the confirmed booking countable as Meta's "Schedule"; a "no" stops an
+ * unsent one (the choice is checked again at the moment of sending).
+ */
+export const noteConsent = serverMutation({
+  args: { key: v.string(), visitorKey: v.string(), journey: journeyArg },
+  handler: async (ctx, args): Promise<NoteConsentResult> => {
+    if (!(await allow(ctx, `demo-consent:${args.visitorKey.slice(0, 64)}`, 20, HOUR))) return { status: "limited" };
+    const now = Date.now();
+    const key = await keyFor(ctx, args.key, "confirm", now);
+    if (!key || key === "expired") return { status: "invalid" };
+    const found = await current(ctx, key.uid);
+    if (!found) return { status: "invalid" };
+    const { touches, meta } = bookingFacts(args.journey, now);
+    const nextMeta = newerMeta(found.row.meta, meta);
+    const patch = { ...(!found.row.touches && touches ? { touches } : {}), ...(nextMeta ? { meta: nextMeta } : {}) };
+    if (Object.keys(patch).length) await ctx.db.patch(found.row._id, { ...patch, updatedAt: now });
+    await queueBookingSchedule(ctx, (await ctx.db.get(found.row._id))!);
+    return { status: "ok" };
+  },
+});
 
 // ── What the page writes ─────────────────────────────────────────────────────────────────────────
 

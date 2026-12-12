@@ -8,6 +8,7 @@ import { BOOK_CALL_PATH } from "@/lib/marketing/content";
 
 import { trackingTools } from "@/lib/consent/tools";
 
+import { ATTRIBUTION_PARAMS } from "../../../../convex/lib/attribution/model";
 import { ghlUid } from "../../../../convex/lib/demo/ghl";
 
 import { confirmBooking } from "./actions";
@@ -44,7 +45,13 @@ export default async function DemoConfirmedPage({ searchParams }: { searchParams
   if (keys.length > 0) {
     // GHL uid format (historical) or Cal.com uid from redirect
     const uid = ghlUid(first(params.ghl_contact) ?? first(params.contact_id)) ?? first(params.uid) ?? first(params.bookingUid);
-    const result = uid ? await confirmBooking(uid, { source: first(params.utm_source), medium: first(params.utm_medium), campaign: first(params.utm_campaign) }) : null;
+    // Only the campaign parameters are passed on (Meta's dynamic ones included); names and emails never are.
+    const campaign = new URLSearchParams();
+    for (const name of ATTRIBUTION_PARAMS) {
+      const value = first(params[name]);
+      if (value) campaign.set(name, value.slice(0, 200));
+    }
+    const result = uid ? await confirmBooking(uid, { source: first(params.utm_source), medium: first(params.utm_medium), campaign: first(params.utm_campaign) }, campaign.toString()) : null;
     // Outside any try: redirect() works by throwing. Every query is dropped either way.
     redirect(result?.status === "ok" ? `/demo/confirmed#${result.key}` : uid ? "/demo/confirmed#booked" : "/demo/confirmed");
   }

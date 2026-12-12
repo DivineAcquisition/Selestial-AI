@@ -11,7 +11,7 @@
 import { useRef } from "react";
 
 import { BOOKING, BOOKING_ANCHOR, CAL_COM } from "@/lib/campaign/ai-team";
-import { trackCampaign } from "@/lib/campaign/analytics";
+import { trackCampaign, trackCalendarEngaged } from "@/lib/campaign/analytics";
 import { cn } from "@/lib/utils";
 
 import { CalWidget, type CalWidgetState } from "./cal-widget";
@@ -97,6 +97,7 @@ export function CalendarPanel({ heading = BOOKING.calendar.heading, copy = BOOKI
             eventSlug={CAL_COM.eventSlug}
             height={CAL_COM.height}
             onState={onState}
+            onEngaged={() => trackCalendarEngaged("cal")}
             renderStatus={(state, retry) =>
               state === "failed" ? (
                 <div role="alert" className="grid place-items-center gap-3 px-4 py-16 text-center text-sm text-muted-foreground">

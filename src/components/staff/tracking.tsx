@@ -1,15 +1,17 @@
 "use client";
 
 /**
- * Staff › Tracking: Selestial's own advertising measurement (convex/metaConversions.ts, convex/acquisition.ts).
- * Admins only. Shows whether delivery to Meta is set up and working, the recent events with their state, and
- * acquisition numbers from Selestial's payment records.
+ * Staff › Tracking: Selestial's own advertising measurement (convex/metaConversions.ts, convex/acquisition.ts,
+ * convex/acquisitionFunnel.ts). Admins only. Shows the connected Meta dataset and whether delivery is set up and
+ * working, the recent events with their state, the month's campaign funnel (appointments to paying customers, with
+ * costs from the spend an admin entered), and acquisition numbers from Selestial's payment records.
  *
  * What it never shows: the access token (only whether one is set), anyone's email, or a "match quality" score.
  * Meta accepting an event is not Meta matching it to a person or crediting an ad; this page only knows the first.
  */
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
+import { useState } from "react";
 
 import { FormError, useRun } from "@/components/app/form";
 import { PageHeader, Panel } from "@/components/app/shell";
@@ -41,6 +43,7 @@ const STATUS: Record<Row["status"], { label: string; variant: "success" | "info"
   failed: { label: "Failed", variant: "error" },
   suppressed_consent: { label: "Suppressed: consent", variant: "outline" },
   suppressed_duplicate: { label: "Suppressed: duplicate", variant: "outline" },
+  withdrawn: { label: "Withdrawn", variant: "outline" },
 };
 
 const HELD: Record<string, string> = {
@@ -61,13 +64,18 @@ function Fact({ label, value, ok }: { label: string; value: string; ok: boolean 
   );
 }
 
+const thisMonth = () => new Date().toISOString().slice(0, 7);
+
 export function TrackingHealth() {
   const health = useQuery(api.metaConversions.health, {});
   const report = useQuery(api.acquisition.report, { days: 90 });
+  const [month, setMonth] = useState(thisMonth);
+  const funnel = useQuery(api.acquisitionFunnel.funnel, { month });
   return (
     <>
-      <PageHeader title="Tracking" lead="Selestial's own conversion events sent to Meta, and acquisition numbers from Selestial's payment records. Meta accepting an event doesn't mean it matched a person or credited an ad." />
+      <PageHeader title="Tracking" lead="Selestial's own conversion events sent to Meta, and acquisition numbers from Selestial's own records. Meta accepting an event doesn't mean it matched a person or credited an ad." />
       {health === undefined ? <Skeleton className="h-40 rounded-2xl" /> : <HealthPanel health={health} />}
+      {funnel === undefined ? <Skeleton className="mt-4 h-40 rounded-2xl" /> : <FunnelPanel funnel={funnel} month={month} onMonth={setMonth} />}
       {report === undefined ? <Skeleton className="mt-4 h-40 rounded-2xl" /> : <ReportPanel report={report} />}
     </>
   );
@@ -81,11 +89,12 @@ function HealthPanel({ health }: { health: Health }) {
         <div className="grid gap-4 px-4 py-4 sm:px-5">
           <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
             <Fact label="Delivery" value={health.delivering ? (health.testMode ? "On (Test Events)" : "On") : "Off"} ok={health.delivering} />
-            <Fact label="Dataset (Pixel) id" value={health.pixelConfigured ? "Set" : "Not set"} ok={health.pixelConfigured} />
+            <Fact label="Dataset (Pixel) id" value={health.datasetId ?? "Not set"} ok={health.pixelConfigured} />
             <Fact label="Server token" value={health.tokenConfigured ? "Set (value hidden)" : "Not set"} ok={health.tokenConfigured} />
             <Fact label="Backend" value={`${health.environment === "production" ? "Production" : "Not production"} · Graph ${health.graphVersion}`} ok={null} />
           </dl>
           {!health.delivering && health.heldReason ? <p className="text-sm text-strong">{HELD[health.heldReason]}</p> : null}
+          <ConnectionCheck health={health} />
           {health.testMode ? <p className="text-sm text-strong">A test code is set. Events show in Meta’s Test Events, and Meta still counts them in Events Manager. Remove META_TEST_EVENT_CODE for normal delivery.</p> : null}
           <dl className="grid grid-cols-2 gap-4 sm:grid-cols-5">
             <Fact label="Last accepted" value={health.lastAccepted ? `${health.lastAccepted.eventName} · ${when(health.lastAccepted.at)}` : "None yet"} ok={null} />
@@ -93,7 +102,9 @@ function HealthPanel({ health }: { health: Health }) {
             <Fact label="Held" value={String(health.counts.held)} ok={null} />
             <Fact label="Failed" value={String(health.counts.failed)} ok={health.counts.failed === 0} />
             <Fact label="Suppressed (consent)" value={String(health.counts.suppressedConsent)} ok={null} />
+            <Fact label="Withdrawn" value={String(health.counts.withdrawn)} ok={null} />
           </dl>
+          {health.counts.otherDataset > 0 ? <p className="text-sm text-strong">{health.counts.otherDataset} waiting event{health.counts.otherDataset === 1 ? " was" : "s were"} queued for another dataset and will be withdrawn, not sent to {health.datasetId}.</p> : null}
           <p className="text-xs text-muted-foreground">Counts cover the latest {health.sampleSize} events.</p>
         </div>
       </Panel>
@@ -136,6 +147,7 @@ function EventRow({ row }: { row: Row }) {
       <td className="px-4 py-2 sm:px-5">
         <p className="font-medium text-strong">{row.eventName}</p>
         <p className="font-mono text-xs text-muted-foreground">{row.eventId}</p>
+        {row.datasetId ? <p className="text-xs text-muted-foreground">Dataset {row.datasetId}</p> : null}
       </td>
       <td className="py-2">{row.company}</td>
       <td className="py-2">
@@ -159,6 +171,118 @@ function EventRow({ row }: { row: Row }) {
         <FormError message={error} />
       </td>
     </tr>
+  );
+}
+
+/** "Check connection": asks Meta, through the backend, whether the server token can read the configured dataset. */
+function ConnectionCheck({ health }: { health: Health }) {
+  const check = useMutation(api.metaConversions.checkConnection);
+  const { busy, error, run } = useRun();
+  const last = health.lastCheck;
+  return (
+    <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border px-3 py-2.5">
+      <div className="grid min-w-0 flex-1 gap-0.5">
+        <p className="text-sm font-medium text-strong">Connection</p>
+        <p className="text-sm text-muted-foreground">
+          {last ? `${last.ok ? "Verified" : "Failed"} ${when(last.at)}: ${last.message}${last.current ? "" : " (checked against another dataset; check again)"}` : "Not checked yet. Checking reads the dataset with the server token and sends no event."}
+        </p>
+      </div>
+      <Button size="sm" variant="secondary" loading={busy} disabled={!health.pixelConfigured || !health.tokenConfigured} onClick={() => void run(() => check({}))}>
+        Check connection
+      </Button>
+      <FormError message={error} />
+    </div>
+  );
+}
+
+type Funnel = FunctionReturnType<typeof api.acquisitionFunnel.funnel>;
+
+function FunnelPanel({ funnel, month, onMonth }: { funnel: Funnel; month: string; onMonth: (month: string) => void }) {
+  const save = useMutation(api.acquisitionFunnel.setSpend);
+  const { busy, error, run } = useRun();
+  const [spend, setSpend] = useState("");
+  const a = funnel.appointments;
+  const cost = (cents: number | null) => (cents === null ? (funnel.spend ? "—" : "Enter spend") : money(cents, funnel.spend?.currency ?? "usd"));
+  return (
+    <Panel title="Campaign funnel" className="mt-4">
+      <div className="grid gap-4 px-4 py-4 sm:px-5">
+        <div className="flex flex-wrap items-end gap-3">
+          <label className="grid gap-1 text-xs text-muted-foreground">
+            Month (UTC)
+            <input type="month" value={month} onChange={(e) => e.target.value && onMonth(e.target.value)} className="h-9 rounded-lg border border-border bg-white px-2 text-sm text-strong" />
+          </label>
+          <form
+            className="flex flex-wrap items-end gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const dollars = Number(spend.replace(/[$,\s]/g, ""));
+              if (!Number.isFinite(dollars) || dollars < 0) return;
+              void run(() => save({ month, amountCents: Math.round(dollars * 100) })).then(() => setSpend(""));
+            }}
+          >
+            <label className="grid gap-1 text-xs text-muted-foreground">
+              Meta ad spend for {month}
+              <input inputMode="decimal" value={spend} onChange={(e) => setSpend(e.target.value)} placeholder={funnel.spend ? money(funnel.spend.cents, funnel.spend.currency) : "$0.00"} className="h-9 w-36 rounded-lg border border-border bg-white px-2 text-sm text-strong" />
+            </label>
+            <Button size="sm" variant="secondary" type="submit" loading={busy} disabled={!spend.trim()}>
+              Save spend
+            </Button>
+          </form>
+          <FormError message={error} />
+        </div>
+        <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+          <Fact label="Website visitors" value="In Vercel Web Analytics" ok={null} />
+          <Fact label="Confirmed appointments" value={`${a.confirmed}${a.cancelled ? ` (+${a.cancelled} cancelled)` : ""}`} ok={null} />
+          <Fact label="Attended / no-show / not recorded" value={`${a.attended} / ${a.noShow} / ${a.unrecorded}`} ok={null} />
+          <Fact label="Qualified sales calls" value={String(a.qualified)} ok={null} />
+          <Fact label="Registrations" value={String(funnel.registrations)} ok={null} />
+          <Fact label="Trial activations" value={String(funnel.trials)} ok={null} />
+          <Fact label="First applicant received" value={String(funnel.firstApplicants)} ok={null} />
+          <Fact label="New paying customers" value={`${funnel.paying} · ${totals(funnel.revenue)}`} ok={null} />
+          <Fact label="Cost per booked appointment" value={cost(funnel.costs.perAppointment)} ok={null} />
+          <Fact label="Cost per registration" value={cost(funnel.costs.perRegistration)} ok={null} />
+          <Fact label="Customer acquisition cost" value={cost(funnel.costs.perPayingCustomer)} ok={null} />
+          <Fact label="Conversion events failed" value={String(funnel.delivery.failed)} ok={funnel.delivery.failed === 0} />
+        </dl>
+        <p className="text-xs text-muted-foreground">
+          Schedule events this month: {funnel.delivery.scheduleQueued} queued for Meta, {funnel.delivery.scheduleAccepted} accepted. {a.withAdsChoice} of {a.confirmed} appointments came with an advertising “yes”; the others are counted here but never sent to Meta. Qualified means attended with a strong or potential full-platform fit from the booking questions. Costs use only the spend entered above.
+          {funnel.env === "sandbox" ? " Billing is in sandbox: payments are test payments." : ""}
+        </p>
+        {funnel.byCampaign.length === 0 ? (
+          <p className="text-sm text-muted-foreground">Nothing recorded for this month yet.</p>
+        ) : (
+          <div className="relative overflow-x-auto">
+            <table className="w-full min-w-[640px] text-sm">
+              <caption className="sr-only">The month by first campaign visit</caption>
+              <thead>
+                <tr className="text-left text-xs text-muted-foreground">
+                  <th scope="col" className="py-1.5 font-medium">First touch (source / medium / campaign)</th>
+                  <th scope="col" className="py-1.5 font-medium">Appointments</th>
+                  <th scope="col" className="py-1.5 font-medium">Attended</th>
+                  <th scope="col" className="py-1.5 font-medium">Registrations</th>
+                  <th scope="col" className="py-1.5 font-medium">Trials</th>
+                  <th scope="col" className="py-1.5 font-medium">Paying</th>
+                  <th scope="col" className="py-1.5 font-medium">Revenue</th>
+                </tr>
+              </thead>
+              <tbody>
+                {funnel.byCampaign.map((row) => (
+                  <tr key={row.label} className="border-t border-border">
+                    <td className="py-1.5">{row.label}</td>
+                    <td className="py-1.5 tabular-nums">{row.appointments}</td>
+                    <td className="py-1.5 tabular-nums">{row.attended}</td>
+                    <td className="py-1.5 tabular-nums">{row.registrations}</td>
+                    <td className="py-1.5 tabular-nums">{row.trials}</td>
+                    <td className="py-1.5 tabular-nums">{row.paying}</td>
+                    <td className="py-1.5 tabular-nums">{totals(row.cents)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </Panel>
   );
 }
 

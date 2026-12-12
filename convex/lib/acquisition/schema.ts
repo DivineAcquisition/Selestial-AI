@@ -29,7 +29,7 @@ export const touchValidator = v.object({
   at: v.number(),
 });
 
-export const META_EVENT_NAMES = ["CompleteRegistration", "InitiateCheckout", "StartTrial", "FirstApplicantReceived", "Subscribe", "Purchase", "PlanUpgraded"] as const;
+export const META_EVENT_NAMES = ["Schedule", "CompleteRegistration", "InitiateCheckout", "StartTrial", "FirstApplicantReceived", "Subscribe", "Purchase", "PlanUpgraded"] as const;
 export type MetaEventName = (typeof META_EVENT_NAMES)[number];
 
 /**
@@ -41,8 +41,10 @@ export type MetaEventName = (typeof META_EVENT_NAMES)[number];
  *   suppressed_consent  never sent: advertising wasn't allowed for this journey
  *   suppressed_duplicate never sent: the same business event already has a row
  *   held                not sent because delivery is off or not configured; sent once it's on, if still young enough
+ *   withdrawn           never sent: the business fact stopped holding before it went (a booking cancelled), or it was
+ *                       queued for another dataset than the one configured now (META_PIXEL_ID changed)
  */
-export const META_STATUSES = ["pending", "sending", "accepted", "retry", "failed", "suppressed_consent", "suppressed_duplicate", "held"] as const;
+export const META_STATUSES = ["pending", "sending", "accepted", "retry", "failed", "suppressed_consent", "suppressed_duplicate", "held", "withdrawn"] as const;
 export type MetaStatus = (typeof META_STATUSES)[number];
 
 export const PRODUCT_VALIDATOR = literals(PRODUCTS);
@@ -104,7 +106,15 @@ export const acquisitionTables = {
     /** Fixed when the row is made: `<kind>_<opaque id>`. Shared with the browser copy, reused by every retry. */
     eventId: v.string(),
     eventName: literals(META_EVENT_NAMES),
-    companyId: v.id("companies"),
+    /** The company the event is about. Absent only for Schedule, which happens before there is a company. */
+    companyId: v.optional(v.id("companies")),
+    /** Schedule only: the demo booking (the first one of its reschedule chain) the event is about. */
+    demoBookingId: v.optional(v.id("demoBookings")),
+    /**
+     * The Meta dataset (Pixel) the event was queued for: META_PIXEL_ID when the row was made. A row is only ever
+     * sent to that dataset, so changing META_PIXEL_ID never sends older events to the new one.
+     */
+    datasetId: v.optional(v.string()),
     revenueEventId: v.optional(v.id("revenueEvents")),
     product: v.optional(PRODUCT_VALIDATOR),
     valueCents: v.optional(v.number()),
@@ -131,4 +141,33 @@ export const acquisitionTables = {
     .index("by_status_next", ["status", "nextAttemptAt"])
     .index("by_company", ["companyId", "createdAt"])
     .index("by_created", ["createdAt"]),
+
+  /**
+   * Staff › Tracking "Check connection": whether the server token could read the configured dataset, asked of
+   * Meta by a Selestial admin. Only the answer is kept: never the token, never anything Meta returned besides the
+   * dataset's id and name.
+   */
+  metaConnectionChecks: defineTable({
+    datasetId: v.union(v.string(), v.null()),
+    ok: v.boolean(),
+    datasetName: v.optional(v.string()),
+    message: v.string(),
+    checkedBy: v.id("staff"),
+    at: v.number(),
+  }).index("by_at", ["at"]),
+
+  /**
+   * Selestial's own advertising spend, entered by an admin per calendar month (Staff › Tracking), so cost per
+   * booked call, per registration and per new paying company can be worked out. Never read from an ad account.
+   */
+  acquisitionSpend: defineTable({
+    /** "2026-12". */
+    month: v.string(),
+    channel: v.literal("meta"),
+    amountCents: v.number(),
+    currency: v.string(),
+    note: v.optional(v.string()),
+    enteredBy: v.id("staff"),
+    updatedAt: v.number(),
+  }).index("by_month_channel", ["month", "channel"]),
 };

@@ -56,6 +56,25 @@ export function trackPixel(event: "PageView" | "ViewContent" | "CompleteRegistra
   return true;
 }
 
+/**
+ * Selestial's own custom events (Meta's trackCustom), never a standard conversion. Only "CalendarEngaged": the
+ * visitor started using the booking calendar. It is engagement, not an appointment: Schedule comes only from a
+ * booking the calendar's webhook confirmed.
+ */
+export function trackPixelCustom(event: "CalendarEngaged", input: { once: string; data?: Data }): boolean {
+  const f = fbq();
+  if (!f) return false;
+  const key = `custom:${event}:${input.once}`;
+  if (sent.has(key)) return false;
+  sent.add(key);
+  try {
+    f("trackCustom", event, safe(input.data));
+  } catch {
+    // Measurement never breaks the page.
+  }
+  return true;
+}
+
 /** Tests only. */
 export function resetPixelForTests() {
   sent.clear();

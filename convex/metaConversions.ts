@@ -11,12 +11,17 @@
  *
  *   Consent. A row is sent only when the company's journey says advertising was allowed (the visitor's choice
  *   on the public site, carried with the attribution record). Otherwise it is kept as suppressed_consent: the
- *   Conversions API is never a way around a "no".
+ *   Conversions API is never a way around a "no". Schedule (a demo booking, before any company exists) reads the
+ *   choice the confirmation page's request carried (convex/lib/demo/schedule.ts).
+ *
+ *   One dataset. Each row records the dataset (META_PIXEL_ID) it was queued for and is only ever sent there:
+ *   when META_PIXEL_ID changes, rows queued for the old dataset are withdrawn, never sent to the new one.
  *
  *   What Meta receives: the event name and id, its time, the Selestial page it happened on (path only), the
  *   owner's email hashed (SHA-256, normalized as Meta requires), the company id hashed, Meta's own browser
  *   cookies (_fbp, _fbc) and the browser's user agent when they were collected under that choice, and for a
- *   purchase its product, value and currency. Never applicant, cleaner, customer or employee data, messages,
+ *   purchase its product, value and currency. For Schedule: the booking attendee's email hashed, and the same
+ *   browser facts from the confirmation page. Never applicant, cleaner, customer or employee data, messages,
  *   documents, links with tokens, or anything typed into a form.
  */
 import { v } from "convex/values";
@@ -29,8 +34,15 @@ import type { Product } from "./lib/acquisition/classify";
 import { staffMutation, staffQuery } from "./lib/builders";
 import { notAllowed, userError } from "./lib/errors";
 import { appOrigin } from "./lib/invitations";
-import { cleanUserAgent, deliveryState, eventSourceUrl, hashedEmail, hashedExternalId, metaConfig, RETRY_DELAYS_MS, sendEvents, SEND_WINDOW_MS, validFbc, validFbp, type ServerEvent } from "./lib/meta/capi";
+import { checkDataset, cleanUserAgent, deliveryState, eventSourceUrl, hashedEmail, hashedExternalId, metaConfig, RETRY_DELAYS_MS, sendEvents, SEND_WINDOW_MS, validFbc, validFbp, type ServerEvent } from "./lib/meta/capi";
+import { chainConsent, chainTo, currentOf } from "./lib/demo/chain";
 import { isPresenterDemo } from "./lib/presenter/identity";
+
+/** The public site, where a demo is booked: SITE_ORIGIN on the deployment (https://www.selestial.io in production). */
+function publicOrigin(): string {
+  const value = process.env.SITE_ORIGIN?.trim().replace(/\/+$/, "") ?? "";
+  return /^https:\/\/[a-z0-9.-]+$/i.test(value) ? value : "https://www.selestial.io";
+}
 
 const MINUTE = 60_000;
 const STUCK_MS = 10 * MINUTE;
@@ -39,7 +51,12 @@ export type QueueInput = {
   eventName: MetaEventName;
   /** The business event's own opaque id, e.g. `purchase_<revenueEvents id>`. */
   eventId: string;
-  companyId: Id<"companies">;
+  /** The company the event is about; its journey holds the advertising choice. */
+  companyId?: Id<"companies">;
+  /** Schedule: the first booking of the chain. Its choice is passed as `adsAllowed`. */
+  demoBookingId?: Id<"demoBookings">;
+  /** Only without a company: the advertising choice the caller already checked. */
+  adsAllowed?: boolean;
   occurredAt: number;
   sourcePath: string;
   product?: Product;
@@ -60,16 +77,23 @@ export async function queueMetaEvent(ctx: MutationCtx, input: QueueInput): Promi
     .withIndex("by_event_id", (q) => q.eq("eventId", input.eventId))
     .first();
   if (existing) return { eventId: existing.eventId, created: false, status: existing.status };
-  const journey = await ctx.db
-    .query("acquisitionJourneys")
-    .withIndex("by_company", (q) => q.eq("companyId", input.companyId))
-    .first();
+  const companyId = input.companyId;
+  const journey = companyId
+    ? await ctx.db
+        .query("acquisitionJourneys")
+        .withIndex("by_company", (q) => q.eq("companyId", companyId))
+        .first()
+    : null;
+  const adsAllowed = companyId ? journey?.adsAllowed === true : input.adsAllowed === true;
   const now = Date.now();
-  const status: Doc<"metaEvents">["status"] = journey?.adsAllowed ? "pending" : "suppressed_consent";
+  const status: Doc<"metaEvents">["status"] = adsAllowed ? "pending" : "suppressed_consent";
+  const datasetId = metaConfig().pixelId;
   const id = await ctx.db.insert("metaEvents", {
     eventId: input.eventId,
     eventName: input.eventName,
-    companyId: input.companyId,
+    ...(companyId ? { companyId } : {}),
+    ...(input.demoBookingId ? { demoBookingId: input.demoBookingId } : {}),
+    ...(datasetId ? { datasetId } : {}),
     ...(input.revenueEventId ? { revenueEventId: input.revenueEventId } : {}),
     ...(input.product ? { product: input.product } : {}),
     ...(input.valueCents !== undefined ? { valueCents: input.valueCents } : {}),
@@ -87,10 +111,23 @@ export async function queueMetaEvent(ctx: MutationCtx, input: QueueInput): Promi
 
 // ── Sending ───────────────────────────────────────────────────────────────────────────────────────
 
+/**
+ * Rows made before each row recorded its dataset (December 12, 2026). Any such row still unsent is withdrawn rather
+ * than sent, because which dataset it was meant for isn't known.
+ */
+export const DATASET_RECORDED_SINCE = Date.UTC(2026, 11, 12, 0, 0, 0);
+
+/** Why a row must not go to the dataset configured now, or null when it may. */
+export function datasetMismatch(row: Pick<Doc<"metaEvents">, "datasetId" | "createdAt">, pixelId: string | null): string | null {
+  if (!pixelId) return null;
+  if (row.datasetId === undefined) return row.createdAt < DATASET_RECORDED_SINCE ? "Queued before events recorded their dataset; not sent to the dataset configured now." : null;
+  return row.datasetId === pixelId ? null : `Queued for dataset ${row.datasetId}; META_PIXEL_ID is now ${pixelId}, so it isn't sent to the new dataset.`;
+}
+
 /** Takes a row for sending, if it is due. Only one send can hold it. */
 export const claim = internalMutation({
   args: { id: v.id("metaEvents") },
-  handler: async (ctx, args): Promise<"claimed" | "not_due" | "held" | "too_old"> => {
+  handler: async (ctx, args): Promise<"claimed" | "not_due" | "held" | "too_old" | "withdrawn"> => {
     const row = await ctx.db.get(args.id);
     if (!row) return "not_due";
     const now = Date.now();
@@ -100,12 +137,19 @@ export const claim = internalMutation({
       await ctx.db.patch(row._id, { status: "failed", lastError: "Older than Meta's 7-day limit for events; not sent.", nextAttemptAt: undefined, updatedAt: now });
       return "too_old";
     }
-    const state = deliveryState(metaConfig());
+    const config = metaConfig();
+    const mismatch = datasetMismatch(row, config.pixelId);
+    if (mismatch) {
+      await ctx.db.patch(row._id, { status: "withdrawn", lastError: mismatch, nextAttemptAt: undefined, updatedAt: now });
+      return "withdrawn";
+    }
+    const state = deliveryState(config);
     if (!state.ok) {
       if (row.status !== "held") await ctx.db.patch(row._id, { status: "held", lastError: heldWords(state.reason), updatedAt: now });
       return "held";
     }
-    await ctx.db.patch(row._id, { status: "sending", attempts: row.attempts + 1, updatedAt: now });
+    // A row queued while no dataset was configured belongs to the first one it is sent to.
+    await ctx.db.patch(row._id, { status: "sending", attempts: row.attempts + 1, ...(row.datasetId === undefined && config.pixelId ? { datasetId: config.pixelId } : {}), updatedAt: now });
     return "claimed";
   },
 });
@@ -116,22 +160,42 @@ function heldWords(reason: "not_configured" | "switched_off" | "needs_test_code"
   return "Held: this isn't the production backend, and META_TEST_EVENT_CODE isn't set.";
 }
 
-/** What the send needs, read in one place. The owner's email never leaves this function unhashed. */
-type Material = { row: Doc<"metaEvents">; adsAllowed: boolean; email: string | null; fbp: string | null; fbc: string | null; userAgent: string | null };
+/** What the send needs, read in one place. The owner's (or attendee's) email never leaves this function unhashed. */
+type Material = { row: Doc<"metaEvents">; adsAllowed: boolean; withdrawn: string | null; email: string | null; fbp: string | null; fbc: string | null; userAgent: string | null };
 
 export const material = internalQuery({
   args: { id: v.id("metaEvents") },
   handler: async (ctx, args): Promise<Material | null> => {
     const row = await ctx.db.get(args.id);
     if (!row) return null;
+    if (row.demoBookingId) {
+      const root = await ctx.db.get(row.demoBookingId);
+      if (!root) return { row, adsAllowed: false, withdrawn: "The booking no longer exists.", email: null, fbp: null, fbc: null, userAgent: null };
+      const current = await currentOf(ctx, root);
+      const chain = await chainTo(ctx, current);
+      const consent = chainConsent(chain);
+      return {
+        row,
+        adsAllowed: consent?.adsAllowed === true,
+        // Only a booking that is still on is a scheduled appointment.
+        withdrawn: current.status === "accepted" ? null : current.status === "cancelled" ? "The booking was cancelled before the event was sent." : `The booking is ${current.status}, not confirmed.`,
+        email: current.attendeeEmail ?? root.attendeeEmail ?? null,
+        fbp: consent?.adsAllowed ? (consent.fbp ?? null) : null,
+        fbc: consent?.adsAllowed ? (consent.fbc ?? null) : null,
+        userAgent: consent?.userAgent ?? null,
+      };
+    }
+    const companyId = row.companyId;
+    if (!companyId) return { row, adsAllowed: false, withdrawn: "The event names neither a company nor a booking.", email: null, fbp: null, fbc: null, userAgent: null };
     const journey = await ctx.db
       .query("acquisitionJourneys")
-      .withIndex("by_company", (q) => q.eq("companyId", row.companyId))
+      .withIndex("by_company", (q) => q.eq("companyId", companyId))
       .first();
     const owner = journey?.ownerMemberId ? await ctx.db.get(journey.ownerMemberId) : null;
     return {
       row,
       adsAllowed: journey?.adsAllowed === true,
+      withdrawn: null,
       email: owner && owner.companyId === row.companyId ? owner.email : null,
       fbp: journey?.fbp ?? null,
       fbc: journey?.fbc ?? null,
@@ -148,6 +212,7 @@ export const settle = internalMutation({
       v.object({ kind: v.literal("retry"), status: v.union(v.number(), v.null()), message: v.string() }),
       v.object({ kind: v.literal("rejected"), status: v.union(v.number(), v.null()), message: v.string() }),
       v.object({ kind: v.literal("suppressed_consent") }),
+      v.object({ kind: v.literal("withdrawn"), message: v.string() }),
     ),
   },
   handler: async (ctx, args) => {
@@ -159,6 +224,8 @@ export const settle = internalMutation({
       await ctx.db.patch(row._id, { status: "accepted", acceptedAt: now, traceId: o.traceId ?? undefined, test: o.test, lastError: undefined, nextAttemptAt: undefined, httpStatus: 200, updatedAt: now });
     } else if (o.kind === "suppressed_consent") {
       await ctx.db.patch(row._id, { status: "suppressed_consent", nextAttemptAt: undefined, updatedAt: now });
+    } else if (o.kind === "withdrawn") {
+      await ctx.db.patch(row._id, { status: "withdrawn", lastError: o.message, nextAttemptAt: undefined, updatedAt: now });
     } else if (o.kind === "rejected") {
       await ctx.db.patch(row._id, { status: "failed", lastError: o.message, httpStatus: o.status ?? undefined, nextAttemptAt: undefined, updatedAt: now });
     } else {
@@ -189,13 +256,15 @@ export async function buildServerEvent(input: { row: Doc<"metaEvents">; email: s
     event_source_url: eventSourceUrl(input.origin, row.sourcePath),
     user_data: {
       ...(em ? { em: [em] } : {}),
-      external_id: [await hashedExternalId(row.companyId)],
+      ...(row.companyId ? { external_id: [await hashedExternalId(row.companyId)] } : {}),
       ...(fbp ? { fbp } : {}),
       ...(fbc ? { fbc } : {}),
       ...(ua ? { client_user_agent: ua } : {}),
     },
   };
-  if (row.product || row.valueCents !== undefined) {
+  if (row.eventName === "Schedule") {
+    event.custom_data = { content_name: "selestial_call", content_category: "sales_call" };
+  } else if (row.product || row.valueCents !== undefined) {
     event.custom_data = {
       ...(row.valueCents !== undefined && row.currency ? { value: Math.round(row.valueCents) / 100, currency: row.currency.toUpperCase() } : {}),
       ...(row.product ? { content_ids: [row.product], content_type: "product" as const, content_name: row.product } : {}),
@@ -211,6 +280,10 @@ export const deliver = internalAction({
     if (claimed !== "claimed") return claimed;
     const m: Material | null = await ctx.runQuery(internal.metaConversions.material, { id: args.id });
     if (!m) return "missing";
+    if (m.withdrawn) {
+      await ctx.runMutation(internal.metaConversions.settle, { id: args.id, outcome: { kind: "withdrawn", message: m.withdrawn } });
+      return "withdrawn";
+    }
     // The choice is checked again at the moment of sending, not only when the row was made.
     if (!m.adsAllowed) {
       await ctx.runMutation(internal.metaConversions.settle, { id: args.id, outcome: { kind: "suppressed_consent" } });
@@ -222,7 +295,9 @@ export const deliver = internalAction({
       await ctx.runMutation(internal.metaConversions.settle, { id: args.id, outcome: { kind: "retry", status: null, message: heldWords(state.reason) } });
       return "held";
     }
-    const event = await buildServerEvent({ row: m.row, email: m.email, fbp: m.fbp, fbc: m.fbc, userAgent: m.userAgent, origin: appOrigin() ?? "https://app.selestial.io" });
+    // A booking happens on the public site; everything else in the workspace.
+    const origin = m.row.eventName === "Schedule" ? publicOrigin() : (appOrigin() ?? "https://app.selestial.io");
+    const event = await buildServerEvent({ row: m.row, email: m.email, fbp: m.fbp, fbc: m.fbc, userAgent: m.userAgent, origin });
     const result = await sendEvents(config, [event], state.testEventCode);
     if (result.kind === "accepted") {
       await ctx.runMutation(internal.metaConversions.settle, { id: args.id, outcome: { kind: "accepted", traceId: result.traceId, test: state.testEventCode !== null } });
@@ -273,11 +348,16 @@ export const health = staffQuery({
     const lastAccepted = recent.find((row) => row.status === "accepted") ?? null;
     const companies = new Map<string, string>();
     for (const row of recent.slice(0, 50)) {
-      if (!companies.has(row.companyId)) companies.set(row.companyId, (await ctx.db.get(row.companyId))?.name ?? "Deleted company");
+      if (row.companyId && !companies.has(row.companyId)) companies.set(row.companyId, (await ctx.db.get(row.companyId))?.name ?? "Deleted company");
     }
+    const check = await ctx.db.query("metaConnectionChecks").withIndex("by_at").order("desc").first();
     const now = Date.now();
+    // Rows still waiting that were queued for another dataset than the one configured now: they will be withdrawn.
+    const otherDataset = recent.filter((row) => ["pending", "retry", "held", "sending"].includes(row.status) && datasetMismatch(row, config.pixelId) !== null).length;
     return {
       environment: config.environment,
+      /** Public (the same id the Pixel uses on the website). Never the token. */
+      datasetId: config.pixelId,
       pixelConfigured: config.pixelId !== null,
       tokenConfigured: config.token !== null,
       switchedOn: config.switchedOn,
@@ -285,14 +365,16 @@ export const health = staffQuery({
       testMode: config.testEventCode !== null,
       delivering: state.ok,
       heldReason: state.ok ? null : state.reason,
-      counts: { pending: count("pending") + count("sending") + count("retry"), held: count("held"), failed: count("failed"), accepted: count("accepted"), suppressedConsent: count("suppressed_consent"), suppressedDuplicate: count("suppressed_duplicate") },
+      counts: { pending: count("pending") + count("sending") + count("retry"), held: count("held"), failed: count("failed"), accepted: count("accepted"), suppressedConsent: count("suppressed_consent"), suppressedDuplicate: count("suppressed_duplicate"), withdrawn: count("withdrawn"), otherDataset },
+      lastCheck: check ? { ok: check.ok, datasetId: check.datasetId, datasetName: check.datasetName ?? null, message: check.message, at: check.at, current: check.datasetId === config.pixelId } : null,
       sampleSize: recent.length,
       lastAccepted: lastAccepted ? { eventName: lastAccepted.eventName, at: lastAccepted.acceptedAt ?? lastAccepted.updatedAt, test: lastAccepted.test === true } : null,
       events: recent.slice(0, 50).map((row) => ({
         id: row._id,
         eventName: row.eventName,
         eventId: row.eventId,
-        company: companies.get(row.companyId) ?? "",
+        company: row.companyId ? (companies.get(row.companyId) ?? "") : row.demoBookingId ? "Demo booking" : "",
+        datasetId: row.datasetId ?? null,
         product: row.product ?? null,
         valueCents: row.valueCents ?? null,
         currency: row.currency ?? null,
@@ -306,6 +388,38 @@ export const health = staffQuery({
         retryable: row.status === "failed" && now - row.occurredAt < SEND_WINDOW_MS && RETRYABLE_FAILURE.test(row.lastError ?? ""),
       })),
     };
+  },
+});
+
+/** Records an admin's connection check (below). */
+export const recordCheck = internalMutation({
+  args: { staffId: v.id("staff"), datasetId: v.union(v.string(), v.null()), ok: v.boolean(), datasetName: v.optional(v.string()), message: v.string() },
+  handler: async (ctx, args) => {
+    await ctx.db.insert("metaConnectionChecks", { datasetId: args.datasetId, ok: args.ok, ...(args.datasetName ? { datasetName: args.datasetName } : {}), message: args.message.slice(0, 300), checkedBy: args.staffId, at: Date.now() });
+  },
+});
+
+export const runCheck = internalAction({
+  args: { staffId: v.id("staff") },
+  handler: async (ctx, args): Promise<boolean> => {
+    const config = metaConfig();
+    const result = await checkDataset(config);
+    const message = result.ok ? `The token can read dataset ${result.datasetId}${result.name ? ` (${result.name})` : ""}.` : result.message;
+    await ctx.runMutation(internal.metaConversions.recordCheck, { staffId: args.staffId, datasetId: config.pixelId, ok: result.ok, ...(result.ok && result.name ? { datasetName: result.name } : {}), message });
+    return result.ok;
+  },
+});
+
+/**
+ * Staff › Tracking "Check connection" (admins): asks Meta whether the server token can read the configured
+ * dataset, without sending an event. The answer appears in the health panel (lastCheck); never the token.
+ */
+export const checkConnection = staffMutation({
+  args: {},
+  adminOnly: true,
+  handler: async (ctx) => {
+    await ctx.scheduler.runAfter(0, internal.metaConversions.runCheck, { staffId: ctx.staff._id });
+    return null;
   },
 });
 

@@ -4,6 +4,12 @@ Selestial's own advertising measurement for its Facebook and Instagram ads. It c
 click, through sign-up and checkout, to the company's first successful subscription payment. It is not a
 feature for customers.
 
+**Dataset.** Selestial's own dataset (Pixel) is **`1177194188060448`** (since December 12, 2026; it replaced
+`350913587937360`). It is public and the same id is used by the browser Pixel (`NEXT_PUBLIC_META_PIXEL_ID`) and
+the Conversions API (`META_PIXEL_ID`). It has nothing to do with the ad accounts customers connect to the
+Marketing Agent (`META_APP_ID`, `META_AD_ACCESS_TOKEN` and each company's own connection), which this never
+reads or writes.
+
 Meta's documentation was read on November 29, 2026. The current Graph API version is v27.0 (introduced
 November 4, 2026). The facts this design relies on are in `convex/lib/meta/capi.ts`.
 
@@ -13,6 +19,8 @@ November 4, 2026). The facts this design relies on are in `convex/lib/meta/capi.
 |---|---|---|---|---|
 | `PageView` | Public marketing pages on the consent allow-list | Pixel (browser) | Once per page path per page load. A re-render or a query-string change does not count. | Browser only. Meta deduplication is not needed. |
 | `ViewContent` | `/recruiter`, the recruiter offer (product `recruiter`). The home page, `/founding`, `/ai-team` and `/book-a-call` send the same event for product `platform`. | Pixel (browser) | Once per page load, after an advertising choice | Browser only |
+| `CalendarEngaged` (custom) | `/book-a-call` and the access host's `/book-a-call` | Pixel (browser) | Once per page view, the first time focus moves into the Cal.com calendar (nothing in its frame is read). Engagement only: never a conversion, never `Schedule`. | Browser only |
+| `Schedule` | `/demo/confirmed` (browser) **and** the calendar's signed webhook or the confirmation page's request (server, `convex/lib/demo/schedule.ts`) | Pixel + Conversions API | A booking the calendar's own webhook **accepted** (Cal.com, iClosed or GoHighLevel). Not a calendar click, not the browser's "booking successful", not a booking waiting for the host's approval. Once per booking chain: a reschedule is the same appointment. | `schedule_<ref of the chain's first booking>`, shared by browser and server |
 | `CompleteRegistration` | `companies.create`, or `acquisition.confirmRegistration` if the email was not verified yet | Conversions API (server) | A new company is created by its Owner **and that owner's email is verified**, for that person's first company only | `registration_<companyId>` |
 | `InitiateCheckout` | `billing.intentAnswered` | Conversions API (server) | Autumn returned a real payment page for a plan purchase, and the company has not paid before | `checkout_<billingIntentId>` |
 | `StartTrial` | `billing.storeAccount` | Conversions API (server) | Autumn's record shows a card-required trial still running. Not the payment page, not a $0 invoice. No price is sent. | `trial_<companyId>` |
@@ -21,6 +29,34 @@ November 4, 2026). The facts this design relies on are in `convex/lib/meta/capi.
 | `Purchase` | the same verified first payment | Conversions API (server) | The same payment as Subscribe, with its value, for revenue attribution. Not a renewal, not an upgrade, not a top-up. | `purchase_<revenueEventId>` |
 | `PlanUpgraded` | the same webhook, when the invoice is an upgrade | Conversions API (server) | A verified payment that moved a Recruiter company onto the full platform. Expansion, not a new customer. | `upgrade_<revenueEventId>` |
 | RecruiterActivated | event log: `hiring_need.public_apply_on` | Internal only, never sent to Meta | First time a company whose plan includes Recruiter opens a role for applications | `acquisitionJourneys.recruiterActivatedAt` |
+
+**Schedule, end to end.**
+
+1. The ad links to `access.selestial.io` (or `selestial.io`) with Meta's dynamic parameters. Under an
+   analytics or advertising choice the landing page writes `selestial_attr` on `.selestial.io` with the
+   campaign, ad set, ad and placement, and the advertising choice with its time.
+2. The visitor books on Cal.com's embed. The embed is given the page's `utm_*`, `utm_id` and `placement`, so
+   Cal.com keeps them as booking metadata too.
+3. Cal.com redirects to `/demo/confirmed?uid=…`. Selestial's web server reads that request's own cookies
+   (`src/lib/attribution/request.ts`): the campaign record, this host's cookie choice or the one carried from
+   the landing host (the newer wins; `Sec-GPC: 1` means no advertising), and `_fbp`/`_fbc` only under a "yes".
+   It stores them on the booking (`demoBookings.touches`, `demoBookings.meta`) and drops every query value
+   from the address.
+4. Cal.com's signed webhook (`/webhooks/cal`, `CAL_WEBHOOK_SECRET`) confirms the booking. Repeat deliveries
+   change nothing.
+5. Whichever of 3 and 4 comes second queues one `Schedule` in the outbox, only with an advertising "yes". So a
+   visitor who closes the page right after the redirect still counts once the webhook lands. A "yes" given on
+   the confirmation page later queues it then (`demoBookings.noteConsent`).
+6. The page's Pixel sends `Schedule` with the same event id, once per browser (and only within 48 hours of the
+   first confirmation). Meta keeps one.
+7. Meta receives the attendee's email hashed, the browser facts above, and no name, booking id or campaign.
+8. Staff › Tracking › Campaign funnel counts the appointment by its first campaign visit, with attendance and
+   qualification recorded by staff.
+
+**Cancelled, unconfirmed and rescheduled bookings.** A booking still waiting for the webhook, or for the host's
+approval, is never sent. A booking cancelled before its event went is withdrawn at the moment of sending. One
+already accepted by Meta can't be recalled; Selestial's own numbers count it as cancelled. A reschedule keeps
+the first booking's event id, campaign and choice.
 
 **Why sign-up, trial, the first applicant, checkout and payment are server-only.** They happen inside the
 signed-in workspace (app.selestial.io) or from a webhook, and the workspace never runs third-party trackers.
@@ -140,6 +176,9 @@ Every server event carries:
 - `external_id`: SHA-256 of `selestial:company:<id>`;
 - `fbp` and `fbc`: Meta's own browser cookies, or `fbc` built from a real `fbclid` (`fb.1.<first seen ms>.<fbclid>`). They are never invented, never hashed, and present only under an advertising choice;
 - `client_user_agent`: from the Owner's own browser at sign-up or checkout. It is never the webhook sender's;
+- for `Schedule`: `em` is the booking attendee's email (from the calendar's webhook), hashed the same way;
+  `fbp`, `fbc` and the user agent come from the confirmation page's request; there is no `external_id` (no
+  company exists yet); `content_name: selestial_call`;
 - for Subscribe, Purchase and PlanUpgraded: `value`, `currency`, and `content_ids` naming the product (`recruiter` or `platform`). StartTrial and FirstApplicantReceived name the product and send no price.
 
 No IP address is sent, because the Convex mutation never sees the browser's.
@@ -174,8 +213,14 @@ No IP address is sent, because the Convex mutation never sees the browser's.
 - **Sweep.** A cron runs every 10 minutes. It resumes interrupted sends, runs due retries, and releases held
   rows once delivery is switched on.
 
-**States:** `pending`, `sending`, `accepted`, `retry`, `failed`, `held`, `suppressed_consent` and
-`suppressed_duplicate`. "Accepted" means Meta answered `events_received`. It does not mean Meta matched the
+**States:** `pending`, `sending`, `accepted`, `retry`, `failed`, `held`, `suppressed_consent`,
+`suppressed_duplicate` and `withdrawn` (the booking was cancelled before sending, or the row was queued for
+another dataset).
+
+**One dataset per row.** Each row records `datasetId`, the `META_PIXEL_ID` it was queued under, and is only
+ever sent there. After `META_PIXEL_ID` changes, rows still waiting for the old dataset are withdrawn, never sent
+to the new one. A waiting row from before rows recorded their dataset (December 12, 2026) is withdrawn too. A
+row queued while no dataset was configured belongs to the first one it is sent to. "Accepted" means Meta answered `events_received`. It does not mean Meta matched the
 event to a person or credited an ad.
 
 **Diagnostics.** These keep a sanitized message with no token, email or hash, plus Meta's HTTP status and
@@ -186,7 +231,10 @@ trace id. The payload itself is never stored: it is rebuilt from `acquisitionJou
 **Delivery state:**
 
 - on or off, and why;
-- whether the dataset id is set;
+- the connected dataset id (public);
+- **Check connection**: asks Meta, from the backend, whether the server token can read that dataset
+  (`GET /{dataset}?fields=id,name`, token in the Authorization header). It sends no event. The last answer,
+  who checked and when are kept (`metaConnectionChecks`);
 - whether the token is set (its value is never shown);
 - test mode;
 - the last accepted event;
@@ -206,8 +254,20 @@ within 7 days.
 - refunds, cancellations and renewals;
 - first-touch campaign breakdown, with unattributed companies counted honestly.
 
-The report has no CAC or ROAS, because ad spend isn't connected. The labels are Selestial's UTM records, not
-Meta's attribution.
+The labels are Selestial's UTM records, not Meta's attribution.
+
+**Campaign funnel** (`convex/acquisitionFunnel.ts`), for one calendar month:
+
+- confirmed appointments (booking chains), cancellations, attended / no-show / not recorded, and qualified
+  sales calls (attended, with a strong or potential full-platform fit from the booking questions);
+- registrations, trial activations, first applicant received;
+- new paying customers and their first-payment revenue;
+- cost per booked appointment, per registration, and customer acquisition cost, from the month's Meta spend an
+  admin enters on the page (`acquisitionSpend`). Spend is never read from an ad account;
+- conversion events that failed, and Schedule events queued and accepted;
+- the same by first campaign visit.
+
+Website visitors are not stored by Selestial: Vercel Web Analytics has them.
 
 ## Settings
 
@@ -220,9 +280,22 @@ Meta's attribution.
 | `META_TEST_EVENT_CODE` | **Convex**, testing only | No | Sends with Meta's Test Events code. **Required on any non-production backend**: without it nothing is sent from there. Remove it on production for normal delivery. |
 | `NEXT_PUBLIC_META_PIXEL_ID` | **Vercel** (Production) | No | Loads the browser Pixel on allowed pages, under an advertising choice. The same id as `META_PIXEL_ID`. |
 | `NEXT_PUBLIC_ATTRIBUTION_COOKIE` | **Vercel** (Production) | No | `1` writes `selestial_attr`. Turn on only after the cookie page lists it (below). |
+| `CAL_WEBHOOK_SECRET` | **Convex** | **Yes** | The secret of the Cal.com webhook (BOOKING_CREATED, BOOKING_REQUESTED, BOOKING_RESCHEDULED, BOOKING_CANCELLED, BOOKING_REJECTED → `https://<convex site>/webhooks/cal`). Without it no Cal.com booking is ever confirmed, so no `Schedule` is ever counted. |
 
 Setting a variable on Vercel does not make it available on Convex, or the other way round. Each one goes
 where the table says.
+
+**Switching datasets (December 12, 2026: `350913587937360` → `1177194188060448`).** Production had 3
+`metaEvents` rows, all `suppressed_consent` (nothing pending, held or retrying), and no demo bookings, so no
+historical event could reach the new dataset. Order:
+
+1. `META_CONVERSIONS_API_ENABLED=0` on Convex production, then `META_PIXEL_ID=1177194188060448`. Events made
+   meanwhile are held under the new dataset.
+2. Vercel Production `NEXT_PUBLIC_META_PIXEL_ID=1177194188060448`, redeploy.
+3. The owner stores a new token in Convex (`META_CONVERSIONS_API_ACCESS_TOKEN`), then presses **Check
+   connection** in Staff › Tracking. Only when it says the token can read `1177194188060448`:
+   `META_CONVERSIONS_API_ENABLED=1`.
+4. Verify real events in Events Manager (Testing, below) before the campaigns run.
 
 **The access token shared earlier in chat must not be used.** Revoke it in Meta Business Settings. Then
 generate a new system-user token and enter it directly in the Convex dashboard: Settings › Environment
@@ -262,8 +335,19 @@ Meta's warning: events sent with `test_event_code` are still processed and count
 from the test backend with Stripe test mode and Autumn's sandbox. Never send fabricated purchases to the
 production dataset, and never make live charges.
 
-**Automated (`convex/acquisition.test.ts`, `convex/lib/attribution/model.test.ts`,
-`src/lib/meta/pixel.test.ts`):**
+**Automated (`convex/acquisition.test.ts`, `convex/metaSchedule.test.ts`, `convex/lib/attribution/model.test.ts`,
+`src/lib/attribution/request.test.ts`, `src/lib/meta/pixel.test.ts`):**
+
+- one server Schedule per webhook-confirmed booking, with the browser's event id, in either order of webhook
+  and confirmation page, and none for a repeat delivery, a refresh, a pending or host-pending booking;
+- a reschedule keeps the first booking's event id and campaign; a cancellation before sending withdraws it;
+- no Schedule without an advertising "yes"; a newer "yes" on the page queues it, an older one doesn't;
+- nothing recorded from a non-production backend without a test code;
+- an event queued for the old dataset is withdrawn, never sent to the new one;
+- the connection check reads the dataset without sending an event, with the token never in the address or
+  in what staff see;
+- the confirmation request's choice: the landing host's carried across subdomains, a newer local one wins,
+  Global Privacy Control means no;
 
 - one registration per new Owner, and none until the email is verified;
 - no registration for a second company or an invited member;
@@ -304,3 +388,12 @@ production dataset, and never make live charges.
 6. Start the Operate trial (card collected, nothing charged) and confirm `StartTrial` with no value. A $0 invoice is not a `Purchase`.
 7. Receive one real application and confirm `FirstApplicantReceived` once. A second application adds nothing.
 8. Retry with advertising declined and confirm nothing reaches Test Events. Staff › Tracking shows "Suppressed: consent".
+9. Book a call on `/book-a-call` with advertising allowed: `CalendarEngaged` when you click into the calendar,
+   then on `/demo/confirmed` one `Schedule` from the browser and one from the server with the same event id
+   (Events Manager shows it deduplicated). Refresh the page: nothing new. Reschedule: nothing new. Cancel a
+   second test booking before delivery is on: Staff › Tracking shows "Withdrawn".
+
+**On production, before the campaigns run.** Test codes don't stop events being counted, so verify with real,
+wanted events: one real booking and one real sign-up made with advertising allowed, then Events Manager ›
+Overview for dataset `1177194188060448` shows the browser and server copies and their deduplication, and Staff
+› Tracking shows them accepted. The infrastructure is ready for advertising only once that has been seen.

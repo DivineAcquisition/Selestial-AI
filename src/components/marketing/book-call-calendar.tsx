@@ -9,6 +9,7 @@
  */
 import { CalWidget } from "@/components/campaign/cal-widget";
 import { CAL_COM } from "@/lib/campaign/ai-team";
+import { trackCalendarEngaged } from "@/lib/campaign/analytics";
 import { BOOK_CALL_PAGE } from "@/lib/marketing/content";
 
 export function BookCallCalendar() {
@@ -17,6 +18,7 @@ export function BookCallCalendar() {
       username={CAL_COM.username}
       eventSlug={CAL_COM.eventSlug}
       height={CAL_COM.height}
+      onEngaged={() => trackCalendarEngaged("cal")}
       renderStatus={(state, retry) =>
         state === "failed" ? (
           <div role="alert" className="grid place-items-center gap-2 px-4 py-16 text-center text-sm text-muted-foreground">

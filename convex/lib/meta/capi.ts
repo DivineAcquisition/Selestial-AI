@@ -132,7 +132,7 @@ export type ServerEvent = {
   action_source: "website" | "system_generated";
   event_source_url: string;
   user_data: { em?: string[]; external_id?: string[]; fbc?: string; fbp?: string; client_user_agent?: string };
-  custom_data?: { value?: number; currency?: string; content_ids?: string[]; content_type?: "product"; content_name?: string };
+  custom_data?: { value?: number; currency?: string; content_ids?: string[]; content_type?: "product"; content_name?: string; content_category?: string };
 };
 
 export type SendResult =
@@ -191,6 +191,38 @@ export async function sendEvents(config: MetaConfig, events: ServerEvent[], test
     return { kind: "retry", status: response.status, message };
   }
   return { kind: "rejected", status: response.status, code, message };
+}
+
+export type DatasetCheck = { ok: true; datasetId: string; name: string | null } | { ok: false; message: string };
+
+/**
+ * Asks Meta whether the server token can read the configured dataset: GET /{dataset_id}?fields=id,name. Reads
+ * only; sends no event. The token goes in the Authorization header, never in the address.
+ */
+export async function checkDataset(config: MetaConfig): Promise<DatasetCheck> {
+  if (!config.pixelId) return { ok: false, message: "META_PIXEL_ID isn't set on this backend." };
+  if (!config.token) return { ok: false, message: "META_CONVERSIONS_API_ACCESS_TOKEN isn't set on this backend." };
+  let response: Response;
+  try {
+    response = await (transport ?? fetch)(`https://graph.facebook.com/${config.version}/${config.pixelId}?fields=id,name`, {
+      method: "GET",
+      headers: { Authorization: `Bearer ${config.token}` },
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+  } catch {
+    return { ok: false, message: "Meta could not be reached." };
+  }
+  let parsed: { id?: unknown; name?: unknown; error?: { message?: unknown } } = {};
+  try {
+    parsed = (await response.json()) as typeof parsed;
+  } catch {
+    // Judged by its status alone.
+  }
+  if (response.ok && parsed.id === config.pixelId) {
+    return { ok: true, datasetId: config.pixelId, name: typeof parsed.name === "string" ? parsed.name.replace(/[^\x20-\x7e]/g, "").slice(0, 80) : null };
+  }
+  if (response.ok) return { ok: false, message: "Meta answered for a different object than the configured dataset." };
+  return { ok: false, message: sanitizeError(typeof parsed.error?.message === "string" ? parsed.error.message : `Meta answered ${response.status}.`, config.token) };
 }
 
 /** Retry delays after each failed attempt (bounded): 1 min, 5 min, 30 min, 2 h, 6 h, then settled as failed. */

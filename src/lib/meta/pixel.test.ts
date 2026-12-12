@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { trackingAllowedOn } from "@/lib/consent/pages";
+import { trackingTools } from "@/lib/consent/tools";
 
-import { resetPixelForTests, trackPixel } from "./pixel";
+import { metaConfig } from "../../../convex/lib/meta/capi";
+import { resetPixelForTests, trackPixel, trackPixelCustom } from "./pixel";
 
 type Win = { fbq?: (...args: unknown[]) => void };
 // No browser here: a bare global stands in for `window`, which is all the Pixel helper reads.
@@ -35,6 +37,33 @@ describe("browser Pixel events", () => {
     expect(fbq.mock.calls[0]).toEqual(["track", "ViewContent", { content_type: "product", content_ids: ["recruiter"] }]);
     trackPixel("Purchase", { once: "p1", data: { value: 29, currency: "usd" }, eventId: "purchase_abc" });
     expect(fbq.mock.calls[1]).toEqual(["track", "Purchase", { value: 29, currency: "USD" }, { eventID: "purchase_abc" }]);
+  });
+});
+
+describe("calendar engagement", () => {
+  it("is a custom event, once per page, never a standard conversion", () => {
+    const fbq = vi.fn();
+    (globalThis as unknown as Win).fbq = fbq;
+    expect(trackPixelCustom("CalendarEngaged", { once: "/book-a-call", data: { content_category: "cal" } })).toBe(true);
+    expect(trackPixelCustom("CalendarEngaged", { once: "/book-a-call", data: { content_category: "cal" } })).toBe(false);
+    expect(fbq.mock.calls).toEqual([["trackCustom", "CalendarEngaged", { content_category: "cal" }]]);
+    expect(fbq.mock.calls.some((call) => call[1] === "Schedule")).toBe(false);
+  });
+
+  it("does nothing without the Pixel", () => {
+    expect(trackPixelCustom("CalendarEngaged", { once: "/book-a-call" })).toBe(false);
+  });
+});
+
+describe("Selestial's dataset 1177194188060448", () => {
+  it("is accepted by the browser Pixel and the Conversions API alike, and only one Pixel is ever configured", () => {
+    const tools = trackingTools({ NEXT_PUBLIC_META_PIXEL_ID: "1177194188060448" });
+    const meta = tools.filter((tool) => tool.key === "meta-pixel");
+    expect(meta).toHaveLength(1);
+    expect(meta[0]).toMatchObject({ id: "1177194188060448", category: "advertising" });
+    expect(metaConfig({ META_PIXEL_ID: "1177194188060448" }).pixelId).toBe("1177194188060448");
+    // Anything that isn't a dataset id loads nothing.
+    expect(trackingTools({ NEXT_PUBLIC_META_PIXEL_ID: "<script>" }).find((tool) => tool.key === "meta-pixel")?.id).toBeNull();
   });
 });
 

@@ -6,6 +6,7 @@ import { defineTable } from "convex/server";
 import { v } from "convex/values";
 
 import { envValidator } from "../billing/schema";
+import { touchValidator } from "../acquisition/schema";
 import { literals } from "../statuses";
 import { DEMO_FOCUS } from "./booking";
 
@@ -61,6 +62,16 @@ export const demoTables = {
     attendedBy: v.optional(v.id("staff")),
     attendedAt: v.optional(v.number()),
     attribution: v.optional(v.object({ source: v.optional(v.string()), medium: v.optional(v.string()), campaign: v.optional(v.string()) })),
+    /**
+     * The visitor's first and latest campaign visits (src/lib/attribution, the selestial_attr cookie) as the
+     * confirmation page's request carried them: Meta's campaign, ad set and ad ids and the placement included.
+     */
+    touches: v.optional(v.object({ first: v.optional(touchValidator), last: v.optional(touchValidator) })),
+    /**
+     * The advertising choice the confirmation page's request carried, and Meta's browser facts kept only under
+     * it (convex/lib/demo/schedule.ts). The server copy of Meta's "Schedule" is sent only when adsAllowed.
+     */
+    meta: v.optional(v.object({ adsAllowed: v.boolean(), consentAt: v.optional(v.number()), fbp: v.optional(v.string()), fbc: v.optional(v.string()), userAgent: v.optional(v.string()) })),
     /** Which calendar took the booking. Older rows have none: a `ghl_` uid is GoHighLevel, any other Cal.com. */
     provider: v.optional(v.union(v.literal("cal"), v.literal("ghl"), v.literal("iclosed"))),
     /**
