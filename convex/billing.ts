@@ -668,7 +668,9 @@ export const refresh = ownerMutation({
     if (!(await allow(ctx, `billing.refresh:${ctx.companyId}`, 6, MINUTE))) throw userError("Refreshed a moment ago. Try again shortly.", "limit");
     await ctx.scheduler.runAfter(0, internal.billing.syncCompany, { companyId: ctx.companyId });
     // "I've paid, check again": Stripe is asked about the unpaid invoice itself, and the lock lifts only if Stripe says it is paid.
-    if (ctx.company.billingLockedAt !== undefined) await ctx.scheduler.runAfter(0, internal.billingLock.recheck, { companyId: ctx.companyId });
+    // An unpaid invoice whose payment is processing (the account opened provisionally) is asked about too.
+    const unpaid = ctx.company.billingLockedAt !== undefined || (await ctx.db.query("billingDunning").withIndex("by_company_resolved", (q) => q.eq("companyId", ctx.companyId).eq("resolvedAt", undefined)).first()) !== null;
+    if (unpaid) await ctx.scheduler.runAfter(0, internal.billingLock.recheck, { companyId: ctx.companyId });
     return null;
   },
 });

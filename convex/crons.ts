@@ -114,6 +114,7 @@ crons.interval("prospector outreach sends", { minutes: 5 }, internal.prospectorS
 // Replies to Prospector's emails that reached the outreach mailbox itself, and mail servers' bounce notices.
 crons.interval("prospector reads replies in outreach mailboxes", { minutes: 10 }, internal.prospectorInbox.sweep, {});
 crons.interval("unpaid plans: lock on day 7, stop systems 7 days later", { hours: 1 }, internal.billingLock.sweep, {});
+crons.interval("plan payments: check processing and unconfirmed payments with Stripe", { minutes: 15 }, internal.billingWorkspace.reconcilePayments, {});
 // The early-user offer: unpaid reservations give their place back, the one reminder 30 days before, and the move to $299 at month 12.
 crons.interval("early-user offer: reservations, reminder and month-12 move", { hours: 1 }, internal.earlyOffer.sweep, {});
 crons.interval("retention offers: confirm discounts Stripe didn't answer about", { hours: 1 }, internal.cancellation.sweep, {});

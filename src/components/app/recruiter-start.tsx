@@ -21,6 +21,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
+import { useConfirmationPolling } from "@/components/app/billing/use-billing-refresh";
 import { useCompany } from "@/components/app/company";
 import { Completed, GuidedSetup, StaffStatus } from "@/components/app/recruiter/onboarding";
 import { FormError, messageOf, useRun } from "@/components/app/form";
@@ -52,7 +53,6 @@ export function RecruiterStart() {
   const startRegular = useMutation(api.recruiterOffer.startRegular);
   const startFree = useMutation(api.recruiterOffer.startFree);
   const enter = useMutation(api.recruiterOffer.enter);
-  const refresh = useMutation(api.billing.refresh);
   const state = useQuery(api.recruiterOffer.state, { companyId });
   const setup = useQuery(api.setup.state, { companyId });
   const { busy, error, run } = useRun();
@@ -82,16 +82,8 @@ export function RecruiterStart() {
     router.replace(rest ? `/app/recruiter-start?${rest}` : "/app/recruiter-start");
   }, [router]);
   const verified = onboarding?.verified === true || state?.active === true;
-  const checks = useRef(0);
-  useEffect(() => {
-    if (!returnedFromCheckout || verified || !owner) return;
-    const timer = window.setInterval(() => {
-      if (checks.current >= 6) return window.clearInterval(timer);
-      checks.current += 1;
-      void refresh({ companyId }).catch(() => undefined);
-    }, 10_000);
-    return () => window.clearInterval(timer);
-  }, [returnedFromCheckout, verified, owner, refresh, companyId]);
+  // Back from checkout and not confirmed yet: billing is read on the shared, bounded schedule (use-billing-refresh.ts).
+  const confirming = useConfirmationPolling(companyId, returnedFromCheckout && !verified && owner);
 
   useEffect(() => {
     if (!owner || linked.current) return;
@@ -154,17 +146,18 @@ export function RecruiterStart() {
           <GuidedSetup state={guided} />
         ) : verifying ? (
           <Card title="Confirming your purchase">
-            <p>Thanks. Billing is confirming your payment. This usually takes a few seconds, and this page moves on by itself. There&apos;s no need to buy again.</p>
+            <p>{confirming.exhausted ? "Billing hasn't confirmed your payment yet. Some banks take a few minutes. There's no need to buy again: check again shortly, or contact support with the time you paid." : "Thanks. Billing is confirming your payment. This usually takes a few seconds, and this page moves on by itself. There's no need to buy again."}</p>
             {owner ? (
               <div>
-                <Button variant="outline" loading={busy} onClick={() => void run(() => refresh({ companyId }))}>
+                <Button variant="outline" loading={confirming.checking} onClick={() => void confirming.checkNow()}>
                   Check again
                 </Button>
+                {confirming.problem ? <p role="alert" className="mt-1 text-xs text-destructive-foreground">{confirming.problem}</p> : null}
               </div>
             ) : null}
           </Card>
         ) : (
-          <Body state={state} owner={owner} busy={busy} onStart={() => void run(async () => { const id = await start({ companyId }); trackDemo("recruiter_checkout_started"); setIntentId(id); })} onStartRegular={() => void run(async () => { const id = await startRegular({ companyId }); trackDemo("recruiter_checkout_started", { price: "regular" }); setIntentId(id); })} onStartFree={() => void run(async () => { await startFree({ companyId }); trackDemo("recruiter_checkout_started", { price: "free" }); })} onContinue={() => state.openIntentId && setIntentId(state.openIntentId)} onRefresh={() => void run(() => refresh({ companyId }))} />
+          <Body state={state} owner={owner} busy={busy} onStart={() => void run(async () => { const id = await start({ companyId }); trackDemo("recruiter_checkout_started"); setIntentId(id); })} onStartRegular={() => void run(async () => { const id = await startRegular({ companyId }); trackDemo("recruiter_checkout_started", { price: "regular" }); setIntentId(id); })} onStartFree={() => void run(async () => { await startFree({ companyId }); trackDemo("recruiter_checkout_started", { price: "free" }); })} onContinue={() => state.openIntentId && setIntentId(state.openIntentId)} onRefresh={() => void confirming.checkNow()} />
         )}
         <FormError message={error} />
       </main>

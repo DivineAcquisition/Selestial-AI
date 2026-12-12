@@ -55,6 +55,37 @@ The Owner sees:
 Everyone else sees who the Owner is. The screen reopens on its own when the payment arrives, because the
 lock is read live.
 
+## When a payment is processing (bank debits, December 12, 2026)
+
+Some payments (US bank account, SEPA and other debits) take days to settle. Stripe keeps the invoice `open`
+while its payment is `processing`. The owner chose to **unlock provisionally** while the bank confirms it:
+
+- **Only an invoice Stripe marks `paid` counts as paid** (`invoicePaymentState` in
+  `convex/lib/billing/paymentState.ts`). A processing payment is never shown as "Paid".
+- When the workspace payment, a refresh or the recheck sees a processing payment on an unpaid invoice, the
+  row is marked processing (`billingDunning.processingSince`, `markPaymentProcessing` in
+  `convex/lib/billing/provisional.ts`). The lock is lifted if no other unpaid invoice holds it. This records
+  `billing.plan_payment_processing` and `billing.account_unlocked_provisionally`.
+- While processing, the row does not lock, stop or count toward the warning banner. The Owner sees a calm
+  "your bank is confirming this payment" banner instead.
+- **Paid**: the usual reinstated path (`billing.account_reinstated` and the "reinstated" notice).
+- **The bank fails it** (`invoice.payment_failed` after the processing started, or the recheck sees the
+  invoice open again with no processing payment): the row locks again at once if it was locked before
+  (`billing.plan_payment_returned`, `billing.account_relocked`, the "payment_returned" notice). Systems keep a
+  **2-day grace** (`GRACE_AFTER_RETURNED_PAYMENT_MS`) before they stop, even if the 7-day stop date has
+  passed. An older failure event arriving late (dated before the processing started) is ignored.
+- The hourly sweep rechecks processing rows with Stripe every 6 hours (`PROCESSING_RECHECK_MS`), in case a
+  webhook never arrives.
+
+Workspace payments (`billingRequests`, pay_invoice) follow the same rule:
+
+- The statuses `processing` and `unconfirmed` mean "don't pay again". A second Pay on the same invoice
+  returns the same request instead of paying twice.
+- "Check payment status" (`billingWorkspace.checkPayment`) only reads Stripe. It never pays.
+- `billingWorkspace.reconcilePayments` (every 15 minutes) checks processing and unconfirmed payments with
+  Stripe, backing off from 15 minutes to 6 hours per request. A pending request whose answer was lost is
+  shown as unconfirmed, never failed, because Stripe may have charged it.
+
 ## How Selestial learns about it
 
 Stripe sends signed events from Selestial's own account to `/webhooks/stripe-billing`, verified with
@@ -106,6 +137,9 @@ This was tested against stand-ins (`convex/billingLock.test.ts`). These were not
   unmatched, check the metadata key first.
 - **Autumn's `cancel_immediately` action** on `/v1/billing.update`.
 - **The Stripe retry settings above.**
+- **Processing debits.** The fake Stripe (`tests/fakeStripe.ts`) models a processing PaymentIntent and its
+  later success or failure. Whether a live debit's invoice shows the PaymentIntent under `payment_intent` or
+  under `payments.data[].payment.payment_intent` depends on the Stripe API version. Both are read.
 
 ## Staff
 

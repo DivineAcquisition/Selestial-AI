@@ -44,7 +44,7 @@ export function fakeStripe() {
     intents: new Map<string, Intent>(),
     refunds: new Map<string, Refund>(),
     /** Invoices on the platform's own account (the Selestial plan), by id: what `GET /v1/invoices/:id` answers. */
-    invoices: new Map<string, { id: string; status: "draft" | "open" | "paid" | "void" | "uncollectible"; customer: string; created?: number; total?: number; amount_remaining?: number; number?: string; lines?: { data: { description: string; amount: number; quantity?: number }[] }; invoice_pdf?: string; hosted_invoice_url?: string; billing_reason?: string; post_payment_credit_notes_amount?: number; total_discount_amounts?: { amount: number }[]; tax?: number; subtotal?: number; amount_paid?: number; paidWith?: string; payBehavior?: "decline" | "requires_action"; pi?: { id: string; status: string; client_secret: string } }>(),
+    invoices: new Map<string, { id: string; status: "draft" | "open" | "paid" | "void" | "uncollectible"; customer: string; created?: number; total?: number; amount_remaining?: number; number?: string; lines?: { data: { description: string; amount: number; quantity?: number }[] }; invoice_pdf?: string; hosted_invoice_url?: string; billing_reason?: string; post_payment_credit_notes_amount?: number; total_discount_amounts?: { amount: number }[]; tax?: number; subtotal?: number; amount_paid?: number; paidWith?: string; payBehavior?: "decline" | "requires_action" | "processing" | "lost_answer"; pi?: { id: string; status: string; client_secret: string } }>(),
     replies: new Map<string, { status: number; body: unknown }>(),
     calls: [] as { method: string; path: string; key: string | null; account: string | null }[],
     losses: [] as Loss[],
@@ -270,7 +270,18 @@ export function fakeStripe() {
         invoice.pi = { id: next("pi"), status: "requires_action", client_secret: "pi_secret_for_bank" };
         return { status: 402, body: { error: { code: "invoice_payment_intent_requires_action", message: "This payment requires additional user action before it can be completed successfully." } } };
       }
+      // A bank debit: Stripe takes it and settles it over days. The invoice stays open while it processes.
+      if (invoice.status === "open" && invoice.payBehavior === "processing") {
+        if (!invoice.pi || invoice.pi.status !== "processing") invoice.pi = { id: next("pi"), status: "processing", client_secret: "pi_secret_processing" };
+        invoice.paidWith = pmId ?? undefined;
+        return { status: 200, body: invoiceBody(invoice, []) };
+      }
       if (invoice.status === "open") Object.assign(invoice, { status: "paid", amount_paid: invoice.total ?? 0, amount_remaining: 0, paidWith: pmId ?? undefined });
+      // Stripe took the payment, but its answer never arrives.
+      if (invoice.payBehavior === "lost_answer") {
+        invoice.payBehavior = undefined;
+        return { status: 503, body: { error: { message: "Service unavailable" } } };
+      }
       return { status: 200, body: invoiceBody(invoice, []) };
     }
     if (method === "POST" && path === "/v1/coupons") {
@@ -468,8 +479,8 @@ export function fakeStripe() {
       return id;
     },
     /** A Selestial invoice on the platform account, as Autumn would have made it. Times in milliseconds. */
-    platformInvoice(customerId: string, fields: { status?: "open" | "paid" | "void" | "draft"; cents: number; createdAt: number; label?: string; payBehavior?: "decline" | "requires_action"; reason?: string }) {
-      const id = next("in");
+    platformInvoice(customerId: string, fields: { status?: "open" | "paid" | "void" | "draft"; cents: number; createdAt: number; label?: string; payBehavior?: "decline" | "requires_action" | "processing" | "lost_answer"; reason?: string; id?: string }) {
+      const id = fields.id ?? next("in");
       const open = (fields.status ?? "open") === "open";
       state.invoices.set(id, {
         id,
@@ -495,6 +506,17 @@ export function fakeStripe() {
       const invoice = state.invoices.get(invoiceId)!;
       Object.assign(invoice, { status: "paid", amount_paid: invoice.total ?? 0, amount_remaining: 0, payBehavior: undefined });
       if (invoice.pi) invoice.pi.status = "succeeded";
+    },
+    /** A processing bank debit settles: Stripe marks the invoice paid, or the bank fails it and the invoice is open again. */
+    settleProcessing(invoiceId: string, outcome: "succeeded" | "failed") {
+      const invoice = state.invoices.get(invoiceId)!;
+      if (outcome === "succeeded") {
+        Object.assign(invoice, { status: "paid", amount_paid: invoice.total ?? 0, amount_remaining: 0, payBehavior: undefined });
+        if (invoice.pi) invoice.pi.status = "succeeded";
+      } else {
+        invoice.payBehavior = undefined;
+        if (invoice.pi) invoice.pi.status = "requires_payment_method";
+      }
     },
     intentsFor(paymentId: string) {
       return [...state.intents.values()].filter((pi) => pi.metadata.selestial_payment === paymentId);

@@ -27,3 +27,17 @@ export function messageOf(error: unknown, unavailable = "This item is unavailabl
   if (error instanceof Error && /failed to fetch|network|connection lost|websocket|load failed|timed? ?out/i.test(error.message)) return NETWORK;
   return UNKNOWN;
 }
+
+/** The stable code the server put on a refusal ("limit", "invalid", …), or null for anything else. Never its words. */
+export function codeOf(error: unknown): string | null {
+  try {
+    if (error instanceof ConvexError && error.data && typeof error.data === "object") {
+      const { code } = error.data as { code?: unknown };
+      return typeof code === "string" ? code : null;
+    }
+    const data = (error as { data?: { code?: unknown } } | null)?.data;
+    return data && typeof data === "object" && typeof data.code === "string" ? data.code : null;
+  } catch {
+    return null;
+  }
+}

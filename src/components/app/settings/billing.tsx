@@ -15,6 +15,7 @@ import { EarlyOfferConfirmNote, EarlyOfferNote, EarlyPriceLine } from "@/compone
 import { ImpactTab } from "@/components/app/billing/impact";
 import { MessagingTab, ThreeBalances } from "@/components/app/billing/messaging";
 import { PaymentReturn, usePurchaseReturn } from "@/components/app/billing/payment-return";
+import { useBillingRefresh } from "@/components/app/billing/use-billing-refresh";
 import { UsageDashboard } from "@/components/app/billing/usage";
 import { AvatarStack, CreditRing, HeroCard, HeroStat, Motion, SegmentedTabs } from "@/components/app/billing/visuals";
 import { useCompany } from "@/components/app/company";
@@ -108,8 +109,8 @@ function PlanUsageInner() {
 
 function ConnectedView({ data }: { data: Connected }) {
   const { companyId } = useCompany();
-  const refresh = useMutation(api.billing.refresh);
-  const { busy, error, run } = useRun();
+  const billingRefresh = useBillingRefresh(companyId);
+  const askBilling = billingRefresh.ask;
   const [intent, setIntent] = useState<{ id: Id<"billingIntents">; clicked: boolean } | null>(data.pendingIntent ? { id: data.pendingIntent, clicked: false } : null);
   const intentId = intent?.id ?? null;
   // Opened by a click on this page: the dialog may go straight on to Stripe or the portal. One restored on load is not,
@@ -120,8 +121,9 @@ function ConnectedView({ data }: { data: Connected }) {
   const purchase = usePurchaseReturn();
   useEffect(() => {
     // Back from Stripe or the billing portal: read Autumn's record again. A purchase shows its own confirmation below.
-    if (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("billing") === "returned") void refresh({ companyId }).catch(() => undefined);
-  }, [companyId, refresh]);
+    // A purchase's own confirmation polls (PaymentReturn); this reads once, sharing the same request.
+    if (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("billing") === "returned") void askBilling();
+  }, [askBilling]);
   return (
     <>
       {purchase ? <PaymentReturn purchase={purchase} /> : null}
@@ -170,7 +172,7 @@ function ConnectedView({ data }: { data: Connected }) {
       ) : null}
       {tab === "impact" ? null : (
       <div className="flex items-center gap-3">
-        <Button size="sm" variant="outline" loading={busy} onClick={() => void run(() => refresh({ companyId }))}>
+        <Button size="sm" variant="outline" loading={billingRefresh.checking} onClick={() => void billingRefresh.ask({ force: true })}>
           Refresh billing details
         </Button>
         <span className="text-xs text-muted-foreground">
@@ -179,7 +181,7 @@ function ConnectedView({ data }: { data: Connected }) {
         </span>
       </div>
       )}
-      <FormError message={error} />
+      <FormError message={billingRefresh.problem} />
     </>
   );
 }
