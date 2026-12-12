@@ -1,5 +1,7 @@
 "use client";
 
+import { messageOf } from "@/lib/app/request-error";
+
 /**
  * Step 4: the company's own local number. Search an area code; each number shows where it is, what it can
  * actually do (as Telnyx reports it) and what it costs each month. Choosing one holds nothing: it is
@@ -150,7 +152,7 @@ function LocalNumber() {
     try {
       setSearchId(await startSearch({ companyId, areaCode }));
     } catch (caught) {
-      setProblem(caught instanceof Error ? caught.message.replace(/^.*Uncaught \w+Error: /, "") : "The search didn't start.");
+      setProblem(messageOf(caught));
     }
   }
 

@@ -1,5 +1,7 @@
 "use client";
 
+import { messageOf } from "@/lib/app/request-error";
+
 import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -113,7 +115,7 @@ export function FoundingClaim() {
     if (!claimKey) return;
     attached.current = true;
     attach({ companyId, claimKey })
-      .catch((caught: unknown) => setAttachProblem(caught instanceof Error ? caught.message.replace(/^.*Uncaught \w+: /, "").split("\n")[0] : "That founding claim couldn't be linked."))
+      .catch((caught: unknown) => setAttachProblem(messageOf(caught, "That founding claim was not found. Start again from the Founding Access page.")))
       // The key has done its job: it leaves the address bar and history.
       .finally(() => router.replace("/app/founding"));
   }, [owner, companyId, attach, router]);

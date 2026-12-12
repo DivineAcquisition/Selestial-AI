@@ -1,3 +1,4 @@
+import { InputNotice } from "@/lib/app/request-error";
 /**
  * A photo made small enough to go by MMS. Carriers refuse large pictures, and the Inbox sends at most 1 MB
  * (OUTBOUND_MAX in convex/lib/inbox/media.ts), so the browser shrinks the photo before it is uploaded: the long
@@ -11,9 +12,9 @@ const QUALITIES = [0.86, 0.78, 0.7, 0.6, 0.5, 0.4];
 export type Shrunk = { blob: Blob; type: string; width: number; height: number };
 
 export async function shrinkPhoto(file: File): Promise<Shrunk> {
-  if (!file.type.startsWith("image/")) throw new Error("Attach a photo: a JPEG, PNG or GIF.");
+  if (!file.type.startsWith("image/")) throw new InputNotice("Attach a photo: a JPEG, PNG or GIF.");
   if (file.type === "image/gif") {
-    if (file.size > PHOTO_LIMIT) throw new Error("That GIF is larger than 1 MB. Attach a smaller one.");
+    if (file.size > PHOTO_LIMIT) throw new InputNotice("That GIF is larger than 1 MB. Attach a smaller one.");
     const { width, height } = await sizeOf(file);
     return { blob: file, type: file.type, width, height };
   }
@@ -22,7 +23,7 @@ export async function shrinkPhoto(file: File): Promise<Shrunk> {
     bitmap = await createImageBitmap(file);
   } catch {
     // Most browsers cannot open HEIC (an iPhone's own format) at all.
-    throw new Error("This browser can't open that photo. Save it as a JPEG and attach it again.");
+    throw new InputNotice("This browser can't open that photo. Save it as a JPEG and attach it again.");
   }
   const scale = Math.min(1, LONG_SIDE / Math.max(bitmap.width, bitmap.height));
   const width = Math.max(1, Math.round(bitmap.width * scale));
@@ -31,7 +32,7 @@ export async function shrinkPhoto(file: File): Promise<Shrunk> {
   canvas.width = width;
   canvas.height = height;
   const context = canvas.getContext("2d");
-  if (!context) throw new Error("This browser can't prepare the photo. Try another browser.");
+  if (!context) throw new InputNotice("This browser can't prepare the photo. Try another browser.");
   // A transparent PNG becomes JPEG: give it a white page rather than black.
   context.fillStyle = "#ffffff";
   context.fillRect(0, 0, width, height);
@@ -41,7 +42,7 @@ export async function shrinkPhoto(file: File): Promise<Shrunk> {
     const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", quality));
     if (blob && blob.size <= PHOTO_LIMIT) return { blob, type: "image/jpeg", width, height };
   }
-  throw new Error("That photo is still larger than 1 MB after shrinking it. Attach a smaller one.");
+  throw new InputNotice("That photo is still larger than 1 MB after shrinking it. Attach a smaller one.");
 }
 
 function sizeOf(file: Blob): Promise<{ width: number; height: number }> {

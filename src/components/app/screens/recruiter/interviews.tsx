@@ -1,5 +1,7 @@
 "use client";
 
+import { InputNotice } from "@/lib/app/request-error";
+
 import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
 import { useState } from "react";
@@ -213,7 +215,7 @@ function AddTimes() {
           const startsAt = zonedInstant(form.date, form.from, timezone);
           const endsAt = zonedInstant(form.date, form.to, timezone);
           void run(async () => {
-            if (startsAt === null || endsAt === null) throw new Error("Choose a day and times.");
+            if (startsAt === null || endsAt === null) throw new InputNotice("Choose a day and times.");
             await add({ companyId, interviewerId: form.interviewerId as Id<"members">, startsAt, endsAt });
             setAdded("Added. Applicants waiting for a time can pick from them now.");
           });

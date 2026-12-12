@@ -1,5 +1,7 @@
 "use client";
 
+import { InputNotice } from "@/lib/app/request-error";
+
 /**
  * One visit's drawer on Live Jobs: Visit, Progress, Quality and Activity. Everything here comes from
  * api.fieldOps.visit, which already applies permissions (the way in, time records and money are for Owners
@@ -542,7 +544,7 @@ function TimeRecords({ data, timezone }: { data: VisitData; timezone: string }) 
             event.preventDefault();
             const endedAt = zonedInstant(localDate(fixing.startedAt, timezone), end, timezone);
             void run(async () => {
-              if (endedAt === null || endedAt <= fixing.startedAt) throw new Error("Choose a check-out time after the check-in.");
+              if (endedAt === null || endedAt <= fixing.startedAt) throw new InputNotice("Choose a check-out time after the check-in.");
               await correct({ companyId, assignmentId: fixing.assignmentId, entryId: fixing.entryId, kind: "work", startedAt: fixing.startedAt, endedAt, reason: reason.trim() });
               setFixing(null);
               setReason("");

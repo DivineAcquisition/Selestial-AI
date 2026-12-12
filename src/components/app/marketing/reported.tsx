@@ -1,5 +1,7 @@
 "use client";
 
+import { InputNotice } from "@/lib/app/request-error";
+
 /**
  * A campaign's reported results, day by day, with where each day came from: Google or Meta (read only), a file the
  * Owner imported, or what someone typed in. A day reported by the platform itself is the one counted; an import
@@ -138,7 +140,7 @@ function EnterDay({ campaignId }: { campaignId: Id<"marketingCampaigns"> }) {
         setSaved(null);
         void run(async () => {
           const spendCents = spend.trim() ? centsFrom(spend) : 0;
-          if (spendCents === null) throw new Error("Spend: write an amount, like 42.50.");
+          if (spendCents === null) throw new InputNotice("Spend: write an amount, like 42.50.");
           const out = await enter({ companyId, campaignId, day, spendCents, impressions: whole(impressions), clicks: whole(clicks), platformLeads: whole(leads) });
           setSaved(out.created ? `Saved ${day}.` : `Replaced what was entered for ${day}.`);
         });
@@ -204,7 +206,7 @@ function ImportFile({ campaignId }: { campaignId: Id<"marketingCampaigns"> }) {
           if (!chosen) return;
           setOutcome(null);
           void run(async () => {
-            if (chosen.size > 512 * 1024) throw new Error("The file is larger than 512 KB. Export fewer days or columns.");
+            if (chosen.size > 512 * 1024) throw new InputNotice("The file is larger than 512 KB. Export fewer days or columns.");
             const text = await chosen.text();
             setOutcome(await importResults({ companyId, campaignId, fileName: chosen.name, text }));
           });

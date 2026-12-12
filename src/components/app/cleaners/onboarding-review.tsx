@@ -5,7 +5,7 @@
  * the routine follow-ups Selestial is running, and skills waiting for a person. Each state is shown in words
  * and kept apart: prepared, sent, delivered and acted on are four different facts.
  */
-import { messageOf } from "@/lib/app/request-error";
+import { messageOf, InputNotice } from "@/lib/app/request-error";
 import { useConvex, useMutation, useQuery } from "convex/react";
 import { useState } from "react";
 
@@ -247,7 +247,7 @@ export function PortalAccessCard({ profile }: { profile: Pick<Profile, "cleanerI
                 onClick={() =>
                   void run(async () => {
                     const { url } = await reveal({ companyId, linkId: live.linkId });
-                    if (!navigator.clipboard) throw new Error("Copying is unavailable in this browser. Open Selestial in a secure browser and try again.");
+                    if (!navigator.clipboard) throw new InputNotice("Copying is unavailable in this browser. Open Selestial in a secure browser and try again.");
                     await navigator.clipboard.writeText(url);
                     setCopied(live.linkId);
                     window.setTimeout(() => setCopied(null), 2500);

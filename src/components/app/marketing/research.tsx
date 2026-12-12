@@ -1,5 +1,7 @@
 "use client";
 
+import { InputNotice } from "@/lib/app/request-error";
+
 /**
  * Research Marketing can use, in Marketing's Playbook: the company's own records and Google reviews, a website check,
  * Google keyword ideas, what the Owner saw in the Meta Ad Library (how long an ad has run, nothing more), research
@@ -278,11 +280,11 @@ function UploadForm({ open, onClose }: { open: boolean; onClose: () => void }) {
           event.preventDefault();
           void run(async () => {
             const chosen = file.current?.files?.[0];
-            if (!chosen) throw new Error("Choose a file.");
-            if (chosen.size > 10 * 1024 * 1024) throw new Error("The file is larger than 10 MB.");
+            if (!chosen) throw new InputNotice("Choose a file.");
+            if (chosen.size > 10 * 1024 * 1024) throw new InputNotice("The file is larger than 10 MB.");
             const url = await uploadUrl({ companyId });
             const response = await fetch(url, { method: "POST", headers: { "Content-Type": chosen.type || "application/octet-stream" }, body: chosen });
-            if (!response.ok) throw new Error("The file didn't upload. Try again.");
+            if (!response.ok) throw new InputNotice("The file didn't upload. Try again.");
             const { storageId } = (await response.json()) as { storageId: string };
             const added = await addUpload({ companyId, storageId: storageId as Id<"_storage">, title: title || chosen.name, note });
             if ("refused" in added) throw new Error(added.refused);

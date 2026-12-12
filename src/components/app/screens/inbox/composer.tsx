@@ -1,5 +1,7 @@
 "use client";
 
+import { messageOf, InputNotice } from "@/lib/app/request-error";
+
 import { Menu } from "@base-ui/react/menu";
 import { useConvex, useMutation } from "convex/react";
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
@@ -125,7 +127,7 @@ export const Composer = forwardRef<ComposerHandle, { thread: Thread; overview: O
       const shrunk = await shrinkPhoto(chosen);
       setPhoto({ ...shrunk, preview: URL.createObjectURL(shrunk.blob) });
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "That photo couldn't be attached.");
+      setError(messageOf(caught));
     }
   }
 
@@ -148,7 +150,7 @@ export const Composer = forwardRef<ComposerHandle, { thread: Thread; overview: O
         if (photo) {
           const url = await uploadUrl({ companyId });
           const response = await fetch(url, { method: "POST", headers: { "Content-Type": photo.type }, body: photo.blob });
-          if (!response.ok) throw new Error("The photo didn't upload. Try again.");
+          if (!response.ok) throw new InputNotice("The photo didn't upload. Try again.");
           storageId = ((await response.json()) as { storageId: Id<"_storage"> }).storageId;
         }
         sent = await send({ companyId, conversationId, body: text, clientKey: key, ...(storageId ? { photo: storageId } : {}) });

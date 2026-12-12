@@ -264,7 +264,7 @@ function Composer({ assets, initial }: { assets: Asset[]; initial: string | null
         const image = new Image();
         image.crossOrigin = "anonymous";
         image.onload = () => resolve(image);
-        image.onerror = () => reject(new Error("An image could not be loaded for composing."));
+        image.onerror = () => reject(new InputNotice("An image could not be loaded for composing."));
         image.src = url;
       });
     // Crops to fill a box without stretching: the photo's content is shown as it is, only framed.

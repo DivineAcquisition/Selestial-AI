@@ -1,5 +1,7 @@
 "use client";
 
+import { messageOf } from "@/lib/app/request-error";
+
 import { useMutation, useQuery } from "convex/react";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -215,7 +217,7 @@ function ChooseDrive({ companyId, email }: { companyId: Id<"companies">; email?:
         if (items.length) await save(items);
         if (fileIds) setLink("");
       })
-      .catch((e: Error) => setError(e.message));
+      .catch((caught: unknown) => setError(messageOf(caught)));
   return (
     <div className="grid gap-2 rounded-lg border border-border p-3">
       <span className="text-sm font-medium text-strong">Add files or folders</span>

@@ -1,5 +1,7 @@
 "use client";
 
+import { InputNotice } from "@/lib/app/request-error";
+
 /**
  * Evidence & notes: what backs the owner's registration, and the conversation with Selestial about it.
  * Shown on Permission to text, Review & submit and corrections, and the same panel works inside an Admin
@@ -298,10 +300,10 @@ function EvidenceForm({ companyId, data, replaces, copyOf, onDone }: { companyId
       let name: string | undefined;
       if (kind === "file") {
         const chosen = file.current?.files?.[0];
-        if (!chosen) throw new Error("Choose a file first.");
-        if (chosen.size > data.catalog.maxBytes) throw new Error(`The file is larger than ${data.catalog.maxBytes / 1024 / 1024} MB.`);
+        if (!chosen) throw new InputNotice("Choose a file first.");
+        if (chosen.size > data.catalog.maxBytes) throw new InputNotice(`The file is larger than ${data.catalog.maxBytes / 1024 / 1024} MB.`);
         const response = await fetch(await uploadUrl({ companyId }), { method: "POST", headers: { "Content-Type": chosen.type || "application/octet-stream" }, body: chosen });
-        if (!response.ok) throw new Error("The upload didn't finish. Try again.");
+        if (!response.ok) throw new InputNotice("The upload didn't finish. Try again.");
         storageId = ((await response.json()) as { storageId: Id<"_storage"> }).storageId;
         name = chosen.name;
       }

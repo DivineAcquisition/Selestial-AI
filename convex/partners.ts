@@ -29,6 +29,7 @@ import { accountFacts, createAccountLink, createPartnerAccount, createTransfer, 
 import { billingState } from "./lib/billing/access";
 import { PARTNER_CHANNELS, DESTINATION_KEYS } from "./lib/partners/schema";
 import { balances, chooseAttribution, DAY_MS, decideCommission, nextPayoutDate, normalizeCampaign, normalizeCode, payoutCheck, reversalCents, RULES_V1, type ProgramRules } from "./lib/partners/rules";
+import { allowShared } from "./lib/rateLimit";
 import { literals } from "./lib/statuses";
 import { text } from "./lib/text";
 import { appOrigin } from "./lib/invitations";
@@ -379,6 +380,10 @@ export const createLink = signedInMutation({
  * the first-party referral cookie and the approved destination. An unknown or inactive partner records nothing
  * and still sends the visitor to the site.
  */
+/** Clicks recorded per partner per hour; far above any real audience a single partner sends. */
+export const CLICKS_PER_HOUR = 2000;
+const HOUR_MS = 3_600_000;
+
 export const recordClick = serverMutation({
   args: { code: v.string(), linkId: v.optional(v.string()), destination: v.optional(v.string()) },
   handler: async (ctx, args) => {
@@ -391,6 +396,9 @@ export const recordClick = serverMutation({
       : null;
     const fallback = (DESTINATION_KEYS as readonly string[]).includes(args.destination ?? "") ? (args.destination as (typeof DESTINATION_KEYS)[number]) : "signup";
     if (!partner || partner.status !== "active") return { token: null, destination: fallback };
+    // A link replayed by a bot must not fill the clicks table. Past the ceiling the visitor still goes through,
+    // and the remembered code still counts at sign-up; only the click row is not written.
+    if (!(await allowShared(ctx, `partner-click:${partner._id}`, CLICKS_PER_HOUR, HOUR_MS))) return { token: null, destination: fallback };
     let link: Doc<"partnerLinks"> | null = null;
     if (args.linkId) {
       const id = ctx.db.normalizeId("partnerLinks", args.linkId);

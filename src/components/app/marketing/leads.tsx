@@ -1,5 +1,7 @@
 "use client";
 
+import { InputNotice } from "@/lib/app/request-error";
+
 /**
  * Importing leads from a Meta instant form: the CSV a person downloads from Meta becomes one inquiry per lead for
  * Sales, once per Meta lead id. Nothing about permission to text or email is assumed from the file.
@@ -56,7 +58,7 @@ export function ImportLeads({ campaignId }: { campaignId?: Id<"marketingCampaign
           if (!chosen) return;
           setOutcome(null);
           void run(async () => {
-            if (chosen.size > 512 * 1024) throw new Error("The file is larger than 512 KB. Download fewer leads at a time.");
+            if (chosen.size > 512 * 1024) throw new InputNotice("The file is larger than 512 KB. Download fewer leads at a time.");
             setOutcome(await importLeads({ companyId, ...(campaignId ? { campaignId } : {}), fileName: chosen.name, text: await chosen.text(), kind }));
           });
         }}
