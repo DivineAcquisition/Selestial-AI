@@ -246,6 +246,65 @@ await check("workflow: a step opens and closes from the keyboard and says so to 
   same(await step.getAttribute("aria-expanded"), "false", "after Space");
 });
 
+await check("workflow map: Dispatch's cover sequence opens as a map of the same steps; Tab walks them in order, Enter opens one", async (page) => {
+  await open(page, "dispatch", "#coverage");
+  const list = page.getByRole("list", { name: "Cover sequence" });
+  await list.waitFor();
+  const steps = await list.locator(":scope > li").count();
+  truthy(steps >= 7, `the list should show the cover steps, showed ${steps}`);
+  same(await page.getByRole("radio", { name: "List" }).getAttribute("aria-checked"), "true", "the list is the default view");
+
+  await page.getByRole("radio", { name: "Map" }).click();
+  const map = page.getByRole("region", { name: "Cover sequence, as a map" });
+  const nodes = map.locator(".react-flow__node");
+  await nodes.first().waitFor();
+  same(await nodes.count(), steps, "steps on the map, against steps in the list");
+  same(await list.isVisible(), false, "the list steps aside while the map shows");
+  truthy(await map.getByText("Declined or no answer").isVisible(), "the loop back to the next cleaner should be labelled");
+  truthy((await map.locator(".react-flow__edge").count()) >= steps, "every way forward should be drawn");
+  // The map fits the box it is in: no step starts outside it.
+  const box = await map.boundingBox();
+  for (const node of await nodes.all()) {
+    const at = await node.boundingBox();
+    truthy(at && at.x >= box.x - 1 && at.y >= box.y - 1 && at.x + at.width <= box.x + box.width + 1 && at.y + at.height <= box.y + box.height + 1, `"${await node.getAttribute("aria-label")}" should be inside the map`);
+  }
+
+  // Keyboard: the first step, Enter opens it beside the map, Tab moves to the next step in reading order.
+  await nodes.first().focus();
+  same(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")?.split(".")[0]), "Starts when: A confirmed cleaner drops out", "focus on the first step");
+  await page.keyboard.press("Enter");
+  const details = page.getByRole("button", { name: "Close this step" });
+  const aside = page.getByRole("complementary", { name: "Selected step" });
+  await details.waitFor();
+  truthy((await aside.innerText()).includes("One cover request per lost place"), "the open step should say what is fixed and why");
+  await nodes.first().focus();
+  await tab(page);
+  same(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")?.split(".")[0]), "Selestial does: Find who can take it", "Tab moves to the next step");
+  await page.keyboard.press("Enter");
+  truthy((await aside.innerText()).includes("Nobody left to ask: Comes to you"), "the open step should say where each outcome goes");
+  // The open step sits beside the map and covers none of it.
+  const beside = await aside.boundingBox();
+  truthy(beside.x >= box.x + box.width || beside.y >= box.y + box.height, "the open step should not sit over the map");
+  if (shots) await map.locator("xpath=..").screenshot({ path: path.join(shots, "workflow-map-dispatch-cover.png") });
+  await details.click();
+  truthy((await aside.innerText()).startsWith("Select a step"), "closing the step returns the hint");
+
+  await page.getByRole("radio", { name: "List" }).click();
+  await list.waitFor();
+  same(await map.count(), 0, "the map is gone after going back to the list");
+  same((await calls(page)).length, 0, "nothing is sent from the map");
+});
+
+await check(
+  "workflow map: a phone gets the list only",
+  async (page) => {
+    await open(page, "dispatch", "#coverage");
+    await page.getByRole("list", { name: "Cover sequence" }).waitFor();
+    same(await page.getByRole("radio", { name: "Map" }).isVisible(), false, "the Map choice on a phone");
+  },
+  { viewport: { width: 390, height: 844 } },
+);
+
 await check("save: a changed wait shows what changes, and Save sends exactly the edited Playbook once", async (page) => {
   await open(page, "sales");
   same(await page.getByRole("button", { name: "Save the Playbook" }).isDisabled(), true, "Save before any edit");

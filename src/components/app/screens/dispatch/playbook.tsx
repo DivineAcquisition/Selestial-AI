@@ -3,9 +3,9 @@
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import Link from "next/link";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
-import { ChecklistEditor, PlaybookHistory, PlaybookSections, StepFact, WorkflowSteps, type WorkflowStep } from "@/components/app/agentic";
+import { ChecklistEditor, PlaybookHistory, PlaybookSections, StepFact, WorkflowSteps, WorkflowView, type WorkflowStep } from "@/components/app/agentic";
 import { checklistProblems, checklistSummary, flattenChecklist, groupChecklist, minutesWords, type ChecklistSection } from "@/lib/app/agentic";
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
@@ -15,6 +15,7 @@ import { PageHeader, Panel } from "@/components/app/shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { coverFlow, type CoverInputs } from "@/lib/app/dispatch-flows";
 import { linkTo } from "@/lib/app/navigation-helpers";
 import { cn } from "@/lib/utils";
 
@@ -118,7 +119,7 @@ function Health({ policy }: { policy: Policy }) {
   );
 }
 
-function NumbersForm({ section, policy, settings, canEdit }: { section: Exclude<SectionId, "communication" | "permissions">; policy: Policy; settings: Settings; canEdit: boolean }) {
+function NumbersForm({ section, policy, settings, canEdit, coverLevels }: { section: Exclude<SectionId, "communication" | "permissions">; policy: Policy; settings: Settings; canEdit: boolean; coverLevels: CoverInputs["levels"] }) {
   const { companyId } = useCompany();
   const saveRules = useMutation(api.dispatchOps.setRules);
   const { busy, error, run } = useRun();
@@ -179,6 +180,7 @@ function NumbersForm({ section, policy, settings, canEdit }: { section: Exclude<
           </span>
         </label>
       ) : null}
+      {section === "coverage" ? <CoverSequence minutes={form.backupOfferWindowMinutes} saved={policy.backupOfferWindowMinutes} broadcastEnabled={toggles.broadcastEnabled} broadcastSize={form.broadcastSize} levels={coverLevels} /> : null}
       {section === "day-of" ? <NoCheckInLadder contact={form.contactAfterMinutes} alert={form.alertAfterMinutes} noShow={form.noShowAfterMinutes} /> : null}
       {section === "assignment" ? <CoverageWords offerMinutes={form.offerWindowMinutes} /> : null}
       <div className="grid gap-4 @lg:grid-cols-2">
@@ -224,6 +226,22 @@ function NoCheckInLadder({ contact, alert, noShow }: { contact: string; alert: s
     <div className="rounded-xl border border-border bg-background p-3">
       <p className="mb-2 text-sm font-medium text-strong">When a cleaner hasn’t checked in</p>
       <WorkflowSteps steps={steps} label="No check-in sequence" />
+    </div>
+  );
+}
+
+/**
+ * What Dispatch does when a confirmed cleaner drops out, drawn from the values being edited and the permissions
+ * as they stand. A list by default, a map on request: both read the same definition (lib/app/dispatch-flows).
+ */
+function CoverSequence({ minutes, saved, broadcastEnabled, broadcastSize, levels }: { minutes: string; saved: number; broadcastEnabled: boolean; broadcastSize: string; levels: CoverInputs["levels"] }) {
+  const answerMinutes = Number(minutes) > 0 ? Number(minutes) : saved;
+  const size = Number(broadcastSize) > 0 ? Number(broadcastSize) : 1;
+  const flow = useMemo(() => coverFlow({ backupOfferWindowMinutes: answerMinutes, broadcastEnabled, broadcastSize: size, levels }), [answerMinutes, broadcastEnabled, size, levels]);
+  return (
+    <div className="rounded-xl border border-border bg-background p-3">
+      <p className="mb-2 text-sm font-medium text-strong">When a confirmed cleaner drops out</p>
+      <WorkflowView flow={flow} label="Cover sequence" />
     </div>
   );
 }
@@ -468,13 +486,18 @@ export function PlaybookScreen() {
   const permissions = useQuery(api.permissions.list, { companyId });
   const owner = role === "owner";
   const ready = policy && settings && permissions;
+  const levelOf = (key: string) => permissions?.actions.find((action) => action.key === key)?.level;
+  const coverLevel = levelOf("dispatch.run_backup_coverage");
+  const broadcastLevel = levelOf("dispatch.broadcast_offer");
+  const urgentHireLevel = levelOf("dispatch.request_urgent_hire");
+  const coverLevels = useMemo(() => ({ cover: coverLevel, broadcast: broadcastLevel, urgentHire: urgentHireLevel }), [coverLevel, broadcastLevel, urgentHireLevel]);
 
   const body = (section: SectionId) => {
     if (!ready) return <Skeleton className="h-64 rounded-2xl" />;
     return (
       <Panel>
         <div className="grid gap-6">
-          {section === "assignment" || section === "coverage" || section === "day-of" ? <NumbersForm section={section} policy={policy} settings={settings} canEdit={owner} /> : null}
+          {section === "assignment" || section === "coverage" || section === "day-of" ? <NumbersForm section={section} policy={policy} settings={settings} canEdit={owner} coverLevels={coverLevels} /> : null}
           {section === "day-of" ? <Templates canEdit={role !== "office"} /> : null}
           {section === "day-of" ? <FieldSettings canEdit={owner} /> : null}
           {section === "communication" ? <Messages /> : null}

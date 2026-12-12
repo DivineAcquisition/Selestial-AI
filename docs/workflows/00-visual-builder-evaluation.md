@@ -1,8 +1,12 @@
 # Selestial Workflows: visual builder and engine evaluation
 
-Checked 12 December 2026 against revision `4a17aa6`. This is research only: no dependency was added and no code
-changed. Versions and licences come from the npm registry on that date; prices and licence details from vendor
-pages are noted as unverified where sources disagreed.
+Checked 12 December 2026 against revision `4a17aa6`. Versions and licences come from the npm registry on that
+date; prices and licence details from vendor pages are noted as unverified where sources disagreed.
+
+**Decision, 12 December 2026: AI Elements.** The map view is built from AI Elements' workflow components, copied
+into `src/components/ai-elements` and adapted, on React Flow (`@xyflow/react` 13.1.0) with dagre (3.1.5) for the
+layout. The list stays the default view. What was built and how to check it is in
+[01-workflow-map.md](01-workflow-map.md).
 
 ## What the builder has to satisfy
 
