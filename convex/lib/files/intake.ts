@@ -20,7 +20,7 @@ import type { Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { userError } from "../errors";
 
-export type FilePolicy = "photo" | "web_image" | "marketing_media" | "document" | "case_file" | "data_import" | "any_attachment";
+export type FilePolicy = "photo" | "web_image" | "marketing_media" | "document" | "case_file" | "data_import" | "any_attachment" | "knowledge";
 
 const RASTER = ["image/jpeg", "image/png", "image/webp", "image/gif", "image/heic", "image/heif"];
 const PDF = ["application/pdf"];
@@ -45,6 +45,9 @@ export const POLICIES: Record<FilePolicy, { types: string[]; maxBytes: number; w
   // Browsers label some Office files "application/octet-stream"; such a file is admitted only if its own bytes
   // are a kind this list takes (signatureMatches), and it is always downloaded, never shown in place.
   any_attachment: { types: [...RASTER, ...PDF, ...OFFICE, ...TEXT, ...VIDEO, "application/zip", "application/octet-stream"], maxBytes: 25 * MB, words: "a photo, PDF, Office document, text file, short video or zip up to 25 MB" },
+  // Company Knowledge files Selestial reads itself or hands to a model (recordings go their own way). A web page
+  // is refused like on every other path: saved as PDF or text it reads the same.
+  knowledge: { types: [...PDF, ...OFFICE, ...TEXT, "text/markdown", "image/jpeg", "image/png", "image/webp", "image/gif", "application/octet-stream", ""], maxBytes: 15 * MB, words: "a PDF, Word (.docx), Excel (.xlsx), CSV, text or Markdown file, or an image, up to 15 MB" },
 };
 
 /** Types a browser can run or render as a page. Refused on every path, whatever the policy says. */
@@ -129,6 +132,31 @@ export async function fileStatus(ctx: QueryCtx | MutationCtx, storageId: Id<"_st
     .withIndex("by_storage", (q) => q.eq("storageId", storageId))
     .first();
   return row?.status ?? null;
+}
+
+/**
+ * Whether a file may be read, sent to a model or handed back, beyond merely not being quarantined. Freshness proves
+ * nothing about a file, so only a settled check counts:
+ *  - "cleared": the configured scanner said clean, or no scanner is configured, the file's own bytes matched its
+ *    type ("not_scanned", said plainly) and the deployment does not require a scan (FILE_SCAN_REQUIRED unset);
+ *  - "waiting": the check hasn't finished;
+ *  - "blocked": quarantined, the scan didn't finish, or a scan is required and none ran.
+ * A file stored before intake checks existed has no check at all: "unchecked", for each path to decide.
+ */
+export type Clearance = { state: "cleared" } | { state: "waiting" } | { state: "blocked"; words: string } | { state: "unchecked" };
+
+export const SCAN_REQUIRED_WORDS = "Files can't be read here until virus checking is set up";
+
+export function clearanceOf(status: FileStatus | null, scanRequired: boolean): Clearance {
+  if (status === null) return { state: "unchecked" };
+  if (status === "checking") return { state: "waiting" };
+  if (status === "clean") return { state: "cleared" };
+  if (status === "not_scanned") return scanRequired ? { state: "blocked", words: SCAN_REQUIRED_WORDS } : { state: "cleared" };
+  return { state: "blocked", words: STATUS_WORDS[status] };
+}
+
+export async function clearance(ctx: QueryCtx | MutationCtx, storageId: Id<"_storage">, scanRequired: boolean): Promise<Clearance> {
+  return clearanceOf(await fileStatus(ctx, storageId), scanRequired);
 }
 
 /** Whether a file may be handed out. Quarantined files never are. */
