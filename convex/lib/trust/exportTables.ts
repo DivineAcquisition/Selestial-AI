@@ -112,6 +112,7 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "impactAssumptions", index: "by_company_version" },
   { table: "messagingCharges", index: "by_company_created", omit: ["lockId"], why: "Autumn's internal reference for a messaging hold." },
   { table: "earlyOffers", index: "by_company_env" },
+  { table: "teamSetups", index: "by_company_promo", omit: ["note"], why: "Selestial staff's internal note about the setup." },
   // Selestial's own acquisition records (convex/lib/acquisition/schema.ts).
   { table: "acquisitionJourneys", index: "by_company" },
   { table: "companyIntakes", index: "by_company" },
