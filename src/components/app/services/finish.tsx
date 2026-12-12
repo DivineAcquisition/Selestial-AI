@@ -1,5 +1,6 @@
 "use client";
 
+import { messageOf } from "@/lib/app/request-error";
 import { useMemo, useState, useSyncExternalStore } from "react";
 
 import { FormError } from "@/components/app/form";
@@ -112,7 +113,7 @@ export function FinishBody({ spec, edit, disabled, kept, costs, canPublish, onAs
       await onAsk(finishRequest(picked));
       onClose();
     } catch (caught) {
-      setError((caught as { data?: { message?: string } }).data?.message ?? (caught as Error).message ?? "That couldn't be sent.");
+      setError(messageOf(caught));
     } finally {
       setSending(false);
     }

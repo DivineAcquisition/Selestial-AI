@@ -6,7 +6,7 @@ import type { FunctionReturnType } from "convex/server";
 import { useState } from "react";
 
 import { useCompany } from "@/components/app/company";
-import { Field, FormError, messageOf, TextInput } from "@/components/app/form";
+import { Field, FormError, useRun, TextInput } from "@/components/app/form";
 import { MoneyInput } from "@/components/app/services/shared";
 import { FileText } from "@/components/icons";
 import { useRetryKey } from "@/lib/app/retry-key";
@@ -44,9 +44,8 @@ export function BookingActions({ n, data, working, setBody, summary, flush, revi
   const resendKey = useRetryKey("resend");
   const cancel = useMutation(api.bookings.cancel);
   const existing = useQuery(api.bookings.forDraft, { companyId, draftId: data.draft._id });
-  const [error, setError] = useState<string | null>(null);
+  const { error, setError, busy, run: runOnce } = useRun();
   const [done, setDone] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [reason, setReason] = useState("");
   const booking = summary?.mode === "booking" ? summary : null;
@@ -59,14 +58,11 @@ export function BookingActions({ n, data, working, setBody, summary, flush, revi
   const linkPolicy = working.body.payment?.policy === "deposit" || working.body.payment?.policy === "full";
 
   const run = (work: () => Promise<string>) => {
-    setError(null);
-    setDone(null);
-    setBusy(true);
-    void flush()
-      .then(work)
-      .then(setDone)
-      .catch((caught: unknown) => setError(messageOf(caught)))
-      .finally(() => setBusy(false));
+    void runOnce(async () => {
+      setDone(null);
+      await flush();
+      setDone(await work());
+    });
   };
 
   return (

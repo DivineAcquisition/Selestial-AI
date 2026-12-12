@@ -1,5 +1,6 @@
 "use client";
 
+import { InputNotice } from "@/lib/app/request-error";
 import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -54,7 +55,7 @@ function useUpload() {
   return async (file: Blob, type: string) => {
     const url = await uploadUrl({ companyId });
     const response = await fetch(url, { method: "POST", headers: { "Content-Type": type }, body: file });
-    if (!response.ok) throw new Error("The upload did not finish.");
+    if (!response.ok) throw new InputNotice("The upload did not finish.");
     return ((await response.json()) as { storageId: string }).storageId as Id<"_storage">;
   };
 }
@@ -85,7 +86,7 @@ function Library({ assets, canSpend, onCompose }: { assets: Asset[]; canSpend: b
       await work();
       if (done) setNotice(done);
     } catch (caught) {
-      setError(caught instanceof Error && !("data" in (caught as object)) ? caught.message : messageOf(caught));
+      setError(messageOf(caught));
     } finally {
       setBusy(null);
     }
@@ -321,8 +322,8 @@ function Composer({ assets, initial }: { assets: Asset[]; initial: string | null
           context.drawImage(c, width - size - 16, panelH + 16, size, size);
         }
         setError(null);
-      } catch (caught) {
-        setError(caught instanceof Error ? caught.message : "The preview could not be drawn.");
+      } catch {
+        setError("The preview could not be drawn. Check the image and try again.");
       }
     })();
     return () => {
@@ -338,12 +339,12 @@ function Composer({ assets, initial }: { assets: Asset[]; initial: string | null
     setSaved(null);
     target.toBlob(async (blob) => {
       try {
-        if (!blob) throw new Error("The composition could not be saved from this browser.");
+        if (!blob) throw new InputNotice("The composition could not be saved from this browser.");
         const storageId = await upload(blob, "image/png");
         await register({ companyId, storageId, label: caption.slice(0, 120) || "Composition", kind: "image", composedFrom: chosen.map((asset) => asset.assetId), layout: JSON.stringify({ format, caption, offer, cta, before, after, logo }) });
         setSaved("Saved to the library. The original photos are unchanged.");
       } catch (caught) {
-        setError(caught instanceof Error && !("data" in (caught as object)) ? caught.message : messageOf(caught));
+        setError(messageOf(caught));
       } finally {
         setBusy(false);
       }

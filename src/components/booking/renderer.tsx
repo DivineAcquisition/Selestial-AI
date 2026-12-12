@@ -8,7 +8,7 @@
  * customer will see. Opening a saved link resumes at the first step still to do.
  */
 import { useMutation } from "convex/react";
-import { ConvexError } from "convex/values";
+import { messageOf } from "@/lib/app/request-error";
 import { useCallback, useMemo, useRef, useState } from "react";
 
 import { cn } from "@/lib/utils";
@@ -25,11 +25,7 @@ import { LocationStep, SizeStep } from "./step-start";
 import { resolveTheme } from "./theme";
 
 export function words(error: unknown): string {
-  if (error instanceof ConvexError) {
-    const data = error.data as { message?: unknown } | undefined;
-    if (data && typeof data.message === "string") return data.message;
-  }
-  return "That didn't go through. Check your connection and try again.";
+  return messageOf(error, "This booking is unavailable. Check your link or contact the company.");
 }
 
 async function attempt<T>(run: () => Promise<T>): Promise<{ ok: true; value: T } | { ok: false; why: string }> {
@@ -123,7 +119,8 @@ export function useSessionActions(token: string | null, server: { start: (postal
         return { ok: true, paymentId: (r.value as { paymentId?: string }).paymentId };
       },
       paymentReturned: async (paymentId) => {
-        await attempt(() => paymentReturned({ token: t, paymentId: paymentId as Id<"payments"> }));
+        const result = await attempt(() => paymentReturned({ token: t, paymentId: paymentId as Id<"payments"> }));
+        return { ok: result.ok && "ok" in result.value && result.value.ok };
       },
       simulatePayment: async () => {
         const r = await attempt(() => simulatePayment({ token: t }));

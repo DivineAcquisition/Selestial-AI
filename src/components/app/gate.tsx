@@ -8,6 +8,8 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { Recovery } from "@/components/app/recovery";
+import { ConnectionNotice } from "@/components/app/connection-notice";
 import { AgentDock } from "@/components/app/agent-dock";
 import { LockedGate, PaymentWarning } from "@/components/app/billing/locked";
 import { PlanScopeNotice } from "@/components/app/billing/plan-scope";
@@ -83,6 +85,20 @@ function ClerkLeaveAccount() {
 }
 
 function Loading() {
+  const [delayed, setDelayed] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setDelayed(true), 15000);
+    return () => clearTimeout(timer);
+  }, []);
+  if (delayed) {
+    return (
+      <main className="mx-auto max-w-md px-5 py-20 text-center">
+        <h1 className="text-xl font-semibold text-strong">Opening your workspace is taking longer than usual</h1>
+        <p role="status" className="my-3 text-sm text-muted-foreground">We’re still trying. Check your connection. If you have no pending changes, you can reload this page.</p>
+        <button type="button" className="min-h-11 rounded-xl bg-brand-500 px-4 text-sm font-medium text-white" onClick={() => window.location.reload()}>Reload page</button>
+      </main>
+    );
+  }
   return (
     <div className="flex min-h-dvh bg-muted/50" aria-busy="true" aria-label="Loading">
       <div className="hidden w-64 shrink-0 border-r border-border bg-card p-4 lg:block">
@@ -329,6 +345,7 @@ function WorkspaceInner({ companyId, role, userId, businesses, onSwitch, support
   );
   const banner = (
     <>
+      <ConnectionNotice />
       {presenting ? <DemoIndicator /> : null}
       {handoff && !support ? <ReturnToSetup /> : null}
       {recruiterHandoff && !support ? <ReturnToRecruiterSetup /> : null}
@@ -403,27 +420,44 @@ function useConfirmVerifiedAccount(hasCompany: boolean) {
   }, [hasCompany, confirm]);
 }
 
+function CheckMembership({ whenEmpty }: { whenEmpty?: React.ReactNode }) {
+  const reconnect = useMutation(api.companies.reconnect);
+  // Someone with no company may have one under an earlier sign-in (the sign-in service changed). Look
+  // once, before offering to create a company; a reconnected membership arrives through `mine`.
+  const [lookup, setLookup] = useState<"checking" | "empty" | "failed" | "restoring">("checking");
+  useEffect(() => {
+    if (lookup !== "checking") return;
+    let live = true;
+    // A failed lookup is not proof of a new account. Wait for mine to
+    // reflect restored memberships before allowing any new setup.
+    void reconnect({}).then(
+      ({ reconnected }) => { if (live) setLookup(reconnected > 0 ? "restoring" : "empty"); },
+      () => { if (live) setLookup("failed"); },
+    );
+    return () => {
+      live = false;
+    };
+  }, [lookup, reconnect]);
+  if (whenEmpty) return whenEmpty;
+  if (lookup === "failed") {
+    return (
+      <main className="mx-auto max-w-md px-5 py-20 text-center">
+        <h1 className="text-xl font-semibold text-strong">We couldn’t check your workspaces</h1>
+        <p role="alert" className="my-3 text-sm text-muted-foreground">Check your connection or sign in with another account.</p>
+        <div className="flex items-center justify-center gap-4">
+          <button type="button" className="min-h-11 rounded-xl bg-brand-500 px-4 text-sm font-medium text-white" onClick={() => setLookup("checking")}>Try again</button>
+          <LeaveAccount />
+        </div>
+      </main>
+    );
+  }
+  return lookup === "empty" ? <Onboarding /> : <Loading />;
+}
+
 function Companies({ userId, whenEmpty, children }: { userId: string; whenEmpty?: React.ReactNode; children: React.ReactNode }) {
   const router = useRouter();
   const mine = useQuery(api.companies.mine, {});
   useConfirmVerifiedAccount(Boolean(mine && mine.length > 0));
-  const reconnect = useMutation(api.companies.reconnect);
-  // Someone with no company may have one under an earlier sign-in (the sign-in service changed). Look
-  // once, before offering to create a company; a reconnected membership arrives through `mine`.
-  const [looked, setLooked] = useState(false);
-  const empty = mine !== undefined && mine.length === 0;
-  useEffect(() => {
-    if (!empty || looked) return;
-    let live = true;
-    reconnect({})
-      .catch(() => null)
-      .finally(() => {
-        if (live) setLooked(true);
-      });
-    return () => {
-      live = false;
-    };
-  }, [empty, looked, reconnect]);
   const [chosen, setChosen] = useState<string | null>(() => {
     try {
       // A Recruiter checkout returns with the company it was bought for, so the purchase is confirmed for that
@@ -439,7 +473,7 @@ function Companies({ userId, whenEmpty, children }: { userId: string; whenEmpty?
     }
   });
   if (mine === undefined) return <Loading />;
-  if (mine.length === 0) return whenEmpty ?? (looked ? <Onboarding /> : <Loading />);
+  if (mine.length === 0) return <CheckMembership whenEmpty={whenEmpty} />;
   const current = mine.find((row) => row.companyId === chosen) ?? mine[0];
   // Switching company changes the whole workspace, so it lands on Home: a page for one company's
   // record means nothing in another.
@@ -518,11 +552,11 @@ function SignedIn({ children }: { children: React.ReactNode }) {
   if (!isSignedIn || !userId) return <ToSignIn />;
   if (!isAuthenticated) {
     // The sign-in service knows this person, but the record did not accept their session. That is a setup gap.
-    return <NotSetUp title="You are signed in, but the workspace did not accept it" body="We couldn’t open your workspace just now. Nothing is wrong with your account. Please try again in a few minutes." />;
+    return <Recovery retry={() => window.location.reload()} />;
   }
-  if (supportSessionId) return <SupportWorkspace sessionId={supportSessionId as Id<"supportSessions">} userId={userId}>{children}</SupportWorkspace>;
+  if (supportSessionId) return <SupportWorkspace key={userId} sessionId={supportSessionId as Id<"supportSessions">} userId={userId}>{children}</SupportWorkspace>;
   if (presenterDemoBuild()) return <PresenterGuard userId={userId}>{children}</PresenterGuard>;
-  return <Companies userId={userId}>{children}</Companies>;
+  return <Companies key={userId} userId={userId}>{children}</Companies>;
 }
 
 /**
@@ -533,11 +567,11 @@ function SignedIn({ children }: { children: React.ReactNode }) {
 function PresenterGuard({ userId, children }: { userId: string; children: React.ReactNode }) {
   const status = usePresenterStatus();
   if (status === undefined) return <Loading />;
-  if (status.state === "off") return <Companies userId={userId}>{children}</Companies>;
+  if (status.state === "off") return <Companies key={userId} userId={userId}>{children}</Companies>;
   if (status.state === "unsafe") return <NotSetUp title="This demo is closed" body={"reason" in status && status.reason ? `Its backend is not configured safely: ${status.reason}` : "Its backend is not configured safely, so it opens for nobody until that is fixed."} />;
   if (!status.presenter) return <NotSetUp title="This is a private demo" body="Only invited presenters can open it. If you should have access, ask for your confirmed email address to be added to the presenter list." />;
   return (
-    <Companies userId={userId} whenEmpty={<PresenterStart />}>
+    <Companies key={userId} userId={userId} whenEmpty={<PresenterStart />}>
       {children}
     </Companies>
   );

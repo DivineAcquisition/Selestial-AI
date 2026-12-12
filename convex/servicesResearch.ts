@@ -98,14 +98,9 @@ export const start = managerMutation({
   args: { question: v.string(), geography: v.string(), category: v.optional(categoryValidator), serviceId: v.optional(v.id("services")), web: v.boolean(), sources: v.array(ownerSourceValidator) },
   handler: async (ctx, args) => {
     if (args.serviceId) await ownedService(ctx, ctx.companyId, args.serviceId);
-    try {
-      const started = await startBrief(ctx, { company: ctx.company, member: ctx.member, actor: byMember(ctx), question: args.question, geography: args.geography, category: args.category, serviceId: args.serviceId, origin: "member", web: args.web, sources: args.sources as OwnerSource[] });
-      await recordEvent(ctx, { companyId: ctx.companyId, type: "service.research_started", actor: byMember(ctx), subject: { table: "researchBriefs", id: started.briefId }, data: { web: started.web } });
-      return started;
-    } catch (error) {
-      if (error instanceof Error && !(error as { data?: unknown }).data) throw userError(error.message);
-      throw error;
-    }
+    const started = await startBrief(ctx, { company: ctx.company, member: ctx.member, actor: byMember(ctx), question: args.question, geography: args.geography, category: args.category, serviceId: args.serviceId, origin: "member", web: args.web, sources: args.sources as OwnerSource[] });
+    await recordEvent(ctx, { companyId: ctx.companyId, type: "service.research_started", actor: byMember(ctx), subject: { table: "researchBriefs", id: started.briefId }, data: { web: started.web } });
+    return started;
   },
 });
 
@@ -115,11 +110,7 @@ export const addSource = managerMutation({
   args: { briefId: v.id("researchBriefs"), source: ownerSourceValidator },
   handler: async (ctx, args) => {
     const brief = await ownedBrief(ctx, args.briefId);
-    try {
-      await insertOwnerSource(ctx, ctx.companyId, brief._id, args.source as OwnerSource);
-    } catch (error) {
-      throw userError(error instanceof Error ? error.message : "That source could not be added.");
-    }
+    await insertOwnerSource(ctx, ctx.companyId, brief._id, args.source as OwnerSource);
     await refreshSourcesSummary(ctx, (await ctx.db.get(brief._id))!);
     return null;
   },

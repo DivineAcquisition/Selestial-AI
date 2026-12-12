@@ -1,5 +1,6 @@
 "use client";
 
+import { messageOf } from "@/lib/app/request-error";
 import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
 import { useState } from "react";
@@ -57,7 +58,7 @@ export function ReviewAll() {
           setOutcomes((all) => ({ ...all, [row.id]: { state: "done", words: "Sent to the Owner for review." } }));
         }
       } catch (caught) {
-        setOutcomes((all) => ({ ...all, [row.id]: { state: "failed", words: (caught as { data?: { message?: string } }).data?.message ?? "It couldn't be done. Nothing changed for this service." } }));
+        setOutcomes((all) => ({ ...all, [row.id]: { state: "failed", words: messageOf(caught) } }));
       }
     }
     setBusy(false);
