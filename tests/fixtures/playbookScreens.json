@@ -3079,7 +3079,8 @@
   "messaging": "mock",
   "noShowAfterMinutes": 40,
   "reminderLeadMinutes": 120,
-  "sendBeforePhotoLink": false
+  "sendBeforePhotoLink": false,
+  "coverRule": null
  },
  "dispatchOps:messageSamples": [
   {
@@ -3147,6 +3148,39 @@
   "offerWindowMinutes": 120,
   "travelBufferMinutes": 30,
   "usingDefaults": true
+ },
+ "workflows:callout": {
+  "broadcast": {
+   "enabled": false,
+   "size": 3
+  },
+  "canEdit": true,
+  "canPublish": true,
+  "draft": null,
+  "enabled": false,
+  "key": "dispatch.callout_cover",
+  "lastRun": null,
+  "levels": {
+   "broadcast": "propose",
+   "cover": "propose",
+   "urgentHire": "execute"
+  },
+  "live": {
+   "fingerprint": "callout:v1|offer=20|within=any|asks=any|care=0",
+   "revision": 0,
+   "settings": {
+    "careUpdate": false,
+    "maxAttempts": null,
+    "offerMinutes": 20,
+    "withinHours": null
+   }
+  },
+  "longestWaitMinutes": 60,
+  "notes": [
+   "Dispatch asks you before each cover offer (Permissions › Find cover for a visit is Ask first), so each offer waits for your approval and the clock starts when you approve."
+  ],
+  "outcomes": [],
+  "revisions": []
  },
  "fieldOps:settings": {
   "checkoutGraceHours": 2,

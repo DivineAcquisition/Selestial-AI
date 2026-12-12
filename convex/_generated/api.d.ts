@@ -465,6 +465,7 @@ import type * as lib_developer_records from "../lib/developer/records.js";
 import type * as lib_developer_support from "../lib/developer/support.js";
 import type * as lib_developer_webhooks from "../lib/developer/webhooks.js";
 import type * as lib_dispatch_assignmentState from "../lib/dispatch/assignmentState.js";
+import type * as lib_dispatch_coverRule from "../lib/dispatch/coverRule.js";
 import type * as lib_dispatch_coverage from "../lib/dispatch/coverage.js";
 import type * as lib_dispatch_crew from "../lib/dispatch/crew.js";
 import type * as lib_dispatch_delivery from "../lib/dispatch/delivery.js";
@@ -980,6 +981,11 @@ import type * as lib_uploads from "../lib/uploads.js";
 import type * as lib_usStates from "../lib/usStates.js";
 import type * as lib_value_report from "../lib/value/report.js";
 import type * as lib_web_fetchPublic from "../lib/web/fetchPublic.js";
+import type * as lib_workflows_callout from "../lib/workflows/callout.js";
+import type * as lib_workflows_catalog from "../lib/workflows/catalog.js";
+import type * as lib_workflows_scenarios from "../lib/workflows/scenarios.js";
+import type * as lib_workflows_schema from "../lib/workflows/schema.js";
+import type * as lib_workflows_simulate from "../lib/workflows/simulate.js";
 import type * as links from "../links.js";
 import type * as managedEmail from "../managedEmail.js";
 import type * as marketing from "../marketing.js";
@@ -1125,6 +1131,7 @@ import type * as textingSetup from "../textingSetup.js";
 import type * as trust from "../trust.js";
 import type * as tutorials from "../tutorials.js";
 import type * as valueReport from "../valueReport.js";
+import type * as workflows from "../workflows.js";
 import type * as workforce from "../workforce.js";
 
 import type {
@@ -1591,6 +1598,7 @@ declare const fullApi: ApiFromModules<{
   "lib/developer/support": typeof lib_developer_support;
   "lib/developer/webhooks": typeof lib_developer_webhooks;
   "lib/dispatch/assignmentState": typeof lib_dispatch_assignmentState;
+  "lib/dispatch/coverRule": typeof lib_dispatch_coverRule;
   "lib/dispatch/coverage": typeof lib_dispatch_coverage;
   "lib/dispatch/crew": typeof lib_dispatch_crew;
   "lib/dispatch/delivery": typeof lib_dispatch_delivery;
@@ -2106,6 +2114,11 @@ declare const fullApi: ApiFromModules<{
   "lib/usStates": typeof lib_usStates;
   "lib/value/report": typeof lib_value_report;
   "lib/web/fetchPublic": typeof lib_web_fetchPublic;
+  "lib/workflows/callout": typeof lib_workflows_callout;
+  "lib/workflows/catalog": typeof lib_workflows_catalog;
+  "lib/workflows/scenarios": typeof lib_workflows_scenarios;
+  "lib/workflows/schema": typeof lib_workflows_schema;
+  "lib/workflows/simulate": typeof lib_workflows_simulate;
   links: typeof links;
   managedEmail: typeof managedEmail;
   marketing: typeof marketing;
@@ -2251,6 +2264,7 @@ declare const fullApi: ApiFromModules<{
   trust: typeof trust;
   tutorials: typeof tutorials;
   valueReport: typeof valueReport;
+  workflows: typeof workflows;
   workforce: typeof workforce;
 }>;
 

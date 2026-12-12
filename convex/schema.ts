@@ -58,6 +58,7 @@ import { quickbooksTables } from "./lib/quickbooks/schema";
 import { agentChatTables } from "./agents/chat/schema";
 import { agentRuntimeTables } from "./agents/runtime/schema";
 import { planTables } from "./lib/plans/schema";
+import { workflowTables } from "./lib/workflows/schema";
 import { intelligenceTables } from "./intelligence/schema";
 import { highlevelTables } from "./lib/highlevel/schema";
 import { migrationMarkValidator, migrationTables } from "./lib/migration/schema";
@@ -224,6 +225,23 @@ export const dispatchSettingsValidator = v.object({
  * The rest of how Dispatch works for this company: messaging, the day of service and recovery. Every
  * value is optional and the Owner's; the defaults are in convex/lib/dispatch/policy.ts.
  */
+/**
+ * The owner's rule for a cleaner callout as one published revision of the "Cover a cleaner callout" workflow set it
+ * (convex/lib/dispatch/coverRule.ts). A coverage request keeps the rule it was opened under.
+ */
+export const coverRuleValidator = v.object({
+  withinHours: v.optional(v.number()),
+  maxAttempts: v.optional(v.number()),
+  careUpdate: v.optional(v.boolean()),
+  /** The workflow revision that set it. */
+  revision: v.number(),
+  /**
+   * On a coverage request only: the cover offer window (dispatchPolicy.backupOfferWindowMinutes) in force when the
+   * place was lost, so the whole cover keeps the version it started under. Never set on the company's rule.
+   */
+  offerMinutes: v.optional(v.number()),
+});
+
 export const dispatchPolicyValidator = v.object({
   /** More offers than open slots may go out at once, first to accept gets the slot. Off unless the Owner turns it on. */
   broadcastEnabled: v.optional(v.boolean()),
@@ -426,6 +444,16 @@ export default defineSchema({
     controlsRevision: v.optional(v.number()),
     dispatch: v.optional(dispatchSettingsValidator),
     dispatchPolicy: v.optional(dispatchPolicyValidator),
+    /**
+     * The owner's rule for a cleaner callout, written only by publishing the "Cover a cleaner callout" workflow
+     * (convex/lib/dispatch/coverRule.ts). Read by Dispatch's cover sequence only while `workflows.enabled`.
+     */
+    coverRule: v.optional(coverRuleValidator),
+    /**
+     * Selestial Workflows for this company (docs/workflows). Off unless Selestial staff switch it on for a demo or
+     * pilot company; switching it off stops every behaviour a published workflow added, and the agents carry on as before.
+     */
+    workflows: v.optional(v.object({ enabled: v.boolean(), changedAt: v.number(), changedBy: v.id("staff"), note: v.optional(v.string()) })),
     recruiter: v.optional(recruiterSettingsValidator),
     /** How the Cleaners workspace works for this company: follow-up rules and who decides personnel requests. */
     cleaners: v.optional(cleanersSettingsValidator),
@@ -835,6 +863,11 @@ export default defineSchema({
     /** Why this offer was made: a first offer, the next cleaner after a no, or cover for a slot that lost its cleaner. */
     offerKind: v.optional(v.union(v.literal("initial"), v.literal("replacement"), v.literal("backup"))),
     coverageRequestId: v.optional(v.id("coverageRequests")),
+    /**
+     * The answer window the offer was made with, in minutes, kept when it covers a place lost under an owner's callout
+     * rule: a text held for quiet hours then gets exactly this window from when it goes (lib/dispatch/delivery.ts).
+     */
+    windowMinutes: v.optional(v.number()),
     // The day of service, for an accepted assignment. Each is a recorded fact with its own time.
     checkIn: v.optional(checkInValidator),
     /** The cleaner said they are running late. A communicated delay is not silence. */
@@ -1275,6 +1308,13 @@ export default defineSchema({
     resolvedAt: v.optional(v.number()),
     /** What was tried and what is left, written when it becomes unresolved. */
     summary: v.optional(v.string()),
+    /**
+     * The owner's callout rule in force when the place was lost, kept so a later revision never changes cover
+     * already under way. Absent: Dispatch's standard cover. Read only while workflows are on for the company.
+     */
+    rule: v.optional(coverRuleValidator),
+    /** When Care's update for the customer was prepared for review, once cover was confirmed. Set once. */
+    careUpdateAt: v.optional(v.number()),
   })
     .index("by_company_job", ["companyId", "jobId"])
     .index("by_company_status", ["companyId", "status", "openedAt"]),
@@ -1430,6 +1470,8 @@ export default defineSchema({
   ...highlevelTables,
   // The shared agent runtime: runs, steps, settings, daily usage and memory (convex/agents).
   ...agentRuntimeTables,
+  // ── Selestial Workflows: drafts, published revisions and Test runs (convex/lib/workflows/schema.ts) ──
+  ...workflowTables,
   ...planTables,
   ...intelligenceTables,
   ...agentChatTables,

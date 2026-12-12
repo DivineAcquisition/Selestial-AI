@@ -268,6 +268,10 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("recruiterSetupChanges", "Changes made through the Recruiter setup workspace."),
   del("configurationPlans", "Setup plans prepared in chat: goals, approvals and progress."),
   del("configurationPlanSteps", "The steps of those plans, with their inputs and results."),
+  // Selestial Workflows (convex/lib/workflows/schema.ts).
+  del("workflowDrafts", "Workflow drafts not yet published."),
+  del("workflowRevisions", "Published workflow revisions: who published what, when, and what it changed."),
+  del("workflowTestRuns", "Workflow Test runs: the settings tested and how each fictional case ended."),
   del("recruiterOnboardings", "Recruiter's guided setup: answers, milestones and preparation status."),
   del("mailboxConnections", "Connected inboxes, disconnected and revoked first."),
   // Quo (convex/quo.ts): the company's own phone account. What was sent is kept in messages.
@@ -577,6 +581,8 @@ export const PLAN_BY_TABLE: ReadonlyMap<string, TablePlan> = new Map(DELETION_PL
 export const COMPANY_TOMBSTONE_CLEARS = [
   "dispatch",
   "dispatchPolicy",
+  "coverRule",
+  "workflows",
   "recruiter",
   "cleaners",
   "retention",

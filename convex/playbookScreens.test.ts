@@ -49,6 +49,8 @@ describe("the Playbooks' sample company", () => {
       "dispatchOps:policy": await as.query(api.dispatchOps.policy, { companyId }),
       "dispatchOps:messageSamples": await as.query(api.dispatchOps.messageSamples, { companyId }),
       "dispatch:settings": await as.query(api.dispatch.settings, { companyId }),
+      // Dispatch's Workflows section: nothing published or drafted yet, Workflows not switched on.
+      "workflows:callout": await as.query(api.workflows.callout, { companyId }),
       "fieldOps:settings": await as.query(api.fieldOps.settings, { companyId }),
       "compliance:readiness": await as.query(api.compliance.readiness, { companyId }),
       "settings:playbookHistory": await as.query(api.settings.playbookHistory, { companyId, agent: "retention" }),

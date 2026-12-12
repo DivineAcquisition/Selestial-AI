@@ -981,12 +981,71 @@ function CompanyActions({ company }: { company: { id: Id<"companies">; name: str
           Needs the Emergency suspension capability and a note above. Every outbound text and email for this company, from people and agents, is refused at the moment it would go, until lifted. Incoming texts are still received and opt-outs (STOP) are still recorded and honored, but their confirmation replies aren&rsquo;t sent while suspended. Delivery reports and billing keep working. A message the provider already accepted can&rsquo;t be recalled. Lifting it releases nothing that was refused.
         </p>
       </div>
+      <WorkflowsSwitch companyId={company.id} />
       <p className="mt-5 border-t border-border pt-4 text-sm text-muted-foreground">
         Plan: {company.plan === "operate" ? "Operate" : company.plan === "expand" ? "Expand" : "none verified"}. Plans are bought and changed through Autumn, never set here.
       </p>
       {done ? <p role="status" className="mt-2 text-sm text-success-foreground">{done}</p> : null}
       <FormError message={error} />
     </Panel>
+  );
+}
+
+/**
+ * Selestial Workflows for one company: the rollout switch and the emergency stop. Off, the company can still draft
+ * and test, and nothing it published runs; on, its Owner can publish. Admin only, with a note, and recorded.
+ */
+function WorkflowsSwitch({ companyId }: { companyId: Id<"companies"> }) {
+  const status = useQuery(api.workflows.staffStatus, { companyId });
+  const now = useNow();
+  const setEnabled = useMutation(api.workflows.setEnabled);
+  const { busy, error, run } = useRun();
+  const [note, setNote] = useState("");
+  const [done, setDone] = useState<string | null>(null);
+  const change = (enabled: boolean) =>
+    void run(async () => {
+      await setEnabled({ companyId, enabled, note: note.trim() });
+      setNote("");
+      setDone(enabled ? "Workflows switched on." : "Workflows switched off. Everything they added stopped at once.");
+    });
+  return (
+    <section aria-label="Selestial Workflows">
+      <h3 className="mt-6 mb-3 border-t border-border pt-5 text-xs font-semibold tracking-wide text-muted-foreground uppercase">Selestial Workflows</h3>
+      {status === undefined ? (
+        <Skeleton className="h-16" />
+      ) : (
+        <div className="grid gap-3">
+          <p className="flex flex-wrap items-center gap-2 text-sm text-strong">
+            <Badge variant={status.enabled ? "success" : "outline"} size="sm">
+              {status.enabled ? "On" : "Off"}
+            </Badge>
+            <span className="text-muted-foreground">
+              {status.changedAt ? `${status.enabled ? "Switched on" : "Switched off"} ${ago(status.changedAt, now)}${status.by ? ` by ${status.by}` : ""}${status.note ? `: “${status.note}”` : ""}.` : "Never switched on."}
+              {status.liveRevision > 0 ? ` Callout cover revision ${status.liveRevision} is published.` : " Nothing published yet."}
+            </span>
+          </p>
+          <div className="flex flex-wrap items-end gap-2">
+            <Field label="Why" className="min-w-56 flex-1">
+              <TextInput value={note} onChange={(event) => setNote(event.target.value)} maxLength={300} placeholder={status.enabled ? "What went wrong, or why the pilot ended" : "The pilot or demo this is for"} />
+            </Field>
+            {status.enabled ? (
+              <Button size="sm" variant="destructive-outline" loading={busy} disabled={!note.trim()} onClick={() => change(false)}>
+                Switch off
+              </Button>
+            ) : (
+              <Button size="sm" variant="outline" loading={busy} disabled={!note.trim()} onClick={() => change(true)}>
+                Switch on
+              </Button>
+            )}
+          </div>
+          <p className="rounded-lg bg-muted/60 px-3 py-2 text-xs leading-relaxed text-muted-foreground">
+            Admins only, with a reason; it goes in the company&rsquo;s history. On: the company&rsquo;s Owner can publish the workflows they drafted and tested. Off: everything a published workflow added stops at once and Dispatch covers drop-outs as it did before; the answer window it last set stays in Dispatch&rsquo;s settings. Drafts and revisions are kept, so switching back on resumes them.
+          </p>
+          {done ? <p role="status" className="text-sm text-success-foreground">{done}</p> : null}
+          <FormError message={error} />
+        </div>
+      )}
+    </section>
   );
 }
 

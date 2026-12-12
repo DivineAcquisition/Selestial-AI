@@ -30,6 +30,8 @@ export const NOTICE_EVENT_TYPES = new Set([
   "approval.requested",
   "assignment.no_check_in_alerted",
   "assignment.no_show_suspected",
+  // Under the owner's callout rule, cover could not be found: the owner is alerted with who was asked (convex/lib/dispatch/coverRule.ts).
+  "dispatch.cover_alerted",
   // A crew's report that the visit is done (or done with something left), from their link.
   "assignment.completion_submitted",
   "billing.past_due",
@@ -168,6 +170,11 @@ export async function noticesForEvent(ctx: MutationCtx, event: Recorded): Promis
       if (!assignment?.completion) return;
       // One notice per report: a report sent back and made again is a new report with its own time.
       await notifyMembers(ctx, { ...base, event: "visit_reported", ref: assignment._id, key: `${assignment._id}:${assignment.completion.submittedAt}`, facts: { submittedAt: assignment.completion.submittedAt } });
+      return;
+    }
+    case "dispatch.cover_alerted": {
+      if (event.subject.table !== "coverageRequests") return;
+      await notifyMembers(ctx, { ...base, event: "dispatch_escalation", ref: event.subject.id, key: "cover_unresolved" });
       return;
     }
     case "assignment.no_check_in_alerted":
