@@ -147,7 +147,7 @@ export function WebsitePanel({ facts, current, onUse, onStarted }: { facts: Fact
             <p className="flex flex-wrap items-center gap-2 text-strong">
               <LoaderCircle className="size-4 animate-spin text-[#6838ef] motion-reduce:animate-none" aria-hidden />
               Reading {read.host}: {read.pages.filter((page) => page.ok).length} {read.pages.filter((page) => page.ok).length === 1 ? "page" : "pages"} so far.
-              <button type="button" className="text-xs font-medium text-[#5126c7] underline-offset-4 hover:underline" onClick={() => void stop({ companyId, readId: read.readId })}>
+              <button type="button" className="text-xs font-medium text-[#5126c7] underline-offset-4 hover:underline" onClick={() => void stop({ companyId, readId: read.readId }).catch((caught: unknown) => setError(messageOf(caught)))}>
                 Stop
               </button>
             </p>

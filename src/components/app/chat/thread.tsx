@@ -703,8 +703,11 @@ export function ChatThread({ conversationId, compact, onStarted, autoFocus }: { 
     if (!conversationId) clearPrompt();
     if (!conversationId || result.conversationId !== conversationId) onStarted(result.conversationId);
   };
+  // A tapped choice has no composer to hold an error, so it is said under the conversation.
+  const [choiceProblem, setChoiceProblem] = useState<string | null>(null);
   const choose = (text: string) => {
-    void submit({ text, clientKey: newClientKey(), includePage: false, records: [], files: [] }).catch(() => undefined);
+    setChoiceProblem(null);
+    void submit({ text, clientKey: newClientKey(), includePage: false, records: [], files: [] }).catch((caught: unknown) => setChoiceProblem(messageOf(caught)));
   };
 
   return (
@@ -714,6 +717,7 @@ export function ChatThread({ conversationId, compact, onStarted, autoFocus }: { 
         {conversationId ? (
           <Unavailable key={conversationId} fallback={<NoticeLine tone="warning" text="This chat is not available. It may have been deleted, or it belongs to someone else or another company." />}>
             <ConversationBody conversationId={conversationId} compact={compact} onChoice={choose} />
+            {choiceProblem ? <NoticeLine tone="error" text={choiceProblem} /> : null}
           </Unavailable>
         ) : (
           <EmptyChat compact={compact} onPick={(starter) => setDraft(starter)} pageStarters={startersFor(page?.path)} />

@@ -101,6 +101,7 @@ function sendFile(url: string, file: File, progress: (percent: number) => void):
 export function Photos({ kind, itemId, photos, required, locked, title }: { kind: PhotoKind; itemId?: Id<"checklistItems">; photos: Detail["photos"]["before"]; required?: number; locked: boolean; title: string }) {
   const actions = useVisitActions();
   const [uploads, setUploads] = useState<Upload[]>([]);
+  const [removeProblem, setRemoveProblem] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const patch = (key: string, change: Partial<Upload>) => setUploads((list) => list.map((row) => (row.key === key ? { ...row, ...change } : row)));
 
@@ -141,13 +142,21 @@ export function Photos({ kind, itemId, photos, required, locked, title }: { kind
               {entry.url ? <img src={entry.url} alt={`${kind} photo by ${entry.by}`} className="h-full w-full object-cover" /> : null}
               <span className="absolute bottom-1 left-1 rounded-full bg-black/70 px-2 py-0.5 text-[11px] text-white">Received</span>
               {entry.mine && !locked ? (
-                <button type="button" onClick={() => void actions.remove(entry.id).catch(() => undefined)} className="absolute top-1 right-1 rounded-full bg-black/70 px-2 py-0.5 text-xs text-white" aria-label="Remove photo">
+                <button type="button" onClick={() => {
+                    setRemoveProblem(null);
+                    void actions.remove(entry.id).catch((error: unknown) => setRemoveProblem(problemWords(error)));
+                  }} className="absolute top-1 right-1 rounded-full bg-black/70 px-2 py-0.5 text-xs text-white" aria-label="Remove photo">
                   Remove
                 </button>
               ) : null}
             </li>
           ))}
         </ul>
+      ) : null}
+      {removeProblem ? (
+        <p role="alert" className="text-sm text-destructive-foreground">
+          {removeProblem}
+        </p>
       ) : null}
       {uploads.length > 0 ? (
         <ul className="flex flex-col gap-1" aria-live="polite">

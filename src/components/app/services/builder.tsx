@@ -508,7 +508,7 @@ function AssistantPanel({ serviceId, settle, seed }: { serviceId: Id<"services">
         <FormError message={error} />
         <div className="flex items-center justify-end gap-2">
           {live ? (
-            <Button type="button" size="sm" variant="ghost" onClick={() => conversationId && void stop({ companyId, conversationId }).catch(() => undefined)}>
+            <Button type="button" size="sm" variant="ghost" onClick={() => conversationId && void stop({ companyId, conversationId }).catch((caught: unknown) => setError(messageOf(caught)))}>
               Stop
             </Button>
           ) : null}

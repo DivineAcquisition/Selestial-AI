@@ -1,5 +1,6 @@
 import { ConvexError } from "convex/values";
 
+import { NOT_ALLOWED, NOT_FOUND } from "../../../convex/lib/errors";
 import { publicMessage } from "../../../convex/lib/publicMessage";
 
 /** Explicitly authored local validation copy. Never wrap a caught exception in this. */
@@ -13,7 +14,11 @@ export function messageOf(error: unknown, unavailable = "This item is unavailabl
   if (error instanceof ConvexError && error.data && typeof error.data === "object") {
     const { code, message } = error.data as { code?: unknown; message?: unknown };
     if (code === "not_found" || code === "not_allowed" || code === "gone") {
-      return unavailable;
+      // The bare "Not found." / "Not allowed." a lookup throws for someone else's record says nothing useful, and the
+      // same words for both keep a probe from learning which records exist. A message written for this person about
+      // their own role or link ("This job was cancelled.", "Your role cannot approve templates.") is shown as written.
+      const words = typeof message === "string" && message !== NOT_FOUND && message !== NOT_ALLOWED ? publicMessage(message) : null;
+      return words ?? unavailable;
     }
     if (code === "invalid" || code === "limit" || code === "billing_locked" || code === "plan") {
       return publicMessage(message) ?? UNKNOWN;

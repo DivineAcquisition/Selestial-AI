@@ -21,6 +21,7 @@ import { Modal } from "@/components/app/modal";
 import { Notice } from "@/components/app/services/shared";
 import { BookingSurface, useSessionActions } from "@/components/booking/renderer";
 import { buttonVariants } from "@/components/ui/button-variants";
+import { copiedLabel, copyText } from "@/lib/app/clipboard";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 
@@ -447,18 +448,17 @@ function Checklist({ items }: { items: { severity: "blocker" | "warning"; messag
 }
 
 function CopyButton({ value, label }: { value: string; label: string }) {
-  const [done, setDone] = useState(false);
+  const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
   return (
     <button
       type="button"
       onClick={async () => {
-        await navigator.clipboard.writeText(value).catch(() => undefined);
-        setDone(true);
-        window.setTimeout(() => setDone(false), 1500);
+        setState((await copyText(value)) ? "copied" : "failed");
+        window.setTimeout(() => setState("idle"), 2000);
       }}
       className={buttonVariants({ variant: "outline", size: "xs" })}
     >
-      <Copy aria-hidden /> {done ? "Copied" : label}
+      <Copy aria-hidden /> <span aria-live="polite">{copiedLabel(state, label)}</span>
     </button>
   );
 }

@@ -45,6 +45,7 @@ const card = "rounded-2xl border border-[#e7e3f5] bg-white p-5 sm:p-7 shadow-[0_
 export function GuidedSetup({ state }: { state: Live }) {
   const { companyId } = useCompany();
   const goTo = useMutation(api.recruiterOnboarding.goTo);
+  const moving = useRun();
   const details = state.details;
   // Google sends the Owner back to the inbox step; show it whatever stage the record was on.
   const [returned] = useState(() => (typeof window === "undefined" ? null : new URLSearchParams(window.location.search)));
@@ -56,7 +57,8 @@ export function GuidedSetup({ state }: { state: Live }) {
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
       <div className="grid min-w-0 gap-5">
-        <SetupStepper steps={STAGES} current={stage} reached={reached} onPick={(key) => void goTo({ companyId, stage: key as StageKey }).catch(() => undefined)} />
+        <SetupStepper steps={STAGES} current={stage} reached={reached} onPick={(key) => void moving.run(() => goTo({ companyId, stage: key as StageKey }))} />
+        <FormError message={moving.error} />
         <div className="lg:hidden">
           <AgentStrip state={state} />
         </div>
@@ -455,16 +457,18 @@ function ReviewStage({ state, details, heading }: { state: Live; details: Detail
 function Section({ title, action, children }: { title: string; action?: { label: string; stage: StageKey }; children: React.ReactNode }) {
   const { companyId } = useCompany();
   const goTo = useMutation(api.recruiterOnboarding.goTo);
+  const moving = useRun();
   return (
     <section className="grid gap-2 border-t border-[#efedf7] pt-4 first:border-t-0 first:pt-0">
       <div className="flex items-center justify-between gap-3">
         <h3 className="text-sm font-semibold text-strong">{title}</h3>
         {action ? (
-          <button type="button" className="text-sm font-medium text-[#5126c7] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-[#6838ef]" onClick={() => void goTo({ companyId, stage: action.stage }).catch(() => undefined)}>
+          <button type="button" className="text-sm font-medium text-[#5126c7] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-[#6838ef]" disabled={moving.busy} onClick={() => void moving.run(() => goTo({ companyId, stage: action.stage }))}>
             {action.label}
           </button>
         ) : null}
       </div>
+      <FormError message={moving.error} />
       {children}
     </section>
   );

@@ -16,7 +16,11 @@ describe("recovery", () => {
     expect(messageOf(new Error("Failed to fetch"))).toContain("before trying again");
     expect(messageOf(new Error("internal detail"))).not.toContain("internal detail");
     expect(messageOf({ data: { code: "invalid", message: "internal detail" } })).not.toContain("internal detail");
-    expect(messageOf(userError("private name", "not_found"))).toBe(messageOf(userError("different name", "not_allowed")));
+    // A lookup's bare refusal reads the same either way; words written about the person's own role or link are kept.
+    expect(messageOf(userError("Not found.", "not_found"))).toBe(messageOf(userError("Not allowed.", "not_allowed")));
+    expect(messageOf(userError("Not found.", "not_found"))).toContain("unavailable");
+    expect(messageOf(userError("This job was cancelled.", "not_allowed"))).toBe("This job was cancelled.");
+    expect(messageOf(userError("Your role cannot approve templates.", "not_allowed"))).toBe("Your role cannot approve templates.");
   });
 
   it.each(["Authorization: Bearer private", "https://site.test/?token=private", "[CONVEX M] private", "sk_live_private", "TypeError: private", "secret=private"])("keeps diagnostics out of both contracts (%s)", (message) => {

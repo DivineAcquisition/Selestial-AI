@@ -3,6 +3,7 @@
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useState } from "react";
+import { copyText } from "@/lib/app/clipboard";
 
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, messageOf } from "@/components/app/form";
@@ -395,8 +396,8 @@ export function ProposalWorkspace({ data, working, update, setBody, summary, flu
                 onClick={() =>
                   run(async () => {
                     const result = await send({ companyId, proposalId: preview!.proposal!._id as Id<"proposals">, version: preview!.proposal!.latestVersion });
-                    if (result.url) void navigator.clipboard.writeText(result.url).catch(() => undefined);
-                    return result.url ? "Sent. The client's link is copied." : "Sent.";
+                    if (!result.url) return "Sent.";
+                    return (await copyText(result.url)) ? "Sent. The client's link is copied." : "Sent. Copy the client's link from the proposal when you need it.";
                   })
                 }
               >
