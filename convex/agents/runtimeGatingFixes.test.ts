@@ -20,6 +20,7 @@ import type { Agent } from "../lib/statuses";
 import { resetMockAgentLLM } from "./runtime/providers/mock";
 import { setTestTools } from "./runtime/registry";
 import { COMPANY_DAILY_CAP_MICROS, dayOf, stopReason } from "./runtime/settings";
+import { agentVerdict } from "../lib/billing/access";
 import { enqueueAgentRun } from "./runtime/runs";
 import { defineTool } from "./runtime/tool";
 
@@ -119,6 +120,24 @@ describe("agent runtime: what waits for the Owner, and who sees what", () => {
     await s.as.mutation(api.approvals.decide, { companyId: s.companyId, approvalId: approvalId as Id<"approvals">, decision: "approved" });
     await settle(s.t);
     expect(executed).toEqual(["refund:1000"]);
+  });
+
+  it("carries out nothing an approval names once the plan no longer includes the agent", async () => {
+    const s = await setup();
+    await s.enable("retention");
+    await s.level("retention.remedy_within_limit", "execute");
+    const { runId } = (await s.enqueue("retention", "customers:1", "e1"))!;
+    const { approvalId } = await s.call(runId, "c1", "t_refund", { cents: 1000 });
+    expect(approvalId).toBeDefined();
+    // The company moves to Recruiter on its own before the Owner gets to the approval.
+    await s.t.run((ctx) => ctx.db.patch(s.companyId, { plan: "recruiter" }));
+    const company = await s.t.run(async (ctx) => (await ctx.db.get(s.companyId))!);
+    expect(agentVerdict(company, "retention").ok).toBe(false);
+    await s.as.mutation(api.approvals.decide, { companyId: s.companyId, approvalId: approvalId as Id<"approvals">, decision: "approved" });
+    await settle(s.t);
+    expect(executed).toEqual([]);
+    const approval = await s.t.run(async (ctx) => (await ctx.db.get(approvalId as Id<"approvals">))!);
+    expect(JSON.stringify(approval)).toMatch(/isn't part of the Recruiter plan/);
   });
 
   it("lets a manager approve an ordinary message the agent proposed", async () => {

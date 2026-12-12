@@ -1,8 +1,8 @@
 /**
  * What a person's decision on a runtime proposal sets in motion (called from convex/approvals.ts).
  *
- *   approved: the frozen input is carried out exactly once, after the kill switches, the input schema and the
- *             tool's own review are checked again at this moment (a STOP that arrived meanwhile still refuses it).
+ *   approved: the frozen input is carried out exactly once, after the kill switches, the plan, the input schema and
+ *             the tool's own review are checked again at this moment (a STOP that arrived meanwhile still refuses it).
  *             The idempotency key is the approval's, so approving twice, or a retry, never does it twice.
  *   changed / skipped / expired: it never runs. A skip with a reason is remembered, so the agent learns from it.
  *
@@ -10,6 +10,7 @@
  */
 import type { Doc } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
+import { agentVerdict } from "../../lib/billing/access";
 import { check, InputError } from "../../lib/chat/fields";
 import { recordEvent, type Actor } from "../../lib/events";
 import { remember } from "../memory/store";
@@ -60,6 +61,12 @@ export async function afterRuntimeDecision(ctx: MutationCtx, approval: Doc<"appr
   if (!tool) return refuse("The tool is no longer available.");
   const stop = await stopReason(ctx, company, run.agent, forPerson(run));
   if (stop) return refuse(stop);
+  // The plan, checked again as the run's own checkpoint does: an approval made under a plan the company has since
+  // left (a downgrade, a lapsed trial) carries out nothing. Prospector is sold apart and checks its own allowance.
+  if (run.agent !== "prospector") {
+    const verdict = agentVerdict(company, run.agent);
+    if (!verdict.ok) return refuse(verdict.message);
+  }
   let input: Record<string, unknown>;
   try {
     input = check(tool.input, JSON.parse(step.frozenInput)) as Record<string, unknown>;
