@@ -40,6 +40,11 @@ export async function passwordPolicy(): Promise<PasswordPolicy | null> {
   return policyFrom((await settings())?.password_settings);
 }
 
+/** The rules exactly as the sign-in service sends them, for the Security page to read with policyFrom. */
+export async function passwordSettings(): Promise<unknown> {
+  return (await settings())?.password_settings ?? null;
+}
+
 /** Whether the sign-in and sign-up pages offer Google. */
 export async function googleSignIn(): Promise<boolean> {
   return googleEnabled(await settings());

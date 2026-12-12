@@ -11,6 +11,8 @@ import type { FunctionReturnType } from "convex/server";
 import Link from "next/link";
 import { useRef, useState, type ReactNode } from "react";
 
+import { InputNotice } from "@/lib/app/request-error";
+
 import type { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { Action, Card, Notice, Page, Problem, problemWords, Row, TextBox, useDraft } from "./shell";
@@ -81,14 +83,14 @@ function sendFile(url: string, file: File, progress: (percent: number) => void):
       if (event.lengthComputable) progress(Math.round((event.loaded / event.total) * 100));
     };
     xhr.onload = () => {
-      if (xhr.status < 200 || xhr.status >= 300) return reject(new Error("upload failed"));
+      if (xhr.status < 200 || xhr.status >= 300) return reject(new InputNotice("The photo didn’t upload. Try again."));
       try {
         resolve((JSON.parse(xhr.responseText) as { storageId: Id<"_storage"> }).storageId);
       } catch {
-        reject(new Error("upload failed"));
+        reject(new InputNotice("The photo didn’t upload. Try again."));
       }
     };
-    xhr.onerror = () => reject(new Error("upload failed"));
+    xhr.onerror = () => reject(new InputNotice("The photo didn’t upload: no connection. Try again when you have signal."));
     xhr.send(file);
   });
 }

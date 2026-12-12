@@ -90,7 +90,12 @@ export function InstantShinePanel() {
 
   const load = (file: File) =>
     void run(async () => {
-      const parsed = JSON.parse(await file.text()) as Snapshot;
+      let parsed: Snapshot;
+      try {
+        parsed = JSON.parse(await file.text()) as Snapshot;
+      } catch {
+        throw new InputNotice("This file couldn't be read as an Instant Shine export. Choose the .json file the export saved.");
+      }
       if (!parsed || typeof parsed !== "object" || !parsed.tables) throw new InputNotice("This isn't an Instant Shine export: it has no tables.");
       setSnapshot(parsed);
       setInclude([]);

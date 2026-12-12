@@ -287,7 +287,7 @@ function UploadForm({ open, onClose }: { open: boolean; onClose: () => void }) {
             if (!response.ok) throw new InputNotice("The file didn't upload. Try again.");
             const { storageId } = (await response.json()) as { storageId: string };
             const added = await addUpload({ companyId, storageId: storageId as Id<"_storage">, title: title || chosen.name, note });
-            if ("refused" in added) throw new Error(added.refused);
+            if ("refused" in added) throw new InputNotice(added.refused);
             setTitle("");
             setNote("");
             onClose();

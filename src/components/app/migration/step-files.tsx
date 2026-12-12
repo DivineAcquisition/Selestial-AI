@@ -14,6 +14,7 @@ import { Download, ExternalLink, FileSpreadsheet, Loader2, Trash2, TriangleAlert
 import { Badge } from "@/components/ui/badge";
 import { Select } from "@/components/ui/selection";
 import { Button } from "@/components/ui/button";
+import { InputNotice } from "@/lib/app/request-error";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -40,7 +41,7 @@ export function FilesStep() {
       await act(async () => {
         const url = await uploadUrl({ companyId });
         const response = await fetch(url, { method: "POST", headers: { "Content-Type": file.type || "text/csv" }, body: file });
-        if (!response.ok) throw new Error("upload failed");
+        if (!response.ok) throw new InputNotice(`${file.name} didn’t upload. Try again.`);
         const { storageId } = (await response.json()) as { storageId: Id<"_storage"> };
         await addFile({ companyId, storageId, name: file.name });
       });

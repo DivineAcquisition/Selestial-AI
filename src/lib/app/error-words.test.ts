@@ -85,6 +85,18 @@ describe("words on a screen come from InputNotice, userError or messageOf", () =
     expect(problems, `Throw InputNotice (src/lib/app/request-error.ts) so messageOf shows these words:\n${problems.join("\n")}`).toEqual([]);
   });
 
+  it("never builds a plain Error from words held in a variable", () => {
+    // `new Error(result.message)` or `new Error(ok ? "…" : "…")` carries words for a person too, and messageOf hides
+    // them behind the general line just the same.
+    const built = /(?:throw|reject\()\s*new Error\(\s*(?!["'`)])([^)\n]{0,80})/g;
+    const problems: string[] = [];
+    for (const { file, source } of sources) {
+      if (INVARIANTS[file]) continue;
+      for (const match of source.matchAll(built)) problems.push(`${file}:${lineOf(source, match.index)}  new Error(${match[1]}`);
+    }
+    expect(problems, `Throw InputNotice (src/lib/app/request-error.ts) so messageOf shows these words:\n${problems.join("\n")}`).toEqual([]);
+  });
+
   it("never shows a caught error's own text", () => {
     const shown = [
       /\b(?:caught|error|err|e|failure|reason)\s+instanceof\s+Error\s*(?:\?|&&)[^;\n]*\.message\b/g,

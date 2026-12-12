@@ -7,6 +7,7 @@
  */
 import { useMutation } from "convex/react";
 
+import { InputNotice } from "@/lib/app/request-error";
 import { useStableQuery } from "@/lib/app/stable-query";
 import { useState } from "react";
 
@@ -352,7 +353,7 @@ function Hours({ view, token }: { view: View; token: string }) {
             act("away", async () => {
               const startsAt = zoned(away.from, "00:00", view.timezone);
               const endsAt = zoned(away.to, "00:00", view.timezone);
-              if (startsAt === null || endsAt === null) throw new Error("dates");
+              if (startsAt === null || endsAt === null) throw new InputNotice("Choose the first and last day you’re away.");
               const result = await addAway({ token, startsAt, endsAt, note: away.note || undefined });
               setImpact(result.impact);
               setAway({ from: "", to: "", note: "" });
