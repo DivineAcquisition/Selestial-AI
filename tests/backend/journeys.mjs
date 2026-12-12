@@ -25,6 +25,7 @@ import { writeFileSync } from "node:fs";
 
 import { ConvexHttpClient } from "convex/browser";
 
+import { testedSha } from "../../scripts/journey-evidence.mjs";
 import { assertDevelopment, claimsOf, removeTestPeople, testPerson } from "./clerk-dev.mjs";
 
 const URL_ = process.env.CONVEX_SELF_HOSTED_URL?.trim() ?? "";
@@ -257,8 +258,10 @@ async function main() {
   });
 }
 
+let complete = false;
 try {
   await main();
+  complete = true;
 } catch (error) {
   results.push({ name: "setup", ok: false, detail: error instanceof Error ? error.message : String(error) });
   console.error(`Setup failed: ${error instanceof Error ? error.message : String(error)}`);
@@ -267,5 +270,7 @@ try {
 }
 const failed = results.filter((row) => !row.ok);
 console.log(`\n${results.length - failed.length} passed, ${failed.length} failed`);
-if (process.env.BACKEND_JOURNEYS_REPORT) writeFileSync(process.env.BACKEND_JOURNEYS_REPORT, JSON.stringify({ at: new Date().toISOString(), backend: URL_, results }, null, 2));
+// The report is the evidence the release depends on (scripts/journey-evidence.mjs): which commit, when, whether it finished.
+const sha = testedSha(process.env, () => spawnSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).stdout);
+if (process.env.BACKEND_JOURNEYS_REPORT) writeFileSync(process.env.BACKEND_JOURNEYS_REPORT, JSON.stringify({ kind: "journeys", sha, at: new Date().toISOString(), complete, backend: URL_, results }, null, 2));
 process.exit(failed.length ? 1 : 0);

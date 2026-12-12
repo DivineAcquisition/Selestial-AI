@@ -9,7 +9,7 @@
 | Lint, types, tests | `npx eslint --max-warnings 50` · `npm run typecheck` (the app) · `npx tsc --noEmit -p convex` (the backend) · `npx vitest run` |
 | Build (deploys nothing) and smoke | Fails if it holds `CONVEX_DEPLOY_KEY` or runs as a production build · `npm run build` with no backend and no keys · starts the built site and runs `tests/e2e/smoke.mjs` |
 | Interactions in a browser | Real screens over fixtures; mutations recorded, not sent (`tests/interaction/run.mjs`) |
-| Backend journeys (real sign-in, throwaway backend) | Starts a self-hosted Convex backend inside the job, deploys the commit to it, and runs `tests/backend/journeys.mjs` with real development-instance tokens. **Runs only when the `CLERK_SECRET_KEY` Actions secret (development key) is set**; otherwise it warns and checks nothing. |
+| Backend journeys (real sign-in, throwaway backend) | Starts a self-hosted Convex backend inside the job, deploys the commit to it, and runs `tests/backend/journeys.mjs` with real development-instance tokens. Also runs `tests/backend/redesign-journeys.mjs`. **Fails without the `CLERK_SECRET_KEY` Actions secret (development key, `sk_test_…`)** — until December 12, 2026 it passed having checked nothing — and is green only when both scripts finished on this exact commit with every check passing (`scripts/journey-evidence.mjs verify`: missing, empty, unparseable, stale, partial, wrong-commit or failed reports all fail). Fork pull requests never receive the secret, so they show this check failed. |
 
 The build deploys the live backend only when `VERCEL_ENV=production` **and** `CONVEX_DEPLOY_KEY` is set
 (`scripts/build.mjs`). CI sets neither and holds no provider secret. Never add `CONVEX_DEPLOY_KEY` to the
@@ -54,7 +54,7 @@ GitHub › Settings › Branches › Add branch ruleset for `main`:
 
 - Require a pull request before merging.
 - Require status checks to pass: **Lint, types, tests**, **Build (deploys nothing) and smoke** and
-  **Interactions in a browser** (and **Backend journeys…** once its secret is set).
+  **Interactions in a browser** and **Backend journeys (real sign-in, throwaway backend)**.
 - Require branches to be up to date before merging.
 - Block force pushes; do not allow deletion.
 - Do not allow bypassing the above (include administrators).
@@ -73,8 +73,10 @@ or a merge while checks are still running. So the production build checks for it
 - A failed, cancelled, skipped or missing check stops the build, and so does a timeout (30 minutes by
   default, at most 40) or an unreadable answer from GitHub. Nothing is deployed, and the previous site and
   backend stay live.
-- Required checks by default: **Lint, types, tests**, **Build (deploys nothing) and smoke**, **Interactions
-  in a browser**. Override with `RELEASE_GATE_CHECKS` (comma-separated job names).
+- Required checks, always (`MANDATORY_CHECKS`): **Lint, types, tests**, **Build (deploys nothing) and smoke**,
+  **Interactions in a browser** and **Backend journeys (real sign-in, throwaway backend)**. `RELEASE_GATE_CHECKS`
+  (comma-separated job names) can add checks; it can no longer remove these. Until the `CLERK_SECRET_KEY`
+  Actions secret (development instance) is added, every production build stops at the gate: that is intended.
 
 Settings, all on Vercel's **Production** environment only:
 

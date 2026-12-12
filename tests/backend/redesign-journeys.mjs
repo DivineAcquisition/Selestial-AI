@@ -11,10 +11,12 @@
  * (convex/billing.ts storeAccount), which a throwaway backend has no key for. Its setup rules are proved in
  * convex/setup.test.ts; adding a way to set a plan without billing would be a backdoor in production code.
  */
+import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 
 import { ConvexHttpClient } from "convex/browser";
 
+import { testedSha } from "../../scripts/journey-evidence.mjs";
 import { assertDevelopment, removeTestPeople, testPerson } from "./clerk-dev.mjs";
 
 const URL_ = process.env.CONVEX_SELF_HOSTED_URL?.trim() ?? "";
@@ -186,7 +188,9 @@ async function main() {
   await removeTestPeople();
   const failed = results.filter((row) => !row.ok).length;
   console.log(`\n${results.length - failed} passed, ${failed} failed`);
-  if (process.env.REDESIGN_JOURNEYS_REPORT) writeFileSync(process.env.REDESIGN_JOURNEYS_REPORT, JSON.stringify(results, null, 2));
+  // The evidence the release depends on (scripts/journey-evidence.mjs): which commit, when, and that it finished.
+  const sha = testedSha(process.env, () => spawnSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).stdout);
+  if (process.env.REDESIGN_JOURNEYS_REPORT) writeFileSync(process.env.REDESIGN_JOURNEYS_REPORT, JSON.stringify({ kind: "redesign-journeys", sha, at: new Date().toISOString(), complete: true, results }, null, 2));
   process.exit(failed ? 1 : 0);
 }
 
