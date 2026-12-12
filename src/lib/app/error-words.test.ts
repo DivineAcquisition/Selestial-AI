@@ -61,6 +61,13 @@ const CLIPBOARD_HANDLED: Record<string, string> = {
   "src/components/app/screens/recruiter/applicant-actions.tsx": "try/catch shows the link to copy by hand",
 };
 
+/** Files that open a tab straight from the click, with no request in between. */
+const OPENS_TAB_DIRECTLY: Record<string, string> = {
+  "src/lib/app/new-tab.ts": "the shared helper",
+  "src/components/applicant/public-apply.tsx": "embedded Apply button, address known at click",
+  "src/components/booking/embed.tsx": "embedded booking form, address known at click",
+};
+
 describe("words on a screen come from InputNotice, userError or messageOf", () => {
   const sources = files(path.join(root, "src")).map((file) => ({ file: relative(file), source: readFileSync(file, "utf8") }));
 
@@ -123,8 +130,19 @@ describe("words on a screen come from InputNotice, userError or messageOf", () =
     expect(problems, `Use copyText or useCopy from src/lib/app/clipboard.ts:\n${problems.join("\n")}`).toEqual([]);
   });
 
+  it("opens a tab during the click, never after a request", () => {
+    // window.open after an await is blocked by Safari and others, and with "noopener" it returns null, so the button
+    // silently does nothing. openInNewTab / blankTab (src/lib/app/new-tab.ts) open the tab first.
+    const problems: string[] = [];
+    for (const { file, source } of sources) {
+      if (OPENS_TAB_DIRECTLY[file]) continue;
+      for (const match of source.matchAll(/window\.open\(/g)) problems.push(`${file}:${lineOf(source, match.index)}`);
+    }
+    expect(problems, `Use openInNewTab or blankTab from src/lib/app/new-tab.ts:\n${problems.join("\n")}`).toEqual([]);
+  });
+
   it("lists only files that exist", () => {
     const known = new Set(sources.map((entry) => entry.file));
-    expect([...Object.keys(READS_WITHOUT_SHOWING), ...Object.keys(INVARIANTS), ...Object.keys(CLIPBOARD_HANDLED)].filter((file) => !known.has(file))).toEqual([]);
+    expect([...Object.keys(READS_WITHOUT_SHOWING), ...Object.keys(INVARIANTS), ...Object.keys(CLIPBOARD_HANDLED), ...Object.keys(OPENS_TAB_DIRECTLY)].filter((file) => !known.has(file))).toEqual([]);
   });
 });

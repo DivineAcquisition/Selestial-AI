@@ -24,6 +24,7 @@ import type { Id } from "../../../../convex/_generated/dataModel";
 import type { Profile } from "./profile";
 import { Checkbox } from "@/components/ui/selection";
 import { COPY_REFUSED, copyText } from "@/lib/app/clipboard";
+import { openInNewTab } from "@/lib/app/new-tab";
 
 type Requirement = Profile["requirements"][number];
 
@@ -133,10 +134,7 @@ function Files({ profile, row }: { profile: Profile; row: Requirement }) {
               type="button"
               className="inline-flex items-center gap-2 rounded-lg border border-border px-2.5 py-1.5 text-sm text-strong hover:border-brand-500/50"
               onClick={() =>
-                void run(async () => {
-                  const found = await convex.query(api.requirements.fileUrl, { companyId, cleanerId: profile.cleanerId, key: row.key, index });
-                  if (found?.url) window.open(found.url, "_blank", "noopener,noreferrer");
-                })
+                void run(() => openInNewTab(async () => (await convex.query(api.requirements.fileUrl, { companyId, cleanerId: profile.cleanerId, key: row.key, index }))?.url))
               }
             >
               <FileText className="size-4 text-muted-foreground" aria-hidden />

@@ -22,6 +22,7 @@ import { FILE_KINDS, IMPORTABLE, KIND_LABELS, type FileKind } from "../../../../
 import { templateCsv, TEMPLATES } from "../../../../convex/lib/migration/sources";
 import { download, plural, useMigration, type FileView } from "./context";
 import { Note, Section, StepHeading } from "./parts";
+import { openInNewTab } from "@/lib/app/new-tab";
 
 const LOOKS_LIKE = { jobber: "Jobber", housecall_pro: "Housecall Pro", bookingkoala: "BookingKoala" } as const;
 
@@ -157,10 +158,7 @@ function FileCard({ file }: { file: FileView }) {
         <div className="flex items-center gap-1">
           {file.looksLike ? <Badge variant="info">Looks like a {LOOKS_LIKE[file.looksLike]} export</Badge> : null}
           {file.status === "ready" ? (
-            <Button variant="ghost" size="icon-sm" aria-label={`Open the original ${file.name}`} onClick={() => void act(async () => {
-              const url = await convex.query(api.migration.fileUrl, { companyId, fileId: file.id });
-              if (url) window.open(url, "_blank", "noopener");
-            })}>
+            <Button variant="ghost" size="icon-sm" aria-label={`Open the original ${file.name}`} onClick={() => void act(() => openInNewTab(() => convex.query(api.migration.fileUrl, { companyId, fileId: file.id })))}>
               <ExternalLink aria-hidden />
             </Button>
           ) : null}

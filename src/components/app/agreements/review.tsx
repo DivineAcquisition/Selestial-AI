@@ -17,6 +17,7 @@ import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { Checkbox } from "@/components/ui/selection";
 import { NumberField } from "@/components/ui/fields";
+import { openInNewTab } from "@/lib/app/new-tab";
 
 function Stepper({ workflow }: { workflow: string }) {
   const at = WORKFLOW_ORDER.indexOf(workflow as never);
@@ -181,7 +182,7 @@ export function ReviewAndSignatures({ detail }: { detail: Detail }) {
             {detail.workflow === "signed" && detail.provenance === "provider_signed" ? (
               <div className="flex flex-wrap items-center gap-2">
                 {request.hasSignedFile ? (
-                  <Button size="sm" variant="primary" loading={busy} onClick={() => void run(async () => { const r = await download({ companyId, agreementId: id }); window.open(r.url, "_blank", "noopener"); })}>
+                  <Button size="sm" variant="primary" loading={busy} onClick={() => void run(() => openInNewTab(async () => (await download({ companyId, agreementId: id })).url))}>
                     Download the signed document
                   </Button>
                 ) : (

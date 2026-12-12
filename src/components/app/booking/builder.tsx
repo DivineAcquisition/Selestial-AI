@@ -31,6 +31,7 @@ import { STEP_LABELS, type Definition, type StepId } from "../../../../convex/li
 import { signBookingAgreement } from "../../../app/b/actions";
 import { Inspector, type BuilderData } from "./inspector";
 import { Checkbox, RadioButtonGroup, SegmentedControl } from "@/components/ui/selection";
+import { openInNewTab } from "@/lib/app/new-tab";
 
 const ROOT = "/app/agents/sales/booking-forms";
 const STATUS_WORDS: Record<string, { label: string; variant: "success" | "outline" | "warning" | "info" }> = {
@@ -230,10 +231,10 @@ export function ExperienceBuilder({ experienceId }: { experienceId: Id<"bookingE
           {canEdit ? (
             <button
               type="button"
-              onClick={async () => {
+              onClick={() => void openInNewTab(async () => {
                 const fresh = await restartTest();
-                if (fresh) window.open(`/b/resume#${fresh}`, "_blank", "noopener");
-              }}
+                return fresh ? `/b/resume#${fresh}` : null;
+              })}
               className={buttonVariants({ variant: "outline", size: "sm" })}
             >
               <Sparkle aria-hidden /> Test booking

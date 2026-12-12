@@ -25,6 +25,7 @@ import { cn } from "@/lib/utils";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { Note, Section } from "./parts";
+import { openInNewTab } from "@/lib/app/new-tab";
 
 type Case = NonNullable<FunctionReturnType<typeof api.textingCase.workspace>>;
 type Item = Case["evidence"][number];
@@ -200,10 +201,7 @@ function EvidenceRow({ companyId, data, item }: { companyId: Id<"companies">; da
             variant="outline"
             loading={busy}
             onClick={() =>
-              void run(async () => {
-                const link = await convex.query(api.textingCase.fileLink, { companyId, evidenceId: item.id });
-                window.open(link.url, "_blank", "noopener,noreferrer");
-              })
+              void run(() => openInNewTab(async () => (await convex.query(api.textingCase.fileLink, { companyId, evidenceId: item.id })).url))
             }
           >
             <FileText aria-hidden />
