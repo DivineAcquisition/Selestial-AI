@@ -9,7 +9,7 @@ import { useDetail } from "@/components/app/detail-panel";
 import { FormError, useRun } from "@/components/app/form";
 import { HoldButton } from "@/components/app/hold-button";
 import { Markdown } from "@/components/app/chat/markdown";
-import { AlertTriangle, Check, ChevronDown, ExternalLink, Hand, Search, WrenchIcon as Wrench, X } from "@/components/icons";
+import { AlertTriangle, Check, ChevronDown, CodeIcon as Code, ExternalLink, Hand, Loader2, Search, WrenchIcon as Wrench, X } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -25,8 +25,9 @@ export function toolWords(name: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
+/** How each gate decision reads next to a step, and its tone. */
 const DECISION: Record<string, { words: string; tone: "good" | "info" | "warn" | "bad" | "quiet" }> = {
-  read: { words: "Looked up", tone: "quiet" },
+  read: { words: "Looked up", tone: "good" },
   executed: { words: "Done", tone: "good" },
   executed_reported: { words: "Done · in your feed", tone: "good" },
   proposed: { words: "Needs your approval", tone: "warn" },
@@ -45,14 +46,23 @@ const TONE = {
   quiet: "text-muted-foreground bg-muted border-border",
 } as const;
 
-function ToolIcon({ step }: { step: Step }) {
-  const tone = DECISION[step.decision ?? ""]?.tone ?? "quiet";
-  const Icon = step.decision === "read" ? Search : step.decision === "proposed" ? Hand : tone === "good" ? Check : tone === "bad" ? AlertTriangle : Wrench;
+type Tone = keyof typeof TONE;
+
+/** The round marker on the timeline: a check once done, a hand when it waits on you, a spinner while it runs. */
+function Marker({ tone, running, icon: Icon }: { tone: Tone; running?: boolean; icon: typeof Check }) {
   return (
-    <span className={cn("flex size-6 shrink-0 items-center justify-center rounded-md border", TONE[tone])}>
-      <Icon className="size-3.5" aria-hidden />
+    <span className={cn("relative z-10 flex size-6 shrink-0 items-center justify-center rounded-full border bg-background", running ? TONE.info : TONE[tone])}>
+      {running ? <Loader2 className="size-3.5 motion-safe:animate-spin" aria-hidden /> : <Icon className="size-3.5" aria-hidden />}
     </span>
   );
+}
+
+function markerIcon(decision: string | null, tone: Tone): typeof Check {
+  if (decision === "read") return Search;
+  if (decision === "proposed") return Hand;
+  if (tone === "good" || tone === "quiet") return Check;
+  if (tone === "bad") return AlertTriangle;
+  return Wrench;
 }
 
 function pretty(json: string | null): string | null {
@@ -64,39 +74,73 @@ function pretty(json: string | null): string | null {
   }
 }
 
-/** One tool call: what it was, what the gate decided, and, opened, exactly what went in and came out. */
-function ToolCard({ step }: { step: Step }) {
+/** A few facts as a two-column list: "Customer · Dana Ortiz". */
+function Facts({ heading, items }: { heading: string; items: { label: string; value: string }[] }) {
+  if (!items.length) return null;
+  return (
+    <div>
+      <p className="text-[11px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">{heading}</p>
+      <dl className="mt-1 grid grid-cols-[minmax(0,7.5rem)_minmax(0,1fr)] gap-x-3 gap-y-1 text-[13px]">
+        {items.map((item, index) => (
+          <div key={`${item.label}${index}`} className="contents">
+            <dt className="truncate text-muted-foreground">{item.label}</dt>
+            <dd className="min-w-0 break-words text-strong">{item.value}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+}
+
+/**
+ * One action on the timeline, in words: what it did ("Created a task"), the result's own summary under it, and,
+ * opened, what it used and what came back as plain facts. The exact JSON stays one more click away.
+ */
+function StepRow({ step, last }: { step: Step; last: boolean }) {
   const [open, setOpen] = useState(false);
+  const [raw, setRaw] = useState(false);
   const decision = DECISION[step.decision ?? ""] ?? { words: step.decision ?? "", tone: "quiet" as const };
+  const words = step.words ?? { title: toolWords(step.tool ?? "tool"), detail: step.why, inputFacts: [], resultFacts: [] };
   const input = pretty(step.input);
   const output = pretty(step.output);
+  const hasMore = words.inputFacts.length > 0 || words.resultFacts.length > 0 || !!input || !!output;
+  const flagged = decision.tone === "bad" || decision.tone === "warn";
   return (
-    <li className="live-enter">
-      <div className="rounded-xl border border-border bg-card/60">
-        <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="flex w-full items-center gap-2.5 px-2.5 py-2 text-left focus-visible:outline-2 focus-visible:outline-brand-500">
-          <ToolIcon step={step} />
-          <span className="min-w-0 flex-1">
-            <span className="block truncate text-[13px] font-medium text-strong">{toolWords(step.tool ?? "tool")}</span>
-            {step.why && decision.tone !== "quiet" ? <span className="block truncate text-xs text-muted-foreground">{step.why}</span> : null}
+    <li className="live-enter relative flex gap-2.5 pb-2.5">
+      {!last ? <span className="absolute top-6 bottom-0 left-3 w-px bg-border" aria-hidden /> : null}
+      <Marker tone={decision.tone} icon={markerIcon(step.decision, decision.tone)} />
+      <div className="min-w-0 flex-1">
+        <button
+          type="button"
+          onClick={() => hasMore && setOpen((v) => !v)}
+          aria-expanded={hasMore ? open : undefined}
+          className={cn("flex w-full items-start gap-2 rounded-md text-left focus-visible:outline-2 focus-visible:outline-brand-500", hasMore ? "cursor-pointer" : "cursor-default")}
+        >
+          <span className="min-w-0 flex-1 pt-0.5">
+            <span className="block text-[13px] leading-snug font-medium text-strong">{words.title}</span>
+            {words.detail ? <span className={cn("mt-0.5 block text-xs leading-snug", flagged ? TONE[decision.tone].split(" ")[0] : "text-muted-foreground")}>{words.detail}</span> : null}
           </span>
-          <span className={cn("shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-medium", TONE[decision.tone])}>{decision.words}</span>
-          <ChevronDown className={cn("size-3.5 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} aria-hidden />
+          {flagged ? <span className={cn("mt-0.5 shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-medium", TONE[decision.tone])}>{decision.words}</span> : null}
+          {hasMore ? <ChevronDown className={cn("mt-1 size-3.5 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} aria-hidden /> : null}
         </button>
         {open ? (
-          <div className="grid gap-2 border-t border-border px-2.5 py-2">
-            {input ? (
+          <div className="mt-2 grid gap-2.5 rounded-xl border border-border bg-card/60 p-2.5">
+            <Facts heading="Used" items={words.inputFacts} />
+            <Facts heading="Result" items={words.resultFacts} />
+            {input || output ? (
               <div>
-                <p className="text-[11px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">Input</p>
-                <pre className="mt-1 max-h-48 overflow-auto rounded-lg bg-background/60 p-2 font-mono text-[11px] leading-relaxed text-silver">{input}</pre>
+                <button type="button" onClick={() => setRaw((v) => !v)} aria-expanded={raw} className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground hover:text-strong">
+                  <Code className="size-3" aria-hidden /> {raw ? "Hide technical details" : "Show technical details"}
+                </button>
+                {raw ? (
+                  <div className="mt-1.5 grid gap-1.5">
+                    {input ? <pre className="max-h-48 overflow-auto rounded-lg bg-background/60 p-2 font-mono text-[11px] leading-relaxed text-silver">{input}</pre> : null}
+                    {output ? <pre className="max-h-48 overflow-auto rounded-lg bg-background/60 p-2 font-mono text-[11px] leading-relaxed text-silver">{output}</pre> : null}
+                    <p className="text-[11px] text-muted-foreground">Names, emails and phone numbers are shortened in this log.</p>
+                  </div>
+                ) : null}
               </div>
             ) : null}
-            {output ? (
-              <div>
-                <p className="text-[11px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">Result</p>
-                <pre className="mt-1 max-h-48 overflow-auto rounded-lg bg-background/60 p-2 font-mono text-[11px] leading-relaxed text-silver">{output}</pre>
-              </div>
-            ) : null}
-            <p className="text-[11px] text-muted-foreground">Names, emails and phone numbers are shortened in this log.</p>
           </div>
         ) : null}
       </div>
@@ -147,69 +191,71 @@ function seconds(from: number, to: number): string {
   return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`;
 }
 
-/** What the agent is saying right now, in words, while it works. */
-function liveLine(run: RunView): string {
-  const last = run.steps.at(-1);
-  if (!last) return "Thinking";
-  if (last.kind === "tool" && last.tool) return `${toolWords(last.tool)}`;
-  return "Thinking";
+/**
+ * What the agent is doing right now, in words: the action it asked for that has not come back yet ("Creating a
+ * task"), or "Thinking" between actions. Never the model's own interim words.
+ */
+export function nowDoing(run: RunView): string {
+  let lastTurn = -1;
+  run.steps.forEach((step, index) => {
+    if (step.kind === "model") lastTurn = index;
+  });
+  if (lastTurn < 0) return "Getting started";
+  const asked = run.steps[lastTurn].asked ?? [];
+  const back = run.steps.slice(lastTurn + 1).filter((step) => step.kind === "tool").length;
+  return asked[back] ?? "Thinking";
 }
 
 /**
- * One answer: the work (collapsed into "Worked for N steps" once done) above the agent's words, with what its
- * tools showed and any approval it asked for in the open, never hidden in the work.
+ * One answer: the work as a timeline of plain actions (live while it runs, collapsed once done), what its tools
+ * showed and any approval it asked for in the open, then the agent's answer. The model's interim words are not
+ * shown: they read as the answer before the work is done, and "I can't" right before it does is a contradiction.
  */
 export function RunBlock({ run }: { run: RunView }) {
   const active = run.status === "queued" || run.status === "running";
-  const [expanded, setExpanded] = useState(false);
+  // Open while it waits on you, so you see what it did before you decide.
+  const [expanded, setExpanded] = useState(run.status === "waiting_approval");
   const tools = run.steps.filter((step) => step.kind === "tool");
   const shown = run.steps.flatMap((step) => step.display as ShownItem[]);
   const approvals = run.steps.flatMap((step) => (step.approval ? [step.approval] : []));
-  const narration = run.steps.filter((step) => step.kind === "model" && step.text).map((step) => step.text!);
-  // While working the agent's own words so far are its answer in progress; once done its last words are.
-  const answer = run.result ?? (active ? (narration.at(-1) ?? null) : null);
+  const answer = run.result;
   const showWork = active || expanded;
   // How long it worked: to its end, or to its last step while it waits on you (never counting the wait).
   const lastAt = run.finishedAt ?? run.steps.at(-1)?.at ?? null;
   const worked = lastAt && lastAt >= run.startedAt ? seconds(run.startedAt, lastAt) : null;
+  const doing = active ? nowDoing(run) : null;
+  const preview = tools
+    .slice(-3)
+    .map((step) => step.words?.title ?? toolWords(step.tool ?? "tool"))
+    .join(" · ");
   return (
     <div className="grid gap-2.5">
       {tools.length > 0 || active ? (
         <div>
-          <button type="button" onClick={() => setExpanded((v) => !v)} disabled={active} aria-expanded={showWork} className="inline-flex items-center gap-1.5 rounded-full px-1 py-0.5 text-xs text-muted-foreground hover:text-strong disabled:hover:text-muted-foreground">
-            {active ? (
-              <>
-                <span className="agent-typing inline-flex items-center gap-0.5 text-brand-300" aria-hidden>
-                  <span />
-                  <span />
-                  <span />
-                </span>
-                <span className="live-shimmer-text font-medium" role="status">
-                  {liveLine(run)}
-                </span>
-              </>
-            ) : (
-              <>
-                <Wrench className="size-3.5" aria-hidden />
-                <span>
-                  Worked for {tools.length} step{tools.length === 1 ? "" : "s"}
-                  {worked ? ` · ${worked}` : ""}
-                </span>
-                <ChevronDown className={cn("size-3.5 transition-transform", expanded && "rotate-180")} aria-hidden />
-              </>
-            )}
-          </button>
-          {showWork && tools.length > 0 ? (
-            <ol className="mt-2 grid gap-1.5 border-l border-border pl-3">
-              {run.steps.map((step) =>
-                step.kind === "tool" ? (
-                  <ToolCard key={step.id} step={step} />
-                ) : step.text && !active ? (
-                  <li key={step.id} className="text-xs leading-relaxed text-muted-foreground">
-                    {step.text}
-                  </li>
-                ) : null,
-              )}
+          {active ? null : (
+            <button type="button" onClick={() => setExpanded((v) => !v)} aria-expanded={showWork} className="inline-flex max-w-full items-center gap-1.5 rounded-full px-1 py-0.5 text-xs text-muted-foreground hover:text-strong">
+              <Wrench className="size-3.5 shrink-0" aria-hidden />
+              <span className="shrink-0">
+                Worked for {tools.length} step{tools.length === 1 ? "" : "s"}
+                {worked ? ` · ${worked}` : ""}
+              </span>
+              {!expanded && preview ? <span className="hidden min-w-0 truncate text-muted-foreground/80 sm:inline">— {preview}</span> : null}
+              <ChevronDown className={cn("size-3.5 shrink-0 transition-transform", expanded && "rotate-180")} aria-hidden />
+            </button>
+          )}
+          {showWork ? (
+            <ol className={cn("grid", active ? "" : "mt-2")} aria-label="What the agent did">
+              {tools.map((step, index) => (
+                <StepRow key={step.id} step={step} last={index === tools.length - 1 && !active} />
+              ))}
+              {active ? (
+                <li className="relative flex items-center gap-2.5 pb-1">
+                  <Marker tone="info" running icon={Wrench} />
+                  <span className="live-shimmer-text text-[13px] font-medium text-brand-300" role="status">
+                    {doing}
+                  </span>
+                </li>
+              ) : null}
             </ol>
           ) : null}
         </div>
@@ -218,8 +264,8 @@ export function RunBlock({ run }: { run: RunView }) {
       {approvals.map((approval) => (
         <InlineApproval key={approval.id} approval={approval} />
       ))}
-      {answer ? <Markdown source={answer} streaming={active} className="text-[15px] leading-relaxed" /> : null}
-      {run.status === "waiting_approval" && !answer ? <p className="text-sm text-muted-foreground">I&apos;ll go on once you decide.</p> : null}
+      {answer ? <Markdown source={answer} className="text-[15px] leading-relaxed" /> : null}
+      {run.status === "waiting_approval" && !answer ? <p className="text-sm text-muted-foreground">Waiting for your approval above. I&apos;ll carry on once you decide.</p> : null}
       {(run.status === "failed" || run.status === "stopped") && run.error ? (
         <p className="flex items-start gap-2 rounded-xl border border-border bg-muted/50 px-3 py-2 text-sm text-muted-foreground">
           <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />

@@ -11,13 +11,13 @@ import { CompanyProvider } from "@/components/app/company";
 vi.mock("convex/react", () => ({ useQuery: () => undefined, useMutation: () => async () => undefined }));
 vi.mock("next/navigation", () => ({ usePathname: () => "/app/agents/retention", useRouter: () => ({ push: () => undefined, replace: () => undefined }), useSearchParams: () => new URLSearchParams() }));
 
-const { RunBlock, toolWords } = await import("./run");
+const { RunBlock, nowDoing, toolWords } = await import("./run");
 const { Shown } = await import("./display");
 const { agentForPath } = await import("./panel");
 
 type Run = Parameters<typeof RunBlock>[0]["run"];
 
-const step = (over: Partial<Run["steps"][number]>): Run["steps"][number] => ({ id: `s${Math.random()}` as never, kind: "tool", text: null, tool: null, decision: null, why: null, input: null, output: null, display: [], approval: null, at: 0, ...over });
+const step = (over: Partial<Run["steps"][number]>): Run["steps"][number] => ({ id: `s${Math.random()}` as never, kind: "tool", text: null, tool: null, decision: null, why: null, input: null, output: null, display: [], approval: null, at: 0, words: null, asked: [], ...over });
 
 const RUN: Run = {
   id: "r1" as never,
@@ -28,18 +28,20 @@ const RUN: Run = {
   startedAt: 1_000,
   finishedAt: null,
   steps: [
-    step({ kind: "model", text: "Let me find who's gone quiet." }),
+    step({ kind: "model", text: "I can't text customers directly.", asked: ["Finding quiet customers"] }),
     step({
       tool: "find_quiet_customers",
       decision: "read",
-      input: "{}",
+      input: '{"days":30}',
       output: '{"ok":true,"summary":"Found 2 quiet customers."}',
+      words: { title: "Found quiet customers", detail: "Found 2 quiet customers.", inputFacts: [{ label: "Days", value: "30" }], resultFacts: [] },
       display: [
         { kind: "records", title: "Quiet customers", items: [{ title: "Dana Ortiz", subtitle: "41 days since the last visit · usually every 14", badge: "9 visits", href: "/app/clients/c1" }, { title: "Lee Park", subtitle: "30 days since the last visit · usually every 14", badge: "6 visits" }] },
         { kind: "chart", title: "Days since last visit", unit: "days", points: [{ label: "Dana", value: 41 }, { label: "Lee", value: 30 }] },
       ],
     }),
-    step({ tool: "send_check_in", decision: "proposed", why: "Ask me first", approval: { id: "a1" as never, status: "pending", summary: "Text Dana Ortiz: “Hi Dana, it's been a while. Want us to get you back on the calendar?”" } }),
+    step({ kind: "model", text: "", asked: ["Sending a check-in"] }),
+    step({ tool: "send_check_in", decision: "proposed", why: "Ask me first", words: { title: "Sending a check-in", detail: "Waiting for your approval", inputFacts: [], resultFacts: [] }, approval: { id: "a1" as never, status: "pending", summary: "Text Dana Ortiz: “Hi Dana, it's been a while. Want us to get you back on the calendar?”" } }),
   ],
 };
 
@@ -58,10 +60,30 @@ describe("agent chat", () => {
     if (process.env.AGENT_CHAT_PREVIEW) writeFileSync(process.env.AGENT_CHAT_PREVIEW, html);
   });
 
-  it("says what the agent is doing while it works", () => {
-    const html = render(<RunBlock run={{ ...RUN, status: "running", steps: RUN.steps.slice(0, 2) }} />);
-    expect(html).toContain("Find quiet customers");
+  it("says what the agent is doing while it works, in plain words, without its interim words", () => {
+    const html = render(<RunBlock run={{ ...RUN, status: "running", steps: RUN.steps.slice(0, 3) }} />);
+    expect(html).toContain("Found quiet customers");
+    expect(html).toContain("Found 2 quiet customers.");
     expect(html).toContain('role="status"');
+    expect(html).toContain("Sending a check-in");
+    // The model's "I can't" before it acts is never shown as the answer or in the work.
+    expect(html).not.toContain("I can&#x27;t text customers");
+    expect(html).not.toContain("I can't text customers");
+    // No JSON until asked for.
+    expect(html).not.toContain("&quot;days&quot;");
+  });
+
+  it("names the action in flight, or thinking between actions", () => {
+    expect(nowDoing({ ...RUN, steps: [] })).toBe("Getting started");
+    expect(nowDoing({ ...RUN, steps: RUN.steps.slice(0, 1) })).toBe("Finding quiet customers");
+    expect(nowDoing({ ...RUN, steps: RUN.steps.slice(0, 2) })).toBe("Thinking");
+    expect(nowDoing({ ...RUN, steps: RUN.steps.slice(0, 3) })).toBe("Sending a check-in");
+  });
+
+  it("asks for approval in the card, not as homework", () => {
+    const html = render(<RunBlock run={RUN} />);
+    expect(html).toContain("Waiting for your approval");
+    expect(html).toContain("Needs your approval");
   });
 
   it("shows a stop in words", () => {
