@@ -3,7 +3,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { addMember, company, NOW, person, refusal, start, TEST_LINK_SECRET, type T } from "../tests/harness";
+import { addMember, company, NOW, person, refusal, start, TERMS, TEST_LINK_SECRET, type T } from "../tests/harness";
 import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { ACCEPTS_PER_USER, INVITES_PER_COMPANY_PER_HOUR } from "./invitations";
@@ -653,7 +653,7 @@ describe("the invitation email", () => {
 });
 
 describe("creating a company", () => {
-  const args = { name: "Alpha Cleaning", timezone: "America/Chicago" };
+  const args = { name: "Alpha Cleaning", timezone: "America/Chicago", acceptTerms: TERMS };
   const stored = (t: T) =>
     t.run(async (ctx) => ({
       companies: await ctx.db.query("companies").collect(),
@@ -667,7 +667,7 @@ describe("creating a company", () => {
     const first = await owner.mutation(api.companies.create, { ...args, setupKey: "setup-key-0001" });
     const second = await owner.mutation(api.companies.create, { ...args, setupKey: "setup-key-0001" });
     // A repeat is answered with the company already made, even if the form changed in between.
-    const third = await owner.mutation(api.companies.create, { name: "Typed again", timezone: "UTC", setupKey: "setup-key-0001" });
+    const third = await owner.mutation(api.companies.create, { name: "Typed again", timezone: "UTC", setupKey: "setup-key-0001", acceptTerms: TERMS });
     expect(second).toBe(first);
     expect(third).toBe(first);
     const after = await stored(t);

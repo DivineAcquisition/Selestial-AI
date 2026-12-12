@@ -71,6 +71,13 @@ async function refused(promise) {
   throw new Error("expected a refusal, but the call succeeded");
 }
 
+/** The Terms in force: a company is created only with the Owner's agreement to them (convex/companies.ts). */
+let terms;
+async function termsId() {
+  terms ??= (await new ConvexHttpClient(URL_).query("agreements:currentTerms", {})).documentId;
+  return terms;
+}
+
 // ── Talking to the backend as a person ───────────────────────────────────────────────────────────
 
 /** A client signed in as this person, with a fresh token per call (Clerk's tokens last a minute). */
@@ -139,8 +146,8 @@ async function main() {
   let companyId;
   await check("a signed-in owner creates a company once, even when the request is sent twice", async () => {
     const setupKey = `journey-${Date.now()}`;
-    companyId = await as(owner).mutation("companies:create", { name: "Journey Cleaning", timezone: "America/Chicago", setupKey });
-    const again = await as(owner).mutation("companies:create", { name: "Journey Cleaning", timezone: "America/Chicago", setupKey });
+    companyId = await as(owner).mutation("companies:create", { acceptTerms: await termsId(), name: "Journey Cleaning", timezone: "America/Chicago", setupKey });
+    const again = await as(owner).mutation("companies:create", { acceptTerms: await termsId(), name: "Journey Cleaning", timezone: "America/Chicago", setupKey });
     expect(again === companyId, "a retried create made a second company");
     const mine = await as(owner).query("companies:mine");
     expect(mine.filter((row) => (row.companyId ?? row._id ?? row.id) === companyId).length === 1, "companies:mine does not list the company once");
@@ -179,7 +186,7 @@ async function main() {
 
   await check("another company's id is answered exactly like one that does not exist", async () => {
     const outsider = await testPerson("outsider");
-    await as(outsider).mutation("companies:create", { name: "Outsider Co", timezone: "America/Chicago" });
+    await as(outsider).mutation("companies:create", { acceptTerms: await termsId(), name: "Outsider Co", timezone: "America/Chicago" });
     const words = await refused(as(outsider).query("companies:get", { companyId }));
     expect(/^not found\.?$/i.test(words.trim()), `an outsider was told: ${words}`);
     expect(/^not found\.?$/i.test((await refused(as(outsider).query("members:list", { companyId }))).trim()), "an outsider read the member list");

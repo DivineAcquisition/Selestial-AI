@@ -55,6 +55,8 @@ export const PUBLIC_QUERY_FILES = [
   "convex/docs.ts",
   // The opt-out page for a Prospector email: only the sending company's public name and whether it's done, for a valid thread key.
   "convex/prospectorOptOut.ts",
+  // The signup screen's Terms checkbox: the current Terms' document id, title and effective date only, the same for everyone.
+  "convex/agreements.ts",
 ] as const;
 
 /** A `publicQuery` anywhere except the reviewed files is a violation. */

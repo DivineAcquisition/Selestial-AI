@@ -47,7 +47,7 @@ const timezone = shift === 0 ? "Etc/UTC" : `Etc/GMT${shift > 0 ? "+" : "-"}${Mat
 const HOUR = 3_600_000;
 
 // ── Synthetic records. No real person or address. ───────────────────────────────────────────────
-const companyId = convex("companies:create", { name: "Brightside Cleaning (test)", timezone });
+const companyId = convex("companies:create", { acceptTerms: convex("agreements:currentTerms").documentId, name: "Brightside Cleaning (test)", timezone });
 const c = (fn, args = {}) => convex(fn, { companyId, ...args });
 c("recruiter:updatePlaybook", { settings: { replyTo: "hiring@brightside.test", sendDays: [0, 1, 2, 3, 4, 5, 6], sendFromMinute: 0, sendUntilMinute: 1440 } });
 const needId = c("hiringNeeds:create", {

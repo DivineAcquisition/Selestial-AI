@@ -7,7 +7,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { company, person, refusal, start, type T } from "../tests/harness";
+import { company, person, refusal, start, type T, TERMS } from "../tests/harness";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { setStripeTransportForTests } from "./lib/finance/stripe";
@@ -165,7 +165,7 @@ describe("Refer & earn in the app", () => {
     await as.mutation(api.partners.activate, { acceptTerms: 1, country: "US" });
     const code = (await as.query(api.partners.me, {})).partner!.code;
     const newco = t.withIdentity(person("newco"));
-    const companyId = await newco.mutation(api.companies.create, { name: "Bright Maids", timezone: "America/Chicago", referral: { code } });
+    const companyId = await newco.mutation(api.companies.create, { acceptTerms: TERMS, name: "Bright Maids", timezone: "America/Chicago", referral: { code } });
     await paidEvent(t, companyId, "in_ref_1", 29900, "first_payment");
     expect((await as.query(api.partners.overview, {}))!.totals.pendingCents).toBe(7475);
     expect(await t.withIdentity(person("office-person")).query(api.partners.overview, {})).toBeNull();
@@ -192,7 +192,7 @@ describe("attribution and commission", () => {
     const second = await t.mutation(api.partners.recordClick, { secret: SECRET, code: b.code, destination: "recruiter" });
     expect(second.destination).toBe("recruiter");
     const owner = t.withIdentity(person("newco"));
-    const companyId = await owner.mutation(api.companies.create, { name: "Bright Maids", timezone: "America/Chicago", referral: { tokens: [first.token!, second.token!] } });
+    const companyId = await owner.mutation(api.companies.create, { acceptTerms: TERMS, name: "Bright Maids", timezone: "America/Chicago", referral: { tokens: [first.token!, second.token!] } });
     const referral = await t.run((ctx) => ctx.db.query("partnerReferrals").first());
     expect(referral).toMatchObject({ partnerId: b.partnerId, status: "registered", label: "B••• Maids" });
     expect(await t.run((ctx) => ctx.db.query("partnerCommissions").collect())).toHaveLength(0);
@@ -220,10 +220,10 @@ describe("attribution and commission", () => {
   it("a self-referral and an existing customer are ineligible; an unknown code is ignored", async () => {
     const t = start();
     const a = await activePartner(t, "alice");
-    await a.as.mutation(api.companies.create, { name: "Alice Co", timezone: "America/Chicago", referral: { code: a.code } });
+    await a.as.mutation(api.companies.create, { acceptTerms: TERMS, name: "Alice Co", timezone: "America/Chicago", referral: { code: a.code } });
     expect(await t.run((ctx) => ctx.db.query("partnerReferrals").first())).toMatchObject({ status: "ineligible", ineligibleReason: "Self-referral" });
     const owner = t.withIdentity(person("other"));
-    await owner.mutation(api.companies.create, { name: "Other Co", timezone: "America/Chicago", referral: { code: "nobody-here" } });
+    await owner.mutation(api.companies.create, { acceptTerms: TERMS, name: "Other Co", timezone: "America/Chicago", referral: { code: "nobody-here" } });
     expect(await t.run((ctx) => ctx.db.query("partnerReferrals").collect())).toHaveLength(1);
     await settle(t);
   });
@@ -232,7 +232,7 @@ describe("attribution and commission", () => {
     const t = start();
     const a = await activePartner(t, "alice");
     const owner = t.withIdentity(person("newco"));
-    const companyId = await owner.mutation(api.companies.create, { name: "Bright Maids", timezone: "America/Chicago", referral: { code: a.code } });
+    const companyId = await owner.mutation(api.companies.create, { acceptTerms: TERMS, name: "Bright Maids", timezone: "America/Chicago", referral: { code: a.code } });
     await paidEvent(t, companyId, "in_1", 29900, "first_payment");
     await paidEvent(t, companyId, "ch_1", 29900, "refund", "refund of first_payment in_1");
     expect(await paidEvent(t, companyId, "ch_1b", 29900, "refund", "refund of first_payment in_1")).toBe("nothing_to_reverse");
@@ -250,7 +250,7 @@ describe("chargebacks", () => {
     vi.stubEnv("AUTUMN_SECRET_KEY", "am_sk_test_only_0123456789");
     const a = await activePartner(t, "alice");
     const owner = t.withIdentity(person("newco"));
-    const companyId = await owner.mutation(api.companies.create, { name: "Bright Maids", timezone: "America/Chicago", referral: { code: a.code } });
+    const companyId = await owner.mutation(api.companies.create, { acceptTerms: TERMS, name: "Bright Maids", timezone: "America/Chicago", referral: { code: a.code } });
     await paidEvent(t, companyId, "in_1", 29900, "first_payment");
     return a;
   }
@@ -305,7 +305,7 @@ describe("staff and payouts", () => {
     const t = start();
     const a = await activePartner(t, "alice");
     const owner = t.withIdentity(person("newco"));
-    const companyId = await owner.mutation(api.companies.create, { name: "Bright Maids", timezone: "America/Chicago", referral: { code: a.code } });
+    const companyId = await owner.mutation(api.companies.create, { acceptTerms: TERMS, name: "Bright Maids", timezone: "America/Chicago", referral: { code: a.code } });
     await paidEvent(t, companyId, "in_1", 29900, "first_payment");
     const money = await staff(t, ["growth.partners", "growth.partnerReview", "growth.partnerRules", "growth.partnerPayouts"]);
 
@@ -343,7 +343,7 @@ describe("staff and payouts", () => {
     const t = start();
     const a = await activePartner(t, "alice");
     const owner = t.withIdentity(person("newco"));
-    const companyId = await owner.mutation(api.companies.create, { name: "Bright Maids", timezone: "America/Chicago", referral: { code: a.code } });
+    const companyId = await owner.mutation(api.companies.create, { acceptTerms: TERMS, name: "Bright Maids", timezone: "America/Chicago", referral: { code: a.code } });
     await paidEvent(t, companyId, "in_1", 29900, "first_payment");
     const money = await staff(t, ["growth.partners", "growth.partnerReview", "growth.partnerRules", "growth.partnerPayouts"]);
     await money.mutation(api.partners.setProgram, { published: true, reason: "ok" });
@@ -361,7 +361,7 @@ describe("staff and payouts", () => {
     const t = start();
     const a = await activePartner(t, "alice");
     const owner = t.withIdentity(person("newco"));
-    const companyId = await owner.mutation(api.companies.create, { name: "Bright Maids", timezone: "America/Chicago", referral: { code: a.code } });
+    const companyId = await owner.mutation(api.companies.create, { acceptTerms: TERMS, name: "Bright Maids", timezone: "America/Chicago", referral: { code: a.code } });
     await paidEvent(t, companyId, "in_1", 29900, "first_payment");
     const money = await staff(t, ["growth.partners", "growth.partnerReview", "growth.partnerRules", "growth.partnerPayouts"]);
     await money.mutation(api.partners.setProgram, { published: true, reason: "ok" });
@@ -387,7 +387,7 @@ describe("staff and payouts", () => {
     const t = start();
     const a = await activePartner(t, "alice");
     const owner = t.withIdentity(person("newco"));
-    const companyId = await owner.mutation(api.companies.create, { name: "Bright Maids", timezone: "America/Chicago", referral: { code: a.code } });
+    const companyId = await owner.mutation(api.companies.create, { acceptTerms: TERMS, name: "Bright Maids", timezone: "America/Chicago", referral: { code: a.code } });
     await paidEvent(t, companyId, "in_1", 29900, "first_payment");
     const money = await staff(t, ["growth.partners", "growth.partnerReview", "growth.partnerRules", "growth.partnerPayouts"]);
     await money.mutation(api.partners.setProgram, { published: true, reason: "ok" });

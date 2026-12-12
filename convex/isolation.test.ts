@@ -3,7 +3,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { addMember, company, HOUR, JOB_END, JOB_START, NOW, person, refusal, seedVisit, start, withLinkSecret } from "../tests/harness";
+import { addMember, company, HOUR, JOB_END, JOB_START, NOW, person, refusal, seedVisit, start, TERMS, withLinkSecret } from "../tests/harness";
 import { api, internal } from "./_generated/api";
 import { NOT_ALLOWED, NOT_FOUND } from "./lib/errors";
 
@@ -84,7 +84,7 @@ describe("company isolation", () => {
     const a = await company(t, "owner-a", "Alpha Cleaning");
     expect(await refusal(t.query(api.companies.get, { companyId: a.companyId }))).toBe(NOT_FOUND);
     expect(await refusal(t.query(api.companies.mine, {}))).toBe(NOT_FOUND);
-    expect(await refusal(t.mutation(api.companies.create, { name: "X", timezone: "UTC" }))).toBe(NOT_FOUND);
+    expect(await refusal(t.mutation(api.companies.create, { acceptTerms: TERMS, name: "X", timezone: "UTC" }))).toBe(NOT_FOUND);
   });
 
   it("lets a person in only by an invitation to their verified email, and out when removed", async () => {

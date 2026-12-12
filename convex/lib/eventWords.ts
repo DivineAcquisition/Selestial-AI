@@ -343,6 +343,8 @@ export async function describeEvents(ctx: QueryCtx, company: Doc<"companies">, e
           canceled: "canceled a setup plan",
           expired: "closed a setup plan nobody decided on",
         }[what] ?? null;
+    } else if (event.type === "agreement.accepted") {
+      text = data.kind === "terms" ? "accepted the Terms of Service" : "accepted an agreement";
     } else if (subject.table === "companies") {
       text = { created: "created the company", updated: "updated the company's details", agents_paused_changed: data.paused ? `paused ${String(data.paused)}` : "resumed every agent", dispatch_settings_changed: "changed how Dispatch works", dispatch_policy_changed: "changed Dispatch's day-of and evidence rules", field_saved: "changed the field settings", business_settings_changed: data.sections ? `changed business settings (${String(data.sections)})` : "changed business settings", playbook_changed: event.type === "sales.playbook_changed" ? "changed the Sales Playbook" : "changed the recruiting rules" }[what] ?? null;
     }

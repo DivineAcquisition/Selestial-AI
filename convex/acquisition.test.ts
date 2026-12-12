@@ -8,8 +8,9 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { addMember, company, NOW, person, staffWith, start, type T } from "../tests/harness";
+import { addMember, NOW, person, staffWith, start, type T, TERMS } from "../tests/harness";
 import { billing } from "../tests/setupBilling";
+import { recordRegistration } from "./acquisition";
 import { api, internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { noteFirstGenuineApplicant } from "./lib/acquisition/applicants";
@@ -87,7 +88,7 @@ const ADS_JOURNEY = {
 
 async function newCompany(t: T, subject: string, journey?: Record<string, unknown>) {
   const as = t.withIdentity(person(subject));
-  const companyId = await as.mutation(api.companies.create, { name: `${subject} Cleaning`, timezone: "America/Chicago", ...(journey ? { journey: journey as never } : {}) });
+  const companyId = await as.mutation(api.companies.create, { acceptTerms: TERMS, name: `${subject} Cleaning`, timezone: "America/Chicago", ...(journey ? { journey: journey as never } : {}) });
   await settle(t);
   return { as, companyId };
 }
@@ -172,7 +173,7 @@ describe("Selestial's acquisition tracking", () => {
     it("never counts a second company by the same person, or anyone joining by invitation, as a registration", async () => {
       const t = start();
       const first = await newCompany(t, "owner-c", ADS_JOURNEY);
-      await first.as.mutation(api.companies.create, { name: "Second Co", timezone: "America/Chicago", journey: ADS_JOURNEY as never });
+      await first.as.mutation(api.companies.create, { acceptTerms: TERMS, name: "Second Co", timezone: "America/Chicago", journey: ADS_JOURNEY as never });
       await addMember(t, first.as, first.companyId, "employee-1", "manager");
       await settle(t);
       expect((await rows(t, "metaEvents")).filter((row) => row.eventName === "CompleteRegistration")).toHaveLength(1);
@@ -181,7 +182,16 @@ describe("Selestial's acquisition tracking", () => {
     it("waits until the email is verified, then records one CompleteRegistration", async () => {
       const t = start();
       const unverified = t.withIdentity(person("owner-u", { emailVerified: false }));
-      const companyId = await unverified.mutation(api.companies.create, { name: "Unverified Cleaning", timezone: "America/Chicago", journey: ADS_JOURNEY as never });
+      // Since December 12, 2026 a company can't be created before the email is confirmed (convex/companies.ts).
+      await expect(unverified.mutation(api.companies.create, { acceptTerms: TERMS, name: "Unverified Cleaning", timezone: "America/Chicago", journey: ADS_JOURNEY as never })).rejects.toThrow(/Confirm your email/);
+      expect(await rows(t, "acquisitionJourneys")).toHaveLength(0);
+      // A company made before that rule, while its creator's email was still unconfirmed, waits for the confirmation.
+      const companyId = await t.run(async (ctx) => {
+        const id = await ctx.db.insert("companies", { name: "Unverified Cleaning", timezone: "America/Chicago", pausedAgents: [], createdBy: "owner-u", createdAt: Date.now() });
+        const memberId = await ctx.db.insert("members", { companyId: id, userId: "owner-u", userIssuer: "https://clerk.selestial.test", email: "owner-u@example.com", name: "owner-u", role: "owner", status: "active", createdAt: Date.now() });
+        await recordRegistration(ctx, { companyId: id, memberId, userId: "owner-u", journey: ADS_JOURNEY as never, now: Date.now(), emailVerified: false });
+        return id;
+      });
       await settle(t);
       expect(await rows(t, "metaEvents")).toHaveLength(0);
       expect((await rows(t, "acquisitionJourneys"))[0].registrationAwaitingVerification).toBe(true);

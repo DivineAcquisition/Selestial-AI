@@ -67,7 +67,7 @@ async function main() {
   const O = as(owner);
 
   await check("a new owner is taken to setup, offered every first outcome (no verified plan), and Home's plan scope agrees", async () => {
-    companyId = await O.mutation("companies:create", { name: "Redesign Cleaning", timezone: "America/Chicago", setupKey: `rd-${Date.now()}` });
+    companyId = await O.mutation("companies:create", { acceptTerms: (await new ConvexHttpClient(URL_).query("agreements:currentTerms", {})).documentId, name: "Redesign Cleaning", timezone: "America/Chicago", setupKey: `rd-${Date.now()}` });
     const state = await O.query("setup:state", { companyId });
     expect(state.required === true && state.setup.step === "outcome", `setup did not start on the outcome: ${JSON.stringify({ required: state.required, step: state.setup?.step })}`);
     expect(state.scope.recruiterOnly === false && state.scope.outcomes.length === 6, `scope was ${JSON.stringify(state.scope)}`);
