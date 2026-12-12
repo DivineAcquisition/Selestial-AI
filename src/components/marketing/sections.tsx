@@ -6,6 +6,7 @@ import { AgentMark, AgentName } from "@/components/marketing/agent-mark";
 import { panelLabel } from "@/components/marketing/agentic";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button-variants";
+import { holidayLastDay } from "@/lib/holiday/content";
 import { BOOK_CALL_PATH, EXAMPLE_RECORDS, FAQ, OPERATE_SIGNUP_PATH, PRICING, SETUP } from "@/lib/marketing/content";
 import { cn } from "@/lib/utils";
 
@@ -59,7 +60,7 @@ export function SetupSection() {
 }
 
 /** The plan on sale: who works for you, the price and its terms, what else comes with it, and the questions people ask. */
-export function PricingPlans() {
+export function PricingPlans({ holiday }: { holiday?: { trialDays: number; endsAt: number } | null } = {}) {
   return (
     <div className="grid gap-8">
       {PRICING.plans.map((plan) => (
@@ -119,7 +120,7 @@ export function PricingPlans() {
                 <Link href={BOOK_CALL_PATH} data-cta-position="pricing" className="rounded text-center text-sm font-medium text-[#5126c7] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef]">
                   Not sure which setup fits? Book a call first
                 </Link>
-                <p className="text-center text-xs text-muted-foreground">No trial, no setup fee.</p>
+                <p className="text-center text-xs text-muted-foreground">{holiday ? `${holiday.trialDays}-day free trial until ${holidayLastDay(holiday.endsAt)}. No setup fee.` : "No trial, no setup fee."}</p>
               </div>
             </div>
 

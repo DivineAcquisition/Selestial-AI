@@ -32,7 +32,7 @@ export function HolidayOffer({
 }: {
   holiday: { trialDays: number; endsAt: number; placesLeft: number };
   signupHref: string;
-  page: "ai_team" | "founding";
+  page: "ai_team" | "founding" | "site";
   /** The "talk first" link, styled by the caller's page (a scroll on /ai-team, the booking page from /founding). */
   talk: ReactNode;
   id?: string;
