@@ -369,9 +369,9 @@ export const saveSetup = ownerMutation({
     const current = careSettings(ctx.company);
     if (current.revision !== args.expectedRevision) throw userError("Care's Playbook changed since you opened it. Reload to see the latest, then save again.");
     const s = args.settings;
-    const hours = (n: number | undefined, max: number, what: string) => {
+    const hours = (n: number | undefined, max: number, what: string, range = `between 0 and ${max}`) => {
       if (n === undefined) return undefined;
-      if (!Number.isFinite(n) || n < 0 || n > max) throw userError(`${what} must be between 0 and ${max}.`);
+      if (!Number.isFinite(n) || n < 0 || n > max) throw userError(`${what} must be ${range}.`);
       return Math.round(n);
     };
     for (const id of s.escalationMemberIds ?? []) {
@@ -380,12 +380,12 @@ export const saveSetup = ownerMutation({
     }
     const next = {
       ...(s.requestTypes ? { requestTypes: [...new Set(s.requestTypes)] } : {}),
-      policy: s.policy ? { changeNoticeHours: hours(s.policy.changeNoticeHours, 336, "The change notice"), lateChangeFeeCents: hours(s.policy.lateChangeFeeCents, 100_000, "The late-change fee"), source: optionalText(s.policy.source, "The source", 200) || undefined } : undefined,
+      policy: s.policy ? { changeNoticeHours: hours(s.policy.changeNoticeHours, 336, "The change notice", "between 0 and 336 hours"), lateChangeFeeCents: hours(s.policy.lateChangeFeeCents, 100_000, "The late-change fee", "between $0 and $1,000"), source: optionalText(s.policy.source, "The source", 200) || undefined } : undefined,
       tone: s.tone,
       signature: optionalText(s.signature, "The signature", 300) || undefined,
       escalationMemberIds: s.escalationMemberIds,
-      respondWithinMinutes: hours(s.respondWithinMinutes, 1440, "The first answer time"),
-      updateEveryHours: hours(s.updateEveryHours, 168, "The update interval"),
+      respondWithinMinutes: hours(s.respondWithinMinutes, 1440, "The first answer time", "between 0 and 1,440 minutes"),
+      updateEveryHours: hours(s.updateEveryHours, 168, "The update interval", "between 0 and 168 hours"),
       readInbox: s.readInbox,
       revision: current.revision + 1,
     };
