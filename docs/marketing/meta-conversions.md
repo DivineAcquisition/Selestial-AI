@@ -248,9 +248,14 @@ trace id. The payload itself is never stored: it is rebuilt from `acquisitionJou
 
 - on or off, and why;
 - the connected dataset id (public);
-- **Check connection**: asks Meta, from the backend, whether the server token can read that dataset
-  (`GET /{dataset}?fields=id,name`, token in the Authorization header). It sends no event. The last answer,
-  who checked and when are kept (`metaConnectionChecks`);
+- **Check connection**: proves the server token can deliver to that dataset the way delivery does. It
+  sends one test event, `SelestialConnectionCheck`: a custom event, never a conversion, carrying
+  `META_TEST_EVENT_CODE` or else `SELESTIALCHECK`, so it appears only under Test Events. It also tries to read
+  the dataset's name (`GET /{dataset}?fields=id,name`, token in the Authorization header). A Conversions API
+  token may send without being allowed to read; that passes. "(#100) Missing Permission" on the send means the
+  token isn't allowed to send to the dataset. Generate the token from that dataset's Events Manager settings
+  (Settings > Conversions API > Generate access token). The last answer, who checked and when are kept
+  (`metaConnectionChecks`);
 - whether the token is set (its value is never shown);
 - test mode;
 - the last accepted event;
@@ -360,7 +365,9 @@ production dataset, and never make live charges.
 - no Schedule without an advertising "yes"; a newer "yes" on the page queues it, an older one doesn't;
 - nothing recorded from a non-production backend without a test code;
 - an event queued for the old dataset is withdrawn, never sent to the new one;
-- the connection check reads the dataset without sending an event, with the token never in the address or
+- an event Meta refuses for the token's permissions is kept and retried, not settled as refused. Once its
+  retries run out, Staff can send it again after the token is fixed;
+- the connection check sends only a test custom event (never a conversion), with the token never in the address or
   in what staff see;
 - the confirmation request's choice: the landing host's carried across subdomains, a newer local one wins,
   Global Privacy Control means no;

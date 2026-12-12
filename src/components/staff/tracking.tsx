@@ -174,7 +174,7 @@ function EventRow({ row }: { row: Row }) {
   );
 }
 
-/** "Check connection": asks Meta, through the backend, whether the server token can read the configured dataset. */
+/** "Check connection": the backend sends Meta one test event with the server token, to prove it can deliver. */
 function ConnectionCheck({ health }: { health: Health }) {
   const check = useMutation(api.metaConversions.checkConnection);
   const { busy, error, run } = useRun();
@@ -184,7 +184,7 @@ function ConnectionCheck({ health }: { health: Health }) {
       <div className="grid min-w-0 flex-1 gap-0.5">
         <p className="text-sm font-medium text-strong">Connection</p>
         <p className="text-sm text-muted-foreground">
-          {last ? `${last.ok ? "Verified" : "Failed"} ${when(last.at)}: ${last.message}${last.current ? "" : " (checked against another dataset; check again)"}` : "Not checked yet. Checking reads the dataset with the server token and sends no event."}
+          {last ? `${last.ok ? "Verified" : "Failed"} ${when(last.at)}: ${last.message}${last.current ? "" : " (checked against another dataset; check again)"}` : "Not checked yet. Checking sends Meta one test event with the server token; it shows under Test Events and never counts as a conversion."}
         </p>
       </div>
       <Button size="sm" variant="secondary" loading={busy} disabled={!health.pixelConfigured || !health.tokenConfigured} onClick={() => void run(() => check({}))}>

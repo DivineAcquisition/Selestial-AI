@@ -12,7 +12,7 @@ import { api, internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import { signCalForTests } from "./lib/demo/booking";
 import { conversionRef } from "./lib/demo/chain";
-import { checkDataset, metaConfig, setMetaTransportForTests, sha256Hex } from "./lib/meta/capi";
+import { CHECK_TEST_CODE, checkDataset, metaConfig, setMetaTransportForTests, sha256Hex } from "./lib/meta/capi";
 import { datasetMismatch, DATASET_RECORDED_SINCE } from "./metaConversions";
 
 const SECRET = "test-form-secret";
@@ -26,10 +26,12 @@ const settle = (t: T) => t.finishAllScheduledFunctions(vi.runAllTimers);
 type MetaCall = { url: string; method: string; headers: Record<string, string>; body: { data: Record<string, unknown>[]; access_token?: string; test_event_code?: string } | null; raw: string };
 let metaCalls: MetaCall[] = [];
 let metaAnswer: { status: number; body: unknown } | null = null;
+/** Meta's answer to reading the dataset (GET), when it differs from its answer to sending. */
+let readAnswer: { status: number; body: unknown } | null = null;
 function metaTransport(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const raw = String(init?.body ?? "");
   metaCalls.push({ url: String(input), method: init?.method ?? "GET", headers: (init?.headers ?? {}) as Record<string, string>, body: raw ? JSON.parse(raw) : null, raw });
-  const answer = metaAnswer ?? { status: 200, body: { events_received: 1, fbtrace_id: "trace_1" } };
+  const answer = (init?.method === "GET" ? readAnswer : null) ?? metaAnswer ?? { status: 200, body: { events_received: 1, fbtrace_id: "trace_1" } };
   return Promise.resolve(new Response(JSON.stringify(answer.body), { status: answer.status }));
 }
 const sends = () => metaCalls.filter((call) => call.method === "POST");
@@ -93,6 +95,7 @@ describe("Meta Schedule from the server", () => {
     process.env.SITE_ORIGIN = "https://www.selestial.io";
     metaCalls = [];
     metaAnswer = null;
+    readAnswer = null;
     setMetaTransportForTests(metaTransport as typeof fetch);
   });
   afterEach(() => {
@@ -241,26 +244,56 @@ describe("Meta Schedule from the server", () => {
       expect(datasetMismatch({ datasetId: OLD_DATASET, createdAt: NOW }, null)).toBeNull();
     });
 
-    it("checks the token against the dataset without sending an event or putting the token in the address", async () => {
-      metaAnswer = { status: 200, body: { id: NEW_DATASET, name: "Selestial" } };
-      expect(await checkDataset(metaConfig())).toEqual({ ok: true, datasetId: NEW_DATASET, name: "Selestial" });
-      expect(metaCalls).toHaveLength(1);
-      expect(metaCalls[0]).toMatchObject({ method: "GET", url: `https://graph.facebook.com/v27.0/${NEW_DATASET}?fields=id,name` });
+    it("checks the token by sending one test event, never a conversion, and never puts the token in the address", async () => {
+      readAnswer = { status: 200, body: { id: NEW_DATASET, name: "Selestial" } };
+      expect(await checkDataset(metaConfig())).toEqual({ ok: true, datasetId: NEW_DATASET, name: "Selestial", readable: true, traceId: "trace_1" });
+      expect(metaCalls.map((call) => [call.method, call.url])).toEqual([
+        ["GET", `https://graph.facebook.com/v27.0/${NEW_DATASET}?fields=id,name`],
+        ["POST", `https://graph.facebook.com/v27.0/${NEW_DATASET}/events`],
+      ]);
       expect(metaCalls[0].url).not.toContain(TOKEN);
       expect(metaCalls[0].headers.Authorization).toBe(`Bearer ${TOKEN}`);
-      metaAnswer = { status: 400, body: { error: { message: `Invalid OAuth access token ${TOKEN}`, code: 190 } } };
+      const sent = metaCalls[1].body!;
+      expect(sent.test_event_code).toBe("TEST123");
+      expect(sent.data).toHaveLength(1);
+      expect(sent.data[0]).toMatchObject({ event_name: "SelestialConnectionCheck", action_source: "system_generated" });
+      expect(sent.data[0].custom_data).toBeUndefined();
+    });
+
+    it("passes a token that can send but not read, and explains a token that can't send", async () => {
+      delete process.env.META_TEST_EVENT_CODE;
+      readAnswer = { status: 403, body: { error: { message: "(#100) Missing Permission", code: 100 } } };
+      expect(await checkDataset(metaConfig())).toMatchObject({ ok: true, readable: false, name: null });
+      // Without a configured code the check still goes as a test event.
+      expect(metaCalls[1].body!.test_event_code).toBe(CHECK_TEST_CODE);
+      metaAnswer = { status: 403, body: { error: { message: `(#100) Missing Permission ${TOKEN}`, code: 100 } } };
       const refused = await checkDataset(metaConfig());
       expect(refused.ok).toBe(false);
+      expect(!refused.ok && refused.message).toContain("Generate access token");
       expect(JSON.stringify(refused)).not.toContain(TOKEN);
-      metaAnswer = { status: 200, body: { id: OLD_DATASET } };
+      readAnswer = { status: 200, body: { id: OLD_DATASET } };
+      metaAnswer = null;
       expect((await checkDataset(metaConfig())).ok).toBe(false);
+    });
+
+    it("keeps an event the token wasn't allowed to send, to try again once the token is fixed", async () => {
+      const t = start();
+      metaAnswer = { status: 403, body: { error: { message: "(#100) Missing Permission", code: 100 } } };
+      await confirm(t, "bk_perm", ADS);
+      await cal(t, "BOOKING_CREATED", booking("bk_perm"));
+      const [row] = await metaRows(t);
+      // Tried again on the retry schedule, never settled as a refused event: Staff can send it once the token is fixed.
+      expect(row.attempts).toBeGreaterThan(1);
+      expect(row.lastError).toMatch(/Token not allowed/);
+      if (row.status === "failed") expect(row.lastError).toMatch(/^Gave up after/);
+      else expect(row.status).toBe("retry");
     });
 
     it("lets an admin check the connection and shows the dataset id and the answer, never the token", async () => {
       const t = start();
       await staffWith(t, { subject: "staff-admin", email: "staff-admin@example.com", name: "Admin" }, []);
       const admin = t.withIdentity(person("staff-admin"));
-      metaAnswer = { status: 200, body: { id: NEW_DATASET, name: "Selestial" } };
+      readAnswer = { status: 200, body: { id: NEW_DATASET, name: "Selestial" } };
       await admin.mutation(api.metaConversions.checkConnection, {});
       await settle(t);
       const health = await admin.query(api.metaConversions.health, {});

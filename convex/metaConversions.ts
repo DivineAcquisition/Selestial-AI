@@ -465,15 +465,17 @@ export const runCheck = internalAction({
   handler: async (ctx, args): Promise<boolean> => {
     const config = metaConfig();
     const result = await checkDataset(config);
-    const message = result.ok ? `The token can read dataset ${result.datasetId}${result.name ? ` (${result.name})` : ""}.` : result.message;
+    const message = result.ok
+      ? `Meta accepted a test event for dataset ${result.datasetId}${result.name ? ` (${result.name})` : ""}. It shows under Test Events only.${result.readable ? "" : " The token can send but not read the dataset's settings, which delivery doesn't need."}`
+      : result.message;
     await ctx.runMutation(internal.metaConversions.recordCheck, { staffId: args.staffId, datasetId: config.pixelId, ok: result.ok, ...(result.ok && result.name ? { datasetName: result.name } : {}), message });
     return result.ok;
   },
 });
 
 /**
- * Staff › Tracking "Check connection" (admins): asks Meta whether the server token can read the configured
- * dataset, without sending an event. The answer appears in the health panel (lastCheck); never the token.
+ * Staff › Tracking "Check connection" (admins): sends Meta one test event (never a conversion) with the server
+ * token, to prove it can deliver to the configured dataset. The answer appears in the health panel (lastCheck); never the token.
  */
 export const checkConnection = staffMutation({
   args: {},
