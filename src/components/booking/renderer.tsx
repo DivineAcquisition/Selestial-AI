@@ -74,7 +74,7 @@ export function useSessionActions(token: string | null, server: { start: (postal
     const ok = <T,>(r: { ok: true; value: T } | { ok: false; why: string }): Result => (r.ok ? { ok: true } : r);
     return {
       start: async (postalCode) => {
-        const r = await server.start(postalCode);
+        const r = await server.start(postalCode).catch((caught: unknown) => ({ ok: false as const, why: messageOf(caught) }));
         return r.ok ? { ok: true } : r;
       },
       setLocation: async (postalCode) => {
@@ -100,7 +100,7 @@ export function useSessionActions(token: string | null, server: { start: (postal
         const r = await attempt(() => setDetails({ token: t, address, answers }));
         return r.ok ? { ok: true, complete: (r.value as { complete?: boolean }).complete } : r;
       },
-      sign: async (signerName, drawn, contentHash) => server.sign({ token: t, signerName, drawn, contentHash }),
+      sign: async (signerName, drawn, contentHash) => server.sign({ token: t, signerName, drawn, contentHash }).catch((caught: unknown) => ({ ok: false as const, why: messageOf(caught) })),
       sendRequest: async () => ok(await attempt(() => sendRequest({ token: t }))),
       confirm: async () => {
         const r = await attempt(() => confirm({ token: t }));
