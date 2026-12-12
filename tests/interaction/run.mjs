@@ -375,7 +375,7 @@ await check("calendar task: an empty task sends nothing; a retry after a failure
   await fill();
   await page.evaluate(() => (window.__failNext = "tasks:create"));
   await page.getByRole("button", { name: "Add the task" }).click();
-  await page.getByText("That did not go through. What you entered is still here.").waitFor();
+  await page.getByText("We couldn't confirm the result. Check the latest activity before trying again.").waitFor();
   same(await page.getByTestId("added").innerText(), "0 added", "after the failure");
   await page.getByRole("button", { name: "Add the task" }).click();
   await settles(() => page.getByTestId("added").innerText(), "1 added", "after the retry");
@@ -413,7 +413,7 @@ await check("record a payment: focus starts in the amount and returns to the but
   same(await record.isDisabled(), false, "Record after confirming");
   await page.evaluate(() => (window.__failNext = "finance:recordPayment"));
   await record.click();
-  await dialog.getByText("That did not go through. What you entered is still here.").waitFor();
+  await dialog.getByText("We couldn't confirm the result. Check the latest activity before trying again.").waitFor();
   await record.click();
   await dialog.waitFor({ state: "hidden" });
   const sent = await calls(page);
