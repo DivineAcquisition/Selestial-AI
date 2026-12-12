@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { paymentConfirmation } from "./payment-confirmation";
+import { declineWords, paymentConfirmation } from "./payment-confirmation";
 
 describe("card and payment submissions", () => {
   it("ignores rapid submits, then asks only for status even after a failed status check", async () => {
@@ -29,16 +29,27 @@ describe("card and payment submissions", () => {
     expect(update).toHaveBeenLastCalledWith({ busy: false, checkOnly: true, problem: expect.stringContaining("unavailable") });
   });
 
-  it.each(["card_error", "validation_error"])("allows corrections after a known %s", async (type) => {
+  it.each([
+    ["card_error", "Your card has insufficient funds.", "Your card has insufficient funds."],
+    ["validation_error", "Your card number is incomplete.", "Check the highlighted payment details and try again."],
+  ])("allows corrections after a known %s", async (type, message, shown) => {
     const update = vi.fn();
     const submit = paymentConfirmation(update);
-    const confirm = vi.fn().mockResolvedValueOnce({ error: { type, message: "provider diagnostics" } }).mockResolvedValueOnce({});
+    const confirm = vi.fn().mockResolvedValueOnce({ error: { type, message } }).mockResolvedValueOnce({});
     const check = vi.fn(async () => null);
     await submit(confirm, check);
-    expect(update).toHaveBeenLastCalledWith({ busy: false, checkOnly: false, problem: expect.not.stringContaining("provider") });
+    expect(update).toHaveBeenLastCalledWith({ busy: false, checkOnly: false, problem: shown });
     expect(check).not.toHaveBeenCalled();
     await submit(confirm, check);
     expect(confirm).toHaveBeenCalledTimes(2);
     expect(check).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows Stripe's decline wording, and the plain line when there is none or it carries diagnostics", () => {
+    expect(declineWords("Your card was declined.")).toBe("Your card was declined.");
+    expect(declineWords("Your card's security code is incorrect.")).toBe("Your card's security code is incorrect.");
+    for (const bad of [undefined, "", "   ", "sk_live_abc failed", "See https://stripe.com/docs/error-codes", "x".repeat(400), "TypeError: private"]) {
+      expect(declineWords(bad)).toBe("The card wasn’t accepted. Check the details or use another card.");
+    }
   });
 });

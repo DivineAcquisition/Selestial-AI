@@ -2,7 +2,17 @@
 
 import { useState } from "react";
 
-type Result = { error?: { type?: string; code?: string } };
+import { publicMessage } from "../../../convex/lib/publicMessage";
+
+type Result = { error?: { type?: string; code?: string; message?: string } };
+const DECLINED = "The card wasn’t accepted. Check the details or use another card.";
+
+/** Stripe writes card_error messages for the cardholder ("Your card has insufficient funds."), so they are shown as written.
+ * They still pass the same check as any other copy, and anything that fails it gets the plain line. */
+export function declineWords(message: unknown): string {
+  const words = publicMessage(message);
+  return words && words.length <= 300 ? words : DECLINED;
+}
 type State = { busy: boolean; checkOnly: boolean; problem: string | null };
 const initial: State = { busy: false, checkOnly: false, problem: null };
 
@@ -24,7 +34,7 @@ export function paymentConfirmation(update: (state: State) => void) {
           checkOnly = false;
           problem = error.type === "validation_error"
             ? "Check the highlighted payment details and try again."
-            : "The card wasn’t accepted. Check the details or use another card.";
+            : declineWords(error.message);
           return;
         }
         if (error) {
