@@ -1,6 +1,9 @@
 import type { ReactNode } from "react";
 
+import { AgentMark } from "@/components/marketing/agent-mark";
 import { HOLIDAY_ANCHOR, holidayCopy } from "@/lib/holiday/content";
+import { agentDisplayName } from "@/lib/marketing/catalog";
+import { PRICING } from "@/lib/marketing/content";
 import { cn } from "@/lib/utils";
 
 import { TrialLink } from "./trial-link";
@@ -13,6 +16,57 @@ function Check() {
     <svg aria-hidden viewBox="0 0 16 16" className="mt-1 size-4 shrink-0 text-[#5c2fdb]" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
       <path d="M3.5 8.5l3 3 6-7" />
     </svg>
+  );
+}
+
+/** The plan on sale, as the main site's pricing card shows it: its agents, the early-user bonus and the workspace. */
+const PLAN = PRICING.plans[0];
+
+/**
+ * What a company gets on the plan: each included agent with what it does, the early-user bonus agent (the holiday
+ * offer is the early-user price, so it comes with it) and the workspace. From the same source as the pricing card
+ * (src/lib/marketing/content.ts PRICING, which reads the billing catalog), so the two never differ.
+ */
+function WhatYouGet({ id }: { id: string }) {
+  return (
+    <div className="border-t border-border p-6 sm:p-10">
+      <h3 id={`${id}-get`} data-headline className="font-heading text-xl tracking-[-0.01em] text-strong sm:text-2xl">
+        What you get
+      </h3>
+      <p className="mt-1 text-sm text-muted-foreground">
+        The {PLAN.name} plan: {PLAN.agents.length} AI agents working in one workspace, plus {PLAN.bonus.name} for early users.
+      </p>
+      <ul aria-labelledby={`${id}-get`} className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {PLAN.agents.map((agent) => (
+          <li key={agent.id} className="flex gap-3 rounded-2xl border border-[#ece7fb] bg-white p-4">
+            <AgentMark id={agent.id} size="md" />
+            <div className="min-w-0">
+              <p className="font-medium text-strong">{agentDisplayName(agent.id)}</p>
+              <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{agent.does}</p>
+            </div>
+          </li>
+        ))}
+        <li className="flex gap-3 rounded-2xl border border-[#6838ef]/35 bg-[#f7f3ff] p-4">
+          <AgentMark id={PLAN.bonus.id} size="md" />
+          <div className="min-w-0">
+            <p className="flex flex-wrap items-center gap-x-2 gap-y-1 font-medium text-strong">
+              {PLAN.bonus.name}
+              <span className="rounded-full bg-[#6838ef] px-2 py-px text-[10px] font-semibold tracking-[0.08em] text-white uppercase">{PLAN.bonus.title}</span>
+            </p>
+            <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{PLAN.bonus.does}</p>
+          </div>
+        </li>
+      </ul>
+      <p className="mt-6 text-[11px] font-semibold tracking-[0.14em] text-[#5126c7] uppercase">Also included</p>
+      <ul className="mt-3 grid gap-2.5 sm:grid-cols-2">
+        {PLAN.platform.map((item) => (
+          <li key={item} className="flex gap-2.5 text-sm leading-relaxed text-strong">
+            <Check />
+            {item}
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -68,6 +122,7 @@ export function HolidayOffer({
           <p className="mt-1 text-xs text-muted-foreground">{copy.ends}</p>
         </div>
       </div>
+      <WhatYouGet id={id} />
       <div className="grid gap-6 border-t border-border p-6 sm:p-10 md:grid-cols-[1.3fr_0.7fr]">
         <ul className="grid gap-2.5">
           {copy.points.map((point) => (

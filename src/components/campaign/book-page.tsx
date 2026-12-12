@@ -13,7 +13,7 @@ import { CampaignFooter } from "./page";
 export function AccessBookPage() {
   const home = hrefFor(ACCESS_HOME_PATH, hostMap(process.env));
   return (
-    <div className="min-h-dvh bg-[#f8f9fc] text-strong">
+    <div className="site-headlines min-h-dvh bg-[#f8f9fc] text-strong">
       <a href="#content" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:rounded-lg focus:bg-[#6838ef] focus:px-3.5 focus:py-2 focus:text-sm focus:text-white">
         Skip to content
       </a>

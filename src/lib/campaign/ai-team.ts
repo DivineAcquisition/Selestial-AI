@@ -9,7 +9,14 @@
  * The one exception is CASE_STUDY below: a customer result the owner confirmed, shown only while it is approved.
  */
 import type { VideoSource } from "@/lib/demo/video";
+import { agentDisplayName, BONUS_AGENTS, INCLUDED_AGENTS, listNames } from "@/lib/marketing/catalog";
 import type { PlanAgentId } from "@/lib/marketing/content";
+
+/** The agents Operate includes, from the billing catalog (convex/lib/billing/catalog.ts), never a hand-kept list. */
+const INCLUDED = listNames(INCLUDED_AGENTS.map(agentDisplayName));
+const COUNT_WORDS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
+const INCLUDED_COUNT = COUNT_WORDS[INCLUDED_AGENTS.length] ?? String(INCLUDED_AGENTS.length);
+const BONUS = listNames(BONUS_AGENTS.map(agentDisplayName));
 
 export const AI_TEAM_PATH = "/ai-team";
 /** The booking section every primary button scrolls to. */
@@ -94,7 +101,7 @@ export const HERO = {
     "Selestial’s AI agents take on applicant follow-up, cleaner coverage, quote follow-up and customer retention within the standards you set, so your business grows while the decisions stay yours.",
   supporting: "See what you can delegate, what setup requires and which plan fits your business.",
   proof: [
-    { icon: "team", title: "Five agents, one workspace", body: "Sales, Recruiter, Dispatch, Retention and Care" },
+    { icon: "team", title: `${INCLUDED_COUNT} agents, one workspace`, body: INCLUDED },
     { icon: "shield", title: "A permission for every action", body: "Beyond your limits, it waits for you" },
     { icon: "import", title: "Guided import", body: "From your current software’s export or a spreadsheet" },
     { icon: "meter", title: "One monthly plan", body: "Texts, calls and extra AI usage priced openly" },
@@ -323,7 +330,7 @@ export const FAQ = {
     },
     {
       q: "What is included, and what usage costs extra?",
-      a: "The Operate plan is $299 a month ($199 a month for your first 12 months for the first 25 companies, while places last). It includes Sales, Recruiter, Dispatch, Retention and Care, the workspace, and a monthly allowance of Selestial Credits for AI work. Text messages, calls and other outside services are measured separately and priced openly. When credits run out, new AI work pauses; nothing is bought automatically. Implementation and migration help beyond the guided import are scoped separately.",
+      a: `The Operate plan is $299 a month ($199 a month for your first 12 months for the first 25 companies, while places last). It includes ${INCLUDED} (early users also get ${BONUS}), the workspace, and a monthly allowance of Selestial Credits for AI work. Text messages, calls and other outside services are measured separately and priced openly. When credits run out, new AI work pauses; nothing is bought automatically. Implementation and migration help beyond the guided import are scoped separately.`,
     },
   ],
 } as const;

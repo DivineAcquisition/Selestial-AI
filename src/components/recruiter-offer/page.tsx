@@ -397,7 +397,7 @@ export function RecruiterOfferPage() {
   const links = FOOTER.links.map((link) => ({ ...link, href: hrefFor(link.href, hosts) }));
   const free = recruiterFreeShown(process.env);
   return (
-    <>
+    <div className="site-headlines contents">
       <a href="#content" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:rounded-lg focus:bg-primary focus:px-3.5 focus:py-2 focus:text-sm focus:text-primary-foreground">
         Skip to content
       </a>
@@ -414,6 +414,6 @@ export function RecruiterOfferPage() {
       </main>
       <Footer ctaHref={ctaHref} signInHref={signInHref} links={links} free={free} />
       <RecruiterStickyCta ctaHref={ctaHref} free={free} />
-    </>
+    </div>
   );
 }
