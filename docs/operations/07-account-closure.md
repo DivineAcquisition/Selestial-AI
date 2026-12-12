@@ -146,6 +146,7 @@ Matches `DELETION_PLAN` in `convex/lib/trust/companyDeletion.ts` (generated from
 | `messagingCharges` | What each message cost and how it was settled: Selestial's billing ledger. | reason, settleProblem |  |
 | `messagingAttention` | Selestial staff's review of the company's messaging balance. | detail, note |  |
 | `aiUsage` | AI usage counted against the plan, kept for billing reconciliation with the AI providers. | raw |  |
+| `teamSetups` | Whether Selestial set up the company's team for the holiday offer, and when. Selestial's own record of a promise made with a purchase. A staff email still scheduled for it is never sent once the company is closing. | note |  |
 | `earlyOffers` | The introductory $199 plan price: when it was reserved, claimed and ended. Selestial's own billing record, and what stops a returning company getting the introductory price again. No personal data. | switchProblem |  |
 | `chatUsage` | Monthly AI chat usage counted against the plan. Numbers only. | none |  |
 | `mediaAllowances` | Monthly image and video usage counted against the plan. Numbers only. | none |  |

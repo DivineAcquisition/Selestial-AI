@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { decide, DEFAULT_REQUIRED_CHECKS, gateSettings, waitForChecks } from "./release-gate.mjs";
+import { decide, DEFAULT_REQUIRED_CHECKS, gateSettings, MANDATORY_CHECKS, waitForChecks } from "./release-gate.mjs";
 
 const SHA = "03fb6f935d98350b0ddf5af63f30c329b8146031";
 const run = (name, status, conclusion, started = "2026-12-06T14:00:00Z", id = 1) => ({ name, status, conclusion, started_at: started, id });
@@ -63,8 +63,29 @@ describe("release gate: settings", () => {
 
   it("reads the required checks and caps the wait under Vercel's build limit", () => {
     const s = gateSettings({ VERCEL_GIT_COMMIT_SHA: SHA, VERCEL_GIT_REPO_OWNER: "o", VERCEL_GIT_REPO_SLUG: "r", RELEASE_GATE_CHECKS: "A, B", RELEASE_GATE_TIMEOUT_MINUTES: "500" });
-    expect(s.required).toEqual(["A", "B"]);
+    expect(s.required).toEqual([...MANDATORY_CHECKS, "A", "B"]);
     expect(s.timeoutMs).toBe(40 * 60_000);
+  });
+});
+
+describe("release gate: the authenticated backend journeys", () => {
+  const JOURNEYS = "Backend journeys (real sign-in, throwaway backend)";
+
+  it("are required by default, beside the other CI jobs", () => {
+    expect(DEFAULT_REQUIRED_CHECKS).toEqual(expect.arrayContaining([JOURNEYS, "Lint, types, tests", "Build (deploys nothing) and smoke", "Interactions in a browser"]));
+    expect(MANDATORY_CHECKS).toContain(JOURNEYS);
+  });
+
+  it("cannot be dropped by RELEASE_GATE_CHECKS: an override adds checks, the mandatory ones stay", () => {
+    const s = gateSettings({ VERCEL_GIT_COMMIT_SHA: SHA, VERCEL_GIT_REPO_OWNER: "o", VERCEL_GIT_REPO_SLUG: "r", RELEASE_GATE_CHECKS: "Lint, types, tests" });
+    expect(s.required).toEqual(expect.arrayContaining([...MANDATORY_CHECKS, "Lint, types, tests"]));
+  });
+
+  it("stop the release when the journeys job failed (for example, no development key) or has not run", () => {
+    const runs = allPassed().filter((row) => row.name !== JOURNEYS);
+    expect(decide(runs).verdict).toBe("wait");
+    expect(decide([...runs, run(JOURNEYS, "completed", "failure")])).toMatchObject({ verdict: "fail", failed: [`${JOURNEYS} (failure)`] });
+    expect(decide([...runs, run(JOURNEYS, "completed", "skipped")]).verdict).toBe("fail");
   });
 });
 

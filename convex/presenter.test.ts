@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import { refusal, start } from "../tests/harness";
+import { refusal, start, TERMS } from "../tests/harness";
 import { outsider, presenter, resetAs, secondPresenter, settle, demoBackendForEachTest } from "../tests/presenterHarness";
 import { CLEANERS, CLIENTS, SEED_VERSION } from "./lib/presenter/dataset";
 import { DEMO_NO_NETWORK, installFirewall } from "./lib/presenter/identity";
@@ -21,7 +21,7 @@ describe("presenter access", () => {
     expect(await t.withIdentity(outsider).query(api.presenter.status, {})).toEqual({ state: "demo", presenter: false });
     expect(await refusal(t.withIdentity(outsider).action(api.presenter.reset, { confirm: "RESET" }))).toBe("Not found.");
     // Not a presenter: even the ordinary product refuses them on the demo backend.
-    expect(await refusal(t.withIdentity(outsider).mutation(api.companies.create, { name: "Sneaky", timezone: "America/Chicago" }))).toBe("Not found.");
+    expect(await refusal(t.withIdentity(outsider).mutation(api.companies.create, { acceptTerms: TERMS, name: "Sneaky", timezone: "America/Chicago" }))).toBe("Not found.");
     // A listed address that is not confirmed is not enough.
     expect(await refusal(t.withIdentity({ ...presenter, emailVerified: false }).action(api.presenter.reset, { confirm: "RESET" }))).toBe("Not found.");
     const status = await t.withIdentity(presenter).query(api.presenter.status, {});
@@ -34,7 +34,7 @@ describe("presenter access", () => {
     expect(await t.withIdentity(presenter).query(api.presenter.status, {})).toMatchObject({ state: "unsafe", presenter: true, reason: expect.stringContaining("some-other-deployment") });
     expect(await refusal(t.withIdentity(presenter).action(api.presenter.reset, { confirm: "RESET" }))).toContain("not configured safely");
     // Nobody can use the product on a backend whose demo settings are unsafe.
-    expect(await refusal(t.withIdentity(presenter).mutation(api.companies.create, { name: "Juniper", timezone: "America/Chicago" }))).toContain("not configured safely");
+    expect(await refusal(t.withIdentity(presenter).mutation(api.companies.create, { acceptTerms: TERMS, name: "Juniper", timezone: "America/Chicago" }))).toContain("not configured safely");
   });
 
   it("does not exist on production, where the product works as before", async () => {
@@ -45,7 +45,7 @@ describe("presenter access", () => {
     expect(await refusal(t.withIdentity(presenter).action(api.presenter.reset, { confirm: "RESET" }))).toBe("Not found.");
     expect(await refusal(t.withIdentity(presenter).query(api.presenter.session, {}))).toBe("Not found.");
     // Anyone can still make a company there, as always.
-    await t.withIdentity(outsider).mutation(api.companies.create, { name: "Elm Cleaning", timezone: "America/Chicago" });
+    await t.withIdentity(outsider).mutation(api.companies.create, { acceptTerms: TERMS, name: "Elm Cleaning", timezone: "America/Chicago" });
   });
 
   it("does not exist on a backend with no demo settings", async () => {
@@ -135,7 +135,7 @@ describe("reset", () => {
     const t = start();
     await resetAs(t);
     const as = t.withIdentity(presenter);
-    const halfId = await as.mutation(api.companies.create, { name: "Juniper (half built)", timezone: "America/Chicago" });
+    const halfId = await as.mutation(api.companies.create, { acceptTerms: TERMS, name: "Juniper (half built)", timezone: "America/Chicago" });
     const runId = await t.run(async (ctx) => {
       const ready = (await ctx.db.query("presenterRuns").collect()).find((row) => row.status === "ready")!;
       const { _id, _creationTime, readyAt, counts, ...rest } = ready;

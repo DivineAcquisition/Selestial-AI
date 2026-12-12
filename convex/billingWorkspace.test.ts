@@ -74,6 +74,34 @@ describe("the billing workspace", () => {
     expect(detail.pdfUrl).toMatch(/^https:\/\/pay\.stripe\.com\//);
   });
 
+  it("reaches every invoice of a long history, past 200 rows, a page at a time and none twice", async () => {
+    const { t, as, companyId, customerId } = await setUp();
+    // 230 invoices, some sharing a timestamp: a cursor on the date alone would skip or repeat them.
+    for (let i = 0; i < 230; i++) stripe.platformInvoice(customerId, { status: "paid", cents: 29_900, createdAt: NOW - Math.floor((i + 1) / 2) * 86_400_000 - 1 });
+    await ask(t, as, companyId, as.mutation(api.billingWorkspace.refresh, { companyId }));
+    for (let i = 0; i < 20; i++) {
+      const view = (await as.query(api.billingWorkspace.overview, { companyId }))!;
+      if (!(view.available && view.moreInvoices)) break;
+      await ask(t, as, companyId, as.mutation(api.billingWorkspace.loadMoreInvoices, { companyId }));
+    }
+    // The older call shape still answers, capped as before.
+    expect(await as.query(api.billingWorkspace.invoices, { companyId, limit: 500 })).toHaveLength(200);
+
+    const seen: string[] = [];
+    let cursor: string | null = null;
+    for (let pages = 0; pages < 40; pages++) {
+      const page: { page: { invoiceId: string; createdAt: number }[]; isDone: boolean; continueCursor: string } = await as.query(api.billingWorkspace.invoicePage, { companyId, paginationOpts: { numItems: 25, cursor } });
+      seen.push(...page.page.map((row) => row.invoiceId));
+      if (page.isDone) break;
+      cursor = page.continueCursor;
+    }
+    expect(seen).toHaveLength(230);
+    expect(new Set(seen).size).toBe(230);
+    // Another company sees none of them.
+    const other = await company(t, "owner-b", "Beta Cleaning");
+    expect((await other.as.query(api.billingWorkspace.invoicePage, { companyId: other.companyId, paginationOpts: { numItems: 25, cursor: null } })).page).toEqual([]);
+  });
+
   it("makes another method the default, and moves a subscription that names its own card", async () => {
     const { t, as, companyId, customerId, visa } = await setUp();
     const mc = stripe.addCard(customerId, { brand: "mastercard", last4: "5555", expMonth: 1, expYear: 2030 }, false);

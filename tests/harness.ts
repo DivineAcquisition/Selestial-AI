@@ -5,6 +5,7 @@ import type { FunctionReference } from "convex/server";
 import { api } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import schema from "../convex/schema";
+import { currentVersion } from "../convex/lib/trust/documents";
 
 const modules = import.meta.glob(["../convex/**/*.ts", "!../convex/**/*.test.ts"]);
 
@@ -78,9 +79,12 @@ export async function refusal(run: Promise<unknown>): Promise<string> {
   throw new Error("expected a refusal");
 }
 
+/** The Terms in force: every new company is created with the Owner's agreement to them (convex/companies.ts create). */
+export const TERMS = currentVersion("terms").id;
+
 export async function company(t: T, subject: string, name: string) {
   const as = t.withIdentity(person(subject));
-  const companyId = await as.mutation(api.companies.create, { name, timezone: "America/Chicago" });
+  const companyId = await as.mutation(api.companies.create, { name, timezone: "America/Chicago", acceptTerms: TERMS });
   return { as, companyId };
 }
 

@@ -212,7 +212,8 @@ describe("Messaging consent and the sending policy", () => {
     // The schedule and the rest of the record still read.
     await dispatchJob(s.as, s.companyId, s.place);
     expect((await s.as.query(api.jobs.list, { companyId: s.companyId, from: NOW, to: NOW + 7 * DAY })).length).toBe(1);
-    expect(await s.as.query(api.agreements.status, { companyId: s.companyId })).toMatchObject({ terms: { current: false } });
+    // Accepted when the company was created (convex/companies.ts create requires it).
+    expect(await s.as.query(api.agreements.status, { companyId: s.companyId })).toMatchObject({ terms: { current: true } });
     // An owner cannot mark it approved; staff can, after checking with the provider.
     await expect(s.as.mutation(api.compliance.recordRegistration, { companyId: s.companyId, status: "approved" as "submitted" })).rejects.toThrow();
     expect(await refusal(s.as.mutation(api.compliance.setRegistration, { companyId: s.companyId, status: "approved" }))).toBe("Not found.");
@@ -410,7 +411,8 @@ describe("Messaging consent and the sending policy", () => {
       ["email", "blocked"],
       ["agents", "attention"],
       ["data", "attention"],
-      ["agreements", "attention"],
+      // The Terms were agreed when the company was created.
+      ["agreements", "ready"],
       ["identity", "attention"],
     ]);
     expect(profile.readiness.operations[0].blockers.map((row) => row.key)).toEqual(["sender_name", "sms_number", "registration"]);
@@ -452,10 +454,10 @@ describe("Selestial agreements", () => {
     try {
       const t = start();
       const { as, companyId } = await company(t, "owner-a", "Alpha Cleaning");
-      expect(await as.query(api.agreements.status, { companyId })).toEqual({ terms: { documentId: terms.id, title: terms.title, effectiveOn: terms.effectiveOn, latestAcceptance: null, current: false } });
+      // A company is created with the Owner's agreement to the Terms in force (convex/companies.ts create).
+      expect(await as.query(api.agreements.status, { companyId })).toEqual({ terms: { documentId: terms.id, title: terms.title, effectiveOn: terms.effectiveOn, latestAcceptance: { documentId: terms.id, acceptedByName: "owner-a", at: NOW }, current: true } });
       expect(await refusal(as.mutation(api.agreements.accept, { companyId, documentId: "terms-2025-01-01" }))).toBe("That is not the current version.");
       expect(await refusal(as.mutation(api.agreements.accept, { companyId, documentId: "privacy-2026-11-16" }))).toBe("That is not the current version.");
-      expect(await as.mutation(api.agreements.accept, { companyId, documentId: terms.id })).toMatchObject({ alreadyAccepted: false });
       expect(await as.mutation(api.agreements.accept, { companyId, documentId: terms.id })).toMatchObject({ alreadyAccepted: true });
       expect(await as.query(api.agreements.status, { companyId })).toMatchObject({ terms: { current: true, latestAcceptance: { documentId: terms.id, acceptedByName: "owner-a", at: NOW } } });
       expect(await t.run(async (ctx) => (await ctx.db.query("agreementAcceptances").collect()).length)).toBe(1);

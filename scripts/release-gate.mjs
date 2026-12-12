@@ -14,7 +14,7 @@
  *   RELEASE_GATE_GITHUB_TOKEN   optional, recommended: a read-only token (fine-grained, this repository,
  *                               "Checks: read"). Without it GitHub allows 60 requests an hour per address,
  *                               shared with every other build on the same Vercel machine.
- *   RELEASE_GATE_CHECKS         optional: the required check names, comma-separated. Default below.
+ *   RELEASE_GATE_CHECKS         optional: more required check names, comma-separated. MANDATORY_CHECKS are always required.
  *   RELEASE_GATE_TIMEOUT_MINUTES optional: how long to wait for checks to finish. Default 30.
  *   RELEASE_GATE_BYPASS         emergency only: the full SHA of the one commit allowed through without
  *                               checks. It names a commit, so a forgotten setting lets nothing else through.
@@ -23,7 +23,13 @@
  * See docs/launch/release-checks.md.
  */
 
-export const DEFAULT_REQUIRED_CHECKS = ["Lint, types, tests", "Build (deploys nothing) and smoke", "Interactions in a browser"];
+/**
+ * Checks no setting can remove. The backend journeys job fails unless the authenticated journeys ran and passed on
+ * this exact commit (scripts/journey-evidence.mjs), so a release always carries that proof; RELEASE_GATE_CHECKS can
+ * add checks but never drop these.
+ */
+export const MANDATORY_CHECKS = ["Lint, types, tests", "Build (deploys nothing) and smoke", "Interactions in a browser", "Backend journeys (real sign-in, throwaway backend)"];
+export const DEFAULT_REQUIRED_CHECKS = [...MANDATORY_CHECKS];
 
 /**
  * What the gate makes of a commit's check runs. Pure, so it is tested without GitHub
@@ -67,7 +73,7 @@ export function gateSettings(env = process.env) {
     sha: sha.toLowerCase(),
     owner,
     repo,
-    required: required.length ? required : DEFAULT_REQUIRED_CHECKS,
+    required: required.length ? [...new Set([...MANDATORY_CHECKS, ...required])] : DEFAULT_REQUIRED_CHECKS,
     timeoutMs: (Number.isFinite(minutes) && minutes > 0 ? Math.min(minutes, 40) : 30) * 60_000,
     token: env.RELEASE_GATE_GITHUB_TOKEN?.trim() || undefined,
     bypass: env.RELEASE_GATE_BYPASS?.trim().toLowerCase() || undefined,

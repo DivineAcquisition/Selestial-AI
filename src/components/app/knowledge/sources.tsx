@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMutation, useQuery } from "convex/react";
 
+import { useNow } from "@/components/app/use-now";
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
 import { DriveSources } from "@/components/app/knowledge/drive-sources";
@@ -62,7 +63,9 @@ export function KnowledgeSource({ sourceId }: { sourceId: string }) {
   const { companyId, timezone } = useCompany();
   const router = useRouter();
   const source = useQuery(api.knowledgeSources.source, { companyId, sourceId });
-  const original = useQuery(api.knowledgeSources.originalUrl, source?.hasOriginal ? { companyId, sourceId } : "skip");
+  // A signed address that expires: asked for again as the clock moves, so the link shown always opens.
+  const now = useNow();
+  const original = useQuery(api.knowledgeSources.originalUrl, source?.hasOriginal && now ? { companyId, sourceId, asOf: now } : "skip");
   const confirmReading = useMutation(api.knowledgeSources.confirmReading);
   const draft = useMutation(api.knowledgeSources.draft);
   const retry = useMutation(api.knowledgeSources.retry);
@@ -200,7 +203,7 @@ export function KnowledgeSource({ sourceId }: { sourceId: string }) {
                   Open the file
                 </a>
               ) : (
-                <p className="text-muted-foreground">Kept.</p>
+                <p className="text-muted-foreground">Kept. It can be opened once its file check has finished.</p>
               )
             ) : source.driveLink ? (
               <a href={source.driveLink} target="_blank" rel="noreferrer noopener" className="font-medium text-brand-600 hover:underline">

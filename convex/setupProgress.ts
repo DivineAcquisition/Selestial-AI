@@ -11,7 +11,7 @@ import { v } from "convex/values";
 
 import type { Doc } from "./_generated/dataModel";
 import { internalMutation } from "./_generated/server";
-import { companyQuery, ownerMutation, staffQuery } from "./lib/builders";
+import { companyQuery, isClosing, ownerMutation, staffQuery } from "./lib/builders";
 import { agentMessagesSince, firstDecisionAt, firstPublishedAt, firstWork } from "./lib/setup/firstWork";
 import { setupOf } from "./setup";
 
@@ -121,6 +121,57 @@ export const funnel = staffQuery({
       events,
       preparationRecovered: recovered,
     };
+  },
+});
+
+/** The steps a new account is followed through, in order, for the stuck-accounts list. */
+const STUCK_STEPS = [
+  { key: "startedAt", words: "Setup started" },
+  { key: "contextConfirmedAt", words: "Essential context confirmed" },
+  { key: "firstUsableAt", words: "First usable output ready" },
+  { key: "firstReviewedAt", words: "First decision on agent work" },
+  { key: "firstActionAt", words: "First authorized operational action" },
+] as const satisfies readonly { key: Stage; words: string }[];
+/** No progress for this long, and an account is listed. */
+export const STUCK_AFTER = DAY;
+const PURCHASE_STUCK = 30 * 60_000;
+
+/**
+ * Accounts that stopped moving, for Selestial staff: in signup (a workspace with no setup), billing (a purchase
+ * waiting or failed, or an unpaid renewal), setup or the first action, with no progress for a day. One row per
+ * company, the longest-waiting first, at most 100. Reads only milestone times, purchase stages and dunning
+ * state: no customer content. Companies being deleted are left out; the newest 2,000 companies are looked at.
+ */
+export const stuck = staffQuery({
+  args: {},
+  handler: async (ctx) => {
+    const now = Date.now();
+    const rows: { companyId: string; name: string; stage: "signup" | "billing" | "setup" | "first_action"; waiting: string; lastStep: string | null; since: number; billing: string | null }[] = [];
+    for (const company of await ctx.db.query("companies").order("desc").take(2000)) {
+      if (isClosing(company) || company.createdAt < now - FOLLOW_DAYS * DAY) continue;
+      const dunning = await ctx.db.query("billingDunning").withIndex("by_company_resolved", (q) => q.eq("companyId", company._id).eq("resolvedAt", undefined)).first();
+      const intent = await ctx.db.query("billingIntents").withIndex("by_company_created", (q) => q.eq("companyId", company._id)).order("desc").first();
+      const purchase =
+        intent && (intent.stage === "submitting" || intent.stage === "payment_needed") && now - intent.updatedAt > PURCHASE_STUCK
+          ? intent.stage === "payment_needed" ? "Purchase waiting for payment" : "Purchase result not confirmed"
+          : intent && intent.stage === "failed" && now - intent.updatedAt > PURCHASE_STUCK ? "Last purchase failed" : null;
+      const billing = dunning ? (dunning.lockedAt !== undefined ? "Renewal unpaid; account locked" : "Renewal unpaid") : purchase;
+      const setup = await ctx.db.query("companySetups").withIndex("by_company", (q) => q.eq("companyId", company._id)).first();
+      if (!setup) {
+        if (now - company.createdAt > STUCK_AFTER) rows.push({ companyId: company._id, name: company.name, stage: billing ? "billing" : "signup", waiting: billing ?? "Setup never started", lastStep: null, since: company.createdAt, billing });
+        continue;
+      }
+      const reached = STUCK_STEPS.filter((step) => setup.milestones[step.key] !== undefined);
+      const next = STUCK_STEPS.find((step) => setup.milestones[step.key] === undefined);
+      const lastAt = Math.max(...reached.map((step) => setup.milestones[step.key]!));
+      if (!next) {
+        if (billing) rows.push({ companyId: company._id, name: company.name, stage: "billing", waiting: billing, lastStep: reached.at(-1)?.words ?? null, since: dunning?.firstFailedAt ?? intent?.updatedAt ?? lastAt, billing });
+        continue;
+      }
+      if (now - lastAt <= STUCK_AFTER && !billing) continue;
+      rows.push({ companyId: company._id, name: company.name, stage: billing ? "billing" : next.key === "firstActionAt" ? "first_action" : "setup", waiting: billing ?? next.words, lastStep: reached.at(-1)?.words ?? null, since: lastAt, billing });
+    }
+    return { rows: rows.sort((a, b) => a.since - b.since).slice(0, 100), total: rows.length };
   },
 });
 

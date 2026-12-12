@@ -206,9 +206,9 @@ describe("the Overview", () => {
     ]) {
       expect(await refusal(call())).toBe(NOT_FOUND);
     }
-    // Beta's own feed holds only Beta's events.
+    // Beta's own feed holds only Beta's events: the workspace and its owner's acceptance of the Terms.
     const feed = await other.as.query(api.details.activity, { companyId: B, asOf: NOW });
-    expect(feed.map((row) => row.text)).toEqual(["created the company"]);
+    expect(feed.map((row) => row.text).sort()).toEqual(["accepted the Terms of Service", "created the company"]);
     expect((await as.query(api.details.activity, { ...s.at(), limit: 3 })).length).toBe(3);
   });
 });

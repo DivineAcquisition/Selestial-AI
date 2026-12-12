@@ -59,6 +59,33 @@ import type { Id } from "../../../convex/_generated/dataModel";
 import { Checkbox } from "@/components/ui/selection";
 
 const STORED = "selestial.company";
+const SETUP_KEY = "selestial.setupKey";
+
+function newKey(): string {
+  return typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+/** The company-creation key this browser is using (convex/companies.ts create: one company per key and person). */
+export function setupKeyForThisBrowser(storage: Pick<Storage, "getItem" | "setItem"> | null = typeof window !== "undefined" ? window.localStorage : null): string {
+  try {
+    const kept = storage?.getItem(SETUP_KEY);
+    if (kept && kept.length >= 8 && kept.length <= 80) return kept;
+    const made = newKey();
+    storage?.setItem(SETUP_KEY, made);
+    return made;
+  } catch {
+    // Storage blocked (private mode): this tab still sends one key for all its retries.
+    return newKey();
+  }
+}
+
+export function clearSetupKey(storage: Pick<Storage, "removeItem"> | null = typeof window !== "undefined" ? window.localStorage : null) {
+  try {
+    storage?.removeItem(SETUP_KEY);
+  } catch {
+    // Nothing to clear.
+  }
+}
 const SETUP_PATH = SETUP_PAGES[0].path;
 
 /** Sign out on the company form. The local tutorial demo has no sign-in service to call. */
@@ -127,9 +154,10 @@ function Onboarding() {
   // Starts at the zone this browser reports, for the owner to confirm. Nothing is assumed when it reports none.
   const [timezone, setTimezone] = useState(() => detectedTimeZone() ?? "");
   const { busy, error, run } = useRun();
-  // One key for this setup. If the request is sent twice (a double click, a retry after a dropped
-  // connection), the record makes one company, not two.
-  const [setupKey] = useState(() => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`));
+  // One key for this setup. If the request is sent twice (a double click, a retry after a dropped connection, a
+  // reload, a second tab), the record makes one company, not two: the key is kept in this browser until a company
+  // is made, then cleared so a later, deliberate second company gets its own.
+  const [setupKey] = useState(() => setupKeyForThisBrowser());
   const { events, note } = useEvents();
   const hasInvitations = Boolean(invitations && invitations.length > 0);
   const steps: TraceStep[] = [
@@ -182,6 +210,7 @@ function Onboarding() {
           note("Creating your company");
           void run(async () => {
             await create({ name: companyName, timezone, setupKey, acceptTerms: terms.id, journey: journeyArgs(), ...referralArgs(partnerCode) });
+            clearSetupKey();
             note("Company created");
           });
         }}

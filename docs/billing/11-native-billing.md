@@ -33,7 +33,7 @@ Settings → Plan & Usage → Billing (`src/components/app/billing/workspace.tsx
 - the plan and next payment;
 - payment methods;
 - billing information, including receipts;
-- the invoice center: paginated history read from Stripe, with a detail drawer, PDF and receipt links.
+- the invoice center: paginated history read from Stripe, with a detail drawer, PDF and receipt links. The Billing screen reads it through `billingWorkspace.invoicePage` (a Convex cursor, no row ceiling, ties on date never skipped or repeated); once the stored rows run out, "Show more invoices" reads the next Stripe page. The older `invoices` query (capped at 200 rows) stays for tabs opened before this change. The Plan & Usage summary of 24 recent Autumn invoices is a separate list.
 
 The checkout dialog shows:
 - the current and new plan, and what the upgrade adds;

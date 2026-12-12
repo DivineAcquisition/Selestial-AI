@@ -5,7 +5,7 @@
  * It covers what is owed and paying it, the current plan and next payment, payment methods, the business details Stripe
  * prints on invoices, and the invoice history with a detail drawer and Stripe's own PDFs.
  */
-import { useMutation, useQuery } from "convex/react";
+import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { CardForm, CARD_SETUP_PARAM } from "@/components/app/billing/card-form";
@@ -364,16 +364,15 @@ function BillingInformation({ details, taxStatus, hasCustomer }: { details: Deta
 
 function InvoiceCenter({ moreOnStripe, onPaid }: { moreOnStripe: boolean; onPaid: () => void }) {
   const { companyId } = useCompany();
-  const [limit, setLimit] = useState(PAGE);
-  const rows = useQuery(api.billingWorkspace.invoices, { companyId, limit: limit + 1 });
+  // Every stored invoice, a page at a time with no ceiling; older ones are read from Stripe once these run out.
+  const { results: shown, status, loadMore: showOlder } = usePaginatedQuery(api.billingWorkspace.invoicePage, { companyId }, { initialNumItems: PAGE });
   const loadMore = useMutation(api.billingWorkspace.loadMoreInvoices);
   const { busy, error, run } = useRun();
   const [open, setOpen] = useState<string | null>(null);
-  const shown = (rows ?? []).slice(0, limit);
-  const more = (rows?.length ?? 0) > limit || moreOnStripe;
+  const more = status === "CanLoadMore" || status === "LoadingMore" || (status === "Exhausted" && moreOnStripe);
   return (
     <Panel title="Invoice history">
-      {rows === undefined ? (
+      {status === "LoadingFirstPage" ? (
         <div className="h-24 animate-pulse rounded-xl bg-muted" />
       ) : shown.length === 0 ? (
         <p className="text-sm text-muted-foreground">No invoices yet.</p>
@@ -405,11 +404,12 @@ function InvoiceCenter({ moreOnStripe, onPaid }: { moreOnStripe: boolean; onPaid
           className="mt-3"
           size="sm"
           variant="outline"
-          loading={busy}
+          loading={busy || status === "LoadingMore"}
           onClick={() =>
             void run(async () => {
-              if (moreOnStripe) await loadMore({ companyId });
-              setLimit(limit + PAGE);
+              if (status === "CanLoadMore") showOlder(PAGE);
+              else if (status === "LoadingMore") return;
+              else if (moreOnStripe) await loadMore({ companyId });
             })
           }
         >

@@ -15,11 +15,11 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { accountFor, agentVerdict, billingState, BLOCK_WORDS, customerIdFor, featureVerdict, verifiedPlan } from "./lib/billing/access";
 import { attach, attachBody, finalizeLock, openPortal, previewAttach, setupPayment, updateSubscription, type RawInvoice } from "./lib/billing/autumn";
-import { AGENT_CATALOG, AGENT_IDS, agentReleased, APPROVED_INCLUDED_CREDITS, AUTUMN, BOTH_PLANS_INCLUDE, CREDIT_PACKS, type CreditPack, FREE_CAP_WORDS, HOLIDAY_OFFER, isFreeAutumnPlan, isFullPlan, lostOnChange, PLAN_FEATURES, PLAN_IDS, planIncludesAgent, planIncludesFeature, planOnSale, PLANS, RETIRED_AGENT_NAMES, type PlanFeature } from "./lib/billing/catalog";
-import { eligibility, offerFor, onAccountSynced, releasePlace, reservePlace } from "./lib/billing/earlyOffer";
+import { AGENT_CATALOG, AGENT_IDS, agentReleased, APPROVED_INCLUDED_CREDITS, AUTUMN, BOTH_PLANS_INCLUDE, CREDIT_PACKS, type CreditPack, EARLY_OFFER, FREE_CAP_WORDS, HOLIDAY_OFFER, isFreeAutumnPlan, isFullPlan, lostOnChange, PLAN_FEATURES, PLAN_IDS, planIncludesAgent, planIncludesFeature, planOnSale, PLANS, RECRUITER_INTRO, RETIRED_AGENT_NAMES, type PlanFeature } from "./lib/billing/catalog";
+import { offerFor, onAccountSynced, releasePlace, reservePlace } from "./lib/billing/earlyOffer";
 import { returnAllowance } from "./lib/billing/allowance";
 import { HOLD_MS, noteExecution } from "./lib/billing/executions";
-import { operateTrial } from "./lib/billing/trial";
+import { changedOfferWords, offerKey, operateOffer, sameOffer } from "./lib/billing/operateOffer";
 import { latestCardCheck, openTrialCardCheck } from "./billingCardCheck";
 import { openTeamSetup } from "./teamSetup";
 import { remaining as remainingRenewals } from "./lib/billing/retention";
@@ -535,14 +535,10 @@ export const startPlanChange = ownerMutation({
     if (!planOnSale(args.plan) && account?.plan !== args.plan) throw userError(`${PLANS[args.plan].name} isn't open to new companies yet. Your plan is ${PLANS.operate.name}.`);
     // A retention discount is tied to the current plan's price: changing plan while it runs would end it unseen.
     if (account?.plan && (await discountRunning(ctx, ctx.companyId, state.env, Date.now()))) throw userError("Your subscription discount applies to your current plan until its last discounted payment. You can change plans after that, or write to support@selestial.io.");
-    // A first Operate purchase is previewed at the early-user price while a place is open (convex/lib/billing/earlyOffer.ts).
-    // Nothing is reserved yet: that happens when the Owner confirms.
-    const early = args.plan === "operate" && (!account?.plan || account.plan === "recruiter") && (await eligibility(ctx, ctx.companyId, state.env, account, Date.now())).eligible;
-    // The card-required trial (lib/billing/trial.ts), for a first Operate purchase. The early-user price is its own
-    // offer and is not combined with a trial, except during the holiday offer: 7 days free, then the early-user price.
-    const verdict = args.plan === "operate" ? await operateTrial(ctx, { companyId: ctx.companyId, env: state.env, account }) : null;
-    const trial = verdict?.eligible && (!early || verdict.holiday) ? verdict : null;
-    return startIntent(ctx, { kind: "plan_change", planId: args.plan, stage: "previewing", ...(early ? { offer: "early" as const } : {}), ...(trial ? { trialDays: trial.days } : {}), ...(trial?.holiday ? { promo: HOLIDAY_OFFER.id } : {}) });
+    // The one Operate offer calculation (lib/billing/operateOffer.ts): the early-user price, the trial and the holiday
+    // offer, exactly as the plan card showed them. Nothing is reserved yet: that happens when the Owner confirms.
+    const offer = args.plan === "operate" ? await operateOffer(ctx, { companyId: ctx.companyId, env: state.env, account, now: Date.now() }) : null;
+    return startIntent(ctx, { kind: "plan_change", planId: args.plan, stage: "previewing", ...(offer?.offer ? { offer: offer.offer } : {}), ...(offer?.trialDays ? { trialDays: offer.trialDays } : {}), ...(offer?.promo ? { promo: offer.promo } : {}) });
   },
 });
 
@@ -568,6 +564,19 @@ export const confirmIntent = ownerMutation({
     if (!intent || intent.companyId !== ctx.companyId) throw userError("That request was not found.", "not_found");
     if (intent.stage !== "awaiting_confirmation") throw userError(intent.stage === "submitting" || intent.stage === "done" ? "This was already confirmed." : "This is no longer waiting to be confirmed.");
     if (Date.now() - intent.updatedAt > 30 * MINUTE) throw userError("This price is more than 30 minutes old. Start again to see the current one.");
+    if (intent.kind === "plan_change" && intent.planId === "operate") {
+      // The offer is worked out again at the moment of confirmation. If anything that decides the charge changed
+      // since the preview (a place taken, the holiday offer ended, a trial used meanwhile), nothing is sent: the
+      // purchase is previewed again with the new terms for the Owner to confirm.
+      const account = await accountFor(ctx, ctx.companyId, intent.env);
+      const current = await operateOffer(ctx, { companyId: ctx.companyId, env: intent.env, account, now: Date.now() });
+      if (!sameOffer(offerKey(intent), offerKey(current))) {
+        await ctx.db.patch(intent._id, { offer: current.offer ?? undefined, trialDays: current.trialDays ?? undefined, promo: current.promo ?? undefined, stage: "previewing", preview: undefined, problem: changedOfferWords(offerKey(intent), current), updatedAt: Date.now() });
+        await recordEvent(ctx, { companyId: ctx.companyId, type: "billing.offer_changed_before_confirm", actor: byMember(ctx), subject: { table: "billingIntents", id: intent._id }, data: { offer: current.offer ?? "none", trialDays: current.trialDays ?? 0 } });
+        await ctx.scheduler.runAfter(0, internal.billing.runIntent, { intentId: intent._id });
+        return null;
+      }
+    }
     if (intent.offer === "early") {
       // The one point where the last place is decided: this mutation reserves it or finds none left. Without a
       // place nothing is sent at $199; the purchase is shown again at the full price for the Owner to confirm.
@@ -1079,7 +1088,21 @@ export const intent = ownerQuery({
     if (!row || row.companyId !== ctx.companyId) return null;
     const plan = row.kind === "plan_change" && row.planId && (PLAN_IDS as readonly string[]).includes(row.planId) ? (row.planId as keyof typeof PLANS) : null;
     // What the Owner agrees to, shown beside Autumn's exact charge before anything is paid.
-    const terms = plan ? { planName: PLANS[plan].name, regularMonthlyCents: PLANS[plan].monthlyCents, includedCredits: plan === "recruiter" ? recruiterCredits() : APPROVED_INCLUDED_CREDITS[plan], agents: AGENT_IDS.filter((agent) => agentReleased(agent) && planIncludesAgent(plan, agent)).map((agent) => AGENT_CATALOG[agent].name) } : null;
+    // The discount and trial are read from this intent, the record the provider request is built from, so the words agree with the charge.
+    const discount = row.offer === "early" ? { firstMonthlyCents: EARLY_OFFER.monthlyCents, discountMonths: EARLY_OFFER.months } : row.offer === "recruiter_intro" ? { firstMonthlyCents: RECRUITER_INTRO.firstMonthCents, discountMonths: 1 } : row.offer === "recruiter_free" ? { firstMonthlyCents: 0, discountMonths: null } : null;
+    const terms = plan
+      ? {
+          planName: PLANS[plan].name,
+          regularMonthlyCents: PLANS[plan].monthlyCents,
+          includedCredits: plan === "recruiter" ? recruiterCredits() : APPROVED_INCLUDED_CREDITS[plan],
+          agents: AGENT_IDS.filter((agent) => agentReleased(agent) && planIncludesAgent(plan, agent)).map((agent) => AGENT_CATALOG[agent].name),
+          firstMonthlyCents: discount?.firstMonthlyCents ?? PLANS[plan].monthlyCents,
+          discountMonths: discount?.discountMonths ?? null,
+          trialDays: row.trialDays ?? null,
+          /** Text messages and emails Selestial sends are paid from the separate messaging balance, never from AI credits. */
+          messagingSeparate: true,
+        }
+      : null;
     // An upgrade says what the company gains: the released agents the new plan includes that the current one doesn't.
     const current = verifiedPlan(ctx.company);
     const change = plan ? { fromName: current ? PLANS[current].name : null, fromMonthlyCents: current ? PLANS[current].monthlyCents : null, toName: PLANS[plan].name, toMonthlyCents: PLANS[plan].monthlyCents, gains: AGENT_IDS.filter((agent) => agentReleased(agent) && planIncludesAgent(plan, agent) && !(current && planIncludesAgent(current, agent))).map((agent) => ({ agent, name: AGENT_CATALOG[agent].name })) } : null;
@@ -1185,7 +1208,8 @@ export const planAndUsage = ownerQuery({
       .withIndex("by_company_created", (q) => q.eq("companyId", ctx.companyId))
       .order("desc")
       .take(5);
-    const trialVerdict = await operateTrial(ctx, { companyId: ctx.companyId, env: state.env, account, now });
+    // The one Operate offer calculation, the same startPlanChange previews and confirmIntent re-checks.
+    const offer = await operateOffer(ctx, { companyId: ctx.companyId, env: state.env, account, now });
     return {
       connected: true as const,
       env: state.env,
@@ -1214,10 +1238,23 @@ export const planAndUsage = ownerQuery({
         : null,
       usage: [...usage.values()].sort((a, b) => b.credits - a.credits),
       recent: executions.slice(0, 25).map((row) => ({ id: row._id, at: row.createdAt, agent: agentName(row.agent), task: TASKS[row.task].label, units: row.completedUnits ?? row.units, credits: row.charged ?? (ACTIVE_STATES.has(row.state) ? row.credits : 0), state: row.state, settlement: row.settlement, block: row.block ? BLOCK_WORDS[row.block] : null, rateCard: row.rateCardVersion, source: row.source ?? null })),
-      /** The card-required Operate trial, when this company can still take it (lib/billing/trial.ts). */
-      operateTrialDays: trialVerdict.eligible ? trialVerdict.days : null,
-      /** The holiday offer, while this company can still take it: its trial, then the early-user price if a place is open. */
-      holidayOffer: trialVerdict.eligible && trialVerdict.holiday ? { endsAt: HOLIDAY_OFFER.endsAt, teamSetup: true } : null,
+      /** The free trial the next Operate purchase actually includes, or null (lib/billing/operateOffer.ts). */
+      operateTrialDays: offer.trialDays,
+      /** The holiday offer, when the next Operate purchase is bought under it: its trial, then the early-user price if a place is open. */
+      holidayOffer: offer.promo === HOLIDAY_OFFER.id ? { endsAt: HOLIDAY_OFFER.endsAt, teamSetup: true } : null,
+      /** Exactly what the next Operate purchase would be: the plan card shows this, and the purchase sends it. */
+      operateOffer: {
+        offer: offer.offer,
+        trialDays: offer.trialDays,
+        promo: offer.promo,
+        firstMonthlyCents: offer.firstMonthlyCents,
+        discountMonths: offer.discountMonths,
+        regularMonthlyCents: offer.regularMonthlyCents,
+        includedCredits: APPROVED_INCLUDED_CREDITS.operate,
+        teamSetup: offer.teamSetup,
+        /** What the company could have, apart from what is selected. */
+        eligibility: { early: offer.eligibility.early?.eligible === true, earlyReason: offer.eligibility.early?.reason ?? "has_plan", placesLeft: offer.eligibility.early?.placesLeft ?? null, trialDays: offer.eligibility.trial.eligible ? offer.eligibility.trial.days : null },
+      },
       /** Selestial's team setting the company up with the Owner (convex/teamSetup.ts), once a holiday trial started. */
       teamSetup: await (async () => {
         const row = await ctx.db

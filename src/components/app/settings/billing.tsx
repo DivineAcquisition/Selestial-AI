@@ -92,7 +92,7 @@ function PlanUsageInner() {
       ) : (
         <ConnectedView data={data} />
       )}
-      {(!data.connected && tabOf(params) !== "impact") || (data.connected && tabOf(params) === "plan") ? <Comparison catalog={data.catalog} current={data.plan} canBuy={data.connected} trialDays={data.connected ? data.operateTrialDays : null} holiday={data.connected && data.holidayOffer !== null} free={data.connected && data.account?.free === true} /> : null}
+      {(!data.connected && tabOf(params) !== "impact") || (data.connected && tabOf(params) === "plan") ? <Comparison catalog={data.catalog} current={data.plan} canBuy={data.connected} trialDays={data.connected ? data.operateTrialDays : null} holiday={data.connected && data.holidayOffer !== null} free={data.connected && data.account?.free === true} terms={data.connected ? data.operateOffer : null} /> : null}
       {!data.connected && tabOf(params) !== "impact" ? (
         <Guard>
           <AiFeatures />
@@ -479,7 +479,16 @@ function CardOnFile({ card, busy, onUpdate }: { card: NonNullable<Connected["acc
   );
 }
 
-function Comparison({ catalog, current, canBuy, trialDays, holiday, free }: { catalog: Data["catalog"]; current: "operate" | "expand" | "recruiter" | null; canBuy: boolean; trialDays: number | null; holiday: boolean; free: boolean }) {
+/** The next Operate purchase exactly as the server will send it (convex/lib/billing/operateOffer.ts). */
+type OperateTerms = { offer: "early" | null; trialDays: number | null; firstMonthlyCents: number; discountMonths: number | null; regularMonthlyCents: number; includedCredits: number } | null;
+
+/** What a purchase without a trial charges and when, in the words shown before the Owner is asked to confirm. */
+function operateChargeWords(terms: NonNullable<OperateTerms>): string {
+  const after = terms.discountMonths ? ` for your first ${terms.discountMonths} paid months, then ${money(terms.regularMonthlyCents)} a month` : " a month";
+  return `${money(terms.firstMonthlyCents)} is charged today${after}. ${terms.includedCredits.toLocaleString("en-US")} AI credits a month are included; texts and emails are paid from a separate messaging balance. You’ll see the exact charge before you pay.`;
+}
+
+function Comparison({ catalog, current, canBuy, trialDays, holiday, free, terms = null }: { catalog: Data["catalog"]; current: "operate" | "expand" | "recruiter" | null; canBuy: boolean; trialDays: number | null; holiday: boolean; free: boolean; terms?: OperateTerms }) {
   // Recruiter on its own can buy Operate: an upgrade of the same subscription, not a second one.
   const upgrading = current === "recruiter";
   const { companyId } = useCompany();
@@ -589,7 +598,9 @@ function Comparison({ catalog, current, canBuy, trialDays, holiday, free }: { ca
                         ? `Card required. Nothing is charged today: we place a $1.00 hold to check the card and release it right away. ${plan.name} is ${money(offer?.kind === "available" || offer?.kind === "reserved" ? offer.monthlyCents : plan.monthlyCents)} a month from day ${trialDays + 1}${offer?.kind === "available" || offer?.kind === "reserved" ? ` for your first ${offer.months} months, then ${money(offer.fullCents)}` : ""}, unless you cancel before then in Plan & Usage.${holiday ? " Holiday offer: Selestial's team sets up your company with you." : ""}`
                         : upgrading && !free
                           ? "You’ll see what is due today, prorated, and the new monthly price before you pay."
-                          : "You’ll see the exact charge before you pay."}
+                          : plan.id === "operate" && terms && !current
+                            ? operateChargeWords(terms)
+                            : "You’ll see the exact charge before you pay."}
                     </p>
                   </div>
                 ) : null}

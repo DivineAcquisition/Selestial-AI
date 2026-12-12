@@ -127,7 +127,9 @@ describe("the holiday offer", () => {
     vi.setSystemTime(HOLIDAY_OFFER.endsAt + DAY);
     const t = start();
     const a = await fresh(t, "owner-after");
-    expect(await a.as.query(api.billing.planAndUsage, { companyId: a.companyId })).toMatchObject({ operateTrialDays: 14, holidayOffer: null });
+    // The company could have the 14-day trial, but the purchase it would make is the early-user price, which has
+    // none: the plan card is told no trial (it used to be told 14 days, a trial the purchase did not include).
+    expect(await a.as.query(api.billing.planAndUsage, { companyId: a.companyId })).toMatchObject({ operateTrialDays: null, holidayOffer: null, operateOffer: { offer: "early", trialDays: null, eligibility: { early: true, trialDays: 14 } } });
     const intent = await buyOperate(t, a);
     expect(intent).toMatchObject({ offer: "early", trialDays: null, promo: null });
     expect(attaches()[0].body).not.toHaveProperty("free_trial");

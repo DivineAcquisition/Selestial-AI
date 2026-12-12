@@ -60,6 +60,8 @@ export function RecruiterStart() {
   const [linkProblem, setLinkProblem] = useState<string | null>(null);
   const linked = useRef(false);
   const purchase = usePurchaseReturn();
+  // Came from "Get My Free AI Recruiter" (lib/recruiter-offer/content.ts RECRUITER_FREE_START).
+  const [cameForFree] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("offer") === "free");
 
   // Came here for Recruiter: its own guided setup starts (or resumes); the full-platform setup isn't forced.
   const onboarding = useQuery(api.recruiterOnboarding.state, { companyId });
@@ -164,7 +166,7 @@ export function RecruiterStart() {
             ) : null}
           </Card>
         ) : (
-          <Body state={state} owner={owner} busy={busy} onStart={() => void run(async () => { const id = await start({ companyId }); trackDemo("recruiter_checkout_started"); setIntentId(id); })} onStartRegular={() => void run(async () => { const id = await startRegular({ companyId }); trackDemo("recruiter_checkout_started", { price: "regular" }); setIntentId(id); })} onStartFree={() => void run(async () => { await startFree({ companyId }); trackDemo("recruiter_checkout_started", { price: "free" }); })} onContinue={() => state.openIntentId && setIntentId(state.openIntentId)} onRefresh={() => void run(() => refresh({ companyId }))} />
+          <Body state={state} owner={owner} busy={busy} cameForFree={cameForFree} onStart={() => void run(async () => { const id = await start({ companyId }); trackDemo("recruiter_checkout_started"); setIntentId(id); })} onStartRegular={() => void run(async () => { const id = await startRegular({ companyId }); trackDemo("recruiter_checkout_started", { price: "regular" }); setIntentId(id); })} onStartFree={() => void run(async () => { await startFree({ companyId }); trackDemo("recruiter_checkout_started", { price: "free" }); })} onContinue={() => state.openIntentId && setIntentId(state.openIntentId)} onRefresh={() => void run(() => refresh({ companyId }))} />
         )}
         <FormError message={error} />
       </main>
@@ -239,7 +241,9 @@ function Ready({ state }: { state: State }) {
   );
 }
 
-function Body({ state, owner, busy, onStart, onStartRegular, onStartFree, onContinue, onRefresh }: { state: State; owner: boolean; busy: boolean; onStart: () => void; onStartRegular: () => void; onStartFree: () => void; onContinue: () => void; onRefresh: () => void }) {
+function Body({ state, owner, busy, cameForFree = false, onStart, onStartRegular, onStartFree, onContinue, onRefresh }: { state: State; owner: boolean; busy: boolean; cameForFree?: boolean; onStart: () => void; onStartRegular: () => void; onStartFree: () => void; onContinue: () => void; onRefresh: () => void }) {
+  // Someone who came for Recruiter Free is never shown a paid start unless they choose to see one.
+  const [paidChosen, setPaidChosen] = useState(false);
   if (state.plan === "operate" || state.plan === "expand")
     return (
       <Card title="Recruiter is included in your plan">
@@ -285,6 +289,18 @@ function Body({ state, owner, busy, onStart, onStartRegular, onStartFree, onCont
     return (
       <Card title="Only the company Owner can start Recruiter">
         <p>Subscriptions are managed by the Owner. Ask them to open this page, or to start Recruiter from Plan &amp; Usage.</p>
+      </Card>
+    );
+  if (cameForFree && !state.freeAvailable && !paidChosen)
+    return (
+      <Card title="Recruiter Free isn’t available for this account right now">
+        <p>Nothing has been charged, and nothing will be unless you choose a paid plan. This can happen while Recruiter Free is being switched on, or if this company already had a plan.</p>
+        <p className="text-sm">You can write to support@selestial.io and we’ll sort it out, or look at the paid options.</p>
+        <div>
+          <Button className="h-11 px-5 text-[15px]" variant="outline" onClick={() => setPaidChosen(true)}>
+            See paid options
+          </Button>
+        </div>
       </Card>
     );
   if (state.freeAvailable)

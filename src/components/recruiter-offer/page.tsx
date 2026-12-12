@@ -20,6 +20,8 @@ import {
   RECRUITER_CTA,
   faqItems,
   RECRUITER_FREE_CTA,
+  RECRUITER_FREE_BILLING,
+  RECRUITER_FREE_CTA_PATH,
   RECRUITER_FREE_NOTE,
   RECRUITER_INTRO_NOTE,
   recruiterFreeShown,
@@ -279,7 +281,7 @@ function Pricing({ ctaHref, free }: { ctaHref: string; free: boolean }) {
             <span className="font-heading text-[52px] leading-none tracking-[-0.03em] text-strong">{free ? "Free" : RECRUITER_PRICE}</span>
             {free ? null : <span className="text-[15px] text-muted-foreground">/month</span>}
           </p>
-          <p className="mt-2 text-sm text-muted-foreground">{free ? "No card to start. Messaging beyond the free allowance is billed separately." : PRICING.billing}</p>
+          <p className="mt-2 text-sm text-muted-foreground">{free ? RECRUITER_FREE_BILLING : PRICING.billing}</p>
           <p className="mt-3 inline-block rounded-lg bg-[#eee8ff]/70 px-3 py-1.5 text-[13px] text-[#5126c7]">{free ? RECRUITER_FREE_NOTE : RECRUITER_INTRO_NOTE}</p>
           <ul className="mt-7 grid gap-2.5">
             {PRICING.included.map((item) => (
@@ -388,14 +390,15 @@ function Footer({ ctaHref, signInHref, links, free }: { ctaHref: string; signInH
 export function RecruiterOfferPage() {
   const hosts = hostMap(process.env);
   // Each link points at the host that serves it (sign-in and the workspace live on the app host).
-  const ctaHref = hrefFor(RECRUITER_CTA.path, hosts);
+  const free = recruiterFreeShown(process.env);
+  // A free start is marked so the workspace knows what was promised here (lib/recruiter-offer/content.ts).
+  const ctaHref = hrefFor(free ? RECRUITER_FREE_CTA_PATH : RECRUITER_CTA.path, hosts);
   // The hero's button always books a call, whatever mode the other actions are in.
   // The Recruiter offer runs on the access host, so its call is booked on that host's iClosed page.
   const bookHref = hrefFor(ACCESS_BOOK_PATH, hosts);
   // An existing account signing in from the offer lands on the offer and its checkout, not on a locked agent.
   const signInHref = hrefFor(`/login?next=${encodeURIComponent("/app/recruiter-start")}`, hosts);
   const links = FOOTER.links.map((link) => ({ ...link, href: hrefFor(link.href, hosts) }));
-  const free = recruiterFreeShown(process.env);
   return (
     <>
       <a href="#content" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:rounded-lg focus:bg-primary focus:px-3.5 focus:py-2 focus:text-sm focus:text-primary-foreground">

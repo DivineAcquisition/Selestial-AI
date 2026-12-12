@@ -7,7 +7,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { company, person, start, type T } from "../tests/harness";
+import { company, person, start, type T, TERMS } from "../tests/harness";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { setStripeTransportForTests } from "./lib/finance/stripe";
@@ -278,7 +278,7 @@ describe("partners: a refund between preparing and releasing a payout", () => {
     const t = start();
     const a = await activePartner(t, "alice");
     const owner = t.withIdentity(person("newco"));
-    const companyId = await owner.mutation(api.companies.create, { name: "Bright Maids", timezone: "America/Chicago", referral: { code: a.code } });
+    const companyId = await owner.mutation(api.companies.create, { acceptTerms: TERMS, name: "Bright Maids", timezone: "America/Chicago", referral: { code: a.code } });
     expect(await paidEvent(t, companyId, "in_1", 29900, "first_payment")).toBe("earned");
     const money = await partnerStaff(t, ["growth.partners", "growth.partnerReview", "growth.partnerRules", "growth.partnerPayouts"]);
     await money.mutation(api.partners.setProgram, { published: true, reason: "Legal reviewed" });
@@ -306,7 +306,7 @@ describe("partners: refunds after staff mark a referral ineligible", () => {
     const t = start();
     const a = await activePartner(t, "alice");
     const owner = t.withIdentity(person("newco"));
-    const companyId = await owner.mutation(api.companies.create, { name: "Bright Maids", timezone: "America/Chicago", referral: { code: a.code } });
+    const companyId = await owner.mutation(api.companies.create, { acceptTerms: TERMS, name: "Bright Maids", timezone: "America/Chicago", referral: { code: a.code } });
     expect(await paidEvent(t, companyId, "in_1", 29900, "first_payment")).toBe("earned");
     const reviewer = await partnerStaff(t, ["growth.partners", "growth.partnerReview"]);
     await reviewer.mutation(api.partners.correctAttribution, { companyId, reason: "Owner is the partner's business partner" });
