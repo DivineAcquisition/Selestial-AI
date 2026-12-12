@@ -81,16 +81,8 @@ export function LabeledField({ label, tip, hint, className, children }: { label:
 export function ServicesGuard({ children }: { children: React.ReactNode }) {
   return (
     <Guard
-      fallback={(error) => (
-        <EmptyState
-          title="This part of Services could not load"
-          detail={
-            <>
-              The service may not exist, or your role may not include it. If the whole workspace is missing, the server has not been updated with it yet: deploy the latest Convex functions, then reload.
-              {error instanceof Error ? <span className="mt-2 block text-xs text-muted-foreground/80">{error.message.split("\n")[0].slice(0, 160)}</span> : null}
-            </>
-          }
-        />
+      fallback={() => (
+        <EmptyState title="This part of Services couldn’t load" detail="Check your connection and that you have access to this service." />
       )}
     >
       {children}

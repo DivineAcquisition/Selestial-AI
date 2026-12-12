@@ -232,10 +232,25 @@ describe("link audit: cleaner action links", () => {
     // A stored photo that is already someone's evidence cannot be attached again or thrown away through a link:
     // handing in Beta's file id (as a duplicate, or as a second file under a key Alpha already used) leaves it stored.
     const betaFile = (await s.t.run((ctx) => ctx.db.get(bPhoto)))!.storageId;
-    expect(await refusal(s.t.mutation(api.links.attachPhoto, { token: a.jobToken, storageId: betaFile, kind: "before", clientKey: "alpha-photo-2" }))).toBe("This photo is already recorded.");
+    expect(await refusal(s.t.mutation(api.links.attachPhoto, { token: a.jobToken, storageId: betaFile, kind: "before", clientKey: "alpha-photo-2" }))).toBe("This photo is already recorded or no longer available. Choose the photo again.");
     await s.t.mutation(api.links.attachPhoto, { token: a.jobToken, storageId, kind: "before", clientKey: "alpha-photo-3" });
     expect(await s.t.mutation(api.links.attachPhoto, { token: a.jobToken, storageId: betaFile, kind: "before", clientKey: "alpha-photo-3" })).toMatchObject({ duplicate: true });
     expect(await s.t.run((ctx) => ctx.db.system.get(betaFile))).not.toBeNull();
+
+    // A retry must never discard a file retained by a different feature (even across companies).
+    const retained = await s.t.run(async (ctx) => {
+      const storageId = await ctx.storage.store(new Blob(["private"], { type: "image/jpeg" }));
+      await ctx.db.insert("knowledgeSources", {
+        companyId: b.companyId, kind: "upload", label: "Example", status: "queued", key: "test",
+        addedBy: (await ctx.db.query("members").collect()).find((member) => member.companyId === b.companyId)!._id,
+        storageId, keepOriginal: true, createdAt: JOB_START, updatedAt: JOB_START,
+      });
+      return storageId;
+    });
+    const attach = (clientKey: string) => s.t.mutation(api.links.attachPhoto, { token: a.jobToken, storageId: retained, kind: "before", clientKey });
+    expect(await refusal(attach("alpha-photo-4"))).toMatch(/already recorded/);
+    expect(await attach("alpha-photo-3")).toMatchObject({ duplicate: true });
+    expect(await s.t.run((ctx) => ctx.db.system.get(retained))).not.toBeNull();
 
     // Alpha's page shows Alpha only.
     const page = JSON.stringify(await s.t.query(api.links.job, { token: a.jobToken }));

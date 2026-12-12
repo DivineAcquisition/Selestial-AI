@@ -8,6 +8,7 @@ import { internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { openExecution } from "../billing/executions";
+import { userError } from "../errors";
 import type { Actor } from "../events";
 import { providerConfigured } from "../ai/registry";
 import { comparableRange, companyFindings, rangeStatement, type VisitFact } from "./research";
@@ -41,7 +42,7 @@ export async function visitFacts(ctx: MutationCtx, companyId: Id<"companies">): 
 export async function insertOwnerSource(ctx: MutationCtx, companyId: Id<"companies">, briefId: Id<"researchBriefs">, source: OwnerSource) {
   const clip = (value: string | undefined, max: number) => (value ?? "").trim().slice(0, max);
   const url = clip(source.url, 500);
-  if (url && !/^https?:\/\//i.test(url)) throw new Error("A source's address must start with http:// or https://.");
+  if (url && !/^https?:\/\//i.test(url)) throw userError("A source's address must start with http:// or https://.");
   const sourceId = await ctx.db.insert("researchSources", {
     companyId,
     briefId,
@@ -96,8 +97,8 @@ export async function startBrief(
 ): Promise<{ briefId: Id<"researchBriefs">; web: boolean; blocked: string | null }> {
   const now = Date.now();
   const question = input.question.trim().slice(0, 500);
-  if (!question) throw new Error("Say what the research should answer.");
-  if (input.sources.length > 20) throw new Error("Up to 20 sources at a time.");
+  if (!question) throw userError("Say what the research should answer.");
+  if (input.sources.length > 20) throw userError("Up to 20 sources at a time.");
   const briefId = await ctx.db.insert("researchBriefs", {
     companyId: input.company._id,
     question,

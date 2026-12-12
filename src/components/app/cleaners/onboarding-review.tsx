@@ -5,6 +5,7 @@
  * the routine follow-ups Selestial is running, and skills waiting for a person. Each state is shown in words
  * and kept apart: prepared, sent, delivered and acted on are four different facts.
  */
+import { messageOf } from "@/lib/app/request-error";
 import { useConvex, useMutation, useQuery } from "convex/react";
 import { useState } from "react";
 
@@ -463,7 +464,7 @@ export function InviteManyDialog({ people, onClose }: { people: { cleanerId: str
                   const answer = await invite({ companyId, cleanerId: id as Id<"cleaners"> });
                   out.push({ name: person.name, words: answer.words, ok: answer.status !== "not_sent" });
                 } catch (caught) {
-                  out.push({ name: person.name, words: (caught as { data?: { message?: string } }).data?.message ?? "Not sent.", ok: false });
+                  out.push({ name: person.name, words: messageOf(caught), ok: false });
                 }
               }
               setResults(out);

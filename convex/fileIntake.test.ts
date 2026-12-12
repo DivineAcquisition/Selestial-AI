@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { start } from "../tests/harness";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
+import { discardUpload, freshUpload } from "./lib/uploads";
 import { setFileScannerForTests } from "./lib/recruiter/fileScan";
 import { admitFile, declaredProblem, fileResponse, fileUrl, signatureMatches, sniff, STATUS_WORDS } from "./lib/files/intake";
 
@@ -71,6 +72,19 @@ describe("inspection", () => {
     vi.unstubAllGlobals();
     vi.useRealTimers();
     setFileScannerForTests(null);
+  });
+
+  it("reserves inline attachments at intake and still cleans up unclaimed retries", async () => {
+    vi.useFakeTimers();
+    const t = start();
+    const storageId = await stored(t, JPEG, "image/jpeg");
+    await admitted(t, storageId);
+    expect(await t.run((ctx) => freshUpload(ctx, storageId))).toBeNull();
+    expect(await t.run((ctx) => discardUpload(ctx, storageId))).toBe(false);
+    expect(await t.run((ctx) => ctx.db.system.get(storageId))).not.toBeNull();
+    const duplicate = await stored(t, PNG, "image/png");
+    expect(await t.run((ctx) => discardUpload(ctx, duplicate))).toBe(true);
+    expect(await t.run((ctx) => ctx.db.system.get(duplicate))).toBeNull();
   });
 
   it("records a genuine photo as not scanned when no scanner is configured, and serves it", async () => {

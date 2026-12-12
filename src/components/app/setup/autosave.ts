@@ -64,7 +64,12 @@ export const STATUS_WORDS: Record<SaveStatus, string> = {
   conflict: "Changed in another tab",
 };
 
-const STALE = /changed somewhere else/i;
+// Detect a revision conflict before formatting the error. The UI must keep the
+// edits even if a transport wrapper strips the ConvexError prototype.
+function staleRevision(error: unknown): boolean {
+  const data = (error as { data?: { code?: unknown; message?: unknown } } | null)?.data;
+  return data?.code === "invalid" && typeof data.message === "string" && data.message.startsWith("Your setup was changed somewhere else");
+}
 const DELAY_MS = 800;
 
 export type SaveInput = Patch & { expectedRevision: number; step: string; skip?: string; confirmContext?: boolean };
@@ -151,8 +156,11 @@ export class SaveQueue {
         this.set({ pending: left, status: isEmpty(left) ? "saved" : "unsaved" });
         return true;
       } catch (caught) {
-        const message = messageOf(caught);
-        this.set({ error: message, status: STALE.test(message) ? "conflict" : "failed" });
+        if (staleRevision(caught)) {
+          this.set({ status: "conflict", error: "Setup changed in another tab or device. Your edits are still here. Review both versions before saving." });
+        } else {
+          this.set({ status: "failed", error: messageOf(caught) });
+        }
         return false;
       } finally {
         this.inFlight = false;

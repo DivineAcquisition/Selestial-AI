@@ -588,8 +588,13 @@ describe("a deposit through Finance and Stripe", () => {
     expect(intent.amount).toBe(3500);
 
     // Returning from the card form proves nothing; only Stripe's answer does.
-    await s.t.mutation(api.bookingSessions.paymentReturned, { token, paymentId });
+    expect(await s.t.mutation(api.bookingSessions.paymentReturned, { token, paymentId })).toEqual({ ok: true });
     await settle(s.t);
+    await s.t.run(async (ctx) => {
+      const counter = (await ctx.db.query("rateLimits").withIndex("by_key", (q) => q.eq("key", `pay-return:${paymentId}`)).unique())!;
+      await ctx.db.patch(counter._id, { count: 10 });
+    });
+    expect(await s.t.mutation(api.bookingSessions.paymentReturned, { token, paymentId })).toEqual({ ok: false });
     expect((await view(s.t, token)).status).toBe("active");
 
     stripe.settle(intent.id, "succeeded");

@@ -1,28 +1,22 @@
 "use client";
 
-import { cloneElement, isValidElement, useId, useState } from "react";
+import { cloneElement, isValidElement, useId, useRef, useState } from "react";
 
 import { FieldControlContext, isComposite, joinIds } from "@/components/ui/selection/field-context";
+import { messageOf } from "@/lib/app/request-error";
 import { cn } from "@/lib/utils";
 
-/**
- * The words a refused request carries. Messages meant for a person travel as ConvexError data and are
- * shown as written. A lost connection says so. Anything else gets the general line, which promises only
- * what is true: it didn't go through, and what was typed is still on the screen.
- */
-export function messageOf(error: unknown): string {
-  const data = (error as { data?: { message?: unknown } } | null)?.data;
-  if (data && typeof data.message === "string") return data.message;
-  const text = error instanceof Error ? error.message : "";
-  if (/failed to fetch|network|connection lost|websocket/i.test(text)) return "Selestial couldn't be reached, so this didn't go through. Check your connection. What you entered is still here.";
-  return "That did not go through. What you entered is still here.";
-}
+export { messageOf };
 
 /** Runs one request at a time and keeps what went wrong in words. */
 export function useRun() {
+  const pending = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   async function run<T>(work: () => Promise<T>): Promise<T | undefined> {
+    // A second submit can arrive before React paints the disabled button.
+    if (pending.current) return undefined;
+    pending.current = true;
     setBusy(true);
     setError(null);
     try {
@@ -31,6 +25,7 @@ export function useRun() {
       setError(messageOf(caught));
       return undefined;
     } finally {
+      pending.current = false;
       setBusy(false);
     }
   }

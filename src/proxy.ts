@@ -2,6 +2,7 @@ import { clerkMiddleware } from "@clerk/nextjs/server";
 import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server";
 
 import { AFTER_SIGN_IN, AUTH, isAuthPath, NEXT_PARAM, safeNext, SIGNED_OUT_ONLY, withNext } from "@/lib/auth/routes";
+import { protectPrivateLink } from "@/lib/auth/private-links";
 import { decide, hostMap } from "@/lib/hosts";
 import { presenterDemoBuild, presenterDemoServes } from "@/lib/app/presenter-demo";
 
@@ -44,6 +45,10 @@ function privatePage(response: Response) {
 }
 
 export default async function proxy(request: NextRequest, event: NextFetchEvent) {
+  return protectPrivateLink(request.nextUrl, await route(request, event));
+}
+
+async function route(request: NextRequest, event: NextFetchEvent) {
   // First, which host is this and does the page belong on it (src/lib/hosts.ts). With no host
   // settings, and on any host no setting names, this lets everything through.
   const { pathname } = request.nextUrl;
@@ -87,12 +92,6 @@ export default async function proxy(request: NextRequest, event: NextFetchEvent)
   if (under(pathname, "/app") || under(pathname, "/work") || under(pathname, "/staff") || isAuthPath(pathname)) {
     response.headers.set("cache-control", "private, no-store");
     response.headers.set("referrer-policy", "same-origin");
-  }
-  // A demo confirmation page is one person's booking: never cached, never indexed, and it sends no referrer.
-  if (under(pathname, "/demo/confirmed") || under(pathname, "/demo/confirmation")) {
-    response.headers.set("cache-control", "private, no-store");
-    response.headers.set("referrer-policy", "no-referrer");
-    response.headers.set("x-robots-tag", NOINDEX);
   }
   return response;
 }

@@ -13,6 +13,11 @@ describe("where a person may be sent after signing in", () => {
     expect(safeNext("/invite/abc.def")).toBe("/invite/abc.def");
   });
 
+  it("ignores an incomplete invitation instead of losing the sign-in page", () => {
+    expect(inviteTokenIn("/invite/abc%")).toBeNull();
+    expect(inviteTokenIn("/invite/%E2%82")).toBeNull();
+  });
+
   it("drops anything that leaves the app", () => {
     for (const bad of ["https://evil.example", "http://evil.example/app", "//evil.example/app", "/\\evil.example", "\\\\evil.example", "javascript:alert(1)", "data:text/html,x", "evil.example/app", "app", " /app", "/app\n/x", "/app\u0000"]) {
       expect(safeNext(bad), bad).toBeNull();
