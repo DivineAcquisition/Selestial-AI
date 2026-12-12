@@ -72,7 +72,8 @@ export const CTA = {
  * no experiment framework. Written in sentence case; the badge shows it in capitals.
  */
 export const QUALIFIERS = {
-  team: "Running a cleaning company with a team and recurring clients?",
+  /** The positioning of December 12, 2026: owner-operated companies with 3–15 cleaners. Short enough for one line on a phone. */
+  team: "For cleaning companies with 3–15 cleaners",
   revenue: "Running a cleaning company generating $10K+/month?",
 } as const;
 export const ACTIVE_QUALIFIER: keyof typeof QUALIFIERS = "team";
@@ -85,9 +86,12 @@ export const ACTIVE_QUALIFIER: keyof typeof QUALIFIERS = "team";
  */
 export const HERO = {
   qualifier: QUALIFIERS[ACTIVE_QUALIFIER],
-  headline: "Take on more cleaning clients without taking on more of the daily work.",
+  /** The positioning of December 12, 2026 ("grow without losing control"). */
+  headline: "Grow your cleaning company without becoming responsible for more of its daily work.",
+  /** Must be the end of `headline`: it is shown in violet, as on the Recruiter page. */
+  highlight: "without becoming responsible for more of its daily work.",
   subhead:
-    "Selestial’s AI agents handle lead follow-up, applicant coordination, dispatch and customer follow-through through a monthly subscription, with your setup and migration scope agreed before you start.",
+    "Selestial’s AI agents take on applicant follow-up, cleaner coverage, quote follow-up and customer retention within the standards you set, so your business grows while the decisions stay yours.",
   supporting: "See what you can delegate, what setup requires and which plan fits your business.",
   proof: [
     { icon: "team", title: "Five agents, one workspace", body: "Sales, Recruiter, Dispatch, Retention and Care" },
@@ -220,6 +224,26 @@ export const MOVING = {
 } as const;
 
 /** The section before the work: why growth runs into the owner's own time. Uses BURDEN's cards. */
+/**
+ * The comparison (the positioning of December 12, 2026): what software usually promises next to the responsibility
+ * Selestial's agents take on. Each right-hand line is work an agent does today (convex/lib/departments.ts). No other
+ * product is named.
+ */
+export const COMPARE = {
+  id: "compare",
+  headline: "Most software helps you manage the work. Selestial takes responsibility for it.",
+  intro: "Scheduling and CRM tools organize your business, but the follow-up still waits on you. Selestial’s agents carry it forward within your standards and bring you the decisions.",
+  columns: { usual: "The usual software pitch", selestial: "With Selestial" },
+  close: "Grow without losing control: you set the standards, the agents carry the work.",
+  rows: [
+    { usual: "Manage your applicants", selestial: "Delegate applicant follow-up", agent: "Recruiter" },
+    { usual: "Organize your calendar", selestial: "Coordinate cleaner coverage", agent: "Dispatch" },
+    { usual: "Track your estimates", selestial: "Follow up on outstanding quotes", agent: "Sales" },
+    { usual: "Store customer information", selestial: "Identify and act on retention opportunities", agent: "Retention" },
+    { usual: "Manage your workflows", selestial: "Give agents responsibilities within your standards", agent: "Every agent" },
+  ],
+} as const;
+
 export const LIMIT = {
   id: BURDEN.id,
   headline: "Your next stage of growth needs more capacity—not more of your evenings.",

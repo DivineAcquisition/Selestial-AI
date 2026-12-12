@@ -6,6 +6,7 @@ import { ConsentControls } from "@/components/consent/banner";
 import { Trackers } from "@/components/consent/trackers";
 import { AI_TEAM_PATH, META } from "@/lib/campaign/ai-team";
 import { trackingTools } from "@/lib/consent/tools";
+import { loadFoundingView } from "@/lib/founding/status";
 import { hostMap, hrefFor } from "@/lib/hosts";
 
 export function generateMetadata(): Metadata {
@@ -23,11 +24,13 @@ export function generateMetadata(): Metadata {
 
 export const revalidate = 300;
 
-export default function AiTeam() {
+export default async function AiTeam() {
   const tools = trackingTools();
+  // The holiday offer shows only while the backend says a new company can start it; unreachable means no offer card.
+  const { holiday } = await loadFoundingView();
   return (
     <>
-      <AiTeamPage />
+      <AiTeamPage holiday={holiday} />
       <ConsentControls tools={tools} />
       <Suspense fallback={null}>
         <Trackers tools={tools} offer="platform" />

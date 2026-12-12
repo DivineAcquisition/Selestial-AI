@@ -5,7 +5,9 @@ import { AgentMark } from "@/components/marketing/agent-mark";
 import { Logo } from "@/components/brand/logo";
 import { CookiePreferencesLink } from "@/components/consent/banner";
 import { AGENTS_SECTION, CLAIM, FAQ, FINAL, FOUNDING_MONTHS, FOUNDING_PRICE, HERO, OFFER, SETUP, SUPPORT_EMAIL, WALKTHROUGH } from "@/lib/founding/content";
-import { hostMap, hrefFor } from "@/lib/hosts";
+import { HolidayOffer } from "@/components/holiday/offer";
+import { holidayCopy, TRIAL_SIGNUP_PATH, type HolidayCopy } from "@/lib/holiday/content";
+import { ACCESS_BOOK_PATH, hostMap, hrefFor } from "@/lib/hosts";
 import { cn } from "@/lib/utils";
 
 import { AgentDesk } from "./agent-desk";
@@ -47,7 +49,10 @@ function Check() {
 /** The end of the headline, drawn in the light gradient. */
 const HIGHLIGHT = "a team of AI agents.";
 
-function Hero() {
+/** The holiday offer as this page shows it, from the server's view when the page was made (src/lib/founding/view.ts). */
+type Holiday = { trialDays: number; endsAt: number; placesLeft: number } | null;
+
+function Hero({ copy }: { copy: HolidayCopy | null }) {
   return (
     <section id="founding-hero" className={cn(gutter, "relative isolate -mt-[72px] overflow-hidden bg-gradient-to-b from-white via-white to-background pt-32 pb-24 sm:-mt-[76px] sm:pt-36 sm:pb-32")}>
       {/* The field: white, with soft lavender light and a faint grid. Still, decorative. */}
@@ -74,12 +79,37 @@ function Hero() {
             </a>
           </div>
           <p className="mt-5 text-sm text-strong">
-            <span className="font-heading text-lg">{HERO.priceLine}</span> <span className="text-muted-foreground">{HERO.priceThen}</span>
+            <span className="font-heading text-lg">{copy ? copy.priceLine : HERO.priceLine}</span> <span className="text-muted-foreground">{copy ? copy.priceThen : HERO.priceThen}</span>
           </p>
         </div>
         <AgentDesk />
       </div>
     </section>
+  );
+}
+
+/**
+ * While the holiday offer runs it takes the enrollment card's place under the hero: the trial, the price after it, the
+ * places left and the end date, instead of a founding window that hasn't opened.
+ */
+function HolidayBand({ holiday }: { holiday: NonNullable<Holiday> }) {
+  const hosts = hostMap(process.env);
+  const copy = holidayCopy(holiday.trialDays, holiday.endsAt);
+  return (
+    <div className={cn(gutter, "relative pb-16 sm:pb-24")}>
+      <div className={shell}>
+        <HolidayOffer
+          holiday={holiday}
+          page="founding"
+          signupHref={hrefFor(TRIAL_SIGNUP_PATH, hosts)}
+          talk={
+            <Link href={hrefFor(ACCESS_BOOK_PATH, hosts)} className="inline-flex items-center gap-1.5 font-medium text-[#5126c7] underline-offset-4 hover:underline">
+              {copy.talk}
+            </Link>
+          }
+        />
+      </div>
+    </div>
   );
 }
 
@@ -193,7 +223,7 @@ function Setup() {
   );
 }
 
-function Offer() {
+function Offer({ copy }: { copy: HolidayCopy | null }) {
   return (
     <Section id={OFFER.id} label={OFFER.eyebrow} title={OFFER.headline} className="border-t border-border">
       <div className="mx-auto max-w-4xl overflow-hidden rounded-3xl border border-[#6838ef]/25 bg-card shadow-[0_40px_90px_-50px_rgba(81,38,199,0.55)]">
@@ -204,12 +234,12 @@ function Offer() {
               <span className="font-heading text-6xl tracking-[-0.03em] text-strong sm:text-7xl">{OFFER.price}</span>
               <span className="text-lg text-muted-foreground">{OFFER.period}</span>
             </p>
-            <p className="mt-1 text-[15px] font-medium text-strong">{OFFER.duration}</p>
+            <p className="mt-1 text-[15px] font-medium text-strong">{copy ? copy.duration : OFFER.duration}</p>
             <p className="mt-3 max-w-lg text-sm leading-relaxed text-muted-foreground">{OFFER.renewal}</p>
           </div>
           <div className="md:w-60">
             <ClaimCta position="offer" fullWidth />
-            <p className="mt-3 text-xs leading-relaxed text-muted-foreground">{OFFER.places}</p>
+            <p className="mt-3 text-xs leading-relaxed text-muted-foreground">{copy ? copy.places : OFFER.places}</p>
           </div>
         </div>
         <div className="grid gap-x-10 gap-y-8 border-t border-border p-6 sm:grid-cols-2 sm:p-10">
@@ -238,7 +268,7 @@ function Offer() {
           </div>
           <div>
             <dt className="font-medium text-strong">Paying</dt>
-            <dd className="mt-1 text-muted-foreground">{OFFER.payment}</dd>
+            <dd className="mt-1 text-muted-foreground">{copy ? copy.payment : OFFER.payment}</dd>
           </div>
         </dl>
       </div>
@@ -268,13 +298,21 @@ function Claim() {
   );
 }
 
-function Faq() {
+/** While the holiday offer runs, its question comes first and the founding window's own questions step aside. */
+function faqItems(copy: HolidayCopy | null) {
+  if (!copy) return FAQ.items;
+  return [copy.faq, ...FAQ.items.filter((item) => !HOLIDAY_REPLACES.has(item.q)).map((item) => (item.q === FAQ_EARLY ? { q: item.q, a: copy.faqEarly } : item))];
+}
+const FAQ_EARLY = "What does joining early mean?";
+const HOLIDAY_REPLACES = new Set(["What happens after enrollment closes?"]);
+
+function Faq({ copy }: { copy: HolidayCopy | null }) {
   return (
     <Section id={FAQ.id} title={FAQ.headline} className="border-t border-border">
       <div className="grid gap-10 lg:grid-cols-[0.7fr_1.3fr]">
         <p className="text-[15px] leading-relaxed text-muted-foreground">{FAQ.developing}</p>
         <div className="divide-y divide-border border-y border-border">
-          {FAQ.items.map((item) => (
+          {faqItems(copy).map((item) => (
             <details key={item.q} className="group py-1">
               <summary className="flex cursor-pointer list-none items-center justify-between gap-4 rounded-md py-4 text-left font-heading text-[17px] tracking-tight text-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef] [&::-webkit-details-marker]:hidden">
                 {item.q}
@@ -291,13 +329,13 @@ function Faq() {
   );
 }
 
-function Final() {
+function Final({ copy }: { copy: HolidayCopy | null }) {
   const hosts = hostMap(process.env);
   return (
     <footer id="founding-footer" className={cn(gutter, "border-t border-border pt-20 pb-28 sm:pb-14")}>
       <div className={cn(shell, "rounded-3xl bg-[linear-gradient(135deg,#5126c7_0%,#6838ef_55%,#8a6bff_100%)] p-8 text-white sm:p-12")}>
         <h2 className="font-heading text-[30px] leading-tight tracking-[-0.02em] text-balance sm:text-[40px]">{FINAL.headline}</h2>
-        <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-white/85 sm:text-[17px]">{FINAL.body}</p>
+        <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-white/85 sm:text-[17px]">{copy ? copy.final : FINAL.body}</p>
         <div className="mt-8">
           <ClaimCta position="final" inverse />
         </div>
@@ -338,8 +376,13 @@ function Final() {
   );
 }
 
-/** Selestial Founding Access: one focused page, one primary action. */
-export function FoundingPage() {
+/**
+ * Selestial Founding Access: one focused page, one primary action. While the holiday offer runs (`holiday`, from the
+ * server) the action is the free trial: the offer card replaces the enrollment card and the claim form, and the
+ * price lines, terms and questions say the trial's terms.
+ */
+export function FoundingPage({ holiday = null }: { holiday?: Holiday }) {
+  const copy = holiday ? holidayCopy(holiday.trialDays, holiday.endsAt) : null;
   return (
     <>
       <a href="#content" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:rounded-lg focus:bg-primary focus:px-3.5 focus:py-2 focus:text-sm focus:text-primary-foreground">
@@ -347,17 +390,17 @@ export function FoundingPage() {
       </a>
       <FoundingNav />
       <main id="content">
-        <Hero />
-        <FoundingStatusBand />
+        <Hero copy={copy} />
+        {holiday ? <HolidayBand holiday={holiday} /> : <FoundingStatusBand />}
         <Agents />
         <Walkthrough />
         <Setup />
-        <Offer />
-        <Claim />
-        <Faq />
+        <Offer copy={copy} />
+        {holiday ? null : <Claim />}
+        <Faq copy={copy} />
       </main>
-      <Final />
-      <StickyCta />
+      <Final copy={copy} />
+      <StickyCta priceLine={copy ? { big: copy.price + "/mo", small: `after ${holiday?.trialDays} days free` } : undefined} />
     </>
   );
 }

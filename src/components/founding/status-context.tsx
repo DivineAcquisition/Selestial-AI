@@ -56,9 +56,11 @@ export function FoundingStatusProvider({ initial, hosts = {}, children }: { init
   }, []);
 
   // The deadline passing while the page is open closes it here too; the backend refuses claims on its own.
+  // The holiday offer ending while the page is open takes its trial button away too.
   const live = useMemo<Live>(() => {
-    if (view.state === "open" && view.endsAt !== null && now >= view.endsAt) return { view: { ...view, state: "closed_deadline", canClaim: false, placesLeft: null }, now };
-    return { view, now };
+    const current = view.holiday && now >= view.holiday.endsAt ? { ...view, holiday: null } : view;
+    if (current.state === "open" && current.endsAt !== null && now >= current.endsAt) return { view: { ...current, state: "closed_deadline", canClaim: false, placesLeft: null }, now };
+    return { view: current, now };
   }, [view, now]);
 
   return (

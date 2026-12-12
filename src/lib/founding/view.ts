@@ -19,11 +19,25 @@ export type FoundingView = {
   placesLeft: number | null;
   /** Whether "Claim founding access" leads to a claim: open enrollment and a founding price checkout can charge. */
   canClaim: boolean;
+  /**
+   * The holiday offer, while a new company can start it: a trial of `trialDays`, then the early-user price for the
+   * places left. Null once it has ended, been switched off, or every early-user place is used; the page then reads as
+   * before. Places left here count every place in use, whatever the enrollment window says.
+   */
+  holiday: { trialDays: number; endsAt: number; placesLeft: number } | null;
 };
+
+/** The holiday offer as the page shows it, or null: ended (on this server's clock), off, or no place left. */
+export function holidayFrom(status: PublicFoundingStatus | null, now: number): FoundingView["holiday"] {
+  const holiday = status?.holiday ?? null;
+  if (!status || !holiday || now >= holiday.endsAt || status.placesUsed === null) return null;
+  const placesLeft = Math.max(0, status.offer.capacity - status.placesUsed);
+  return placesLeft > 0 ? { trialDays: holiday.trialDays, endsAt: holiday.endsAt, placesLeft } : null;
+}
 
 export function viewFrom(status: PublicFoundingStatus | null, now: number): FoundingView {
   const timezone = status?.campaign?.displayTimezone ?? FOUNDING_OFFER.displayTimezone;
-  if (!status) return { state: "unavailable", startsAt: null, endsAt: null, timezone, serverNow: now, joined: null, placesLeft: null, canClaim: false };
+  if (!status) return { state: "unavailable", startsAt: null, endsAt: null, timezone, serverNow: now, joined: null, placesLeft: null, canClaim: false, holiday: null };
   const campaign = status.campaign;
   const used = status.placesUsed ?? 0;
   const state = enrollmentState(
@@ -41,6 +55,7 @@ export function viewFrom(status: PublicFoundingStatus | null, now: number): Foun
     joined: status.joined,
     placesLeft: open && status.placesUsed !== null ? Math.max(0, status.offer.capacity - status.placesUsed) : null,
     canClaim: open && status.checkoutOn,
+    holiday: holidayFrom(status, now),
   };
 }
 

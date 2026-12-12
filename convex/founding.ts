@@ -17,7 +17,9 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { accountFor, billingState } from "./lib/billing/access";
 import type { AutumnEnv } from "./lib/billing/autumn";
+import { HOLIDAY_OFFER } from "./lib/billing/catalog";
 import { earlyOfferOn, eligibility, foundingCampaign, offerFor, ownerOffer, placesUsed } from "./lib/billing/earlyOffer";
+import { holidayOfferOn, operateTrialOn } from "./lib/billing/trial";
 import { ownerMutation, ownerQuery, publicQuery, serverMutation, signedInQuery, staffMutation, staffQuery } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
@@ -74,6 +76,12 @@ export type PublicFoundingStatus = {
   joined: number | null;
   /** The billing rule's own used-place count (claimed + ended + live reservations). Null when not connected. */
   placesUsed: number | null;
+  /**
+   * The holiday offer (convex/lib/billing/catalog.ts HOLIDAY_OFFER), when a new company can start it now: billing is
+   * connected, the Operate trial and the early-user price are both switched on, and it hasn't ended or been turned
+   * off. The page compares `endsAt` with its own server clock too, so a cached answer never runs past the end.
+   */
+  holiday: { trialDays: number; endsAt: number } | null;
 };
 
 /**
@@ -95,7 +103,7 @@ export const status = publicQuery({
       renewalMonthlyCents: FOUNDING_OFFER.billing.renewalMonthlyCents,
     };
     const campaign = row ? { status: row.status, enrollmentStartsAt: row.enrollmentStartsAt ?? null, enrollmentEndsAt: row.enrollmentEndsAt ?? null, displayTimezone: row.displayTimezone } : null;
-    if (!billing.connected) return { offer, campaign, checkoutOn: false, joined: null, placesUsed: null };
+    if (!billing.connected) return { offer, campaign, checkoutOn: false, joined: null, placesUsed: null, holiday: null };
     // Reservations count until they expire; the expiry is compared with the stored time here, which is safe:
     // the hourly sweep releases expired ones, so the figure is never more than an hour behind.
     const reserved = await ctx.db
@@ -104,7 +112,8 @@ export const status = publicQuery({
       .take(200);
     let used = reserved.length;
     for (const state of ["claimed", "ended"] as const) used += (await ctx.db.query("earlyOffers").withIndex("by_env_state", (q) => q.eq("env", billing.env).eq("state", state)).take(500)).length;
-    return { offer, campaign, checkoutOn: earlyOfferOn(), joined: await verifiedFoundingCompanies(ctx, billing.env), placesUsed: used };
+    const holiday = holidayOfferOn(Date.now()) && operateTrialOn() && earlyOfferOn() ? { trialDays: HOLIDAY_OFFER.trialDays, endsAt: HOLIDAY_OFFER.endsAt } : null;
+    return { offer, campaign, checkoutOn: earlyOfferOn(), joined: await verifiedFoundingCompanies(ctx, billing.env), placesUsed: used, holiday };
   },
 });
 

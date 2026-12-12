@@ -13,6 +13,7 @@ const status = (fields: Partial<PublicFoundingStatus> = {}): PublicFoundingStatu
   checkoutOn: true,
   joined: 7,
   placesUsed: 9,
+  holiday: null,
   ...fields,
 });
 
@@ -45,5 +46,23 @@ describe("the founding page's view", () => {
 
   it("writes the closing date in the offer's zone, the same on server and browser", () => {
     expect(closingDate(END, "America/Chicago")).toBe("Monday, March 1, 2027 at 12:00 PM CST");
+  });
+});
+
+describe("the holiday offer on the access pages", () => {
+  const HOLIDAY_END = Date.UTC(2027, 1, 1, 6);
+  const DEC = Date.UTC(2026, 11, 15);
+  const holiday = { trialDays: 7, endsAt: HOLIDAY_END };
+
+  it("shows while the backend says it runs, with the real places left, whatever the founding window says", () => {
+    expect(viewFrom(status({ campaign: null, holiday }), DEC)).toMatchObject({ state: "not_open", holiday: { trialDays: 7, endsAt: HOLIDAY_END, placesLeft: 16 } });
+  });
+
+  it("is gone when off, ended on this server's clock, unreadable or full", () => {
+    expect(viewFrom(status({ holiday: null }), DEC).holiday).toBeNull();
+    expect(viewFrom(status({ holiday }), HOLIDAY_END).holiday).toBeNull();
+    expect(viewFrom(status({ holiday, placesUsed: null }), DEC).holiday).toBeNull();
+    expect(viewFrom(status({ holiday, placesUsed: 25 }), DEC).holiday).toBeNull();
+    expect(viewFrom(null, DEC).holiday).toBeNull();
   });
 });

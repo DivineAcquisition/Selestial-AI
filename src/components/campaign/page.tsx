@@ -2,7 +2,9 @@ import type { ReactNode } from "react";
 
 import { Logo } from "@/components/brand/logo";
 import { CookiePreferencesLink } from "@/components/consent/banner";
-import { CONTROL, FAQ, FINAL, FOOTER, HERO, LIMIT, MOVING, SETUP } from "@/lib/campaign/ai-team";
+import { HolidayOffer } from "@/components/holiday/offer";
+import { BOOKING_ANCHOR, COMPARE, CONTROL, FAQ, FINAL, FOOTER, HERO, LIMIT, MOVING, SETUP } from "@/lib/campaign/ai-team";
+import { HOLIDAY_ANCHOR, holidayCopy, TRIAL_SIGNUP_PATH } from "@/lib/holiday/content";
 import { hostMap, hrefFor } from "@/lib/hosts";
 import { cn } from "@/lib/utils";
 
@@ -19,6 +21,8 @@ const gutter = "px-4 sm:px-6 lg:px-8";
 const shell = "mx-auto max-w-[1240px]";
 const h2 = "font-heading max-w-3xl text-[28px] leading-[1.12] tracking-[-0.02em] text-strong text-balance sm:text-[36px]";
 const lead = "max-w-2xl text-[15px] leading-relaxed text-muted-foreground sm:text-base";
+
+export type HolidayView = { trialDays: number; endsAt: number; placesLeft: number } | null;
 
 function Section({ id, title, intro, children, className }: { id: string; title: string; intro?: string; children: ReactNode; className?: string }) {
   return (
@@ -39,37 +43,47 @@ function Section({ id, title, intro, children, className }: { id: string; title:
  * strip. From the lg breakpoint the subhead and CTA sit beside the video (still after it in reading order), so the
  * action stays in the first screen; below that everything stacks in the same order.
  */
-function Hero() {
+function Hero({ holiday }: { holiday: HolidayView }) {
+  const [before] = HERO.headline.split(HERO.highlight);
   return (
     <section id="hero" aria-labelledby="hero-title" className={cn(gutter, "relative isolate -mt-[72px] overflow-hidden pt-28 pb-14 sm:-mt-[76px] sm:pt-32 sm:pb-20")}>
       <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(55%_45%_at_50%_0%,rgba(104,56,239,0.13),transparent_70%)]" />
       <div className={cn(shell, "flex flex-col items-center text-center")}>
-        <p data-hero="qualifier" className="inline-flex max-w-full items-start gap-2 text-left rounded-2xl border border-[#e2d9ff] bg-white px-3 py-1.5 text-[11px] leading-snug font-semibold tracking-[0.12em] text-[#5126c7] uppercase shadow-[0_8px_24px_-18px_rgba(81,38,199,0.6)] sm:items-center sm:rounded-full sm:text-[11.5px]">
-          <span aria-hidden className="mt-[5px] size-1.5 shrink-0 rounded-full bg-[#6838ef] sm:mt-0" />
+        {/* One line on every screen: short words, and a little less letter spacing on phones. */}
+        <p data-hero="qualifier" className="inline-flex max-w-full items-center justify-center gap-2 rounded-full border border-[#e2d9ff] bg-white px-3.5 py-1.5 text-[10.5px] leading-none font-semibold tracking-[0.08em] whitespace-nowrap text-[#5126c7] uppercase shadow-[0_8px_24px_-18px_rgba(81,38,199,0.6)] sm:text-[11.5px] sm:tracking-[0.14em]">
+          <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-[#6838ef]" />
           {HERO.qualifier}
         </p>
-        <h1 id="hero-title" className="mt-6 max-w-[17ch] font-heading text-[32px] leading-[1.07] font-semibold tracking-[-0.03em] text-strong text-balance sm:max-w-4xl sm:text-[46px] lg:text-[54px]">
-          {HERO.headline}
+        <h1 id="hero-title" className="mt-6 max-w-[19ch] font-heading text-[31px] leading-[1.08] font-semibold tracking-[-0.03em] text-strong text-balance sm:max-w-4xl sm:text-[44px] lg:max-w-[1080px] lg:text-[50px]">
+          {before}
+          <span className="text-[#6838ef]">{HERO.highlight}</span>
         </h1>
-        <div data-hero="vsl" className="relative mt-8 w-full max-w-4xl text-left sm:mt-10">
+        <div data-hero="vsl" className="relative mt-8 w-full max-w-[720px] text-left sm:mt-9">
           <div aria-hidden className="pointer-events-none absolute -inset-3 -z-10 rounded-[28px] bg-[radial-gradient(70%_70%_at_50%_40%,rgba(104,56,239,0.18),transparent_75%)] blur-xl" />
           <CampaignVsl />
         </div>
-        <div className="flex flex-col items-center">
-            <p data-hero="subhead" className="mt-8 max-w-2xl text-[16.5px] leading-relaxed text-strong sm:mt-10 sm:text-[18px]">
-              {HERO.subhead}
-            </p>
-            <div className="mt-6 w-full sm:w-auto">
-              <BookingCta position="hero" className="w-full sm:w-auto" />
-            </div>
-            <p data-hero="supporting" className="mt-4 flex max-w-md items-start justify-center gap-2 text-sm leading-relaxed text-muted-foreground">
-              <svg aria-hidden viewBox="0 0 16 16" className="mt-0.5 size-4 shrink-0 text-[#6838ef]" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-                <rect x="2.5" y="3.5" width="11" height="10" rx="2" />
-                <path d="M2.5 6.5h11M5.5 2v2.5M10.5 2v2.5" />
+        <p data-hero="subhead" className="mt-8 max-w-2xl text-[16.5px] leading-relaxed text-strong sm:mt-9 sm:text-[18px] lg:max-w-3xl">
+          {HERO.subhead}
+        </p>
+        {/* The action sits straight under the subhead, centred, full width on phones; the holiday trial beside it while it runs. */}
+        <div className="mt-7 flex w-full flex-col items-center justify-center gap-3 sm:w-auto sm:flex-row sm:gap-5">
+          <BookingCta position="hero" className="w-full sm:w-auto" />
+          {holiday ? (
+            <a href={`#${HOLIDAY_ANCHOR}`} data-hero="holiday" className="inline-flex items-center gap-1.5 text-[15px] font-medium text-[#5126c7] underline-offset-4 hover:underline">
+              {holidayCopy(holiday.trialDays, holiday.endsAt).heroLink}
+              <svg aria-hidden viewBox="0 0 16 16" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M8 3v10M4 9l4 4 4-4" />
               </svg>
-              {HERO.supporting}
-            </p>
+            </a>
+          ) : null}
         </div>
+        <p data-hero="supporting" className="mt-4 max-w-xl text-sm leading-relaxed text-muted-foreground">
+          <svg aria-hidden viewBox="0 0 16 16" className="mr-1.5 mb-0.5 inline size-4 text-[#6838ef]" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+            <rect x="2.5" y="3.5" width="11" height="10" rx="2" />
+            <path d="M2.5 6.5h11M5.5 2v2.5M10.5 2v2.5" />
+          </svg>
+          {HERO.supporting}
+        </p>
         <ProofStrip />
       </div>
     </section>
@@ -155,6 +169,61 @@ function FinalCta() {
   );
 }
 
+/**
+ * The usual software pitch next to what Selestial's agents take responsibility for (COMPARE). A real table, so each
+ * row reads as a pair with screen readers; on phones each row stacks as a card.
+ */
+function Comparison() {
+  return (
+    <div className="overflow-hidden rounded-3xl border border-border bg-white shadow-[0_30px_80px_-60px_rgba(81,38,199,0.55)]">
+      <table className="w-full border-collapse text-left">
+        <caption className="sr-only">{COMPARE.headline}</caption>
+        <thead className="hidden sm:table-header-group">
+          <tr className="border-b border-border">
+            <th scope="col" className="w-1/2 px-6 py-4 text-xs font-semibold tracking-[0.14em] text-muted-foreground uppercase lg:px-8">
+              {COMPARE.columns.usual}
+            </th>
+            <th scope="col" className="w-1/2 bg-[#f6f3ff] px-6 py-4 text-xs font-semibold tracking-[0.14em] text-[#5126c7] uppercase lg:px-8">
+              {COMPARE.columns.selestial}
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {COMPARE.rows.map((row) => (
+            <tr key={row.usual} className="grid border-b border-border last:border-b-0 sm:table-row">
+              <td className="px-5 pt-5 pb-2 sm:px-6 sm:py-5 lg:px-8">
+                <span className="mb-1 block text-[11px] font-semibold tracking-[0.12em] text-muted-foreground uppercase sm:hidden">{COMPARE.columns.usual}</span>
+                <span className="flex items-start gap-2.5 text-[15px] text-muted-foreground sm:text-base">
+                  <svg aria-hidden viewBox="0 0 16 16" className="mt-1 size-4 shrink-0 text-[#a9a3bd]" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
+                    <path d="M4 8h8" />
+                  </svg>
+                  {row.usual}
+                </span>
+              </td>
+              <td className="bg-[#f6f3ff] px-5 pt-3 pb-5 sm:px-6 sm:py-5 lg:px-8">
+                <span className="mb-1 block text-[11px] font-semibold tracking-[0.12em] text-[#5126c7] uppercase sm:hidden">{COMPARE.columns.selestial}</span>
+                <span className="flex items-start gap-2.5">
+                  <svg aria-hidden viewBox="0 0 16 16" className="mt-1 size-4 shrink-0 text-[#6838ef]" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M3.5 8.5l3 3 6-7" />
+                  </svg>
+                  <span>
+                    <span className="block font-heading text-[16px] tracking-tight text-strong sm:text-[17px]">{row.selestial}</span>
+                    <span className="mt-0.5 block text-[13px] text-[#5126c7]">{row.agent}</span>
+                  </span>
+                </span>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div className="flex flex-col items-start gap-4 border-t border-border bg-[#fbfaff] px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
+        <p className="text-[14.5px] text-strong">{COMPARE.close}</p>
+        <BookingCta position="compare" variant="compact" />
+      </div>
+    </div>
+  );
+}
+
 const LEGAL = [
   { href: "/privacy", label: "Privacy" },
   { href: "/terms", label: "Terms" },
@@ -162,8 +231,38 @@ const LEGAL = [
   { href: "/security", label: "Security" },
 ];
 
-/** /ai-team. One goal: a booked call. Every action scrolls to the one booking section, which ends the page. */
-export function AiTeamPage() {
+/**
+ * The holiday offer, straight after the customer story, while the server says it runs (src/lib/founding/view.ts
+ * holidayFrom). Its one other way forward is the free trial on the app host; "talk first" scrolls to the calendar.
+ */
+function HolidaySection({ holiday }: { holiday: NonNullable<HolidayView> }) {
+  const copy = holidayCopy(holiday.trialDays, holiday.endsAt);
+  return (
+    <div className={cn(gutter, "py-12 sm:py-16")}>
+      <div className={shell}>
+        <HolidayOffer
+          holiday={holiday}
+          page="ai_team"
+          signupHref={hrefFor(TRIAL_SIGNUP_PATH, hostMap(process.env))}
+          talk={
+            <a href={`#${BOOKING_ANCHOR}`} data-cta-position="holiday" className="inline-flex items-center gap-1.5 font-medium text-[#5126c7] underline-offset-4 hover:underline">
+              {copy.talk}
+              <svg aria-hidden viewBox="0 0 16 16" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M3 8h10M9 4l4 4-4 4" />
+              </svg>
+            </a>
+          }
+        />
+      </div>
+    </div>
+  );
+}
+
+/**
+ * /ai-team. One goal: a booked call. Every booking action scrolls to the one booking section, which ends the page.
+ * While the holiday offer runs, its card adds the free trial as the other way to start.
+ */
+export function AiTeamPage({ holiday = null }: { holiday?: HolidayView }) {
   return (
     <div className="min-h-dvh bg-[#f8f9fc] text-strong">
       <a href="#content" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:rounded-lg focus:bg-[#6838ef] focus:px-3.5 focus:py-2 focus:text-sm focus:text-white">
@@ -171,10 +270,14 @@ export function AiTeamPage() {
       </a>
       <CampaignHeader />
       <main id="content">
-        <Hero />
+        <Hero holiday={holiday} />
         <CaseStudySection />
+        {holiday ? <HolidaySection holiday={holiday} /> : null}
         <Section id={LIMIT.id} title={LIMIT.headline} intro={LIMIT.intro} className="bg-white">
           <BurdenCards />
+        </Section>
+        <Section id={COMPARE.id} title={COMPARE.headline} intro={COMPARE.intro}>
+          <Comparison />
         </Section>
         <Section id={MOVING.id} title={MOVING.headline} intro={MOVING.intro}>
           <WorkMoving />

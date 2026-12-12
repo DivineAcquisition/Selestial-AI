@@ -39,7 +39,7 @@ export default async function Founding() {
   const map = hostMap(process.env);
   return (
     <FoundingStatusProvider initial={view} hosts={{ public: map.public, app: map.app }}>
-      <FoundingPage />
+      <FoundingPage holiday={view.holiday} />
       <ConsentControls tools={tools} />
       <Suspense fallback={null}>
         <Trackers tools={tools} offer="platform" />

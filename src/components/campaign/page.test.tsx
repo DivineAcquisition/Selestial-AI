@@ -34,7 +34,10 @@ describe("access hero", () => {
   });
 
   it("uses the configured copy", () => {
-    expect(hero).toContain(HERO.headline);
+    // The positioning headline, its end in violet as on the Recruiter page.
+    expect(HERO.headline.endsWith(HERO.highlight)).toBe(true);
+    expect(hero).toContain(HERO.headline.slice(0, -HERO.highlight.length));
+    expect(hero).toContain(`<span class="text-[#6838ef]">${HERO.highlight}</span>`);
     expect(hero).toContain(HERO.qualifier);
     expect(HERO.qualifier).toBe(QUALIFIERS.team);
     expect(hero).toContain("Map Out My AI Team");
