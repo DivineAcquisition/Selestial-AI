@@ -132,7 +132,23 @@ export type ServerEvent = {
   action_source: "website" | "system_generated";
   event_source_url: string;
   user_data: { em?: string[]; external_id?: string[]; fbc?: string; fbp?: string; client_user_agent?: string };
-  custom_data?: { value?: number; currency?: string; content_ids?: string[]; content_type?: "product"; content_name?: string; content_category?: string };
+  custom_data?: {
+    value?: number;
+    currency?: string;
+    content_ids?: string[];
+    content_type?: "product";
+    content_name?: string;
+    content_category?: string;
+    contents?: Array<{ id: string; quantity: number; item_price?: number }>;
+    num_items?: number;
+    order_id?: string;
+    status?: string;
+    /** Selestial's own properties (Meta keeps custom keys as given): fixed words and numbers only. */
+    plan?: string;
+    trial_days?: number;
+    offer?: string;
+    booking_provider?: string;
+  };
 };
 
 export type SendResult =

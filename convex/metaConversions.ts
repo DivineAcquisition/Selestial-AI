@@ -63,7 +63,24 @@ export type QueueInput = {
   valueCents?: number;
   currency?: string;
   revenueEventId?: Id<"revenueEvents">;
+  details?: Doc<"metaEvents">["details"];
 };
+
+/** Fixed words only: letters, digits, dots, dashes and underscores. Anything else is dropped, not guessed at. */
+const detailWord = (value: string | undefined) => {
+  const clean = (value ?? "").replace(/[^A-Za-z0-9_.-]/g, "").slice(0, 60);
+  return clean && !/\d{7,}/.test(clean) ? clean : undefined;
+};
+
+export function cleanDetails(details: QueueInput["details"]): Doc<"metaEvents">["details"] {
+  if (!details) return undefined;
+  const plan = detailWord(details.plan);
+  const offer = detailWord(details.offer);
+  const provider = detailWord(details.provider);
+  const trialDays = typeof details.trialDays === "number" && Number.isInteger(details.trialDays) && details.trialDays > 0 && details.trialDays <= 90 ? details.trialDays : undefined;
+  const out = { ...(plan ? { plan } : {}), ...(trialDays ? { trialDays } : {}), ...(offer ? { offer } : {}), ...(provider ? { provider } : {}) };
+  return Object.keys(out).length ? out : undefined;
+}
 
 /**
  * Adds one event to the outbox, once. Called inside the mutation that records the business fact, so the two
@@ -98,6 +115,7 @@ export async function queueMetaEvent(ctx: MutationCtx, input: QueueInput): Promi
     ...(input.product ? { product: input.product } : {}),
     ...(input.valueCents !== undefined ? { valueCents: input.valueCents } : {}),
     ...(input.currency ? { currency: input.currency.toUpperCase() } : {}),
+    ...(cleanDetails(input.details) ? { details: cleanDetails(input.details) } : {}),
     occurredAt: input.occurredAt,
     sourcePath: input.sourcePath.slice(0, 120),
     status,
@@ -242,6 +260,56 @@ export const settle = internalMutation({
 });
 
 /** Builds Meta's server event from a row. Exported for tests: it shows exactly what leaves Selestial. */
+/** What each kind of event is, in Meta's content_category. */
+const CATEGORY: Record<Doc<"metaEvents">["eventName"], string> = {
+  Schedule: "sales_call",
+  CompleteRegistration: "signup",
+  InitiateCheckout: "checkout",
+  StartTrial: "trial",
+  FirstApplicantReceived: "recruiting",
+  Subscribe: "subscription",
+  Purchase: "subscription",
+  PlanUpgraded: "upgrade",
+};
+
+/**
+ * The event's custom_data: what it was about, from the row alone. Values come only from Selestial's own
+ * records (Autumn's quote for a checkout, Stripe's paid invoice for a payment); nothing is projected or guessed,
+ * so an event without a known amount carries none.
+ */
+export function customData(row: Doc<"metaEvents">): NonNullable<ServerEvent["custom_data"]> {
+  const d = row.details ?? {};
+  const value = row.valueCents !== undefined && row.currency ? Math.round(row.valueCents) / 100 : undefined;
+  const money = value !== undefined ? { value, currency: row.currency!.toUpperCase() } : {};
+  const product = row.eventName === "Schedule" ? "platform" : row.product;
+  const content = product ? { content_ids: [product], content_type: "product" as const } : {};
+  const extra = { ...(d.plan ? { plan: d.plan } : {}), ...(d.trialDays ? { trial_days: d.trialDays } : {}), ...(d.offer ? { offer: d.offer } : {}) };
+  const category = CATEGORY[row.eventName];
+  switch (row.eventName) {
+    case "Schedule":
+      return { content_name: "selestial_call", content_category: category, ...content, ...(d.provider ? { booking_provider: d.provider } : {}) };
+    case "CompleteRegistration":
+      return { content_name: "company_registration", content_category: category, status: "registered", ...content };
+    case "FirstApplicantReceived":
+      return { content_name: "first_applicant", content_category: category, ...content };
+    case "InitiateCheckout":
+    case "StartTrial":
+      return { ...money, content_name: d.plan ?? product ?? "plan", content_category: category, ...content, ...(product ? { contents: [{ id: product, quantity: 1 }], num_items: 1 } : {}), ...extra };
+    case "Subscribe":
+    case "Purchase":
+    case "PlanUpgraded":
+      return {
+        ...money,
+        content_name: d.plan ?? product ?? "plan",
+        content_category: category,
+        ...content,
+        ...(product ? { contents: [{ id: product, quantity: 1, ...(value !== undefined ? { item_price: value } : {}) }], num_items: 1 } : {}),
+        ...(row.revenueEventId ? { order_id: row.revenueEventId } : {}),
+        ...extra,
+      };
+  }
+}
+
 export async function buildServerEvent(input: { row: Doc<"metaEvents">; email: string | null; fbp: string | null; fbc: string | null; userAgent: string | null; origin: string }): Promise<ServerEvent> {
   const { row } = input;
   const em = await hashedEmail(input.email);
@@ -262,14 +330,7 @@ export async function buildServerEvent(input: { row: Doc<"metaEvents">; email: s
       ...(ua ? { client_user_agent: ua } : {}),
     },
   };
-  if (row.eventName === "Schedule") {
-    event.custom_data = { content_name: "selestial_call", content_category: "sales_call" };
-  } else if (row.product || row.valueCents !== undefined) {
-    event.custom_data = {
-      ...(row.valueCents !== undefined && row.currency ? { value: Math.round(row.valueCents) / 100, currency: row.currency.toUpperCase() } : {}),
-      ...(row.product ? { content_ids: [row.product], content_type: "product" as const, content_name: row.product } : {}),
-    };
-  }
+  event.custom_data = customData(row);
   return event;
 }
 

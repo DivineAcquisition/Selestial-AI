@@ -5,6 +5,8 @@
 import type { Doc } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { sha256 } from "../agreements/hash";
+import { isGhlUid } from "./ghl";
+import { isIclosedUid } from "./iclosed";
 
 const HOPS = 10;
 
@@ -62,4 +64,9 @@ export function chainConsent(chain: Doc<"demoBookings">[]): NonNullable<Doc<"dem
     if (!best || (row.meta.consentAt ?? 0) >= (best.consentAt ?? 0)) best = row.meta;
   }
   return best;
+}
+
+/** Which calendar took the booking. Cal.com rows from before the field existed have none. */
+export function providerOf(row: Doc<"demoBookings">): "cal" | "ghl" | "iclosed" {
+  return row.provider ?? (isGhlUid(row.uid) ? "ghl" : isIclosedUid(row.uid) ? "iclosed" : "cal");
 }

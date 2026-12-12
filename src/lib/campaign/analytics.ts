@@ -41,6 +41,11 @@ export function trackCampaign(event: CampaignEvent, detail?: Record<string, stri
 
 const COUNTED = "selestial.booking.counted.";
 
+/** The same custom_data the server copy of Schedule carries (convex/metaConversions.ts customData). */
+function scheduleData(provider: string) {
+  return { content_name: "selestial_call", content_category: "sales_call", content_type: "product", content_ids: ["platform"], booking_provider: provider };
+}
+
 /**
  * A provider-confirmed booking, counted once per booking in this browser. Returns whether it was sent now.
  * Not marked as counted when the Pixel isn't loaded (no consent yet), so it can still count if the visitor
@@ -54,7 +59,7 @@ export function trackConfirmedBooking(input: { ref: string; provider: string }):
   } catch {
     // Without storage the per-page-load guard in trackPixel still holds, and Meta deduplicates by event id.
   }
-  const sent = trackPixel("Schedule", { once: input.ref, eventId: `schedule_${input.ref}`, data: { content_name: "selestial_call", content_category: input.provider } });
+  const sent = trackPixel("Schedule", { once: input.ref, eventId: `schedule_${input.ref}`, data: scheduleData(input.provider) });
   if (!sent) return false;
   trackCampaign("booking_confirmed", { provider: input.provider });
   try {
@@ -70,5 +75,5 @@ export function trackCalendarEngaged(provider: string) {
   if (typeof window === "undefined") return;
   const page = window.location.pathname.replace(/[^A-Za-z0-9/_-]/g, "").slice(0, 60) || "/";
   trackCampaign("calendar_engaged", { provider });
-  trackPixelCustom("CalendarEngaged", { once: page, data: { content_category: provider } });
+  trackPixelCustom("CalendarEngaged", { once: page, data: { content_name: "selestial_call", content_category: "sales_call", booking_provider: provider } });
 }

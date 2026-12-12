@@ -178,8 +178,24 @@ Every server event carries:
 - `client_user_agent`: from the Owner's own browser at sign-up or checkout. It is never the webhook sender's;
 - for `Schedule`: `em` is the booking attendee's email (from the calendar's webhook), hashed the same way;
   `fbp`, `fbc` and the user agent come from the confirmation page's request; there is no `external_id` (no
-  company exists yet); `content_name: selestial_call`;
-- for Subscribe, Purchase and PlanUpgraded: `value`, `currency`, and `content_ids` naming the product (`recruiter` or `platform`). StartTrial and FirstApplicantReceived name the product and send no price.
+  company exists yet).
+
+**custom_data, per event** (`customData` in `convex/metaConversions.ts`). Every value comes from Selestial's own
+records. Nothing is projected or guessed: an event without a known amount carries none. `plan`, `trial_days`,
+`offer` and `booking_provider` are Selestial's own keys, holding fixed words or numbers only.
+
+| Event | custom_data |
+|---|---|
+| Schedule | `content_name: selestial_call`, `content_category: sales_call`, `content_type: product`, `content_ids: [platform]`, `booking_provider` (`cal`, `ghl` or `iclosed`). The browser copy sends the same. |
+| CompleteRegistration | `content_name: company_registration`, `content_category: signup`, `status: registered`. No value. |
+| InitiateCheckout | `value`/`currency`: Autumn's quote for the plan (the per-cycle price after any trial, otherwise the amount due now); `content_name` and `plan`: the Autumn plan id; `content_category: checkout`; `content_ids`/`content_type`/`contents`/`num_items: 1`; `trial_days` and `offer` (e.g. `early`, `holiday-2026`) when the purchase had them. |
+| StartTrial | `value: 0`, `currency: USD`. A trial is worth nothing until Stripe is paid, so the plan's price is never sent. Also `content_name`/`plan` (plan id), `content_category: trial`, `content_ids`, `contents`, `num_items`, and `trial_days` from Autumn's start and end. |
+| FirstApplicantReceived | `content_name: first_applicant`, `content_category: recruiting`, `content_ids: [recruiter]`. Nothing about the applicant. |
+| Subscribe, Purchase | `value`/`currency`: Stripe's paid invoice minus tax; `content_name`/`plan`: the Autumn plan id; `content_category: subscription`; `content_ids`; `contents: [{id, quantity: 1, item_price}]`; `num_items: 1`; `order_id`: Selestial's revenue record id (opaque, never the Stripe invoice number). |
+| PlanUpgraded | The same as Purchase, with `content_category: upgrade`. |
+
+`CalendarEngaged` (browser only, trackCustom) sends `content_name: selestial_call`, `content_category: sales_call`
+and `booking_provider`.
 
 No IP address is sent, because the Convex mutation never sees the browser's.
 
@@ -280,7 +296,7 @@ Website visitors are not stored by Selestial: Vercel Web Analytics has them.
 | `META_TEST_EVENT_CODE` | **Convex**, testing only | No | Sends with Meta's Test Events code. **Required on any non-production backend**: without it nothing is sent from there. Remove it on production for normal delivery. |
 | `NEXT_PUBLIC_META_PIXEL_ID` | **Vercel** (Production) | No | Loads the browser Pixel on allowed pages, under an advertising choice. The same id as `META_PIXEL_ID`. |
 | `NEXT_PUBLIC_ATTRIBUTION_COOKIE` | **Vercel** (Production) | No | `1` writes `selestial_attr`. Turn on only after the cookie page lists it (below). |
-| `CAL_WEBHOOK_SECRET` | **Convex** | **Yes** | The secret of the Cal.com webhook (BOOKING_CREATED, BOOKING_REQUESTED, BOOKING_RESCHEDULED, BOOKING_CANCELLED, BOOKING_REJECTED → `https://<convex site>/webhooks/cal`). Without it no Cal.com booking is ever confirmed, so no `Schedule` is ever counted. |
+| `CAL_WEBHOOK_SECRET` | **Convex** (set in production 2026-12-12) | **Yes** | The secret of the Cal.com webhook (BOOKING_CREATED, BOOKING_REQUESTED, BOOKING_RESCHEDULED, BOOKING_CANCELLED, BOOKING_REJECTED → `https://<convex site>/webhooks/cal`). Without it no Cal.com booking is ever confirmed, so no `Schedule` is ever counted. |
 
 Setting a variable on Vercel does not make it available on Convex, or the other way round. Each one goes
 where the table says.

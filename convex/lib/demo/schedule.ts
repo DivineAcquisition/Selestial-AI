@@ -21,7 +21,7 @@ import type { Doc } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { mayRecordMetaEvent } from "../acquisition/metaGate";
 import { queueMetaEvent } from "../../metaConversions";
-import { chainConsent, chainTo, currentOf, firstVerifiedAt, scheduleEventId } from "./chain";
+import { chainConsent, chainTo, currentOf, firstVerifiedAt, providerOf, scheduleEventId } from "./chain";
 
 export { conversionRef, scheduleEventId } from "./chain";
 
@@ -43,6 +43,7 @@ export async function queueBookingSchedule(ctx: MutationCtx, row: Doc<"demoBooki
     eventName: "Schedule",
     eventId: scheduleEventId(root.uid),
     demoBookingId: root._id,
+    details: { provider: providerOf(current) },
     adsAllowed: true,
     occurredAt: firstVerifiedAt(chain) ?? current.verifiedAt,
     sourcePath: "/demo/confirmed",

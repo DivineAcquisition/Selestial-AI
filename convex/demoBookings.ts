@@ -24,7 +24,7 @@ import { GHL_SECRET_GRACE_MS, ghlSecretHint, ghlSecretHash, isGhlUid, newGhlSecr
 import { demoFocusValidator } from "./lib/demo/schema";
 import { introEligibility, introFor, recruiterCheckoutOn } from "./lib/demo/intro";
 import { checkedJourney, journeyArg, type JourneyArg } from "./lib/acquisition/journey";
-import { chainTo, conversionRef, firstVerifiedAt } from "./lib/demo/chain";
+import { chainTo, conversionRef, firstVerifiedAt, providerOf } from "./lib/demo/chain";
 import { queueBookingSchedule } from "./lib/demo/schedule";
 import { recordEvent } from "./lib/events";
 import { ghlAppointment } from "./prospects";
@@ -431,10 +431,6 @@ export const view = publicQuery({
     };
   },
 });
-
-function providerOf(row: Doc<"demoBookings">): "cal" | "ghl" | "iclosed" {
-  return row.provider ?? (isGhlUid(row.uid) ? "ghl" : isIclosedUid(row.uid) ? "iclosed" : "cal");
-}
 
 /**
  * The booking chain's conversion: the reference of its FIRST booking, so a reschedule is the same appointment (the

@@ -122,7 +122,7 @@ describe("Meta Schedule from the server", () => {
     expect(event.event_id).toBe(row.eventId);
     expect(event.event_source_url).toBe("https://www.selestial.io/demo/confirmed");
     expect(event.user_data).toEqual({ em: [await sha256Hex("lena@example.com")], fbp: ADS.fbp, fbc: `fb.1.${ADS.last.at}.${ADS.last.fbclid}`, client_user_agent: ADS.userAgent });
-    expect(event.custom_data).toEqual({ content_name: "selestial_call", content_category: "sales_call" });
+    expect(event.custom_data).toEqual({ content_name: "selestial_call", content_category: "sales_call", content_ids: ["platform"], content_type: "product", booking_provider: "cal" });
     // Never the attendee's name, plain email, the booking id or the campaign.
     expect(call.raw).not.toMatch(/Lena|example\.com|bk_ads_1|platform_calls/i);
     expect(call.body!.test_event_code).toBe("TEST123");

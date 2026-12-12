@@ -147,6 +147,7 @@ describe("Selestial's acquisition tracking", () => {
       const event = sent.body.data[0] as { event_name: string; event_id: string; action_source: string; event_source_url: string; user_data: Record<string, unknown> };
       expect(event).toMatchObject({ event_name: "CompleteRegistration", event_id: `registration_${companyId}`, action_source: "website" });
       expect(event.event_source_url).toMatch(/\/signup$/);
+      expect((sent.body.data[0] as { custom_data?: unknown }).custom_data).toEqual({ content_name: "company_registration", content_category: "signup", status: "registered" });
       expect(event.user_data.em).toEqual([await sha256Hex("owner-a@example.com")]);
       expect(event.user_data.external_id).toEqual([await sha256Hex(`selestial:company:${companyId}`)]);
       expect(event.user_data).toMatchObject({ fbp: ADS_JOURNEY.fbp, client_user_agent: ADS_JOURNEY.userAgent });
@@ -216,7 +217,9 @@ describe("Selestial's acquisition tracking", () => {
       expect(purchase).toMatchObject({ eventId: `purchase_${revenue[0]._id}`, status: "accepted", valueCents: 2900, currency: "USD", product: "recruiter" });
       expect(subscribe).toMatchObject({ eventId: `subscribe_${revenue[0]._id}`, status: "accepted", valueCents: 2900, currency: "USD", product: "recruiter" });
       const sent = metaCalls.find((call) => (call.body.data[0] as { event_name: string }).event_name === "Purchase")!;
-      expect(sent.body.data[0]).toMatchObject({ event_id: purchase.eventId, event_time: Math.floor(revenue[0].occurredAt / 1000), custom_data: { value: 29, currency: "USD", content_ids: ["recruiter"], content_type: "product" } });
+      expect(sent.body.data[0]).toMatchObject({ event_id: purchase.eventId, event_time: Math.floor(revenue[0].occurredAt / 1000), custom_data: { value: 29, currency: "USD", content_ids: ["recruiter"], content_type: "product", content_name: "recruiter_intro", content_category: "subscription", contents: [{ id: "recruiter", quantity: 1, item_price: 29 }], num_items: 1, order_id: revenue[0]._id, plan: "recruiter_intro" } });
+      const sentSubscribe = metaCalls.find((call) => (call.body.data[0] as { event_name: string }).event_name === "Subscribe")!;
+      expect(sentSubscribe.body.data[0]).toMatchObject({ custom_data: { value: 29, currency: "USD", content_name: "recruiter_intro", order_id: revenue[0]._id } });
 
       // Stripe delivers again, and sends a second event about the same invoice: nothing new.
       await deliver(t, paidEvent(companyId, { id: "in_first", amount_paid: 2900 }));
@@ -352,6 +355,12 @@ describe("Selestial's acquisition tracking", () => {
       await settle(t);
       const checkouts = (await rows(t, "metaEvents")).filter((row) => row.eventName === "InitiateCheckout");
       expect(checkouts.map((row) => [row.eventId, row.product])).toEqual([[`checkout_${intentId}`, "platform"]]);
+      expect(checkouts[0].details?.plan).toBe("operate");
+      const sentCheckout = metaCalls.find((call) => (call.body.data[0] as { event_name: string }).event_name === "InitiateCheckout")!;
+      // Only what Autumn quoted for the plan; the plan id names it.
+      const checkoutData = (sentCheckout.body.data[0] as { custom_data: Record<string, unknown> }).custom_data;
+      expect(checkoutData).toMatchObject({ content_ids: ["platform"], content_type: "product", content_name: "operate", content_category: "checkout", contents: [{ id: "platform", quantity: 1 }], num_items: 1, plan: "operate" });
+      if (checkouts[0].valueCents !== undefined) expect(checkoutData).toMatchObject({ value: checkouts[0].valueCents / 100, currency: checkouts[0].currency });
       // The visitor closes the payment page. Time passes; nothing was paid, and a trial never started.
       vi.setSystemTime(NOW + 2 * DAY);
       await t.action(internal.billing.syncCompany, { companyId });
@@ -360,17 +369,17 @@ describe("Selestial's acquisition tracking", () => {
       expect((await rows(t, "metaEvents")).filter((row) => row.eventName === "Purchase" || row.eventName === "Subscribe" || row.eventName === "StartTrial")).toHaveLength(0);
     });
 
-    it("sends StartTrial only once Autumn shows the trial running, with no price, and a $0 invoice is not a purchase", async () => {
+    it("sends StartTrial only once Autumn shows the trial running, at a value of 0, and a $0 invoice is not a purchase", async () => {
       const { t, companyId } = await paying("owner-trial");
       billing.seed(companyId, { plan: "operate", trialEndsAt: NOW + 14 * DAY, cardOnFile: true });
       await t.action(internal.billing.syncCompany, { companyId });
       await settle(t);
       const trials = (await rows(t, "metaEvents")).filter((row) => row.eventName === "StartTrial");
       expect(trials).toMatchObject([{ eventId: `trial_${companyId}`, status: "accepted", product: "platform" }]);
-      expect(trials[0].valueCents).toBeUndefined();
+      expect(trials[0]).toMatchObject({ valueCents: 0, currency: "USD", details: { plan: "operate", trialDays: 14 } });
       const sent = metaCalls.find((call) => (call.body.data[0] as { event_name: string }).event_name === "StartTrial")!;
-      expect(sent.body.data[0]).toMatchObject({ event_id: `trial_${companyId}`, custom_data: { content_ids: ["platform"], content_type: "product", content_name: "platform" } });
-      expect((sent.body.data[0] as { custom_data?: { value?: number } }).custom_data?.value).toBeUndefined();
+      // A trial is worth nothing until Stripe is paid: never the plan's price.
+      expect(sent.body.data[0]).toMatchObject({ event_id: `trial_${companyId}`, custom_data: { value: 0, currency: "USD", content_ids: ["platform"], content_type: "product", content_name: "operate", content_category: "trial", contents: [{ id: "platform", quantity: 1 }], num_items: 1, plan: "operate", trial_days: 14 } });
       await t.action(internal.billing.syncCompany, { companyId });
       await settle(t);
       expect((await rows(t, "metaEvents")).filter((row) => row.eventName === "StartTrial")).toHaveLength(1);
@@ -507,7 +516,7 @@ describe("Selestial's acquisition tracking", () => {
       const sent = metaCalls.find((call) => (call.body.data[0] as { event_name: string }).event_name === "FirstApplicantReceived")!;
       expect(sent.raw).not.toContain("maria.lopez@example.test");
       expect(sent.raw).not.toContain("Maria Lopez");
-      expect(sent.body.data[0]).toMatchObject({ custom_data: { content_ids: ["recruiter"], content_type: "product" } });
+      expect(sent.body.data[0]).toMatchObject({ custom_data: { content_ids: ["recruiter"], content_type: "product", content_name: "first_applicant", content_category: "recruiting" } });
 
       await apply(t, companyId, "indeed", { email: "sam.rivera@example.test" });
       await settle(t);

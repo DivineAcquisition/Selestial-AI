@@ -119,6 +119,18 @@ export const acquisitionTables = {
     product: v.optional(PRODUCT_VALIDATOR),
     valueCents: v.optional(v.number()),
     currency: v.optional(v.string()),
+    /**
+     * What the event is about, beyond product and value, as fixed words Selestial chose: the Autumn plan id, the
+     * trial's length, the price offer, the booking calendar. Never a name, an email or anything an Owner typed.
+     */
+    details: v.optional(
+      v.object({
+        plan: v.optional(v.string()),
+        trialDays: v.optional(v.number()),
+        offer: v.optional(v.string()),
+        provider: v.optional(v.string()),
+      }),
+    ),
     /** When the business event happened (seconds are derived from this). Never moved by a retry. */
     occurredAt: v.number(),
     /** Host role and path the event is said to have happened on, without any query string. */

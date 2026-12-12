@@ -293,7 +293,7 @@ export const storeAccount = internalMutation({
     if (billingState().connected) await subscriptionNotices(ctx, args.companyId, args.env, before, projection, now);
     // A trial counts only once Autumn itself shows it running. Opening the payment page does not.
     if (billingState().connected && projection.plan && projection.subscription.trialEndsAt) {
-      await recordTrialActivated(ctx, { companyId: args.companyId, autumnPlanId: projection.autumnPlanId, at: projection.subscription.startedAt ?? now });
+      await recordTrialActivated(ctx, { companyId: args.companyId, autumnPlanId: projection.autumnPlanId, at: projection.subscription.startedAt ?? now, endsAt: projection.subscription.trialEndsAt });
     }
     // The holiday offer's team setup: opened once Autumn shows the trial bought under it running (convex/teamSetup.ts).
     if (billingState().connected && projection.plan) await openTeamSetup(ctx, { companyId: args.companyId, env: args.env, trialRunning: typeof projection.subscription.trialEndsAt === "number" && projection.subscription.trialEndsAt > now, now });
@@ -748,7 +748,7 @@ export const intentAnswered = internalMutation({
     if (!intent) return;
     await ctx.db.patch(intent._id, { stage: args.stage, preview: args.preview ? JSON.parse(args.preview) : intent.preview, url: args.url, problem: args.problem?.slice(0, 300), ...(args.stripeInvoiceId ? { stripeInvoiceId: args.stripeInvoiceId } : {}), updatedAt: Date.now() });
     // A real payment page was opened for a plan: InitiateCheckout (convex/acquisition.ts), once per purchase attempt.
-    if (args.stage === "payment_needed" && args.url && intent.stage !== "payment_needed") await recordCheckoutOpened(ctx, intent);
+    if (args.stage === "payment_needed" && args.url && intent.stage !== "payment_needed") await recordCheckoutOpened(ctx, (await ctx.db.get(intent._id)) ?? intent);
     // A $199 purchase that was refused or never reached billing gives its reserved place back at once.
     if (args.stage === "failed" && intent.offer === "recruiter_intro") {
       const intro = await introFor(ctx, intent.companyId, intent.env);

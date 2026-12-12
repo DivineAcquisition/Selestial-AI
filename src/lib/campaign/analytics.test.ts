@@ -32,7 +32,7 @@ describe("a confirmed booking", () => {
     resetPixelForTests(); // a refresh: the in-memory guard is gone, the browser's memory isn't
     expect(trackConfirmedBooking({ ref: REF, provider: "iclosed" })).toBe(false);
     expect(fbq).toHaveBeenCalledTimes(1);
-    expect(fbq.mock.calls[0]).toEqual(["track", "Schedule", { content_name: "selestial_call", content_category: "iclosed" }, { eventID: `schedule_${REF}` }]);
+    expect(fbq.mock.calls[0]).toEqual(["track", "Schedule", { content_name: "selestial_call", content_category: "sales_call", content_type: "product", content_ids: ["platform"], booking_provider: "iclosed" }, { eventID: `schedule_${REF}` }]);
   });
 
   it("ignores anything that isn't an opaque reference", () => {
