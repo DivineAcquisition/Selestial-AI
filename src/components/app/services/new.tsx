@@ -215,6 +215,7 @@ function ImportPricing() {
       setKind(/\.csv$/i.test(picked.name) ? "csv" : "text");
       setError(null);
     };
+    reader.onerror = () => setError("That file couldn’t be read. Choose it again, or paste the price list below.");
     reader.readAsText(picked);
   };
   return (
@@ -224,7 +225,11 @@ function ImportPricing() {
         <p className="mt-1 text-sm text-muted-foreground">Selestial reads each line, keeps where it came from, and flags anything unclear: a price with no unit, &ldquo;per hour&rdquo; without saying per cleaner or per crew, a missing scope, or a duplicate. Nothing becomes a service until you review it, and nothing goes live until it is published. Reading a file costs nothing.</p>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <input ref={file} type="file" accept=".csv,.txt,text/csv,text/plain" className="sr-only" onChange={(event) => event.target.files?.[0] && read(event.target.files[0])} aria-label="Choose a CSV or text file" />
+        <input ref={file} type="file" accept=".csv,.txt,text/csv,text/plain" className="sr-only" onChange={(event) => {
+            const picked = event.target.files?.[0];
+            event.target.value = "";
+            if (picked) read(picked);
+          }} aria-label="Choose a CSV or text file" />
         <Button variant="secondary" size="sm" onClick={() => file.current?.click()}>
           <FileSpreadsheet aria-hidden /> Choose a CSV or text file
         </Button>

@@ -26,6 +26,7 @@ import { finishReason, inArea, load, recalc, requestReason, REQUEST_WORDS, view 
 import { newToken, tokenHash } from "./lib/booking/tokens";
 import { userError } from "./lib/errors";
 import { recordEvent } from "./lib/events";
+import { allow } from "./lib/rateLimit";
 import { stripeConfig } from "./lib/finance/stripe";
 import { liveTaskByKey, openTask } from "./lib/taskState";
 import { normalizePostalCode } from "./lib/settings/business";
@@ -118,7 +119,7 @@ export const paymentAttempt = bookingQuery({
     if (!ctx.booking?.open) return null;
     const { session } = ctx.booking;
     const payment = await ctx.db.get(args.paymentId);
-    if (!payment || !session.invoiceId || payment.invoiceId !== session.invoiceId) return null;
+    if (!payment || !session.invoiceId || payment.companyId !== session.companyId || payment.invoiceId !== session.invoiceId) return null;
     if (payment.square) {
       return {
         status: payment.status,
@@ -472,7 +473,9 @@ export const paymentReturned = bookingMutation({
   args: { paymentId: v.id("payments") },
   handler: async (ctx, args) => {
     const payment = await ctx.db.get(args.paymentId);
-    if (!payment || payment.invoiceId !== ctx.session.invoiceId || payment.source === "manual") return { ok: false };
+    if (!payment || !ctx.session.invoiceId || payment.companyId !== ctx.companyId || payment.invoiceId !== ctx.session.invoiceId || payment.source === "manual") return { ok: false };
+    // Share the invoice link's limit so opening the booking on another device cannot double the allowance.
+    if (!(await allow(ctx, `pay-return:${payment._id}`, 10, 10 * MINUTE))) return { ok: false };
     await ctx.scheduler.runAfter(0, payment.source === "square" ? internal.financeSquarePay.syncPayment : internal.financeStripe.syncPayment, { paymentId: payment._id });
     return { ok: true };
   },

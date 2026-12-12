@@ -25,6 +25,7 @@ import type { Id } from "../../../../convex/_generated/dataModel";
 import { Card } from "./bits";
 import type { Profile } from "./profile";
 import { SUPPORTING_KINDS } from "../../../../convex/lib/agreements/catalog";
+import { openInNewTab } from "@/lib/app/new-tab";
 
 type Docs = NonNullable<ReturnType<typeof useQuery<typeof api.clientDocuments.documents>>>;
 type Agreement = Docs["agreements"][number];
@@ -211,10 +212,7 @@ function Files({ files, today }: { files: Docs["files"]; today: string }) {
               variant="outline"
               disabled={busy}
               onClick={() =>
-                void run(async () => {
-                  const { url } = await download({ companyId, fileId: f.id as Id<"agreementFiles"> });
-                  window.open(url, "_blank", "noopener");
-                })
+                void run(() => openInNewTab(async () => (await download({ companyId, fileId: f.id as Id<"agreementFiles"> })).url))
               }
             >
               <Download aria-hidden /> Download

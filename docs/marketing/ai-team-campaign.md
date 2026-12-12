@@ -50,6 +50,24 @@ so it never covers the calendar; it sits above the safe-area inset and hides whi
 No site navigation; footer keeps Privacy, Terms, Cookies, Security, Contact and Cookie preferences. The page is
 `noindex, follow` (a paid landing page) and listed in the consent allow-list (`src/lib/consent/pages.ts`).
 
+**Positioning (December 12, 2026).** The qualifier reads "For cleaning companies with 3–15 cleaners" (one line on a
+360px phone), and the headline is the value proposition, "Grow your cleaning company without becoming responsible
+for more of its daily work.", its end (`HERO.highlight`) in violet as on the Recruiter page. A **comparison**
+(`COMPARE`, `#compare`) follows the capacity section: the usual software pitch next to the responsibility each agent
+takes on, as a real table (stacked rows on phones), naming no other product.
+
+**Holiday offer (until January 31, 2027).** While `api.founding.status` returns `holiday` (the offer runs, the Operate
+trial and the early-user price are both on) and an early-user place is left (`src/lib/founding/view.ts`
+`holidayFrom`), the access root shows an offer card (`#holiday`, `src/components/holiday/offer.tsx`) after the
+customer story: 7-day free trial, then $199/month for 12 months, then $299, the $1.00 card check, places left and the
+end date, with **Start your 7-day free trial** (sign-up on the app host with Operate chosen) and "talk first", which
+scrolls to the calendar. The hero adds a quiet "Holiday offer" link beside the button. Founding Access (`/founding`)
+switches to the same terms: the trial is its one action, the offer card replaces the enrollment card and the claim
+form, and the price lines, payment terms, questions and sticky bar say the trial's terms instead of "no trial". Its
+"Talk with us" now opens the access host's booking page. Words: `src/lib/holiday/content.ts`. When the offer ends,
+both pages read as before with no change. Clicks are analytics only (`ai_team_trial_clicked`,
+`founding_trial_selected`); the trial itself is counted on the server (StartTrial).
+
 ## Calendar
 
 The access host always uses iClosed (the 7-day switch to GHL was removed on December 2, 2026, at the owner's

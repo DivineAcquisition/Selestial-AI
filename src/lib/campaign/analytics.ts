@@ -5,6 +5,8 @@
  *
  *   landing view          PageView + ViewContent(platform), sent by Trackers on /ai-team
  *   CTA click             ai_team_cta_clicked { position }            analytics only, never a conversion
+ *   holiday trial click   ai_team_trial_clicked { position }          analytics only; the trial itself is counted
+ *                         on the server (StartTrial, convex/acquisition.ts) once Autumn shows it running
  *   calendar shown        ai_team_calendar_shown { provider }          analytics only
  *   calendar failed       ai_team_calendar_failed { provider }         analytics only
  *   calendar engaged      calendar_engaged { provider } + Meta custom "CalendarEngaged", once per page view, when
@@ -21,7 +23,7 @@
  */
 import { trackPixel, trackPixelCustom } from "@/lib/meta/pixel";
 
-export type CampaignEvent = "ai_team_cta_clicked" | "ai_team_calendar_shown" | "ai_team_calendar_failed" | "calendar_engaged" | "ai_team_video_started" | "ai_team_video_completed" | "booking_confirmed";
+export type CampaignEvent = "ai_team_cta_clicked" | "ai_team_trial_clicked" | "ai_team_calendar_shown" | "ai_team_calendar_failed" | "calendar_engaged" | "ai_team_video_started" | "ai_team_video_completed" | "booking_confirmed";
 
 type Win = Window & { va?: (...args: unknown[]) => void; gtag?: (...args: unknown[]) => void };
 

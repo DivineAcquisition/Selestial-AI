@@ -303,7 +303,7 @@ export const sendPhoneCode = portalMutation({
       { code },
     );
     await ctx.db.patch(codeId, { messageId: message._id });
-    if (message.status === "not_sent") throw userError(`We could not text a code: ${message.problem ?? "texting is not set up"} You can confirm your details for the office to check instead.`);
+    if (message.status === "not_sent") throw userError("We could not text a code. You can confirm your details for the office to check instead.");
     return { sentTo: maskAddress("sms", phone) };
   },
 });

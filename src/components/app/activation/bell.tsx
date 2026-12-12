@@ -45,7 +45,7 @@ export function NotificationBell() {
         <div className="flex items-center justify-between border-b border-border py-3 pr-12 pl-4">
           <SheetTitle className="text-sm font-semibold text-strong">Notifications</SheetTitle>
           {unread ? (
-            <button type="button" onClick={() => void markAll({ companyId })} className="text-xs font-medium text-brand-600 underline-offset-4 hover:underline">
+            <button type="button" onClick={() => void markAll({ companyId }).catch(() => undefined)} className="text-xs font-medium text-brand-600 underline-offset-4 hover:underline">
               Mark all read
             </button>
           ) : null}

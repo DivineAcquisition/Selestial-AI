@@ -1,5 +1,7 @@
 "use client";
 
+import { InputNotice } from "@/lib/app/request-error";
+
 /**
  * Marketing's Playbook: a short form, filled in from the company's records where it can be, that every campaign and
  * draft reads. The claims ads may make are confirmed here, one by one, by an Owner or Manager; nothing else may be
@@ -104,7 +106,7 @@ function SetupForm({ view, savedHere, onSaved }: { view: SetupView; savedHere: b
       const cents = (text: string, label: string) => {
         if (!text.trim()) return undefined;
         const value = centsFrom(text);
-        if (value === null) throw new Error(`${label}: write an amount, like 25 or 25.50.`);
+        if (value === null) throw new InputNotice(`${label}: write an amount, like 25 or 25.50.`);
         return value;
       };
       const whole = (text: string) => (text.trim() ? Math.round(Number(text)) : undefined);

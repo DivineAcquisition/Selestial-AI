@@ -17,6 +17,7 @@ import { useStableQuery } from "@/lib/app/stable-query";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { WORKFLOW } from "@/lib/app/agreements";
+import { openInNewTab } from "@/lib/app/new-tab";
 
 const TONE = { todo: "outline", needs_changes: "warning", office_review: "info", waiting_on_office: "warning", done: "success", not_needed: "outline" } as const;
 
@@ -58,7 +59,7 @@ export function GuidedStatusCard({ cleanerId }: { cleanerId: Id<"cleaners"> }) {
             <span className="flex flex-wrap items-center gap-2">
               <Badge variant={TONE[step.state]} size="sm">{data.stepWords[step.state]}</Badge>
               {step.type === "signature" && data.agreement?.youCanCountersign ? (
-                <Button size="xs" variant="primary" loading={busy} onClick={() => void run(async () => window.open((await countersign({ companyId, cleanerId })).url, "_blank", "noopener"))}>
+                <Button size="xs" variant="primary" loading={busy} onClick={() => void run(() => openInNewTab(async () => (await countersign({ companyId, cleanerId })).url))}>
                   Countersign
                 </Button>
               ) : null}
@@ -68,7 +69,7 @@ export function GuidedStatusCard({ cleanerId }: { cleanerId: Id<"cleaners"> }) {
                 </Button>
               ) : null}
               {step.type === "payment_setup" && data.tax?.hasDocument && data.mayConfirmPay ? (
-                <Button size="xs" variant="ghost" loading={busy} onClick={() => void run(async () => window.open((await download({ companyId, cleanerId })).url, "_blank", "noopener"))}>
+                <Button size="xs" variant="ghost" loading={busy} onClick={() => void run(() => openInNewTab(async () => (await download({ companyId, cleanerId })).url))}>
                   Tax document
                 </Button>
               ) : null}

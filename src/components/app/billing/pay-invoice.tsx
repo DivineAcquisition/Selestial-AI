@@ -42,14 +42,20 @@ export function PayInvoice({ invoiceId, label, methodId, onPaid, size = "sm", va
     if (request?.status !== "needs_action" || !secret || !key || !requestId || handled.current === secret) return;
     handled.current = secret;
     void (async () => {
-      const stripe = await platformStripe(key);
-      if (!stripe) {
-        setBankProblem("The secure payment window couldn't load. Check your connection and try again.");
-        return;
+      try {
+        const stripe = await platformStripe(key);
+        if (!stripe) {
+          stripes.delete(key);
+          setBankProblem("The secure payment window couldn't load. Check the invoice status before trying again.");
+          return;
+        }
+        await stripe.handleNextAction({ clientSecret: secret });
+        // The server checks the existing invoice even if the bank declined.
+        await authenticated({ companyId, requestId });
+      } catch {
+        stripes.delete(key);
+        setBankProblem("We couldn’t confirm the bank’s response. Check the invoice status before trying again.");
       }
-      const result = await stripe.handleNextAction({ clientSecret: secret });
-      if (result.error) setBankProblem(result.error.message ?? "The bank didn't approve the payment.");
-      await authenticated({ companyId, requestId }).catch(() => undefined);
     })();
   }, [request?.status, request?.clientSecret, request?.publishableKey, requestId, authenticated, companyId]);
 
@@ -60,7 +66,8 @@ export function PayInvoice({ invoiceId, label, methodId, onPaid, size = "sm", va
     }
   }, [request?.status, onPaid]);
 
-  const working = busy || request?.status === "pending" || request?.status === "needs_action";
+  const needsCheck = Boolean(bankProblem && requestId && request?.status === "needs_action");
+  const working = busy || (requestId !== null && request === undefined) || request?.status === "pending" || (request?.status === "needs_action" && !needsCheck);
   return (
     <span className="inline-grid gap-1">
       {request?.status === "done" ? (
@@ -74,13 +81,18 @@ export function PayInvoice({ invoiceId, label, methodId, onPaid, size = "sm", va
           loading={working}
           onClick={() =>
             void run(async () => {
+              if (needsCheck && requestId) {
+                await authenticated({ companyId, requestId });
+                setBankProblem(null);
+                return;
+              }
               setBankProblem(null);
               told.current = false;
               setRequestId(await pay({ companyId, invoiceId, ...(methodId ? { methodId } : {}) }));
             })
           }
         >
-          {request?.status === "needs_action" ? "Waiting for your bank…" : label}
+          {needsCheck ? "Check invoice status" : request?.status === "needs_action" ? "Waiting for your bank…" : label}
         </Button>
       )}
       {request?.status === "failed" && request.problem ? (
@@ -88,7 +100,7 @@ export function PayInvoice({ invoiceId, label, methodId, onPaid, size = "sm", va
           {request.problem}
         </span>
       ) : null}
-      {bankProblem ? (
+      {needsCheck ? (
         <span role="alert" className="text-xs text-destructive-foreground">
           {bankProblem}
         </span>

@@ -15,6 +15,7 @@ import { plainText } from "@/lib/app/chat/markdown";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
+import { copiedLabel, useCopy } from "@/lib/app/clipboard";
 
 type Mode = "read" | "edit" | "compare";
 
@@ -49,7 +50,7 @@ export function DocumentWorkspace({ artifactId, onClose }: { artifactId: string;
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const { state, copied, copy } = useCopy(1600);
   const doc = useQuery(api.chatArtifacts.get, { companyId, artifactId, version: version ?? undefined });
   const older = useQuery(api.chatArtifacts.get, compareTo ? { companyId, artifactId, version: compareTo } : "skip");
   const save = useMutation(api.chatArtifacts.save);
@@ -247,14 +248,9 @@ export function DocumentWorkspace({ artifactId, onClose }: { artifactId: string;
           <Button
             size="sm"
             variant="outline"
-            onClick={() => {
-              void navigator.clipboard?.writeText(content).then(() => {
-                setCopied(true);
-                setTimeout(() => setCopied(false), 1600);
-              });
-            }}
+            onClick={() => void copy(content)}
           >
-            {copied ? <CheckCircle2 className="size-3.5" aria-hidden /> : <Copy className="size-3.5" aria-hidden />} {copied ? "Copied" : "Copy"}
+            {copied ? <CheckCircle2 className="size-3.5" aria-hidden /> : <Copy className="size-3.5" aria-hidden />} {copiedLabel(state, "Copy")}
           </Button>
           <Button size="sm" variant="outline" onClick={() => download(`${fileName(doc.title)}-v${doc.version?.version}.md`, content, "text/markdown")}>
             <Download className="size-3.5" aria-hidden /> Markdown

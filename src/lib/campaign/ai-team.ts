@@ -9,7 +9,14 @@
  * The one exception is CASE_STUDY below: a customer result the owner confirmed, shown only while it is approved.
  */
 import type { VideoSource } from "@/lib/demo/video";
+import { agentDisplayName, BONUS_AGENTS, INCLUDED_AGENTS, listNames } from "@/lib/marketing/catalog";
 import type { PlanAgentId } from "@/lib/marketing/content";
+
+/** The agents Operate includes, from the billing catalog (convex/lib/billing/catalog.ts), never a hand-kept list. */
+const INCLUDED = listNames(INCLUDED_AGENTS.map(agentDisplayName));
+const COUNT_WORDS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
+const INCLUDED_COUNT = COUNT_WORDS[INCLUDED_AGENTS.length] ?? String(INCLUDED_AGENTS.length);
+const BONUS = listNames(BONUS_AGENTS.map(agentDisplayName));
 
 export const AI_TEAM_PATH = "/ai-team";
 /** The booking section every primary button scrolls to. */
@@ -72,7 +79,8 @@ export const CTA = {
  * no experiment framework. Written in sentence case; the badge shows it in capitals.
  */
 export const QUALIFIERS = {
-  team: "Running a cleaning company with a team and recurring clients?",
+  /** The positioning of December 12, 2026: owner-operated companies with 3–15 cleaners. Short enough for one line on a phone. */
+  team: "For cleaning companies with 3–15 cleaners",
   revenue: "Running a cleaning company generating $10K+/month?",
 } as const;
 export const ACTIVE_QUALIFIER: keyof typeof QUALIFIERS = "team";
@@ -85,12 +93,15 @@ export const ACTIVE_QUALIFIER: keyof typeof QUALIFIERS = "team";
  */
 export const HERO = {
   qualifier: QUALIFIERS[ACTIVE_QUALIFIER],
-  headline: "Take on more cleaning clients without taking on more of the daily work.",
+  /** The positioning of December 12, 2026 ("grow without losing control"). */
+  headline: "Grow your cleaning company without becoming responsible for more of its daily work.",
+  /** Must be the end of `headline`: it is shown in violet, as on the Recruiter page. */
+  highlight: "without becoming responsible for more of its daily work.",
   subhead:
-    "Selestial’s AI agents handle lead follow-up, applicant coordination, dispatch and customer follow-through through a monthly subscription, with your setup and migration scope agreed before you start.",
+    "Selestial’s AI agents take on applicant follow-up, cleaner coverage, quote follow-up and customer retention within the standards you set, so your business grows while the decisions stay yours.",
   supporting: "See what you can delegate, what setup requires and which plan fits your business.",
   proof: [
-    { icon: "team", title: "Five agents, one workspace", body: "Sales, Recruiter, Dispatch, Retention and Care" },
+    { icon: "team", title: `${INCLUDED_COUNT} agents, one workspace`, body: INCLUDED },
     { icon: "shield", title: "A permission for every action", body: "Beyond your limits, it waits for you" },
     { icon: "import", title: "Guided import", body: "From your current software’s export or a spreadsheet" },
     { icon: "meter", title: "One monthly plan", body: "Texts, calls and extra AI usage priced openly" },
@@ -220,6 +231,26 @@ export const MOVING = {
 } as const;
 
 /** The section before the work: why growth runs into the owner's own time. Uses BURDEN's cards. */
+/**
+ * The comparison (the positioning of December 12, 2026): what software usually promises next to the responsibility
+ * Selestial's agents take on. Each right-hand line is work an agent does today (convex/lib/departments.ts). No other
+ * product is named.
+ */
+export const COMPARE = {
+  id: "compare",
+  headline: "Most software helps you manage the work. Selestial takes responsibility for it.",
+  intro: "Scheduling and CRM tools organize your business, but the follow-up still waits on you. Selestial’s agents carry it forward within your standards and bring you the decisions.",
+  columns: { usual: "The usual software pitch", selestial: "With Selestial" },
+  close: "Grow without losing control: you set the standards, the agents carry the work.",
+  rows: [
+    { usual: "Manage your applicants", selestial: "Delegate applicant follow-up", agent: "Recruiter" },
+    { usual: "Organize your calendar", selestial: "Coordinate cleaner coverage", agent: "Dispatch" },
+    { usual: "Track your estimates", selestial: "Follow up on outstanding quotes", agent: "Sales" },
+    { usual: "Store customer information", selestial: "Identify and act on retention opportunities", agent: "Retention" },
+    { usual: "Manage your workflows", selestial: "Give agents responsibilities within your standards", agent: "Every agent" },
+  ],
+} as const;
+
 export const LIMIT = {
   id: BURDEN.id,
   headline: "Your next stage of growth needs more capacity—not more of your evenings.",
@@ -299,7 +330,7 @@ export const FAQ = {
     },
     {
       q: "What is included, and what usage costs extra?",
-      a: "The Operate plan is $299 a month ($199 a month for your first 12 months for the first 25 companies, while places last). It includes Sales, Recruiter, Dispatch, Retention and Care, the workspace, and a monthly allowance of Selestial Credits for AI work. Text messages, calls and other outside services are measured separately and priced openly. When credits run out, new AI work pauses; nothing is bought automatically. Implementation and migration help beyond the guided import are scoped separately.",
+      a: `The Operate plan is $299 a month ($199 a month for your first 12 months for the first 25 companies, while places last). It includes ${INCLUDED} (early users also get ${BONUS}), the workspace, and a monthly allowance of Selestial Credits for AI work. Text messages, calls and other outside services are measured separately and priced openly. When credits run out, new AI work pauses; nothing is bought automatically. Implementation and migration help beyond the guided import are scoped separately.`,
     },
   ],
 } as const;

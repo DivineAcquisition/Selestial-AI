@@ -21,6 +21,7 @@ import { Modal } from "@/components/app/modal";
 import { Notice } from "@/components/app/services/shared";
 import { BookingSurface, useSessionActions } from "@/components/booking/renderer";
 import { buttonVariants } from "@/components/ui/button-variants";
+import { copiedLabel, copyText } from "@/lib/app/clipboard";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 
@@ -30,6 +31,7 @@ import { STEP_LABELS, type Definition, type StepId } from "../../../../convex/li
 import { signBookingAgreement } from "../../../app/b/actions";
 import { Inspector, type BuilderData } from "./inspector";
 import { Checkbox, RadioButtonGroup, SegmentedControl } from "@/components/ui/selection";
+import { openInNewTab } from "@/lib/app/new-tab";
 
 const ROOT = "/app/agents/sales/booking-forms";
 const STATUS_WORDS: Record<string, { label: string; variant: "success" | "outline" | "warning" | "info" }> = {
@@ -229,10 +231,10 @@ export function ExperienceBuilder({ experienceId }: { experienceId: Id<"bookingE
           {canEdit ? (
             <button
               type="button"
-              onClick={async () => {
+              onClick={() => void openInNewTab(async () => {
                 const fresh = await restartTest();
-                if (fresh) window.open(`/b/resume#${fresh}`, "_blank", "noopener");
-              }}
+                return fresh ? `/b/resume#${fresh}` : null;
+              })}
               className={buttonVariants({ variant: "outline", size: "sm" })}
             >
               <Sparkle aria-hidden /> Test booking
@@ -447,18 +449,17 @@ function Checklist({ items }: { items: { severity: "blocker" | "warning"; messag
 }
 
 function CopyButton({ value, label }: { value: string; label: string }) {
-  const [done, setDone] = useState(false);
+  const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
   return (
     <button
       type="button"
       onClick={async () => {
-        await navigator.clipboard.writeText(value).catch(() => undefined);
-        setDone(true);
-        window.setTimeout(() => setDone(false), 1500);
+        setState((await copyText(value)) ? "copied" : "failed");
+        window.setTimeout(() => setState("idle"), 2000);
       }}
       className={buttonVariants({ variant: "outline", size: "xs" })}
     >
-      <Copy aria-hidden /> {done ? "Copied" : label}
+      <Copy aria-hidden /> <span aria-live="polite">{copiedLabel(state, label)}</span>
     </button>
   );
 }

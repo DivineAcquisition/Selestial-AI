@@ -16,6 +16,7 @@ import { Select } from "@/components/ui/selection";
 
 import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
+import { openInNewTab } from "@/lib/app/new-tab";
 
 const BOARDS: Record<string, string> = { indeed: "Indeed", ziprecruiter: "ZipRecruiter" };
 const NEEDS_ADDRESS = ["relay_unverified", "notification_only", "missing", "conflict"];
@@ -140,16 +141,8 @@ export function FileLink({ attachmentId, fileName }: { attachmentId: Id<"applica
       className="inline-flex min-w-0 items-center gap-2 text-left text-strong underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500"
       onClick={async () => {
         setProblem(null);
-        const opened = window.open("", "_blank", "noopener");
-        try {
-          const url = await convex.query(api.applications.attachmentUrl, { companyId, attachmentId });
-          if (!url) throw new Error("gone");
-          if (opened) opened.location.href = url;
-          else window.location.href = url;
-        } catch {
-          opened?.close();
-          setProblem("This file isn't available any more.");
-        }
+        const opened = await openInNewTab(() => convex.query(api.applications.attachmentUrl, { companyId, attachmentId })).catch(() => false);
+        if (!opened) setProblem("This file isn't available any more.");
       }}
     >
       <Paperclip className="size-4 shrink-0 text-muted-foreground" aria-hidden />

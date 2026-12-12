@@ -33,7 +33,7 @@ export function SetupContinuation() {
   if (setup.checklistDismissed) {
     return (
       <p className="text-xs text-muted-foreground">
-        <button type="button" className="font-medium text-[#5126c7] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500" onClick={() => void reopen({ companyId })}>
+        <button type="button" className="font-medium text-[#5126c7] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500" onClick={() => void reopen({ companyId }).catch(() => undefined)}>
           Show setup progress
         </button>
       </p>
@@ -68,7 +68,7 @@ export function SetupContinuation() {
             {started ? countWords(started.counts) : "Your answers are saved. Nothing has been prepared and no agent work has started."}
           </p>
         </div>
-        <Button variant="ghost" size="icon-sm" aria-label="Hide setup progress" onClick={() => void dismiss({ companyId })}>
+        <Button variant="ghost" size="icon-sm" aria-label="Hide setup progress" onClick={() => void dismiss({ companyId }).catch(() => undefined)}>
           <X aria-hidden />
         </Button>
       </div>

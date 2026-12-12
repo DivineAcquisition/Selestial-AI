@@ -1,5 +1,6 @@
 "use client";
 
+import { InputNotice } from "@/lib/app/request-error";
 import { useMutation, useQuery } from "convex/react";
 import { useEffect, useRef, useState } from "react";
 
@@ -64,12 +65,12 @@ function Composer({ agent, name, disabled, busy, working, onSend, onStop, contex
       const picture = PICTURE_TYPES.includes(picked.type);
       setPictures((list) => [...list, { key, name: picked.name, preview: picture ? URL.createObjectURL(picked) : "", picture, storageId: null, error: null }]);
       try {
-        if (!picture && !DOCUMENT_TYPES.includes(picked.type)) throw new Error("Attach a picture (PNG, JPEG, WebP), a PDF, a Word file or a text file.");
-        if (picture && picked.size > 5 * 1024 * 1024) throw new Error("Pictures up to 5 MB.");
-        if (!picture && picked.size > 20 * 1024 * 1024) throw new Error("Documents up to 20 MB.");
+        if (!picture && !DOCUMENT_TYPES.includes(picked.type)) throw new InputNotice("Attach a picture (PNG, JPEG, WebP), a PDF, a Word file or a text file.");
+        if (picture && picked.size > 5 * 1024 * 1024) throw new InputNotice("Pictures up to 5 MB.");
+        if (!picture && picked.size > 20 * 1024 * 1024) throw new InputNotice("Documents up to 20 MB.");
         const url = await uploadUrl({ companyId });
         const response = await fetch(url, { method: "POST", headers: { "Content-Type": picked.type }, body: picked });
-        if (!response.ok) throw new Error("The upload didn't finish.");
+        if (!response.ok) throw new InputNotice("The upload didn't finish.");
         const { storageId } = (await response.json()) as { storageId: string };
         await register({ companyId, storageId: storageId as Id<"_storage"> });
         setPictures((list) => list.map((p) => (p.key === key ? { ...p, storageId } : p)));

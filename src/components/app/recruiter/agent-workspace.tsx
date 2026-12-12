@@ -14,9 +14,10 @@ import { ArrowClockwise, Check } from "@phosphor-icons/react";
 import { useMutation } from "convex/react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import Image from "next/image";
-import { useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 
 import { useCompany } from "@/components/app/company";
+import { messageOf } from "@/lib/app/request-error";
 
 import { api } from "../../../../convex/_generated/api";
 import type { OnboardingState } from "./onboarding";
@@ -187,7 +188,13 @@ export function AgentPlan({ state, title = "Recruiter's plan", bare = false }: {
   const rows = planOf(state);
   const all = flat(rows);
   const done = all.filter((row) => row.status === "done").length;
-  const onRetry = state.owner ? (key: NonNullable<PlanRow["retry"]>) => void retry({ companyId, key }).catch(() => undefined) : undefined;
+  const [retryProblem, setRetryProblem] = useState<string | null>(null);
+  const onRetry = state.owner
+    ? (key: NonNullable<PlanRow["retry"]>) => {
+        setRetryProblem(null);
+        void retry({ companyId, key }).catch((caught: unknown) => setRetryProblem(messageOf(caught)));
+      }
+    : undefined;
   return (
     <div className={bare ? "" : "rounded-xl border border-[#ece8f8] bg-[#fcfbff] p-3.5"}>
       <style>{`.plan-check{stroke-dashoffset:0}@media (prefers-reduced-motion:no-preference){html:not([data-calm="true"]) .plan-check{animation:plan-check-draw .24s cubic-bezier(.23,1,.32,1) both}}@keyframes plan-check-draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}`}</style>
@@ -202,6 +209,7 @@ export function AgentPlan({ state, title = "Recruiter's plan", bare = false }: {
           <AgentRows key={row.id} row={row} calm={calm} onRetry={onRetry} />
         ))}
       </ul>
+      {retryProblem ? <p role="alert" className="mt-2 text-xs text-destructive-foreground">{retryProblem}</p> : null}
     </div>
   );
 }

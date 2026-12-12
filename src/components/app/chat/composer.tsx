@@ -1,5 +1,6 @@
 "use client";
 
+import { InputNotice } from "@/lib/app/request-error";
 import { useMutation, useQuery } from "convex/react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 
@@ -206,16 +207,16 @@ export function Composer({
       try {
         const document = /\.(pdf|docx)$/i.test(one.name);
         const image = /\.(png|jpe?g|webp|gif)$/i.test(one.name);
-        if (!document && !image && !/\.(txt|md|markdown|csv|json)$/i.test(one.name)) throw new Error("Only PDFs, Word files, images and text files (.pdf, .docx, .png, .jpg, .webp, .gif, .txt, .md, .csv, .json) can be read.");
-        if (one.size > (document ? 10 * 1024 * 1024 : image ? 5 * 1024 * 1024 : 512 * 1024)) throw new Error(document ? "Larger than 10 MB." : image ? "Larger than 5 MB." : "Larger than 512 KB.");
+        if (!document && !image && !/\.(txt|md|markdown|csv|json)$/i.test(one.name)) throw new InputNotice("Only PDFs, Word files, images and text files (.pdf, .docx, .png, .jpg, .webp, .gif, .txt, .md, .csv, .json) can be read.");
+        if (one.size > (document ? 10 * 1024 * 1024 : image ? 5 * 1024 * 1024 : 512 * 1024)) throw new InputNotice(document ? "Larger than 10 MB." : image ? "Larger than 5 MB." : "Larger than 512 KB.");
         const url = await uploadUrl({ companyId });
         const response = await fetch(url, { method: "POST", headers: { "Content-Type": one.type || "text/plain" }, body: one });
-        if (!response.ok) throw new Error("The upload did not finish.");
+        if (!response.ok) throw new InputNotice("The upload did not finish.");
         const { storageId } = (await response.json()) as { storageId: string };
         await register({ companyId, storageId: storageId as never });
         setUploads((before) => before.map((upload) => (upload.id === id ? { ...upload, storageId } : upload)));
       } catch (caught) {
-        const words = caught instanceof Error && !("data" in (caught as object)) ? caught.message : messageOf(caught);
+        const words = messageOf(caught);
         setUploads((before) => before.map((upload) => (upload.id === id ? { ...upload, error: words } : upload)));
       }
     }

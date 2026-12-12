@@ -72,7 +72,13 @@ export function inviteTokenIn(next: string | null | undefined): string | null {
   const safe = safeNext(next);
   if (!safe || !safe.startsWith(`${AUTH.invite}/`)) return null;
   const token = safe.slice(AUTH.invite.length + 1).split(/[/?#]/)[0];
-  return token ? decodeURIComponent(token) : null;
+  if (!token) return null;
+  try {
+    return decodeURIComponent(token);
+  } catch {
+    // A truncated escape in a pasted invite must not break sign-in.
+    return null;
+  }
 }
 
 /** Pages a signed-in person has no use for: they are sent on to where they were going. */

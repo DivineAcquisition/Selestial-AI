@@ -23,6 +23,7 @@ import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
+import { openInNewTab } from "@/lib/app/new-tab";
 
 type Row = (typeof api.managedEmail.threads)["_returnType"][number];
 
@@ -166,10 +167,7 @@ function Thread({ threadId }: { threadId: Id<"emailThreads"> }) {
                   {item.attachments.map((file) => (
                     <li key={file.index}>
                       {file.state === "stored" ? (
-                        <Button size="xs" variant="outline" className="max-w-full" title={file.name} disabled={busy} onClick={() => void run(async () => {
-                            const opened = await openFile({ companyId, inboundId: item.id as Id<"emailInbound">, index: file.index });
-                            window.open(opened.url, "_blank", "noopener,noreferrer");
-                          })}>
+                        <Button size="xs" variant="outline" className="max-w-full" title={file.name} disabled={busy} onClick={() => void run(() => openInNewTab(async () => (await openFile({ companyId, inboundId: item.id as Id<"emailInbound">, index: file.index })).url))}>
                           <Paperclip aria-hidden /> <span className="truncate">{file.name}</span>
                         </Button>
                       ) : (

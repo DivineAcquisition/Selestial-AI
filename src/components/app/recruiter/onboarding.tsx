@@ -26,6 +26,7 @@ import { detectedTimeZone } from "@/lib/app/timezones";
 
 import { api } from "../../../../convex/_generated/api";
 import { AgentPlan, AgentStrip, AgentWorkspace, LiveBurst, SetupStepper, StagePanel } from "./agent-workspace";
+import { copiedLabel, useCopy } from "@/lib/app/clipboard";
 
 export type OnboardingState = NonNullable<ReturnType<typeof useQuery<typeof api.recruiterOnboarding.state>>>;
 type Live = Extract<OnboardingState, { exists: true }>;
@@ -45,6 +46,7 @@ const card = "rounded-2xl border border-[#e7e3f5] bg-white p-5 sm:p-7 shadow-[0_
 export function GuidedSetup({ state }: { state: Live }) {
   const { companyId } = useCompany();
   const goTo = useMutation(api.recruiterOnboarding.goTo);
+  const moving = useRun();
   const details = state.details;
   // Google sends the Owner back to the inbox step; show it whatever stage the record was on.
   const [returned] = useState(() => (typeof window === "undefined" ? null : new URLSearchParams(window.location.search)));
@@ -56,7 +58,8 @@ export function GuidedSetup({ state }: { state: Live }) {
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
       <div className="grid min-w-0 gap-5">
-        <SetupStepper steps={STAGES} current={stage} reached={reached} onPick={(key) => void goTo({ companyId, stage: key as StageKey }).catch(() => undefined)} />
+        <SetupStepper steps={STAGES} current={stage} reached={reached} onPick={(key) => void moving.run(() => goTo({ companyId, stage: key as StageKey }))} />
+        <FormError message={moving.error} />
         <div className="lg:hidden">
           <AgentStrip state={state} />
         </div>
@@ -455,16 +458,18 @@ function ReviewStage({ state, details, heading }: { state: Live; details: Detail
 function Section({ title, action, children }: { title: string; action?: { label: string; stage: StageKey }; children: React.ReactNode }) {
   const { companyId } = useCompany();
   const goTo = useMutation(api.recruiterOnboarding.goTo);
+  const moving = useRun();
   return (
     <section className="grid gap-2 border-t border-[#efedf7] pt-4 first:border-t-0 first:pt-0">
       <div className="flex items-center justify-between gap-3">
         <h3 className="text-sm font-semibold text-strong">{title}</h3>
         {action ? (
-          <button type="button" className="text-sm font-medium text-[#5126c7] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-[#6838ef]" onClick={() => void goTo({ companyId, stage: action.stage }).catch(() => undefined)}>
+          <button type="button" className="text-sm font-medium text-[#5126c7] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-[#6838ef]" disabled={moving.busy} onClick={() => void moving.run(() => goTo({ companyId, stage: action.stage }))}>
             {action.label}
           </button>
         ) : null}
       </div>
+      <FormError message={moving.error} />
       {children}
     </section>
   );
@@ -542,7 +547,7 @@ export function Preparing({ state }: { state: Live }) {
 /** The checklist on the completion screen and on Recruiter's home, from the real records. */
 export function RecruiterChecklist({ state, compact = false }: { state: Live; compact?: boolean }) {
   const { checklist } = state;
-  const [copied, setCopied] = useState(false);
+  const { state: copyState, copy } = useCopy();
   const rows = useMemo(
     () => [
       {
@@ -550,7 +555,7 @@ export function RecruiterChecklist({ state, compact = false }: { state: Live; co
         done: checklist.application.live,
         title: checklist.application.live ? "Application live" : checklist.application.words,
         detail: checklist.application.url ?? "Publish it to get your link.",
-        action: checklist.application.url ? { label: copied ? "Copied" : "Copy link", copy: checklist.application.url } : { label: "Finish setup", href: "/app/recruiter-start" },
+        action: checklist.application.url ? { label: copiedLabel(copyState, "Copy link"), copy: checklist.application.url } : { label: "Finish setup", href: "/app/recruiter-start" },
         icon: LinkIcon,
       },
       {
@@ -586,7 +591,7 @@ export function RecruiterChecklist({ state, compact = false }: { state: Live; co
         icon: CheckCircle,
       },
     ],
-    [checklist, copied, state.owner],
+    [checklist, copyState, state.owner],
   );
   return (
     <ul className={`grid ${compact ? "gap-2" : "gap-3"}`}>
@@ -610,7 +615,7 @@ export function RecruiterChecklist({ state, compact = false }: { state: Live; co
                   variant="outline"
                   size="sm"
                   onClick={() => {
-                    void navigator.clipboard?.writeText(row.action && "copy" in row.action ? (row.action.copy ?? "") : "").then(() => setCopied(true));
+                    void copy(row.action && "copy" in row.action ? (row.action.copy ?? "") : "");
                   }}
                 >
                   <Copy aria-hidden />
@@ -631,7 +636,7 @@ export function RecruiterChecklist({ state, compact = false }: { state: Live; co
 
 export function Completed({ state }: { state: Live }) {
   const url = state.checklist.application.url;
-  const [copied, setCopied] = useState(false);
+  const { state: copyState, copied, copy } = useCopy();
   return (
     <div className="grid gap-6">
       <div className={`${card} relative grid gap-5 overflow-hidden`}>
@@ -645,11 +650,11 @@ export function Completed({ state }: { state: Live }) {
           <div className="relative flex flex-col gap-2 rounded-xl border border-[#d9d2f3] bg-[#f8f9fc] p-3 sm:flex-row sm:items-center">
             <LinkIcon aria-hidden className="hidden size-5 shrink-0 text-[#6838ef] sm:block" />
             <p className="min-w-0 flex-1 truncate font-mono text-sm text-strong">{url.replace(/^https?:\/\//, "")}</p>
-            <Button variant="default" size="sm" onClick={() => void navigator.clipboard?.writeText(url).then(() => setCopied(true))}>
+            <Button variant="default" size="sm" onClick={() => void copy(url)}>
               <Copy aria-hidden />
-              {copied ? "Link copied" : "Copy application link"}
+              {copyState === "failed" ? "Couldn’t copy" : copied ? "Link copied" : "Copy application link"}
             </Button>
-            <span aria-live="polite" className="sr-only">{copied ? "Application link copied." : ""}</span>
+            <span aria-live="polite" className="sr-only">{copied ? "Application link copied." : copyState === "failed" ? "The link couldn’t be copied. Select it and copy it yourself." : ""}</span>
           </div>
         ) : null}
         <div className="relative">

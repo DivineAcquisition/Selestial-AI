@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { Action, Loading, Notice, problemWords } from "@/components/cleaner/shell";
+import { InputNotice } from "@/lib/app/request-error";
 
 import type { Field, Section } from "../../../convex/lib/recruiter/form";
 import { ApplicationForm, ApplyFrame } from "./form/application-form";
@@ -92,7 +93,7 @@ export function ApplyPage({ token }: { token: string }) {
     void run("upload", async () => {
       const url = await uploadUrl({ token });
       const sent = await fetch(url, { method: "POST", headers: { "Content-Type": file.type || "application/octet-stream" }, body: file });
-      if (!sent.ok) throw new Error("upload failed");
+      if (!sent.ok) throw new InputNotice("The file didn’t upload. Try again.");
       const { storageId } = (await sent.json()) as { storageId: Id<"_storage"> };
       // The general box on the review step is the older resume-or-supporting upload; a file question names itself.
       const general = field.section === "review";

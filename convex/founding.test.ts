@@ -7,7 +7,7 @@ import { company, NOW, refusal, start, staffWith, type T } from "../tests/harnes
 import { billing } from "../tests/setupBilling";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import { EARLY_OFFER } from "./lib/billing/catalog";
+import { EARLY_OFFER, HOLIDAY_OFFER } from "./lib/billing/catalog";
 import { NOT_FOUND } from "./lib/errors";
 import { checkedAttribution, DAY_MS, enrollmentState, FOUNDING_OFFER, remaining, windowFrom } from "./lib/founding/offer";
 
@@ -98,6 +98,24 @@ describe("founding enrollment", () => {
     expect(await refusal(ops.mutation(api.founding.activate, { confirmVersion: FOUNDING_OFFER.version }))).toMatch(/already opened/);
     const status = await t.query(api.founding.status, {});
     expect(status.campaign).toEqual({ status: "open", ...window, displayTimezone: FOUNDING_OFFER.displayTimezone });
+  });
+
+  it("says when the holiday offer can be started, for the access pages", async () => {
+    const t = start();
+    vi.setSystemTime(Date.UTC(2026, 11, 15, 12));
+    // The trial is off by default: no holiday offer to show.
+    expect((await t.query(api.founding.status, {})).holiday).toBeNull();
+    vi.stubEnv("OPERATE_TRIAL", "on");
+    expect((await t.query(api.founding.status, {})).holiday).toEqual({ trialDays: HOLIDAY_OFFER.trialDays, endsAt: HOLIDAY_OFFER.endsAt });
+    // Without the early-user price the trial leads to $299, so the page doesn't show the offer.
+    vi.stubEnv("EARLY_OFFER", "");
+    expect((await t.query(api.founding.status, {})).holiday).toBeNull();
+    vi.stubEnv("EARLY_OFFER", "on");
+    vi.stubEnv("HOLIDAY_OFFER", "off");
+    expect((await t.query(api.founding.status, {})).holiday).toBeNull();
+    vi.stubEnv("HOLIDAY_OFFER", "");
+    vi.setSystemTime(HOLIDAY_OFFER.endsAt);
+    expect((await t.query(api.founding.status, {})).holiday).toBeNull();
   });
 
   it("won't open while the founding price can't be paid", async () => {

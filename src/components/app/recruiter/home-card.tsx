@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button";
 
 import { api } from "../../../../convex/_generated/api";
 import { Preparing, RecruiterChecklist } from "./onboarding";
+import { copyText } from "@/lib/app/clipboard";
 
 const card = "rounded-2xl border border-[#e7e3f5] bg-white p-5 sm:p-6 shadow-[0_24px_60px_-48px_rgba(81,38,199,0.5)]";
 
@@ -29,7 +30,7 @@ export function hiringPost(company: string, url: string): string {
 export function RecruiterHomeCard({ applicants }: { applicants?: number }) {
   const { companyId, name } = useCompany();
   const state = useQuery(api.recruiterOnboarding.state, { companyId });
-  const [shared, setShared] = useState<"link" | "post" | null>(null);
+  const [shared, setShared] = useState<"link" | "post" | "failed" | null>(null);
   if (state === undefined) return null;
 
   if (!state.exists || state.status !== "complete") {
@@ -70,8 +71,7 @@ export function RecruiterHomeCard({ applicants }: { applicants?: number }) {
         // Cancelled or refused: fall back to copying.
       }
     }
-    await navigator.clipboard?.writeText(text);
-    setShared(kind);
+    setShared((await copyText(text)) ? kind : "failed");
   }
 
   if (allDone && !empty) return null;
@@ -105,7 +105,7 @@ export function RecruiterHomeCard({ applicants }: { applicants?: number }) {
       ) : null}
       {allDone ? null : <RecruiterChecklist state={state} compact />}
       <p aria-live="polite" className="sr-only">
-        {shared === "link" ? "Application link copied." : shared === "post" ? "Hiring post ready to paste." : ""}
+        {shared === "link" ? "Application link copied." : shared === "post" ? "Hiring post ready to paste." : shared === "failed" ? "Your browser didn’t allow copying. Open the application from Recruiter and copy its link from there." : ""}
       </p>
     </section>
   );

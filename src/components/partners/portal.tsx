@@ -22,6 +22,7 @@ import { RULES_V1 } from "../../../convex/lib/partners/rules";
 
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
+import { copiedLabel, useCopy } from "@/lib/app/clipboard";
 
 const BASE = "/partners";
 const href = (path: string) => `${BASE}${path}`;
@@ -354,19 +355,14 @@ function linkUrl(origin: string, code: string, link?: { id: string; destination:
 }
 
 function CopyButton({ value, label = "Copy" }: { value: string; label?: string }) {
-  const [copied, setCopied] = useState(false);
+  const { state, copy } = useCopy(1800);
   return (
     <button
       type="button"
       className={quiet}
-      onClick={() => {
-        void navigator.clipboard?.writeText(value).then(() => {
-          setCopied(true);
-          setTimeout(() => setCopied(false), 1800);
-        });
-      }}
+      onClick={() => void copy(value)}
     >
-      <Copy size={16} /> {copied ? "Copied" : label}
+      <Copy size={16} /> {copiedLabel(state, label)}
     </button>
   );
 }

@@ -1,5 +1,7 @@
 "use client";
 
+import { messageOf } from "@/lib/app/request-error";
+
 import Link from "next/link";
 import { useState } from "react";
 import { useMutation, useQuery } from "convex/react";
@@ -58,7 +60,7 @@ export function DrivePanel({ compact = false }: { compact?: boolean }) {
           if (items.length) setNote(`Reading ${items.length} choice${items.length === 1 ? "" : "s"} now. Drafts appear under Sources when they are read.`);
         }),
       )
-      .catch((e: Error) => setError(e.message));
+      .catch((caught: unknown) => setError(messageOf(caught)));
 
   return (
     <Section

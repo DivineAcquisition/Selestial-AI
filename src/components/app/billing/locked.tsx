@@ -2,8 +2,9 @@
 
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 
+import { useHostedCardPage } from "@/components/app/billing/hosted-card";
 import { CardForm } from "@/components/app/billing/card-form";
 import { useRun } from "@/components/app/form";
 import { LockedHelp } from "@/components/app/help/locked";
@@ -78,20 +79,15 @@ function Timeline({ steps }: { steps: Step[] }) {
  * can't be used, Stripe's hosted page instead, reached through the same billing intent the Plan & Usage page uses.
  */
 function useCardUpdate(companyId: Id<"companies">) {
-  const portal = useMutation(api.billing.openBillingPortal);
   const [open, setOpen] = useState(false);
-  const [intentId, setIntentId] = useState<Id<"billingIntents"> | null>(null);
-  const intent = useQuery(api.billing.intent, intentId ? { companyId, intentId } : "skip");
-  useEffect(() => {
-    if (intent?.url) window.location.assign(intent.url);
-  }, [intent?.url]);
-  const waiting = intentId !== null && !intent?.url && !intent?.problem;
+  const page = useHostedCardPage(companyId);
+  const openPage = page.open;
   const hosted = useCallback(() => {
     setOpen(false);
-    void portal({ companyId, purpose: "payment_method" }).then((id) => setIntentId(id as Id<"billingIntents">));
-  }, [companyId, portal]);
+    openPage();
+  }, [openPage]);
   const form = open ? <CardForm companyId={companyId} onClose={() => setOpen(false)} onFallback={hosted} /> : null;
-  return { start: async () => setOpen(true), waiting, problem: intent?.problem ?? null, form };
+  return { start: async () => setOpen(true), waiting: page.waiting, problem: page.problem, form };
 }
 
 /**

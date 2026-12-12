@@ -1,7 +1,7 @@
 "use client";
 
 import { ConvexProvider, ConvexReactClient } from "convex/react";
-import { ConvexError } from "convex/values";
+import { messageOf } from "@/lib/app/request-error";
 import { useEffect, useState, type ReactNode } from "react";
 
 import { convexUrl } from "@/lib/app/config";
@@ -33,11 +33,7 @@ export function CleanerProviders({ children }: { children: ReactNode }) {
 
 /** The words meant for a person from a refused action, or a plain fallback. Never a stack or a raw response. */
 export function problemWords(error: unknown): string {
-  if (error instanceof ConvexError) {
-    const data = error.data as { message?: unknown } | undefined;
-    if (data && typeof data.message === "string") return data.message;
-  }
-  return "That did not go through. Check your connection and try again.";
+  return messageOf(error, "This link or item is unavailable. Ask the office for a new link.");
 }
 
 export function Page({ company, title, children }: { company: string | null; title: string; children: ReactNode }) {

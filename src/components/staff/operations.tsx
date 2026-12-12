@@ -26,6 +26,7 @@ import { cn } from "@/lib/utils";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { Checkbox, Select } from "@/components/ui/selection";
+import { openInNewTab } from "@/lib/app/new-tab";
 
 type Overview = FunctionReturnType<typeof api.operations.overview>;
 type Row = Overview["needsStaff"][number];
@@ -682,8 +683,7 @@ function OpenWorkspaceForm({ company, incident, request, onDone }: { company: { 
           busy={busy}
           onVerified={() =>
             void run(async () => {
-              const sessionId = await startSession({ companyId: company.id, reason: reason.trim(), ticket: ticket.trim() || undefined, incidentId: incident?.id, requestId: request?.id, previewRole });
-              window.open(`/app?support=${sessionId}`, "_blank", "noopener");
+              await openInNewTab(async () => `/app?support=${await startSession({ companyId: company.id, reason: reason.trim(), ticket: ticket.trim() || undefined, incidentId: incident?.id, requestId: request?.id, previewRole })}`);
               onDone();
             })
           }

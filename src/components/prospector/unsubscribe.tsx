@@ -9,6 +9,7 @@ import { useState, useSyncExternalStore } from "react";
 
 import { api } from "../../../convex/_generated/api";
 import { unsubscribeFromProspecting } from "../../app/p/actions";
+import { messageOf } from "@/lib/app/request-error";
 
 function subscribe(listener: () => void) {
   window.addEventListener("hashchange", listener);
@@ -41,7 +42,7 @@ export function ProspectingUnsubscribe() {
         disabled={state === "busy"}
         onClick={async () => {
           setState("busy");
-          const result = await unsubscribeFromProspecting({ token });
+          const result = await unsubscribeFromProspecting({ token }).catch((caught: unknown) => ({ ok: false as const, why: messageOf(caught) }));
           setState(result.ok ? "done" : result.why);
         }}
         className="h-11 rounded-xl bg-[#6838EF] px-6 text-sm font-semibold text-white disabled:opacity-60"
