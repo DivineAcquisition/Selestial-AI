@@ -65,7 +65,13 @@ export async function placeOffer(
   request: OfferRequest,
   actor: Actor,
   data: EventData = {},
-  options: { kind?: OfferKind; coverageRequestId?: Id<"coverageRequests">; /** The cleaner had accepted an earlier time for this job, and is asked again for the new one. */ moved?: boolean } = {},
+  options: {
+    kind?: OfferKind;
+    coverageRequestId?: Id<"coverageRequests">;
+    /** The cleaner had accepted an earlier time for this job, and is asked again for the new one. */ moved?: boolean;
+    /** The answer window to keep, for an offer under an owner's callout rule (lib/dispatch/coverRule.ts). */
+    windowMinutes?: number;
+  } = {},
 ): Promise<Id<"assignments">> {
   const { company, job, cleaner, respondBy, payCents } = request;
   const kind = options.kind ?? "initial";
@@ -84,6 +90,7 @@ export async function placeOffer(
     role: hasLead ? "support" : "lead",
     offerKind: kind,
     coverageRequestId: options.coverageRequestId,
+    ...(options.windowMinutes !== undefined ? { windowMinutes: options.windowMinutes } : {}),
   });
   await recordEvent(ctx, {
     companyId: job.companyId,

@@ -6,6 +6,7 @@
  * Whenever an offer ends without an acceptance, Dispatch looks at the job again in the same step.
  */
 import { v } from "convex/values";
+import { internal } from "./_generated/api";
 
 import type { Id } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx } from "./_generated/server";
@@ -90,6 +91,27 @@ export const release = companyMutation({
       }
     }
     await coverJob(ctx, assignment.jobId);
+    return null;
+  },
+});
+
+/**
+ * One offer's deadline, at the moment it passes (scheduled by Dispatch under an owner's callout rule,
+ * convex/lib/dispatch/workflow.ts). The same expiry as the sweep below: if the deadline moved since (a text held
+ * for quiet hours), it looks again at the new one. Running it twice, or after the sweep, changes nothing.
+ */
+export const expireOne = internalMutation({
+  args: { assignmentId: v.id("assignments") },
+  handler: async (ctx, args) => {
+    const assignment = await ctx.db.get(args.assignmentId);
+    if (!assignment || assignment.status !== "offered") return null;
+    if (Date.now() <= assignment.respondBy) {
+      await ctx.scheduler.runAt(assignment.respondBy + 1, internal.assignments.expireOne, args);
+      return null;
+    }
+    await expireOffer(ctx, assignment);
+    const after = await ctx.db.get(assignment._id);
+    if (after?.status === "offered" && after.respondBy > Date.now()) await ctx.scheduler.runAt(after.respondBy + 1, internal.assignments.expireOne, args);
     return null;
   },
 });

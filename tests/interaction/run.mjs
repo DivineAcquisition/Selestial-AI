@@ -246,6 +246,65 @@ await check("workflow: a step opens and closes from the keyboard and says so to 
   same(await step.getAttribute("aria-expanded"), "false", "after Space");
 });
 
+await check("workflow map: Dispatch's cover sequence opens as a map of the same steps; Tab walks them in order, Enter opens one", async (page) => {
+  await open(page, "dispatch", "#coverage");
+  const list = page.getByRole("list", { name: "Cover sequence" });
+  await list.waitFor();
+  const steps = await list.locator(":scope > li").count();
+  truthy(steps >= 7, `the list should show the cover steps, showed ${steps}`);
+  same(await page.getByRole("radio", { name: "List" }).getAttribute("aria-checked"), "true", "the list is the default view");
+
+  await page.getByRole("radio", { name: "Map" }).click();
+  const map = page.getByRole("region", { name: "Cover sequence, as a map" });
+  const nodes = map.locator(".react-flow__node");
+  await nodes.first().waitFor();
+  same(await nodes.count(), steps, "steps on the map, against steps in the list");
+  same(await list.isVisible(), false, "the list steps aside while the map shows");
+  truthy(await map.getByText("Declined or no answer").isVisible(), "the loop back to the next cleaner should be labelled");
+  truthy((await map.locator(".react-flow__edge").count()) >= steps, "every way forward should be drawn");
+  // The map fits the box it is in: no step starts outside it.
+  const box = await map.boundingBox();
+  for (const node of await nodes.all()) {
+    const at = await node.boundingBox();
+    truthy(at && at.x >= box.x - 1 && at.y >= box.y - 1 && at.x + at.width <= box.x + box.width + 1 && at.y + at.height <= box.y + box.height + 1, `"${await node.getAttribute("aria-label")}" should be inside the map`);
+  }
+
+  // Keyboard: the first step, Enter opens it beside the map, Tab moves to the next step in reading order.
+  await nodes.first().focus();
+  same(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")?.split(".")[0]), "Starts when: A confirmed cleaner drops out", "focus on the first step");
+  await page.keyboard.press("Enter");
+  const details = page.getByRole("button", { name: "Close this step" });
+  const aside = page.getByRole("complementary", { name: "Selected step" });
+  await details.waitFor();
+  truthy((await aside.innerText()).includes("One cover request per lost place"), "the open step should say what is fixed and why");
+  await nodes.first().focus();
+  await tab(page);
+  same(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")?.split(".")[0]), "Selestial does: Find who can take it", "Tab moves to the next step");
+  await page.keyboard.press("Enter");
+  truthy((await aside.innerText()).includes("Nobody left to ask: Comes to you"), "the open step should say where each outcome goes");
+  // The open step sits beside the map and covers none of it.
+  const beside = await aside.boundingBox();
+  truthy(beside.x >= box.x + box.width || beside.y >= box.y + box.height, "the open step should not sit over the map");
+  if (shots) await map.locator("xpath=..").screenshot({ path: path.join(shots, "workflow-map-dispatch-cover.png") });
+  await details.click();
+  truthy((await aside.innerText()).startsWith("Select a step"), "closing the step returns the hint");
+
+  await page.getByRole("radio", { name: "List" }).click();
+  await list.waitFor();
+  same(await map.count(), 0, "the map is gone after going back to the list");
+  same((await calls(page)).length, 0, "nothing is sent from the map");
+});
+
+await check(
+  "workflow map: a phone gets the list only",
+  async (page) => {
+    await open(page, "dispatch", "#coverage");
+    await page.getByRole("list", { name: "Cover sequence" }).waitFor();
+    same(await page.getByRole("radio", { name: "Map" }).isVisible(), false, "the Map choice on a phone");
+  },
+  { viewport: { width: 390, height: 844 } },
+);
+
 await check("save: a changed wait shows what changes, and Save sends exactly the edited Playbook once", async (page) => {
   await open(page, "sales");
   same(await page.getByRole("button", { name: "Save the Playbook" }).isDisabled(), true, "Save before any edit");
@@ -476,6 +535,84 @@ await check("fields: a stored number clears to nothing, a deposit keeps cents, a
 });
 
 // --- Phone and reduced motion ---------------------------------------------------------------------------
+
+// --- Selestial Workflows: Dispatch's callout cover ------------------------------------------------------
+
+await check("dispatch Workflows: an edit marks the steps it changes, the draft is sent once, the test runs on the saved draft, and Publish waits for the switch", async (page) => {
+  await page.addInitScript(() => {
+    const draftOf = (view, settings, version) => ({
+      ...view,
+      draft: { settings, version, origin: "edit", restoredFrom: null, updatedAt: Date.UTC(2026, 11, 12, 15), updatedBy: "Owner A", stale: false, fingerprint: "draft", changes: [{ field: "offerMinutes", label: "Time each cleaner has to answer", before: "20 minutes", after: `${settings.offerMinutes} minutes`, steps: ["offer"] }] },
+    });
+    window.__afterCall = {
+      "workflows:saveDraft": (answers, args) => {
+        answers["workflows:callout"] = draftOf(answers["workflows:callout"], args.settings, (answers["workflows:callout"].draft?.version ?? 0) + 1);
+        return { version: answers["workflows:callout"].draft.version };
+      },
+      "workflows:testRun": () => ({
+        runId: "run-1",
+        passed: true,
+        fingerprint: "draft",
+        runs: [
+          {
+            scenario: "oak_street",
+            title: "Oak Street: Jo cancels the afternoon before",
+            trace: [
+              { at: Date.UTC(2027, 2, 3, 22), step: "offer", title: "Offered to Priya", message: { to: "Priya", channel: "sms", body: "Oak Street Cleaning: can you take a visit Thu 9:00 AM? Answer by 4:05 PM: [secure link]", segments: 1 }, tone: "neutral" },
+              { at: Date.UTC(2027, 2, 3, 22, 8), step: "covered", title: "Mia accepted", tone: "good" },
+            ],
+            outcome: { kind: "covered", words: "Mia covers it, three minutes after her offer." },
+            broken: [],
+            passed: true,
+            texts: 3,
+            segments: 3,
+            costCents: 3,
+          },
+        ],
+      }),
+    };
+  });
+  await open(page, "dispatch", "#workflows");
+  const panel = page.locator('[role="tabpanel"]:not([hidden])');
+  await panel.getByText("Not switched on yet").waitFor();
+  const list = panel.getByRole("list", { name: "Callout cover" });
+  same(await list.getByText("Changed", { exact: true }).count(), 0, "steps marked Changed before any edit");
+
+  await panel.getByRole("textbox", { name: "Time each cleaner has to answer" }).fill("5");
+  await settles(() => list.getByText("Changed", { exact: true }).count(), 1, "steps marked Changed after the answer time is edited");
+  truthy(await panel.getByText(/You have unsaved edits/).isVisible(), "the edit should be called unsaved");
+  same(await panel.getByRole("button", { name: "Test what is live" }).isDisabled(), true, "the test waits for the edit to be saved");
+  same((await calls(page)).length, 0, "nothing is sent while editing");
+
+  await panel.getByRole("button", { name: "Start a draft" }).click();
+  await settles(async () => (await calls(page)).map((c) => c.name), ["workflows:saveDraft"], "calls after starting the draft");
+  same((await calls(page))[0].args.settings, { offerMinutes: 5, withinHours: null, maxAttempts: null, careUpdate: false }, "the draft sent");
+  same((await calls(page))[0].args.expectedVersion, null, "a first draft names no earlier version");
+  await panel.getByText("Draft · version 1").waitFor();
+  // The form starts again from the saved draft, and the map still marks the step the draft changes.
+  same(await list.getByText("Changed", { exact: true }).count(), 1, "steps marked Changed on the saved draft");
+
+  const review = page.getByRole("region", { name: "What publishing changes" });
+  await review.waitFor();
+  const publish = page.getByRole("button", { name: "Publish" });
+  same(await publish.isDisabled(), true, "Publish before the test");
+  truthy(await page.getByText("Run the test on this draft first.").isVisible(), "Publish should say it needs a test");
+
+  await panel.getByRole("button", { name: "Test this draft" }).click();
+  await settles(async () => (await calls(page)).map((c) => c.name), ["workflows:saveDraft", "workflows:testRun"], "calls after testing");
+  same((await calls(page))[1].args.draftVersion, 1, "the test names the saved draft version");
+  await panel.getByText("Every case passed").waitFor();
+  await panel.getByText("Oak Street: Jo cancels the afternoon before").click();
+  truthy(await panel.getByText("Offered to Priya").isVisible(), "an opened case shows each step it took");
+  truthy(await panel.getByText(/nothing is sent from here/).first().isVisible(), "the text it would send is a preview");
+  same(await panel.getByText(/selestial\.io\/c\//).count(), 0, "no real link is shown");
+
+  // Tested, but Workflows aren't switched on for the company: Publish stays off and says why.
+  same(await publish.isDisabled(), true, "Publish before Workflows are switched on");
+  truthy(await page.getByText(/Workflows aren’t switched on for your company yet/).first().isVisible(), "Publish should say it waits for the switch");
+  same((await calls(page)).length, 2, "nothing else was sent");
+  if (shots) await page.screenshot({ path: path.join(shots, "dispatch-workflows.png"), fullPage: true });
+});
 
 // Each Playbook's own save, driven from the first switch or checkbox in a section that is the Playbook's own
 // (not Permissions, which saves each change at once, nor history or connections). Dispatch's rules are read back

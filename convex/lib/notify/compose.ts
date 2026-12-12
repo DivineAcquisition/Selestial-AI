@@ -11,6 +11,7 @@ import { platformSender } from "../email/senders";
 import { noticeFacts, readyWords } from "../recruiter/onboarding";
 import { activationEmail, agentActedEmail, agentApprovalEmail, alertEmail, dispatchEscalationEmail, inboxReconnectEmail, paymentFailureEmail, securityEmail, supportEmail, weeklyDigestEmail, welcomeEmail, type SecurityChange } from "../email/templates/platform";
 import { AGENT_FACES, money, timeOf, when, type AgentId, type Email, type MemberRole } from "../email/templates/shared";
+import { outcomeWords } from "../dispatch/coverRule";
 import { weeklyDigestData } from "./digest";
 import { actionDef } from "../permissionCatalog";
 import { mayDecide, OWNER_DECIDES } from "../controls/readiness";
@@ -705,6 +706,46 @@ async function customerPaymentFailed(ctx: MutationCtx, ref: string | undefined, 
   });
 }
 
+/**
+ * Cover for a lost place could not be found under the owner's callout rule: each cleaner asked and what came of it,
+ * the deadline, and the visit to open. Written from the request as it is now: one covered since sends nothing.
+ */
+async function coverUnresolved(ctx: MutationCtx, ref: string | undefined, c: Context): Promise<Built> {
+  const id = ref ? ctx.db.normalizeId("coverageRequests", ref) : null;
+  const request = id ? await ctx.db.get(id) : null;
+  if (!request) return { problem: "The cover request no longer exists." };
+  if (request.status !== "unresolved") return { problem: "The visit was covered or closed before this notice went." };
+  const job = await ctx.db.get(request.jobId);
+  if (!job || job.status !== "scheduled") return { problem: "The visit is no longer scheduled." };
+  const [customer, property] = await Promise.all([ctx.db.get(job.customerId), ctx.db.get(job.propertyId)]);
+  const offers = (
+    await ctx.db
+      .query("assignments")
+      .withIndex("by_company_job", (q) => q.eq("companyId", job.companyId).eq("jobId", job._id))
+      .take(100)
+  )
+    .filter((row) => row.coverageRequestId === request._id && !(row.status === "cancelled" && row.endCause === "sending_blocked"))
+    .sort((a, b) => a.offeredAt - b.offeredAt);
+  const tried: { text: string; state: "done" | "failed" | "open" }[] = [];
+  for (const row of offers) {
+    const name = (await ctx.db.get(row.cleanerId))?.name.split(" ")[0] ?? "A cleaner";
+    tried.push({ text: `Asked ${name} at ${timeOf(row.offeredAt, c.timezone)}: ${outcomeWords(row)}.`, state: row.status === "accepted" ? "done" : row.status === "offered" ? "open" : "failed" });
+  }
+  if (!tried.length) tried.push({ text: "No cleaner could be asked: nobody eligible was free for this visit.", state: "failed" });
+  return dispatchEscalationEmail({
+    ...c,
+    kind: "unfilled",
+    jobId: job._id,
+    service: job.serviceSnapshot?.name ?? job.serviceType,
+    customerName: customer?.name ?? "the customer",
+    area: property ? `${property.address.city}, ${property.address.postalCode}` : null,
+    startsAt: job.startsAt,
+    cleanerName: null,
+    tried,
+    need: `Assign a cleaner yourself before ${timeOf(job.startsAt, c.timezone)}. The visit keeps its time; nothing was moved.`,
+  });
+}
+
 /** What Dispatch already did about this visit, from the texts it recorded. */
 async function dispatchEscalation(ctx: MutationCtx, ref: string | undefined, kind: "no_check_in" | "no_show", c: Context): Promise<Built> {
   const id = ref ? ctx.db.normalizeId("assignments", ref) : null;
@@ -851,6 +892,7 @@ async function build(ctx: MutationCtx, message: Doc<"messages">, company: Doc<"c
     case "inbox_reconnect":
       return inboxReconnect(ctx, notice.ref, facts, c);
     case "dispatch_escalation":
+      if (message.dedupeKey.includes(":cover_unresolved:")) return coverUnresolved(ctx, notice.ref, c);
       return dispatchEscalation(ctx, notice.ref, notice.ref && message.dedupeKey.includes(":no_show:") ? "no_show" : "no_check_in", c);
     case "retention_serious":
     case "retention_attention":

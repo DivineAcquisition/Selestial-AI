@@ -98,6 +98,23 @@ describe("who can take a visit", () => {
     expect(again.candidates.map((entry) => entry.name)).toEqual(["Cam", "Eve", "Zoe"]);
   });
 
+  it("under the owner's callout rule, asks someone who has cleaned this home before someone who cleaned the customer's other home", () => {
+    // A customer with two homes: Kai cleaned the other one five times, Lu cleaned this one once.
+    const people = [cleaner("Kai", { priorVisitsForCustomer: 5, priorVisitsAtProperty: 0 }), cleaner("Lu", { priorVisitsForCustomer: 1, priorVisitsAtProperty: 1 }), cleaner("Mo")];
+    // Without the rule, nothing changes: the customer's count decides, as before.
+    expect(rankCleaners(people, job).candidates.map((entry) => entry.name)).toEqual(["Kai", "Lu", "Mo"]);
+    expect(rankCleaners(people, job).candidates[0]).not.toHaveProperty("priorVisitsAtProperty");
+    const ruled = rankCleaners(people, { ...job, preferSameHome: true });
+    expect(ruled.candidates.map((entry) => entry.name)).toEqual(["Lu", "Kai", "Mo"]);
+    expect(ruled.candidates[0].reasons).toContain("has cleaned this home 1 time");
+    // A preference, never a bypass: the same-home cleaner who is busy is not asked.
+    const busy = rankCleaners([cleaner("Lu", { priorVisitsAtProperty: 3, held: [{ startsAt: at(10), endsAt: at(12) }] }), cleaner("Kai")], { ...job, preferSameHome: true });
+    expect(busy.candidates.map((entry) => entry.name)).toEqual(["Kai"]);
+    // The customer's usual cleaner still comes first.
+    const usual = rankCleaners(people, { ...job, preferSameHome: true, preferredCleanerIds: ["mo"] });
+    expect(usual.candidates.map((entry) => entry.name)).toEqual(["Mo", "Lu", "Kai"]);
+  });
+
   it("tells a staffing gap from a setup problem or a person's choice", () => {
     const gap = rankCleaners([cleaner("Ana", { serviceAreas: ["1"] }), cleaner("Bea", { endedForJob: "declined" })], job);
     expect(gap.candidates).toEqual([]);

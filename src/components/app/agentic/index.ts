@@ -14,3 +14,4 @@ export { AddMenu, LayoutToggle, ListSearch, ListToolbar, NoMatches, useListSearc
 export { RecordSplit, useOpenRecord, useRecordLink } from "./record-split";
 export { RunBadge, RunCard, StatusPill, VARIANT_TONE, type StatusTone } from "./status";
 export { MessagePreview, StepFact, StopConditions, WorkflowSteps, type StepKind, type WorkflowStep } from "./workflow";
+export { flowSteps, WorkflowView } from "./workflow-view";
