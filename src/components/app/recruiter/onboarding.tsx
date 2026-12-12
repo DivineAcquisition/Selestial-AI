@@ -26,6 +26,7 @@ import { detectedTimeZone } from "@/lib/app/timezones";
 
 import { api } from "../../../../convex/_generated/api";
 import { AgentPlan, AgentStrip, AgentWorkspace, LiveBurst, SetupStepper, StagePanel } from "./agent-workspace";
+import { copiedLabel, useCopy } from "@/lib/app/clipboard";
 
 export type OnboardingState = NonNullable<ReturnType<typeof useQuery<typeof api.recruiterOnboarding.state>>>;
 type Live = Extract<OnboardingState, { exists: true }>;
@@ -546,7 +547,7 @@ export function Preparing({ state }: { state: Live }) {
 /** The checklist on the completion screen and on Recruiter's home, from the real records. */
 export function RecruiterChecklist({ state, compact = false }: { state: Live; compact?: boolean }) {
   const { checklist } = state;
-  const [copied, setCopied] = useState(false);
+  const { state: copyState, copy } = useCopy();
   const rows = useMemo(
     () => [
       {
@@ -554,7 +555,7 @@ export function RecruiterChecklist({ state, compact = false }: { state: Live; co
         done: checklist.application.live,
         title: checklist.application.live ? "Application live" : checklist.application.words,
         detail: checklist.application.url ?? "Publish it to get your link.",
-        action: checklist.application.url ? { label: copied ? "Copied" : "Copy link", copy: checklist.application.url } : { label: "Finish setup", href: "/app/recruiter-start" },
+        action: checklist.application.url ? { label: copiedLabel(copyState, "Copy link"), copy: checklist.application.url } : { label: "Finish setup", href: "/app/recruiter-start" },
         icon: LinkIcon,
       },
       {
@@ -590,7 +591,7 @@ export function RecruiterChecklist({ state, compact = false }: { state: Live; co
         icon: CheckCircle,
       },
     ],
-    [checklist, copied, state.owner],
+    [checklist, copyState, state.owner],
   );
   return (
     <ul className={`grid ${compact ? "gap-2" : "gap-3"}`}>
@@ -614,7 +615,7 @@ export function RecruiterChecklist({ state, compact = false }: { state: Live; co
                   variant="outline"
                   size="sm"
                   onClick={() => {
-                    void navigator.clipboard?.writeText(row.action && "copy" in row.action ? (row.action.copy ?? "") : "").then(() => setCopied(true));
+                    void copy(row.action && "copy" in row.action ? (row.action.copy ?? "") : "");
                   }}
                 >
                   <Copy aria-hidden />
@@ -635,7 +636,7 @@ export function RecruiterChecklist({ state, compact = false }: { state: Live; co
 
 export function Completed({ state }: { state: Live }) {
   const url = state.checklist.application.url;
-  const [copied, setCopied] = useState(false);
+  const { state: copyState, copied, copy } = useCopy();
   return (
     <div className="grid gap-6">
       <div className={`${card} relative grid gap-5 overflow-hidden`}>
@@ -649,11 +650,11 @@ export function Completed({ state }: { state: Live }) {
           <div className="relative flex flex-col gap-2 rounded-xl border border-[#d9d2f3] bg-[#f8f9fc] p-3 sm:flex-row sm:items-center">
             <LinkIcon aria-hidden className="hidden size-5 shrink-0 text-[#6838ef] sm:block" />
             <p className="min-w-0 flex-1 truncate font-mono text-sm text-strong">{url.replace(/^https?:\/\//, "")}</p>
-            <Button variant="default" size="sm" onClick={() => void navigator.clipboard?.writeText(url).then(() => setCopied(true))}>
+            <Button variant="default" size="sm" onClick={() => void copy(url)}>
               <Copy aria-hidden />
-              {copied ? "Link copied" : "Copy application link"}
+              {copyState === "failed" ? "Couldn’t copy" : copied ? "Link copied" : "Copy application link"}
             </Button>
-            <span aria-live="polite" className="sr-only">{copied ? "Application link copied." : ""}</span>
+            <span aria-live="polite" className="sr-only">{copied ? "Application link copied." : copyState === "failed" ? "The link couldn’t be copied. Select it and copy it yourself." : ""}</span>
           </div>
         ) : null}
         <div className="relative">

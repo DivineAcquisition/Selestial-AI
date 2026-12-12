@@ -27,6 +27,7 @@ import type { Id } from "../../../../../../convex/_generated/dataModel";
 import { arrivalLabel } from "../shared";
 import { CrewMember } from "./crew";
 import { ASSIGNMENT_WORDS, CLEANER_PAY_WORDS, CUSTOMER_WORDS, EXECUTION_WORDS, OWNER_WORDS, PAYMENT_WORDS, QUALITY_LOOK, type Owner, type Tone } from "./logic";
+import { copiedLabel, useCopy } from "@/lib/app/clipboard";
 
 export type VisitData = FunctionReturnType<typeof api.fieldOps.visit>;
 type Tab = "visit" | "progress" | "quality" | "activity";
@@ -50,6 +51,15 @@ export function QualityBadge({ state }: { state: keyof typeof QUALITY_LOOK }) {
 
 export function OwnerChip({ owner }: { owner: string }) {
   return <span className="inline-flex h-5 items-center rounded-md border border-brand-500/30 bg-brand-50 px-1.5 text-[11px] font-semibold text-brand-700">{OWNER_WORDS[owner as Owner] ?? owner}</span>;
+}
+
+function CopyLinkButton({ url }: { url: string }) {
+  const { state, copy } = useCopy();
+  return (
+    <Button variant="outline" size="xs" onClick={() => void copy(url)}>
+      {copiedLabel(state, "Copy")}
+    </Button>
+  );
 }
 
 function Section({ title, children, aside }: { title: string; children: ReactNode; aside?: ReactNode }) {
@@ -267,9 +277,7 @@ function VisitTab({ data, now, timezone }: { data: VisitData; now: number; timez
           <p className="text-muted-foreground">
             Nothing was sent. Share it with the customer yourself. It works until {dayName(link.expiresAt, timezone)} and shows the arrival window, status, prep, a way to send access details, a reschedule request, payment and feedback; nothing internal.
           </p>
-          <Button variant="outline" size="xs" onClick={() => void navigator.clipboard?.writeText(link.url)}>
-            Copy
-          </Button>
+          <CopyLinkButton url={link.url} />
         </div>
       ) : null}
       <div className="flex flex-wrap gap-2">

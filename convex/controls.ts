@@ -276,6 +276,12 @@ async function decide(ctx: QueryCtx, company: Doc<"companies">, policy: PolicySn
   };
 }
 
+/** A record id typed into "Test these rules" is only read if it names a row of the table the scenario is about. */
+async function recordOf<T extends "jobs" | "salesOpportunities" | "applications" | "retentionCases">(ctx: QueryCtx, table: T, id: string | undefined) {
+  const normalized = id === undefined ? null : ctx.db.normalizeId(table, id);
+  return normalized ? await ctx.db.get(normalized) : null;
+}
+
 /**
  * "Test these rules". Runs one scenario against a real record or a labeled sample, with the policy as it
  * stands. Every result is hypothetical: nothing is sent, assigned, charged, changed or queued.
@@ -297,7 +303,7 @@ export const simulate = managerQuery({
     if (args.scenario === "cleaner_declines") {
       let action = coverAction([]);
       if (!sample) {
-        const job = await ctx.db.get(args.recordId as Id<"jobs">);
+        const job = await recordOf(ctx, "jobs", args.recordId);
         if (!job || job.companyId !== company._id) notFound();
         const customer = await ctx.db.get(job.customerId);
         record = { label: `${customer?.name ?? "Visit"}, ${shortWhen(job.startsAt, tz)}`, href: `/app/schedule?open=job:${job._id}` };
@@ -323,7 +329,7 @@ export const simulate = managerQuery({
     } else if (args.scenario === "quote_unanswered") {
       const s = salesSettings(company).followUp;
       if (!sample) {
-        const opp = await ctx.db.get(args.recordId as Id<"salesOpportunities">);
+        const opp = await recordOf(ctx, "salesOpportunities", args.recordId);
         if (!opp || opp.companyId !== company._id) notFound();
         record = { label: opp.title, href: `/app/agents/sales?open=opportunity:${opp._id}` };
         const planned = (
@@ -343,7 +349,7 @@ export const simulate = managerQuery({
       cost = { cents: null, words: "No direct cost beyond your messaging usage." };
     } else if (args.scenario === "applicant_missing_info") {
       if (!sample) {
-        const application = await ctx.db.get(args.recordId as Id<"applications">);
+        const application = await recordOf(ctx, "applications", args.recordId);
         if (!application || application.companyId !== company._id) notFound();
         const applicant = await ctx.db.get(application.applicantId);
         record = { label: applicant?.name ?? "Applicant", href: `/app/agents/recruiter?open=application:${application._id}` };
@@ -366,7 +372,7 @@ export const simulate = managerQuery({
       const action = "retention.remedy_within_limit";
       let estimate: { estimateCents: number | null; basis: string } = { estimateCents: null, basis: "Sample: with a real case, the cost is worked out from the original visit's crew pay." };
       if (!sample) {
-        const row = await ctx.db.get(args.recordId as Id<"retentionCases">);
+        const row = await recordOf(ctx, "retentionCases", args.recordId);
         if (!row || row.companyId !== company._id) notFound();
         record = { label: row.title, href: `/app/agents/retention?open=case:${row._id}` };
         const evidence = await gatherEvidence(ctx, company, row);

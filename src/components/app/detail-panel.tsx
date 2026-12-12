@@ -3,7 +3,7 @@
 import { useQuery } from "convex/react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Component, createContext, Suspense, useCallback, useContext, useState } from "react";
+import { Component, createContext, Suspense, useCallback, useContext } from "react";
 
 import { useOfferChatContext } from "@/components/app/chat/chat-context";
 import { useCompany } from "@/components/app/company";
@@ -18,11 +18,13 @@ import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Sheet, SheetPopup, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
+import { isUnavailable } from "@/components/app/recovery";
 import { recordHref } from "@/lib/app/record-link";
 
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import type { EventRef } from "../../../convex/lib/eventWords";
+import { useCopy } from "@/lib/app/clipboard";
 
 type Open = (ref: EventRef) => void;
 const DetailContext = createContext<Open>(() => undefined);
@@ -63,18 +65,25 @@ function setTarget(ref: EventRef | null) {
 }
 
 /** A link that does not open is told plainly. It never takes the page down with it. */
-class Guard extends Component<{ children: React.ReactNode; onClose: () => void }, { failed: boolean }> {
-  state = { failed: false };
-  static getDerivedStateFromError() {
-    return { failed: true };
+class Guard extends Component<{ children: React.ReactNode; onClose: () => void }, { failed: boolean; gone: boolean }> {
+  state = { failed: false, gone: true };
+  static getDerivedStateFromError(error: unknown) {
+    return { failed: true, gone: isUnavailable(error) };
   }
   render() {
     if (!this.state.failed) return this.props.children;
     return (
       <div className="grid gap-3 p-6">
-        <p className="text-base font-semibold text-strong">This record cannot be opened</p>
-        <p className="text-sm leading-relaxed text-muted-foreground">It may have been removed, the link may be incomplete, or it may belong to a company you are not signed in to.</p>
-        <div>
+        <p className="text-base font-semibold text-strong">{this.state.gone ? "This record cannot be opened" : "This record couldn’t load"}</p>
+        <p className="text-sm leading-relaxed text-muted-foreground">
+          {this.state.gone ? "It may have been removed, the link may be incomplete, or it may belong to a company you are not signed in to." : "Check your connection and try again."}
+        </p>
+        <div className="flex gap-2">
+          {this.state.gone ? null : (
+            <Button variant="outline" size="sm" onClick={() => this.setState({ failed: false, gone: true })}>
+              Try again
+            </Button>
+          )}
           <Button variant="outline" size="sm" onClick={this.props.onClose}>
             Close
           </Button>
@@ -85,20 +94,15 @@ class Guard extends Component<{ children: React.ReactNode; onClose: () => void }
 }
 
 function CopyLink() {
-  const [copied, setCopied] = useState(false);
+  const { state, copied, copy } = useCopy();
   return (
     <button
       type="button"
-      onClick={() => {
-        void navigator.clipboard?.writeText(window.location.href).then(() => {
-          setCopied(true);
-          setTimeout(() => setCopied(false), 2000);
-        });
-      }}
+      onClick={() => void copy(window.location.href)}
       className="inline-flex items-center gap-1.5 rounded-md px-1.5 py-1 text-xs font-medium text-brand-300 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500"
     >
       {copied ? <Check className="size-3.5" aria-hidden /> : <LinkIcon className="size-3.5" aria-hidden />}
-      {copied ? "Link copied" : "Copy a link to this"}
+      {state === "failed" ? "Couldn’t copy" : copied ? "Link copied" : "Copy a link to this"}
     </button>
   );
 }

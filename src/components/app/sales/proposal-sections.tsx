@@ -3,7 +3,7 @@
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useState } from "react";
-import { copyText } from "@/lib/app/clipboard";
+import { copiedLabel, copyText, useCopy } from "@/lib/app/clipboard";
 
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, messageOf } from "@/components/app/form";
@@ -181,9 +181,7 @@ export function ProposalWorkspace({ data, working, update, setBody, summary, flu
                       <p className="text-xs text-muted-foreground">
                         Records: {latest.required.map((f) => f.label).join("; ")}.
                         {latest.link ? (
-                          <button type="button" className="ml-2 inline-flex items-center gap-1 font-medium text-brand-600" onClick={() => void navigator.clipboard.writeText(latest.link!)}>
-                            <Copy aria-hidden className="size-3" /> Copy assessor link
-                          </button>
+                          <CopyAssessorLink url={latest.link} />
                         ) : null}
                       </p>
                     ) : (
@@ -463,5 +461,14 @@ function ProposalSummary({ preview }: { preview: Preview | undefined }) {
         )}
       </div>
     </section>
+  );
+}
+
+function CopyAssessorLink({ url }: { url: string }) {
+  const { state, copy } = useCopy();
+  return (
+    <button type="button" className="ml-2 inline-flex items-center gap-1 font-medium text-brand-600" onClick={() => void copy(url)}>
+      <Copy aria-hidden className="size-3" /> {copiedLabel(state, "Copy assessor link")}
+    </button>
   );
 }

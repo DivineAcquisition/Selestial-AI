@@ -13,6 +13,7 @@ import { useState } from "react";
 
 import { canManage, useCompany } from "@/components/app/company";
 import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/form";
+import { InputNotice } from "@/lib/app/request-error";
 import { Modal } from "@/components/app/modal";
 import { PageHeader } from "@/components/app/shell";
 import { useNow } from "@/components/app/use-now";
@@ -29,6 +30,7 @@ import type { Id } from "../../../../convex/_generated/dataModel";
 import { StatusBadge } from "./bits";
 import { CLEANERS_PATH, profilePath } from "./state";
 import { EmailInput, PhoneInput } from "@/components/ui/fields";
+import { COPY_REFUSED, copyText } from "@/lib/app/clipboard";
 
 type Row = FunctionReturnType<typeof api.subcontractors.list>[number];
 type Detail = FunctionReturnType<typeof api.subcontractors.get>;
@@ -246,7 +248,7 @@ function ContactAccess({ detail }: { detail: Detail }) {
   const copy = (linkId: Id<"portalLinks">) =>
     run(async () => {
       const { url } = await reveal({ companyId, linkId });
-      await navigator.clipboard?.writeText(url);
+      if (!(await copyText(url))) throw new InputNotice(COPY_REFUSED);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2500);
     });

@@ -367,7 +367,7 @@ function SearchDialog({ index, audience, onClose }: { index: SearchEntry[]; audi
       <div ref={ref} role="dialog" aria-modal="true" aria-label="Search the documentation" className="relative flex max-h-[75vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-2xl">
         <div className="flex items-center gap-2 border-b border-border px-3">
           <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-          <input
+          <input aria-label={audience === "developers" ? "Search developer docs" : "Search guides, agents, settings"}
             ref={input}
             value={query}
             onChange={(event) => {

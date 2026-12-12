@@ -14,6 +14,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { codeOf, problemOf, type AuthProblem } from "@/lib/auth/errors";
 import { meets, policyFrom, requirements, type PasswordPolicy } from "@/lib/auth/password";
 import { Checkbox } from "@/components/ui/selection";
+import { copiedLabel, useCopy } from "@/lib/app/clipboard";
 
 /**
  * Some changes need the password again, even when signed in. The sign-in service decides when; this
@@ -448,6 +449,7 @@ function TwoStep() {
   const [setup, setSetup] = useState<{ uri: string; secret: string; qr: string | null } | null>(null);
   const [code, setCode] = useState("");
   const [codes, setCodes] = useState<string[] | null>(null);
+  const codesCopy = useCopy(2500);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<AuthProblem | null>(null);
   const [done, setDone] = useState<string | null>(null);
@@ -576,9 +578,10 @@ function TwoStep() {
             ))}
           </ul>
           <div>
-            <Button variant="outline" size="sm" onClick={() => void navigator.clipboard?.writeText(codes.join("\n"))}>
-              Copy codes
+            <Button variant="outline" size="sm" onClick={() => void codesCopy.copy(codes.join("\n"))}>
+              {copiedLabel(codesCopy.state, "Copy codes")}
             </Button>
+            {codesCopy.state === "failed" ? <p className="mt-1 text-xs text-destructive">Your browser didn’t allow copying. Write the codes down or select and copy them.</p> : null}
           </div>
         </div>
       ) : null}

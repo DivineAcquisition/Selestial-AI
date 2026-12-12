@@ -39,6 +39,7 @@ const READS_WITHOUT_SHOWING: Record<string, string> = {
   "src/lib/docs/load.ts": "server-side; the reason is logged, not rendered",
   "src/app/api/address/route.ts": "server log line",
   "src/components/app/help/boundary.tsx": "matches 'not found' to choose fixed words",
+  "src/components/app/recovery.tsx": "matches an argument-validation failure to choose fixed words",
   "src/components/staff/support-desk.tsx": "matches 'not found' to choose fixed words",
   "src/components/app/setup/autosave.ts": "detects a revision conflict by its code before formatting",
   "src/app/b/actions.ts": "server action; data.message is userError copy, already checked by publicMessage",
@@ -48,6 +49,16 @@ const READS_WITHOUT_SHOWING: Record<string, string> = {
 /** Plain Errors with sentence-like text that are build mistakes, never shown on a screen. */
 const INVARIANTS: Record<string, string> = {
   "src/lib/trust/documents/index.ts": "a legal document version listed without its text: a build mistake",
+};
+
+/** Files that call the clipboard directly and catch a refusal themselves. */
+const CLIPBOARD_HANDLED: Record<string, string> = {
+  "src/lib/app/clipboard.ts": "the shared copy helper",
+  "src/components/app/recruiter-setup/shared.tsx": "its own copyText with the same fallback",
+  "src/components/app/referrals/refer-earn.tsx": "try/catch shows a failed state",
+  "src/components/app/settings/developers/shared.tsx": "try/catch shows a failed state",
+  "src/components/app/marketing/shared.tsx": "try/catch shows a failed state",
+  "src/components/app/screens/recruiter/applicant-actions.tsx": "try/catch shows the link to copy by hand",
 };
 
 describe("words on a screen come from InputNotice, userError or messageOf", () => {
@@ -100,8 +111,20 @@ describe("words on a screen come from InputNotice, userError or messageOf", () =
     expect(problems, `These requests can fail silently. Use run() from useRun, or .catch and show messageOf:\n${problems.join("\n")}`).toEqual([]);
   });
 
+  it("never says Copied when nothing was copied", () => {
+    // navigator.clipboard is refused outside a secure page, in some embedded browsers and when the tab isn't
+    // focused. copyText / useCopy (src/lib/app/clipboard.ts) report that; a bare writeText shows "Copied" anyway, or
+    // throws into run() as "couldn't confirm". The files listed catch the refusal and say so themselves.
+    const problems: string[] = [];
+    for (const { file, source } of sources) {
+      if (CLIPBOARD_HANDLED[file]) continue;
+      for (const match of source.matchAll(/navigator\.clipboard\b/g)) problems.push(`${file}:${lineOf(source, match.index)}`);
+    }
+    expect(problems, `Use copyText or useCopy from src/lib/app/clipboard.ts:\n${problems.join("\n")}`).toEqual([]);
+  });
+
   it("lists only files that exist", () => {
     const known = new Set(sources.map((entry) => entry.file));
-    expect([...Object.keys(READS_WITHOUT_SHOWING), ...Object.keys(INVARIANTS)].filter((file) => !known.has(file))).toEqual([]);
+    expect([...Object.keys(READS_WITHOUT_SHOWING), ...Object.keys(INVARIANTS), ...Object.keys(CLIPBOARD_HANDLED)].filter((file) => !known.has(file))).toEqual([]);
   });
 });

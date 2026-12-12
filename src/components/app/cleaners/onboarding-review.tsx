@@ -23,6 +23,7 @@ import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import type { Profile } from "./profile";
 import { Checkbox } from "@/components/ui/selection";
+import { COPY_REFUSED, copyText } from "@/lib/app/clipboard";
 
 type Requirement = Profile["requirements"][number];
 
@@ -247,8 +248,7 @@ export function PortalAccessCard({ profile }: { profile: Pick<Profile, "cleanerI
                 onClick={() =>
                   void run(async () => {
                     const { url } = await reveal({ companyId, linkId: live.linkId });
-                    if (!navigator.clipboard) throw new InputNotice("Copying is unavailable in this browser. Open Selestial in a secure browser and try again.");
-                    await navigator.clipboard.writeText(url);
+                    if (!(await copyText(url))) throw new InputNotice(COPY_REFUSED);
                     setCopied(live.linkId);
                     window.setTimeout(() => setCopied(null), 2500);
                   })

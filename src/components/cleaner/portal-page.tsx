@@ -200,7 +200,7 @@ function Home({ view, token, onTab }: { view: View; token: string; onTab: (tab: 
           </Notice>
         ) : (
           <>
-            <textarea value={question} onChange={(event) => setQuestion(event.target.value)} rows={3} placeholder="Your question" className="w-full rounded-xl border border-border bg-background px-3 py-2 text-base" />
+            <textarea aria-label="Your question" value={question} onChange={(event) => setQuestion(event.target.value)} rows={3} placeholder="Your question" className="w-full rounded-xl border border-border bg-background px-3 py-2 text-base" />
             <Problem message={problem} />
             <Action
               kind="secondary"
@@ -343,7 +343,7 @@ function Hours({ view, token }: { view: View; token: string }) {
             <input type="date" value={away.to} onChange={(event) => setAway({ ...away, to: event.target.value })} className="h-11 rounded-lg border border-border bg-background px-2 text-base" />
           </label>
         </div>
-        <input value={away.note} onChange={(event) => setAway({ ...away, note: event.target.value })} placeholder="Note for the office (optional)" className="h-11 rounded-lg border border-border bg-background px-3 text-base" />
+        <input aria-label="Note for the office (optional)" value={away.note} onChange={(event) => setAway({ ...away, note: event.target.value })} placeholder="Note for the office (optional)" className="h-11 rounded-lg border border-border bg-background px-3 text-base" />
         <Action
           kind="secondary"
           busy={busy === "away"}
@@ -461,7 +461,7 @@ function StepCard({ step, view, token, onTab }: { step: Step; view: View; token:
             {files.length ? `${files.length} ${files.length === 1 ? "file" : "files"} chosen` : "Take a photo or choose a file"}
             <input type="file" accept="application/pdf,image/*" multiple className="sr-only" onChange={(event) => setFiles([...(event.target.files ?? [])].slice(0, 5))} />
           </label>
-          <input value={note} onChange={(event) => setNote(event.target.value)} placeholder={step.kind === "payment" ? "For example: sent my bank details to the office" : "A note (optional)"} className="h-11 rounded-lg border border-border bg-background px-3 text-base" />
+          <input aria-label={step.kind === "payment" ? "For example: sent my bank details to the office" : "A note (optional)"} value={note} onChange={(event) => setNote(event.target.value)} placeholder={step.kind === "payment" ? "For example: sent my bank details to the office" : "A note (optional)"} className="h-11 rounded-lg border border-border bg-background px-3 text-base" />
           <Problem message={problem} />
           <Action
             busy={busy}
@@ -590,7 +590,7 @@ function CheckInCard({ view, token, onTab }: { view: View; token: string; onTab:
           <input type="date" value={until} onChange={(event) => setUntil(event.target.value)} className="h-11 rounded-lg border border-border bg-background px-2 text-base" />
         </label>
       ) : null}
-      {answer ? <input value={note} onChange={(event) => setNote(event.target.value)} placeholder="Anything else? (optional)" className="h-11 rounded-lg border border-border bg-background px-3 text-base" /> : null}
+      {answer ? <input aria-label="Anything else? (optional)" value={note} onChange={(event) => setNote(event.target.value)} placeholder="Anything else? (optional)" className="h-11 rounded-lg border border-border bg-background px-3 text-base" /> : null}
       <Problem message={problem} />
       <Action
         busy={busy}
@@ -630,7 +630,7 @@ function PastJob({ job, view, token }: { job: View["past"][number]; view: View; 
           <p className="text-xs text-muted-foreground">Sent. The office will look at it, and it does not count against you meanwhile.</p>
         ) : open ? (
           <>
-            <textarea value={reason} onChange={(event) => setReason(event.target.value)} rows={2} placeholder="What is wrong with this record?" className="w-full rounded-xl border border-border bg-background px-3 py-2 text-base" />
+            <textarea aria-label="What is wrong with this record?" value={reason} onChange={(event) => setReason(event.target.value)} rows={2} placeholder="What is wrong with this record?" className="w-full rounded-xl border border-border bg-background px-3 py-2 text-base" />
             <Problem message={problem} />
             <Action
               kind="secondary"

@@ -44,6 +44,7 @@ import { cn } from "@/lib/utils";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { useDockLift } from "@/components/app/layout";
+import { copiedLabel, useCopy } from "@/lib/app/clipboard";
 
 type Thread = FunctionReturnType<typeof api.chat.thread>;
 type Message = Thread["messages"][number];
@@ -404,7 +405,7 @@ function verbFor(message: Message, steps: Step[]): string {
 }
 
 function AgentTurn({ message, thread, last, onChoice, onRetry }: { message: Message; thread: Thread; last: boolean; onChoice: (text: string) => void; onRetry: () => void }) {
-  const [copied, setCopied] = useState(false);
+  const { state: copyState, copied, copy } = useCopy(1600);
   const [correcting, setCorrecting] = useState(false);
   const stepOf = (id: string) => thread.steps[id] as Step | undefined;
   const allSteps = message.parts.flatMap((part) => (part.kind === "step" ? [stepOf(part.stepId)].filter((step): step is Step => Boolean(step)) : []));
@@ -468,16 +469,11 @@ function AgentTurn({ message, thread, last, onChoice, onRetry }: { message: Mess
             {text ? (
               <button
                 type="button"
-                onClick={() => {
-                  void navigator.clipboard?.writeText(text).then(() => {
-                    setCopied(true);
-                    setTimeout(() => setCopied(false), 1600);
-                  });
-                }}
+                onClick={() => void copy(text)}
                 className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs text-muted-foreground hover:bg-muted hover:text-strong focus-visible:outline-2 focus-visible:outline-brand-500"
               >
                 {copied ? <CheckCircle2 className="size-3.5" aria-hidden /> : <Copy className="size-3.5" aria-hidden />}
-                {copied ? "Copied" : "Copy"}
+                {copiedLabel(copyState, "Copy")}
               </button>
             ) : null}
             {text && !correcting ? (

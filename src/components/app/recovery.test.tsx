@@ -39,6 +39,19 @@ describe("recovery", () => {
     expect(retry).not.toHaveBeenCalled();
   });
 
+  it("tells a removed record or a stale link apart from a failed load", () => {
+    const retry = vi.fn();
+    for (const error of [userError("Not found.", "not_found"), userError("Not allowed.", "not_allowed"), new Error('ArgumentValidationError: Value does not match validator.\nValue: "private"')]) {
+      const html = renderToStaticMarkup(<WorkspaceError retry={retry} error={error} />);
+      expect(html).toContain("This isn’t available");
+      expect(html).toContain('href="/app"');
+      expect(html).not.toContain("private");
+      expect(html).not.toContain("Check your connection");
+    }
+    expect(renderToStaticMarkup(<PageError retry={retry} error={userError("Not found.", "not_found")} />)).toContain('href="/"');
+    expect(renderToStaticMarkup(<WorkspaceError retry={retry} error={userError("Choose a service.")} />)).toContain("Try loading again");
+  });
+
   it("prevents a second submit before render and releases the lock on rejection", async () => {
     let form!: ReturnType<typeof useRun>;
     function Probe() {
