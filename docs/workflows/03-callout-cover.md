@@ -17,8 +17,9 @@ company only after Selestial staff switch Workflows on for that company. Every c
 | Cleaners asked before you're alerted (everyone, or 1 to 10) | `companies.coverRule.maxAttempts` | After that many different cleaners, Dispatch stops and emails the owner |
 | Customer update once covered | `companies.coverRule.careUpdate` | Care gets one task with a drafted message for a person to review |
 
-Always, whatever is set: cleaners who have cleaned for this customer come first, then Dispatch's usual ranking, and
-never someone who already said no; hard eligibility (skills, availability, travel buffer, crew size, pay, exclusions)
+Always, whatever is set: the customer's usual cleaner comes first, then cleaners who have cleaned this home (this
+property, not just this customer), then those who have cleaned for the customer elsewhere, then Dispatch's usual
+ranking, and never someone who already said no; hard eligibility (skills, availability, travel buffer, crew size, pay, exclusions)
 is never bent; the visit keeps the time the customer booked; acceptance is checked again and a late answer is
 refused; quiet hours hold texts and a held offer gets its full time from when it is sent; a manual assignment stops
 everything.
@@ -28,6 +29,9 @@ everything.
 Publishing writes two settings Dispatch already reads. `lib/dispatch/workflow.ts#coverJob` stays the one owner of
 every offer, expiry and assignment. The rule only changes:
 
+- the ranking for a lost place: someone who has cleaned this home moves ahead of someone who has only cleaned for
+  the customer elsewhere (`JobFacts.preferSameHome` in `lib/dispatch/eligibility.ts#rankCleaners`). It reorders the
+  eligible; it never adds anyone hard eligibility left out;
 - the answer window for a cover offer (`rules[0].offerMinutes`, pinned per request) and an exact expiry, with a
   wake-up at the deadline (`assignments.expireOne`) and the 5-minute sweep as the fallback;
 - an ask limit (`lib/dispatch/coverRule.ts#askLimit`): different cleaners asked, where an offer that could not be
@@ -121,8 +125,10 @@ tests it and publishes it as a new revision; nothing already sent is retracted.
 
 ## Known limits
 
-- "Has cleaned that home before" is ranked by the customer (cleaned for this customer), not the property, and is a
-  preference, not a requirement.
+- "Has cleaned that home before" is a preference, not a requirement: when nobody who has cleaned the home is free,
+  Dispatch asks the next best eligible cleaner rather than leave the visit uncovered. It counts accepted visits at
+  the same property (`lib/dispatch/facts.ts#jobHistory`) and applies only to places lost under the rule; every other
+  offer ranks by customer, as before.
 - A place filled by hand gets no Care draft; a person who filled it is already handling it.
 - The plan feature `advanced_workflows` (Expand only) is not read; who may publish workflows by plan is an open
   decision.

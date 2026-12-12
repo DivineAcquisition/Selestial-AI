@@ -32,7 +32,7 @@ function cleaner(id: string, name: string, priorVisits: number, extra: Partial<C
   return {
     id,
     name,
-    facts: { status: "ready", skills: [], serviceAreas: [AREA], windows: ALL_WEEK, timeOff: [], held: [], priorVisitsForCustomer: priorVisits, pay: { ok: true, payCents: 9000, basis: "your pay for this service" }, ...extra },
+    facts: { status: "ready", skills: [], serviceAreas: [AREA], windows: ALL_WEEK, timeOff: [], held: [], priorVisitsForCustomer: priorVisits, priorVisitsAtProperty: priorVisits, pay: { ok: true, payCents: 9000, basis: "your pay for this service" }, ...extra },
     ...(answer ? { answer } : {}),
   };
 }

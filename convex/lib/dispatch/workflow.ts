@@ -420,7 +420,8 @@ export async function coverJob(ctx: MutationCtx, jobId: Id<"jobs">): Promise<Cov
 
   const history = await jobHistory(ctx, job, assignments, skippedCleaners(approvals));
   const { cleaners, facts } = await readyCleanerFacts(ctx, job, history);
-  const jobView = await jobFacts(ctx, company, job);
+  // Under the owner's callout rule, someone who has cleaned this home comes first (lib/dispatch/coverRule.ts).
+  const jobView = { ...(await jobFacts(ctx, company, job)), ...(backup && rules[0] ? { preferSameHome: true } : {}) };
   const { candidates, excluded } = rankCleaners(facts, jobView, DISPATCH_RULES);
   // A place lost under the owner's rule keeps the cover window in force when it was lost (lib/dispatch/coverRule.ts).
   const windowMinutes = backup ? (rules[0]?.offerMinutes ?? policy.backupOfferWindowMinutes) : settings.offerWindowMinutes;

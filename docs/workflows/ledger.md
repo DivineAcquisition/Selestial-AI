@@ -2,6 +2,26 @@
 
 A short record so a later session can resume accurately. Newest entry first.
 
+## 12 December 2026, same home first (on top of `e0f7648`)
+
+- **Done:** the brief's "prefer someone who has worked at the property". Under a published callout rule, a lost
+  place asks the customer's usual cleaner, then whoever has cleaned this property, then whoever has cleaned for the
+  customer elsewhere, then Dispatch's usual ranking (`lib/dispatch/eligibility.ts#rankCleaners`, counts from
+  `lib/dispatch/facts.ts#jobHistory`). A preference only: hard eligibility is never bent, and with nobody from the
+  home free the next eligible cleaner is asked. Companies without a rule rank exactly as before. The Test run and
+  the map's "Find who can take it" step say the same.
+- **Tests:** `eligibility.test.ts` (new case: order with and without the rule, a busy same-home cleaner is still
+  left out, the usual cleaner still first); `dispatch-flows.test.ts` (new case); the dispatch, workflow and Oak
+  Street suites; `tsc --noEmit` for both projects; ESLint on the changed files; `npx vitest run` (514 files and
+  4,571 tests passed, 2 files and 25 tests skipped, 1 failed: below).
+- **Baseline, not a regression:** on this 4-core machine the first test of `dispatchFlow.test.ts` takes 5.8 to 6.0
+  seconds at the PR's base (`4a17aa6`) and 6.2 to 6.4 here, against vitest's 5-second default, so it can time out;
+  `dispatch.test.ts` sometimes does the same beside other heavy files. The time is convex-test importing the Convex
+  modules on the file's first call (`tests/harness.ts` passes a lazy `import.meta.glob`); the other 13 tests take
+  about 100 ms each. CI passed on `e0f7648`. Left as it is: no timeout was raised.
+- **Open decisions:** whether publishing workflows needs the Expand plan (`PLAN_FEATURES.advanced_workflows`).
+- **Blockers:** none.
+
 ## 12 December 2026, Phase 1: callout cover, end to end (on top of `7b51992`)
 
 - **Owner's decisions (asked in this session):** rollout is a **staff switch per company** (owners can draft and
@@ -28,7 +48,7 @@ A short record so a later session can resume accurately. Newest entry first.
   measurement and experiments (6).
 - **Open decisions:** whether publishing workflows needs the Expand plan (`PLAN_FEATURES.advanced_workflows`,
   `built: false`); whether "has cleaned that home before" should be a requirement rather than a preference (ranking
-  is by customer, not property).
+  is by customer, not property). *Settled in the next entry: a preference, by property.*
 - **Blockers:** none.
 
 ## 12 December 2026, AI Elements map

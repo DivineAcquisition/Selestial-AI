@@ -126,7 +126,8 @@ export function simulate(settings: CalloutSettings, scenario: Scenario): Run {
   const broken: string[] = [];
   const log = (entry: TraceEntry) => trace.push(entry);
   const name = (id: string) => scenario.cleaners.find((row) => row.id === id)?.name ?? "A cleaner";
-  const jobFacts: JobFacts = { span: { startsAt: scenario.job.startsAt, endsAt: scenario.job.endsAt }, requiredSkills: scenario.job.requiredSkills, postalCode: scenario.job.postalCode, timezone: tz, travelBufferMinutes: 30 };
+  // Under the rule, someone who has cleaned this home comes first, as in coverJob.
+  const jobFacts: JobFacts = { span: { startsAt: scenario.job.startsAt, endsAt: scenario.job.endsAt }, requiredSkills: scenario.job.requiredSkills, postalCode: scenario.job.postalCode, timezone: tz, travelBufferMinutes: 30, ...(inCoverWindow(rule, scenario.drop.at, scenario.job.startsAt) ? { preferSameHome: true } : {}) };
   let texts = 0;
   let segments = 0;
   const text = (to: string, body: string) => {
@@ -201,7 +202,10 @@ export function simulate(settings: CalloutSettings, scenario: Scenario): Run {
         at: now,
         step: "find",
         title: candidates.length === 0 ? "Nobody eligible is free" : `${candidates.length} eligible ${candidates.length === 1 ? "cleaner" : "cleaners"}, best first`,
-        detail: candidates.length ? candidates.map((row) => `${row.name}: ${row.priorVisitsForCustomer > 0 ? `cleaned this home ${row.priorVisitsForCustomer} ${row.priorVisitsForCustomer === 1 ? "time" : "times"}` : "new to this home"}`).join("; ") + "." : excluded.map((row) => `${row.name} ${row.reason}`).join("; ") + ".",
+        detail: candidates.length ? candidates.map((row) => {
+                const home = row.priorVisitsAtProperty ?? row.priorVisitsForCustomer;
+                return `${row.name}: ${home > 0 ? `cleaned this home ${home} ${home === 1 ? "time" : "times"}` : "new to this home"}`;
+              }).join("; ") + "." : excluded.map((row) => `${row.name} ${row.reason}`).join("; ") + ".",
         tone: candidates.length ? "neutral" : "warn",
       });
     }

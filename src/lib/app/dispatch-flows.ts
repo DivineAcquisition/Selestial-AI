@@ -68,7 +68,9 @@ export function coverFlow(input: CoverInputs): FlowDefinition {
     id: "find",
     kind: "agent",
     title: "Find who can take it",
-    summary: "The customer’s usual cleaner first, then who has cleaned for them before, then the lighter day.",
+    summary: rule
+      ? "The customer’s usual cleaner first, then who has cleaned this home, then who has cleaned for this customer, then the lighter day."
+      : "The customer’s usual cleaner first, then who has cleaned for them before, then the lighter day.",
     fixed: "Only cleaners who pass every hard rule: skills, area, availability, time off, time between jobs and pay. Anyone who declined or didn’t answer is not asked again.",
   });
   if (proposes) {

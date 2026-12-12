@@ -92,6 +92,8 @@ export function cleanerEvents(events: Doc<"calendarEvents">[], cleanerId: Id<"cl
 export type JobHistory = {
   /** Visits for this customer each cleaner accepted before. */
   prior: Map<string, number>;
+  /** Of those, the visits at this job's property. */
+  atProperty?: Map<string, number>;
   /** Cleaners already ruled out for this visit at this time. */
   ended: Map<string, Ended>;
   /** Cleaners a person said, as a standing rule, not to propose for this customer. */
@@ -118,6 +120,7 @@ export async function jobHistory(ctx: Db, job: Doc<"jobs">, assignments: Doc<"as
   }
 
   const prior = new Map<string, number>();
+  const atProperty = new Map<string, number>();
   const others = await ctx.db
     .query("jobs")
     .withIndex("by_company_customer", (q) => q.eq("companyId", job.companyId).eq("customerId", job.customerId))
@@ -126,7 +129,9 @@ export async function jobHistory(ctx: Db, job: Doc<"jobs">, assignments: Doc<"as
   for (const other of others) {
     if (other._id === job._id || other.status === "cancelled") continue;
     for (const row of await jobAssignments(ctx, other)) {
-      if (row.status === "accepted") prior.set(row.cleanerId, (prior.get(row.cleanerId) ?? 0) + 1);
+      if (row.status !== "accepted") continue;
+      prior.set(row.cleanerId, (prior.get(row.cleanerId) ?? 0) + 1);
+      if (other.propertyId === job.propertyId) atProperty.set(row.cleanerId, (atProperty.get(row.cleanerId) ?? 0) + 1);
     }
   }
   const rules = await ctx.db
@@ -135,7 +140,7 @@ export async function jobHistory(ctx: Db, job: Doc<"jobs">, assignments: Doc<"as
     .take(200);
   const avoided = new Set<string>(rules.filter((row) => row.kind === "avoid_cleaner_for_customer").map((row) => row.cleanerId));
   const company = await ctx.db.get(job.companyId);
-  return { prior, ended, avoided, crewPay: { rule: company ? crewPayOf(company) : CREW_PAY_DEFAULT, role: nextRole(assignments) } };
+  return { prior, atProperty, ended, avoided, crewPay: { rule: company ? crewPayOf(company) : CREW_PAY_DEFAULT, role: nextRole(assignments) } };
 }
 
 /**
@@ -217,6 +222,7 @@ export async function cleanerFacts(ctx: Db, job: Doc<"jobs">, cleaner: Doc<"clea
     endedForJob: history.ended.get(cleaner._id) ?? null,
     avoidedForCustomer: history.avoided?.has(cleaner._id) ?? false,
     priorVisitsForCustomer: history.prior.get(cleaner._id) ?? 0,
+    priorVisitsAtProperty: history.atProperty?.get(cleaner._id) ?? 0,
     pay: payFor(cleaner, job, history.crewPay),
   };
 }

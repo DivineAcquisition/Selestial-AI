@@ -20,6 +20,11 @@ export type JobFacts = {
   travelBufferMinutes: number;
   /** Cleaners to ask first when they qualify: the cleaner the customer had, kept from a migration or set on the plan. Never a bypass of any check. */
   preferredCleanerIds?: string[];
+  /**
+   * The owner's callout rule asks for "someone who has cleaned that home before" first (lib/dispatch/coverRule.ts):
+   * visits at this property rank above visits for the customer elsewhere. A preference only, never a bypass.
+   */
+  preferSameHome?: boolean;
 };
 
 /** Why this cleaner was already ruled out for this visit at this time. */
@@ -50,6 +55,8 @@ export type CleanerFacts = {
   avoidedForCustomer?: boolean;
   /** Visits for this customer the cleaner accepted before. */
   priorVisitsForCustomer: number;
+  /** Of those, visits at this visit's property. */
+  priorVisitsAtProperty?: number;
   pay: PayAnswer;
 };
 
@@ -124,6 +131,8 @@ export type Candidate = {
   /** Why this cleaner fits, each finishing the sentence "<Name> …". */
   reasons: string[];
   priorVisitsForCustomer: number;
+  /** Visits at this property, when the job ranks by the same home (JobFacts.preferSameHome). */
+  priorVisitsAtProperty?: number;
   otherVisitsThatDay: number;
   pay: PayAnswer;
   /** The customer's preferred cleaner for this visit, asked first. */
@@ -158,12 +167,14 @@ export function rankCleaners(cleaners: CleanerFacts[], job: JobFacts, rules: Rul
     }
     const sameDay = otherVisitsThatDay(cleaner, job);
     const preferred = job.preferredCleanerIds?.includes(cleaner.id) ?? false;
+    const atHome = job.preferSameHome ? (cleaner.priorVisitsAtProperty ?? 0) : 0;
     candidates.push({
       ...(preferred ? { preferred: true } : {}),
       cleanerId: cleaner.id,
       name: cleaner.name,
-      reasons: [...(preferred ? ["is this customer's usual cleaner"] : []), ...fitReasons(cleaner, job, sameDay)],
+      reasons: [...(preferred ? ["is this customer's usual cleaner"] : []), ...(atHome > 0 ? [`has cleaned this home ${times(atHome, "time", "times")}`] : []), ...fitReasons(cleaner, job, sameDay)],
       priorVisitsForCustomer: cleaner.priorVisitsForCustomer,
+      ...(job.preferSameHome ? { priorVisitsAtProperty: atHome } : {}),
       otherVisitsThatDay: sameDay,
       pay: cleaner.pay,
     });
@@ -171,6 +182,7 @@ export function rankCleaners(cleaners: CleanerFacts[], job: JobFacts, rules: Rul
   candidates.sort(
     (a, b) =>
       Number(b.preferred ?? false) - Number(a.preferred ?? false) ||
+      (b.priorVisitsAtProperty ?? 0) - (a.priorVisitsAtProperty ?? 0) ||
       b.priorVisitsForCustomer - a.priorVisitsForCustomer ||
       a.otherVisitsThatDay - b.otherVisitsThatDay ||
       a.name.localeCompare(b.name) ||

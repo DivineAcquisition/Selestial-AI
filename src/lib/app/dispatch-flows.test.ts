@@ -86,6 +86,11 @@ describe("Dispatch's cover sequence", () => {
       expect(step(oak, "offer")?.summary).toBe("Texts one cleaner with a link to accept or decline. 5 minutes to answer.");
     });
 
+    it("asks someone who has cleaned this home first, as coverJob does under the rule", () => {
+      expect(step(oak, "find")?.summary).toBe("The customer’s usual cleaner first, then who has cleaned this home, then who has cleaned for this customer, then the lighter day.");
+      expect(step(base, "find")?.summary).toBe("The customer’s usual cleaner first, then who has cleaned for them before, then the lighter day.");
+    });
+
     it("looks exactly as before with no rule", () => {
       expect(coverFlow({ ...base, rule: null })).toEqual(coverFlow(base));
     });

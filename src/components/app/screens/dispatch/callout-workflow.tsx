@@ -69,7 +69,7 @@ const changedSteps = (fields: readonly { field: keyof CalloutSettings }[]) => [.
 
 /** What the workflow always does, whatever the owner sets. Shown so nobody wonders whether they can be turned off. */
 const ALWAYS = [
-  "Asks cleaners who have cleaned for this customer before first, then the best match, and never someone who already said no.",
+  "Asks the customer’s usual cleaner first, then cleaners who have cleaned this home, then the best match, and never someone who already said no.",
   "Keeps the time the customer booked. The visit is never moved.",
   "Checks everything again when someone accepts. An answer after the offer expired is not taken.",
   "Holds texts during your quiet hours. A held offer gets its full time from when it is sent.",
