@@ -12,6 +12,13 @@ import { userError } from "./lib/errors";
 import { optionalEmail, optionalText, text } from "./lib/text";
 import { phoneKeyOf } from "./lib/compliance/recipients";
 
+/**
+ * How many customers the pickers (a new visit, agreements, property prices, Chat, compliance) offer. It was 200: a
+ * migrated company's older clients then couldn't be chosen at all (convex/migrationScale.test.ts). The Clients
+ * directory itself is paginated and searchable; a company past this many needs a searchable picker.
+ */
+export const PICKER_CUSTOMERS = 2000;
+
 export const list = companyQuery({
   args: { status: v.optional(recordStatusValidator) },
   handler: async (ctx, args) =>
@@ -19,7 +26,7 @@ export const list = companyQuery({
       .query("customers")
       .withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", args.status ?? "active"))
       .order("desc")
-      .take(200),
+      .take(PICKER_CUSTOMERS),
 });
 
 export const get = companyQuery({
