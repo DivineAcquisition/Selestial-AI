@@ -21,6 +21,7 @@ import { cn } from "@/lib/utils";
 
 import { api } from "../../../../../convex/_generated/api";
 import { Checkbox, Select } from "@/components/ui/selection";
+import { CalloutWorkflow } from "./callout-workflow";
 import { NumberField } from "@/components/ui/fields";
 
 type Policy = FunctionReturnType<typeof api.dispatchOps.policy>;
@@ -180,7 +181,7 @@ function NumbersForm({ section, policy, settings, canEdit, coverLevels }: { sect
           </span>
         </label>
       ) : null}
-      {section === "coverage" ? <CoverSequence minutes={form.backupOfferWindowMinutes} saved={policy.backupOfferWindowMinutes} broadcastEnabled={toggles.broadcastEnabled} broadcastSize={form.broadcastSize} levels={coverLevels} /> : null}
+      {section === "coverage" ? <CoverSequence minutes={form.backupOfferWindowMinutes} saved={policy.backupOfferWindowMinutes} broadcastEnabled={toggles.broadcastEnabled} broadcastSize={form.broadcastSize} levels={coverLevels} rule={policy.coverRule} /> : null}
       {section === "day-of" ? <NoCheckInLadder contact={form.contactAfterMinutes} alert={form.alertAfterMinutes} noShow={form.noShowAfterMinutes} /> : null}
       {section === "assignment" ? <CoverageWords offerMinutes={form.offerWindowMinutes} /> : null}
       <div className="grid gap-4 @lg:grid-cols-2">
@@ -234,14 +235,23 @@ function NoCheckInLadder({ contact, alert, noShow }: { contact: string; alert: s
  * What Dispatch does when a confirmed cleaner drops out, drawn from the values being edited and the permissions
  * as they stand. A list by default, a map on request: both read the same definition (lib/app/dispatch-flows).
  */
-function CoverSequence({ minutes, saved, broadcastEnabled, broadcastSize, levels }: { minutes: string; saved: number; broadcastEnabled: boolean; broadcastSize: string; levels: CoverInputs["levels"] }) {
+function CoverSequence({ minutes, saved, broadcastEnabled, broadcastSize, levels, rule }: { minutes: string; saved: number; broadcastEnabled: boolean; broadcastSize: string; levels: CoverInputs["levels"]; rule?: Policy["coverRule"] }) {
   const answerMinutes = Number(minutes) > 0 ? Number(minutes) : saved;
   const size = Number(broadcastSize) > 0 ? Number(broadcastSize) : 1;
-  const flow = useMemo(() => coverFlow({ backupOfferWindowMinutes: answerMinutes, broadcastEnabled, broadcastSize: size, levels }), [answerMinutes, broadcastEnabled, size, levels]);
+  // The owner's published callout rule, while Workflows are on. The Workflows section edits it.
+  const hasRule = rule !== null && rule !== undefined;
+  const withinHours = rule?.withinHours ?? null;
+  const maxAttempts = rule?.maxAttempts ?? null;
+  const careUpdate = rule?.careUpdate === true;
+  const flow = useMemo(
+    () => coverFlow({ backupOfferWindowMinutes: answerMinutes, broadcastEnabled, broadcastSize: size, levels, rule: hasRule ? { withinHours, maxAttempts, careUpdate } : null }),
+    [answerMinutes, broadcastEnabled, size, levels, hasRule, withinHours, maxAttempts, careUpdate],
+  );
   return (
     <div className="rounded-xl border border-border bg-background p-3">
       <p className="mb-2 text-sm font-medium text-strong">When a confirmed cleaner drops out</p>
       <WorkflowView flow={flow} label="Cover sequence" />
+      {rule ? <p className="mt-2 text-xs text-muted-foreground">Includes your published callout workflow (revision {rule.revision}). Change it under Workflows.</p> : null}
     </div>
   );
 }
@@ -530,7 +540,14 @@ export function PlaybookScreen() {
     <>
       <PageHeader title="Playbook" lead="How Dispatch staffs your visits, covers gaps and runs the day of service, and what it may do without you." />
       <div className="grid items-start gap-5 @4xl/main:grid-cols-[minmax(0,1fr)_20rem]">
-        <PlaybookSections label="Dispatch Playbook" sections={[...SECTIONS.map((section) => ({ id: section.id, label: section.label, group: section.id === "permissions" ? ("detailed" as const) : ("everyday" as const), content: body(section.id) })), { id: "history", label: "Change history", group: "detailed" as const, content: <Panel title="Change history"><PlaybookHistory agent="dispatch" /></Panel> }]} />
+        <PlaybookSections
+          label="Dispatch Playbook"
+          sections={[
+            ...SECTIONS.map((section) => ({ id: section.id, label: section.label, group: section.id === "permissions" ? ("detailed" as const) : ("everyday" as const), content: body(section.id) })),
+            { id: "workflows", label: "Workflows", group: "detailed" as const, content: <CalloutWorkflow /> },
+            { id: "history", label: "Change history", group: "detailed" as const, content: <Panel title="Change history"><PlaybookHistory agent="dispatch" /></Panel> },
+          ]}
+        />
         {policy ? <Health policy={policy} /> : null}
       </div>
     </>

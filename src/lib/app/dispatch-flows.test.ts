@@ -58,4 +58,36 @@ describe("Dispatch's cover sequence", () => {
   it("hands every drop-out to a person when Dispatch may not find cover", () => {
     expect(titles({ ...base, levels: { ...base.levels, cover: "off" } })).toEqual(["A confirmed cleaner drops out", "You find cover yourself", "Ends when you act"]);
   });
+
+  describe("under the owner's callout rule", () => {
+    const oak: CoverInputs = { ...base, backupOfferWindowMinutes: 5, rule: { withinHours: 24, maxAttempts: 3, careUpdate: true } };
+
+    it("is a sound workflow at every permission level, with every combination of the rule", () => {
+      for (const cover of ["off", "propose", "execute"]) {
+        for (const rule of [null, { withinHours: 24, maxAttempts: 3, careUpdate: true }, { withinHours: null, maxAttempts: null, careUpdate: false }, { withinHours: 12, maxAttempts: null, careUpdate: true }]) {
+          expect(flowProblems(coverFlow({ ...oak, rule, levels: { ...base.levels, cover } })), `${cover} / ${JSON.stringify(rule)}`).toEqual([]);
+        }
+      }
+    });
+
+    it("branches an earlier drop-out off to the regular offer", () => {
+      expect(nextSteps(coverFlow(oak), "lost").map((entry) => [entry.outcome, entry.step.title])).toEqual([
+        ["Within 24 hours of the visit", "Find who can take it"],
+        ["Earlier than that", "Offered like any open visit"],
+      ]);
+    });
+
+    it("alerts the owner after the asks, and has Care draft the update before the visit counts as covered", () => {
+      expect(nextSteps(coverFlow(oak), "find").find((entry) => entry.step.id === "you")?.outcome).toBe("Nobody left to ask, or 3 cleaners asked");
+      expect(step(oak, "you")?.title).toBe("Alerts you");
+      expect(nextSteps(coverFlow(oak), "wait")[0]).toMatchObject({ outcome: "Accepted", step: { id: "care" } });
+      expect(nextSteps(coverFlow(oak), "care").map((entry) => entry.step.id)).toEqual(["covered"]);
+      expect(step(oak, "care")?.fixed).toContain("Never sent without a person.");
+      expect(step(oak, "offer")?.summary).toBe("Texts one cleaner with a link to accept or decline. 5 minutes to answer.");
+    });
+
+    it("looks exactly as before with no rule", () => {
+      expect(coverFlow({ ...base, rule: null })).toEqual(coverFlow(base));
+    });
+  });
 });

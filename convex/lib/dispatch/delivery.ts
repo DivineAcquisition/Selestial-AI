@@ -8,6 +8,8 @@ import type { MutationCtx } from "../../_generated/server";
 import type { Actor } from "../events";
 import { messageByKey } from "../messaging/outbox";
 import { endAssignment } from "./assignmentState";
+import { ruleForRequest } from "./coverRule";
+import { assignmentLinks } from "./links";
 import { liveTaskByKey, openTask, setTaskState } from "../taskState";
 import { coverJob } from "./workflow";
 
@@ -130,7 +132,10 @@ async function windowStillOpen(ctx: MutationCtx, assignment: Doc<"assignments">,
   const job = await ctx.db.get(assignment.jobId);
   if (!job) return false;
   const now = Date.now();
-  const window = Math.max(assignment.respondBy - assignment.offeredAt, 15 * MINUTE);
+  // Under an owner's callout rule the window is the one they chose, even when it is shorter than fifteen minutes.
+  const exact = await underCalloutRule(ctx, assignment);
+  // The window kept on the offer, so each move during quiet hours gives the same window again rather than a longer one.
+  const window = exact ? (assignment.windowMinutes ?? Math.round((assignment.respondBy - assignment.offeredAt) / MINUTE)) * MINUTE : Math.max(assignment.respondBy - assignment.offeredAt, 15 * MINUTE);
   let until: number | null = null;
   if (message.status === "held" && message.refusal === "quiet_hours") until = now + window;
   else if (message.sentAt !== undefined && message.sentAt + window > now + MINUTE) until = message.sentAt + window;
@@ -138,7 +143,19 @@ async function windowStillOpen(ctx: MutationCtx, assignment: Doc<"assignments">,
   until = Math.min(until, job.status === "in_progress" ? job.endsAt : job.startsAt);
   if (until <= now + MINUTE) return false;
   await ctx.db.patch(assignment._id, { respondBy: until });
+  // The offer link lives exactly as long as the answer window. Without this a text held for quiet hours went out to
+  // a link already closed at the first deadline, was refused at 8 AM, and the cleaner was later counted unreachable.
+  for (const link of await assignmentLinks(ctx, assignment)) {
+    if (link.purpose === "offer" && link.revokedAt === undefined && link.expiresAt < until) await ctx.db.patch(link._id, { expiresAt: until });
+  }
   return true;
+}
+
+/** Whether this offer covers a place lost under an owner's callout rule that is in force (convex/lib/dispatch/coverRule.ts). */
+async function underCalloutRule(ctx: MutationCtx, assignment: Doc<"assignments">): Promise<boolean> {
+  if (!assignment.coverageRequestId) return false;
+  const [request, company] = await Promise.all([ctx.db.get(assignment.coverageRequestId), ctx.db.get(assignment.companyId)]);
+  return request !== null && company !== null && ruleForRequest(company, request) !== null;
 }
 
 /** An offer's deadline passed. If its text never reached the cleaner, that is not their silence. */

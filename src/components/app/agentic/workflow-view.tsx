@@ -16,7 +16,7 @@ import { StepFact, WorkflowSteps, type WorkflowStep } from "./workflow";
 const WorkflowMap = lazy(() => import("./workflow-map"));
 
 /** The list view of a definition: steps in reading order, with where each one goes when that isn't simply on. */
-export function flowSteps(flow: FlowDefinition): WorkflowStep[] {
+export function flowSteps(flow: FlowDefinition, changed: readonly string[] = []): WorkflowStep[] {
   const order = flowOrder(flow);
   return order.map((step, index) => {
     const next = nextSteps(flow, step.id);
@@ -28,6 +28,7 @@ export function flowSteps(flow: FlowDefinition): WorkflowStep[] {
       title: step.title,
       summary: step.summary,
       fixed: step.fixed,
+      ...(changed.includes(step.id) ? { flag: { label: "Changed", tone: "changed" as const } } : {}),
       details: plain ? undefined : (
         <StepFact label="What happens next">
           <ul className="grid gap-0.5">
@@ -46,7 +47,7 @@ export function flowSteps(flow: FlowDefinition): WorkflowStep[] {
 
 type View = "list" | "map";
 
-export function WorkflowView({ flow, label, className }: { flow: FlowDefinition; label: string; className?: string }) {
+export function WorkflowView({ flow, label, changed, className }: { flow: FlowDefinition; label: string; /** Step ids a draft changes: marked "Changed" in both views. */ changed?: readonly string[]; className?: string }) {
   const [view, setView] = useState<View>("list");
   return (
     <div className={cn("@container grid gap-3", className)}>
@@ -63,12 +64,12 @@ export function WorkflowView({ flow, label, className }: { flow: FlowDefinition;
       </div>
       {/* A narrow screen always gets the list: a map is no help at phone width. */}
       <div className={view === "map" ? "@2xl:hidden" : undefined}>
-        <WorkflowSteps steps={flowSteps(flow)} label={label} />
+        <WorkflowSteps steps={flowSteps(flow, changed)} label={label} />
       </div>
       {view === "map" ? (
         <div className="hidden @2xl:block">
           <Suspense fallback={<Skeleton className="h-[min(36rem,75vh)] rounded-xl" />}>
-            <WorkflowMap flow={flow} label={`${label}, as a map`} />
+            <WorkflowMap flow={flow} label={`${label}, as a map`} changed={changed} />
           </Suspense>
         </div>
       ) : null}

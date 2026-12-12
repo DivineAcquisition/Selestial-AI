@@ -21,21 +21,22 @@ import { cn } from "@/lib/utils";
 
 import { KIND_ICON, KIND_WORDS } from "./workflow";
 
-type StepData = { step: FlowStep };
+type StepData = { step: FlowStep; changed?: boolean };
 type StepNodeType = FlowNode<StepData, "step">;
 type OutcomeEdgeType = FlowEdge<OutcomeEdgeData, "outcome">;
 
 function StepNode({ data, selected }: NodeProps<StepNodeType>) {
-  const { step } = data;
+  const { step, changed } = data;
   const Icon = KIND_ICON[step.kind];
   return (
-    <Node handles={{ target: step.kind !== "trigger", source: step.kind !== "end" }} className={cn("h-full w-full transition-shadow motion-reduce:transition-none", selected ? "border-brand-500 ring-2 ring-brand-500/30" : "")}>
+    <Node handles={{ target: step.kind !== "trigger", source: step.kind !== "end" }} className={cn("h-full w-full transition-shadow motion-reduce:transition-none", changed ? "border-brand-500/70 bg-brand-500/5" : "", selected ? "border-brand-500 ring-2 ring-brand-500/30" : "")}>
       <NodeHeader>
         <span className="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
           <Icon aria-hidden className={cn("size-3.5", step.kind === "person" ? "text-brand-300" : "")} />
           {KIND_WORDS[step.kind]}
+          {changed ? <span className="ms-auto rounded-md border border-brand-500/40 bg-brand-500/10 px-1.5 text-brand-300">Changed</span> : null}
           {step.fixed ? (
-            <span className="ms-auto inline-flex items-center gap-1 rounded-md border border-border px-1.5">
+            <span className={cn("inline-flex items-center gap-1 rounded-md border border-border px-1.5", changed ? "" : "ms-auto")}>
               <Lock aria-hidden className="size-3" /> Fixed
             </span>
           ) : null}
@@ -48,6 +49,7 @@ function StepNode({ data, selected }: NodeProps<StepNodeType>) {
 }
 
 const nodeTypes = { step: StepNode };
+const NONE: readonly string[] = [];
 const edgeTypes = { outcome: Edge.Outcome };
 
 const ARIA = {
@@ -59,7 +61,7 @@ const ARIA = {
   "controls.fitView.ariaLabel": "Show the whole workflow",
 };
 
-export default function WorkflowMap({ flow, label }: { flow: FlowDefinition; label: string }) {
+export default function WorkflowMap({ flow, label, changed = NONE }: { flow: FlowDefinition; label: string; /** Steps a draft changes, marked "Changed" in words as well as colour. */ changed?: readonly string[] }) {
   const [selected, setSelected] = useState<string | null>(null);
   const layout = useMemo(() => layoutFlow(flow), [flow]);
   const ordered = useMemo(() => flowOrder(flow), [flow]);
@@ -74,14 +76,14 @@ export default function WorkflowMap({ flow, label }: { flow: FlowDefinition; lab
         position: layout.steps[entry.id] ?? { x: 0, y: 0 },
         width: STEP_SIZE.width,
         height: STEP_SIZE.height,
-        data: { step: entry },
+        data: { step: entry, changed: changed.includes(entry.id) },
         selected: entry.id === selected,
         draggable: false,
         connectable: false,
         deletable: false,
-        ariaLabel: `${KIND_WORDS[entry.kind]}: ${entry.title}.${entry.summary ? ` ${entry.summary}` : ""}`,
+        ariaLabel: `${changed.includes(entry.id) ? "Changed. " : ""}${KIND_WORDS[entry.kind]}: ${entry.title}.${entry.summary ? ` ${entry.summary}` : ""}`,
       })),
-    [ordered, layout, selected],
+    [ordered, layout, selected, changed],
   );
   const edges = useMemo<OutcomeEdgeType[]>(
     () =>

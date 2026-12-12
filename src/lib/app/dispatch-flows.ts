@@ -17,29 +17,48 @@ export type CoverInputs = {
   broadcastSize: number;
   /** Levels from `permissions.list`, by action. */
   levels: { cover?: string; broadcast?: string; urgentHire?: string };
+  /**
+   * The owner's callout rule (convex/lib/dispatch/coverRule.ts, published through Selestial Workflows), when it is in
+   * force or being drafted. Absent: Dispatch covers every drop-out the same way, with no limit and no customer update.
+   */
+  rule?: { withinHours: number | null; maxAttempts: number | null; careUpdate: boolean } | null;
 };
+
+const hours = (count: number) => `${count} ${count === 1 ? "hour" : "hours"}`;
 
 /** Cover a place that lost its accepted cleaner (a callout), as Dispatch runs it for this company. */
 export function coverFlow(input: CoverInputs): FlowDefinition {
   const { levels } = input;
+  const rule = input.rule ?? null;
   const minutes = minutesWords(input.backupOfferWindowMinutes);
+  const within = rule?.withinHours ?? null;
   const steps: FlowStep[] = [
     {
       id: "lost",
       kind: "trigger",
       title: "A confirmed cleaner drops out",
-      summary: "An accepted cleaner leaves a visit that hasn’t ended.",
-      fixed: "One cover request per lost place. The same drop-out reported twice opens nothing new.",
+      summary: within === null ? "An accepted cleaner leaves a visit that hasn’t ended." : `An accepted cleaner leaves a visit. The steps below are for drop-outs within ${hours(within)} of the start.`,
+      fixed: "One cover request per lost place. The same drop-out reported twice opens nothing new. The visit keeps the time the customer booked.",
     },
   ];
   const links: FlowLink[] = [];
+  /** The first step after the drop-out, and the branch for one that came earlier than the owner's window. */
+  const start = (to: string) => {
+    if (within === null) {
+      links.push({ from: "lost", to });
+      return;
+    }
+    steps.push({ id: "regular", kind: "end", title: "Offered like any open visit", summary: `Dropped out more than ${hours(within)} ahead: Dispatch’s regular offer window and permission, no limit on asks, no alert.` });
+    links.push({ from: "lost", to, outcome: `Within ${hours(within)} of the visit` }, { from: "lost", to: "regular", outcome: "Earlier than that" });
+  };
 
   if (!levels.cover || levels.cover === "off") {
     steps.push(
       { id: "you", kind: "person", title: "You find cover yourself", summary: "Dispatch isn’t allowed to find cover, so the visit comes to you as a task." },
       { id: "done", kind: "end", title: "Ends when you act", summary: "When you fill the place, or the visit is cancelled." },
     );
-    links.push({ from: "lost", to: "you" }, { from: "you", to: "done" });
+    start("you");
+    links.push({ from: "you", to: "done" });
     return { steps, links };
   }
 
@@ -68,15 +87,33 @@ export function coverFlow(input: CoverInputs): FlowDefinition {
         : `Texts one cleaner with a link to accept or decline. ${minutes} to answer.`,
       fixed: "An offer never runs past the visit’s start time.",
     },
-    { id: "wait", kind: "wait", title: "Wait for an answer", summary: "Until they accept or decline, or the time runs out." },
+    { id: "wait", kind: "wait", title: "Wait for an answer", summary: rule ? "Until they accept or decline, or their time runs out, to the minute." : "Until they accept or decline, or the time runs out." },
+  );
+  if (rule?.careUpdate) {
+    steps.push({
+      id: "care",
+      kind: "agent",
+      title: "Care drafts the customer’s update",
+      summary: "Same time, and the new cleaner’s first name. It waits for a person to review and send it.",
+      fixed: "Never sent without a person. Only once the visit is fully staffed again.",
+    });
+  }
+  steps.push(
     { id: "covered", kind: "end", title: "Covered", summary: "Only an acceptance counts as covered. The cover task closes." },
     { id: "stopped", kind: "end", title: "Stops", summary: "Someone filled the place by hand, or the visit was cancelled or completed." },
-    { id: "you", kind: "person", title: "Comes to you", summary: "Marked unresolved, with who was tried and what is left. Decide before the visit starts." },
+    {
+      id: "you",
+      kind: "person",
+      title: rule ? "Alerts you" : "Comes to you",
+      summary: rule
+        ? "By email at once, with each cleaner asked, what came of it, and the deadline. Assign someone yourself; nothing is moved."
+        : "Marked unresolved, with who was tried and what is left. Decide before the visit starts.",
+    },
   );
   if (acts(levels.urgentHire)) steps.push({ id: "hire", kind: "agent", title: "Recruiter looks for an urgent hire", summary: "Recruiter gets a task due by the visit’s start. The visit stays with you." });
   steps.push({ id: "unresolved", kind: "end", title: "Waits for you", summary: "Dispatch stops asking. The cover task stays open until you act." });
 
-  links.push({ from: "lost", to: "find" });
+  start("find");
   if (proposes) {
     links.push(
       { from: "find", to: "approve", outcome: "Someone can take it" },
@@ -88,13 +125,15 @@ export function coverFlow(input: CoverInputs): FlowDefinition {
   } else {
     links.push({ from: "find", to: "offer", outcome: "Someone can take it" });
   }
+  const asks = rule?.maxAttempts ?? null;
   links.push(
-    { from: "find", to: "you", outcome: "Nobody left to ask" },
+    { from: "find", to: "you", outcome: asks === null ? "Nobody left to ask" : `Nobody left to ask, or ${asks} ${asks === 1 ? "cleaner" : "cleaners"} asked` },
     { from: "offer", to: "wait" },
-    { from: "wait", to: "covered", outcome: "Accepted" },
+    { from: "wait", to: rule?.careUpdate ? "care" : "covered", outcome: "Accepted" },
     { from: "wait", to: "find", outcome: "Declined or no answer" },
     { from: "wait", to: "stopped", outcome: "Filled by hand or cancelled" },
   );
+  if (rule?.careUpdate) links.push({ from: "care", to: "covered" });
   if (acts(levels.urgentHire)) links.push({ from: "you", to: "hire" }, { from: "hire", to: "unresolved" });
   else links.push({ from: "you", to: "unresolved" });
   return { steps, links };

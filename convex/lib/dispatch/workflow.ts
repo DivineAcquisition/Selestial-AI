@@ -8,6 +8,7 @@
  * gets two tasks, two proposals or two offers from it. It never throws for an ordinary state, because
  * it runs inside the mutation that changed the job.
  */
+import { internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { requestApproval } from "../approvalQueue";
@@ -16,6 +17,7 @@ import { agentMayAct, planEnded } from "../billing/access";
 import { recordEvent, type Actor } from "../events";
 import { liveTaskByKey, openTask, setTaskState } from "../taskState";
 import { jobCoverageRequests, settleCoverage } from "./coverage";
+import { askLimit, attemptsLeft, careUpdateDraft, careUpdateKey, coverAttempts, exhaustedWords, inCoverWindow, outcomeWords, respondByFor, ruleForRequest, type PinnedRule } from "./coverRule";
 import { nextRole, requiredCrew, staffing } from "./crew";
 import { DISPATCH_RULES, isStaffingGap, rankCleaners, type Candidate, type Excluded } from "./eligibility";
 import { jobAssignments, jobFacts, jobHistory, readyCleanerFacts } from "./facts";
@@ -145,8 +147,64 @@ function offerKindFor(action: string): OfferKind {
 
 /** The permission that applies to this job as it stands, reading whether a place is waiting for cover. */
 export async function currentCoverAction(ctx: QueryCtx | MutationCtx, job: Doc<"jobs">, assignments: Doc<"assignments">[]): Promise<string> {
+  const company = await ctx.db.get(job.companyId);
   const requests = await jobCoverageRequests(ctx, job);
-  return coverAction(assignments, requests.some((row) => row.status === "open" || row.status === "unresolved"));
+  return coverAction(assignments, (company ? coverNow(company, job, requests) : requests.filter(isOpenRequest)).length > 0);
+}
+
+const isOpenRequest = (row: Doc<"coverageRequests">) => row.status === "open" || row.status === "unresolved";
+
+/**
+ * The lost places Dispatch is covering now. A place lost outside the owner's callout window (the rule it was lost
+ * under, convex/lib/dispatch/coverRule.ts) is offered like any open visit instead, so it is not among them.
+ */
+export function coverNow(company: Pick<Doc<"companies">, "workflows">, job: Pick<Doc<"jobs">, "startsAt">, requests: Doc<"coverageRequests">[]): Doc<"coverageRequests">[] {
+  return requests.filter((row) => isOpenRequest(row) && inCoverWindow(ruleForRequest(company, row), row.openedAt, job.startsAt));
+}
+
+/**
+ * Under an owner's callout rule an offer is ended at its deadline exactly, not at the next five-minute sweep, so
+ * the next cleaner is asked as soon as the window the owner chose is over. The sweep stays as the safety net.
+ */
+async function wakeAtDeadline(ctx: MutationCtx, assignmentId: Id<"assignments">, respondBy: number) {
+  await ctx.scheduler.runAt(respondBy + 1, internal.assignments.expireOne, { assignmentId });
+}
+
+/**
+ * Once a lost place is filled and the visit has every cleaner it needs, Care prepares the customer's update, once,
+ * for a person to review. Only for a place lost under a rule that asks for it. Nothing is sent from here: the
+ * update waits in Care's queue with the exact words, and a person sends it or decides not to.
+ */
+async function prepareCareUpdates(ctx: MutationCtx, company: Doc<"companies">, job: Doc<"jobs">, assignments: Doc<"assignments">[]) {
+  for (const request of await jobCoverageRequests(ctx, job)) {
+    if (request.status !== "filled" || request.careUpdateAt !== undefined || !request.filledByAssignmentId) continue;
+    const rule = ruleForRequest(company, request);
+    if (!rule?.careUpdate || !inCoverWindow(rule, request.openedAt, job.startsAt)) continue;
+    const filledBy = assignments.find((row) => row._id === request.filledByAssignmentId && row.status === "accepted");
+    if (!filledBy) continue;
+    const [customer, cleaner] = await Promise.all([ctx.db.get(job.customerId), ctx.db.get(filledBy.cleanerId)]);
+    const draft = careUpdateDraft({
+      customerFirstName: (customer?.name ?? "there").split(" ")[0],
+      when: whenWords(job.startsAt, company.timezone),
+      cleanerFirstName: (cleaner?.name ?? "Your new cleaner").split(" ")[0],
+      companyName: company.name,
+    });
+    await handOff(ctx, {
+      companyId: job.companyId,
+      to: "customer_care",
+      key: careUpdateKey(request._id),
+      title: `Tell ${customer?.name ?? "the customer"} their visit is covered`.slice(0, 200),
+      question: `${cleaner?.name ?? "A cleaner"} accepted the visit on ${whenWords(job.startsAt, company.timezone)} after the cleaner who had it dropped out. The time is unchanged. Care's draft for ${customer?.name ?? "the customer"}: "${draft}" Review it, then send it from Inbox, or decide not to.`,
+      trigger: "A cleaner accepted a visit whose cleaner had dropped out, and the visit is fully staffed again.",
+      completionCondition: "The customer has been told, or a person decided not to",
+      escalation: "Nothing is sent to the customer until a person sends it.",
+      dueAt: job.startsAt,
+      about: { table: "jobs", id: job._id },
+      actor: DISPATCH,
+    });
+    await ctx.db.patch(request._id, { careUpdateAt: Date.now() });
+    await recordEvent(ctx, { companyId: job.companyId, type: "dispatch.care_update_prepared", actor: DISPATCH, subject: { table: "coverageRequests", id: request._id }, data: { jobId: job._id, assignmentId: filledBy._id, ruleRevision: rule.revision } });
+  }
 }
 
 function taskDeadline(job: Doc<"jobs">, settings: DispatchSettings, now: number): number {
@@ -273,6 +331,8 @@ export async function coverJob(ctx: MutationCtx, jobId: Id<"jobs">): Promise<Cov
       const by = assignments.find((row) => row.status === "accepted" && row.coverageRequestId === request._id);
       await settleCoverage(ctx, request, "filled", DISPATCH, { filledByAssignmentId: by?._id });
     }
+    // Every place is accepted, read in this same step: only now is the cover confirmed to the customer's side.
+    await prepareCareUpdates(ctx, company, job, assignments);
     if (live) {
       await closePending(ctx, await jobApprovals(ctx, job), "job_covered", "A cleaner accepted this visit.");
       const names: string[] = [];
@@ -324,8 +384,11 @@ export async function coverJob(ctx: MutationCtx, jobId: Id<"jobs">): Promise<Cov
     return "awaiting_decision";
   }
 
-  const openRequests = requests.filter((row) => row.status === "open" || row.status === "unresolved");
+  // A place lost outside the owner's callout window is offered like any open visit (convex/lib/dispatch/coverRule.ts).
+  const openRequests = coverNow(company, job, requests);
   const backup = openRequests.length > 0;
+  const rules: (PinnedRule | null)[] = openRequests.map((row) => ruleForRequest(company, row));
+  const ruled = rules.some((rule) => rule !== null);
   // A place that lost its cleaner is still worth covering after the start time, until the job would have ended.
   const lateCover = backup && job.startsAt <= now && now < job.endsAt;
   if (job.startsAt <= now && !lateCover) {
@@ -359,8 +422,12 @@ export async function coverJob(ctx: MutationCtx, jobId: Id<"jobs">): Promise<Cov
   const { cleaners, facts } = await readyCleanerFacts(ctx, job, history);
   const jobView = await jobFacts(ctx, company, job);
   const { candidates, excluded } = rankCleaners(facts, jobView, DISPATCH_RULES);
-  const windowMinutes = backup ? policy.backupOfferWindowMinutes : settings.offerWindowMinutes;
-  const respondBy = Math.min(now + windowMinutes * MINUTE, lateCover ? job.endsAt : job.startsAt);
+  // A place lost under the owner's rule keeps the cover window in force when it was lost (lib/dispatch/coverRule.ts).
+  const windowMinutes = backup ? (rules[0]?.offerMinutes ?? policy.backupOfferWindowMinutes) : settings.offerWindowMinutes;
+  const respondBy = respondByFor(now, windowMinutes, job, lateCover);
+  // The owner's rule caps how many different cleaners are asked for these lost places before they are alerted.
+  const asked = backup ? coverAttempts(assignments, new Set(openRequests.map((row) => row._id as string))) : [];
+  const left = backup ? attemptsLeft(askLimit(rules), asked.length, pending.length) : null;
 
   // One offer or proposal per open place, unless the Owner allows asking several cleaners at once.
   let wanted = staff.open - offers.length - pending.length;
@@ -370,6 +437,7 @@ export async function coverJob(ctx: MutationCtx, jobId: Id<"jobs">): Promise<Cov
       wanted = Math.min(candidates.length, staff.open * policy.broadcastSize) - offers.length;
     }
   }
+  if (left !== null) wanted = Math.min(wanted, left);
   const taken = new Set<string>([
     ...assignments.filter((row) => row.status === "offered" || row.status === "accepted").map((row) => row.cleanerId as string),
     ...pending.map((row) => (row.proposal?.kind === "offer_assignment" ? (row.proposal.cleanerId as string) : "")),
@@ -424,8 +492,9 @@ export async function coverJob(ctx: MutationCtx, jobId: Id<"jobs">): Promise<Cov
       continue;
     }
 
-    const assignmentId = await placeOffer(ctx, { company, job, cleaner, respondBy, payCents, rules: DISPATCH_RULES, afterStart: lateCover }, DISPATCH, { action }, { kind: offerKindFor(action), coverageRequestId: request?._id });
+    const assignmentId = await placeOffer(ctx, { company, job, cleaner, respondBy, payCents, rules: DISPATCH_RULES, afterStart: lateCover }, DISPATCH, { action }, { kind: offerKindFor(action), coverageRequestId: request?._id, ...(backup && ruled ? { windowMinutes } : {}) });
     assignments.push((await ctx.db.get(assignmentId))!);
+    if (backup && ruled) await wakeAtDeadline(ctx, assignmentId, respondBy);
     if (authority.level === "execute_and_report") {
       await recordEvent(ctx, { companyId: job.companyId, type: "dispatch.reported", actor: DISPATCH, subject: { table: "assignments", id: assignmentId }, data: { action, jobId: job._id, cleanerId: cleaner._id, ref: assignmentId, stage: "queued" } });
     }
@@ -441,9 +510,22 @@ export async function coverJob(ctx: MutationCtx, jobId: Id<"jobs">): Promise<Cov
     if (crew > 1) question = `${question.replace(/ Decide how to cover it\.$/, "")}${short} Decide how to cover it.`;
     if (backup) {
       // Cover could not be found. It is marked unresolved, with what was tried and what is left: never quietly dropped.
-      const summary = unresolvedWords(job, assignments, excluded, company.timezone);
+      const exhausted = left === 0 && asked.length > 0;
+      const limit = askLimit(rules);
+      let summary = unresolvedWords(job, assignments, excluded, company.timezone);
+      if (exhausted && limit !== null) {
+        const names = new Map<string, string>();
+        for (const id of asked) names.set(id, (cleaners.find((row) => row._id === id) ?? (await ctx.db.get(id as Id<"cleaners">)))?.name ?? "A cleaner");
+        const latest = (id: string) => assignments.filter((row) => row.cleanerId === id && openRequests.some((req) => req._id === row.coverageRequestId)).sort((a, b) => b.offeredAt - a.offeredAt)[0];
+        summary = exhaustedWords({ asked: asked.map((id) => ({ name: names.get(id)!, outcome: outcomeWords(latest(id)) })), maxAttempts: limit, decideBy: whenWords(Math.max(job.startsAt, now), company.timezone) });
+      }
+      const wasOpen = openRequests.some((row) => row.status === "open");
       for (const row of openRequests) await settleCoverage(ctx, row, "unresolved", DISPATCH, { summary });
       question = `Cover could not be found for this visit. ${summary}`.slice(0, 1000);
+      // Under the owner's rule ("then alert me") the owner hears at once, with each cleaner asked and the deadline.
+      if (ruled && wasOpen) {
+        await recordEvent(ctx, { companyId: job.companyId, type: "dispatch.cover_alerted", actor: DISPATCH, subject: { table: "coverageRequests", id: openRequests[0]._id }, data: { jobId: job._id, asked: asked.length, reason: exhausted ? "asks_used" : "nobody_eligible" } });
+      }
       const urgent = await authorityFor(ctx, company._id, URGENT_HIRE);
       if (urgent.kind === "level" && (urgent.level === "execute" || urgent.level === "execute_and_report")) {
         await handOff(ctx, {
@@ -554,8 +636,13 @@ export async function afterDecision(ctx: MutationCtx, approval: Doc<"approvals">
     { company, job, cleaner, respondBy, payCents: proposal.payCents, rules: DISPATCH_RULES, afterStart },
     DISPATCH,
     { action: approval.action, approvalId: approval._id },
-    { kind: offerKindFor(approval.action), coverageRequestId: approval.action === RUN_BACKUP ? coverRequest?._id : undefined },
+    {
+      kind: offerKindFor(approval.action),
+      coverageRequestId: approval.action === RUN_BACKUP ? coverRequest?._id : undefined,
+      ...(approval.action === RUN_BACKUP && coverRequest && ruleForRequest(company, coverRequest) ? { windowMinutes: proposal.respondWithinMinutes } : {}),
+    },
   );
+  if (approval.action === RUN_BACKUP && coverRequest && ruleForRequest(company, coverRequest)) await wakeAtDeadline(ctx, assignmentId, respondBy);
   const detail = `Offered to ${cleaner.name}. Their answer is due ${whenWords(respondBy, company.timezone)}.`;
   await ctx.db.patch(approval._id, { carriedOut: { ok: true, detail, at: now } });
   await recordEvent(ctx, { companyId: approval.companyId, type: "approval.carried_out", actor: DISPATCH, subject: { table: "approvals", id: approval._id }, data: { action: approval.action, assignmentId } });
