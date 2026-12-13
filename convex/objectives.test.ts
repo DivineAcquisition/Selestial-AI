@@ -90,7 +90,8 @@ describe("Objectives: Recruiter", () => {
     const plan = await s.as.query(api.objectives.preview, { companyId: s.companyId, request: request(s.needId) });
     if (!plan.ok) throw new Error(plan.why);
     expect(plan.card.canStart).toBe(true);
-    expect(plan.card.scope.zips).toEqual([ZIP, "21202"]);
+    // The card's scope is a union by kind; this one is the Recruiter measure.
+    expect(plan.card.scope.kind === "recruiter.ready_cleaners" && plan.card.scope.zips).toEqual([ZIP, "21202"]);
     expect(plan.card.facts[0]).toMatchObject({ value: 1, source: "Cleaners" });
     expect(plan.card.steps[0].allowedActions).not.toContain("recruiter.send_offer");
     expect(plan.card.steps[0].allowedActions).not.toContain("recruiter.decline_fixed_requirement");
