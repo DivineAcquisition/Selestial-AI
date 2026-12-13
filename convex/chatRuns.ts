@@ -136,6 +136,10 @@ export const load = internalQuery({
               const steps = await ctx.db.query("configurationPlanSteps").withIndex("by_plan_order", (q) => q.eq("planId", plan._id)).take(48);
               lines.push(`[Plan ${plan._id}, version ${plan.version}: ${plan.state}. Steps: ${steps.map((step) => `${step.key} ${step.state}${step.why ? ` (${step.why})` : ""}`).join("; ")}]`);
             }
+          } else if (part.kind === "objective") {
+            // The objective as it stands now: drafts run nothing until the person starts them.
+            const objective = await ctx.db.get(part.objectiveId);
+            if (objective) lines.push(`[Objective ${objective._id}, revision ${objective.revision}: ${objective.state}. ${objective.actual} of ${objective.target} verified.]`);
           } else lines.push(`[${part.text}]`);
         }
         const text = lines.join("\n").trim();

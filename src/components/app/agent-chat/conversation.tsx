@@ -41,11 +41,12 @@ const PICTURE_TYPES = ["image/png", "image/jpeg", "image/webp"];
 const DOCUMENT_TYPES = ["application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "text/plain", "text/csv", "text/markdown"];
 const ACCEPT = [...PICTURE_TYPES, ...DOCUMENT_TYPES].join(",");
 
-function Composer({ agent, name, disabled, busy, working, onSend, onStop, context, autoFocus, canDeep }: { agent: Agent; name: string; disabled: string | null; busy: boolean; working: boolean; onSend: (text: string, images: string[], withPage: boolean, deep: boolean) => Promise<boolean>; canDeep: boolean; onStop: () => void; context: { path: string; label?: string } | null; autoFocus?: boolean }) {
+function Composer({ agent, name, disabled, busy, working, onSend, onStop, context, autoFocus, canDeep, initialText }: { agent: Agent; name: string; disabled: string | null; busy: boolean; working: boolean; onSend: (text: string, images: string[], withPage: boolean, deep: boolean) => Promise<boolean>; canDeep: boolean; onStop: () => void; context: { path: string; label?: string } | null; autoFocus?: boolean; initialText?: string }) {
   const { companyId } = useCompany();
   const uploadUrl = useMutation(api.agentChat.uploadUrl);
   const register = useMutation(api.agentChat.registerUpload);
-  const [text, setText] = useState("");
+  // Text another screen left for the person to read, edit and send themselves (Today's objective starters). Never sent for them.
+  const [text, setText] = useState(initialText ?? "");
   const [pictures, setPictures] = useState<Pending[]>([]);
   const [withPage, setWithPage] = useState(true);
   const [deep, setDeep] = useState(false);
@@ -260,7 +261,7 @@ function Welcome({ agent, name, about, onPick, why }: { agent: Agent; name: stri
  * A conversation with one agent: its turns (each a run, with steps, cards and approvals) and the composer.
  * `threadId` null starts a new chat on the first message; a feed thread is read here and answered in a new chat.
  */
-export function Conversation({ agent, name, threadId, onThread, context, about, why, compact }: { agent: Agent; name: string; threadId: Id<"agentThreads"> | null; onThread: (id: Id<"agentThreads">) => void; context: { path: string; label?: string } | null; about: string | null; why: string | null; compact?: boolean }) {
+export function Conversation({ agent, name, threadId, onThread, context, about, why, compact, draft }: { agent: Agent; name: string; threadId: Id<"agentThreads"> | null; onThread: (id: Id<"agentThreads">) => void; context: { path: string; label?: string } | null; about: string | null; why: string | null; compact?: boolean; draft?: string }) {
   const quietly = useQuietly();
   const { companyId, role } = useCompany();
   const view = useQuery(api.agentChat.thread, threadId ? { companyId, threadId } : "skip");
@@ -352,7 +353,7 @@ export function Conversation({ agent, name, threadId, onThread, context, about, 
               </p>
             ) : null}
             {waiting && !feed ? <p className="mb-2 text-center text-xs text-warning-foreground">Waiting on your decision above.</p> : null}
-            <Composer agent={agent} name={name} disabled={unavailable ? "Not available right now" : null} busy={busy} working={working} onSend={onSend} onStop={() => threadId && void stop({ companyId, threadId })} context={context} autoFocus canDeep={role === "owner" && !feed} />
+            <Composer agent={agent} name={name} disabled={unavailable ? "Not available right now" : null} busy={busy} working={working} onSend={onSend} onStop={() => threadId && void stop({ companyId, threadId })} context={context} autoFocus canDeep={role === "owner" && !feed} initialText={draft} />
             <p className="mt-1.5 text-center text-[11px] text-muted-foreground">Agents act within the levels you set in Permissions. Anything that needs you waits for your approval.</p>
           </div>
         </div>

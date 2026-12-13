@@ -27,6 +27,7 @@ import { redact, redactText } from "./redact";
 import { lentCall, toolFor, USE_AGENT_TOOL } from "./registry";
 import type { Decision } from "./schema";
 import { bumpUsage, dayOf, forPerson, settingsOf, stopReason } from "./settings";
+import { objectiveStopReason } from "../../lib/objectives/guard";
 import { MAX_TOOL_IMAGES, type AgentTool, type Display, type Executed, type Review, type ToolCtx } from "./tool";
 
 const HOUR = 60 * 60_000;
@@ -168,7 +169,7 @@ export async function runToolCall(ctx: MutationCtx, runId: Id<"agentRuns">, call
   const base = { tool: tool.name, callId: call.id, action: tool.action, risk: tool.risk, idempotencyKey: key };
 
   // 2. Stop.
-  const stop = await stopReason(ctx, company, run.agent, forPerson(run));
+  const stop = (await stopReason(ctx, company, run.agent, forPerson(run))) ?? (await objectiveStopReason(ctx, run));
   if (stop) {
     await logStep(ctx, run, { ...base, idempotencyKey: undefined, decision: "blocked", why: stop, input: rawInput });
     return answer({ status: "blocked", why: stop }, true);

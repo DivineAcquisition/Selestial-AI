@@ -11,6 +11,7 @@ crons.interval("received email: restart stalled processing, remove content past 
 crons.interval("custom email domains: read verification from the email service", { hours: 1 }, internal.emailDomains.sweep, {});
 crons.interval("expire unanswered offers", { minutes: 5 }, internal.assignments.expireDue, {});
 crons.interval("expire undecided approvals", { minutes: 15 }, internal.approvals.expireDue, {});
+crons.interval("objectives: re-read due objectives from the records (catches missed events and deadlines)", { minutes: 15 }, internal.objectives.sweep, {});
 crons.interval("setup records its later milestones", { hours: 1 }, internal.setupProgress.catchUp, {});
 
 // Dispatch looks over the coming days for visits that still have no cleaner.

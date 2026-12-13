@@ -14,6 +14,7 @@ import { useDetail } from "@/components/app/detail-panel";
 import { messageOf } from "@/components/app/form";
 import { useAgentChat } from "@/components/app/agent-chat/panel";
 import { PlanCard } from "@/components/app/plans/plan-workspace";
+import { ObjectivePlanCard } from "@/components/app/objectives/plan-card";
 import { AgentOrb, SelestialOrb, type Activity } from "@/components/app/agent-chat/orb";
 import {
   ArrowRight,
@@ -443,6 +444,7 @@ function AgentTurn({ message, thread, last, onChoice, onRetry }: { message: Mess
             if (part.kind === "agreement") return <AgreementCard key={group.index} agreement={(thread as { agreements?: Record<string, unknown> }).agreements?.[part.agreementId] as AgreementCardData | undefined} version={part.version} />;
             if (part.kind === "artifact") return <ArtifactCard key={group.index} artifact={thread.artifacts[part.artifactId] as Artifact | undefined} version={part.version} />;
             if (part.kind === "plan") return <ThreadPlanCard key={group.index} planId={part.planId} />;
+            if (part.kind === "objective") return <ObjectivePlanCard key={group.index} objectiveId={part.objectiveId} compact />;
             if (part.kind === "notice") return <NoticeLine key={group.index} tone={part.tone} text={part.text} />;
             if (part.kind === "choices")
               return (

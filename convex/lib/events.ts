@@ -17,6 +17,7 @@ import { EVENT_TRIGGERS, runForEvent } from "../agents/triggers/events";
 import { ACTIVATE_ON, activateAfterOnboarding } from "../intelligence/activation";
 import { CONTRACT_EVENTS, trackContract } from "../intelligence/contracts";
 import { OUTCOME_EVENTS, trackOutcome } from "../intelligence/outcomes";
+import { noticeObjectives } from "./objectives/notice";
 
 export const actorValidator = v.union(
   v.object({ kind: v.literal("member"), memberId: v.id("members") }),
@@ -243,6 +244,14 @@ export function byMember(ctx: { member: Doc<"members"> }): Actor {
   return { kind: "member", memberId: ctx.member._id };
 }
 
+
+/** Events that change what an objective measures, by objective kind (lib/objectives/notice.ts). */
+const OBJECTIVE_EVENTS: Record<string, string> = {
+  "cleaner.status_changed": "recruiter.ready_cleaners",
+  "cleaner.requirement_accepted": "recruiter.ready_cleaners",
+  "cleaner.availability_set": "recruiter.ready_cleaners",
+  "onboarding.ready_approved": "recruiter.ready_cleaners",
+};
 export async function recordEvent(
   ctx: MutationCtx,
   event: { companyId: Id<"companies">; type: string; actor: Actor; subject: Subject; data?: EventData },
@@ -277,5 +286,8 @@ export async function recordEvent(
   if (CONTRACT_EVENTS.has(event.type)) await trackContract(ctx, { companyId: event.companyId, type: event.type, subject: event.subject, data: event.data as Record<string, unknown> | undefined });
   // Where the Owner turned the agent runtime on, an event in an agent's lane starts or joins its run (convex/agents/triggers/events.ts).
   if (event.type in EVENT_TRIGGERS) await runForEvent(ctx, { id, companyId: event.companyId, type: event.type, actor: event.actor, subject: event.subject });
+  // A change in what an objective measures checks its active objectives now rather than at the sweep (convex/objectives.ts).
+  const objectiveKind = OBJECTIVE_EVENTS[event.type];
+  if (objectiveKind) await noticeObjectives(ctx, event.companyId, objectiveKind);
   return id;
 }
