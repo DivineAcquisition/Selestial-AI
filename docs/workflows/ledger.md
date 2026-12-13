@@ -2,6 +2,48 @@
 
 A short record so a later session can resume accurately. Newest entry first.
 
+## 13 December 2026, Phase 4 (part 1): running work, and agents run the whole builder
+
+- **The owner's decisions:**
+  - Pausing hands new work back to the Playbook.
+  - Agents can pause, resume and delete a workflow.
+  - "Agents should have complete control over the workflow builder and be able to build for users."
+- **Done:** [08-running-work.md](08-running-work.md).
+  - Pause, resume and delete on the store and on each workflow module, alongside its publish.
+  - `companies.pausedWorkflows`. The rule readers send new work to the Playbook while a workflow is paused, and
+    pinned work keeps its revision.
+  - The `RunningControls` panel on the three Workflows sections.
+  - Twelve agent tools: `publish_`, `pause_`, `resume_` and `delete_` for each of the three workflows. Each is a
+    live action approved from its exact preview, gated by the workflow's agent and its configure permission.
+- **How this meets the brief:** the brief requires publication through a control bound to the reviewed revision.
+  The chat approval card is that control: it re-runs the preview, checks it is unchanged, and then carries the
+  action out as the approving person. Publishing still needs a passing Test run of exactly the draft, and the
+  rollout switch.
+- **Off by default:** unchanged.
+- **Tests:**
+  - `workflowsChat.test.ts`: 8, 1 new, the full lifecycle.
+  - `lib/workflows/pause.test.ts`: 2, new.
+  - The workflow, agents and playbook-screen suites: 25 files, 240 tests.
+  - The new harness check ("sales Workflows, running"), with `INTERACTION_ONLY` added to run one check.
+- **Also done:**
+  - **Work under way.** The screen and every control's preview show the work under way on a published
+    revision before anyone pauses, deletes or publishes (brief: "Show active-run impact before pausing").
+  - **Zero external effects.** `workflowsNoEffects.test.ts` reads every table and the scheduler. Testing
+    every workflow, AI wording included, writes only the drafts, their Test runs and "draft saved" history
+    notes.
+  - **Cutover.** Work started before the first publish stays on the Playbook (`pause.test.ts`).
+  - **Deletion.** A company deletion clears `pausedWorkflows`.
+  - The rollback rehearsal (the staff switch off) is documented in 08.
+- **Checks at commit:** full vitest 4,710 passed, 25 skipped, 0 failed; tsc for both projects; lint at baseline
+  (0 errors, 16 warnings); build exit 0; interaction harness 50 of 50.
+- **Scenario library:** callout 9 cases, quote follow-up 9, application reminders 10. Together they cover the
+  brief's cases: nobody answers, nobody eligible, quiet hours, an invalid sender, manual assignment, a duplicate
+  wake, a late answer, an opt-out, a takeover and a closed role.
+- **Not built in Phase 4:**
+  - stepping through a Test run one step at a time;
+  - comparing the draft's run with what is live, side by side;
+  - pausing or cancelling one record's run (that is Phase 5's per-record intervention).
+
 ## 13 December 2026, Phase 3: Workflows from chat (on top of `868679b`)
 
 - **Branch:** PR #310 merged into `main` as `b0ddd26` at Phase 1. The Phase 2 work after the merge was rebuilt on

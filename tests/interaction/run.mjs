@@ -800,6 +800,53 @@ await check("sales Workflows: homes only, the next business day then 3 days late
   if (shots) await page.screenshot({ path: path.join(shots, "sales-workflows.png"), fullPage: true });
 });
 
+await check("sales Workflows, running: Pause names the live revision once, a paused workflow offers Resume, and Delete asks first", async (page) => {
+  await page.addInitScript(() => {
+    // A published, running revision 3: set on the answers as the page's own script hands them over.
+    let held;
+    Object.defineProperty(window, "__answers", {
+      configurable: true,
+      get: () => held,
+      set: (answers) => {
+        const key = "workflowsSales:quoteFollowUp";
+        answers[key] = { ...answers[key], enabled: true, paused: null, live: { ...answers[key].live, revision: 3 } };
+        held = answers;
+      },
+    });
+    window.__afterCall = {
+      "workflowsSales:pause": (answers) => {
+        const key = "workflowsSales:quoteFollowUp";
+        answers[key] = { ...answers[key], paused: { revision: 3, at: Date.UTC(2026, 11, 13, 15), by: "Owner A" } };
+        return { revision: 3 };
+      },
+      "workflowsSales:remove": (answers) => {
+        const key = "workflowsSales:quoteFollowUp";
+        answers[key] = { ...answers[key], paused: null, live: { ...answers[key].live, revision: 0 } };
+        return { revision: 3 };
+      },
+    };
+  });
+  await open(page, "sales", "#workflows");
+  const running = page.getByRole("region", { name: "Running" });
+  await running.getByText(/Revision 3 is running/).waitFor();
+  await running.getByRole("button", { name: "Pause" }).click();
+  await settles(async () => (await calls(page)).map((c) => c.name), ["workflowsSales:pause"], "calls after Pause");
+  same((await calls(page))[0].args.expectedRevision, 3, "Pause names the revision on screen");
+  await running.getByText(/^Paused by Owner A/).waitFor();
+  truthy(await page.getByText("Paused · revision 3").first().isVisible(), "the header says it is paused");
+  truthy(await running.getByRole("button", { name: "Resume revision 3" }).isVisible(), "a paused workflow offers Resume");
+
+  // Delete asks once more, and keeping it sends nothing.
+  await running.getByRole("button", { name: "Delete…" }).click();
+  await running.getByRole("button", { name: "Keep it" }).click();
+  same((await calls(page)).length, 1, "keeping it sends nothing");
+  await running.getByRole("button", { name: "Delete…" }).click();
+  truthy(await running.getByText(/Every revision stays below/).isVisible(), "Delete says the history is kept");
+  await running.getByRole("button", { name: "Delete workflow" }).click();
+  await settles(async () => (await calls(page)).map((c) => c.name), ["workflowsSales:pause", "workflowsSales:remove"], "calls after Delete");
+  await running.waitFor({ state: "detached" });
+});
+
 await check("recruiter Workflows: one reminder a day after the link in the owner's own words; the draft is sent once, the test shows a held reminder not sent after Maria finishes, and Publish waits for the switch", async (page) => {
   await page.addInitScript(() => {
     const at = (day, hour, minute = 0) => Date.UTC(2027, 2, day, hour + 6, minute);

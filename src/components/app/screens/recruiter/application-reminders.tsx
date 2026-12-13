@@ -18,7 +18,7 @@ import { useUnsavedWarning } from "@/components/app/settings/save-bar";
 import { Panel } from "@/components/app/shell";
 import { useNow } from "@/components/app/use-now";
 import { MessageDesigner, MessageInspector, type MessageFacts } from "@/components/app/workflows/message-designer";
-import { RevisionList, RunResults, type Outcomes } from "@/components/app/workflows/parts";
+import { RevisionList, RunResults, RunningControls, type Outcomes } from "@/components/app/workflows/parts";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { NumberField } from "@/components/ui/fields";
@@ -133,9 +133,13 @@ function Workflow({ data, published, onPublished }: { data: Data; published: num
   const restoreRevision = useMutation(api.workflowsRecruiter.restoreRevision);
   const testRun = useMutation(api.workflowsRecruiter.testRun);
   const publish = useMutation(api.workflowsRecruiter.publish);
+  const pauseWorkflow = useMutation(api.workflowsRecruiter.pause);
+  const resumeWorkflow = useMutation(api.workflowsRecruiter.resume);
+  const removeWorkflow = useMutation(api.workflowsRecruiter.remove);
   const editing = useRun();
   const testing = useRun();
   const publishing = useRun();
+  const running = useRun();
   const now = useNow();
 
   const base = data.draft?.settings ?? data.live.settings;
@@ -198,7 +202,7 @@ function Workflow({ data, published, onPublished }: { data: Data; published: num
         action={
           <span className="flex flex-wrap items-center gap-1.5">
             <Badge variant={data.enabled ? "success" : "outline"} size="sm">
-              {data.enabled ? (data.live.revision > 0 ? `Live · revision ${data.live.revision}` : "Live · your Playbook times") : "Not switched on yet"}
+              {data.paused ? `Paused · revision ${data.paused.revision}` : data.enabled ? (data.live.revision > 0 ? `Live · revision ${data.live.revision}` : "Live · your Playbook times") : "Not switched on yet"}
             </Badge>
             {data.draft ? (
               <Badge variant="info" size="sm">
@@ -459,6 +463,22 @@ function Workflow({ data, published, onPublished }: { data: Data; published: num
           </ul>
         )}
       </Panel>
+
+      <RunningControls
+        agent="Recruiter"
+        liveRevision={data.live.revision}
+        paused={data.paused}
+        inFlight={data.inFlight}
+        enabled={data.enabled}
+        canPause={data.canEdit}
+        canOwn={data.canPublish}
+        busy={running.busy}
+        error={running.error}
+        timezone={timezone}
+        onPause={() => void running.run(() => pauseWorkflow({ companyId, expectedRevision: data.live.revision }))}
+        onResume={() => void running.run(() => resumeWorkflow({ companyId, expectedRevision: data.live.revision }))}
+        onDelete={() => void running.run(() => removeWorkflow({ companyId, expectedRevision: data.live.revision }))}
+      />
 
       <Panel title="Revisions">
         <RevisionList

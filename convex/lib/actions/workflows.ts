@@ -4,9 +4,10 @@
  * Chat and the Dispatch, Sales and Recruiter chats reach these through the shared adapters, so a draft prepared in
  * chat is checked, saved, tested and reviewed exactly like one made on the Workflows screen (lib/workflows/authoring.ts).
  *
- * What chat can't do: publish. A draft changes nothing anyone receives; publishing stays the Owner's control in the
- * Workflows section, bound to the reviewed draft version and a passing Test run of exactly it. No sentence in a chat,
- * the model's or anyone's, is an approval.
+ * Agents run the whole builder for people: they also publish, pause, resume and delete a workflow. Those change
+ * what runs, so each is carried out only once the person approves its exact preview, bound to the draft version or
+ * revision it acts on (the chat approval card, lib/chat/steps.ts); publishing also needs a passing Test run of exactly
+ * the draft. No sentence in a chat, the model's or anyone's, is an approval.
  *
  * A scoped edit names only the settings it changes and the draft version it was made on: every other setting, and
  * every earlier edit, is kept, and a draft someone else saved in between is never overwritten (the person reads it
@@ -20,14 +21,14 @@ import { memberMayUse, outsideAreaWords } from "../areas";
 import { agentVerdict, verifiedPlan } from "../billing/access";
 import { isFullPlan } from "../billing/catalog";
 import { RECRUITER_ONLY_WORDS } from "../builders";
-import type { Field } from "../chat/fields";
+import { stableHash, type Field } from "../chat/fields";
 import { workflowsOn } from "../dispatch/coverRule";
 import { FOLLOW_UP_STATUSES, type FollowUpPurpose } from "../sales/agentSchema";
 import { actionDef } from "../permissionCatalog";
 import { AGENT_NAMES } from "../texting/businessState";
 import type { WorkflowAuthoring } from "../workflows/authoring";
-import { draftOf, latestRuns, writeDraft, type Change } from "../workflows/store";
-import { asMemberAccess, defineAction, errorWords, type ActionCtx, type AppAction, type Described } from "./contract";
+import { deleteWorkflow, draftOf, latestRuns, pauseOf, pauseWorkflow, resumeWorkflow, writeDraft, type Change } from "../workflows/store";
+import { asMemberAccess, defineAction, errorWords, type ActionCtx, type ActionPreview, type AppAction, type Described } from "./contract";
 
 // Each workflow's settings type differs; the actions only pass a workflow's settings back to its own functions.
 type AnyAuthoring = WorkflowAuthoring<any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -37,7 +38,9 @@ export const AUTHORING: readonly AnyAuthoring[] = [CALLOUT_AUTHORING, QUOTE_AUTH
 
 const BY_NAME: ReadonlyMap<string, AnyAuthoring> = new Map(AUTHORING.map((entry) => [entry.name, entry]));
 
-const NOTHING_LIVE_WORDS = "Nothing anyone receives changes until the Owner publishes it from the Workflows section, after a passing Test run of exactly this draft.";
+const PLAYBOOK_WORDS = "New work follows the agent's Playbook as if nothing were published; work already started keeps the revision it started under.";
+
+const NOTHING_LIVE_WORDS = "Nothing anyone receives changes until the Owner publishes it, after a passing Test run of exactly this draft: in the Workflows section, or by approving the exact change here.";
 
 /** Why this person can't use this workflow here (plan, agent, area), or null. The same reasons its screen gives. */
 function unavailable(ctx: ActionCtx, entry: AnyAuthoring): string | null {
@@ -94,13 +97,15 @@ async function detail(ctx: ActionCtx, entry: AnyAuthoring) {
     switchedOn ? "Workflows are switched on for this company, so the Owner can publish." : "Workflows aren't switched on for this company yet: drafts and Test runs work, and Selestial switches publishing on when the rollout starts.",
     draft === null ? "There is no draft: what is live is the starting point." : testedDraft ? (run!.passed ? "The last Test run of this exact draft passed." : "The last Test run of this exact draft did not pass: publishing needs a passing one.") : "This draft hasn't been tested since it last changed: publishing needs a passing Test run of exactly it.",
     ...(stale ? ["What is live changed since this draft started: bring the draft up to date in the Workflows section before publishing."] : []),
-    "Only the Owner publishes, from the Workflows section.",
+    "Only the Owner publishes: in the Workflows section, or by approving the exact change in chat.",
   ];
   return {
     workflow: entry.name,
     title: entry.contract.title,
     agent: entry.agentName,
     draftVersion: draft?.version ?? 0,
+    paused: pauseOf(company, entry.def.key) ? `Paused: ${PLAYBOOK_WORDS}` : null,
+    underWay: (await entry.def.inFlight(ctx, company._id)).words,
     reaches: entry.contract.reaches.words,
     live: { revision: live.revision, settings: entry.words(live.settings) },
     draft: draft
@@ -157,6 +162,7 @@ export const READ_WORKFLOW = defineAction({
         messages: entry.contract.reaches.people,
         reaches: entry.contract.reaches.words,
         publishedRevision: live.revision || null,
+        paused: pauseOf(company, entry.def.key) !== null,
         live: entry.words(live.settings).map((row) => `${row.label}: ${row.value}`),
         draft: draft ? { version: draft.version, changesFromLive: lines(entry.def.changes(live.settings, draft.settings)) } : null,
         alwaysStops: entry.contract.stops,
@@ -203,7 +209,7 @@ function editAction(entry: AnyAuthoring, catalogAction: string): AppAction {
     tool: `draft_${entry.name}`,
     domain: "workflows",
     label: `Preparing the “${title}” draft`,
-    description: `Change the draft of ${entry.agentName}'s workflow “${title}”: name only the settings the person asked to change; every other setting and every earlier edit stays as it is. Read it first with read_workflow and pass its draftVersion as revision. Saves a draft and runs the free Test run; nothing anyone receives changes until the Owner reviews and publishes it in the Workflows section. Use only values the person gave, and ask one short question when a detail that matters is unclear.`,
+    description: `Change the draft of ${entry.agentName}'s workflow “${title}”: name only the settings the person asked to change; every other setting and every earlier edit stays as it is. Read it first with read_workflow and pass its draftVersion as revision. Saves a draft and runs the free Test run; nothing anyone receives changes until it is published (publish_${entry.name}, which the Owner approves). Use only values the person gave, and ask one short question when a detail that matters is unclear.`,
     input: editInput(entry),
     minimumRole: "manager",
     entitlement: entry.contract.agent,
@@ -299,6 +305,151 @@ function editAction(entry: AnyAuthoring, catalogAction: string): AppAction {
   });
 }
 
+// ── Running the builder for people: publish, pause, resume, delete (docs/workflows/08-running-work.md) ──────────
+
+type Control = "publish" | "pause" | "resume" | "delete";
+
+const CONTROL_WORDS: Record<Control, { verb: string; label: string; role: "owner" | "manager" }> = {
+  publish: { verb: "Publish", label: "Publishing", role: "owner" },
+  pause: { verb: "Pause", label: "Pausing", role: "manager" },
+  resume: { verb: "Resume", label: "Resuming", role: "owner" },
+  delete: { verb: "Delete", label: "Deleting", role: "owner" },
+};
+
+
+function controlEffects(entry: AnyAuthoring): Described["effects"] {
+  return { becomesPublic: false, sendsMessages: false, spendsMoney: false, affects: [`What ${entry.agentName} does for new work under “${entry.contract.title}”`, entry.contract.reaches.words], irreversible: [] };
+}
+
+/** Why a control can't be used now, or the preview of exactly what it does. Read again before it is carried out. */
+async function controlPreview(ctx: ActionCtx, entry: AnyAuthoring, control: Control, input: Record<string, unknown>): Promise<{ ok: true; preview: ActionPreview } | { ok: false; why: string }> {
+  const { company, draft, live } = await current(ctx, entry);
+  const title = entry.contract.title;
+  const pause = pauseOf(company, entry.def.key);
+  const on = workflowsOn(company);
+  // What is already under way finishes on its revision whatever this control does: the person sees it first.
+  const flight = await entry.def.inFlight(ctx, company._id);
+  if (control === "publish") {
+    const version = input.draftVersion as number;
+    if (!draft) return { ok: false, why: "There is no draft to publish. Prepare one first." };
+    if (draft.version !== version) return { ok: false, why: `The draft is now version ${draft.version}. Read it again and publish what the person reviewed.` };
+    if (!on) return { ok: false, why: "Workflows aren't switched on for this company yet. The draft and its Test run are kept; Selestial switches publishing on when the rollout starts." };
+    if (draft.basedOn.fingerprint !== entry.def.fingerprint(live.settings)) return { ok: false, why: "What is live changed since this draft started. Bring the draft up to date in the Workflows section, test it, then publish." };
+    const print = entry.def.fingerprint(draft.settings);
+    const run = (await latestRuns(ctx, company._id, entry.def.key, 10)).find((row) => row.draftId === draft._id && row.draftVersion === draft.version && row.fingerprint === print);
+    if (!run) return { ok: false, why: "This draft hasn't been tested since it last changed. Run its Test run first (draft the same workflow with test true)." };
+    if (!run.passed) return { ok: false, why: "The last Test run of this draft didn't pass. Fix what it found and test again." };
+    const changes = entry.def.changes(live.settings, draft.settings);
+    if (!changes.length) return { ok: false, why: "This draft is the same as what is live, so there is nothing to publish." };
+    return {
+      ok: true,
+      preview: {
+        summary: `Publish draft version ${draft.version} of “${title}”`,
+        lines: [...lines(changes), "Its Test run passed.", `Who it can message: ${entry.contract.reaches.words}`, "It applies to new work from the moment you approve; work already started keeps the revision it started under.", flight.words],
+        effects: controlEffects(entry),
+        bindsTo: stableHash({ draft: draft._id, version: draft.version, print, run: run._id, live: live.revision }),
+      },
+    };
+  }
+  const revision = input.revision as number;
+  if (live.revision === 0) return { ok: false, why: `“${title}” isn't published, so ${entry.agentName} already follows its Playbook. There is nothing to ${control}.` };
+  if (live.revision !== revision) return { ok: false, why: `Revision ${live.revision} is published now. Read the workflow again before you ${control} it.` };
+  if (control === "pause" && pause) return { ok: false, why: "This workflow is already paused." };
+  if (control === "resume" && !pause) return { ok: false, why: "This workflow isn't paused." };
+  if (control === "resume" && !on) return { ok: false, why: "Workflows aren't switched on for this company yet, so a resumed workflow would still not run." };
+  const what =
+    control === "pause"
+      ? [`Pause “${title}” (revision ${revision}).`, PLAYBOOK_WORDS, "Resuming later brings back this same revision."]
+      : control === "resume"
+        ? [`Resume “${title}”: revision ${revision}, already published, applies to new work again.`, "Nothing new is published."]
+        : [`Delete “${title}” (revision ${revision}).`, PLAYBOOK_WORDS, ...(draft ? [`Its draft (version ${draft.version}) is discarded too.`] : []), "Every published revision stays in the history and can be restored as a draft, tested and published again."];
+  return { ok: true, preview: { summary: `${CONTROL_WORDS[control].verb} “${title}”`, lines: [...what, flight.words], effects: controlEffects(entry), bindsTo: stableHash({ control, revision, paused: pause?.at ?? null, draft: draft?.version ?? null }) } };
+}
+
+/** One control of one workflow, for Company Chat and that workflow's agent: approved from its exact preview. */
+function controlAction(entry: AnyAuthoring, control: Control, catalogAction: string): AppAction {
+  const words = CONTROL_WORDS[control];
+  const title = entry.contract.title;
+  const input: Extract<Field, { type: "object" }> =
+    control === "publish"
+      ? { type: "object", properties: { draftVersion: { type: "number", integer: true, min: 1, description: "The draft version the person reviewed (read_workflow's draftVersion)." }, note: { type: "string", max: 500, optional: true, description: "A note kept with the revision." } } }
+      : { type: "object", properties: { revision: { type: "number", integer: true, min: 1, description: "The published revision read_workflow returned (live.revision)." } } };
+  const descriptions: Record<Control, string> = {
+    publish: `Publish the reviewed draft of ${entry.agentName}'s workflow “${title}”. It needs a passing Test run of exactly that draft version; the Owner approves the exact change before it applies to new work.`,
+    pause: `Pause ${entry.agentName}'s published workflow “${title}”. ${PLAYBOOK_WORDS} Approved from its exact preview.`,
+    resume: `Resume ${entry.agentName}'s paused workflow “${title}”: the revision already published applies to new work again. The Owner approves it from its exact preview.`,
+    delete: `Delete ${entry.agentName}'s published workflow “${title}”. ${PLAYBOOK_WORDS} The revisions stay in the history. The Owner approves it from its exact preview.`,
+  };
+  return defineAction({
+    id: `workflows.${entry.name}.${control}`,
+    tool: `${control}_${entry.name}`,
+    domain: "workflows",
+    label: `${words.label} “${title}”`,
+    description: descriptions[control],
+    input,
+    minimumRole: words.role,
+    entitlement: entry.contract.agent,
+    ...(entry.area ? { area: entry.area } : {}),
+    ...(entry.fullPlan ? { fullPlan: true } : {}),
+    agents: [entry.contract.agent],
+    catalogAction,
+    companyChat: true,
+    connections: [],
+    risk: "live",
+    approval: "exact_preview",
+    idempotency: "request_and_input",
+    reversal:
+      control === "publish"
+        ? "Restore the previous revision as a draft and publish it, or pause or delete the workflow. Work already started keeps its revision."
+        : control === "pause"
+          ? "Resume it: the same revision applies again."
+          : control === "resume"
+            ? "Pause it again."
+            : "Restore a revision from the history as a draft, test it and publish it.",
+    scope: () => entry.name,
+    revision: async (ctx) => {
+      const { company, draft, live } = await current(ctx, entry);
+      return stableHash({ live: live.revision, paused: pauseOf(company, entry.def.key)?.at ?? null, draft: draft?.version ?? null });
+    },
+    preview: (ctx, input) => controlPreview(ctx, entry, control, input),
+    execute: async (ctx, input) => {
+      const checked = await controlPreview(ctx, entry, control, input);
+      if (!checked.ok) return { ok: false, why: checked.why };
+      const company = (await ctx.db.get(ctx.company._id))!;
+      const member = asMemberAccess({ ...ctx, company } as ActionCtx);
+      try {
+        const done =
+          control === "publish"
+            ? await entry.publish(member, input.draftVersion as number, input.note as string | undefined)
+            : control === "pause"
+              ? await pauseWorkflow(member, entry.def, input.revision as number)
+              : control === "resume"
+                ? await resumeWorkflow(member, entry.def, input.revision as number, workflowsOn(company))
+                : await deleteWorkflow(member, entry.def, input.revision as number, { [entry.rule]: undefined });
+        const said: Record<Control, string> = {
+          publish: `Published revision ${done.revision} of “${title}”`,
+          pause: `Paused “${title}”`,
+          resume: `Resumed “${title}” at revision ${done.revision}`,
+          delete: `Deleted “${title}”`,
+        };
+        return { ok: true, summary: said[control], data: { workflow: entry.name, title, revision: done.revision, ...(control === "publish" ? {} : { next: control === "resume" ? "New work follows the published revision again." : PLAYBOOK_WORDS }) }, link: { href: entry.href, label: `Open ${entry.agentName}'s Workflows` } };
+      } catch (error) {
+        return { ok: false, why: errorWords(error, `The workflow could not be ${control === "delete" ? "deleted" : `${control}d`}.`) };
+      }
+    },
+    verify: async (ctx) => {
+      const company = (await ctx.db.get(ctx.company._id))!;
+      const live = entry.def.live(company);
+      const paused = pauseOf(company, entry.def.key) !== null;
+      const ok = control === "pause" ? paused : control === "resume" ? !paused && live.revision > 0 : control === "delete" ? live.revision === 0 && !paused : live.revision > 0;
+      return { ok, detail: ok ? "The workflow's state reads as expected." : "The workflow's state isn't what this reported." };
+    },
+  });
+}
+
+const CONTROLS: readonly Control[] = ["publish", "pause", "resume", "delete"];
+const controlsOf = (entry: AnyAuthoring, catalogAction: string) => CONTROLS.map((control) => controlAction(entry, control, catalogAction));
+
 export const DRAFT_CALLOUT_COVER = editAction(CALLOUT_AUTHORING, "dispatch.configure");
 export const DRAFT_QUOTE_FOLLOW_UP = editAction(QUOTE_AUTHORING, "sales.configure");
 export const DRAFT_APPLICATION_REMINDERS = editAction(APPLICATION_AUTHORING, "recruiter.prepare_setup");
@@ -380,4 +531,6 @@ export const EXPLAIN_FOLLOW_UP = defineAction({
   },
 });
 
-export const WORKFLOW_ACTIONS: readonly AppAction[] = [READ_WORKFLOW, DRAFT_CALLOUT_COVER, DRAFT_QUOTE_FOLLOW_UP, DRAFT_APPLICATION_REMINDERS, EXPLAIN_FOLLOW_UP];
+export const WORKFLOW_CONTROLS: readonly AppAction[] = [...controlsOf(CALLOUT_AUTHORING, "dispatch.configure"), ...controlsOf(QUOTE_AUTHORING, "sales.configure"), ...controlsOf(APPLICATION_AUTHORING, "recruiter.prepare_setup")];
+
+export const WORKFLOW_ACTIONS: readonly AppAction[] = [READ_WORKFLOW, DRAFT_CALLOUT_COVER, DRAFT_QUOTE_FOLLOW_UP, DRAFT_APPLICATION_REMINDERS, ...WORKFLOW_CONTROLS, EXPLAIN_FOLLOW_UP];

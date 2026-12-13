@@ -16,7 +16,7 @@ import { Field, FormError, TextArea, useRun } from "@/components/app/form";
 import { useUnsavedWarning } from "@/components/app/settings/save-bar";
 import { Panel } from "@/components/app/shell";
 import { useNow } from "@/components/app/use-now";
-import { RevisionList, RunResults, type Outcomes } from "@/components/app/workflows/parts";
+import { RevisionList, RunResults, RunningControls, type Outcomes } from "@/components/app/workflows/parts";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { NumberField } from "@/components/ui/fields";
@@ -107,9 +107,13 @@ function Workflow({ data, published, onPublished }: { data: Callout; published: 
   const restoreRevision = useMutation(api.workflows.restoreRevision);
   const testRun = useMutation(api.workflows.testRun);
   const publish = useMutation(api.workflows.publish);
+  const pauseWorkflow = useMutation(api.workflows.pause);
+  const resumeWorkflow = useMutation(api.workflows.resume);
+  const removeWorkflow = useMutation(api.workflows.remove);
   const editing = useRun();
   const testing = useRun();
   const publishing = useRun();
+  const running = useRun();
   const now = useNow();
 
   const base = data.draft?.settings ?? data.live.settings;
@@ -150,7 +154,7 @@ function Workflow({ data, published, onPublished }: { data: Callout; published: 
         action={
           <span className="flex flex-wrap items-center gap-1.5">
             <Badge variant={data.enabled ? "success" : "outline"} size="sm">
-              {data.enabled ? (data.live.revision > 0 ? `Live · revision ${data.live.revision}` : "Live · Selestial’s standard") : "Not switched on yet"}
+              {data.paused ? `Paused · revision ${data.paused.revision}` : data.enabled ? (data.live.revision > 0 ? `Live · revision ${data.live.revision}` : "Live · Selestial’s standard") : "Not switched on yet"}
             </Badge>
             {data.draft ? (
               <Badge variant="info" size="sm">
@@ -402,6 +406,22 @@ function Workflow({ data, published, onPublished }: { data: Callout; published: 
           </ul>
         )}
       </Panel>
+
+      <RunningControls
+        agent="Dispatch"
+        liveRevision={data.live.revision}
+        paused={data.paused}
+        inFlight={data.inFlight}
+        enabled={data.enabled}
+        canPause={data.canEdit}
+        canOwn={data.canPublish}
+        busy={running.busy}
+        error={running.error}
+        timezone={timezone}
+        onPause={() => void running.run(() => pauseWorkflow({ companyId, expectedRevision: data.live.revision }))}
+        onResume={() => void running.run(() => resumeWorkflow({ companyId, expectedRevision: data.live.revision }))}
+        onDelete={() => void running.run(() => removeWorkflow({ companyId, expectedRevision: data.live.revision }))}
+      />
 
       <Panel title="Revisions">
         <RevisionList

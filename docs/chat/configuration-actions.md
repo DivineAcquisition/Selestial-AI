@@ -76,7 +76,8 @@ Legend: ✅ available · 🟡 partial · ⛔ manual-only (says "do it in the wor
 | Quality | Job standards | ✅ | — | — | ✅ `configure.ts` |
 | Workflows | Read a workflow, or which workflows can message whom | ✅ | 🆕 ✅ (`read_workflow`) | 🆕 ✅ Dispatch, Sales, Recruiter | — |
 | Workflows | Edit a workflow's draft and run its Test run | ✅ Manager | 🆕 ✅ scoped edit on the read draft version (`draft_callout_cover`, `draft_quote_follow_up`, `draft_application_reminders`) | 🆕 ✅ the workflow's own agent, gated by its configure permission | — |
-| Workflows | Publish a draft | ✅ Owner, after a passing Test run of exactly that draft | — (by design: the Owner publishes in the Workflows section) | — (by design) | — |
+| Workflows | Publish a draft | ✅ Owner, after a passing Test run of exactly that draft | 🆕 ✅ Owner approval of the exact preview (`publish_*`) | 🆕 ✅ the workflow's own agent, Owner approval | — |
+| Workflows | Pause, resume, delete | ✅ Pause: Manager; resume and delete: Owner | 🆕 ✅ approval of the exact preview (`pause_*`, `resume_*`, `delete_*`) | 🆕 ✅ the workflow's own agent | — |
 | Workflows | Why Sales did or didn't follow up | ✅ (the record) | 🆕 ✅ (`explain_sales_follow_up`) | 🆕 ✅ Sales | — |
 
 Who may do what in Recruiter setup, the same in the controls, Company Chat and Recruiter chat (decision 2, below):

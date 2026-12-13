@@ -64,7 +64,7 @@ import { agentRuntimeTables } from "./agents/runtime/schema";
 import { planTables } from "./lib/plans/schema";
 import { objectiveTables } from "./lib/objectives/schema";
 import { subscriptionTables } from "./lib/subscriptions/schema";
-import { workflowTables } from "./lib/workflows/schema";
+import { workflowKeyValidator, workflowTables } from "./lib/workflows/schema";
 import { intelligenceTables } from "./intelligence/schema";
 import { highlevelTables } from "./lib/highlevel/schema";
 import { migrationMarkValidator, migrationTables } from "./lib/migration/schema";
@@ -494,6 +494,12 @@ export default defineSchema({
      * pilot company; switching it off stops every behaviour a published workflow added, and the agents carry on as before.
      */
     workflows: v.optional(v.object({ enabled: v.boolean(), changedAt: v.number(), changedBy: v.id("staff"), note: v.optional(v.string()) })),
+    /**
+     * Published workflows paused for this company (docs/workflows/08-running-work.md). A paused workflow's rule stays
+     * stored, but new work follows the agent's Playbook as if nothing were published; work already started keeps the
+     * revision it started under. Resuming brings the published revision back for new work.
+     */
+    pausedWorkflows: v.optional(v.array(v.object({ key: workflowKeyValidator, revision: v.number(), at: v.number(), by: v.id("members") }))),
     recruiter: v.optional(recruiterSettingsValidator),
     /** How the Cleaners workspace works for this company: follow-up rules and who decides personnel requests. */
     cleaners: v.optional(cleanersSettingsValidator),

@@ -21,7 +21,7 @@
 import { v } from "convex/values";
 
 import type { Doc } from "../../_generated/dataModel";
-import { workflowsOn } from "../dispatch/coverRule";
+import { workflowPaused, workflowsOn } from "../dispatch/coverRule";
 import { messageDesignValidator, STANDARD, type MessageDesign } from "../workflows/messageDesign";
 import { recruiterSettings } from "./settings";
 
@@ -43,9 +43,9 @@ export function reminderHoursProblem(hours: readonly number[]): string | null {
 }
 
 /** What an application invited now would be pinned to, or nothing: the Playbook's times apply. */
-export function reminderPinFor(company: Pick<Doc<"companies">, "workflows" | "applicationReminderRule">): ReminderPin | undefined {
+export function reminderPinFor(company: Pick<Doc<"companies">, "workflows" | "applicationReminderRule" | "pausedWorkflows">): ReminderPin | undefined {
   const rule = company.applicationReminderRule;
-  return workflowsOn(company) && rule ? { revision: rule.revision, hours: [...rule.hours], ...(rule.message ? { message: { ...rule.message } } : {}) } : undefined;
+  return workflowsOn(company) && !workflowPaused(company, "recruiter.application_reminders") && rule ? { revision: rule.revision, hours: [...rule.hours], ...(rule.message ? { message: { ...rule.message } } : {}) } : undefined;
 }
 
 /** The Playbook's reminder wording as a design: the company's own words where it set them, otherwise Recruiter's. */
@@ -58,7 +58,7 @@ export function playbookReminderDesign(company: Pick<Doc<"companies">, "recruite
  * How this application's reminder is worded. One that was invited keeps the wording it was invited under; one not
  * invited yet would follow what is live. With Workflows off, or a rule that says nothing about wording, the Playbook's.
  */
-export function reminderDesignFor(company: Pick<Doc<"companies">, "recruiter" | "workflows" | "applicationReminderRule">, application: Pick<Doc<"applications">, "invitedAt" | "reminderRule">): { design: MessageDesign; revision: number | null } {
+export function reminderDesignFor(company: Pick<Doc<"companies">, "recruiter" | "workflows" | "applicationReminderRule" | "pausedWorkflows">, application: Pick<Doc<"applications">, "invitedAt" | "reminderRule">): { design: MessageDesign; revision: number | null } {
   if (workflowsOn(company)) {
     const pinned = application.invitedAt ? application.reminderRule : reminderPinFor(company);
     if (pinned?.message) return { design: pinned.message, revision: pinned.revision };
@@ -67,16 +67,16 @@ export function reminderDesignFor(company: Pick<Doc<"companies">, "recruiter" | 
 }
 
 /** The published rule's wording, when Workflows are on and it has some: the Playbook's own template then waits. */
-export function workflowWording(company: Pick<Doc<"companies">, "workflows" | "applicationReminderRule">): { revision: number; design: MessageDesign } | null {
+export function workflowWording(company: Pick<Doc<"companies">, "workflows" | "applicationReminderRule" | "pausedWorkflows">): { revision: number; design: MessageDesign } | null {
   const rule = company.applicationReminderRule;
-  return workflowsOn(company) && rule?.message ? { revision: rule.revision, design: rule.message } : null;
+  return workflowsOn(company) && !workflowPaused(company, "recruiter.application_reminders") && rule?.message ? { revision: rule.revision, design: rule.message } : null;
 }
 
 /**
  * The reminder times this application follows, in hours after its link, and the revision they come from (null: the
  * Playbook's). One that was invited keeps what it was invited under; one not invited yet would follow what is live.
  */
-export function remindersFor(company: Pick<Doc<"companies">, "name" | "recruiter" | "workflows" | "applicationReminderRule">, application: Pick<Doc<"applications">, "invitedAt" | "reminderRule">): { hours: number[]; revision: number | null } {
+export function remindersFor(company: Pick<Doc<"companies">, "name" | "recruiter" | "workflows" | "applicationReminderRule" | "pausedWorkflows">, application: Pick<Doc<"applications">, "invitedAt" | "reminderRule">): { hours: number[]; revision: number | null } {
   if (workflowsOn(company)) {
     const pinned = application.invitedAt ? application.reminderRule : reminderPinFor(company);
     if (pinned) return { hours: pinned.hours, revision: pinned.revision };

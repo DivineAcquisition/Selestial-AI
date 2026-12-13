@@ -5,8 +5,9 @@
  * its screen already uses (workflows.ts, workflowsSales.ts, workflowsRecruiter.ts), so a draft prepared in chat is
  * checked, saved, tested and reviewed exactly like one made on the screen.
  *
- * Nothing here publishes: publishing stays the Owner's control in the Workflows section, bound to the reviewed
- * draft version and a passing Test run of exactly it (lib/workflows/store.ts#publishable).
+ * Agents run the whole builder for people (docs/workflows/08-running-work.md): drafting, testing, publishing,
+ * pausing, resuming and deleting. Publishing, resuming and deleting go through the same functions as the screen and
+ * need the Owner's approval of the exact change, bound to the draft version or revision they act on.
  */
 import type { Doc } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
@@ -44,6 +45,10 @@ export type WorkflowAuthoring<S> = {
   notes: (ctx: QueryCtx | MutationCtx, company: Doc<"companies">, settings: S) => Promise<string[]>;
   /** The free Test run on these settings, kept like the screen's (sends, charges and changes nothing else). */
   test: (ctx: MutationCtx & MemberAccess, settings: S, draft: Doc<"workflowDrafts"> | null) => Promise<{ passed: boolean; cases: TestedCase[] }>;
+  /** The screen's Publish: the reviewed draft version, a passing Test run of exactly it, Workflows switched on. */
+  publish: (ctx: MutationCtx & MemberAccess, draftVersion: number, note?: string) => Promise<{ revision: number }>;
+  /** The company field the published rule is stored in, removed when the workflow is deleted. */
+  rule: "coverRule" | "quoteRule" | "applicationReminderRule";
 };
 
 /** A Test run's cases in the words chat reports, from any workflow's runs. */

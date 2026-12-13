@@ -20,12 +20,13 @@ import { RECRUITER_ONLY_WORDS } from "./lib/builders";
 import { mockChat } from "./lib/chat/model";
 import { toolsFor } from "./lib/chat/tools";
 import { atLocalMinute, startOfDate } from "./lib/time";
+import { quoteRuleFor } from "./lib/sales/quoteRule";
 import type { QuoteFollowUpSettings } from "./lib/workflows/quoteWords";
 
 let keys = 0;
 const settle = (t: T) => t.finishAllScheduledFunctions(vi.runAllTimers);
 type As = ReturnType<T["withIdentity"]>;
-type Step = { status: string; summary: string; data: Record<string, unknown> };
+type Step = { id: Id<"chatActionSteps">; status: string; summary: string; data: Record<string, unknown> };
 
 /** One Company Chat message whose answer calls one tool, and that tool's step as it was recorded. */
 async function callTool(t: T, companyId: Id<"companies">, who: As, tool: string, input: Record<string, unknown>, finish: (t: T) => Promise<unknown> = settle): Promise<Step> {
@@ -34,7 +35,7 @@ async function callTool(t: T, companyId: Id<"companies">, who: As, tool: string,
   await finish(t);
   const step = (await t.run((ctx) => ctx.db.query("chatActionSteps").collect())).filter((row) => row.companyId === companyId && row.tool === tool).at(-1);
   if (!step) throw new Error(`No ${tool} step; tools offered: ${mockChat.seen.at(-1)?.tools.join(", ")}`);
-  return { status: step.status, summary: step.summary ?? "", data: JSON.parse(step.result ?? "{}") as Record<string, unknown> };
+  return { id: step._id, status: step.status, summary: step.summary ?? "", data: JSON.parse(step.result ?? "{}") as Record<string, unknown> };
 }
 
 async function setup(plan: "operate" | "recruiter" = "operate") {
@@ -127,10 +128,9 @@ describe("Workflows from chat", () => {
     expect(bad.summary).toBe("Reminder 1: wait a whole number of business days from 1 to 10.");
     expect((await s.call(s.as, "draft_quote_follow_up", { revision: 3, kinds: ["residential", "short_term_rental"], test: false })).summary).toMatch(/already reads/);
 
-    // Nothing in chat publishes: there is no such tool, and what is live is untouched.
+    // Drafting never changes what is live. The builder's other controls are tools too, each approved from its preview.
     const names = toolsFor("owner", { plan: "operate" }).map((tool) => tool.name);
-    expect(names).toEqual(expect.arrayContaining(["read_workflow", "draft_quote_follow_up", "draft_callout_cover", "draft_application_reminders", "explain_sales_follow_up"]));
-    expect(names.filter((name) => /publish/.test(name) && /workflow|quote_follow|callout|reminder/.test(name))).toEqual([]);
+    expect(names).toEqual(expect.arrayContaining(["read_workflow", "draft_quote_follow_up", "draft_callout_cover", "draft_application_reminders", "explain_sales_follow_up", "publish_quote_follow_up", "pause_quote_follow_up", "resume_quote_follow_up", "delete_quote_follow_up"]));
     expect((await view()).live).toMatchObject({ revision: 0, settings: { kinds: ["residential", "commercial", "short_term_rental"] } });
     // Office reads workflows but doesn't draft them.
     const office = toolsFor("office", { plan: "operate" }).map((tool) => tool.name);
@@ -149,7 +149,7 @@ describe("Workflows from chat", () => {
     expect(drafted.data.goodToKnow).toEqual(expect.arrayContaining(["Application links are prepared for you to send: automatic links are off (What Recruiter sends › Send application links). Reminders start once the link has gone."]));
     const read = await s.call(s.as, "read_workflow", { workflow: "application_reminders" });
     expect(read.data.alwaysStops).toEqual(expect.arrayContaining(["The applicant finishes the form: a person decides who advances"]));
-    expect(read.data.readiness).toEqual(expect.arrayContaining([expect.stringMatching(/^Workflows aren't switched on/), "The last Test run of this exact draft passed.", "Only the Owner publishes, from the Workflows section."]));
+    expect(read.data.readiness).toEqual(expect.arrayContaining([expect.stringMatching(/^Workflows aren't switched on/), "The last Test run of this exact draft passed.", "Only the Owner publishes: in the Workflows section, or by approving the exact change in chat."]));
 
     // A Manager without Recruiting access neither reads nor drafts it, as on the screen.
     const managerId = await s.t.run(async (ctx) => (await ctx.db.query("members").collect()).find((row) => row.companyId === s.companyId && row.role === "manager")!._id);
@@ -279,6 +279,62 @@ describe("Workflows from an agent's chat, and why a follow-up didn't go", () => 
     const after = await chat([{ toolCalls: [{ name: "draft_quote_follow_up", input: { revision: 1, kinds: ["commercial"] } }] }, { text: "I couldn't." }]);
     expect(after[0].decision).not.toBe("executed");
     expect((await s.as.query(api.workflowsSales.quoteFollowUp, { companyId: s.companyId })).draft).toMatchObject({ version: 1, settings: { kinds: ["residential"] } });
+  });
+
+  it("runs the builder for the owner: publish, pause, resume and delete, each carried out only from its approved preview", async () => {
+    const s = await setup();
+    const view = () => s.as.query(api.workflowsSales.quoteFollowUp, { companyId: s.companyId });
+    const company = () => s.t.run(async (ctx) => (await ctx.db.get(s.companyId))!);
+    const approve = async (step: Step) => {
+      expect(step.status, step.summary).toBe("awaiting_approval");
+      await s.as.mutation(api.chat.decideStep, { companyId: s.companyId, stepId: step.id, approve: true });
+      await settle(s.t);
+      return (await s.t.run((ctx) => ctx.db.get(step.id)))!;
+    };
+    await s.call(s.as, "draft_quote_follow_up", { revision: 0, ...RESIDENTIAL });
+
+    // Before the rollout switch, publishing is refused with the reason; nothing waits for approval.
+    const early = await s.call(s.as, "publish_quote_follow_up", { draftVersion: 1 });
+    expect(early.status).toBe("refused");
+    expect(early.summary).toMatch(/^Workflows aren't switched on/);
+    const staff = person("staff-ada");
+    await staffWith(s.t, staff, []);
+    await s.t.withIdentity(staff).mutation(api.workflows.setEnabled, { companyId: s.companyId, enabled: true });
+
+    // Publish: the preview lists the change and waits; only the approval applies it.
+    const publish = await s.call(s.as, "publish_quote_follow_up", { draftVersion: 1 });
+    expect((await view()).live.revision).toBe(0);
+    expect((await approve(publish)).status).toBe("done");
+    expect((await view()).live).toMatchObject({ revision: 1, settings: { kinds: ["residential"] } });
+    expect(quoteRuleFor(await company(), "residential")).toMatchObject({ revision: 1 });
+
+    // A Manager may pause (it only hands new work back to the Playbook); a stale revision is refused.
+    expect((await s.call(s.manager, "pause_quote_follow_up", { revision: 2 })).summary).toMatch(/^Revision 1 is published now/);
+    const pause = await s.call(s.manager, "pause_quote_follow_up", { revision: 1 });
+    await s.manager.mutation(api.chat.decideStep, { companyId: s.companyId, stepId: pause.id, approve: true });
+    await settle(s.t);
+    expect((await view()).paused).toMatchObject({ revision: 1, by: "manager-a" });
+    expect(quoteRuleFor(await company(), "residential")).toBeNull();
+    expect((await s.call(s.as, "read_workflow", { workflow: "quote_follow_up" })).data.paused).toMatch(/^Paused: New work follows the agent's Playbook/);
+    // Resuming and deleting are the Owner's.
+    expect((await s.call(s.manager, "resume_quote_follow_up", { revision: 1 })).status).toBe("refused");
+    expect((await approve(await s.call(s.as, "resume_quote_follow_up", { revision: 1 }))).status).toBe("done");
+    expect((await view()).paused).toBeNull();
+    expect(quoteRuleFor(await company(), "residential")).toMatchObject({ revision: 1 });
+
+    // Delete: back to the Playbook, the history kept; a restored revision publishes again as revision 2.
+    expect((await approve(await s.call(s.as, "delete_quote_follow_up", { revision: 1 }))).status).toBe("done");
+    let screen = await view();
+    expect(screen.live.revision).toBe(0);
+    expect(screen.revisions.map((row) => row.revision)).toEqual([1]);
+    expect((await company()).quoteRule).toBeUndefined();
+    const types = (await s.t.run((ctx) => ctx.db.query("events").collect())).map((row) => row.type).filter((type) => type.startsWith("workflow."));
+    expect(types).toEqual(expect.arrayContaining(["workflow.published", "workflow.paused", "workflow.resumed", "workflow.deleted"]));
+    const { version } = await s.as.mutation(api.workflowsSales.restoreRevision, { companyId: s.companyId, revision: 1, expectedVersion: null });
+    await s.as.mutation(api.workflowsSales.testRun, { companyId: s.companyId, draftVersion: version });
+    await s.as.mutation(api.workflowsSales.publish, { companyId: s.companyId, draftVersion: version });
+    screen = await view();
+    expect(screen.live.revision).toBe(2);
   });
 
   it("explains why Sales didn't send a customer's reminder, from the records, with the rule and a link", async () => {
