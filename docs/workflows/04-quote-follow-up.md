@@ -76,7 +76,7 @@ All fields are optional; no migration runs.
 
 - Kinds of work come from the opportunity Sales classified; an opportunity with no kind follows the Playbook.
 - Wording covers the quote reminder only; Sales' other messages keep their own words (Voice & answers). AI writing
-  needs an approved credit price, which no production rate card has yet ([06](06-communication-designer.md)).
+  costs 1 credit per reminder AI writes, on rate card `2026-12w` once a deployment puts it in force ([06](06-communication-designer.md)).
 
 ## Tests
 

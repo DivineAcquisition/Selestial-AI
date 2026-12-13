@@ -76,6 +76,7 @@ gap), `improvement.test.ts`, `staff/improvement.test.tsx`, `simulate.test.ts`, `
 | Model provider keys in production (Anthropic, or OpenRouter as fallback) | Agents' runs, Deep routing and reply drafting. Without a key the readiness card says so, and runs are refused. | Owner of the deployment |
 | An embedding key | Vector memory retrieval. Without one, agents read the newest memory only. | Owner of the deployment |
 | Approved rate card `2026-12r` in production `BILLING_RATE_CARD` | An agent run without a price is blocked in production. | Done December 10; check after each deploy |
+| Rate card `2026-12w` in production `BILLING_RATE_CARD` | `2026-12r` with one change: AI-written workflow reminders (`follow_up_draft`) at 1 credit, the price set on December 13 ([../workflows/06-communication-designer.md](../workflows/06-communication-designer.md)). Until then those reminders go with the fallback words. | Owner of the deployment, when Workflows roll out |
 | Email and text providers' webhooks (delivered, bounced, complained) | Outcome evidence for sent messages, and opt-out counts. | Already used by messaging; verify in production |
 
 ## Open question for the Owner

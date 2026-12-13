@@ -244,6 +244,8 @@ describe("Workflows: follow up a sent quote, through Sales' own functions", () =
 
   it("has AI write one checked sentence of a personalized reminder, from no personal details, and charges it once", async () => {
     process.env.SALES_MODEL = "mock";
+    // The production card with the owner's price for it: 1 credit per reminder AI writes.
+    process.env.BILLING_RATE_CARD = "2026-12w";
     const s = await setup();
     billing.seed(s.companyId, { plan: "operate", grant: 50 });
     await s.enable();
@@ -266,7 +268,7 @@ describe("Workflows: follow up a sent quote, through Sales' own functions", () =
     expect(asked).not.toMatch(/Maria|5550107070|\$\d|\/c\//);
     const [sent] = s.textsTo(PROSPECT.phone).slice(-1);
     expect(sent).toMatch(/^Hi there! Your .+ quote for \$[\d,.]+ is open until [A-Z][a-z]{2} \d{1,2}\. If anything about the visit has changed, just reply and I'll adjust it\. You can accept it here: https?:\/\/\S+$/);
-    expect((await s.executions()).map((row) => [row.state, row.completedUnits])).toEqual([["completed", 1]]);
+    expect((await s.executions()).map((row) => [row.state, row.completedUnits, row.rateCardVersion, row.credits])).toEqual([["completed", 1, "2026-12w", 1]]);
   });
 
   it("does not use or charge AI's words that fail the checks: the reminder goes without the line, and says why", async () => {
