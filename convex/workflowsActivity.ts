@@ -1,0 +1,143 @@
+/**
+ * All workflows in one place (docs/workflows/10-all-workflows.md): every workflow the company has, where it stands,
+ * and the work running under a published revision, record by record, with what a person can do about each one. It
+ * reads the agents' own records and links to them; each intervention is the agent's own (taking a visit or an
+ * application over, handing it back, cancelling a reminder), checked again by that agent when it is used.
+ *
+ * The workflows themselves are still built in each agent's Playbook: this page finds them, it doesn't edit them.
+ */
+import type { Doc, Id } from "./_generated/dataModel";
+import type { QueryCtx } from "./_generated/server";
+import { memberMayUse } from "./lib/areas";
+import { agentAccessFor } from "./lib/billing/entitlements";
+import { managerQuery, type MemberAccess } from "./lib/builders";
+import { coverKey } from "./lib/dispatch/workflow";
+import { liveTaskByKey } from "./lib/taskState";
+import { IN_FLIGHT_LIMIT, pauseOf, workflowState } from "./lib/workflows/store";
+import { workflowsOn } from "./lib/dispatch/coverRule";
+import { CALLOUT_AUTHORING } from "./workflows";
+import { QUOTE_AUTHORING } from "./workflowsSales";
+import { APPLICATION_AUTHORING } from "./workflowsRecruiter";
+import type { WorkflowAuthoring } from "./lib/workflows/authoring";
+
+/** How many records of each kind the page lists. The count above each list says when there are more. */
+const SHOWN = 50;
+
+type Entry = WorkflowAuthoring<unknown>;
+const ENTRIES = [CALLOUT_AUTHORING, QUOTE_AUTHORING, APPLICATION_AUTHORING] as unknown as readonly Entry[];
+
+/** The agents whose work is not a workflow yet, and what they follow instead. */
+const PLAYBOOK_AGENTS = [
+  { agent: "customer-care", name: "Customer Care", href: "/app/agents/customer-care/care-setup", words: "Answers and acknowledgments follow Care's Setup. A complaint Care is handling holds any Retention offer until it is resolved." },
+  { agent: "retention", name: "Retention", href: "/app/agents/retention/playbook", words: "Recovery, renewals and return offers follow Retention's Playbook. No offer goes out over an open concern, Retention's or Care's." },
+  { agent: "quality", name: "Quality", href: "/app/agents/quality/playbook", words: "Reviews, evidence requests and corrections follow Quality's Playbook." },
+  { agent: "marketing", name: "Marketing", href: "/app/agents/marketing/setup", words: "Campaigns and content plans are drafts a person reviews. Ads are set up by a person." },
+] as const;
+
+type Running =
+  | { kind: "cover"; id: Id<"jobs">; who: string; when: number; revision: number; withPerson: boolean; next: string }
+  | { kind: "quote_reminder"; id: Id<"salesFollowUps">; record: Id<"salesOpportunities">; who: string; when: number; revision: number; withPerson: boolean; next: string }
+  | { kind: "applicant"; id: Id<"applications">; who: string; when: number; revision: number; withPerson: boolean; next: string };
+
+async function nameOf(ctx: QueryCtx, customerId: Id<"customers"> | undefined): Promise<string> {
+  const customer = customerId ? await ctx.db.get(customerId) : null;
+  return customer?.name ?? "A customer";
+}
+
+async function covers(ctx: QueryCtx, companyId: Id<"companies">): Promise<Running[]> {
+  const open = await ctx.db
+    .query("coverageRequests")
+    .withIndex("by_company_status", (q) => q.eq("companyId", companyId).eq("status", "open"))
+    .take(IN_FLIGHT_LIMIT + 1);
+  const out: Running[] = [];
+  for (const row of open.filter((one) => one.rule).slice(0, SHOWN)) {
+    const job = await ctx.db.get(row.jobId);
+    if (!job) continue;
+    const task = await liveTaskByKey(ctx, companyId, coverKey(job._id));
+    const withPerson = task?.withPersonSince !== undefined && task?.withPersonSince !== null;
+    out.push({ kind: "cover", id: job._id, who: await nameOf(ctx, job.customerId), when: job.startsAt, revision: row.rule!.revision, withPerson, next: withPerson ? "You have this visit. Dispatch asks nobody until you hand it back." : "Dispatch is finding cover for this visit." });
+  }
+  return out;
+}
+
+async function quoteReminders(ctx: QueryCtx, companyId: Id<"companies">): Promise<Running[]> {
+  const waiting = await ctx.db
+    .query("salesFollowUps")
+    .withIndex("by_company_status_due", (q) => q.eq("companyId", companyId).eq("status", "scheduled"))
+    .take(IN_FLIGHT_LIMIT + 1);
+  const out: Running[] = [];
+  for (const row of waiting.filter((one) => one.purpose === "quote" && one.rule).slice(0, SHOWN)) {
+    const opportunity = await ctx.db.get(row.opportunityId);
+    const withPerson = opportunity?.followUps === "paused";
+    out.push({ kind: "quote_reminder", id: row._id, record: row.opportunityId, who: await nameOf(ctx, row.customerId), when: row.dueAt, revision: row.rule!.revision, withPerson, next: `Quote reminder ${row.attempt} of ${row.maxAttempts}.` });
+  }
+  return out;
+}
+
+async function applicants(ctx: QueryCtx, companyId: Id<"companies">): Promise<Running[]> {
+  const invited = await ctx.db
+    .query("applications")
+    .withIndex("by_company_stage", (q) => q.eq("companyId", companyId).eq("stage", "invited"))
+    .take(IN_FLIGHT_LIMIT + 1);
+  const out: Running[] = [];
+  for (const row of invited.filter((one) => one.reminderRule).slice(0, SHOWN)) {
+    const [applicant, need] = await Promise.all([ctx.db.get(row.applicantId), row.needId ? ctx.db.get(row.needId) : null]);
+    const planned = row.reminderRule!.hours.length;
+    const withPerson = row.withPersonSince !== undefined;
+    out.push({
+      kind: "applicant",
+      id: row._id,
+      who: `${applicant?.name ?? "An applicant"}${need ? `, ${need.title}` : ""}`,
+      when: row.invitedAt ?? row.appliedAt,
+      revision: row.reminderRule!.revision,
+      withPerson,
+      next: withPerson ? "You have this application. Recruiter sends nothing until you hand it back." : `${Math.min(row.followUpsSent, planned)} of ${planned} ${planned === 1 ? "reminder" : "reminders"} sent; the form isn't finished yet.`,
+    });
+  }
+  return out;
+}
+
+const RUNNING: Record<string, (ctx: QueryCtx, companyId: Id<"companies">) => Promise<Running[]>> = {
+  callout_cover: covers,
+  quote_follow_up: quoteReminders,
+  application_reminders: applicants,
+};
+
+function included(company: Doc<"companies">, agent: string): boolean {
+  return agentAccessFor(company, agent as Parameters<typeof agentAccessFor>[1]).executable;
+}
+
+/** May this person see this workflow: their plan has the agent and their role reaches its area. */
+function visible(ctx: QueryCtx & MemberAccess, entry: Entry): boolean {
+  return included(ctx.company, entry.contract.agent) && memberMayUse(ctx.member, ctx.role, entry.area);
+}
+
+export const overview = managerQuery({
+  args: {},
+  handler: async (ctx) => {
+    const company = ctx.company;
+    const workflows = [];
+    for (const entry of ENTRIES.filter((one) => visible(ctx, one))) {
+      const state = await workflowState(ctx, company, entry.def);
+      const running = state.live.revision > 0 || state.inFlight.count > 0 ? await RUNNING[entry.name](ctx, company._id) : [];
+      workflows.push({
+        name: entry.name,
+        title: entry.contract.title,
+        agent: entry.agentName,
+        href: entry.href,
+        reaches: entry.contract.reaches.words,
+        liveRevision: state.live.revision,
+        paused: pauseOf(company, entry.def.key) !== null,
+        draftVersion: state.draft?.version ?? null,
+        inFlight: state.inFlight,
+        running,
+      });
+    }
+    return {
+      enabled: workflowsOn(company),
+      timezone: company.timezone,
+      workflows,
+      playbookOnly: PLAYBOOK_AGENTS.filter((row) => included(company, row.agent)).map(({ agent, name, href, words }) => ({ agent, name, href, words })),
+    };
+  },
+});

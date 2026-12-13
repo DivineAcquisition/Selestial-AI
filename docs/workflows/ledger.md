@@ -2,6 +2,22 @@
 
 A short record so a later session can resume accurately. Newest entry first.
 
+## 13 December 2026, Phase 5 (part 2): All workflows, and per-record intervention
+
+- **Done:** [10-all-workflows.md](10-all-workflows.md).
+  - `/app/agents/workflows`, backed by `workflowsActivity.overview`. It lists every workflow's state and the work
+    under way, and links to each Playbook.
+  - A Running now list per workflow, with each record's own control: take over or hand back a visit or an
+    application, and cancel a quote reminder. These are the existing domain mutations, which recheck themselves.
+  - The agents without workflows are listed with what their Playbook governs.
+  - Each Workflows section links to the page from its work-under-way line.
+- **Off by default:** unchanged. The page only reads, and its controls are the agents' existing ones.
+- **Tests:** three new Convex tests (see the doc) and three new harness checks, one on a phone. Full vitest: 539
+  files passed, 2 skipped; 4,716 tests passed, 25 skipped. Lint: 0 errors, 16 warnings (baseline). Typecheck, build
+  and the harness (53 of 53) pass.
+- **Next in Phase 5:** workflows for Care and Retention; editing an unsent message and skipping an optional step
+  per record.
+
 ## 13 December 2026, Phase 5 (part 1): a complaint holds a return offer through resolution
 
 - **Done:** [09-cross-agent.md](09-cross-agent.md).

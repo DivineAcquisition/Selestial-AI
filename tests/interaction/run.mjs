@@ -63,7 +63,19 @@ const agents = { "quality:playbook": quality.playbook, "qualityComms:association
 // a plan, and ?answers=no-plan gives the sample company's own answer.
 const marketing = answers["marketing:setup"];
 const variants = { "no-plan": { "marketing:setup": marketing } };
-const own = { ...agents, "marketing:setup": { ...marketing, access: { ok: true } }, "finance:refundPreview": { blocked: null, source: "stripe", bindsTo: "preview-1", lines: ["Stripe returns $180.00 to Dana Lee's Visa. It usually reaches them in 5 to 10 business days.", "The invoice is credited $180.00."] } };
+// All workflows (docs/workflows/10-all-workflows.md), shaped as workflowsActivity.overview returns it: synthetic records only.
+const AT = Date.UTC(2027, 2, 4, 15);
+const overview = {
+  enabled: true,
+  timezone: "America/Chicago",
+  workflows: [
+    { name: "callout_cover", title: "Callout cover", agent: "Dispatch", href: "/app/agents/dispatch/playbook#workflows", reaches: "Your cleaners, by text", liveRevision: 3, paused: false, draftVersion: null, inFlight: { count: 1, more: false, words: "1 visit is being covered under revision 3." }, running: [{ kind: "cover", id: "job-1", who: "Dana Lee", when: AT, revision: 3, withPerson: false, next: "Dispatch is finding cover for this visit." }] },
+    { name: "quote_follow_up", title: "Quote follow-up", agent: "Sales", href: "/app/agents/sales/playbook#workflows", reaches: "Customers with an open quote, by text", liveRevision: 2, paused: true, draftVersion: 4, inFlight: { count: 1, more: false, words: "1 quote reminder is waiting under revision 2." }, running: [{ kind: "quote_reminder", id: "fu-1", record: "opp-1", who: "Sam Ortiz with a very long household name that wraps on a phone", when: AT + 86400000, revision: 2, withPerson: false, next: "Quote reminder 1 of 2." }] },
+    { name: "application_reminders", title: "Application reminders", agent: "Recruiter", href: "/app/agents/recruiter/hiring-setup#workflows", reaches: "Applicants, by text", liveRevision: 0, paused: false, draftVersion: 1, inFlight: { count: 0, more: false, words: "Nothing is running." }, running: [] },
+  ],
+  playbookOnly: [{ agent: "retention", name: "Retention", href: "/app/agents/retention/playbook", words: "Recovery, renewals and return offers follow Retention's Playbook. No offer goes out over an open concern, Retention's or Care's." }],
+};
+const own = { ...agents, "workflowsActivity:overview": overview, "marketing:setup": { ...marketing, access: { ok: true } }, "finance:refundPreview": { blocked: null, source: "stripe", bindsTo: "preview-1", lines: ["Stripe returns $180.00 to Dana Lee's Visa. It usually reaches them in 5 to 10 business days.", "The invoice is credited $180.00."] } };
 writeFileSync(
   path.join(out, "index.html"),
   `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -537,6 +549,51 @@ await check("fields: a stored number clears to nothing, a deposit keeps cents, a
 });
 
 // --- Phone and reduced motion ---------------------------------------------------------------------------
+
+// --- All workflows -------------------------------------------------------------------------------------
+
+await check("all workflows: each workflow says where it stands; Take over sends the visit's own control once and the row then offers Hand back", async (page) => {
+  await page.addInitScript(() => {
+    window.__afterCall = {
+      "dispatch:takeOver": (answers) => {
+        const next = structuredClone(answers["workflowsActivity:overview"]);
+        next.workflows[0].running[0] = { ...next.workflows[0].running[0], withPerson: true, next: "You have this visit. Dispatch asks nobody until you hand it back." };
+        answers["workflowsActivity:overview"] = next;
+      },
+    };
+  });
+  await page.goto(`${base}?screen=all-workflows`);
+  await page.getByRole("heading", { name: "All workflows" }).waitFor();
+  truthy(await page.getByText("Revision 3 running").isVisible(), "Dispatch's state");
+  truthy(await page.getByText("Paused · revision 2").isVisible(), "Sales' paused state");
+  truthy(await page.getByText(/Nothing is published, so Recruiter follows its Playbook\. Draft version 1/).isVisible(), "Recruiter's draft");
+  truthy(await page.getByRole("link", { name: "Open in Dispatch’s Playbook" }).isVisible(), "the link to the Playbook");
+  const cover = page.getByRole("list", { name: "Running under “Callout cover”" });
+  await cover.getByRole("button", { name: "Take over" }).click();
+  await cover.getByRole("button", { name: "Hand back to Dispatch" }).waitFor();
+  same(await calls(page), [{ name: "dispatch:takeOver", args: { companyId: "c", jobId: "job-1" } }], "calls after Take over");
+  truthy(await cover.getByText("With you").isVisible(), "the row says it is with you");
+  // A failed cancel says so on its own row.
+  await page.evaluate(() => (window.__failNext = "salesFollowUps:cancel"));
+  await page.getByRole("button", { name: "Cancel this reminder" }).click();
+  await page.getByRole("list", { name: "Running under “Quote follow-up”" }).getByRole("alert").waitFor();
+  same((await calls(page)).length, 2, "calls after the failed cancel");
+  if (shots) await page.screenshot({ path: path.join(shots, "all-workflows.png"), fullPage: true });
+});
+
+await check("all workflows: a phone gets every row without sideways scrolling", async (page) => {
+  await page.goto(`${base}?screen=all-workflows`);
+  await page.getByRole("heading", { name: "All workflows" }).waitFor();
+  same(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, "fits the phone's width");
+  truthy(await page.getByRole("button", { name: "Cancel this reminder" }).isVisible(), "the reminder's control on a phone");
+  if (shots) await page.screenshot({ path: path.join(shots, "all-workflows-phone.png"), fullPage: true });
+}, { viewport: { width: 375, height: 812 } });
+
+await check("all workflows: Office is told who sees it, and nothing is asked of the server", async (page) => {
+  await page.goto(`${base}?screen=all-workflows&role=office`);
+  await page.getByText("Owners and Managers see all workflows.").waitFor();
+  same(await page.evaluate(() => window.__unanswered ?? []), [], "queries asked");
+});
 
 // --- Selestial Workflows: Dispatch's callout cover ------------------------------------------------------
 

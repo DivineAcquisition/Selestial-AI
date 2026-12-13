@@ -159,6 +159,29 @@ describe("Workflows: follow up a sent quote, through Sales' own functions", () =
     expect(sim.outcome.kind).toBe("with_person");
   });
 
+  it("lists the waiting reminder on All workflows, where a person cancels it, and Sales sends nothing", async () => {
+    const s = await setup();
+    await s.enable();
+    await s.publish(HOMES);
+    vi.setSystemTime(FRIDAY_4PM);
+    const opportunity = await quoted(s);
+    const [first] = await scheduled(s);
+    const overview = () => s.as.query(api.workflowsActivity.overview, { companyId: s.companyId });
+    const quote = async () => (await overview()).workflows.find((row) => row.name === "quote_follow_up")!;
+    expect((await overview()).workflows.map((row) => row.name)).toEqual(["callout_cover", "quote_follow_up", "application_reminders"]);
+    expect((await quote()).running).toEqual([expect.objectContaining({ kind: "quote_reminder", id: first._id, record: opportunity._id, when: MONDAY_9AM, revision: 1, next: "Quote reminder 1 of 2." })]);
+
+    // Cancelling is Sales' own cancel, checked by Sales: the reminder is gone and the deal waits on a person.
+    await s.as.mutation(api.salesFollowUps.cancel, { companyId: s.companyId, followUpId: first._id, note: "Calling them myself." });
+    expect((await quote()).running).toEqual([]);
+    expect((await quote()).inFlight.count).toBe(0);
+    vi.setSystemTime(MONDAY_9AM + 1000);
+    await s.t.mutation(internal.salesFollowUps.due, { followUpId: first._id });
+    await flush(s.t);
+    expect(reminders(s)).toEqual([]);
+    expect((await s.opportunity(opportunity._id)).card.nextAction).toMatchObject({ by: "owner" });
+  });
+
   it("stops the pending reminder the moment the customer replies, and sends nothing on Monday", async () => {
     const s = await setup();
     await s.enable();
