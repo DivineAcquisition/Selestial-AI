@@ -8,31 +8,23 @@ import { v } from "convex/values";
 
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
-import type { MutationCtx, QueryCtx } from "./_generated/server";
+import type { QueryCtx } from "./_generated/server";
 import { internalMutation } from "./_generated/server";
 import type { Access } from "./agents/chat/start";
 import { managerMutation, managerQuery, ownerMutation, type MemberAccess } from "./lib/builders";
-import { notFound, userError } from "./lib/errors";
-import { deadlineWords } from "./lib/objectives/dates";
-import { close, currentRevision, evaluate, logEvent, readRecruiter } from "./lib/objectives/engine";
-import { objectiveSettings, objectivesOff } from "./lib/objectives/guard";
-import { HEALTH_WORDS, mayMove, RESULT_WORDS, STATE_WORDS } from "./lib/objectives/lifecycle";
-import { planFor, type ObjectiveRequest, type PlanCard } from "./lib/objectives/plan";
-import { RECRUITER_KIND } from "./lib/objectives/recruiter";
 import { AGENT_PROFILES } from "./lib/departments";
-
-const requestValidator = v.object({
-  kind: v.literal(RECRUITER_KIND),
-  target: v.number(),
-  deadline: v.union(v.object({ kind: v.literal("days"), days: v.number() }), v.object({ kind: v.literal("date"), date: v.string() })),
-  needId: v.optional(v.id("hiringNeeds")),
-  zips: v.optional(v.array(v.string())),
-  minWeekdays: v.optional(v.number()),
-  request: v.optional(v.string()),
-});
+import { notFound } from "./lib/errors";
+import { cancelObjective, objectiveHref, pauseObjective, resumeObjective, reviseObjective, saveDraftObjective, startObjective } from "./lib/objectives/actions";
+import { deadlineWords } from "./lib/objectives/dates";
+import { evaluate, readRecruiter } from "./lib/objectives/engine";
+import { objectiveSettings, objectivesOff } from "./lib/objectives/guard";
+import { HEALTH_WORDS, RESULT_WORDS, STATE_WORDS } from "./lib/objectives/lifecycle";
+import { planFor, type ObjectiveRequest } from "./lib/objectives/plan";
+import { RECRUITER_KIND } from "./lib/objectives/recruiter";
+import { changeValidator, requestValidator } from "./lib/objectives/validators";
 
 const access = (ctx: MemberAccess): Access => ({ member: ctx.member, role: ctx.role, company: ctx.company, companyId: ctx.companyId });
-const href = (id: Id<"objectives">) => `/app/objectives/${id}`;
+const href = objectiveHref;
 
 async function owned(ctx: QueryCtx & MemberAccess, id: Id<"objectives">): Promise<Doc<"objectives">> {
   const objective = await ctx.db.get(id);
@@ -181,63 +173,10 @@ export const configure = ownerMutation({
   },
 });
 
-async function insertRevision(ctx: MutationCtx, objective: Pick<Doc<"objectives">, "_id" | "companyId">, revision: number, card: PlanCard, reason: string, by: Id<"members">) {
-  await ctx.db.insert("objectiveRevisions", {
-    companyId: objective.companyId,
-    objectiveId: objective._id,
-    revision,
-    scope: card.scope,
-    target: card.target,
-    ...(card.deadline ? { deadlineAt: card.deadline.at } : {}),
-    steps: card.steps,
-    withYou: card.withYou,
-    reason,
-    createdBy: by,
-    createdAt: Date.now(),
-  });
-}
-
 /** Saves the plan as a draft. Nothing runs. The same request key returns the same draft. */
 export const saveDraft = managerMutation({
   args: { request: requestValidator, requestKey: v.optional(v.string()) },
-  handler: async (ctx, args) => {
-    const key = args.requestKey?.slice(0, 80);
-    if (key) {
-      const seen = await ctx.db
-        .query("objectives")
-        .withIndex("by_company_request", (q) => q.eq("companyId", ctx.companyId).eq("requestKey", key))
-        .first();
-      if (seen) return { objectiveId: seen._id, href: href(seen._id), revision: seen.revision, duplicate: true };
-    }
-    const plan = await planFor(ctx, access(ctx), args.request as ObjectiveRequest, Date.now());
-    if (!plan.ok) throw userError(plan.why);
-    const card = plan.card;
-    const now = Date.now();
-    const objectiveId = await ctx.db.insert("objectives", {
-      companyId: ctx.companyId,
-      kind: card.kind,
-      type: card.type,
-      title: card.title.slice(0, 160),
-      request: (args.request.request ?? card.title).slice(0, 1000),
-      createdBy: ctx.member._id,
-      ownerId: ctx.member._id,
-      timezone: ctx.company.timezone,
-      state: "draft",
-      health: "insufficient_data",
-      metric: card.metric,
-      revision: 1,
-      target: card.target,
-      actual: 0,
-      ...(card.deadline ? { deadlineAt: card.deadline.at } : {}),
-      ...(key ? { requestKey: key } : {}),
-      createdAt: now,
-      updatedAt: now,
-    });
-    const objective = (await ctx.db.get(objectiveId))!;
-    await insertRevision(ctx, objective, 1, card, "First plan.", ctx.member._id);
-    await logEvent(ctx, objective, { type: "drafted", words: "Plan saved as a draft. Nothing runs until it's started.", actor: { kind: "member", memberId: ctx.member._id }, dedupKey: "drafted" });
-    return { objectiveId, href: href(objectiveId), revision: 1, duplicate: false };
-  },
+  handler: async (ctx, args) => saveDraftObjective(ctx, access(ctx), args),
 });
 
 /**
@@ -246,79 +185,23 @@ export const saveDraft = managerMutation({
  */
 export const start = managerMutation({
   args: { objectiveId: v.id("objectives"), revision: v.number() },
-  handler: async (ctx, args) => {
-    const objective = await owned(ctx, args.objectiveId);
-    if (objective.state === "active" && objective.activated?.revision === args.revision) return { ok: true as const, already: true };
-    if (objective.revision !== args.revision) throw userError("The plan changed since you reviewed it. Review the new version before starting.");
-    if (!mayMove(objective.state, "active") || objective.state === "paused") throw userError(objective.state === "paused" ? "Resume it instead." : "This objective can't be started again.");
-    const revision = await currentRevision(ctx, objective);
-    if (!revision) notFound();
-    // Re-check everything the card said, against the records now.
-    const plan = await planFor(ctx, access(ctx), { kind: RECRUITER_KIND, target: revision.target, deadline: { kind: "at", at: revision.deadlineAt ?? 0 }, needId: revision.scope.needId, zips: revision.scope.zips, minWeekdays: revision.scope.minWeekdays }, Date.now());
-    if (!plan.ok) throw userError(plan.why);
-    const blocking = plan.card.needs.filter((need) => need.kind !== "question");
-    if (blocking.length) throw userError(blocking[0].words);
-    const now = Date.now();
-    if (revision.deadlineAt !== undefined && revision.deadlineAt <= now) throw userError("The deadline has passed. Change the date before starting.");
-    const m = await readRecruiter(ctx, ctx.company, revision.scope, now);
-    const baselineIds = m.readyInScope.map((fact) => fact.id);
-    await ctx.db.patch(objective._id, {
-      state: "active",
-      activated: { revision: revision.revision, by: ctx.member._id, at: now },
-      baseline: { value: baselineIds.length, at: now, ids: baselineIds },
-      actual: 0,
-      health: "insufficient_data",
-      nextCheckAt: now,
-      updatedAt: now,
-    });
-    await logEvent(ctx, objective, {
-      type: "started",
-      words: `Started by ${ctx.member.name || "a manager"}. Starting point: ${baselineIds.length} ready ${baselineIds.length === 1 ? "cleaner" : "cleaners"} in scope.`,
-      actor: { kind: "member", memberId: ctx.member._id },
-      dedupKey: `started:${revision.revision}`,
-    });
-    await ctx.scheduler.runAfter(0, internal.objectives.evaluateNow, { objectiveId: objective._id, reason: "started" });
-    return { ok: true as const, already: false };
-  },
+  handler: async (ctx, args) => startObjective(ctx, access(ctx), args),
 });
 
 export const pause = managerMutation({
   args: { objectiveId: v.id("objectives"), note: v.optional(v.string()) },
-  handler: async (ctx, args) => {
-    const objective = await owned(ctx, args.objectiveId);
-    if (objective.state === "paused") return { ok: true };
-    if (!mayMove(objective.state, "paused")) throw userError("Only an active objective can be paused.");
-    await ctx.db.patch(objective._id, { state: "paused", nextCheckAt: undefined, updatedAt: Date.now() });
-    await logEvent(ctx, objective, { type: "paused", words: `Paused${args.note ? `: ${args.note.slice(0, 200)}` : ""}. Agent work for it stops at its next step; anything already sent stays sent.`, actor: { kind: "member", memberId: ctx.member._id } });
-    return { ok: true };
-  },
+  handler: async (ctx, args) => pauseObjective(ctx, access(ctx), args),
 });
 
 export const resume = managerMutation({
   args: { objectiveId: v.id("objectives") },
-  handler: async (ctx, args) => {
-    const objective = await owned(ctx, args.objectiveId);
-    if (objective.state === "active") return { ok: true };
-    if (objective.state !== "paused") throw userError("Only a paused objective can be resumed.");
-    const off = await objectivesOff(ctx, ctx.companyId);
-    if (off) throw userError(off);
-    const now = Date.now();
-    await ctx.db.patch(objective._id, { state: "active", nextCheckAt: now, updatedAt: now });
-    await logEvent(ctx, objective, { type: "resumed", words: "Resumed.", actor: { kind: "member", memberId: ctx.member._id } });
-    await ctx.scheduler.runAfter(0, internal.objectives.evaluateNow, { objectiveId: objective._id, reason: "resumed" });
-    return { ok: true };
-  },
+  handler: async (ctx, args) => resumeObjective(ctx, access(ctx), args),
 });
 
 /** Stops the objective. It cancels no booking, subscription, hiring process or employment. */
 export const cancel = managerMutation({
   args: { objectiveId: v.id("objectives"), note: v.optional(v.string()) },
-  handler: async (ctx, args) => {
-    const objective = await owned(ctx, args.objectiveId);
-    if (objective.state === "closed") return { ok: true };
-    await close(ctx, objective, "cancelled", `Stopped by ${ctx.member.name || "a manager"}${args.note ? `: ${args.note.slice(0, 200)}` : ""}. Applicants, cleaners and anything already sent are unchanged.`, { kind: "member", memberId: ctx.member._id });
-    return { ok: true };
-  },
+  handler: async (ctx, args) => cancelObjective(ctx, access(ctx), args),
 });
 
 /**
@@ -330,64 +213,11 @@ export const revise = managerMutation({
   args: {
     objectiveId: v.id("objectives"),
     revision: v.number(),
-    change: v.object({
-      target: v.optional(v.number()),
-      deadline: v.optional(v.union(v.object({ kind: v.literal("days"), days: v.number() }), v.object({ kind: v.literal("date"), date: v.string() }))),
-      zips: v.optional(v.array(v.string())),
-      minWeekdays: v.optional(v.number()),
-    }),
+    change: changeValidator,
     reason: v.string(),
     confirm: v.optional(v.boolean()),
   },
-  handler: async (ctx, args) => {
-    const objective = await owned(ctx, args.objectiveId);
-    if (objective.state === "closed") throw userError("This objective has ended. Start a new one instead.");
-    if (objective.revision !== args.revision) throw userError("The plan changed since you looked. Review the latest version.");
-    const reason = args.reason.trim();
-    if (!reason) throw userError("Say why it's changing.");
-    const current = (await currentRevision(ctx, objective))!;
-    const plan = await planFor(
-      ctx,
-      access(ctx),
-      {
-        kind: RECRUITER_KIND,
-        target: args.change.target ?? current.target,
-        deadline: args.change.deadline ?? { kind: "at", at: current.deadlineAt ?? 0 },
-        needId: current.scope.needId,
-        zips: args.change.zips ?? current.scope.zips,
-        minWeekdays: args.change.minWeekdays ?? current.scope.minWeekdays,
-      },
-      Date.now(),
-    );
-    if (!plan.ok) throw userError(plan.why);
-    const card = plan.card;
-    const changes: string[] = [];
-    if (card.target !== current.target) changes.push(`Target ${current.target} → ${card.target}${card.target < current.target ? " (lower)" : ""}`);
-    if ((card.deadline?.at ?? null) !== (current.deadlineAt ?? null)) changes.push(`Deadline → ${card.deadline?.words ?? "none"}`);
-    if (card.scope.zips.join(",") !== current.scope.zips.join(",")) changes.push(`Area → ${card.scope.zips.length} ZIP codes`);
-    if (card.scope.minWeekdays !== current.scope.minWeekdays) changes.push(`Availability → at least ${card.scope.minWeekdays} weekdays`);
-    if (!changes.length) return { confirmed: false, changes, effects: ["Nothing would change."] };
-    const effects =
-      objective.state === "active"
-        ? ["Work under way for the old plan stops at its next step.", "The next round follows the new plan.", "Your starting point and history are kept."]
-        : ["The draft is updated. Nothing runs until it's started."];
-    if (!args.confirm) return { confirmed: false, changes, effects };
-    const next = objective.revision + 1;
-    await insertRevision(ctx, objective, next, card, reason.slice(0, 300), ctx.member._id);
-    const now = Date.now();
-    await ctx.db.patch(objective._id, {
-      revision: next,
-      target: card.target,
-      deadlineAt: card.deadline?.at,
-      title: card.title.slice(0, 160),
-      ...(objective.state !== "draft" ? { activated: { revision: next, by: ctx.member._id, at: objective.activated?.at ?? now } } : {}),
-      updatedAt: now,
-      nextCheckAt: objective.state === "active" ? now : objective.nextCheckAt,
-    });
-    await logEvent(ctx, { ...objective, revision: next }, { type: "revised", words: `${changes.join("; ")}. Why: ${reason.slice(0, 200)}`, actor: { kind: "member", memberId: ctx.member._id } });
-    if (objective.state === "active") await ctx.scheduler.runAfter(0, internal.objectives.evaluateNow, { objectiveId: objective._id, reason: "revised" });
-    return { confirmed: true, changes, effects, revision: next };
-  },
+  handler: async (ctx, args) => reviseObjective(ctx, access(ctx), args),
 });
 
 // ── Workers ───────────────────────────────────────────────────────────────────────────────────────

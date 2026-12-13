@@ -12,6 +12,7 @@ import { addMember, company, NOW, refusal, start, type T } from "../tests/harnes
 import { billing } from "../tests/setupBilling";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
+import { mockChat } from "./lib/chat/model";
 import { recordEvent } from "./lib/events";
 import { objectiveStopReason } from "./lib/objectives/guard";
 import { RECRUITER_ACTIONS } from "./lib/objectives/recruiter";
@@ -19,7 +20,7 @@ import { RECRUITER_ACTIONS } from "./lib/objectives/recruiter";
 const ZIP = "21201";
 const MONTH = { kind: "days" as const, days: 21 };
 
-async function setup(options: { plan?: "recruiter" | null; enabled?: boolean } = {}) {
+async function setup(options: { plan?: "recruiter" | "operate" | null; enabled?: boolean } = {}) {
   options = { plan: "recruiter", ...options };
   const t = start();
   const owner = await company(t, "owner-obj", "Harbor Cleaning");
@@ -225,3 +226,55 @@ describe("Objectives: Recruiter", () => {
     expect(await refusal(manager.mutation(api.objectives.configure, { companyId: s.companyId, enabled: false }))).toBeTruthy();
   });
 });
+
+describe("Objectives in Company Chat", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+    process.env.CHAT_MODEL = "mock";
+    mockChat.script = [];
+    mockChat.seen = [];
+    mockChat.onRespond = null;
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    delete process.env.CHAT_MODEL;
+  });
+
+  const settle = (t: T) => t.finishAllScheduledFunctions(vi.runAllTimers);
+  let n = 0;
+  async function ask(s: Awaited<ReturnType<typeof setup>>, text: string, conversationId?: string) {
+    const sent = await s.as.mutation(api.chat.send, { companyId: s.companyId, text, clientKey: `k-${(n += 1)}`, conversationId });
+    await settle(s.t);
+    return s.as.query(api.chat.thread, { companyId: s.companyId, conversationId: sent.conversationId });
+  }
+  const stepsOf = (view: { steps: Record<string, unknown> }) => Object.values(view.steps) as { tool: string; status: string; summary: string | null }[];
+
+  it("asks one question, then saves a draft card that runs nothing; questions about progress change nothing", async () => {
+    const s = await setup({ plan: "operate" });
+    mockChat.script = [{ toolCalls: [{ name: "plan_objective", input: { kind: "recruiter.ready_cleaners", target: 3, days: 21, request: "three weekday cleaners in Baltimore" } }] }, { text: "How many weekdays?" }];
+    let view = await ask(s, "I need three weekday cleaners in Baltimore within 21 days");
+    expect(stepsOf(view)[0]).toMatchObject({ tool: "plan_objective", summary: "One question before the plan" });
+    expect(JSON.stringify(mockChat.seen.at(-1)?.messages)).toContain("minWeekdays");
+    expect(await s.t.run((ctx) => ctx.db.query("objectives").collect())).toHaveLength(0);
+
+    mockChat.script = [{ toolCalls: [{ name: "plan_objective", input: { kind: "recruiter.ready_cleaners", target: 3, days: 21, minWeekdays: 3 } }] }, { text: "Here's the plan." }];
+    view = await ask(s, "At least 3 weekdays", view.conversation._id as unknown as string);
+    const part = view.messages.flatMap((message) => message.parts).find((row) => row.kind === "objective") as { objectiveId: Id<"objectives">; revision: number } | undefined;
+    expect(part).toBeTruthy();
+    const [objective] = await s.t.run((ctx) => ctx.db.query("objectives").collect());
+    expect(objective).toMatchObject({ _id: part!.objectiveId, state: "draft", target: 3 });
+    expect(await s.t.run((ctx) => ctx.db.query("agentRuns").collect())).toHaveLength(0);
+
+    // "Why are we behind?" reads; it starts nothing and changes nothing.
+    mockChat.script = [{ toolCalls: [{ name: "explain_objective", input: { objectiveId: objective._id } }] }, { text: "It hasn't started yet." }];
+    await ask(s, "Why are we behind?");
+    expect((await s.t.run((ctx) => ctx.db.get(objective._id)))!.state).toBe("draft");
+    // Starting from chat waits for the person's approval.
+    mockChat.script = [{ toolCalls: [{ name: "start_objective", input: { objectiveId: objective._id } }] }];
+    view = await ask(s, "Start it");
+    expect(stepsOf(view).at(-1)).toMatchObject({ tool: "start_objective", status: "awaiting_approval" });
+    expect((await s.t.run((ctx) => ctx.db.get(objective._id)))!.state).toBe("draft");
+  });
+});
+
