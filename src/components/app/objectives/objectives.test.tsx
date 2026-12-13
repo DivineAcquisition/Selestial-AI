@@ -15,7 +15,7 @@ vi.mock("convex/react", () => ({
   useMutation: () => async (args: unknown) => (sent.push(args), null),
 }));
 vi.mock("next/navigation", () => ({ usePathname: () => "/app", useRouter: () => ({ push: () => undefined, replace: () => undefined }), useSearchParams: () => new URLSearchParams() }));
-vi.mock("next/image", () => ({ default: (props: Record<string, unknown>) => <img alt="" src={String(props.src)} /> }));
+vi.mock("next/image", () => ({ default: (props: Record<string, unknown>) => <span data-src={String(props.src)} /> }));
 vi.mock("../../../../convex/_generated/api", () => {
   const ref = (name: string) => ({ _name: name });
   return { api: { objectives: { starters: ref("starters"), list: ref("list"), plan: ref("plan"), detail: ref("detail"), status: ref("status"), start: ref("start"), cancel: ref("cancel"), pause: ref("pause"), resume: ref("resume"), revise: ref("revise") } } };

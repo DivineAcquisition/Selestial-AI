@@ -20,7 +20,7 @@ import { deadlineWords } from "./lib/objectives/dates";
 import { evaluate, readRecruiter } from "./lib/objectives/engine";
 import { objectiveSettings, objectivesOff } from "./lib/objectives/guard";
 import { HEALTH_WORDS, RESULT_WORDS, STATE_WORDS } from "./lib/objectives/lifecycle";
-import { planFor, type ObjectiveRequest } from "./lib/objectives/plan";
+import { planFor, requestFromRevision, type ObjectiveRequest } from "./lib/objectives/plan";
 import { RECRUITER_KIND } from "./lib/objectives/recruiter";
 import { changeValidator, requestValidator } from "./lib/objectives/validators";
 
@@ -94,6 +94,7 @@ function rowOf(objective: Doc<"objectives">) {
     deadlineAt: objective.deadlineAt ?? null,
     deadlineWords: objective.deadlineAt ? deadlineWords(objective.deadlineAt, objective.timezone) : null,
     measuredAt: objective.measuredAt ?? null,
+    standing: objective.standing ?? null,
     agents,
     blocker: objective.blocker ?? null,
     updatedAt: objective.updatedAt,
@@ -137,12 +138,7 @@ export const plan = managerQuery({
       .withIndex("by_objective_revision", (q) => q.eq("objectiveId", objective._id).eq("revision", objective.revision))
       .unique();
     if (!revision) notFound();
-    const result = await planFor(
-      ctx,
-      access(ctx),
-      { kind: RECRUITER_KIND, target: revision.target, deadline: { kind: "at", at: revision.deadlineAt ?? 0 }, needId: revision.scope.needId, zips: revision.scope.zips, minWeekdays: revision.scope.minWeekdays },
-      Date.now(),
-    );
+    const result = await planFor(ctx, access(ctx), requestFromRevision(revision), Date.now());
     return { objective: rowOf(objective), revision: objective.revision, result };
   },
 });
@@ -211,6 +207,7 @@ export const detail = managerQuery({
 
 /** The hiring funnel for the detail page: ready in scope, onboarding in scope, starting point. Counts only. */
 async function pipelineOf(ctx: QueryCtx & MemberAccess, revision: Doc<"objectiveRevisions">) {
+  if (revision.scope.kind !== RECRUITER_KIND) return null;
   // Read through the same measure as the engine; a query can't write, so it reads without reconciling.
   const m = await readRecruiter(ctx, ctx.company, revision.scope, Date.now());
   return { readyInScope: m.readyInScope.length, onboardingInScope: m.pipeline.length, readyOutOfScope: m.outOfScope.length };
@@ -298,8 +295,8 @@ export const revise = managerMutation({
 // ── Workers ───────────────────────────────────────────────────────────────────────────────────────
 
 export const evaluateNow = internalMutation({
-  args: { objectiveId: v.id("objectives"), reason: v.string() },
-  handler: async (ctx, args) => evaluate(ctx, args.objectiveId, args.reason),
+  args: { objectiveId: v.id("objectives"), reason: v.string(), expectedAt: v.optional(v.number()) },
+  handler: async (ctx, args) => evaluate(ctx, args.objectiveId, args.reason, args.expectedAt),
 });
 
 /** The reconciliation sweep: active objectives whose check is due, in a bounded batch. Missed events are caught here. */

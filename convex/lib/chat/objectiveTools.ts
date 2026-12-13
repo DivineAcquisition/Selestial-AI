@@ -10,6 +10,7 @@ import { cancelObjective, objectiveHref, ownedObjective, pauseObjective, resumeO
 import { currentRevision } from "../objectives/engine";
 import { HEALTH_WORDS, RESULT_WORDS } from "../objectives/lifecycle";
 import { planFor, type ObjectiveRequest } from "../objectives/plan";
+import { DISPATCH_KIND } from "../objectives/dispatch";
 import { RECRUITER_KIND } from "../objectives/recruiter";
 import { stableHash } from "./fields";
 import type { ChatTool, Outcome, ToolCtx } from "./tools";
@@ -22,7 +23,11 @@ const words = (error: unknown, fallback: string) => {
 };
 
 function requestFrom(args: Record<string, unknown>): ObjectiveRequest | string {
-  if (args.kind !== RECRUITER_KIND) return "Only hiring objectives (getting cleaners ready) can be planned here so far.";
+  if (args.kind === DISPATCH_KIND) {
+    const deadline = typeof args.date === "string" && args.date ? { kind: "date" as const, date: args.date } : typeof args.days === "number" ? { kind: "days" as const, days: args.days } : undefined;
+    return { kind: DISPATCH_KIND, target: Number(args.target), ...(typeof args.leadHours === "number" ? { leadHours: args.leadHours } : {}), ...(deadline ? { deadline } : {}), ...(typeof args.request === "string" ? { request: args.request } : {}) };
+  }
+  if (args.kind !== RECRUITER_KIND) return "That kind of objective can't be planned here yet: hiring (cleaners ready) and visit coverage can.";
   const target = Number(args.target);
   const deadline = typeof args.date === "string" && args.date ? { kind: "date" as const, date: args.date } : typeof args.days === "number" ? { kind: "days" as const, days: args.days } : null;
   if (!deadline) return "Ask when this should be done by (a date or a number of days).";
@@ -52,15 +57,15 @@ export const OBJECTIVE_TOOLS: ChatTool[] = [
     name: "plan_objective",
     label: "Planning the objective",
     description:
-      "Turn a measurable outcome the person asked the team to reach into a plan card, from the company's own records: today supports hiring targets (kind recruiter.ready_cleaners: get N new cleaners ready by a date). Call it only when the person asked for something to be accomplished, not for a question. Give the number and either days (\"within 21 days\" → 21) or a date (YYYY-MM-DD); never invent either. If the answer comes back with a question, ask the person that one question with its choices, then call again with the answer. When the plan is complete it is saved as a draft that runs nothing; the card lets the person review and start it.",
+      "Turn a measurable outcome the person asked the team to reach into a plan card, from the company's own records. Kinds: recruiter.ready_cleaners (get N new cleaners ready by a date: target = N, and days or date are required) and dispatch.coverage (keep P% of visits covered H hours ahead, ongoing: target = P, leadHours = H, default 48; days or date only if they gave an end). Call it only when the person asked for something to be accomplished, not for a question. Never invent a number or a date. If the answer comes back with a question, ask the person that one question with its choices, then call again with the answer. When the plan is complete it is saved as a draft that runs nothing; the card lets the person review and start it.",
     kind: "draft",
     minimumRole: "manager",
-    area: "recruiting",
     input: {
       type: "object",
       properties: {
-        kind: { type: "string", enum: [RECRUITER_KIND] },
-        target: { type: "number", integer: true, min: 1, max: 200, description: "How many new cleaners should be ready." },
+        kind: { type: "string", enum: [RECRUITER_KIND, DISPATCH_KIND] },
+        target: { type: "number", min: 1, max: 200, description: "Hiring: how many new cleaners. Coverage: the percentage (50 to 100)." },
+        leadHours: { type: "number", integer: true, min: 1, max: 168, optional: true, description: "Coverage only: how many hours ahead a visit must be covered." },
         days: { type: "number", integer: true, min: 1, max: 366, optional: true, description: "Within this many days, on the company's clock." },
         date: { type: "string", optional: true, max: 10, description: "By this date, YYYY-MM-DD." },
         needId: { type: "string", optional: true, max: 64, description: "The hiring role, once the person chose one." },
@@ -201,6 +206,7 @@ export const OBJECTIVE_TOOLS: ChatTool[] = [
         days: { type: "number", optional: true },
         date: { type: "string", optional: true, max: 10 },
         minWeekdays: { type: "number", optional: true },
+        leadHours: { type: "number", optional: true },
         reason: { type: "string", optional: true, max: 300 },
       },
     },
@@ -240,5 +246,6 @@ function changeFrom(args: Record<string, unknown>) {
     ...(typeof args.target === "number" ? { target: args.target } : {}),
     ...(typeof args.date === "string" && args.date ? { deadline: { kind: "date" as const, date: args.date } } : typeof args.days === "number" ? { deadline: { kind: "days" as const, days: args.days } } : {}),
     ...(typeof args.minWeekdays === "number" ? { minWeekdays: args.minWeekdays } : {}),
+    ...(typeof args.leadHours === "number" ? { leadHours: args.leadHours } : {}),
   };
 }

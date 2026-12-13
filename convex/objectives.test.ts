@@ -285,3 +285,79 @@ describe("Objectives in Company Chat", () => {
   });
 });
 
+
+describe("Objectives: Dispatch coverage standard", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+  });
+  afterEach(() => vi.useRealTimers());
+
+  const H = 60 * 60 * 1000;
+
+  /** A visit as the schedule would hold one, written directly so no Dispatch workflow sends offers in the test. */
+  async function visit(s: { t: T; companyId: Id<"companies"> }, template: Id<"jobs">, startsAt: number) {
+    return s.t.run(async (ctx) => {
+      const { _id, _creationTime, ...doc } = (await ctx.db.get(template))!;
+      void _id;
+      void _creationTime;
+      return ctx.db.insert("jobs", { ...doc, startsAt, endsAt: startsAt + 2 * H, status: "scheduled" });
+    });
+  }
+  const accept = (s: { t: T; companyId: Id<"companies"> }, jobId: Id<"jobs">, cleanerId: Id<"cleaners">) =>
+    s.t.run((ctx) => ctx.db.insert("assignments", { companyId: s.companyId, jobId, cleanerId, status: "accepted", scope: "Standard clean", payCents: 8000, offeredAt: Date.now(), respondBy: Date.now() + H, respondedAt: Date.now() }));
+
+  it("records each visit once at its mark, keeps a miss after a late recovery, keeps late bookings out, and wakes Dispatch only for visits with no offer", async () => {
+    const s = await setup({ plan: "operate" });
+    const place = await s.as.mutation(api.customers.create, { companyId: s.companyId, name: "Dana Whitfield", kind: "home" });
+    const propertyId = await s.as.mutation(api.properties.create, { companyId: s.companyId, customerId: place, kind: "home", address: { line1: "12 Elm St", city: "Baltimore", region: "MD", postalCode: ZIP } });
+    const template = await s.as.mutation(api.jobs.create, { companyId: s.companyId, customerId: place, propertyId, serviceType: "standard", scope: "Standard clean", startsAt: NOW + 30 * 24 * H, endsAt: NOW + 30 * 24 * H + 2 * H });
+    const rosa = await cleaner(s, "Rosa", { ready: true });
+    const a = await visit(s, template, NOW + 50 * H); // mark at +2h
+    const b = await visit(s, template, NOW + 52 * H); // mark at +4h
+    await accept(s, a, rosa);
+
+    const plan = await s.as.query(api.objectives.preview, { companyId: s.companyId, request: { kind: "dispatch.coverage", target: 98 } });
+    if (!plan.ok) throw new Error(plan.why);
+    expect(plan.card).toMatchObject({ type: "standard", canStart: true, scope: { leadHours: 48, windowDays: 7 }, title: "Keep 98% of visits covered 48 hours ahead" });
+    const { objectiveId } = await s.as.mutation(api.objectives.saveDraft, { companyId: s.companyId, request: { kind: "dispatch.coverage", target: 98 } });
+    await s.as.mutation(api.objectives.start, { companyId: s.companyId, objectiveId, revision: 1 });
+    await s.t.mutation(internal.objectives.evaluateNow, { objectiveId, reason: "test" });
+    // The next check is set for the first visit's 48-hour mark exactly.
+    expect((await s.t.run((ctx) => ctx.db.get(objectiveId)))!.nextCheckAt).toBe(NOW + 2 * H);
+
+    // Five hours on: A was covered at its mark, B was not. B is inside 48 hours with no offer: Dispatch is woken once.
+    vi.setSystemTime(NOW + 5 * H);
+    const late = await visit(s, template, NOW + 20 * H); // booked inside 48 hours
+    await s.t.mutation(internal.objectives.evaluateNow, { objectiveId, reason: "test" });
+    let view = await s.as.query(api.objectives.detail, { companyId: s.companyId, objectiveId });
+    const byJob = (id: Id<"jobs">) => view.evidence.find((row) => row.source.id === id);
+    expect(byJob(a)).toMatchObject({ role: "counted", words: expect.stringMatching(/covered 48 hours ahead/) });
+    expect(byJob(b)).toMatchObject({ role: "counted", words: expect.stringMatching(/not covered/) });
+    expect(byJob(late)).toMatchObject({ role: "excluded", words: expect.stringMatching(/booked less than 48 hours/) });
+    expect(view).toMatchObject({ actual: 50, health: "insufficient_data", blocker: { words: expect.stringMatching(/no cleaner and no offer out/) } });
+    const runs = await s.t.run((ctx) => ctx.db.query("agentRuns").collect());
+    expect(runs.map((run) => [run.agent, run.objective?.step])).toEqual([["dispatch", "cover"]]);
+
+    // B is covered later, A is cancelled: the results at their marks stand, and nothing is counted twice.
+    await accept(s, b, rosa);
+    await s.t.run((ctx) => ctx.db.patch(a, { status: "cancelled" }));
+    vi.setSystemTime(NOW + 6 * H);
+    await s.t.mutation(internal.objectives.evaluateNow, { objectiveId, reason: "test" });
+    view = await s.as.query(api.objectives.detail, { companyId: s.companyId, objectiveId });
+    expect(view.actual).toBe(50);
+    expect(view.evidence.filter((row) => row.source.id === b)).toHaveLength(1);
+    expect(view.activity.filter((row) => row.type === "missed")).toHaveLength(1);
+  });
+
+  it("keeps Dispatch coverage off a Recruiter-only plan, and says what the owner can still do", async () => {
+    const s = await setup();
+    const plan = await s.as.query(api.objectives.preview, { companyId: s.companyId, request: { kind: "dispatch.coverage", target: 98 } });
+    if (!plan.ok) throw new Error(plan.why);
+    expect(plan.card.canStart).toBe(false);
+    expect(plan.card.needs.find((need) => need.kind === "locked")?.words).toMatch(/Schedule/);
+    const { objectiveId } = await s.as.mutation(api.objectives.saveDraft, { companyId: s.companyId, request: { kind: "dispatch.coverage", target: 98 } });
+    expect(await refusal(s.as.mutation(api.objectives.start, { companyId: s.companyId, objectiveId, revision: 1 }))).toBeTruthy();
+    expect(await s.t.run((ctx) => ctx.db.query("agentRuns").collect())).toHaveLength(0);
+  });
+});

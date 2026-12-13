@@ -9,10 +9,10 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import type { Access } from "../../agents/chat/start";
 import { notFound, userError } from "../errors";
-import { close, currentRevision, logEvent, readRecruiter } from "./engine";
+import { baselineFor, close, currentRevision, logEvent } from "./engine";
 import { objectivesOff } from "./guard";
 import { mayMove } from "./lifecycle";
-import { planFor, type ObjectiveRequest, type PlanCard } from "./plan";
+import { planFor, requestFromRevision, type ObjectiveRequest, type PlanCard } from "./plan";
 import { RECRUITER_KIND } from "./recruiter";
 import type { changeValidator, requestValidator } from "./validators";
 
@@ -94,26 +94,26 @@ export async function startObjective(ctx: MutationCtx, who: Access, args: { obje
   const revision = await currentRevision(ctx, objective);
   if (!revision) notFound();
   // Re-check everything the card said, against the records now.
-  const plan = await planFor(ctx, who, { kind: RECRUITER_KIND, target: revision.target, deadline: { kind: "at", at: revision.deadlineAt ?? 0 }, needId: revision.scope.needId, zips: revision.scope.zips, minWeekdays: revision.scope.minWeekdays }, Date.now());
+  const plan = await planFor(ctx, who, requestFromRevision(revision), Date.now());
   if (!plan.ok) throw userError(plan.why);
   const blocking = plan.card.needs.filter((need) => need.kind !== "question");
   if (blocking.length) throw userError(blocking[0].words);
   const now = Date.now();
   if (revision.deadlineAt !== undefined && revision.deadlineAt <= now) throw userError("The deadline has passed. Change the date before starting.");
-  const m = await readRecruiter(ctx, who.company, revision.scope, now);
-  const baselineIds = m.readyInScope.map((fact) => fact.id);
+  const base = await baselineFor(ctx, who.company, revision.scope, now);
   await ctx.db.patch(objective._id, {
     state: "active",
     activated: { revision: revision.revision, by: who.member._id, at: now },
-    baseline: { value: baselineIds.length, at: now, ids: baselineIds },
+    baseline: base.baseline,
     actual: 0,
     health: "insufficient_data",
     nextCheckAt: now,
+    ...(revision.scope.kind === "dispatch.coverage" ? { cursorAt: now } : {}),
     updatedAt: now,
   });
   await logEvent(ctx, objective, {
     type: "started",
-    words: `Started by ${who.member.name || "a manager"}. Starting point: ${baselineIds.length} ready ${baselineIds.length === 1 ? "cleaner" : "cleaners"} in scope.`,
+    words: `Started by ${who.member.name || "a manager"}. ${base.words}`,
     actor: { kind: "member", memberId: who.member._id },
     dedupKey: `started:${revision.revision}`,
   });
@@ -163,26 +163,22 @@ export async function reviseObjective(ctx: MutationCtx, who: Access, args: { obj
   const reason = args.reason.trim();
   if (!reason) throw userError("Say why it's changing.");
   const current = (await currentRevision(ctx, objective))!;
-  const plan = await planFor(
-    ctx,
-    who,
-    {
-      kind: RECRUITER_KIND,
-      target: args.change.target ?? current.target,
-      deadline: args.change.deadline ?? { kind: "at", at: current.deadlineAt ?? 0 },
-      needId: current.scope.needId,
-      zips: args.change.zips ?? current.scope.zips,
-      minWeekdays: args.change.minWeekdays ?? current.scope.minWeekdays,
-    },
-    Date.now(),
-  );
+  const was = requestFromRevision(current);
+  const changed =
+    was.kind === RECRUITER_KIND
+      ? { ...was, target: args.change.target ?? was.target, deadline: args.change.deadline ?? was.deadline, zips: args.change.zips ?? was.zips, minWeekdays: args.change.minWeekdays ?? was.minWeekdays }
+      : { ...was, target: args.change.target ?? was.target, ...(args.change.deadline ? { deadline: args.change.deadline } : {}), leadHours: args.change.leadHours ?? was.leadHours };
+  const plan = await planFor(ctx, who, changed, Date.now());
   if (!plan.ok) throw userError(plan.why);
   const card = plan.card;
   const changes: string[] = [];
   if (card.target !== current.target) changes.push(`Target ${current.target} → ${card.target}${card.target < current.target ? " (lower)" : ""}`);
   if ((card.deadline?.at ?? null) !== (current.deadlineAt ?? null)) changes.push(`Deadline → ${card.deadline?.words ?? "none"}`);
-  if (card.scope.zips.join(",") !== current.scope.zips.join(",")) changes.push(`Area → ${card.scope.zips.length} ZIP codes`);
-  if (card.scope.minWeekdays !== current.scope.minWeekdays) changes.push(`Availability → at least ${card.scope.minWeekdays} weekdays`);
+  if (card.scope.kind === RECRUITER_KIND && current.scope.kind === RECRUITER_KIND) {
+    if (card.scope.zips.join(",") !== current.scope.zips.join(",")) changes.push(`Area → ${card.scope.zips.length} ZIP codes`);
+    if (card.scope.minWeekdays !== current.scope.minWeekdays) changes.push(`Availability → at least ${card.scope.minWeekdays} weekdays`);
+  }
+  if (card.scope.kind === "dispatch.coverage" && current.scope.kind === "dispatch.coverage" && card.scope.leadHours !== current.scope.leadHours) changes.push(`Checked ${current.scope.leadHours} → ${card.scope.leadHours} hours ahead`);
   if (!changes.length) return { confirmed: false, changes, effects: ["Nothing would change."] };
   const effects =
     objective.state === "active"

@@ -35,7 +35,14 @@ export const recruiterScopeValidator = v.object({
   /** A cleaner counts as available when their weekly windows cover at least this many weekdays (Mon–Fri). 0: any. */
   minWeekdays: v.number(),
 });
-export const scopeValidator = v.union(recruiterScopeValidator);
+export const dispatchScopeValidator = v.object({
+  kind: v.literal("dispatch.coverage"),
+  /** How far ahead each visit is checked, in hours (48: "covered 48 hours ahead"). */
+  leadHours: v.number(),
+  /** The rolling period the level is judged over, in days (owner decision D12: 7). */
+  windowDays: v.number(),
+});
+export const scopeValidator = v.union(recruiterScopeValidator, dispatchScopeValidator);
 
 /** One bounded, typed step of a plan. Never free-form model output: the server builds and validates these. */
 export const stepValidator = v.object({
@@ -87,6 +94,10 @@ export const objectiveTables = {
     /** The verified result so far (counted evidence), and when it was last re-read from the records. */
     actual: v.number(),
     measuredAt: v.optional(v.number()),
+    /** For a standard: what the level is made of, read at the last check. */
+    standing: v.optional(v.object({ counted: v.number(), eligible: v.number(), excluded: v.number(), exceptions: v.number() })),
+    /** For a standard checked at moments (each visit's checkpoint): checks up to here are recorded. */
+    cursorAt: v.optional(v.number()),
     deadlineAt: v.optional(v.number()),
     nextCheckAt: v.optional(v.number()),
     /** A worker holds this while it evaluates, so two never evaluate the same objective at once. */

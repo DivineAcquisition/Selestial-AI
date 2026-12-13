@@ -12,6 +12,7 @@ import { actionDef } from "../permissionCatalog";
 import { ACTIVE_STAGES, AWAITING_FORM } from "../recruiter/schema";
 import { deadlineWords, resolveDeadline, type Deadline, DAY_MS } from "./dates";
 import { objectivesOff } from "./guard";
+import { DISPATCH_ACTIONS, DISPATCH_KIND, DISPATCH_METRIC, DISPATCH_WITH_YOU, openShortage, uncoveredSoon, weekAhead, WINDOW_DAYS } from "./dispatch";
 import { cleanerFacts, measure, normalizeZip, RECRUITER_ACTIONS, RECRUITER_KIND, RECRUITER_METRIC, RECRUITER_WITH_YOU } from "./recruiter";
 
 type Ctx = QueryCtx | MutationCtx;
@@ -26,7 +27,14 @@ export type RecruiterRequest = {
   minWeekdays?: number;
   request?: string;
 };
-export type ObjectiveRequest = RecruiterRequest;
+export type DispatchRequest = {
+  kind: typeof DISPATCH_KIND;
+  target: number;
+  leadHours?: number;
+  deadline?: Deadline;
+  request?: string;
+};
+export type ObjectiveRequest = RecruiterRequest | DispatchRequest;
 
 export type Need =
   | { kind: "question"; key: string; words: string; choices?: { value: string; label: string }[] }
@@ -38,7 +46,7 @@ export type Step = { key: string; agent: Doc<"agentRuns">["agent"]; words: strin
 
 export type PlanCard = {
   kind: string;
-  type: "target";
+  type: "target" | "standard";
   title: string;
   metric: { key: string; version: string; unit: string };
   target: number;
@@ -50,7 +58,7 @@ export type PlanCard = {
   withYou: string[];
   approvals: { action: string; label: string }[];
   usage: { maxRuns: number; words: string };
-  scope: { kind: typeof RECRUITER_KIND; needId?: Id<"hiringNeeds">; zips: string[]; minWeekdays: number };
+  scope: { kind: typeof RECRUITER_KIND; needId?: Id<"hiringNeeds">; zips: string[]; minWeekdays: number } | { kind: typeof DISPATCH_KIND; leadHours: number; windowDays: number };
   scopeWords: string[];
   steps: Step[];
   needs: Need[];
@@ -63,8 +71,86 @@ export type PlanResult = { ok: true; card: PlanCard } | { ok: false; why: string
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 export async function planFor(ctx: Ctx, access: Access, request: ObjectiveRequest, now: number): Promise<PlanResult> {
-  if (request.kind !== RECRUITER_KIND) return { ok: false, why: "That kind of objective isn't supported yet." };
-  return recruiterPlan(ctx, access, request, now);
+  if (request.kind === RECRUITER_KIND) return recruiterPlan(ctx, access, request, now);
+  if (request.kind === DISPATCH_KIND) return dispatchPlan(ctx, access, request, now);
+  return { ok: false, why: "That kind of objective isn't supported yet." };
+}
+
+/** The request a saved revision stands for, to re-check it against the records now. */
+export function requestFromRevision(revision: Pick<Doc<"objectiveRevisions">, "scope" | "target" | "deadlineAt">): ObjectiveRequest {
+  const scope = revision.scope;
+  if (scope.kind === DISPATCH_KIND) return { kind: DISPATCH_KIND, target: revision.target, leadHours: scope.leadHours, ...(revision.deadlineAt ? { deadline: { kind: "at", at: revision.deadlineAt } } : {}) };
+  return { kind: RECRUITER_KIND, target: revision.target, deadline: { kind: "at", at: revision.deadlineAt ?? 0 }, needId: scope.needId, zips: scope.zips, minWeekdays: scope.minWeekdays };
+}
+
+async function dispatchPlan(ctx: Ctx, access: Access, request: DispatchRequest, now: number): Promise<PlanResult> {
+  const company = access.company;
+  const target = Math.round(request.target * 10) / 10;
+  if (!Number.isFinite(target) || target < 50 || target > 100) return { ok: false, why: "Give a coverage level between 50% and 100%." };
+  const leadHours = Math.round(request.leadHours ?? 48);
+  if (leadHours < 1 || leadHours > 168) return { ok: false, why: "Check coverage between 1 hour and 7 days ahead." };
+  let due: number | null = null;
+  if (request.deadline) {
+    const at = resolveDeadline(request.deadline, now, company.timezone);
+    if (typeof at !== "number") return { ok: false, why: at.error };
+    due = at;
+  }
+  const needs: Need[] = [];
+  const off = await objectivesOff(ctx, company._id);
+  if (off) needs.push({ kind: "off", words: off });
+  const state = await availability(ctx, access, "dispatch");
+  if (!state.ok) {
+    needs.push({ kind: "locked", words: `${state.why} You can still watch coverage on the Schedule and offer visits yourself.`, ...(state.fix === "plan" ? { href: "/app/settings/billing" } : state.fix === "settings" ? { href: "/app/settings/agents" } : {}) });
+  }
+  const week = await weekAhead(ctx, company._id, now);
+  const soon = await uncoveredSoon(ctx, company._id, leadHours, now);
+  const shortage = await openShortage(ctx, company._id);
+  const facts: PlanCard["facts"] = [
+    { label: "Visits in the next 7 days", value: week.visits, source: "Schedule" },
+    { label: "Covered now", value: week.covered, source: "Assignments" },
+    { label: "Offered, not yet accepted", value: week.offered, source: "Assignments" },
+    { label: `Not covered and inside ${leadHours} hours now`, value: soon.uncovered.length, source: "Schedule" },
+  ];
+  const approvals: PlanCard["approvals"] = [];
+  for (const action of DISPATCH_ACTIONS) {
+    const authority = await authorityFor(ctx, company._id, action, now);
+    if (authority.kind === "level" && authority.level === "propose") approvals.push({ action, label: actionDef(action)?.label ?? action });
+  }
+  const summary = [
+    week.visits ? `${week.covered} of ${week.visits} visits in the next 7 days are covered now.` : "There are no visits scheduled in the next 7 days, so there's nothing to measure yet.",
+    soon.uncovered.length ? `${plural(soon.uncovered.length, "visit")} inside ${leadHours} hours ${soon.uncovered.length === 1 ? "isn't" : "aren't"} covered.` : "",
+    shortage ? `Dispatch already sees a staffing shortage: ${shortage.title}.` : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+  const maxRuns = 60;
+  return {
+    ok: true,
+    card: {
+      kind: DISPATCH_KIND,
+      type: "standard",
+      title: `Keep ${target}% of visits covered ${leadHours} hours ahead`,
+      metric: { ...DISPATCH_METRIC },
+      target,
+      deadline: due ? { at: due, words: deadlineWords(due, company.timezone) } : null,
+      lead: "dispatch",
+      facts,
+      summary,
+      firstSteps: soon.noOffer.length ? `Offer the ${plural(soon.noOffer.length, "uncovered visit")} with no offer out to eligible cleaners, then keep checking each visit ${leadHours} hours before it starts.` : `Check each visit ${leadHours} hours before it starts and step in only when one isn't covered.`,
+      withYou: [...DISPATCH_WITH_YOU],
+      approvals,
+      usage: { maxRuns, words: `Dispatch is woken only when a visit inside ${leadHours} hours has no offer out, at most every 6 hours, up to ${maxRuns} runs before you're asked to renew. Checking coverage itself uses no credits.` },
+      scope: { kind: DISPATCH_KIND, leadHours, windowDays: WINDOW_DAYS },
+      scopeWords: [
+        `Each visit is checked ${leadHours} hours before it starts. Covered means every place has an accepted cleaner; an offer that's out doesn't count.`,
+        `The level is judged over the last ${WINDOW_DAYS} days. A visit's result stands if it's cancelled or moved later.`,
+        `Visits booked less than ${leadHours} hours ahead are shown separately, not in the percentage.`,
+      ],
+      steps: [{ key: "cover", agent: "dispatch", words: "Offer uncovered visits to eligible cleaners, replace no-answers and find backup cover, under Dispatch's own rules.", allowedActions: [...DISPATCH_ACTIONS], dependsOn: [], cadenceHours: 6, maxRuns }],
+      needs,
+      canStart: !needs.length,
+    },
+  };
 }
 
 async function recruiterPlan(ctx: Ctx, access: Access, request: RecruiterRequest, now: number): Promise<PlanResult> {

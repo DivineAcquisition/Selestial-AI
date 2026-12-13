@@ -688,6 +688,7 @@ import type * as lib_notify_smsWords from "../lib/notify/smsWords.js";
 import type * as lib_notify_unsubscribe from "../lib/notify/unsubscribe.js";
 import type * as lib_objectives_actions from "../lib/objectives/actions.js";
 import type * as lib_objectives_dates from "../lib/objectives/dates.js";
+import type * as lib_objectives_dispatch from "../lib/objectives/dispatch.js";
 import type * as lib_objectives_engine from "../lib/objectives/engine.js";
 import type * as lib_objectives_guard from "../lib/objectives/guard.js";
 import type * as lib_objectives_lifecycle from "../lib/objectives/lifecycle.js";
@@ -1833,6 +1834,7 @@ declare const fullApi: ApiFromModules<{
   "lib/notify/unsubscribe": typeof lib_notify_unsubscribe;
   "lib/objectives/actions": typeof lib_objectives_actions;
   "lib/objectives/dates": typeof lib_objectives_dates;
+  "lib/objectives/dispatch": typeof lib_objectives_dispatch;
   "lib/objectives/engine": typeof lib_objectives_engine;
   "lib/objectives/guard": typeof lib_objectives_guard;
   "lib/objectives/lifecycle": typeof lib_objectives_lifecycle;

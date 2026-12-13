@@ -21,6 +21,7 @@ export type ObjectiveRow = {
   unit: string;
   deadlineWords: string | null;
   measuredAt: number | null;
+  standing?: { counted: number; eligible: number; excluded: number; exceptions: number } | null;
   agents: string[];
   blocker: { words: string; href?: string } | null;
 };
@@ -42,6 +43,23 @@ export function HealthBadge({ row }: { row: Pick<ObjectiveRow, "state" | "health
 
 /** Actual against target as a bar, with the numbers written out for screen readers and everyone else. */
 export function Progress({ actual, target, unit, className }: { actual: number; target: number; unit: string; className?: string }) {
+  if (unit === "%") {
+    // A standard: the level against the line it must stay above.
+    const level = Math.max(0, Math.min(100, actual));
+    return (
+      <div className={cn("grid gap-1", className)}>
+        <div className="flex items-baseline justify-between gap-2 text-sm">
+          <span className="font-semibold tabular-nums text-strong">
+            {actual}% <span className="font-normal text-muted-foreground">standard {target}%</span>
+          </span>
+        </div>
+        <div role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={level} aria-label={`${actual}% against a ${target}% standard`} className="relative h-2 overflow-hidden rounded-full bg-brand-500/10">
+          <div className={cn("h-full rounded-full transition-[width] duration-500 motion-reduce:transition-none", actual >= target ? "bg-brand-500" : "bg-warning")} style={{ width: `${level}%` }} />
+          <span aria-hidden className="absolute inset-y-0 w-0.5 bg-strong/70" style={{ left: `${Math.min(100, target)}%` }} />
+        </div>
+      </div>
+    );
+  }
   const pct = target > 0 ? Math.min(100, Math.round((actual / target) * 100)) : 0;
   return (
     <div className={cn("grid gap-1", className)}>

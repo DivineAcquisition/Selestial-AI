@@ -6,6 +6,7 @@
  * the runtime's own dedup key, so a retried or doubled worker changes nothing twice.
  */
 import type { Doc, Id } from "../../_generated/dataModel";
+import { internal } from "../../_generated/api";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { enqueueAgentRun } from "../../agents/runtime/runs";
 import { noticeInApp, type NoticeKind } from "../activation/notices";
@@ -13,6 +14,7 @@ import { isManager } from "../roles";
 import { deadlineWords, DAY_MS } from "./dates";
 import { objectivesOff } from "./guard";
 import { healthOf, resultAtDeadline } from "./lifecycle";
+import { checksBetween, DISPATCH_KIND, levelOf, MIN_CHECKS, nextCheckpoint, openShortage, standardHealth, uncoveredSoon } from "./dispatch";
 import { cleanerFacts, measure, newlyReady, RECRUITER_KIND } from "./recruiter";
 import type { Result } from "./schema";
 
@@ -75,7 +77,7 @@ export async function currentRevision(ctx: MutationCtx, objective: Pick<Doc<"obj
 }
 
 /** Ready cleaners in scope, read from the records now. Used for the baseline and every check. */
-export async function readRecruiter(ctx: QueryCtx | MutationCtx, company: Doc<"companies">, scope: Doc<"objectiveRevisions">["scope"], now: number) {
+export async function readRecruiter(ctx: QueryCtx | MutationCtx, company: Doc<"companies">, scope: { zips: string[]; minWeekdays: number }, now: number) {
   const facts = await cleanerFacts(ctx, company, now);
   return measure(facts, { zips: scope.zips, minWeekdays: scope.minWeekdays });
 }
@@ -85,6 +87,7 @@ export async function readRecruiter(ctx: QueryCtx | MutationCtx, company: Doc<"c
  * counted cleaner no longer ready (or no longer in scope) is reconciled out with the reason. Returns the count.
  */
 export async function reconcileRecruiter(ctx: MutationCtx, objective: Doc<"objectives">, company: Doc<"companies">, revision: Doc<"objectiveRevisions">, now: number): Promise<number> {
+  if (revision.scope.kind !== RECRUITER_KIND) return 0;
   const m = await readRecruiter(ctx, company, revision.scope, now);
   const fresh = newlyReady(m, objective.baseline?.ids ?? []);
   const freshIds = new Set(fresh.map((fact) => fact.id));
@@ -149,12 +152,17 @@ async function waitingApproval(ctx: MutationCtx, objective: Doc<"objectives">, a
 function goalFor(objective: Doc<"objectives">, revision: Doc<"objectiveRevisions">, step: Doc<"objectiveRevisions">["steps"][number], need: Doc<"hiringNeeds"> | null): string {
   const lines = [
     `You are working on an objective the company started: "${objective.title}", by ${objective.deadlineAt ? deadlineWords(objective.deadlineAt, objective.timezone) : "no set date"}.`,
-    `So far ${objective.actual} of ${objective.target} counted.`,
+    objective.metric.unit === "%" ? `The level is ${objective.actual}% against a ${objective.target}% standard.` : `So far ${objective.actual} of ${objective.target} counted.`,
     `Your part: ${step.words}`,
   ];
   if (need) lines.push(`Work only on applicants for the role "${need.title}" (hiring need ${need._id}).`);
-  if (revision.scope.zips.length) lines.push(`Only cleaners who work in these ZIP codes count: ${revision.scope.zips.slice(0, 30).join(", ")}.`);
-  lines.push(`These stay with people: ${revision.withYou.join(" ")} Never decline an applicant or send an offer. Propose anything that needs a person.`);
+  if (revision.scope.kind === RECRUITER_KIND) {
+    if (revision.scope.zips.length) lines.push(`Only cleaners who work in these ZIP codes count: ${revision.scope.zips.slice(0, 30).join(", ")}.`);
+    lines.push(`These stay with people: ${revision.withYou.join(" ")} Never decline an applicant or send an offer. Propose anything that needs a person.`);
+  } else {
+    lines.push(`Work only on scheduled visits starting within the next ${revision.scope.leadHours} hours that have no accepted cleaner. Follow Dispatch's usual eligibility, conflict and pay rules.`);
+    lines.push(`These stay with people: ${revision.withYou.join(" ")} Propose anything that needs a person.`);
+  }
   lines.push("Do what is useful now, then answer in two or three sentences with what you did and what is waiting on whom.");
   return lines.join("\n");
 }
@@ -169,7 +177,7 @@ async function dispatchDue(ctx: MutationCtx, objective: Doc<"objectives">, revis
     await ctx.db.patch(objective._id, { blocker: { words: "The person who started this objective no longer has access. An Owner or Manager can restart it." }, health: "blocked" });
     return;
   }
-  const need = revision.scope.needId ? await ctx.db.get(revision.scope.needId) : null;
+  const need = revision.scope.kind === RECRUITER_KIND && revision.scope.needId ? await ctx.db.get(revision.scope.needId) : null;
   for (const step of revision.steps) {
     const cadence = Math.max(1, step.cadenceHours) * HOUR;
     const cycle = Math.floor((now - objective.activated.at) / cadence);
@@ -177,7 +185,11 @@ async function dispatchDue(ctx: MutationCtx, objective: Doc<"objectives">, revis
       .query("objectiveEvents")
       .withIndex("by_objective_dedup", (q) => q.eq("objectiveId", objective._id).gte("dedupKey", `dispatch:${revision.revision}:${step.key}:`).lt("dedupKey", `dispatch:${revision.revision}:${step.key};`))
       .take(step.maxRuns + 1);
-    if (dispatched.length >= step.maxRuns) continue;
+    if (dispatched.length >= step.maxRuns) {
+      // The run budget is used: say so, and let a person renew it with a revision.
+      await logEvent(ctx, objective, { type: "budget", words: `${step.agent === "dispatch" ? "Dispatch" : "Recruiter"} has used all ${step.maxRuns} runs this plan allows. Change the plan to renew it.`, dedupKey: `budget:${revision.revision}:${step.key}` });
+      continue;
+    }
     const key = `dispatch:${revision.revision}:${step.key}:${cycle}`;
     if (dispatched.some((row) => row.dedupKey === key)) continue;
     const started = await enqueueAgentRun(ctx, {
@@ -192,9 +204,9 @@ async function dispatchDue(ctx: MutationCtx, objective: Doc<"objectives">, revis
       objective: { objectiveId: objective._id, revision: revision.revision, step: step.key },
     });
     if (started) {
-      await logEvent(ctx, objective, { type: "dispatched", words: started.outcome === "merged" ? "Added the latest to work already under way." : "Recruiter picked up the next round of work.", actor: { kind: "agent", agent: step.agent }, ref: { table: "agentRuns", id: started.runId }, dedupKey: key });
+      await logEvent(ctx, objective, { type: "dispatched", words: started.outcome === "merged" ? "Added the latest to work already under way." : `${step.agent === "dispatch" ? "Dispatch" : "Recruiter"} picked up the next round of work.`, actor: { kind: "agent", agent: step.agent }, ref: { table: "agentRuns", id: started.runId }, dedupKey: key });
     } else {
-      await ctx.db.patch(objective._id, { blocker: { words: "Recruiter can't take work right now. Check Settings → Agents.", href: "/app/settings/agents" } });
+      await ctx.db.patch(objective._id, { blocker: { words: `${step.agent === "dispatch" ? "Dispatch" : "Recruiter"} can't take work right now. Check Settings → Agents.`, href: "/app/settings/agents" } });
     }
   }
 }
@@ -207,22 +219,150 @@ export async function close(ctx: MutationCtx, objective: Doc<"objectives">, resu
 }
 
 /**
+ * What the objective started from, read from the records at the start. Recruiter: the cleaners already ready in
+ * scope. Dispatch: the coverage level over the last window, as those visits stand now.
+ */
+export async function baselineFor(ctx: MutationCtx, company: Doc<"companies">, scope: Doc<"objectiveRevisions">["scope"], now: number): Promise<{ baseline: NonNullable<Doc<"objectives">["baseline"]>; words: string }> {
+  if (scope.kind === DISPATCH_KIND) {
+    const { checks } = await checksBetween(ctx, company._id, scope.leadHours, now - scope.windowDays * DAY_MS, now);
+    const level = levelOf(checks);
+    return {
+      baseline: { value: level.level ?? 0, at: now, ids: [] },
+      words: level.eligible ? `Starting point: ${level.level}% of ${level.eligible} visits in the last ${scope.windowDays} days, as they stand now.` : "No visits in the last week to compare with.",
+    };
+  }
+  const m = await readRecruiter(ctx, company, scope, now);
+  const ids = m.readyInScope.map((fact) => fact.id);
+  return { baseline: { value: ids.length, at: now, ids }, words: `Starting point: ${ids.length} ready ${ids.length === 1 ? "cleaner" : "cleaners"} in scope.` };
+}
+
+/**
+ * Dispatch's checks: each visit whose checkpoint passed since the last check is recorded once, covered or not, and the
+ * level over the window is computed from those records alone, so a later recovery never changes an earlier result.
+ */
+async function reconcileDispatch(ctx: MutationCtx, objective: Doc<"objectives">, scope: Extract<Doc<"objectiveRevisions">["scope"], { kind: "dispatch.coverage" }>, now: number) {
+  const from = objective.cursorAt ?? objective.activated?.at ?? now;
+  const { checks, truncated } = await checksBetween(ctx, objective.companyId, scope.leadHours, from, now);
+  for (const check of checks) {
+    const key = `visit:${check.jobId}:${check.startsAt}`;
+    const seen = await ctx.db
+      .query("objectiveEvidence")
+      .withIndex("by_objective_dedup", (q) => q.eq("objectiveId", objective._id).eq("dedupKey", key))
+      .first();
+    if (seen) continue;
+    const when = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: objective.timezone }).format(new Date(check.startsAt));
+    await ctx.db.insert("objectiveEvidence", {
+      companyId: objective.companyId,
+      objectiveId: objective._id,
+      dedupKey: key,
+      source: { table: "jobs", id: check.jobId },
+      role: check.late ? "excluded" : "counted",
+      words: check.late ? `Visit ${when}: booked less than ${scope.leadHours} hours ahead.` : check.covered ? `Visit ${when}: covered ${scope.leadHours} hours ahead.` : `Visit ${when}: not covered ${scope.leadHours} hours ahead.`,
+      value: check.covered ? 1 : 0,
+      eventAt: check.checkpoint,
+      observedAt: now,
+      active: true,
+    });
+    if (!check.late && !check.covered) {
+      await logEvent(ctx, objective, { type: "missed", words: `Visit ${when} wasn't covered ${scope.leadHours} hours ahead.`, ref: { table: "jobs", id: check.jobId }, dedupKey: `missed:${key}` });
+    }
+  }
+  // Visits booked inside the lead time since the last check: shown as booked late, never in the percentage.
+  const ahead = await ctx.db
+    .query("jobs")
+    .withIndex("by_company_start", (q) => q.eq("companyId", objective.companyId).gt("startsAt", now).lte("startsAt", now + scope.leadHours * 60 * 60 * 1000))
+    .take(300);
+  for (const job of ahead) {
+    if (job.status === "cancelled" || job._creationTime <= job.startsAt - scope.leadHours * 60 * 60 * 1000 || job._creationTime < from) continue;
+    const key = `visit:${job._id}:${job.startsAt}`;
+    const seen = await ctx.db
+      .query("objectiveEvidence")
+      .withIndex("by_objective_dedup", (q) => q.eq("objectiveId", objective._id).eq("dedupKey", key))
+      .first();
+    if (seen) continue;
+    const when = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: objective.timezone }).format(new Date(job.startsAt));
+    await ctx.db.insert("objectiveEvidence", { companyId: objective.companyId, objectiveId: objective._id, dedupKey: key, source: { table: "jobs", id: job._id }, role: "excluded", words: `Visit ${when}: booked less than ${scope.leadHours} hours ahead.`, value: 0, eventAt: job._creationTime, observedAt: now, active: true });
+  }
+  const windowStart = now - scope.windowDays * DAY_MS;
+  const recent = await ctx.db
+    .query("objectiveEvidence")
+    .withIndex("by_objective_observed", (q) => q.eq("objectiveId", objective._id).gte("observedAt", windowStart - 7 * DAY_MS))
+    .take(2000);
+  const inWindow = recent.filter((row) => row.eventAt > windowStart && row.active && row.role !== "milestone");
+  const level = levelOf(inWindow.map((row) => ({ covered: row.value === 1, late: row.role === "excluded" })));
+  const soon = await uncoveredSoon(ctx, objective.companyId, scope.leadHours, now);
+  return { level, soon, truncated };
+}
+
+/**
  * One check: re-read the records, update the evidence and the count, judge health, close at the target or the
  * deadline, wake what is due and set the next check. Holds a short lease so two checks never overlap.
  */
-export async function evaluate(ctx: MutationCtx, objectiveId: Id<"objectives">, reason: string): Promise<void> {
+export async function evaluate(ctx: MutationCtx, objectiveId: Id<"objectives">, reason: string, expectedAt?: number): Promise<void> {
   const now = Date.now();
   const objective = await ctx.db.get(objectiveId);
   if (!objective || objective.state !== "active") return;
+  // A checkpoint wake-up superseded by a later plan of checks does nothing.
+  if (expectedAt !== undefined && objective.nextCheckAt !== expectedAt) return;
   if (objective.leaseUntil !== undefined && objective.leaseUntil > now) return;
   await ctx.db.patch(objective._id, { leaseUntil: now + LEASE_MS });
   const company = await ctx.db.get(objective.companyId);
   const revision = await currentRevision(ctx, objective);
   if (!company || !revision) return void (await ctx.db.patch(objective._id, { leaseUntil: undefined }));
+  const off = await objectivesOff(ctx, objective.companyId);
+  const approval = off ? null : await waitingApproval(ctx, objective, revision.steps.map((step) => step.agent));
+  const approvalBlocker = approval ? { words: `Waiting for your decision: ${approval.summary}`, href: "/app/approvals", ref: { table: "approvals", id: approval._id as string } } : undefined;
+  const deadlinePassed = objective.deadlineAt !== undefined && now >= objective.deadlineAt;
+
+  if (revision.scope.kind === DISPATCH_KIND) {
+    const scope = revision.scope;
+    const { level, soon, truncated } = await reconcileDispatch(ctx, objective, scope, now);
+    const actual = level.level ?? 0;
+    if (deadlinePassed) {
+      await ctx.db.patch(objective._id, { actual, measuredAt: now, cursorAt: now, standing: { counted: level.covered, eligible: level.eligible, excluded: level.late, exceptions: soon.uncovered.length } });
+      const result = level.level === null ? "unverified" : level.level >= objective.target ? "achieved" : "missed";
+      await close(ctx, { ...objective, actual }, result, `The end date passed at ${level.level ?? "—"}% over the last ${scope.windowDays} days. Dispatch keeps covering visits as it always does.`);
+      return;
+    }
+    const health = off ? "blocked" : approvalBlocker ? "blocked" : standardHealth(level.level, level.eligible, objective.target);
+    const shortage = await openShortage(ctx, objective.companyId);
+    const blocker = off
+      ? { words: off }
+      : (approvalBlocker ??
+        (soon.noOffer.length
+          ? { words: `${soon.noOffer.length} ${soon.noOffer.length === 1 ? "visit" : "visits"} inside ${scope.leadHours} hours ${soon.noOffer.length === 1 ? "has" : "have"} no cleaner and no offer out.`, href: "/app/agents/dispatch", ref: { table: "jobs", id: soon.noOffer[0]._id as string } }
+          : undefined));
+    if (level.level !== null && level.eligible >= MIN_CHECKS && level.level < objective.target) {
+      const day = Math.floor(now / DAY_MS);
+      const fresh = await logEvent(ctx, objective, { type: "health", words: `Coverage is ${level.level}% over the last ${scope.windowDays} days, under the ${objective.target}% standard.${shortage ? ` Dispatch sees a staffing shortage (${shortage.title}); any staffing request goes through Dispatch's usual handoff to Recruiter.` : ""}`, dedupKey: `below:${day}` });
+      if (fresh) await notify(ctx, objective, { kind: "needs_information", headline: `Coverage below standard: ${level.level}%`, summary: `${level.covered} of ${level.eligible} visits were covered ${scope.leadHours} hours ahead in the last ${scope.windowDays} days.`, key: `below:${day}` });
+    }
+    for (const job of soon.noOffer.slice(0, 5)) {
+      await notify(ctx, objective, { kind: "needs_information", headline: "A visit soon has no cleaner", summary: `A visit inside ${scope.leadHours} hours has no accepted cleaner and no offer out.`, key: `nooffer:${job._id}:${job.startsAt}` });
+    }
+    if (truncated) await logEvent(ctx, objective, { type: "partial", words: "More than 500 visits reached their checkpoint at once; the rest are checked next time.", dedupKey: `partial:${Math.floor(now / DAY_MS)}` });
+    const next = await nextCheckpoint(ctx, objective.companyId, scope.leadHours, now);
+    const nextCheckAt = Math.min(next ?? Number.MAX_SAFE_INTEGER, now + CHECK_EVERY_MS, objective.deadlineAt ?? Number.MAX_SAFE_INTEGER);
+    await ctx.db.patch(objective._id, {
+      actual,
+      measuredAt: now,
+      cursorAt: truncated ? objective.cursorAt : now,
+      standing: { counted: level.covered, eligible: level.eligible, excluded: level.late, exceptions: soon.uncovered.length },
+      health,
+      blocker,
+      nextCheckAt,
+      updatedAt: now,
+    });
+    // An exact wake-up at the next checkpoint, so each visit is judged at its mark rather than at the next sweep.
+    if (nextCheckAt - now < CHECK_EVERY_MS) await ctx.scheduler.runAt(nextCheckAt, internal.objectives.evaluateNow, { objectiveId: objective._id, reason: "checkpoint", expectedAt: nextCheckAt });
+    if (!off && soon.noOffer.length) await dispatchDue(ctx, (await ctx.db.get(objective._id))!, revision, now);
+    await ctx.db.patch(objective._id, { leaseUntil: undefined });
+    return;
+  }
 
   let actual = objective.actual;
   let measured = objective.measuredAt !== undefined;
-  if (objective.kind === RECRUITER_KIND) {
+  if (revision.scope.kind === RECRUITER_KIND) {
     actual = await reconcileRecruiter(ctx, objective, company, revision, now);
     measured = true;
   }
@@ -233,20 +373,14 @@ export async function evaluate(ctx: MutationCtx, objectiveId: Id<"objectives">, 
     await close(ctx, fresh, "achieved", `Achieved: ${actual} of ${objective.target} verified. Anything still in progress, like onboarding already started, continues on its own.`);
     return;
   }
-  if (objective.deadlineAt !== undefined && now >= objective.deadlineAt) {
+  if (deadlinePassed) {
     const result = resultAtDeadline({ actual, target: objective.target, measured });
     await ctx.db.patch(objective._id, { actual, measuredAt: now });
     await close(ctx, fresh, result, `The deadline passed with ${actual} of ${objective.target} verified. Applicants already in progress stay where they are; nothing is cancelled.`);
     return;
   }
 
-  const off = await objectivesOff(ctx, objective.companyId);
-  const approval = off ? null : await waitingApproval(ctx, objective, revision.steps.map((step) => step.agent));
-  const blocker = off
-    ? { words: off }
-    : approval
-      ? { words: `Waiting for your decision: ${approval.summary}`, href: "/app/approvals", ref: { table: "approvals", id: approval._id as string } }
-      : undefined;
+  const blocker = off ? { words: off } : approvalBlocker;
   const health = healthOf({ actual, target: objective.target, startedAt: objective.activated?.at ?? objective.createdAt, deadlineAt: objective.deadlineAt, now, blocked: Boolean(blocker) });
   if (actual > objective.actual && objective.actual === 0) {
     const first = await logEvent(ctx, objective, { type: "first_value", words: "First verified result.", dedupKey: "first_value" });

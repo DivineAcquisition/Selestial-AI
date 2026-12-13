@@ -62,7 +62,7 @@ export function ObjectiveDetail({ objectiveId }: { objectiveId: Id<"objectives">
       <div className="mx-auto w-full min-w-0 max-w-(--app-width-detail)">
         <PageHeader title="Review plan" crumbs={crumbs} lead={`You asked: “${data.request}”`} />
         <ObjectivePlanCard objectiveId={objectiveId} />
-        <ChangePanel open={changing} onOpen={setChanging} objectiveId={objectiveId} revision={data.revision} current={{ target: data.target, minWeekdays: data.plan?.scope.minWeekdays ?? 0 }} timezone={data.timezone} />
+        <ChangePanel open={changing} onOpen={setChanging} objectiveId={objectiveId} revision={data.revision} current={{ target: data.target, scope: data.plan?.scope ?? null }} timezone={data.timezone} />
       </div>
     );
   }
@@ -99,6 +99,27 @@ export function ObjectiveDetail({ objectiveId }: { objectiveId: Id<"objectives">
                 <p className="text-xs text-muted-foreground">Still to go</p>
               </li>
             </ol>
+          ) : null}
+          {data.standing ? (
+            <>
+              <ol className="mt-4 grid grid-cols-3 gap-2 text-center" aria-label="Coverage at each visit's mark">
+                <li className="rounded-xl bg-brand-500/8 p-3">
+                  <p className="text-xl font-semibold tabular-nums text-strong">
+                    {data.standing.counted}/{data.standing.eligible}
+                  </p>
+                  <p className="text-xs text-muted-foreground">Covered at the mark</p>
+                </li>
+                <li className="rounded-xl bg-muted/50 p-3">
+                  <p className="text-xl font-semibold tabular-nums text-strong">{data.standing.excluded}</p>
+                  <p className="text-xs text-muted-foreground">Booked late</p>
+                </li>
+                <li className={data.standing.exceptions ? "rounded-xl bg-warning/10 p-3" : "rounded-xl bg-muted/50 p-3"}>
+                  <p className="text-xl font-semibold tabular-nums text-strong">{data.standing.exceptions}</p>
+                  <p className="text-xs text-muted-foreground">Not covered now, inside the window</p>
+                </li>
+              </ol>
+              <CoverageStrip evidence={data.evidence} />
+            </>
           ) : null}
           {data.state === "closed" ? <p className="mt-3 text-sm">{data.activity.find((row) => row.type === "closed")?.words}</p> : null}
         </Panel>
@@ -154,6 +175,14 @@ export function ObjectiveDetail({ objectiveId }: { objectiveId: Id<"objectives">
                     </Link>
                   </>
                 ) : null}
+                {row.ref?.table === "jobs" ? (
+                  <>
+                    {" "}
+                    <Link className="text-brand-700 hover:underline dark:text-brand-300" href="/app/schedule">
+                      Schedule
+                    </Link>
+                  </>
+                ) : null}
                 {row.ref?.table === "approvals" ? (
                   <>
                     {" "}
@@ -175,7 +204,7 @@ export function ObjectiveDetail({ objectiveId }: { objectiveId: Id<"objectives">
 
       <Panel title="Evidence and usage">
         <ul className="grid gap-1 text-sm">
-          {data.evidence.length === 0 ? <li className="text-muted-foreground">Nothing counted yet. Only records that meet the objective count: a cleaner a person has marked ready, in your area and availability.</li> : null}
+          {data.evidence.length === 0 ? <li className="text-muted-foreground">{data.unit === "%" ? "No visit has reached its mark yet." : "Nothing counted yet. Only records that meet the objective count: a cleaner a person has marked ready, in your area and availability."}</li> : null}
           {data.evidence.map((row) => (
             <li key={row.id} className={row.active ? "" : "text-muted-foreground line-through"}>
               {row.words} {row.via ? <span className="text-xs text-muted-foreground">({row.via})</span> : null}
@@ -205,7 +234,7 @@ export function ObjectiveDetail({ objectiveId }: { objectiveId: Id<"objectives">
               </Button>
             )}
             <Button size="sm" onClick={() => setChanging((open) => !open)} aria-expanded={changing}>
-              Change target or date
+              {data.unit === "%" ? "Change the standard" : "Change target or date"}
             </Button>
             {confirmStop ? (
               <>
@@ -223,7 +252,7 @@ export function ObjectiveDetail({ objectiveId }: { objectiveId: Id<"objectives">
             )}
           </div>
           {confirmStop ? <p className="mt-2 text-xs text-muted-foreground">Stopping ends the objective only. Applicants, cleaners and anything already sent stay as they are.</p> : null}
-          <ChangePanel open={changing} onOpen={setChanging} objectiveId={objectiveId} revision={data.revision} current={{ target: data.target, minWeekdays: data.plan?.scope.minWeekdays ?? 0 }} timezone={data.timezone} />
+          <ChangePanel open={changing} onOpen={setChanging} objectiveId={objectiveId} revision={data.revision} current={{ target: data.target, scope: data.plan?.scope ?? null }} timezone={data.timezone} />
           {data.revisions.length > 1 ? (
             <details className="mt-3 text-sm">
               <summary className="cursor-pointer text-brand-700 dark:text-brand-300">Version history</summary>
@@ -243,19 +272,47 @@ export function ObjectiveDetail({ objectiveId }: { objectiveId: Id<"objectives">
   );
 }
 
+/** Each visit checked at its mark, newest last: filled when covered, hollow when missed. Numbers are listed below it too. */
+function CoverageStrip({ evidence }: { evidence: { id: string; role: string; words: string; eventAt: number; active: boolean }[] }) {
+  const checks = evidence.filter((row) => row.role === "counted" && row.active).sort((a, b) => a.eventAt - b.eventAt).slice(-60);
+  if (!checks.length) return <p className="mt-3 text-xs text-muted-foreground">No visit has reached its mark yet.</p>;
+  return (
+    <ul className="mt-3 flex flex-wrap gap-1" aria-label="Recent visits at their mark">
+      {checks.map((row) => {
+        const covered = !/not covered/.test(row.words);
+        return (
+          <li key={row.id} title={row.words} className={covered ? "size-3 rounded-sm bg-brand-500" : "size-3 rounded-sm border-2 border-warning"}>
+            <span className="sr-only">{row.words}</span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 /** Change the target, date or availability rule: preview what changes first, then confirm with a reason. */
-function ChangePanel({ open, onOpen, objectiveId, revision, current }: { open: boolean; onOpen: (open: boolean) => void; objectiveId: Id<"objectives">; revision: number; current: { target: number; minWeekdays: number }; timezone: string }) {
+type Scope = { kind: "recruiter.ready_cleaners"; zips: string[]; minWeekdays: number } | { kind: "dispatch.coverage"; leadHours: number; windowDays: number };
+
+function ChangePanel({ open, onOpen, objectiveId, revision, current }: { open: boolean; onOpen: (open: boolean) => void; objectiveId: Id<"objectives">; revision: number; current: { target: number; scope: Scope | null }; timezone: string }) {
+  const coverage = current.scope?.kind === "dispatch.coverage";
+  const was = { minWeekdays: current.scope?.kind === "recruiter.ready_cleaners" ? current.scope.minWeekdays : 0, leadHours: current.scope?.kind === "dispatch.coverage" ? current.scope.leadHours : 48 };
   const { companyId } = useCompany();
   const revise = useMutation(api.objectives.revise);
   const [target, setTarget] = useState(String(current.target));
   const [date, setDate] = useState("");
-  const [minWeekdays, setMinWeekdays] = useState(String(current.minWeekdays));
+  const [minWeekdays, setMinWeekdays] = useState(String(was.minWeekdays));
+  const [leadHours, setLeadHours] = useState(String(was.leadHours));
   const [reason, setReason] = useState("");
   const [preview, setPreview] = useState<{ changes: string[]; effects: string[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   if (!open) return null;
-  const change = { ...(Number(target) !== current.target ? { target: Number(target) } : {}), ...(date ? { deadline: { kind: "date" as const, date } } : {}), ...(Number(minWeekdays) !== current.minWeekdays ? { minWeekdays: Number(minWeekdays) } : {}) };
+  const change = {
+    ...(Number(target) !== current.target ? { target: Number(target) } : {}),
+    ...(date ? { deadline: { kind: "date" as const, date } } : {}),
+    ...(!coverage && Number(minWeekdays) !== was.minWeekdays ? { minWeekdays: Number(minWeekdays) } : {}),
+    ...(coverage && Number(leadHours) !== was.leadHours ? { leadHours: Number(leadHours) } : {}),
+  };
   const go = async (confirm: boolean) => {
     setBusy(true);
     setError(null);
@@ -282,22 +339,29 @@ function ChangePanel({ open, onOpen, objectiveId, revision, current }: { open: b
     >
       <div className="grid gap-3 sm:grid-cols-3">
         <label className="grid gap-1 text-sm">
-          Target
-          <input className={field} type="number" min={1} max={200} value={target} onChange={(event) => setTarget(event.target.value)} />
+          {coverage ? "Standard (%)" : "Target"}
+          <input className={field} type="number" min={coverage ? 50 : 1} max={coverage ? 100 : 200} step={coverage ? 0.5 : 1} value={target} onChange={(event) => setTarget(event.target.value)} />
         </label>
         <label className="grid gap-1 text-sm">
-          New date (optional)
+          {coverage ? "End date (optional)" : "New date (optional)"}
           <input className={field} type="date" value={date} onChange={(event) => setDate(event.target.value)} />
         </label>
-        <label className="grid gap-1 text-sm">
-          Weekdays available
-          <select className={field} value={minWeekdays} onChange={(event) => setMinWeekdays(event.target.value)}>
-            <option value="0">Any availability</option>
-            <option value="1">Any weekday</option>
-            <option value="3">At least 3 weekdays</option>
-            <option value="5">Monday to Friday</option>
-          </select>
-        </label>
+        {coverage ? (
+          <label className="grid gap-1 text-sm">
+            Hours ahead
+            <input className={field} type="number" min={1} max={168} value={leadHours} onChange={(event) => setLeadHours(event.target.value)} />
+          </label>
+        ) : (
+          <label className="grid gap-1 text-sm">
+            Weekdays available
+            <select className={field} value={minWeekdays} onChange={(event) => setMinWeekdays(event.target.value)}>
+              <option value="0">Any availability</option>
+              <option value="1">Any weekday</option>
+              <option value="3">At least 3 weekdays</option>
+              <option value="5">Monday to Friday</option>
+            </select>
+          </label>
+        )}
       </div>
       <label className="grid gap-1 text-sm">
         Why
