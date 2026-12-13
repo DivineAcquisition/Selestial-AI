@@ -5,7 +5,7 @@
  * It covers what is owed and paying it, the current plan and next payment, payment methods, the business details Stripe
  * prints on invoices, and the invoice history with a detail drawer and Stripe's own PDFs.
  */
-import { useMutation, useQuery } from "convex/react";
+import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { CardForm, CARD_SETUP_PARAM } from "@/components/app/billing/card-form";
@@ -14,6 +14,7 @@ import { useCompany } from "@/components/app/company";
 import { useNow } from "@/components/app/use-now";
 import { FormError, useRun } from "@/components/app/form";
 import { useHostedCardPage } from "@/components/app/billing/hosted-card";
+import { coalescedRefresh } from "@/components/app/billing/use-billing-refresh";
 import { Panel } from "@/components/app/shell";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetPanel, SheetPopup, SheetTitle } from "@/components/ui/sheet";
@@ -66,15 +67,18 @@ export function BillingWorkspace({ plan, fallback }: { plan: { name: string | nu
   const overview = useQuery(api.billingWorkspace.overview, { companyId });
   const refresh = useMutation(api.billingWorkspace.refresh);
   const asked = useRef(false);
+  // One request at a time across screens, and a failure is said, not thrown away (audit finding 02).
+  const [refreshProblem, setRefreshProblem] = useState<string | null>(null);
+  const ask = useCallback((force: boolean) => void coalescedRefresh(`workspace:${companyId}`, () => refresh({ companyId }), { force, onProblem: setRefreshProblem }), [companyId, refresh]);
   useEffect(() => {
     if (!overview?.available || asked.current) return;
     if (overview.fetchedAt && Date.now() - overview.fetchedAt < STALE_MS) return;
     asked.current = true;
-    void refresh({ companyId }).catch(() => undefined);
-  }, [overview, refresh, companyId]);
+    ask(false);
+  }, [overview, ask]);
   if (overview === undefined) return <Panel title="Billing"><div className="h-40 animate-pulse rounded-xl bg-muted" /></Panel>;
   if (!overview.available) return <>{fallback}</>;
-  const reload = () => void refresh({ companyId }).catch(() => undefined);
+  const reload = () => ask(true);
   return (
     <div className="grid gap-4">
       {overview.outstanding.length ? <Outstanding overview={overview} onPaid={reload} /> : null}
@@ -83,6 +87,14 @@ export function BillingWorkspace({ plan, fallback }: { plan: { name: string | nu
       <BillingInformation details={overview.details} taxStatus={overview.taxStatus} hasCustomer={overview.hasCustomer} />
       <InvoiceCenter moreOnStripe={overview.moreInvoices} onPaid={reload} />
       {overview.problem ? <p className="text-xs text-warning-foreground">{overview.problem}</p> : null}
+      {refreshProblem ? (
+        <p role="status" className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+          <span>We couldn&rsquo;t refresh your billing details, so they may be a few minutes old. {refreshProblem}</span>
+          <button type="button" onClick={reload} className="font-medium text-[#5126c7] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500">
+            Try again
+          </button>
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -368,16 +380,15 @@ function BillingInformation({ details, taxStatus, hasCustomer }: { details: Deta
 
 function InvoiceCenter({ moreOnStripe, onPaid }: { moreOnStripe: boolean; onPaid: () => void }) {
   const { companyId } = useCompany();
-  const [limit, setLimit] = useState(PAGE);
-  const rows = useQuery(api.billingWorkspace.invoices, { companyId, limit: limit + 1 });
+  // Every stored invoice, a page at a time with no ceiling; older ones are read from Stripe once these run out.
+  const { results: shown, status, loadMore: showOlder } = usePaginatedQuery(api.billingWorkspace.invoicePage, { companyId }, { initialNumItems: PAGE });
   const loadMore = useMutation(api.billingWorkspace.loadMoreInvoices);
   const { busy, error, run } = useRun();
   const [open, setOpen] = useState<string | null>(null);
-  const shown = (rows ?? []).slice(0, limit);
-  const more = (rows?.length ?? 0) > limit || moreOnStripe;
+  const more = status === "CanLoadMore" || status === "LoadingMore" || (status === "Exhausted" && moreOnStripe);
   return (
     <Panel title="Invoice history">
-      {rows === undefined ? (
+      {status === "LoadingFirstPage" ? (
         <div className="h-24 animate-pulse rounded-xl bg-muted" />
       ) : shown.length === 0 ? (
         <p className="text-sm text-muted-foreground">No invoices yet.</p>
@@ -409,11 +420,12 @@ function InvoiceCenter({ moreOnStripe, onPaid }: { moreOnStripe: boolean; onPaid
           className="mt-3"
           size="sm"
           variant="outline"
-          loading={busy}
+          loading={busy || status === "LoadingMore"}
           onClick={() =>
             void run(async () => {
-              if (moreOnStripe) await loadMore({ companyId });
-              setLimit(limit + PAGE);
+              if (status === "CanLoadMore") showOlder(PAGE);
+              else if (status === "LoadingMore") return;
+              else if (moreOnStripe) await loadMore({ companyId });
             })
           }
         >

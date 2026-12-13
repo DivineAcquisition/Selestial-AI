@@ -16,6 +16,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { calendarDate, clientKey, moment, moneyInput, parseMoney, todayKey, usd } from "@/lib/app/finance";
 import { useRetryKey } from "@/lib/app/retry-key";
 import { EmptyState } from "@/components/app/agentic";
+import { useQuietly } from "@/lib/app/report-failure";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -71,6 +72,7 @@ const hours = (minutes: number) => {
 };
 
 export function TeamPayTab({ nav }: { nav: Nav }) {
+  const quietly = useQuietly();
   const { companyId } = useCompany();
   const filter = (FILTERS.find((f) => f.id === nav.filter)?.id ?? "review") as Filter;
   const data = useQuery(api.teamPay.overview, { companyId, filter });
@@ -79,8 +81,8 @@ export function TeamPayTab({ nav }: { nav: Nav }) {
   const [payFor, setPayFor] = useState<Id<"cleaners"> | null>(null);
   // Opening Team Pay brings every recent completed job's earnings up to date.
   useEffect(() => {
-    void refresh({ companyId }).catch(() => undefined);
-  }, [refresh, companyId]);
+    quietly(refresh({ companyId }), "finance.team-pay.refresh");
+  }, [refresh, companyId, quietly]);
   const ready = useMemo(() => (data?.rows ?? []).filter((r) => r.status === "calculated" && r.bindsTo), [data]);
   if (!data) return <Skeleton className="h-96 rounded-2xl" />;
   const t = data.totals;

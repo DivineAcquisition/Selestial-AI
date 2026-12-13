@@ -9,7 +9,7 @@
 import type { FunctionReturnType } from "convex/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { person, refusal, start, type T } from "../tests/harness";
+import { person, refusal, start, type T, TERMS } from "../tests/harness";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { setStripeTransportForTests } from "./lib/finance/stripe";
@@ -526,7 +526,7 @@ async function earningPartner(t: T) {
   if (me.partner?.status === "applied") await money.mutation(api.partners.review, { partnerId: me.partner.id, decision: "approve", reason: "Looks good" });
   const { partner } = await as.query(api.partners.me, {});
   const owner = t.withIdentity(person("newco"));
-  const companyId = await owner.mutation(api.companies.create, { name: "Bright Maids", timezone: "America/Chicago", referral: { code: partner!.code } });
+  const companyId = await owner.mutation(api.companies.create, { acceptTerms: TERMS, name: "Bright Maids", timezone: "America/Chicago", referral: { code: partner!.code } });
   const earned = await t.run(async (ctx) => {
     const id = await ctx.db.insert("revenueEvents", { companyId, env: "sandbox", kind: "first_payment", product: "platform", ref: "in_1", amountCents: 29900, valueCents: 29900, taxCents: 0, currency: "usd", occurredAt: Date.now(), reason: "first plan invoice", createdAt: Date.now() });
     return onRevenueEvent(ctx, id);

@@ -8,7 +8,7 @@ import { convexTest } from "convex-test";
 import { describe, expect, it } from "vitest";
 
 import { NOT_FOUND } from "./lib/errors";
-import { refusal } from "../tests/harness";
+import { refusal, TERMS } from "../tests/harness";
 import { api } from "./_generated/api";
 import schema from "./schema";
 
@@ -25,7 +25,7 @@ describe("moving sign-in to a new service", () => {
   it("reconnects a person's company under their new sign-in, once, and records it", async () => {
     const t = convexTest(schema, modules);
     const before = t.withIdentity(who("user_dev_1", DEV));
-    const companyId = await before.mutation(api.companies.create, { name: "Novara Cleaning", timezone: "America/New_York" });
+    const companyId = await before.mutation(api.companies.create, { acceptTerms: TERMS, name: "Novara Cleaning", timezone: "America/New_York" });
 
     const after = t.withIdentity(who("user_live_1", LIVE));
     expect(await after.query(api.companies.mine, {})).toEqual([]);
@@ -42,7 +42,7 @@ describe("moving sign-in to a new service", () => {
   it("never moves a membership by email within the same sign-in service", async () => {
     const t = convexTest(schema, modules);
     const first = t.withIdentity(who("user_live_1", LIVE));
-    const companyId = await first.mutation(api.companies.create, { name: "Novara Cleaning", timezone: "America/New_York" });
+    const companyId = await first.mutation(api.companies.create, { acceptTerms: TERMS, name: "Novara Cleaning", timezone: "America/New_York" });
     const other = t.withIdentity(who("user_live_2", LIVE));
     expect(await other.mutation(api.companies.reconnect, {})).toEqual({ reconnected: 0 });
     expect(await refusal(other.query(api.companies.get, { companyId }))).toBe(NOT_FOUND);
@@ -51,7 +51,7 @@ describe("moving sign-in to a new service", () => {
 
   it("needs a verified email", async () => {
     const t = convexTest(schema, modules);
-    await t.withIdentity(who("user_dev_1", DEV)).mutation(api.companies.create, { name: "Novara Cleaning", timezone: "America/New_York" });
+    await t.withIdentity(who("user_dev_1", DEV)).mutation(api.companies.create, { acceptTerms: TERMS, name: "Novara Cleaning", timezone: "America/New_York" });
     const unverified = t.withIdentity(who("user_live_1", LIVE, { emailVerified: false }));
     expect(await unverified.mutation(api.companies.reconnect, {})).toEqual({ reconnected: 0 });
     expect(await unverified.query(api.companies.mine, {})).toEqual([]);

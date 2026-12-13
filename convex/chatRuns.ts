@@ -13,8 +13,9 @@ import { v } from "convex/values";
 
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
-import { internalAction, internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { internalAction, internalMutation, internalQuery, type ActionCtx, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { settingFor } from "./lib/ai/media";
+import { readStoredFile } from "./lib/files/read";
 import { chatEntryFor, chatModelOption, chatModelState, DEFAULT_CHAT_MODEL } from "./lib/ai/chatModels";
 import { REGISTRY, type Override } from "./lib/ai/registry";
 import { bytesToBase64 } from "./lib/ai/http";
@@ -135,6 +136,10 @@ export const load = internalQuery({
               const steps = await ctx.db.query("configurationPlanSteps").withIndex("by_plan_order", (q) => q.eq("planId", plan._id)).take(48);
               lines.push(`[Plan ${plan._id}, version ${plan.version}: ${plan.state}. Steps: ${steps.map((step) => `${step.key} ${step.state}${step.why ? ` (${step.why})` : ""}`).join("; ")}]`);
             }
+          } else if (part.kind === "objective") {
+            // The objective as it stands now: drafts run nothing until the person starts them.
+            const objective = await ctx.db.get(part.objectiveId);
+            if (objective) lines.push(`[Objective ${objective._id}, revision ${objective.revision}: ${objective.state}. ${objective.actual} of ${objective.target} verified.]`);
           } else lines.push(`[${part.text}]`);
         }
         const text = lines.join("\n").trim();
@@ -385,9 +390,12 @@ export const purgeMessages = internalMutation({
   },
 });
 
-async function readAttachment(ctx: { storage: { get: (id: Id<"_storage">) => Promise<Blob | null> } }, storageId: Id<"_storage">): Promise<{ text: string | null; note?: string }> {
-  const blob = await ctx.storage.get(storageId);
-  if (!blob) return { text: null, note: "The file is no longer stored." };
+type Reader = Pick<ActionCtx, "storage" | "runQuery" | "runMutation">;
+
+async function readAttachment(ctx: Reader, storageId: Id<"_storage">): Promise<{ text: string | null; note?: string }> {
+  const read = await readStoredFile(ctx, storageId);
+  if (!read.ok) return { text: null, note: read.words };
+  const blob = read.blob;
   try {
     const text = new TextDecoder("utf-8", { fatal: true }).decode(await blob.arrayBuffer());
     if (!text.trim()) return { text: null, note: "The file is empty." };
@@ -401,9 +409,10 @@ async function readAttachment(ctx: { storage: { get: (id: Id<"_storage">) => Pro
  * A Word (.docx) file: its paragraphs are copied out here, by Selestial's own size-capped unzip, and only that
  * text goes to the model, as data like any other attachment. Formatting, images and tracked changes are not read.
  */
-async function readWordAttachment(ctx: { storage: { get: (id: Id<"_storage">) => Promise<Blob | null> } }, storageId: Id<"_storage">): Promise<{ text: string | null; note?: string }> {
-  const blob = await ctx.storage.get(storageId);
-  if (!blob) return { text: null, note: "The file is no longer stored." };
+async function readWordAttachment(ctx: Reader, storageId: Id<"_storage">): Promise<{ text: string | null; note?: string }> {
+  const read = await readStoredFile(ctx, storageId);
+  if (!read.ok) return { text: null, note: read.words };
+  const blob = read.blob;
   const bytes = new Uint8Array(await blob.arrayBuffer());
   if (sniff(bytes, "file.docx").format !== "docx") return { text: null, note: "This isn't a Word (.docx) file. Save it again as .docx, or as a PDF." };
   const opened = docxText(bytes, inflateRaw);
@@ -448,8 +457,8 @@ export const execute = internalAction({
           const what = kind === "pdf" ? "A PDF" : "An image";
           if (message.messageId !== loaded.currentMessageId) files.set(file.storageId, { text: `(${what} attached earlier in this chat. Ask for it again to see it.)` });
           else {
-            const blob = await ctx.storage.get(file.storageId);
-            files.set(file.storageId, blob ? { text: kind === "pdf" ? "(Sent as a document.)" : "(Sent as an image.)", binary: { kind, mediaType: file.contentType, data: bytesToBase64(new Uint8Array(await blob.arrayBuffer())) } } : { text: null, note: "The file is no longer stored." });
+            const read = await readStoredFile(ctx, file.storageId);
+            files.set(file.storageId, read.ok ? { text: kind === "pdf" ? "(Sent as a document.)" : "(Sent as an image.)", binary: { kind, mediaType: file.contentType, data: bytesToBase64(new Uint8Array(await read.blob.arrayBuffer())) } } : { text: null, note: read.words });
           }
         } else if (file.contentType === WORD_TYPE) files.set(file.storageId, await readWordAttachment(ctx, file.storageId));
         else files.set(file.storageId, await readAttachment(ctx, file.storageId));

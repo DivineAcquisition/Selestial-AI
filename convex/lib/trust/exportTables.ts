@@ -116,7 +116,8 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "impactAssumptions", index: "by_company_version" },
   { table: "messagingCharges", index: "by_company_created", omit: ["lockId"], why: "Autumn's internal reference for a messaging hold." },
   { table: "earlyOffers", index: "by_company_env" },
-  { table: "teamSetups", index: "by_company_promo", omit: ["note"], why: "Selestial staff's internal note about the setup." },
+  // The holiday offer's setup by Selestial's team (convex/teamSetup.ts): whether it is waiting or finished, and when.
+  { table: "teamSetups", index: "by_company_promo", omit: ["note", "doneBy", "intentId", "staffToldAt"], why: "Selestial staff's internal note, which staff member closed it, the internal purchase reference and when staff were emailed are Selestial's own; the status and its dates are included." },
   // Selestial's own acquisition records (convex/lib/acquisition/schema.ts).
   { table: "acquisitionJourneys", index: "by_company" },
   { table: "companyIntakes", index: "by_company" },
@@ -281,6 +282,13 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "agentHandoffs", index: "by_company_dedup" },
   { table: "decisionRecords", index: "by_company_agent_created" },
   { table: "outcomeRecords", index: "by_company_updated" },
+  // Objectives (convex/lib/objectives/schema.ts): what the team was asked to accomplish, each plan version, the records
+  // that counted (by reference) and what happened.
+  { table: "objectives", index: "by_company_updated" },
+  { table: "objectiveRevisions", index: "by_company_objective" },
+  { table: "objectiveEvidence", index: "by_company_source" },
+  { table: "objectiveEvents", index: "by_company_at" },
+  { table: "objectiveSettings", index: "by_company" },
   // How the company's own capacity checks compared under a shadow experiment's thresholds: counts only.
   { table: "experimentObservations", index: "by_company_experiment" },
   { table: "agentMemories", index: "by_company_scope", omit: ["embedding"], why: "Numbers computed from the memory's own text, which is exported." },
@@ -468,6 +476,7 @@ export const NOT_EXPORTED: Readonly<Record<string, string>> = {
   sendIntents: "Internal bookkeeping for the sending check: the same facts are in each message and in the event log.",
   knowledgeErasures: "Work in progress erasing a person from Company Knowledge: it holds the erased name, which must not leave in an export.",
   knowledgePassages: "A search index rebuilt from approved knowledge entries, which are exported themselves.",
+  drafts: "Unsaved edits private to the member who made them, deleted after 14 days; what was saved is exported with its record.",
   conversations: "Chats are private to the member who wrote them until sharing exists; what a chat did to the business is exported as chatActionSteps, and its drafts as chatArtifacts.",
   knowledgeChunks: "A search index rebuilt from company knowledge and drafts, which are exported themselves.",
   chatUploads: "Internal file references for chat attachments; the files themselves are private to the member who uploaded them.",

@@ -7,17 +7,17 @@
  * strength of the redirect alone. If confirmation takes long, it offers a safe re-check and a way to support, and
  * says plainly that nothing is bought twice.
  */
-import { useMutation, useQuery } from "convex/react";
+import { useQuery } from "convex/react";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
+import { useConfirmationPolling } from "@/components/app/billing/use-billing-refresh";
 import { useCompany } from "@/components/app/company";
 import { Button } from "@/components/ui/button";
 
 import { api } from "../../../../convex/_generated/api";
 
 const SLOW_MS = 2 * 60_000;
-const RECHECK_EVERY_MS = 20_000;
 
 /** The purchase id the payment page returned with, or null when this page wasn't reached from one. */
 export function usePurchaseReturn(): string | null {
@@ -31,20 +31,11 @@ export function usePurchaseReturn(): string | null {
 export function PaymentReturn({ purchase, onConfirmed, confirmedText }: { purchase: string; onConfirmed?: () => void; confirmedText?: string }) {
   const { companyId } = useCompany();
   const status = useQuery(api.billing.returning, { companyId, purchase });
-  const refresh = useMutation(api.billing.refresh);
-  const [checking, setChecking] = useState(false);
   const [hidden, setHidden] = useState(false);
   const told = useRef(false);
-
-  // Read billing again on arrival, then now and then while it is still confirming. Refresh is rate limited on the server.
-  useEffect(() => {
-    void refresh({ companyId }).catch(() => undefined);
-  }, [companyId, refresh]);
-  useEffect(() => {
-    if (status?.state !== "confirming") return;
-    const timer = window.setInterval(() => void refresh({ companyId }).catch(() => undefined), RECHECK_EVERY_MS);
-    return () => window.clearInterval(timer);
-  }, [status?.state, companyId, refresh]);
+  // Read billing again on arrival, then on the shared schedule while it is still confirming. It stops after its
+  // checks (src/lib/app/retry-policy.ts) and offers a manual check and support instead of polling forever.
+  const polling = useConfirmationPolling(companyId, status === undefined || status?.state === "confirming");
   useEffect(() => {
     if (status?.state === "confirmed" && !told.current) {
       told.current = true;
@@ -72,7 +63,7 @@ export function PaymentReturn({ purchase, onConfirmed, confirmedText }: { purcha
         <p className="mt-0.5 text-sm text-muted-foreground">{status.problem} No access was turned on, and you can try again.</p>
       </section>
     );
-  const slow = status.sinceMs > SLOW_MS;
+  const slow = status.sinceMs > SLOW_MS || polling.exhausted;
   return (
     <section role="status" aria-live="polite" className="rounded-2xl border border-[#e2d9ff] bg-[#f8f9fc] px-4 py-3 sm:px-5">
       <p className="flex items-center gap-2 text-sm font-semibold text-strong">
@@ -83,24 +74,20 @@ export function PaymentReturn({ purchase, onConfirmed, confirmedText }: { purcha
         {slow
           ? "This is taking longer than usual. Some banks hold a payment for a few minutes. There's no need to pay again: wait for this one to be confirmed before buying anything else."
           : `We're waiting for billing to confirm ${what}. This page updates by itself. Nothing turns on until the payment is confirmed.`}
+        {polling.exhausted ? " We've stopped checking automatically. Use Check again, or contact support with the time you paid." : ""}
       </p>
+      {polling.problem ? (
+        <p role="alert" className="mt-1 text-xs text-destructive-foreground">
+          {polling.problem}
+        </p>
+      ) : null}
       <div className="mt-2 flex flex-wrap items-center gap-2">
         {status.url ? (
           <a className="inline-flex h-8 items-center rounded-lg bg-[#6838ef] px-3 text-sm font-medium text-white hover:bg-[#5126c7] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef]" href={status.url}>
             Finish paying
           </a>
         ) : null}
-        <Button
-          size="sm"
-          variant="outline"
-          loading={checking}
-          onClick={() => {
-            setChecking(true);
-            void refresh({ companyId })
-              .catch(() => undefined)
-              .finally(() => setChecking(false));
-          }}
-        >
+        <Button size="sm" variant="outline" loading={polling.checking} onClick={() => void polling.checkNow()}>
           Check again
         </Button>
         {slow ? (

@@ -61,7 +61,7 @@ const ARIA = {
   "controls.fitView.ariaLabel": "Show the whole workflow",
 };
 
-export default function WorkflowMap({ flow, label, changed = NONE }: { flow: FlowDefinition; label: string; /** Steps a draft changes, marked "Changed" in words as well as colour. */ changed?: readonly string[] }) {
+export default function WorkflowMap({ flow, label, changed = NONE, inspect }: { flow: FlowDefinition; label: string; /** Steps a draft changes, marked "Changed" in words as well as colour. */ changed?: readonly string[]; /** What opens with a step beside the map, by its id. */ inspect?: Readonly<Partial<Record<string, React.ReactNode>>> }) {
   const [selected, setSelected] = useState<string | null>(null);
   const layout = useMemo(() => layoutFlow(flow), [flow]);
   const ordered = useMemo(() => flowOrder(flow), [flow]);
@@ -135,13 +135,13 @@ export default function WorkflowMap({ flow, label, changed = NONE }: { flow: Flo
       </section>
       {/* The open step sits beside the map, never over it, so no step is hidden behind it. */}
       <aside aria-label="Selected step" aria-live="polite" className="grid content-start gap-2 rounded-xl border border-border bg-card p-3 text-sm">
-        {step ? <StepDetails step={step} flow={flow} onClose={() => setSelected(null)} /> : <p className="text-xs text-muted-foreground">Select a step to see what it does and where it goes next. The list view reads the same steps in order.</p>}
+        {step ? <StepDetails step={step} flow={flow} extra={inspect?.[step.id]} onClose={() => setSelected(null)} /> : <p className="text-xs text-muted-foreground">Select a step to see what it does and where it goes next. The list view reads the same steps in order.</p>}
       </aside>
     </div>
   );
 }
 
-function StepDetails({ step, flow, onClose }: { step: FlowStep; flow: FlowDefinition; onClose: () => void }) {
+function StepDetails({ step, flow, extra, onClose }: { step: FlowStep; flow: FlowDefinition; extra?: React.ReactNode; onClose: () => void }) {
   const next = nextSteps(flow, step.id);
   return (
     <>
@@ -161,6 +161,7 @@ function StepDetails({ step, flow, onClose }: { step: FlowStep; flow: FlowDefini
           <span>{step.fixed}</span>
         </p>
       ) : null}
+      {extra ? <div className="border-t border-border pt-2">{extra}</div> : null}
       {next.length > 0 ? (
         <div className="grid gap-1 border-t border-border pt-2">
           <p className="text-[11px] font-medium text-muted-foreground">Next</p>

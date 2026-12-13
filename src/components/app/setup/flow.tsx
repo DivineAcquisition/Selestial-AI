@@ -20,8 +20,10 @@ import { ArrowLeft, ArrowRight, Check, ChevronDown, Rocket, Sparkles } from "@/c
 import { Button } from "@/components/ui/button";
 import { ChoiceChips } from "@/components/ui/selection";
 import { Skeleton } from "@/components/ui/skeleton";
+import { localDraftKey } from "@/lib/app/local-drafts";
 import { LANDING_PATH } from "@/lib/app/navigation";
 import { timeZoneLabel, timeZoneOptions } from "@/lib/app/timezones";
+import { useQuietly, useReportFailure } from "@/lib/app/report-failure";
 import { cn } from "@/lib/utils";
 
 import type { FunctionReturnType } from "convex/server";
@@ -31,6 +33,7 @@ import { PRIORITY_INFO, STAGES, type StageId } from "../../../../convex/lib/setu
 import { safeSetupPath } from "../../../../convex/lib/setup/routes";
 import type { Priority } from "../../../../convex/lib/setup/schema";
 import { STATUS_WORDS, useAutosave, type Patch } from "./autosave";
+import { compareRows } from "./compare";
 import { ResultPanel } from "./build-panel";
 import { BuildStep, ContextStep, contextBlocked, contextNeeded, EssentialsStep, OutcomeStep, StepHeading, type Form } from "./steps";
 
@@ -114,7 +117,9 @@ function apply(form: Form, patch: Patch): Form {
 const ORDER: StageId[] = STAGES.map((stage) => stage.id);
 
 function Flow({ view, setup, onReload }: { view: View; setup: Setup; onReload: () => void }) {
-  const { companyId } = useCompany();
+  const report = useReportFailure();
+  const quietly = useQuietly();
+  const { companyId, userId } = useCompany();
   const router = useRouter();
   const saveSetup = useMutation(api.setup.save);
   const build = useMutation(api.setup.build);
@@ -137,12 +142,30 @@ function Flow({ view, setup, onReload }: { view: View; setup: Setup; onReload: (
       saveSetup({ companyId, ...input, priority: input.priority as Priority | undefined, secondary: input.secondary as Priority[] | undefined, methods: input.methods as ("website" | "connect" | "manual")[] | undefined }),
     [saveSetup, companyId],
   );
-  const autosave = useAutosave({ storageKey: `selestial.setup.pending.${companyId}`, serverRevision: setup.revision, step: stepId, save, onExternal: onReload });
+  // Unsaved edits: a local copy per person and company, and a server draft when a save fails or meets a newer version.
+  const savedDraft = useQuery(api.drafts.mine, { companyId, scope: "setup", recordKey: "setup" });
+  const keepDraftMutation = useMutation(api.drafts.save);
+  const clearDraftMutation = useMutation(api.drafts.clear);
+  const draft = useMemo(
+    () => ({
+      saved: savedDraft,
+      keep: (base: number, patch: Patch) => keepDraftMutation({ companyId, scope: "setup", recordKey: "setup", base, patch: JSON.stringify(patch) }),
+      clear: () => clearDraftMutation({ companyId, scope: "setup", recordKey: "setup" }),
+    }),
+    [savedDraft, keepDraftMutation, clearDraftMutation, companyId],
+  );
+  const restoreForm = useRef<((patch: Patch) => void) | null>(null);
+  const onRestore = useCallback((patch: Patch) => restoreForm.current?.(patch), []);
+  const autosave = useAutosave({ storageKey: localDraftKey("setup", userId, companyId), legacyKey: `selestial.setup.pending.${companyId}`, serverRevision: setup.revision, step: stepId, save, onExternal: onReload, draft, onRestore });
   // One outcome on the plan (Recruiter only): it is the outcome. It is chosen for the owner in the form and
   // saved with the next move, like any choice; a different one saved before the plan was known is replaced.
   const onlyOutcome = view.scope.outcomes.length === 1 ? view.scope.outcomes[0] : null;
   const outcomePatch: Patch | undefined = onlyOutcome && setup.priority !== onlyOutcome ? { priority: onlyOutcome } : undefined;
   const [form, setForm] = useState<Form>(() => apply(apply(fromServer(view, setup), autosave.pending), outcomePatch ?? {}));
+  useEffect(() => {
+    restoreForm.current = (patch) => setForm((current) => apply(current, patch));
+  }, []);
+  const conflictRows = useMemo(() => (autosave.status === "conflict" ? compareRows(autosave.pending, fromServer(view, setup)) : []), [autosave.status, autosave.pending, view, setup]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [leaving, setLeaving] = useState(false);
@@ -162,8 +185,8 @@ function Flow({ view, setup, onReload }: { view: View; setup: Setup; onReload: (
   useEffect(() => {
     if (resumed.current || !setup.exitedAt || (setup.resumedAt ?? 0) > setup.exitedAt) return;
     resumed.current = true;
-    void resume({ companyId }).catch(() => undefined);
-  }, [setup.exitedAt, setup.resumedAt, resume, companyId]);
+    quietly(resume({ companyId }), "setup.resume");
+  }, [setup.exitedAt, setup.resumedAt, resume, companyId, quietly]);
 
   // The action bar is fixed to the bottom: a field focused by keyboard, or a validation message scrolled
   // to, stops above it instead of underneath it.
@@ -220,7 +243,7 @@ function Flow({ view, setup, onReload }: { view: View; setup: Setup; onReload: (
     const safe = safeSetupPath(href);
     if (!safe) return;
     if (!(await autosave.flush())) return;
-    await handoff({ companyId, href: safe, phase: "started" }).catch(() => undefined);
+    await handoff({ companyId, href: safe, phase: "started" }).catch((caught: unknown) => report(caught, "setup.handoff"));
     router.push(safe);
   }
 
@@ -324,7 +347,7 @@ function Flow({ view, setup, onReload }: { view: View; setup: Setup; onReload: (
         <div className="border-b border-destructive/20 bg-destructive/5" role="alert">
           <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-2 px-4 py-2.5 text-sm sm:px-6">
             <p className="min-w-0 flex-1 text-strong">
-              {autosave.status === "conflict" ? "Setup was changed in another tab or on another device. Your edits here are kept until you choose." : `Your latest changes aren't saved yet${autosave.error ? ` (${autosave.error})` : ""}. They're kept on this device.`}
+              {autosave.status === "conflict" ? "Setup was changed in another tab or on another device. Your edits here are kept until you choose." : `Your latest changes aren't saved yet${autosave.error ? ` (${autosave.error})` : ""}. ${autosave.backup === "account" ? "They're kept in your account and on this device." : "They're kept on this device."}`}
             </p>
             {autosave.status === "conflict" ? (
               <>
@@ -348,6 +371,29 @@ function Flow({ view, setup, onReload }: { view: View; setup: Setup; onReload: (
               </Button>
             )}
           </div>
+          {conflictRows.length ? (
+            <details className="mx-auto max-w-6xl px-4 pb-3 text-sm sm:px-6">
+              <summary className="cursor-pointer font-medium text-[#5126c7]">Compare both versions ({conflictRows.length} {conflictRows.length === 1 ? "change" : "changes"})</summary>
+              <table className="mt-2 w-full max-w-3xl table-fixed border-collapse overflow-hidden rounded-lg bg-white text-left text-xs">
+                <thead className="bg-[#eee8ff] text-strong">
+                  <tr>
+                    <th scope="col" className="px-3 py-2 font-medium">Field</th>
+                    <th scope="col" className="px-3 py-2 font-medium">Your edits here</th>
+                    <th scope="col" className="px-3 py-2 font-medium">Saved elsewhere</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {conflictRows.map((row) => (
+                    <tr key={row.field} className="border-t border-border align-top">
+                      <th scope="row" className="px-3 py-2 font-medium text-strong">{row.label}</th>
+                      <td className="px-3 py-2 break-words text-strong">{row.yours}</td>
+                      <td className="px-3 py-2 break-words text-muted-foreground">{row.saved}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </details>
+          ) : null}
         </div>
       ) : null}
 

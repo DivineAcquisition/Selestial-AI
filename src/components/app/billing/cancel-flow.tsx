@@ -20,6 +20,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogDescription, DialogPopup, DialogTitle } from "@/components/ui/dialog";
 import { RadioGroup } from "@/components/ui/selection/radio";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useQuietly, useReportFailure } from "@/lib/app/report-failure";
 import { cn } from "@/lib/utils";
 
 import { CANCEL_REASON_WORDS, CANCEL_REASONS, STAY_NEED_WORDS, STAY_NEEDS, type CancelReason, type StayNeed } from "../../../../convex/lib/billing/retention";
@@ -123,6 +124,8 @@ function Steps({ flowId, onClose }: { flowId: Id<"cancelFlows">; onClose: () => 
 
 /** The steps themselves, drawn only from the server's view of the flow. */
 export function CancelFlowSteps({ flow, actions, onClose, initialStep = "reason" }: { flow: Flow; actions: FlowActions; onClose: () => void; initialStep?: Step }) {
+  const report = useReportFailure();
+  const quietly = useQuietly();
   const [step, setStep] = useState<Step>(initialStep);
   const [reason, setReason] = useState<CancelReason | null>(null);
   const [reasonNote, setReasonNote] = useState("");
@@ -153,8 +156,8 @@ export function CancelFlowSteps({ flow, actions, onClose, initialStep = "reason"
   const stale = (flow.offers.save10_once.eligible && flow.offers.save10_once.stale) || (flow.offers.save15_three.eligible && flow.offers.save15_three.stale);
   const { recheck, seen } = actions;
   useEffect(() => {
-    if (stale) void recheck().catch(() => undefined);
-  }, [stale, recheck]);
+    if (stale) quietly(recheck(), "billing.cancel.recheck");
+  }, [stale, recheck, quietly]);
 
   // The step shown is worked out from the server's answer: after the first question it waits until the server
   // knows which offers can be made, and a cancellation shows as done only once Autumn's record has the end date.
@@ -171,27 +174,28 @@ export function CancelFlowSteps({ flow, actions, onClose, initialStep = "reason"
 
   // Each offer is recorded as shown once it's on screen. Seeing an offer uses nothing up.
   useEffect(() => {
-    if (current === "offer10" || current === "offer15") void seen(current === "offer10" ? "save10_once" : "save15_three", "viewed").catch(() => undefined);
-  }, [current, seen]);
+    if (current === "offer10" || current === "offer15") quietly(seen(current === "offer10" ? "save10_once" : "save15_three", "viewed"), "billing.cancel.offer-seen");
+  }, [current, seen, quietly]);
 
   const saveDetail = async () => {
     const text = detail.trim();
     if (!flow.detail || !text || text === detailSaved) return;
-    await actions.answer({ step: "detail", note: text }).catch(() => undefined);
+    await actions.answer({ step: "detail", note: text }).catch((caught: unknown) => report(caught, "billing.cancel.answer"));
     setDetailSaved(text);
   };
   const detailField = flow.detail ? <Note label={flow.detail.question} value={detail} onChange={setDetail} /> : null;
 
   const toConfirm = async (from: "reason" | "need" | "offer") => {
-    if (from !== "offer") await actions.answer({ step: "skip" }).catch(() => undefined);
+    if (from !== "offer") await actions.answer({ step: "skip" }).catch((caught: unknown) => report(caught, "billing.cancel.answer"));
     setStep("confirm");
   };
   const keepIt = async () => {
-    await actions.keep().catch(() => undefined);
+    // Keeping the plan changes nothing on the plan itself, so the sheet closes even if this record fails.
+    await actions.keep().catch((caught: unknown) => report(caught, "billing.cancel.keep"));
     onClose();
   };
   const decline = async (offerId: "save10_once" | "save15_three") => {
-    await seen(offerId, "declined").catch(() => undefined);
+    await seen(offerId, "declined").catch((caught: unknown) => report(caught, "billing.cancel.offer-declined"));
   };
 
   const plan = flow.plan;

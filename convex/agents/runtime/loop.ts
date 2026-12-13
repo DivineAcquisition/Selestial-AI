@@ -15,6 +15,7 @@ import { internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type ActionCtx, type MutationCtx } from "../../_generated/server";
 import { agentVerdict } from "../../lib/billing/access";
+import { readStoredFile } from "../../lib/files/read";
 import { postRunState } from "../chat/feed";
 import { relatedMemory } from "../memory/embed";
 import { MEMORY_RULE, memoryLine, recentMemory } from "../memory/store";
@@ -31,6 +32,7 @@ import { systemPrompt } from "./prompt";
 import { specsFor, toolsFor } from "./registry";
 import { redact } from "./redact";
 import { bumpUsage, forPerson, settingsOf, stopReason, usageToday } from "./settings";
+import { objectiveStopReason } from "../../lib/objectives/guard";
 
 const TRANSCRIPT_CHARS = 600_000;
 const MAX_TOKENS = 4096;
@@ -90,7 +92,7 @@ function base64(bytes: Uint8Array): string {
  * The conversation with its newest pictures read into bytes. The stored transcript names files by id only; a
  * file that is gone, too large or not a picture is left out, and the model is told so in the text.
  */
-export async function withImages(ctx: Pick<ActionCtx, "storage">, messages: LLMMessage[], cache: Map<string, ImageRef | null>): Promise<LLMMessage[]> {
+export async function withImages(ctx: Pick<ActionCtx, "storage" | "runQuery" | "runMutation">, messages: LLMMessage[], cache: Map<string, ImageRef | null>): Promise<LLMMessage[]> {
   let budget = MAX_IMAGES_PER_REQUEST;
   const load = async (refs: ImageRef[] | undefined): Promise<ImageRef[] | undefined> => {
     if (!refs?.length) return refs;
@@ -102,8 +104,9 @@ export async function withImages(ctx: Pick<ActionCtx, "storage">, messages: LLMM
       }
       if (budget <= 0) continue;
       if (!cache.has(ref.storageId)) {
-        const blob = await ctx.storage.get(ref.storageId as Id<"_storage">);
-        cache.set(ref.storageId, blob ? await readForModel(blob) : null);
+        // Read under file intake's rules: a file still being checked, held or quarantined is left out.
+        const read = await readStoredFile(ctx, ref.storageId as Id<"_storage">);
+        cache.set(ref.storageId, read.ok ? await readForModel(read.blob) : null);
       }
       const loaded = cache.get(ref.storageId);
       if (loaded) {
@@ -203,7 +206,7 @@ export const checkpoint = internalMutation({
     if (!run || run.status !== "running") return { ok: false };
     const company = (await ctx.db.get(run.companyId))!;
     const now = Date.now();
-    const stop = await stopReason(ctx, company, run.agent, forPerson(run));
+    const stop = (await stopReason(ctx, company, run.agent, forPerson(run))) ?? (await objectiveStopReason(ctx, run));
     if (stop) return (await finish(ctx, run, "stopped", stop), { ok: false });
     const verdict = agentVerdict(company, run.agent);
     if (!verdict.ok && run.agent !== "prospector") return (await finish(ctx, run, "stopped", verdict.message), { ok: false });

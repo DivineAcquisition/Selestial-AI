@@ -3,7 +3,7 @@ import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { eventLogViolations, guardViolations, publicQueryViolations, staffOnlyTableViolations, trustChangeLogViolations, type GuardFile } from "./lib/guard";
+import { eventLogViolations, guardViolations, publicQueryViolations, rawUploadViolations, staffOnlyTableViolations, trustChangeLogViolations, type GuardFile } from "./lib/guard";
 
 function filesUnder(dir: string): GuardFile[] {
   const out: GuardFile[] = [];
@@ -70,5 +70,22 @@ describe("staff-only support tables", () => {
 
   it("finds them named only by the staff desk, the mail worker and the data-rights plans", () => {
     expect(staffOnlyTableViolations(tree)).toEqual([]);
+  });
+});
+
+describe("files taken by an id the caller sends", () => {
+  it("catches a public function that reads, addresses or deletes a file before taking it", () => {
+    const raw = (body: string) => [{ path: "convex/files.ts", source: `export const add = managerMutation({\n  args: {},\n  handler: async (ctx, args) => {\n${body}\n  },\n});\n` }];
+    expect(rawUploadViolations(raw(`const meta = await ctx.db.system.get(args.storageId);`))).not.toEqual([]);
+    expect(rawUploadViolations(raw(`await ctx.storage.delete(args.storageId);`))).not.toEqual([]);
+    expect(rawUploadViolations(raw(`return ctx.storage.getUrl(args.fileId);`))).not.toEqual([]);
+    expect(rawUploadViolations(raw(`const meta = await freshUpload(ctx, args.storageId);\nawait ctx.storage.delete(args.storageId);`))).toEqual([]);
+    expect(rawUploadViolations(raw(`await requireAdmitted(ctx, { storageId: args.storageId, policy: "photo" });\nawait ctx.storage.delete(args.storageId);`))).toEqual([]);
+    // Internal functions are handed ids the backend stored itself.
+    expect(rawUploadViolations([{ path: "convex/files.ts", source: `export const save = internalMutation({\n  handler: async (ctx, args) => {\n    await ctx.storage.delete(args.storageId);\n  },\n});\n` }])).toEqual([]);
+  });
+
+  it("finds none in convex/", () => {
+    expect(rawUploadViolations(tree)).toEqual([]);
   });
 });

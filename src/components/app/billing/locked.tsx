@@ -5,6 +5,7 @@ import type { FunctionReturnType } from "convex/server";
 import { useCallback, useState } from "react";
 
 import { useHostedCardPage } from "@/components/app/billing/hosted-card";
+import { useBillingRefresh } from "@/components/app/billing/use-billing-refresh";
 import { CardForm } from "@/components/app/billing/card-form";
 import { useRun } from "@/components/app/form";
 import { LockedHelp } from "@/components/app/help/locked";
@@ -146,7 +147,7 @@ function LockedExport({ companyId }: { companyId: Id<"companies"> }) {
 }
 
 export function AccountLocked({ companyId, status, businesses, onSwitch }: { companyId: Id<"companies">; status: LockStatus; businesses?: { companyId: string; name: string; locked?: boolean }[]; onSwitch?: (companyId: string) => void }) {
-  const refresh = useMutation(api.billing.refresh);
+  const checks = useBillingRefresh(companyId);
   const card = useCardUpdate(companyId);
   const { busy, error, run } = useRun();
   const signOut = useSignOut();
@@ -225,10 +226,15 @@ export function AccountLocked({ companyId, status, businesses, onSwitch }: { com
                 <Button variant={status.payUrl ? "outline" : "gradient"} size="lg" className={cn("w-full", !status.payUrl && "sm:col-span-2")} loading={busy || card.waiting} onClick={() => void run(card.start)}>
                   Update card
                 </Button>
-                <Button variant="outline" size="lg" className="w-full" loading={busy} onClick={() => void run(() => refresh({ companyId }))}>
+                <Button variant="outline" size="lg" className="w-full" loading={checks.checking} onClick={() => void checks.ask({ force: true })}>
                   <RefreshCw className="size-4" aria-hidden />
                   I&rsquo;ve paid, check again
                 </Button>
+                {checks.problem ? (
+                  <p role="alert" className="text-sm text-destructive-foreground sm:col-span-2">
+                    {checks.problem}
+                  </p>
+                ) : null}
               </div>
             ) : (
               <div className="mt-6 rounded-2xl border border-brand-500/25 bg-brand-500/5 p-4 text-sm text-strong">
@@ -311,6 +317,20 @@ export function PaymentWarning({ companyId }: { companyId: Id<"companies"> }) {
   const card = useCardUpdate(companyId);
   const { busy, run } = useRun();
   const warning = status?.warning;
+  // A bank payment still settling: open (provisionally, if it was locked), never called paid, nothing to pay again.
+  if (status?.owner && status.processing && !status.locked) {
+    return (
+      <div role="status" className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-[#e2d9ff] bg-[#f8f9fc] px-4 py-2.5 text-sm text-strong sm:px-6">
+        <span aria-hidden className="live-pulse size-2 shrink-0 rounded-full bg-[#6838ef]" />
+        <p className="min-w-0 flex-1">
+          <span className="font-medium">Your payment of {money(status.processing.amountCents, status.processing.currency)} is processing.</span>{" "}
+          <span className="text-muted-foreground">
+            Your bank is still confirming it{status.processing.provisional ? ", so your workspace is open meanwhile" : ""}. There&rsquo;s no need to pay again. If the bank doesn&rsquo;t complete it, we&rsquo;ll tell you{status.processing.provisional ? " and the account locks again until it’s paid" : ""}.
+          </span>
+        </p>
+      </div>
+    );
+  }
   if (!status?.owner || !warning || status.locked) return null;
   return (
     <div role="status" className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-destructive/25 bg-destructive/8 px-4 py-2.5 text-sm text-strong sm:px-6">

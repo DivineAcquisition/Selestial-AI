@@ -7,6 +7,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { Executor } from "./googleWork";
 import { campaignProblem, draftCopy } from "./lib/google/adDrafts";
+import { readStoredFile } from "./lib/files/read";
 import { campaignByName, campaignGaps, createPausedCampaign, customerId, localServicesLeads, lsaSince, performance, setCampaignStatus, suggestGeoTargets } from "./lib/google/ads";
 import { getReview, reply, reviewParent, reviews as listReviews, starsOf } from "./lib/google/business";
 import { deleteEvent, draftHash, upsertEvent } from "./lib/google/calendar";
@@ -45,8 +46,10 @@ const driveUpload: Executor = async (ctx, { job, token, payload }) => {
   if (found) return { result: { fileId: found.id, webViewLink: found.webViewLink }, providerRef: found.id };
   const folder = await ctx.runQuery(internal.google.resourceFor, { resourceId: str(payload.resourceId, "a folder") as Id<"googleResources"> });
   if (!folder || folder.access === "lost") return { outcome: "failed", error: "The folder is no longer authorized." };
-  const blob = await ctx.storage.get(str(payload.storageId, "a file") as Id<"_storage">);
-  if (!blob) return { outcome: "failed", error: "The file is no longer stored in Selestial." };
+  // A file goes out to someone's Drive only once file intake's check has passed it.
+  const read = await readStoredFile(ctx, str(payload.storageId, "a file") as Id<"_storage">);
+  if (!read.ok) return { outcome: "failed", error: read.gate === "missing" ? "The file is no longer stored in Selestial." : read.words };
+  const blob = read.blob;
   const file = await upload(t, { name: str(payload.name, "a name"), parentId: folder.externalId, key: job.key, mimeType: str(payload.mimeType, "a type"), bytes: new Uint8Array(await blob.arrayBuffer()) });
   return { result: { fileId: file.id, webViewLink: file.webViewLink }, providerRef: file.id };
 };

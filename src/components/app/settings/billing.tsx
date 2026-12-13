@@ -15,6 +15,7 @@ import { EarlyOfferConfirmNote, EarlyOfferNote, EarlyPriceLine } from "@/compone
 import { ImpactTab } from "@/components/app/billing/impact";
 import { MessagingTab, ThreeBalances } from "@/components/app/billing/messaging";
 import { PaymentReturn, usePurchaseReturn } from "@/components/app/billing/payment-return";
+import { useBillingRefresh } from "@/components/app/billing/use-billing-refresh";
 import { UsageDashboard } from "@/components/app/billing/usage";
 import { AvatarStack, CreditRing, HeroCard, HeroStat, Motion, SegmentedTabs } from "@/components/app/billing/visuals";
 import { useCompany } from "@/components/app/company";
@@ -30,6 +31,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { money } from "@/lib/app/format";
 import { journeyArgs } from "@/lib/attribution/browser";
+import { useQuietly, useReportFailure } from "@/lib/app/report-failure";
 
 import { formatUnits } from "../../../../convex/lib/messagingBilling/money";
 
@@ -94,7 +96,7 @@ function PlanUsageInner() {
       ) : (
         <ConnectedView data={data} />
       )}
-      {(!data.connected && tabOf(params) !== "impact") || (data.connected && tabOf(params) === "plan") ? <Comparison catalog={data.catalog} current={data.plan} canBuy={data.connected} trialDays={data.connected ? data.operateTrialDays : null} holiday={data.connected && data.holidayOffer !== null} free={data.connected && data.account?.free === true} /> : null}
+      {(!data.connected && tabOf(params) !== "impact") || (data.connected && tabOf(params) === "plan") ? <Comparison catalog={data.catalog} current={data.plan} canBuy={data.connected} trialDays={data.connected ? data.operateTrialDays : null} holiday={data.connected && data.holidayOffer !== null} free={data.connected && data.account?.free === true} terms={data.connected ? data.operateOffer : null} /> : null}
       {!data.connected && tabOf(params) !== "impact" ? (
         <Guard>
           <AiFeatures />
@@ -109,8 +111,8 @@ function PlanUsageInner() {
 
 function ConnectedView({ data }: { data: Connected }) {
   const { companyId } = useCompany();
-  const refresh = useMutation(api.billing.refresh);
-  const { busy, error, run } = useRun();
+  const billingRefresh = useBillingRefresh(companyId);
+  const askBilling = billingRefresh.ask;
   const [intent, setIntent] = useState<{ id: Id<"billingIntents">; clicked: boolean } | null>(data.pendingIntent ? { id: data.pendingIntent, clicked: false } : null);
   const intentId = intent?.id ?? null;
   // Opened by a click on this page: the dialog may go straight on to Stripe or the portal. One restored on load is not,
@@ -121,8 +123,9 @@ function ConnectedView({ data }: { data: Connected }) {
   const purchase = usePurchaseReturn();
   useEffect(() => {
     // Back from Stripe or the billing portal: read Autumn's record again. A purchase shows its own confirmation below.
-    if (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("billing") === "returned") void refresh({ companyId }).catch(() => undefined);
-  }, [companyId, refresh]);
+    // A purchase's own confirmation polls (PaymentReturn); this reads once, sharing the same request.
+    if (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("billing") === "returned") void askBilling();
+  }, [askBilling]);
   return (
     <>
       {purchase ? <PaymentReturn purchase={purchase} /> : null}
@@ -171,7 +174,7 @@ function ConnectedView({ data }: { data: Connected }) {
       ) : null}
       {tab === "impact" ? null : (
       <div className="flex items-center gap-3">
-        <Button size="sm" variant="outline" loading={busy} onClick={() => void run(() => refresh({ companyId }))}>
+        <Button size="sm" variant="outline" loading={billingRefresh.checking} onClick={() => void billingRefresh.ask({ force: true })}>
           Refresh billing details
         </Button>
         <span className="text-xs text-muted-foreground">
@@ -180,7 +183,7 @@ function ConnectedView({ data }: { data: Connected }) {
         </span>
       </div>
       )}
-      <FormError message={error} />
+      <FormError message={billingRefresh.problem} />
     </>
   );
 }
@@ -482,7 +485,16 @@ function CardOnFile({ card, busy, onUpdate }: { card: NonNullable<Connected["acc
   );
 }
 
-function Comparison({ catalog, current, canBuy, trialDays, holiday, free }: { catalog: Data["catalog"]; current: Data["plan"]; canBuy: boolean; trialDays: number | null; holiday: boolean; free: boolean }) {
+/** The next Operate purchase exactly as the server will send it (convex/lib/billing/operateOffer.ts). */
+type OperateTerms = { offer: "early" | null; trialDays: number | null; firstMonthlyCents: number; discountMonths: number | null; regularMonthlyCents: number; includedCredits: number } | null;
+
+/** What a purchase without a trial charges and when, in the words shown before the Owner is asked to confirm. */
+function operateChargeWords(terms: NonNullable<OperateTerms>): string {
+  const after = terms.discountMonths ? ` for your first ${terms.discountMonths} paid months, then ${money(terms.regularMonthlyCents)} a month` : " a month";
+  return `${money(terms.firstMonthlyCents)} is charged today${after}. ${terms.includedCredits.toLocaleString("en-US")} AI credits a month are included; texts and emails are paid from a separate messaging balance. You’ll see the exact charge before you pay.`;
+}
+
+function Comparison({ catalog, current, canBuy, trialDays, holiday, free, terms = null }: { catalog: Data["catalog"]; current: Data["plan"]; canBuy: boolean; trialDays: number | null; holiday: boolean; free: boolean; terms?: OperateTerms }) {
   // Recruiter on its own can buy Operate: an upgrade of the same subscription, not a second one.
   const upgrading = current === "recruiter";
   const { companyId } = useCompany();
@@ -592,7 +604,9 @@ function Comparison({ catalog, current, canBuy, trialDays, holiday, free }: { ca
                         ? `Card required. Nothing is charged today: we place a $1.00 hold to check the card and release it right away. ${plan.name} is ${money(offer?.kind === "available" || offer?.kind === "reserved" ? offer.monthlyCents : plan.monthlyCents)} a month from day ${trialDays + 1}${offer?.kind === "available" || offer?.kind === "reserved" ? ` for your first ${offer.months} months, then ${money(offer.fullCents)}` : ""}, unless you cancel before then in Plan & Usage.${holiday ? " Holiday offer: Selestial's team sets up your company with you." : ""}`
                         : upgrading && !free
                           ? "You’ll see what is due today, prorated, and the new monthly price before you pay."
-                          : "You’ll see the exact charge before you pay."}
+                          : plan.id === "operate" && terms && !current
+                            ? operateChargeWords(terms)
+                            : "You’ll see the exact charge before you pay."}
                     </p>
                   </div>
                 ) : null}
@@ -652,6 +666,8 @@ function Comparison({ catalog, current, canBuy, trialDays, holiday, free }: { ca
 
 /** A purchase or change in progress: Autumn's price and date, the Owner's confirmation, then the payment page if one is needed. */
 export function IntentDialog({ intentId, onClose, openedByClick = true }: { intentId: Id<"billingIntents">; onClose: () => void; openedByClick?: boolean }) {
+  const report = useReportFailure();
+  const quietly = useQuietly();
   const { companyId } = useCompany();
   const intent = useQuery(api.billing.intent, { companyId, intentId });
   // The Owner already asked for this: "Confirm and pay" here, or the portal / update-card button. Once billing hands
@@ -684,7 +700,7 @@ export function IntentDialog({ intentId, onClose, openedByClick = true }: { inte
   }, [openHostedCard]);
   // Closing is remembered, so a purchase that was closed is not put back in front of the Owner on the next visit.
   const close = () => {
-    void dismiss({ companyId, intentId }).catch(() => undefined);
+    quietly(dismiss({ companyId, intentId }), "billing.intent.dismiss");
     onClose();
   };
   if (intent === undefined) return null;
@@ -793,7 +809,7 @@ export function IntentDialog({ intentId, onClose, openedByClick = true }: { inte
           <div className="mt-2 flex gap-2">
             <Button size="sm" variant="primary" loading={busy} onClick={() => void run(async () => {
               // Campaign attribution and the advertising choice, refreshed as the plan checkout opens (convex/acquisition.ts). Never blocks paying.
-              if (intent.kind === "plan_change") await noteJourney({ companyId, journey: journeyArgs() }).catch(() => undefined);
+              if (intent.kind === "plan_change") await noteJourney({ companyId, journey: journeyArgs() }).catch((caught: unknown) => report(caught, "billing.journey"));
               setConfirmedHere(true);
               await confirm({ companyId, intentId });
             })}>

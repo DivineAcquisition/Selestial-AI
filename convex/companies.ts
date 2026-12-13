@@ -21,6 +21,7 @@ import { text } from "./lib/text";
 import { startSetup } from "./setup";
 import { currentVersion } from "./lib/trust/documents";
 import { reconnectAfterSignInMove } from "./lib/reconnect";
+import { presenterEnvironment } from "./lib/presenter/identity";
 
 function timezone(value: string): string {
   const zone = value.trim();
@@ -41,6 +42,13 @@ function setupKey(value: string | undefined): string | undefined {
  * With a setup key, the same person sending the same key again (a double click, a retry on a bad
  * connection) gets the company they already made and nothing new is created.
  */
+const DAY = 24 * 60 * 60 * 1000;
+/** New companies one person may create in a day. More are added through support (support@selestial.io). */
+export const COMPANIES_PER_DAY = 5;
+export const UNVERIFIED_WORDS = "Confirm your email address before creating a company. Check your inbox for the code, then try again.";
+export const TERMS_NEEDED_WORDS = "Agree to Selestial's Terms to create your company. If you don't see the box, refresh this page.";
+export const TOO_MANY_WORDS = `You've created ${COMPANIES_PER_DAY} companies today. To add another, write to support@selestial.io.`;
+
 export const create = signedInMutation({
   args: { name: v.string(), timezone: v.string(), setupKey: v.optional(v.string()), acceptTerms: v.optional(v.string()), /** Campaign attribution and the advertising choice from the browser (src/lib/attribution/browser.ts). */ journey: v.optional(journeyArg), /** Selestial Partners: the referral cookie's click tokens and a typed partner code (convex/partners.ts). */ referral: v.optional(v.object({ tokens: v.optional(v.array(v.string())), code: v.optional(v.string()) })) },
   handler: async (ctx, args) => {
@@ -52,9 +60,23 @@ export const create = signedInMutation({
         .first();
       if (made) return made._id;
     }
-    // The terms the creator agreed to on the setup screen must be the ones in force now.
-    if (args.acceptTerms !== undefined && args.acceptTerms !== currentVersion("terms").id) throw userError(NOT_CURRENT);
+    // A new workspace needs a confirmed email and the Owner's own agreement to the Terms in force now, checked here
+    // and recorded below in the same transaction (an older tab that sends no agreement is refused, never let through).
+    if (!ctx.emailVerified) throw userError(UNVERIFIED_WORDS, "not_allowed");
+    if (args.acceptTerms === undefined) throw userError(TERMS_NEEDED_WORDS);
+    if (args.acceptTerms !== currentVersion("terms").id) throw userError(NOT_CURRENT);
     const now = Date.now();
+    // Creation throttle: a few companies a day per person is the legitimate multi-company path; more goes through support.
+    // A retry with the same setup key was answered above and never counts. The presenter demo rebuilds its own company freely.
+    if (presenterEnvironment().state !== "demo") {
+      const recent = (
+        await ctx.db
+          .query("companies")
+          .withIndex("by_creator_setupKey", (q) => q.eq("createdBy", ctx.userId))
+          .take(200)
+      ).filter((row) => row.createdAt > now - DAY);
+      if (recent.length >= COMPANIES_PER_DAY) throw userError(TOO_MANY_WORDS, "limit");
+    }
     const companyId = await ctx.db.insert("companies", {
       name: text(args.name, "Company name", 160),
       timezone: timezone(args.timezone),
@@ -72,7 +94,7 @@ export const create = signedInMutation({
     // Partner referral: decided and locked now, with the company (convex/partners.ts). Never blocks sign-up.
     if (args.referral) await lockReferral(ctx, { companyId, userId: ctx.userId, companyName: text(args.name, "Company name", 160), tokens: args.referral.tokens?.slice(0, 5), code: args.referral.code?.slice(0, 40), now });
     // In the same transaction as the company, so a company never exists without the acceptance it was made with.
-    if (args.acceptTerms !== undefined) await acceptTerms(ctx, { companyId, documentId: args.acceptTerms, memberId, userId: ctx.userId });
+    await acceptTerms(ctx, { companyId, documentId: args.acceptTerms, memberId, userId: ctx.userId });
     // A new company starts in setup. Companies made before setup existed have no row and are never sent through it.
     await startSetup(ctx, companyId);
     // A new company gets its own business email identity now, so agents can write without a connected inbox

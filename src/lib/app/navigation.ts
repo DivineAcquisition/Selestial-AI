@@ -316,6 +316,12 @@ export const AGENT_RUN_PAGES: readonly { path: string; label: string; purpose: s
   { path: `${APP_ROOT}/agents/chat`, label: "Agent chat", purpose: "Talk to each agent directly: it looks things up and acts within your permissions, shows its steps, and asks for approval inline." },
 ];
 
+/** Objectives: what the Owner asked Selestial to accomplish. Reached from Today, the plan cards and the agent pages that show an objective; no sidebar entry of their own. */
+export const OBJECTIVE_PAGES: readonly { path: string; label: string; purpose: string }[] = [
+  { path: `${APP_ROOT}/objectives`, label: "Objectives", purpose: "Every objective the company set: what it is for, where it stands against its measure, and what waits on a person." },
+  { path: `${APP_ROOT}/objectives/[objectiveId]`, label: "Objective", purpose: "One objective: its plan, the checkpoints it is measured by, the work done toward it and what is still open." },
+];
+
 /** Pages inside Settings › Integrations, reached from their card there. They have no navigation entry of their own. */
 export const INTEGRATION_PAGES: readonly { path: string; label: string; purpose: string }[] = [
   { path: `${APP_ROOT}/settings/integrations/quickbooks`, label: "QuickBooks Online", purpose: "Connect the company's QuickBooks Online company, check the connection, reconnect or disconnect it." },

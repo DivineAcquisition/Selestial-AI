@@ -26,7 +26,7 @@ import { checkCapacity } from "../sales/capacity";
 import { businessSettingsOf } from "../settings/business";
 import { liveTaskByKey, openTask, setTaskState } from "../taskState";
 import { addLocalDays, clock, dayName, startOfLocalDay } from "../time";
-import { addEntry, closeCase, DAY, HOUR, moveCase, permitFor, propertyName, RETENTION, SYSTEM } from "./cases";
+import { addEntry, closeCase, DAY, HOUR, moveCase, openCasesFor, permitFor, propertyName, RETENTION, SYSTEM } from "./cases";
 import { issueCareLink } from "./links";
 import { careChannel, queueCareMessage, type CarePurpose } from "./outbox";
 import { relayToCare } from "../clientCare/relay";
@@ -357,6 +357,12 @@ export async function carryOut(ctx: MutationCtx, company: Doc<"companies">, acti
 
   if (MESSAGE_KINDS.includes(action.kind)) {
     if (!action.message) return fail("There is no message to send.");
+    if (action.kind === "return_offer") {
+      // A return offer is checked for open concerns when it is prepared (relationships.ts); a concern opened while it
+      // waited for approval holds it too, at the last moment before it would go.
+      const concerns = (await openCasesFor(ctx, row.companyId, row.customerId)).filter((other) => other.kind === "recovery" || other.kind === "continuity");
+      if (concerns.length) return fail(`${concerns.length} open ${concerns.length === 1 ? "issue" : "issues"} must be resolved first. No offer goes out over an unresolved concern: resolve it, then prepare the offer again.`, "blocked");
+    }
     const purpose = PURPOSE[action.kind] ?? "care_update";
     let linkId: Id<"retentionLinks"> | undefined;
     if (action.message.linkPurpose) {

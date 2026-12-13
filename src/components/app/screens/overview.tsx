@@ -17,6 +17,7 @@ import { OverviewView } from "@/components/app/overview/overview-view";
 import { SituationCards } from "@/components/app/overview/situation-cards";
 import { ReferInvitation } from "@/components/app/referrals/invitation";
 import { RecruiterHomeCard } from "@/components/app/recruiter/home-card";
+import { TodayObjectives } from "@/components/app/objectives/today";
 import { useEntitlements } from "@/components/app/billing/entitlements";
 import type { PickedReason } from "@/components/app/reason-picker";
 import type { ScheduleView } from "@/components/app/overview/schedule-table";
@@ -111,6 +112,7 @@ export function OverviewScreen() {
           <IssueCards place="home" />
         </>
       }
+      objectives={<TodayObjectives />}
       footer={<ReferInvitation />}
       recruiterOnly={recruiterOnly}
       access={entitlements?.agents}

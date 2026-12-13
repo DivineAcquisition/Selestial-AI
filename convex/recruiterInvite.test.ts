@@ -3,7 +3,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { refusal } from "../tests/harness";
+import { finishFileChecks, refusal } from "../tests/harness";
 import { ANSWERS, DAY, emailsTo, flush, HOUR, indeedApplication, invited, later, mail, MONDAY_10AM, recruiterTestEnv, setup, submitted, tokenFor, zipApplication, type Setup } from "../tests/recruiterHarness";
 import type { Id } from "./_generated/dataModel";
 import { SYSTEM } from "./lib/recruiter/applications";
@@ -480,7 +480,7 @@ describe("Recruiter: invitation, the application page, reminders and replies", (
     const { token, applicationId } = await invited(s);
     const store = (type: string, bytes = 2000) => s.t.run(async (ctx) => ctx.storage.store(new Blob([new Uint8Array(bytes)], { type })));
     expect(typeof (await s.t.mutation(api.applicantPages.fileUploadUrl, { token }))).toBe("string");
-    const resume = await store("application/pdf");
+    const resume = await s.t.run(async (ctx) => ctx.storage.store(new Blob(["%PDF-1.4 resume", new Uint8Array(2000)], { type: "application/pdf" })));
     const attached = await s.t.mutation(api.applicantPages.attachFile, { token, storageId: resume, kind: "resume", fileName: "../../My Resume<script>.pdf", clientKey: "resume-key-1" });
     // A retry with the same key records it once.
     expect(await s.t.mutation(api.applicantPages.attachFile, { token, storageId: resume, kind: "resume", fileName: "My Resume.pdf", clientKey: "resume-key-1" })).toMatchObject({ duplicate: true });
@@ -488,6 +488,7 @@ describe("Recruiter: invitation, the application page, reminders and replies", (
     expect(await refusal(s.t.mutation(api.applicantPages.attachFile, { token, storageId: bad, kind: "supporting", fileName: "run.exe", clientKey: "bad-key-0001" }))).toContain("Files must be");
     const detail = await s.detail(applicationId);
     expect(detail.attachments).toEqual([expect.objectContaining({ kind: "resume", fileName: ".._.._My Resume_script_.pdf", verified: false })]);
+    await finishFileChecks(s.t);
     // An Owner gets a short-lived address for it. Someone outside the company, or without a manager's role, does not.
     expect(typeof (await s.as.query(api.applications.attachmentUrl, { companyId: s.companyId, attachmentId: attached.attachmentId }))).toBe("string");
     const office = await s.office();

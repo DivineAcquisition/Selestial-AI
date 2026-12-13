@@ -54,7 +54,7 @@ describe("the Sales Playbook", () => {
   it("leads with follow-ups as steps drawn from the stored waits, and keeps limits, permissions and connections apart", () => {
     const page = html(<SalesPlaybookScreen />);
     keep("sales", page);
-    expectLayout(page, ["Follow-ups", "Voice & answers", "Pricing & booking"], ["Timing & limits", "Who Sales handles", "Permissions", "Connections", "Change history"]);
+    expectLayout(page, ["Follow-ups", "Voice & answers", "Pricing & booking"], ["Timing & limits", "Who Sales handles", "Permissions", "Connections", "Workflows", "Change history"]);
     const words = text(page);
     for (const line of ["What it does for you", "What always comes to you", "After a quote is sent", "When details are missing", "After a quote is accepted", "Quote sent", "Reminder 1"]) expect(words, line).toContain(line);
     const followUp = (answers["salesInquiries:playbook"] as { settings: { followUp: Record<string, number[]> } }).settings.followUp;

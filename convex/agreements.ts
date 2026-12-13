@@ -4,7 +4,7 @@
  */
 import { v } from "convex/values";
 
-import { companyQuery, ownerMutation } from "./lib/builders";
+import { companyQuery, ownerMutation, publicQuery } from "./lib/builders";
 import { acceptTerms, latestAcceptance } from "./lib/compliance/agreements";
 import { currentVersion } from "./lib/trust/documents";
 
@@ -31,5 +31,17 @@ export const accept = ownerMutation({
   handler: async (ctx, args) => {
     const result = await acceptTerms(ctx, { companyId: ctx.companyId, documentId: args.documentId, memberId: ctx.member._id, userId: ctx.identity.subject });
     return { acceptanceId: result.acceptanceId, alreadyAccepted: !result.created };
+  },
+});
+
+/**
+ * The Terms in force, for the screen that creates a company (and the backend journeys). Public: the Terms are
+ * published at /terms. A company is created only with the Owner's agreement to this version (convex/companies.ts).
+ */
+export const currentTerms = publicQuery({
+  args: {},
+  handler: async () => {
+    const terms = currentVersion("terms");
+    return { documentId: terms.id, title: terms.title, effectiveOn: terms.effectiveOn };
   },
 });

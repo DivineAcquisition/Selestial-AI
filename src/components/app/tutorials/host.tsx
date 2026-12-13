@@ -18,6 +18,7 @@ import { ArrowRight, BookOpen, Check, ChevronDown, Download, ExternalLink, FileT
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogDescription, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from "@/components/ui/dialog";
+import { useQuietly } from "@/lib/app/report-failure";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -101,6 +102,7 @@ export function formatDay(day: string): string {
 }
 
 export function TutorialHost({ children, welcome = false }: { children: React.ReactNode; welcome?: boolean }) {
+  const quietly = useQuietly();
   const { companyId } = useCompany();
   const published = useQuery(api.tutorials.published, { companyId }) as PublishedTutorial[] | undefined;
   const send = useMutation(api.tutorials.track);
@@ -114,9 +116,9 @@ export function TutorialHost({ children, welcome = false }: { children: React.Re
   const track = useCallback(
     (tutorialId: string, kind: TrackKind, placement: Placement) => {
       // Measurement never gets in the owner's way: a failed event is dropped.
-      void send({ companyId, tutorialId, kind, placement }).catch(() => undefined);
+      quietly(send({ companyId, tutorialId, kind, placement }), "tutorials.event");
     },
-    [companyId, send],
+    [companyId, send, quietly],
   );
 
   const open = useCallback(
@@ -486,6 +488,7 @@ function TutorialBody({
 
 /** The written steps, each with a box to tick, so a person can stop and pick up where they left off. */
 function Steps({ tutorial }: { tutorial: PublishedTutorial }) {
+  const quietly = useQuietly();
   const { companyId } = useCompany();
   const progress = useQuery(api.tutorials.progress, { companyId });
   const mark = useMutation(api.tutorials.markStep);
@@ -502,7 +505,7 @@ function Steps({ tutorial }: { tutorial: PublishedTutorial }) {
               type="checkbox"
               className="mt-1 size-4 shrink-0 accent-brand-500"
               checked={done.has(index)}
-              onChange={(event) => void mark({ companyId, tutorialId: tutorial.id, step: index, done: event.target.checked }).catch(() => undefined)}
+              onChange={(event) => quietly(mark({ companyId, tutorialId: tutorial.id, step: index, done: event.target.checked }), "tutorials.step")}
               aria-label={`Step ${index + 1} done`}
             />
             <span className={cn(done.has(index) && "text-muted-foreground line-through decoration-muted-foreground/50")}>

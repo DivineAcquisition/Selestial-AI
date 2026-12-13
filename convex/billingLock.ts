@@ -24,11 +24,13 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
 import { billingState, customerIdFor } from "./lib/billing/access";
 import { updateSubscription } from "./lib/billing/autumn";
-import { COLLECTION_ATTEMPTS, customerHintOfCustomer, DUNNING_EVENTS, lockDueAt, stopDueAt, type InvoiceEvent } from "./lib/billing/lock";
+import { COLLECTION_ATTEMPTS, customerHintOfCustomer, DUNNING_EVENTS, holdsLock, lockDueAt, PROCESSING_RECHECK_MS, stopDueFor, type InvoiceEvent } from "./lib/billing/lock";
+import { invoicePaymentState } from "./lib/billing/paymentState";
+import { markPaymentProcessing, paymentProcessingFailed } from "./lib/billing/provisional";
 import { companyQuery, staffMutation, staffQuery } from "./lib/builders";
 import { notFound, userError } from "./lib/errors";
 import { recordEvent } from "./lib/events";
-import { getPlatformCustomer, getPlatformInvoice } from "./lib/finance/stripe";
+import { getPlatformCustomer, getPlatformInvoiceForPayment } from "./lib/finance/stripe";
 import { notifyMembers } from "./lib/notify/route";
 import { isOwner } from "./lib/roles";
 import { AGENTS } from "./lib/statuses";
@@ -187,6 +189,12 @@ async function actionRequired(ctx: MutationCtx, row: Doc<"billingDunning">, even
 }
 
 async function failed(ctx: MutationCtx, row: Doc<"billingDunning">, event: InvoiceEvent) {
+  // A bank payment that was processing has failed: the provisional unlock ends and the lock comes back. A failure
+  // from before the payment started (an older event arriving late) leaves the processing payment alone.
+  if (row.processingSince !== undefined && event.at >= row.processingSince) {
+    await paymentProcessingFailed(ctx, row, Date.now());
+    row = (await ctx.db.get(row._id))!;
+  }
   // Events can arrive out of order: the count only ever goes up, and the newest failure's details win.
   const attempts = Math.max(row.attempts, event.attempts);
   const newer = event.at >= row.lastFailedAt;
@@ -199,6 +207,8 @@ async function failed(ctx: MutationCtx, row: Doc<"billingDunning">, event: Invoi
     await recordEvent(ctx, { companyId: row.companyId, type: "billing.plan_payment_failed", actor: { kind: "system" }, subject: { table: "billingDunning", id: row._id }, data: { attempt: attempts, amountCents: event.amountCents } });
   }
   const fresh = (await ctx.db.get(row._id))!;
+  // A payment still processing waits: nothing locks on the strength of an older failure meanwhile.
+  if (fresh.processingSince !== undefined) return;
   // A failure reported after the countdown already ran out (a late or replayed event) locks at once.
   if (Date.now() >= lockDueAt(fresh.firstFailedAt)) {
     await lock(ctx, fresh);
@@ -215,7 +225,7 @@ async function failed(ctx: MutationCtx, row: Doc<"billingDunning">, event: Invoi
 
 /** Locks the workspace. Agents, integrations and customer-facing pages keep running until the stop. */
 async function lock(ctx: MutationCtx, row: Doc<"billingDunning">) {
-  if (row.lockedAt !== undefined || row.resolvedAt !== undefined) return;
+  if (row.lockedAt !== undefined || row.resolvedAt !== undefined || row.processingSince !== undefined) return;
   const company = await ctx.db.get(row.companyId);
   if (!company) return;
   const now = Date.now();
@@ -239,7 +249,7 @@ function lockedUnderOldRule(row: Doc<"billingDunning">): boolean {
 
 /** 7 days into the lock: pauses every agent and stops integrations, keeping the Owner's own pause choices to put back. */
 async function stop(ctx: MutationCtx, row: Doc<"billingDunning">) {
-  if (row.stoppedAt !== undefined || row.lockedAt === undefined || row.resolvedAt !== undefined) return;
+  if (row.stoppedAt !== undefined || row.lockedAt === undefined || row.resolvedAt !== undefined || row.processingSince !== undefined) return;
   const company = await ctx.db.get(row.companyId);
   if (!company) return;
   const now = Date.now();
@@ -289,8 +299,10 @@ async function resolve(ctx: MutationCtx, rowId: Id<"billingDunning">, resolution
     if (lockdown) await ctx.db.patch(lockdown._id, { priorPausedAgents: prior });
     else patch.pausedAgents = prior;
   }
-  const reopened = company.billingLockedAt !== undefined && !others.some((other) => other.lockedAt !== undefined);
-  if (reopened) patch.billingLockedAt = undefined;
+  const stillHeld = others.some(holdsLock);
+  // A row opened provisionally while its payment processed was locked too: its settling reinstates the account.
+  const reopened = !stillHeld && (company.billingLockedAt !== undefined || (row.lockedAt !== undefined && row.processingSince !== undefined));
+  if (reopened && company.billingLockedAt !== undefined) patch.billingLockedAt = undefined;
   if (Object.keys(patch).length > 0) await ctx.db.patch(company._id, patch);
   if (reopened) {
     await recordEvent(ctx, { companyId: company._id, type: "billing.account_reinstated", actor: { kind: "system" }, subject: { table: "billingDunning", id: row._id }, data: { resolution, ...(note ? { note } : {}) } });
@@ -321,7 +333,7 @@ export const unpaidFor = internalQuery({
       .query("billingDunning")
       .withIndex("by_company_resolved", (q) => q.eq("companyId", args.companyId).eq("resolvedAt", undefined))
       .take(5);
-    return rows.map((row) => ({ rowId: row._id, invoiceId: row.invoiceId, stripeCustomerId: row.stripeCustomerId ?? null }));
+    return rows.map((row) => ({ rowId: row._id, invoiceId: row.invoiceId, stripeCustomerId: row.stripeCustomerId ?? null, processing: row.processingSince !== undefined }));
   },
 });
 
@@ -335,14 +347,42 @@ export const recheck = internalAction({
   handler: async (ctx, args): Promise<void> => {
     const rows = await ctx.runQuery(internal.billingLock.unpaidFor, { companyId: args.companyId });
     for (const row of rows) {
-      const answer = await getPlatformInvoice(row.invoiceId);
+      // The invoice with its payment filled in, under whichever API version the account uses.
+      let answer = await getPlatformInvoiceForPayment(row.invoiceId, false);
+      if (answer.kind === "refused") answer = await getPlatformInvoiceForPayment(row.invoiceId, true);
       if (answer.kind !== "ok" || answer.data.id !== row.invoiceId) continue;
       const customer = typeof answer.data.customer === "string" ? answer.data.customer : (answer.data.customer?.id ?? null);
       // The invoice must still belong to the Stripe customer the failure named.
       if (row.stripeCustomerId && customer !== row.stripeCustomerId) continue;
-      const resolution = answer.data.status === "paid" ? ("paid" as const) : answer.data.status === "void" ? ("voided" as const) : null;
-      if (resolution) await ctx.runMutation(internal.billingLock.settled, { rowId: row.rowId, resolution });
+      const reading = invoicePaymentState(answer.data);
+      if (reading.state === "paid" || reading.state === "void") {
+        await ctx.runMutation(internal.billingLock.settled, { rowId: row.rowId, resolution: reading.state === "paid" ? "paid" : "voided" });
+      } else if (reading.state === "processing") {
+        // Paid on Stripe's own page by bank debit, or still settling: processing, never paid.
+        await ctx.runMutation(internal.billingLock.processingSeen, { rowId: row.rowId, intentId: reading.paymentIntentId });
+      } else if (row.processing && (reading.state === "open" || reading.state === "uncollectible")) {
+        // It was processing and nothing is under way now: the bank failed it (its failure event may be late or lost).
+        await ctx.runMutation(internal.billingLock.processingEnded, { rowId: row.rowId });
+      }
     }
+  },
+});
+
+export const processingSeen = internalMutation({
+  args: { rowId: v.id("billingDunning"), intentId: v.union(v.string(), v.null()) },
+  handler: async (ctx, args) => {
+    const row = await ctx.db.get(args.rowId);
+    if (!row) return;
+    await markPaymentProcessing(ctx, { companyId: row.companyId, invoiceId: row.invoiceId, intentId: args.intentId, now: Date.now() });
+  },
+});
+
+export const processingEnded = internalMutation({
+  args: { rowId: v.id("billingDunning") },
+  handler: async (ctx, args) => {
+    const row = await ctx.db.get(args.rowId);
+    if (!row) return;
+    await paymentProcessingFailed(ctx, row, Date.now());
   },
 });
 
@@ -367,13 +407,19 @@ export const sweep = internalMutation({
       .query("billingDunning")
       .withIndex("by_resolved_locked", (q) => q.eq("resolvedAt", undefined).eq("lockedAt", undefined))
       .take(200);
-    for (const row of failing) if (row.attempts > 0 && now >= lockDueAt(row.firstFailedAt)) await lock(ctx, row);
+    for (const row of failing) if (row.attempts > 0 && row.processingSince === undefined && now >= lockDueAt(row.firstFailedAt)) await lock(ctx, row);
     const locked = await ctx.db
       .query("billingDunning")
       .withIndex("by_resolved_locked", (q) => q.eq("resolvedAt", undefined).gt("lockedAt", 0))
       .take(200);
     // A row locked under the old rule is marked stopped at once: its agents were already paused at the lock.
-    for (const row of locked) if (row.stoppedAt === undefined && (lockedUnderOldRule(row) || now >= stopDueAt(row.lockedAt!))) await stop(ctx, row);
+    for (const row of locked) if (row.stoppedAt === undefined && row.processingSince === undefined && (lockedUnderOldRule(row) || now >= stopDueFor(row)!)) await stop(ctx, row);
+    // A payment still processing is asked about at Stripe every few hours, in case its outcome event was lost.
+    const recheckFor = new Set<Id<"companies">>();
+    for (const row of [...failing, ...locked]) {
+      if (row.processingSince !== undefined && now - (row.processingCheckedAt ?? row.processingSince) >= PROCESSING_RECHECK_MS) recheckFor.add(row.companyId);
+    }
+    for (const companyId of recheckFor) await ctx.scheduler.runAfter(0, internal.billingLock.recheck, { companyId });
   },
 });
 
@@ -468,8 +514,9 @@ export const status = companyQuery({
       .withIndex("by_company", (q) => q.eq("companyId", ctx.companyId))
       .filter((q) => q.eq(q.field("role"), "owner"))
       .first();
-    const locked = rows.filter((row) => row.lockedAt !== undefined).sort((a, b) => a.lockedAt! - b.lockedAt!);
-    const warning = rows.filter((row) => row.lockedAt === undefined && row.attempts > 0).sort((a, b) => a.firstFailedAt - b.firstFailedAt)[0] ?? null;
+    const locked = rows.filter(holdsLock).sort((a, b) => a.lockedAt! - b.lockedAt!);
+    const warning = rows.filter((row) => row.lockedAt === undefined && row.attempts > 0 && row.processingSince === undefined).sort((a, b) => a.firstFailedAt - b.firstFailedAt)[0] ?? null;
+    const processing = rows.filter((row) => row.processingSince !== undefined).sort((a, b) => a.processingSince! - b.processingSince!)[0] ?? null;
     const head = locked[0] ?? null;
     const amountCents = locked.reduce((sum, row) => sum + row.amountCents, 0);
     return {
@@ -486,9 +533,11 @@ export const status = companyQuery({
       firstFailedAt: head?.firstFailedAt ?? null,
       lastFailedAt: head?.lastFailedAt ?? null,
       stopped: ctx.company.billingStoppedAt !== undefined,
-      stopAt: head ? (head.stoppedAt ?? stopDueAt(head.lockedAt!)) : null,
+      stopAt: head ? (head.stoppedAt ?? stopDueFor(head)) : null,
       payUrl: owner ? (head?.hostedUrl ?? null) : null,
       failure: owner ? (head?.lastFailure ?? null) : null,
+      /** A plan payment the bank is still settling: the account is open provisionally until it confirms. */
+      processing: processing ? { since: processing.processingSince!, amountCents: processing.amountCents, currency: processing.currency, provisional: processing.lockedAt !== undefined } : null,
       warning: warning ? { amountCents: warning.amountCents, currency: warning.currency, failedAt: warning.lastFailedAt, attempts: warning.attempts, nextAttemptAt: warning.nextAttemptAt, lockAt: lockDueAt(warning.firstFailedAt), payUrl: owner ? warning.hostedUrl : null } : null,
     };
   },
@@ -507,7 +556,7 @@ export const lockedAccounts = staffQuery({
     return Promise.all(
       rows.map(async (row) => {
         const company = await ctx.db.get(row.companyId);
-        return { id: row._id, companyId: row.companyId, company: company?.name ?? "A company", amountCents: row.amountCents, currency: row.currency, attempts: row.attempts, lockedAt: row.lockedAt!, stopAt: row.stoppedAt ?? stopDueAt(row.lockedAt!), stopped: row.stoppedAt !== undefined || company?.billingStoppedAt !== undefined };
+        return { id: row._id, companyId: row.companyId, company: company?.name ?? "A company", amountCents: row.amountCents, currency: row.currency, attempts: row.attempts, lockedAt: row.lockedAt!, stopAt: row.stoppedAt ?? stopDueFor(row)!, stopped: row.stoppedAt !== undefined || company?.billingStoppedAt !== undefined, processingSince: row.processingSince ?? null };
       }),
     );
   },

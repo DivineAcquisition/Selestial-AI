@@ -142,7 +142,8 @@ export function FileLink({ attachmentId, fileName }: { attachmentId: Id<"applica
       onClick={async () => {
         setProblem(null);
         const opened = await openInNewTab(() => convex.query(api.applications.attachmentUrl, { companyId, attachmentId })).catch(() => false);
-        if (!opened) setProblem("This file isn't available any more.");
+        // A file still being checked has no address yet (convex/lib/files/intake.ts), as well as one that is gone.
+        if (!opened) setProblem("This file can't be opened right now. If it was just uploaded, it may still be being checked: try again in a minute.");
       }}
     >
       <Paperclip className="size-4 shrink-0 text-muted-foreground" aria-hidden />

@@ -21,6 +21,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { noticeInApp } from "./lib/activation/notices";
+import { readStoredFile } from "./lib/files/read";
 import { companyQuery, managerMutation, managerQuery, ownerMutation, ownerQuery, type MemberAccess } from "./lib/builders";
 import { bookAhead, seriesDays } from "./lib/clients/plans";
 import { authorityFor } from "./lib/authority";
@@ -38,6 +39,7 @@ import { categoryValidator, CHOICES, datasetValidator, fileKindValidator, MIGRAT
 import { wantsFor } from "./lib/migration/sources";
 import { effective, linkSource, writeRow, type WriteCtx } from "./lib/migration/write";
 import { allow } from "./lib/rateLimit";
+import { freshUpload } from "./lib/uploads";
 import { roleOf } from "./lib/roles";
 import { dayOf } from "./lib/services/propertyPrices";
 import { literals } from "./lib/statuses";
@@ -268,14 +270,17 @@ export const addFile = managerMutation({
   handler: async (ctx, args) => {
     const migration = await requireMigration(ctx);
     editable(migration);
-    const meta = await ctx.db.system.get(args.storageId);
+    const added = await ctx.db.query("migrationFiles").withIndex("by_storage", (q) => q.eq("storageId", args.storageId)).first();
+    if (added?.companyId === ctx.companyId) throw userError("That file was already added.");
+    // Only a file just uploaded that no record keeps. A stored file has no owner of its own, so any other id could
+    // be another company's file: read into this import, or deleted by the refusals below.
+    const meta = await freshUpload(ctx, args.storageId);
     if (!meta) throw userError("That upload was not found. Try again.");
     const name = args.name.trim().slice(0, 200) || "Uploaded file";
     const refuse = async (why: string) => {
       await ctx.storage.delete(args.storageId);
       throw userError(why);
     };
-    if (await ctx.db.query("migrationFiles").withIndex("by_storage", (q) => q.eq("storageId", args.storageId)).first()) throw userError("That file was already added.");
     if (SPREADSHEET.test(name)) await refuse("Excel and Numbers files need saving as CSV first. In Excel: File › Save As › CSV UTF-8. In Google Sheets: File › Download › Comma-separated values.");
     if (!/\.(csv|tsv|txt)$/i.test(name)) await refuse("Upload a CSV file (.csv). Most systems can export one.");
     if (meta.size > LIMITS.bytes) await refuse(`That file is ${(meta.size / 1024 / 1024).toFixed(1)} MB. Files can be up to 5 MB; split it into smaller files.`);
@@ -326,11 +331,18 @@ export const readFile = internalAction({
     const file = await ctx.runQuery(internal.migration.fileToRead, args);
     if (!file) return null;
     const failed = (why: string) => ctx.runMutation(internal.migration.fileFailed, { fileId: args.fileId, why });
-    const blob = await ctx.storage.get(file.storageId);
-    if (!blob) {
-      await failed("The file could not be read from storage. Upload it again.");
+    const read = await readStoredFile(ctx, file.storageId);
+    if (!read.ok) {
+      // A check waiting to be tried again: read once it has finished.
+      if (read.gate === "checking") {
+        await ctx.scheduler.runAfter(2 * 60_000, internal.migration.readFile, args);
+        return null;
+      }
+      // A file intake refused for its type is, here, a file that isn't a CSV: said in this page's own words.
+      await failed(read.gate === "missing" ? "The file could not be read from storage. Upload it again." : read.gate === "refused" ? "This file is not a CSV, so it wasn't read. Save it as CSV and upload that." : read.words);
       return null;
     }
+    const blob = read.blob;
     const bytes = new Uint8Array(await blob.arrayBuffer());
     if (bytes[0] === 0x50 && bytes[1] === 0x4b) {
       await failed("This is an Excel or other zipped file, not a CSV. Save it as CSV and upload that.");

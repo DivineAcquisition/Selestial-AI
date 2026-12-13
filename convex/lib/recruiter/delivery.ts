@@ -11,6 +11,7 @@ import type { MutationCtx } from "../../_generated/server";
 import { addSuppression } from "../compliance/permissions";
 import { normalAddress } from "../compliance/recipients";
 import { askPerson, isActive, setStage, SYSTEM } from "./applications";
+import { reminderPinFor } from "./reminderRule";
 import { DAY } from "./settings";
 import { afterFindingMessage } from "./findings";
 
@@ -33,6 +34,13 @@ export async function afterApplicantMessage(ctx: MutationCtx, message: Doc<"mess
       if (application.stage === "received" || application.stage === "contact_needed" || application.stage === "invitation_awaiting_approval") await setStage(ctx, application, "invited", SYSTEM, { invitedAt: application.invitedAt ?? Date.now(), nextAction: next });
       // An invitation a person sent again restarts the reminder clock from when it went.
       else if (application.stage === "invited" || application.stage === "application_started") await ctx.db.patch(application._id, { invitedAt: application.invitedAt ?? Date.now(), nextAction: next });
+      // The reminder times this invitation runs under: a published workflow's, kept for this application even if a
+      // later revision changes them; or none, and the Playbook's apply (lib/recruiter/reminderRule.ts).
+      if (!application.invitedAt) {
+        const company = await ctx.db.get(application.companyId);
+        const pin = company ? reminderPinFor(company) : undefined;
+        if (pin) await ctx.db.patch(application._id, { reminderRule: pin });
+      }
     }
     // A reminder counts once the email service has taken it, not when it was planned.
     if (message.purpose === "application_follow_up" && email) await ctx.db.patch(application._id, { followUpsSent: application.followUpsSent + 1 });

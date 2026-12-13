@@ -79,6 +79,7 @@ export function OverviewView({
   approveError,
   checklist,
   attention,
+  objectives,
   footer,
   recruiterOnly = false,
   access,
@@ -98,6 +99,8 @@ export function OverviewView({
   checklist?: React.ReactNode;
   /** Problems affecting the company's work and what Selestial is doing about them (components/app/issues). */
   attention?: React.ReactNode;
+  /** What the team is working toward, and where to ask for more (components/app/objectives/today.tsx). After the decisions. */
+  objectives?: React.ReactNode;
   /** Below everything else: the occasional Refer & earn invitation (components/app/referrals/invitation.tsx). */
   footer?: React.ReactNode;
   /** The verified plan is Recruiter only (billing.planScope): Home shows the Team department and no operations. */
@@ -158,6 +161,8 @@ export function OverviewView({
           </div>
         )}
       </section>
+
+      {objectives}
 
       {/* Setup's leftovers and guides come after the decisions: what needs the owner now is read first. */}
       {checklist}

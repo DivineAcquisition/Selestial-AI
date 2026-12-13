@@ -13,14 +13,32 @@
  *     - with the scanner set, it is "clean", "infected" (quarantined) or "scan_failed".
  *
  * Nothing calls a file safe. "clean" means a configured scanner said so; "not_scanned" is said plainly.
- * Quarantined files are never served (`servable`), and their blobs are deleted after QUARANTINE_DAYS.
+ *
+ * What is handed out (the owner's "strict, staged" policy of December 12, 2026; `gateOf`):
+ *  - "clean" and "not_scanned" (no scanner configured) are served;
+ *  - "checking" is held until the check finishes. A reader that needs the bytes brings the check forward
+ *    (convex/lib/files/read.ts) instead of reading an unchecked file;
+ *  - a scan that fails is tried again up to SCAN_RETRIES times, held meanwhile, then "scan_failed": held, with
+ *    Retry and Replace for the person (`fileChecks.retry`);
+ *  - quarantined files ("rejected", "infected", "missing") are never served, and their blobs are deleted after
+ *    QUARANTINE_DAYS;
+ *  - a file stored before intake existed has no record and is served. A background type check
+ *    (`fileChecks.checkLegacy`) holds one only if its bytes aren't what its type says, and never deletes it.
  */
 import { internal } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { userError } from "../errors";
 
-export type FilePolicy = "photo" | "web_image" | "marketing_media" | "document" | "case_file" | "data_import" | "any_attachment";
+export type FilePolicy = "photo" | "web_image" | "marketing_media" | "document" | "case_file" | "data_import" | "any_attachment" | "knowledge";
+
+/**
+ * Policies recorded without the declared-type rules of `admitFile`:
+ *  - "knowledge": admitted by `admitFile` with its own type rules; a Knowledge recording is never admitted, and one
+ *    too large to scan is recorded "not_scanned" (convex/lib/files/inspect.ts);
+ *  - "legacy": a file stored before intake checks existed, given a type check only.
+ */
+export type RecordedPolicy = FilePolicy | "knowledge" | "legacy";
 
 const RASTER = ["image/jpeg", "image/png", "image/webp", "image/gif", "image/heic", "image/heif"];
 const PDF = ["application/pdf"];
@@ -45,6 +63,9 @@ export const POLICIES: Record<FilePolicy, { types: string[]; maxBytes: number; w
   // Browsers label some Office files "application/octet-stream"; such a file is admitted only if its own bytes
   // are a kind this list takes (signatureMatches), and it is always downloaded, never shown in place.
   any_attachment: { types: [...RASTER, ...PDF, ...OFFICE, ...TEXT, ...VIDEO, "application/zip", "application/octet-stream"], maxBytes: 25 * MB, words: "a photo, PDF, Office document, text file, short video or zip up to 25 MB" },
+  // Company Knowledge files Selestial reads itself or hands to a model (recordings go their own way). A web page
+  // is refused like on every other path: saved as PDF or text it reads the same.
+  knowledge: { types: [...PDF, ...OFFICE, ...TEXT, "text/markdown", "image/jpeg", "image/png", "image/webp", "image/gif", "application/octet-stream", ""], maxBytes: 15 * MB, words: "a PDF, Word (.docx), Excel (.xlsx), CSV, text or Markdown file, or an image, up to 15 MB" },
 };
 
 /** Types a browser can run or render as a page. Refused on every path, whatever the policy says. */
@@ -56,12 +77,18 @@ export type FileStatus = "checking" | "not_scanned" | "clean" | "scan_failed" | 
 export const QUARANTINED: readonly FileStatus[] = ["rejected", "infected", "missing"];
 export const QUARANTINE_DAYS = 30;
 
+/** A failed scan is tried again this many times, after these waits, before the file is held as "scan_failed". */
+export const SCAN_RETRIES = 3;
+export const SCAN_RETRY_DELAYS_MS = [60_000, 4 * 60_000, 10 * 60_000] as const;
+/** Knowledge recordings above this are not loaded to be scanned (the reader never loads them either). */
+export const SCAN_MAX_BYTES = 25 * 1024 * 1024;
+
 /** The words a person sees. None of them says "safe". */
 export const STATUS_WORDS: Record<FileStatus, string> = {
   checking: "Checking file",
   not_scanned: "Ready",
   clean: "Ready",
-  scan_failed: "Ready (the virus check didn't finish)",
+  scan_failed: "Held: the virus check didn't finish",
   rejected: "Not accepted: the file isn't the type it says",
   infected: "Not accepted: the virus check flagged it",
   missing: "Not accepted: the file didn't arrive",
@@ -115,6 +142,13 @@ export async function admitFile(
   return { checkId, status: "checking" };
 }
 
+/** Types a legacy file is type-checked for: what uploads may be. A generic or missing type can't be checked. */
+export const LEGACY_CHECKED: ReadonlySet<string> = new Set(
+  Object.values(POLICIES)
+    .flatMap((rule) => rule.types)
+    .filter((type) => type !== "" && type !== "application/octet-stream"),
+);
+
 /** Like admitFile, but throws the refusal as an error a person reads. */
 export async function requireAdmitted(ctx: MutationCtx, args: Parameters<typeof admitFile>[1]): Promise<Admitted> {
   const result = await admitFile(ctx, args);
@@ -131,16 +165,71 @@ export async function fileStatus(ctx: QueryCtx | MutationCtx, storageId: Id<"_st
   return row?.status ?? null;
 }
 
-/** Whether a file may be handed out. Quarantined files never are. */
-export async function servable(ctx: QueryCtx | MutationCtx, storageId: Id<"_storage">): Promise<boolean> {
-  const status = await fileStatus(ctx, storageId);
-  return status === null || !QUARANTINED.includes(status);
+/** Whether a file is handed out: "ready", held while "checking", held after an "unfinished" check, or "refused". */
+export type FileGate = "ready" | "checking" | "unfinished" | "refused";
+
+export function gateOf(status: FileStatus | null): FileGate {
+  if (status === null || status === "clean" || status === "not_scanned") return "ready";
+  if (status === "checking") return "checking";
+  if (status === "scan_failed") return "unfinished";
+  return "refused";
 }
 
-/** A file's address, or null when it is quarantined. Use instead of ctx.storage.getUrl in reads. */
+/**
+ * Whether a file may be read, sent to a model or handed back, beyond merely not being quarantined. Freshness proves
+ * nothing about a file, so only a settled check counts:
+ *  - "cleared": the configured scanner said clean, or no scanner is configured, the file's own bytes matched its
+ *    type ("not_scanned", said plainly) and the deployment does not require a scan (FILE_SCAN_REQUIRED unset);
+ *  - "waiting": the check hasn't finished;
+ *  - "blocked": quarantined, the scan didn't finish, or a scan is required and none ran.
+ * A file stored before intake checks existed has no check at all: "unchecked", for each path to decide.
+ */
+export type Clearance = { state: "cleared" } | { state: "waiting" } | { state: "blocked"; words: string } | { state: "unchecked" };
+
+export const SCAN_REQUIRED_WORDS = "Files can't be read here until virus checking is set up";
+
+export function clearanceOf(status: FileStatus | null, scanRequired: boolean): Clearance {
+  if (status === null) return { state: "unchecked" };
+  if (status === "checking") return { state: "waiting" };
+  if (status === "clean") return { state: "cleared" };
+  if (status === "not_scanned") return scanRequired ? { state: "blocked", words: SCAN_REQUIRED_WORDS } : { state: "cleared" };
+  return { state: "blocked", words: STATUS_WORDS[status] };
+}
+
+export async function clearance(ctx: QueryCtx | MutationCtx, storageId: Id<"_storage">, scanRequired: boolean): Promise<Clearance> {
+  return clearanceOf(await fileStatus(ctx, storageId), scanRequired);
+}
+
+/** What a person is told about a held file. Calm, and never "safe". */
+export const GATE_WORDS: Record<Exclude<FileGate, "ready">, { title: string; detail: string }> = {
+  checking: { title: "We're checking your document", detail: "It opens here as soon as the check finishes, usually within a minute." },
+  unfinished: { title: "We couldn't finish checking this document", detail: "It's kept, but it won't open until a check finishes. Try the check again, or upload the file again." },
+  refused: { title: "This file wasn't accepted", detail: "The file check didn't accept it, so it can't be opened. Upload a different copy." },
+};
+
+export async function fileGate(ctx: QueryCtx | MutationCtx, storageId: Id<"_storage">): Promise<FileGate> {
+  return gateOf(await fileStatus(ctx, storageId));
+}
+
+/** Whether a file may be handed out now. Only a ready file is. */
+export async function servable(ctx: QueryCtx | MutationCtx, storageId: Id<"_storage">): Promise<boolean> {
+  return (await fileGate(ctx, storageId)) === "ready";
+}
+
+/** A file's address, or null while it is held or when it is quarantined. Use instead of ctx.storage.getUrl in reads. */
 export async function fileUrl(ctx: QueryCtx | MutationCtx, storageId: Id<"_storage">): Promise<string | null> {
   if (!(await servable(ctx, storageId))) return null;
   return ctx.storage.getUrl(storageId);
+}
+
+/** A file for a screen: its address when ready, otherwise why it is held, so the screen can say so. */
+export type FileView = { url: string | null; gate: FileGate; words: string | null };
+
+export async function fileView(ctx: QueryCtx | MutationCtx, storageId: Id<"_storage">): Promise<FileView> {
+  const status = await fileStatus(ctx, storageId);
+  const gate = gateOf(status);
+  if (gate !== "ready") return { url: null, gate, words: gate === "refused" && status ? STATUS_WORDS[status] : GATE_WORDS[gate].title };
+  return { url: await ctx.storage.getUrl(storageId), gate, words: null };
 }
 
 // ── Signatures ─────────────────────────────────────────────────────────────────────────────────────

@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { addMember, company, NOW, refusal, start, type T } from "../tests/harness";
 import { fakeStripe } from "../tests/fakeStripe";
-import { api } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { invoiceRow, methodRows } from "./lib/billing/workspace";
 import { setStripeTransportForTests } from "./lib/finance/stripe";
@@ -72,6 +72,34 @@ describe("the billing workspace", () => {
     const detail = (await as.query(api.billingWorkspace.invoice, { companyId, invoiceId: all[0].invoiceId }))!;
     expect(detail).toMatchObject({ totalCents: 29_900, status: "paid", lines: [{ label: "Operate plan", cents: 29_900 }] });
     expect(detail.pdfUrl).toMatch(/^https:\/\/pay\.stripe\.com\//);
+  });
+
+  it("reaches every invoice of a long history, past 200 rows, a page at a time and none twice", async () => {
+    const { t, as, companyId, customerId } = await setUp();
+    // 230 invoices, some sharing a timestamp: a cursor on the date alone would skip or repeat them.
+    for (let i = 0; i < 230; i++) stripe.platformInvoice(customerId, { status: "paid", cents: 29_900, createdAt: NOW - Math.floor((i + 1) / 2) * 86_400_000 - 1 });
+    await ask(t, as, companyId, as.mutation(api.billingWorkspace.refresh, { companyId }));
+    for (let i = 0; i < 20; i++) {
+      const view = (await as.query(api.billingWorkspace.overview, { companyId }))!;
+      if (!(view.available && view.moreInvoices)) break;
+      await ask(t, as, companyId, as.mutation(api.billingWorkspace.loadMoreInvoices, { companyId }));
+    }
+    // The older call shape still answers, capped as before.
+    expect(await as.query(api.billingWorkspace.invoices, { companyId, limit: 500 })).toHaveLength(200);
+
+    const seen: string[] = [];
+    let cursor: string | null = null;
+    for (let pages = 0; pages < 40; pages++) {
+      const page: { page: { invoiceId: string; createdAt: number }[]; isDone: boolean; continueCursor: string } = await as.query(api.billingWorkspace.invoicePage, { companyId, paginationOpts: { numItems: 25, cursor } });
+      seen.push(...page.page.map((row) => row.invoiceId));
+      if (page.isDone) break;
+      cursor = page.continueCursor;
+    }
+    expect(seen).toHaveLength(230);
+    expect(new Set(seen).size).toBe(230);
+    // Another company sees none of them.
+    const other = await company(t, "owner-b", "Beta Cleaning");
+    expect((await other.as.query(api.billingWorkspace.invoicePage, { companyId: other.companyId, paginationOpts: { numItems: 25, cursor: null } })).page).toEqual([]);
   });
 
   it("makes another method the default, and moves a subscription that names its own card", async () => {
@@ -170,6 +198,87 @@ describe("the billing workspace", () => {
     await settle(t);
     expect((await as.query(api.billingWorkspace.request, { companyId, requestId }))!).toMatchObject({ status: "done", clientSecret: null });
     expect((await t.run((ctx) => ctx.db.get(requestId)))!.clientSecret).toBeUndefined();
+  });
+
+  it("never calls a processing payment paid, and never starts a second payment while it settles (Finding 01)", async () => {
+    const { t, as, companyId, customerId } = await setUp();
+    const invoiceId = stripe.platformInvoice(customerId, { cents: 29_900, createdAt: NOW, payBehavior: "processing" });
+    const requestId = await as.mutation(api.billingWorkspace.payInvoice, { companyId, invoiceId });
+    await settle(t);
+    const processing = (await as.query(api.billingWorkspace.request, { companyId, requestId }))!;
+    expect(processing).toMatchObject({ status: "processing", problem: expect.stringMatching(/still confirming this payment/) });
+    expect(stripe.state.invoices.get(invoiceId)!.status).toBe("open");
+    // Clicking pay again, even much later, returns the same payment: nothing new reaches Stripe.
+    vi.setSystemTime(NOW + 3 * 86_400_000);
+    expect(await as.mutation(api.billingWorkspace.payInvoice, { companyId, invoiceId })).toBe(requestId);
+    // "Check payment status" only reads.
+    await as.mutation(api.billingWorkspace.checkPayment, { companyId, requestId });
+    await settle(t);
+    expect((await as.query(api.billingWorkspace.request, { companyId, requestId }))!.status).toBe("processing");
+    expect(stripe.state.calls.filter((call) => call.path === `/v1/invoices/${invoiceId}/pay`)).toHaveLength(1);
+    // The bank settles it: the scheduled reconciliation reads it as paid.
+    stripe.settleProcessing(invoiceId, "succeeded");
+    vi.setSystemTime(NOW + 4 * 86_400_000);
+    await t.mutation(internal.billingWorkspace.reconcilePayments, {});
+    await settle(t);
+    expect((await as.query(api.billingWorkspace.request, { companyId, requestId }))!.status).toBe("done");
+    expect(stripe.state.calls.filter((call) => call.path === `/v1/invoices/${invoiceId}/pay`)).toHaveLength(1);
+    const events = await t.run(async (ctx) => (await ctx.db.query("events").collect()).map((row) => row.type).filter((type) => type.startsWith("billing.invoice_payment")));
+    expect(events).toEqual(["billing.invoice_payment_processing", "billing.invoice_payment_done"]);
+  });
+
+  it("offers to pay again only once a processing payment is known to have failed", async () => {
+    const { t, as, companyId, customerId } = await setUp();
+    const invoiceId = stripe.platformInvoice(customerId, { cents: 29_900, createdAt: NOW, payBehavior: "processing" });
+    const requestId = await as.mutation(api.billingWorkspace.payInvoice, { companyId, invoiceId });
+    await settle(t);
+    stripe.settleProcessing(invoiceId, "failed");
+    await as.mutation(api.billingWorkspace.checkPayment, { companyId, requestId });
+    await settle(t);
+    expect((await as.query(api.billingWorkspace.request, { companyId, requestId }))!).toMatchObject({ status: "failed", problem: expect.stringMatching(/didn't go through, so nothing was taken/) });
+    const again = await as.mutation(api.billingWorkspace.payInvoice, { companyId, invoiceId });
+    expect(again).not.toBe(requestId);
+  });
+
+  it("treats a lost answer as unconfirmed and settles it from Stripe's record, never by paying again", async () => {
+    const { t, as, companyId, customerId } = await setUp();
+    // Stripe took the payment and the answer was lost: reading the invoice shows it paid.
+    const lost = stripe.platformInvoice(customerId, { cents: 4_000, createdAt: NOW, payBehavior: "lost_answer" });
+    expect((await ask(t, as, companyId, as.mutation(api.billingWorkspace.payInvoice, { companyId, invoiceId: lost }))).status).toBe("done");
+
+    // Stripe can't be reached at all after the payment request: unconfirmed, then checked until it answers.
+    const invoiceId = stripe.platformInvoice(customerId, { cents: 5_000, createdAt: NOW });
+    let down = false;
+    setStripeTransportForTests(async (input, init) => {
+      if (down) throw new Error("connection reset");
+      const response = await stripe.fetch(input, init);
+      // Stripe took the payment; its answer, and every read after it, is lost.
+      if (String(input).endsWith(`/v1/invoices/${invoiceId}/pay`)) {
+        down = true;
+        throw new Error("connection reset");
+      }
+      return response;
+    });
+    const requestId = await as.mutation(api.billingWorkspace.payInvoice, { companyId, invoiceId });
+    await settle(t);
+    expect((await as.query(api.billingWorkspace.request, { companyId, requestId }))!).toMatchObject({ status: "unconfirmed", problem: expect.stringMatching(/Don’t pay again/) });
+    expect(await as.mutation(api.billingWorkspace.payInvoice, { companyId, invoiceId })).toBe(requestId);
+    down = false;
+    vi.setSystemTime(NOW + 60 * 60_000);
+    await t.mutation(internal.billingWorkspace.reconcilePayments, {});
+    await settle(t);
+    expect((await as.query(api.billingWorkspace.request, { companyId, requestId }))!.status).toBe("done");
+    expect(stripe.state.calls.filter((call) => call.path === `/v1/invoices/${invoiceId}/pay`)).toHaveLength(1);
+  });
+
+  it("shows a payment whose work never finished as unconfirmed, not failed", async () => {
+    const { t, as, companyId, customerId } = await setUp();
+    const invoiceId = stripe.platformInvoice(customerId, { cents: 29_900, createdAt: NOW });
+    const requestId = await t.run((ctx) => ctx.db.insert("billingRequests", { companyId, env: "sandbox", kind: "pay_invoice", target: invoiceId, status: "pending", createdAt: NOW, updatedAt: NOW }));
+    vi.setSystemTime(NOW + 11 * 60_000);
+    expect((await as.query(api.billingWorkspace.request, { companyId, requestId }))!.status).toBe("unconfirmed");
+    await t.mutation(internal.billingWorkspace.reconcilePayments, {});
+    expect((await t.run((ctx) => ctx.db.get(requestId)))!.status).toBe("unconfirmed");
   });
 
   it("is the Owner's alone", async () => {
