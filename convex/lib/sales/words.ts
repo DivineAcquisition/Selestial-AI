@@ -7,6 +7,7 @@
  * Sales never pretends to be a person. It introduces itself once as the company's assistant.
  */
 import { formatCents } from "../services/words";
+import { cleanDesign, compose, QUOTE_REMINDER_SPEC, type MergeValues, type MessageDesign } from "../workflows/messageDesign";
 import type { Requirement } from "./facts";
 
 /** Greets by first name. A record that only has a number or an address for the person is greeted without one. */
@@ -66,6 +67,32 @@ export function missingInfoReminder(name: string, voice: Voice, input: { service
 
 export function quoteReminder(name: string, voice: Voice, input: { service: string; totalCents: number; validUntil: string }): string {
   return `${opener(name, voice)} Checking in on your ${input.service} quote (${formatCents(input.totalCents)}). It's open until ${input.validUntil}: {link} If you have a question about what's included, reply here and I'll answer it.${closer(voice)}`;
+}
+
+/** A quote reminder's details, by merge field. A record with no first name to greet by leaves it to the fallback. */
+export function quoteReminderValues(name: string, voice: Pick<Voice, "company">, input: { service: string; totalCents: number; validUntil: string }): MergeValues {
+  const who = first(name);
+  return { "{first_name}": who === "there" ? null : who, "{service}": input.service, "{price}": formatCents(input.totalCents), "{valid_until}": input.validUntil, "{company}": voice.company };
+}
+
+/**
+ * A quote reminder in the owner's published wording (Selestial Workflows › "Follow up a sent quote", the
+ * communication designer), with the voice's signature after it as for every Sales message. `written` is what AI
+ * wrote and code accepted. Standard wording, and "Write from instructions" without AI's words, are Sales' own words.
+ * The price, the service and the date are the quote's own: AI never types them.
+ */
+export function designedQuoteReminder(
+  name: string,
+  voice: Voice,
+  input: { service: string; totalCents: number; validUntil: string },
+  design: MessageDesign | undefined,
+  written?: { line?: string | null; body?: string | null },
+): { subject: string; body: string; fallback: boolean } {
+  const clean = cleanDesign(design);
+  if (clean.mode === "standard") return { subject: `Your quote from ${voice.company}`, body: quoteReminder(name, voice, input), fallback: false };
+  const words = compose(clean, QUOTE_REMINDER_SPEC, quoteReminderValues(name, voice, input), written);
+  const body = clean.mode === "instructions" && words.fallback ? quoteReminder(name, voice, input) : `${words.body}${closer(voice)}`;
+  return { subject: words.subject, body, fallback: words.fallback };
 }
 
 export function requestedDateMessage(name: string, voice: Voice, input: { service: string | null }): string {

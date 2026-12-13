@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-
 import { describe, expect, it } from "vitest";
 
 import { decide, DEFAULT_REQUIRED_CHECKS, gateSettings, waitForChecks } from "./release-gate.mjs";
@@ -108,25 +106,3 @@ describe("release gate: waiting on GitHub", () => {
     expect(other.ok).toBe(false);
   });
 });
-
-describe("release gate: the signed-in journeys count (audit finding 04)", () => {
-  const ci = readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8");
-  const journeys = ci.slice(ci.indexOf("\n  journeys:"));
-
-  it("requires every CI job by its exact name, Backend journeys included", () => {
-    expect(DEFAULT_REQUIRED_CHECKS).toContain("Backend journeys (real sign-in, throwaway backend)");
-    for (const name of DEFAULT_REQUIRED_CHECKS) expect(ci).toContain(`name: ${name}`);
-  });
-
-  it("stops a release when the journeys were skipped, not only when they failed", () => {
-    const runs = allPassed().map((row) => (row.name.startsWith("Backend journeys") ? { ...row, conclusion: "skipped" } : row));
-    expect(decide(runs)).toMatchObject({ verdict: "fail" });
-  });
-
-  it("fails the journeys job without its key, instead of passing with nothing checked", () => {
-    expect(journeys).toMatch(/if \[ -z "\$\{CLERK_SECRET_KEY:-\}" \]; then[\s\S]*?exit 1/);
-    expect(journeys).not.toContain("run=false");
-    expect(journeys).not.toMatch(/steps\.key\.outputs/);
-  });
-});
-

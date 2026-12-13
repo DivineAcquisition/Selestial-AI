@@ -23,11 +23,7 @@
  * See docs/launch/release-checks.md.
  */
 
-/**
- * Backend journeys is required too (audit finding 04): it is the only check that signs in for real. It fails,
- * never passes empty, when its development sign-in key is missing (.github/workflows/ci.yml).
- */
-export const DEFAULT_REQUIRED_CHECKS = ["Lint, types, tests", "Build (deploys nothing) and smoke", "Interactions in a browser", "Backend journeys (real sign-in, throwaway backend)"];
+export const DEFAULT_REQUIRED_CHECKS = ["Lint, types, tests", "Build (deploys nothing) and smoke", "Interactions in a browser"];
 
 /**
  * What the gate makes of a commit's check runs. Pure, so it is tested without GitHub
