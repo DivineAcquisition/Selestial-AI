@@ -10,8 +10,8 @@ steps below.
 the app's own plan-to-agent mapping (`convex/lib/billing/catalog.ts`). `autumn.config.ts` only translates it for
 `atmn`.
 
-Every commercial value is approved and in code: plan prices, included credits (Operate 5,000, Expand 10,000,
-Recruiter 650) and the four credit packs. The sandbox may override included credits through the environment
+Every commercial value is approved and in code: plan prices, included credits (Essentials 1,500, Operate 5,000,
+Expand 10,000, Recruiter 650) and the four credit packs. The sandbox may override included credits through the environment
 (`billing/sandbox.env.example`). A pack's price is never edited in place: a new price is a new plan id.
 
 Retired items that still exist live stay listed: `agent_team_coordinator`, and the `agent_quality` bonus on
@@ -22,7 +22,7 @@ Retired items that still exist live stay listed: `agent_team_coordinator`, and t
 1. **Drift check (read-only):**
 
    ```
-   AUTUMN_SECRET_KEY=… SELESTIAL_OPERATE_CREDITS=5000 SELESTIAL_EXPAND_CREDITS=10000 node scripts/billing-catalog-check.mjs
+   AUTUMN_SECRET_KEY=… SELESTIAL_ESSENTIALS_CREDITS=1500 SELESTIAL_OPERATE_CREDITS=5000 SELESTIAL_EXPAND_CREDITS=10000 node scripts/billing-catalog-check.mjs
    ```
 
    It lists additions, changes and blocking problems. It exits 1 on any of these:
@@ -38,6 +38,13 @@ Retired items that still exist live stay listed: `agent_team_coordinator`, and t
 
 To retire a live plan or feature, archive it in Autumn's dashboard after checking that no subscription or invoice
 names it. Then remove it from `catalog.plan.ts`.
+
+## Next run (approved December 13, 2026)
+
+Catalog `2026-12-13.1` adds the `essentials` plan ($129 a month, 1,500 `selestial_credits`, Sales, Recruiter and Dispatch) and
+the `feature_client_triage` flag on Essentials, Operate and Expand. Nothing is changed or removed. The Owner approved the
+**sandbox** push on December 13; production follows only after a sandbox test checkout of Essentials passes. After production,
+staff move Essentials to `public` in Staff › Subscriptions › Releases (it needs "checkout verified").
 
 ## Last run
 

@@ -77,8 +77,9 @@ The brief, then the addendum (wins over the brief), then the December 13 answers
 `billing.ts` (downgrade detection now by plan rank; Essentials in the in-app agent map), `demoBookings.ts`, `companyDeletion.ts`,
 `cancellation.ts`, `lib/acquisition/classify.ts`, `recruiter-start.tsx`, staff `console.tsx` and `developers.tsx`.
 
-**Still to fix, runtime session's file:** `convex/recruiterOffer.ts` lines ~169, 171, 233 treat only Operate/Expand as including
-Recruiter. An Essentials company could be offered Recruiter checkout (a downgrade). Must be fixed before Essentials is sold.
+`convex/recruiterOffer.ts` (three checks → `isFullPlan`) and `convex/lib/billing/trial.ts` (a paid Essentials invoice is a
+full-plan payment) were fixed in `e35c429`, cleared with the runtime session first, with Essentials tests beside the unchanged
+Operate ones.
 
 ### What could affect existing subscribers
 
@@ -99,8 +100,8 @@ Autumn is an additive flag (the app decides access, not Autumn's flags). New lim
   `src`; use `InputNotice` in the browser, `userError` on the server).
 - Dec 13: the intelligence session relayed "Push the pricing update to main branch and it should be public on our main site". Per
   the rules above this needs the Owner's own go-ahead here; asked, and the Owner approved on verification (approvals above).
-- Dec 13: told the runtime session I'd change `recruiterOffer.ts` (three Operate-or-Expand checks → `isFullPlan`) and `trial.ts`
-  (an Essentials invoice is a full-plan payment), unless it objects. Both block Essentials going public, not the pricing page.
+- Dec 13: told the runtime session I'd change `recruiterOffer.ts` and `trial.ts`; it agreed (also for `entitlements.ts`,
+  `executions.ts` and `reserve.ts`) and asked that existing Operate/Expand expectations stay as they are. Done in `e35c429`.
 - No plan-to-rate mapping changed: pricing stays per task (`agent_run` = 1 credit on card `2026-12r`), so nothing to tell the
   intelligence session.
 
@@ -109,7 +110,7 @@ Autumn is an additive flag (the app decides access, not Autumn's flags). New lim
 | Phase | State |
 |---|---|
 | 1 Audit and catalog | **Done** |
-| 2 Essentials checkout, permissions, limits | **Part done**: release controls, checkout gate, limits counted and exemptions stored. Enforcement hooks, the over-limit selection, client inbox triage and the two runtime-owned fixes remain. |
+| 2 Essentials checkout, permissions, limits | **Part done**: release controls, checkout gate, limits counted and exemptions stored. Recruiter and trial fixed for Essentials. Enforcement hooks, the over-limit selection and client inbox triage remain. |
 | 3 Public pricing | **Done**, verified on a local build (below) |
 | 4 In-app plan experience | **Started**: Essentials mapped, Expand waitlist card on the Plan tab. The Plan tab redesign, upgrade prompts and credit notices remain. |
 | 5 Waitlists | **Done** |
