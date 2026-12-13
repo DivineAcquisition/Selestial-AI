@@ -48,6 +48,8 @@ export type WorkflowContract = {
   steps: readonly StepContract[];
   /** Every way it ends without a person stepping in, in words. */
   stops: readonly string[];
+  /** Who it can message, and how: for "which workflows can contact a customer" in chat. */
+  reaches: { people: readonly ("customers" | "cleaners" | "applicants")[]; words: string };
 };
 
 /** "Cover a cleaner callout": Dispatch's cover sequence under the owner's published rule (docs/workflows/03-callout-cover.md). */
@@ -79,6 +81,7 @@ export const CALLOUT_CONTRACT: WorkflowContract = {
     { id: "stopped", kind: "end", owner: "person", handler: "lib/dispatch/coverage.ts#settleCoverage", evidence: "The request cancelled or filled by hand; open offers withdrawn", recovery: "Nothing further is sent", cost: "none" },
   ],
   stops: ["Someone accepts and is verified", "The ask limit is reached or nobody is left to ask: the owner is alerted", "A person assigns someone by hand", "The visit is cancelled or completed, or its time has passed", "Selestial staff switch Workflows off: Dispatch covers as it did before"],
+  reaches: { people: ["cleaners"], words: "Texts cleaners cover offers. It never messages the customer itself: with the Care update on, Care drafts the customer's update for a person to review and send." },
 };
 
 /** "Follow up a sent quote": Sales' reminder sequence under the owner's published rule (docs/workflows/04-quote-follow-up.md). */
@@ -103,6 +106,7 @@ export const QUOTE_CONTRACT: WorkflowContract = {
     { id: "you", kind: "end", owner: "person", handler: "lib/sales/actions.ts#sendAction", evidence: "The opportunity's next action set for a person after the last reminder", recovery: "Sales sends no more until a person decides", cost: "none" },
   ],
   stops: ["The customer replies, accepts, books or declines", "The quote is revised, withdrawn or expires", "The customer opts out", "A person takes over", "The last reminder goes: a person decides what happens next", "Selestial staff switch Workflows off: Sales follows its Playbook timing again"],
+  reaches: { people: ["customers"], words: "Texts or emails a customer who was sent a quote, on the channel they used. Any reply from them, a complaint included, stops the next reminder." },
 };
 
 /** "Remind applicants to finish": Recruiter's link and reminders under the owner's published times (docs/workflows/05-application-reminders.md). */
@@ -128,6 +132,7 @@ export const APPLICATION_CONTRACT: WorkflowContract = {
     { id: "you", kind: "end", owner: "person", handler: "lib/recruiter/invitations.ts#followUpSweep", evidence: "A task for a person: not finished after the last reminder, or the link closed", recovery: "Silence is never a rejection; a person decides", cost: "none" },
   ],
   stops: ["The applicant finishes the form: a person decides who advances", "They withdraw, or ask not to be contacted", "They ask a question: reminders wait until it is answered", "A person takes the application over", "The role closes or the link closes", "The last reminder goes: a person decides what happens next", "Selestial staff switch Workflows off: Recruiter follows its Playbook reminder times again"],
+  reaches: { people: ["applicants"], words: "Emails applicants the application link and reminders (by text only if they agreed to texts). It never messages customers." },
 };
 
 export const CONTRACTS: readonly WorkflowContract[] = [CALLOUT_CONTRACT, QUOTE_CONTRACT, APPLICATION_CONTRACT];

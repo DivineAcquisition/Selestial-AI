@@ -2,7 +2,40 @@
 
 A short record so a later session can resume accurately. Newest entry first.
 
-## 12 December 2026, Phase 2: the communication designer (on top of `4f14fab`)
+## 13 December 2026, Phase 3: Workflows from chat (on top of `868679b`)
+
+- **Branch:** PR #310 merged into `main` as `b0ddd26` at Phase 1. The Phase 2 work after the merge was rebuilt on
+  `main` as `570a46e` (Sales and Recruiter workflows) and `868679b` (the designer). It is on
+  `claude/workflows-designer-17971204493139`, pull request #314. Phase 3 continues there.
+- **Done:** [07-chat-authoring.md](07-chat-authoring.md).
+  - `read_workflow`, the scoped `draft_callout_cover`, `draft_quote_follow_up` and `draft_application_reminders`
+    edits, and `explain_sales_follow_up` (`convex/lib/actions/workflows.ts`).
+  - One `WorkflowAuthoring` entry per workflow beside its screen functions (`convex/lib/workflows/authoring.ts`).
+  - All of it reaches Company Chat, the Dispatch, Sales and Recruiter chats and configuration plans through the
+    shared adapters.
+  - An edit names the draft version it read. A draft saved in between is never overwritten. Unnamed settings and
+    earlier edits are kept. The workflow's own checks run, the free Test run follows, and the answer shows:
+    - this edit and the whole change from live;
+    - the changed steps with their owners and permissions;
+    - who the workflow can message;
+    - hand-offs, costs and who approves.
+  - There is no publish tool. The screens say "from chat" on a chat draft.
+  - The contract gains `reaches` (who each workflow can message).
+- **Retention:** a return offer waiting for approval is now held at sending if the customer has an open concern
+  (`lib/retention/actions.ts#carryOut`). Before, only preparing checked it, so approving the offer after a complaint
+  sent it. The new test fails without the check.
+- **The brief's four requests:** demonstrated in `convex/workflowsChat.test.ts` with the mock model. This includes
+  the second edit that keeps the first, and "no evidence" for a customer with no follow-ups.
+- **Off by default:** unchanged. A chat draft changes nothing live. No company is switched on, nothing was deployed,
+  and no paid model was called.
+- **Tests:** see the entry's last update below.
+- **Phases:** Phase 3 done, except pausing and resuming a single workflow, which needs the owner's decision.
+  Phases 4 to 6 not started.
+- **Open decisions:**
+  - What pausing one workflow should mean.
+  - A credit price for `follow_up_draft`.
+
+## 12 December 2026, Phase 2: the communication designer (on top of `4f14fab`; rebuilt on `main` as `868679b`, see above)
 
 - **Owner's decisions (asked in this session):** edited wording is **part of the workflow** (drafted, tested,
   reviewed, published and pinned with it; the agent's standard wording stays the default; publishing Recruiter's

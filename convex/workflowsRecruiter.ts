@@ -21,7 +21,7 @@ import { recordEvent } from "./lib/events";
 import { firstName } from "./lib/recruiter/applications";
 import { DECLINE_FIXED } from "./lib/recruiter/decisions";
 import { FOLLOW_UP, SEND_INVITATION } from "./lib/recruiter/invitations";
-import { reminderDesignFor } from "./lib/recruiter/reminderRule";
+import { REMINDER_LIMITS, reminderDesignFor } from "./lib/recruiter/reminderRule";
 import { AWAITING_FORM, type Stage } from "./lib/recruiter/schema";
 import { recruiterSettings } from "./lib/recruiter/settings";
 import { designedFollowUpEmail, footer, reminderValues } from "./lib/recruiter/words";
@@ -35,12 +35,15 @@ import {
   checkedApplicationReminders,
   liveApplicationReminders,
   playbookHours,
+  remindersSummary,
   type ApplicationFacts,
   type ApplicationReminderSettings,
 } from "./lib/workflows/applicationReminders";
 import { applicationScenarios, simulateApplication } from "./lib/workflows/applicationSim";
-import { APPLICATION_REMINDER_SPEC, cleanDesign, compose, forDisplay, messageDesignValidator, withoutPersonalLine } from "./lib/workflows/messageDesign";
+import { APPLICATION_REMINDER_SPEC, cleanDesign, compose, designSummary, forDisplay, messageDesignValidator, withoutPersonalLine } from "./lib/workflows/messageDesign";
 import { aiWriting } from "./lib/workflows/messageWriter";
+import { editedMessage, MESSAGE_EDIT, testedCases, type WorkflowAuthoring } from "./lib/workflows/authoring";
+import { APPLICATION_CONTRACT } from "./lib/workflows/catalog";
 import * as store from "./lib/workflows/store";
 
 /** Recruiting area (convex/lib/areas.ts): refused to a member whose areas leave it out. */
@@ -194,6 +197,43 @@ async function runTests(ctx: MutationCtx & MemberAccess, settings: ApplicationRe
   const { runId, passed } = await store.recordRun(ctx, DEF, settings, draft, cases);
   return { runId, passed, runs };
 }
+
+/**
+ * "Remind applicants to finish" for chat (lib/workflows/authoring.ts): the same checks, notes and Test run as the
+ * screen. A request changes only the settings it names.
+ */
+export const APPLICATION_AUTHORING: WorkflowAuthoring<ApplicationReminderSettings> = {
+  def: DEF,
+  contract: APPLICATION_CONTRACT,
+  name: "application_reminders",
+  agentName: "Recruiter",
+  href: "/app/agents/recruiter/playbook#workflows",
+  area: "recruiting",
+  fullPlan: false,
+  words: (settings) => [
+    { label: "Reminders", value: remindersSummary(settings.hours) },
+    { label: "Reminder wording", value: designSummary(settings.message) },
+  ],
+  edit: {
+    hours: {
+      type: "array",
+      optional: true,
+      maxItems: REMINDER_LIMITS.reminders,
+      items: { type: "number", integer: true, min: REMINDER_LIMITS.minHours, max: REMINDER_LIMITS.maxHours },
+      description: `Hours after the application link for each reminder, in order (${REMINDER_LIMITS.minHours} to ${REMINDER_LIMITS.maxHours}, each later than the one before; one day is 24). An empty list sends no reminders. Give the whole list, including reminders that stay the same. Reminders only ever go to applicants who haven't finished.`,
+    },
+    message: MESSAGE_EDIT,
+  },
+  apply: (current, input) => {
+    const message = editedMessage(current.message, input);
+    return { hours: input.hours === undefined ? current.hours : (input.hours as number[]), ...(message ? { message } : {}) };
+  },
+  notes: async (ctx, company, settings) => applicationNotes(settings, await companyFacts(ctx, company)),
+  test: async (ctx, settings, draft) => {
+    const result = await runTests(ctx, settings, draft);
+    return { passed: result.passed, cases: testedCases(result.runs) };
+  },
+};
 
 /** The Test run: every case against the draft (or, with no draft, what is live), on a virtual clock. */
 export const testRun = managerMutation({

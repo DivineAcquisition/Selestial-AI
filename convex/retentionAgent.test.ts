@@ -477,6 +477,33 @@ describe("relationships at the right level", () => {
     expect((await list())[0]).toMatchObject({ eligible: false, why: "A return offer is already under way." });
     delete process.env.EMAIL_PROVIDER;
   });
+
+  it("holds a return offer waiting for approval when a concern opens before it goes", async () => {
+    const s = await retentionSetup();
+    const jobId = await s.completed({ scope: SCOPE, checklist: CHECKLIST });
+    const customer = await s.t.run(async (ctx) => (await ctx.db.get(s.place.customerId))!);
+    await s.as.mutation(api.clients.setRelationship, { companyId: s.companyId, customerId: s.place.customerId, expectedRevision: customer.revision ?? 0, relationship: "former", note: "Moved to a smaller place." });
+    await s.as.mutation(api.consent.record, { companyId: s.companyId, recipient: { kind: "customer", id: s.place.customerId }, channel: "email", category: "marketing", status: "granted", source: "web_form", evidence: "Newsletter form." });
+    await s.as.mutation(api.customers.update, { companyId: s.companyId, customerId: s.place.customerId, email: "dana@example.com" });
+    await s.t.run(async (ctx) => ctx.db.patch(s.place.customerId, { communication: { preferredChannel: "email" } }));
+    process.env.EMAIL_PROVIDER = "mock";
+    await s.t.run(async (ctx) => {
+      const profile = (await ctx.db.query("complianceProfiles").collect()).find((row) => row.companyId === s.companyId)!;
+      await ctx.db.patch(profile._id, { messaging: { ...profile.messaging, emailFromAddress: "hello@alpha.example" } });
+    });
+    const offer = await s.as.mutation(api.retentionAgent.prepareReturnOffer, { companyId: s.companyId, customerId: s.place.customerId, body: "Hi Dana, we now serve smaller homes with a shorter visit. Would that suit your new place?", reason: "They left because they moved to a smaller place." });
+    expect(offer).toMatchObject({ ok: true, status: "awaiting_approval" });
+    const approvalId = (await s.t.run(async (ctx) => (await ctx.db.query("retentionActions").collect()).find((row) => row.kind === "return_offer")!.approvalId))!;
+    // The customer reports a problem while the offer waits; approving the offer afterwards sends nothing.
+    await report(s, jobId, "The shower was missed.");
+    const sentBefore = mockEmails.length;
+    await s.as.mutation(api.approvals.decide, { companyId: s.companyId, approvalId, decision: "approved" });
+    await flush(s.t);
+    expect(mockEmails.slice(sentBefore).filter((row) => row.to === "dana@example.com")).toEqual([]);
+    const returnCase = (await s.cases()).find((row) => row.kind === "reactivation")!;
+    expect((await s.detail(returnCase._id)).actions.find((row) => row.kind === "return_offer")).toMatchObject({ status: "blocked", result: expect.stringContaining("No offer goes out over an unresolved concern") });
+    delete process.env.EMAIL_PROVIDER;
+  });
 });
 
 describe("sending, takeover and funds", () => {

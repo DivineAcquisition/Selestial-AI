@@ -31,7 +31,11 @@ import { businessSettingsOf } from "./lib/settings/business";
 import { cleanDesign, compose, forDisplay, messageDesignValidator, QUOTE_REMINDER_SPEC } from "./lib/workflows/messageDesign";
 import { aiWriting } from "./lib/workflows/messageWriter";
 import { checkedQuoteFollowUp, liveQuoteFollowUp, playbookSteps, QUOTE_FOLLOW_UP, quoteFingerprint, quoteFollowUpSettingsValidator, quoteNotes, quoteWordingProblem } from "./lib/workflows/quoteFollowUp";
-import { quoteChanges, type QuoteFollowUpSettings } from "./lib/workflows/quoteWords";
+import { KIND_WORDS, QUOTE_FIELD_LABELS, quoteChanges, quoteFieldWords, type QuoteFollowUpSettings } from "./lib/workflows/quoteWords";
+import { editedMessage, MESSAGE_EDIT, testedCases, type WorkflowAuthoring } from "./lib/workflows/authoring";
+import { QUOTE_CONTRACT } from "./lib/workflows/catalog";
+import { QUOTE_RULE_LIMITS, type QuoteStep } from "./lib/sales/quoteSteps";
+import { SERVICE_KINDS, type ServiceKind } from "./lib/sales/serviceKinds";
 import { quoteScenarios, simulateQuote } from "./lib/workflows/quoteSim";
 import type { Level } from "./lib/workflows/simulate";
 import * as store from "./lib/workflows/store";
@@ -167,6 +171,55 @@ async function runTests(ctx: MutationCtx & MemberAccess, settings: QuoteFollowUp
   const { runId, passed } = await store.recordRun(ctx, DEF, settings, draft, cases);
   return { runId, passed, runs };
 }
+
+/**
+ * "Follow up a sent quote" for chat (lib/workflows/authoring.ts): the same checks, notes and Test run as the screen.
+ * A request changes only the settings it names.
+ */
+export const QUOTE_AUTHORING: WorkflowAuthoring<QuoteFollowUpSettings> = {
+  def: DEF,
+  contract: QUOTE_CONTRACT,
+  name: "quote_follow_up",
+  agentName: "Sales",
+  href: "/app/agents/sales/playbook#workflows",
+  fullPlan: true,
+  words: (settings) => (["kinds", "steps", "message"] as const).map((field) => ({ label: QUOTE_FIELD_LABELS[field], value: quoteFieldWords(field, settings) })),
+  edit: {
+    kinds: {
+      type: "array",
+      optional: true,
+      minItems: 1,
+      maxItems: SERVICE_KINDS.length,
+      items: { type: "string", enum: SERVICE_KINDS },
+      description: `Which quotes these reminders are for: ${SERVICE_KINDS.map((kind) => `${kind} (${KIND_WORDS[kind]})`).join(", ")}. Residential means homes. Quotes for the others keep the Playbook's timing.`,
+    },
+    steps: {
+      type: "array",
+      optional: true,
+      minItems: 1,
+      maxItems: QUOTE_RULE_LIMITS.steps,
+      description: `Every reminder after the quote, in order; each wait counts from the message before it. Units: hours (${QUOTE_RULE_LIMITS.hours.min} to ${QUOTE_RULE_LIMITS.hours.max}), days (${QUOTE_RULE_LIMITS.days.min} to ${QUOTE_RULE_LIMITS.days.max}) or business_days (${QUOTE_RULE_LIMITS.business_days.min} to ${QUOTE_RULE_LIMITS.business_days.max}; "the next business day" is 1 business_days). Give the whole list, including reminders that stay the same.`,
+      items: { type: "object", properties: { wait: { type: "number", integer: true, min: 1 }, unit: { type: "string", enum: ["hours", "days", "business_days"] } } },
+    },
+    message: MESSAGE_EDIT,
+  },
+  apply: (current, input) => {
+    const message = editedMessage(current.message, input);
+    return {
+      kinds: input.kinds === undefined ? current.kinds : (input.kinds as ServiceKind[]),
+      steps: input.steps === undefined ? current.steps : (input.steps as QuoteStep[]),
+      ...(message ? { message } : {}),
+    };
+  },
+  notes: async (ctx, company, settings) => {
+    const facts = await companyFacts(ctx, company);
+    return quoteNotes(settings, { followUpLevel: facts.level, hoursListed: facts.hours.length > 0, validDays: facts.validDays, playbookSteps: facts.playbookSteps, aiWriting: facts.aiWriting });
+  },
+  test: async (ctx, settings, draft) => {
+    const result = await runTests(ctx, settings, draft);
+    return { passed: result.passed, cases: testedCases(result.runs) };
+  },
+};
 
 /** The Test run: every case against the draft (or, with no draft, what is live), on a virtual clock. */
 export const testRun = managerMutation({

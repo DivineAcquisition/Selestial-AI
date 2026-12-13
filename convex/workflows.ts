@@ -21,7 +21,9 @@ import { recordEvent } from "./lib/events";
 import { isManager, isOwner } from "./lib/roles";
 import { COVERAGE_STATUSES } from "./lib/statuses";
 import { optionalText } from "./lib/text";
-import { CALLOUT, calloutChanges, calloutNotes, calloutSettingsValidator, checkedCallout, fingerprint, liveCallout, toRule, type CalloutSettings } from "./lib/workflows/callout";
+import { testedCases, type WorkflowAuthoring } from "./lib/workflows/authoring";
+import { CALLOUT, CALLOUT_LIMITS, calloutChanges, calloutNotes, calloutSettingsValidator, checkedCallout, FIELD_LABELS, fieldWords, fingerprint, liveCallout, toRule, type CalloutSettings } from "./lib/workflows/callout";
+import { CALLOUT_CONTRACT } from "./lib/workflows/catalog";
 import { calloutScenarios } from "./lib/workflows/scenarios";
 import { longestWait, simulate, type Level, type Run } from "./lib/workflows/simulate";
 import * as store from "./lib/workflows/store";
@@ -127,6 +129,43 @@ export async function runTests(ctx: MutationCtx & MemberAccess, settings: Callou
   const { runId, passed } = await store.recordRun(ctx, CALLOUT_DEF, settings, draft, cases);
   return { runId, passed, runs };
 }
+
+/** 0 means "no limit" in a chat request, so a model can say it without a null. */
+const orNone = (value: unknown, current: number | null): number | null => (value === undefined ? current : value === 0 ? null : (value as number));
+
+/**
+ * "Cover a cleaner callout" for chat (lib/workflows/authoring.ts): the same checks, notes and Test run as the screen.
+ * A request changes only the settings it names.
+ */
+export const CALLOUT_AUTHORING: WorkflowAuthoring<CalloutSettings> = {
+  def: CALLOUT_DEF,
+  contract: CALLOUT_CONTRACT,
+  name: "callout_cover",
+  agentName: "Dispatch",
+  href: "/app/agents/dispatch/playbook#workflows",
+  fullPlan: true,
+  words: (settings) => (["withinHours", "offerMinutes", "maxAttempts", "careUpdate"] as const).map((field) => ({ label: FIELD_LABELS[field], value: fieldWords(field, settings) })),
+  edit: {
+    withinHours: { type: "number", integer: true, optional: true, min: 0, max: CALLOUT_LIMITS.withinHours.max, description: `Run the cover steps only for drop-outs this many hours or less before the visit (${CALLOUT_LIMITS.withinHours.min} to ${CALLOUT_LIMITS.withinHours.max}); earlier drop-outs are offered like any open visit. 0: every drop-out.` },
+    offerMinutes: { type: "number", integer: true, optional: true, min: CALLOUT_LIMITS.offerMinutes.min, max: CALLOUT_LIMITS.offerMinutes.max, description: `Minutes each cleaner has to answer a cover offer (${CALLOUT_LIMITS.offerMinutes.min} to ${CALLOUT_LIMITS.offerMinutes.max}).` },
+    maxAttempts: { type: "number", integer: true, optional: true, min: 0, max: CALLOUT_LIMITS.maxAttempts.max, description: `Different cleaners asked before the owner is alerted (${CALLOUT_LIMITS.maxAttempts.min} to ${CALLOUT_LIMITS.maxAttempts.max}). 0: everyone eligible.` },
+    careUpdate: { type: "boolean", optional: true, description: "Care drafts an update for the customer once cover is confirmed, for a person to review and send." },
+  },
+  apply: (current, input) => ({
+    offerMinutes: input.offerMinutes === undefined ? current.offerMinutes : (input.offerMinutes as number),
+    withinHours: orNone(input.withinHours, current.withinHours),
+    maxAttempts: orNone(input.maxAttempts, current.maxAttempts),
+    careUpdate: input.careUpdate === undefined ? current.careUpdate : input.careUpdate === true,
+  }),
+  notes: async (ctx, company, settings) => {
+    const facts = await companyFacts(ctx, company);
+    return calloutNotes(settings, { coverLevel: facts.levels.cover, careAvailable: facts.careAvailable });
+  },
+  test: async (ctx, settings, draft) => {
+    const result = await runTests(ctx, settings, draft);
+    return { passed: result.passed, cases: testedCases(result.runs) };
+  },
+};
 
 /**
  * The Test run: every case against the draft (or, with no draft, what is live), on a virtual clock, with the full
