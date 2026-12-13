@@ -59,12 +59,21 @@ export const STAFF_NAV: StaffNavGroup[] = [
     id: "operate",
     label: "Operate",
     items: [
-      { href: "/staff/operations", label: "Operations", hint: "Open incidents, recovery and who acts next", icon: Gauge, count: "incidents", keywords: "incidents monitoring health alerts" },
       { href: "/staff/support", label: "Support", hint: "Help & Support requests from companies", icon: LifeBuoy, count: "support", keywords: "help support tickets customers questions problems help@" },
       { href: "/staff/support/metrics", label: "Support metrics", hint: "Reply and resolution times, the assistant, top problems", icon: BarChart3, keywords: "support metrics response times resolution reopen assistant cost" },
       { href: "/staff/requests", label: "Requests", hint: "Privacy, vulnerability and security requests", icon: ClipboardList, count: "requests", keywords: "privacy gdpr ccpa deletion vulnerability security" },
       { href: "/staff/companies", label: "Companies", hint: "Registration, suspension and support sessions", icon: Building2, keywords: "workspace support session suspend" },
       { href: "/staff/developers", label: "Developers", hint: "API access requests, partners and keys", icon: CodeIcon, keywords: "api developer access partners keys webhooks integrations invite" },
+    ],
+  },
+  {
+    id: "reliability",
+    label: "Reliability & security",
+    items: [
+      { href: "/staff/operations", label: "Operations", hint: "Platform condition, incidents, agent health, recovery and who acts next", icon: Gauge, count: "incidents", keywords: "incidents monitoring health alerts reliability overview availability agent health recovery audit activity integrations connections" },
+      { href: "/staff/reliability", label: "Reliability", hint: "Held and refused files, and failures screens reported", icon: Activity, keywords: "reliability files intake quarantine scanner virus malware legacy errors failures screens client" },
+      { href: "/staff/security", label: "Security", hint: "Sign-in, refused access, permission, credential, staff and support events", icon: ShieldCheck, keywords: "security events audit log sign-in failed authentication unauthorized access permissions roles credentials api keys webhooks signature support sessions exports deletion virus abuse disputes refunds" },
+      { href: "/staff/keys", label: "Key health", hint: "Whether each provider key on this backend works", icon: Lock, keywords: "keys credentials api secrets env environment variables health stripe resend telnyx" },
     ],
   },
   {
@@ -105,9 +114,6 @@ export const STAFF_NAV: StaffNavGroup[] = [
     id: "platform",
     label: "Platform",
     items: [
-      { href: "/staff/reliability", label: "Reliability", hint: "Held and refused files, and failures screens reported", icon: Activity, keywords: "reliability files intake quarantine scanner virus malware legacy errors failures screens client" },
-      { href: "/staff/security", label: "Security", hint: "Sign-in, refused access, permission, credential, staff and support events", icon: ShieldCheck, keywords: "security events audit log sign-in failed authentication unauthorized access permissions roles credentials api keys webhooks signature support sessions exports deletion virus abuse disputes refunds" },
-      { href: "/staff/keys", label: "Key health", hint: "Whether each provider key on this backend works", icon: Lock, keywords: "keys credentials api secrets env environment variables health stripe resend telnyx" },
       { href: "/staff/ai", label: "AI models", hint: "Which model each task runs on", icon: Brain, keywords: "llm claude model routing" },
       { href: "/staff/intelligence", label: "Intelligence", hint: "Situations, handoffs and decisions across companies", icon: Lightbulb, keywords: "situations capacity handoffs decisions agents runtime runs" },
       { href: "/staff/people", label: "Staff", hint: "Who is staff, roles and capabilities", icon: Users, keywords: "people team roles permissions capabilities" },

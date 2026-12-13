@@ -7,6 +7,7 @@
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
 
+import { END_REASONS } from "../../lib/executionLifecycle";
 import { literals, agentValidator } from "../../lib/statuses";
 
 export const RUN_STATUSES = ["queued", "running", "waiting_approval", "done", "failed", "stopped"] as const;
@@ -75,6 +76,8 @@ export const agentRuntimeTables = {
     /** Estimated model cost in millionths of a US dollar, from the registry's published rates. */
     costMicros: v.number(),
     limits: v.object({ maxSteps: v.number(), maxCostMicros: v.number(), timeoutMs: v.number() }),
+    /** Times Selestial staff resumed this run after an interruption (convex/agentHealth.ts, at most MAX_RESUMES). */
+    resumes: v.optional(v.number()),
     /** Tool calls refused for repeating an identical earlier call in this run (gate.ts, REPEAT_LIMIT). Two stop the run. */
     repeats: v.optional(v.number()),
     /**
@@ -100,6 +103,8 @@ export const agentRuntimeTables = {
     objective: v.optional(v.object({ objectiveId: v.id("objectives"), revision: v.number(), step: v.string() })),
     result: v.optional(v.string()),
     error: v.optional(v.string()),
+    /** Why a stopped or failed run ended, for its lifecycle (lib/executionLifecycle.ts). Absent on runs from before it was kept. */
+    endReason: v.optional(literals(END_REASONS)),
     createdAt: v.number(),
     startedAt: v.optional(v.number()),
     heartbeatAt: v.optional(v.number()),
@@ -109,7 +114,9 @@ export const agentRuntimeTables = {
     .index("by_company_dedup", ["companyId", "dedupKey"])
     .index("by_company_created", ["companyId", "createdAt"])
     .index("by_company_agent_created", ["companyId", "agent", "createdAt"])
-    .index("by_status_heartbeat", ["status", "heartbeatAt"]),
+    .index("by_status_heartbeat", ["status", "heartbeatAt"])
+    // Staff › Operations › Agent health reads recent runs across companies.
+    .index("by_created", ["createdAt"]),
 
   agentRunSteps: defineTable({
     companyId: v.id("companies"),

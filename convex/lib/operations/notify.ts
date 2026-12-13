@@ -12,7 +12,8 @@
  * a retry. Kinds that already send their own email (inbox reconnect, texting) are not emailed twice.
  *
  * Selestial staff: a queued alert, grouped into one message per person by the sender (alerts.ts), when an
- * incident is critical, needs staff at high severity, exhausts its automatic recovery, or a company asks.
+ * incident is critical, needs staff at the severity an admin set (high by default; lib/operations/alertSettings.ts),
+ * exhausts its automatic recovery, or a company asks. One that reopens within the cooldown is not alerted again.
  *
  * Notices to a company's people are free: they never use its messaging balance.
  */
@@ -20,6 +21,7 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { noticeInApp } from "../activation/notices";
 import { notifyMembers } from "../notify/route";
+import { alertSettings } from "./alertSettings";
 import { severityRank } from "./catalog";
 import { NO_EMAIL_KINDS, OWN_EMAIL_KINDS, ownerCard } from "./owner";
 
@@ -42,10 +44,19 @@ export async function afterIncidentChange(ctx: MutationCtx, before: Doc<"inciden
 
   // ── Selestial staff ───────────────────────────────────────────────────────────────────────────
   if (incident.resolvedAt === 0 && !notified.staff) {
+    const settings = await alertSettings(ctx);
+    const alerting = severityRank(incident.severity) <= severityRank(settings.minSeverity);
     const reason: StaffReason | null =
-      incident.severity === "critical" ? "critical" : wasAutomatic && incident.state === "needs_staff" ? "recovery_exhausted" : incident.state === "needs_staff" && serious ? "needs_staff" : null;
+      incident.severity === "critical" ? "critical" : wasAutomatic && incident.state === "needs_staff" ? "recovery_exhausted" : incident.state === "needs_staff" && alerting ? "needs_staff" : null;
     if (reason) {
-      await queueStaffAlert(ctx, incident._id, reason, now);
+      // Back within the cooldown of its last alert (a flapping check): staff were told already. Critical always goes.
+      const last = await ctx.db
+        .query("staffAlerts")
+        .withIndex("by_incident_at", (q) => q.eq("incidentId", incident._id))
+        .order("desc")
+        .first();
+      const cooling = reason !== "critical" && last !== null && now - last.at < settings.cooldownMinutes * 60_000;
+      if (!cooling) await queueStaffAlert(ctx, incident._id, reason, now);
       notified.staff = now;
     }
   }

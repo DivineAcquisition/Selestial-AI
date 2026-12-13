@@ -294,7 +294,7 @@ export const stop = companyMutation({
     const run = await activeRun(ctx, ctx.companyId, thread.agent, `${THREAD_PREFIX}${thread._id}`);
     if (!run || !ACTIVE_RUN_STATUSES.includes(run.status)) return null;
     const who = ctx.member.name || "a team member";
-    await finish(ctx, run, "stopped", `Stopped by ${who}.`);
+    await finish(ctx, run, "stopped", `Stopped by ${who}.`, "cancelled");
     // What it proposed and nobody has decided yet is withdrawn too: stopping means none of it happens.
     await withdrawRunProposals(ctx, run, ctx.member, `Withdrawn: ${who} stopped this work before anyone decided.`);
     return null;
@@ -336,7 +336,7 @@ export const remove = companyMutation({
     if (!thread || thread.kind !== "chat") notFound();
     const entityKey = `${THREAD_PREFIX}${thread._id}`;
     const run = await activeRun(ctx, ctx.companyId, thread.agent, entityKey);
-    if (run) await finish(ctx, run, "stopped", "The chat was deleted.");
+    if (run) await finish(ctx, run, "stopped", "The chat was deleted.", "cancelled");
     // Nothing this chat asked for and nobody has decided is left to be approved later.
     const runs = await ctx.db
       .query("agentRuns")

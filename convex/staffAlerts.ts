@@ -83,10 +83,13 @@ export const removePhone = staffMutation({
 
 /** One text per alert batch per confirmed phone, for critical incidents only. */
 export const textCritical = internalMutation({
-  args: { key: v.string(), lines: v.array(v.object({ title: v.string(), reference: v.string() })) },
+  // `to`: the alert's recipients under the admin's settings (lib/operations/alertSettings.ts). Absent: every active
+  // admin and support member, as before settings existed.
+  args: { key: v.string(), lines: v.array(v.object({ title: v.string(), reference: v.string() })), to: v.optional(v.array(v.id("staff"))) },
   handler: async (ctx, args) => {
     if (args.lines.length === 0) return { queued: 0 };
-    const staff = (await ctx.db.query("staff").take(200)).filter((row) => row.status === "active" && (row.role === "admin" || row.role === "support") && row.alertPhone && row.alertPhoneVerifiedAt);
+    const chosen = args.to ? new Set<string>(args.to) : null;
+    const staff = (await ctx.db.query("staff").take(200)).filter((row) => row.status === "active" && (chosen ? chosen.has(row._id) : row.role === "admin" || row.role === "support") && row.alertPhone && row.alertPhoneVerifiedAt);
     const first = args.lines[0];
     const more = args.lines.length > 1 ? ` and ${args.lines.length - 1} more` : "";
     const body = `Selestial critical: ${first.title.slice(0, 80)} (${first.reference})${more}. Details in staff Operations.`;

@@ -28,7 +28,7 @@ import { createWebhook, deleteWebhook, listNumbers, registration as readRegistra
 import { QUO_CALL_EVENTS } from "./lib/quality/comms/quoBridge";
 import { readinessOf } from "./lib/quo/readiness";
 import { ensureConversation, quoConnectionOf } from "./lib/quo/route";
-import { QUO_AGENTS, type QuoProblem, type QuoStatus } from "./lib/quo/schema";
+import { QUO_AGENTS, QUO_STATUSES, type QuoProblem, type QuoStatus } from "./lib/quo/schema";
 import { applyQuoEvent } from "./lib/quo/events";
 
 const MAX_ERRORS = 10;
@@ -63,6 +63,20 @@ async function save(ctx: MutationCtx, connection: Doc<"quoConnections">, patch: 
       await notifyMembers(ctx, { companyId: connection.companyId, event: "quo_attention", ref: connection._id, key: `${next.problem.kind}:${Math.floor(Date.now() / 86_400_000)}`, facts: { kind: next.problem.kind } });
     }
   }
+}
+
+/**
+ * Every Quo connection still holding numbers, to keep one number with one company. By status, never the
+ * disconnected ones, and never cut short: the old read stopped at 5,000 rows and would have let a duplicate through
+ * past them (section 34). One connection per company, so this is bounded by the companies that use Quo.
+ */
+async function connectedQuo(ctx: MutationCtx): Promise<Doc<"quoConnections">[]> {
+  const rows: Doc<"quoConnections">[] = [];
+  for (const status of QUO_STATUSES) {
+    if (status === "disconnected") continue;
+    for await (const row of ctx.db.query("quoConnections").withIndex("by_status", (q) => q.eq("status", status))) rows.push(row);
+  }
+  return rows;
 }
 
 function withError(connection: Doc<"quoConnections">, words: string) {
@@ -117,7 +131,7 @@ export const connect = ownerMutation({
       // company connected while this one was disconnected is theirs now: it is dropped from the choices, with the same
       // check choosing numbers makes, so this company's webhook never takes their texts (platform review P2-064).
       id = existing._id;
-      const others = await ctx.db.query("quoConnections").take(5000);
+      const others = await connectedQuo(ctx);
       const selected = existing.selected.filter((row) => !others.some((other) => other._id !== existing._id && other.status !== "disconnected" && other.selected.some((n) => n.phoneNumber === row.phoneNumber)));
       await ctx.db.patch(id, { status: "setup_incomplete", selected, keyHint: hintOf(key), keySetAt: now, keySetBy: ctx.member._id, problem: undefined, disconnectedAt: undefined, disconnectedBy: undefined, replyVerifiedAt: undefined, test: undefined, webhook: undefined, updatedAt: now });
     } else {
@@ -193,7 +207,7 @@ export const selectNumbers = ownerMutation({
     const selected = ids.map((id) => c.available.find((row) => row.id === id));
     if (selected.some((row) => !row)) throw userError("Choose from the numbers Quo shows for this key.");
     // Another company already texting from one of these numbers would be ambiguous for replies: refused.
-    const others = await ctx.db.query("quoConnections").take(5000);
+    const others = await connectedQuo(ctx);
     for (const row of selected as QuoNumber[]) {
       if (others.some((other) => other._id !== c._id && other.status !== "disconnected" && other.selected.some((n) => n.phoneNumber === row.phoneNumber))) throw userError(`${row.phoneNumber} is already connected to another company in Selestial.`);
     }

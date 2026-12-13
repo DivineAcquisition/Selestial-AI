@@ -68,6 +68,10 @@ export const operationsTables = {
       }),
     ),
     assignedTo: v.optional(v.id("staff")),
+    /** Times it was found again after being resolved (section 29: shown as Reopened while open). */
+    reopens: v.optional(v.number()),
+    /** The release running when it opened or last reopened (SELESTIAL_RELEASE on the backend), when one is set. */
+    release: v.optional(v.string()),
     /** 0 while open; when it was resolved. */
     resolvedAt: v.number(),
     resolvedBy: v.optional(v.union(v.literal("system"), v.id("staff"))),
@@ -113,7 +117,20 @@ export const operationsTables = {
     at: v.number(),
     /** 0 while waiting; when it went out. */
     sentAt: v.number(),
-  }).index("by_sent_at", ["sentAt", "at"]),
+  })
+    .index("by_sent_at", ["sentAt", "at"])
+    .index("by_incident_at", ["incidentId", "at"]),
+
+  /** One row: who staff alerts reach and when, set by a staff admin (lib/operations/alertSettings.ts). */
+  alertSettings: defineTable({
+    minSeverity: v.union(v.literal("critical"), v.literal("high"), v.literal("medium")),
+    /** Absent: every active admin and support member. */
+    recipients: v.optional(v.array(v.id("staff"))),
+    textCritical: v.boolean(),
+    cooldownMinutes: v.number(),
+    updatedBy: v.id("staff"),
+    updatedAt: v.number(),
+  }),
 
   /**
    * One row: whether staff alerts are reaching anyone (convex/operations.ts sendStaffAlerts). An alert is

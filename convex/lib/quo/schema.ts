@@ -77,7 +77,10 @@ export const quoTables = {
     disconnectedAt: v.optional(v.number()),
     disconnectedBy: v.optional(v.id("members")),
     updatedAt: v.number(),
-  }).index("by_company", ["companyId"]),
+  })
+    .index("by_company", ["companyId"])
+    // Which numbers other companies hold: only connections that aren't disconnected (section 34).
+    .index("by_status", ["status"]),
 
   /** The connection's secrets, sealed (AES-GCM, bound to the connection). Read only by internal functions. */
   quoSecrets: defineTable({

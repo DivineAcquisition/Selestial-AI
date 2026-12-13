@@ -106,7 +106,10 @@ export const setupTables = {
     /** What setup prepared, so going through it again opens the same drafts instead of making new ones. */
     prepared: v.optional(v.object({ serviceId: v.optional(v.id("services")), agreementId: v.optional(v.id("agreements")), experienceId: v.optional(v.id("bookingExperiences")), hiringNeedId: v.optional(v.id("hiringNeeds")) })),
     updatedAt: v.number(),
-  }).index("by_company", ["companyId"]),
+  })
+    .index("by_company", ["companyId"])
+    // The hourly milestone catch-up reads only setups started in the window it follows (section 34).
+    .index("by_started", ["milestones.startedAt"]),
 
   /**
    * One reading of the owner's own website. Each page read is recorded as it is read, so the screen shows

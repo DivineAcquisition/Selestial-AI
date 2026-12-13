@@ -1302,6 +1302,53 @@ const fileChecks: Detector = {
   },
 };
 
+// ── Background work ──────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Scheduled functions (ctx.scheduler) that failed, read from Convex's own record of them (`_scheduled_functions`,
+ * kept seven days). Only names and counts: a failure's error text can carry a customer's data, so it is never copied;
+ * staff read it in the Convex dashboard's logs. One failure is noise; the same task failing several times within the
+ * hour is an incident, and it closes an hour after the last failure. Reads the most recent jobs only (bounded): on
+ * a very busy backend an older failure in the hour may be missed, never invented.
+ */
+const SCHEDULED_WINDOW = HOUR;
+const SCHEDULED_FAILURES = 3;
+const SCHEDULED_ESCALATE = 10;
+const SCHEDULED_READ = 2000;
+
+async function failedJobs(ctx: QueryCtx, now: number) {
+  const recent = await ctx.db.system.query("_scheduled_functions").order("desc").take(SCHEDULED_READ);
+  return recent.filter((job) => job.state.kind === "failed" && (job.completedTime ?? job.scheduledTime) > now - SCHEDULED_WINDOW);
+}
+
+const scheduledFunctions: Detector = {
+  check: "scheduled_functions",
+  everyMinutes: 15,
+  async scan(ctx, now) {
+    return [...new Set((await failedJobs(ctx, now)).map((job) => job.name))].map((name) => ref("scheduled", name));
+  },
+  async evaluate(ctx, source, now) {
+    if (source.table !== "scheduled") return null;
+    const mine = (await failedJobs(ctx, now)).filter((job) => job.name === source.id);
+    if (mine.length < SCHEDULED_FAILURES) return null;
+    const last = Math.max(...mine.map((job) => job.completedTime ?? job.scheduledTime));
+    return {
+      key: `scheduled_function_failing:${source.id}`,
+      kind: "scheduled_function_failing",
+      area: "platform",
+      severity: mine.length >= SCHEDULED_ESCALATE ? "high" : "medium",
+      state: "needs_staff",
+      title: `Background task ${source.id} failed ${mine.length} times in the last hour`,
+      impact: "Work this task does in the background (a send, a sync, a sweep or a follow-up) did not finish each time it failed. Where it retries on its own, it may catch up; where it doesn't, the work waits.",
+      nextAction: `Read the logs for ${source.id} in the Convex dashboard. This closes on its own an hour after the last failure.`,
+      diagnostics: `${source.id}; ${mine.length} failures in the last hour; last ${ago(now - last)} ago. Error text is not copied here.`,
+      source,
+      since: Math.min(...mine.map((job) => job.completedTime ?? job.scheduledTime)),
+      attempts: mine.length,
+    };
+  },
+};
+
 export const DETECTORS: readonly Detector[] = [
   agentWork,
   chatRuns,
@@ -1324,6 +1371,7 @@ export const DETECTORS: readonly Detector[] = [
   clientFailures,
   planPayments,
   fileChecks,
+  scheduledFunctions,
 ];
 
 export function detectorFor(check: Check): Detector {

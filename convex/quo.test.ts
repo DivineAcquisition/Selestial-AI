@@ -65,6 +65,7 @@ describe("Quo: connecting the company's own phone account", () => {
     vi.unstubAllGlobals();
   });
 
+  // A long end-to-end scenario: about four and a half seconds alone, more on a busy CI machine.
   it("an accepted key is not ready: numbers, Quo's webhook, registration and a verified reply are, and the key never leaves the server", async () => {
     const t = start();
     const { as, companyId } = await company(t, "owner-a", "Alpha Cleaning");
@@ -109,7 +110,7 @@ describe("Quo: connecting the company's own phone account", () => {
     // A new company's Dispatch starts on Propose, so the line says it drafts for approval: it comes from the real permission.
     expect(view.readiness.agents.find((a) => a.agent === "dispatch")!.words).toBe("Dispatch is ready to prepare texts for your approval through +15125550100.");
     expect(view.readiness.agents.find((a) => a.agent === "sales")!.words).toContain("isn't allowed");
-  });
+  }, 20_000);
 
   it("an agent's reminder goes through Quo: accepted is not delivered, the delivery event settles it, and repeated or late events change nothing", async () => {
     const t = start();

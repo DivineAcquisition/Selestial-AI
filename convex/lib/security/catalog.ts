@@ -109,6 +109,11 @@ export const SECURITY_SIGNALS = {
   "staff.capability_granted": k("staff", "notice"),
   "staff.capability_revoked": k("staff", "info"),
   "staff.alert_phone_changed": k("staff", "info"),
+  // A staff recovery action on a company's agent run (convex/agentHealth.ts).
+  "staff.agent_run_cancelled": k("staff", "notice"),
+  "staff.agent_run_resumed": k("staff", "notice"),
+  // Who staff alerts reach and when (convex/alertSettings.ts).
+  "staff.alert_settings_changed": k("staff", "notice"),
   "support.session_started": k("support", "notice"),
   "support.session_manage": k("support", "notice"),
   "support.session_extended": k("support", "info"),

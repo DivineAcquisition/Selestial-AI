@@ -59,6 +59,7 @@ export const CHECKS = [
   "client_failures",
   "plan_payments",
   "file_checks",
+  "scheduled_functions",
 ] as const;
 export type Check = (typeof CHECKS)[number];
 export const checkValidator = literals(CHECKS);
@@ -123,6 +124,8 @@ export const KINDS = [
   // Uploads held because their check didn't finish (convex/fileChecks.ts).
   "file_check_held",
   "file_check_stuck",
+  // Background work (scheduled Convex functions) failing again and again (section 32).
+  "scheduled_function_failing",
   // Grouped: one provider failing for several companies at once.
   "provider_outage",
 ] as const;
@@ -177,6 +180,7 @@ export const KIND_LABELS: Record<Kind, string> = {
   plan_payment_processing_long: "Plan bank payment still processing",
   file_check_held: "Upload held: its check didn't finish",
   file_check_stuck: "Upload check never ran",
+  scheduled_function_failing: "Background task failing repeatedly",
   provider_outage: "Provider failing for several companies",
 };
 
