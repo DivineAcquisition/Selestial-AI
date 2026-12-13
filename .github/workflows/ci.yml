@@ -39,7 +39,11 @@ jobs:
       - name: Type-check the Convex backend
         run: npx tsc --noEmit -p convex
       - name: Tests
-        run: npx vitest run
+        run: npx vitest run --reporter=default --reporter=json --outputFile=vitest-report.json
+      # Vitest fails on no test file at all, not on a file left out or skipped: this fails unless every test file
+      # in the repository ran and passed something, nothing is focused with .only, and the total is not far short.
+      - name: Every test file ran
+        run: node scripts/test-evidence.mjs vitest-report.json
 
   build:
     name: Build (deploys nothing) and smoke
@@ -89,13 +93,34 @@ jobs:
           name: interaction-failures
           path: interaction-failures
 
+  journeys-config:
+    name: "Backend journeys: configuration"
+    # Decides, before the journeys job starts, whether it can: so a run without its key is a skipped job with the
+    # reason in Release readiness, never a green check that checked nothing (audit finding 04). Reads whether the
+    # secret is set, never its value; a fork's pull request is never offered development credentials.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      state: ${{ steps.state.outputs.state }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts
+      - id: state
+        env:
+          HAS_CLERK_SECRET_KEY: ${{ secrets.CLERK_SECRET_KEY != '' }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        run: node scripts/journey-evidence.mjs state
+
   journeys:
     name: Backend journeys (real sign-in, throwaway backend)
     # Real tokens from the development sign-in instance against a self-hosted Convex backend that lives only
     # inside this job (tests/backend/journeys.mjs). No provider key is set and the backend is not production
     # by name, so it sends to nobody. Needs the CLERK_SECRET_KEY Actions secret: the DEVELOPMENT instance's
-    # key (sk_test_…); the scripts refuse any other. Without it the job says so and checks nothing, so it is
-    # not in the release gate's default list until the secret exists (docs/launch/release-checks.md).
+    # key (sk_test_…); preflight refuses any other. It starts only when "configuration" says ready; once started
+    # it fails closed: a wrong key, a report from another commit, or fewer checks than the scripts define.
+    needs: journeys-config
+    if: needs.journeys-config.outputs.state == 'ready'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
@@ -103,47 +128,34 @@ jobs:
       CONVEX_SELF_HOSTED_URL: http://127.0.0.1:3210
       CONVEX_SELF_HOSTED_SITE_URL: http://127.0.0.1:3211
     steps:
-      - name: Skip without the development sign-in key
-        id: key
-        run: |
-          if [ -z "${CLERK_SECRET_KEY:-}" ]; then
-            echo "::warning::CLERK_SECRET_KEY (development instance) is not set: backend journeys did not run."
-            echo "run=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          fi
-      - if: steps.key.outputs.run == 'true'
-        name: This job must not be able to deploy anywhere but its own backend
+      - name: This job must not be able to deploy anywhere but its own backend
         run: |
           if [ -n "${CONVEX_DEPLOY_KEY:-}" ] || [ "${VERCEL_ENV:-}" = "production" ]; then
             echo "CI must not hold CONVEX_DEPLOY_KEY or run as a production build." >&2
             exit 1
           fi
-      - if: steps.key.outputs.run == 'true'
-        uses: actions/checkout@v4
-      - if: steps.key.outputs.run == 'true'
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
-      - if: steps.key.outputs.run == 'true'
-        run: npm ci
-      - if: steps.key.outputs.run == 'true'
-        name: Start a throwaway backend
+      - name: A development sign-in key, never production
+        run: node scripts/journey-evidence.mjs preflight
+      - run: npm ci
+      - name: Start a throwaway backend
         run: |
           docker run -d --name convex -p 127.0.0.1:3210:3210 -p 127.0.0.1:3211:3211 ghcr.io/get-convex/convex-backend:latest
           for i in $(seq 1 60); do curl -sf http://127.0.0.1:3210/version > /dev/null && break; sleep 1; done
           echo "CONVEX_SELF_HOSTED_ADMIN_KEY=$(docker exec convex ./generate_admin_key.sh | tail -1)" >> "$GITHUB_ENV"
-      - if: steps.key.outputs.run == 'true'
-        name: Deploy this commit to it
+      - name: Deploy this commit to it
         run: npx convex deploy --yes
-      - if: steps.key.outputs.run == 'true'
-        name: Journeys
+      - name: Journeys
         run: BACKEND_JOURNEYS_REPORT=journeys.json node tests/backend/journeys.mjs --configure
-      - if: steps.key.outputs.run == 'true'
-        name: Redesign journeys (setup, Home, Recruiter)
+      - name: Redesign journeys (setup, Home, Recruiter)
         run: REDESIGN_JOURNEYS_REPORT=redesign-journeys.json node tests/backend/redesign-journeys.mjs
-      - if: always() && steps.key.outputs.run == 'true'
+      - name: The journeys ran on this commit and every check passed
+        run: node scripts/journey-evidence.mjs verify journeys.json redesign-journeys.json
+      - if: always()
         uses: actions/upload-artifact@v4
         with:
           name: backend-journeys
@@ -151,3 +163,21 @@ jobs:
             journeys.json
             redesign-journeys.json
           if-no-files-found: ignore
+
+  readiness:
+    name: Release readiness
+    # What ran, what passed, what did not run and why, and what no machine can check, in the run's summary. Fails
+    # on a real failure only; journeys missing their key fail it once the repository variable
+    # REQUIRE_BACKEND_JOURNEYS is "true". The release gate (scripts/release-gate.mjs) requires this check.
+    needs: [checks, build, interactions, journeys-config, journeys]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts
+      - env:
+          NEEDS: ${{ toJSON(needs) }}
+          REQUIRE_BACKEND_JOURNEYS: ${{ vars.REQUIRE_BACKEND_JOURNEYS }}
+        run: node scripts/release-readiness.mjs

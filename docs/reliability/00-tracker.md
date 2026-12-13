@@ -624,6 +624,84 @@ carried `recent_sign_in`, and none of these changes asked. The staff test fails 
 Not verified on a real backend: the Owner's emailed-code confirmation. The check to run once is in
 docs/operations/08-sign-in-security.md.
 
+## Section 37: backup and disaster recovery
+
+Reviewed what exists against what has been checked (`docs/operations/11-disaster-recovery.md` › 1). Findings:
+
+- **Backups and file preservation are configured on paper only.** Nobody has confirmed from a development
+  session that `stoic-gazelle-731`'s scheduled backups are on, how long they are kept, or that they include file
+  storage. These are owner actions (the configuration checklist in `99-report.md`).
+- **Restoration** (`convex/restoration.ts`: lock down, verify, reconcile, release) was rehearsed on a throwaway
+  backend on December 6. It has not been rehearsed with a production backup into a new deployment.
+- **Rollback, schema compatibility, migrations, failed scheduled work, integration reconnection**: each has a
+  mechanism and a detector, listed with its evidence. No code change was needed. The gaps are verification
+  that only the Owner can do.
+- New runbooks, each with how you'll know, what still works, what stops, do, don't and after, for ten
+  scenarios: sign-in (Clerk) outage, Convex outage, Stripe outage, messaging provider outage, AI provider
+  outage, failed deployment, corrupted or inconsistent records, accidental customer deletion, security
+  incident, and missing integration credentials. Each claim was checked against the code (for example
+  `support.exit`, Stripe `Idempotency-Key`, the OpenRouter stand-in, `clients.restore`).
+- `scripts/runbooks.test.mjs` (4 tests): every scenario has a runbook; every file, incident kind and
+  `restoration:` command the runbook names exists. A renamed detector or file breaks the test, not the runbook.
+
+No restoration test was run against production. None will be: rehearsals use a new deployment and synthetic
+data.
+
+## Section 36: release gates that cannot pass without running (finding 04)
+
+Revalidated: the journeys job printed a warning and reported **success** when `CLERK_SECRET_KEY` was missing
+(every step had `if: steps.key.outputs.run == 'true'`). `2b50d42` had put that back so a required check that
+cannot pass would not stop production deploys. Both problems are real; this keeps deploys flowing and stops
+the false green.
+
+- **Configuration job** (`Backend journeys: configuration`, `journey-evidence.mjs state`): reads whether the
+  secret is set (`secrets.X != ''`, never the value) and the event. `ready`, `missing_configuration`, or
+  `untrusted` for a fork's pull request (development credentials are never offered to it).
+- **Journeys job** starts only on `ready` (job-level `if`), so without the key it is *skipped*, not green. No
+  step inside it skips itself. Preflight refuses a production key; `verify` binds both reports to the commit.
+- **Release readiness** (`scripts/release-readiness.mjs`): runs last with `if: always()`, writes a summary table
+  (passed, failed, did not run, missing configuration, pending manual verification), fails on a real failure.
+  Missing journeys configuration fails it only once the repository variable `REQUIRE_BACKEND_JOURNEYS` is
+  `true`: reported first, enforced after the owner switches it on.
+- **Release gate**: `DEFAULT_REQUIRED_CHECKS` adds "Release readiness". Backend journeys are not listed by name
+  (a skipped job would stop every deploy before the key exists); their failure reaches the gate through
+  readiness.
+- **No zero-test passes**: `scripts/test-evidence.mjs` reads Vitest's JSON report: every test file in the
+  repository ran, each passed something (two snapshot-only files are named with reasons), no `.only`, at least
+  4,000 passed, skips stay a handful. Smoke fails under its 38 checks or with no script to scan. The
+  interaction runner fails if fewer checks ran than it defines; its fixture probe is refused in CI.
+- Branch protection guidance changed: require Release readiness, not Backend journeys (GitHub counts a skipped
+  job as passing for branch protection).
+
+Tests: `scripts/release-readiness.test.mjs` (14), `scripts/test-evidence.test.mjs` (10),
+`scripts/journey-evidence.test.mjs` (updated). Docs: `docs/launch/release-checks.md`.
+
+Not verified here: the workflow has not run on GitHub yet from this branch (it runs on push). The journeys
+themselves still need the development key.
+
+## Section 31: Security event monitoring
+
+**New.** Before this there was no place to see security events across companies. They were spread across each
+company's own history, the staff audit, support session logs and incidents. Some were not recorded anywhere:
+- a refused webhook signature;
+- an API request with a malformed key;
+- a sign-in confirmation with a token that isn't genuine.
+
+| Requirement | Where | State |
+| --- | --- | --- |
+| Capture | One `securityEvents` table (additive). `recordEvent` copies the company event types the catalog names. Direct signals come from webhooks, the API, sign-in confirmations, file checks, staff audit, support sessions and abuse incidents (`convex/lib/security/catalog.ts`). | **New** |
+| Organize | Eleven categories, three severities, counts per day and week. Noisy signals are counted per hour, not a row each. | **New** |
+| Access | Staff › Security, staff admins only; other staff are told so; anyone else gets "Not found." | **New** |
+| Privacy | Ids, kinds and an allowed list of facts only. No tokens, keys, addresses, messages, file names or typed reasons. A webhook route is cut to two segments. Tested. | **New** |
+| Retention | 395 days, deleted daily in batches | **New** |
+| Not capturable | Refusals inside the record's own queries and mutations: a refused mutation keeps no writes, and a query writes nothing. Failed passwords and codes, which the sign-in service checks. Documented in docs/operations/10-security-events.md. | Documented gap |
+
+Tests:
+
+- `convex/securityEvents.test.ts` (8): each source, what is never kept, hourly counting, admin-only access and
+  retention.
+- `src/components/staff/security.test.tsx` (3).
+
 ## Section 24: SMS, email and notification infrastructure
 
 Audited against the one sending policy (`convex/lib/messaging/policy.ts` `checkSend`), checked when a message is
