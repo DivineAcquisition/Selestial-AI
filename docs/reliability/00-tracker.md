@@ -78,11 +78,11 @@ The findings were written against `3a9d79a`. All eight were still present on `b0
 | 08 | Agent message dedupe (F06), swallowed failures (F07) | Done | See "Batch 08" and "Batches 04–05" below |
 | 09 | Integrations and messaging health | Done (email attachments admitted; integrations reviewed, no gap needing code) | See "Batch 09" below |
 | 10 | Tenant isolation and admin security | Partly done: every entry point this work added is tested against another company | `convex/reliabilityIsolation.test.ts`; see "Batch 10" below |
-| 11 | Customer recovery components | Not started | |
+| 11 | Customer recovery components | Done inside the batches that needed them | Held file note and retry (03), session screen (06), draft compare (07), billing and Inbox notes (F07), email attachment states (09) |
 | 12 | Monitoring and incidents | Partly done: checks for client failures, plan payments and held uploads | See "Batch 12" below |
 | 13 | Staff Reliability & Security workspace | Done (Staff › Reliability) | See "Batch 13" below |
 | 14 | Performance and failure simulation | Partly done: outage simulations for the virus scanner and the email service | See "Batch 14" below |
-| 15 | Release gates (F04), verification, docs | F04 done; final verification pending | See "Batch 15" below |
+| 15 | Release gates (F04), verification, docs | Done here; the journeys need `CLERK_SECRET_KEY` to run | `docs/reliability/99-report.md` |
 
 ## Batch 02: financial accuracy (F01, F02)
 
