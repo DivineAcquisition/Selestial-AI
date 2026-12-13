@@ -138,6 +138,7 @@ export const SURFACES: readonly Surface[] = [
   { what: "Cleaners: onboarding and readiness", owner: "shared", paths: ["/app/cleaners"], enforcement: [], recruiterPlan: "full" },
   { what: "Calendar: interviews", owner: "shared", paths: ["/app/calendar"], enforcement: [], recruiterPlan: "full" },
   { what: "Approvals and decisions", owner: "shared", paths: ["/app/approvals", "/app/decisions"], enforcement: [], recruiterPlan: "full" },
+  { what: "Objectives: what the team is working toward (each objective is limited to the agents on the plan)", owner: "shared", paths: ["/app/objectives"], enforcement: [], recruiterPlan: "full" },
   { what: "Settings, notifications, usage and billing", owner: "shared", paths: ["/app/settings", "/app/help", "/app/team"], enforcement: [], recruiterPlan: "full" },
   { what: "Integrations: Gmail and Google Workspace for the hiring inbox", owner: "shared", paths: ["/app/integrations"], enforcement: [], recruiterPlan: "full" },
   // Other agents: visible and locked; records they left behind can still be read.

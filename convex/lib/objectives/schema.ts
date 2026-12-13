@@ -119,7 +119,9 @@ export const objectiveTables = {
     reason: v.string(),
     createdBy: v.id("members"),
     createdAt: v.number(),
-  }).index("by_objective_revision", ["objectiveId", "revision"]),
+  })
+    .index("by_objective_revision", ["objectiveId", "revision"])
+    .index("by_company_objective", ["companyId", "objectiveId", "revision"]),
 
   /**
    * One source record considered for the measure. `counted` rows make up `actual`; an exclusion keeps its reason. A
@@ -159,6 +161,7 @@ export const objectiveTables = {
     dedupKey: v.optional(v.string()),
   })
     .index("by_objective_at", ["objectiveId", "at"])
+    .index("by_company_at", ["companyId", "at"])
     .index("by_objective_dedup", ["objectiveId", "dedupKey"]),
 
   /** The company's switch. No row: off (no automatic enrollment). `stopped` halts objective-owned work only. */

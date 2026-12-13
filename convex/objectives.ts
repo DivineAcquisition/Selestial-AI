@@ -11,9 +11,10 @@ import type { Doc, Id } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
 import { internalMutation } from "./_generated/server";
 import type { Access } from "./agents/chat/start";
-import { managerMutation, managerQuery, ownerMutation, type MemberAccess } from "./lib/builders";
+import { managerMutation, managerQuery, ownerMutation, staffMutation, type MemberAccess } from "./lib/builders";
+import { entitlementsOf } from "./lib/billing/entitlements";
 import { AGENT_PROFILES } from "./lib/departments";
-import { notFound } from "./lib/errors";
+import { notFound, userError } from "./lib/errors";
 import { cancelObjective, objectiveHref, pauseObjective, resumeObjective, reviseObjective, saveDraftObjective, startObjective } from "./lib/objectives/actions";
 import { deadlineWords } from "./lib/objectives/dates";
 import { evaluate, readRecruiter } from "./lib/objectives/engine";
@@ -40,7 +41,32 @@ export const status = managerQuery({
   handler: async (ctx) => {
     const settings = await objectiveSettings(ctx, ctx.companyId);
     const off = await objectivesOff(ctx, ctx.companyId);
-    return { enabled: settings?.enabled ?? false, stopped: settings?.stopped ?? false, off, canSwitch: ctx.role === "owner" };
+    return { enabled: settings?.enabled ?? false, stopped: settings?.stopped ?? false, off, canStop: ctx.role === "owner" && (settings?.enabled ?? false) };
+  },
+});
+
+/**
+ * Up to four starters for Today and agent pages, from what the company has now: only kinds its plan can run, and only
+ * when the records give them something real to aim at (an open hiring role). Selecting one fills an editable
+ * request; nothing is sent. `via` says where the request goes: Company Chat, or Recruiter's own chat on the Recruiter
+ * plan, where Company Chat isn't included (owner decision D9).
+ */
+export const starters = managerQuery({
+  args: {},
+  handler: async (ctx) => {
+    const off = await objectivesOff(ctx, ctx.companyId);
+    const via = entitlementsOf(ctx.company).recruiterOnly ? ("recruiter" as const) : ("chat" as const);
+    if (off) return { available: false, via, starters: [] as { label: string; text: string }[] };
+    const open = await ctx.db
+      .query("hiringNeeds")
+      .withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", "open"))
+      .take(4);
+    const list = open.slice(0, 3).map((need) => {
+      const n = Math.max(1, Math.min(need.openings, 10));
+      return { label: `Get ${n} ${need.title.toLowerCase()}${n === 1 ? "" : "s"} ready`, text: `Get ${n} new ${need.title.toLowerCase()}${n === 1 ? "" : "s"} ready for work in ${need.location} within 21 days.` };
+    });
+    if (!list.length) list.push({ label: "Hire cleaners", text: "I need new cleaners ready for work within 30 days." });
+    return { available: true, via, starters: list.slice(0, 4) };
   },
 });
 
@@ -98,6 +124,29 @@ export const list = managerQuery({
   },
 });
 
+/**
+ * The plan card for an objective's current revision, re-read from the records now: what a person reviews before
+ * starting it, and what chat's card shows. Writes nothing.
+ */
+export const plan = managerQuery({
+  args: { objectiveId: v.id("objectives") },
+  handler: async (ctx, args) => {
+    const objective = await owned(ctx, args.objectiveId);
+    const revision = await ctx.db
+      .query("objectiveRevisions")
+      .withIndex("by_objective_revision", (q) => q.eq("objectiveId", objective._id).eq("revision", objective.revision))
+      .unique();
+    if (!revision) notFound();
+    const result = await planFor(
+      ctx,
+      access(ctx),
+      { kind: RECRUITER_KIND, target: revision.target, deadline: { kind: "at", at: revision.deadlineAt ?? 0 }, needId: revision.scope.needId, zips: revision.scope.zips, minWeekdays: revision.scope.minWeekdays },
+      Date.now(),
+    );
+    return { objective: rowOf(objective), revision: objective.revision, result };
+  },
+});
+
 /** Everything the detail page needs: what was asked, how close, what's next, whether a person is needed. */
 export const detail = managerQuery({
   args: { objectiveId: v.id("objectives"), activityCursor: v.optional(v.number()) },
@@ -129,6 +178,14 @@ export const detail = managerQuery({
       runs.push({ step: step.key, agent: step.agent, words: step.words, last: recent[0] ? { id: recent[0]._id, status: recent[0].status, at: recent[0].finishedAt ?? recent[0].createdAt, result: recent[0].result?.slice(0, 400) ?? null } : null });
     }
     const pipeline = current && objective.kind === RECRUITER_KIND && objective.state !== "closed" ? await pipelineOf(ctx, current) : null;
+    const usage = [];
+    for (const step of current?.steps ?? []) {
+      const used = await ctx.db
+        .query("objectiveEvents")
+        .withIndex("by_objective_dedup", (q) => q.eq("objectiveId", objective._id).gte("dedupKey", `dispatch:${current!.revision}:${step.key}:`).lt("dedupKey", `dispatch:${current!.revision}:${step.key};`))
+        .take(step.maxRuns + 1);
+      usage.push({ step: step.key, agent: step.agent, runs: used.length, maxRuns: step.maxRuns });
+    }
     return {
       ...rowOf(objective),
       request: objective.request,
@@ -144,6 +201,7 @@ export const detail = managerQuery({
       revisions: revisions.map((row) => ({ revision: row.revision, target: row.target, deadlineAt: row.deadlineAt ?? null, reason: row.reason, createdAt: row.createdAt })),
       steps: runs,
       pipeline,
+      usage,
       evidence: evidence.map((row) => ({ id: row._id, role: row.role, words: row.words, active: row.active, source: row.source, via: row.via ?? null, eventAt: row.eventAt, correction: row.correction ?? null })),
       activity: activity.slice(0, 30).map((row) => ({ id: row._id, at: row.at, type: row.type, words: row.words, actor: row.actor.kind === "agent" ? row.actor.agent : row.actor.kind, ref: row.ref ?? null })),
       activityCursor: activity.length > 30 ? activity[29].at : null,
@@ -160,16 +218,33 @@ async function pipelineOf(ctx: QueryCtx & MemberAccess, revision: Doc<"objective
 
 // ── Writes ────────────────────────────────────────────────────────────────────────────────────────
 
-/** The Owner switches objectives on or off, and can stop objective-owned work without touching anything else. */
-export const configure = ownerMutation({
-  args: { enabled: v.optional(v.boolean()), stopped: v.optional(v.boolean()) },
+/**
+ * Rollout (owner decision D11): Selestial staff make objectives available to a company, one company at a time. No
+ * company is enrolled automatically, and switching it on starts nothing: the company's people still create and start
+ * each objective.
+ */
+export const setAvailability = staffMutation({
+  args: { companyId: v.id("companies"), enabled: v.boolean() },
+  adminOnly: true,
   handler: async (ctx, args) => {
+    const company = await ctx.db.get(args.companyId);
+    if (!company) notFound();
     const now = Date.now();
+    const row = await objectiveSettings(ctx, args.companyId);
+    if (row) await ctx.db.patch(row._id, { enabled: args.enabled, updatedAt: now });
+    else await ctx.db.insert("objectiveSettings", { companyId: args.companyId, enabled: args.enabled, stopped: false, updatedAt: now });
+    return { enabled: args.enabled };
+  },
+});
+
+/** The Owner's stop: halts objective-owned agent work and new starts, without touching any other agent work. */
+export const setStopped = ownerMutation({
+  args: { stopped: v.boolean() },
+  handler: async (ctx, args) => {
     const row = await objectiveSettings(ctx, ctx.companyId);
-    const next = { enabled: args.enabled ?? row?.enabled ?? false, stopped: args.stopped ?? row?.stopped ?? false };
-    if (row) await ctx.db.patch(row._id, { ...next, updatedAt: now, updatedBy: ctx.member._id });
-    else await ctx.db.insert("objectiveSettings", { companyId: ctx.companyId, ...next, updatedAt: now, updatedBy: ctx.member._id });
-    return next;
+    if (!row?.enabled) throw userError("Objectives aren't available for this company yet.");
+    await ctx.db.patch(row._id, { stopped: args.stopped, updatedAt: Date.now(), updatedBy: ctx.member._id });
+    return { stopped: args.stopped };
   },
 });
 

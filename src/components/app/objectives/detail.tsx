@@ -1,0 +1,333 @@
+"use client";
+
+import { useMutation, useQuery } from "convex/react";
+import Link from "next/link";
+import { useState } from "react";
+
+import { AgentAvatar, AGENT_NAME, type AgentId } from "@/components/app/agent";
+import { useCompany } from "@/components/app/company";
+import { FormError, messageOf } from "@/components/app/form";
+import { PageHeader, Panel } from "@/components/app/shell";
+import { useNow } from "@/components/app/use-now";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+
+import { api } from "../../../../convex/_generated/api";
+import type { Id } from "../../../../convex/_generated/dataModel";
+import { freshness, HealthBadge, Progress } from "./parts";
+import { ObjectivePlanCard } from "./plan-card";
+
+const RUN_WORDS: Record<string, string> = { queued: "Starting", running: "Working", waiting_approval: "Waiting for your approval", done: "Finished", failed: "Couldn't finish", stopped: "Stopped" };
+
+function when(at: number, timezone: string) {
+  return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: timezone }).format(new Date(at));
+}
+
+/**
+ * One objective. The first screen answers: what did I ask for, how close are we, what happens next, and do you need
+ * me. Below: the team and its plan, what happened (with links to the records), usage, and the controls.
+ */
+export function ObjectiveDetail({ objectiveId }: { objectiveId: Id<"objectives"> }) {
+  const { companyId } = useCompany();
+  const now = useNow();
+  const [cursor, setCursor] = useState<number | undefined>(undefined);
+  const data = useQuery(api.objectives.detail, { companyId, objectiveId, activityCursor: cursor });
+  const pause = useMutation(api.objectives.pause);
+  const resume = useMutation(api.objectives.resume);
+  const cancel = useMutation(api.objectives.cancel);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [status, setStatus] = useState<string | null>(null);
+  const [changing, setChanging] = useState(false);
+  const [confirmStop, setConfirmStop] = useState(false);
+
+  if (data === undefined) return <Skeleton className="h-[60vh] rounded-2xl" />;
+  const act = async (key: string, work: () => Promise<unknown>, done: string) => {
+    setBusy(key);
+    setError(null);
+    setStatus(null);
+    try {
+      await work();
+      setStatus(done);
+    } catch (caught) {
+      setError(messageOf(caught));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const crumbs = [{ label: "Objectives", href: "/app/objectives" }, { label: data.title }];
+  if (data.state === "draft") {
+    return (
+      <div className="mx-auto w-full min-w-0 max-w-(--app-width-detail)">
+        <PageHeader title="Review plan" crumbs={crumbs} lead={`You asked: “${data.request}”`} />
+        <ObjectivePlanCard objectiveId={objectiveId} />
+        <ChangePanel open={changing} onOpen={setChanging} objectiveId={objectiveId} revision={data.revision} current={{ target: data.target, minWeekdays: data.plan?.scope.minWeekdays ?? 0 }} timezone={data.timezone} />
+      </div>
+    );
+  }
+
+  const live = data.state === "active" || data.state === "paused";
+  const pipeline = data.pipeline;
+  return (
+    <div className="mx-auto grid w-full min-w-0 max-w-(--app-width-detail) gap-4">
+      <PageHeader title={data.title} crumbs={crumbs} lead={`You asked: “${data.request}”`} actions={<HealthBadge row={data} />} />
+      <p role="status" aria-live="polite" className="sr-only">
+        {status ?? ""}
+      </p>
+      {status ? <p className="rounded-lg border border-success/30 bg-success/8 px-3 py-2 text-sm text-success-foreground">{status}</p> : null}
+      <FormError message={error} />
+
+      <div className="grid gap-4 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <Panel title="How close are we?">
+          <Progress actual={data.actual} target={data.target} unit={data.unit} />
+          <p className="mt-2 text-xs text-muted-foreground">
+            {data.deadlineWords ? `By ${data.deadlineWords}` : "No deadline"} · Starting point {data.baseline?.value ?? "—"} · {freshness(data.measuredAt, now)}
+          </p>
+          {pipeline ? (
+            <ol className="mt-4 grid grid-cols-3 gap-2 text-center" aria-label="Hiring funnel">
+              <li className="rounded-xl bg-muted/50 p-3">
+                <p className="text-xl font-semibold tabular-nums text-strong">{pipeline.onboardingInScope}</p>
+                <p className="text-xs text-muted-foreground">In onboarding</p>
+              </li>
+              <li className="rounded-xl bg-brand-500/8 p-3">
+                <p className="text-xl font-semibold tabular-nums text-strong">{data.actual}</p>
+                <p className="text-xs text-muted-foreground">Newly ready</p>
+              </li>
+              <li className="rounded-xl bg-muted/50 p-3">
+                <p className="text-xl font-semibold tabular-nums text-strong">{Math.max(0, data.target - data.actual)}</p>
+                <p className="text-xs text-muted-foreground">Still to go</p>
+              </li>
+            </ol>
+          ) : null}
+          {data.state === "closed" ? <p className="mt-3 text-sm">{data.activity.find((row) => row.type === "closed")?.words}</p> : null}
+        </Panel>
+
+        <Panel title="Do you need me?">
+          {data.blocker ? (
+            <div className="grid gap-2">
+              <p className="text-sm font-medium text-strong">{data.blocker.words}</p>
+              {data.blocker.href ? (
+                <Button size="sm" variant="primary" render={<Link href={data.blocker.href} />}>
+                  Open
+                </Button>
+              ) : null}
+            </div>
+          ) : (
+            <p className="text-sm text-muted-foreground">{live ? "Nothing right now. You'll be told when a decision is yours." : "No."}</p>
+          )}
+          {data.nextCheckAt && data.state === "active" ? <p className="mt-3 text-xs text-muted-foreground">Next check {when(data.nextCheckAt, data.timezone)}, or sooner when something changes.</p> : null}
+        </Panel>
+      </div>
+
+      <Panel title="The team and its plan">
+        <ul className="grid gap-3">
+          {data.steps.map((step) => (
+            <li key={step.step} className="flex gap-3">
+              <AgentAvatar agent={step.agent as AgentId} size="sm" />
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-strong">{AGENT_NAME[step.agent as AgentId]}</p>
+                <p className="text-sm">{step.words}</p>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  {step.last ? `${RUN_WORDS[step.last.status] ?? step.last.status} · ${when(step.last.at, data.timezone)}` : "Not started yet"}
+                </p>
+                {step.last?.result ? <p className="mt-1 rounded-lg bg-muted/40 px-2 py-1 text-xs">{step.last.result}</p> : null}
+              </div>
+            </li>
+          ))}
+        </ul>
+        {data.plan ? <p className="mt-3 text-xs text-muted-foreground">Stays with you: {data.plan.withYou.join(" ")}</p> : null}
+      </Panel>
+
+      <Panel title="What happened">
+        <ol className="grid gap-2">
+          {data.activity.map((row) => (
+            <li key={row.id} className="grid grid-cols-[7.5rem_minmax(0,1fr)] gap-3 text-sm">
+              <time className="text-xs text-muted-foreground tabular-nums">{when(row.at, data.timezone)}</time>
+              <span>
+                {row.words}
+                {row.ref?.table === "cleaners" ? (
+                  <>
+                    {" "}
+                    <Link className="text-brand-700 hover:underline dark:text-brand-300" href={`/app/cleaners/${row.ref.id}`}>
+                      View
+                    </Link>
+                  </>
+                ) : null}
+                {row.ref?.table === "approvals" ? (
+                  <>
+                    {" "}
+                    <Link className="text-brand-700 hover:underline dark:text-brand-300" href="/app/approvals">
+                      Approvals
+                    </Link>
+                  </>
+                ) : null}
+              </span>
+            </li>
+          ))}
+        </ol>
+        {data.activityCursor ? (
+          <Button className="mt-3" size="sm" variant="ghost" onClick={() => setCursor(data.activityCursor ?? undefined)}>
+            Show earlier
+          </Button>
+        ) : null}
+      </Panel>
+
+      <Panel title="Evidence and usage">
+        <ul className="grid gap-1 text-sm">
+          {data.evidence.length === 0 ? <li className="text-muted-foreground">Nothing counted yet. Only records that meet the objective count: a cleaner a person has marked ready, in your area and availability.</li> : null}
+          {data.evidence.map((row) => (
+            <li key={row.id} className={row.active ? "" : "text-muted-foreground line-through"}>
+              {row.words} {row.via ? <span className="text-xs text-muted-foreground">({row.via})</span> : null}
+              {row.correction ? <span className="ml-1 text-xs no-underline">· {row.correction.words}</span> : null}
+            </li>
+          ))}
+        </ul>
+        <ul className="mt-3 grid gap-0.5 text-xs text-muted-foreground">
+          {data.usage.map((row) => (
+            <li key={row.step}>
+              {AGENT_NAME[row.agent as AgentId]}: {row.runs} of up to {row.maxRuns} runs used. Each is charged like any other agent run on your plan.
+            </li>
+          ))}
+        </ul>
+      </Panel>
+
+      {live ? (
+        <Panel title="Change or stop">
+          <div className="flex flex-wrap gap-2">
+            {data.state === "active" ? (
+              <Button size="sm" loading={busy === "pause"} disabled={busy !== null} onClick={() => void act("pause", () => pause({ companyId, objectiveId }), "Paused. Agent work for it stops at its next step.")}>
+                Pause
+              </Button>
+            ) : (
+              <Button size="sm" variant="primary" loading={busy === "resume"} disabled={busy !== null} onClick={() => void act("resume", () => resume({ companyId, objectiveId }), "Resumed.")}>
+                Resume
+              </Button>
+            )}
+            <Button size="sm" onClick={() => setChanging((open) => !open)} aria-expanded={changing}>
+              Change target or date
+            </Button>
+            {confirmStop ? (
+              <>
+                <Button size="sm" variant="destructive" loading={busy === "stop"} disabled={busy !== null} onClick={() => void act("stop", () => cancel({ companyId, objectiveId }), "Stopped. Nothing else was cancelled.")}>
+                  Yes, stop it
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => setConfirmStop(false)}>
+                  Keep it
+                </Button>
+              </>
+            ) : (
+              <Button size="sm" variant="ghost" onClick={() => setConfirmStop(true)}>
+                Stop objective
+              </Button>
+            )}
+          </div>
+          {confirmStop ? <p className="mt-2 text-xs text-muted-foreground">Stopping ends the objective only. Applicants, cleaners and anything already sent stay as they are.</p> : null}
+          <ChangePanel open={changing} onOpen={setChanging} objectiveId={objectiveId} revision={data.revision} current={{ target: data.target, minWeekdays: data.plan?.scope.minWeekdays ?? 0 }} timezone={data.timezone} />
+          {data.revisions.length > 1 ? (
+            <details className="mt-3 text-sm">
+              <summary className="cursor-pointer text-brand-700 dark:text-brand-300">Version history</summary>
+              <ol className="mt-2 grid gap-1 text-xs text-muted-foreground">
+                {data.revisions.map((row) => (
+                  <li key={row.revision}>
+                    Version {row.revision}: target {row.target}
+                    {row.deadlineAt ? `, by ${when(row.deadlineAt - 1, data.timezone)}` : ""} · {row.reason}
+                  </li>
+                ))}
+              </ol>
+            </details>
+          ) : null}
+        </Panel>
+      ) : null}
+    </div>
+  );
+}
+
+/** Change the target, date or availability rule: preview what changes first, then confirm with a reason. */
+function ChangePanel({ open, onOpen, objectiveId, revision, current }: { open: boolean; onOpen: (open: boolean) => void; objectiveId: Id<"objectives">; revision: number; current: { target: number; minWeekdays: number }; timezone: string }) {
+  const { companyId } = useCompany();
+  const revise = useMutation(api.objectives.revise);
+  const [target, setTarget] = useState(String(current.target));
+  const [date, setDate] = useState("");
+  const [minWeekdays, setMinWeekdays] = useState(String(current.minWeekdays));
+  const [reason, setReason] = useState("");
+  const [preview, setPreview] = useState<{ changes: string[]; effects: string[] } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  if (!open) return null;
+  const change = { ...(Number(target) !== current.target ? { target: Number(target) } : {}), ...(date ? { deadline: { kind: "date" as const, date } } : {}), ...(Number(minWeekdays) !== current.minWeekdays ? { minWeekdays: Number(minWeekdays) } : {}) };
+  const go = async (confirm: boolean) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await revise({ companyId, objectiveId, revision, change, reason: reason || "Changed on the objective page", confirm });
+      if (confirm && result.confirmed) {
+        setPreview(null);
+        onOpen(false);
+      } else setPreview({ changes: result.changes, effects: result.effects });
+    } catch (caught) {
+      setError(messageOf(caught));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const field = "h-9 rounded-lg border border-input bg-background px-2 text-sm";
+  return (
+    <form
+      className="mt-3 grid gap-3 rounded-xl border border-border p-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void go(false);
+      }}
+    >
+      <div className="grid gap-3 sm:grid-cols-3">
+        <label className="grid gap-1 text-sm">
+          Target
+          <input className={field} type="number" min={1} max={200} value={target} onChange={(event) => setTarget(event.target.value)} />
+        </label>
+        <label className="grid gap-1 text-sm">
+          New date (optional)
+          <input className={field} type="date" value={date} onChange={(event) => setDate(event.target.value)} />
+        </label>
+        <label className="grid gap-1 text-sm">
+          Weekdays available
+          <select className={field} value={minWeekdays} onChange={(event) => setMinWeekdays(event.target.value)}>
+            <option value="0">Any availability</option>
+            <option value="1">Any weekday</option>
+            <option value="3">At least 3 weekdays</option>
+            <option value="5">Monday to Friday</option>
+          </select>
+        </label>
+      </div>
+      <label className="grid gap-1 text-sm">
+        Why
+        <input className={field} value={reason} maxLength={300} onChange={(event) => setReason(event.target.value)} placeholder="For example: we only need two now" />
+      </label>
+      {preview ? (
+        <div className="rounded-lg bg-muted/50 p-3 text-sm">
+          <ul className="grid gap-0.5">
+            {preview.changes.map((line) => (
+              <li key={line} className="font-medium">
+                {line}
+              </li>
+            ))}
+          </ul>
+          <ul className="mt-2 grid gap-0.5 text-muted-foreground">
+            {preview.effects.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      <FormError message={error} />
+      <div className="flex gap-2">
+        <Button type="submit" size="sm" disabled={busy}>
+          Preview change
+        </Button>
+        <Button type="button" size="sm" variant="primary" disabled={busy || !preview || preview.changes.length === 0} onClick={() => void go(true)}>
+          Confirm change
+        </Button>
+      </div>
+    </form>
+  );
+}

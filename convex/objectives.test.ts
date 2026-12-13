@@ -28,7 +28,8 @@ async function setup(options: { plan?: "recruiter" | "operate" | null; enabled?:
     billing.seed(owner.companyId, { plan: options.plan, grant: 300 });
     await t.action(internal.billing.syncCompany, { companyId: owner.companyId });
   }
-  if (options.enabled !== false) await owner.as.mutation(api.objectives.configure, { companyId: owner.companyId, enabled: true });
+  // Staff make objectives available (setAvailability); written directly here, as staff sign-in needs a second factor.
+  if (options.enabled !== false) await t.run((ctx) => ctx.db.insert("objectiveSettings", { companyId: owner.companyId, enabled: true, stopped: false, updatedAt: NOW }));
   const needId = await t.run(async (ctx) => {
     const member = (await ctx.db.query("members").withIndex("by_company", (q) => q.eq("companyId", owner.companyId)).first())!;
     return ctx.db.insert("hiringNeeds", {
@@ -145,6 +146,10 @@ describe("Objectives: Recruiter", () => {
     expect(view.evidence.filter((row) => row.role === "counted" && row.active)).toHaveLength(1);
     expect(view.evidence[0]).toMatchObject({ source: { table: "cleaners", id: newbie }, via: "Added by a person" });
     expect(view.activity.map((row) => row.type)).toEqual(expect.arrayContaining(["drafted", "started", "dispatched", "milestone", "closed"]));
+    // Owners and Managers were told once, in the notification center, with a link to the objective.
+    const notices = await s.t.run((ctx) => ctx.db.query("memberNotices").collect());
+    expect(notices.filter((row) => row.target?.table === "objectives")).toHaveLength(1);
+    expect(notices[0]).toMatchObject({ kind: "task_completed", target: { href: `/app/objectives/${first.objectiveId}` } });
     // The queued run now meets the objective's stop at its next step.
     expect(await s.t.run((ctx) => objectiveStopReason(ctx, runs[0]))).toMatch(/has ended/);
   });
@@ -185,7 +190,7 @@ describe("Objectives: Recruiter", () => {
     await s.as.mutation(api.objectives.revise, { companyId: s.companyId, objectiveId, revision: 1, change: { target: 2 }, reason: "Only need two now", confirm: true });
     expect(await s.t.run((ctx) => objectiveStopReason(ctx, run))).toMatch(/plan changed/);
     // The company stop halts objective work only.
-    await s.as.mutation(api.objectives.configure, { companyId: s.companyId, stopped: true });
+    await s.as.mutation(api.objectives.setStopped, { companyId: s.companyId, stopped: true });
     expect(await s.t.run((ctx) => objectiveStopReason(ctx, { ...run, objective: { ...run.objective!, revision: 2 } }))).toMatch(/stopped/);
     expect(await s.t.run((ctx) => objectiveStopReason(ctx, { companyId: s.companyId, objective: undefined }))).toBeNull();
     await s.as.mutation(api.objectives.cancel, { companyId: s.companyId, objectiveId });
@@ -193,13 +198,13 @@ describe("Objectives: Recruiter", () => {
     expect(view).toMatchObject({ state: "closed", result: "cancelled", revisions: [{ revision: 1, target: 3 }, { revision: 2, target: 2 }] });
   });
 
-  it("is off until the Owner switches it on, and the plan says so", async () => {
+  it("is off until Selestial makes it available, and the plan says so", async () => {
     const s = await setup({ enabled: false });
     const plan = await s.as.query(api.objectives.preview, { companyId: s.companyId, request: request(s.needId) });
     expect(plan.ok && plan.card.canStart).toBe(false);
     expect(plan.ok && plan.card.needs.some((n) => n.kind === "off")).toBe(true);
     const { objectiveId } = await s.as.mutation(api.objectives.saveDraft, { companyId: s.companyId, request: request(s.needId) });
-    expect(await refusal(s.as.mutation(api.objectives.start, { companyId: s.companyId, objectiveId, revision: 1 }))).toMatch(/switched on/);
+    expect(await refusal(s.as.mutation(api.objectives.start, { companyId: s.companyId, objectiveId, revision: 1 }))).toMatch(/available for this company/);
   });
 
   it("works for a Recruiter-only company, and keeps other companies and Office out", async () => {
@@ -223,7 +228,9 @@ describe("Objectives: Recruiter", () => {
     expect(await refusal(office.query(api.objectives.list, { companyId: s.companyId }))).toBeTruthy();
     const manager = await addMember(s.t, s.as, s.companyId, "manager-1", "manager");
     expect(await manager.query(api.objectives.list, { companyId: s.companyId })).toHaveLength(1);
-    expect(await refusal(manager.mutation(api.objectives.configure, { companyId: s.companyId, enabled: false }))).toBeTruthy();
+    expect(await refusal(manager.mutation(api.objectives.setStopped, { companyId: s.companyId, stopped: true }))).toBeTruthy();
+    // Nobody in the company can make objectives available: that is Selestial staff's switch.
+    expect(await refusal(s.as.mutation(api.objectives.setAvailability, { companyId: s.companyId, enabled: false }))).toBeTruthy();
   });
 });
 
@@ -259,7 +266,7 @@ describe("Objectives in Company Chat", () => {
     expect(await s.t.run((ctx) => ctx.db.query("objectives").collect())).toHaveLength(0);
 
     mockChat.script = [{ toolCalls: [{ name: "plan_objective", input: { kind: "recruiter.ready_cleaners", target: 3, days: 21, minWeekdays: 3 } }] }, { text: "Here's the plan." }];
-    view = await ask(s, "At least 3 weekdays", view.conversation._id as unknown as string);
+    view = await ask(s, "At least 3 weekdays", view.conversation.conversationId);
     const part = view.messages.flatMap((message) => message.parts).find((row) => row.kind === "objective") as { objectiveId: Id<"objectives">; revision: number } | undefined;
     expect(part).toBeTruthy();
     const [objective] = await s.t.run((ctx) => ctx.db.query("objectives").collect());

@@ -8,6 +8,7 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { enqueueAgentRun } from "../../agents/runtime/runs";
+import { noticeInApp, type NoticeKind } from "../activation/notices";
 import { isManager } from "../roles";
 import { deadlineWords, DAY_MS } from "./dates";
 import { objectivesOff } from "./guard";
@@ -47,6 +48,23 @@ export async function logEvent(
     ...(input.dedupKey ? { dedupKey: input.dedupKey } : {}),
   });
   return true;
+}
+
+/**
+ * Tells Owners and Managers what matters, in the existing notification center: a first verified result, a decision
+ * that is theirs, a blocker, and how it ended. Never an internal step. One notice per fact and person.
+ */
+export async function notify(ctx: MutationCtx, objective: Pick<Doc<"objectives">, "_id" | "companyId" | "title" | "kind">, input: { kind: NoticeKind; headline: string; summary: string; key: string }): Promise<void> {
+  const agent = objective.kind.split(".")[0] as Doc<"agentRuns">["agent"];
+  await noticeInApp(ctx, {
+    companyId: objective.companyId,
+    kind: input.kind,
+    agent,
+    headline: input.headline,
+    summary: input.summary,
+    target: { table: "objectives", id: objective._id, label: objective.title, href: `/app/objectives/${objective._id}` },
+    key: `objective:${objective._id}:${input.key}`,
+  });
 }
 
 export async function currentRevision(ctx: MutationCtx, objective: Pick<Doc<"objectives">, "_id" | "revision">): Promise<Doc<"objectiveRevisions"> | null> {
@@ -185,6 +203,7 @@ export async function close(ctx: MutationCtx, objective: Doc<"objectives">, resu
   const now = Date.now();
   await ctx.db.patch(objective._id, { state: "closed", result, health: result === "achieved" ? "achieved" : objective.health, closedAt: now, updatedAt: now, nextCheckAt: undefined, leaseUntil: undefined, blocker: undefined });
   await logEvent(ctx, objective, { type: "closed", words, actor, dedupKey: "closed" });
+  if (actor.kind !== "member") await notify(ctx, objective, { kind: "task_completed", headline: result === "achieved" ? `Achieved: ${objective.title}` : `Ended: ${objective.title}`, summary: words, key: "closed" });
 }
 
 /**
@@ -229,7 +248,11 @@ export async function evaluate(ctx: MutationCtx, objectiveId: Id<"objectives">, 
       ? { words: `Waiting for your decision: ${approval.summary}`, href: "/app/approvals", ref: { table: "approvals", id: approval._id as string } }
       : undefined;
   const health = healthOf({ actual, target: objective.target, startedAt: objective.activated?.at ?? objective.createdAt, deadlineAt: objective.deadlineAt, now, blocked: Boolean(blocker) });
-  if (actual > objective.actual && objective.actual === 0) await logEvent(ctx, objective, { type: "first_value", words: "First verified result.", dedupKey: "first_value" });
+  if (actual > objective.actual && objective.actual === 0) {
+    const first = await logEvent(ctx, objective, { type: "first_value", words: "First verified result.", dedupKey: "first_value" });
+    if (first) await notify(ctx, objective, { kind: "first_result", headline: `First result: ${objective.title}`, summary: `${actual} of ${objective.target} verified so far.`, key: "first_value" });
+  }
+  // A decision the run is waiting on already reaches the person as an approval notice; it is shown here as the blocker, not noticed twice.
   if (health !== objective.health && (health === "behind" || health === "at_risk")) {
     await logEvent(ctx, objective, { type: "health", words: health === "behind" ? "Behind pace for the deadline." : "Slightly behind pace for the deadline.", dedupKey: `health:${health}:${Math.floor(now / DAY_MS)}` });
   }

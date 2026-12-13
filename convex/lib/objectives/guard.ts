@@ -27,7 +27,7 @@ export async function objectiveSettings(ctx: Ctx, companyId: Doc<"companies">["_
 export async function objectivesOff(ctx: Ctx, companyId: Doc<"companies">["_id"]): Promise<string | null> {
   if (objectivesPaused()) return "Objectives are paused by Selestial.";
   const settings = await objectiveSettings(ctx, companyId);
-  if (!settings?.enabled) return "Objectives aren't switched on for this company.";
+  if (!settings?.enabled) return "Objectives aren't available for this company yet.";
   if (settings.stopped) return "Objective work is stopped for this company.";
   return null;
 }
