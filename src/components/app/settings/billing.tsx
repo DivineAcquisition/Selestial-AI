@@ -36,6 +36,7 @@ import { formatUnits } from "../../../../convex/lib/messagingBilling/money";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { RECRUITER_INTRO } from "../../../../convex/lib/billing/catalog";
+import { planName } from "../../../../convex/lib/subscriptions/names";
 
 type Data = NonNullable<ReturnType<typeof useQuery<typeof api.billing.planAndUsage>>>;
 type Connected = Extract<Data, { connected: true }>;
@@ -187,6 +188,7 @@ function ConnectedView({ data }: { data: Connected }) {
 type CatalogAgent = Data["catalog"]["agents"][number];
 /** Whether a plan includes an agent, from the server's catalog. Recruiter is a single-agent plan, not a smaller Operate. */
 function includedIn(row: CatalogAgent, plan: string): boolean {
+  if (plan === "essentials") return row.essentials;
   if (plan === "expand") return row.expand;
   if (plan === "recruiter") return row.recruiter;
   return row.operate;
@@ -241,7 +243,7 @@ function CurrentPlan({ data, onIntent }: { data: Connected; onIntent: (id: Id<"b
                     : sub?.endsAt
                       ? `Ends ${day(sub.endsAt)} and won't renew.`
                       : `Renews ${day(sub?.periodEnd)}.`}
-                {earlyMove ? ` Operate's full price starts ${day(sub?.scheduledAt ?? sub?.periodEnd)}.` : sub?.scheduledPlan ? ` Changes to ${sub.scheduledPlan === "operate" ? "Operate" : "Expand"} on ${day(sub.scheduledAt ?? sub.periodEnd)}.` : ""}
+                {earlyMove ? ` Operate's full price starts ${day(sub?.scheduledAt ?? sub?.periodEnd)}.` : sub?.scheduledPlan ? ` Changes to ${planName(sub.scheduledPlan) ?? "another plan"} on ${day(sub.scheduledAt ?? sub.periodEnd)}.` : ""}
               </p>
               <EarlyPriceLine offer={offer} />
               <RetentionLine status={retention} />
@@ -480,7 +482,7 @@ function CardOnFile({ card, busy, onUpdate }: { card: NonNullable<Connected["acc
   );
 }
 
-function Comparison({ catalog, current, canBuy, trialDays, holiday, free }: { catalog: Data["catalog"]; current: "operate" | "expand" | "recruiter" | null; canBuy: boolean; trialDays: number | null; holiday: boolean; free: boolean }) {
+function Comparison({ catalog, current, canBuy, trialDays, holiday, free }: { catalog: Data["catalog"]; current: Data["plan"]; canBuy: boolean; trialDays: number | null; holiday: boolean; free: boolean }) {
   // Recruiter on its own can buy Operate: an upgrade of the same subscription, not a second one.
   const upgrading = current === "recruiter";
   const { companyId } = useCompany();
@@ -688,7 +690,7 @@ export function IntentDialog({ intentId, onClose, openedByClick = true }: { inte
   if (intent === undefined) return null;
   if (intent === null) return null;
   const preview = intent.preview;
-  const what = intent.kind === "messaging_top_up" ? `Add ${formatUnits(intent.quantity ?? 0)} to your messaging balance` : intent.kind === "top_up" ? `Add ${n(intent.quantity ?? 0)} credits` : intent.kind === "plan_change" ? (intent.planId === "recruiter" ? (intent.offer === "recruiter_intro" ? `Start Recruiter: ${money(RECRUITER_INTRO.firstMonthCents)} for your first month` : intent.offer === "recruiter_free" ? "Start Recruiter Free" : "Start Recruiter") : intent.trialDays ? `Start your ${intent.trialDays}-day Operate trial` : `Move to ${intent.planId === "expand" ? "Expand" : "Operate"}`) : intent.kind === "cancel" ? "End the plan at renewal" : intent.kind === "uncancel" ? "Keep the plan" : "Billing portal";
+  const what = intent.kind === "messaging_top_up" ? `Add ${formatUnits(intent.quantity ?? 0)} to your messaging balance` : intent.kind === "top_up" ? `Add ${n(intent.quantity ?? 0)} credits` : intent.kind === "plan_change" ? (intent.planId === "recruiter" ? (intent.offer === "recruiter_intro" ? `Start Recruiter: ${money(RECRUITER_INTRO.firstMonthCents)} for your first month` : intent.offer === "recruiter_free" ? "Start Recruiter Free" : "Start Recruiter") : intent.trialDays ? `Start your ${intent.trialDays}-day Operate trial` : `Move to ${planName(intent.planId) ?? "the new plan"}`) : intent.kind === "cancel" ? "End the plan at renewal" : intent.kind === "uncancel" ? "Keep the plan" : "Billing portal";
   const purchase = intent.kind === "top_up" || intent.kind === "messaging_top_up" || intent.kind === "plan_change";
   const dueNow = preview ? money(preview.dueNowCents) : "";
   const payLabel = intent.kind === "top_up" ? `Purchase credits · ${dueNow}` : intent.kind === "messaging_top_up" ? `Add funds · ${dueNow}` : intent.kind === "plan_change" ? (intent.trialDays ? "Start free trial" : preview && preview.dueNowCents > 0 ? `Confirm ${intent.change?.fromName ? "upgrade" : "purchase"} · ${dueNow}` : "Confirm change") : "Confirm and pay";

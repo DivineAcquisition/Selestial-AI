@@ -36,6 +36,8 @@ import { notFound, userError } from "./lib/errors";
 import { recordEvent } from "./lib/events";
 import { AGENTS } from "./lib/statuses";
 import { capabilitiesOf } from "./lib/support/catalog";
+import { isFullPlan } from "./lib/billing/catalog";
+import { verifiedPlan } from "./lib/billing/access";
 import { numberRequest } from "./lib/texting/offboarding";
 import {
   COMPANY_TOMBSTONE_CLEARS,
@@ -142,7 +144,7 @@ export async function preconditions(ctx: QueryCtx | MutationCtx, company: Doc<"c
     .take(5);
   // A plan set to end at the period's end counts as cancelled; one still renewing is active.
   const active = accounts.find((row) => row.plan !== null && row.subscription.endsAt === null);
-  const legacyActive = accounts.length === 0 && (company.plan === "operate" || company.plan === "expand");
+  const legacyActive = accounts.length === 0 && isFullPlan(verifiedPlan(company));
   item("plan", "No active paid plan", !active && !legacyActive, active || legacyActive ? `The ${active?.plan ?? company.plan} plan is still active. Cancel it in Autumn (or from Settings › Billing) first.` : accounts.some((row) => row.subscription.endsAt !== null) ? "The plan is cancelled." : "No paid plan.");
 
   // 2. Customer money in flight.

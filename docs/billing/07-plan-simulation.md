@@ -21,9 +21,9 @@ Every volume, token count, share and non-model price below is a **planning assum
 
 | Plan | Credits (approved rates) | Credits (hypothetical rates) | Total | Earlier illustrative total | With 25% more activity | Proposed allowance |
 |---|---:|---:|---:|---:|---:|---:|
-| Essentials | 780 | 150 | 930 | 930 | 1,167 | 1,500 (provisional) |
+| Essentials | 780 | 150 | 930 | 930 | 1,167 | 1,500 (approved) |
 | Operate | 2,940 | 760 | 3,700 | 3,700 | 4,589 | 5,000 (approved) |
-| Expand | 6,230 | 2,530 | 8,760 | 8,760 | 10,919 | 12,000 (provisional) |
+| Expand | 6,230 | 2,530 | 8,760 | 8,760 | 10,919 | 10,000 (provisional) |
 
 ## Credits by scenario
 
@@ -31,14 +31,14 @@ Remaining credits after each scenario; a negative number means the allowance run
 
 | Scenario | Essentials used / left | Operate used / left | Expand used / left |
 |---|---:|---:|---:|
-| Normal month | 930 / 570 | 3,700 / 1,300 | 8,760 / 3,240 |
-| Normal plus 25% more activity | 1,167 / 333 | 4,589 / 411 | 10,919 / 1,081 |
-| First month with imports | 1,290 / 210 | 4,620 / 380 | 10,880 / 1,120 |
-| Hiring spike | 1,430 / 70 | 5,040 / -40 | 11,960 / 40 |
-| High job volume | 1,065 / 435 | 4,175 / 825 | 10,910 / 1,090 |
-| Heavy chat use | 1,480 / 20 | 5,450 / -450 | 12,760 / -760 |
-| Repeated evidence review | 930 / 570 | 3,700 / 1,300 | 9,480 / 2,520 |
-| Creative-heavy month | 930 / 570 | 5,285 / -285 | 11,530 / 470 |
+| Normal month | 930 / 570 | 3,700 / 1,300 | 8,760 / 1,240 |
+| Normal plus 25% more activity | 1,167 / 333 | 4,589 / 411 | 10,919 / -919 |
+| First month with imports | 1,290 / 210 | 4,620 / 380 | 10,880 / -880 |
+| Hiring spike | 1,430 / 70 | 5,040 / -40 | 11,960 / -1,960 |
+| High job volume | 1,065 / 435 | 4,175 / 825 | 10,910 / -910 |
+| Heavy chat use | 1,480 / 20 | 5,450 / -450 | 12,760 / -2,760 |
+| Repeated evidence review | 930 / 570 | 3,700 / 1,300 | 9,480 / 520 |
+| Creative-heavy month | 930 / 570 | 5,285 / -285 | 11,530 / -1,530 |
 
 ## Provider cost and margin
 

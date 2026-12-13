@@ -22,6 +22,7 @@ import { internalAction, internalMutation, internalQuery, type MutationCtx, type
 import { accountFor, billingState, customerIdFor } from "./lib/billing/access";
 import type { AutumnEnv } from "./lib/billing/autumn";
 import { AUTUMN } from "./lib/billing/catalog";
+import { planName } from "./lib/subscriptions/names";
 import { offerFor } from "./lib/billing/earlyOffer";
 import { customerHintOfCustomer } from "./lib/billing/lock";
 import {
@@ -394,7 +395,7 @@ export const flow = ownerQuery({
       /** The follow-up question for setup or reliability reasons, shown beside the offer, and its answer so far. */
       detail: flow.reason && DETAIL_QUESTIONS[flow.reason] ? { question: DETAIL_QUESTIONS[flow.reason]!, answer: flow.reasonDetail ?? null } : null,
       plan: {
-        name: plan?.name ?? (account?.plan === "expand" ? "Expand" : "Operate"),
+        name: plan?.name ?? planName(account?.plan) ?? "Your plan",
         monthlyCents: plan?.cents ?? null,
         periodEnd: account?.subscription.periodEnd ?? null,
         endsAt: account?.subscription.endsAt ?? null,

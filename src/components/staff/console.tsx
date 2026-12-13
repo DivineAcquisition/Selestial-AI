@@ -20,7 +20,8 @@ import { AUTH, withNext } from "@/lib/auth/routes";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../convex/_generated/api";
-import type { Id } from "../../../convex/_generated/dataModel";
+import type { Doc, Id } from "../../../convex/_generated/dataModel";
+import { planName } from "../../../convex/lib/subscriptions/names";
 import { Checkbox, Select } from "@/components/ui/selection";
 import { Disclosure, EmailInput, NumberField } from "@/components/ui/fields";
 import { TextingCasePanel, TextingReadiness } from "@/components/staff/texting-case";
@@ -859,7 +860,7 @@ function ClaimRow({ claim, canEdit }: { claim: Claim; canEdit: boolean }) {
 
 // ── Companies (texting registration and suspension) ───────────────────────────────────────────────
 
-type PickedCompany = { id: Id<"companies">; name: string; plan: "operate" | "expand" | "recruiter" | "growth" | "scale" };
+type PickedCompany = { id: Id<"companies">; name: string; plan: Doc<"companies">["plan"] };
 
 export function Companies() {
   const params = useSearchParams();
@@ -923,7 +924,7 @@ export function Companies() {
   );
 }
 
-function CompanyActions({ company }: { company: { id: Id<"companies">; name: string; plan: "operate" | "expand" | "recruiter" | "growth" | "scale" } }) {
+function CompanyActions({ company }: { company: PickedCompany }) {
   const setRegistration = useMutation(api.compliance.setRegistration);
   const setSuspended = useMutation(api.compliance.setSuspended);
   const { busy, error, run } = useRun();
@@ -983,7 +984,7 @@ function CompanyActions({ company }: { company: { id: Id<"companies">; name: str
       </div>
       <WorkflowsSwitch companyId={company.id} />
       <p className="mt-5 border-t border-border pt-4 text-sm text-muted-foreground">
-        Plan: {company.plan === "operate" ? "Operate" : company.plan === "expand" ? "Expand" : "none verified"}. Plans are bought and changed through Autumn, never set here.
+        Plan: {planName(company.plan) ?? "none verified"}. Plans are bought and changed through Autumn, never set here.
       </p>
       {done ? <p role="status" className="mt-2 text-sm text-success-foreground">{done}</p> : null}
       <FormError message={error} />
@@ -1680,7 +1681,7 @@ export function AgentRequests() {
                 key={row.id}
                 tone={row.status === "requested" ? "brand" : row.status === "invited" ? "success" : "neutral"}
                 title={row.company}
-                meta={`${AGENT_LABEL[row.agent] ?? row.agent} · ${row.people} ${row.people === 1 ? "person" : "people"} · ${row.plan ? `on ${row.plan === "expand" ? "Expand" : "Operate"}` : "no plan"}`}
+                meta={`${AGENT_LABEL[row.agent] ?? row.agent} · ${row.people} ${row.people === 1 ? "person" : "people"} · ${row.plan ? `on ${planName(row.plan) ?? row.plan}` : "no plan"}`}
                 status={<Badge variant={status.variant}>{status.label}</Badge>}
               >
                 <div className="grid gap-2 text-sm">

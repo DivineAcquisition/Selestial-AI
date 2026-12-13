@@ -33,6 +33,7 @@ import { trackDemo, trackOnce } from "@/lib/demo/analytics";
 
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
+import { planName } from "../../../convex/lib/subscriptions/names";
 
 const usd = (cents: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: cents % 100 ? 2 : 0 }).format(cents / 100);
 const day = (at: number) => new Date(at).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
@@ -240,10 +241,10 @@ function Ready({ state }: { state: State }) {
 }
 
 function Body({ state, owner, busy, onStart, onStartRegular, onStartFree, onContinue, onRefresh }: { state: State; owner: boolean; busy: boolean; onStart: () => void; onStartRegular: () => void; onStartFree: () => void; onContinue: () => void; onRefresh: () => void }) {
-  if (state.plan === "operate" || state.plan === "expand")
+  if (state.plan === "essentials" || state.plan === "operate" || state.plan === "expand")
     return (
       <Card title="Recruiter is included in your plan">
-        <p>There’s nothing to buy. Recruiter is part of {state.plan === "operate" ? "Operate" : "Expand"}.</p>
+        <p>There’s nothing to buy. Recruiter is part of {planName(state.plan)}.</p>
         <Ready state={state} />
       </Card>
     );
