@@ -22,6 +22,10 @@ Resume from here. Each entry is verified work only; anything not yet run says so
 | D8 | Who creates/starts | Owners and Managers, each within existing permissions. Revenue metrics still follow role-based financial visibility. |
 | D9 | Recruiter-only entry point | Company Chat isn't on the Recruiter plan, so Today's entry opens Recruiter's own agent chat with the request pre-filled (editable, never auto-sent). |
 | D10 | Chat drafts | A plan described in chat is saved as a draft at once (live card, survives reload), labelled "Not started"; nothing runs until Start objective. |
+| D12 | Coverage window | Rolling 7 days of visit checkpoints. |
+| D13 | Visits cancelled/moved after their mark | The result recorded at the mark stands; a moved visit still ahead gets its own check at the new time. |
+| D14 | Late bookings (inside the lead time) | Kept out of the percentage, recorded as "booked late". |
+| D15 | Coverage alerts | When the rolling level is under target (once a day), or a visit inside the window has no cleaner and no offer out (once per visit). |
 | D11 | Rollout | Selestial staff make objectives available per company (`objectives.setAvailability`, admin staff). Owners can stop objective work (`objectives.setStopped`) but can't opt in. Deployment switch `OBJECTIVES_PAUSED=1` halts all objective work and starts. |
 
 ## Audit (reference commit b0ddd269)
@@ -44,7 +48,7 @@ Remaining audit items are recorded per phase below as they are traced.
 ## Phases
 
 - [x] 1. Shared contracts + Recruiter slice (see "Phase 1" below)
-- [ ] 2. Dispatch, scheduler recovery, staffing handoff, Today/onboarding/approvals/notifications
+- [~] 2. Dispatch, scheduler recovery, staffing handoff, Today/onboarding/approvals/notifications (Dispatch standard, recovery, notices done; onboarding hand-through not done)
 - [ ] 3. Sales + Retention
 - [ ] 4. Care + Quality
 - [ ] 5. Marketing + Prospector
@@ -74,3 +78,16 @@ Remaining audit items are recorded per phase below as they are traced.
 - `list_objectives`/`explain_objective` are read tools, so agent chats don't get them (only write/draft tools are lent to agents).
 - No email notice type yet; objective notices are in-app (`memberNotices`). Approval notices come from the approval itself.
 - Usage is shown as runs against the cap; credit amounts per run come from the existing rate card and aren't projected here.
+
+## Phase 2 — Dispatch coverage standard (mostly done)
+
+- `lib/objectives/dispatch.ts`: checks at each visit's mark (start − lead hours) using `coverageOf` (every place has an accepted cleaner; offers earn nothing). Level = covered ÷ eligible over 7 days, read from recorded evidence only. Fewer than 5 checks = "Too early to tell".
+- Exact timing: each check schedules the next one at the next visit's mark (`runAt`, superseded wake-ups ignored via `expectedAt`); the 15-minute sweep is the fallback.
+- Late bookings recorded as excluded as they appear. Misses logged once. Results stand after later cancellation/recovery (test covers both).
+- Dispatch is woken only when a visit inside the window has no cleaner and no offer out (no second cadence for work Dispatch's workflow already owns), capped at 60 runs, with a visible "renew" event when used up.
+- Staffing: the objective reads Dispatch's existing `capacity_shortfall` situation and explains it; it never opens a second staffing request (the existing Dispatch→Recruiter contract stays the only path).
+- Recruiter-only plans: the card says Dispatch isn't included and what the owner can still do; start is refused server-side.
+- UI: standards render as a level against a line, with covered/late/exceptions tiles and a per-visit strip (each with a screen-reader label); the change panel adapts (standard %, hours ahead, end date).
+- Tests: 2 more Convex tests (exact checkpoint, miss stands after recovery, cancellation keeps result, late booking excluded, Dispatch woken once, Recruiter-only locked).
+
+**Not done in Phase 2**: carrying a first objective through sign-up/onboarding; showing the objective on each approval row in Approvals; email notices (in-app only).
