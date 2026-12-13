@@ -12,6 +12,7 @@
  * Only a company recorded in presenterRuns as this presenter's run is ever retired, so there is no way to point
  * a reset at a production company or at another presenter's company.
  */
+import { currentVersion } from "./lib/trust/documents";
 import { ConvexError, v } from "convex/values";
 
 import { api, internal } from "./_generated/api";
@@ -137,7 +138,8 @@ export const reset = presenterAction({
     const begun = await ctx.runMutation(internal.presenter.beginRun, { presenter: ctx.userId, presenterEmail: ctx.email });
     let companyId: Id<"companies"> | null = null;
     try {
-      companyId = await ctx.runMutation(api.companies.create, { name: COMPANY.name, timezone: COMPANY.timezone });
+      // The presenter agrees to the Terms for the fictional demo company, as any Owner does.
+      companyId = await ctx.runMutation(api.companies.create, { name: COMPANY.name, timezone: COMPANY.timezone, acceptTerms: currentVersion("terms").id });
       const prepared = await ctx.runMutation(internal.presenter.prepareCompany, { runId: begun.runId, companyId, presenter: ctx.userId });
       const kit = makeKit(ctx, { runId: begun.runId, companyId, timezone: COMPANY.timezone, anchorDay: begun.anchorDay, smsNumber: prepared.smsNumber }, "sales", {});
       const base = await seedBase(kit);

@@ -107,7 +107,7 @@ async function main() {
     const owner = await testPerson(`capacity-${label}`);
     const client = new ConvexHttpClient(URL_);
     client.setAuth(await owner.token());
-    const companyId = await client.mutation("companies:create", { name: `Capacity ${label}`, timezone: "America/Chicago" });
+    const companyId = await client.mutation("companies:create", { acceptTerms: (await client.query("agreements:currentTerms", {})).documentId, name: `Capacity ${label}`, timezone: "America/Chicago" });
     const seedStarted = Date.now();
     await seed(companyId, size, now - 45 * DAY);
     console.log(`\n${label}: ${size.customers} customers, ${size.cleaners} cleaners, ${size.jobs} visits (seeded in ${Math.round((Date.now() - seedStarted) / 1000)}s)`);

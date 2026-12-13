@@ -9,7 +9,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { person, start, type T } from "../tests/harness";
+import { person, start, type T, TERMS } from "../tests/harness";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { setStripeTransportForTests } from "./lib/finance/stripe";
@@ -71,7 +71,7 @@ describe("partners: a suspended partner stops earning", () => {
   it("books nothing on an invoice paid while suspended, and earns again from the next invoice once reinstated", async () => {
     const t = start();
     const a = await activePartner(t, "alice");
-    const companyId = await t.withIdentity(person("newco")).mutation(api.companies.create, { name: "Bright Maids", timezone: "America/Chicago", referral: { code: a.code } });
+    const companyId = await t.withIdentity(person("newco")).mutation(api.companies.create, { acceptTerms: TERMS, name: "Bright Maids", timezone: "America/Chicago", referral: { code: a.code } });
     expect(await t.run((ctx) => ctx.db.query("partnerReferrals").first())).toMatchObject({ partnerId: a.partnerId, status: "registered" });
 
     await a.staff.mutation(api.partners.review, { partnerId: a.partnerId, decision: "suspend", reason: "Misleading ads" });
@@ -99,7 +99,7 @@ describe("partners: a suspended partner stops earning", () => {
     const t = start();
     vi.stubEnv("AUTUMN_SECRET_KEY", "am_sk_test_only_0123456789");
     const a = await activePartner(t, "alice");
-    const companyId = await t.withIdentity(person("newco")).mutation(api.companies.create, { name: "Bright Maids", timezone: "America/Chicago", referral: { code: a.code } });
+    const companyId = await t.withIdentity(person("newco")).mutation(api.companies.create, { acceptTerms: TERMS, name: "Bright Maids", timezone: "America/Chicago", referral: { code: a.code } });
     expect(await paidEvent(t, companyId, "in_1", 29900, "first_payment")).toBe("earned");
     expect(await paidEvent(t, companyId, "in_2", 29900)).toBe("earned");
     await a.staff.mutation(api.partners.review, { partnerId: a.partnerId, decision: "suspend", reason: "Misleading ads" });

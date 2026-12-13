@@ -9,7 +9,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { dispatchTestEnv } from "../tests/dispatchHarness";
-import { addMember, company, person, staffWith, start, type T } from "../tests/harness";
+import { addMember, company, person, staffWith, start, TERMS, type T } from "../tests/harness";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { setWebhookFetchForTests } from "./developerWebhooks";
@@ -431,10 +431,10 @@ describe("A referral from the partner's own teammate", () => {
     const code = (await as.query(api.partners.me, {})).partner!.code;
 
     // Alice's own company, where Mallory is a Manager.
-    const aliceCo = await as.mutation(api.companies.create, { name: "Alice Co", timezone: "America/Chicago" });
+    const aliceCo = await as.mutation(api.companies.create, { acceptTerms: TERMS, name: "Alice Co", timezone: "America/Chicago" });
     const mallory = await addMember(t, as, aliceCo, "mallory", "manager");
-    const malloryCo = await mallory.mutation(api.companies.create, { name: "Mallory Maids", timezone: "America/Chicago", referral: { code } });
-    const strangerCo = await t.withIdentity(person("stranger")).mutation(api.companies.create, { name: "Bright Maids", timezone: "America/Chicago", referral: { code } });
+    const malloryCo = await mallory.mutation(api.companies.create, { acceptTerms: TERMS, name: "Mallory Maids", timezone: "America/Chicago", referral: { code } });
+    const strangerCo = await t.withIdentity(person("stranger")).mutation(api.companies.create, { acceptTerms: TERMS, name: "Bright Maids", timezone: "America/Chicago", referral: { code } });
 
     const referral = (companyId: Id<"companies">) =>
       t.run((ctx) =>
