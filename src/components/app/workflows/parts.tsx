@@ -5,6 +5,8 @@
  * took, and the published revisions with "Restore as draft". Each workflow's own screen keeps its editor, map and
  * review; these read only what the backend returned.
  */
+import { useState } from "react";
+
 import { MessagePreview, StatusPill, type StatusTone } from "@/components/app/agentic";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -163,5 +165,60 @@ export function RevisionList({ revisions, liveRevision, enabled, canRestore, dis
         </li>
       ))}
     </ul>
+  );
+}
+
+export type PauseState = { revision: number; at: number; by: string | null } | null;
+
+/**
+ * Controls for a published workflow that is running (docs/workflows/08-running-work.md): pause, resume and delete.
+ * Paused or deleted, new work follows the agent's Playbook; work already started keeps its revision. Delete asks
+ * once more before it goes, and says the revisions stay in the history.
+ */
+export function RunningControls({ agent, liveRevision, paused, inFlight, enabled, canPause, canOwn, busy, error, timezone, onPause, onResume, onDelete }: { agent: string; liveRevision: number; paused: PauseState; inFlight?: { words: string } | null; enabled: boolean; canPause: boolean; canOwn: boolean; busy: boolean; error: string | null; timezone: string; onPause: () => void; onResume: () => void; onDelete: () => void }) {
+  const [confirming, setConfirming] = useState(false);
+  if (liveRevision === 0) return null;
+  return (
+    <section aria-label="Running" className="grid gap-2 rounded-xl border border-border bg-card px-4 py-3 text-sm">
+      <p role="status" className="text-strong">
+        {paused
+          ? `Paused${paused.by ? ` by ${paused.by}` : ""} · ${dayName(paused.at, timezone)}. ${agent} follows your Playbook for new work; work already started finishes on the revision it started with.`
+          : `Revision ${liveRevision} ${enabled ? "is running" : "is published"}. Pausing hands new work back to ${agent}’s Playbook until you resume it.`}
+      </p>
+      {inFlight ? <p className="text-xs text-muted-foreground">{inFlight.words}</p> : null}
+      {error ? <p role="alert" className="text-xs text-destructive-foreground">{error}</p> : null}
+      {confirming ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs text-muted-foreground">Delete this workflow? {agent} goes back to its Playbook. Every revision stays below, so you can restore one later.</span>
+          <Button size="xs" variant="destructive" loading={busy} onClick={() => { setConfirming(false); onDelete(); }}>
+            Delete workflow
+          </Button>
+          <Button size="xs" variant="ghost" disabled={busy} onClick={() => setConfirming(false)}>
+            Keep it
+          </Button>
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center gap-2">
+          {paused ? (
+            canOwn ? (
+              <Button size="xs" variant="outline" loading={busy} disabled={!enabled} onClick={onResume}>
+                Resume revision {paused.revision}
+              </Button>
+            ) : (
+              <span className="text-xs text-muted-foreground">Only the Owner resumes it.</span>
+            )
+          ) : canPause ? (
+            <Button size="xs" variant="outline" loading={busy} onClick={onPause}>
+              Pause
+            </Button>
+          ) : null}
+          {canOwn ? (
+            <Button size="xs" variant="ghost" disabled={busy} onClick={() => setConfirming(true)}>
+              Delete…
+            </Button>
+          ) : null}
+        </div>
+      )}
+    </section>
   );
 }

@@ -29,7 +29,21 @@ import { longestWait, simulate, type Level, type Run } from "./lib/workflows/sim
 import * as store from "./lib/workflows/store";
 
 /** The callout workflow's definition for the shared draft, test and publish records (lib/workflows/store.ts). */
-const CALLOUT_DEF: store.WorkflowDef<CalloutSettings> = { key: CALLOUT, live: liveCallout, checked: checkedCallout, fingerprint, changes: calloutChanges };
+const CALLOUT_DEF: store.WorkflowDef<CalloutSettings> = {
+  key: CALLOUT,
+  live: liveCallout,
+  checked: checkedCallout,
+  fingerprint,
+  changes: calloutChanges,
+  // Open cover requests that kept the rule in force when the place was lost.
+  inFlight: async (ctx, companyId) => {
+    const open = await ctx.db
+      .query("coverageRequests")
+      .withIndex("by_company_status", (q) => q.eq("companyId", companyId).eq("status", "open"))
+      .take(store.IN_FLIGHT_LIMIT + 1);
+    return store.inFlightOf(open.length, open.filter((row) => row.rule).length, { one: "cover", many: "covers" });
+  },
+};
 
 async function levelOf(ctx: QueryCtx | MutationCtx, companyId: Id<"companies">, action: string): Promise<Level> {
   const authority = await authorityFor(ctx, companyId, action);
@@ -120,6 +134,30 @@ export const restoreRevision = managerMutation({
   handler: async (ctx, args) => store.restoreRevision(ctx, CALLOUT_DEF, args.revision, args.expectedVersion),
 });
 
+/**
+ * Pauses the published workflow (docs/workflows/08-running-work.md): new work follows the agent's Playbook; work
+ * already started keeps its revision. Named with the live revision the person saw.
+ */
+export const pause = managerMutation({
+  fullPlan: true,
+  args: { expectedRevision: v.number() },
+  handler: async (ctx, args) => store.pauseWorkflow(ctx, CALLOUT_DEF, args.expectedRevision),
+});
+
+/** Resumes the paused workflow: the revision already published applies to new work again. */
+export const resume = ownerMutation({
+  fullPlan: true,
+  args: { expectedRevision: v.number() },
+  handler: async (ctx, args) => store.resumeWorkflow(ctx, CALLOUT_DEF, args.expectedRevision, workflowsOn(ctx.company)),
+});
+
+/** Deletes the published workflow: the agent follows its Playbook for new work; the revisions stay in the history. */
+export const remove = ownerMutation({
+  fullPlan: true,
+  args: { expectedRevision: v.number() },
+  handler: async (ctx, args) => store.deleteWorkflow(ctx, CALLOUT_DEF, args.expectedRevision, { coverRule: undefined }),
+});
+
 /** Runs every case against these settings and keeps the result. Sends, charges and changes nothing. */
 export async function runTests(ctx: MutationCtx & MemberAccess, settings: CalloutSettings, draft: Pick<Doc<"workflowDrafts">, "_id" | "version"> | null) {
   const facts = await companyFacts(ctx, ctx.company);
@@ -165,6 +203,8 @@ export const CALLOUT_AUTHORING: WorkflowAuthoring<CalloutSettings> = {
     const result = await runTests(ctx, settings, draft);
     return { passed: result.passed, cases: testedCases(result.runs) };
   },
+  publish: (ctx, draftVersion, note) => publishCallout(ctx, draftVersion, note),
+  rule: "coverRule",
 };
 
 /**
@@ -186,19 +226,22 @@ export const testRun = managerMutation({
  * draft started, and refused without a passing Test run of exactly these settings. The settings go where Dispatch
  * reads them, as one change with its history; places already being covered keep the rule they started under.
  */
+/** Publishes the reviewed draft: the screen's Publish and an Owner's approved chat request both come here. */
+export async function publishCallout(ctx: MutationCtx & MemberAccess, draftVersion: number, note?: string): Promise<{ revision: number }> {
+  if (!workflowsOn(ctx.company)) throw userError("Workflows aren't switched on for your company yet. Selestial will switch them on when your rollout starts; until then you can draft and test.", "not_allowed");
+  const ready = await store.publishable(ctx, CALLOUT_DEF, draftVersion);
+  const { settings, revision } = ready;
+  // The answer window is Dispatch's own setting: written through its save, with its history and event.
+  if (settings.offerMinutes !== ready.live.settings.offerMinutes) await saveDispatchRules(ctx, { policy: { backupOfferWindowMinutes: settings.offerMinutes } });
+  await ctx.db.patch(ctx.companyId, { coverRule: { ...toRule(settings), revision } });
+  await store.recordRevision(ctx, CALLOUT_DEF, { revision, settings, changes: ready.changes, draft: ready.draft, runId: ready.run._id, note: note });
+  return { revision };
+}
+
 export const publish = ownerMutation({
   fullPlan: true,
   args: { draftVersion: v.number(), note: v.optional(v.string()) },
-  handler: async (ctx, args) => {
-    if (!workflowsOn(ctx.company)) throw userError("Workflows aren't switched on for your company yet. Selestial will switch them on when your rollout starts; until then you can draft and test.", "not_allowed");
-    const ready = await store.publishable(ctx, CALLOUT_DEF, args.draftVersion);
-    const { settings, revision } = ready;
-    // The answer window is Dispatch's own setting: written through its save, with its history and event.
-    if (settings.offerMinutes !== ready.live.settings.offerMinutes) await saveDispatchRules(ctx, { policy: { backupOfferWindowMinutes: settings.offerMinutes } });
-    await ctx.db.patch(ctx.companyId, { coverRule: { ...toRule(settings), revision } });
-    await store.recordRevision(ctx, CALLOUT_DEF, { revision, settings, changes: ready.changes, draft: ready.draft, runId: ready.run._id, note: args.note });
-    return { revision };
-  },
+  handler: async (ctx, args) => publishCallout(ctx, args.draftVersion, args.note),
 });
 
 // ── Selestial staff ──────────────────────────────────────────────────────────────────────────────

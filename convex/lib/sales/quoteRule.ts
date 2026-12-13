@@ -21,7 +21,7 @@ import { v } from "convex/values";
 
 import type { Doc } from "../../_generated/dataModel";
 import { localParts, type WeeklyWindow } from "../availability";
-import { workflowsOn } from "../dispatch/coverRule";
+import { workflowPaused, workflowsOn } from "../dispatch/coverRule";
 import { addLocalDays, atLocalMinute, startOfLocalDay } from "../time";
 import { cleanDesign, messageDesignValidator, STANDARD, type MessageDesign } from "../workflows/messageDesign";
 import { quoteStepValidator, type QuotePin, type QuoteStep } from "./quoteSteps";
@@ -37,8 +37,8 @@ export type QuoteRule = typeof quoteRuleValidator.type;
 export const DEFAULT_OPENING_MINUTE = 9 * 60;
 
 /** The rule a quote on this kind of work follows now, or null: the Playbook's quote timing applies. */
-export function quoteRuleFor(company: Pick<Doc<"companies">, "workflows" | "quoteRule">, kind: ServiceKind): QuotePin | null {
-  if (!workflowsOn(company)) return null;
+export function quoteRuleFor(company: Pick<Doc<"companies">, "workflows" | "quoteRule" | "pausedWorkflows">, kind: ServiceKind): QuotePin | null {
+  if (!workflowsOn(company) || workflowPaused(company, "sales.quote_follow_up")) return null;
   const rule = company.quoteRule;
   if (!rule || !rule.kinds.includes(kind)) return null;
   return { revision: rule.revision, steps: rule.steps, ...(rule.message ? { message: rule.message } : {}) };

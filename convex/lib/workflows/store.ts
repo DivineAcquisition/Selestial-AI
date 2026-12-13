@@ -31,7 +31,29 @@ export type WorkflowDef<S, C = Doc<"companies">> = {
   checked: (settings: S) => S;
   fingerprint: (settings: S) => string;
   changes: (before: S, after: S) => Change[];
+  /**
+   * The work under way on a published revision, which finishes on it whatever happens next (pause, delete, a new
+   * revision). Counted from the agent's own open records, at most IN_FLIGHT_LIMIT of them.
+   */
+  inFlight: (ctx: Ctx, companyId: Id<"companies">) => Promise<InFlight>;
 };
+
+/** How far the count of work under way reads: past this, "more than". */
+export const IN_FLIGHT_LIMIT = 200;
+
+/** The work under way on a published revision: how many, whether there are more, and in words. */
+export type InFlight = { count: number; more: boolean; words: string };
+
+/** In-flight work from the open records read (at most IN_FLIGHT_LIMIT + 1) and the ones pinned to a revision. */
+export function inFlightOf(read: number, pinned: number, noun: { one: string; many: string }): InFlight {
+  const more = read > IN_FLIGHT_LIMIT;
+  const count = Math.min(pinned, IN_FLIGHT_LIMIT);
+  const words =
+    count === 0 && !more
+      ? `No ${noun.many} are running under a published revision now.`
+      : `${more ? `More than ${count}` : count} ${count === 1 && !more ? noun.one + " is" : noun.many + " are"} running under a published revision and will finish on it.`;
+  return { count, more, words };
+}
 
 export type StoredCase = Doc<"workflowTestRuns">["cases"][number];
 
@@ -66,7 +88,7 @@ export function runSummary(run: Doc<"workflowTestRuns">) {
 /** What every workflow screen shows about its records: live, the draft and its changes, the last Test run, the revisions. */
 export async function workflowState<S>(ctx: Ctx, company: Doc<"companies">, def: WorkflowDef<S>) {
   const live = def.live(company);
-  const [draft, runs, revisions] = await Promise.all([
+  const [draft, runs, revisions, inFlight] = await Promise.all([
     draftOf(ctx, company._id, def.key),
     latestRuns(ctx, company._id, def.key, 1),
     ctx.db
@@ -74,12 +96,16 @@ export async function workflowState<S>(ctx: Ctx, company: Doc<"companies">, def:
       .withIndex("by_company_key_revision", (q) => q.eq("companyId", company._id).eq("workflowKey", def.key))
       .order("desc")
       .take(20),
+    def.inFlight(ctx, company._id),
   ]);
   const liveFingerprint = def.fingerprint(live.settings);
   const lastRun = runs[0] ?? null;
+  const pause = pauseOf(company, def.key);
   return {
     key: def.key,
     live: { ...live, fingerprint: liveFingerprint },
+    paused: pause ? { revision: pause.revision, at: pause.at, by: await memberName(ctx, pause.by) } : null,
+    inFlight,
     draft: draft
       ? {
           settings: settingsOf<S>(draft),
@@ -235,4 +261,56 @@ export async function recordRevision<S>(ctx: MutationCtx & MemberAccess, def: Wo
   });
   await ctx.db.delete(input.draft._id);
   await recordEvent(ctx, { companyId: ctx.companyId, type: "workflow.published", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId }, data: { workflow: def.key, revision: input.revision, changed: input.changes.map((row) => row.field).join(",") } });
+}
+
+// ── Running work: pause, resume and delete (docs/workflows/08-running-work.md) ──────────────────────────
+
+/** The company's pause of this workflow, if it paused it. */
+export function pauseOf(company: Pick<Doc<"companies">, "pausedWorkflows">, key: WorkflowKey) {
+  return (company.pausedWorkflows ?? []).find((row) => row.key === key) ?? null;
+}
+
+/** The published revision a control acts on, checked against the one the person or agent read. */
+function publishedRevision<S>(ctx: MutationCtx & MemberAccess, def: WorkflowDef<S>, expectedRevision: number): number {
+  const live = def.live(ctx.company);
+  if (live.revision === 0) throw userError("This workflow isn't published, so there is nothing running to change. The agent follows its Playbook.");
+  if (live.revision !== expectedRevision) throw userError(`Revision ${live.revision} was published since this was read. Look at it again before you change it.`);
+  return live.revision;
+}
+
+/**
+ * Pauses a published workflow. New work follows the agent's Playbook as if nothing were published; work already
+ * started keeps the revision it started under. The rule stays stored, so resuming brings back exactly it.
+ */
+export async function pauseWorkflow<S>(ctx: MutationCtx & MemberAccess, def: WorkflowDef<S>, expectedRevision: number): Promise<{ revision: number }> {
+  const revision = publishedRevision(ctx, def, expectedRevision);
+  if (pauseOf(ctx.company, def.key)) throw userError("This workflow is already paused.");
+  await ctx.db.patch(ctx.companyId, { pausedWorkflows: [...(ctx.company.pausedWorkflows ?? []), { key: def.key, revision, at: Date.now(), by: ctx.member._id }] });
+  await recordEvent(ctx, { companyId: ctx.companyId, type: "workflow.paused", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId }, data: { workflow: def.key, revision } });
+  return { revision };
+}
+
+/** Resumes a paused workflow: the revision that was published and approved applies to new work again. Nothing new is published. */
+export async function resumeWorkflow<S>(ctx: MutationCtx & MemberAccess, def: WorkflowDef<S>, expectedRevision: number, workflowsOn: boolean): Promise<{ revision: number }> {
+  const revision = publishedRevision(ctx, def, expectedRevision);
+  const pause = pauseOf(ctx.company, def.key);
+  if (!pause) throw userError("This workflow isn't paused.");
+  if (!workflowsOn) throw userError("Workflows aren't switched on for your company yet, so a resumed workflow would still not run. Selestial switches them on when your rollout starts.");
+  await ctx.db.patch(ctx.companyId, { pausedWorkflows: (ctx.company.pausedWorkflows ?? []).filter((row) => row.key !== def.key) });
+  await recordEvent(ctx, { companyId: ctx.companyId, type: "workflow.resumed", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId }, data: { workflow: def.key, revision } });
+  return { revision };
+}
+
+/**
+ * Deletes a published workflow: its rule is removed, so new work follows the agent's Playbook, and its draft goes.
+ * Work already started keeps the revision it started under. Every published revision stays in the history, so one
+ * can be restored as a draft, tested and published again; revision numbers carry on from the last one.
+ */
+export async function deleteWorkflow<S>(ctx: MutationCtx & MemberAccess, def: WorkflowDef<S>, expectedRevision: number, clear: Partial<Pick<Doc<"companies">, "coverRule" | "quoteRule" | "applicationReminderRule">>): Promise<{ revision: number }> {
+  const revision = publishedRevision(ctx, def, expectedRevision);
+  const draft = await draftOf(ctx, ctx.companyId, def.key);
+  await ctx.db.patch(ctx.companyId, { ...clear, pausedWorkflows: (ctx.company.pausedWorkflows ?? []).filter((row) => row.key !== def.key) });
+  if (draft) await ctx.db.delete(draft._id);
+  await recordEvent(ctx, { companyId: ctx.companyId, type: "workflow.deleted", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId }, data: { workflow: def.key, revision, ...(draft ? { draftVersion: draft.version } : {}) } });
+  return { revision };
 }

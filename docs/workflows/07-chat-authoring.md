@@ -2,8 +2,9 @@
 
 How a person reads, explains, drafts and tests a workflow from Company Chat or from the chats of Dispatch,
 Sales and Recruiter. Chat prepares a draft. Nothing anyone receives changes until the Owner reviews it
-and publishes it in the workflow's own Workflows section. Publishing needs a passing Test run of exactly
-that draft, and Selestial staff must have switched Workflows on for the company.
+and publishes it, either in the workflow's own Workflows section or by approving the agent's exact
+publish preview in chat ([08](08-running-work.md)). Publishing needs a passing Test run of exactly that
+draft, and Selestial staff must have switched Workflows on for the company.
 
 The code is in `convex/lib/actions/workflows.ts`. It uses the shared action contract
 ([../chat/configuration-actions.md](../chat/configuration-actions.md)), so Company Chat, each agent's chat
@@ -24,8 +25,9 @@ one `WorkflowAuthoring` entry (`convex/lib/workflows/authoring.ts`), placed next
 | `draft_application_reminders` | A scoped edit of Recruiter's “Remind applicants to finish” draft. Fields: `hours` (the reminders, in hours after the link) and `message`. | Manager and up with Recruiting access, with Recruiter, gated by `recruiter.prepare_setup` | Company Chat; Recruiter's chat |
 | `explain_sales_follow_up` | Why Sales did or didn't follow up with a customer, from Sales' records. For each follow-up it gives the decision, its time, the reason kept, the rule it ran under (a published revision or the Playbook's timing), what Sales' run recorded, and a link to the record. When nothing is recorded, it says there is no evidence. | Office and up, with Sales | Company Chat; Sales' chat |
 
-There is no publish tool. The model never publishes, whatever anyone types. A sentence in chat is not an
-approval, whether the model wrote it or a person did.
+Agents also publish, pause, resume and delete, each only once a person approves its exact preview (see
+[08-running-work.md](08-running-work.md)). A sentence in chat is not an approval, whether the model wrote it or
+a person did.
 
 ## A scoped edit
 
@@ -78,8 +80,8 @@ The labels of `dispatch.configure`, `sales.configure` and `recruiter.prepare_set
 
 `prepare_configuration_plan` can include a `draft_*` step. The plan's preview shows what the step
 changes and who it can message. After the Owner approves the plan, the step saves only the draft. The
-live revision is unchanged, and publishing is still a separate decision in the Workflows section
-(`workflowsChat.test.ts`).
+live revision is unchanged, and publishing is still a separate decision: in the Workflows section or a
+`publish_*` approval in chat (`workflowsChat.test.ts`).
 
 ## The four requests in the brief
 
@@ -129,10 +131,6 @@ All four run through Company Chat with the mock model in `convex/workflowsChat.t
 
 ## Not built here
 
-- **Pausing, resuming or deleting a workflow.** By the owner's decision, agents will be able to do these, from
-  their chats and from the Playbook's Workflows section. They are built in Phase 4. Pausing falls back to the
-  agent's Playbook. Resuming brings back only an already-published revision. Deleting keeps the revision history
-  (see the ledger).
 - **Comparing two published revisions in chat.** Chat compares the draft with what is live. The revision
   history stays on the screen.
 - **Retention, Care, Quality, Marketing and Prospector as Workflows.** These are Phase 5.

@@ -132,6 +132,9 @@ describe("Workflows: follow up a sent quote, through Sales' own functions", () =
     expect(first).toMatchObject({ purpose: "quote", attempt: 1, maxAttempts: 2, dueAt: MONDAY_9AM, rule: { revision: 1 } });
     expect(sim.trace.filter((entry) => entry.step === "remind").map((entry) => entry.at)).toEqual([MONDAY_9AM, THURSDAY_9AM]);
 
+    // The screen says what is under way before anyone pauses, deletes or publishes over it.
+    expect((await s.view()).inFlight).toMatchObject({ count: 1, more: false, words: "1 quote reminder is running under a published revision and will finish on it." });
+
     // A revision published now changes quotes sent from now on, not this one.
     await s.publish({ kinds: ["residential"], steps: [{ wait: 1, unit: "business_days" }] });
 
@@ -151,6 +154,7 @@ describe("Workflows: follow up a sent quote, through Sales' own functions", () =
     await flush(s.t);
     expect(reminders(s)).toHaveLength(2);
     expect(await scheduled(s)).toHaveLength(0);
+    expect((await s.view()).inFlight.count).toBe(0);
     expect((await s.opportunity(opportunity._id)).card.nextAction).toMatchObject({ by: "owner" });
     expect(sim.outcome.kind).toBe("with_person");
   });

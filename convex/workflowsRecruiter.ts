@@ -49,7 +49,21 @@ import * as store from "./lib/workflows/store";
 /** Recruiting area (convex/lib/areas.ts): refused to a member whose areas leave it out. */
 const { companyQuery, managerMutation, ownerMutation } = areaBuilders("recruiting");
 
-const DEF: store.WorkflowDef<ApplicationReminderSettings> = { key: APPLICATION_REMINDERS, live: liveApplicationReminders, checked: checkedApplicationReminders, fingerprint: applicationFingerprint, changes: applicationChanges };
+const DEF: store.WorkflowDef<ApplicationReminderSettings> = {
+  key: APPLICATION_REMINDERS,
+  live: liveApplicationReminders,
+  checked: checkedApplicationReminders,
+  fingerprint: applicationFingerprint,
+  changes: applicationChanges,
+  // Invited applicants whose reminders were pinned at the invitation.
+  inFlight: async (ctx, companyId) => {
+    const invited = await ctx.db
+      .query("applications")
+      .withIndex("by_company_stage", (q) => q.eq("companyId", companyId).eq("stage", "invited"))
+      .take(store.IN_FLIGHT_LIMIT + 1);
+    return store.inFlightOf(invited.length, invited.filter((row) => row.reminderRule).length, { one: "applicant's reminders", many: "applicants' reminders" });
+  },
+};
 
 const acts = async (ctx: QueryCtx | MutationCtx, companyId: Id<"companies">, action: string) => {
   const authority = await authorityFor(ctx, companyId, action);
@@ -187,6 +201,27 @@ export const restoreRevision = managerMutation({
   handler: async (ctx, args) => store.restoreRevision(ctx, DEF, args.revision, args.expectedVersion),
 });
 
+/**
+ * Pauses the published workflow (docs/workflows/08-running-work.md): new work follows the agent's Playbook; work
+ * already started keeps its revision. Named with the live revision the person saw.
+ */
+export const pause = managerMutation({
+  args: { expectedRevision: v.number() },
+  handler: async (ctx, args) => store.pauseWorkflow(ctx, DEF, args.expectedRevision),
+});
+
+/** Resumes the paused workflow: the revision already published applies to new work again. */
+export const resume = ownerMutation({
+  args: { expectedRevision: v.number() },
+  handler: async (ctx, args) => store.resumeWorkflow(ctx, DEF, args.expectedRevision, workflowsOn(ctx.company)),
+});
+
+/** Deletes the published workflow: the agent follows its Playbook for new work; the revisions stay in the history. */
+export const remove = ownerMutation({
+  args: { expectedRevision: v.number() },
+  handler: async (ctx, args) => store.deleteWorkflow(ctx, DEF, args.expectedRevision, { applicationReminderRule: undefined }),
+});
+
 /** Runs every case against these settings and keeps the result. Sends, charges and changes nothing. */
 async function runTests(ctx: MutationCtx & MemberAccess, settings: ApplicationReminderSettings, draft: Doc<"workflowDrafts"> | null) {
   const facts = await companyFacts(ctx, ctx.company);
@@ -233,6 +268,8 @@ export const APPLICATION_AUTHORING: WorkflowAuthoring<ApplicationReminderSetting
     const result = await runTests(ctx, settings, draft);
     return { passed: result.passed, cases: testedCases(result.runs) };
   },
+  publish: (ctx, draftVersion, note) => publishApplicationReminders(ctx, draftVersion, note),
+  rule: "applicationReminderRule",
 };
 
 /** The Test run: every case against the draft (or, with no draft, what is live), on a virtual clock. */
@@ -249,27 +286,30 @@ export const testRun = managerMutation({
  * Publishes the reviewed draft, under the same checks as every workflow (lib/workflows/store.ts#publishable).
  * Applications already invited keep the revision they were invited under; links sent from now on follow this one.
  */
+/** Publishes the reviewed draft: the screen's Publish and an Owner's approved chat request both come here. */
+export async function publishApplicationReminders(ctx: MutationCtx & MemberAccess, draftVersion: number, note?: string): Promise<{ revision: number }> {
+  if (!workflowsOn(ctx.company)) throw userError("Workflows aren't switched on for your company yet. Selestial will switch them on when your rollout starts; until then you can draft and test.", "not_allowed");
+  const ready = await store.publishable(ctx, DEF, draftVersion);
+  const message = cleanDesign(ready.settings.message ?? liveApplicationReminders(ctx.company).settings.message);
+  await ctx.db.patch(ctx.companyId, { applicationReminderRule: { revision: ready.revision, hours: ready.settings.hours, message } });
+  // Recruiter's own reminder template says the same, so the Playbook shows these words and they are what goes if
+  // Workflows are switched off. AI's part has no place there: a personalized template is kept without its line, and
+  // instructions leave the template as it was.
+  if (message.mode !== "instructions") {
+    const own = ctx.company.recruiter ?? {};
+    const templates = { ...(own.templates ?? {}) };
+    if (message.mode === "standard") delete templates.followUp;
+    else templates.followUp = { subject: message.subject!, body: message.mode === "personalize" ? withoutPersonalLine(message.body!) : message.body! };
+    if (JSON.stringify(templates.followUp ?? null) !== JSON.stringify(own.templates?.followUp ?? null)) {
+      await ctx.db.patch(ctx.companyId, { recruiter: { ...own, templates } });
+      await recordEvent(ctx, { companyId: ctx.companyId, type: "company.recruiter_settings_changed", actor: { kind: "member", memberId: ctx.member._id }, subject: { table: "companies", id: ctx.companyId }, data: { templates: "followUp", via: "workflow", revision: ready.revision } });
+    }
+  }
+  await store.recordRevision(ctx, DEF, { revision: ready.revision, settings: ready.settings, changes: ready.changes, draft: ready.draft, runId: ready.run._id, note: note });
+  return { revision: ready.revision };
+}
+
 export const publish = ownerMutation({
   args: { draftVersion: v.number(), note: v.optional(v.string()) },
-  handler: async (ctx, args) => {
-    if (!workflowsOn(ctx.company)) throw userError("Workflows aren't switched on for your company yet. Selestial will switch them on when your rollout starts; until then you can draft and test.", "not_allowed");
-    const ready = await store.publishable(ctx, DEF, args.draftVersion);
-    const message = cleanDesign(ready.settings.message ?? liveApplicationReminders(ctx.company).settings.message);
-    await ctx.db.patch(ctx.companyId, { applicationReminderRule: { revision: ready.revision, hours: ready.settings.hours, message } });
-    // Recruiter's own reminder template says the same, so the Playbook shows these words and they are what goes if
-    // Workflows are switched off. AI's part has no place there: a personalized template is kept without its line, and
-    // instructions leave the template as it was.
-    if (message.mode !== "instructions") {
-      const own = ctx.company.recruiter ?? {};
-      const templates = { ...(own.templates ?? {}) };
-      if (message.mode === "standard") delete templates.followUp;
-      else templates.followUp = { subject: message.subject!, body: message.mode === "personalize" ? withoutPersonalLine(message.body!) : message.body! };
-      if (JSON.stringify(templates.followUp ?? null) !== JSON.stringify(own.templates?.followUp ?? null)) {
-        await ctx.db.patch(ctx.companyId, { recruiter: { ...own, templates } });
-        await recordEvent(ctx, { companyId: ctx.companyId, type: "company.recruiter_settings_changed", actor: { kind: "member", memberId: ctx.member._id }, subject: { table: "companies", id: ctx.companyId }, data: { templates: "followUp", via: "workflow", revision: ready.revision } });
-      }
-    }
-    await store.recordRevision(ctx, DEF, { revision: ready.revision, settings: ready.settings, changes: ready.changes, draft: ready.draft, runId: ready.run._id, note: args.note });
-    return { revision: ready.revision };
-  },
+  handler: async (ctx, args) => publishApplicationReminders(ctx, args.draftVersion, args.note),
 });

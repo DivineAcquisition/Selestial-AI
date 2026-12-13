@@ -40,7 +40,21 @@ import { quoteScenarios, simulateQuote } from "./lib/workflows/quoteSim";
 import type { Level } from "./lib/workflows/simulate";
 import * as store from "./lib/workflows/store";
 
-const DEF: store.WorkflowDef<QuoteFollowUpSettings> = { key: QUOTE_FOLLOW_UP, live: liveQuoteFollowUp, checked: checkedQuoteFollowUp, fingerprint: quoteFingerprint, changes: quoteChanges };
+const DEF: store.WorkflowDef<QuoteFollowUpSettings> = {
+  key: QUOTE_FOLLOW_UP,
+  live: liveQuoteFollowUp,
+  checked: checkedQuoteFollowUp,
+  fingerprint: quoteFingerprint,
+  changes: quoteChanges,
+  // Quote reminders waiting to go under a published rule: each sequence keeps the rule it started under.
+  inFlight: async (ctx, companyId) => {
+    const waiting = await ctx.db
+      .query("salesFollowUps")
+      .withIndex("by_company_status_due", (q) => q.eq("companyId", companyId).eq("status", "scheduled"))
+      .take(store.IN_FLIGHT_LIMIT + 1);
+    return store.inFlightOf(waiting.length, waiting.filter((row) => row.purpose === "quote" && row.rule).length, { one: "quote reminder", many: "quote reminders" });
+  },
+};
 
 /** What the Test run and the notes read from the company: its clock, hours, voice, quote terms and permission. */
 async function companyFacts(ctx: QueryCtx | MutationCtx, company: Doc<"companies">) {
@@ -162,6 +176,30 @@ export const restoreRevision = managerMutation({
   handler: async (ctx, args) => store.restoreRevision(ctx, DEF, args.revision, args.expectedVersion),
 });
 
+/**
+ * Pauses the published workflow (docs/workflows/08-running-work.md): new work follows the agent's Playbook; work
+ * already started keeps its revision. Named with the live revision the person saw.
+ */
+export const pause = managerMutation({
+  fullPlan: true,
+  args: { expectedRevision: v.number() },
+  handler: async (ctx, args) => store.pauseWorkflow(ctx, DEF, args.expectedRevision),
+});
+
+/** Resumes the paused workflow: the revision already published applies to new work again. */
+export const resume = ownerMutation({
+  fullPlan: true,
+  args: { expectedRevision: v.number() },
+  handler: async (ctx, args) => store.resumeWorkflow(ctx, DEF, args.expectedRevision, workflowsOn(ctx.company)),
+});
+
+/** Deletes the published workflow: the agent follows its Playbook for new work; the revisions stay in the history. */
+export const remove = ownerMutation({
+  fullPlan: true,
+  args: { expectedRevision: v.number() },
+  handler: async (ctx, args) => store.deleteWorkflow(ctx, DEF, args.expectedRevision, { quoteRule: undefined }),
+});
+
 /** Runs every case against these settings and keeps the result. Sends, charges and changes nothing. */
 async function runTests(ctx: MutationCtx & MemberAccess, settings: QuoteFollowUpSettings, draft: Doc<"workflowDrafts"> | null) {
   const facts = await companyFacts(ctx, ctx.company);
@@ -219,6 +257,8 @@ export const QUOTE_AUTHORING: WorkflowAuthoring<QuoteFollowUpSettings> = {
     const result = await runTests(ctx, settings, draft);
     return { passed: result.passed, cases: testedCases(result.runs) };
   },
+  publish: (ctx, draftVersion, note) => publishQuoteFollowUp(ctx, draftVersion, note),
+  rule: "quoteRule",
 };
 
 /** The Test run: every case against the draft (or, with no draft, what is live), on a virtual clock. */
@@ -236,16 +276,19 @@ export const testRun = managerMutation({
  * Publishes the reviewed draft, under the same checks as every workflow (lib/workflows/store.ts#publishable). Quotes
  * already being followed up keep the revision they started under; quotes sent from now on follow this one.
  */
+/** Publishes the reviewed draft: the screen's Publish and an Owner's approved chat request both come here. */
+export async function publishQuoteFollowUp(ctx: MutationCtx & MemberAccess, draftVersion: number, note?: string): Promise<{ revision: number }> {
+  if (!workflowsOn(ctx.company)) throw userError("Workflows aren't switched on for your company yet. Selestial will switch them on when your rollout starts; until then you can draft and test.", "not_allowed");
+  const ready = await store.publishable(ctx, DEF, draftVersion);
+  // Standard wording is stored as none, so reminders pinned before wording was part of the rule read the same.
+  const message = cleanDesign(ready.settings.message);
+  await ctx.db.patch(ctx.companyId, { quoteRule: { revision: ready.revision, kinds: ready.settings.kinds, steps: ready.settings.steps, ...(message.mode === "standard" ? {} : { message }) } });
+  await store.recordRevision(ctx, DEF, { revision: ready.revision, settings: ready.settings, changes: ready.changes, draft: ready.draft, runId: ready.run._id, note: note });
+  return { revision: ready.revision };
+}
+
 export const publish = ownerMutation({
   fullPlan: true,
   args: { draftVersion: v.number(), note: v.optional(v.string()) },
-  handler: async (ctx, args) => {
-    if (!workflowsOn(ctx.company)) throw userError("Workflows aren't switched on for your company yet. Selestial will switch them on when your rollout starts; until then you can draft and test.", "not_allowed");
-    const ready = await store.publishable(ctx, DEF, args.draftVersion);
-    // Standard wording is stored as none, so reminders pinned before wording was part of the rule read the same.
-    const message = cleanDesign(ready.settings.message);
-    await ctx.db.patch(ctx.companyId, { quoteRule: { revision: ready.revision, kinds: ready.settings.kinds, steps: ready.settings.steps, ...(message.mode === "standard" ? {} : { message }) } });
-    await store.recordRevision(ctx, DEF, { revision: ready.revision, settings: ready.settings, changes: ready.changes, draft: ready.draft, runId: ready.run._id, note: args.note });
-    return { revision: ready.revision };
-  },
+  handler: async (ctx, args) => publishQuoteFollowUp(ctx, args.draftVersion, args.note),
 });

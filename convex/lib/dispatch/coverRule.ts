@@ -45,8 +45,8 @@ export function checkedCoverRule(input: CoverRule): CoverRule {
  * switch workflows on per company (`workflows.enabled`); switching them off is the stop for every new
  * behaviour here, and Dispatch carries on as before.
  */
-export function coverRuleOf(company: Pick<Doc<"companies">, "coverRule" | "workflows">): PinnedRule | null {
-  if (!workflowsOn(company)) return null;
+export function coverRuleOf(company: Pick<Doc<"companies">, "coverRule" | "workflows" | "pausedWorkflows">): PinnedRule | null {
+  if (!workflowsOn(company) || workflowPaused(company, "dispatch.callout_cover")) return null;
   return company.coverRule ?? null;
 }
 
@@ -58,6 +58,14 @@ export type PinnedRule = CoverRule & { revision: number; offerMinutes?: number }
 
 export function workflowsOn(company: Pick<Doc<"companies">, "workflows">): boolean {
   return company.workflows?.enabled === true;
+}
+
+/**
+ * Whether the company paused this published workflow (docs/workflows/08-running-work.md). Paused, new work follows
+ * the agent's Playbook as if nothing were published; work already started keeps the revision it started under.
+ */
+export function workflowPaused(company: Pick<Doc<"companies">, "pausedWorkflows">, key: Doc<"workflowDrafts">["workflowKey"]): boolean {
+  return (company.pausedWorkflows ?? []).some((row) => row.key === key);
 }
 
 /**
