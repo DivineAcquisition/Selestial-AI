@@ -563,7 +563,7 @@ export const RATE_CARDS: readonly RateCard[] = [
   {
     version: "2026-12p",
     fixture: false,
-    note: "PROPOSED, not approved. The 2026-12r rates unchanged (2026-12k plus an agent run at 1 credit, approved by the owner on December 9, 2026), plus Prospector (docs/prospector/01-decisions.md, decision 3): 2 credits per business researched, 2 per email found through a paid source, 1 per email verified, 1 per email written by AI and 1 per reply read by AI. Nothing Prospector does is charged until the Owner approves these and puts the card in force by setting BILLING_RATE_CARD to 2026-12p. Until then Prospector runs only its free work: uploaded lists, the free fit checks and emails composed from its approach.",
+    note: "PROPOSED, not approved. The 2026-12r rates unchanged (2026-12k plus an agent run at 1 credit, approved by the owner on December 9, 2026), with the 2026-12w follow-up draft at 1 credit (set by the owner on December 13, 2026), plus Prospector (docs/prospector/01-decisions.md, decision 3): 2 credits per business researched, 2 per email found through a paid source, 1 per email verified, 1 per email written by AI and 1 per reply read by AI. Nothing Prospector does is charged until the Owner approves these and puts the card in force by setting BILLING_RATE_CARD to 2026-12p. Until then Prospector runs only its free work: uploaded lists, the free fit checks and emails composed from its approach.",
     rates: {
       chat_response_standard: 1,
       chat_response_advanced: 5,
@@ -572,7 +572,8 @@ export const RATE_CARDS: readonly RateCard[] = [
       image_edit: 15,
       video_generation: 200,
       applicant_evaluation: null,
-      follow_up_draft: null,
+      /** As on 2026-12w, so approving Prospector keeps workflow reminders' AI writing priced. */
+      follow_up_draft: 1,
       dispatch_exception_analysis: null,
       retention_assessment: null,
       quality_review: null,
@@ -629,6 +630,59 @@ export const RATE_CARDS: readonly RateCard[] = [
       video_generation: 200,
       applicant_evaluation: null,
       follow_up_draft: null,
+      dispatch_exception_analysis: null,
+      retention_assessment: null,
+      quality_review: null,
+      agreement_draft: null,
+      /** One campaign's content, or one month's content plan, drafted by Marketing and saved. */
+      campaign_generation: 10,
+      research_brief: 10,
+      sales_message_reading: 1,
+      hiring_reply_draft: 1,
+      /** Care did not exist when this card's base was approved: its AI reading has no rate, so the company's rules read instead. */
+      care_message_reading: null,
+      /** One applicant file read into an Applicant Brief. Unreadable, unsupported, sensitive, cancelled and duplicate files are not charged. */
+      applicant_document_reading: 1,
+      /** Prospector is priced on 2026-12p, which includes this card's rates. */
+      prospector_account_research: null,
+      prospector_email_lookup: null,
+      prospector_email_verification: null,
+      prospector_message_draft: null,
+      prospector_reply_reading: null,
+      /** Not on this card: the Owner approves a rate first. Until then the Inbox offers no AI writing help. */
+      inbox_reply_assist: null,
+      /** One agent run that finished its work on its own (agent runtime). Failed, stopped and refused runs are not charged. */
+      agent_run: 1,
+      /** One document drafted into entries for review. Reading text formats, typing and re-syncing unchanged files are free. */
+      knowledge_document_draft: 1,
+      /** Each started block of 10 PDF pages, or one image, read by AI. */
+      knowledge_page_reading: 1,
+      /** One test answer, priced as a standard Chat answer. */
+      knowledge_preview_answer: 1,
+      /** Each started 10 minutes of a recording transcribed, charged for its measured length. */
+      knowledge_transcription: 1,
+    },
+    specs: {
+      image_generation: { sizes: ["1024x1024"], fastAllowed: false, describe: "Standard quality, 1024 × 1024, one image per charge." },
+      image_edit: { sizes: ["1024x1024"], describe: "Standard quality, 1024 × 1024, one edited image per charge." },
+      video_generation: { durations: [6], describe: "One 6-second clip at the standard resolution with the model's default audio. Other lengths have no published price yet." },
+    },
+    startingAt: { video_generation: true },
+  },
+  {
+    version: "2026-12w",
+    fixture: false,
+    note: "The 2026-12r rates unchanged, plus a personalized follow-up draft (follow_up_draft) at 1 credit, set by the owner on December 13, 2026 (docs/workflows/06-communication-designer.md): one sentence or one message AI writes for one recipient of a published workflow reminder, the same as a hiring reply drafted by AI. Words that fail the checks are not used and not charged, and sending is measured separately. Put in force by setting BILLING_RATE_CARD to 2026-12w. Prospector stays unpriced here, as on 2026-12r.",
+    rates: {
+      chat_response_standard: 1,
+      chat_response_advanced: 5,
+      hiring_message_reading: 1,
+      image_generation: 20,
+      image_edit: 15,
+      video_generation: 200,
+      applicant_evaluation: null,
+      /** One personalized message, or one sentence of it, written by AI for one recipient of a workflow reminder. Failing words are not charged. */
+      follow_up_draft: 1,
       dispatch_exception_analysis: null,
       retention_assessment: null,
       quality_review: null,

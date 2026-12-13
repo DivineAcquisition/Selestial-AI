@@ -81,7 +81,7 @@ All fields are optional; no migration runs.
 
 - The wording is the workflow's while a rule is published: publishing updates Recruiter's reminder template (What
   Recruiter sends) to match, and that template is edited in the workflow until Workflows are switched off.
-- AI writing needs an approved credit price, which no production rate card has yet ([06](06-communication-designer.md)).
+- AI writing costs 1 credit per reminder AI writes, on rate card `2026-12w` once a deployment puts it in force ([06](06-communication-designer.md)).
 - The Test run's cost is an estimate from today's email rate; nothing is charged by a test.
 
 ## Tests

@@ -71,10 +71,18 @@ executions (`lib/billing/executions.ts`): held before the model runs, charged on
 released otherwise. Model usage is recorded with the agent's meter (`recruiter.reminder_writing`,
 `sales.reminder_writing`). Standard and exact wording cost nothing beyond the message itself.
 
-**No production rate card has an approved price for `follow_up_draft`** (it is `null` on every card; tests use the
-fixture card's 1 credit). The task is now marked available, so `pricing()` refuses it as *not approved* rather than
-*not released*: until an owner approves a price, AI writing doesn't run, the editor and the review say so, and the
-fallback words go. Approving a price is a billing decision, not made here.
+**The price is 1 credit per reminder AI writes.** The owner asked for this price to be set on December 13, 2026.
+It matches a hiring reply drafted by AI (`hiring_reply_draft`) and an email Prospector writes. All three are one
+short message for one recipient, on an economical model: about 3,000 tokens in and 500 out
+(`lib/billing/simulatorAssumptions.ts`).
+
+The price sits on a new production card, `2026-12w`, which is `2026-12r` with this one change. The proposed
+Prospector card `2026-12p` carries the same rate, so approving it keeps AI writing priced. Earlier cards are never
+edited. `lib/billing/followUpRate.test.ts` checks all of this.
+
+The price takes effect once `BILLING_RATE_CARD` is set to `2026-12w` on a deployment. This branch makes no
+production change. Until a deployment's card prices it, AI writing doesn't run there, the editor and the review say
+so, and the fallback words go.
 
 The Test run never calls AI or charges: it shows the labeled example and counts how many times AI would write
 (`aiWrites`), which the review turns into "plus up to N AI credits".

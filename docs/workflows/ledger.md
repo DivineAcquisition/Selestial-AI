@@ -2,6 +2,19 @@
 
 A short record so a later session can resume accurately. Newest entry first.
 
+## 13 December 2026: the price of AI-written follow-ups
+
+- **The owner's decision:** "you set the price for AI written follow-ups". The price is 1 credit per
+  `follow_up_draft`, matching `hiring_reply_draft` and `prospector_message_draft`.
+- **Done:**
+  - A new production card, `2026-12w`: `2026-12r` with this one change.
+  - The proposed `2026-12p` carries the same rate.
+  - `lib/billing/followUpRate.test.ts` checks both cards.
+  - The quote test that charges for AI's line now runs on `2026-12w` and records the card and 1 credit.
+- **Rollout:** the price applies once `BILLING_RATE_CARD` is `2026-12w`, a deployment setting this branch doesn't
+  change.
+- The open decision about this price, recorded earlier in this ledger, is settled.
+
 ## 13 December 2026, Phase 4 (part 1): running work, and agents run the whole builder
 
 - **The owner's decisions:**
