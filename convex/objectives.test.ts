@@ -8,71 +8,14 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { addMember, company, NOW, refusal, start, type T } from "../tests/harness";
-import { billing } from "../tests/setupBilling";
+import { addMember, company, NOW, person, refusal, staffWith, type T } from "../tests/harness";
+import { cleaner, request, setup, ZIP } from "../tests/objectivesHarness";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { mockChat } from "./lib/chat/model";
 import { recordEvent } from "./lib/events";
 import { objectiveStopReason } from "./lib/objectives/guard";
 import { RECRUITER_ACTIONS } from "./lib/objectives/recruiter";
-
-const ZIP = "21201";
-const MONTH = { kind: "days" as const, days: 21 };
-
-async function setup(options: { plan?: "recruiter" | "operate" | null; enabled?: boolean } = {}) {
-  options = { plan: "recruiter", ...options };
-  const t = start();
-  const owner = await company(t, "owner-obj", "Harbor Cleaning");
-  if (options.plan !== undefined) {
-    billing.seed(owner.companyId, { plan: options.plan, grant: 300 });
-    await t.action(internal.billing.syncCompany, { companyId: owner.companyId });
-  }
-  // Staff make objectives available (setAvailability); written directly here, as staff sign-in needs a second factor.
-  if (options.enabled !== false) await t.run((ctx) => ctx.db.insert("objectiveSettings", { companyId: owner.companyId, enabled: true, stopped: false, updatedAt: NOW }));
-  const needId = await t.run(async (ctx) => {
-    const member = (await ctx.db.query("members").withIndex("by_company", (q) => q.eq("companyId", owner.companyId)).first())!;
-    return ctx.db.insert("hiringNeeds", {
-      companyId: owner.companyId,
-      title: "House Cleaner",
-      titleAliases: [],
-      responsibilities: "Clean homes.",
-      serviceTypes: [],
-      location: "Baltimore, MD",
-      coverageAreas: [ZIP, "21202"],
-      requiredAvailability: "Weekdays",
-      requiredSkills: [],
-      engagement: "contractor",
-      openings: 3,
-      questions: [],
-      criteria: [],
-      status: "open",
-      createdBy: member._id,
-      createdAt: NOW,
-    });
-  });
-  return { t, ...owner, needId };
-}
-
-/** A cleaner as the records would hold one: in the area or not, available on these weekdays, ready or onboarding. */
-async function cleaner(s: { t: T; companyId: Id<"companies"> }, name: string, opts: { ready: boolean; zip?: string; weekdays?: number[] }) {
-  return s.t.run(async (ctx) => {
-    const id = await ctx.db.insert("cleaners", {
-      companyId: s.companyId,
-      name,
-      engagement: "contractor",
-      status: opts.ready ? "ready" : "onboarding",
-      skills: [],
-      serviceAreas: [opts.zip ?? ZIP],
-      createdAt: Date.now(),
-      statusChangedAt: Date.now(),
-    } as never);
-    for (const weekday of opts.weekdays ?? [1, 2, 3]) await ctx.db.insert("availabilityWindows", { companyId: s.companyId, cleanerId: id, weekday, startMinute: 480, endMinute: 1020 });
-    return id;
-  });
-}
-
-const request = (needId: Id<"hiringNeeds">, extra: Record<string, unknown> = {}) => ({ kind: "recruiter.ready_cleaners" as const, target: 1, deadline: MONTH, needId, minWeekdays: 3, request: "Get a weekday cleaner ready in Baltimore", ...extra });
 
 describe("Objectives: Recruiter", () => {
   beforeEach(() => {
@@ -199,13 +142,47 @@ describe("Objectives: Recruiter", () => {
     expect(view).toMatchObject({ state: "closed", result: "cancelled", revisions: [{ revision: 1, target: 3 }, { revision: 2, target: 2 }] });
   });
 
-  it("is off until Selestial makes it available, and the plan says so", async () => {
+  it("is on for a company nobody has configured, and the Owner can stop it without a settings row", async () => {
+    const s = await setup();
+    expect(await s.t.run((ctx) => ctx.db.query("objectiveSettings").collect())).toEqual([]);
+    expect(await s.as.query(api.objectives.status, { companyId: s.companyId })).toMatchObject({ enabled: true, stopped: false, off: null, canStop: true });
+    const plan = await s.as.query(api.objectives.preview, { companyId: s.companyId, request: request(s.needId) });
+    expect(plan.ok && plan.card.canStart).toBe(true);
+    await s.as.mutation(api.objectives.setStopped, { companyId: s.companyId, stopped: true });
+    expect((await s.as.query(api.objectives.status, { companyId: s.companyId })).off).toMatch(/stopped/);
+    const { objectiveId } = await s.as.mutation(api.objectives.saveDraft, { companyId: s.companyId, request: request(s.needId) });
+    expect(await refusal(s.as.mutation(api.objectives.start, { companyId: s.companyId, objectiveId, revision: 1 }))).toMatch(/stopped/);
+  });
+
+  it("lets only a Selestial staff admin switch it off for one company, with a reason, and records it", async () => {
+    const s = await setup();
+    const admin = person("staff-ada");
+    await staffWith(s.t, admin, []);
+    const staffAs = s.t.withIdentity(admin);
+    const helper = person("staff-sam");
+    await s.t.run((ctx) => ctx.db.insert("staff", { userId: helper.subject, email: helper.email, name: helper.name, role: "support", status: "active", addedAt: Date.now(), addedBy: "console" }));
+    expect(await refusal(s.t.withIdentity(helper).mutation(api.objectives.setAvailability, { companyId: s.companyId, enabled: false }))).toBeTruthy();
+    expect(await staffAs.query(api.objectives.staffStatus, { companyId: s.companyId })).toMatchObject({ enabled: true, stopped: false, changedAt: null, active: 0 });
+
+    await staffAs.mutation(api.objectives.setAvailability, { companyId: s.companyId, enabled: false, note: "A bad run in the pilot" });
+    expect(await staffAs.query(api.objectives.staffStatus, { companyId: s.companyId })).toMatchObject({ enabled: false, note: "A bad run in the pilot", by: admin.name });
+    expect((await s.as.query(api.objectives.status, { companyId: s.companyId })).off).toMatch(/turned objectives off/);
+    const events = await s.t.run(async (ctx) => (await ctx.db.query("events").collect()).filter((row) => row.type.startsWith("objectives.")));
+    expect(events.map((row) => row.type)).toEqual(["objectives.disabled"]);
+
+    await staffAs.mutation(api.objectives.setAvailability, { companyId: s.companyId, enabled: true, note: "Fixed" });
+    expect((await s.as.query(api.objectives.status, { companyId: s.companyId })).off).toBeNull();
+  });
+
+  it("is off where Selestial switched it off, and the plan says so", async () => {
     const s = await setup({ enabled: false });
     const plan = await s.as.query(api.objectives.preview, { companyId: s.companyId, request: request(s.needId) });
     expect(plan.ok && plan.card.canStart).toBe(false);
     expect(plan.ok && plan.card.needs.some((n) => n.kind === "off")).toBe(true);
     const { objectiveId } = await s.as.mutation(api.objectives.saveDraft, { companyId: s.companyId, request: request(s.needId) });
-    expect(await refusal(s.as.mutation(api.objectives.start, { companyId: s.companyId, objectiveId, revision: 1 }))).toMatch(/available for this company/);
+    expect(await refusal(s.as.mutation(api.objectives.start, { companyId: s.companyId, objectiveId, revision: 1 }))).toMatch(/turned objectives off/);
+    // The Owner's stop can't switch it back on.
+    expect(await refusal(s.as.mutation(api.objectives.setStopped, { companyId: s.companyId, stopped: false }))).toMatch(/turned objectives off/);
   });
 
   it("works for a Recruiter-only company, and keeps other companies and Office out", async () => {

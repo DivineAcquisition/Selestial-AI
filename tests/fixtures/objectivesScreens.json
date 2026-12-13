@@ -1,0 +1,536 @@
+{
+  "now": 1803906600000,
+  "objectiveId": "0000000000000000010021objectives",
+  "draft": {
+    "objectives:status": {
+      "canStop": true,
+      "enabled": true,
+      "off": null,
+      "stopped": false
+    },
+    "objectives:starters": {
+      "available": true,
+      "starters": [
+        {
+          "label": "Get 3 house cleaners ready",
+          "text": "Get 3 new house cleaners ready for work in Baltimore, MD within 21 days."
+        }
+      ],
+      "via": "recruiter"
+    },
+    "objectives:list": [],
+    "objectives:plan": {
+      "objective": {
+        "actual": 0,
+        "agents": [
+          "recruiter"
+        ],
+        "blocker": null,
+        "deadlineAt": 1805778000000,
+        "deadlineWords": "Mar 22, 2027",
+        "health": "insufficient_data",
+        "healthWords": "Too early to tell",
+        "href": "/app/objectives/0000000000000000010021objectives",
+        "id": "0000000000000000010021objectives",
+        "kind": "recruiter.ready_cleaners",
+        "measuredAt": null,
+        "result": null,
+        "standing": null,
+        "state": "draft",
+        "stateWords": "Draft",
+        "target": 2,
+        "title": "Get 2 new cleaners ready for the House Cleaner role",
+        "unit": "cleaners",
+        "updatedAt": 1803902400001
+      },
+      "result": {
+        "card": {
+          "approvals": [
+            {
+              "action": "recruiter.acknowledge_and_collect",
+              "label": "Acknowledge, answer questions, request missing details"
+            },
+            {
+              "action": "recruiter.answer_questions",
+              "label": "Answer an applicant's routine question from the role's approved details and the Hiring FAQ"
+            },
+            {
+              "action": "recruiter.send_invitation",
+              "label": "Email an applicant the application link"
+            },
+            {
+              "action": "recruiter.follow_up",
+              "label": "Remind an applicant about an unfinished application"
+            },
+            {
+              "action": "recruiter.run_interview",
+              "label": "Coordinate and run the interview"
+            },
+            {
+              "action": "recruiter.interview_reminder",
+              "label": "Remind an applicant of their booked interview"
+            },
+            {
+              "action": "recruiter.onboarding_reminder",
+              "label": "Send onboarding links and remind new cleaners about unfinished steps"
+            }
+          ],
+          "canStart": true,
+          "deadline": {
+            "at": 1805778000000,
+            "words": "Mar 22, 2027"
+          },
+          "facts": [
+            {
+              "label": "Ready cleaners in scope now (your starting point)",
+              "source": "Cleaners",
+              "value": 1
+            },
+            {
+              "label": "In onboarding and in scope",
+              "source": "Cleaners",
+              "value": 1
+            },
+            {
+              "label": "Active applicants for House Cleaner",
+              "source": "Applications",
+              "value": 0
+            },
+            {
+              "label": "Haven't finished the application",
+              "source": "Applications",
+              "value": 0
+            },
+            {
+              "label": "Interviewing or awaiting a decision",
+              "source": "Applications",
+              "value": 0
+            }
+          ],
+          "firstSteps": "Check the applications in progress, offer interview times from your calendar and remind new cleaners about onboarding.",
+          "kind": "recruiter.ready_cleaners",
+          "lead": "recruiter",
+          "metric": {
+            "key": "ready_cleaners",
+            "unit": "cleaners",
+            "version": "ready-cleaners-2026-12-12"
+          },
+          "needs": [],
+          "scope": {
+            "kind": "recruiter.ready_cleaners",
+            "minWeekdays": 3,
+            "needId": "000000000000000010012hiringNeeds",
+            "zips": [
+              "21201",
+              "21202"
+            ]
+          },
+          "scopeWords": [
+            "Works in: 21201, 21202",
+            "Availability: at least 3 weekdays",
+            "Counts cleaners who become ready after you start, however they were added. Anyone ready today is your starting point."
+          ],
+          "steps": [
+            {
+              "agent": "recruiter",
+              "allowedActions": [
+                "recruiter.acknowledge_and_collect",
+                "recruiter.answer_questions",
+                "recruiter.send_invitation",
+                "recruiter.follow_up",
+                "recruiter.run_interview",
+                "recruiter.interview_reminder",
+                "recruiter.onboarding_reminder",
+                "recruiter.advance_candidate"
+              ],
+              "cadenceHours": 24,
+              "dependsOn": [],
+              "key": "recruit",
+              "maxRuns": 22,
+              "words": "Follow up on unfinished applications, answer applicants' questions, offer interview times and remind new cleaners about onboarding steps."
+            }
+          ],
+          "summary": "You have 0 active applicants for House Cleaner. 1 cleaner in this area is in onboarding now. That's fewer applicants than the 2 you want, so new applications will be needed. Recruiter can't source candidates on its own; share the application link to bring more in.",
+          "target": 2,
+          "title": "Get 2 new cleaners ready for the House Cleaner role",
+          "type": "target",
+          "usage": {
+            "maxRuns": 22,
+            "words": "Up to 22 Recruiter runs over the objective, at most one a day, each charged like any other agent run on your plan. Messages use your usual messaging allowance."
+          },
+          "withYou": [
+            "Hiring decisions and sending offers.",
+            "Marking a new cleaner ready for work."
+          ]
+        },
+        "ok": true
+      },
+      "revision": 1
+    }
+  },
+  "started": {
+    "objectives:status": {
+      "canStop": true,
+      "enabled": true,
+      "off": null,
+      "stopped": false
+    },
+    "objectives:starters": {
+      "available": true,
+      "starters": [
+        {
+          "label": "Get 3 house cleaners ready",
+          "text": "Get 3 new house cleaners ready for work in Baltimore, MD within 21 days."
+        }
+      ],
+      "via": "recruiter"
+    },
+    "objectives:list": [
+      {
+        "actual": 1,
+        "agents": [
+          "recruiter"
+        ],
+        "blocker": null,
+        "deadlineAt": 1805778000000,
+        "deadlineWords": "Mar 22, 2027",
+        "health": "on_track",
+        "healthWords": "On track",
+        "href": "/app/objectives/0000000000000000010021objectives",
+        "id": "0000000000000000010021objectives",
+        "kind": "recruiter.ready_cleaners",
+        "measuredAt": 1803906000000,
+        "result": null,
+        "standing": null,
+        "state": "active",
+        "stateWords": "Active",
+        "target": 2,
+        "title": "Get 2 new cleaners ready for the House Cleaner role",
+        "unit": "cleaners",
+        "updatedAt": 1803906000000
+      }
+    ],
+    "objectives:plan": {
+      "objective": {
+        "actual": 1,
+        "agents": [
+          "recruiter"
+        ],
+        "blocker": null,
+        "deadlineAt": 1805778000000,
+        "deadlineWords": "Mar 22, 2027",
+        "health": "on_track",
+        "healthWords": "On track",
+        "href": "/app/objectives/0000000000000000010021objectives",
+        "id": "0000000000000000010021objectives",
+        "kind": "recruiter.ready_cleaners",
+        "measuredAt": 1803906000000,
+        "result": null,
+        "standing": null,
+        "state": "active",
+        "stateWords": "Active",
+        "target": 2,
+        "title": "Get 2 new cleaners ready for the House Cleaner role",
+        "unit": "cleaners",
+        "updatedAt": 1803906000000
+      },
+      "result": {
+        "card": {
+          "approvals": [
+            {
+              "action": "recruiter.acknowledge_and_collect",
+              "label": "Acknowledge, answer questions, request missing details"
+            },
+            {
+              "action": "recruiter.answer_questions",
+              "label": "Answer an applicant's routine question from the role's approved details and the Hiring FAQ"
+            },
+            {
+              "action": "recruiter.send_invitation",
+              "label": "Email an applicant the application link"
+            },
+            {
+              "action": "recruiter.follow_up",
+              "label": "Remind an applicant about an unfinished application"
+            },
+            {
+              "action": "recruiter.run_interview",
+              "label": "Coordinate and run the interview"
+            },
+            {
+              "action": "recruiter.interview_reminder",
+              "label": "Remind an applicant of their booked interview"
+            },
+            {
+              "action": "recruiter.onboarding_reminder",
+              "label": "Send onboarding links and remind new cleaners about unfinished steps"
+            }
+          ],
+          "canStart": true,
+          "deadline": {
+            "at": 1805778000000,
+            "words": "Mar 22, 2027"
+          },
+          "facts": [
+            {
+              "label": "Ready cleaners in scope now (your starting point)",
+              "source": "Cleaners",
+              "value": 2
+            },
+            {
+              "label": "In onboarding and in scope",
+              "source": "Cleaners",
+              "value": 0
+            },
+            {
+              "label": "Active applicants for House Cleaner",
+              "source": "Applications",
+              "value": 0
+            },
+            {
+              "label": "Haven't finished the application",
+              "source": "Applications",
+              "value": 0
+            },
+            {
+              "label": "Interviewing or awaiting a decision",
+              "source": "Applications",
+              "value": 0
+            }
+          ],
+          "firstSteps": "Check the applications in progress, offer interview times from your calendar and remind new cleaners about onboarding.",
+          "kind": "recruiter.ready_cleaners",
+          "lead": "recruiter",
+          "metric": {
+            "key": "ready_cleaners",
+            "unit": "cleaners",
+            "version": "ready-cleaners-2026-12-12"
+          },
+          "needs": [],
+          "scope": {
+            "kind": "recruiter.ready_cleaners",
+            "minWeekdays": 3,
+            "needId": "000000000000000010012hiringNeeds",
+            "zips": [
+              "21201",
+              "21202"
+            ]
+          },
+          "scopeWords": [
+            "Works in: 21201, 21202",
+            "Availability: at least 3 weekdays",
+            "Counts cleaners who become ready after you start, however they were added. Anyone ready today is your starting point."
+          ],
+          "steps": [
+            {
+              "agent": "recruiter",
+              "allowedActions": [
+                "recruiter.acknowledge_and_collect",
+                "recruiter.answer_questions",
+                "recruiter.send_invitation",
+                "recruiter.follow_up",
+                "recruiter.run_interview",
+                "recruiter.interview_reminder",
+                "recruiter.onboarding_reminder",
+                "recruiter.advance_candidate"
+              ],
+              "cadenceHours": 24,
+              "dependsOn": [],
+              "key": "recruit",
+              "maxRuns": 22,
+              "words": "Follow up on unfinished applications, answer applicants' questions, offer interview times and remind new cleaners about onboarding steps."
+            }
+          ],
+          "summary": "You have 0 active applicants for House Cleaner. That's fewer applicants than the 2 you want, so new applications will be needed. Recruiter can't source candidates on its own; share the application link to bring more in.",
+          "target": 2,
+          "title": "Get 2 new cleaners ready for the House Cleaner role",
+          "type": "target",
+          "usage": {
+            "maxRuns": 22,
+            "words": "Up to 22 Recruiter runs over the objective, at most one a day, each charged like any other agent run on your plan. Messages use your usual messaging allowance."
+          },
+          "withYou": [
+            "Hiring decisions and sending offers.",
+            "Marking a new cleaner ready for work."
+          ]
+        },
+        "ok": true
+      },
+      "revision": 1
+    },
+    "objectives:detail": {
+      "activated": {
+        "at": 1803902400001,
+        "revision": 1
+      },
+      "activity": [
+        {
+          "actor": "system",
+          "at": 1803906000000,
+          "id": "00000000000010032objectiveEvents",
+          "ref": null,
+          "type": "first_value",
+          "words": "First verified result."
+        },
+        {
+          "actor": "system",
+          "at": 1803906000000,
+          "id": "00000000000010031objectiveEvents",
+          "ref": {
+            "id": "000000000000000000010017cleaners",
+            "table": "cleaners"
+          },
+          "type": "milestone",
+          "words": "Maria Lopez is ready for assignments (added by a person)."
+        },
+        {
+          "actor": "recruiter",
+          "at": 1803902400001,
+          "id": "00000000000010029objectiveEvents",
+          "ref": {
+            "id": "00000000000000000010026agentRuns",
+            "table": "agentRuns"
+          },
+          "type": "dispatched",
+          "words": "Recruiter picked up the next round of work."
+        },
+        {
+          "actor": "member",
+          "at": 1803902400001,
+          "id": "00000000000010024objectiveEvents",
+          "ref": null,
+          "type": "started",
+          "words": "Started by owner-obj. Starting point: 1 ready cleaner in scope."
+        },
+        {
+          "actor": "member",
+          "at": 1803902400001,
+          "id": "00000000000010023objectiveEvents",
+          "ref": null,
+          "type": "drafted",
+          "words": "Plan saved as a draft. Nothing runs until it's started."
+        }
+      ],
+      "activityCursor": null,
+      "actual": 1,
+      "agents": [
+        "recruiter"
+      ],
+      "baseline": {
+        "at": 1803902400001,
+        "value": 1
+      },
+      "blocker": null,
+      "closedAt": null,
+      "createdAt": 1803902400001,
+      "deadlineAt": 1805778000000,
+      "deadlineWords": "Mar 22, 2027",
+      "evidence": [
+        {
+          "active": true,
+          "correction": null,
+          "eventAt": 1803906000000,
+          "id": "000000000010030objectiveEvidence",
+          "role": "counted",
+          "source": {
+            "id": "000000000000000000010017cleaners",
+            "table": "cleaners"
+          },
+          "via": "Added by a person",
+          "words": "Maria Lopez is ready for assignments."
+        }
+      ],
+      "health": "on_track",
+      "healthWords": "On track",
+      "href": "/app/objectives/0000000000000000010021objectives",
+      "id": "0000000000000000010021objectives",
+      "kind": "recruiter.ready_cleaners",
+      "measuredAt": 1803906000000,
+      "nextCheckAt": 1803927600000,
+      "pipeline": {
+        "onboardingInScope": 0,
+        "readyInScope": 2,
+        "readyOutOfScope": 0
+      },
+      "plan": {
+        "deadlineAt": 1805778000000,
+        "scope": {
+          "kind": "recruiter.ready_cleaners",
+          "minWeekdays": 3,
+          "needId": "000000000000000010012hiringNeeds",
+          "zips": [
+            "21201",
+            "21202"
+          ]
+        },
+        "steps": [
+          {
+            "agent": "recruiter",
+            "allowedActions": [
+              "recruiter.acknowledge_and_collect",
+              "recruiter.answer_questions",
+              "recruiter.send_invitation",
+              "recruiter.follow_up",
+              "recruiter.run_interview",
+              "recruiter.interview_reminder",
+              "recruiter.onboarding_reminder",
+              "recruiter.advance_candidate"
+            ],
+            "cadenceHours": 24,
+            "dependsOn": [],
+            "key": "recruit",
+            "maxRuns": 22,
+            "words": "Follow up on unfinished applications, answer applicants' questions, offer interview times and remind new cleaners about onboarding steps."
+          }
+        ],
+        "target": 2,
+        "withYou": [
+          "Hiring decisions and sending offers.",
+          "Marking a new cleaner ready for work."
+        ]
+      },
+      "request": "Get two weekday cleaners ready in Baltimore within 21 days",
+      "result": null,
+      "revision": 1,
+      "revisions": [
+        {
+          "createdAt": 1803902400001,
+          "deadlineAt": 1805778000000,
+          "reason": "First plan.",
+          "revision": 1,
+          "target": 2
+        }
+      ],
+      "standing": null,
+      "state": "active",
+      "stateWords": "Active",
+      "steps": [
+        {
+          "agent": "recruiter",
+          "last": {
+            "at": 1803902400001,
+            "id": "00000000000000000010026agentRuns",
+            "result": null,
+            "status": "queued"
+          },
+          "step": "recruit",
+          "words": "Follow up on unfinished applications, answer applicants' questions, offer interview times and remind new cleaners about onboarding steps."
+        }
+      ],
+      "target": 2,
+      "timezone": "America/Chicago",
+      "title": "Get 2 new cleaners ready for the House Cleaner role",
+      "type": "target",
+      "unit": "cleaners",
+      "updatedAt": 1803906000000,
+      "usage": [
+        {
+          "agent": "recruiter",
+          "maxRuns": 22,
+          "runs": 1,
+          "step": "recruit"
+        }
+      ]
+    }
+  }
+}

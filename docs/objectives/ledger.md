@@ -26,7 +26,7 @@ Resume from here. Each entry is verified work only; anything not yet run says so
 | D13 | Visits cancelled/moved after their mark | The result recorded at the mark stands; a moved visit still ahead gets its own check at the new time. |
 | D14 | Late bookings (inside the lead time) | Kept out of the percentage, recorded as "booked late". |
 | D15 | Coverage alerts | When the rolling level is under target (once a day), or a visit inside the window has no cleaner and no offer out (once per visit). |
-| D11 | Rollout | Selestial staff make objectives available per company (`objectives.setAvailability`, admin staff). Owners can stop objective work (`objectives.setStopped`) but can't opt in. Deployment switch `OBJECTIVES_PAUSED=1` halts all objective work and starts. |
+| D11 | Rollout (revised 13 Dec 2026) | **On for every company, with kill switches.** No settings row means on; nothing starts without a person pressing Start. Selestial staff can switch one company off (`objectives.setAvailability`, admin only, with a reason, recorded as `objectives.disabled`/`objectives.enabled`, shown in the staff console). The Owner can stop objective work from the Objectives page (`objectives.setStopped`). `OBJECTIVES_PAUSED=1` halts all objective work and starts on the deployment. Each blocks objective-owned work and new starts only. |
 
 ## Audit (reference commit b0ddd269)
 
@@ -91,3 +91,27 @@ Remaining audit items are recorded per phase below as they are traced.
 - Tests: 2 more Convex tests (exact checkpoint, miss stands after recovery, cancellation keeps result, late booking excluded, Dispatch woken once, Recruiter-only locked).
 
 **Not done in Phase 2**: carrying a first objective through sign-up/onboarding; showing the objective on each approval row in Approvals; email notices (in-app only).
+
+## 13 December 2026: on for all, kill-switch screens, browser checks
+
+- **Rollout** changed to D11 (revised) above. Code: `lib/objectives/guard.ts` (`objectivesOff`), `objectives.ts`
+  (`status`, `setAvailability` with a note and an event, `staffStatus`, `setStopped` without a settings row),
+  `objectiveSettings` gains optional `changedAt`, `changedBy` and `note` (additive). Screens: the staff console's
+  "Selestial Objectives" switch (`src/components/staff/objectives-switch.tsx`) and the Owner's "Stop all objective
+  work" on `/app/objectives`, each asking first and saying what it leaves alone.
+- **Browser checks**: `tests/objectives/run.mjs` mounts the real Today section, Recruiter section, plan card, list
+  and detail page over answers written through the real backend (`convex/objectivesScreens.test.ts` with
+  `OBJECTIVES_SCREENS_OUT=tests/fixtures/objectivesScreens.json`). There are 16 checks: requests only open a chat
+  and are never sent; Start sends the reviewed revision; Stop and the Owner's stop ask first; Office sees nothing; a
+  Manager gets no Owner's stop; no sideways scrolling on a phone; reduced motion. It runs in CI's "Interactions in a
+  browser" job. Locally it needs `PLAYWRIGHT_CHROMIUM=/opt/pw-browsers/chromium` where Playwright's own build
+  isn't installed.
+- **Fixes the screenshots found**: the title now reads "for the House Cleaner role", and the plan card lists each
+  action that waits for approval instead of one run-on line.
+- **Shared scenario**: `tests/objectivesHarness.ts` (`setup`, `cleaner`, `request`) is used by
+  `convex/objectives.test.ts` and the fixture writer.
+- **Tests**: `convex/objectives.test.ts` (11, including on-by-default with no row, the Owner's stop without a row,
+  and the staff switch), `objectivesScreens.test.ts`, the rule and component tests, the navigation test, and the
+  browser checks (16).
+- **Not run here**: backend journeys (they need a Clerk development key).
+

@@ -256,7 +256,7 @@ async function recruiterPlan(ctx: Ctx, access: Access, request: RecruiterRequest
   if (!summaryParts.length) summaryParts.push("No applicants or cleaners in onboarding match this yet.");
   if (need && active < target) summaryParts.push(`That's fewer applicants than the ${target} you want, so new applications will be needed. Recruiter can't source candidates on its own; share the application link to bring more in.`);
 
-  const title = `Get ${plural(target, "new cleaner")} ready${need ? ` for ${need.title}` : ""}`;
+  const title = `Get ${plural(target, "new cleaner")} ready${need ? ` for the ${need.title} role` : ""}`;
   const scopeWords = [
     uniqueZips.length ? `Works in: ${uniqueZips.slice(0, 12).join(", ")}${uniqueZips.length > 12 ? ` and ${uniqueZips.length - 12} more` : ""}` : "Area: not chosen yet",
     minWeekdays === 0 ? "Availability: any" : minWeekdays === 5 ? "Availability: Monday to Friday" : `Availability: at least ${plural(minWeekdays, "weekday")}`,

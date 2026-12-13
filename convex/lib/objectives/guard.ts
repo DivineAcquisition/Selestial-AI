@@ -27,8 +27,9 @@ export async function objectiveSettings(ctx: Ctx, companyId: Doc<"companies">["_
 export async function objectivesOff(ctx: Ctx, companyId: Doc<"companies">["_id"]): Promise<string | null> {
   if (objectivesPaused()) return "Objectives are paused by Selestial.";
   const settings = await objectiveSettings(ctx, companyId);
-  if (!settings?.enabled) return "Objectives aren't available for this company yet.";
-  if (settings.stopped) return "Objective work is stopped for this company.";
+  // On for every company (owner decision D11, revised): only a row Selestial staff switched off turns it off.
+  if (settings && !settings.enabled) return "Selestial has turned objectives off for this company.";
+  if (settings?.stopped) return "Objective work is stopped for this company.";
   return null;
 }
 
