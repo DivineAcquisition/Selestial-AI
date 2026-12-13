@@ -35,6 +35,15 @@ const OWNER: Record<Row["owner"], { label: string; variant: "success" | "info" |
 };
 const WORKFLOW: Record<Row["workflow"], string> = { hiring: "Hiring", sales: "Sales", care: "Care", retention: "Retention", dispatch: "Dispatch", quality: "Quality", finance: "Invoices", booking: "Booking", general: "Email" };
 
+/** Why an attachment can't be opened yet, in a few words beside its name. */
+function attachmentNote(file: { state: string; gate: "ready" | "checking" | "unfinished" | "refused" | null }): string {
+  if (file.state === "waiting") return "(saving…)";
+  if (file.state !== "stored") return "(not kept)";
+  if (file.gate === "checking") return "(checking…)";
+  if (file.gate === "unfinished") return "(check didn't finish)";
+  return "(not accepted)";
+}
+
 function when(at: number | null): string {
   return at ? new Date(at).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
 }
@@ -168,13 +177,13 @@ function Thread({ threadId }: { threadId: Id<"emailThreads"> }) {
                 <ul className="flex flex-wrap gap-2">
                   {item.attachments.map((file) => (
                     <li key={file.index}>
-                      {file.state === "stored" ? (
+                      {file.state === "stored" && (file.gate === "ready" || file.gate === null) ? (
                         <Button size="xs" variant="outline" className="max-w-full" title={file.name} disabled={busy} onClick={() => void run(() => openInNewTab(async () => (await openFile({ companyId, inboundId: item.id as Id<"emailInbound">, index: file.index })).url))}>
                           <Paperclip aria-hidden /> <span className="truncate">{file.name}</span>
                         </Button>
                       ) : (
                         <span className="inline-flex max-w-full items-center gap-1 rounded-md border border-border px-2 py-1 text-xs text-muted-foreground" title={file.why ?? file.name}>
-                          <Paperclip className="size-3.5 shrink-0" aria-hidden /> <span className="truncate">{file.name}</span> <span className="shrink-0">{file.state === "waiting" ? "(saving…)" : "(not kept)"}</span>
+                          <Paperclip className="size-3.5 shrink-0" aria-hidden /> <span className="truncate">{file.name}</span> <span className="shrink-0">{attachmentNote(file)}</span>
                         </span>
                       )}
                     </li>

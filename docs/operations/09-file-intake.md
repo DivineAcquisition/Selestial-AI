@@ -66,6 +66,7 @@ Tests: `convex/fileIntake.test.ts`.
 | Help & Support attachments | any_attachment | no |
 | Texting evidence | document | no |
 | Data migration files | data_import | no |
+| Email attachments received on a company's business email (`emailInbound.attachmentDone`, source `email.attachment`) | document (the receiving side already takes only PDF, images, text, CSV, Word and Excel up to 10 MB) | yes: sent from outside the workspace |
 | Applicant Brief imports (`applicantBriefs.ts`) | own pipeline, same scanner | no |
 | Company Knowledge uploads (`knowledgeSources.ts`, from `main`) | own pipeline: format detected from the bytes, recordings up to 500 MB; not scanned, no `fileChecks` record | no |
 
@@ -184,4 +185,21 @@ prove nothing).
 - the newest quarantined and held (`scan_failed`) files, with their source, declared type, detected type and
   reason, and whether each is a legacy file. File contents are never shown.
 
-It has no screen in the staff console yet.
+Staff › Reliability (`/staff/reliability`, `src/components/staff/reliability.tsx`) shows it: whether a scanner
+is set up, the week's counts, and each held or refused file with why. It never shows an address to open a
+file. "Check older files" starts the legacy type check (`fileChecks.startLegacyCheck`, admins only; safe to
+start again).
+
+## Email attachments
+
+An attachment someone emails to a company's business address is kept only if the receiving side allows its
+type and size (`convex/emailInbound.ts`). It is then admitted like an upload, as `document`, from outside the
+workspace:
+
+- while its check runs, the Inbox shows "(checking…)" beside its name and `managedEmail.openAttachment` gives
+  no address;
+- a file whose bytes aren't the type it says is quarantined: the Inbox shows "(not accepted)" and it never opens;
+- a file intake refuses outright (its type isn't one uploads take) is deleted at once and shown as "not kept".
+
+Attachments kept before this change have no record and are served as legacy files until the legacy check reaches
+them. Test: `convex/managedEmail.test.ts`, "holds an emailed attachment until its contents are checked".

@@ -23,6 +23,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
 import { staffMutation } from "./lib/builders";
+import { admitFile } from "./lib/files/intake";
 import { normalAddress } from "./lib/compliance/recipients";
 import { receive as careReceive } from "./lib/clientCare/intake";
 import { addressOf } from "./lib/email/senders";
@@ -355,7 +356,9 @@ export const storeAttachments = internalAction({
           await done(file.ok ? "blocked" : "failed", { why: file.ok ? "Larger than 10 MB, so it wasn't kept." : "The file couldn't be downloaded." });
           continue;
         }
-        const storageId = await ctx.storage.store(new Blob([blob], { type: attachment.contentType }));
+        // Stored under its lower-case type (and "image/jpg" as "image/jpeg") so intake reads the type it was allowed as.
+        const type = attachment.contentType.toLowerCase() === "image/jpg" ? "image/jpeg" : attachment.contentType.toLowerCase();
+        const storageId = await ctx.storage.store(new Blob([blob], { type }));
         await done("stored", { storageId, size: blob.size });
       } catch {
         await done("failed", { why: "The file couldn't be downloaded." });
@@ -372,7 +375,21 @@ export const attachmentDone = internalMutation({
       if (args.storageId) await ctx.storage.delete(args.storageId);
       return;
     }
-    const attachments = (row.attachments ?? []).map((a) => (a.providerAttachmentId === args.providerAttachmentId ? { ...a, state: args.state, ...(args.storageId ? { storageId: args.storageId } : {}), ...(args.why ? { why: args.why } : {}), ...(args.size !== undefined ? { size: args.size } : {}) } : a));
+    let state = args.state;
+    let why = args.why;
+    let storageId = args.storageId;
+    if (state === "stored" && storageId) {
+      // Held like any upload until its contents are checked against its type (convex/lib/files/intake.ts):
+      // openAttachment hands out no address before then.
+      const admitted = await admitFile(ctx, { storageId, policy: "document", source: "email.attachment", companyId: row.companyId, fromLink: true });
+      if ("refused" in admitted) {
+        await ctx.storage.delete(storageId);
+        state = "blocked";
+        why = "This kind of file isn't opened in Selestial. Ask them to send it another way if you need it.";
+        storageId = undefined;
+      }
+    }
+    const attachments = (row.attachments ?? []).map((a) => (a.providerAttachmentId === args.providerAttachmentId ? { ...a, state, ...(storageId ? { storageId } : {}), ...(why ? { why } : {}), ...(args.size !== undefined ? { size: args.size } : {}) } : a));
     await ctx.db.patch(row._id, { attachments });
   },
 });

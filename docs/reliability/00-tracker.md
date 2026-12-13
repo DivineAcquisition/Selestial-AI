@@ -76,11 +76,11 @@ The findings were written against `3a9d79a`. All eight were still present on `b0
 | 06 | Sign-in and workspace recovery (F08) | Done | See "Batch 06" below |
 | 07 | Drafts (F05) | Done | See "Batch 07" below |
 | 08 | Agent message dedupe (F06), swallowed failures (F07) | Done | See "Batch 08" and "Batches 04–05" below |
-| 09 | Integrations and messaging health | Not started | |
-| 10 | Tenant isolation and admin security | Not started | |
+| 09 | Integrations and messaging health | Done (email attachments admitted; integrations reviewed, no gap needing code) | See "Batch 09" below |
+| 10 | Tenant isolation and admin security | Partly done: every entry point this work added is tested against another company | `convex/reliabilityIsolation.test.ts`; see "Batch 10" below |
 | 11 | Customer recovery components | Not started | |
 | 12 | Monitoring and incidents | Partly done: checks for client failures, plan payments and held uploads | See "Batch 12" below |
-| 13 | Staff Reliability & Security workspace | Not started | |
+| 13 | Staff Reliability & Security workspace | Done (Staff › Reliability) | See "Batch 13" below |
 | 14 | Performance and failure simulation | Not started | |
 | 15 | Release gates (F04), verification, docs | F04 done; final verification pending | See "Batch 15" below |
 
@@ -201,8 +201,7 @@ it was uploaded, with placeholder bytes. They now upload real file headers and c
 
 Known limits:
 
-- Inbound email attachments (`managedEmail`) have no intake record, so they are served as legacy. Admitting
-  them is left for Batch 09 (integrations).
+- ~~Inbound email attachments have no intake record.~~ Admitted in Batch 09.
 - Marketing videos up to 200 MB are still loaded whole to scan, as before.
 
 ## Batch 06: sign-in and workspace recovery (F08)
@@ -420,5 +419,65 @@ Tests: `convex/reliabilityChecks.test.ts` (3):
 - a processing debit waits 10 days;
 - held and stuck uploads are grouped separately, and a settled one closes.
 
-Not done: a staff screen for these (Batch 13). They appear in Staff › Operations like every other incident.
+They appear in Staff › Operations like every other incident. The evidence behind them (held files, screen
+failures) is on Staff › Reliability (Batch 13).
 
+## Batch 09: integrations and messaging
+
+**Email attachments (the gap Batch 03 left).** An attachment received on a company's business email was
+stored with no intake record, so it was served as a legacy file without a content check.
+
+- `emailInbound.attachmentDone` now admits each kept attachment as `document`, from outside the workspace,
+  source `email.attachment`.
+- A file intake refuses is deleted at once and marked "not kept".
+- The stored type is lower-cased, and `image/jpg` is stored as `image/jpeg`, so intake reads the type the
+  receiving side allowed.
+- `managedEmail.thread` gives each attachment its gate. The Inbox shows "(checking…)", "(check didn't
+  finish)" or "(not accepted)" instead of a button that would fail.
+- Test: `convex/managedEmail.test.ts`, through the real receive path (stubbed email service). A real PDF opens;
+  HTML bytes sent as a PDF never get an address; a file is held while its check runs.
+
+**Reviewed, no change needed:**
+
+| Area | What exists | Verdict |
+| --- | --- | --- |
+| Connection health | `mailboxes`, `google`, `connectors`, `quickbooks`, `texting`, `providerHealth`, `inboundProcessing`, `stuckSends` checks; `webhook_failed` signals | Each integration already raises an incident with an owner action. |
+| Agent run limits (Batch 08 remainder) | `agents/runtime/loop.ts` `checkpoint`: step limit, per-run cost budget, timeout, the agent's daily budget, kill switches and plan checks before every model turn; `sweep` fails a run quiet for 15 minutes | Bounded. |
+| Model call retries | The Anthropic SDK retries twice. OpenRouter generation is not retried by `providerFetch`, by design: a lost generation is uncertain and may already be billed. | Left as is. A loop-level retry would multiply calls and AI charges. |
+
+## Batch 10 (part): tenant isolation
+
+`convex/reliabilityIsolation.test.ts` calls every entry point this work added with another company's id or
+record. Each is refused with "not found", and nothing is read or changed:
+
+- `drafts.mine`, `drafts.save` and `drafts.clear`;
+- `fileChecks.retry`;
+- `clientFailures.report`;
+- `agentChat.send` with a client key;
+- `billingWorkspace.checkPayment`.
+
+The staff queries added here (`clientFailures.recent`, and the `fileChecks.overview` screen) refuse company
+members (`convex/clientFailures.test.ts`, `convex/fileIntake.test.ts`).
+
+Not done: a review of the platform's other ~1,000 public functions. The PR #312 work and the existing builders
+cover authorization; this batch did not repeat that audit.
+
+## Batch 13: Staff › Reliability
+
+`/staff/reliability` (`src/components/staff/reliability.tsx`, in the Platform group of the staff navigation):
+
+- **File intake.** Whether a virus scanner is set up, said plainly ("not set up": files are recorded "not
+  scanned", never described as safe). It also shows the week's counts and each held or refused file, with its
+  source, declared and detected type, size and reason. There is no address to open a file. "Check older files"
+  starts the legacy type check (admins only; safe to start again).
+- **Screen failures, last 24 hours.** From `clientFailures.recent`: reports grouped by area, kind and route,
+  with reports, people and companies counted from the one-way hashes. No text, no ids and no names exist to
+  show.
+
+Incidents raised from both stay on Staff › Operations. This page is the evidence behind them.
+
+Tests:
+
+- `src/components/staff/reliability.test.tsx` (2): what the page says, and that it shows no addresses;
+- `convex/clientFailures.test.ts`: grouping, the 24-hour window, and that it is staff-only;
+- `convex/fileIntake.test.ts`: the staff intake view and the legacy check, and that both are staff-only.

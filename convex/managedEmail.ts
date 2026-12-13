@@ -18,7 +18,7 @@ import { healthOf, MANAGED_WAITING, queueThreadEmail, resumeManagedWaiting } fro
 import { addressOf } from "./lib/email/senders";
 import { companyLetter } from "./lib/email/templates/company";
 import { notAllowed, notFound, userError } from "./lib/errors";
-import { fileView } from "./lib/files/intake";
+import { fileGate, fileView, type FileGate } from "./lib/files/intake";
 import { recordEvent, byMember } from "./lib/events";
 import { companyBrand } from "./lib/messaging/companyMail";
 import { allow } from "./lib/rateLimit";
@@ -331,9 +331,12 @@ export const thread = companyQuery({
       .withIndex("by_thread", (q) => q.eq("threadId", row._id))
       .order("desc")
       .take(100);
+    // Whether each kept attachment can be opened yet: held while its check runs, refused if the check didn't accept it.
+    const gates = new Map<string, FileGate>();
+    for (const email of received) for (const file of email.attachments ?? []) if (file.state === "stored" && file.storageId) gates.set(file.storageId, await fileGate(ctx, file.storageId));
     const items = [
-      ...sent.map((message) => ({ kind: "sent" as const, id: message._id as string, at: message.sentAt ?? message.queuedAt, from: message.sentFrom ?? null, subject: message.subject ?? null, text: message.body, html: null, status: message.status, problem: message.problem ?? null, byAgent: message.agent ?? null, byPerson: message.authorId ? true : false, attachments: [] as { name: string; type: string; state: string; why: string | null; index: number }[], automatic: false, verified: true, handledBy: null as string | null })),
-      ...received.map((email) => ({ kind: "received" as const, id: email._id as string, at: email.receivedAt, from: email.fromName ? `${email.fromName} <${email.from}>` : email.from, subject: email.subject ?? null, text: email.purgedAt ? "[Removed after the retention period]" : (email.replyText || email.text || ""), html: email.purgedAt ? null : (email.html ?? null), status: email.status, problem: null, byAgent: null, byPerson: false, attachments: (email.attachments ?? []).map((file, index) => ({ name: file.filename, type: file.contentType, state: file.state, why: file.why ?? null, index })), automatic: email.automatic ?? false, verified: email.verifiedSender ?? false, handledBy: email.handledBy ?? null })),
+      ...sent.map((message) => ({ kind: "sent" as const, id: message._id as string, at: message.sentAt ?? message.queuedAt, from: message.sentFrom ?? null, subject: message.subject ?? null, text: message.body, html: null, status: message.status, problem: message.problem ?? null, byAgent: message.agent ?? null, byPerson: message.authorId ? true : false, attachments: [] as { name: string; type: string; state: string; why: string | null; index: number; gate: FileGate | null }[], automatic: false, verified: true, handledBy: null as string | null })),
+      ...received.map((email) => ({ kind: "received" as const, id: email._id as string, at: email.receivedAt, from: email.fromName ? `${email.fromName} <${email.from}>` : email.from, subject: email.subject ?? null, text: email.purgedAt ? "[Removed after the retention period]" : (email.replyText || email.text || ""), html: email.purgedAt ? null : (email.html ?? null), status: email.status, problem: null, byAgent: null, byPerson: false, attachments: (email.attachments ?? []).map((file, index) => ({ name: file.filename, type: file.contentType, state: file.state, why: file.why ?? null, index, gate: file.storageId ? (gates.get(file.storageId) ?? null) : null })), automatic: email.automatic ?? false, verified: email.verifiedSender ?? false, handledBy: email.handledBy ?? null })),
     ].sort((a, b) => a.at - b.at);
     const application = row.applicationId ? await ctx.db.get(row.applicationId) : null;
     return {

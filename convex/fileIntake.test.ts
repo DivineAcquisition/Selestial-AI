@@ -6,7 +6,7 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { company, refusal, start } from "../tests/harness";
+import { company, person, refusal, staffWith, start } from "../tests/harness";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { discardUpload, freshUpload } from "./lib/uploads";
@@ -294,5 +294,26 @@ describe("serving", () => {
       expect(response.headers.get("x-content-type-options")).toBe("nosniff");
       expect(response.headers.get("content-security-policy")).toMatch(/sandbox/);
     }
+  });
+});
+
+describe("the staff view of intake", () => {
+  it("shows staff held and refused files with why and no address, and keeps it from companies", async () => {
+    const t = start();
+    const a = await company(t, "owner-a", "Alpha Cleaning");
+    const storageId = await t.run((ctx) => ctx.storage.store(new Blob([SVG], { type: "application/pdf" })));
+    await t.run((ctx) => admitFile(ctx, { storageId, policy: "document", source: "test.upload", companyId: a.companyId, fromLink: true }));
+    const [check] = await t.run((ctx) => ctx.db.query("fileChecks").collect());
+    await t.action(internal.fileChecks.inspect, { checkId: check._id });
+
+    expect(await refusal(a.as.query(api.fileChecks.overview, {}))).toBeTruthy();
+    expect(await refusal(a.as.mutation(api.fileChecks.startLegacyCheck, {}))).toBeTruthy();
+
+    await staffWith(t, { subject: "staff-ops", email: "ops@selestial.test", name: "Ops" }, []);
+    const staff = t.withIdentity(person("staff-ops", { email: "ops@selestial.test" }));
+    const view = await staff.query(api.fileChecks.overview, {});
+    expect(view.flagged).toEqual([expect.objectContaining({ source: "test.upload", status: "rejected", fromLink: true, declaredType: "application/pdf", legacy: false })]);
+    expect(JSON.stringify(view)).not.toMatch(/https?:\/\//);
+    expect(await staff.mutation(api.fileChecks.startLegacyCheck, {})).toEqual({ started: true });
   });
 });

@@ -3,7 +3,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { addMember, company, start, type T } from "../tests/harness";
+import { addMember, company, person, refusal, staffWith, start, type T } from "../tests/harness";
 import { api, internal } from "./_generated/api";
 
 const NOW = Date.UTC(2026, 11, 13, 15, 0);
@@ -99,5 +99,26 @@ describe("client failure reports (audit finding 07)", () => {
     vi.setSystemTime(NOW + 8 * 24 * 60 * MINUTE);
     await t.mutation(internal.operations.runCheck, { check: "client_failures" });
     expect(await signals(t)).toHaveLength(0);
+  });
+  it("shows staff the last day's failures grouped by where, with counts only, and no one else", async () => {
+    const t = start();
+    const a = await company(t, "owner-a", "Alpha Cleaning");
+    const b = await company(t, "owner-b", "Beta Cleaning");
+    for (const who of [a, b]) await who.as.mutation(api.clientFailures.report, { companyId: who.companyId, area: "inbox.read", kind: "server", route: "/app/inbox/k17abc123def456" });
+    await a.as.mutation(api.clientFailures.report, { companyId: a.companyId, area: "setup.save", kind: "network", route: "/app/setup" });
+    // A day-old report is no longer counted.
+    await t.run((ctx) => ctx.db.insert("opsSignals", { kind: "client_failure", source: "billing.refresh|server|/app/settings/billing", detail: "server", at: NOW - 25 * 60 * MINUTE, reporter: "0".repeat(16), workspace: "1".repeat(16) }));
+
+    expect(await refusal(a.as.query(api.clientFailures.recent, {}))).toBeTruthy();
+
+    await staffWith(t, { subject: "staff-ops", email: "ops@selestial.test", name: "Ops" }, []);
+    const staff = t.withIdentity(person("staff-ops", { email: "ops@selestial.test" }));
+    const view = await staff.query(api.clientFailures.recent, {});
+    expect(view.capped).toBe(false);
+    expect(view.failures).toEqual([
+      expect.objectContaining({ area: "inbox.read", kind: "server", route: "/app/inbox/:id", reports: 2, people: 2, workspaces: 2 }),
+      expect.objectContaining({ area: "setup.save", kind: "network", route: "/app/setup", reports: 1, people: 1, workspaces: 1 }),
+    ]);
+    expect(JSON.stringify(view)).not.toContain(a.companyId);
   });
 });
