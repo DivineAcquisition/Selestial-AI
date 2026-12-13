@@ -2,6 +2,21 @@
 
 A short record so a later session can resume accurately. Newest entry first.
 
+## 13 December 2026, Phase 5 (part 1): a complaint holds a return offer through resolution
+
+- **Done:** [09-cross-agent.md](09-cross-agent.md).
+  - `openConcernsFor` counts both open Retention cases and complaints Care is still handling. It is checked when an
+    offer is prepared, submitted and sent.
+  - A held offer goes back to *proposed*, so after resolution the same offer is submitted again. Before, it was
+    blocked and then dead for 90 days.
+- **Demonstration:** `retentionComplaintHold.test.ts` runs from complaint to resolution to a single send. It fails
+  without the Care check. The test has a 20-second limit, the repository's convention for a long journey.
+- **Next in Phase 5:**
+  - workflows for the other agents, starting with Care and Retention;
+  - one place to find every workflow;
+  - per-record intervention;
+  - the mobile view of running work.
+
 ## 13 December 2026: the price of AI-written follow-ups
 
 - **The owner's decision:** "you set the price for AI written follow-ups". The price is 1 credit per

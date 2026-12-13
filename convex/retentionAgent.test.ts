@@ -501,7 +501,7 @@ describe("relationships at the right level", () => {
     await flush(s.t);
     expect(mockEmails.slice(sentBefore).filter((row) => row.to === "dana@example.com")).toEqual([]);
     const returnCase = (await s.cases()).find((row) => row.kind === "reactivation")!;
-    expect((await s.detail(returnCase._id)).actions.find((row) => row.kind === "return_offer")).toMatchObject({ status: "blocked", result: expect.stringContaining("No offer goes out over an unresolved concern") });
+    expect((await s.detail(returnCase._id)).actions.find((row) => row.kind === "return_offer")).toMatchObject({ status: "proposed", result: expect.stringContaining("No offer goes out over an unresolved concern") });
     delete process.env.EMAIL_PROVIDER;
   });
 });
