@@ -98,5 +98,15 @@ for (const src of [...new Set(scripts)].slice(0, 80)) {
 }
 check("no provider secret in the browser bundle", !leaked, leaked);
 
+// Expand's price is internal: not in any script a public pricing page loads (convex/lib/billing/publicCatalog.test.ts).
+const priced = [];
+for (const page of ["/", "/pricing", "/waitlist/expand", "/waitlist/enterprise"]) {
+  const pageScripts = [...(await get(page)).body.matchAll(/\/_next\/static\/[^"']+\.js/g)].map((match) => match[0]);
+  for (const src of [...new Set(pageScripts)].slice(0, 80)) {
+    if (/\b49900\b|\b499_00\b/.test(await (await fetch(`${BASE}${src}`)).text())) priced.push(`${page} ${src}`);
+  }
+}
+check("Expand's price is in no script a public pricing page loads", priced.length === 0, [...new Set(priced)].join(", "));
+
 console.log(failed ? `\n${failed} check(s) failed.` : "\nAll smoke checks passed.");
 process.exit(failed ? 1 : 0);
