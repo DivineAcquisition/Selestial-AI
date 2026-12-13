@@ -129,9 +129,9 @@ All four run through Company Chat with the mock model in `convex/workflowsChat.t
 
 ## Not built here
 
-- **Pausing or resuming a single workflow.** Workflows have no pause state yet. The company-wide staff
-  switch and each agent's own pause exist. What a workflow pause should mean is an open question for the
-  owner (see the ledger).
+- **Pausing, resuming or deleting a workflow.** By the owner's decision, no agent does these. A person
+  does them in the agent's Playbook, which is how people reach the workflow builder. Chat explains them and
+  links to them. Pause itself is Phase 4 work: pausing falls back to the agent's Playbook (see the ledger).
 - **Comparing two published revisions in chat.** Chat compares the draft with what is live. The revision
   history stays on the screen.
 - **Retention, Care, Quality, Marketing and Prospector as Workflows.** These are Phase 5.
