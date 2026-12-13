@@ -28,7 +28,16 @@ A short record so a later session can resume accurately. Newest entry first.
   the second edit that keeps the first, and "no evidence" for a customer with no follow-ups.
 - **Off by default:** unchanged. A chat draft changes nothing live. No company is switched on, nothing was deployed,
   and no paid model was called.
-- **Tests:** see the entry's last update below.
+- **Tests:**
+  - `workflowsChat.test.ts`: 7, new.
+  - `retentionAgent.test.ts`: 42, 1 new.
+  - `npm run lint`: 0 errors, 16 warnings, none in files this work touches.
+  - `tsc --noEmit` for the site and for `convex/`.
+  - `npx vitest run`: 537 files; 4,730 tests, 4,704 passed and 25 skipped.
+    - The one failure was the new Retention test counting an email the test before it sent. It now counts only
+      emails sent after the approval: 42 of 42 pass, and the test still fails without the hold.
+  - `npm run build` with `CONVEX_DEPLOY_KEY` unset (site only).
+  - `node tests/interaction/run.mjs`: 49 of 49.
 - **Phases:** Phase 3 done, except pausing and resuming a single workflow, which needs the owner's decision.
   Phases 4 to 6 not started.
 - **Open decisions:**
