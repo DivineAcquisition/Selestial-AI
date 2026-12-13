@@ -85,11 +85,14 @@ None added. The work uses ones that already exist:
 
 ### Tests
 
-Full suite on the final code (`npx vitest run`, on the last code commit):
+Full suite on the final code (`npx vitest run`, on the branch after it took in `main` up to #317):
 
-- **537 test files passed, 2 skipped;**
-- **4,707 tests passed, 25 skipped;**
-- exit 0, in 264 s.
+- **545 test files passed, 2 skipped;**
+- **4,768 tests passed, 25 skipped;**
+- exit 0, in 245 s.
+
+Before that merge, the branch alone gave 537 files and 4,707 tests passed. The other 61 come from `main`
+(#314, #317).
 
 Against the baseline (527 files and 4,641 tests passed, 25 skipped):
 
