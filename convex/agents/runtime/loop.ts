@@ -19,8 +19,8 @@ import { readStoredFile } from "../../lib/files/read";
 import { postRunState } from "../chat/feed";
 import { relatedMemory } from "../memory/embed";
 import { MEMORY_RULE, memoryLine, recentMemory } from "../memory/store";
-import { runToolCall, logStep } from "./gate";
-import { innerCall } from "./stepWords";
+import { logStep, REPEATS_TO_STOP, runToolCall } from "./gate";
+import { actionLabel, innerCall, pastTense } from "./stepWords";
 import { costMicros, ProviderError, type ImageRef, type LLMMessage } from "./provider";
 import { agentContext } from "../../intelligence/context";
 import { chargeLapsed, openRunCharge, reserveRunCharge, settleRunCharge } from "../../intelligence/charging";
@@ -49,6 +49,28 @@ export function fitTranscript(messages: LLMMessage[]): string {
     json = JSON.stringify(trimmed);
   }
   return json;
+}
+
+/**
+ * Why a run paused, and what it had finished by then: "Reached the limit of 12 steps. Done: Created the customer;
+ * Prepared the quote." The finished steps are its executed actions, in order, by their plain labels.
+ */
+export async function pausedWords(ctx: MutationCtx, run: Doc<"agentRuns">, why: string): Promise<string> {
+  const steps = await ctx.db
+    .query("agentRunSteps")
+    .withIndex("by_run_index", (q) => q.eq("runId", run._id))
+    .take(200);
+  const done = [...new Set(steps.filter((step) => step.decision === "executed" || step.decision === "executed_reported").map((step) => pastTense(actionLabel(innerCall(step.tool ?? "tool", parseInput(step.input)).name))))];
+  if (!done.length) return `${why} Nothing was changed yet.`;
+  return `${why} Done: ${done.slice(0, 6).join("; ")}${done.length > 6 ? `; and ${done.length - 6} more` : ""}. Start it again to carry on from here.`;
+}
+
+function parseInput(input: string | undefined): unknown {
+  try {
+    return input ? JSON.parse(input) : null;
+  } catch {
+    return null;
+  }
 }
 
 export async function finish(ctx: MutationCtx, run: Doc<"agentRuns">, status: "done" | "failed" | "stopped", words: string): Promise<void> {
@@ -216,12 +238,15 @@ export const checkpoint = internalMutation({
       const may = await mayRun(ctx, run.companyId, run.agent);
       if (!may.ok) return (await finish(ctx, run, "stopped", may.why), { ok: false });
     }
-    if (run.turns >= run.limits.maxSteps) return (await finish(ctx, run, "stopped", `Reached the limit of ${run.limits.maxSteps} steps.`), { ok: false });
-    if (run.costMicros >= run.limits.maxCostMicros) return (await finish(ctx, run, "stopped", "Reached this run's budget."), { ok: false });
-    if (run.startedAt !== undefined && now - run.startedAt > run.limits.timeoutMs) return (await finish(ctx, run, "stopped", "Ran out of time."), { ok: false });
+    // A limit pauses the run and says what it finished, so the person sees where it stopped (section 17).
+    const limited = async (why: string) => (await finish(ctx, run, "stopped", await pausedWords(ctx, run, why)), { ok: false as const });
+    if ((run.repeats ?? 0) >= REPEATS_TO_STOP) return limited("Paused: it kept repeating the same action without making progress.");
+    if (run.turns >= run.limits.maxSteps) return limited(`Reached the limit of ${run.limits.maxSteps} steps.`);
+    if (run.costMicros >= run.limits.maxCostMicros) return limited("Reached this run's budget.");
+    if (run.startedAt !== undefined && now - run.startedAt > run.limits.timeoutMs) return limited("Ran out of time.");
     const settings = await settingsOf(ctx, run.companyId, run.agent);
     if (settings?.dailyBudgetMicros !== undefined && ((await usageToday(ctx, run.companyId, run.agent, now))?.costMicros ?? 0) >= settings.dailyBudgetMicros) {
-      return (await finish(ctx, run, "stopped", "Reached today's budget for this agent."), { ok: false });
+      return limited("Reached today's budget for this agent.");
     }
     const inbox = run.inbox ?? [];
     await ctx.db.patch(run._id, { heartbeatAt: now, ...(inbox.length ? { inbox: [] } : {}) });

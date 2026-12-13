@@ -75,6 +75,8 @@ export const agentRuntimeTables = {
     /** Estimated model cost in millionths of a US dollar, from the registry's published rates. */
     costMicros: v.number(),
     limits: v.object({ maxSteps: v.number(), maxCostMicros: v.number(), timeoutMs: v.number() }),
+    /** Tool calls refused for repeating an identical earlier call in this run (gate.ts, REPEAT_LIMIT). Two stop the run. */
+    repeats: v.optional(v.number()),
     /**
      * The reasoning level the compute router gave this run (convex/intelligence/router.ts), from what started it:
      * the tier, the model it chose (absent when the deployment's own model was kept) and why.

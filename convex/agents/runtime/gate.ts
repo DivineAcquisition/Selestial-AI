@@ -140,6 +140,22 @@ export function holdReason(input: {
   return null;
 }
 
+/** Identical calls (same tool, same input) a run may make before the next is refused as a loop. */
+export const REPEAT_LIMIT = 3;
+/** Refused repeats after which the run stops. */
+export const REPEATS_TO_STOP = 2;
+export const REPEATED_WHY = "This exact call was already made several times in this task without progress.";
+/** How many of the run's recent steps called this tool with this same input. */
+async function identicalCalls(ctx: MutationCtx, run: Doc<"agentRuns">, tool: string, input: unknown): Promise<number> {
+  const same = redact(input);
+  const recent = await ctx.db
+    .query("agentRunSteps")
+    .withIndex("by_run_index", (q) => q.eq("runId", run._id))
+    .order("desc")
+    .take(60);
+  return recent.filter((step) => step.tool === tool && step.input === same).length;
+}
+
 /**
  * One tool call, start to finish. Throws only for a failure inside `execute`; the loop records it and the whole
  * transaction (including any partial write) is undone.
@@ -188,6 +204,15 @@ export async function runToolCall(ctx: MutationCtx, runId: Id<"agentRuns">, call
     if (!(error instanceof InputError)) throw error;
     await logStep(ctx, run, { ...base, idempotencyKey: undefined, decision: "invalid", why: error.message, input: rawInput });
     return answer({ status: "invalid_input", why: error.message }, true);
+  }
+
+  // 3b. Not the same call over and over. A model that sends one tool the same input again and again is not getting
+  // anywhere (a loop): after REPEAT_LIMIT identical calls in this run the next is refused, and a run refused
+  // REPEATS_TO_STOP times stops at its next checkpoint with a summary of what it finished (loop.ts).
+  if ((await identicalCalls(ctx, run, tool.name, input)) >= REPEAT_LIMIT) {
+    await ctx.db.patch(run._id, { repeats: (run.repeats ?? 0) + 1 });
+    await logStep(ctx, run, { ...base, idempotencyKey: undefined, decision: "blocked", why: REPEATED_WHY, input });
+    return answer({ status: "repeated", why: `${REPEATED_WHY} Use what the earlier calls returned, try a different approach, or finish and say what needs attention.` }, true);
   }
 
   // 4. Once.

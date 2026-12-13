@@ -508,13 +508,48 @@ describe("agent runtime", () => {
     it("stops at the step limit", async () => {
       const s = await setup();
       await s.enable("recruiter");
-      mockAgentLLM.script = Array.from({ length: 20 }, () => ({ toolCalls: [{ name: "t_read", input: { id: "a1" } }] }));
+      // Different reads each turn: progress, as far as the loop guard can tell, so the step limit is what stops it.
+      mockAgentLLM.script = Array.from({ length: 20 }, (_, i) => ({ toolCalls: [{ name: "t_read", input: { id: `a${i}` } }] }));
       const { runId } = (await s.enqueue("recruiter", "applications:1", "e1"))!;
       await settle(s.t);
       const run = await s.runOf(runId);
       expect(run.status).toBe("stopped");
       // The router's level for this run sets its step limit (standard work: Operational).
       expect(run.turns).toBe(LEVEL_LIMITS[2].maxSteps);
+      expect(run.error).toMatch(new RegExp(`^Reached the limit of ${LEVEL_LIMITS[2].maxSteps} steps\\. Nothing was changed yet\\.$`));
+    });
+
+    it("refuses a call repeated without progress, then pauses the run saying what it finished", async () => {
+      const s = await setup();
+      await s.enable("recruiter");
+      await s.level("recruiter.reply_inquiry", "execute");
+      // One real send, then the same read again and again: a loop.
+      mockAgentLLM.script = [
+        { toolCalls: [{ name: "t_send", input: { to: "maya@example.com", body: "Thanks for applying." } }] },
+        ...Array.from({ length: 8 }, () => ({ toolCalls: [{ name: "t_read", input: { id: "a1" } }] })),
+      ];
+      const { runId } = (await s.enqueue("recruiter", "applications:1", "e1"))!;
+      await settle(s.t);
+      const run = await s.runOf(runId);
+      // Three identical reads ran; the fourth and fifth were refused; the run stopped before a sixth.
+      expect(executed.filter((line) => line === "read:a1")).toHaveLength(3);
+      expect(executed.filter((line) => line.startsWith("send:"))).toHaveLength(1);
+      expect(run).toMatchObject({ status: "stopped", repeats: 2 });
+      expect(run.error).toMatch(/^Paused: it kept repeating the same action without making progress\. Done: .+\. Start it again to carry on from here\.$/);
+      const steps = await s.t.run((ctx) => ctx.db.query("agentRunSteps").withIndex("by_run_index", (q) => q.eq("runId", runId)).collect());
+      expect(steps.filter((step) => step.decision === "blocked" && /already made several times/.test(step.why ?? ""))).toHaveLength(2);
+      // The model was told why, so it can change course instead of trying again.
+      expect(JSON.stringify(mockAgentLLM.seen.at(-1)!.messages)).toContain("already made several times in this task without progress");
+    });
+
+    it("does not count the same read with different input as a repeat", async () => {
+      const s = await setup();
+      await s.enable("recruiter");
+      mockAgentLLM.script = [...["a1", "a2", "a1", "a2", "a1"].map((id) => ({ toolCalls: [{ name: "t_read", input: { id } }] })), { text: "Read them." }];
+      const { runId } = (await s.enqueue("recruiter", "applications:1", "e1"))!;
+      await settle(s.t);
+      expect(await s.runOf(runId)).toMatchObject({ status: "done" });
+      expect(executed).toHaveLength(5);
     });
 
     it("stops at the agent's daily budget", async () => {
@@ -524,7 +559,7 @@ describe("agent runtime", () => {
       const { runId } = (await s.enqueue("recruiter", "applications:1", "e1"))!;
       await settle(s.t);
       const run = await s.runOf(runId);
-      expect(run).toMatchObject({ status: "stopped", error: "Reached today's budget for this agent.", turns: 1 });
+      expect(run).toMatchObject({ status: "stopped", error: "Reached today's budget for this agent. Nothing was changed yet.", turns: 1 });
     });
 
     it("refuses sends past the daily send cap", async () => {
