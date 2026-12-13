@@ -27,6 +27,7 @@ import type * as agents_memory_store from "../agents/memory/store.js";
 import type * as agents_runtime_approvals from "../agents/runtime/approvals.js";
 import type * as agents_runtime_gate from "../agents/runtime/gate.js";
 import type * as agents_runtime_loop from "../agents/runtime/loop.js";
+import type * as agents_runtime_person from "../agents/runtime/person.js";
 import type * as agents_runtime_prompt from "../agents/runtime/prompt.js";
 import type * as agents_runtime_provider from "../agents/runtime/provider.js";
 import type * as agents_runtime_providers_anthropic from "../agents/runtime/providers/anthropic.js";
@@ -1193,6 +1194,7 @@ declare const fullApi: ApiFromModules<{
   "agents/runtime/approvals": typeof agents_runtime_approvals;
   "agents/runtime/gate": typeof agents_runtime_gate;
   "agents/runtime/loop": typeof agents_runtime_loop;
+  "agents/runtime/person": typeof agents_runtime_person;
   "agents/runtime/prompt": typeof agents_runtime_prompt;
   "agents/runtime/provider": typeof agents_runtime_provider;
   "agents/runtime/providers/anthropic": typeof agents_runtime_providers_anthropic;

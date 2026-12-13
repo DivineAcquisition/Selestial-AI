@@ -18,6 +18,7 @@ import { logStep, toolCtx } from "./gate";
 import { salesSettings } from "../../lib/sales/settings";
 import { anyToolFor } from "./registry";
 import { noteDecision } from "./runs";
+import { personStopReason } from "./person";
 import { bumpUsage, forPerson, stopReason } from "./settings";
 import { objectiveStopReason } from "../../lib/objectives/guard";
 
@@ -60,7 +61,11 @@ export async function afterRuntimeDecision(ctx: MutationCtx, approval: Doc<"appr
     return save(ctx, approval, { ok: false, detail });
   };
   if (!tool) return refuse("The tool is no longer available.");
-  const stop = (await stopReason(ctx, company, run.agent, forPerson(run))) ?? (await objectiveStopReason(ctx, run));
+  // Who the work is for is read again too: approving a step for someone who has since left does not do it for them.
+  const stop =
+    (await stopReason(ctx, company, run.agent, forPerson(run))) ??
+    (await personStopReason(ctx, run, tool.agent === "any" || tool.agent === run.agent ? [run.agent] : [run.agent, tool.agent])) ??
+    (await objectiveStopReason(ctx, run));
   if (stop) return refuse(stop);
   // The plan, checked again as the run's own checkpoint does: an approval made under a plan the company has since
   // left (a downgrade, a lapsed trial) carries out nothing. Prospector is sold apart and checks its own allowance.
@@ -103,6 +108,26 @@ export async function afterRuntimeDecision(ctx: MutationCtx, approval: Doc<"appr
   await recordEvent(ctx, { companyId: run.companyId, type: "agent_runtime.approved_done", actor: decidedBy, subject: { table: "agentRuns", id: run._id }, data: { tool: tool.name, approvalId: approval._id } });
   await noteDecision(ctx, run._id, approval._id, `A person approved "${approval.summary}" and it was carried out: ${done.summary}`);
   return save(ctx, approval, { ok: true, detail: done.summary });
+}
+
+/**
+ * A person stopped the run (agent chat's Stop, or deleting the chat). What it left waiting for a decision is withdrawn
+ * with it, so nobody can approve it afterwards and have it happen anyway. What the run already did stays done.
+ */
+export async function withdrawRunProposals(ctx: MutationCtx, run: Doc<"agentRuns">, by: Doc<"members">, words: string): Promise<number> {
+  let withdrawn = 0;
+  for (const approvalId of run.waitingOn ?? []) {
+    const approval = await ctx.db.get(approvalId);
+    if (!approval || approval.companyId !== run.companyId || approval.status !== "pending" || approval.proposal?.kind !== "agent_runtime") continue;
+    const now = Date.now();
+    await ctx.db.patch(approval._id, { status: "skipped", decidedBy: by._id, decidedAt: now, note: words, carriedOut: { ok: false, detail: words, at: now } });
+    const step = await ctx.db.get(approval.proposal.stepId);
+    if (step && step.runId === run._id && step.decision === "proposed") await settleStep(ctx, step, { decision: "refused", why: words });
+    await recordEvent(ctx, { companyId: run.companyId, type: "approval.withdrawn", actor: { kind: "member", memberId: by._id }, subject: { table: "approvals", id: approval._id }, data: { action: approval.action, runId: run._id } });
+    withdrawn++;
+  }
+  if (run.waitingOn?.length) await ctx.db.patch(run._id, { waitingOn: [] });
+  return withdrawn;
 }
 
 export async function afterRuntimeExpiry(ctx: MutationCtx, approval: Doc<"approvals">): Promise<void> {

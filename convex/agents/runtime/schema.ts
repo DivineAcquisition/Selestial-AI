@@ -197,6 +197,8 @@ export const agentRuntimeTables = {
     createdAt: v.number(),
     stoppedAt: v.optional(v.number()),
     stoppedBy: v.optional(v.id("members")),
+    /** Why it stopped by itself, when it did (person.ts: the person who asked no longer has access). */
+    stoppedWhy: v.optional(v.string()),
   })
     .index("by_company_active", ["companyId", "active"])
     .index("by_company_agent", ["companyId", "agent"]),

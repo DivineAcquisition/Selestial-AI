@@ -11,6 +11,7 @@ import { internal } from "../../_generated/api";
 import type { Doc, Id } from "../../_generated/dataModel";
 import { internalMutation, type MutationCtx } from "../../_generated/server";
 import type { Agent } from "../../lib/statuses";
+import { personStopReason } from "./person";
 import { enqueueAgentRun } from "./runs";
 
 const HOUR = 60 * 60_000;
@@ -60,6 +61,13 @@ export const fire = internalMutation({
     if (now < routine.nextAt - 60_000) return null;
     if (now > routine.until || routine.timesRun >= MAX_ROUTINE_RUNS) {
       await ctx.db.patch(routine._id, { active: false, stoppedAt: now });
+      return null;
+    }
+    // A routine works for the person who asked for it. Once they no longer have access, it stops for good: nobody is
+    // left to stop it from Settings on their behalf, and its runs would be refused anyway (person.ts).
+    const gone = await personStopReason(ctx, routine, [routine.agent]);
+    if (gone) {
+      await ctx.db.patch(routine._id, { active: false, stoppedAt: now, stoppedWhy: gone });
       return null;
     }
     const occurrence = routine.timesRun + 1;

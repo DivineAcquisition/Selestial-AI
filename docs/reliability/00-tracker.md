@@ -574,3 +574,28 @@ Not done:
 - an end-to-end test that also drives the real Google executor against a fake Google. The dispatcher, backoff,
   retries and incidents are real. The worker's outcome for a 503 is the one `googleCall`'s classification gives,
   which `convex/google.test.ts` tests.
+
+## Section 18: AI security and authorization
+
+Audited against the agent runtime (`docs/agents/runtime.md`). Every requirement, where it is enforced, and what
+changed:
+
+| Requirement | Where | State |
+| --- | --- | --- |
+| Server-side tool authorization | `agents/runtime/gate.ts` `runToolCall`: the agent's own tool, stop reasons, schema, once, level, review, holds | Existed |
+| Workspace isolation | Every run and tool carries `run.companyId`. A scan of all agent tools found no record loaded by a model-supplied id without a company check (links from an already-checked record only). | Existed; checked |
+| Role-based execution | Workspace and app-action tools act as the requesting person, at their current role and areas (`tools/workspace.ts` `actingNow`). **New:** every tool, the agent's own included, now also checks that person (below). | Strengthened |
+| Subscription entitlement | `loop.ts` checkpoint: `agentVerdict` and `mayRun` (plan, billing, credits) before every model turn | Existed |
+| Action-specific permissions, approvals | `lib/authority.ts` levels; three actions can never go past "Ask me first"; `PERSON_ONLY` decisions are not actions | Existed |
+| Execution budget | Step limit, run budget, timeout, the agent's daily budget, the company's $20 a day | Existed |
+| Sensitive action confirmation | Money without Owner limits, a price the rules didn't produce, and a recipient not on the record all wait for a person; money and prices for the Owner only | Existed |
+| Tool argument validation | `check(tool.input, …)` before anything else; `use_agent_tool` arguments parsed and checked the same way | Existed |
+| Agent memory isolation | Entity memory is per record (a person's chat is its own record); company-wide memory and rules only from the Owner's own chat with no outside text (`tools/memory.ts`); restricted memories only on their own record | Existed |
+| Knowledge Base access | `lib/knowledge/retrieve.ts`: an agent reads only entries listed for it, never Owner-only ones, and only external-safe entries for anything a customer will read | Existed |
+| Untrusted content | Outside text is wrapped as data (`runtime/safety.ts` `untrusted`); it can't set company memory or rules, and a send to anyone not on the record waits for a person | Existed |
+| **Permissions read again before delayed and scheduled work** | **New `agents/runtime/person.ts`.** A run a person asked for, and every follow-up (up to 30 days) and repeating task (up to a year) from it, stops once that person is removed or loses access to the agent's area: at the gate before every tool call, before every model turn, before an approved proposal is carried out, and when a repeating task fires (it then stops for good, with `stoppedWhy`). Before, only the workspace tools re-checked the person; the agent's own tools (a message, an offer) still acted at the Owner's levels for someone who had left. | **Fixed** |
+| **Cancellation** | Agent chat's Stop, deleting a chat, pausing, both kill switches, stopping a routine. **New:** Stop and delete also withdraw what the run proposed and nobody decided (`approvals.ts` `withdrawRunProposals`). Before, a stopped chat's proposal could still be approved and carried out. | **Fixed** |
+
+Tests: `convex/agents/personAccess.test.ts` (6). Four of them fail on the code before this change: removal, a
+taken-away area, an approval decided after the person left, and a follow-up and a routine. Schema: additive
+`agentRoutines.stoppedWhy?`.
