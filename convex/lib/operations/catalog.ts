@@ -113,6 +113,8 @@ export const KINDS = [
   "telnyx_key_refused",
   "telnyx_unreachable",
   "telnyx_balance_low",
+  // A Selestial-wide sending provider paused by its circuit breaker (lib/providerBreaker.ts).
+  "provider_paused",
   // Selestial's own texts (convex/platformSms.ts).
   "verification_abuse",
   "platform_sms_failing",
@@ -166,6 +168,7 @@ export const KIND_LABELS: Record<Kind, string> = {
   billing_dispute: "Payment to Selestial disputed",
   telnyx_key_refused: "Telnyx refuses Selestial's API key",
   telnyx_unreachable: "Telnyx not answering",
+  provider_paused: "Sends paused: provider not answering",
   telnyx_balance_low: "Telnyx account balance low",
   verification_abuse: "Unusual sign-in code traffic",
   platform_sms_failing: "Selestial's own texts failing",

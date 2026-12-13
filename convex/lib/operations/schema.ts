@@ -163,6 +163,30 @@ export const operationsTables = {
     .index("by_lockdown_company", ["lockdownId", "companyId"])
     .index("by_lockdown", ["lockdownId"]),
 
+  /**
+   * One circuit breaker per Selestial-wide sending provider (convex/lib/providerBreaker.ts): closed while it answers;
+   * open after repeated failures, when sends wait with their content kept and one test send is let through at
+   * `probeAt`; closed again by the first success. Holds no request or answer, only counts, times and one line.
+   */
+  providerBreakers: defineTable({
+    provider: v.string(),
+    state: v.union(v.literal("closed"), v.literal("open")),
+    /** Retryable failures in a row (reset by any success). */
+    failures: v.number(),
+    /** Times it has opened, or a probe has failed, in this outage: sets the wait before the next probe. */
+    opens: v.number(),
+    openedAt: v.optional(v.number()),
+    /** When the next test send may go. */
+    probeAt: v.optional(v.number()),
+    lastFailureAt: v.optional(v.number()),
+    lastSuccessAt: v.optional(v.number()),
+    /** The last failure's first line, without request contents. */
+    lastProblem: v.optional(v.string()),
+    updatedAt: v.number(),
+  })
+    .index("by_provider", ["provider"])
+    .index("by_state", ["state"]),
+
   opsSignals: defineTable({
     /**
      * `webhook_failed`: a provider callback threw. `provider_probe`: the hourly read-only check of a provider

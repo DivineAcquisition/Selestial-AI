@@ -920,6 +920,32 @@ export function telnyxBalanceFloor(): number {
   return Math.round((Number.isFinite(dollars) && dollars > 0 ? dollars : 50) * 10_000);
 }
 
+/** A provider paused by its breaker: open while it stays paused, resolved by the first send that goes through. */
+async function pausedProvider(ctx: QueryCtx, source: Related, now: number): Promise<Finding | null> {
+  const row = await ctx.db
+    .query("providerBreakers")
+    .withIndex("by_provider", (q) => q.eq("provider", source.id))
+    .first();
+  if (!row || row.state !== "open") return null;
+  const name = row.provider.charAt(0).toUpperCase() + row.provider.slice(1);
+  const next = row.probeAt && row.probeAt > now ? `The next test send is in ${ago(row.probeAt - now)}.` : "A test send is due now.";
+  return {
+    key: `provider:${row.provider}:paused`,
+    kind: "provider_paused",
+    area: "communications",
+    provider: row.provider,
+    severity: "high",
+    state: "waiting_provider",
+    title: `${name} isn't answering: sends to it are paused`,
+    impact: `Texts or emails through ${name} wait with their words kept instead of failing. ${next} They resume by themselves when one goes through, each checked again before it goes.`,
+    nextAction: `Check ${name}'s status page. Nothing to change in Selestial: held sends resume by themselves. Don't move companies to another provider.`,
+    diagnostics: `${row.failures} failures in a row, ${row.opens} test send(s) failed; last: ${row.lastProblem ?? "no detail"}`.slice(0, 300),
+    source,
+    since: row.openedAt ?? row.updatedAt,
+    attempts: row.opens,
+  };
+}
+
 /**
  * Selestial's own provider accounts, from the hourly read-only probe (convex/providerHealth.ts). The source
  * is the provider, not one probe, so the incident always reads the latest answer and clears once Telnyx
@@ -934,9 +960,15 @@ const providerHealth: Detector = {
       .withIndex("by_kind_at", (q) => q.eq("kind", "provider_probe"))
       .order("desc")
       .first();
-    return latest ? [ref("opsSignals", "telnyx")] : [];
+    // A sending provider its circuit breaker paused for everyone (lib/providerBreaker.ts).
+    const paused = await ctx.db
+      .query("providerBreakers")
+      .withIndex("by_state", (q) => q.eq("state", "open"))
+      .take(20);
+    return [...(latest ? [ref("opsSignals", "telnyx")] : []), ...paused.map((row) => ref("providerBreakers", row.provider))];
   },
   evaluate: async (ctx, source, now) => {
+    if (source.table === "providerBreakers") return pausedProvider(ctx, source, now);
     if (source.table !== "opsSignals" || source.id !== "telnyx") return null;
     const recent = (
       await ctx.db
