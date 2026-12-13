@@ -22,6 +22,7 @@ import { checkSend, type PolicyCode } from "../messaging/policy";
 import { messageByKey, type SendIntent } from "../messaging/outbox";
 import { isEmail } from "../text";
 import { AWAITING_FORM, USABLE_CONTACT } from "./schema";
+import { remindersFor } from "./reminderRule";
 import { recruiterSettings, type RecruiterSettings } from "./settings";
 import { startingState } from "../messaging/planning";
 
@@ -72,7 +73,10 @@ export async function sendProblem(ctx: QueryCtx | MutationCtx, application: Doc<
     if (!AWAITING_FORM.includes(application.stage)) return "The applicant is not waiting on the application form.";
     if (application.withPersonSince) return "A person has taken this application over.";
     if (application.questionSince) return "The applicant asked something that has not been answered yet.";
-    if (application.followUpsSent >= settings.maxFollowUps) return "The most reminders allowed have been sent.";
+    // The Playbook's limit, or the published workflow's this application was invited under (lib/recruiter/reminderRule.ts).
+    const company = await ctx.db.get(application.companyId);
+    const limit = company ? remindersFor(company, application).hours.length : settings.maxFollowUps;
+    if (application.followUpsSent >= limit) return "The most reminders allowed have been sent.";
   }
   return null;
 }

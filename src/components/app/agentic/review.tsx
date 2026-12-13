@@ -17,6 +17,8 @@ export type ChangeReviewProps = {
   affects?: readonly string[];
   /** Who receives a message because of this change. Empty means nobody is contacted, and it says so. */
   communication?: { who: string; what: string }[];
+  /** Who an empty `communication` says is not contacted. Defaults to customers or cleaners. */
+  audience?: string;
   /** A charge or usage estimate from the existing system. Null means it is not known; absent means none applies. */
   cost?: { label: string; cents: number | null; note?: string };
   /** What still needs someone's approval after this, by the existing authority rules. */
@@ -26,7 +28,7 @@ export type ChangeReviewProps = {
   className?: string;
 };
 
-export function ChangeReview({ title = "Review your changes", changes, affects = [], communication, cost, approvals = [], inFlight, className }: ChangeReviewProps) {
+export function ChangeReview({ title = "Review your changes", changes, affects = [], communication, audience = "customers or cleaners", cost, approvals = [], inFlight, className }: ChangeReviewProps) {
   return (
     <section aria-label={title} className={cn("grid gap-3 rounded-2xl border border-brand-500/30 bg-card p-4", className)}>
       <h3 className="text-sm font-semibold text-strong">{title}</h3>
@@ -59,7 +61,7 @@ export function ChangeReview({ title = "Review your changes", changes, affects =
       ) : null}
       {communication ? (
         <Row icon={Bell} label="Messages">
-          {communication.length === 0 ? "Saving this sends nothing to customers or cleaners." : communication.map((row) => `${row.who}: ${row.what}`).join(" · ")}
+          {communication.length === 0 ? `Saving this sends nothing to ${audience}.` : communication.map((row) => `${row.who}: ${row.what}`).join(" · ")}
         </Row>
       ) : null}
       {cost ? (

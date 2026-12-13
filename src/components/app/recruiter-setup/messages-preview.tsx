@@ -148,7 +148,7 @@ export function MessagesPreview({ setup, owner, ask }: { setup: Setup; owner: bo
   const message = setup.messages.previews.find((row) => row.key === which) ?? setup.messages.previews[0];
   const permission = permissionWords(setup, message.permissionAction);
   // The invitation is part of the application draft; reminder and interview wording take effect at once, so they are the Owner's.
-  const mayEdit = owner || message.key === "invitation";
+  const mayEdit = (owner || message.key === "invitation") && !message.workflow;
   return (
     <section aria-labelledby="messages-title" className="grid gap-3">
       <header className="flex flex-wrap items-start gap-2">
@@ -183,7 +183,7 @@ export function MessagesPreview({ setup, owner, ask }: { setup: Setup; owner: bo
                 </Button>
               </div>
             ) : (
-              <p className="mt-3 text-xs text-muted-foreground">This message goes out as soon as its wording is saved, so the Owner changes it.</p>
+              <p className="mt-3 text-xs text-muted-foreground">{message.workflow ?? "This message goes out as soon as its wording is saved, so the Owner changes it."}</p>
             )}
           </>
         )}

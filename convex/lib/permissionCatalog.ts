@@ -147,8 +147,8 @@ export const ACTIONS: readonly ActionDef[] = [
   action("sales.publish_booking_form", "sales", "Publish a booking form Sales prepared (always your approval first)", "propose", { ceiling: "propose", outsider: false }),
   // Setup from an agent's own chat (agents/tools/configuration.ts): only when a person asks there, as that person. Each
   // change takes effect for real people, so it always waits for approval of its exact preview.
-  action("sales.configure", "sales", "Publish services and approve service changes when you ask in Sales chat, after the exact preview is approved", "execute", { outsider: false }),
-  action("dispatch.configure", "dispatch", "Change Dispatch timing, reminders and escalation when you ask in Dispatch chat, after the exact preview is approved", "execute", { outsider: false }),
+  action("sales.configure", "sales", "Publish services and approve service changes when you ask in Sales chat, after the exact preview is approved, and prepare workflow drafts to review", "execute", { outsider: false }),
+  action("dispatch.configure", "dispatch", "Change Dispatch timing, reminders and escalation when you ask in Dispatch chat, after the exact preview is approved, and prepare workflow drafts to review", "execute", { outsider: false }),
   action("care.configure", "customer-care", "Change messaging rules and email names and signature, and approve company knowledge, when you ask in Customer Care chat, after the exact preview is approved", "execute", { outsider: false }),
 
   action("recruiter.acknowledge_and_collect", "recruiter", "Acknowledge, answer questions, request missing details", "execute"),
@@ -167,7 +167,7 @@ export const ACTIONS: readonly ActionDef[] = [
   action("recruiter.urgent_outreach", "recruiter", "Contact existing applicants about an urgent staffing need", "propose"),
   // Setup from Recruiter's own chat (docs/chat/configuration-actions.md): only when a person asks there, as that
   // person, with the same functions as the setup workspace. Drafts reach nobody; publishing always waits for the Owner.
-  action("recruiter.prepare_setup", "recruiter", "Prepare hiring setup drafts (role, application, message wording, reminder timing) when you ask in Recruiter chat", "execute", { outsider: false }),
+  action("recruiter.prepare_setup", "recruiter", "Prepare hiring setup drafts (role, application, message wording, reminder timing, workflow drafts) when you ask in Recruiter chat", "execute", { outsider: false }),
   action("recruiter.publish_application", "recruiter", "Publish an application or change an open role, after the Owner approves the exact preview", "propose", { ceiling: "propose", outsider: false }),
 ];
 

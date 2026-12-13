@@ -9,6 +9,7 @@ import { v } from "convex/values";
 
 import { literals } from "../statuses";
 import { formDefinitionValidator } from "./formDefinition";
+import { reminderPinValidator } from "./reminderRule";
 
 // ── Lists ────────────────────────────────────────────────────────────────────────────────────────
 
@@ -523,6 +524,8 @@ export const recruiterTables = {
     invitationApprovalId: v.optional(v.id("approvals")),
     invitedAt: v.optional(v.number()),
     followUpsSent: v.number(),
+    /** The reminder times this application was invited under, while a published workflow set them (lib/recruiter/reminderRule.ts). */
+    reminderRule: v.optional(reminderPinValidator),
     formStartedAt: v.optional(v.number()),
     submittedAt: v.optional(v.number()),
     /** After this, personal data is removed. Set when the application ends. */

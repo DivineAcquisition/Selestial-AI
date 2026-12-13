@@ -4,6 +4,8 @@
  */
 import { chatToolFromAction } from "../actions/chatAdapter";
 import { COMMUNICATION_ACTIONS, DISPATCH_ACTIONS, KNOWLEDGE_ACTIONS } from "../actions/operations";
+import { WORKFLOW_ACTIONS } from "../actions/workflows";
 import type { ChatTool } from "./tools";
 
-export const OPERATIONS_TOOLS: ChatTool[] = [...COMMUNICATION_ACTIONS, ...DISPATCH_ACTIONS, ...KNOWLEDGE_ACTIONS].map((action) => chatToolFromAction(action));
+/** Selestial Workflows too (lib/actions/workflows.ts): reading, a draft and its free Test run, and explaining a follow-up. Publishing stays on the Workflows screen. */
+export const OPERATIONS_TOOLS: ChatTool[] = [...COMMUNICATION_ACTIONS, ...DISPATCH_ACTIONS, ...KNOWLEDGE_ACTIONS, ...WORKFLOW_ACTIONS].map((action) => chatToolFromAction(action));
