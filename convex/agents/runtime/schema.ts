@@ -5,6 +5,8 @@
  * step only until the approval is decided, because carrying it out needs it exactly as the owner saw it.
  */
 import { defineTable } from "convex/server";
+
+import { objectiveRefValidator } from "../../lib/objectives/schema";
 import { v } from "convex/values";
 
 import { literals, agentValidator } from "../../lib/statuses";
@@ -61,6 +63,8 @@ export const agentRuntimeTables = {
      * actions that need a person's authority (setup changes) are refused there rather than given an invented owner.
      */
     requestedBy: v.optional(v.object({ memberId: v.id("members"), via: v.union(v.literal("person"), v.literal("selestial")) })),
+    /** The objective step that started this run (lib/objectives). Its guard stops the run when the objective pauses, ends or changes. */
+    objective: v.optional(objectiveRefValidator),
     status: runStatusValidator,
     /** The conversation so far, provider-neutral JSON (provider.ts LLMMessage[]). */
     transcript: v.string(),

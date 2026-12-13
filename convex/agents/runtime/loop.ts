@@ -31,6 +31,7 @@ import { systemPrompt } from "./prompt";
 import { specsFor, toolsFor } from "./registry";
 import { redact } from "./redact";
 import { bumpUsage, forPerson, settingsOf, stopReason, usageToday } from "./settings";
+import { objectiveStop } from "../../lib/objectives/guard";
 
 const TRANSCRIPT_CHARS = 600_000;
 const MAX_TOKENS = 4096;
@@ -203,7 +204,7 @@ export const checkpoint = internalMutation({
     if (!run || run.status !== "running") return { ok: false };
     const company = (await ctx.db.get(run.companyId))!;
     const now = Date.now();
-    const stop = await stopReason(ctx, company, run.agent, forPerson(run));
+    const stop = (await stopReason(ctx, company, run.agent, forPerson(run))) ?? (await objectiveStop(ctx, run));
     if (stop) return (await finish(ctx, run, "stopped", stop), { ok: false });
     const verdict = agentVerdict(company, run.agent);
     if (!verdict.ok && run.agent !== "prospector") return (await finish(ctx, run, "stopped", verdict.message), { ok: false });

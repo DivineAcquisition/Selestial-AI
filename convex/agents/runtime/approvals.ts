@@ -18,6 +18,7 @@ import { salesSettings } from "../../lib/sales/settings";
 import { anyToolFor } from "./registry";
 import { noteDecision } from "./runs";
 import { bumpUsage, forPerson, stopReason } from "./settings";
+import { objectiveStop } from "../../lib/objectives/guard";
 
 export type CarriedOut = { ok: boolean; detail: string };
 
@@ -58,7 +59,7 @@ export async function afterRuntimeDecision(ctx: MutationCtx, approval: Doc<"appr
     return save(ctx, approval, { ok: false, detail });
   };
   if (!tool) return refuse("The tool is no longer available.");
-  const stop = await stopReason(ctx, company, run.agent, forPerson(run));
+  const stop = (await stopReason(ctx, company, run.agent, forPerson(run))) ?? (await objectiveStop(ctx, run));
   if (stop) return refuse(stop);
   let input: Record<string, unknown>;
   try {

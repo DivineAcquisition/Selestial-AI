@@ -921,6 +921,22 @@ async function build(ctx: MutationCtx, message: Doc<"messages">, company: Doc<"c
       return activation(ctx, company, "summary", notice.ref, c);
     case "recruiter_ready":
       return recruiterReady(ctx, company, notice.ref, c);
+    case "objective_update": {
+      // Written from the objective as it is now: one cancelled since is not reported.
+      const id = notice.ref ? ctx.db.normalizeId("objectives", notice.ref) : null;
+      const objective = id ? await ctx.db.get(id) : null;
+      if (!objective || objective.companyId !== company._id || objective.lifecycle === "cancelled" || objective.lifecycle === "archived") return { problem: "The objective was cancelled, so the email wasn't sent." };
+      return alertEmail({
+        ...c,
+        eyebrow: "Your objective",
+        subject: str(facts, "title") ?? objective.title,
+        heading: str(facts, "title") ?? objective.title,
+        body: str(facts, "body") ?? "",
+        tone: "info",
+        button: { label: "Open the objective", path: str(facts, "actionPath") ?? `/app/objectives/${objective._id}` },
+        because: "Selestial tells you when an objective you set moves forward, needs you, or ends.",
+      });
+    }
     case "service_attention": {
       // Written from the incident as it is now: one that is already fixed sends nothing.
       const id = notice.ref ? ctx.db.normalizeId("incidents", notice.ref) : null;

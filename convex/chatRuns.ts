@@ -135,6 +135,10 @@ export const load = internalQuery({
               const steps = await ctx.db.query("configurationPlanSteps").withIndex("by_plan_order", (q) => q.eq("planId", plan._id)).take(48);
               lines.push(`[Plan ${plan._id}, version ${plan.version}: ${plan.state}. Steps: ${steps.map((step) => `${step.key} ${step.state}${step.why ? ` (${step.why})` : ""}`).join("; ")}]`);
             }
+          } else if (part.kind === "objective") {
+            // The objective as it stands now, from its records: whether it started is the record's, never the reply's.
+            const objective = await ctx.db.get(part.objectiveId);
+            if (objective) lines.push(`[Objective ${objective._id}, revision ${objective.revision}: ${objective.lifecycle}, health ${objective.health}${objective.activeRevision !== undefined ? `, running revision ${objective.activeRevision}` : ", not started"}]`);
           } else lines.push(`[${part.text}]`);
         }
         const text = lines.join("\n").trim();

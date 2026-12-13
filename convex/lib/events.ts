@@ -17,6 +17,8 @@ import { EVENT_TRIGGERS, runForEvent } from "../agents/triggers/events";
 import { ACTIVATE_ON, activateAfterOnboarding } from "../intelligence/activation";
 import { CONTRACT_EVENTS, trackContract } from "../intelligence/contracts";
 import { OUTCOME_EVENTS, trackOutcome } from "../intelligence/outcomes";
+import { OBJECTIVE_WAKE_TYPES } from "./objectives/registry";
+import { wakeForEvent } from "./objectives/engine";
 
 export const actorValidator = v.union(
   v.object({ kind: v.literal("member"), memberId: v.id("members") }),
@@ -232,6 +234,8 @@ export const subjectValidator = v.union(
   v.object({ table: v.literal("agentRuns"), id: v.id("agentRuns") }),
   // Configuration plans from chat (convex/lib/plans).
   v.object({ table: v.literal("configurationPlans"), id: v.id("configurationPlans") }),
+  // Objectives (convex/lib/objectives).
+  v.object({ table: v.literal("objectives"), id: v.id("objectives") }),
   v.object({ table: v.literal("agentMemories"), id: v.id("agentMemories") }),
 );
 export type Subject = typeof subjectValidator.type;
@@ -275,6 +279,8 @@ export async function recordEvent(
   if (OUTCOME_EVENTS.has(event.type)) await trackOutcome(ctx, { companyId: event.companyId, type: event.type, actor: event.actor, subject: event.subject, data: event.data as Record<string, unknown> | undefined });
   // A handoff in an existing workflow gets the common contract record, and closes with its evidence (intelligence/contracts.ts).
   if (CONTRACT_EVENTS.has(event.type)) await trackContract(ctx, { companyId: event.companyId, type: event.type, subject: event.subject, data: event.data as Record<string, unknown> | undefined });
+  // A business event an objective counts from makes the company's active objectives look again, once, shortly (lib/objectives/engine.ts).
+  if (OBJECTIVE_WAKE_TYPES.has(event.type)) await wakeForEvent(ctx, event.companyId, event.type);
   // Where the Owner turned the agent runtime on, an event in an agent's lane starts or joins its run (convex/agents/triggers/events.ts).
   if (event.type in EVENT_TRIGGERS) await runForEvent(ctx, { id, companyId: event.companyId, type: event.type, actor: event.actor, subject: event.subject });
   return id;

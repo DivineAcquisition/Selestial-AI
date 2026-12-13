@@ -81,6 +81,8 @@ export const partValidator = v.union(
   v.object({ kind: v.literal("agreement"), agreementId: v.id("agreements"), version: v.number() }),
   /** A configuration plan (lib/plans). The card opens the plan panel, where the person reviews and approves it. */
   v.object({ kind: v.literal("plan"), planId: v.id("configurationPlans") }),
+  /** An objective (lib/objectives): the plan card for a revision to review, or the objective as it is now (revision 0). */
+  v.object({ kind: v.literal("objective"), objectiveId: v.id("objectives"), revision: v.number() }),
   v.object({ kind: v.literal("choices"), question: v.string(), options: v.array(v.string()) }),
   v.object({ kind: v.literal("notice"), tone: v.union(v.literal("info"), v.literal("warning"), v.literal("error")), text: v.string() }),
 );

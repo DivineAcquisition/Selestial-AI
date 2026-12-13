@@ -21,6 +21,7 @@ import { RETENTION_TOOLS } from "../tools/retention";
 import { SALES_TOOLS } from "../tools/sales";
 import { SHARED_TOOLS } from "../tools/shared";
 import { WORKSPACE_TOOLS } from "../tools/workspace";
+import { OBJECTIVE_AGENT_TOOLS } from "../tools/objectives";
 import { jsonSchema } from "../../lib/chat/fields";
 import type { LLMTool } from "./provider";
 import type { AgentTool } from "./tool";
@@ -74,7 +75,7 @@ export function setTestTools(agent: Agent, tools: AgentTool[] | null): void {
 }
 
 function ownTools(agent: Agent): AgentTool[] {
-  return [...(testTools.get(agent) ?? []), ...AGENT_TOOLS[agent], ...SHARED_TOOLS, ...WORKSPACE_TOOLS, ...MEMORY_TOOLS];
+  return [...(testTools.get(agent) ?? []), ...AGENT_TOOLS[agent], ...SHARED_TOOLS, ...WORKSPACE_TOOLS, ...MEMORY_TOOLS, ...OBJECTIVE_AGENT_TOOLS];
 }
 
 /**

@@ -59,6 +59,7 @@ import { agentChatTables } from "./agents/chat/schema";
 import { agentRuntimeTables } from "./agents/runtime/schema";
 import { planTables } from "./lib/plans/schema";
 import { workflowTables } from "./lib/workflows/schema";
+import { objectiveTables } from "./lib/objectives/schema";
 import { intelligenceTables } from "./intelligence/schema";
 import { highlevelTables } from "./lib/highlevel/schema";
 import { migrationMarkValidator, migrationTables } from "./lib/migration/schema";
@@ -454,6 +455,8 @@ export default defineSchema({
      * pilot company; switching it off stops every behaviour a published workflow added, and the agents carry on as before.
      */
     workflows: v.optional(v.object({ enabled: v.boolean(), changedAt: v.number(), changedBy: v.id("staff"), note: v.optional(v.string()) })),
+    /** Objectives are on for every company. Staff can stop new starts and objective-owned work here (lib/objectives/engine.ts). */
+    objectives: v.optional(v.object({ stopped: v.boolean(), changedAt: v.number(), changedBy: v.id("staff"), note: v.optional(v.string()) })),
     recruiter: v.optional(recruiterSettingsValidator),
     /** How the Cleaners workspace works for this company: follow-up rules and who decides personnel requests. */
     cleaners: v.optional(cleanersSettingsValidator),
@@ -1472,6 +1475,7 @@ export default defineSchema({
   ...agentRuntimeTables,
   // ── Selestial Workflows: drafts, published revisions and Test runs (convex/lib/workflows/schema.ts) ──
   ...workflowTables,
+  ...objectiveTables,
   ...planTables,
   ...intelligenceTables,
   ...agentChatTables,

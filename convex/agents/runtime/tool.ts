@@ -63,7 +63,9 @@ export type Display =
   | { kind: "chart"; title: string; unit?: string; points: { label: string; value: number }[] }
   | { kind: "images"; title?: string; storageIds: Id<"_storage">[] }
   /** A configuration plan (lib/plans): the card opens the plan panel, where the person reviews and approves it. */
-  | { kind: "plan"; planId: Id<"configurationPlans"> };
+  | { kind: "plan"; planId: Id<"configurationPlans"> }
+  /** An objective (lib/objectives): the plan card for a revision (revision > 0), or the objective as it is now (0). */
+  | { kind: "objective"; objectiveId: Id<"objectives">; revision: number };
 
 /** The most pictures one tool result shows the model. */
 export const MAX_TOOL_IMAGES = 10;
