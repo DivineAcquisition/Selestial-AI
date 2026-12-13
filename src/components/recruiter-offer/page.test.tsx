@@ -39,7 +39,7 @@ describe("recruiter hero", () => {
     expect(hero).toContain(`For ${RECRUITER_PRICE}/month, your AI Recruiter`);
     expect(hero).toContain("Messaging and additional usage are billed separately.");
     expect(hero).not.toContain(RECRUITER_INTRO_PRICE);
-    expect(html).toContain(`Your first month is ${RECRUITER_INTRO_PRICE}`);
+    expect(html).toContain(`Eligible new subscribers pay ${RECRUITER_INTRO_PRICE} for the first month`);
   });
 
   it("lists only the verified capabilities", () => {

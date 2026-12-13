@@ -25,6 +25,15 @@ export function scannerConfigured(): boolean {
   return config() !== null;
 }
 
+/**
+ * Whether this deployment requires a scanner verdict before a file is read (FILE_SCAN_REQUIRED=on). Off by default,
+ * the decision recorded in docs/operations/09-file-intake.md; turn it on, with the scanner set, before unrestricted
+ * public signup. Paths that honour it (Company Knowledge) refuse to read files rather than read them unscanned.
+ */
+export function scanRequired(): boolean {
+  return process.env.FILE_SCAN_REQUIRED?.trim().toLowerCase() === "on";
+}
+
 /** What the scanner answered, read strictly: only an explicit verdict counts. */
 export function parseVerdict(body: unknown): ScanOutcome {
   if (!body || typeof body !== "object") return { state: "failed", why: "The malware check gave no verdict." };

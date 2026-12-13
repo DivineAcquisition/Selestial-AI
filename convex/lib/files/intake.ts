@@ -30,12 +30,12 @@ import type { Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { userError } from "../errors";
 
-export type FilePolicy = "photo" | "web_image" | "marketing_media" | "document" | "case_file" | "data_import" | "any_attachment";
+export type FilePolicy = "photo" | "web_image" | "marketing_media" | "document" | "case_file" | "data_import" | "any_attachment" | "knowledge";
 
 /**
  * Policies recorded without the declared-type rules of `admitFile`:
- *  - "knowledge": Company Knowledge reads each format itself (convex/lib/knowledge/extract.ts) and never renders
- *    a file, so intake only scans it (a recording too large to scan is recorded "not_scanned");
+ *  - "knowledge": admitted by `admitFile` with its own type rules; a Knowledge recording is never admitted, and one
+ *    too large to scan is recorded "not_scanned" (convex/lib/files/inspect.ts);
  *  - "legacy": a file stored before intake checks existed, given a type check only.
  */
 export type RecordedPolicy = FilePolicy | "knowledge" | "legacy";
@@ -63,6 +63,9 @@ export const POLICIES: Record<FilePolicy, { types: string[]; maxBytes: number; w
   // Browsers label some Office files "application/octet-stream"; such a file is admitted only if its own bytes
   // are a kind this list takes (signatureMatches), and it is always downloaded, never shown in place.
   any_attachment: { types: [...RASTER, ...PDF, ...OFFICE, ...TEXT, ...VIDEO, "application/zip", "application/octet-stream"], maxBytes: 25 * MB, words: "a photo, PDF, Office document, text file, short video or zip up to 25 MB" },
+  // Company Knowledge files Selestial reads itself or hands to a model (recordings go their own way). A web page
+  // is refused like on every other path: saved as PDF or text it reads the same.
+  knowledge: { types: [...PDF, ...OFFICE, ...TEXT, "text/markdown", "image/jpeg", "image/png", "image/webp", "image/gif", "application/octet-stream", ""], maxBytes: 15 * MB, words: "a PDF, Word (.docx), Excel (.xlsx), CSV, text or Markdown file, or an image, up to 15 MB" },
 };
 
 /** Types a browser can run or render as a page. Refused on every path, whatever the policy says. */
@@ -85,7 +88,7 @@ export const STATUS_WORDS: Record<FileStatus, string> = {
   checking: "Checking file",
   not_scanned: "Ready",
   clean: "Ready",
-  scan_failed: "Held: the check didn't finish",
+  scan_failed: "Held: the virus check didn't finish",
   rejected: "Not accepted: the file isn't the type it says",
   infected: "Not accepted: the virus check flagged it",
   missing: "Not accepted: the file didn't arrive",
@@ -139,39 +142,6 @@ export async function admitFile(
   return { checkId, status: "checking" };
 }
 
-/**
- * Records a file kept by a path that checks its own formats (Company Knowledge), so intake scans it and the serving
- * rules apply. No declared-type refusal here: the path has already decided what it takes.
- */
-export async function recordForInspection(
-  ctx: MutationCtx,
-  args: { storageId: Id<"_storage">; policy: "knowledge"; source: string; companyId?: Id<"companies"> },
-): Promise<Admitted | null> {
-  const meta = await ctx.db.system.get(args.storageId);
-  if (!meta) return null;
-  const existing = await ctx.db
-    .query("fileChecks")
-    .withIndex("by_storage", (q) => q.eq("storageId", args.storageId))
-    .first();
-  if (existing) return { checkId: existing._id, status: existing.status };
-  const now = Date.now();
-  const checkId = await ctx.db.insert("fileChecks", {
-    storageId: args.storageId,
-    companyId: args.companyId,
-    source: args.source.slice(0, 60),
-    policy: args.policy,
-    fromLink: false,
-    declaredType: (meta.contentType ?? "").slice(0, 120),
-    size: meta.size,
-    sha256: meta.sha256,
-    status: "checking",
-    createdAt: now,
-    updatedAt: now,
-  });
-  await ctx.scheduler.runAfter(0, internal.fileChecks.inspect, { checkId });
-  return { checkId, status: "checking" };
-}
-
 /** Types a legacy file is type-checked for: what uploads may be. A generic or missing type can't be checked. */
 export const LEGACY_CHECKED: ReadonlySet<string> = new Set(
   Object.values(POLICIES)
@@ -203,6 +173,31 @@ export function gateOf(status: FileStatus | null): FileGate {
   if (status === "checking") return "checking";
   if (status === "scan_failed") return "unfinished";
   return "refused";
+}
+
+/**
+ * Whether a file may be read, sent to a model or handed back, beyond merely not being quarantined. Freshness proves
+ * nothing about a file, so only a settled check counts:
+ *  - "cleared": the configured scanner said clean, or no scanner is configured, the file's own bytes matched its
+ *    type ("not_scanned", said plainly) and the deployment does not require a scan (FILE_SCAN_REQUIRED unset);
+ *  - "waiting": the check hasn't finished;
+ *  - "blocked": quarantined, the scan didn't finish, or a scan is required and none ran.
+ * A file stored before intake checks existed has no check at all: "unchecked", for each path to decide.
+ */
+export type Clearance = { state: "cleared" } | { state: "waiting" } | { state: "blocked"; words: string } | { state: "unchecked" };
+
+export const SCAN_REQUIRED_WORDS = "Files can't be read here until virus checking is set up";
+
+export function clearanceOf(status: FileStatus | null, scanRequired: boolean): Clearance {
+  if (status === null) return { state: "unchecked" };
+  if (status === "checking") return { state: "waiting" };
+  if (status === "clean") return { state: "cleared" };
+  if (status === "not_scanned") return scanRequired ? { state: "blocked", words: SCAN_REQUIRED_WORDS } : { state: "cleared" };
+  return { state: "blocked", words: STATUS_WORDS[status] };
+}
+
+export async function clearance(ctx: QueryCtx | MutationCtx, storageId: Id<"_storage">, scanRequired: boolean): Promise<Clearance> {
+  return clearanceOf(await fileStatus(ctx, storageId), scanRequired);
 }
 
 /** What a person is told about a held file. Calm, and never "safe". */

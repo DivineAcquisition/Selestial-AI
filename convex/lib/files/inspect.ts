@@ -35,8 +35,8 @@ export async function inspectNow(ctx: Ctx, checkId: Id<"fileChecks">): Promise<v
     return;
   }
   const detected = sniff(new Uint8Array(await blob.slice(0, 512).arrayBuffer()));
-  // Knowledge decides formats itself (it reads HTML and Markdown as text); every other path must match its type.
-  if (row.policy !== "knowledge" && !signatureMatches(row.declaredType, detected)) {
+  // Every file's own bytes must match the type it was admitted as, Knowledge files too (admitFile's "knowledge" policy).
+  if (!signatureMatches(row.declaredType, detected)) {
     await settle("rejected", { detected, reason: `Declared ${row.declaredType || "no type"}, but the contents look like ${detected}.` });
     return;
   }

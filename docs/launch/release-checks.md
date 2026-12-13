@@ -9,7 +9,7 @@
 | Lint, types, tests | `npx eslint --max-warnings 50` · `npm run typecheck` (the app) · `npx tsc --noEmit -p convex` (the backend) · `npx vitest run` |
 | Build (deploys nothing) and smoke | Fails if it holds `CONVEX_DEPLOY_KEY` or runs as a production build · `npm run build` with no backend and no keys · starts the built site and runs `tests/e2e/smoke.mjs` |
 | Interactions in a browser | Real screens over fixtures; mutations recorded, not sent (`tests/interaction/run.mjs`) |
-| Backend journeys (real sign-in, throwaway backend) | Starts a self-hosted Convex backend inside the job, deploys the commit to it, and runs `tests/backend/journeys.mjs` with real development-instance tokens. Needs the `CLERK_SECRET_KEY` Actions secret (development key, `sk_test_…`). **Held back (December 13, 2026):** the secret is not set yet, so without it the job still warns and checks nothing and is not in the release gate's list; failing without the key and being required by the gate would stop every production deploy. Once the secret is added, make the job fail without it and add it to `DEFAULT_REQUIRED_CHECKS` in `scripts/release-gate.mjs` (the change is in #313 and #307). |
+| Backend journeys (real sign-in, throwaway backend) | Starts a self-hosted Convex backend inside the job, deploys the commit to it, and runs `tests/backend/journeys.mjs` with real development-instance tokens. Also runs `tests/backend/redesign-journeys.mjs`. Needs the `CLERK_SECRET_KEY` Actions secret (development key, `sk_test_…`). **Held back (December 13, 2026):** the secret is not set yet, so the job still warns and checks nothing without it and is not in the release gate's list; making it fail without the key and required by the gate would stop every production deploy. Once the secret is added, switch it to fail closed (the change is in #307 commit 701fa4ae and #313) and add it to `DEFAULT_REQUIRED_CHECKS` in `scripts/release-gate.mjs`. `scripts/journey-evidence.mjs verify` is ready for that step. |
 
 The build deploys the live backend only when `VERCEL_ENV=production` **and** `CONVEX_DEPLOY_KEY` is set
 (`scripts/build.mjs`). CI sets neither and holds no provider secret. Never add `CONVEX_DEPLOY_KEY` to the
@@ -73,12 +73,12 @@ or a merge while checks are still running. So the production build checks for it
 - A failed, cancelled, skipped or missing check stops the build, and so does a timeout (30 minutes by
   default, at most 40) or an unreadable answer from GitHub. Nothing is deployed, and the previous site and
   backend stay live.
-- Required checks by default: **Lint, types, tests**, **Build (deploys nothing) and smoke**, **Interactions
-  in a browser** and **Backend journeys (real sign-in, throwaway backend)**. Override with
-  `RELEASE_GATE_CHECKS` (comma-separated job names).
-- Backend journeys became required on December 13, 2026 (audit finding 04). Until then it reported success
-  even when its key was missing and nothing ran. **Set the `CLERK_SECRET_KEY` Actions secret before merging**:
-  without it the job fails, and so does every production build that waits for it.
+- Required checks by default (`DEFAULT_REQUIRED_CHECKS`): **Lint, types, tests**, **Build (deploys nothing)
+  and smoke** and **Interactions in a browser**. Override with `RELEASE_GATE_CHECKS` (comma-separated job names).
+- **Backend journeys (real sign-in, throwaway backend)** is not required yet: the `CLERK_SECRET_KEY` Actions secret
+  (development instance) is not set, and without it the job warns and checks nothing. Requiring it now would stop
+  every production build. Once the secret is added, make the job fail without it and add it to
+  `DEFAULT_REQUIRED_CHECKS` (see the table above).
 
 Settings, all on Vercel's **Production** environment only:
 

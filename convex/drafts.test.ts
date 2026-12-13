@@ -6,7 +6,7 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { addMember, company, refusal, start } from "../tests/harness";
+import { addMember, company, refusal, start, TERMS } from "../tests/harness";
 import { api, internal } from "./_generated/api";
 
 const patch = (value: object) => JSON.stringify(value);
@@ -34,7 +34,7 @@ describe("server drafts", () => {
     const t = start();
     const first = await company(t, "owner|two-companies", "First Co");
     await first.as.mutation(api.drafts.save, { companyId: first.companyId, scope: "setup", recordKey: "setup", base: 1, patch: patch({ priority: "bookings" }) });
-    const second = await first.as.mutation(api.companies.create, { name: "Second Co", timezone: "America/Chicago" });
+    const second = await first.as.mutation(api.companies.create, { name: "Second Co", timezone: "America/Chicago", acceptTerms: TERMS });
     expect(await first.as.query(api.drafts.mine, { companyId: second, scope: "setup", recordKey: "setup" })).toBeNull();
   });
 

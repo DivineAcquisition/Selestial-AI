@@ -6,7 +6,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { company, dispatchCleaner, NOW, refusal, start, type T } from "../tests/harness";
+import { company, dispatchCleaner, NOW, refusal, start, TERMS, type T } from "../tests/harness";
 import { fakeStripe } from "../tests/fakeStripe";
 import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
@@ -253,7 +253,7 @@ describe("conversion events and the visitor's privacy signal", () => {
     const journey = journeyArgs();
     const t = start();
     const as = t.withIdentity({ subject: "gpc-owner", email: "gpc-owner@example.com", emailVerified: true, name: "gpc-owner", issuer: "https://clerk.selestial.test", tokenIdentifier: "https://clerk.selestial.test|gpc-owner" });
-    await as.mutation(api.companies.create, { name: "GPC Cleaning", timezone: "America/Chicago", journey: journey as never });
+    await as.mutation(api.companies.create, { acceptTerms: TERMS, name: "GPC Cleaning", timezone: "America/Chicago", journey: journey as never });
     await settle(t);
     const events = await t.run((ctx) => ctx.db.query("metaEvents").collect());
     expect({ statuses: events.map((row) => row.status), sentToMeta: metaCalls.length }).toEqual({ statuses: ["suppressed_consent"], sentToMeta: 0 });

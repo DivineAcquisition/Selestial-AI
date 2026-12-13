@@ -68,11 +68,27 @@ Tests: `convex/fileIntake.test.ts`.
 | Data migration files | data_import | no |
 | Email attachments received on a company's business email (`emailInbound.attachmentDone`, source `email.attachment`) | document (the receiving side already takes only PDF, images, text, CSV, Word and Excel up to 10 MB) | yes: sent from outside the workspace |
 | Applicant Brief imports (`applicantBriefs.ts`) | own pipeline, same scanner | no |
-| Company Knowledge uploads (`knowledgeSources.ts`, from `main`) | own pipeline: format detected from the bytes, recordings up to 500 MB; not scanned, no `fileChecks` record | no |
+| Company Knowledge uploads (`knowledgeSources.ts`) | knowledge (recordings excepted: never opened by Selestial, fetched by the transcription provider by link) | no |
 
 Applicant Brief (added on `main` alongside this work) checks its files in its own reader
 (`convex/applicantReading.ts`, `docs/recruiter/12-applicant-brief.md`): the same malware scanner, its own
 content checks and statuses, and signed, expiring file addresses. It does not write a `fileChecks` record.
+
+**Company Knowledge (December 12, 2026).** A Knowledge upload used to be read the moment it arrived: no check
+record, no virus check, and the kept original was handed out as a lasting storage address. Now
+(`convex/knowledgeClearance.test.ts`):
+
+- `addUpload` admits every non-recording file through `admitFile` with the `knowledge` policy. A web page or
+  any other active type is refused at once, as on every other path; saved as PDF or text it reads the same.
+- `extract` reads nothing until `clearance()` (in `lib/files/intake.ts`) is `cleared`: a scanner verdict of
+  `clean`, or `not_scanned` with matching bytes while no scan is required. It looks again every 20 seconds
+  while the check runs and gives up after 30 minutes. `rejected`, `infected`, `missing` and `scan_failed`
+  stop the source with the reason and nothing is read, charged or sent to a model.
+- `confirmReading` checks clearance again before any credit is reserved.
+- The original opens only through a signed `/knowledge-files/` address that expires within 40 minutes. The
+  route checks the source again on every request, so removing the source or quarantining the file stops it at
+  once. Without `ACTION_LINK_SECRET` and `CONVEX_SITE_URL` no link is offered.
+- A Knowledge source stored before this change has no check record ("unchecked") and is read as before.
 
 **Fixed along the way:**
 
@@ -110,11 +126,10 @@ content checks and statuses, and signed, expiring file addresses. It does not wr
   - the inspection itself, and the first-bytes checks of texting evidence and support attachments, which read a
     file to judge it, not to use it;
   - the rehearsal marker, which Selestial writes itself.
-- **Company Knowledge uploads are now recorded too** (`recordForInspection`, policy `knowledge`).
-  - They are scanned, without intake's type rules: Knowledge reads its own formats, HTML and Markdown included,
-    and never renders a file.
-  - A recording over 25 MB is recorded `not_scanned` without being loaded.
-  - The kept original's link (`originalUrl`) is held like any other file.
+- **Company Knowledge uploads are now recorded too** (`admitFile`, policy `knowledge`, with its type rules and the signature check).
+  - A web page is refused at upload, and a file whose bytes aren't the type it was declared as is rejected.
+  - Recordings are never admitted or opened by Selestial; ElevenLabs fetches them by a short-lived link.
+  - The kept original's link (`originalUrl`) is a signed address, given only once the file is cleared.
 - **Files stored before intake existed** have no record and stay served.
   - `fileChecks.checkLegacy` gives them a background type check, started by a staff admin with
     `fileChecks.startLegacyCheck`.
@@ -168,6 +183,11 @@ The client is `convex/lib/recruiter/fileScan.ts`. Only an explicit verdict count
 timeout, or an answer without `clean: true/false` records `scan_failed`, never `clean`. Running the scanner
 is an owner decision; whether it is set on production was not checked in this work (setting names alone
 prove nothing).
+
+`FILE_SCAN_REQUIRED=on` (backend) makes a scanner verdict mandatory where a path honours it (Company Knowledge
+today): with no scanner, or no verdict, such files are not read at all, and pasted text remains the way in.
+It is off by default so nothing changes until the operator decides. Turn it on, with the scanner set, before
+unrestricted public signup.
 
 ## Retention and retries
 

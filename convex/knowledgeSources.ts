@@ -32,8 +32,10 @@ import { EXTRACTION_METHODS, SOURCE_GONE, type ExtractionMethod, type HoldReason
 import { closeReviews, collectionFor, createEntry, ensureWorkspace, holdEntry, LIMITS, openReview, rebuildPassages, saveDraft, submitDraft, versionOf } from "./lib/knowledge/store";
 import { isManager } from "./lib/roles";
 import { allow } from "./lib/rateLimit";
-import { fileUrl, recordForInspection } from "./lib/files/intake";
-import { readableGate, readableUrl, readStoredFile } from "./lib/files/read";
+import { admitFile, clearance } from "./lib/files/intake";
+import { readableUrl, readStoredFile } from "./lib/files/read";
+import { signedKnowledgeFileUrl } from "./lib/knowledge/fileLinks";
+import { scanRequired } from "./lib/recruiter/fileScan";
 import { freshUpload } from "./lib/uploads";
 
 const SOURCE_PAGE = (id: Id<"knowledgeSources">) => `/app/knowledge/sources/${id}`;
@@ -175,14 +177,31 @@ export const source = companyQuery({
   },
 });
 
-/** A short-lived link to the original file, when the person chose to keep it. */
+/**
+ * A link to the original file, when the person chose to keep it: a signed address that stops working within the
+ * hour, checked again on every request (`fileForLink`), so a removed source or a quarantined file stops opening at
+ * once. Never a lasting storage address. Null when the file isn't cleared or this deployment can't sign.
+ */
 export const originalUrl = companyQuery({
-  args: { sourceId: v.string() },
+  args: { sourceId: v.string(), asOf: v.optional(v.number()) },
   handler: async (ctx, args) => {
     if (!isManager(ctx.role)) notFound();
     const row = await ownedSource(ctx, args.sourceId);
     if (!row.storageId || SOURCE_GONE.includes(row.status)) return null;
-    return fileUrl(ctx, row.storageId);
+    if ((await clearance(ctx, row.storageId, scanRequired())).state !== "cleared") return null;
+    return signedKnowledgeFileUrl(row._id, args.asOf);
+  },
+});
+
+/** The stored file behind a signed knowledge address, or null: the source is gone, not kept, or not cleared. */
+export const fileForLink = internalQuery({
+  args: { sourceId: v.string() },
+  handler: async (ctx, args) => {
+    const id = ctx.db.normalizeId("knowledgeSources", args.sourceId);
+    const row = id ? await ctx.db.get(id) : null;
+    if (!row || !row.storageId || SOURCE_GONE.includes(row.status)) return null;
+    if ((await clearance(ctx, row.storageId, scanRequired())).state !== "cleared") return null;
+    return { storageId: row.storageId, contentType: row.contentType, label: row.label };
   },
 });
 
@@ -240,6 +259,30 @@ export const addUpload = managerMutation({
       await ctx.storage.delete(args.storageId);
       return { sourceId: same._id, duplicate: true };
     }
+    // Every file Selestial reads goes through the shared intake: its type and size now, its own bytes and the virus
+    // check before anything reads it (extract waits for the verdict). Recordings are never opened by Selestial.
+    if (!recording) {
+      const admitted = await admitFile(ctx, { storageId: args.storageId, policy: "knowledge", source: "knowledge.upload", companyId: ctx.companyId, fromLink: false });
+      if ("refused" in admitted) {
+        await ctx.storage.delete(args.storageId);
+        const at = Date.now();
+        const sourceId = await ctx.db.insert("knowledgeSources", {
+          companyId: ctx.companyId,
+          kind: "upload",
+          label,
+          status: "unsupported",
+          statusNote: admitted.refused,
+          key: `refused:${meta.sha256}:${at}`,
+          contentType: (meta.contentType ?? "").split(";")[0].trim().toLowerCase() || undefined,
+          size: meta.size,
+          keepOriginal: false,
+          addedBy: ctx.member._id,
+          createdAt: at,
+          updatedAt: at,
+        });
+        return { sourceId, duplicate: false };
+      }
+    }
     const now = Date.now();
     const sourceId = await ctx.db.insert("knowledgeSources", {
       companyId: ctx.companyId,
@@ -258,8 +301,6 @@ export const addUpload = managerMutation({
       createdAt: now,
       updatedAt: now,
     });
-    // Scanned by file intake like every other upload; reading waits for that check (convex/lib/files/read.ts).
-    await recordForInspection(ctx, { storageId: args.storageId, policy: "knowledge", source: "knowledge", companyId: ctx.companyId });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "knowledge.source_added", actor: byMember(ctx), subject: { table: "knowledgeSources", id: sourceId }, data: { kind: "upload" } });
     await ctx.scheduler.runAfter(0, internal.knowledgeSources.extract, { sourceId });
     return { sourceId, duplicate: false };
@@ -301,7 +342,8 @@ export const toExtract = internalQuery({
   handler: async (ctx, args) => {
     const source = await ctx.db.get(args.sourceId);
     if (!source || source.status !== "queued" || !source.storageId) return null;
-    return { storageId: source.storageId, label: source.label, contentType: source.contentType, revision: source.revision ?? "", size: source.size ?? 0, mediaSeconds: source.mediaSeconds ?? null };
+    const cleared = await clearance(ctx, source.storageId, scanRequired());
+    return { storageId: source.storageId, label: source.label, contentType: source.contentType, revision: source.revision ?? "", size: source.size ?? 0, mediaSeconds: source.mediaSeconds ?? null, clearance: cleared, createdAt: source.createdAt };
   },
 });
 
@@ -315,14 +357,26 @@ export const markProcessing = internalMutation({
   },
 });
 
+/** How long a file waits for its intake verdict, and how often extract looks again. */
+const CLEARANCE_WAIT_MS = 30 * 60_000;
+const CLEARANCE_RECHECK_MS = 20_000;
+
 export const extract = internalAction({
   args: { sourceId: v.id("knowledgeSources") },
   handler: async (ctx, args): Promise<null> => {
     const job = await ctx.runQuery(internal.knowledgeSources.toExtract, args);
     if (!job) return null;
-    // A file is read only once file intake's check has finished. While it runs, the source stays queued.
-    if (recordingType(job.label, job.contentType) === null && (await readableGate(ctx, job.storageId)) === "checking") {
-      await ctx.scheduler.runAfter(2 * 60_000, internal.knowledgeSources.extract, args);
+    // Nothing reads the file, or hands it to a model, until intake has a verdict on it.
+    if (job.clearance.state === "waiting") {
+      if (Date.now() - job.createdAt > CLEARANCE_WAIT_MS) {
+        await ctx.runMutation(internal.knowledgeSources.failed, { sourceId: args.sourceId, status: "failed", note: "The virus check didn't finish, so the file wasn't read. Add it again." });
+      } else {
+        await ctx.scheduler.runAfter(CLEARANCE_RECHECK_MS, internal.knowledgeSources.extract, args);
+      }
+      return null;
+    }
+    if (job.clearance.state === "blocked") {
+      await ctx.runMutation(internal.knowledgeSources.failed, { sourceId: args.sourceId, status: "failed", note: `${job.clearance.words}. It wasn't read.` });
       return null;
     }
     if (!(await ctx.runMutation(internal.knowledgeSources.markProcessing, args))) return null;
@@ -492,6 +546,12 @@ export const confirmReading = managerMutation({
     const extraction = await latestExtraction(ctx, source);
     if (!extraction || extraction.status !== "awaiting_confirmation" || !extraction.credits) throw userError("This file isn't waiting to be read.");
     const recording = extraction.method === "transcript";
+    // Checked again at the go-ahead: nothing is charged or sent to a model for a file intake hasn't cleared.
+    if (!recording && source.storageId) {
+      const cleared = await clearance(ctx, source.storageId, scanRequired());
+      if (cleared.state === "waiting") throw userError("The file is still being checked. Try again in a minute.");
+      if (cleared.state === "blocked") throw userError(`${cleared.words}. Nothing was charged.`);
+    }
     const opened = await openExecution(ctx, {
       company: ctx.company,
       key: `knowledge.${recording ? "transcribe" : "read"}:${extraction._id}:${extraction.updatedAt}`,

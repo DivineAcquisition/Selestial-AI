@@ -11,7 +11,7 @@ import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { discardUpload, freshUpload } from "./lib/uploads";
 import { setFileScannerForTests } from "./lib/recruiter/fileScan";
-import { admitFile, declaredProblem, fileResponse, fileUrl, fileView, gateOf, GATE_WORDS, recordForInspection, signatureMatches, sniff, STATUS_WORDS } from "./lib/files/intake";
+import { admitFile, declaredProblem, fileResponse, fileUrl, fileView, gateOf, GATE_WORDS, signatureMatches, sniff, STATUS_WORDS } from "./lib/files/intake";
 import { readStoredFile } from "./lib/files/read";
 
 const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46]);
@@ -191,13 +191,13 @@ describe("inspection", () => {
     await t.finishAllScheduledFunctions(() => vi.runAllTimers());
   });
 
-  it("scans a Knowledge upload without its type rules, and never loads a recording too large to scan", async () => {
+  it("holds a Knowledge upload to its type like every other path", async () => {
     vi.useFakeTimers();
     const t = start();
-    const html = await stored(t, HTML_AS_TEXT, "text/html");
-    await t.run((ctx) => recordForInspection(ctx, { storageId: html, policy: "knowledge", source: "knowledge" }));
+    const html = await stored(t, HTML_AS_TEXT, "text/plain");
+    await t.run((ctx) => admitFile(ctx, { storageId: html, policy: "knowledge", source: "knowledge.upload", fromLink: false }));
     await t.finishAllScheduledFunctions(() => vi.runAllTimers());
-    expect(await t.run((ctx) => ctx.db.query("fileChecks").withIndex("by_storage", (q) => q.eq("storageId", html)).first())).toMatchObject({ status: "not_scanned", policy: "knowledge" });
+    expect(await t.run((ctx) => ctx.db.query("fileChecks").withIndex("by_storage", (q) => q.eq("storageId", html)).first())).toMatchObject({ status: "rejected", policy: "knowledge", detected: "markup" });
   });
 
   it("type-checks files stored before intake, holds only a mismatch, and never deletes it", async () => {

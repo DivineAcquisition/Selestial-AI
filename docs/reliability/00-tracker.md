@@ -166,7 +166,7 @@ What changed (rules in `docs/operations/09-file-intake.md`):
   - `agentChat` thread and step pictures use `fileUrl` and `fileView`, and held files show as held.
   - Email attachments (`managedEmail.openAttachment`) and the Knowledge original use the same gate.
   - The texting review route now checks `servableFile`.
-- **Knowledge uploads are recorded and scanned** (`recordForInspection`, policy `knowledge`).
+- **Knowledge uploads are recorded and scanned** (`admitFile`, policy `knowledge`, with its type rules).
 - **Legacy files.**
   - A background type check (`fileChecks.checkLegacy`) is started by a staff admin
     (`fileChecks.startLegacyCheck`). Not run on production.
