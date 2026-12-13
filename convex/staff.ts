@@ -12,6 +12,7 @@ import { withFactorEvidence } from "./lib/signInFactors";
 import { firstFactorAge, secondFactorAge, staffTwoStepMode } from "./lib/support/access";
 import { capabilitiesOf, capabilityValidator, RECENT_VERIFICATION_MINUTES, STAFF_VERIFIED_SESSION_MINUTES } from "./lib/support/catalog";
 import { email, text } from "./lib/text";
+import { auditStaff } from "./lib/security/staffAudit";
 import { staffRoleValidator } from "./lib/trust/staffSchema";
 import { endSessionsOf } from "./support";
 
@@ -51,7 +52,7 @@ export const add = staffMutation({
     if (rows.some((row) => row.status === "active")) throw userError("That person is already staff.");
     const staffId = await ctx.db.insert("staff", { email: address, name: text(args.name, "Name", 120), role: args.role, status: "active", addedAt: Date.now(), addedBy: ctx.staff._id });
     // Every change to who is staff is recorded, adding someone (a new admin included) too (platform review P4-061).
-    await ctx.db.insert("staffAudit", { by: ctx.staff._id, staffId, kind: "added", reason: args.role, at: Date.now() });
+    await auditStaff(ctx, { by: ctx.staff._id, staffId, kind: "added", reason: args.role, at: Date.now() });
     return staffId;
   },
 });
@@ -66,7 +67,7 @@ export const remove = staffMutation({
     await ctx.db.patch(row._id, { status: "removed" });
     // Their support sessions stop now; every request in one checks the staff row again anyway.
     await endSessionsOf(ctx, row._id);
-    await ctx.db.insert("staffAudit", { by: ctx.staff._id, staffId: row._id, kind: "removed", at: Date.now() });
+    await auditStaff(ctx, { by: ctx.staff._id, staffId: row._id, kind: "removed", at: Date.now() });
     return null;
   },
 });
@@ -87,7 +88,7 @@ export const grant = internalMutation({
     if (active) return { staffId: active._id, added: false };
     const staffId = await ctx.db.insert("staff", { email: address, name: text(args.name, "Name", 120), role: args.role, status: "active", addedAt: Date.now(), addedBy: "console" });
     // Recorded like an admin's addition, with the command line as who did it, so every staff change has a row.
-    await ctx.db.insert("staffAudit", { by: "console", staffId, kind: "added", reason: args.role, at: Date.now() });
+    await auditStaff(ctx, { by: "console", staffId, kind: "added", reason: args.role, at: Date.now() });
     return { staffId, added: true };
   },
 });
@@ -104,7 +105,7 @@ export const grantCapability = staffMutation({
     const held = row.capabilities ?? [];
     if (held.includes(args.capability)) return null;
     await ctx.db.patch(row._id, { capabilities: [...held, args.capability] });
-    await ctx.db.insert("staffAudit", { by: ctx.staff._id, staffId: row._id, kind: "granted", capability: args.capability, reason, at: Date.now() });
+    await auditStaff(ctx, { by: ctx.staff._id, staffId: row._id, kind: "granted", capability: args.capability, reason, at: Date.now() });
     return null;
   },
 });
@@ -119,7 +120,7 @@ export const revokeCapability = staffMutation({
     const held = row.capabilities ?? [];
     if (!held.includes(args.capability)) return null;
     await ctx.db.patch(row._id, { capabilities: held.filter((item) => item !== args.capability) });
-    await ctx.db.insert("staffAudit", { by: ctx.staff._id, staffId: row._id, kind: "revoked", capability: args.capability, at: Date.now() });
+    await auditStaff(ctx, { by: ctx.staff._id, staffId: row._id, kind: "revoked", capability: args.capability, at: Date.now() });
     return null;
   },
 });
@@ -133,7 +134,7 @@ export const setRole = staffMutation({
     if (!row || row.status !== "active") notFound();
     if (row._id === ctx.staff._id && args.role !== "admin") throw userError("You cannot change your own role. Ask another admin.");
     await ctx.db.patch(row._id, { role: args.role });
-    await ctx.db.insert("staffAudit", { by: ctx.staff._id, staffId: row._id, kind: "role", reason: args.role, at: Date.now() });
+    await auditStaff(ctx, { by: ctx.staff._id, staffId: row._id, kind: "role", reason: args.role, at: Date.now() });
     return null;
   },
 });

@@ -513,6 +513,8 @@ export const NOT_EXPORTED: Readonly<Record<string, string>> = {
   migrationRows: "Working copies of the rows of uploaded files while they were reviewed; what was imported is exported as clients, properties, plans and visits, and each one's source is in migrationLinks.",
   migrationRuns: "Progress records of background imports; their totals are in the migration and each record's result in migrationLinks.",
   lockdownCompanies: "A restore's record of each company's sending and agent settings before Selestial paused them; the settings themselves are on the company, which is exported.",
+  securityEvents:
+    "Selestial's security monitoring (convex/lib/security/catalog.ts): a copy of security-relevant entries from the event log, which is exported above, plus signals about refused attempts that describe Selestial's defences. Deleted after 395 days.",
   incidents: "Selestial's own operational records about the service (what broke, what recovery ran). What happened to the company's records is exported in those records and the event log.",
   trustRequests: "Requests to Selestial are Selestial's records about a person, answered through the privacy request process.",
   companyDeletions: "Selestial's record of a staff-run deletion of the company; it exists only once the company is being deleted.",

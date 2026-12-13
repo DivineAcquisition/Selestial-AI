@@ -22,6 +22,7 @@ import { normalAddress } from "./lib/compliance/recipients";
 import { CHECK_WORDS, checkCode, CODE_TTL_MS, codeHash, sixDigits } from "./lib/platform/phoneCheck";
 import { platformSender } from "./lib/platform/senders";
 import { allow } from "./lib/rateLimit";
+import { auditStaff } from "./lib/security/staffAudit";
 import { queueNoticeIn } from "./platformSms";
 
 const HOUR = 60 * 60_000;
@@ -65,7 +66,7 @@ export const confirmPhone = staffMutation({
     }
     if (answer !== "ok" || !check) throw userError(CHECK_WORDS[answer === "ok" ? "expired" : answer]);
     await ctx.db.patch(ctx.staff._id, { alertPhone: check.phone, alertPhoneVerifiedAt: now, alertPhoneCheck: undefined });
-    await ctx.db.insert("staffAudit", { by: ctx.staff._id, staffId: ctx.staff._id, kind: "alert_phone_set", at: now });
+    await auditStaff(ctx, { by: ctx.staff._id, staffId: ctx.staff._id, kind: "alert_phone_set", at: now });
     return { ok: true as const, last4: check.phone.slice(-4) };
   },
 });
@@ -75,7 +76,7 @@ export const removePhone = staffMutation({
   handler: async (ctx) => {
     if (!ctx.staff.alertPhone && !ctx.staff.alertPhoneCheck) return { changed: false };
     await ctx.db.patch(ctx.staff._id, { alertPhone: undefined, alertPhoneVerifiedAt: undefined, alertPhoneCheck: undefined });
-    await ctx.db.insert("staffAudit", { by: ctx.staff._id, staffId: ctx.staff._id, kind: "alert_phone_removed", at: Date.now() });
+    await auditStaff(ctx, { by: ctx.staff._id, staffId: ctx.staff._id, kind: "alert_phone_removed", at: Date.now() });
     return { changed: true };
   },
 });

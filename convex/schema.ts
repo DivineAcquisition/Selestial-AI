@@ -51,6 +51,7 @@ import { configureTables } from "./lib/configure/schema";
 import { operationsTables } from "./lib/operations/schema";
 import { platformTables } from "./lib/platform/schema";
 import { supportTables } from "./lib/support/schema";
+import { securityTables } from "./lib/security/schema";
 import { assistantTables } from "./lib/support/assistantSchema";
 import { supportRequestTables } from "./lib/support/requestSchema";
 import { fixTables } from "./lib/support/fixSchema";
@@ -1554,6 +1555,7 @@ export default defineSchema({
   ...operationsTables,
   // ── Admin Support Sessions: staff inside a company, for a reason and a time (convex/lib/support) ─────
   ...supportTables,
+  ...securityTables,
   ...supportRequestTables,
   ...assistantTables,
   ...fixTables,

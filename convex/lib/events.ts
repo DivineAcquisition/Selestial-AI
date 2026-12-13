@@ -18,6 +18,7 @@ import { ACTIVATE_ON, activateAfterOnboarding } from "../intelligence/activation
 import { CONTRACT_EVENTS, trackContract } from "../intelligence/contracts";
 import { OUTCOME_EVENTS, trackOutcome } from "../intelligence/outcomes";
 import { noticeObjectives } from "./objectives/notice";
+import { copySecurityEvent } from "./security/record";
 
 export const actorValidator = v.union(
   v.object({ kind: v.literal("member"), memberId: v.id("members") }),
@@ -265,6 +266,8 @@ export async function recordEvent(
     data: event.data,
     at: Date.now(),
   });
+  // Security events are also filed for the staff Security view, ids and allowed facts only (lib/security/catalog.ts).
+  await copySecurityEvent(ctx, { companyId: event.companyId, type: event.type, actor: event.actor, subject: event.subject, data: event.data as Record<string, unknown> | undefined });
   // A few events tell the people who run the company by email (convex/lib/notify/fromEvents.ts).
   if (NOTICE_EVENT_TYPES.has(event.type)) await noticesForEvent(ctx, { id, companyId: event.companyId, type: event.type, actor: event.actor, subject: event.subject, data: event.data as Record<string, unknown> | undefined });
   // A hiring role open for applications: Recruiter activation, once, internal only (convex/lib/acquisition/journey.ts).

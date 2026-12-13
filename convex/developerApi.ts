@@ -41,6 +41,7 @@ import { dayRemaining, MINUTE, nextUtcMidnight, take, countDay, type Window } fr
 import { currentStatus, openRoles, recordView } from "./lib/developer/records";
 import { modeValidator } from "./lib/developer/schema";
 import { sha256 } from "./lib/agreements/hash";
+import { noteSecuritySignal } from "./lib/security/record";
 
 const HOUR = 60 * MINUTE;
 /** How often "last used" is written, so a busy key does not make every request contend on one row. */
@@ -66,7 +67,11 @@ export async function apiHandler(ctx: ActionCtx, call: ApiCall): Promise<ApiAnsw
   const bearer = bearerFrom(call.authorization);
   if (!bearer) return refuse("missing_credentials", call.requestId);
   const key = parseKey(bearer);
-  if (!key) return refuse("invalid_credentials", call.requestId);
+  if (!key) {
+    // Not even shaped like a key: counted per hour for the staff Security view, never what was sent.
+    await ctx.runMutation(internal.securityEvents.note, { signal: "access.api_key_refused", detail: "invalid_credentials", countBy: "malformed" }).catch(() => undefined);
+    return refuse("invalid_credentials", call.requestId);
+  }
   const input = {
     requestId: call.requestId,
     operation: matched.route.operation,
@@ -137,6 +142,8 @@ export const handle = internalMutation({
     if (!authorized.ok) {
       // Logged only for a key that is really this company's, so the owner can see a revoked key still being tried.
       if (authorized.key) await logRequest(ctx, { key: authorized.key, route, requestId: args.requestId, now, status: ERRORS[authorized.code].status, code: authorized.code });
+      // Counted per key and hour for the staff Security view; an unknown key counts under "unknown", never by what was sent.
+      await noteSecuritySignal(ctx, { signal: "access.api_key_refused", ...(authorized.key ? { companyId: authorized.key.companyId, subject: { table: "apiKeys", id: authorized.key._id } } : {}), detail: authorized.code, countBy: `${authorized.key?._id ?? "unknown"}:${authorized.code}` });
       return refuse(authorized.code, args.requestId, { message: authorized.message });
     }
     const auth = authorized.auth;
@@ -157,7 +164,10 @@ export const handle = internalMutation({
       }
     }
     const refusal = scopeRefusal(auth, route.scopes);
-    if (refusal) return finish(refuse(refusal.code, args.requestId, { message: refusal.message, headers }), { status: ERRORS[refusal.code].status, code: refusal.code });
+    if (refusal) {
+      await noteSecuritySignal(ctx, { signal: "access.api_scope_refused", companyId: auth.key.companyId, subject: { table: "apiKeys", id: auth.key._id }, detail: `${refusal.code} · ${route.operation}`, countBy: `${auth.key._id}:${route.operation}` });
+      return finish(refuse(refusal.code, args.requestId, { message: refusal.message, headers }), { status: ERRORS[refusal.code].status, code: refusal.code });
+    }
     const agent = agentOf(route.operation);
     if (agent && !planIncludesAgent(auth.plan, agent)) return finish(refuse("plan_not_included", args.requestId, { headers }), { status: 403, code: "plan_not_included" });
 

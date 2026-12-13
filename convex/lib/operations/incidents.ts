@@ -15,6 +15,8 @@ import { KIND_LABELS, MAX_RELATED, OUTAGE_COMPANIES, OUTAGE_STARTED_WITHIN_MS, O
 import type { Detector, Finding, Related } from "./detectors";
 import { afterIncidentChange } from "./notify";
 import { startFanOut } from "../support/incidentUpdates";
+import { SECURITY_INCIDENT_KINDS } from "../security/catalog";
+import { noteSecuritySignal } from "../security/record";
 
 /** The more a state needs a person, the higher it ranks; a group of records takes its worst. */
 const STATE_RANK: Record<OpenState, number> = { needs_staff: 4, waiting_owner: 3, waiting_provider: 2, recovering: 1, investigating: 0 };
@@ -99,6 +101,7 @@ export async function upsertIncident(ctx: MutationCtx, check: Check, key: string
     return recent._id;
   }
   if (recent) {
+    await securityIncident(ctx, next.kind, recent.companyId, recent._id);
     // A new open period: who was told last time is forgotten, so this time is told once again.
     await ctx.db.patch(recent._id, { ...next, firstSeenAt: Math.min(recent.firstSeenAt, next.firstSeenAt), lastSeenAt: now, lastCheckedAt: now, openedAt: now, notified: undefined, resolvedAt: 0, resolvedBy: undefined, resolution: undefined, evidence: undefined, updatedAt: now });
     await note(ctx, recent._id, "reopened", `Found again after it was resolved. ${next.impact}`, "system", next.state);
@@ -106,9 +109,16 @@ export async function upsertIncident(ctx: MutationCtx, check: Check, key: string
     return recent._id;
   }
   const id = await ctx.db.insert("incidents", { key, check, ...next, lastSeenAt: now, lastCheckedAt: now, openedAt: now, resolvedAt: 0, updatedAt: now });
+  await securityIncident(ctx, next.kind, next.companyId, id);
   await note(ctx, id, "opened", `${KIND_LABELS[next.kind]}. ${next.impact}`, "system", next.state);
   await afterIncidentChange(ctx, null, id, now);
   return id;
+}
+
+/** An abuse, spike or dispute incident opening (or opening again) is also a security event (lib/security/catalog.ts). */
+async function securityIncident(ctx: MutationCtx, kind: string, companyId: Id<"companies"> | undefined, incidentId: Id<"incidents">) {
+  const signal = SECURITY_INCIDENT_KINDS[kind];
+  if (signal) await noteSecuritySignal(ctx, { signal, ...(companyId ? { companyId } : {}), subject: { table: "incidents", id: incidentId }, detail: `kind=${kind}` });
 }
 
 export async function resolveIncident(ctx: MutationCtx, incident: Doc<"incidents">, how: { by: "system" | Id<"staff">; resolution: string; evidence: string }, now: number) {
