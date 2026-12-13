@@ -39,6 +39,7 @@ import { categoryValidator, CHOICES, datasetValidator, fileKindValidator, MIGRAT
 import { wantsFor } from "./lib/migration/sources";
 import { effective, linkSource, writeRow, type WriteCtx } from "./lib/migration/write";
 import { allow } from "./lib/rateLimit";
+import { freshUpload } from "./lib/uploads";
 import { roleOf } from "./lib/roles";
 import { dayOf } from "./lib/services/propertyPrices";
 import { literals } from "./lib/statuses";
@@ -269,14 +270,17 @@ export const addFile = managerMutation({
   handler: async (ctx, args) => {
     const migration = await requireMigration(ctx);
     editable(migration);
-    const meta = await ctx.db.system.get(args.storageId);
+    const added = await ctx.db.query("migrationFiles").withIndex("by_storage", (q) => q.eq("storageId", args.storageId)).first();
+    if (added?.companyId === ctx.companyId) throw userError("That file was already added.");
+    // Only a file just uploaded that no record keeps. A stored file has no owner of its own, so any other id could
+    // be another company's file: read into this import, or deleted by the refusals below.
+    const meta = await freshUpload(ctx, args.storageId);
     if (!meta) throw userError("That upload was not found. Try again.");
     const name = args.name.trim().slice(0, 200) || "Uploaded file";
     const refuse = async (why: string) => {
       await ctx.storage.delete(args.storageId);
       throw userError(why);
     };
-    if (await ctx.db.query("migrationFiles").withIndex("by_storage", (q) => q.eq("storageId", args.storageId)).first()) throw userError("That file was already added.");
     if (SPREADSHEET.test(name)) await refuse("Excel and Numbers files need saving as CSV first. In Excel: File › Save As › CSV UTF-8. In Google Sheets: File › Download › Comma-separated values.");
     if (!/\.(csv|tsv|txt)$/i.test(name)) await refuse("Upload a CSV file (.csv). Most systems can export one.");
     if (meta.size > LIMITS.bytes) await refuse(`That file is ${(meta.size / 1024 / 1024).toFixed(1)} MB. Files can be up to 5 MB; split it into smaller files.`);

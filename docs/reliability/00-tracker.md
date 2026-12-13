@@ -77,7 +77,7 @@ The findings were written against `3a9d79a`. All eight were still present on `b0
 | 07 | Drafts (F05) | Done | See "Batch 07" below |
 | 08 | Agent message dedupe (F06), swallowed failures (F07) | Done | See "Batch 08" and "Batches 04–05" below |
 | 09 | Integrations and messaging health | Done (email attachments admitted; integrations reviewed, no gap needing code) | See "Batch 09" below |
-| 10 | Tenant isolation and admin security | Partly done: every entry point this work added is tested against another company | `convex/reliabilityIsolation.test.ts`; see "Batch 10" below |
+| 10 | Tenant isolation and admin security | Done: new entry points tested; platform-wide scan found and fixed one cross-company file bug; new guard | See "Batch 10" below |
 | 11 | Customer recovery components | Done inside the batches that needed them | Held file note and retry (03), session screen (06), draft compare (07), billing and Inbox notes (F07), email attachment states (09) |
 | 12 | Monitoring and incidents | Partly done: checks for client failures, plan payments and held uploads | See "Batch 12" below |
 | 13 | Staff Reliability & Security workspace | Done (Staff › Reliability) | See "Batch 13" below |
@@ -456,7 +456,7 @@ attachment "failed" for good, though the service keeps it for 30 days and a down
 | Agent run limits (Batch 08 remainder) | `agents/runtime/loop.ts` `checkpoint`: step limit, per-run cost budget, timeout, the agent's daily budget, kill switches and plan checks before every model turn; `sweep` fails a run quiet for 15 minutes | Bounded. |
 | Model call retries | The Anthropic SDK retries twice. OpenRouter generation is not retried by `providerFetch`, by design: a lost generation is uncertain and may already be billed. | Left as is. A loop-level retry would multiply calls and AI charges. |
 
-## Batch 10 (part): tenant isolation
+## Batch 10: tenant isolation
 
 `convex/reliabilityIsolation.test.ts` calls every entry point this work added with another company's id or
 record. Each is refused with "not found", and nothing is read or changed:
@@ -470,8 +470,52 @@ record. Each is refused with "not found", and nothing is read or changed:
 The staff queries added here (`clientFailures.recent`, and the `fileChecks.overview` screen) refuse company
 members (`convex/clientFailures.test.ts`, `convex/fileIntake.test.ts`).
 
-Not done: a review of the platform's other ~1,000 public functions. The PR #312 work and the existing builders
-cover authorization; this batch did not repeat that audit.
+### Platform-wide scan for cross-company access (all ~1,000 public functions)
+
+What already existed, and still holds:
+
+- `convex/guard.test.ts` fails the build if any public function skips `convex/lib/builders.ts`.
+- Unauthenticated reads (`publicQuery`) are limited to reviewed files.
+
+Four static scans were run over every company, manager and owner function. The scripts are kept in the
+session scratchpad, not the repository; the lasting rule is the guard below.
+
+| Pattern | Hits | Verdict |
+| --- | --- | --- |
+| A record loaded by an id from the request, then used without comparing its `companyId` | 0 | Consistent everywhere. |
+| A `patch`, `delete` or `replace` on a request id with no load first | 0 | — |
+| A lookup by a request id through an index that isn't company-scoped | 7 | 6 are safe: they check the row's company, or only take a fresh upload. **1 bug: `migration.addFile`.** |
+| A request record id stored without being loaded or passed to an ownership helper | 7 | All are checked (`owned`, a company comparison loop, or matched against the company's own rows). |
+
+**Fixed: `migration.addFile` could reach another company's file.** It loaded the file with
+`ctx.db.system.get`, not `freshUpload`, so a manager who had another company's file id could:
+
+- **delete it:** a refused name, such as `x.xlsx`, deleted the file before anything else was checked;
+- **read it:** a `.csv` name took the file into their own import, where its rows are read and shown;
+- **confirm it exists:** the "That file was already added" answer did this for another company's import file.
+
+Now:
+
+- it takes only a fresh upload that no record keeps, like every other upload path;
+- "already added" is said only for the company's own file;
+- anything else is "That upload was not found".
+
+Batch 09 also closes a related gap. Email attachments had no record that `freshUpload` could see, so for two
+hours after arrival one could be taken by its id. They now have an intake record.
+
+**New guard:** `rawUploadViolations` (`convex/lib/guard.ts`, tested in `convex/guard.test.ts`).
+
+- A public function may read, address or delete a file by an id from its arguments only after `freshUpload` or
+  file intake has taken it.
+- Internal functions are exempt, since they are handed ids the backend stored itself.
+- It passes on the whole tree now and fails on the old `migration.addFile`.
+
+Test: `convex/migration.test.ts`, "takes only a file just uploaded". Another company's import file and contract
+can't be read, taken or deleted. The company's own file still says "already added". A file older than two
+hours is refused. The test fails on the old code.
+
+Not covered by these scans: authorization logic that isn't a direct id lookup, such as role rules inside
+handlers. PR #312 and the backend journeys cover those.
 
 ## Batch 13: Staff › Reliability
 
