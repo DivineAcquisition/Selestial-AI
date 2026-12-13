@@ -9,7 +9,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { addMember, company, drainScheduled, refusal, start, type T } from "../tests/harness";
+import { addMember, company, drainScheduled, finishFileChecks, refusal, start, type T } from "../tests/harness";
 import { billing } from "../tests/setupBilling";
 import { homeSpec, publish } from "../tests/salesHarness";
 import { recordView } from "../tests/visualRecord";
@@ -281,6 +281,7 @@ describe("research Marketing can use", () => {
     const other = await setup(t, "owner-other", "Other Co");
     expect(await refusal(other.as.mutation(api.marketingResearch.addUpload, { companyId: other.companyId, storageId: good, title: "Taken", note: "" }))).toMatch(/didn't finish uploading/);
     await expect(other.as.mutation(api.marketingResearch.remove, { companyId: other.companyId, researchId: id })).rejects.toThrow();
+    await finishFileChecks(t);
     const view = await s.as.query(api.marketingResearch.list, { companyId: s.companyId });
     expect(view.rows[0]).toMatchObject({ kind: "upload", untrusted: true, findings: [{ statement: "Use our green and cream colors.", basis: "owner" }] });
     expect(view.rows[0].fileUrl).toBeTruthy();

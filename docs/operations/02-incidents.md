@@ -107,6 +107,9 @@ and no model, and tells normal waiting apart from failure.
 | messaging_billing | 10 min | The same, for messaging charges | Same |
 | messaging_attention | 10 min | Open `messagingAttention` items (overdraft floor, inbound spike) | — |
 | knowledge_erasure | 60 min | An erasure of a person from Company Knowledge restarted 3+ times by its hourly retry (`knowledgeErasures`); needs staff. Names the job's id, never the person | An erasure still running its pages |
+| client_failures | 5 min | The same background failure reported by the app's screens (`convex/clientFailures.ts`) in 30 min: a server or unnamed failure for 3+ people, or a lost connection in 3+ companies. Needs staff at 3+ companies. Closes 30 minutes after the last report | One person's failures, however many; refusals working as intended (rate limits, permissions, validation) |
+| plan_payments | 15 min | A plan payment from the billing workspace whose outcome is still unknown an hour after it was marked unconfirmed (high, needs staff); a bank debit still processing after 10 days (waiting on the provider). One incident per company | A payment `reconcilePayments` is still checking with Stripe in its first hour; a debit settling normally |
+| file_checks | 15 min | Uploads held because their scan failed after its retries in the last 7 days (one grouped incident); uploads still `checking` 30 minutes after their last change, because their scheduled check was lost (another) | A check waiting for its next retry |
 
 ## Monitoring the monitoring
 
@@ -136,5 +139,8 @@ Two conditions are found from the platform rather than from one record:
 
 No secrets, tokens, message bodies or full addresses. Mailbox and member addresses are masked
 (`j•••@alpha.example`). A webhook failure keeps its path and the first line of the error, never the request.
+A screen's failure report keeps the failure's kind, the screen's area, the route with every identifier
+replaced (`/app/customers/:id`) and the refusal's code. The person and company are kept only as one-way
+hashes, for counting. Never the error's words.
 Incidents are Selestial's records about the service, so they are not in a company's data export (the
 company's own records and events are).

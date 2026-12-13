@@ -18,6 +18,7 @@ import { useCompany } from "@/components/app/company";
 import { messageOf } from "@/components/app/form";
 import { ArrowUpRight, CheckCircle2, CircleAlertIcon, Eye, RefreshCw } from "@/components/icons";
 import { Button } from "@/components/ui/button";
+import { useReportFailure } from "@/lib/app/report-failure";
 import { cn } from "@/lib/utils";
 
 import type { FunctionReturnType } from "convex/server";
@@ -37,6 +38,7 @@ export function StateBadge({ state }: { state: BuildState }) {
 
 /** Opens a prepared record from setup: recorded once as the first review, and as a handoff so "Return to setup" knows where they were. */
 export function useOpen() {
+  const report = useReportFailure();
   const { companyId } = useCompany();
   const router = useRouter();
   const opened = useMutation(api.setup.opened);
@@ -44,8 +46,8 @@ export function useOpen() {
   return async (href: string, key: string, beforeLeave?: () => Promise<unknown>) => {
     const safe = safeSetupPath(href);
     await beforeLeave?.();
-    await opened({ companyId, key }).catch(() => undefined);
-    if (safe) await handoff({ companyId, href: safe, phase: "started" }).catch(() => undefined);
+    await opened({ companyId, key }).catch((caught: unknown) => report(caught, "setup.build.opened"));
+    if (safe) await handoff({ companyId, href: safe, phase: "started" }).catch((caught: unknown) => report(caught, "setup.handoff"));
     router.push(href);
   };
 }

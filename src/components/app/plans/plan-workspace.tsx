@@ -9,7 +9,7 @@ import { useCompany } from "@/components/app/company";
 import { messageOf } from "@/components/app/form";
 import { ArrowRight, CheckCircle2, Circle, CircleSlash, Clock, ListChecks, Loader2, PenLine, TriangleAlert, X, XCircle } from "@/components/icons";
 import { Button } from "@/components/ui/button";
-import { newClientKey } from "@/lib/app/chat/session";
+import { useRetryKey } from "@/lib/app/retry-key";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -203,6 +203,8 @@ export function PlanWorkspace({ planId, onClose }: { planId: string; onClose: ()
   const resume = useMutation(api.configurationPlans.resume);
   const cancel = useMutation(api.configurationPlans.cancel);
   const sendChat = useMutation(api.chat.send);
+  // The same message tried again after an error keeps its key, so it is answered once (audit finding 06).
+  const answerKey = useRetryKey("plan-answer");
   const hostAnswer = useContext(PlanAnswerContext);
   const [picked, setPicked] = useState<{
     version: number;
@@ -240,8 +242,9 @@ export function PlanWorkspace({ planId, onClose }: { planId: string; onClose: ()
           companyId,
           conversationId: plan.answerTo,
           text,
-          clientKey: newClientKey(),
+          clientKey: answerKey.key(`${plan.answerTo}:${text}`),
         });
+      answerKey.done();
       setSent(text);
     } catch (caught) {
       setError(messageOf(caught));

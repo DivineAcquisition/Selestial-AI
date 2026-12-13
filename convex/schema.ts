@@ -36,9 +36,11 @@ import { levelValidator } from "./lib/permissionCatalog";
 import { recruiterSettingsValidator, recruiterTables } from "./lib/recruiter/schema";
 import { applicantBriefTables } from "./lib/recruiter/briefSchema";
 import { onboardingTables } from "./lib/recruiter/onboardingSchema";
+import { reminderPinValidator } from "./lib/recruiter/reminderRule";
 import { grantableRoleValidator, roleValidator } from "./lib/roles";
 import { businessSettingsValidator, serviceSnapshotValidator } from "./lib/settings/business";
 import { salesSettingsValidator } from "./lib/sales/agentSchema";
+import { quoteRuleValidator } from "./lib/sales/quoteRule";
 import { salesTables } from "./lib/sales/schema";
 import { setupTables } from "./lib/setup/schema";
 import { activationTables } from "./lib/activation/schema";
@@ -58,6 +60,7 @@ import { quickbooksTables } from "./lib/quickbooks/schema";
 import { agentChatTables } from "./agents/chat/schema";
 import { agentRuntimeTables } from "./agents/runtime/schema";
 import { planTables } from "./lib/plans/schema";
+import { objectiveTables } from "./lib/objectives/schema";
 import { workflowTables } from "./lib/workflows/schema";
 import { intelligenceTables } from "./intelligence/schema";
 import { highlevelTables } from "./lib/highlevel/schema";
@@ -306,6 +309,8 @@ export default defineSchema({
     detected: v.optional(v.string()),
     scanner: v.optional(v.string()),
     reason: v.optional(v.string()),
+    /** Scans tried again after a failed one (at most SCAN_RETRIES); reset when a person asks for a new check. */
+    attempts: v.optional(v.number()),
     checkedAt: v.optional(v.number()),
     deletedAt: v.optional(v.number()),
     createdAt: v.number(),
@@ -314,6 +319,25 @@ export default defineSchema({
     .index("by_storage", ["storageId"])
     .index("by_status_updated", ["status", "updatedAt"])
     .index("by_company_created", ["companyId", "createdAt"]),
+
+  /**
+   * Unsaved edits kept for one person, in one company, on one record (convex/drafts.ts). Written when a save
+   * failed or met a newer version, so the edits survive a cleared browser or another device. Never credentials,
+   * payment details or file contents: only the form's own fields, capped in size. Gone after 14 days.
+   */
+  drafts: defineTable({
+    companyId: v.id("companies"),
+    memberId: v.id("members"),
+    scope: v.string(),
+    recordKey: v.string(),
+    /** The record's revision the edits started from: a different current one means a conflict to resolve. */
+    base: v.number(),
+    patch: v.string(),
+    savedAt: v.number(),
+    expiresAt: v.number(),
+  })
+    .index("by_member_record", ["companyId", "memberId", "scope", "recordKey"])
+    .index("by_expires", ["expiresAt"]),
 
   /**
    * When each sign-in session last confirmed its first and second factor (convex/lib/signInFactors.ts).
@@ -449,6 +473,16 @@ export default defineSchema({
      * (convex/lib/dispatch/coverRule.ts). Read by Dispatch's cover sequence only while `workflows.enabled`.
      */
     coverRule: v.optional(coverRuleValidator),
+    /**
+     * The owner's rule for following up a sent quote, written only by publishing the "Follow up a sent quote"
+     * workflow (convex/lib/sales/quoteRule.ts). Read by Sales' reminder planner only while `workflows.enabled`.
+     */
+    quoteRule: v.optional(quoteRuleValidator),
+    /**
+     * The owner's application reminder times, written only by publishing the "Remind applicants to finish" workflow
+     * (convex/lib/recruiter/reminderRule.ts). Read by Recruiter's reminder sweep only while `workflows.enabled`.
+     */
+    applicationReminderRule: v.optional(reminderPinValidator),
     /**
      * Selestial Workflows for this company (docs/workflows). Off unless Selestial staff switch it on for a demo or
      * pilot company; switching it off stops every behaviour a published workflow added, and the agents carry on as before.
@@ -1473,6 +1507,7 @@ export default defineSchema({
   // ── Selestial Workflows: drafts, published revisions and Test runs (convex/lib/workflows/schema.ts) ──
   ...workflowTables,
   ...planTables,
+  ...objectiveTables,
   ...intelligenceTables,
   ...agentChatTables,
   ...migrationTables,

@@ -2,9 +2,10 @@
 import { convexTest } from "convex-test";
 import type { FunctionReference } from "convex/server";
 
-import { api } from "../convex/_generated/api";
+import { api, internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import schema from "../convex/schema";
+import { currentVersion } from "../convex/lib/trust/documents";
 
 const modules = import.meta.glob(["../convex/**/*.ts", "!../convex/**/*.test.ts"]);
 
@@ -21,6 +22,21 @@ export type T = ReturnType<typeof start>;
 export async function drainScheduled(t: T) {
   await new Promise((resolve) => setTimeout(resolve, 0));
   await t.finishInProgressScheduledFunctions();
+}
+
+/**
+ * Finishes every upload check still running, as the scheduler would a moment after the upload. A file is held
+ * while it is checked (convex/lib/files/intake.ts), so a test that reads or serves a file it just uploaded calls
+ * this first, the way a person sees the file once its check finishes.
+ */
+export async function finishFileChecks(t: T) {
+  const waiting = await t.run((ctx) =>
+    ctx.db
+      .query("fileChecks")
+      .filter((q) => q.eq(q.field("status"), "checking"))
+      .collect(),
+  );
+  for (const row of waiting) await t.action(internal.fileChecks.inspect, { checkId: row._id });
 }
 
 /**
@@ -78,9 +94,12 @@ export async function refusal(run: Promise<unknown>): Promise<string> {
   throw new Error("expected a refusal");
 }
 
+/** The Terms in force: every new company is created with the Owner's agreement to them (convex/companies.ts create). */
+export const TERMS = currentVersion("terms").id;
+
 export async function company(t: T, subject: string, name: string) {
   const as = t.withIdentity(person(subject));
-  const companyId = await as.mutation(api.companies.create, { name, timezone: "America/Chicago" });
+  const companyId = await as.mutation(api.companies.create, { name, timezone: "America/Chicago", acceptTerms: TERMS });
   return { as, companyId };
 }
 

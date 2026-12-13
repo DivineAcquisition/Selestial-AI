@@ -25,6 +25,7 @@ import { writeFileSync } from "node:fs";
 
 import { ConvexHttpClient } from "convex/browser";
 
+import { testedSha } from "../../scripts/journey-evidence.mjs";
 import { assertDevelopment, claimsOf, removeTestPeople, testPerson } from "./clerk-dev.mjs";
 
 const URL_ = process.env.CONVEX_SELF_HOSTED_URL?.trim() ?? "";
@@ -68,6 +69,13 @@ async function refused(promise) {
     return typeof data?.message === "string" ? data.message : String(error?.message ?? error);
   }
   throw new Error("expected a refusal, but the call succeeded");
+}
+
+/** The Terms in force: a company is created only with the Owner's agreement to them (convex/companies.ts). */
+let terms;
+async function termsId() {
+  terms ??= (await new ConvexHttpClient(URL_).query("agreements:currentTerms", {})).documentId;
+  return terms;
 }
 
 // ── Talking to the backend as a person ───────────────────────────────────────────────────────────
@@ -138,8 +146,8 @@ async function main() {
   let companyId;
   await check("a signed-in owner creates a company once, even when the request is sent twice", async () => {
     const setupKey = `journey-${Date.now()}`;
-    companyId = await as(owner).mutation("companies:create", { name: "Journey Cleaning", timezone: "America/Chicago", setupKey });
-    const again = await as(owner).mutation("companies:create", { name: "Journey Cleaning", timezone: "America/Chicago", setupKey });
+    companyId = await as(owner).mutation("companies:create", { acceptTerms: await termsId(), name: "Journey Cleaning", timezone: "America/Chicago", setupKey });
+    const again = await as(owner).mutation("companies:create", { acceptTerms: await termsId(), name: "Journey Cleaning", timezone: "America/Chicago", setupKey });
     expect(again === companyId, "a retried create made a second company");
     const mine = await as(owner).query("companies:mine");
     expect(mine.filter((row) => (row.companyId ?? row._id ?? row.id) === companyId).length === 1, "companies:mine does not list the company once");
@@ -178,7 +186,7 @@ async function main() {
 
   await check("another company's id is answered exactly like one that does not exist", async () => {
     const outsider = await testPerson("outsider");
-    await as(outsider).mutation("companies:create", { name: "Outsider Co", timezone: "America/Chicago" });
+    await as(outsider).mutation("companies:create", { acceptTerms: await termsId(), name: "Outsider Co", timezone: "America/Chicago" });
     const words = await refused(as(outsider).query("companies:get", { companyId }));
     expect(/^not found\.?$/i.test(words.trim()), `an outsider was told: ${words}`);
     expect(/^not found\.?$/i.test((await refused(as(outsider).query("members:list", { companyId }))).trim()), "an outsider read the member list");
@@ -257,8 +265,10 @@ async function main() {
   });
 }
 
+let complete = false;
 try {
   await main();
+  complete = true;
 } catch (error) {
   results.push({ name: "setup", ok: false, detail: error instanceof Error ? error.message : String(error) });
   console.error(`Setup failed: ${error instanceof Error ? error.message : String(error)}`);
@@ -267,5 +277,7 @@ try {
 }
 const failed = results.filter((row) => !row.ok);
 console.log(`\n${results.length - failed.length} passed, ${failed.length} failed`);
-if (process.env.BACKEND_JOURNEYS_REPORT) writeFileSync(process.env.BACKEND_JOURNEYS_REPORT, JSON.stringify({ at: new Date().toISOString(), backend: URL_, results }, null, 2));
+// The report is the evidence the release depends on (scripts/journey-evidence.mjs): which commit, when, whether it finished.
+const sha = testedSha(process.env, () => spawnSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).stdout);
+if (process.env.BACKEND_JOURNEYS_REPORT) writeFileSync(process.env.BACKEND_JOURNEYS_REPORT, JSON.stringify({ kind: "journeys", sha, at: new Date().toISOString(), complete, backend: URL_, results }, null, 2));
 process.exit(failed.length ? 1 : 0);

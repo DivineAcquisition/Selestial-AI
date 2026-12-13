@@ -55,6 +55,8 @@ export const PUBLIC_QUERY_FILES = [
   "convex/docs.ts",
   // The opt-out page for a Prospector email: only the sending company's public name and whether it's done, for a valid thread key.
   "convex/prospectorOptOut.ts",
+  // The signup screen's Terms checkbox: the current Terms' document id, title and effective date only, the same for everyone.
+  "convex/agreements.ts",
 ] as const;
 
 /** A `publicQuery` anywhere except the reviewed files is a violation. */
@@ -115,6 +117,34 @@ export function staffOnlyTableViolations(files: GuardFile[]): string[] {
     if (path.endsWith(".test.ts") || path.includes("/_generated/")) continue;
     if (STAFF_ONLY_READERS.some((allowed) => path.endsWith(allowed))) continue;
     if (STAFF_ONLY_TABLES.test(file.source)) violations.push(`${file.path} names a staff-only support table`);
+  }
+  return violations;
+}
+
+/**
+ * A stored file has no owner of its own, so a file id a caller sends could be any company's file (platform review
+ * P3-022, P4-034; `migration.addFile` until December 2026). A public function may read, address or delete a file by
+ * an id from its arguments only after `freshUpload` (just uploaded, kept by no record) or file intake has taken it.
+ * Internal functions are exempt: they are handed ids the backend stored itself.
+ */
+const RAW_FILE_USE = /ctx\.(db\.system\.get|storage\.(delete|getUrl|get))\(\s*args\.(\w+)/g;
+
+export function rawUploadViolations(files: GuardFile[]): string[] {
+  const violations: string[] = [];
+  for (const file of files) {
+    const path = file.path.replace(/\\/g, "/");
+    if (path.endsWith(".test.ts") || path.includes("/_generated/") || path.endsWith("lib/builders.ts") || path.endsWith("lib/guard.ts")) continue;
+    const starts = [...file.source.matchAll(/^export const (\w+) = (\w+)\(/gm)];
+    starts.forEach((start, i) => {
+      const builder = start[2];
+      if (builder.startsWith("internal")) return;
+      const body = file.source.slice(start.index, starts[i + 1]?.index ?? file.source.length);
+      for (const use of body.matchAll(RAW_FILE_USE)) {
+        const before = body.slice(0, use.index);
+        const taken = new RegExp(`(freshUpload|requireAdmitted|admitFile)\\(\\s*ctx\\s*,\\s*(\\{[^}]*)?args\\.${use[3]}\\b`).test(before);
+        if (!taken) violations.push(`${file.path}: ${start[1]} uses args.${use[3]} as a file before freshUpload or intake took it`);
+      }
+    });
   }
   return violations;
 }

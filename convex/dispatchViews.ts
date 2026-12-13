@@ -23,7 +23,7 @@ import { dispatchPolicy } from "./lib/dispatch/policy";
 import { dispatchSettings } from "./lib/dispatch/settings";
 import { coverKey, jobApprovals } from "./lib/dispatch/workflow";
 import { liveTaskByKey } from "./lib/taskState";
-import { fileUrl } from "./lib/files/intake";
+import { fileGate, fileUrl, type FileGate } from "./lib/files/intake";
 
 type Ctx = QueryCtx & MemberAccess;
 
@@ -444,6 +444,12 @@ export const jobRecord = companyQuery({
   },
 });
 
+const PHOTO_HELD: Record<Exclude<FileGate, "ready">, string> = {
+  checking: "Checking this photo. It shows here in a moment.",
+  unfinished: "This photo's check didn't finish, so it isn't shown yet.",
+  refused: "This photo wasn't accepted by the file check.",
+};
+
 /**
  * The photos the crew added to one visit, for a person in the company to review. Read only through the
  * company's own access check; a cleaner's link is never used for this. Each address is signed and stops
@@ -461,10 +467,13 @@ export const jobPhotos = companyQuery({
     const out = [];
     for (const row of [...rows].sort((a, b) => a.uploadedAt - b.uploadedAt)) {
       if (!names.has(row.cleanerId)) names.set(row.cleanerId, (await ctx.db.get(row.cleanerId))?.name ?? "A cleaner");
+      // A photo still being checked (or held) gets no address yet: the screen says so instead of a broken image.
+      const gate = await fileGate(ctx, row.storageId);
       out.push({
         evidenceId: row._id,
         kind: row.kind,
-        url: (await signedPhotoUrl(row._id, at)) ?? (await fileUrl(ctx, row.storageId)),
+        url: gate === "ready" ? ((await signedPhotoUrl(row._id, at)) ?? (await fileUrl(ctx, row.storageId))) : null,
+        held: gate === "ready" ? null : PHOTO_HELD[gate],
         /** False when this deployment cannot sign addresses, so this one does not expire. */
         expiring: photoLinksReady(),
         by: names.get(row.cleanerId)!,

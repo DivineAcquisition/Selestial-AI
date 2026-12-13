@@ -38,6 +38,7 @@
 import { httpRouter } from "convex/server";
 
 import { qualityFileRequestValid } from "./lib/quality/fileLinks";
+import { knowledgeFileRequestValid } from "./lib/knowledge/fileLinks";
 import { applicantFileRequestValid } from "./lib/recruiter/fileLinks";
 
 import { internal } from "./_generated/api";
@@ -475,6 +476,30 @@ http.route({
 });
 
 /**
+ * GET /knowledge-files/<source id>?exp=…&sig=…  a Company Knowledge original a Manager chose to keep, for an address
+ * this deployment signed for them. The source is checked again here: removed, not kept or not cleared by file intake
+ * is a plain 404. Served like every other upload: only images and PDFs in place, sandboxed; everything else downloads.
+ */
+http.route({
+  pathPrefix: "/knowledge-files/",
+  method: "GET",
+  handler: signedFileRoute({
+    verify: async (request, now) => {
+      const url = new URL(request.url);
+      const sourceId = url.pathname.slice("/knowledge-files/".length);
+      return /^[a-z0-9]{10,64}$/i.test(sourceId) && knowledgeFileRequestValid(sourceId, url.searchParams.get("exp"), url.searchParams.get("sig"), now);
+    },
+    handler: async (ctx, request, now) => {
+      const url = new URL(request.url);
+      const found = await ctx.runQuery(internal.knowledgeSources.fileForLink, { sourceId: url.pathname.slice("/knowledge-files/".length) });
+      const file = found ? await ctx.storage.get(found.storageId) : null;
+      if (!found || !file) return null;
+      return fileResponse(file, { contentType: found.contentType, name: found.label, maxAgeSeconds: (Number(url.searchParams.get("exp")) - now) / 1000 });
+    },
+  }),
+});
+
+/**
  * GET /applicant-files/<document id>?exp=…&sig=…  one applicant file added for an Applicant Brief, for an
  * address signed for an Owner or Manager allowed to see it (a sensitive file: the Owner only). PDFs and
  * photos open inline under a sandboxing policy, with the type Selestial found in the file's own bytes; a
@@ -565,7 +590,7 @@ http.route({
     verify: async (request) => /^[A-Za-z0-9_-]{32}$/.test(new URL(request.url).pathname.slice("/texting-review/".length)),
     handler: async (ctx, request) => {
       const storageId = await ctx.runQuery(internal.textingCase.reviewCopyFile, { token: new URL(request.url).pathname.slice("/texting-review/".length) });
-      const file = storageId ? await ctx.storage.get(storageId) : null;
+      const file = storageId && (await ctx.runQuery(internal.fileChecks.servableFile, { storageId })) ? await ctx.storage.get(storageId) : null;
       if (!file) return null;
       return new Response(file, { status: 200, headers: { "content-type": file.type || "application/octet-stream", "cache-control": "public, max-age=300", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff", "x-robots-tag": "noindex", "content-security-policy": "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox" } });
     },

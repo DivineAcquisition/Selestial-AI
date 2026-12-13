@@ -138,6 +138,10 @@ function Photos({ jobId }: { jobId: Id<"jobs"> }) {
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img src={photo.url} alt={`${PHOTO_KIND[kind]} photo${photo.item ? ` for ${photo.item}` : ""} by ${photo.by}`} className="aspect-square w-full object-cover" loading="lazy" />
                     </a>
+                  ) : photo.held ? (
+                    <span role="status" className="flex aspect-square items-center justify-center rounded-lg border border-[#e2d9ff] bg-[#f8f9fc] p-1.5 text-center text-[11px] leading-snug text-muted-foreground">
+                      {photo.held}
+                    </span>
                   ) : (
                     <span className="flex aspect-square items-center justify-center rounded-lg border border-dashed border-border text-[11px] text-muted-foreground">File missing</span>
                   )}

@@ -1,0 +1,576 @@
+# Reliability, security and recovery: implementation tracker
+
+This is the working tracker for the platform-wide reliability programme (security, reliability, error handling
+and recovery). Another session can resume from here. Branch: `claude/magical-pasteur-qhvi99`. Each batch is
+one commit. The table at the bottom says what is done, what is partial and what is left.
+
+## Decisions the owner made (December 12, 2026)
+
+| Question | Decision |
+| --- | --- |
+| A plan payment that is still processing (bank debits) | **Unlock provisionally.** Lift the lock while the bank confirms it, and lock again if the bank fails it. |
+| Files that aren't confirmed clean | **Strict, staged.** Hold `checking`. Retry `scan_failed` up to 3 times, then hold it with Retry/Replace. Keep serving `not_scanned` when no scanner is configured. Legacy files with no record get a background type check and stay served unless a mismatch is found. |
+| CI journeys that are skipped | **Enforce now.** "Backend journeys" became a required release check. **Held on December 13:** CI showed the `CLERK_SECRET_KEY` secret is not set. Another session on this branch put the job back as on main (`2b50d42`) so production deploys aren't blocked. To switch it on, see Batch 15. |
+| Unsaved setup and form drafts | **Server drafts plus a local buffer.** One Convex `drafts` table, per user, company and record, expiring after 14 days. A short local copy covers offline gaps only. Conflicting versions are kept side by side, never discarded. |
+
+## Ground rules kept
+
+- Production stays read-only. Nothing here deploys, pays, sends real messages, rotates credentials or changes
+  live pricing.
+- Extend the existing modules rather than building parallel ones:
+  - `convex/lib/builders.ts` and `userError`;
+  - `recordEvent`;
+  - `convex/lib/operations` (incidents, detectors, catalog);
+  - `useRetryKey`, `paymentConfirmation`, `failureReference`, `Recovery`.
+- Never retry a side effect automatically. Check it, using the same request and key; never send it again with
+  a new key.
+- Schema changes are additive and optional. Each batch has rollback notes.
+
+## Baseline (main at `b0ddd26`, before any change)
+
+`npx vitest run`: 527 test files passed, 2 skipped. 4,641 tests passed, 25 skipped. Run time 215 s, exit 0.
+
+## Audit findings, revalidated against `b0ddd26`
+
+The findings were written against `3a9d79a`. All eight were still present on `b0ddd26`.
+
+| # | Finding | Confirmed at | Batch |
+| --- | --- | --- | --- |
+| 01 | A processing payment shown as paid | `convex/billingWorkspace.ts` (old line 478): `processing` and `succeeded` both returned `done`, and `pay-invoice.tsx` then showed "Paid. Thank you." | 02 (done) |
+| 02 | Billing refresh fan-out, swallowed errors, endless polling | Five screens call refresh: settings/billing, workspace, locked, payment-return, recruiter-start. `payment-return.tsx` polled every 20 s forever with `.catch(() => undefined)`. The server allows 6 refreshes per minute per company. | 02 (done) |
+| 03 | File inspection enforced unevenly | `servable()` passed null, checking, not_scanned and scan_failed. About 25 `storage.get` / `storage.getUrl` calls skip the policy. Knowledge uploads have no `fileChecks` record. | 03 |
+| 04 | CI reports success when the authenticated journeys were skipped | The `journeys` job in `.github/workflows/ci.yml` skips its steps without `CLERK_SECRET_KEY`. "Backend journeys" is missing from `DEFAULT_REQUIRED_CHECKS` in `scripts/release-gate.mjs`. | 15 |
+| 05 | The onboarding draft is deleted when its revision differs | `src/components/app/setup/autosave.ts` `restore()` removes the draft when `parsed.base !== serverRevision`. The key is per company, not per user. | 07 |
+| 06 | Agent chat messages not deduplicated | `convex/agentChat.ts` `send` takes no client key. `recruiter-setup/conversation.tsx` mints a new key on every submit. | 08 |
+| 07 | Swallowed promise failures | 66 `.catch(() => undefined/null/{})` or empty catches in about 40 files under `src/` | 08 |
+| 08 | Sign-in and workspace recovery | `gate.tsx` `ToSignIn` drops the query string (checkout and onboarding returns). `SignedIn` falls back to `window.location.reload()`. `useConfirmVerifiedAccount` swallows errors. | 06 |
+
+## Inventory: what already existed (before this work)
+
+| Area | State | Where |
+| --- | --- | --- |
+| Authorization on every public function | Implemented | `convex/lib/builders.ts` (owner, company and staff builders; `whileLocked`) |
+| Public error shape | Implemented | `userError(message, code)` → `ConvexError {code, message}`; `src/lib/app/request-error.ts` |
+| Event log | Implemented, append-only | `recordEvent` |
+| Rate limiting | Implemented | `allow(ctx, key, limit, windowMs)` |
+| Incidents, detectors, catalog | Implemented | `convex/lib/operations/*`; Staff › Operations |
+| Support sessions | Implemented | Staff support sessions |
+| File intake | Partial (see F03) | `convex/lib/files/intake.ts`, `convex/fileChecks.ts` |
+| Plan lock and dunning | Implemented; processing case missing (F01) | `convex/billingLock.ts`, `convex/lib/billing/lock.ts` |
+| Workspace payments | Implemented; processing reported as paid (F01) | `convex/billingWorkspace.ts`, `billingRequests` |
+| Purchase confirmation | Implemented | `src/lib/app/payment-confirmation.ts`, `billingIntents` |
+| Retry keys for side effects | Implemented, used unevenly | `src/lib/app/retry-key.ts` |
+| Setup autosave | Partial (F05) | `src/components/app/setup/autosave.ts` |
+| Recovery screens | Partial (F08) | `src/components/app/recovery.tsx`, `gate.tsx`, `connection-notice.tsx` |
+| Release gate | Partial (F04) | `scripts/release-gate.mjs` |
+| PR #312 security work | In main; kept and not duplicated | Public error copy, upload ownership, single payment confirmation |
+
+## Batches
+
+| Batch | Scope | State | Commit / notes |
+| --- | --- | --- | --- |
+| 01 | Discovery, inventory and baseline | Done | This file |
+| 02 | Financial accuracy (F01, F02) | Done | See "Batch 02" below |
+| 03 | File security (F03) | Done | See "Batch 03" below |
+| 04–05 | Error taxonomy, retry policy, repeated-failure detection | Done | `docs/reliability/04-errors.md`; see "Batches 04–05" below |
+| 06 | Sign-in and workspace recovery (F08) | Done | See "Batch 06" below |
+| 07 | Drafts (F05) | Done | See "Batch 07" below |
+| 08 | Agent message dedupe (F06), swallowed failures (F07) | Done | See "Batch 08" and "Batches 04–05" below |
+| 09 | Integrations and messaging health | Done (email attachments admitted; integrations reviewed, no gap needing code) | See "Batch 09" below |
+| 10 | Tenant isolation and admin security | Done: new entry points tested; platform-wide scan found and fixed one cross-company file bug; new guard | See "Batch 10" below |
+| 11 | Customer recovery components | Done inside the batches that needed them | Held file note and retry (03), session screen (06), draft compare (07), billing and Inbox notes (F07), email attachment states (09) |
+| 12 | Monitoring and incidents | Partly done: checks for client failures, plan payments and held uploads | See "Batch 12" below |
+| 13 | Staff Reliability & Security workspace | Done (Staff › Reliability) | See "Batch 13" below |
+| 14 | Performance and failure simulation | Done for outages (scanner, email service, Google; texting and QuickBooks by their existing stress tests). No load testing. | See "Batch 14" below |
+| 15 | Release gates (F04), verification, docs | Report done. The journeys gate is held until `CLERK_SECRET_KEY` exists. | `docs/reliability/99-report.md` |
+
+## Batch 02: financial accuracy (F01, F02)
+
+What changed:
+
+- **Payment state.** `convex/lib/billing/paymentState.ts` reads an invoice's real payment state. Only an invoice
+  Stripe marks `paid` is paid; a processing PaymentIntent is `processing`.
+- **Plan lock, provisional unlock.** `convex/lib/billing/provisional.ts`, `convex/billingLock.ts` and
+  `convex/lib/billing/lock.ts`. Rules are in `docs/billing/04-unpaid-plan.md` ("When a payment is
+  processing").
+- **Workspace payments.**
+  - New `billingRequests` statuses `processing` and `unconfirmed`.
+  - A repeat Pay returns the same request.
+  - `checkPayment` only reads Stripe.
+  - The `reconcilePayments` cron runs every 15 minutes.
+  - A lost answer is never reported as failed.
+- **One refresh per company.**
+  - `src/components/app/billing/use-billing-refresh.ts` coalesces refreshes, with at most one in flight and
+    11 s between them.
+  - Polling is bounded: 15 s growing to 2 minutes, for 10 minutes, paused in hidden tabs, then "Check
+    again".
+  - Errors show calmly instead of being swallowed.
+  - Used by settings/billing, the lock screen, payment return and the recruiter start.
+- **Shared retry policy.** `src/lib/app/retry-policy.ts` (docs: `02-retry-policy.md`).
+
+Schema (additive and optional; rollback by reverting the code, with no data migration needed):
+
+- `billingRequests.status`: adds `processing` and `unconfirmed`. Adds `checkedAt?` and `checks?`, and the
+  index `by_status_updated`.
+- `billingDunning`: adds `processingSince?`, `processingIntentId?`, `processingCheckedAt?` and
+  `processingFailedAt?`.
+- **Rollback caveat:** rows written with the new statuses would fail the old validator. Before reverting,
+  patch any `processing` or `unconfirmed` request to `pending`.
+
+Tests:
+
+- `convex/billingLock.test.ts`: four new cases.
+  - Provisional unlock.
+  - Reinstated when paid.
+  - Locked again on a bank failure, with grace, and ignoring a late older failure.
+  - A lost failure event caught from Stripe's record.
+- `convex/billingWorkspace.test.ts`: four new cases.
+  - Processing is never done, and one /pay call is made.
+  - A failed debit allows a new payment.
+  - A lost answer, and Stripe unreachable after paying.
+  - A stale pending payment shows as unconfirmed.
+- `src/lib/app/retry-policy.test.ts`, `src/components/app/billing/use-billing-refresh.test.ts`.
+
+Left for later batches:
+
+- `src/components/app/billing/workspace.tsx` still calls `billingWorkspace.refresh` with a swallowed catch (F07
+  sweep, Batch 08).
+- A staff detector for payments unconfirmed for more than a day (Batch 12).
+
+Codegen note: `npx convex codegen` needs a deployment, which this session doesn't have. New Convex modules are
+therefore added to `convex/_generated/api.d.ts` by hand, in codegen's sorted order. The next `npx convex dev`
+regenerates the file the same way.
+
+## Batch 03: file security (F03), strict and staged
+
+What changed (rules in `docs/operations/09-file-intake.md`):
+
+- **Serving gate.** `gateOf` in `convex/lib/files/intake.ts`:
+  - `checking` is held;
+  - a failed scan is retried 3 times (after 1, 4 and 10 minutes), then held as `scan_failed`, with Retry
+    (`fileChecks.retry`) and Upload again;
+  - `not_scanned` and `clean` are served;
+  - quarantined files are never served.
+- **One reader for actions.** `readStoredFile` and `readableUrl` (`convex/lib/files/read.ts`) replace
+  `ctx.storage.get` and `getUrl` in every action that uses a file. A reader brings a first check forward
+  rather than reading an unchecked file. Paths moved onto it:
+  - agent model pictures (`agents/runtime/loop.ts`);
+  - Chat attachments (`chatRuns.ts`);
+  - photo and video review (`lib/chat/work.ts`);
+  - creative media sources (`media.ts`, before any credit is held);
+  - migration (`migration.ts`), agreement files (`agreementFiles.ts`), receipts (`expenseReading.ts`) and
+    applicant reading (`applicantReading.ts`);
+  - Knowledge (`knowledgeSources.ts`);
+  - Drive upload (`googleExecutors.ts`).
+- **Query reads.**
+  - `agentChat` thread and step pictures use `fileUrl` and `fileView`, and held files show as held.
+  - Email attachments (`managedEmail.openAttachment`) and the Knowledge original use the same gate.
+  - The texting review route now checks `servableFile`.
+- **Knowledge uploads are recorded and scanned** (`admitFile`, policy `knowledge`, with its type rules).
+- **Legacy files.**
+  - A background type check (`fileChecks.checkLegacy`) is started by a staff admin
+    (`fileChecks.startLegacyCheck`). Not run on production.
+  - A mismatch is held and never deleted.
+- **Screens.**
+  - `FileHold` (`src/components/app/file-hold.tsx`) shows calm "We're checking your document" and "We
+    couldn't finish checking this document" cards, used in agent chat.
+  - The applicant attachment note offers "Try the check again".
+  - The crew photo grid (`dispatchViews.jobPhotos`, `detail-actions.tsx`) gives a held photo no address and
+    says "Checking this photo" instead of showing a broken image.
+  - The booking builder's image check (`bookingExperiences.checkUpload`) returns the gate and its words.
+- **Refusal words name the reason.** A reader refused a file says why (contents don't match its type, the
+  virus check flagged it, or it didn't arrive), from the file's own check.
+
+Schema (additive): `fileChecks.attempts?`. Rollback: revert the code. Rows keep working, and `attempts` is
+ignored.
+
+Tests (`convex/fileIntake.test.ts`, seven new cases):
+
+- a file is held while checking;
+- the gate mapping;
+- three scan retries, then held;
+- only the owning company may retry;
+- an action read brings the check forward and refuses quarantined files;
+- a Knowledge HTML file is scanned, not rejected;
+- the legacy type check holds a mismatch, ignores recent and own-output files, and never deletes.
+
+`convex/agents/chat.test.ts` was updated for the new reader contract. Five older tests read a file the moment
+it was uploaded, with placeholder bytes. They now upload real file headers and call `finishFileChecks`
+(`tests/harness.ts`), the way a person sees the file once its check finishes:
+`booking`, `dispatchCore` (2), `marketingLearning` and `recruiterInvite`.
+
+Known limits:
+
+- ~~Inbound email attachments have no intake record.~~ Admitted in Batch 09.
+- Marketing videos up to 200 MB are still loaded whole to scan, as before.
+
+## Batch 06: sign-in and workspace recovery (F08)
+
+Root cause: the sign-in redirect dropped the query string, so a person sent to sign in from a checkout return
+or an onboarding step lost where they were. A session Convex didn't accept reloaded the page with no limit and
+no way out, and the verified-account check swallowed its own errors.
+
+What changed:
+
+- `src/lib/auth/recovery.ts`:
+  - `returnTo(pathname, search)` keeps the full path and query, through the existing `safeNext` rules
+    (same-origin, length cap);
+  - `mayRecoverAutomatically` allows one automatic reload in two minutes, per tab (`sessionStorage`). Storage
+    that is missing or won't keep the value gets no automatic reload.
+- `src/components/app/gate.tsx`:
+  - `ToSignIn` sends the full return destination;
+  - `SessionNotAccepted` replaces the bare reload. It reloads once on its own; after that it shows "We
+    couldn't confirm your sign-in", with "Try again" and "Sign in again", which keeps the return destination;
+  - `useConfirmVerifiedAccount` retries with the shared backoff (`RETRY_RULES.read`, up to 3 times) and stops
+    when the screen closes.
+
+Tests: `src/lib/auth/recovery.test.ts` (4): the query is kept; unsafe and over-long destinations are refused;
+one automatic attempt per window; broken storage gives no automatic reload.
+
+No schema change. Rollback: revert the code.
+
+## Batch 07: drafts (F05)
+
+Root cause: `restore()` in `src/components/app/setup/autosave.ts` deleted the browser copy of unsaved setup
+edits whenever its revision differed from the server's. A save that failed on one device and a change made on
+another meant the edits were gone. The key was per company, so two people on one computer shared it.
+
+What changed:
+
+- **Server drafts.** `convex/drafts.ts`, table `drafts`:
+  - one row per member, company, scope and record;
+  - a 32 KB cap, a JSON object only, 30 saves a minute per member;
+  - kept 14 days, then deleted by a daily cron (`drafts.purge`, 500 rows a run).
+
+  A draft is written only when a save failed or conflicted, two seconds after the last edit, and cleared once
+  everything is saved.
+- **Local buffer.** The browser copy is per person and company (`localDraftKey`). The old per-company key is
+  moved over once. Edits made from an older revision are kept and shown as a conflict, never deleted
+  (`restoreLocal`).
+- **Conflicts kept side by side.**
+  - `SaveQueue.restoreDraft` brings a server draft back as unsaved, or as a conflict when setup changed since;
+  - the setup banner says where the edits are kept ("in your account and on this device");
+  - "Compare both versions" lists each changed field with both values (`src/components/app/setup/compare.ts`);
+  - the owner keeps theirs or takes the saved version, as before.
+- **Sign-out clears browser drafts** (`clearLocalDrafts` in `src/components/auth/user-menu.tsx`). The account
+  draft stays, for that person only.
+- **Data rights.**
+  - `drafts` is in `DELETION_PLAN`;
+  - it is not exported, with a stated reason: it is private to its member, deleted after 14 days, and what
+    was saved is exported with its record.
+
+Schema (additive): new table `drafts` with indexes `by_member_record` and `by_expires`. Rollback: revert the
+code. The table can stay, or be emptied; nothing reads it.
+
+Tests:
+
+- `convex/drafts.test.ts` (4): private per member, separate per company, refuses too-large or invalid drafts,
+  purged after 14 days.
+- `src/components/app/setup/autosave.test.ts` (6 new):
+  - stale edits are kept, as a conflict;
+  - the legacy key moves to the per-person key;
+  - broken storage reads as empty;
+  - a restored conflict saves only when the owner keeps it;
+  - `restoreDraft` brings back unsaved or conflict;
+  - the comparison rows.
+
+Not covered: drafts for forms other than setup. The table takes other scopes when a form needs them.
+
+## Batch 15 (part): the signed-in journeys gate (F04)
+
+Revalidated on this branch's own pull request (#313, commit `3ab453d`). "Backend journeys" reported
+**success**, but its only step that ran was the skip. Its annotation read "CLERK_SECRET_KEY (development
+instance) is not set: backend journeys did not run." The `CLERK_SECRET_KEY` Actions secret is not set on the
+repository.
+
+What changed:
+
+- `.github/workflows/ci.yml`:
+  - without the key the job **fails**, with the steps to fix it;
+  - it does not start on a pull request from a fork, which gets no secrets. GitHub reports that as skipped,
+    and the gate never counts skipped as passed.
+- `scripts/release-gate.mjs`: "Backend journeys (real sign-in, throwaway backend)" is in
+  `DEFAULT_REQUIRED_CHECKS`. A production build now waits for it.
+- `docs/launch/release-checks.md` updated, including the branch-protection list.
+
+Tests (`scripts/release-gate.test.mjs`, 3 new):
+
+- every required name exists in `ci.yml`;
+- a skipped journeys run stops a release;
+- the job has no pass-without-key path.
+
+**Held (December 13, `2b50d42`, another session on this branch).** A required check that can't pass without
+the secret would stop every production deploy. So the job is back as on main: without the key it warns "did not
+run" and passes, and it is not in the gate's list. Finding 04 stands until this is switched on.
+
+**To switch it on:**
+
+1. Add the development instance's `sk_test_…` key as the `CLERK_SECRET_KEY` Actions secret. Not the key this
+   session's Clerk connection uses: that is the production instance.
+2. Revert `2b50d42`. That restores the failing job, the gate entry and the three tests above.
+3. Add the check to branch protection.
+
+## Batch 08 (part): agent message dedupe (F06)
+
+Root cause:
+
+- `agentChat.send` took no client key, so a send whose answer was lost (a dropped connection, a reload)
+  and then tried again started a second run, with a second model call and charge.
+- Recruiter setup's conversation made a new key on every submit, so Company Chat's existing dedupe never
+  matched a retry.
+
+What changed:
+
+- `agentThreadMessages.clientKey` (optional) with index `by_member_client`.
+- `sentBefore` in `convex/agents/chat/start.ts` finds the person's earlier message with the same key in the
+  same company and returns its thread and run.
+- `agentChat.send` answers a retry before the rate limit, so a retry never counts twice.
+  `startAgentChat` checks again for other callers.
+- `src/components/app/agent-chat/conversation.tsx` and `src/components/app/recruiter-setup/conversation.tsx`
+  use `useRetryKey`: the same message keeps its key until it is accepted.
+
+Schema (additive): `agentThreadMessages.clientKey?` and one index. Rollback: revert the code; the field is
+ignored.
+
+Tests: `convex/agents/chat.test.ts`, "records a message sent again with the same key once". It checks one
+message, one run, one model call and one thread. Another message, or the same key from another person, is
+its own.
+
+Also in Batch 08 (F06), the same per-submit key problem was found in five more chat entry points, each making
+a new key on every submit:
+
+- plan answers (`plans/plan-workspace.tsx`);
+- the service builder, in two places (`services/builder.tsx`);
+- Marketing chat (`marketing/chat.tsx`);
+- help starters (`help/assistant.tsx`).
+
+All five now use `useRetryKey`, and the server's existing Company Chat dedupe matches a retry.
+
+## Batches 04–05 and finding 07: failure kinds, reporting, repeated-failure detection
+
+Root cause of F07: about 60 calls ended in `.catch(() => undefined)`. Some hid a failed action the person had
+taken:
+
+- the inbox E and S shortcuts;
+- the billing workspace refresh;
+- the cancel flow's records.
+
+The rest hid background failures nobody would ever see, even when they hit everyone.
+
+What changed (`docs/reliability/04-errors.md`):
+
+- **One vocabulary.** `convex/lib/failures.ts` defines the kinds, with a rule for each (retry now, later or
+  never; severity), plus route and area sanitizers. `failureKind(error)` in `request-error.ts` reads the code
+  first.
+- **Shown when the person acted:**
+  - the inbox shortcuts say "Not marked done" or "Not snoozed";
+  - the billing workspace refresh is coalesced (`coalescedRefresh`, shared with Batch 02) and says when
+    details may be stale, with "Try again".
+- **Reported when it was background work.**
+  - `useQuietly()` and `useReportFailure()` (`src/lib/app/report-failure.ts`) replace 37 silent catches in 23
+    files. Only `server`, `unknown` and `network` are sent.
+  - Limits: one report per failure per tab every 5 minutes; 20 per person every 10 minutes on the server.
+  - A report holds no error words, ids or tokens. The person and company are one-way hashes.
+- **Detected when it repeats.** The `client_failures` check opens `client_failure_repeated` when the same
+  failure reaches 3+ people (a lost connection: 3+ companies) in 30 minutes. It needs staff at 3+ companies
+  and closes 30 minutes after the last report. Reports are kept 7 days in the existing `opsSignals`; no new
+  table.
+- **Left as it was, with reasons:** 21 catches that are not failures, or are handled right after (listed in
+  `04-errors.md`).
+- **Applicant files.** The applicant file link no longer says "isn't available any more" for a file that is
+  still being checked.
+
+Schema (additive):
+
+- `opsSignals.kind` gains `client_failure`;
+- `opsSignals` gains optional `reporter` and `workspace` (hashes);
+- the catalog gains the check `client_failures` and the kind `client_failure_repeated`.
+
+Rollback: revert the code. Rows with the new kind would then fail schema validation, so delete
+`opsSignals` rows of kind `client_failure` first. They are operational and kept only 7 days.
+
+Tests:
+
+- `convex/clientFailures.test.ts` (5):
+  - sanitized and anonymous;
+  - malformed or rate-limited reports dropped without failing the screen;
+  - one person is not an incident, three people are, and it closes when reports stop;
+  - refusals never count, and a lost connection needs three companies;
+  - kept 7 days.
+- `src/lib/app/report-failure.test.ts` (8):
+  - the classification and its rules;
+  - route and area sanitizing;
+  - only watched kinds are sent;
+  - the 5-minute gap;
+  - bounded memory.
+
+## Batch 12 (part): staff checks for the new states
+
+The states added in Batches 02 and 03 must not wait unseen. Two checks join the existing operations checks
+(`docs/operations/02-incidents.md`), with no new table:
+
+- **`plan_payments`** (every 15 minutes):
+  - `plan_payment_unconfirmed` (high, needs staff): a payment's outcome is still unknown an hour after it was
+    marked unconfirmed, while `reconcilePayments` keeps asking Stripe.
+  - `plan_payment_processing_long` (medium, waiting on the provider): a bank debit is still processing after
+    10 days.
+  - One incident per company. Each closes when the request settles.
+- **`file_checks`** (every 15 minutes):
+  - `file_check_held`: uploads held because their scan failed after its retries. They are grouped, since
+    several at once usually means the scanner is down.
+  - `file_check_stuck`: uploads still `checking` 30 minutes after their last change, because their scheduled
+    check was lost.
+
+Tests: `convex/reliabilityChecks.test.ts` (3):
+
+- an unknown payment waits an hour, then opens and closes once it settles;
+- a processing debit waits 10 days;
+- held and stuck uploads are grouped separately, and a settled one closes.
+
+They appear in Staff › Operations like every other incident. The evidence behind them (held files, screen
+failures) is on Staff › Reliability (Batch 13).
+
+## Batch 09: integrations and messaging
+
+**Email attachments (the gap Batch 03 left).** An attachment received on a company's business email was
+stored with no intake record, so it was served as a legacy file without a content check.
+
+- `emailInbound.attachmentDone` now admits each kept attachment as `document`, from outside the workspace,
+  source `email.attachment`.
+- A file intake refuses is deleted at once and marked "not kept".
+- The stored type is lower-cased, and `image/jpg` is stored as `image/jpeg`, so intake reads the type the
+  receiving side allowed.
+- `managedEmail.thread` gives each attachment its gate. The Inbox shows "(checking…)", "(check didn't
+  finish)" or "(not accepted)" instead of a button that would fail.
+- Test: `convex/managedEmail.test.ts`, through the real receive path (stubbed email service). A real PDF opens;
+  HTML bytes sent as a PDF never get an address; a file is held while its check runs.
+
+**Attachment downloads now survive a brief email-service outage.** A 503 or a dropped connection marked an
+attachment "failed" for good, though the service keeps it for 30 days and a download only reads.
+
+- `storeAttachments` leaves such an attachment waiting, counts the try (`attachments[].tries`, optional, so
+  older rows are valid), and asks again after 1, 5 and 30 minutes (`ATTACHMENT_RETRY_MS`).
+- It is marked failed once its tries run out, saying how often it was tried.
+- A 404 (the service no longer has it) or any other refusal is not retried.
+- **Check again.** An attachment whose check didn't finish shows "Check again" in the conversation
+  (`fileChecks.retry`, the company's own files only). The thread gives its `retryId` only in that state.
+- Test: `convex/managedEmail.test.ts`, "tries an attachment again while the email service is briefly down".
+  One attachment recovers after two 503s, one gives up after four tries, and a 404 fails at once. The email
+  is filed and readable throughout, and the recovered file is kept once.
+
+**Reviewed, no change needed:**
+
+| Area | What exists | Verdict |
+| --- | --- | --- |
+| Connection health | `mailboxes`, `google`, `connectors`, `quickbooks`, `texting`, `providerHealth`, `inboundProcessing`, `stuckSends` checks; `webhook_failed` signals | Each integration already raises an incident with an owner action. |
+| Agent run limits (Batch 08 remainder) | `agents/runtime/loop.ts` `checkpoint`: step limit, per-run cost budget, timeout, the agent's daily budget, kill switches and plan checks before every model turn; `sweep` fails a run quiet for 15 minutes | Bounded. |
+| Model call retries | The Anthropic SDK retries twice. OpenRouter generation is not retried by `providerFetch`, by design: a lost generation is uncertain and may already be billed. | Left as is. A loop-level retry would multiply calls and AI charges. |
+
+## Batch 10: tenant isolation
+
+`convex/reliabilityIsolation.test.ts` calls every entry point this work added with another company's id or
+record. Each is refused with "not found", and nothing is read or changed:
+
+- `drafts.mine`, `drafts.save` and `drafts.clear`;
+- `fileChecks.retry`;
+- `clientFailures.report`;
+- `agentChat.send` with a client key;
+- `billingWorkspace.checkPayment`.
+
+The staff queries added here (`clientFailures.recent`, and the `fileChecks.overview` screen) refuse company
+members (`convex/clientFailures.test.ts`, `convex/fileIntake.test.ts`).
+
+### Platform-wide scan for cross-company access (all ~1,000 public functions)
+
+What already existed, and still holds:
+
+- `convex/guard.test.ts` fails the build if any public function skips `convex/lib/builders.ts`.
+- Unauthenticated reads (`publicQuery`) are limited to reviewed files.
+
+Four static scans were run over every company, manager and owner function. The scripts are kept in the
+session scratchpad, not the repository; the lasting rule is the guard below.
+
+| Pattern | Hits | Verdict |
+| --- | --- | --- |
+| A record loaded by an id from the request, then used without comparing its `companyId` | 0 | Consistent everywhere. |
+| A `patch`, `delete` or `replace` on a request id with no load first | 0 | — |
+| A lookup by a request id through an index that isn't company-scoped | 7 | 6 are safe: they check the row's company, or only take a fresh upload. **1 bug: `migration.addFile`.** |
+| A request record id stored without being loaded or passed to an ownership helper | 7 | All are checked (`owned`, a company comparison loop, or matched against the company's own rows). |
+
+**Fixed: `migration.addFile` could reach another company's file.** It loaded the file with
+`ctx.db.system.get`, not `freshUpload`, so a manager who had another company's file id could:
+
+- **delete it:** a refused name, such as `x.xlsx`, deleted the file before anything else was checked;
+- **read it:** a `.csv` name took the file into their own import, where its rows are read and shown;
+- **confirm it exists:** the "That file was already added" answer did this for another company's import file.
+
+Now:
+
+- it takes only a fresh upload that no record keeps, like every other upload path;
+- "already added" is said only for the company's own file;
+- anything else is "That upload was not found".
+
+Batch 09 also closes a related gap. Email attachments had no record that `freshUpload` could see, so for two
+hours after arrival one could be taken by its id. They now have an intake record.
+
+**New guard:** `rawUploadViolations` (`convex/lib/guard.ts`, tested in `convex/guard.test.ts`).
+
+- A public function may read, address or delete a file by an id from its arguments only after `freshUpload` or
+  file intake has taken it.
+- Internal functions are exempt, since they are handed ids the backend stored itself.
+- It passes on the whole tree now and fails on the old `migration.addFile`.
+
+Test: `convex/migration.test.ts`, "takes only a file just uploaded". Another company's import file and contract
+can't be read, taken or deleted. The company's own file still says "already added". A file older than two
+hours is refused. The test fails on the old code.
+
+Not covered by these scans: authorization logic that isn't a direct id lookup, such as role rules inside
+handlers. PR #312 and the backend journeys cover those.
+
+## Batch 13: Staff › Reliability
+
+`/staff/reliability` (`src/components/staff/reliability.tsx`, in the Platform group of the staff navigation):
+
+- **File intake.** Whether a virus scanner is set up, said plainly ("not set up": files are recorded "not
+  scanned", never described as safe). It also shows the week's counts and each held or refused file, with its
+  source, declared and detected type, size and reason. There is no address to open a file. "Check older files"
+  starts the legacy type check (admins only; safe to start again).
+- **Screen failures, last 24 hours.** From `clientFailures.recent`: reports grouped by area, kind and route,
+  with reports, people and companies counted from the one-way hashes. No text, no ids and no names exist to
+  show.
+
+Incidents raised from both stay on Staff › Operations. This page is the evidence behind them.
+
+Tests:
+
+- `src/components/staff/reliability.test.tsx` (2): what the page says, and that it shows no addresses;
+- `convex/clientFailures.test.ts`: grouping, the 24-hour window, and that it is staff-only;
+- `convex/fileIntake.test.ts`: the staff intake view and the legacy check, and that both are staff-only.
+
+## Batch 14 (part): failure simulation
+
+Each scenario takes a dependency down, then brings it back. It checks four things:
+
+- nothing a person made is lost;
+- nothing unchecked is handed out meanwhile;
+- staff see one incident, not one per record;
+- recovery needs no data repair.
+
+Synthetic companies and files only; no provider is called.
+
+| Scenario | Test | What it shows |
+| --- | --- | --- |
+| Virus scanner down, then back | `convex/failureSimulation.test.ts` | Three uploads from two companies are each tried 4 times, then held. They are kept and no address is given. One `file_check_held` incident ("3 uploads are held"). A company can retry only its own files. The incident narrows as files clear and closes by itself. |
+| Email service busy while attachments download | `convex/managedEmail.test.ts` | The email is filed at once. Attachments wait and retry, then are stored once or marked failed after 4 tries. |
+| Stripe answer lost during a plan payment | `convex/billingWorkspace.test.ts` (Batch 02) | Shown as unconfirmed and settled from Stripe's record, never paid twice. |
+| Several companies' screens failing at once | `convex/clientFailures.test.ts` (Batches 04–05) | One incident, rate-limited reports, closed when the failures stop. |
+| Google answering 503 to two companies' work | `convex/failureSimulation.test.ts` | Work waits 30 s, 2, 8 and 32 minutes, then stops after 5 tries with its payload kept. One `google_job_failed` incident per company. Queuing the same work again reuses the job by its key, runs it once, and the incidents close. |
+| Telnyx rate limits, errors and lost answers across a 60-text burst; shuffled and repeated delivery reports | `convex/telnyxStress.test.ts` (existing) | Never sent twice, never wrongly failed, never stuck. |
+| Intuit's transient failures, an ended authorization, and reconnecting | `convex/quickbooks.test.ts` (existing) | Retried and reported without disconnecting. An ended grant asks the Owner to reconnect, and reconnecting restores it. |
+
+Not done:
+
+- load or performance testing against a deployed backend (none is available here);
+- an end-to-end test that also drives the real Google executor against a fake Google. The dispatcher, backoff,
+  retries and incidents are real. The worker's outcome for a 503 is the one `googleCall`'s classification gives,
+  which `convex/google.test.ts` tests.

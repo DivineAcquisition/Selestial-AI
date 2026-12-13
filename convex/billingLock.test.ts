@@ -405,3 +405,101 @@ describe("reading Stripe's invoice events", () => {
 });
 
 const HOUR_MS = 3_600_000;
+
+/**
+ * A bank payment that is processing while the plan is unpaid (the Owner's decision of December 12, 2026): the
+ * account opens provisionally, nothing calls it paid, the countdowns wait, and a failure locks it again.
+ */
+describe("a plan payment that is processing", () => {
+  beforeEach(() => {
+    vi.stubGlobal("fetch", vi.fn(() => { throw new Error("Billing tests must use mocked providers; live network is disabled."); }));
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+    process.env.STRIPE_BILLING_WEBHOOK_SECRET = SECRET;
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+    delete process.env.STRIPE_BILLING_WEBHOOK_SECRET;
+    delete process.env.STRIPE_SECRET_KEY;
+    setStripeTransportForTests(null);
+  });
+
+  async function lockedWithProcessingPayment() {
+    const s = await setup();
+    const stripe = fakeStripe();
+    process.env.STRIPE_SECRET_KEY = "sk_test_only_key";
+    setStripeTransportForTests(stripe.fetch);
+    stripe.state.invoices.set("in_plan_1", { id: "in_plan_1", status: "open", customer: "cus_plan_1" });
+    await deliver(s.t, invoiceEvent("invoice.payment_failed", s.companyId, { attempt_count: 3 }));
+    await toLock(s.t);
+    expect((await companyRow(s.t, s.companyId))?.billingLockedAt).toEqual(expect.any(Number));
+    // The Owner pays by bank on Stripe's page: Stripe shows the payment as processing, the invoice still open.
+    stripe.state.invoices.get("in_plan_1")!.pi = { id: "pi_bank_1", status: "processing", client_secret: "pi_secret_x" };
+    await s.as.mutation(api.billing.refresh, { companyId: s.companyId });
+    await settle(s.t);
+    return { ...s, stripe };
+  }
+
+  it("opens the account provisionally, never calls it paid, and holds the stop while it processes", async () => {
+    const s = await lockedWithProcessingPayment();
+    const company = await companyRow(s.t, s.companyId);
+    expect(company?.billingLockedAt).toBeUndefined();
+    const [row] = await s.t.run((ctx) => ctx.db.query("billingDunning").collect());
+    expect(row).toMatchObject({ processingSince: expect.any(Number), processingIntentId: "pi_bank_1" });
+    expect(row.resolvedAt).toBeUndefined();
+    // The workspace opens; the billing status says processing, not paid.
+    await s.as.query(api.companies.get, { companyId: s.companyId });
+    expect(await s.as.query(api.billingLock.status, { companyId: s.companyId })).toMatchObject({ locked: false, processing: { amountCents: 29900, provisional: true }, warning: null });
+    const types = await s.t.run(async (ctx) => (await ctx.db.query("events").collect()).map((event) => event.type));
+    expect(types).toEqual(expect.arrayContaining(["billing.plan_payment_processing", "billing.account_unlocked_provisionally"]));
+    expect(types).not.toContain("billing.account_reinstated");
+    // Long past the stop date: nothing stops while the bank settles it.
+    await later(s.t, STOP_AFTER_LOCK_MS + DAY);
+    expect((await companyRow(s.t, s.companyId))?.billingStoppedAt).toBeUndefined();
+    expect((await companyRow(s.t, s.companyId))?.billingLockedAt).toBeUndefined();
+  });
+
+  it("reinstates the account once Stripe says it is paid", async () => {
+    const s = await lockedWithProcessingPayment();
+    await deliver(s.t, invoiceEvent("invoice.paid", s.companyId, { attempt_count: 3, amount_remaining: 0 }));
+    const [row] = await s.t.run((ctx) => ctx.db.query("billingDunning").collect());
+    expect(row).toMatchObject({ resolution: "paid" });
+    expect((await companyRow(s.t, s.companyId))?.billingLockedAt).toBeUndefined();
+    expect(await notices(s.t, s.companyId)).toEqual(["lock_soon", "locked", "reinstated"]);
+    const types = await s.t.run(async (ctx) => (await ctx.db.query("events").collect()).map((event) => event.type));
+    expect(types).toContain("billing.account_reinstated");
+  });
+
+  it("locks again when the bank fails it, tells the Owner once, and gives a grace before the stop", async () => {
+    const s = await lockedWithProcessingPayment();
+    const [before] = await s.t.run((ctx) => ctx.db.query("billingDunning").collect());
+    // A late copy of an older failure changes nothing.
+    await deliver(s.t, { ...invoiceEvent("invoice.payment_failed", s.companyId, { attempt_count: 3 }), created: Math.floor((before.processingSince! - DAY) / 1000) });
+    expect((await companyRow(s.t, s.companyId))?.billingLockedAt).toBeUndefined();
+    // Eight days later, past the date the systems would have stopped, the bank returns it.
+    vi.setSystemTime(Date.now() + 8 * DAY);
+    await deliver(s.t, invoiceEvent("invoice.payment_failed", s.companyId, { attempt_count: 4 }));
+    const relocked = await companyRow(s.t, s.companyId);
+    expect(relocked?.billingLockedAt).toEqual(expect.any(Number));
+    const [row] = await s.t.run((ctx) => ctx.db.query("billingDunning").collect());
+    expect(row.processingSince).toBeUndefined();
+    expect(row.processingFailedAt).toEqual(expect.any(Number));
+    expect(await notices(s.t, s.companyId)).toEqual(["lock_soon", "locked", "payment_returned"]);
+    expect(await s.as.query(api.billingLock.status, { companyId: s.companyId })).toMatchObject({ locked: true, processing: null });
+    // The stop date was due during processing; the Owner still gets two days after being told.
+    await later(s.t, HOUR_MS);
+    expect((await companyRow(s.t, s.companyId))?.billingStoppedAt).toBeUndefined();
+    await later(s.t, 2 * DAY);
+    expect((await companyRow(s.t, s.companyId))?.billingStoppedAt).toEqual(expect.any(Number));
+  });
+
+  it("notices a failed bank payment from Stripe's record when the failure event is lost", async () => {
+    const s = await lockedWithProcessingPayment();
+    s.stripe.state.invoices.get("in_plan_1")!.pi!.status = "requires_payment_method";
+    await s.as.mutation(api.billing.refresh, { companyId: s.companyId });
+    await settle(s.t);
+    expect((await companyRow(s.t, s.companyId))?.billingLockedAt).toEqual(expect.any(Number));
+    expect(await notices(s.t, s.companyId)).toEqual(["lock_soon", "locked", "payment_returned"]);
+  });
+});

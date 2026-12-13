@@ -34,7 +34,7 @@ import { DAY } from "./lib/recruiter/settings";
 import { email, optionalText, text } from "./lib/text";
 import { refresh } from "./lib/recruiter/findings";
 import { resolveContactTo } from "./lib/recruiter/contactResolve";
-import { fileStatus, fileUrl, QUARANTINED, STATUS_WORDS } from "./lib/files/intake";
+import { fileStatus, fileUrl, gateOf, STATUS_WORDS } from "./lib/files/intake";
 
 /** Recruiting area (convex/lib/areas.ts): every company function here is refused to a member whose areas leave it out. */
 const { companyMutation, companyQuery, managerMutation, managerQuery } = areaBuilders("recruiting");
@@ -112,7 +112,7 @@ export const get = companyQuery({
       attachments: await Promise.all(
         attachments.map(async (file) => {
           const status = await fileStatus(ctx, file.storageId);
-          return { attachmentId: file._id, kind: file.kind, fileName: file.fileName, size: file.size, uploadedAt: file.uploadedAt, verified: false as const, check: status ? { status, words: STATUS_WORDS[status], usable: !QUARANTINED.includes(status) } : null };
+          return { attachmentId: file._id, kind: file.kind, fileName: file.fileName, size: file.size, uploadedAt: file.uploadedAt, verified: false as const, check: status ? { status, words: STATUS_WORDS[status], usable: gateOf(status) === "ready", storageId: gateOf(status) === "unfinished" ? file.storageId : null } : null };
         }),
       ),
       conversation,
@@ -335,7 +335,8 @@ async function sendNewLink(ctx: MutationCtx & MemberAccess, application: Doc<"ap
   await revokeApplicationLinks(ctx, application, `${ctx.member.name} sent a new link.`, byMember(ctx), "apply");
   const sent = await sendInvitation(ctx, application._id, byMember(ctx), { again: true });
   if (!sent.ok) throw userError(sent.detail);
-  await ctx.db.patch(application._id, { followUpsSent: 0, invitedAt: undefined });
+  // The new link starts the reminders again, under the times that apply now.
+  await ctx.db.patch(application._id, { followUpsSent: 0, invitedAt: undefined, reminderRule: undefined });
   await settleTask(ctx, application, "decision", `${ctx.member.name} sent a new link.`, byMember(ctx));
   await settleTask(ctx, application, "delivery", `${ctx.member.name} sent the invitation again.`, byMember(ctx));
   await refresh(ctx, application._id);

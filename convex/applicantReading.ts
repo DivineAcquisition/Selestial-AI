@@ -15,6 +15,7 @@ import type { Id } from "./_generated/dataModel";
 import { internalAction } from "./_generated/server";
 import { recordMeter } from "./agentUsage";
 import { usageMeter } from "./lib/ai/meter";
+import { readStoredFile } from "./lib/files/read";
 import { reserveExecution } from "./lib/billing/reserve";
 import { cleanText, docxText, MAX_FILE_BYTES, MAX_IMAGE_BYTES, MAX_TEXT_CHARS, pdfEncrypted, pdfTruncated, sniff } from "./lib/recruiter/documentFiles";
 import { documentReader, readerConfigured, verify, type ReaderInput } from "./lib/recruiter/documentReading";
@@ -31,8 +32,14 @@ export const read = internalAction({
     if (!started) return null;
     const stop = (result: Stop, executionId?: Id<"aiExecutions">): Promise<null> => ctx.runMutation(internal.applicantBriefs.saveReading, { ...args, executionId, result: { kind: "stopped", ...result, retryable: result.retryable ?? false } });
 
-    const blob = await ctx.storage.get(started.storageId);
-    if (!blob) return stop({ status: "unreadable", note: "The file is no longer stored. Add it again." });
+    const read = await readStoredFile(ctx, started.storageId);
+    if (!read.ok) {
+      if (read.gate === "missing") return stop({ status: "unreadable", note: "The file is no longer stored. Add it again." });
+      if (read.gate === "refused") return stop({ status: "unreadable", note: read.words });
+      // Still being checked, or the check didn't finish: kept, and read once a check finishes.
+      return stop({ status: "needs_attention", note: read.words, retryable: true });
+    }
+    const blob = read.blob;
     if (blob.size > MAX_FILE_BYTES) return stop({ status: "unreadable", note: "This file is larger than 10 MB. Save a smaller copy (fewer pages, or a lower-resolution photo) and add it again." });
     const bytes = new Uint8Array(await blob.arrayBuffer());
     const scan = await fileScanner()(bytes);

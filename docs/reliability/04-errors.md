@@ -1,0 +1,75 @@
+# Failures: one vocabulary, reported rather than thrown away
+
+Added December 13, 2026 (Batches 04, 05 and 08; audit finding 07).
+
+## The kinds
+
+`convex/lib/failures.ts` is shared by the browser and the server. A failure is described by its **kind**, never
+by its words: an exception's message can hold a person's data, a provider's answer or a stack trace.
+
+| Kind | Comes from | Retry | What the person sees |
+|---|---|---|---|
+| `network` | The request never reached Selestial (offline, a dropped socket) | Now, if the request is safe to repeat | "Selestial couldn't be reached…" |
+| `signed_out` | The session ended | Never: sign in again (`gate.tsx`) | The sign-in recovery card |
+| `not_allowed` | `userError(…, "not_allowed")` | Never | The refusal's own words |
+| `not_found` | `not_found`, `gone` | Never | "This item is unavailable…" |
+| `invalid` | `invalid` | Never: change the input | The refusal's own words |
+| `limit` | `limit` | Later | The refusal's own words |
+| `plan` | `plan`, `billing_locked` | Never: change the plan | The refusal's own words |
+| `conflict` | `conflict` | Never: review both versions | The screen's conflict view |
+| `server` | Convex's uncaught "Server Error" | Later | "We couldn't confirm the result…" |
+| `unknown` | Anything else | Never | "We couldn't confirm the result…" |
+
+The browser reads the kind with `failureKind(error)` in `src/lib/app/request-error.ts`. It uses the server's code
+first; words are used only to recognize a lost connection or Convex's own "Server Error". When a retry happens
+is decided by the shared policy (`02-retry-policy.md`), and only for requests that are safe to repeat or that
+carry an idempotency key.
+
+## Background failures are reported, not discarded
+
+Before this change, about 60 calls in the app ended in `.catch(() => undefined)`, so a failing read marker, refresh
+or tracking call vanished without trace. Now:
+
+- **Work the person needs to know about is shown.** Examples:
+  - Inbox keyboard shortcuts (E, S) say "Not marked done" or "Not snoozed".
+  - A failed billing workspace refresh says the details may be a few minutes old and offers "Try again".
+- **Work in the background uses `quietly(work, "area.name")`** (`src/lib/app/report-failure.ts`). If it fails
+  with a watched kind (`server`, `unknown`, `network`), the screen reports the kind, the area and the route
+  to `clientFailures.report`.
+  - One report per failure per tab every 5 minutes.
+  - At most 20 a person every 10 minutes; past that, reports are dropped quietly.
+  - A report that can't be sent is dropped. Reporting never becomes a failure of its own.
+- **The `client_failures` check** (`docs/operations/02-incidents.md`) opens an incident when the same failure
+  reaches 3 or more people (or, for a lost connection, 3 or more companies) within 30 minutes. It closes 30
+  minutes after the last report.
+
+What a report holds:
+
+- the kind;
+- the area;
+- the route with every identifier replaced (`/app/customers/:id`), with no query string or fragment;
+- the refusal's code;
+- the person and company as one-way hashes, for counting.
+
+It never holds the error's words, a record id, a token or message text. Reports are kept for 7 days in
+`opsSignals`.
+
+### What was left as it was, and why
+
+| Where | Why it stays silent |
+|---|---|
+| Public link pages (`sign-page`, `proposal-page`, `pay-page`), cleaner training | "Opened" and "viewed" markers on pages without a workspace; nobody to report as |
+| `navigator.share`, `exitFullscreen`, `video.play` | The browser refuses these when the person cancels; not a failure |
+| `response.json().catch(() => null)`, `file.text()`, the QR code | The null is handled right after, as "unreadable" |
+| `recordToken`, the password policy fetch | Handled as "not available" by the caller |
+| Removing the previous email address after a change | The new address is confirmed and already primary when this runs. If removing the old one fails, it stays on the account, unused |
+| Opening an applicant's file | Handled: a failure shows "This file can't be opened right now…" |
+| Staff growth inbox read marker | A staff screen, outside any workspace |
+| Marketing chat choices | The error is already shown; the catch only stops a duplicate unhandled rejection |
+| `useReportFailure` itself | See above |
+
+## Not done yet
+
+- A report from a page outside a workspace (sign-in, link pages). These would need an unauthenticated
+  endpoint with its own abuse limits.
+- Server-side severity on `userError`. Severity is set per kind in `FAILURE_RULES`, not per call.

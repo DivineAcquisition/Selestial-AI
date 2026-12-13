@@ -9,6 +9,7 @@ import { Field, FormError, TextArea, TextInput, messageOf } from "@/components/a
 import { CheckCircle2, Info, Loader2, Mail, ShieldCheck, X } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { CheckboxRow, Select } from "@/components/ui/selection";
+import { useReportFailure } from "@/lib/app/report-failure";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -73,6 +74,7 @@ export function ReportForm({
   onSent: (sent: Sent) => void;
   onCancel?: () => void;
 }) {
+  const report = useReportFailure();
   const words = WORDS[kind];
   const id = useId();
   const pathname = usePathname();
@@ -186,7 +188,7 @@ export function ReportForm({
     setBlocking(false);
     setSaved("idle");
     attachments.views.forEach((view) => attachments.drop(view.key));
-    await discardDraft({ companyId }).catch(() => undefined);
+    await discardDraft({ companyId }).catch((caught: unknown) => report(caught, "help.report.discard-draft"));
     onCancel?.();
   }
 

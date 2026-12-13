@@ -12,7 +12,7 @@ import { v } from "convex/values";
 import type { Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { feedThread, THREAD_PREFIX } from "./agents/chat/feed";
-import { availability, mayUse, readableThread, startAgentChat, type Access } from "./agents/chat/start";
+import { availability, mayUse, readableThread, sentBefore, startAgentChat, type Access } from "./agents/chat/start";
 import { finish } from "./agents/runtime/loop";
 import { activeRun } from "./agents/runtime/runs";
 import { ACTIVE_RUN_STATUSES } from "./agents/runtime/schema";
@@ -21,7 +21,7 @@ import type { Display } from "./agents/runtime/tool";
 import { companyMutation, companyQuery } from "./lib/builders";
 import { AGENT_PROFILES } from "./lib/departments";
 import { notFound, userError } from "./lib/errors";
-import { requireAdmitted } from "./lib/files/intake";
+import { fileUrl, fileView, requireAdmitted, type FileGate } from "./lib/files/intake";
 import { allow } from "./lib/rateLimit";
 import { AGENTS, agentValidator } from "./lib/statuses";
 import { freshUpload } from "./lib/uploads";
@@ -158,7 +158,7 @@ async function displayOf(ctx: QueryCtx, json: string | undefined): Promise<Step[
     }
     const urls: string[] = [];
     for (const id of item.storageIds.slice(0, 12)) {
-      const url = await ctx.storage.getUrl(id);
+      const url = await fileUrl(ctx, id);
       if (url) urls.push(url);
     }
     if (urls.length) out.push({ kind: "images", title: item.title, urls });
@@ -224,8 +224,15 @@ export const thread = companyQuery({
     for (const message of rows) {
       const images: string[] = [];
       const files: { url: string; contentType: string }[] = [];
+      // A file still being checked, or whose check didn't finish, is shown as held, never left out silently.
+      const held: { storageId: Id<"_storage">; gate: Exclude<FileGate, "ready">; words: string }[] = [];
       for (const id of message.images ?? []) {
-        const url = await ctx.storage.getUrl(id);
+        const view = await fileView(ctx, id);
+        if (view.gate !== "ready") {
+          held.push({ storageId: id, gate: view.gate, words: view.words ?? "" });
+          continue;
+        }
+        const url = view.url;
         if (!url) continue;
         const meta = await ctx.db.system.get(id);
         if (meta?.contentType?.startsWith("image/")) images.push(url);
@@ -237,7 +244,7 @@ export const thread = companyQuery({
         run = await runView(ctx, ctx.companyId, message.runId);
         runs.set(message.runId, run);
       }
-      messages.push({ id: message._id, role: message.role, text: message.text, images, files, context: message.context ?? null, createdAt: message.createdAt, run });
+      messages.push({ id: message._id, role: message.role, text: message.text, images, files, held, context: message.context ?? null, createdAt: message.createdAt, run });
     }
     const state = await availability(ctx, ctx, thread.agent);
     return {
@@ -263,12 +270,17 @@ export const send = companyMutation({
     images: v.optional(v.array(v.id("_storage"))),
     context: v.optional(v.object({ path: v.string(), label: v.optional(v.string()) })),
     deep: v.optional(v.boolean()),
+    /** The browser's key for this message: a retry with the same key returns the first send (audit finding 06). */
+    clientKey: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
+    // A retry is answered before the rate limit, so trying again after a dropped connection never counts twice.
+    const again = await sentBefore(ctx, ctx, args.clientKey);
+    if (again) return { ...again, duplicate: true };
     if ((args.images?.length ?? 0) > MAX_IMAGES) throw userError(`Attach up to ${MAX_IMAGES} files at a time.`);
     if (!(await allow(ctx, `agentChat.send:${ctx.member._id}`, 30, WINDOW_MS))) throw userError("That's a lot of messages in a few minutes. Wait a moment.", "limit");
     const started = await startAgentChat(ctx, ctx, args);
-    return { threadId: started.threadId, runId: started.runId };
+    return { threadId: started.threadId, runId: started.runId, duplicate: false };
   },
 });
 

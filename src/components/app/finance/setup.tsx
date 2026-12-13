@@ -13,6 +13,7 @@ import { ArrowLeft, CheckCircle2, ExternalLink, Loader2, Plus, RefreshCw, Shield
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { FINANCE_PATH, moment } from "@/lib/app/finance";
+import { useQuietly } from "@/lib/app/report-failure";
 import { cn } from "@/lib/utils";
 import { SaveLine, useUnsavedWarning } from "@/components/app/settings/save-bar";
 
@@ -98,6 +99,7 @@ function moreSummary(data: Settings): string {
 }
 
 function StripeCard({ data }: { data: Settings }) {
+  const quietly = useQuietly();
   const { companyId, timezone } = useCompany();
   const params = useSearchParams();
   const connect = useMutation(api.financeStripe.connect);
@@ -114,9 +116,9 @@ function StripeCard({ data }: { data: Settings }) {
     const from = params.get("stripe");
     if ((from === "returned" || from === "refresh") && !refreshed.current) {
       refreshed.current = true;
-      void refresh({ companyId }).catch(() => undefined);
+      quietly(refresh({ companyId }), "finance.setup.refresh");
     }
-  }, [params, refresh, companyId]);
+  }, [params, refresh, companyId, quietly]);
 
   const asked = askedAt !== null && stripe.onboarding !== null && stripe.onboarding.requestedAt >= askedAt;
   const waiting = askedAt !== null && (!asked || stripe.onboarding?.state === "working" || (stripe.onboarding?.state === "ready" && Boolean(stripe.onboarding.url)));

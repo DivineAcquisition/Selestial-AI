@@ -42,7 +42,7 @@ const now = Date.now();
 const at = (hours) => Math.round((now + hours * HOUR) / 60_000) * 60_000;
 
 // ── Synthetic records ───────────────────────────────────────────────────────────────────────────
-const companyId = convex("companies:create", { name: "Brightside Cleaning (test)", timezone });
+const companyId = convex("companies:create", { acceptTerms: convex("agreements:currentTerms").documentId, name: "Brightside Cleaning (test)", timezone });
 const c = (fn, args = {}) => convex(fn, { companyId, ...args });
 const customerId = c("customers:create", { name: "Dana Whitfield", kind: "home" });
 const propertyId = c("properties:create", { customerId, kind: "home", address: { line1: "12 Elm St", city: "Austin", region: "TX", postalCode: "78701" }, accessInstructions: "Lockbox on the side gate, code from the office" });

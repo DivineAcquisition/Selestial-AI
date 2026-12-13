@@ -15,6 +15,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery } from "./_generated/server";
 import { companyMutation, companyQuery } from "./lib/builders";
+import { readStoredFile } from "./lib/files/read";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { allow } from "./lib/rateLimit";
@@ -77,11 +78,16 @@ export const inspect = internalAction({
   handler: async (ctx, args): Promise<null> => {
     const file = await ctx.runQuery(internal.agreementFiles.toInspect, args);
     if (!file) return null;
-    const blob = await ctx.storage.get(file.storageId);
-    if (!blob) {
-      await ctx.runMutation(internal.agreementFiles.inspected, { fileId: args.fileId, ok: false, why: "The file could not be read from storage." });
+    const read = await readStoredFile(ctx, file.storageId);
+    if (!read.ok) {
+      if (read.gate === "checking") {
+        await ctx.scheduler.runAfter(2 * 60_000, internal.agreementFiles.inspect, args);
+        return null;
+      }
+      await ctx.runMutation(internal.agreementFiles.inspected, { fileId: args.fileId, ok: false, why: read.gate === "missing" ? "The file could not be read from storage." : read.words });
       return null;
     }
+    const blob = read.blob;
     const head = new Uint8Array(await blob.slice(0, 16).arrayBuffer());
     const checked = checkFile({ name: file.name, contentType: file.contentType, size: file.size, head });
     if (!checked.ok) {

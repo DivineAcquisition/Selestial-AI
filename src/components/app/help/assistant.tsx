@@ -10,6 +10,7 @@ import { messageOf } from "@/components/app/form";
 import { useNow } from "@/components/app/use-now";
 import { ArrowRight, ArrowUp, BookOpen, CheckCircle2, Clock, LifeBuoy, MessageCircleQuestion, RefreshCw, Sparkles, Square, ThumbsDown, ThumbsUp } from "@/components/icons";
 import { Button } from "@/components/ui/button";
+import { useRetryKey } from "@/lib/app/retry-key";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -117,6 +118,8 @@ function StartView({ companyId, availability, page, onConversation, onAskTeam }:
 
 function StarterList({ companyId, starters, page, onSent }: { companyId: Id<"companies">; starters: string[]; page?: string | null; onSent: (id: Id<"supportRequests">) => void }) {
   const ask = useMutation(api.supportAssistant.ask);
+  // A starter tried again after an error keeps its key, so it is asked once (audit finding 06).
+  const starterKey = useRetryKey("help-starter");
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   return (
@@ -131,7 +134,8 @@ function StarterList({ companyId, starters, page, onSent }: { companyId: Id<"com
                 setBusy(words);
                 setError(null);
                 try {
-                  const sent = await ask({ companyId, text: words, clientKey: newClientKey(), ...(page ? { page } : {}) });
+                  const sent = await ask({ companyId, text: words, clientKey: starterKey.key(words), ...(page ? { page } : {}) });
+                  starterKey.done();
                   if (sent.ok) onSent(sent.requestId);
                   else setError(sent.words);
                 } catch (caught) {

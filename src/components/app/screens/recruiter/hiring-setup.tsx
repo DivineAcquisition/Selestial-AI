@@ -25,6 +25,7 @@ import { cn } from "@/lib/utils";
 
 import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
+import { ApplicationReminders } from "./application-reminders";
 import { HiringNeedsScreen } from "./hiring-needs";
 
 export function HiringSetupScreen() {
@@ -93,6 +94,12 @@ export function HiringSetupScreen() {
                   <RecentReads />
                 </div>
               ),
+            },
+            {
+              id: "workflows",
+              label: "Workflows",
+              group: "detailed",
+              content: <ApplicationReminders />,
             },
             {
               id: "history",

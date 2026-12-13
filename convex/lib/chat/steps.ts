@@ -52,6 +52,7 @@ async function settle(ctx: MutationCtx, step: Doc<"chatActionSteps">, outcome: O
     if (outcome.artifact && messageId) await addPart(ctx, messageId, { kind: "artifact", artifactId: outcome.artifact.artifactId, version: outcome.artifact.version });
     if (outcome.agreement && messageId) await addPart(ctx, messageId, { kind: "agreement", agreementId: outcome.agreement.agreementId, version: outcome.agreement.version });
     if (outcome.plan && messageId) await addPart(ctx, messageId, { kind: "plan", planId: outcome.plan.planId });
+    if (outcome.objective && messageId) await addPart(ctx, messageId, { kind: "objective", objectiveId: outcome.objective.objectiveId, revision: outcome.objective.revision });
   }
   return (await ctx.db.get(step._id))!;
 }

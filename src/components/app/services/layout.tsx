@@ -12,6 +12,7 @@ import { PageHeader } from "@/components/app/layout";
 import { ArrowLeft, MoreHorizontal, Plus, Upload } from "@/components/icons";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { REVIEW_ALL_PATH, SERVICES_ROOT, SERVICES_TOOLS } from "@/lib/app/services";
+import { useQuietly } from "@/lib/app/report-failure";
 
 import { api } from "../../../../convex/_generated/api";
 
@@ -30,6 +31,7 @@ const OTHER_PAGES = [
  * A single service opens as its own workspace with its own way back.
  */
 export function ServicesLayout({ children }: { children: React.ReactNode }) {
+  const quietly = useQuietly();
   const { companyId, role } = useCompany();
   const pathname = usePathname() ?? SERVICES_ROOT;
   const catalog = useQuery(api.services.catalog, { companyId });
@@ -40,8 +42,8 @@ export function ServicesLayout({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (asked.current || !catalog || catalog.legacyWaiting === 0 || !catalog.canPublish) return;
     asked.current = true;
-    void migrate({ companyId }).catch(() => undefined);
-  }, [catalog, companyId, migrate]);
+    quietly(migrate({ companyId }), "services.migrate");
+  }, [catalog, companyId, migrate, quietly]);
 
   const home = pathname === SERVICES_ROOT;
   const tool = TOOL_PAGES.test(pathname);

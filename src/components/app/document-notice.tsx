@@ -12,6 +12,7 @@ import { useState } from "react";
 
 import { FileText } from "@/components/icons";
 import { Button } from "@/components/ui/button";
+import { useQuietly } from "@/lib/app/report-failure";
 
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
@@ -20,6 +21,7 @@ const PATHS: Record<string, string> = { terms: "/terms", privacy: "/privacy", co
 const date = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
 
 export function DocumentNotice({ companyId }: { companyId: Id<"companies"> }) {
+  const quietly = useQuietly();
   const notices = useQuery(api.trust.documentNotices, { companyId });
   const dismiss = useMutation(api.trust.dismissDocumentNotice);
   // Hidden at once when closed, without waiting for the server to answer.
@@ -44,7 +46,7 @@ export function DocumentNotice({ companyId }: { companyId: Id<"companies"> }) {
           variant="outline"
           onClick={() => {
             setClosed((ids) => [...ids, notice.documentId]);
-            void dismiss({ companyId, documentId: notice.documentId }).catch(() => undefined);
+            quietly(dismiss({ companyId, documentId: notice.documentId }), "documents.notice.dismiss");
           }}
         >
           Got it

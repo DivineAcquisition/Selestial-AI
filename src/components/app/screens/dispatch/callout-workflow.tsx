@@ -10,28 +10,26 @@ import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useState } from "react";
 
-import { ChangeReview, MessagePreview, StatusPill, WorkflowView, type StatusTone } from "@/components/app/agentic";
+import { ChangeReview, StatusPill, WorkflowView, type StatusTone } from "@/components/app/agentic";
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextArea, useRun } from "@/components/app/form";
 import { useUnsavedWarning } from "@/components/app/settings/save-bar";
 import { Panel } from "@/components/app/shell";
 import { useNow } from "@/components/app/use-now";
+import { RevisionList, RunResults, type Outcomes } from "@/components/app/workflows/parts";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { NumberField } from "@/components/ui/fields";
 import { Checkbox, Select } from "@/components/ui/selection";
 import { Skeleton } from "@/components/ui/skeleton";
 import { coverFlow } from "@/lib/app/dispatch-flows";
-import { clock, dayName, money, whenLabel } from "@/lib/app/format";
-import { cn } from "@/lib/utils";
+import { clock, whenLabel } from "@/lib/app/format";
 
 import { api } from "../../../../../convex/_generated/api";
 import { CALLOUT_LIMITS, calloutChanges, FIELD_STEPS, type CalloutSettings } from "../../../../../convex/lib/workflows/callout";
 
 type Callout = FunctionReturnType<typeof api.workflows.callout>;
 type TestResult = FunctionReturnType<typeof api.workflows.testRun>;
-type RunCase = TestResult["runs"][number];
-type StoredCase = NonNullable<Callout["lastRun"]>["cases"][number];
 
 type Form = { offerMinutes: string; within: "any" | "limit"; withinHours: string; asks: "any" | "limit"; maxAttempts: string; careUpdate: boolean };
 
@@ -76,7 +74,7 @@ const ALWAYS = [
   "Stops at once if someone assigns a cleaner by hand.",
 ];
 
-const OUTCOME: Record<string, { label: string; tone: StatusTone }> = {
+const OUTCOME: Outcomes = {
   covered: { label: "Covered", tone: "done" },
   unresolved: { label: "Came to you", tone: "attention" },
   with_person: { label: "With a person", tone: "attention" },
@@ -90,8 +88,6 @@ const COVERAGE: Record<string, { label: string; tone: StatusTone }> = {
   unresolved: { label: "Came to you", tone: "attention" },
   cancelled: { label: "No longer needed", tone: "neutral" },
 };
-
-const TRACE_TONE: Record<string, string> = { good: "bg-success", warn: "bg-warning", bad: "bg-destructive", neutral: "bg-muted-foreground/50" };
 
 export function CalloutWorkflow() {
   const { companyId } = useCompany();
@@ -253,7 +249,7 @@ function Workflow({ data, published, onPublished }: { data: Callout; published: 
                   </Button>
                 ) : null}
                 <span role="status" aria-live="polite" className="text-xs text-muted-foreground">
-                  {editing.busy ? "Saving…" : dirty ? "You have unsaved edits. Saving changes the draft, not what is live." : data.draft ? `Draft saved${data.draft.updatedBy ? ` by ${data.draft.updatedBy}` : ""} ${whenLabel(data.draft.updatedAt, now || data.draft.updatedAt, timezone)}${data.draft.restoredFrom ? `, restored from revision ${data.draft.restoredFrom}` : ""}.` : ""}
+                  {editing.busy ? "Saving…" : dirty ? "You have unsaved edits. Saving changes the draft, not what is live." : data.draft ? `Draft saved${data.draft.updatedBy ? ` by ${data.draft.updatedBy}` : ""} ${whenLabel(data.draft.updatedAt, now || data.draft.updatedAt, timezone)}${data.draft.origin === "chat" ? " from chat" : ""}${data.draft.restoredFrom ? `, restored from revision ${data.draft.restoredFrom}` : ""}.` : ""}
                 </span>
               </div>
             ) : (
@@ -318,11 +314,11 @@ function Workflow({ data, published, onPublished }: { data: Callout; published: 
           </p>
           <FormError message={testing.error} />
           {freshRun ? (
-            <Results cases={freshRun.runs} passed={freshRun.passed} timezone={timezone} />
+            <RunResults cases={freshRun.runs} passed={freshRun.passed} timezone={timezone} outcomes={OUTCOME} />
           ) : stored ? (
             <>
               <p className="text-xs text-muted-foreground">Last run {whenLabel(stored.at, now || stored.at, timezone)}. Run it again to see each step.</p>
-              <Results cases={stored.cases} passed={stored.passed} timezone={timezone} />
+              <RunResults cases={stored.cases} passed={stored.passed} timezone={timezone} outcomes={OUTCOME} />
             </>
           ) : (
             <p className="text-sm text-muted-foreground">{data.draft ? "This draft version hasn’t been tested yet." : "Not tested yet."}</p>
@@ -408,123 +404,18 @@ function Workflow({ data, published, onPublished }: { data: Callout; published: 
       </Panel>
 
       <Panel title="Revisions">
-        {data.revisions.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Nothing published yet. Dispatch covers every drop-out with Selestial’s standard steps.</p>
-        ) : (
-          <ul className="grid gap-2">
-            {data.revisions.map((row) => (
-              <li key={row.revision} className="rounded-xl border border-border bg-background px-3 py-2.5 text-sm">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="flex flex-wrap items-center gap-2">
-                    <span className="font-medium text-strong">Revision {row.revision}</span>
-                    {row.revision === data.live.revision ? (
-                      <Badge variant={data.enabled ? "success" : "outline"} size="sm">
-                        {data.enabled ? "Live" : "Published, not running"}
-                      </Badge>
-                    ) : null}
-                    <span className="text-xs text-muted-foreground">
-                      {dayName(row.publishedAt, timezone)}
-                      {row.by ? ` · ${row.by}` : ""}
-                      {row.restoredFrom ? ` · restored from revision ${row.restoredFrom}` : ""}
-                    </span>
-                  </p>
-                  {data.canEdit && row.revision !== data.live.revision ? (
-                    <Button size="xs" variant="outline" disabled={editing.busy || dirty} onClick={() => void editing.run(() => restoreRevision({ companyId, revision: row.revision, expectedVersion: draftVersion }))}>
-                      Restore as draft
-                    </Button>
-                  ) : null}
-                </div>
-                <ul className="mt-1 grid gap-0.5 text-xs text-muted-foreground">
-                  {row.changes.map((line) => (
-                    <li key={line.label}>
-                      {line.label}: {line.before} → <span className="text-strong">{line.after}</span>
-                    </li>
-                  ))}
-                </ul>
-                {row.note ? <p className="mt-1 text-xs text-strong">“{row.note}”</p> : null}
-              </li>
-            ))}
-          </ul>
-        )}
+        <RevisionList
+          revisions={data.revisions}
+          liveRevision={data.live.revision}
+          enabled={data.enabled}
+          canRestore={data.canEdit}
+          disabled={editing.busy || dirty}
+          timezone={timezone}
+          empty="Nothing published yet. Dispatch covers every drop-out with Selestial’s standard steps."
+          onRestore={(revision) => void editing.run(() => restoreRevision({ companyId, revision, expectedVersion: draftVersion }))}
+        />
         {data.draft && data.canEdit && data.revisions.length > 1 ? <p className="mt-2 text-xs text-muted-foreground">Restoring a revision replaces the current draft. Nothing goes live until it is tested and published.</p> : null}
       </Panel>
     </div>
-  );
-}
-
-function isRun(row: RunCase | StoredCase): row is RunCase {
-  return "trace" in row;
-}
-
-function Results({ cases, passed, timezone }: { cases: readonly (RunCase | StoredCase)[]; passed: boolean; timezone: string }) {
-  const failed = cases.filter((row) => !row.passed).length;
-  return (
-    <div className="grid gap-2">
-      <p className="flex flex-wrap items-center gap-2 text-sm text-strong">
-        <StatusPill tone={passed ? "done" : "failed"} label={passed ? "Every case passed" : `${failed} of ${cases.length} didn’t pass`} />
-        <span className="text-xs text-muted-foreground">
-          {cases.length} {cases.length === 1 ? "case" : "cases"} · {cases.reduce((sum, row) => sum + row.texts, 0)} texts in all, none sent
-        </span>
-      </p>
-      <ul className="grid gap-2">
-        {cases.map((row) => (
-          <Case key={row.scenario} row={row} timezone={timezone} />
-        ))}
-      </ul>
-    </div>
-  );
-}
-
-function Case({ row, timezone }: { row: RunCase | StoredCase; timezone: string }) {
-  const kind = isRun(row) ? row.outcome.kind : row.outcome;
-  const words = isRun(row) ? row.outcome.words : row.words;
-  const outcome = OUTCOME[kind] ?? { label: kind, tone: "neutral" as const };
-  const trace = isRun(row) ? row.trace : null;
-  return (
-    <li className={cn("rounded-xl border bg-background text-sm", row.passed ? "border-border" : "border-destructive/50")}>
-      <details className="group">
-        <summary className="flex cursor-pointer flex-wrap items-center gap-2 px-3 py-2.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500">
-          <span className="min-w-0 flex-1 font-medium text-strong">{row.title}</span>
-          <StatusPill tone={outcome.tone} label={outcome.label} />
-          <StatusPill tone={row.passed ? "done" : "failed"} label={row.passed ? "Passed" : "Didn’t pass"} />
-        </summary>
-        <div className="grid gap-2 border-t border-border px-3 py-2.5">
-          <p className="text-strong">{words}</p>
-          {row.broken.length ? (
-            <ul className="grid gap-0.5 text-xs text-destructive">
-              {row.broken.map((line) => (
-                <li key={line}>{line}</li>
-              ))}
-            </ul>
-          ) : null}
-          {trace ? (
-            <ol className="grid gap-2">
-              {trace.map((entry, index) => {
-                const newDay = index === 0 || dayName(entry.at, timezone) !== dayName(trace[index - 1].at, timezone);
-                return (
-                  <li key={index} className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-2">
-                    <span className="text-xs text-muted-foreground tabular-nums">
-                      {newDay ? <span className="block">{dayName(entry.at, timezone)}</span> : null}
-                      {clock(entry.at, timezone)}
-                    </span>
-                    <span className="grid min-w-0 gap-1">
-                      <span className="flex items-center gap-2 text-strong">
-                        <span aria-hidden className={cn("size-2 shrink-0 rounded-full", TRACE_TONE[entry.tone ?? "neutral"])} />
-                        {entry.title}
-                      </span>
-                      {entry.detail ? <span className="text-xs text-muted-foreground">{entry.detail}</span> : null}
-                      {entry.message ? <MessagePreview channel="sms" body={entry.message.body} note={`To ${entry.message.to} · ${entry.message.segments} ${entry.message.segments === 1 ? "segment" : "segments"}`} /> : null}
-                    </span>
-                  </li>
-                );
-              })}
-            </ol>
-          ) : null}
-          <p className="text-xs text-muted-foreground">
-            {row.texts} {row.texts === 1 ? "text" : "texts"} ({row.segments} {row.segments === 1 ? "segment" : "segments"}) would go out, about {money(row.costCents)} at today’s rates.
-          </p>
-        </div>
-      </details>
-    </li>
   );
 }

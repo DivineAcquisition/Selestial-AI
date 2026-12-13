@@ -94,6 +94,8 @@ export const agentRuntimeTables = {
     model: v.optional(v.string()),
     /** Approvals this run is waiting on. It resumes when the last is decided or expires. */
     waitingOn: v.optional(v.array(v.id("approvals"))),
+    /** The objective step this run works for (convex/objectives.ts). Absent for every other run. */
+    objective: v.optional(v.object({ objectiveId: v.id("objectives"), revision: v.number(), step: v.string() })),
     result: v.optional(v.string()),
     error: v.optional(v.string()),
     createdAt: v.number(),

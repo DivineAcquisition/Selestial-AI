@@ -5,7 +5,8 @@ import { createContext, useContext } from "react";
 import type { Id } from "../../../convex/_generated/dataModel";
 
 export type Role = "owner" | "manager" | "office";
-export type Company = { companyId: Id<"companies">; name: string; timezone: string; role: Role };
+/** `userId` is the signed-in person, so what this browser keeps (unsaved drafts) is kept per person and company. */
+export type Company = { companyId: Id<"companies">; name: string; timezone: string; role: Role; userId?: string };
 
 const CompanyContext = createContext<Company | null>(null);
 
@@ -18,6 +19,11 @@ export function useCompany(): Company {
   const company = useContext(CompanyContext);
   if (!company) throw new Error("useCompany needs a CompanyProvider");
   return company;
+}
+
+/** The company, where there is one: for code that also runs outside a workspace (a staff view, a link page). */
+export function useOptionalCompany(): Company | null {
+  return useContext(CompanyContext);
 }
 
 export const canManage = (role: Role) => role === "owner" || role === "manager";

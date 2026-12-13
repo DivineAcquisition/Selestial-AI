@@ -118,6 +118,31 @@ describe("agent chat", () => {
     expect((await s.as.query(api.agentChat.threads, { companyId: s.companyId }))[0].unread).toBe(false);
   });
 
+  it("records a message sent again with the same key once, with one run and one model call (audit finding 06)", async () => {
+    const s = await setup();
+    await s.enable();
+    resetMockAgentLLM([{ text: "Maya applied." }]);
+    const send = (extra: { threadId?: Id<"agentThreads"> } = {}) => s.as.mutation(api.agentChat.send, { companyId: s.companyId, agent: "recruiter", text: "Who applied?", clientKey: "agent-chat-key-0001", ...extra });
+    const first = await send();
+    // The answer was lost, so the browser sends the same message again, still without a thread.
+    const again = await send();
+    expect(again).toEqual({ threadId: first.threadId, runId: first.runId, duplicate: true });
+    await s.settle();
+    const view = (await s.as.query(api.agentChat.thread, { companyId: s.companyId, threadId: first.threadId }))!;
+    expect(view.messages).toHaveLength(1);
+    expect(mockAgentLLM.seen).toHaveLength(1);
+    expect(await s.t.run((ctx) => ctx.db.query("agentThreads").collect())).toHaveLength(1);
+    // A different message, or the same key from someone else, is its own.
+    resetMockAgentLLM([{ text: "She has two years of experience." }]);
+    const next = await s.as.mutation(api.agentChat.send, { companyId: s.companyId, threadId: first.threadId, agent: "recruiter", text: "Tell me about her.", clientKey: "agent-chat-key-0002" });
+    expect(next.duplicate).toBe(false);
+    expect(next.runId).not.toBe(first.runId);
+    const office = await addMember(s.t, s.as, s.companyId, "office-a", "office");
+    const theirs = await office.mutation(api.agentChat.send, { companyId: s.companyId, agent: "recruiter", text: "Who applied?", clientKey: "agent-chat-key-0001" });
+    expect(theirs.duplicate).toBe(false);
+    expect(theirs.threadId).not.toBe(first.threadId);
+  });
+
   it("carries the conversation into the next message", async () => {
     const s = await setup();
     await s.enable();
@@ -244,6 +269,8 @@ describe("pictures for the model", () => {
   const storage = {
     get: async (id: string) => (id === "gone" ? null : id === "pdf" ? new Blob([png], { type: "application/pdf" }) : new Blob([png], { type: "image/png" })),
   };
+  // File intake has no record of these (stored before checks), so every one is ready.
+  const ready = { runQuery: async () => ({ gate: "ready", checkId: null, attempts: 0 }), runMutation: async () => null };
 
   it("reads named files into bytes, pictures and PDFs alike, and never passes a bare id", async () => {
     const messages: LLMMessage[] = [
@@ -251,7 +278,7 @@ describe("pictures for the model", () => {
       { role: "assistant", text: "", toolCalls: [{ id: "c1", name: "t", input: {} }] },
       { role: "tool", results: [{ id: "c1", content: "{}", isError: false, images: [{ storageId: "b" }] }] },
     ];
-    const out = await withImages({ storage } as never, messages, new Map());
+    const out = await withImages({ storage, ...ready } as never, messages, new Map());
     expect(out[0]).toEqual({ role: "user", text: "Look", images: [{ mediaType: "image/png", data: btoa(String.fromCharCode(...png)) }, { mediaType: "application/pdf", data: btoa(String.fromCharCode(...png)) }] });
     expect((out[2] as { results: { images: unknown[] }[] }).results[0].images).toHaveLength(1);
     // The stored conversation is unchanged.
@@ -265,14 +292,14 @@ describe("pictures for the model", () => {
 
   it("sends at most twelve files, newest first", async () => {
     const messages: LLMMessage[] = Array.from({ length: 7 }, (_, i) => ({ role: "user" as const, text: `m${i}`, images: [{ storageId: `x${i}` }, { storageId: `y${i}` }] }));
-    const out = await withImages({ storage } as never, messages, new Map());
+    const out = await withImages({ storage, ...ready } as never, messages, new Map());
     const counts = out.map((m) => (m.role === "user" ? (m.images?.length ?? 0) : 0));
     expect(counts).toEqual([0, 2, 2, 2, 2, 2, 2]);
   });
 
   it("sends a text file as its words, marked as an attached document", async () => {
     const text = { get: async () => new Blob(["Quote: $180 for a deep clean."], { type: "text/plain" }) };
-    const out = await withImages({ storage: text } as never, [{ role: "user", text: "Read this", images: [{ storageId: "t" }] }], new Map());
+    const out = await withImages({ storage: text, ...ready } as never, [{ role: "user", text: "Read this", images: [{ storageId: "t" }] }], new Map());
     const sent = toAnthropicMessages(out);
     expect(JSON.stringify(sent[0].content)).toContain("<attached_document>\\nQuote: $180 for a deep clean.");
   });

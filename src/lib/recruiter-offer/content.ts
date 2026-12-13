@@ -39,7 +39,13 @@ export const RECRUITER_PRICE = "$39";
 export const RECRUITER_INTRO_PRICE = "$29";
 export const RECRUITER_PRICE_LINE = `${RECRUITER_PRICE}/month`;
 /** The introductory month, said as a secondary note: never the headline price. */
-export const RECRUITER_INTRO_NOTE = `New to Recruiter? Your first month is ${RECRUITER_INTRO_PRICE}, then ${RECRUITER_PRICE}/month. Once per company.`;
+/** Not every company can have it (once per company, new subscribers only), so the page never promises it: the server confirms it before payment. */
+export const RECRUITER_INTRO_NOTE = `New to Recruiter? Eligible new subscribers pay ${RECRUITER_INTRO_PRICE} for the first month, then ${RECRUITER_PRICE}/month. Once per company; your exact price is shown before you pay.`;
+/**
+ * Recruiter Free has no free messaging allowance in the ledger (convex/lib/messagingBilling): texts and emails are
+ * paid from a separate messaging balance, never from credits. Said plainly instead of implying an allowance.
+ */
+export const RECRUITER_FREE_BILLING = "No card to start. Texts and emails Selestial sends are paid from a separate messaging balance, never from your credits.";
 /**
  * Recruiter Free (convex/lib/billing/catalog.ts RECRUITER_FREE), said on the page only while it is switched on
  * (RECRUITER_FREE=on, the same switch the workspace reads): never promised before it exists.
@@ -66,6 +72,13 @@ export type RecruiterCta =
 
 // `as`, not an annotation: the mode stays the union type, so code reading it works for either mode.
 export const RECRUITER_CTA = { mode: "checkout", path: withNext(AUTH.signup, "/app/recruiter-start") as `/${string}` } as RecruiterCta;
+/**
+ * Where "Get My Free AI Recruiter" goes: the same start, marked as a free start. The page reads RECRUITER_FREE on
+ * Vercel and the workspace reads it on Convex; if the two disagree, the workspace never shows a paid start to someone
+ * who came for free without their explicit new choice (src/components/app/recruiter-start.tsx).
+ */
+export const RECRUITER_FREE_START = "/app/recruiter-start?offer=free";
+export const RECRUITER_FREE_CTA_PATH = withNext(AUTH.signup, RECRUITER_FREE_START) as `/${string}`;
 
 /** Labels for each mode. The page never shows a purchase label while checkout is closed. */
 export const CTA_LABELS = {

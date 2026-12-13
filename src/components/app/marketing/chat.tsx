@@ -17,7 +17,7 @@ import { FormError, messageOf } from "@/components/app/form";
 import { Plus, X } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetPopup, SheetTitle } from "@/components/ui/sheet";
-import { newClientKey } from "@/lib/app/chat/session";
+import { useRetryKey } from "@/lib/app/retry-key";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -64,6 +64,8 @@ function Conversation({ conversationId, campaignId, onStarted }: { conversationI
   const { companyId } = useCompany();
   const send = useMutation(api.chat.send);
   const stop = useMutation(api.chat.stop);
+  // The same message tried again after an error keeps its key, so it is answered once (audit finding 06).
+  const sendKey = useRetryKey("marketing-chat");
   const [error, setError] = useState<string | null>(null);
   const thread = useQuery(api.chat.thread, conversationId ? { companyId, conversationId } : "skip");
   const live = thread?.run?.status === "running" || thread?.run?.status === "queued";
@@ -75,11 +77,12 @@ function Conversation({ conversationId, campaignId, onStarted }: { conversationI
         companyId,
         conversationId: conversationId ?? undefined,
         text,
-        clientKey: newClientKey(),
+        clientKey: sendKey.key(JSON.stringify([conversationId, text, files.map((file) => file.storageId)])),
         origin: { kind: "marketing", ...(campaignId ? { campaignId } : {}) },
         page: typeof window === "undefined" ? undefined : window.location.pathname,
         attachments: files.map((file) => ({ storageId: file.storageId as Id<"_storage">, name: file.name })),
       });
+      sendKey.done();
       onStarted(result.conversationId as string);
     } catch (caught) {
       setError(messageOf(caught));

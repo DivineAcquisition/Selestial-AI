@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import { copyHours } from "./business-inputs";
-import { isEmpty, mergePatch, remaining } from "./autosave";
+import { isEmpty, mergePatch, remaining, restoreLocal } from "./autosave";
+import { compareRows, humanize } from "./compare";
 
 describe("Setup autosave", () => {
   it("merges newer edits over older ones field by field", () => {
@@ -142,5 +143,65 @@ describe("SaveQueue", () => {
     expect(s.state.saved[1]).toMatchObject({ step: "build", expectedRevision: 1 });
     expect(await queue.flush()).toBe(true);
     expect(s.state.saved).toHaveLength(2);
+  });
+});
+
+function store(initial: Record<string, string> = {}) {
+  const values = new Map(Object.entries(initial));
+  return { values, getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => void values.set(key, value), removeItem: (key: string) => void values.delete(key) };
+}
+
+describe("unsaved edits are never thrown away (audit finding 05)", () => {
+  it("restores edits made from an older revision as stale, and keeps them in this browser", () => {
+    const local = store({ "selestial.draft.setup.u1.c1": JSON.stringify({ base: 3, patch: { company: { name: "Sparkle & Co" } } }) });
+    expect(restoreLocal(local, "selestial.draft.setup.u1.c1", 5)).toEqual({ patch: { company: { name: "Sparkle & Co" } }, stale: true });
+    expect(local.values.has("selestial.draft.setup.u1.c1")).toBe(true);
+    expect(restoreLocal(local, "selestial.draft.setup.u1.c1", 3)).toEqual({ patch: { company: { name: "Sparkle & Co" } }, stale: false });
+  });
+
+  it("moves the earlier per-company copy to the per-person key", () => {
+    const local = store({ "selestial.setup.pending.c1": JSON.stringify({ base: 2, patch: { priority: "sales" } }) });
+    expect(restoreLocal(local, "selestial.draft.setup.u1.c1", 2, "selestial.setup.pending.c1")).toEqual({ patch: { priority: "sales" }, stale: false });
+    expect(local.values.has("selestial.setup.pending.c1")).toBe(false);
+    expect(local.values.has("selestial.draft.setup.u1.c1")).toBe(true);
+  });
+
+  it("reads nothing from a broken or empty copy, without throwing", () => {
+    expect(restoreLocal(store({ k: "{" }), "k", 1)).toEqual({ patch: {}, stale: false });
+    expect(restoreLocal(store({ k: JSON.stringify({ base: 1, patch: {} }) }), "k", 1)).toEqual({ patch: {}, stale: false });
+    expect(restoreLocal(null, "k", 1)).toEqual({ patch: {}, stale: false });
+  });
+
+  it("starts a queue restored from an older revision as a conflict, which saves only when the owner keeps it", async () => {
+    const s = server(5);
+    const queue = new SaveQueue({ revision: 5, step: "essentials", pending: { priority: "sales" }, status: "conflict", save: s.save, onChange: () => undefined });
+    expect(queue.state.status).toBe("conflict");
+    expect(queue.shouldAutoSave).toBe(false);
+    expect(await queue.flush()).toBe(false);
+    expect(s.state.saved).toHaveLength(0);
+    expect(await queue.keepMine(5)).toBe(true);
+    expect(s.state.saved[0]).toMatchObject({ priority: "sales" });
+  });
+
+  it("brings back a server draft only when nothing is pending here, as unsaved or as a conflict", () => {
+    const s = server(4);
+    const { queue } = queueFor(s);
+    expect(queue.restoreDraft({ company: { name: "A" } }, 4)).toBe("unsaved");
+    expect(queue.restoreDraft({ company: { name: "B" } }, 4)).toBeNull();
+    expect(queue.state.pending).toEqual({ company: { name: "A" } });
+    const other = queueFor(server(6)).queue;
+    expect(other.restoreDraft({ priority: "sales" }, 4)).toBe("conflict");
+    expect(other.restoreDraft({}, 6)).toBeNull();
+  });
+
+  it("shows both versions of each changed field side by side", () => {
+    const saved = { priority: "dispatch" as const, secondary: [], answers: { team_size: "5" }, facts: { "company.location": "Austin" }, name: "Sparkle", timezone: "America/Chicago", methods: ["website"] };
+    const rows = compareRows({ priority: "sales", company: { name: "Sparkle & Co", timezone: "America/Chicago" }, answers: { team_size: "8" }, facts: { "company.location": "Austin" } }, saved as never);
+    expect(rows).toEqual([
+      { field: "priority", label: "Main goal", yours: "Turn more inquiries into bookings", saved: "Keep upcoming jobs covered" },
+      { field: "company.name", label: "Business name", yours: "Sparkle & Co", saved: "Sparkle" },
+      { field: "answers.team_size", label: "Team size", yours: "8", saved: "5" },
+    ]);
+    expect(humanize("serviceArea")).toBe("Service area");
   });
 });

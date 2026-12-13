@@ -21,6 +21,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
+import { useConfirmationPolling } from "@/components/app/billing/use-billing-refresh";
 import { useCompany } from "@/components/app/company";
 import { Completed, GuidedSetup, StaffStatus } from "@/components/app/recruiter/onboarding";
 import { FormError, messageOf, useRun } from "@/components/app/form";
@@ -30,6 +31,7 @@ import { Logo } from "@/components/brand/logo";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { trackDemo, trackOnce } from "@/lib/demo/analytics";
+import { useQuietly } from "@/lib/app/report-failure";
 
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
@@ -44,6 +46,7 @@ const WHY_NOT: Record<string, { title: string; body: string }> = {
 };
 
 export function RecruiterStart() {
+  const quietly = useQuietly();
   const { companyId, name, role } = useCompany();
   const router = useRouter();
   const owner = role === "owner";
@@ -52,7 +55,6 @@ export function RecruiterStart() {
   const startRegular = useMutation(api.recruiterOffer.startRegular);
   const startFree = useMutation(api.recruiterOffer.startFree);
   const enter = useMutation(api.recruiterOffer.enter);
-  const refresh = useMutation(api.billing.refresh);
   const state = useQuery(api.recruiterOffer.state, { companyId });
   const setup = useQuery(api.setup.state, { companyId });
   const { busy, error, run } = useRun();
@@ -60,6 +62,8 @@ export function RecruiterStart() {
   const [linkProblem, setLinkProblem] = useState<string | null>(null);
   const linked = useRef(false);
   const purchase = usePurchaseReturn();
+  // Came from "Get My Free AI Recruiter" (lib/recruiter-offer/content.ts RECRUITER_FREE_START).
+  const [cameForFree] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("offer") === "free");
 
   // Came here for Recruiter: its own guided setup starts (or resumes); the full-platform setup isn't forced.
   const onboarding = useQuery(api.recruiterOnboarding.state, { companyId });
@@ -67,8 +71,8 @@ export function RecruiterStart() {
   useEffect(() => {
     if (!owner || entered.current) return;
     entered.current = true;
-    void enter({ companyId }).catch(() => undefined);
-  }, [owner, companyId, enter]);
+    quietly(enter({ companyId }), "recruiter.start.enter");
+  }, [owner, companyId, enter, quietly]);
 
   // Back from checkout: the return proves nothing, so the page waits for billing to confirm it, asking
   // billing to check again a few times (it is limited on the server), and never offers to buy again meanwhile.
@@ -82,16 +86,8 @@ export function RecruiterStart() {
     router.replace(rest ? `/app/recruiter-start?${rest}` : "/app/recruiter-start");
   }, [router]);
   const verified = onboarding?.verified === true || state?.active === true;
-  const checks = useRef(0);
-  useEffect(() => {
-    if (!returnedFromCheckout || verified || !owner) return;
-    const timer = window.setInterval(() => {
-      if (checks.current >= 6) return window.clearInterval(timer);
-      checks.current += 1;
-      void refresh({ companyId }).catch(() => undefined);
-    }, 10_000);
-    return () => window.clearInterval(timer);
-  }, [returnedFromCheckout, verified, owner, refresh, companyId]);
+  // Back from checkout and not confirmed yet: billing is read on the shared, bounded schedule (use-billing-refresh.ts).
+  const confirming = useConfirmationPolling(companyId, returnedFromCheckout && !verified && owner);
 
   useEffect(() => {
     if (!owner || linked.current) return;
@@ -154,17 +150,18 @@ export function RecruiterStart() {
           <GuidedSetup state={guided} />
         ) : verifying ? (
           <Card title="Confirming your purchase">
-            <p>Thanks. Billing is confirming your payment. This usually takes a few seconds, and this page moves on by itself. There&apos;s no need to buy again.</p>
+            <p>{confirming.exhausted ? "Billing hasn't confirmed your payment yet. Some banks take a few minutes. There's no need to buy again: check again shortly, or contact support with the time you paid." : "Thanks. Billing is confirming your payment. This usually takes a few seconds, and this page moves on by itself. There's no need to buy again."}</p>
             {owner ? (
               <div>
-                <Button variant="outline" loading={busy} onClick={() => void run(() => refresh({ companyId }))}>
+                <Button variant="outline" loading={confirming.checking} onClick={() => void confirming.checkNow()}>
                   Check again
                 </Button>
+                {confirming.problem ? <p role="alert" className="mt-1 text-xs text-destructive-foreground">{confirming.problem}</p> : null}
               </div>
             ) : null}
           </Card>
         ) : (
-          <Body state={state} owner={owner} busy={busy} onStart={() => void run(async () => { const id = await start({ companyId }); trackDemo("recruiter_checkout_started"); setIntentId(id); })} onStartRegular={() => void run(async () => { const id = await startRegular({ companyId }); trackDemo("recruiter_checkout_started", { price: "regular" }); setIntentId(id); })} onStartFree={() => void run(async () => { await startFree({ companyId }); trackDemo("recruiter_checkout_started", { price: "free" }); })} onContinue={() => state.openIntentId && setIntentId(state.openIntentId)} onRefresh={() => void run(() => refresh({ companyId }))} />
+          <Body state={state} owner={owner} busy={busy} cameForFree={cameForFree} onStart={() => void run(async () => { const id = await start({ companyId }); trackDemo("recruiter_checkout_started"); setIntentId(id); })} onStartRegular={() => void run(async () => { const id = await startRegular({ companyId }); trackDemo("recruiter_checkout_started", { price: "regular" }); setIntentId(id); })} onStartFree={() => void run(async () => { await startFree({ companyId }); trackDemo("recruiter_checkout_started", { price: "free" }); })} onContinue={() => state.openIntentId && setIntentId(state.openIntentId)} onRefresh={() => void confirming.checkNow()} />
         )}
         <FormError message={error} />
       </main>
@@ -239,7 +236,9 @@ function Ready({ state }: { state: State }) {
   );
 }
 
-function Body({ state, owner, busy, onStart, onStartRegular, onStartFree, onContinue, onRefresh }: { state: State; owner: boolean; busy: boolean; onStart: () => void; onStartRegular: () => void; onStartFree: () => void; onContinue: () => void; onRefresh: () => void }) {
+function Body({ state, owner, busy, cameForFree = false, onStart, onStartRegular, onStartFree, onContinue, onRefresh }: { state: State; owner: boolean; busy: boolean; cameForFree?: boolean; onStart: () => void; onStartRegular: () => void; onStartFree: () => void; onContinue: () => void; onRefresh: () => void }) {
+  // Someone who came for Recruiter Free is never shown a paid start unless they choose to see one.
+  const [paidChosen, setPaidChosen] = useState(false);
   if (state.plan === "operate" || state.plan === "expand")
     return (
       <Card title="Recruiter is included in your plan">
@@ -285,6 +284,18 @@ function Body({ state, owner, busy, onStart, onStartRegular, onStartFree, onCont
     return (
       <Card title="Only the company Owner can start Recruiter">
         <p>Subscriptions are managed by the Owner. Ask them to open this page, or to start Recruiter from Plan &amp; Usage.</p>
+      </Card>
+    );
+  if (cameForFree && !state.freeAvailable && !paidChosen)
+    return (
+      <Card title="Recruiter Free isn’t available for this account right now">
+        <p>Nothing has been charged, and nothing will be unless you choose a paid plan. This can happen while Recruiter Free is being switched on, or if this company already had a plan.</p>
+        <p className="text-sm">You can write to support@selestial.io and we’ll sort it out, or look at the paid options.</p>
+        <div>
+          <Button className="h-11 px-5 text-[15px]" variant="outline" onClick={() => setPaidChosen(true)}>
+            See paid options
+          </Button>
+        </div>
       </Card>
     );
   if (state.freeAvailable)

@@ -9,11 +9,12 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { company, refusal, staffWith } from "../tests/harness";
+import { company, finishFileChecks, refusal, staffWith } from "../tests/harness";
 import { flush, indeedApplication, recruiterTestEnv, setup, type Setup } from "../tests/recruiterHarness";
 import { billing } from "../tests/setupBilling";
 import { api, internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
+import { ATTACHMENT_RETRY_MS } from "./emailInbound";
 import { resolveManagedFrom } from "./lib/email/managed";
 import { MANAGED_WAITING } from "./lib/email/managedSend";
 import { mockEmails } from "./lib/messaging/email";
@@ -24,6 +25,10 @@ const STAFF = { subject: "user_staff", email: "staff@selestial.example", emailVe
 
 /** What the receiving API answers, by email id. Anything else at the email service is a 404. */
 const received = new Map<string, Record<string, unknown>>();
+/** Attachment bytes, by attachment id: the service answers with a download address that serves them. */
+const files = new Map<string, Uint8Array>();
+/** How many more times the service answers 503 for an attachment, by attachment id. */
+const failing = new Map<string, number>();
 let resendCalls: string[] = [];
 
 function stubReceiving() {
@@ -32,8 +37,22 @@ function stubReceiving() {
     "fetch",
     vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
       const url = String(input instanceof Request ? input.url : input);
+      if (url.startsWith("https://files.example.test/")) {
+        const bytes = files.get(url.slice("https://files.example.test/".length));
+        return bytes ? new Response(new Blob([bytes as BlobPart])) : new Response("", { status: 404 });
+      }
       if (!url.startsWith("https://api.resend.com/")) return real(input, init);
       resendCalls.push(url);
+      const attachment = url.match(/\/emails\/receiving\/[^/]+\/attachments\/([^/]+)$/);
+      if (attachment) {
+        const left = failing.get(attachment[1]) ?? 0;
+        if (left > 0) {
+          failing.set(attachment[1], left - 1);
+          return new Response("busy", { status: 503 });
+        }
+        const bytes = files.get(attachment[1]);
+        return bytes ? new Response(JSON.stringify({ download_url: `https://files.example.test/${attachment[1]}`, size: bytes.length }), { status: 200 }) : new Response("{}", { status: 404 });
+      }
       const match = url.match(/\/emails\/receiving\/([^/]+)$/);
       const email = match ? received.get(match[1]) : undefined;
       return email ? new Response(JSON.stringify(email), { status: 200 }) : new Response("{}", { status: 404 });
@@ -43,11 +62,11 @@ function stubReceiving() {
 
 let serial = 0;
 /** An email arriving at the receiving domain: the notice first (twice, as a retried webhook would), then the body when fetched. */
-async function arrive(t: Setup["t"], email: { from: string; to: string[]; subject: string; text: string; headers?: Record<string, string>; authentication?: Record<string, string> }) {
+async function arrive(t: Setup["t"], email: { from: string; to: string[]; subject: string; text: string; headers?: Record<string, string>; authentication?: Record<string, string>; attachments?: { id: string; filename: string; contentType: string }[] }) {
   serial += 1;
   const id = `0000000${serial}-aaaa-4bbb-8ccc-${String(serial).padStart(12, "0")}`;
   received.set(id, { object: "email", id, from: email.from, to: email.to, subject: email.subject, text: email.text, html: `<p>${email.text}</p><script>alert(1)</script>`, headers: { "message-id": `<in-${serial}@example.test>`, ...(email.headers ?? {}) }, authentication: email.authentication ?? { spf: "pass", dkim: "pass", dmarc: "pass" }, created_at: new Date().toISOString(), attachments: [] });
-  const notice = { emailId: id, from: email.from, to: email.to, cc: [], subject: email.subject, attachments: [] };
+  const notice = { emailId: id, from: email.from, to: email.to, cc: [], subject: email.subject, attachments: email.attachments ?? [] };
   const first = await t.mutation(internal.emailInbound.record, notice);
   const again = await t.mutation(internal.emailInbound.record, notice);
   expect(again).toEqual({ recorded: false, inboundId: first.inboundId });
@@ -80,6 +99,8 @@ describe("Selestial business email", () => {
     process.env.RESEND_API_KEY = "re_test_fake_key_for_tests";
     process.env.MESSAGING_BILLING = "on";
     received.clear();
+    files.clear();
+    failing.clear();
     resendCalls = [];
     stubReceiving();
   });
@@ -132,6 +153,134 @@ describe("Selestial business email", () => {
     // The Owner's view of usage counts the one send today and reads it as healthy so far.
     const overview = await s.as.query(api.managedEmail.overview, { companyId: s.companyId });
     expect(overview).toMatchObject({ state: "ready", enabled: true, sentToday: 1 });
+  });
+
+  it("holds an emailed attachment until its contents are checked, and never opens one that isn't what it says", async () => {
+    const s = await setup();
+    const email = await inviteMaria(s);
+    files.set("att-resume", new TextEncoder().encode("%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n%%EOF\n"));
+    files.set("att-disguised", new TextEncoder().encode("<html><body><script>alert(1)</script></body></html>"));
+    files.set("att-page", new TextEncoder().encode("<html></html>"));
+    const inbound = await arrive(s.t, {
+      from: MARIA,
+      to: [email.replyTo!],
+      subject: `Re: ${email.subject}`,
+      text: "My resume is attached.",
+      attachments: [
+        { id: "att-resume", filename: "resume.pdf", contentType: "application/pdf" },
+        { id: "att-disguised", filename: "references.pdf", contentType: "application/pdf" },
+        { id: "att-page", filename: "page.html", contentType: "text/html" },
+      ],
+    });
+    await finishFileChecks(s.t);
+    const row = (await s.t.run(async (ctx) => ctx.db.get(inbound._id)))!;
+    expect(row.attachments!.map((file) => file.state)).toEqual(["stored", "stored", "blocked"]);
+
+    // Each kept attachment has an intake record, read as coming from outside the workspace.
+    const checks = await s.t.run(async (ctx) => (await ctx.db.query("fileChecks").collect()).filter((check) => check.source === "email.attachment"));
+    expect(checks.map((check) => [check.policy, check.fromLink, check.companyId])).toEqual([
+      ["document", true, s.companyId],
+      ["document", true, s.companyId],
+    ]);
+    const resume = checks.find((check) => check.storageId === row.attachments![0].storageId)!;
+    expect(["clean", "not_scanned"]).toContain(resume.status);
+    expect(checks.find((check) => check.storageId === row.attachments![1].storageId)!.status).toBe("rejected");
+
+    // The resume opens; the file whose bytes aren't a PDF never gets an address.
+    const open = (index: number) => s.as.mutation(api.managedEmail.openAttachment, { companyId: s.companyId, inboundId: inbound._id, index });
+    expect(await open(0)).toMatchObject({ url: expect.any(String), name: "resume.pdf" });
+    expect(await refusal(open(1))).toMatch(/Not accepted/);
+
+    // The conversation shows which can be opened, so no one clicks a file that won't open.
+    const [thread] = await s.as.query(api.managedEmail.threads, { companyId: s.companyId });
+    const view = await s.as.query(api.managedEmail.thread, { companyId: s.companyId, threadId: thread.id });
+    const shown = view.items.find((item) => item.id === inbound._id)!;
+    expect(shown.attachments.map((file) => [file.state, file.gate])).toEqual([
+      ["stored", "ready"],
+      ["stored", "refused"],
+      ["blocked", null],
+    ]);
+
+    // While a check is still running the file is held, and the conversation says so.
+    await s.t.run(async (ctx) => ctx.db.patch(resume._id, { status: "checking" }));
+    expect(await refusal(open(0))).toMatch(/checking/i);
+    const held = await s.as.query(api.managedEmail.thread, { companyId: s.companyId, threadId: thread.id });
+    expect(held.items.find((item) => item.id === inbound._id)!.attachments[0].gate).toBe("checking");
+
+    // A check that didn't finish can be asked for again from the conversation, by this company only.
+    await s.t.run(async (ctx) => ctx.db.patch(resume._id, { status: "scan_failed" }));
+    const unfinished = (await s.as.query(api.managedEmail.thread, { companyId: s.companyId, threadId: thread.id })).items.find((item) => item.id === inbound._id)!.attachments;
+    expect(unfinished.map((file) => [file.gate, file.retryId])).toEqual([
+      ["unfinished", row.attachments![0].storageId],
+      ["refused", null],
+      [null, null],
+    ]);
+    const other = await company(s.t, "owner-other", "Other Co");
+    expect(await refusal(other.as.mutation(api.fileChecks.retry, { companyId: other.companyId, storageId: resume.storageId }))).toMatch(/not found/i);
+    expect(await s.as.mutation(api.fileChecks.retry, { companyId: s.companyId, storageId: resume.storageId })).toEqual({ status: "checking" });
+    await finishFileChecks(s.t);
+    expect(await open(0)).toMatchObject({ url: expect.any(String) });
+  });
+
+  it("tries an attachment again while the email service is briefly down, and gives up only after its tries", async () => {
+    const s = await setup();
+    const email = await inviteMaria(s);
+    const pdf = new TextEncoder().encode("%PDF-1.4\n1 0 obj\n<<>>\nendobj\n");
+    files.set("att-flaky", pdf);
+    files.set("att-down", pdf);
+    failing.set("att-flaky", 2);
+    failing.set("att-down", 99);
+    const inbound = await arrive(s.t, {
+      from: MARIA,
+      to: [email.replyTo!],
+      subject: `Re: ${email.subject}`,
+      text: "Two files attached.",
+      attachments: [
+        { id: "att-flaky", filename: "resume.pdf", contentType: "application/pdf" },
+        { id: "att-down", filename: "license.pdf", contentType: "application/pdf" },
+        { id: "att-gone", filename: "gone.pdf", contentType: "application/pdf" },
+      ],
+    });
+    // The email is filed and readable at once; the attachments wait on the service.
+    expect(inbound.status).toBe("filed");
+    const state = async () => (await s.t.run(async (ctx) => ctx.db.get(inbound._id)))!.attachments!.map((file) => [file.state, file.tries ?? 0]);
+    expect(await state()).toEqual([
+      ["waiting", 1],
+      ["waiting", 1],
+      // One the service no longer has (404) isn't asked for again.
+      ["failed", 0],
+    ]);
+
+    vi.advanceTimersByTime(ATTACHMENT_RETRY_MS[0]);
+    await flush(s.t);
+    expect(await state()).toEqual([
+      ["waiting", 2],
+      ["waiting", 2],
+      ["failed", 0],
+    ]);
+    vi.advanceTimersByTime(ATTACHMENT_RETRY_MS[1]);
+    await flush(s.t);
+    expect(await state()).toEqual([
+      ["stored", 2],
+      ["waiting", 3],
+      ["failed", 0],
+    ]);
+    vi.advanceTimersByTime(ATTACHMENT_RETRY_MS[2]);
+    await flush(s.t);
+    const row = (await s.t.run(async (ctx) => ctx.db.get(inbound._id)))!;
+    expect(row.attachments!.map((file) => [file.state, file.tries ?? 0])).toEqual([
+      ["stored", 2],
+      ["failed", 4],
+      ["failed", 0],
+    ]);
+    expect(row.attachments![1].why).toBe("The email service answered 503. It was tried 4 times.");
+
+    // No more tries are scheduled, and the recovered file was kept once.
+    vi.advanceTimersByTime(60 * 60_000);
+    await flush(s.t);
+    expect(failing.get("att-down")).toBe(99 - 4);
+    const kept = await s.t.run(async (ctx) => (await ctx.db.query("fileChecks").collect()).filter((check) => check.source === "email.attachment"));
+    expect(kept).toHaveLength(1);
   });
 
   it("sends every other agent's customer email from the company's team address, and hands the customer's reply to Care", async () => {
