@@ -5,6 +5,7 @@
  * or work. A model does not write these.
  */
 import type { Doc } from "../../_generated/dataModel";
+import { APPLICATION_REMINDER_SPEC, compose, type MessageDesign } from "../workflows/messageDesign";
 import { firstName } from "./applications";
 import type { Source } from "./schema";
 
@@ -19,7 +20,7 @@ const greeting = (name: string | undefined) => {
 };
 
 /** Who is writing, and how to stop it. On every email. */
-const footer = (parts: Parts) =>
+export const footer = (parts: Pick<Parts, "fromName" | "company">) =>
   `${parts.fromName}\n\nThis message was sent by ${parts.company}'s hiring assistant, an automated system. If you no longer want to hear from us about this application, reply to say so.`;
 
 export function invitationEmail(parts: Parts & { source: Source }): { subject: string; body: string } {
@@ -54,6 +55,24 @@ export function followUpEmail(parts: Parts): { subject: string; body: string } {
     subject: `Reminder: your ${parts.role} application at ${parts.company}`,
     body: `${greeting(parts.name)}\n\nYour application for the ${parts.role} position at ${parts.company} is not finished yet. You can pick up where you left off:\n{link}\n\nIf you have any questions, reply to this email.\n\n${footer(parts)}`,
   };
+}
+
+/**
+ * The reminder as a published workflow words it (lib/workflows/messageDesign.ts). Standard is Recruiter's own words
+ * above; anything else is filled in from the template, with what AI wrote where code accepted it (`written`), and the
+ * footer saying who is writing and how to stop is always added. Without what AI wrote, a personalized template goes
+ * without its personal line, and "write from instructions" goes in Recruiter's standard words: `fallback` says so.
+ */
+export function designedFollowUpEmail(parts: Parts, design: MessageDesign, written?: { line?: string | null; body?: string | null }): { subject: string; body: string; fallback: boolean } {
+  if (design.mode === "standard") return { ...followUpEmail({ ...parts, templates: { ...parts.templates, followUp: undefined } }), fallback: false };
+  if (design.mode === "instructions" && !written?.body) return { ...followUpEmail({ ...parts, templates: { ...parts.templates, followUp: undefined } }), subject: compose(design, APPLICATION_REMINDER_SPEC, reminderValues(parts)).subject, fallback: true };
+  const words = compose(design, APPLICATION_REMINDER_SPEC, reminderValues(parts), written);
+  return { subject: words.subject, body: `${words.body}\n\n${footer(parts)}`, fallback: words.fallback };
+}
+
+/** The merge fields of a reminder, from the record. */
+export function reminderValues(parts: Pick<Parts, "company" | "name" | "role">): Record<string, string | null> {
+  return { "{first_name}": firstName(parts.name) ?? null, "{role}": parts.role, "{company}": parts.company };
 }
 
 /** The application link by text, for an applicant who agreed to be texted. Short enough for one or two segments. */
@@ -140,7 +159,7 @@ export function inquiryReplyEmail(parts: Omit<Parts, "role"> & { roles: { title:
       : "Reply to tell us which of these you would like to apply for, and we will send you the application.";
   return {
     subject: `Working at ${parts.company}`,
-    body: `${greeting(parts.name)}\n\nThank you for asking about work at ${parts.company}. We are hiring for:\n${roleLines(parts.roles)}\n\n${ask}\n\n${footer({ ...parts, role: "" })}`,
+    body: `${greeting(parts.name)}\n\nThank you for asking about work at ${parts.company}. We are hiring for:\n${roleLines(parts.roles)}\n\n${ask}\n\n${footer(parts)}`,
   };
 }
 

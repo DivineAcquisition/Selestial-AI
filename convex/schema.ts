@@ -36,9 +36,11 @@ import { levelValidator } from "./lib/permissionCatalog";
 import { recruiterSettingsValidator, recruiterTables } from "./lib/recruiter/schema";
 import { applicantBriefTables } from "./lib/recruiter/briefSchema";
 import { onboardingTables } from "./lib/recruiter/onboardingSchema";
+import { reminderPinValidator } from "./lib/recruiter/reminderRule";
 import { grantableRoleValidator, roleValidator } from "./lib/roles";
 import { businessSettingsValidator, serviceSnapshotValidator } from "./lib/settings/business";
 import { salesSettingsValidator } from "./lib/sales/agentSchema";
+import { quoteRuleValidator } from "./lib/sales/quoteRule";
 import { salesTables } from "./lib/sales/schema";
 import { setupTables } from "./lib/setup/schema";
 import { activationTables } from "./lib/activation/schema";
@@ -450,6 +452,16 @@ export default defineSchema({
      * (convex/lib/dispatch/coverRule.ts). Read by Dispatch's cover sequence only while `workflows.enabled`.
      */
     coverRule: v.optional(coverRuleValidator),
+    /**
+     * The owner's rule for following up a sent quote, written only by publishing the "Follow up a sent quote"
+     * workflow (convex/lib/sales/quoteRule.ts). Read by Sales' reminder planner only while `workflows.enabled`.
+     */
+    quoteRule: v.optional(quoteRuleValidator),
+    /**
+     * The owner's application reminder times, written only by publishing the "Remind applicants to finish" workflow
+     * (convex/lib/recruiter/reminderRule.ts). Read by Recruiter's reminder sweep only while `workflows.enabled`.
+     */
+    applicationReminderRule: v.optional(reminderPinValidator),
     /**
      * Selestial Workflows for this company (docs/workflows). Off unless Selestial staff switch it on for a demo or
      * pilot company; switching it off stops every behaviour a published workflow added, and the agents carry on as before.

@@ -17,6 +17,7 @@ import { addressValidator } from "./schema";
 import { activeRateCard } from "./lib/billing/rateCards";
 import { companyMutation, companyQuery, managerMutation, ownerMutation } from "./lib/builders";
 import { readProfile } from "./lib/compliance/profile";
+import { workflowsOn } from "./lib/dispatch/coverRule";
 import { channelValidator } from "./lib/compliance/schema";
 import { AGENT_PROFILES } from "./lib/departments";
 import { userError } from "./lib/errors";
@@ -40,7 +41,9 @@ import { canReach, ownMailbox } from "./lib/sales/outbox";
 import { emailRepliesConfigured } from "./lib/sales/replyAddress";
 import { activeRun, enqueueRun } from "./lib/sales/runs";
 import { LIMITS, normalizeSales, salesSettings } from "./lib/sales/settings";
+import { SERVICE_KINDS } from "./lib/sales/serviceKinds";
 import { publishedCatalog } from "./lib/services/store";
+import { KIND_WORDS as RULE_KIND_WORDS, stepsSummary } from "./lib/workflows/quoteWords";
 import { optionalText, text } from "./lib/text";
 
 const HOUR = 60 * 60_000;
@@ -560,7 +563,10 @@ export const playbook = companyQuery({
   handler: async (ctx) => {
     const settings = salesSettings(ctx.company);
     const services = (await publishedCatalog(ctx, ctx.companyId)).map((item) => ({ key: item.service.key, name: item.version.spec.name, category: item.version.spec.category }));
-    return { settings, services, canEdit: isOwner(ctx.role), actionWords: ACTION_WORDS };
+    // A published quote follow-up (Workflows › Follow up a sent quote) times the quotes it names instead of quoteHours.
+    const rule = workflowsOn(ctx.company) ? ctx.company.quoteRule : undefined;
+    const quoteRule = rule ? { revision: rule.revision, kinds: rule.kinds.map((kind) => RULE_KIND_WORDS[kind].toLowerCase()).join(" and "), allKinds: rule.kinds.length === SERVICE_KINDS.length, steps: stepsSummary(rule.steps) } : null;
+    return { settings, services, canEdit: isOwner(ctx.role), actionWords: ACTION_WORDS, quoteRule };
   },
 });
 

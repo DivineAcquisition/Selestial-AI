@@ -56,7 +56,8 @@ export const TASKS: Record<Task, { label: string; unit: string; available: boole
   follow_up_draft: {
     label: "Personalized follow-up draft",
     unit: "One personalized message drafted for one recipient. Sending it, by email or text, is measured separately.",
-    available: false,
+    /** Released with the communication designer (docs/workflows/06-communication-designer.md). It runs only on a card with an approved rate. */
+    available: true,
   },
   dispatch_exception_analysis: {
     label: "Dispatch exception analysis",

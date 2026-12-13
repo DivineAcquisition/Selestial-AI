@@ -588,6 +588,8 @@ export const COMPANY_TOMBSTONE_CLEARS = [
   "dispatch",
   "dispatchPolicy",
   "coverRule",
+  "quoteRule",
+  "applicationReminderRule",
   "workflows",
   "recruiter",
   "cleaners",

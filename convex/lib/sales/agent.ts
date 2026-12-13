@@ -17,6 +17,7 @@ import { recordEvent } from "../events";
 import { publishedCatalog } from "../services/store";
 import { formatCents } from "../services/words";
 import { businessSettingsOf, normalizePostalCode } from "../settings/business";
+import { AI_MODES, designSummary } from "../workflows/messageDesign";
 import { CONFIRM_BOOKING, FOLLOW_UP, prepareAction, quiet, REPLY_AND_QUOTE, routeAction, voiceOf, type NewAction, type Routed } from "./actions";
 import { bookingReadiness, whenWords } from "./agentBooking";
 import { dueProblem, planFollowUp, PURPOSE_WORDS } from "./agentFollowUps";
@@ -26,8 +27,9 @@ import type { Reading, RunStep, Trigger } from "./agentSchema";
 import { factOf, FACT_LABELS, factWords, kindOfService, known, missingFor, requirementsFor, withFact } from "./facts";
 import { asFacts, lostReasonFrom } from "./interpret";
 import { canReach } from "./outbox";
+import { quoteReminderDesign } from "./quoteRule";
 import { salesSettings } from "./settings";
-import { acceptOnPageMessage, answerMessage, bookingHeldMessage, bookingStepsMessage, missingInfoReminder, plural, questionMessage, quoteMessage, quoteReminder, requestedDateMessage, serviceQuestion } from "./words";
+import { acceptOnPageMessage, answerMessage, bookingHeldMessage, bookingStepsMessage, designedQuoteReminder, missingInfoReminder, plural, questionMessage, quoteMessage, requestedDateMessage, serviceQuestion } from "./words";
 
 export const TOOLS = ["read_opportunity", "read_services", "record_facts", "ask_customer", "answer_question", "calculate_quote", "prepare_quote", "request_approval", "send_message", "schedule_follow_up", "cancel_follow_ups", "check_booking_readiness", "request_booking", "escalate", "close_opportunity", "defer_opportunity"] as const;
 export type Tool = (typeof TOOLS)[number];
@@ -49,9 +51,16 @@ export type RunInput = {
   followUpId?: Id<"salesFollowUps">;
   /** False when the caller will word the drafts first and route them afterwards. */
   route: boolean;
+  /**
+   * For a due quote reminder whose wording has AI write: what AI wrote and code accepted (`written`), or why there is
+   * none (`writingNote`). The reminder then goes without the personal line, or in Sales' standard words.
+   */
+  written?: { line?: string; body?: string };
+  writingNote?: string;
 };
 
-export type RunOutput = { steps: RunStep[]; result: string; drafts: Id<"salesActions">[] };
+/** `usedWritten`: the reminder was prepared with what AI wrote, so its credit is charged. */
+export type RunOutput = { steps: RunStep[]; result: string; drafts: Id<"salesActions">[]; usedWritten?: boolean };
 
 /** Questions the agent answers by doing its job: what it costs, and whether the company takes this kind of work. */
 const PRICE_QUESTION = /\b(how much|price[sd]?|pricing|costs?|quotes?|estimates?|rates?|charge[sd]?|fees?|do you (clean|offer|do|provide|service|have)|can you (clean|do|help)|are you (taking|accepting))\b/i;
@@ -90,7 +99,8 @@ export async function advance(ctx: MutationCtx, company: Doc<"companies">, oppor
   const onRecord = customer?.name ?? "";
   const name = firstName(onRecord, "") ? onRecord : "This prospect";
   const first = firstName(onRecord, "the customer");
-  const done = (result: string): RunOutput => ({ steps, result, drafts });
+  let usedWritten = false;
+  const done = (result: string): RunOutput => ({ steps, result, drafts, ...(usedWritten ? { usedWritten } : {}) });
 
   /** Writes an action and, unless the caller is wording it first, routes it by the Owner's permission. */
   const act = async (action: NewAction): Promise<Routed | "drafted"> => {
@@ -311,7 +321,16 @@ export async function advance(ctx: MutationCtx, company: Doc<"companies">, oppor
   if (opportunity.agent.stage === "quote_sent" && quote && quote.status === "sent") {
     const validUntil = shortDate(quote.expiresAt, company.timezone);
     if (input.trigger === "follow_up_due" && followUp) {
-      await act({ kind: "follow_up", channel, subject: `Your quote from ${company.name}`, body: quoteReminder(onRecord, voice, { service: quoteService(quote), totalCents: quoteTotal(quote), validUntil }), quoteId: quote._id, followUpId: followUp._id, summary: `Remind ${first} about the quote (reminder ${followUp.attempt} of ${followUp.maxAttempts}).`, reason: followUp.reason, evidence: [{ label: "Quote", detail: `${formatCents(quoteTotal(quote))}, open until ${validUntil}` }], nextStep: followUp.attempt >= followUp.maxAttempts ? "This is the last reminder. After it, the opportunity comes to you." : "One more reminder is planned if there is no answer.", permission: FOLLOW_UP });
+      // The wording the sequence was pinned with (Workflows), or Sales' own words. What AI wrote was checked by code.
+      const design = quoteReminderDesign(company, followUp.rule);
+      const words = designedQuoteReminder(onRecord, voice, { service: quoteService(quote), totalCents: quoteTotal(quote), validUntil }, design, input.written);
+      const wording =
+        design.mode === "standard"
+          ? []
+          : [{ label: "Wording", detail: `${designSummary(design)}, from the published workflow (revision ${followUp.rule!.revision})${AI_MODES.includes(design.mode) ? (words.fallback ? `. ${input.writingNote ?? "AI's words weren't available."} ${design.mode === "personalize" ? "It goes without the personal line." : "It goes in Sales' standard words."}` : ". AI wrote part of it; code checked it first.") : "."}` }];
+      if (wording.length) step("send_message", "read", wording[0].detail);
+      usedWritten = Boolean(input.written) && !words.fallback;
+      await act({ kind: "follow_up", channel, subject: channel === "email" ? words.subject : `Your quote from ${company.name}`, body: words.body, quoteId: quote._id, followUpId: followUp._id, summary: `Remind ${first} about the quote (reminder ${followUp.attempt} of ${followUp.maxAttempts}).`, reason: followUp.reason, evidence: [{ label: "Quote", detail: `${formatCents(quoteTotal(quote))}, open until ${validUntil}` }, ...wording], nextStep: followUp.attempt >= followUp.maxAttempts ? "This is the last reminder. After it, the opportunity comes to you." : "One more reminder is planned if there is no answer.", permission: FOLLOW_UP });
       return done("Sent a quote reminder.");
     }
     if (reading) {

@@ -17,8 +17,12 @@ import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { readProfile } from "../compliance/profile";
 import { recordEvent, type Actor } from "../events";
 import { quietUntil } from "../messaging/policy";
+import { workflowsOn } from "../dispatch/coverRule";
+import { businessSettingsOf } from "../settings/business";
 import type { FollowUpPurpose } from "./agentSchema";
 import { currentQuote, isOpen, type Opp } from "./agentOpportunity";
+import { quoteRuleFor, stepDueAt } from "./quoteRule";
+import type { QuotePin } from "./quoteSteps";
 import { salesSettings } from "./settings";
 
 type Ctx = QueryCtx | MutationCtx;
@@ -48,6 +52,16 @@ export async function openFollowUps(ctx: Ctx, opportunity: Pick<Doc<"salesOpport
 }
 
 /**
+ * The owner's quote follow-up rule a quote reminder follows, or null for the Playbook's timing. A sequence keeps the
+ * rule it started under (`pinned`, from the reminder before; null when that one followed the Playbook), and a new
+ * sequence takes the rule for this kind of work. With Workflows switched off, no rule applies at all.
+ */
+export function quoteRuleUsed(company: Doc<"companies">, opportunity: Pick<Opp, "agent">, pinned: QuotePin | null | undefined): QuotePin | null {
+  if (!workflowsOn(company)) return null;
+  return pinned !== undefined ? pinned : quoteRuleFor(company, opportunity.agent.kind);
+}
+
+/**
  * Plans the reminder numbered `attempt` in a sequence, if the sequence has one. Returns null when it
  * does not: the sequence is over. Planning the same reminder twice plans it once.
  */
@@ -55,14 +69,17 @@ export async function planFollowUp(
   ctx: MutationCtx,
   company: Doc<"companies">,
   opportunity: Opp,
-  input: { purpose: FollowUpPurpose; attempt: number; reason: string; preview: string; quoteId?: Id<"salesQuotes">; at?: number; actor: Actor },
+  input: { purpose: FollowUpPurpose; attempt: number; reason: string; preview: string; quoteId?: Id<"salesQuotes">; at?: number; actor: Actor; pinned?: QuotePin | null },
 ): Promise<Doc<"salesFollowUps"> | null> {
+  // A quote reminder follows the owner's published rule for its kind of work, when there is one (lib/sales/quoteRule.ts).
+  const rule = input.purpose === "quote" ? quoteRuleUsed(company, opportunity, input.pinned) : null;
   const hours = sequenceHours(company, input.purpose, { quoteId: input.quoteId });
+  const count = rule ? rule.steps.length : hours.length;
   const now = Date.now();
   // A date the customer named is its own single reminder; the others follow the Owner's timing.
   const dated = input.purpose === "requested_date" || input.purpose === "deferred";
-  if (!dated && input.attempt > hours.length) return null;
-  const wanted = dated ? (input.at ?? now + 30 * 24 * HOUR) : now + hours[input.attempt - 1] * HOUR;
+  if (!dated && input.attempt > count) return null;
+  const wanted = dated ? (input.at ?? now + 30 * 24 * HOUR) : rule ? stepDueAt(rule.steps[input.attempt - 1], now, company.timezone, businessSettingsOf(company).hours) : now + hours[input.attempt - 1] * HOUR;
   // A reminder is Sales reaching out, not answering. It waits for the end of the company's quiet hours even when
   // the company lets work messages through at night. The customer's own time zone is not known, so the company's is used.
   const quiet = (await readProfile(ctx, company._id)).messaging.quietHours;
@@ -81,18 +98,19 @@ export async function planFollowUp(
     customerId: opportunity.customerId,
     purpose: input.purpose,
     attempt: input.attempt,
-    maxAttempts: dated ? 1 : hours.length,
+    maxAttempts: dated ? 1 : count,
     dueAt,
     status: "scheduled",
     reason: input.reason.slice(0, 300),
     preview: input.preview.slice(0, 1200),
     key,
     basis: { lastInboundAt: opportunity.lastInboundAt, ...(input.quoteId ? { quoteId: input.quoteId } : {}) },
+    ...(rule ? { rule } : {}),
     createdBy: input.actor,
     createdAt: now,
   });
   await ctx.scheduler.runAt(dueAt, internal.salesFollowUps.due, { followUpId });
-  await recordEvent(ctx, { companyId: company._id, type: "follow_up.scheduled", actor: input.actor, subject: { table: "salesFollowUps", id: followUpId }, data: { purpose: input.purpose, attempt: input.attempt, dueAt } });
+  await recordEvent(ctx, { companyId: company._id, type: "follow_up.scheduled", actor: input.actor, subject: { table: "salesFollowUps", id: followUpId }, data: { purpose: input.purpose, attempt: input.attempt, dueAt, ...(rule ? { ruleRevision: rule.revision } : {}) } });
   return (await ctx.db.get(followUpId))!;
 }
 
