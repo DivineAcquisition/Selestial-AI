@@ -26,19 +26,19 @@ All eight were revalidated against `b0ddd26` before any change (tracker, "Audit 
 
 | Batch | Area | State |
 | --- | --- | --- |
-| 09 | Integrations and messaging | Done. Email attachments are checked before opening, and their downloads retry through brief outages. Connection health checks were reviewed, with no gap that needed code. |
-| 10 | Tenant isolation | Partly done. Every entry point this work added is tested against another company's id. Not a full re-audit of all public functions. |
-| 11 | Customer recovery components | Done inside the batches that needed them: the held-file note with "Try the check again"; the draft compare table; the "session not accepted" screen; the billing "couldn't refresh" note; the Inbox shortcut note; email attachment states. Each uses the brand violets, with no large illustrations and no red panels. |
+| 09 | Integrations and messaging | Done. Email attachments are checked before opening, their downloads retry through brief outages, and one whose check didn't finish has "Check again" in the conversation. Connection health checks were reviewed, with no gap that needed code. |
+| 10 | Tenant isolation | Done. Every entry point this work added is tested against another company's id. Four static scans over all company, manager and owner functions found one bug: `migration.addFile` could delete or read another company's file by its id. It is fixed and tested, and a new guard fails the build if a public function touches a file by a request id without an intake check. |
+| 11 | Customer recovery components | Done inside the batches that needed them: the held-file note with "Try the check again"; the draft compare table; the "session not accepted" screen; the billing "couldn't refresh" note; the Inbox shortcut note; email attachment states with "Check again". Each uses the brand violets, with no large illustrations and no red panels. |
 | 12 | Monitoring and incidents | Done for the new states: `client_failures`, `plan_payments` and `file_checks` checks, each with one incident per cause. |
 | 13 | Staff › Reliability | Done. It shows scanner status, held and refused files with why, screen failures grouped by where, and the legacy file check. |
-| 14 | Failure simulation | Partly done. Virus scanner and email service outages, end to end. No load testing: no deployed backend is available here. |
+| 14 | Failure simulation | Done for outages: the virus scanner, the email service and Google, end to end (`failureSimulation.test.ts`, `managedEmail.test.ts`). Texting and QuickBooks outages were already simulated (`telnyxStress.test.ts`, `quickbooks.test.ts`). No load testing: no deployed backend is available here. |
 | 15 | Release gates and verification | Done here. Backend journeys is enforced and required. This report. |
 
 ## Technical verification
 
 ### Files
 
-About 130 files changed against `b0ddd26` (`git diff --stat b0ddd26`).
+About 135 files changed against `b0ddd26` (`git diff --stat b0ddd26`).
 
 New modules:
 
@@ -85,11 +85,11 @@ None added. The work uses ones that already exist:
 
 ### Tests
 
-Full suite on the final code (`npx vitest run`, commit `b246acf` plus documentation only):
+Full suite on the final code (`npx vitest run`, on the last code commit):
 
 - **537 test files passed, 2 skipped;**
-- **4,703 tests passed, 25 skipped;**
-- exit 0, in 229 s.
+- **4,707 tests passed, 25 skipped;**
+- exit 0, in 264 s.
 
 Against the baseline (527 files and 4,641 tests passed, 25 skipped):
 
@@ -101,6 +101,7 @@ Against the baseline (527 files and 4,641 tests passed, 25 skipped):
 Other checks on the final commit:
 
 - **Type checks:** app and Convex `tsc --noEmit`, both exit 0.
+- **Guard:** `convex/guard.test.ts`, including the new rule on files taken by a request id.
 - **Lint:** `eslint --max-warnings 50 .` gives 0 errors and 16 warnings, all present before this work.
 - **Browser interaction suite:** `tests/interaction/run.mjs`, 47 of 47 passed (run during Batch 08).
 - **CI on the PR:**
@@ -129,13 +130,13 @@ the configuration below, or a deployed backend.
 | Payment state and provisional unlock | Yes | Unit and backend tests | A real bank debit's webhooks and timing on Stripe test mode |
 | Billing refresh | Yes | Unit tests | Behaviour under real Stripe latency |
 | File intake on every read path | Yes | Backend tests, outage simulation | The virus scanner in production (`FILE_SCAN_URL` not confirmed). Older files stay served until the legacy check runs. |
-| Email attachments | Yes | Through the receive path with a stubbed email service | The real Resend receiving API |
+| Email attachments | Yes | Through the receive path with a stubbed email service, including an outage and "Check again" | The real Resend receiving API |
 | Drafts and conflicts | Yes | Backend and unit tests | Multi-device use in a browser |
 | Chat dedupe | Yes | Backend tests | A real dropped connection |
 | Failure reporting and incidents | Yes | Backend and unit tests | Volume in production |
 | Sign-in recovery | Yes | Unit tests, browser interaction suite | Real Clerk sessions in CI (needs `CLERK_SECRET_KEY`) |
 | Signed-in journeys gate | Yes | Workflow and release-gate tests; fails as designed on the PR | A green run with the secret set |
-| Tenant isolation | For new entry points | Isolation tests | A full re-audit of all public functions |
+| Tenant isolation | Yes | Isolation tests; static scans of all public functions; guard on file ids | Patterns the scans don't look for. A review by a second person is still worth doing. |
 | Staff › Reliability | Yes | Render and access tests | Use by staff on a deployment |
 | Load and performance | No | — | Needs a deployed backend |
 
@@ -167,8 +168,8 @@ These are for the owner to do. None was done here, because each touches producti
 
 ## Not done
 
-- A full authorization re-audit of every public function (Batch 10 covered only the new entry points).
-- Load testing, and outage simulations for Google, QuickBooks and texting.
-- A "Try the check again" button in the email Inbox. A held attachment is retried automatically, and staff
-  see held files.
+- Load testing. It needs a deployed backend.
+- A line-by-line manual review of all ~1,000 public functions. Batch 10 used static scans and a guard instead.
+- A Google outage test that also runs the real executor against a fake Google. The dispatcher, backoff and
+  incidents are real in the simulation, and `google.test.ts` covers how a 503 is classified.
 - Twenty-one `catch` blocks left as they were, each with a reason (`docs/reliability/04-errors.md`).

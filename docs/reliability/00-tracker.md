@@ -81,7 +81,7 @@ The findings were written against `3a9d79a`. All eight were still present on `b0
 | 11 | Customer recovery components | Done inside the batches that needed them | Held file note and retry (03), session screen (06), draft compare (07), billing and Inbox notes (F07), email attachment states (09) |
 | 12 | Monitoring and incidents | Partly done: checks for client failures, plan payments and held uploads | See "Batch 12" below |
 | 13 | Staff Reliability & Security workspace | Done (Staff › Reliability) | See "Batch 13" below |
-| 14 | Performance and failure simulation | Partly done: outage simulations for the virus scanner and the email service | See "Batch 14" below |
+| 14 | Performance and failure simulation | Done for outages (scanner, email service, Google; texting and QuickBooks by their existing stress tests). No load testing. | See "Batch 14" below |
 | 15 | Release gates (F04), verification, docs | Done here; the journeys need `CLERK_SECRET_KEY` to run | `docs/reliability/99-report.md` |
 
 ## Batch 02: financial accuracy (F01, F02)
@@ -444,6 +444,8 @@ attachment "failed" for good, though the service keeps it for 30 days and a down
   older rows are valid), and asks again after 1, 5 and 30 minutes (`ATTACHMENT_RETRY_MS`).
 - It is marked failed once its tries run out, saying how often it was tried.
 - A 404 (the service no longer has it) or any other refusal is not retried.
+- **Check again.** An attachment whose check didn't finish shows "Check again" in the conversation
+  (`fileChecks.retry`, the company's own files only). The thread gives its `retryId` only in that state.
 - Test: `convex/managedEmail.test.ts`, "tries an attachment again while the email service is briefly down".
   One attachment recovers after two 503s, one gives up after four tries, and a 404 fails at once. The email
   is filed and readable throughout, and the recovered file is kept once.
@@ -554,9 +556,13 @@ Synthetic companies and files only; no provider is called.
 | Email service busy while attachments download | `convex/managedEmail.test.ts` | The email is filed at once. Attachments wait and retry, then are stored once or marked failed after 4 tries. |
 | Stripe answer lost during a plan payment | `convex/billingWorkspace.test.ts` (Batch 02) | Shown as unconfirmed and settled from Stripe's record, never paid twice. |
 | Several companies' screens failing at once | `convex/clientFailures.test.ts` (Batches 04–05) | One incident, rate-limited reports, closed when the failures stop. |
+| Google answering 503 to two companies' work | `convex/failureSimulation.test.ts` | Work waits 30 s, 2, 8 and 32 minutes, then stops after 5 tries with its payload kept. One `google_job_failed` incident per company. Queuing the same work again reuses the job by its key, runs it once, and the incidents close. |
+| Telnyx rate limits, errors and lost answers across a 60-text burst; shuffled and repeated delivery reports | `convex/telnyxStress.test.ts` (existing) | Never sent twice, never wrongly failed, never stuck. |
+| Intuit's transient failures, an ended authorization, and reconnecting | `convex/quickbooks.test.ts` (existing) | Retried and reported without disconnecting. An ended grant asks the Owner to reconnect, and reconnecting restores it. |
 
 Not done:
 
 - load or performance testing against a deployed backend (none is available here);
-- simulations for Google, QuickBooks and texting outages. Their existing checks raise incidents
-  (`docs/operations/02-incidents.md`), but no end-to-end outage test was added in this work.
+- an end-to-end test that also drives the real Google executor against a fake Google. The dispatcher, backoff,
+  retries and incidents are real. The worker's outcome for a 503 is the one `googleCall`'s classification gives,
+  which `convex/google.test.ts` tests.

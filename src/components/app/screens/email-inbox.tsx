@@ -44,6 +44,20 @@ function attachmentNote(file: { state: string; gate: "ready" | "checking" | "unf
   return "(not accepted)";
 }
 
+/** "Check again" beside an attachment whose check didn't finish (fileChecks.retry: the company's own files only). */
+function AttachmentRetry({ companyId, storageId }: { companyId: Id<"companies">; storageId: string }) {
+  const retry = useMutation(api.fileChecks.retry);
+  const { run, busy, error } = useRun();
+  return (
+    <span className="inline-flex items-center gap-1 text-xs">
+      <button type="button" disabled={busy} onClick={() => void run(() => retry({ companyId, storageId: storageId as Id<"_storage"> }))} className="font-medium text-[#5126c7] hover:underline disabled:opacity-50">
+        {busy ? "Asking…" : "Check again"}
+      </button>
+      {error ? <span className="text-muted-foreground">· {error}</span> : null}
+    </span>
+  );
+}
+
 function when(at: number | null): string {
   return at ? new Date(at).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
 }
@@ -184,6 +198,7 @@ function Thread({ threadId }: { threadId: Id<"emailThreads"> }) {
                       ) : (
                         <span className="inline-flex max-w-full items-center gap-1 rounded-md border border-border px-2 py-1 text-xs text-muted-foreground" title={file.why ?? file.name}>
                           <Paperclip className="size-3.5 shrink-0" aria-hidden /> <span className="truncate">{file.name}</span> <span className="shrink-0">{attachmentNote(file)}</span>
+                          {file.retryId ? <AttachmentRetry companyId={companyId} storageId={file.retryId} /> : null}
                         </span>
                       )}
                     </li>

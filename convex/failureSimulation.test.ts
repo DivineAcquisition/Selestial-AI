@@ -15,9 +15,12 @@ import { company, refusal, start, type T } from "../tests/harness";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { admitFile, fileView } from "./lib/files/intake";
+import { backoff, enqueue, MAX_ATTEMPTS } from "./lib/google/jobs";
 import { setFileScannerForTests } from "./lib/recruiter/fileScan";
 
 const NOW = Date.UTC(2026, 11, 13, 15, 0);
+const MINUTE = 60 * 1000;
+const HOUR = 60 * MINUTE;
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0]);
 const PDF = new TextEncoder().encode("%PDF-1.7\n1 0 obj\n<<>>\nendobj\n");
 
@@ -84,5 +87,60 @@ describe("failure simulation", () => {
     await t.mutation(internal.operations.runCheck, { check: "file_checks" });
     expect(await openIncidents(t, "file_checks")).toEqual([]);
     expect((await t.run((ctx) => ctx.db.query("fileChecks").collect())).map((row) => row.status)).toEqual(["clean", "clean", "clean"]);
+  });
+  it("rides out a Google outage: work backs off, stops after its tries without being lost, raises one incident per company, and clears on recovery", async () => {
+    const t = start();
+    const a = await company(t, "owner-a", "Alpha Cleaning");
+    const b = await company(t, "owner-b", "Beta Cleaning");
+    const queue = (companyId: Id<"companies">, key: string, again = false) => t.run((ctx) => enqueue(ctx, { companyId, kind: "calendar_sync", key, payload: { range: "week" }, again }));
+    const jobs = [(await queue(a.companyId, "calendar:a")).jobId, (await queue(b.companyId, "calendar:b")).jobId];
+    const rows = () => t.run(async (ctx) => Promise.all(jobs.map((id) => ctx.db.get(id))));
+
+    // Google answers 503 to every read. Each attempt is the worker's "retry" outcome for a retryable error
+    // (googleCall's classification is tested in convex/google.test.ts); the dispatcher is the real one.
+    const waits: number[] = [];
+    for (let round = 0; round < MAX_ATTEMPTS + 3; round += 1) {
+      await t.mutation(internal.googleWork.tick, {});
+      for (const job of (await rows()).filter((row) => row!.status === "running")) {
+        await t.mutation(internal.googleWork.finish, { jobId: job!._id, outcome: "retry", error: "Google answered 503." });
+        const after = (await t.run((ctx) => ctx.db.get(job!._id)))!;
+        if (after.status === "queued" && job!.companyId === a.companyId) waits.push(after.nextAt - after.updatedAt);
+      }
+      vi.setSystemTime(Date.now() + 2 * HOUR + MINUTE);
+    }
+
+    // It backed off as designed, never ran more than its tries, and kept the work to run again.
+    expect(waits).toEqual([1, 2, 3, 4].map((attempt) => backoff(attempt)));
+    for (const row of await rows()) {
+      expect(row).toMatchObject({ status: "failed", attempts: MAX_ATTEMPTS, payload: JSON.stringify({ range: "week" }) });
+      expect(row!.lastError).toBe(`Gave up after ${MAX_ATTEMPTS} attempts: Google answered 503.`);
+    }
+
+    // Staff see one incident per company for the stopped work, not one per attempt.
+    await t.mutation(internal.operations.runCheck, { check: "google" });
+    const during = await openIncidents(t, "google");
+    expect(during.map((row) => [row.kind, row.companyId]).sort()).toEqual(
+      [
+        ["google_job_failed", a.companyId],
+        ["google_job_failed", b.companyId],
+      ].sort(),
+    );
+
+    // Google is back. Queuing the same work again reuses the job (its key), runs it once, and the incidents close.
+    for (const [companyId, key] of [
+      [a.companyId, "calendar:a"],
+      [b.companyId, "calendar:b"],
+    ] as const) {
+      expect(await queue(companyId, key, true)).toMatchObject({ repeated: false, status: "queued" });
+    }
+    await t.mutation(internal.googleWork.tick, {});
+    for (const job of await rows()) await t.mutation(internal.googleWork.finish, { jobId: job!._id, outcome: "done" });
+    expect((await rows()).map((row) => [row!.status, row!.attempts])).toEqual([
+      ["done", 1],
+      ["done", 1],
+    ]);
+    expect(await t.run(async (ctx) => (await ctx.db.query("googleJobs").collect()).length)).toBe(2);
+    await t.mutation(internal.operations.runCheck, { check: "google" });
+    expect(await openIncidents(t, "google")).toEqual([]);
   });
 });

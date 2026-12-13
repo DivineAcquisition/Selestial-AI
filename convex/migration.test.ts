@@ -234,7 +234,8 @@ describe("A migration, end to end", () => {
     const other = await company(t, "owner-b", "Beta Cleaning");
     await other.as.mutation(api.migration.open, { companyId: other.companyId });
     // Alpha's own file, already in its import, and a contract Alpha keeps elsewhere.
-    const [kept] = await t.run((ctx) => ctx.db.query("migrationFiles").collect());
+    const [row] = await t.run((ctx) => ctx.db.query("migrationFiles").collect());
+    const kept = { storageId: row.storageId! };
     const contract = await t.run((ctx) => ctx.storage.store(new Blob(["%PDF-1.7 contract"], { type: "application/pdf" })));
     await t.run(async (ctx) => {
       const owner = (await ctx.db.query("members").filter((q) => q.eq(q.field("companyId"), companyId)).first())!;

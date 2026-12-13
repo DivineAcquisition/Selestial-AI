@@ -206,6 +206,20 @@ describe("Selestial business email", () => {
     expect(await refusal(open(0))).toMatch(/checking/i);
     const held = await s.as.query(api.managedEmail.thread, { companyId: s.companyId, threadId: thread.id });
     expect(held.items.find((item) => item.id === inbound._id)!.attachments[0].gate).toBe("checking");
+
+    // A check that didn't finish can be asked for again from the conversation, by this company only.
+    await s.t.run(async (ctx) => ctx.db.patch(resume._id, { status: "scan_failed" }));
+    const unfinished = (await s.as.query(api.managedEmail.thread, { companyId: s.companyId, threadId: thread.id })).items.find((item) => item.id === inbound._id)!.attachments;
+    expect(unfinished.map((file) => [file.gate, file.retryId])).toEqual([
+      ["unfinished", row.attachments![0].storageId],
+      ["refused", null],
+      [null, null],
+    ]);
+    const other = await company(s.t, "owner-other", "Other Co");
+    expect(await refusal(other.as.mutation(api.fileChecks.retry, { companyId: other.companyId, storageId: resume.storageId }))).toMatch(/not found/i);
+    expect(await s.as.mutation(api.fileChecks.retry, { companyId: s.companyId, storageId: resume.storageId })).toEqual({ status: "checking" });
+    await finishFileChecks(s.t);
+    expect(await open(0)).toMatchObject({ url: expect.any(String) });
   });
 
   it("tries an attachment again while the email service is briefly down, and gives up only after its tries", async () => {
