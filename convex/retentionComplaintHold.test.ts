@@ -1,0 +1,73 @@
+/**
+ * @vitest-environment edge-runtime
+ *
+ * Phase 5 (docs/workflows/09-cross-agent.md): a customer's complaint holds Retention's return offer until it is resolved,
+ * across agents. Dana, a former customer (fictional), is prepared a return offer that waits in Approvals. Dana then texts
+ * a complaint, which Care takes and turns into a recovery case. Approving the offer sends nothing; the offer is kept.
+ * Retention closes its recovery case, but Care is still handling the complaint with Dana, so the offer still waits.
+ * Once Care resolves the complaint, the same offer is submitted again, approved and sent, once.
+ */
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import { careSetup } from "../tests/careHarness";
+import { dispatchTestEnv, flush } from "../tests/dispatchHarness";
+import { api } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
+
+const OFFER = "Hi Dana, we now offer a shorter visit for smaller homes. Would that suit your new place?";
+
+describe("A complaint holds a return offer through resolution", () => {
+  let undo: () => void;
+  beforeEach(() => {
+    undo = dispatchTestEnv();
+  });
+  afterEach(() => undo());
+
+  it("holds the offer while Retention or Care has the concern open, and sends it once after Care resolves it", async () => {
+    const s = await careSetup();
+    const { companyId, as } = s;
+    await s.completed({ scope: "A full clean." });
+    const customer = await s.t.run(async (ctx) => (await ctx.db.get(s.place.customerId))!);
+    await as.mutation(api.clients.setRelationship, { companyId, customerId: customer._id, expectedRevision: customer.revision ?? 0, relationship: "former", note: "Moved to a smaller place." });
+    const wording = await as.mutation(api.compliance.addDisclosure, { companyId, channel: "sms", category: "marketing", text: "Yes, text me offers from Alpha Cleaning. Up to 2 a week. Reply STOP to stop." });
+    await as.mutation(api.consent.record, { companyId, recipient: { kind: "customer", id: customer._id }, channel: "sms", category: "marketing", status: "granted", source: "web_form", disclosureId: wording.disclosureId });
+    const offers = () => s.replies().filter((body) => body.includes("shorter visit"));
+    const offerAction = () => s.t.run(async (ctx) => (await ctx.db.query("retentionActions").collect()).find((row) => row.companyId === companyId && row.kind === "return_offer")!);
+    const approve = async (approvalId: Id<"approvals">) => {
+      await as.mutation(api.approvals.decide, { companyId, approvalId, decision: "approved" });
+      await flush(s.t);
+      await flush(s.t);
+    };
+
+    // 1. The offer is prepared and waits for approval.
+    expect(await as.mutation(api.retentionAgent.prepareReturnOffer, { companyId, customerId: customer._id, body: OFFER, reason: "They left because they moved to a smaller place." })).toMatchObject({ ok: true, status: "awaiting_approval" });
+    const first = (await offerAction()).approvalId!;
+
+    // 2. Dana texts a complaint. Care takes it and opens the recovery case.
+    await s.text("The bathroom still looks dirty from the last visit");
+    const [request] = await s.requests();
+    expect(request).toMatchObject({ category: "complaint" });
+    const recoveryId = request.retentionCaseId!;
+    expect(recoveryId).toBeTruthy();
+
+    // 3. Approving the offer now sends nothing. The offer is kept, back with a person, and says why.
+    await approve(first);
+    expect(offers()).toEqual([]);
+    expect(await offerAction()).toMatchObject({ status: "proposed", result: expect.stringMatching(/1 open issue .*must be resolved first.*submit it again/) });
+
+    // 4. Retention closes its recovery case, but Care is still handling the complaint with Dana: still held.
+    await as.mutation(api.retentionAgent.close, { companyId, caseId: recoveryId, outcome: "handled_by_person", note: "Re-cleaned the bathroom on Thursday." });
+    const held = await as.mutation(api.retentionAgent.submit, { companyId, actionId: (await offerAction())._id });
+    expect(held).toMatchObject({ status: "proposed", detail: expect.stringContaining("a complaint Care is handling") });
+    expect((await as.query(api.approvals.list, { companyId })).filter((row) => row.status === "pending" && row.action === "retention.reactivation_offer")).toEqual([]);
+    expect(offers()).toEqual([]);
+
+    // 5. Care resolves the complaint. The same offer is submitted again, approved and sent, once.
+    await as.mutation(api.clientCare.resolve, { companyId, requestId: request._id, note: "Dana confirmed the bathroom is fine now." });
+    expect(await as.mutation(api.retentionAgent.submit, { companyId, actionId: (await offerAction())._id })).toMatchObject({ status: "awaiting_approval" });
+    await approve((await offerAction()).approvalId!);
+    expect(offers()).toEqual([OFFER]);
+    expect(await offerAction()).toMatchObject({ status: expect.stringMatching(/done|underway/) });
+    // A journey across Care, Retention and Approvals: longer than one agent's step.
+  }, 20_000);
+});

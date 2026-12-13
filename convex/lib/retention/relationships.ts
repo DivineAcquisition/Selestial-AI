@@ -17,7 +17,7 @@ import type { Actor } from "../events";
 import { cadenceLabel } from "../sales/cadence";
 import { versionFor, versionsOf } from "../sales/plans";
 import { careChannel, prepareAction, submitAction } from "./actions";
-import { addEntry, DAY, KIND_WORDS, moveCase, NO_KNOWN_ISSUES, openCase, openCasesFor, propertyName, recurringPlansAt, RETENTION, segmentFor, SEGMENT_WORDS, STATUS_WORDS, SYSTEM } from "./cases";
+import { addEntry, concernWords, DAY, KIND_WORDS, moveCase, NO_KNOWN_ISSUES, openCase, openCasesFor, openConcernsFor, propertyName, recurringPlansAt, RETENTION, segmentFor, SEGMENT_WORDS, STATUS_WORDS, SYSTEM } from "./cases";
 import { canReach } from "./outbox";
 import { agreementCustomer } from "./reconcile";
 import { retentionSettings } from "./settings";
@@ -296,7 +296,7 @@ export async function reactivationCandidates(ctx: Ctx, company: Doc<"companies">
       .order("desc")
       .take(60);
     // A concern or a plan request still open. A feedback request that is out is not an unresolved issue.
-    const open = cases.filter((row) => row.status !== "closed" && (row.kind === "recovery" || row.kind === "continuity"));
+    const concerns = await openConcernsFor(ctx, companyId, customer._id);
     const existing = cases.find((row) => row.kind === "reactivation" && (row.status !== "closed" || now - (row.closedAt ?? 0) < 90 * DAY)) ?? null;
     const cancelled = cases.find((row) => row.outcome?.code === "customer_cancelled");
     const declined = cases.some((row) => row.outcome?.code === "declined_contact");
@@ -318,7 +318,7 @@ export async function reactivationCandidates(ctx: Ctx, company: Doc<"companies">
     let eligible = true;
     let why = "Eligible. A person writes or reviews the message; nothing goes to a list.";
     if (declined) [eligible, why] = [false, "They asked not to be contacted."];
-    else if (open.length) [eligible, why] = [false, `${open.length} open ${open.length === 1 ? "issue" : "issues"} must be resolved first. No offer goes out over an unresolved concern.`];
+    else if (concerns.count) [eligible, why] = [false, concernWords(concerns)];
     else if (!contact.ok) [eligible, why] = [false, contact.words];
     else if (existing && existing.status !== "closed") [eligible, why] = [false, "A return offer is already under way."];
     else if (existing) [eligible, why] = [false, "They were asked in the last 90 days."];
@@ -327,7 +327,7 @@ export async function reactivationCandidates(ctx: Ctx, company: Doc<"companies">
     else if (cancelled) why = "They chose to cancel. Contact them only with a reason that answers why they left.";
     const property = last ? await ctx.db.get(last.propertyId) : null;
     const segment = await segmentFor(ctx, companyId, customer, property);
-    out.push({ customerId: customer._id, name: customer.name, segment, segmentWords: SEGMENT_WORDS[segment], basis, lastServiceAt: last?.startsAt ?? null, lastService: last ? (last.serviceSnapshot?.name ?? last.serviceType) : null, completedVisits: completed.length, statedReason, eligible, why, contact, openIssues: open.length, caseId: existing?._id ?? null });
+    out.push({ customerId: customer._id, name: customer.name, segment, segmentWords: SEGMENT_WORDS[segment], basis, lastServiceAt: last?.startsAt ?? null, lastService: last ? (last.serviceSnapshot?.name ?? last.serviceType) : null, completedVisits: completed.length, statedReason, eligible, why, contact, openIssues: concerns.count, caseId: existing?._id ?? null });
     if (out.length >= 200) break;
   }
   return out.sort((a, b) => Number(b.eligible) - Number(a.eligible) || (b.lastServiceAt ?? 0) - (a.lastServiceAt ?? 0));

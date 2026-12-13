@@ -153,8 +153,8 @@ photos, request evidence, open a case, coordinate and verify a correction: Exist
 Triggers: `retentionWork.sweep` (10 min), signals and cases, `cancellation.sweep` (1 h). Handlers:
 `lib/retention/*` (cases, continuity, recovery, planChanges). Authority: 12 actions. Route:
 `/app/agents/retention/{playbook,…}`. Recurring invitation, renewal (`continuity.ts`), cancellation recovery,
-approved win-back: Existing (located). Holding an offer while a case is open: Partial (located, `openCasesFor`); not
-traced across Care complaints. Inactive check-in and declining frequency: Not located.
+approved win-back: Existing (located). Holding an offer while a concern is open: **Done (traced)** across Retention
+and Care, at preparing, submitting and sending (`openConcernsFor`; [09](09-cross-agent.md)). Inactive check-in and declining frequency: Not located.
 
 ## Marketing
 
