@@ -19,22 +19,11 @@ export const releaseStateValidator = literals(RELEASE_STATES);
 export const releasablePlanValidator = literals(RELEASABLE_PLANS);
 export const limitedResourceValidator = literals(LIMITED_RESOURCES);
 
-export const WAITLIST_PLANS = ["expand", "enterprise"] as const;
-export type WaitlistPlan = (typeof WAITLIST_PLANS)[number];
+import { INVITATION_STATES, LOCATION_COUNTS, PLATFORMS, QUALIFICATION_STATES, REVENUE_BANDS, TEAM_SIZES, WAITLIST_PLANS, WAITLIST_REASONS } from "./waitlistOptions";
+
+export { INVITATION_STATES, LOCATION_COUNTS, PLATFORMS, QUALIFICATION_STATES, REVENUE_BANDS, TEAM_SIZES, WAITLIST_PLANS, WAITLIST_REASONS } from "./waitlistOptions";
+export type { WaitlistPlan, WaitlistReason } from "./waitlistOptions";
 export const waitlistPlanValidator = literals(WAITLIST_PLANS);
-
-/** Why someone joined (the Owner's brief, section 09). */
-export const WAITLIST_REASONS = ["new_locations", "commercial_accounts", "service_quality", "larger_workforce", "multiple_businesses", "advanced_automation", "other"] as const;
-export type WaitlistReason = (typeof WAITLIST_REASONS)[number];
-
-export const TEAM_SIZES = ["1_4", "5_14", "15_29", "30_74", "75_plus"] as const;
-export const LOCATION_COUNTS = ["1", "2_3", "4_10", "11_plus"] as const;
-export const REVENUE_BANDS = ["under_25k", "25k_100k", "100k_250k", "250k_1m", "over_1m"] as const;
-export const PLATFORMS = ["none", "jobber", "housecall_pro", "zenmaid", "launch27", "bookingkoala", "gohighlevel", "spreadsheets", "other"] as const;
-
-/** Staff's reading of an entry, kept apart from the invitation and the conversion. */
-export const QUALIFICATION_STATES = ["new", "contacted", "qualified", "not_a_fit"] as const;
-export const INVITATION_STATES = ["none", "invited", "accepted", "withdrawn"] as const;
 
 export const subscriptionTables = {
   /** One row per plan once staff first set its state. No row: the code default (plans.ts RELEASE_DEFAULTS). */

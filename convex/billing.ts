@@ -18,7 +18,7 @@ import { attach, attachBody, finalizeLock, openPortal, previewAttach, setupPayme
 import { AGENT_CATALOG, AGENT_IDS, agentReleased, APPROVED_INCLUDED_CREDITS, AUTUMN, BOTH_PLANS_INCLUDE, CREDIT_PACKS, type CreditPack, EARLY_OFFER, FREE_CAP_WORDS, HOLIDAY_OFFER, isFreeAutumnPlan, isFullPlan, lostOnChange, PLAN_FEATURES, PLAN_IDS, planIncludesAgent, planIncludesFeature, PLANS, RECRUITER_INTRO, RETIRED_AGENT_NAMES, type PlanFeature, type PlanId } from "./lib/billing/catalog";
 import { isUpgrade } from "./lib/subscriptions/plans";
 import { assertMaySubscribe, maySubscribe } from "./lib/subscriptions/release";
-import { onPlanStored } from "./lib/subscriptions/limits";
+import { afterPlanStored } from "./lib/subscriptions/sync";
 import { offerFor, onAccountSynced, releasePlace, reservePlace } from "./lib/billing/earlyOffer";
 import { returnAllowance } from "./lib/billing/allowance";
 import { HOLD_MS, noteExecution } from "./lib/billing/executions";
@@ -284,8 +284,8 @@ export const storeAccount = internalMutation({
       if (!projection.plan && verifiedPlan(company)) await openPlanCancelledWork(ctx, company._id, "owner_cancelled");
       // Kept in Selestial's own acquisition records as a cancellation, apart from any purchase.
       if (!projection.plan && verifiedPlan(company)) await recordPlanEnded(ctx, company._id, args.env, verifiedPlan(company), now);
-      // An exemption from the team limits lasts only while the company stays on Operate or higher (lib/subscriptions/limits.ts).
-      await onPlanStored(ctx, company._id, projection.plan, now);
+      // The team-limit exemption ends when the company leaves Operate or higher; an Expand invitation it used converts.
+      await afterPlanStored(ctx, company._id, projection.plan, now);
     }
     const low = account.controls.lowBalance;
     if (low !== undefined && projection.credits && projection.credits.remaining > 0 && projection.credits.remaining < low) await notify(ctx, account, "low_balance", `Fewer than ${low.toLocaleString("en-US")} credits are left. AI work pauses at zero; buy a top-up or wait for the monthly reset.`);
