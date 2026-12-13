@@ -15,15 +15,15 @@ import type { CarriedOut } from "../dispatch/workflow";
 import type { Actor } from "../events";
 import { messageByKey } from "../messaging/outbox";
 import { askPerson, firstName, isActive, RECRUITER, setNextAction, setStage, settleTask, SYSTEM } from "./applications";
-import { automate } from "./act";
+import { automate, writeReminder } from "./act";
 import { CONTACT_WORDS, contactNextStep } from "./contact";
 import { applicantLinkState, issueApplicantLink, liveApplicantLink } from "./links";
 import { applicationMessages, queueApplicantMessage, sendProblem } from "./outbox";
-import { remindersFor } from "./reminderRule";
+import { reminderDesignFor, remindersFor } from "./reminderRule";
 import { AWAITING_FORM, USABLE_CONTACT, type Stage } from "./schema";
 import { DAY, HOUR, recruiterSettings } from "./settings";
 import { invitationWords } from "./forms";
-import { followUpEmail, followUpText, invitationText, partsFor } from "./words";
+import { designedFollowUpEmail, followUpText, invitationText, partsFor } from "./words";
 
 export const SEND_INVITATION = "recruiter.send_invitation";
 export const FOLLOW_UP = "recruiter.follow_up";
@@ -235,7 +235,9 @@ export async function sendFollowUp(ctx: MutationCtx, applicationId: Id<"applicat
   const link = await liveApplicantLink(ctx, application, "apply");
   if (!link) return { ok: false, detail: "The application link has expired or was revoked." };
   const parts = partsFor(company, settings.fromName, applicant, need.title);
-  const email = override ?? followUpEmail(parts);
+  // The words this application was invited under: a published workflow's, or the Playbook's. Without words a person or
+  // AI wrote (`override`), a personalized reminder goes without its personal line.
+  const email = override ?? designedFollowUpEmail(parts, reminderDesignFor(company, application).design);
   const message = await queueApplicantMessage(ctx, { company, application, applicant, purpose: "application_follow_up", channel: "email", subject: email.subject, body: email.body, link, dedupeKey: followUpKey(application._id, attempt), actor });
   // A text goes too only where the applicant gave permission to be texted. A phone number alone is not permission.
   if (applicant.smsConsent && message.status !== "not_sent") {
@@ -278,6 +280,12 @@ export async function followUpSweep(ctx: MutationCtx, now: number): Promise<numb
       if (now < application.invitedAt + gap * HOUR) continue;
       if (await sendProblem(ctx, application, applicant, "application_follow_up", settings)) continue;
       if (await messageByKey(ctx, company._id, followUpKey(application._id, attempt))) continue;
+      // Where the published workflow has AI write part of it, that comes first; the reminder waits for the words.
+      const writing = await writeReminder(ctx, application._id, now);
+      if (writing) {
+        if (writing === "started") acted += 1;
+        continue;
+      }
       // The reminder is prepared as a finding; it goes by itself only where the Owner switched reminders on.
       const result = await automate(ctx, application._id);
       if (result) acted += 1;

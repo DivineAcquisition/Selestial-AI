@@ -17,10 +17,14 @@ import { authorityFor } from "./lib/authority";
 import { areaBuilders, type MemberAccess } from "./lib/builders";
 import { workflowsOn } from "./lib/dispatch/coverRule";
 import { userError } from "./lib/errors";
+import { recordEvent } from "./lib/events";
+import { firstName } from "./lib/recruiter/applications";
 import { DECLINE_FIXED } from "./lib/recruiter/decisions";
 import { FOLLOW_UP, SEND_INVITATION } from "./lib/recruiter/invitations";
-import type { Stage } from "./lib/recruiter/schema";
+import { reminderDesignFor } from "./lib/recruiter/reminderRule";
+import { AWAITING_FORM, type Stage } from "./lib/recruiter/schema";
 import { recruiterSettings } from "./lib/recruiter/settings";
+import { designedFollowUpEmail, footer, reminderValues } from "./lib/recruiter/words";
 import { isManager, isOwner } from "./lib/roles";
 import {
   APPLICATION_REMINDERS,
@@ -35,6 +39,8 @@ import {
   type ApplicationReminderSettings,
 } from "./lib/workflows/applicationReminders";
 import { applicationScenarios, simulateApplication } from "./lib/workflows/applicationSim";
+import { APPLICATION_REMINDER_SPEC, cleanDesign, compose, forDisplay, messageDesignValidator, withoutPersonalLine } from "./lib/workflows/messageDesign";
+import { aiWriting } from "./lib/workflows/messageWriter";
 import * as store from "./lib/workflows/store";
 
 /** Recruiting area (convex/lib/areas.ts): refused to a member whose areas leave it out. */
@@ -59,6 +65,7 @@ async function companyFacts(ctx: QueryCtx | MutationCtx, company: Doc<"companies
     sendUntilMinute: settings.sendUntilMinute,
     sendDays: settings.sendDays,
     linkTtlDays: settings.linkTtlDays,
+    aiWriting: aiWriting("recruiter"),
   };
 }
 
@@ -101,6 +108,58 @@ export const applicationReminders = companyQuery({
       playbookHours: playbookHours(company),
       notes: applicationNotes(shown, facts),
       recent: await recentApplications(ctx, company._id),
+      message: {
+        company: company.name,
+        sender: `${recruiterSettings(company).fromName} (${company.name})`,
+        replyTo: recruiterSettings(company).replyTo ?? "your hiring inbox once Gmail is connected",
+        footer: footer({ fromName: recruiterSettings(company).fromName, company: company.name }),
+        ai: facts.aiWriting!,
+      },
+      previewable: await previewable(ctx, company._id),
+    };
+  },
+});
+
+/** Applicants a reminder could go to now, for a preview with their own details. Nothing is sent. */
+async function previewable(ctx: QueryCtx, companyId: Id<"companies">) {
+  const rows: Doc<"applications">[] = [];
+  for (const stage of AWAITING_FORM) rows.push(...(await ctx.db.query("applications").withIndex("by_company_stage", (q) => q.eq("companyId", companyId).eq("stage", stage)).order("desc").take(10)));
+  const latest = rows.sort((a, b) => b._creationTime - a._creationTime).slice(0, 8);
+  return Promise.all(
+    latest.map(async (row) => {
+      const need = row.needId ? await ctx.db.get(row.needId) : null;
+      return { id: row._id, label: `${(await ctx.db.get(row.applicantId))?.name ?? "An applicant"}, ${need?.title ?? "no role"}` };
+    }),
+  );
+}
+
+/**
+ * The reminder as it would read for one real applicant, under the wording being edited: their name and role filled in,
+ * the link shown as "[secure link]", and what their record is missing. Nothing is sent, saved or charged, and no AI
+ * writes anything: where AI would write, the preview says so.
+ */
+export const reminderPreview = companyQuery({
+  args: { applicationId: v.id("applications"), message: messageDesignValidator },
+  handler: async (ctx, args) => {
+    const application = await ctx.db.get(args.applicationId);
+    if (!application || application.companyId !== ctx.companyId) throw userError("That application isn't in your company.", "not_found");
+    const applicant = await ctx.db.get(application.applicantId);
+    const need = application.needId ? await ctx.db.get(application.needId) : null;
+    if (!applicant || !need) throw userError("That application has no role, so there's nothing to preview.");
+    const settings = recruiterSettings(ctx.company);
+    const parts = { company: ctx.company.name, fromName: settings.fromName, name: applicant.name, role: need.title, templates: ctx.company.recruiter?.templates };
+    const design = cleanDesign(args.message);
+    const ai = design.mode === "personalize" ? { line: "[AI writes one sentence here for this applicant when the reminder is due]" } : undefined;
+    const email = designedFollowUpEmail(parts, design, ai);
+    // Standard words greet without a name instead ("Hello,"); every other mode uses the field's fallback.
+    const missing = design.mode === "standard" ? (firstName(applicant.name) ? [] : [{ token: "{first_name}", label: "Applicant first name", used: "no name: \"Hello,\"" }]) : compose(design, APPLICATION_REMINDER_SPEC, reminderValues(parts)).missing;
+    return {
+      to: applicant.name ?? "This applicant",
+      subject: email.subject,
+      body: forDisplay(email.body),
+      missing,
+      note: design.mode === "instructions" ? "AI writes this reminder from your instructions when it is due. Shown here: Recruiter's standard reminder, which goes if AI's words can't be used." : null,
+      invitedUnder: application.invitedAt ? reminderDesignFor(ctx.company, application).revision : null,
     };
   },
 });
@@ -131,7 +190,7 @@ async function runTests(ctx: MutationCtx & MemberAccess, settings: ApplicationRe
   const recruiter = recruiterSettings(ctx.company);
   const scenarios = applicationScenarios({ companyName: ctx.company.name, fromName: recruiter.fromName, timezone: ctx.company.timezone, templates: ctx.company.recruiter?.templates, facts });
   const runs = scenarios.map((scenario) => simulateApplication(settings, scenario));
-  const cases = runs.map((run) => ({ scenario: run.scenario, title: run.title, outcome: run.outcome.kind, words: run.outcome.words, passed: run.passed, broken: run.broken, texts: run.texts, emails: run.emails, segments: run.segments, costCents: run.costCents }));
+  const cases = runs.map((run) => ({ scenario: run.scenario, title: run.title, outcome: run.outcome.kind, words: run.outcome.words, passed: run.passed, broken: run.broken, texts: run.texts, emails: run.emails, segments: run.segments, costCents: run.costCents, aiWrites: run.aiWrites }));
   const { runId, passed } = await store.recordRun(ctx, DEF, settings, draft, cases);
   return { runId, passed, runs };
 }
@@ -155,7 +214,21 @@ export const publish = ownerMutation({
   handler: async (ctx, args) => {
     if (!workflowsOn(ctx.company)) throw userError("Workflows aren't switched on for your company yet. Selestial will switch them on when your rollout starts; until then you can draft and test.", "not_allowed");
     const ready = await store.publishable(ctx, DEF, args.draftVersion);
-    await ctx.db.patch(ctx.companyId, { applicationReminderRule: { revision: ready.revision, hours: ready.settings.hours } });
+    const message = cleanDesign(ready.settings.message ?? liveApplicationReminders(ctx.company).settings.message);
+    await ctx.db.patch(ctx.companyId, { applicationReminderRule: { revision: ready.revision, hours: ready.settings.hours, message } });
+    // Recruiter's own reminder template says the same, so the Playbook shows these words and they are what goes if
+    // Workflows are switched off. AI's part has no place there: a personalized template is kept without its line, and
+    // instructions leave the template as it was.
+    if (message.mode !== "instructions") {
+      const own = ctx.company.recruiter ?? {};
+      const templates = { ...(own.templates ?? {}) };
+      if (message.mode === "standard") delete templates.followUp;
+      else templates.followUp = { subject: message.subject!, body: message.mode === "personalize" ? withoutPersonalLine(message.body!) : message.body! };
+      if (JSON.stringify(templates.followUp ?? null) !== JSON.stringify(own.templates?.followUp ?? null)) {
+        await ctx.db.patch(ctx.companyId, { recruiter: { ...own, templates } });
+        await recordEvent(ctx, { companyId: ctx.companyId, type: "company.recruiter_settings_changed", actor: { kind: "member", memberId: ctx.member._id }, subject: { table: "companies", id: ctx.companyId }, data: { templates: "followUp", via: "workflow", revision: ready.revision } });
+      }
+    }
     await store.recordRevision(ctx, DEF, { revision: ready.revision, settings: ready.settings, changes: ready.changes, draft: ready.draft, runId: ready.run._id, note: args.note });
     return { revision: ready.revision };
   },

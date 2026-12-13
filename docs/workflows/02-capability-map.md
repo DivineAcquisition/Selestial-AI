@@ -40,9 +40,12 @@ rule does not approve a single offer; with cover on Ask first, each offer still 
 | Cross-agent handoffs | `convex/lib/dispatch/handoffs.ts#handOff` (tasks), `convex/intelligence/handoffs.ts` |
 | Plan and agent access | `convex/lib/billing/access.ts#agentMayAct`, `PLAN_FEATURES` in `convex/lib/billing/catalog.ts` |
 | Export and deletion | `convex/lib/trust/exportTables.ts`, `convex/lib/trust/companyDeletion.ts` |
+| Message wording and AI writing | **New**: `convex/lib/workflows/messageDesign.ts` (modes, merge fields, checks, browser-safe), `messageWriter.ts` (the model path, `follow_up_draft` pricing), `convex/workflowWriting.ts` (Recruiter's and Sales' reminders), the designer and inspector in `src/components/app/workflows/message-designer.tsx`. See [06](06-communication-designer.md) |
+| AI credits | `convex/lib/billing/executions.ts#openExecution` / `finishExecution`, `reserve.ts#reserveExecution`, `rateCards.ts` (`follow_up_draft`: available, no approved production price) |
 
 `PLAN_FEATURES.advanced_workflows` ("Advanced workflow customization", Expand only, `built: false`) exists in the
-billing catalog. The callout workflow does not read it yet; see the open decision in the ledger.
+billing catalog. Built-in workflows don't read it: the owner decided they are on every plan with the agent; it is
+kept for custom workflows, which are not built.
 
 ## Contract
 

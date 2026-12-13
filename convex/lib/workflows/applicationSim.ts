@@ -2,7 +2,7 @@
  * The Test run for "Remind applicants to finish" (docs/workflows/05-application-reminders.md §Test run). A virtual clock
  * walks a fictional application through Recruiter's link and reminders and records every step. It decides with the
  * rules the live path uses: the sending hours (lib/recruiter/outbox.ts#nextSendTime), the reminder's words
- * (lib/recruiter/words.ts#followUpEmail), the hand-off after the last reminder (lib/recruiter/invitations.ts#followUpSweep)
+ * (lib/recruiter/words.ts#designedFollowUpEmail, with labeled examples where AI would write), the hand-off after the last reminder (lib/recruiter/invitations.ts#followUpSweep)
  * and the check again at the moment a message goes (lib/recruiter/outbox.ts#sendProblem, convex/messaging.ts).
  * convex/workflowsApplicationReminders.test.ts runs the same application through the real functions and checks both agree.
  *
@@ -11,9 +11,10 @@
  */
 import { rateCardAt } from "../messagingBilling/rates";
 import { nextSendTime } from "../recruiter/outbox";
-import { followUpEmail } from "../recruiter/words";
+import { designedFollowUpEmail, followUpEmail } from "../recruiter/words";
 import { atLocalMinute, startOfDate } from "../time";
 import type { ApplicationFacts, ApplicationReminderSettings } from "./applicationReminders";
+import { APPLICATION_REMINDER_SPEC, cleanDesign, STANDARD, type MessageDesign } from "./messageDesign";
 import { whenWords } from "./simulate";
 
 const MINUTE = 60_000;
@@ -49,7 +50,15 @@ export type ApplicationTraceEntry = {
   step: "arrives" | "link" | "send_link" | "wait" | "send_reminder" | "remind" | "finished" | "stopped" | "you";
   title: string;
   detail?: string;
-  message?: { to: string; channel: "email"; subject: string; body: string; segments: number };
+  message?: {
+    to: string;
+    channel: "email";
+    subject: string;
+    body: string;
+    segments: number;
+    /** Where AI would write part of it: the labeled example shown instead. The Test run never calls AI. */
+    fixture?: { part: "line" | "body"; text: string };
+  };
   tone?: "neutral" | "good" | "warn" | "bad";
 };
 
@@ -66,7 +75,15 @@ export type ApplicationRun = {
   emails: number;
   segments: number;
   costCents: number;
+  /** AI writes a live run would be charged for (one per reminder AI writes part of). None is made here. */
+  aiWrites: number;
 };
+
+/** The wording a run uses: the draft's, or, for settings without any, the Playbook's. */
+function designOf(settings: ApplicationReminderSettings, templates: Templates): MessageDesign {
+  if (settings.message) return cleanDesign(settings.message);
+  return templates?.followUp ? { mode: "exact", subject: templates.followUp.subject, body: templates.followUp.body } : STANDARD;
+}
 
 /** Why a reminder is not sent, in the owner's words. The checks are Recruiter's own: lib/recruiter/outbox.ts#sendProblem. */
 const STOPPED: Record<ApplicationEvent["kind"], string> = {
@@ -121,6 +138,8 @@ export function simulateApplication(settings: ApplicationReminderSettings, scena
 
   const stopBetween = (from: number, to: number) => events.find((event) => event.at > from && event.at <= to);
   const parts = { company: scenario.companyName, fromName: scenario.fromName, name: scenario.applicant.name, role: scenario.role, templates: scenario.templates };
+  const design = designOf(settings, scenario.templates);
+  let aiWrites = 0;
   let from = invitedAt;
   for (let index = 0; index < hours.length && !outcome; index += 1) {
     const attempt = index + 1;
@@ -137,8 +156,11 @@ export function simulateApplication(settings: ApplicationReminderSettings, scena
       outcome = { kind: "with_person", words: `${first}'s link closed before reminder ${attempt}. It comes to you to send a new link, reach them another way, or close the application.` };
       break;
     }
-    const email = followUpEmail(parts);
-    const message = { to: `${scenario.applicant.name} (${scenario.applicant.email})`, channel: "email" as const, subject: email.subject, body: email.body.replace("{link}", "[secure link]"), segments: 0 };
+    // The reminder's words as live use would write them. Where AI writes part of them, a labeled example stands in.
+    const fixture = design.mode === "personalize" ? { part: "line" as const, text: APPLICATION_REMINDER_SPEC.fixtures.line } : design.mode === "instructions" ? { part: "body" as const, text: APPLICATION_REMINDER_SPEC.fixtures.body } : undefined;
+    const email = designedFollowUpEmail(parts, design, fixture ? (fixture.part === "line" ? { line: fixture.text } : { body: fixture.text }) : undefined);
+    const message = { to: `${scenario.applicant.name} (${scenario.applicant.email})`, channel: "email" as const, subject: email.subject, body: email.body.replace("{link}", "[secure link]"), segments: 0, ...(fixture ? { fixture } : {}) };
+    if (fixture) aiWrites += 1;
     if (!facts.remindersAutomatic) {
       trace.push({ at: due, step: "send_reminder", title: `Reminder ${attempt} is prepared for you to send`, detail: "Nothing goes until you choose Send. If they finish first, it can no longer be sent.", message, tone: "warn" });
       outcome = { kind: "approval", words: `Reminder ${attempt} is ready for you to send. Remind applicants is set to ask you first.` };
@@ -192,7 +214,7 @@ export function simulateApplication(settings: ApplicationReminderSettings, scena
   const card = rateCardAt(scenario.arrivesAt);
   // The link and each reminder are emails; nothing is texted to an applicant who hasn't agreed to texts.
   const emails = 1 + sent.length;
-  return { scenario: scenario.key, title: scenario.title, trace, outcome, broken, passed: broken.length === 0, texts: 0, emails, segments: 0, costCents: Math.ceil((emails * card.rates.email_out) / 100) };
+  return { scenario: scenario.key, title: scenario.title, trace, outcome, broken, passed: broken.length === 0, texts: 0, emails, segments: 0, costCents: Math.ceil((emails * card.rates.email_out) / 100), aiWrites };
 }
 
 // ── Cases ─────────────────────────────────────────────────────────────────────────────────────────

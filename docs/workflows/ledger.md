@@ -2,6 +2,43 @@
 
 A short record so a later session can resume accurately. Newest entry first.
 
+## 12 December 2026, Phase 2: the communication designer (on top of `4f14fab`)
+
+- **Owner's decisions (asked in this session):** edited wording is **part of the workflow** (drafted, tested,
+  reviewed, published and pinned with it; the agent's standard wording stays the default; publishing Recruiter's
+  wording also updates Recruiter's reminder template), and the **AI writing modes are built too** ("Personalize this
+  template", "Write from instructions"), through the existing model path, metered as `follow_up_draft`, with
+  protected facts and the words shown before any required approval.
+- **Done:** [06-communication-designer.md](06-communication-designer.md). The message inspector (opened from the
+  message's step in the list or map), the four writing modes, the merge-field picker with fallbacks, email and text
+  previews with fictional examples and segment counts (no in-app preview: neither message goes in-app), a record preview that sends nothing, and the
+  same checks in the browser and on save (`convex/lib/workflows/messageDesign.ts`). Wired for Recruiter's application
+  reminder and Sales' quote reminder: pinned per sequence, back to the standard words when Workflows are switched
+  off, the Test run showing labeled AI fixtures and counting `aiWrites`. AI writing: `messageWriter.ts`,
+  `convex/workflowWriting.ts` (Recruiter: the sweep starts it; Sales: the due reminder's run writes, then `apply`
+  prepares the reminder and settles the charge in one transaction). AI's words pass code checks (no figures, links,
+  promises, pressure or hiring decisions that weren't approved) or are not used and not charged; the fallback words
+  go and the reason is kept.
+- **Billing:** `follow_up_draft` is now marked available on the rate cards; its credit price stays `null` on every
+  production card, so `pricing()` answers *not approved* and AI writing doesn't run in production. The screens and the
+  review say so. **Open decision for the owner: approve a credit price for `follow_up_draft`.**
+- **Off by default:** unchanged. No company is switched on; nothing was deployed; no paid model call was made (tests
+  use the mock writer).
+- **Tests:** `messageDesign.test.ts` (8, new); `workflowsQuoteFollowUp.test.ts` (9, 5 new: own words pinned across a
+  revision and back to standard when switched off, an AI line charged once with no name, phone, price or link in the
+  model input, failing words neither used nor charged, Test run fixtures with no executions, the record preview);
+  `workflowsApplicationReminders.test.ts` (11). `npm run lint` (0 errors, 16 warnings, none in files this work
+  touches); `tsc --noEmit` for the site and for `convex/`; `npx vitest run` (536 files: 533 passed, 2 skipped, 1
+  failed; 4,722 tests: 4,696 passed, 25 skipped, 1 failed). The failure is the first test of `billing.test.ts`
+  timing out at 5 seconds while `tsc` ran beside it: the same convex-test cold import as `dispatchFlow.test.ts`
+  below (4.4 seconds alone); the file passes alone, 52 of 52. No timeout was raised. `npm run build` with
+  `CONVEX_DEPLOY_KEY` unset (site only); `node tests/interaction/run.mjs` (49 of 49; the *sales Workflows* and
+  *recruiter Workflows* checks now drive the designer: a typed price and a missing `{link}` refused, the field
+  picker, AI modes saying they aren't set up, and what the save sends).
+- **Phases:** Phase 2 is done: the Sales and Recruiter workflows, the suppression demonstration and the communication
+  designer. Phases 3 to 6 not started.
+- **Blockers:** none.
+
 ## 12 December 2026, Phase 2: Sales and Recruiter workflows (on top of `eb7ff5f`)
 
 - **Owner's decision (asked in this session):** built-in workflow templates are on **every plan that includes the

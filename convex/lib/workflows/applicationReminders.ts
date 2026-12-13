@@ -12,8 +12,11 @@ import { v } from "convex/values";
 
 import type { Doc } from "../../_generated/dataModel";
 import { userError } from "../errors";
-import { reminderHoursProblem } from "../recruiter/reminderRule";
+import { assertJobRelated } from "../recruiter/fairness";
+import { sensitiveWording } from "../recruiter/formDefinition";
+import { playbookReminderDesign, reminderHoursProblem } from "../recruiter/reminderRule";
 import { recruiterSettings } from "../recruiter/settings";
+import { APPLICATION_REMINDER_SPEC, AI_MODES, cleanDesign, designFingerprint, designProblem, designSummary, messageDesignValidator, sameDesign, type MessageDesign } from "./messageDesign";
 
 export const APPLICATION_REMINDERS = "recruiter.application_reminders";
 
@@ -21,9 +24,11 @@ export const APPLICATION_REMINDERS = "recruiter.application_reminders";
 export type ApplicationReminderSettings = {
   /** Hours after the application link for each reminder, in order. Empty: no reminders. */
   hours: number[];
+  /** How the reminder is worded (lib/workflows/messageDesign.ts). Absent: the Playbook's reminder wording. */
+  message?: MessageDesign;
 };
 
-export const applicationReminderSettingsValidator = v.object({ hours: v.array(v.number()) });
+export const applicationReminderSettingsValidator = v.object({ hours: v.array(v.number()), message: v.optional(messageDesignValidator) });
 
 /** The Playbook's reminder times: what Recruiter does when no workflow is published. */
 export function playbookHours(company: Pick<Doc<"companies">, "name" | "recruiter">): number[] {
@@ -34,19 +39,50 @@ export function playbookHours(company: Pick<Doc<"companies">, "name" | "recruite
 /** What is live for this company now: the published rule, or, with none, the Playbook's reminder times. */
 export function liveApplicationReminders(company: Pick<Doc<"companies">, "name" | "recruiter" | "applicationReminderRule">): { settings: ApplicationReminderSettings; revision: number } {
   const rule = company.applicationReminderRule;
-  if (rule) return { settings: { hours: [...rule.hours] }, revision: rule.revision };
-  return { settings: { hours: playbookHours(company) }, revision: 0 };
+  // A rule published before wording was part of it: the Playbook's wording is what goes, so that is what is live.
+  if (rule) return { settings: { hours: [...rule.hours], message: cleanDesign(rule.message ?? playbookReminderDesign(company)) }, revision: rule.revision };
+  return { settings: { hours: playbookHours(company), message: playbookReminderDesign(company) }, revision: 0 };
+}
+
+/** Recruiter's own rules for words an applicant reads: nothing the application never asks for, and only about the job. */
+function hiringWordsProblem(text: string): string | null {
+  const wording = sensitiveWording(text);
+  if (wording) return `The reminder asks for ${wording}. Recruiter's messages never do.`;
+  try {
+    assertJobRelated(text, "The reminder");
+  } catch (error) {
+    return (error as { data?: { message?: string } }).data?.message ?? "The reminder has to be about the job.";
+  }
+  return null;
+}
+
+/** Checks the wording of a draft. Returns the words a person reads, or null. */
+export function reminderWordingProblem(input: MessageDesign | undefined): string | null {
+  const design = cleanDesign(input);
+  const problem = designProblem(design, APPLICATION_REMINDER_SPEC);
+  if (problem) return problem;
+  if (design.mode === "standard") return null;
+  return hiringWordsProblem([design.subject, design.body, design.instructions].filter(Boolean).join(" "));
 }
 
 /** Checks a draft. Throws the words a person reads. */
 export function checkedApplicationReminders(input: ApplicationReminderSettings): ApplicationReminderSettings {
   const problem = reminderHoursProblem(input.hours);
   if (problem) throw userError(problem);
-  return { hours: [...input.hours] };
+  const wording = reminderWordingProblem(input.message);
+  if (wording) throw userError(wording);
+  return { hours: [...input.hours], ...(input.message ? { message: cleanDesign(input.message) } : {}) };
 }
 
+/** Standard wording adds nothing, so a rule that never changed its wording keeps the fingerprint it had. */
 export function applicationFingerprint(settings: ApplicationReminderSettings): string {
-  return `application:v1|hours=${settings.hours.join(",")}`;
+  const words = designFingerprint(settings.message);
+  return `application:v1|hours=${settings.hours.join(",")}${words === "standard" ? "" : `|words=${words}`}`;
+}
+
+/** Whether these settings have AI write any part of the reminder. */
+export function usesAiWriting(settings: ApplicationReminderSettings): boolean {
+  return AI_MODES.includes(cleanDesign(settings.message).mode);
 }
 
 /** A wait in the owner's words: whole days as days, anything else as hours. */
@@ -62,17 +98,24 @@ export function remindersSummary(hours: readonly number[]): string {
   return `${list} after the link`;
 }
 
-export type ApplicationField = "hours";
+export type ApplicationField = "hours" | "message";
 
 /** The steps on the map each setting changes. */
-export const APPLICATION_FIELD_STEPS: Record<ApplicationField, string[]> = { hours: ["wait", "remind", "you"] };
+export const APPLICATION_FIELD_STEPS: Record<ApplicationField, string[]> = { hours: ["wait", "remind", "you"], message: ["remind", "send_reminder"] };
 
 export type ApplicationChange = { field: ApplicationField; label: string; before: string; after: string; steps: string[] };
 
 export function applicationChanges(before: ApplicationReminderSettings, after: ApplicationReminderSettings): ApplicationChange[] {
+  const changes: ApplicationChange[] = [];
   const a = remindersSummary(before.hours);
   const b = remindersSummary(after.hours);
-  return a === b ? [] : [{ field: "hours", label: "Reminders", before: a, after: b, steps: APPLICATION_FIELD_STEPS.hours }];
+  if (a !== b) changes.push({ field: "hours", label: "Reminders", before: a, after: b, steps: APPLICATION_FIELD_STEPS.hours });
+  if (!sameDesign(before.message, after.message)) {
+    const from = designSummary(before.message);
+    const to = designSummary(after.message);
+    changes.push({ field: "message", label: "Reminder wording", before: from, after: from === to ? `${to}, with new words` : to, steps: APPLICATION_FIELD_STEPS.message });
+  }
+  return changes;
 }
 
 /** What the Test run and the notes need to know about the company, read on the server. */
@@ -87,6 +130,8 @@ export type ApplicationFacts = {
   sendUntilMinute: number;
   sendDays: number[];
   linkTtlDays: number;
+  /** Whether AI writing can run now (lib/workflows/messageWriter.ts#aiWriting). Absent: not known, as in a test. */
+  aiWriting?: { ready: boolean; credits: number | null; why: string | null };
 };
 
 const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -118,5 +163,17 @@ export function applicationNotes(settings: ApplicationReminderSettings, facts: A
   const last = settings.hours.at(-1);
   if (last !== undefined && last >= facts.linkTtlDays * 24) notes.push(`An application link works for ${facts.linkTtlDays} days (Application & messages). A reminder after that isn't sent; it comes to you instead.`);
   if (facts.declinesAutomatic) notes.push("Recruiter may decline an applicant who misses a fixed requirement without asking you (Permissions). Everyone else waits for your decision.");
+  const design = cleanDesign(settings.message);
+  if (settings.hours.length && (design.mode === "personalize" || design.mode === "instructions")) {
+    const what = design.mode === "personalize" ? "the personal line" : "the reminder";
+    const fallback = design.mode === "personalize" ? "the reminder goes without the line" : "Recruiter's standard reminder goes";
+    const ai = facts.aiWriting;
+    notes.push(
+      ai && !ai.ready
+        ? `${ai.why ?? "AI writing can't run yet."} Until it can, ${fallback}.`
+        : `AI writes ${what} for each applicant when the reminder is due${ai?.credits ? `, for ${ai.credits} ${ai.credits === 1 ? "credit" : "credits"} each` : ""}. Code checks it first: no figures, links, promises or hiring decisions you didn't approve. If it can't be used, ${fallback} and you see why.`,
+    );
+    if (!facts.remindersAutomatic) notes.push("You see the words AI wrote before you send each reminder.");
+  }
   return notes;
 }

@@ -10,8 +10,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AREA, person, refusal, staffWith } from "../tests/harness";
 import { agentSetup, agentTestEnv, flush, PROSPECT } from "../tests/salesHarness";
+import { billing } from "../tests/setupBilling";
 import { api, internal } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
 import { atLocalMinute, startOfDate } from "./lib/time";
+import type { MessageDesign } from "./lib/workflows/messageDesign";
+import { mockWriter } from "./lib/workflows/messageWriter";
 import type { QuoteFollowUpSettings } from "./lib/workflows/quoteWords";
 import { simulateQuote, type QuoteScenario } from "./lib/workflows/quoteSim";
 
@@ -41,8 +45,19 @@ async function setup() {
     expect(run.passed, JSON.stringify(run.runs.filter((row) => !row.passed).map((row) => row.broken))).toBe(true);
     return (await s.as.mutation(api.workflowsSales.publish, { companyId: s.companyId, draftVersion: version })).revision;
   };
-  return { ...s, enable, view, publish };
+  const executions = () => s.t.run(async (ctx) => (await ctx.db.query("aiExecutions").collect()).filter((row) => row.task === "follow_up_draft"));
+  /** Sends the reminder that is due now, as its wake-up would. */
+  const due = async (followUpId: Id<"salesFollowUps">) => {
+    await s.t.mutation(internal.salesFollowUps.due, { followUpId });
+    await flush(s.t);
+  };
+  return { ...s, enable, view, publish, executions, due };
 }
+
+/** The owner's own words for every reminder: the price, service and date are the quote's, filled in by Sales. */
+const OWN_WORDS: MessageDesign = { mode: "exact", subject: "About your {service} quote", body: "Hi {first_name}, your {service} quote for {price} is open until {valid_until}: {link} Reply here with any questions." };
+/** The owner's template with one sentence AI writes. */
+const PERSONAL: MessageDesign = { mode: "personalize", subject: "Your quote from {company}", body: "Hi {first_name}! Your {service} quote for {price} is open until {valid_until}. {personal_line} You can accept it here: {link}", instructions: "Say they can reply with any question about what's included." };
 
 /** A prospect who has been sent a quote, by text, at the current time. */
 async function quoted(s: S) {
@@ -80,7 +95,11 @@ describe("Workflows: follow up a sent quote, through Sales' own functions", () =
   beforeEach(() => {
     undo = agentTestEnv();
   });
-  afterEach(() => undo());
+  afterEach(() => {
+    undo();
+    mockWriter.answer = null;
+    mockWriter.seen.length = 0;
+  });
 
   it("needs the staff switch to publish, and changes nothing for Sales until it is published", async () => {
     const s = await setup();
@@ -186,5 +205,126 @@ describe("Workflows: follow up a sent quote, through Sales' own functions", () =
     expect(second.rule).toBeUndefined();
     expect(await playbook()).toBeNull();
     expect(Math.abs(second.dueAt - (MONDAY_9AM + 120 * 3_600_000))).toBeLessThan(60_000);
+  });
+
+  it("sends the owner's own words, keeps a sequence on the words it started with, and goes back to Sales' words when Workflows are switched off", async () => {
+    const s = await setup();
+    await s.enable();
+    await s.publish({ ...HOMES, message: OWN_WORDS });
+    vi.setSystemTime(FRIDAY_4PM);
+    await quoted(s);
+    const [first] = await scheduled(s);
+    expect(first.rule).toEqual({ revision: 1, steps: HOMES.steps, message: OWN_WORDS });
+
+    // Revision 2 goes back to Sales' standard words: the quote already being followed up keeps the owner's.
+    await s.publish(HOMES);
+    expect((await s.view()).live.settings.message).toEqual({ mode: "standard" });
+    vi.setSystemTime(MONDAY_9AM + 1000);
+    await s.due(first._id);
+    // The prospect texted without a name, so the greeting uses the fallback.
+    const [sent] = s.textsTo(PROSPECT.phone).slice(-1);
+    expect(sent).toMatch(/^Hi there, your .+ quote for \$[\d,.]+ is open until [A-Z][a-z]{2} \d{1,2}: https?:\/\/\S+ Reply here with any questions\.$/);
+    expect(sent).not.toMatch(/[{}]/);
+    // The Test run showed the same words, with the link as "[secure link]".
+    const sim = simulated({ ...HOMES, message: OWN_WORDS }, FRIDAY_4PM);
+    expect(sim.trace.find((entry) => entry.step === "remind")!.message!.body).toMatch(/^Hi Maria, your Standard clean quote for \$180\.00 is open until [A-Z][a-z]{2} \d{1,2}: \[secure link\] Reply here with any questions\.$/);
+
+    // Switched off: the next reminder goes in Sales' own words at once, though its sequence was pinned.
+    const [second] = await scheduled(s);
+    expect(second.rule).toMatchObject({ revision: 1, message: OWN_WORDS });
+    await s.enable(false);
+    vi.setSystemTime(second.dueAt + 1000);
+    await s.due(second._id);
+    expect(s.textsTo(PROSPECT.phone).slice(-1)[0]).toMatch(REMINDER);
+  });
+
+  it("has AI write one checked sentence of a personalized reminder, from no personal details, and charges it once", async () => {
+    process.env.SALES_MODEL = "mock";
+    const s = await setup();
+    billing.seed(s.companyId, { plan: "operate", grant: 50 });
+    await s.enable();
+    expect((await s.view()).message.ai).toEqual({ ready: true, credits: 1, why: null });
+    await s.publish({ ...HOMES, message: PERSONAL });
+    // The Test run showed a labeled example and called no writer.
+    expect(mockWriter.seen).toHaveLength(0);
+    mockWriter.answer = (input) => (input.part === "line" ? "If anything about the visit has changed, just reply and I'll adjust it." : null);
+    vi.setSystemTime(FRIDAY_4PM);
+    await quoted(s);
+    const [first] = await scheduled(s);
+    vi.setSystemTime(MONDAY_9AM + 1000);
+    await s.due(first._id);
+
+    // The writer saw the service and the owner's words: no name, number, price, date or link.
+    expect(mockWriter.seen).toHaveLength(1);
+    const asked = JSON.stringify(mockWriter.seen[0]);
+    expect(asked).toContain("Service: ");
+    expect(asked).toContain("reply with any question");
+    expect(asked).not.toMatch(/Maria|5550107070|\$\d|\/c\//);
+    const [sent] = s.textsTo(PROSPECT.phone).slice(-1);
+    expect(sent).toMatch(/^Hi there! Your .+ quote for \$[\d,.]+ is open until [A-Z][a-z]{2} \d{1,2}\. If anything about the visit has changed, just reply and I'll adjust it\. You can accept it here: https?:\/\/\S+$/);
+    expect((await s.executions()).map((row) => [row.state, row.completedUnits])).toEqual([["completed", 1]]);
+  });
+
+  it("does not use or charge AI's words that fail the checks: the reminder goes without the line, and says why", async () => {
+    process.env.SALES_MODEL = "mock";
+    const s = await setup();
+    billing.seed(s.companyId, { plan: "operate", grant: 50 });
+    await s.enable();
+    await s.publish({ ...HOMES, message: PERSONAL });
+    mockWriter.answer = () => "Book by Friday and get 10% off!";
+    vi.setSystemTime(FRIDAY_4PM);
+    await quoted(s);
+    const [first] = await scheduled(s);
+    vi.setSystemTime(MONDAY_9AM + 1000);
+    await s.due(first._id);
+    const [sent] = s.textsTo(PROSPECT.phone).slice(-1);
+    expect(sent).toMatch(/is open until [A-Z][a-z]{2} \d{1,2}\. You can accept it here: https?:\/\/\S+$/);
+    expect(sent).not.toMatch(/10%|off/);
+    expect((await s.executions()).every((row) => row.state !== "completed")).toBe(true);
+    const reminder = (await s.actions()).find((row) => row.followUpId === first._id)!;
+    expect(JSON.stringify(reminder.evidence)).toMatch(/10%.*It goes without the personal line/);
+  });
+
+  it("sends the reminder without AI's line while AI writing has no approved price, and says so before publishing", async () => {
+    process.env.SALES_MODEL = "mock";
+    process.env.BILLING_RATE_CARD = "2026-11d";
+    const s = await setup();
+    await s.enable();
+    const { version } = await s.as.mutation(api.workflowsSales.saveDraft, { companyId: s.companyId, settings: { ...HOMES, message: PERSONAL }, expectedVersion: null });
+    const view = await s.view();
+    expect(view.message.ai).toMatchObject({ ready: false, why: expect.stringMatching(/no approved credit price/) });
+    expect(view.notes.join(" ")).toMatch(/no approved credit price yet.*Until it can, the reminder goes without the line/);
+    const run = await s.as.mutation(api.workflowsSales.testRun, { companyId: s.companyId, draftVersion: version });
+    const quiet = run.runs.find((row) => row.scenario === "dana_no_reply")!;
+    expect(quiet.aiWrites).toBe(2);
+    expect(quiet.trace.find((entry) => entry.step === "remind")!.message!.fixture).toEqual({ part: "line", text: "If your plans have changed, just reply and I can adjust it." });
+    await s.as.mutation(api.workflowsSales.publish, { companyId: s.companyId, draftVersion: version });
+    mockWriter.answer = () => "This should never be asked for.";
+    vi.setSystemTime(FRIDAY_4PM);
+    await quoted(s);
+    const [first] = await scheduled(s);
+    vi.setSystemTime(MONDAY_9AM + 1000);
+    await s.due(first._id);
+    expect(s.textsTo(PROSPECT.phone).slice(-1)[0]).toMatch(/\. You can accept it here: https?:\/\/\S+$/);
+    expect(mockWriter.seen).toHaveLength(0);
+    expect(await s.executions()).toHaveLength(0);
+  });
+
+  it("previews the words with a real customer's open quote, sending nothing", async () => {
+    const s = await setup();
+    vi.setSystemTime(FRIDAY_4PM);
+    const opportunity = await quoted(s);
+    const before = s.textsTo(PROSPECT.phone).length;
+    const view = await s.view();
+    expect(view.previewable).toEqual([{ id: opportunity._id, label: `${PROSPECT.phone} · by text` }]);
+    const preview = await s.as.query(api.workflowsSales.reminderPreview, { companyId: s.companyId, opportunityId: opportunity._id, message: OWN_WORDS });
+    // They texted without a name: the preview says what the greeting uses instead.
+    expect(preview).toMatchObject({ to: PROSPECT.phone, channel: "sms", subject: null, missing: [{ token: "{first_name}", label: "Customer first name", used: "there" }], note: null });
+    expect(preview!.body).toMatch(/^Hi there, your .+ quote for \$[\d,.]+ is open until [A-Z][a-z]{2} \d{1,2}: \[secure link\] Reply here with any questions\.$/);
+    // Words that don't pass the checks show Sales' standard words, and say why.
+    const broken = await s.as.query(api.workflowsSales.reminderPreview, { companyId: s.companyId, opportunityId: opportunity._id, message: { mode: "exact", subject: "Quote", body: "Your quote is $150." } });
+    expect(broken!.note).toMatch(/Use \{price\} instead of typing a price|must include \{link\}/);
+    expect(broken!.body).toMatch(REMINDER);
+    expect(s.textsTo(PROSPECT.phone)).toHaveLength(before);
   });
 });

@@ -17,6 +17,7 @@ import { Field, FormError, TextArea, useRun } from "@/components/app/form";
 import { useUnsavedWarning } from "@/components/app/settings/save-bar";
 import { Panel } from "@/components/app/shell";
 import { useNow } from "@/components/app/use-now";
+import { MessageDesigner, MessageInspector, type MessageFacts } from "@/components/app/workflows/message-designer";
 import { RevisionList, RunResults, type Outcomes } from "@/components/app/workflows/parts";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -27,9 +28,11 @@ import { whenLabel } from "@/lib/app/format";
 import { quoteFlow } from "@/lib/app/quote-flow";
 
 import { api } from "../../../../../convex/_generated/api";
+import type { Id } from "../../../../../convex/_generated/dataModel";
 import { QUOTE_RULE_LIMITS, stepsProblem, type QuoteStep, type WaitUnit } from "../../../../../convex/lib/sales/quoteSteps";
 import type { ServiceKind } from "../../../../../convex/lib/sales/serviceKinds";
-import { KIND_WORDS, QUOTE_FIELD_STEPS, quoteChanges, type QuoteFollowUpSettings } from "../../../../../convex/lib/workflows/quoteWords";
+import { cleanDesign, designProblem, QUOTE_REMINDER_SPEC, sameDesign, STANDARD, type MessageDesign } from "../../../../../convex/lib/workflows/messageDesign";
+import { KIND_WORDS, QUOTE_FIELD_STEPS, quoteChanges, stepsSummary, type QuoteFollowUpSettings } from "../../../../../convex/lib/workflows/quoteWords";
 
 type Data = FunctionReturnType<typeof api.workflowsSales.quoteFollowUp>;
 type TestResult = FunctionReturnType<typeof api.workflowsSales.testRun>;
@@ -42,22 +45,32 @@ const UNITS: { value: WaitUnit; label: string }[] = [
   { value: "hours", label: "hours" },
 ];
 
-type Form = { kinds: ServiceKind[]; steps: { wait: string; unit: WaitUnit }[] };
+type Form = { kinds: ServiceKind[]; steps: { wait: string; unit: WaitUnit }[]; message: MessageDesign };
 
-const toForm = (settings: QuoteFollowUpSettings): Form => ({ kinds: [...settings.kinds], steps: settings.steps.map((step) => ({ wait: String(step.wait), unit: step.unit })) });
+const toForm = (settings: QuoteFollowUpSettings): Form => ({ kinds: [...settings.kinds], steps: settings.steps.map((step) => ({ wait: String(step.wait), unit: step.unit })), message: cleanDesign(settings.message ?? STANDARD) });
 
 /** The settings the form describes, or what is wrong with it, in the words a person reads. */
-export function readQuoteForm(form: Form): { settings: QuoteFollowUpSettings | null; problems: string[] } {
+export function readQuoteForm(form: Form): { settings: QuoteFollowUpSettings | null; problems: string[]; wording: string | null } {
   const problems: string[] = [];
   const kinds = KINDS.filter((kind) => form.kinds.includes(kind));
   if (kinds.length === 0) problems.push("Choose at least one kind of work.");
   const steps: QuoteStep[] = form.steps.map((step) => ({ wait: step.wait.trim() === "" ? Number.NaN : Number(step.wait), unit: step.unit }));
   const problem = stepsProblem(steps);
   if (problem) problems.push(problem);
-  return problems.length ? { settings: null, problems } : { settings: { kinds, steps }, problems };
+  // No reminders, no wording to check: what was written is kept for when a reminder is added back.
+  const wording = steps.length ? designProblem(cleanDesign(form.message), QUOTE_REMINDER_SPEC) : null;
+  if (wording) problems.push(wording);
+  return problems.length ? { settings: null, problems, wording } : { settings: { kinds, steps, message: cleanDesign(form.message) }, problems, wording: null };
 }
 
-const same = (a: QuoteFollowUpSettings, b: QuoteFollowUpSettings) => JSON.stringify([[...a.kinds].sort(), a.steps]) === JSON.stringify([[...b.kinds].sort(), b.steps]);
+const same = (a: QuoteFollowUpSettings, b: QuoteFollowUpSettings) => JSON.stringify([[...a.kinds].sort(), a.steps]) === JSON.stringify([[...b.kinds].sort(), b.steps]) && sameDesign(a.message, b.message);
+
+const PERMISSION: Record<string, string> = {
+  execute: "Goes by itself: Follow up is on in Permissions.",
+  execute_and_report: "Goes by itself, and you’re told: Follow up is on in Permissions.",
+  propose: "Waits for your approval: Follow up is set to Ask first. You see the exact words first.",
+  off: "Comes to you to send yourself: Follow up is Off in Permissions.",
+};
 
 /** What the workflow always does, whatever the owner sets. */
 const ALWAYS = [
@@ -91,6 +104,41 @@ export function QuoteWorkflow() {
   return <Workflow key={`${data.draft?.version ?? "live"}-${data.live.fingerprint}`} data={data} published={data.draft ? null : published} onPublished={setPublished} />;
 }
 
+/**
+ * The reminder as one real customer with an open quote would read it, under the wording being edited: their name,
+ * service, price and date, the link as "secure link", and what their record is missing. Nothing is sent, saved or charged.
+ */
+function RecordPreview({ options, message }: { options: Data["previewable"]; message: MessageDesign | null }) {
+  const { companyId } = useCompany();
+  const [chosen, setChosen] = useState<string>("");
+  const preview = useQuery(api.workflowsSales.reminderPreview, chosen && message ? { companyId, opportunityId: chosen as Id<"salesOpportunities">, message } : "skip");
+  return (
+    <div className="grid gap-2 rounded-xl border border-dashed border-border p-3">
+      <Field label="Preview with a real customer" hint="Uses their open quote to show the words. Nothing is sent.">
+        <Select value={chosen || null} onValueChange={(next) => setChosen(next ?? "")} options={options.map((row) => ({ value: row.id as string, label: row.label }))} placeholder="Choose a customer…" />
+      </Field>
+      {!message && chosen ? <p className="text-xs text-muted-foreground">Fix the wording above to preview it.</p> : null}
+      {preview ? (
+        <figure className="grid gap-1.5 text-sm">
+          {preview.to ? <figcaption className="text-xs text-muted-foreground">To {preview.to}, by {preview.channel === "email" ? "email" : "text"}</figcaption> : null}
+          {preview.subject ? <p className="font-semibold text-strong">{preview.subject}</p> : null}
+          {preview.body ? <p className="whitespace-pre-line text-strong">{preview.body}</p> : null}
+          {preview.note ? <p className="text-xs text-muted-foreground">{preview.note}</p> : null}
+          {preview.missing.length ? (
+            <ul className="grid gap-0.5 text-xs text-warning-foreground">
+              {preview.missing.map((row) => (
+                <li key={row.token}>
+                  Their record has no {row.label.toLowerCase()}: {row.used ? `“${row.used}” is used instead` : "that part is left out"}.
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </figure>
+      ) : null}
+    </div>
+  );
+}
+
 function Workflow({ data, published, onPublished }: { data: Data; published: number | null; onPublished: (revision: number | null) => void }) {
   const { companyId, timezone } = useCompany();
   const saveDraft = useMutation(api.workflowsSales.saveDraft);
@@ -120,6 +168,22 @@ function Workflow({ data, published, onPublished }: { data: Data; published: num
   const stored = data.lastRun && (data.draft ? data.lastRun.matchesDraft : data.lastRun.matchesLive && data.lastRun.draftVersion === null) ? data.lastRun : null;
   const testedOk = data.draft !== null && ((freshRun?.passed ?? false) || (stored?.passed ?? false));
   const setStep = (index: number, patch: Partial<Form["steps"][number]>) => setForm((current) => ({ ...current, steps: current.steps.map((step, i) => (i === index ? { ...step, ...patch } : step)) }));
+  const ai = data.message.ai;
+  const usesAi = form.message.mode === "personalize" || form.message.mode === "instructions";
+  const facts: MessageFacts = {
+    channel: "either",
+    sender: `Sales, as ${data.message.company}’s assistant`,
+    replyTo: "This conversation in Sales",
+    recipient: "The customer the quote went to, on the channel they used: by text, or by email. Never both for the same quote.",
+    purpose: "Checks in on a quote they haven’t answered, with their own private quote link.",
+    timing: stepsSummary(shown.steps),
+    window: "Outside your quiet hours (Messaging). A reminder due in them waits for them to end.",
+    permission: PERMISSION[data.level] ?? PERMISSION.off,
+    replies: "Ends the reminders. Sales answers it as a conversation, or brings it to you.",
+    stops: ["They reply, accept, book or decline", "They opt out", "A person takes over", "The quote is revised, withdrawn or expires", "The last reminder has gone"],
+    cost: `One text or email each time, at your messaging rates${usesAi ? `, plus ${ai.credits ?? 1} AI credit each time AI’s words are used` : ""}. The Test run costs nothing.`,
+  };
+  const inspector = <MessageInspector facts={facts} spec={QUOTE_REMINDER_SPEC} design={form.message} company={data.message.company} />;
 
   const blockers = [
     ...(data.enabled ? [] : ["Workflows aren’t switched on for your company yet. Selestial switches them on when your rollout starts; until then you can draft and test."]),
@@ -221,11 +285,28 @@ function Workflow({ data, published, onPublished }: { data: Data; published: num
                 {data.hoursListed ? "Business days are the days you list operating hours for; a business-day reminder goes when you open." : "Business days are Monday to Friday, and a business-day reminder goes at 9:00 AM, until you list operating hours in Business & hours."}
               </p>
             </fieldset>
-            {read.problems.length ? (
+            {form.steps.length ? (
+              <MessageDesigner
+                spec={QUOTE_REMINDER_SPEC}
+                design={form.message}
+                onChange={(message) => setForm((current) => ({ ...current, message }))}
+                disabled={!data.canEdit}
+                facts={facts}
+                ai={ai}
+                company={data.message.company}
+                footer={data.message.signature ?? data.message.company}
+                smsFooter={data.message.signature}
+                problem={read.wording}
+                recordPreview={data.previewable.length ? <RecordPreview options={data.previewable} message={read.wording ? null : form.message} /> : null}
+              />
+            ) : null}
+            {read.problems.filter((line) => line !== read.wording).length ? (
               <ul className="grid gap-0.5 text-xs text-warning-foreground">
-                {read.problems.map((problem) => (
-                  <li key={problem}>{problem}</li>
-                ))}
+                {read.problems
+                  .filter((line) => line !== read.wording)
+                  .map((problem) => (
+                    <li key={problem}>{problem}</li>
+                  ))}
               </ul>
             ) : null}
             <FormError message={editing.error} />
@@ -258,7 +339,7 @@ function Workflow({ data, published, onPublished }: { data: Data; published: num
               {dirty || data.draft ? "How it works with this draft" : "How it works now"}
               {changed.length ? <span className="text-xs font-normal text-muted-foreground">Steps marked Changed differ from what is live.</span> : null}
             </p>
-            <WorkflowView flow={flow} label="Quote follow-up" changed={changed} />
+            <WorkflowView flow={flow} label="Quote follow-up" changed={changed} inspect={{ remind: inspector, approve: inspector }} />
           </div>
 
           <div>
@@ -343,7 +424,7 @@ function Workflow({ data, published, onPublished }: { data: Data; published: num
                 affects={["Quotes Sales sends from now on"]}
                 inFlight="Quotes already being followed up finish under the revision they started with."
                 communication={[]}
-                cost={{ label: "Texts for a quiet customer", cents: typical ? typical.costCents : null, note: typical ? `${typical.texts} ${typical.texts === 1 ? "text" : "texts"} when nobody answers, at today’s rates. The test itself cost nothing.` : "Run the test to see an estimate." }}
+                cost={{ label: "Texts for a quiet customer", cents: typical ? typical.costCents : null, note: typical ? `${typical.texts} ${typical.texts === 1 ? "text" : "texts"} when nobody answers, at today’s rates${typical.aiWrites ? `, plus up to ${typical.aiWrites * (ai.credits ?? 1)} AI ${typical.aiWrites * (ai.credits ?? 1) === 1 ? "credit" : "credits"} for AI’s words` : ""}. The test itself cost nothing.` : "Run the test to see an estimate." }}
                 approvals={approvals}
               />
               <Field label="Note for the history" hint="Optional. Shown with this revision.">

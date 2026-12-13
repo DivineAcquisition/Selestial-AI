@@ -11,13 +11,14 @@ import { Button } from "@/components/ui/button";
 import { clock, dayName, money } from "@/lib/app/format";
 import { cn } from "@/lib/utils";
 
-export type TraceRow = { at: number; title: string; detail?: string; message?: { to: string; channel?: "sms" | "email"; subject?: string; body: string; segments: number }; tone?: "neutral" | "good" | "warn" | "bad" };
+/** `fixture`: a message AI would write, shown with a labeled example because a Test run calls no AI. */
+export type TraceRow = { at: number; title: string; detail?: string; message?: { to: string; channel?: "sms" | "email"; subject?: string; body: string; segments: number; fixture?: { part: "line" | "body"; text: string } }; tone?: "neutral" | "good" | "warn" | "bad" };
 
 /** A case from a Test run just made: every step it took. `emails` only for a workflow that emails. */
-export type LiveCase = { scenario: string; title: string; trace: readonly TraceRow[]; outcome: { kind: string; words: string }; broken: readonly string[]; passed: boolean; texts: number; emails?: number; segments: number; costCents: number };
+export type LiveCase = { scenario: string; title: string; trace: readonly TraceRow[]; outcome: { kind: string; words: string }; broken: readonly string[]; passed: boolean; texts: number; emails?: number; segments: number; costCents: number; aiWrites?: number };
 
 /** A case as kept with an earlier run: how it ended, without the steps. */
-export type SavedCase = { scenario: string; title: string; outcome: string; words: string; broken: readonly string[]; passed: boolean; texts: number; emails?: number; segments: number; costCents: number };
+export type SavedCase = { scenario: string; title: string; outcome: string; words: string; broken: readonly string[]; passed: boolean; texts: number; emails?: number; segments: number; costCents: number; aiWrites?: number };
 
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
@@ -94,6 +95,11 @@ function Case({ row, timezone, outcomes }: { row: LiveCase | SavedCase; timezone
                         {entry.title}
                       </span>
                       {entry.detail ? <span className="text-xs text-muted-foreground">{entry.detail}</span> : null}
+                      {entry.message?.fixture ? (
+                        <span className="text-xs text-muted-foreground">
+                          {entry.message.fixture.part === "line" ? `“${entry.message.fixture.text}” is an example of the line AI writes` : "The words of this email are an example of what AI writes"}, a labeled fixture: the Test run calls no AI and costs nothing.
+                        </span>
+                      ) : null}
                       {entry.message ? (
                         entry.message.channel === "email" ? (
                           <MessagePreview channel="email" body={`${entry.message.subject ? `Subject: ${entry.message.subject}\n\n` : ""}${entry.message.body}`} note={`To ${entry.message.to}`} />
@@ -108,7 +114,8 @@ function Case({ row, timezone, outcomes }: { row: LiveCase | SavedCase; timezone
             </ol>
           ) : null}
           <p className="text-xs text-muted-foreground">
-            {row.emails === undefined ? `${plural(row.texts, "text", "texts")} (${plural(row.segments, "segment", "segments")})` : sendsWords([row])} would go out, about {money(row.costCents)} at today’s rates.
+            {row.emails === undefined ? `${plural(row.texts, "text", "texts")} (${plural(row.segments, "segment", "segments")})` : sendsWords([row])} would go out, about {money(row.costCents)} at today’s rates
+            {row.aiWrites ? `, with AI writing ${plural(row.aiWrites, "time", "times")} (charged in credits, only when AI’s words are used)` : ""}.
           </p>
         </div>
       </details>
