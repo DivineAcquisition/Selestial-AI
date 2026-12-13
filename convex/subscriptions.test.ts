@@ -108,6 +108,26 @@ describe("plan availability", () => {
     expect(pricing.plans.find((plan) => plan.id === "essentials")).toMatchObject({ shown: true, cta: "checkout", monthlyCents: 12900, monthlyCredits: 1500 });
   });
 
+  it("opens Essentials' internal testing to a company staff marked internal, and only while testing", async () => {
+    const t = start();
+    const marked = await company(t, "owner-i", "Internal Cleaning");
+    const admin = await staff(t);
+    const staffId = await t.run(async (ctx) => (await ctx.db.query("staff").first())!._id);
+    await t.run((ctx) => ctx.db.insert("internalCompanyMarks", { companyId: marked.companyId, internal: true, by: staffId, note: "Selestial's own test company", at: NOW }));
+    const intentId = await marked.as.mutation(api.billing.startPlanChange, { companyId: marked.companyId, plan: "essentials" });
+    await settle(t);
+    expect((await intentOf(t, intentId)).stage).toBe("awaiting_confirmation");
+
+    // The mark opens internal testing only: a draft plan stays closed.
+    await admin.mutation(api.subscriptions.setRelease, { plan: "essentials", state: "draft", reason: "Pulled back for a fix" });
+    expect(await refusal(marked.as.mutation(api.billing.startPlanChange, { companyId: marked.companyId, plan: "essentials" }))).toMatch(/isn't available to new companies yet/);
+
+    // Unmarking closes it again.
+    await admin.mutation(api.subscriptions.setRelease, { plan: "essentials", state: "internal_testing", reason: "Fix shipped, testing again" });
+    await t.run((ctx) => ctx.db.insert("internalCompanyMarks", { companyId: marked.companyId, internal: false, by: staffId, note: "Testing finished", at: NOW + 1 }));
+    expect(await refusal(marked.as.mutation(api.billing.startPlanChange, { companyId: marked.companyId, plan: "essentials" }))).toMatch(/isn't available to new companies yet/);
+  });
+
   it("refuses at confirmation a plan withdrawn since its preview, and sends nothing", async () => {
     const t = start();
     const tester = await company(t, "owner-w", "Withdrawn Cleaning");

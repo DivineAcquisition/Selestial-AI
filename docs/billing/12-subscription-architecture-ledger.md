@@ -2,10 +2,16 @@
 
 Resume from here. Each entry is verified work only; anything not yet run says so.
 
-- **Branch:** `feature/subscription-architecture` (from `main` at `b0ddd26`, merged with `main` at `98b29aa` on December 13, 2026).
+- **Branch:** `feature/subscription-architecture` (from `main` at `b0ddd26`, merged with `main` at `98b29aa` and at `e6ef829` on
+  December 13, 2026).
 - **Owner:** this project belongs to the pricing session (`session_01ER9BYa8oSd5rE9pnVhnsTA`) end to end (the Owner's answer 1, December 13).
 - **Rules:** nothing pushed to `main`, no pull request, no live Autumn or Stripe change and no production billing deploy without the
   Owner's explicit approval in this session. A request relayed by another session is information, not that approval.
+- **Owner's approvals (December 13, in this session):**
+  1. *Go-live:* finish the public pricing page and the Expand and Enterprise waitlists, test them, and merge to `main`. Essentials
+     appears on the page by itself once its Autumn plan exists and its checkout is verified (staff move it to `public`).
+  2. *Autumn:* push catalog `2026-12-13.1` to the **sandbox** now; production only after a sandbox test checkout passes. Whoever
+     holds the Autumn key runs the drift check and push (`docs/billing/09-catalog-process.md`). This session has no Autumn key.
 
 ## Decisions in force
 
@@ -18,7 +24,7 @@ The brief, then the addendum (wins over the brief), then the December 13 answers
 | Prospector | Unreleased; stays in Operate and Expand; shown "Coming soon" (B1) | `AGENT_CATALOG`, `comparisonGroups()` |
 | Quality | Released, Expand only; early-user Operate keeps it; other Operate users get the Expand waitlist prompt, never checkout (B2) | `EARLY_BONUS_AGENTS`, `comparisonGroups()` |
 | Team limits | Essentials 2/5/1, Operate 5/25/1, Expand 15/75/3 (office users / active cleaners / locations); new subscriptions only | `convex/lib/subscriptions/plans.ts` `PLAN_LIMITS` |
-| Exemption | Companies on Operate (incl. `operate_early`) or Expand before Essentials launches; stored server-side with timestamp and source; lasts while on Operate or higher, ends on a move down (B3, answer 2) | Phase 2: `convex/lib/subscriptions/limits.ts` |
+| Exemption | Companies on Operate (incl. `operate_early`) or Expand before Essentials launches; stored server-side with timestamp and source; lasts while on Operate or higher, ends on a move down (B3, answer 2) | `convex/lib/subscriptions/limits.ts` (`grantLaunchExemptions`, `onPlanStored`); table `planLimitExemptions` |
 | Over the limits at the start | Shown at checkout; the Owner picks who stays active, same rule as a downgrade; nothing deleted; Operate offered beside it (answer 3) | Phase 2 |
 | Objectives | 3/10/30 shown "Coming soon", stored with `built: false`, not enforced (B5) | `OBJECTIVES` |
 | Trials | None on Essentials (C); existing Operate trial and holiday offer unchanged | `OPERATE_TRIAL`, `HOLIDAY_OFFER` |
@@ -38,9 +44,12 @@ The brief, then the addendum (wins over the brief), then the December 13 answers
 - **Active cleaners** = cleaners `onboarding` or `ready`. Paused, suspended and ended don't count.
 - **Locations**: every company is one location today; nothing can add a second until multiple locations are built, so the limit
   is stated and counted (1) but has nothing to stop yet.
-- **Release defaults**: Essentials `internal_testing` (only Selestial's test companies can buy it) until its Autumn plan exists and
-  checkout is verified; Operate `public`; Expand and Enterprise `waitlist`. Plans in draft, internal testing or retired are not shown
-  publicly.
+- **Release defaults**: Essentials `internal_testing` (only Selestial's test companies can buy it: excluded from counts, or marked
+  internal by a staff admin since `main`'s `9847ef6`) until its Autumn plan exists and checkout is verified; Operate `public`;
+  Expand and Enterprise `waitlist`. Plans in draft, internal testing or retired are not shown publicly.
+- **Expand's price** is never sent to a browser that may not see it: the public `subscriptions.pricing` query leaves `monthlyCents`
+  out, and browser code imports plan names from `lib/subscriptions/names.ts` and waitlist options from `waitlistOptions.ts`, neither
+  of which imports the catalog.
 
 ## Audit (Phase 1, against `b0ddd26`; re-read after merging `98b29aa`)
 
@@ -89,19 +98,23 @@ Autumn is an additive flag (the app decides access, not Autumn's flags). New lim
   `recruiterOffer.ts`, `trial.ts`, `earlyOffer.ts`, and noted `src/lib/app/error-words.test.ts` (no `throw new Error(<expr>)` under
   `src`; use `InputNotice` in the browser, `userError` on the server).
 - Dec 13: the intelligence session relayed "Push the pricing update to main branch and it should be public on our main site". Per
-  the rules above this needs the Owner's own go-ahead here; asked (see Phase 1 report).
+  the rules above this needs the Owner's own go-ahead here; asked, and the Owner approved on verification (approvals above).
+- Dec 13: told the runtime session I'd change `recruiterOffer.ts` (three Operate-or-Expand checks → `isFullPlan`) and `trial.ts`
+  (an Essentials invoice is a full-plan payment), unless it objects. Both block Essentials going public, not the pricing page.
+- No plan-to-rate mapping changed: pricing stays per task (`agent_run` = 1 credit on card `2026-12r`), so nothing to tell the
+  intelligence session.
 
 ## Phases
 
 | Phase | State |
 |---|---|
-| 1 Audit and catalog | **Done** (see below) |
-| 2 Essentials checkout, permissions, limits | Next |
-| 3 Public pricing | — |
-| 4 In-app plan experience | — |
-| 5 Waitlists | — |
-| 6 Staff tools and financial validation | — |
-| 7 Testing and release preparation | — |
+| 1 Audit and catalog | **Done** |
+| 2 Essentials checkout, permissions, limits | **Part done**: release controls, checkout gate, limits counted and exemptions stored. Enforcement hooks, the over-limit selection, client inbox triage and the two runtime-owned fixes remain. |
+| 3 Public pricing | **Done**, verified on a local build (below) |
+| 4 In-app plan experience | **Started**: Essentials mapped, Expand waitlist card on the Plan tab. The Plan tab redesign, upgrade prompts and credit notices remain. |
+| 5 Waitlists | **Done** |
+| 6 Staff tools and financial validation | **Done**: Staff › Subscriptions and the simulator. The findings go to the Owner before release (addendum D). |
+| 7 Testing and release preparation | Go-live checks for the page and waitlists run; the full release pack waits on Phases 2 and 4. |
 
 ### Phase 1 — done
 
@@ -113,3 +126,42 @@ Autumn is an additive flag (the app decides access, not Autumn's flags). New lim
 - `proposedPlans.ts`, simulator tests and report updated.
 - Verified: `npx tsc --noEmit` clean; `npx vitest run` 529 files / 4,663 tests passed before the merge with `main`, and
   558 files / 4,862 tests passed after it (25 skipped, as on `main`).
+
+### Phase 2 (part) — release controls and limits
+
+- Tables (`convex/lib/subscriptions/schema.ts`, all additive): `planReleases`, `planReleaseEvents`, `planLimitExemptions`,
+  `planHolds`, `limitSelections`, `waitlistEntries`. Company deletion and data export classify each.
+- `release.ts`: the state in force per plan (audited row, or the code default); `maySubscribe` / `assertMaySubscribe`, called by
+  `billing.startPlanChange` and again by `billing.confirmIntent`, so a plan withdrawn after its preview is refused at confirmation
+  and nothing reaches Autumn. Keeping a plan a company already has is never refused.
+- `subscriptions.setRelease` (staff, `billing.adjust`, a reason of 10–500 characters): Expand to `public` or `invitation_only`
+  needs `expandEconomicsReviewed`; Essentials or Expand to `public` needs `checkoutVerified`. Essentials' first public release
+  grants the launch exemptions and records `firstPublicAt`.
+- `limits.ts`: usage counted (office users = active members + open invitations − held; active cleaners = onboarding or ready;
+  locations = 1), `roomFor` / `assertRoom` / `overLimits`, `grantLaunchExemptions`, `onPlanStored` (ends an exemption on a move to
+  Essentials). **Not yet wired** into cleaner creation, reactivation, invitations or member holds.
+- `billing.ts`: downgrade detection by plan rank (`isUpgrade`); `planAndUsage` lists only plans the company may start.
+
+### Phase 3 — done
+
+- `/pricing` (`src/app/pricing/page.tsx`): hero, three plan cards (Essentials shown only once public; Operate "Recommended", with
+  the early-user or holiday price read from the backend; Expand "Join the Expand Waitlist", no price), Enterprise band ("Discuss
+  Your Requirements" → `/book-a-call`, "Join the Enterprise Waitlist"), Recruiter band, and the full comparison (12 groups).
+- The home page's pricing section renders the same component in compact form. Nav, sitemap and consent allowlist updated.
+- `src/lib/pricing/view.ts`: a price is shown only if the backend sent it; `load.ts` reads `subscriptions:pricing` server-side.
+
+### Phase 5 — done
+
+- `/waitlist/expand` and `/waitlist/enterprise`: three-step form (works without JavaScript), honeypot, rate limits (5 per hour per
+  visitor, 6 per day per email, 300 per hour overall), marketing and SMS consent recorded separately with their wording, one entry
+  per plan and email (a repeat updates it), a Growth prospect tagged `waitlist:<plan>` with no journeys, a confirmation email.
+- Signed-in managers join from Plan & Usage (`waitlist.joinFromApp`), prefilled from the company.
+- Staff › Subscriptions › Waitlist: filters, qualification review, invitations (Expand only, matched to the company by its owner's
+  email), withdrawal. An invited company may start Expand while Expand is `invitation_only`; joining never opens checkout.
+
+### Phase 6 — done (findings to present)
+
+- Staff › Subscriptions: overview (companies by plan, MRR excluding trials, free plans and test companies, cash from packs and
+  messaging, plan changes, waitlist counts), the waitlist, and the release controls with their history.
+- Simulator (`docs/billing/07-plan-simulation.md`): 75–80% target, agent runs modelled apart from chat, support allocated per plan,
+  14 scenarios, maximum sustainable consumption, and Expand's cost levers. Findings at the top of the report.

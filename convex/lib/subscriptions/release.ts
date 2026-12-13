@@ -8,6 +8,7 @@
  */
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
+import { isInternalCompany } from "../../intelligence/internal";
 import { userError } from "../errors";
 import { PLAN_NAMES } from "./names";
 import { mayStart, RELEASABLE_PLANS, RELEASE_DEFAULTS, RELEASE_STATE_WORDS, type ReleasablePlanId, type ReleaseState } from "./plans";
@@ -42,13 +43,15 @@ export async function invitedTo(ctx: Ctx, companyId: Id<"companies">, plan: "exp
 }
 
 /**
- * Whether this company may START a subscription to the plan now. Selestial's own test companies
- * (companies.excludeFromCounts, set only by staff) are the ones internal testing opens to.
+ * Whether this company may START a subscription to the plan now. Internal testing opens only to Selestial's own and
+ * internal test companies, both marked only by staff: excluded from counts (companies.excludeFromCounts) or marked
+ * internal (intelligence/internal.ts).
  */
 export async function maySubscribe(ctx: Ctx, company: Pick<Doc<"companies">, "_id" | "excludeFromCounts">, plan: ReleasablePlanId): Promise<{ ok: true; state: ReleaseState } | { ok: false; state: ReleaseState; words: string }> {
   const state = await releaseStateOf(ctx, plan);
   const invited = plan === "expand" || plan === "enterprise" ? await invitedTo(ctx, company._id, plan) : false;
-  if (mayStart(plan, state, { testCompany: company.excludeFromCounts === true, invited })) return { ok: true, state };
+  const testCompany = company.excludeFromCounts === true || (state === "internal_testing" && (await isInternalCompany(ctx, company._id)));
+  if (mayStart(plan, state, { testCompany, invited })) return { ok: true, state };
   return { ok: false, state, words: refusalWords(plan, state) };
 }
 
