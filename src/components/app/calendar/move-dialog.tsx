@@ -10,6 +10,7 @@ import { Button, SubmitButton } from "@/components/ui/button";
 import { CheckboxRow, RadioGroup } from "@/components/ui/selection";
 import { DurationField } from "@/components/ui/fields";
 import { clock, dayName, durationLabel, localDate, localTime, zonedInstant } from "@/lib/app/format";
+import { InputNotice } from "@/lib/app/request-error";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -90,7 +91,7 @@ export function MoveVisitDialog({ item, proposed, onDone }: { item: Item; propos
         if (!series || !seriesFrom) return;
         void run(async () => {
           if (series.system === "service") {
-            if (!affected) throw new Error("not ready");
+            if (!affected) throw new InputNotice("The visits in this series are still loading. Try again in a moment.");
             await changeSeries({ companyId, planId: series.planId as Id<"servicePlans">, expectedRevision: affected.revision, from: seriesFrom, shown: affected.visits.map((row) => row.id), startTime: "startTime" in series ? series.startTime : localTime(startsAt, timezone) });
           } else {
             await changeFuture({ companyId, planId: series.planId as Id<"recurringPlans">, effectiveFrom: seriesFrom, arrivalMinute: "arrivalMinute" in series ? series.arrivalMinute : 0, reason: reason.trim() || "Moved in Calendar." });

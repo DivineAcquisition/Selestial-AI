@@ -42,6 +42,7 @@ import { publishedCatalog } from "./lib/services/store";
 import { recordMeter } from "./agentUsage";
 import { usageMeter } from "./lib/ai/meter";
 import { agentConsult, workContext } from "./lib/knowledge/use";
+import { writeQuoteReminder } from "./workflowWriting";
 
 const MINUTE = 60_000;
 const MAX_ATTEMPTS = 3;
@@ -133,15 +134,24 @@ export const begin = internalMutation({
   },
 });
 
+const writingValidator = v.object({
+  written: v.optional(v.object({ line: v.optional(v.string()), body: v.optional(v.string()) })),
+  note: v.optional(v.string()),
+  executionId: v.optional(v.id("aiExecutions")),
+  charged: v.optional(v.boolean()),
+});
+
 export const apply = internalMutation({
-  args: { runId: v.id("salesRuns"), reading: v.optional(readingValidator), messageId: v.optional(v.id("salesMessages")), followUpId: v.optional(v.id("salesFollowUps")), route: v.boolean(), notes: v.array(v.string()), reader: v.string() },
+  args: { runId: v.id("salesRuns"), reading: v.optional(readingValidator), messageId: v.optional(v.id("salesMessages")), followUpId: v.optional(v.id("salesFollowUps")), route: v.boolean(), notes: v.array(v.string()), reader: v.string(), writing: v.optional(writingValidator) },
   handler: async (ctx, args) => {
     const run = await ctx.db.get(args.runId);
     if (!run || run.status !== "running") return null;
     const company = await ctx.db.get(run.companyId);
     if (!company) return null;
     const message = args.messageId ? await ctx.db.get(args.messageId) : null;
-    const output = await advance(ctx, company, run.opportunityId, { trigger: run.trigger, runId: run._id, reading: args.reading, messageRef: message?._id, messageText: message?.direction === "in" ? message.body : undefined, followUpId: args.followUpId, route: args.route });
+    const output = await advance(ctx, company, run.opportunityId, { trigger: run.trigger, runId: run._id, reading: args.reading, messageRef: message?._id, messageText: message?.direction === "in" ? message.body : undefined, followUpId: args.followUpId, route: args.route, written: args.writing?.written, writingNote: args.writing?.note });
+    // AI's words for a reminder are charged only when the reminder was prepared with them, in this same transaction.
+    if (args.writing?.executionId) await finishExecution(ctx, args.writing.executionId, args.writing.charged && output.usedWritten ? { completedUnits: 1 } : { ended: "failed" });
     const steps = [...args.notes.map((text) => note("read_opportunity", "read", text)), ...output.steps];
     await ctx.db.patch(run._id, { reader: args.reader });
     const fresh = (await ctx.db.get(run._id))!;
@@ -237,7 +247,10 @@ export const run = internalAction({
         }
       }
       const useAi = model.name !== "rules" && read;
-      const applied = await ctx.runMutation(internal.salesAgent.apply, { runId: args.runId, reading, messageId: args.messageId, followUpId: args.followUpId, route: !useAi, notes, reader: useAi ? model.name : "rules" });
+      // A due quote reminder whose published wording has AI write part of it: written now, checked by code, and used
+      // when the reminder is prepared. Without usable words it goes without them, and says why.
+      const writing = args.followUpId && !started.read ? await writeQuoteReminder(ctx, args.followUpId) : null;
+      const applied = await ctx.runMutation(internal.salesAgent.apply, { runId: args.runId, reading, messageId: args.messageId, followUpId: args.followUpId, route: !useAi, notes, reader: useAi ? model.name : "rules", ...(writing ? { writing } : {}) });
       const wording: { actionId: Id<"salesActions">; text: string | null }[] = [];
       for (const draft of applied?.drafts ?? []) {
         let text: string | null = null;

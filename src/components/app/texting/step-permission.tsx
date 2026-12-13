@@ -19,6 +19,7 @@ import { PERMISSION_PLACES, type DraftKey } from "../../../../convex/lib/texting
 import { useSetup } from "./context";
 import { EvidenceNotes } from "./evidence";
 import { ChoiceCard, Disclosure, Note, PageState, Section, StepHeading } from "./parts";
+import { copiedLabel, copyText, type CopyState } from "@/lib/app/clipboard";
 
 const PLACE_WORDS: Record<(typeof PERMISSION_PLACES)[number], { label: string; hint: string }> = {
   booking_form: { label: "Booking form", hint: "Your Selestial booking page" },
@@ -213,13 +214,8 @@ function Pages() {
   const none = view.pages.every((row) => row.state === "drafted");
 
   const copy = async (what: string, text: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(what);
-      setTimeout(() => setCopied(null), 2000);
-    } catch {
-      setCopied(null);
-    }
+    setCopied((await copyText(text)) ? what : `${what}:failed`);
+    setTimeout(() => setCopied(null), 2000);
   };
 
   return (
@@ -266,8 +262,8 @@ function Pages() {
         <Disclosure summary={<span>Add the sign-up form to your own website</span>}>
           <div className="grid gap-3 text-xs">
             <p className="text-muted-foreground">Link to it, or embed it. Either way, every yes is recorded with the exact wording shown.</p>
-            <Snippet label="Link" text={signup.url} copied={copied === "link"} onCopy={() => void copy("link", signup.url!)} />
-            <Snippet label="Embed" text={`<iframe src="${signup.url}?embed=1" title="Texts" style="width:100%;max-width:520px;height:460px;border:0"></iframe>`} copied={copied === "embed"} onCopy={() => void copy("embed", `<iframe src="${signup.url}?embed=1" title="Texts" style="width:100%;max-width:520px;height:460px;border:0"></iframe>`)} />
+            <Snippet label="Link" text={signup.url} state={copied === "link" ? "copied" : copied === "link:failed" ? "failed" : "idle"} onCopy={() => void copy("link", signup.url!)} />
+            <Snippet label="Embed" text={`<iframe src="${signup.url}?embed=1" title="Texts" style="width:100%;max-width:520px;height:460px;border:0"></iframe>`} state={copied === "embed" ? "copied" : copied === "embed:failed" ? "failed" : "idle"} onCopy={() => void copy("embed", `<iframe src="${signup.url}?embed=1" title="Texts" style="width:100%;max-width:520px;height:460px;border:0"></iframe>`)} />
           </div>
         </Disclosure>
       ) : null}
@@ -275,7 +271,7 @@ function Pages() {
   );
 }
 
-function Snippet({ label, text, copied, onCopy }: { label: string; text: string; copied: boolean; onCopy: () => void }) {
+function Snippet({ label, text, state, onCopy }: { label: string; text: string; state: CopyState; onCopy: () => void }) {
   return (
     <div className="grid gap-1">
       <span className="font-medium text-strong">{label}</span>
@@ -283,7 +279,7 @@ function Snippet({ label, text, copied, onCopy }: { label: string; text: string;
         <code className="min-w-0 flex-1 rounded-lg bg-muted px-2.5 py-2 font-mono text-[11px] break-all text-strong">{text}</code>
         <Button variant="outline" size="sm" onClick={onCopy} aria-label={`Copy ${label.toLowerCase()}`}>
           <Copy aria-hidden />
-          {copied ? "Copied" : "Copy"}
+          {copiedLabel(state, "Copy")}
         </Button>
       </div>
     </div>

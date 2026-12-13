@@ -1,5 +1,7 @@
 import { ConvexError } from "convex/values";
 
+import { publicMessage } from "./publicMessage";
+
 export const NOT_FOUND = "Not found.";
 export const NOT_ALLOWED = "Not allowed.";
 
@@ -13,7 +15,7 @@ export type UserErrorCode = "invalid" | "not_found" | "not_allowed" | "limit" | 
 export type UserErrorData = { code: UserErrorCode; message: string };
 
 export function userError(message: string, code: UserErrorCode = "invalid") {
-  return new ConvexError<UserErrorData>({ code, message });
+  return new ConvexError<UserErrorData>({ code, message: publicMessage(message) ?? "We couldn’t complete this request. Check the details or contact support." });
 }
 
 export function notFound(): never {

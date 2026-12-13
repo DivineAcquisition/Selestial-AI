@@ -322,10 +322,9 @@ export const reviseFirstEmail = ownerMutation({
     const missing = missingEssentials(body, { name: settings.senderName ?? "", postalAddress: settings.postalAddress ?? "" });
     if (missing.length) throw userError(`Every prospecting email must carry ${missing.join(" and ")}. Put it back before saving.`);
     const link = optOutUrl(sequence.replyKey);
-    if (link && !body.includes(link)) throw userError(`Keep the opt-out link exactly as written: ${link}`);
+    if (link && !body.includes(link)) throw userError("Keep the opt-out link exactly as written in the original draft.");
     if (subject === message.subject && body === message.body.replace(/\r\n?/g, "\n").trim()) return { changed: false };
 
-    const now = Date.now();
     await ctx.db.patch(message._id, { subject, body, problem: undefined });
     // Approving authorizes exactly these words now.
     await ctx.db.patch(approval._id, { proposal: { ...proposal, stamp: stampOf(message.to, subject, body) } });

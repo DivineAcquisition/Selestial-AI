@@ -126,7 +126,7 @@ function LegacyAnchor({ id }: { id: string }) {
   return <span id={id} aria-hidden className="block scroll-mt-24" />;
 }
 
-export function LandingPage({ trustSection }: { trustSection?: ReactNode }) {
+export function LandingPage({ trustSection, holiday }: { trustSection?: ReactNode; /** The holiday offer while it runs (src/lib/founding/view.ts holidayFrom). */ holiday?: { trialDays: number; endsAt: number; placesLeft: number } | null }) {
   return (
     <>
       {/* 1. Hero */}
@@ -202,7 +202,7 @@ export function LandingPage({ trustSection }: { trustSection?: ReactNode }) {
 
       {/* 8. Pricing */}
       <Section id={PRICING.id} eyebrow={PRICING.eyebrow} headline={PRICING.headline} lead={PRICING.lead}>
-        <PricingPlans />
+        <PricingPlans holiday={holiday} />
       </Section>
 
       {/* 9. Trust, questions, final call to action */}

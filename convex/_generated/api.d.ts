@@ -9,6 +9,7 @@
  */
 
 import type * as acquisition from "../acquisition.js";
+import type * as acquisitionFunnel from "../acquisitionFunnel.js";
 import type * as acquisitionIntake from "../acquisitionIntake.js";
 import type * as acquisitionWorkspace from "../acquisitionWorkspace.js";
 import type * as activation from "../activation.js";
@@ -445,10 +446,12 @@ import type * as lib_controls_rules from "../lib/controls/rules.js";
 import type * as lib_coverage from "../lib/coverage.js";
 import type * as lib_csv from "../lib/csv.js";
 import type * as lib_demo_booking from "../lib/demo/booking.js";
+import type * as lib_demo_chain from "../lib/demo/chain.js";
 import type * as lib_demo_fit from "../lib/demo/fit.js";
 import type * as lib_demo_ghl from "../lib/demo/ghl.js";
 import type * as lib_demo_iclosed from "../lib/demo/iclosed.js";
 import type * as lib_demo_intro from "../lib/demo/intro.js";
+import type * as lib_demo_schedule from "../lib/demo/schedule.js";
 import type * as lib_departments from "../lib/departments.js";
 import type * as lib_developer_access from "../lib/developer/access.js";
 import type * as lib_developer_contract from "../lib/developer/contract.js";
@@ -462,6 +465,7 @@ import type * as lib_developer_records from "../lib/developer/records.js";
 import type * as lib_developer_support from "../lib/developer/support.js";
 import type * as lib_developer_webhooks from "../lib/developer/webhooks.js";
 import type * as lib_dispatch_assignmentState from "../lib/dispatch/assignmentState.js";
+import type * as lib_dispatch_coverRule from "../lib/dispatch/coverRule.js";
 import type * as lib_dispatch_coverage from "../lib/dispatch/coverage.js";
 import type * as lib_dispatch_crew from "../lib/dispatch/crew.js";
 import type * as lib_dispatch_delivery from "../lib/dispatch/delivery.js";
@@ -832,6 +836,7 @@ import type * as lib_recruiter_onboarding from "../lib/recruiter/onboarding.js";
 import type * as lib_recruiter_onboardingAccess from "../lib/recruiter/onboardingAccess.js";
 import type * as lib_recruiter_onboardingSchema from "../lib/recruiter/onboardingSchema.js";
 import type * as lib_recruiter_outbox from "../lib/recruiter/outbox.js";
+import type * as lib_recruiter_reminderRule from "../lib/recruiter/reminderRule.js";
 import type * as lib_recruiter_retention from "../lib/recruiter/retention.js";
 import type * as lib_recruiter_screening from "../lib/recruiter/screening.js";
 import type * as lib_recruiter_secrets from "../lib/recruiter/secrets.js";
@@ -889,8 +894,11 @@ import type * as lib_sales_outbox from "../lib/sales/outbox.js";
 import type * as lib_sales_plans from "../lib/sales/plans.js";
 import type * as lib_sales_pricing from "../lib/sales/pricing.js";
 import type * as lib_sales_proposalContent from "../lib/sales/proposalContent.js";
+import type * as lib_sales_quoteRule from "../lib/sales/quoteRule.js";
+import type * as lib_sales_quoteSteps from "../lib/sales/quoteSteps.js";
 import type * as lib_sales_replyAddress from "../lib/sales/replyAddress.js";
 import type * as lib_sales_runs from "../lib/sales/runs.js";
+import type * as lib_sales_serviceKinds from "../lib/sales/serviceKinds.js";
 import type * as lib_sales_settings from "../lib/sales/settings.js";
 import type * as lib_sales_times from "../lib/sales/times.js";
 import type * as lib_sales_visits from "../lib/sales/visits.js";
@@ -977,6 +985,17 @@ import type * as lib_uploads from "../lib/uploads.js";
 import type * as lib_usStates from "../lib/usStates.js";
 import type * as lib_value_report from "../lib/value/report.js";
 import type * as lib_web_fetchPublic from "../lib/web/fetchPublic.js";
+import type * as lib_workflows_applicationReminders from "../lib/workflows/applicationReminders.js";
+import type * as lib_workflows_applicationSim from "../lib/workflows/applicationSim.js";
+import type * as lib_workflows_callout from "../lib/workflows/callout.js";
+import type * as lib_workflows_catalog from "../lib/workflows/catalog.js";
+import type * as lib_workflows_quoteFollowUp from "../lib/workflows/quoteFollowUp.js";
+import type * as lib_workflows_quoteSim from "../lib/workflows/quoteSim.js";
+import type * as lib_workflows_quoteWords from "../lib/workflows/quoteWords.js";
+import type * as lib_workflows_scenarios from "../lib/workflows/scenarios.js";
+import type * as lib_workflows_schema from "../lib/workflows/schema.js";
+import type * as lib_workflows_simulate from "../lib/workflows/simulate.js";
+import type * as lib_workflows_store from "../lib/workflows/store.js";
 import type * as links from "../links.js";
 import type * as managedEmail from "../managedEmail.js";
 import type * as marketing from "../marketing.js";
@@ -1122,6 +1141,10 @@ import type * as textingSetup from "../textingSetup.js";
 import type * as trust from "../trust.js";
 import type * as tutorials from "../tutorials.js";
 import type * as valueReport from "../valueReport.js";
+import type * as workflowWriting from "../workflowWriting.js";
+import type * as workflows from "../workflows.js";
+import type * as workflowsRecruiter from "../workflowsRecruiter.js";
+import type * as workflowsSales from "../workflowsSales.js";
 import type * as workforce from "../workforce.js";
 
 import type {
@@ -1132,6 +1155,7 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   acquisition: typeof acquisition;
+  acquisitionFunnel: typeof acquisitionFunnel;
   acquisitionIntake: typeof acquisitionIntake;
   acquisitionWorkspace: typeof acquisitionWorkspace;
   activation: typeof activation;
@@ -1568,10 +1592,12 @@ declare const fullApi: ApiFromModules<{
   "lib/coverage": typeof lib_coverage;
   "lib/csv": typeof lib_csv;
   "lib/demo/booking": typeof lib_demo_booking;
+  "lib/demo/chain": typeof lib_demo_chain;
   "lib/demo/fit": typeof lib_demo_fit;
   "lib/demo/ghl": typeof lib_demo_ghl;
   "lib/demo/iclosed": typeof lib_demo_iclosed;
   "lib/demo/intro": typeof lib_demo_intro;
+  "lib/demo/schedule": typeof lib_demo_schedule;
   "lib/departments": typeof lib_departments;
   "lib/developer/access": typeof lib_developer_access;
   "lib/developer/contract": typeof lib_developer_contract;
@@ -1585,6 +1611,7 @@ declare const fullApi: ApiFromModules<{
   "lib/developer/support": typeof lib_developer_support;
   "lib/developer/webhooks": typeof lib_developer_webhooks;
   "lib/dispatch/assignmentState": typeof lib_dispatch_assignmentState;
+  "lib/dispatch/coverRule": typeof lib_dispatch_coverRule;
   "lib/dispatch/coverage": typeof lib_dispatch_coverage;
   "lib/dispatch/crew": typeof lib_dispatch_crew;
   "lib/dispatch/delivery": typeof lib_dispatch_delivery;
@@ -1955,6 +1982,7 @@ declare const fullApi: ApiFromModules<{
   "lib/recruiter/onboardingAccess": typeof lib_recruiter_onboardingAccess;
   "lib/recruiter/onboardingSchema": typeof lib_recruiter_onboardingSchema;
   "lib/recruiter/outbox": typeof lib_recruiter_outbox;
+  "lib/recruiter/reminderRule": typeof lib_recruiter_reminderRule;
   "lib/recruiter/retention": typeof lib_recruiter_retention;
   "lib/recruiter/screening": typeof lib_recruiter_screening;
   "lib/recruiter/secrets": typeof lib_recruiter_secrets;
@@ -2012,8 +2040,11 @@ declare const fullApi: ApiFromModules<{
   "lib/sales/plans": typeof lib_sales_plans;
   "lib/sales/pricing": typeof lib_sales_pricing;
   "lib/sales/proposalContent": typeof lib_sales_proposalContent;
+  "lib/sales/quoteRule": typeof lib_sales_quoteRule;
+  "lib/sales/quoteSteps": typeof lib_sales_quoteSteps;
   "lib/sales/replyAddress": typeof lib_sales_replyAddress;
   "lib/sales/runs": typeof lib_sales_runs;
+  "lib/sales/serviceKinds": typeof lib_sales_serviceKinds;
   "lib/sales/settings": typeof lib_sales_settings;
   "lib/sales/times": typeof lib_sales_times;
   "lib/sales/visits": typeof lib_sales_visits;
@@ -2100,6 +2131,17 @@ declare const fullApi: ApiFromModules<{
   "lib/usStates": typeof lib_usStates;
   "lib/value/report": typeof lib_value_report;
   "lib/web/fetchPublic": typeof lib_web_fetchPublic;
+  "lib/workflows/applicationReminders": typeof lib_workflows_applicationReminders;
+  "lib/workflows/applicationSim": typeof lib_workflows_applicationSim;
+  "lib/workflows/callout": typeof lib_workflows_callout;
+  "lib/workflows/catalog": typeof lib_workflows_catalog;
+  "lib/workflows/quoteFollowUp": typeof lib_workflows_quoteFollowUp;
+  "lib/workflows/quoteSim": typeof lib_workflows_quoteSim;
+  "lib/workflows/quoteWords": typeof lib_workflows_quoteWords;
+  "lib/workflows/scenarios": typeof lib_workflows_scenarios;
+  "lib/workflows/schema": typeof lib_workflows_schema;
+  "lib/workflows/simulate": typeof lib_workflows_simulate;
+  "lib/workflows/store": typeof lib_workflows_store;
   links: typeof links;
   managedEmail: typeof managedEmail;
   marketing: typeof marketing;
@@ -2245,6 +2287,10 @@ declare const fullApi: ApiFromModules<{
   trust: typeof trust;
   tutorials: typeof tutorials;
   valueReport: typeof valueReport;
+  workflowWriting: typeof workflowWriting;
+  workflows: typeof workflows;
+  workflowsRecruiter: typeof workflowsRecruiter;
+  workflowsSales: typeof workflowsSales;
   workforce: typeof workforce;
 }>;
 

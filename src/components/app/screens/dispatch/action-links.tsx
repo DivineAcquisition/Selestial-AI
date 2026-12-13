@@ -18,6 +18,7 @@ import { cn } from "@/lib/utils";
 
 import { api } from "../../../../../convex/_generated/api";
 import { DELIVERY, Filter } from "./shared";
+import { copiedLabel, useCopy } from "@/lib/app/clipboard";
 
 type Row = FunctionReturnType<typeof api.dispatchViews.actionLinks>[number];
 type Variant = NonNullable<BadgeProps["variant"]>;
@@ -47,7 +48,7 @@ function Reveal({ row }: { row: Row }) {
   const reveal = useMutation(api.dispatchOps.revealActionLink);
   const { busy, error, run } = useRun();
   const [url, setUrl] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
+  const { state, copied, copy } = useCopy();
   if (url) {
     return (
       <div className="grid gap-1.5">
@@ -56,15 +57,10 @@ function Reveal({ row }: { row: Row }) {
           <Button
             variant="outline"
             size="xs"
-            onClick={() =>
-              void navigator.clipboard?.writeText(url).then(() => {
-                setCopied(true);
-                setTimeout(() => setCopied(false), 2000);
-              })
-            }
+            onClick={() => void copy(url)}
           >
             {copied ? <Check aria-hidden /> : <Copy aria-hidden />}
-            {copied ? "Copied" : "Copy"}
+            {copiedLabel(state, "Copy")}
           </Button>
           <Button variant="ghost" size="xs" onClick={() => setUrl(null)}>
             Hide

@@ -1,5 +1,6 @@
 "use client";
 
+import { usePaymentConfirmation } from "@/lib/app/payment-confirmation";
 import { Elements, PaymentElement, useElements, useStripe } from "@stripe/react-stripe-js";
 import { loadStripe, type Stripe } from "@stripe/stripe-js";
 import { useMutation, useQuery } from "convex/react";
@@ -357,7 +358,7 @@ function Attempt({ token, paymentId, view, onRestart }: { token: string; payment
         </p>
       </div>
       <Elements stripe={stripe} options={{ clientSecret: attempt.clientSecret, appearance: { theme: "stripe", variables: { colorPrimary: "#6838ef", borderRadius: "10px", fontFamily: "Inter, system-ui, sans-serif" } } }}>
-        <ConfirmForm token={token} paymentId={paymentId} amountCents={attempt.amountCents + attempt.tipCents} />
+        <ConfirmForm key={paymentId} token={token} paymentId={paymentId} amountCents={attempt.amountCents + attempt.tipCents} />
       </Elements>
     </Panel>
   );
@@ -429,37 +430,28 @@ function ConfirmForm({ token, paymentId, amountCents }: { token: string; payment
   const stripe = useStripe();
   const elements = useElements();
   const returned = useMutation(api.pay.returned);
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
+  const { busy, problem, checkOnly, submit } = usePaymentConfirmation();
   return (
     <form
       onSubmit={async (event) => {
         event.preventDefault();
         if (!stripe || !elements) return;
-        setBusy(true);
-        setProblem(null);
-        const url = new URL(window.location.href);
-        url.search = `?payment=${paymentId}`;
-        const result = await stripe.confirmPayment({ elements, confirmParams: { return_url: url.toString() }, redirect: "if_required" });
-        if (result.error) {
-          // A card error is shown as Stripe words it; nothing was charged.
-          setProblem(result.error.message ?? "The payment didn't go through.");
-          setBusy(false);
-          return;
-        }
-        // The page shows what Stripe says next; this only asks for it sooner.
-        await returned({ token, paymentId }).catch(() => undefined);
-        setBusy(false);
+        await submit(() => {
+          const url = new URL(window.location.href);
+          url.search = `?payment=${paymentId}`;
+          return stripe.confirmPayment({ elements, confirmParams: { return_url: url.toString() }, redirect: "if_required" });
+        }, () => returned({ token, paymentId }));
       }}
     >
       <PaymentElement options={{ layout: "tabs" }} />
+      {checkOnly && !busy && !problem ? <p role="status" className="my-2 text-sm">Waiting for confirmation. Checking status won’t submit again.</p> : null}
       {problem ? (
         <p role="alert" className="mt-3 rounded-xl border border-destructive/40 bg-destructive/8 px-3 py-2 text-sm text-destructive-foreground">
           {problem}
         </p>
       ) : null}
       <button type="submit" disabled={!stripe || busy} className="mt-5 min-h-12 w-full rounded-xl bg-gradient-to-b from-brand-400 via-brand-500 to-brand-700 px-4 text-base font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.3)] disabled:opacity-50">
-        {busy ? "Paying…" : `Pay ${usd(amountCents)}`}
+        {checkOnly ? (busy ? "Checking…" : "Check payment status") : busy ? "Paying…" : `Pay ${usd(amountCents)}`}
       </button>
     </form>
   );

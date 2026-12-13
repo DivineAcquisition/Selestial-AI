@@ -4,6 +4,7 @@
  * Small pieces the setup workspace shares: the data it reads, status words, where a fact came from, and
  * how it saves. Status words are the real ones from the records (docs/recruiter/10-setup-workspace.md).
  */
+import { messageOf } from "@/lib/app/request-error";
 import type { FunctionReturnType } from "convex/server";
 import { useCallback, useState, useSyncExternalStore } from "react";
 
@@ -76,8 +77,7 @@ export function useSaving() {
       if (!result.ok) setProblem({ why: result.why ?? "That couldn't be saved.", conflict: result.conflict === true });
       return result;
     } catch (caught) {
-      const message = (caught as { data?: { message?: string } }).data?.message ?? (caught as Error).message ?? "That couldn't be saved.";
-      setProblem({ why: /network|fetch|connect/i.test(message) ? "The connection dropped, so that wasn't saved. Your words are still here; try again." : message, conflict: false });
+      setProblem({ why: messageOf(caught), conflict: false });
       return null;
     } finally {
       setBusy(false);

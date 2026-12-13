@@ -106,6 +106,11 @@ type Props = {
   onState?: (state: CalWidgetState) => void;
   /** Called once the booking form is successfully submitted. */
   onBookingSuccess?: (data: { uid?: string }) => void;
+  /**
+   * Called once, the first time the visitor moves into the calendar (focus enters Cal.com's frame). Nothing inside
+   * the frame is read. Engagement only: a booking is confirmed by the webhook, never by this.
+   */
+  onEngaged?: () => void;
   /** Shown over the reserved space while loading, and instead of it on failure. */
   renderStatus: (state: CalWidgetState, retry: () => void) => React.ReactNode;
   timeoutMs?: number;
@@ -113,7 +118,8 @@ type Props = {
   trackingParams?: Record<string, string>;
 };
 
-const TRACKED = ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term", "ref", "source"] as const;
+/** Passed to the booking as metadata, Meta's dynamic parameters included (utm_id, placement). */
+const TRACKED = ["utm_source", "utm_medium", "utm_campaign", "utm_id", "utm_content", "utm_term", "placement", "ref", "source"] as const;
 
 /** The page's tracking parameters, as a stable string so the embed is not rebuilt on every render. */
 function useTrackingKey(extra?: Record<string, string>): string {
@@ -157,6 +163,7 @@ function CalWidgetInner({
   className,
   onState,
   onBookingSuccess,
+  onEngaged,
   renderStatus,
   timeoutMs = 25_000,
   trackingKey,
@@ -164,10 +171,24 @@ function CalWidgetInner({
   const container = useRef<HTMLDivElement>(null);
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<CalWidgetState>("loading");
-  const report = useRef({ onState, onBookingSuccess });
+  const report = useRef({ onState, onBookingSuccess, onEngaged });
   useEffect(() => {
-    report.current = { onState, onBookingSuccess };
+    report.current = { onState, onBookingSuccess, onEngaged };
   });
+  // The first move into the calendar: the page loses focus to Cal.com's frame inside this container.
+  useEffect(() => {
+    let engaged = false;
+    const onBlur = () => {
+      window.setTimeout(() => {
+        const active = document.activeElement;
+        if (engaged || !active || active.tagName !== "IFRAME" || !container.current?.contains(active)) return;
+        engaged = true;
+        report.current.onEngaged?.();
+      }, 0);
+    };
+    window.addEventListener("blur", onBlur);
+    return () => window.removeEventListener("blur", onBlur);
+  }, []);
   useEffect(() => report.current.onState?.(state), [state]);
 
   useEffect(() => {

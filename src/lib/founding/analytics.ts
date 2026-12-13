@@ -7,7 +7,7 @@
  * and completed) is measured on the server from Selestial's own records (convex/founding.ts `funnel`),
  * because the workspace never runs third-party trackers.
  */
-export type FoundingEvent = "founding_page_viewed" | "founding_cta_selected" | "founding_signup_started";
+export type FoundingEvent = "founding_page_viewed" | "founding_cta_selected" | "founding_signup_started" | "founding_trial_selected";
 
 type Win = Window & { va?: (...args: unknown[]) => void; gtag?: (...args: unknown[]) => void };
 

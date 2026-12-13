@@ -11,6 +11,7 @@ import { ConvexHttpClient } from "convex/browser";
 import { headers } from "next/headers";
 
 import { serverBackendUrl } from "@/lib/app/server-backend";
+import { journeyFromRequest } from "@/lib/attribution/request";
 import { AUTH, withNext } from "@/lib/auth/routes";
 import { hostMap, hrefFor } from "@/lib/hosts";
 
@@ -39,15 +40,37 @@ async function within<T>(work: Promise<T>, ms = 8000): Promise<T> {
   }
 }
 
+/**
+ * What this request carries about the visitor (src/lib/attribution/request.ts): campaign visits, the cookie choice,
+ * Meta's browser cookies under an advertising "yes", and the user agent. Read from the request itself, so the
+ * booking can be counted on the server even if the visitor closes the page at once.
+ */
+async function requestJourney(search?: string) {
+  const list = await headers();
+  return journeyFromRequest({ cookieHeader: list.get("cookie"), gpc: list.get("sec-gpc") === "1", userAgent: list.get("user-agent"), search, now: Date.now() });
+}
+
 const plain = (value: string | undefined) => (value && /^[\w.-]{1,80}$/.test(value) ? value : undefined);
 
 /** The calendar reported a booking: a confirmation link key for it. The booking itself is confirmed by Cal.com's webhook. */
-export async function confirmBooking(uid: string, attribution: { source?: string; medium?: string; campaign?: string }): Promise<{ status: "ok"; key: string } | { status: "failed" }> {
+export async function confirmBooking(uid: string, attribution: { source?: string; medium?: string; campaign?: string }, search?: string): Promise<{ status: "ok"; key: string } | { status: "failed" }> {
   const backend = client();
   if (!backend) return { status: "failed" };
   try {
-    const result = await within(backend.client.mutation(api.demoBookings.confirm, { secret: backend.secret, uid: String(uid).slice(0, 120), visitorKey: await visitorKey(), attribution: { source: plain(attribution.source), medium: plain(attribution.medium), campaign: plain(attribution.campaign) } }));
+    const result = await within(backend.client.mutation(api.demoBookings.confirm, { secret: backend.secret, uid: String(uid).slice(0, 120), visitorKey: await visitorKey(), attribution: { source: plain(attribution.source), medium: plain(attribution.medium), campaign: plain(attribution.campaign) }, journey: await requestJourney(search) }));
     return result.status === "ok" ? result : { status: "failed" };
+  } catch {
+    return { status: "failed" };
+  }
+}
+
+/** The visitor made or changed their cookie choice on the confirmation page: the booking gets the choice as it stands now. */
+export async function noteBookingConsent(key: string): Promise<{ status: "ok" } | { status: "failed" }> {
+  const backend = client();
+  if (!backend) return { status: "failed" };
+  try {
+    const result = await within(backend.client.mutation(api.demoBookings.noteConsent, { secret: backend.secret, key: String(key).slice(0, 80), visitorKey: await visitorKey(), journey: await requestJourney() }));
+    return result.status === "ok" ? { status: "ok" } : { status: "failed" };
   } catch {
     return { status: "failed" };
   }

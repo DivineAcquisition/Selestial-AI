@@ -11,9 +11,10 @@
 import { useId, useState } from "react";
 
 import { ChevronDown, Clock, Hand, Lock, Mail, MessageSquareText, Sparkles, XCircle, Zap } from "@/components/icons";
+import type { StepKind } from "@/lib/app/workflow-graph";
 import { cn } from "@/lib/utils";
 
-export type StepKind = "trigger" | "message" | "wait" | "person" | "agent" | "end";
+export type { StepKind };
 
 export type WorkflowStep = {
   id: string;
@@ -30,7 +31,7 @@ export type WorkflowStep = {
   details?: React.ReactNode;
 };
 
-const KIND_ICON: Record<StepKind, typeof Zap> = {
+export const KIND_ICON: Record<StepKind, typeof Zap> = {
   trigger: Zap,
   message: MessageSquareText,
   wait: Clock,
@@ -39,7 +40,7 @@ const KIND_ICON: Record<StepKind, typeof Zap> = {
   end: XCircle,
 };
 
-const KIND_WORDS: Record<StepKind, string> = {
+export const KIND_WORDS: Record<StepKind, string> = {
   trigger: "Starts when",
   message: "Message",
   wait: "Wait",

@@ -26,9 +26,10 @@ import { useQuery } from "convex/react";
 import Image from "next/image";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 
-import { startRecruiter as startRecruiterAction, saveFocus as saveFocusAction } from "@/app/demo/confirmed/actions";
+import { noteBookingConsent, startRecruiter as startRecruiterAction, saveFocus as saveFocusAction } from "@/app/demo/confirmed/actions";
 import { Logo, LogoMark } from "@/components/brand/logo";
 import { ConsentControls } from "@/components/consent/banner";
+import { useConsent } from "@/components/consent/store";
 import { Trackers } from "@/components/consent/trackers";
 import { WelcomeVideo } from "@/components/media/welcome-video";
 import { Button } from "@/components/ui/button";
@@ -235,6 +236,7 @@ function Confirmed({ view, links, confirmationKey }: { view: Verified; links: De
     trackDemo("demo_confirmation_viewed", { state: view.state });
   }, [view.state]);
   useConfirmedConversion(view.state === "confirmed" ? view.conversion : null);
+  useConsentForBooking(view.state === "confirmed" ? confirmationKey : null);
   const cancelled = view.state === "cancelled";
   return (
     <Shell>
@@ -284,6 +286,26 @@ function useConfirmedConversion(conversion: { ref: string; fresh: boolean; provi
     const timer = window.setInterval(() => attempt() && window.clearInterval(timer), 2000);
     return () => window.clearInterval(timer);
   }, [conversion?.ref, conversion?.fresh, conversion?.provider]);
+}
+
+/**
+ * A cookie choice made or changed on this page reaches the booking (the server copy of "Schedule" follows it). The
+ * choice the page loaded with was already read from the confirmation request, so only a later change is sent.
+ */
+function useConsentForBooking(confirmationKey: string | null) {
+  const snap = useConsent();
+  const seen = useRef<number | null | undefined>(undefined);
+  const at = snap.ready ? (snap.choice?.t ?? null) : undefined;
+  useEffect(() => {
+    if (at === undefined || !confirmationKey) return;
+    if (seen.current === undefined) {
+      seen.current = at;
+      return;
+    }
+    if (seen.current === at) return;
+    seen.current = at;
+    void noteBookingConsent(confirmationKey);
+  }, [at, confirmationKey]);
 }
 
 // ── The appointment ──────────────────────────────────────────────────────────────────────────────

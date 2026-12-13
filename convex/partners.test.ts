@@ -12,7 +12,7 @@ import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { setStripeTransportForTests } from "./lib/finance/stripe";
 import { DAY_MS } from "./lib/partners/rules";
-import { onRevenueEvent } from "./partners";
+import { CLICKS_PER_HOUR, onRevenueEvent } from "./partners";
 
 const SECRET = "test-only-public-form-secret-0123456789";
 const settle = (t: T) => t.finishAllScheduledFunctions(vi.runAllTimers);
@@ -183,6 +183,19 @@ describe("Refer & earn in the app", () => {
 });
 
 describe("attribution and commission", () => {
+  it("stops writing click rows for a partner past the hourly ceiling, and still sends the visitor on", async () => {
+    const t = start();
+    const a = await activePartner(t, "alice");
+    await t.run(async (ctx) => {
+      for (let shard = 0; shard < 8; shard += 1) await ctx.db.insert("rateLimits", { key: `partner-click:${a.partnerId}#${shard}`, windowStart: Date.now(), count: CLICKS_PER_HOUR });
+    });
+    const capped = await t.mutation(api.partners.recordClick, { secret: SECRET, code: a.code, destination: "recruiter" });
+    expect(capped).toEqual({ token: null, destination: "recruiter" });
+    expect(await t.run((ctx) => ctx.db.query("partnerClicks").collect())).toHaveLength(0);
+    vi.advanceTimersByTime(60 * 60 * 1000);
+    expect((await t.mutation(api.partners.recordClick, { secret: SECRET, code: a.code })).token).toBeTruthy();
+  });
+
   it("locks the last click at sign-up; a signup earns nothing; three paid invoices earn; duplicates earn once", async () => {
     const t = start();
     const a = await activePartner(t, "alice");

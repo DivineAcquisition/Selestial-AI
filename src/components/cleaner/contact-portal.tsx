@@ -122,7 +122,7 @@ function AwayCard({ view, token }: { view: View; token: string }) {
           <input type="date" value={form.to} onChange={(event) => setForm({ ...form, to: event.target.value })} className={input} />
         </label>
       </div>
-      <input value={form.note} onChange={(event) => setForm({ ...form, note: event.target.value })} placeholder="Note for the office (optional)" className={`${input} px-3`} />
+      <input aria-label="Note for the office (optional)" value={form.note} onChange={(event) => setForm({ ...form, note: event.target.value })} placeholder="Note for the office (optional)" className={`${input} px-3`} />
       <Problem message={problem} />
       <Action
         kind="secondary"
@@ -163,7 +163,7 @@ function AskCard({ token }: { token: string }) {
         </Notice>
       ) : (
         <>
-          <textarea value={question} onChange={(event) => setQuestion(event.target.value)} rows={3} placeholder="Your question" className="w-full rounded-xl border border-border bg-background px-3 py-2 text-base" />
+          <textarea aria-label="Your question" value={question} onChange={(event) => setQuestion(event.target.value)} rows={3} placeholder="Your question" className="w-full rounded-xl border border-border bg-background px-3 py-2 text-base" />
           <Problem message={problem} />
           <Action
             kind="secondary"

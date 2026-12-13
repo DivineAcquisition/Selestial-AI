@@ -128,7 +128,8 @@ export function RunDetail({ runId }: { runId: Id<"agentRuns"> }) {
             ) : step.kind === "tool" ? (
               <>
                 <span className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono text-xs text-strong">{step.tool}</span>
+                  <span className="font-medium text-strong">{step.words?.title ?? step.tool}</span>
+                  <span className="font-mono text-[11px] text-muted-foreground">{step.tool}</span>
                   {step.decision ? <Badge variant={step.decision.startsWith("executed") || step.decision === "read" ? "success" : step.decision === "proposed" ? "warning" : "error"}>{DECISION[step.decision] ?? step.decision}</Badge> : null}
                   {step.level ? <span className="text-xs text-muted-foreground">at {step.level.replace(/_/g, " ")}</span> : null}
                   {step.approvalId ? (
@@ -137,7 +138,7 @@ export function RunDetail({ runId }: { runId: Id<"agentRuns"> }) {
                     </Link>
                   ) : null}
                 </span>
-                {step.why ? <p className="text-muted-foreground">{step.why}</p> : null}
+                {step.words?.detail ? <p className="text-muted-foreground">{step.words.detail}</p> : step.why ? <p className="text-muted-foreground">{step.why}</p> : null}
                 {step.input ? (
                   <details>
                     <summary className="cursor-pointer text-xs text-muted-foreground">Input and result</summary>

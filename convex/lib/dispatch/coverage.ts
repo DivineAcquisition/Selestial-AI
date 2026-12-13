@@ -7,6 +7,8 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { recordEvent, type Actor } from "../events";
 import type { CoverageCause } from "../statuses";
+import { coverRuleOf } from "./coverRule";
+import { dispatchPolicy } from "./policy";
 
 export async function jobCoverageRequests(ctx: QueryCtx | MutationCtx, job: Pick<Doc<"jobs">, "_id" | "companyId">): Promise<Doc<"coverageRequests">[]> {
   return ctx.db
@@ -23,6 +25,10 @@ export async function openCoverageRequest(
   const existing = (await jobCoverageRequests(ctx, job)).find((row) => row.fromAssignmentId === from._id);
   if (existing) return existing._id;
   const now = Date.now();
+  // The owner's callout rule in force now stays with this place until it is covered (convex/lib/dispatch/coverRule.ts).
+  const company = await ctx.db.get(job.companyId);
+  const live = company ? coverRuleOf(company) : null;
+  const rule = company && live ? { ...live, offerMinutes: dispatchPolicy(company).backupOfferWindowMinutes } : null;
   const requestId = await ctx.db.insert("coverageRequests", {
     companyId: job.companyId,
     jobId: job._id,
@@ -33,13 +39,14 @@ export async function openCoverageRequest(
     openedAt: now,
     // A job that has not started must be decided before it does. One already underway is decided now.
     decideBy: Math.max(job.startsAt, now),
+    ...(rule ? { rule } : {}),
   });
   await recordEvent(ctx, {
     companyId: job.companyId,
     type: "coverage.opened",
     actor: input.actor,
     subject: { table: "coverageRequests", id: requestId },
-    data: { jobId: job._id, fromAssignmentId: from._id, cleanerId: from.cleanerId, cause: input.cause },
+    data: { jobId: job._id, fromAssignmentId: from._id, cleanerId: from.cleanerId, cause: input.cause, ...(rule ? { ruleRevision: rule.revision } : {}) },
   });
   return requestId;
 }

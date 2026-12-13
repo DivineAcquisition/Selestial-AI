@@ -19,6 +19,7 @@ import { UsageDashboard } from "@/components/app/billing/usage";
 import { AvatarStack, CreditRing, HeroCard, HeroStat, Motion, SegmentedTabs } from "@/components/app/billing/visuals";
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
+import { useHostedCardPage } from "@/components/app/billing/hosted-card";
 import { Guard } from "@/components/app/settings/guard";
 import { Panel } from "@/components/app/shell";
 import { Check, Coins, Gauge, MessageSquareText, ShieldCheck, TrendingUp, Wallet } from "@/components/icons";
@@ -684,7 +685,12 @@ export function IntentDialog({ intentId, onClose, openedByClick = true }: { inte
   const offer = useQuery(api.earlyOffer.mine, { companyId });
   const { busy, error, run } = useRun();
   const [changingCard, setChangingCard] = useState(false);
-  const openPortal = useMutation(api.billing.openBillingPortal);
+  const hostedCard = useHostedCardPage(companyId);
+  const openHostedCard = hostedCard.open;
+  const fallbackCard = useCallback(() => {
+    setChangingCard(false);
+    openHostedCard();
+  }, [openHostedCard]);
   // Closing is remembered, so a purchase that was closed is not put back in front of the Owner on the next visit.
   const close = () => {
     void dismiss({ companyId, intentId }).catch(() => undefined);
@@ -760,10 +766,7 @@ export function IntentDialog({ intentId, onClose, openedByClick = true }: { inte
           </div>
           {purchase && preview.dueNowCents > 0 && !intent.trialDays ? (
             changingCard ? (
-              <CardForm companyId={companyId} title="Pay with a different card" onClose={() => setChangingCard(false)} onFallback={() => {
-                setChangingCard(false);
-                void openPortal({ companyId, purpose: "payment_method" }).catch(() => undefined);
-              }} />
+              <CardForm companyId={companyId} title="Pay with a different card" onClose={() => setChangingCard(false)} onFallback={fallbackCard} />
             ) : (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border px-3 py-2">
                 <div>
@@ -859,6 +862,8 @@ export function IntentDialog({ intentId, onClose, openedByClick = true }: { inte
           Close
         </Button>
       ) : null}
+      {hostedCard.waiting ? <p role="status" className="mt-2 text-sm text-muted-foreground">Opening Stripe&rsquo;s secure card page…</p> : null}
+      {hostedCard.problem ? <p role="alert" className="mt-2 text-sm text-destructive-foreground">{hostedCard.problem}</p> : null}
       <FormError message={error} />
     </div>
   );

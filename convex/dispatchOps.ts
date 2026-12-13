@@ -9,6 +9,7 @@ import { internal } from "./_generated/api";
 import { internalMutation, type MutationCtx } from "./_generated/server";
 import { owned } from "./lib/access";
 import { companyMutation, companyQuery, managerMutation, ownerMutation, type MemberAccess } from "./lib/builders";
+import { coverRuleOf } from "./lib/dispatch/coverRule";
 import { afterOfferTextRefused } from "./lib/dispatch/delivery";
 import { assignmentLinks, issueLink, linkPath, linkState, liveLink, revokeLink, siteOrigin, tokenFor } from "./lib/dispatch/links";
 import { reissueFocusLinks } from "./lib/dispatch/focusLinks";
@@ -77,6 +78,8 @@ export const policy = companyQuery({
     /** Whether texts can go out at all, and whether links can be issued. Unknown is never shown as working. */
     messaging: messagingProvider()?.name ?? null,
     linksReady: (await tokenFor({ publicId: "probe" })) !== null,
+    /** The owner's published callout rule while Selestial Workflows are on for the company (convex/workflows.ts); null otherwise. */
+    coverRule: coverRuleOf(ctx.company),
   }),
 });
 

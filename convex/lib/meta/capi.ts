@@ -132,7 +132,23 @@ export type ServerEvent = {
   action_source: "website" | "system_generated";
   event_source_url: string;
   user_data: { em?: string[]; external_id?: string[]; fbc?: string; fbp?: string; client_user_agent?: string };
-  custom_data?: { value?: number; currency?: string; content_ids?: string[]; content_type?: "product"; content_name?: string };
+  custom_data?: {
+    value?: number;
+    currency?: string;
+    content_ids?: string[];
+    content_type?: "product";
+    content_name?: string;
+    content_category?: string;
+    contents?: Array<{ id: string; quantity: number; item_price?: number }>;
+    num_items?: number;
+    order_id?: string;
+    status?: string;
+    /** Selestial's own properties (Meta keeps custom keys as given): fixed words and numbers only. */
+    plan?: string;
+    trial_days?: number;
+    offer?: string;
+    booking_provider?: string;
+  };
 };
 
 export type SendResult =
@@ -190,7 +206,72 @@ export async function sendEvents(config: MetaConfig, events: ServerEvent[], test
   if (response.status === 429 || response.status >= 500 || parsed.error?.is_transient === true || (code !== null && TRANSIENT_CODES.has(code))) {
     return { kind: "retry", status: response.status, message };
   }
+  // A token without permission is a setting to fix, not a bad event: kept and tried again (then held for Staff).
+  if (isPermissionError(code, message) && events.every((event) => event.event_name !== "SelestialConnectionCheck")) {
+    return { kind: "retry", status: response.status, message: `Token not allowed: ${message}`.slice(0, 300) };
+  }
   return { kind: "rejected", status: response.status, code, message };
+}
+
+export type DatasetCheck =
+  | { ok: true; datasetId: string; name: string | null; readable: boolean; traceId: string | null }
+  | { ok: false; message: string };
+
+/** Meta's answers that mean the token may not act on the dataset (or isn't a valid token at all). */
+export function isPermissionError(code: number | null, message: string): boolean {
+  return code === 10 || code === 190 || (code !== null && code >= 200 && code < 300) || /permission/i.test(message);
+}
+
+/** What to do about a permission answer, in words for the Staff screen. */
+export function permissionHint(datasetId: string): string {
+  return (
+    `The token isn't allowed to send to dataset ${datasetId}. In Meta Events Manager, open dataset ${datasetId}, then ` +
+    "Settings > Conversions API > Generate access token, and store that token as META_CONVERSIONS_API_ACCESS_TOKEN. " +
+    "A token made for another dataset, ad account or app is refused."
+  );
+}
+
+/** Code the connection check's event carries when META_TEST_EVENT_CODE isn't set: it never counts as a conversion. */
+export const CHECK_TEST_CODE = "SELESTIALCHECK";
+
+/**
+ * Asks Meta whether the server token can deliver to the configured dataset, the way delivery itself does:
+ * it sends one test event, "SelestialConnectionCheck" (a custom event, never a conversion), with a test code, so it
+ * appears only under Test Events. It also tries to read the dataset's name; a token made for the Conversions API
+ * may send without being allowed to read, and that is fine. The token never goes in an address.
+ */
+export async function checkDataset(config: MetaConfig, now = Date.now()): Promise<DatasetCheck> {
+  if (!config.pixelId) return { ok: false, message: "META_PIXEL_ID isn't set on this backend." };
+  if (!config.token) return { ok: false, message: "META_CONVERSIONS_API_ACCESS_TOKEN isn't set on this backend." };
+  let name: string | null = null;
+  let readable = false;
+  try {
+    const response = await (transport ?? fetch)(`https://graph.facebook.com/${config.version}/${config.pixelId}?fields=id,name`, {
+      method: "GET",
+      headers: { Authorization: `Bearer ${config.token}` },
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    const parsed = (await response.json().catch(() => ({}))) as { id?: unknown; name?: unknown };
+    if (response.ok && parsed.id !== undefined && parsed.id !== config.pixelId) return { ok: false, message: "Meta answered for a different object than the configured dataset." };
+    if (response.ok && parsed.id === config.pixelId) {
+      readable = true;
+      name = typeof parsed.name === "string" ? parsed.name.replace(/[^\x20-\x7e]/g, "").slice(0, 80) : null;
+    }
+  } catch {
+    // Reading is only a nicety; the test event below decides.
+  }
+  const event: ServerEvent = {
+    event_name: "SelestialConnectionCheck",
+    event_time: Math.floor(now / 1000),
+    event_id: `connection_check_${now}`,
+    action_source: "system_generated",
+    event_source_url: "https://www.selestial.io/",
+    user_data: { external_id: [await sha256Hex("selestial:connection-check")] },
+  };
+  const sent = await sendEvents(config, [event], config.testEventCode ?? CHECK_TEST_CODE);
+  if (sent.kind === "accepted") return { ok: true, datasetId: config.pixelId, name, readable, traceId: sent.traceId };
+  if (sent.kind === "rejected" && isPermissionError(sent.code, sent.message)) return { ok: false, message: `${sent.message} ${permissionHint(config.pixelId)}`.slice(0, 300) };
+  return { ok: false, message: sent.message };
 }
 
 /** Retry delays after each failed attempt (bounded): 1 min, 5 min, 30 min, 2 h, 6 h, then settled as failed. */

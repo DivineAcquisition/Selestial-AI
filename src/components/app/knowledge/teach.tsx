@@ -16,6 +16,7 @@ import { buttonVariants } from "@/components/ui/button-variants";
 import { Checkbox, Select, SwitchRow } from "@/components/ui/selection";
 import { Skeleton } from "@/components/ui/skeleton";
 import { entryPath, KNOWLEDGE_ROOT, sourcePath, TEACH_MODES, teachPath, UPLOAD_ACCEPT, type TeachMode } from "@/lib/app/knowledge";
+import { InputNotice } from "@/lib/app/request-error";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -180,7 +181,7 @@ function UploadTeach() {
           void run(async () => {
             const url = await uploadUrl({ companyId });
             const response = await fetch(url, { method: "POST", headers: { "Content-Type": file.type || "application/octet-stream" }, body: file });
-            if (!response.ok) throw new Error("upload failed");
+            if (!response.ok) throw new InputNotice("The file didn’t upload. Try again.");
             const { storageId } = (await response.json()) as { storageId: Id<"_storage"> };
             const made = await add({ companyId, storageId, name: file.name, collectionId: collectionId ?? undefined, keepOriginal });
             router.push(sourcePath(made.sourceId));

@@ -7,6 +7,7 @@ import { useMemo, useState } from "react";
 import { useOfferChatContext } from "@/components/app/chat/chat-context";
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
+import { InputNotice } from "@/lib/app/request-error";
 import { Check, Copy, ExternalLink, FileText, HistoryIcon, MapPin, Minus, Plus, Trash2 } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -22,6 +23,7 @@ import { CreditDialog, IssueDialog, RecordPaymentDialog, RefundDialog, RequestBa
 import { Chip, Notice, StateBadge, eyebrow } from "./kit";
 import { Checkbox } from "@/components/ui/selection";
 import { NumberField } from "@/components/ui/fields";
+import { copyText } from "@/lib/app/clipboard";
 
 type Detail = FunctionReturnType<typeof api.finance.invoice>;
 
@@ -247,7 +249,7 @@ function PayLink({ detail }: { detail: Detail }) {
           variant="outline"
           onClick={() =>
             run(async () => {
-              await navigator.clipboard.writeText(link);
+              if (!(await copyText(link))) throw new InputNotice("Your browser didn’t allow copying. Select the link above and copy it yourself.");
               setCopied(true);
               setTimeout(() => setCopied(false), 2000);
               await share({ companyId, invoiceId: detail.id, how: "link_copied" });

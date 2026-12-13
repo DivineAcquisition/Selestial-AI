@@ -54,7 +54,7 @@ describe("the Sales Playbook", () => {
   it("leads with follow-ups as steps drawn from the stored waits, and keeps limits, permissions and connections apart", () => {
     const page = html(<SalesPlaybookScreen />);
     keep("sales", page);
-    expectLayout(page, ["Follow-ups", "Voice & answers", "Pricing & booking"], ["Timing & limits", "Who Sales handles", "Permissions", "Connections", "Change history"]);
+    expectLayout(page, ["Follow-ups", "Voice & answers", "Pricing & booking"], ["Timing & limits", "Who Sales handles", "Permissions", "Connections", "Workflows", "Change history"]);
     const words = text(page);
     for (const line of ["What it does for you", "What always comes to you", "After a quote is sent", "When details are missing", "After a quote is accepted", "Quote sent", "Reminder 1"]) expect(words, line).toContain(line);
     const followUp = (answers["salesInquiries:playbook"] as { settings: { followUp: Record<string, number[]> } }).settings.followUp;
@@ -75,7 +75,7 @@ describe("the Dispatch Playbook", () => {
   it("shows each checklist as rooms with their tasks and photo counts, from the stored items", () => {
     const page = html(<DispatchPlaybookScreen />);
     keep("dispatch", page);
-    expectLayout(page, ["Assignment Rules", "Coverage & Escalations", "Day-of Requirements", "Communication"], ["Permissions", "Change history"]);
+    expectLayout(page, ["Assignment Rules", "Coverage & Escalations", "Day-of Requirements", "Communication"], ["Permissions", "Workflows", "Change history"]);
     const words = text(page);
     for (const line of ["Move-out clean", "Kitchen", "Bathroom", "Wipe counters", "Scrub tub and shower"]) expect(words, line).toContain(line);
     expect(words).toContain("3 rooms · 4 tasks · 2 with a photo");

@@ -1,11 +1,13 @@
 import Image from "next/image";
 import Link from "next/link";
 
+import { HolidayOffer } from "@/components/holiday/offer";
 import { ArrowRight, Check, CheckCircle2, Sparkles } from "@/components/icons";
 import { AgentMark, AgentName } from "@/components/marketing/agent-mark";
 import { panelLabel } from "@/components/marketing/agentic";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button-variants";
+import { holidayCopy, TRIAL_SIGNUP_PATH } from "@/lib/holiday/content";
 import { BOOK_CALL_PATH, EXAMPLE_RECORDS, FAQ, OPERATE_SIGNUP_PATH, PRICING, SETUP } from "@/lib/marketing/content";
 import { cn } from "@/lib/utils";
 
@@ -59,7 +61,30 @@ export function SetupSection() {
 }
 
 /** The plan on sale: who works for you, the price and its terms, what else comes with it, and the questions people ask. */
-export function PricingPlans() {
+export function PricingPlans({ holiday }: { holiday?: { trialDays: number; endsAt: number; placesLeft: number } | null } = {}) {
+  // The trial replaces the regular Operate card. Both lead to the same checkout.
+  if (holiday) {
+    return (
+      <div className="grid gap-8">
+        <HolidayOffer
+          holiday={holiday}
+          signupHref={TRIAL_SIGNUP_PATH}
+          page="site"
+          talk={
+            <Link href={BOOK_CALL_PATH} data-cta-position="holiday-talk" className="font-medium text-[#5126c7] underline-offset-4 hover:underline">
+              {holidayCopy(holiday.trialDays, holiday.endsAt).talk}
+            </Link>
+          }
+        />
+        <div className="grid gap-1.5 text-sm text-muted-foreground">
+          <p>{PRICING.allowanceNote}</p>
+          <p>{PRICING.usageNote}</p>
+          <p>{PRICING.services}</p>
+        </div>
+        <Questions items={PRICING.faqs} />
+      </div>
+    );
+  }
   return (
     <div className="grid gap-8">
       {PRICING.plans.map((plan) => (

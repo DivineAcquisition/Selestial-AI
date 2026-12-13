@@ -23,6 +23,7 @@ import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
+import { copiedLabel, useCopy } from "@/lib/app/clipboard";
 
 type Overview = (typeof api.managedEmail.overview)["_returnType"];
 type Team = "hiring" | "team";
@@ -75,21 +76,16 @@ function Section({ title, children, id }: { title: string; children: React.React
 }
 
 function CopyButton({ value }: { value: string }) {
-  const [copied, setCopied] = useState(false);
+  const { state, copy } = useCopy(1500);
   return (
     <Button
       size="xs"
       variant="ghost"
       aria-label={`Copy ${value}`}
-      onClick={() => {
-        void navigator.clipboard?.writeText(value).then(() => {
-          setCopied(true);
-          setTimeout(() => setCopied(false), 1500);
-        });
-      }}
+      onClick={() => void copy(value)}
     >
       <Copy aria-hidden />
-      {copied ? "Copied" : "Copy"}
+      {copiedLabel(state, "Copy")}
     </Button>
   );
 }

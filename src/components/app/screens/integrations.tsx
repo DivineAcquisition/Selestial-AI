@@ -22,6 +22,7 @@ import { AGENTS, type AgentId } from "@/lib/app/navigation";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
+import { copiedLabel, useCopy } from "@/lib/app/clipboard";
 
 const AGENT_LABEL = Object.fromEntries(AGENTS.map((agent) => [agent.id, agent.label])) as Record<AgentId, string>;
 
@@ -493,7 +494,7 @@ export function IntegrationsScreen({ embedded = false }: { embedded?: boolean })
  * the API and MCP once they exist. Shown as it is; API keys and MCP access are not offered yet.
  */
 function SelestialAddress({ origin }: { origin: string }) {
-  const [copied, setCopied] = useState(false);
+  const { state, copy } = useCopy();
   return (
     <Panel className="mb-5">
       <div className="flex flex-wrap items-start justify-between gap-3 text-sm">
@@ -504,12 +505,10 @@ function SelestialAddress({ origin }: { origin: string }) {
         </div>
         <button
           type="button"
-          onClick={() => {
-            void navigator.clipboard?.writeText(origin).then(() => setCopied(true), () => setCopied(false));
-          }}
+          onClick={() => void copy(origin)}
           className="shrink-0 rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-strong hover:bg-muted focus-visible:outline-2 focus-visible:outline-brand-500"
         >
-          {copied ? "Copied" : "Copy address"}
+          {copiedLabel(state, "Copy address")}
         </button>
       </div>
     </Panel>

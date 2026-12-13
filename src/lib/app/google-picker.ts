@@ -1,3 +1,4 @@
+import { InputNotice } from "@/lib/app/request-error";
 /**
  * Google's file chooser (Drive Picker) for the Owner. The browser gets its own short-lived token from
  * Google Identity Services for drive.file only, with the same OAuth client as the server connection, so
@@ -53,7 +54,7 @@ function load(src: string): Promise<void> {
     script.src = src;
     script.async = true;
     script.onload = () => resolve();
-    script.onerror = () => reject(new Error("Google's file chooser could not be loaded."));
+    script.onerror = () => reject(new InputNotice("Google's file chooser could not be loaded. Check your connection and try again."));
     document.head.appendChild(script);
   });
 }
@@ -88,7 +89,7 @@ const FOLDER_TYPE = "application/vnd.google-apps.folder";
 /** `spreadsheets`: only Google Sheets are listed, and one is chosen at a time (Settings › Integrations › Google Sheets). */
 export async function pickFromDrive(options: { folders: boolean; spreadsheets?: boolean; loginHint?: string; fileIds?: string[] }): Promise<Picked[]> {
   const config = pickerConfig();
-  if (!config) throw new Error("Choosing files from Google Drive is still being set up by Selestial’s team.");
+  if (!config) throw new InputNotice("Choosing files from Google Drive is still being set up by Selestial’s team.");
   await Promise.all([load("https://accounts.google.com/gsi/client"), load("https://apis.google.com/js/api.js")]);
   const w = window as any;
   await new Promise<void>((resolve) => w.gapi.load("picker", { callback: resolve }));
@@ -97,7 +98,7 @@ export async function pickFromDrive(options: { folders: boolean; spreadsheets?: 
       client_id: config.clientId,
       scope: "https://www.googleapis.com/auth/drive.file",
       hint: options.loginHint,
-      callback: (response: { access_token?: string; error?: string }) => (response.access_token ? resolve(response.access_token) : reject(new Error(response.error ?? "Google did not allow the file chooser."))),
+      callback: (response: { access_token?: string; error?: string }) => (response.access_token ? resolve(response.access_token) : reject(new InputNotice("Google didn’t allow the file chooser. Try again, and allow access when Google asks."))),
     });
     client.requestAccessToken({ prompt: "" });
   });

@@ -10,7 +10,7 @@ export function Unavailable({ what = "This section" }: { error?: unknown; what?:
   return (
     <div role="alert" className="rounded-2xl border border-dashed border-border bg-card px-5 py-8 text-center">
       <p className="text-base font-semibold text-strong">{what} couldn&apos;t load right now</p>
-      <p className="mx-auto mt-1.5 max-w-lg text-sm text-muted-foreground">Refresh the page to try again. The rest of Settings still works. If this keeps happening, contact Selestial support.</p>
+      <p className="mx-auto mt-1.5 max-w-lg text-sm text-muted-foreground">Try loading this section again. Refresh the page only after saving any other edits. If this continues, contact support.</p>
     </div>
   );
 }
@@ -26,12 +26,15 @@ export class Guard extends Component<Props, { error: unknown; failed: boolean }>
   static getDerivedStateFromError(error: unknown) {
     return { error, failed: true };
   }
-  componentDidCatch(error: unknown) {
-    // Kept for whoever reads the browser console; never shown on the page.
-    console.error("Settings section failed to load", error);
-  }
   render() {
     if (!this.state.failed) return this.props.children;
-    return this.props.fallback ? this.props.fallback(this.state.error) : <Unavailable />;
+    return (
+      <>
+        {this.props.fallback ? this.props.fallback(this.state.error) : <Unavailable />}
+        <button type="button" className="mx-auto block min-h-11 px-3 text-sm font-medium text-brand-300 underline" onClick={() => this.setState({ failed: false, error: null })}>
+          Retry this section
+        </button>
+      </>
+    );
   }
 }

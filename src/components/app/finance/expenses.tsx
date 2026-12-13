@@ -24,6 +24,9 @@ import { Chip, Notice, eyebrow } from "./kit";
 import { Checkbox, SegmentedControl, Select } from "@/components/ui/selection";
 import { MoneyField, NumberField } from "@/components/ui/fields";
 
+/** A bank statement of 500 rows is well under this; a bigger file is the wrong file or years of history. */
+const STATEMENT_MAX_BYTES = 5_000_000;
+
 /**
  * Finance › Expenses. Receipts the Owner snaps or uploads (Selestial reads them into drafts), expenses
  * typed by hand, and rows from a bank or card statement. Drafts wait in "To review" until the Owner
@@ -860,7 +863,7 @@ function ReceiptPreview({ receipt }: { receipt: NonNullable<Detail["receipt"]> }
 function ImportDialog({ onClose }: { onClose: () => void }) {
   const { companyId } = useCompany();
   const importStatement = useMutation(api.expenses.importStatement);
-  const { busy, error, run } = useRun();
+  const { busy, error, run, setError } = useRun();
   const [file, setFile] = useState<{ name: string; table: string[][] } | null>(null);
   const [columns, setColumns] = useState<StatementColumns | null>(null);
   const [sign, setSign] = useState<SpendSign>("negative");
@@ -886,25 +889,34 @@ function ImportDialog({ onClose }: { onClose: () => void }) {
           </div>
         </div>
       ) : !file ? (
-        <label className="grid cursor-pointer place-items-center gap-2 rounded-xl border border-dashed border-border px-4 py-10 text-center text-sm text-muted-foreground hover:border-brand-500/50">
-          <FileText className="size-6" aria-hidden />
-          <span className="font-medium text-strong">Choose a CSV file</span>
-          Up to 500 rows. Most banks call it &ldquo;Download transactions&rdquo;.
-          <input
-            type="file"
-            accept=".csv,text/csv"
-            className="sr-only"
-            onChange={async (e) => {
-              const f = e.target.files?.[0];
-              if (!f) return;
-              const table = parseCsv(await f.text());
-              const guessed = guessStatementColumns(table[0] ?? []);
-              setFile({ name: f.name, table });
-              setColumns(guessed);
-              setSign(guessSign(table, guessed));
-            }}
-          />
-        </label>
+        <div className="grid gap-3">
+          <label className="grid cursor-pointer place-items-center gap-2 rounded-xl border border-dashed border-border px-4 py-10 text-center text-sm text-muted-foreground hover:border-brand-500/50">
+            <FileText className="size-6" aria-hidden />
+            <span className="font-medium text-strong">Choose a CSV file</span>
+            Up to 500 rows. Most banks call it &ldquo;Download transactions&rdquo;.
+            <input
+              type="file"
+              accept=".csv,text/csv"
+              className="sr-only"
+              onChange={async (e) => {
+                const f = e.target.files?.[0];
+                e.target.value = "";
+                if (!f) return;
+                setError(null);
+                if (f.size > STATEMENT_MAX_BYTES) return setError("That file is over 5 MB. Download a shorter date range from your bank.");
+                const text = await f.text().catch(() => null);
+                if (text === null) return setError("That file couldn't be read. Download it from your bank again and choose the new copy.");
+                const table = parseCsv(text);
+                if (table.length < 2) return setError("That file has no rows to read. Choose the CSV of transactions your bank downloads.");
+                const guessed = guessStatementColumns(table[0] ?? []);
+                setFile({ name: f.name, table });
+                setColumns(guessed);
+                setSign(guessSign(table, guessed));
+              }}
+            />
+          </label>
+          <FormError message={error} />
+        </div>
       ) : (
         <div className="grid gap-4">
           <p className="text-sm text-strong">

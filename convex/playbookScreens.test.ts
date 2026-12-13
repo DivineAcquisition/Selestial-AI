@@ -49,6 +49,10 @@ describe("the Playbooks' sample company", () => {
       "dispatchOps:policy": await as.query(api.dispatchOps.policy, { companyId }),
       "dispatchOps:messageSamples": await as.query(api.dispatchOps.messageSamples, { companyId }),
       "dispatch:settings": await as.query(api.dispatch.settings, { companyId }),
+      // Dispatch's Workflows section: nothing published or drafted yet, Workflows not switched on.
+      "workflows:callout": await as.query(api.workflows.callout, { companyId }),
+      // Sales' Workflows section: the quote follow-up, on the Playbook's timing.
+      "workflowsSales:quoteFollowUp": await as.query(api.workflowsSales.quoteFollowUp, { companyId }),
       "fieldOps:settings": await as.query(api.fieldOps.settings, { companyId }),
       "compliance:readiness": await as.query(api.compliance.readiness, { companyId }),
       "settings:playbookHistory": await as.query(api.settings.playbookHistory, { companyId, agent: "retention" }),
@@ -60,6 +64,8 @@ describe("the Playbooks' sample company", () => {
       "recruiter:overview": await as.query(api.recruiter.overview, { companyId }),
       "inboxes:list": await as.query(api.inboxes.list, { companyId }),
       "recruiter:inboxRuns": await as.query(api.recruiter.inboxRuns, { companyId }),
+      // Recruiter's Workflows section: application reminders on the Playbook's times, Workflows not switched on.
+      "workflowsRecruiter:applicationReminders": await as.query(api.workflowsRecruiter.applicationReminders, { companyId }),
       "marketingResearch:list": await as.query(api.marketingResearch.list, { companyId }),
       // Services' pricing setup.
       "services:profile": await as.query(api.services.profile, { companyId }),

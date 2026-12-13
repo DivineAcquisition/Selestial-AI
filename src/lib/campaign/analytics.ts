@@ -5,8 +5,13 @@
  *
  *   landing view          PageView + ViewContent(platform), sent by Trackers on /ai-team
  *   CTA click             ai_team_cta_clicked { position }            analytics only, never a conversion
+ *   holiday trial click   ai_team_trial_clicked { position }          analytics only; the trial itself is counted
+ *                         on the server (StartTrial, convex/acquisition.ts) once Autumn shows it running
  *   calendar shown        ai_team_calendar_shown { provider }          analytics only
  *   calendar failed       ai_team_calendar_failed { provider }         analytics only
+ *   calendar engaged      calendar_engaged { provider } + Meta custom "CalendarEngaged", once per page view, when
+ *                         the visitor first moves into the calendar (focus enters its frame; nothing in the frame is
+ *                         read). Engagement only: never Schedule, never a conversion.
  *   video                 ai_team_video_started / _completed           from the campaign video's player
  *   confirmed booking     Meta Pixel "Schedule" + booking_confirmed     ONLY from the pre-call page, once the
  *                         calendar's own webhook has confirmed the booking (api.demoBookings.view). A click, a
@@ -16,9 +21,9 @@
  * "Booking started" is not measured: neither iClosed's widget.js nor GoHighLevel's embed tells the page when a
  * visitor begins (we never read their frames), so no reliable signal exists.
  */
-import { trackPixel } from "@/lib/meta/pixel";
+import { trackPixel, trackPixelCustom } from "@/lib/meta/pixel";
 
-export type CampaignEvent = "ai_team_cta_clicked" | "ai_team_calendar_shown" | "ai_team_calendar_failed" | "ai_team_video_started" | "ai_team_video_completed" | "booking_confirmed";
+export type CampaignEvent = "ai_team_cta_clicked" | "ai_team_trial_clicked" | "ai_team_calendar_shown" | "ai_team_calendar_failed" | "calendar_engaged" | "ai_team_video_started" | "ai_team_video_completed" | "booking_confirmed";
 
 type Win = Window & { va?: (...args: unknown[]) => void; gtag?: (...args: unknown[]) => void };
 
@@ -38,6 +43,11 @@ export function trackCampaign(event: CampaignEvent, detail?: Record<string, stri
 
 const COUNTED = "selestial.booking.counted.";
 
+/** The same custom_data the server copy of Schedule carries (convex/metaConversions.ts customData). */
+function scheduleData(provider: string) {
+  return { content_name: "selestial_call", content_category: "sales_call", content_type: "product", content_ids: ["platform"], booking_provider: provider };
+}
+
 /**
  * A provider-confirmed booking, counted once per booking in this browser. Returns whether it was sent now.
  * Not marked as counted when the Pixel isn't loaded (no consent yet), so it can still count if the visitor
@@ -51,7 +61,7 @@ export function trackConfirmedBooking(input: { ref: string; provider: string }):
   } catch {
     // Without storage the per-page-load guard in trackPixel still holds, and Meta deduplicates by event id.
   }
-  const sent = trackPixel("Schedule", { once: input.ref, eventId: `schedule_${input.ref}`, data: { content_name: "selestial_call", content_category: input.provider } });
+  const sent = trackPixel("Schedule", { once: input.ref, eventId: `schedule_${input.ref}`, data: scheduleData(input.provider) });
   if (!sent) return false;
   trackCampaign("booking_confirmed", { provider: input.provider });
   try {
@@ -60,4 +70,12 @@ export function trackConfirmedBooking(input: { ref: string; provider: string }):
     // See above.
   }
   return true;
+}
+
+/** The visitor started using the booking calendar (CalWidget onEngaged). Once per page view; engagement, not a booking. */
+export function trackCalendarEngaged(provider: string) {
+  if (typeof window === "undefined") return;
+  const page = window.location.pathname.replace(/[^A-Za-z0-9/_-]/g, "").slice(0, 60) || "/";
+  trackCampaign("calendar_engaged", { provider });
+  trackPixelCustom("CalendarEngaged", { once: page, data: { content_name: "selestial_call", content_category: "sales_call", booking_provider: provider } });
 }

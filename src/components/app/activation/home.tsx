@@ -14,7 +14,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { AgentAvatar, eyebrow, type AgentId } from "@/components/app/agent";
 import { useCompany } from "@/components/app/company";
-import { messageOf } from "@/components/app/form";
+import { messageOf, useRun } from "@/components/app/form";
 import { Modal } from "@/components/app/modal";
 import { useNow } from "@/components/app/use-now";
 import { ArrowRight, ArrowUpRight, ChevronDown, Hand, Rocket, Sparkles } from "@/components/icons";
@@ -363,15 +363,20 @@ function CancelButton({ activationId }: { activationId: Id<"activations"> }) {
   const { companyId } = useCompany();
   const cancel = useMutation(api.activation.cancel);
   const [confirm, setConfirm] = useState(false);
+  const { busy, error, run } = useRun();
   return confirm ? (
-    <span className="flex items-center gap-2 text-xs text-muted-foreground">
+    <span className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
       Stop the rest? What&apos;s already made is kept.
-      <Button size="xs" variant="destructive" onClick={() => void cancel({ companyId, activationId }).finally(() => setConfirm(false))}>
+      <Button size="xs" variant="destructive" loading={busy} onClick={() => void run(async () => {
+        await cancel({ companyId, activationId });
+        setConfirm(false);
+      })}>
         Stop
       </Button>
-      <Button size="xs" variant="ghost" onClick={() => setConfirm(false)}>
+      <Button size="xs" variant="ghost" disabled={busy} onClick={() => setConfirm(false)}>
         Keep going
       </Button>
+      {error ? <span role="alert" className="basis-full text-destructive-foreground">{error}</span> : null}
     </span>
   ) : (
     <Button size="xs" variant="ghost" onClick={() => setConfirm(true)}>

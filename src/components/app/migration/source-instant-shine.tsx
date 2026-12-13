@@ -1,5 +1,7 @@
 "use client";
 
+import { InputNotice } from "@/lib/app/request-error";
+
 /**
  * Moving from Instant Shine: load the read-only export, see what each record becomes before anything is
  * staged, stage it into this migration for the usual review, and apply the company settings it carries. Every
@@ -88,8 +90,13 @@ export function InstantShinePanel() {
 
   const load = (file: File) =>
     void run(async () => {
-      const parsed = JSON.parse(await file.text()) as Snapshot;
-      if (!parsed || typeof parsed !== "object" || !parsed.tables) throw new Error("This isn't an Instant Shine export: it has no tables.");
+      let parsed: Snapshot;
+      try {
+        parsed = JSON.parse(await file.text()) as Snapshot;
+      } catch {
+        throw new InputNotice("This file couldn't be read as an Instant Shine export. Choose the .json file the export saved.");
+      }
+      if (!parsed || typeof parsed !== "object" || !parsed.tables) throw new InputNotice("This isn't an Instant Shine export: it has no tables.");
       setSnapshot(parsed);
       setInclude([]);
     });

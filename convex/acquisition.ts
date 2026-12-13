@@ -112,7 +112,7 @@ export const noteJourney = ownerMutation({
  * Called from billing.storeAccount when Autumn's own record shows a trial still running. Once per company.
  * A checkout page, a preview, and a $0 invoice are not a trial: those never reach here.
  */
-export async function recordTrialActivated(ctx: MutationCtx, input: { companyId: Id<"companies">; autumnPlanId: string | null; at: number }): Promise<void> {
+export async function recordTrialActivated(ctx: MutationCtx, input: { companyId: Id<"companies">; autumnPlanId: string | null; at: number; endsAt?: number | null }): Promise<void> {
   const product = productOfPlan(input.autumnPlanId);
   if (product !== "recruiter" && product !== "platform") return;
   const existing = await journeyOf(ctx, input.companyId);
@@ -124,7 +124,11 @@ export async function recordTrialActivated(ctx: MutationCtx, input: { companyId:
   if (existing) await ctx.db.patch(existing._id, { trialActivatedAt: at, updatedAt: now });
   else await ctx.db.insert("acquisitionJourneys", { companyId: input.companyId, adsAllowed: false, trialActivatedAt: at, updatedAt: now });
   if (!mayRecordMetaEvent()) return;
-  await queueMetaEvent(ctx, { eventName: "StartTrial", eventId: `trial_${input.companyId}`, companyId: input.companyId, occurredAt: at, sourcePath: "/app/settings/billing", product });
+  // A trial costs nothing: its value is 0, never the plan's price, which is only counted once Stripe is paid.
+  // The trial's length from Autumn's own start and end; the moment Selestial saw it, when Autumn's start is unusable.
+  const from = typeof input.endsAt === "number" && input.at > 0 && input.endsAt > input.at && input.endsAt - input.at <= 90 * 86_400_000 ? input.at : at;
+  const trialDays = typeof input.endsAt === "number" && input.endsAt > from ? Math.round((input.endsAt - from) / 86_400_000) : undefined;
+  await queueMetaEvent(ctx, { eventName: "StartTrial", eventId: `trial_${input.companyId}`, companyId: input.companyId, occurredAt: at, sourcePath: "/app/settings/billing", product, valueCents: 0, currency: "usd", details: { plan: input.autumnPlanId ?? undefined, trialDays } });
 }
 
 /** Called when a plan purchase got a real payment page. Only before the company's first payment. */
@@ -137,7 +141,20 @@ export async function recordCheckoutOpened(ctx: MutationCtx, intent: Doc<"billin
     .first();
   if (first) return;
   const product: Product = intent.offer === "recruiter_intro" || intent.planId === "recruiter" ? "recruiter" : "platform";
-  await queueMetaEvent(ctx, { eventName: "InitiateCheckout", eventId: `checkout_${intent._id}`, companyId: intent.companyId, occurredAt: Date.now(), sourcePath: intent.offer === "recruiter_intro" ? "/app/recruiter-start" : "/app/settings/billing", product });
+  // The value is Autumn's own quote for the plan: what it bills each cycle (after any trial), else what is due now.
+  const preview = intent.preview;
+  const quoted = preview ? (preview.nextCycleCents ?? preview.dueNowCents) : null;
+  const money = preview && typeof quoted === "number" && quoted >= 0 ? { valueCents: quoted, currency: preview.currency } : {};
+  await queueMetaEvent(ctx, {
+    eventName: "InitiateCheckout",
+    eventId: `checkout_${intent._id}`,
+    companyId: intent.companyId,
+    occurredAt: Date.now(),
+    sourcePath: intent.offer === "recruiter_intro" ? "/app/recruiter-start" : "/app/settings/billing",
+    product,
+    ...money,
+    details: { plan: intent.planId, trialDays: intent.trialDays, offer: intent.promo ?? intent.offer },
+  });
 }
 
 // ── Verified payments (Stripe's signed events, /webhooks/stripe-billing) ────────────────────────
@@ -273,7 +290,7 @@ export const recordPaid = internalMutation({
     // Sandbox billing only ever reaches Meta as a test event. A renewal is kept above and is not sent:
     // it is not a new subscriber, a new purchase, or an upgrade.
     if (mayRecordMetaEvent() && (classification.kind === "first_payment" || classification.kind === "upgrade")) {
-      const shared = { companyId: args.companyId, occurredAt: invoice.paidAt, sourcePath: "/app/settings/billing", product: classification.product, valueCents, currency: invoice.currency, revenueEventId: id };
+      const shared = { companyId: args.companyId, occurredAt: invoice.paidAt, sourcePath: "/app/settings/billing", product: classification.product, valueCents, currency: invoice.currency, revenueEventId: id, details: { plan: account?.autumnPlanId ?? undefined } };
       if (classification.kind === "first_payment") {
         await queueMetaEvent(ctx, { ...shared, eventName: "Subscribe", eventId: `subscribe_${id}` });
         await queueMetaEvent(ctx, { ...shared, eventName: "Purchase", eventId: `purchase_${id}` });

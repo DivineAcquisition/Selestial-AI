@@ -16,6 +16,7 @@ import { Modal } from "@/components/app/modal";
 import { Notice } from "@/components/app/services/shared";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button-variants";
+import { copiedLabel, copyText } from "@/lib/app/clipboard";
 import { EmptyState } from "@/components/app/agentic";
 import { cn } from "@/lib/utils";
 
@@ -116,7 +117,7 @@ function ExperienceCard({ x, canDraft }: { x: { id: Id<"bookingExperiences">; na
   const copying = useRun();
   const router = useRouter();
   const status = STATUS[x.status] ?? STATUS.draft;
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<"idle" | "copied" | "failed">("idle");
   return (
     <li className="group relative flex flex-col rounded-2xl border border-border bg-card p-4 transition-shadow hover:shadow-md">
       <div className="flex items-start justify-between gap-3">
@@ -146,8 +147,8 @@ function ExperienceCard({ x, canDraft }: { x: { id: Id<"bookingExperiences">; na
             <a href={x.url} target="_blank" rel="noopener noreferrer" className={buttonVariants({ variant: "outline", size: "xs" })}>
               <ArrowSquareOut aria-hidden /> Open
             </a>
-            <button type="button" onClick={async () => { await navigator.clipboard.writeText(x.url!).catch(() => undefined); setCopied(true); window.setTimeout(() => setCopied(false), 1500); }} className={buttonVariants({ variant: "outline", size: "xs" })}>
-              <Copy aria-hidden /> {copied ? "Copied" : "Copy link"}
+            <button type="button" onClick={async () => { setCopied((await copyText(x.url!)) ? "copied" : "failed"); window.setTimeout(() => setCopied("idle"), 2000); }} className={buttonVariants({ variant: "outline", size: "xs" })}>
+              <Copy aria-hidden /> <span aria-live="polite">{copiedLabel(copied, "Copy link")}</span>
             </button>
           </>
         ) : null}

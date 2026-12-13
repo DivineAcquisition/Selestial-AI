@@ -110,7 +110,11 @@ export function ImportScreen() {
               className="sr-only"
               onChange={(event) => {
                 const file = event.target.files?.[0];
-                if (file) void file.text().then(setText);
+                event.target.value = "";
+                if (!file) return;
+                setError(null);
+                if (file.size > 2_000_000) return setError("That file is larger than 2 MB. Import up to 500 people at a time, or split the file.");
+                void file.text().then(setText, () => setError("That file couldn’t be read. Choose it again, or paste the rows below."));
               }}
             />
           </label>
@@ -118,6 +122,7 @@ export function ImportScreen() {
             <span className="font-medium text-strong">Or paste the rows, with a header row first</span>
             <textarea value={text} onChange={(event) => setText(event.target.value)} rows={8} placeholder={SAMPLE} className="min-h-40 rounded-lg border border-border bg-card px-3 py-2 font-mono text-xs text-strong placeholder:text-muted-foreground/60 focus-visible:outline-2 focus-visible:outline-brand-500/30" />
           </label>
+          <FormError message={error} />
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs text-muted-foreground">{body.length > 0 ? `${body.length} ${body.length === 1 ? "row" : "rows"} found.` : "Up to 500 people at a time."}</p>
             <Button variant="primary" disabled={body.length === 0} onClick={() => setColumns(guessColumns(header))}>

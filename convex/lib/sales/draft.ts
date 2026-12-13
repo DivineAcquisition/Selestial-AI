@@ -9,6 +9,7 @@
 import type { DetailKey, PropertyDetails } from "../properties/requirements";
 import { missingWords } from "../properties/requirements";
 import type { QuoteInput } from "../services/engine";
+import { userError } from "../errors";
 import { cadenceProblem, type Cadence } from "./cadence";
 import type { PaymentPolicy, Segment } from "./schema";
 
@@ -77,7 +78,7 @@ const MAX_BODY_CHARS = 60_000;
 export function cleanBody(body: unknown): DraftBody {
   if (body === null || typeof body !== "object" || Array.isArray(body)) return {};
   const json = JSON.stringify(body);
-  if (json.length > MAX_BODY_CHARS) throw new Error("This draft is too large to save. Remove some sites or notes.");
+  if (json.length > MAX_BODY_CHARS) throw userError("This draft is too large to save. Remove some sites or notes.");
   return JSON.parse(json) as DraftBody;
 }
 

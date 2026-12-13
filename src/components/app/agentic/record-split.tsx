@@ -7,12 +7,14 @@
  * same link opens it from Home, an overview, chat or a message, and Back closes it.
  */
 import { useRouter, useSearchParams } from "next/navigation";
-import { Component, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Component, useCallback, useEffect, useRef, type ReactNode } from "react";
 
 import { Check, LinkIcon, X } from "@/components/icons";
 import { Button } from "@/components/ui/button";
+import { isUnavailable } from "@/components/app/recovery";
 import { openIdFrom, recordHref, withOpen, type RecordKind } from "@/lib/app/record-link";
 import { cn } from "@/lib/utils";
+import { useCopy } from "@/lib/app/clipboard";
 
 /**
  * The record open on a list page, and how to open or close one. Opening adds one step to go back from;
@@ -46,37 +48,39 @@ export function useRecordLink(kind: RecordKind) {
 }
 
 function CopyRecordLink() {
-  const [copied, setCopied] = useState(false);
+  const { state, copied, copy } = useCopy();
   return (
     <button
       type="button"
-      onClick={() => {
-        void navigator.clipboard?.writeText(window.location.href).then(() => {
-          setCopied(true);
-          setTimeout(() => setCopied(false), 2000);
-        });
-      }}
+      onClick={() => void copy(window.location.href)}
       className="inline-flex items-center gap-1.5 rounded-md px-1.5 py-1 text-xs font-medium text-brand-300 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500"
     >
       {copied ? <Check className="size-3.5" aria-hidden /> : <LinkIcon className="size-3.5" aria-hidden />}
-      {copied ? "Link copied" : "Copy a link to this"}
+      {state === "failed" ? "Couldn’t copy" : copied ? "Link copied" : "Copy a link to this"}
     </button>
   );
 }
 
 /** A record that does not open says so plainly, and never takes the list down with it. */
-class RecordGuard extends Component<{ children: ReactNode; onClose: () => void }, { failed: boolean }> {
-  state = { failed: false };
-  static getDerivedStateFromError() {
-    return { failed: true };
+class RecordGuard extends Component<{ children: ReactNode; onClose: () => void }, { failed: boolean; gone: boolean }> {
+  state = { failed: false, gone: true };
+  static getDerivedStateFromError(error: unknown) {
+    return { failed: true, gone: isUnavailable(error) };
   }
   render() {
     if (!this.state.failed) return this.props.children;
     return (
       <div className="grid gap-3 p-5">
-        <p className="text-base font-semibold text-strong">This record cannot be opened</p>
-        <p className="text-sm leading-relaxed text-muted-foreground">It may have been removed, the link may be incomplete, or it may belong to a company you are not signed in to.</p>
-        <div>
+        <p className="text-base font-semibold text-strong">{this.state.gone ? "This record cannot be opened" : "This record couldn’t load"}</p>
+        <p className="text-sm leading-relaxed text-muted-foreground">
+          {this.state.gone ? "It may have been removed, the link may be incomplete, or it may belong to a company you are not signed in to." : "Check your connection and try again."}
+        </p>
+        <div className="flex gap-2">
+          {this.state.gone ? null : (
+            <Button variant="outline" size="sm" onClick={() => this.setState({ failed: false, gone: true })}>
+              Try again
+            </Button>
+          )}
           <Button variant="outline" size="sm" onClick={this.props.onClose}>
             Close
           </Button>

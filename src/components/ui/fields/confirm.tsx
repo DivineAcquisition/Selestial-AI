@@ -5,6 +5,7 @@ import { useCallback, useRef, useState } from "react";
 
 import { TriangleAlert } from "@/components/icons";
 import { Button } from "@/components/ui/button";
+import { messageOf } from "@/lib/app/request-error";
 import { cn } from "@/lib/utils";
 
 export type ConfirmOptions = {
@@ -34,12 +35,6 @@ export type ConfirmOptions = {
   retryable?: boolean;
 };
 
-function messageOf(error: unknown): string {
-  const data = (error as { data?: { message?: unknown } } | null)?.data;
-  if (data && typeof data.message === "string") return data.message;
-  return "That did not go through. Nothing was changed. Please try again.";
-}
-
 /**
  * The branded replacement for window.confirm. `ask` opens the dialog and resolves true when the person
  * confirms (after `action`, if given, succeeds) and false when they back out. Render `element` once in
@@ -49,6 +44,7 @@ export function useConfirm() {
   const [options, setOptions] = useState<ConfirmOptions | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const running = useRef(false);
   const resolver = useRef<((value: boolean) => void) | null>(null);
 
   const finish = useCallback((value: boolean) => {
@@ -60,6 +56,7 @@ export function useConfirm() {
   }, []);
 
   const ask = useCallback((next: ConfirmOptions) => {
+    if (running.current) return Promise.resolve(false);
     resolver.current?.(false);
     setError(null);
     setOptions(next);
@@ -69,8 +66,9 @@ export function useConfirm() {
   }, []);
 
   const confirm = async () => {
-    if (!options || busy) return;
+    if (!options || !resolver.current || running.current || (error && options.retryable === false)) return;
     if (!options.action) return finish(true);
+    running.current = true;
     setBusy(true);
     setError(null);
     try {
@@ -79,10 +77,12 @@ export function useConfirm() {
     } catch (caught) {
       setBusy(false);
       setError(messageOf(caught));
+    } finally {
+      running.current = false;
     }
   };
 
-  const element = <ConfirmDialog open={options !== null} options={options} busy={busy} error={error} onConfirm={() => void confirm()} onCancel={() => (busy ? undefined : finish(false))} />;
+  const element = <ConfirmDialog open={options !== null} options={options} busy={busy} error={error} onConfirm={() => void confirm()} onCancel={() => (running.current ? undefined : finish(false))} />;
   return { ask, element };
 }
 

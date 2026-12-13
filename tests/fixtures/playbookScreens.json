@@ -10,6 +10,7 @@
    "send_quote": "Send quote"
   },
   "canEdit": true,
+  "quoteRule": null,
   "services": [
    {
     "category": "residential",
@@ -3079,7 +3080,8 @@
   "messaging": "mock",
   "noShowAfterMinutes": 40,
   "reminderLeadMinutes": 120,
-  "sendBeforePhotoLink": false
+  "sendBeforePhotoLink": false,
+  "coverRule": null
  },
  "dispatchOps:messageSamples": [
   {
@@ -3147,6 +3149,99 @@
   "offerWindowMinutes": 120,
   "travelBufferMinutes": 30,
   "usingDefaults": true
+ },
+ "workflows:callout": {
+  "broadcast": {
+   "enabled": false,
+   "size": 3
+  },
+  "canEdit": true,
+  "canPublish": true,
+  "draft": null,
+  "enabled": false,
+  "key": "dispatch.callout_cover",
+  "lastRun": null,
+  "levels": {
+   "broadcast": "propose",
+   "cover": "propose",
+   "urgentHire": "execute"
+  },
+  "live": {
+   "fingerprint": "callout:v1|offer=20|within=any|asks=any|care=0",
+   "revision": 0,
+   "settings": {
+    "careUpdate": false,
+    "maxAttempts": null,
+    "offerMinutes": 20,
+    "withinHours": null
+   }
+  },
+  "longestWaitMinutes": 60,
+  "notes": [
+   "Dispatch asks you before each cover offer (Permissions › Find cover for a visit is Ask first), so each offer waits for your approval and the clock starts when you approve."
+  ],
+  "outcomes": [],
+  "revisions": []
+ },
+ "workflowsSales:quoteFollowUp": {
+  "canEdit": true,
+  "canPublish": true,
+  "draft": null,
+  "enabled": false,
+  "hoursListed": false,
+  "key": "sales.quote_follow_up",
+  "lastRun": null,
+  "level": "propose",
+  "live": {
+   "fingerprint": "quote:v1|kinds=commercial,residential,short_term_rental|steps=48h,120h",
+   "revision": 0,
+   "settings": {
+    "kinds": [
+     "residential",
+     "commercial",
+     "short_term_rental"
+    ],
+    "steps": [
+     {
+      "unit": "hours",
+      "wait": 48
+     },
+     {
+      "unit": "hours",
+      "wait": 120
+     }
+    ],
+    "message": {
+     "mode": "standard"
+    }
+   }
+  },
+  "notes": [
+   "Sales asks you before each follow-up (Permissions › Follow up is Ask first), so each reminder waits for your approval.",
+   "A quote stays open 14 days (Pricing & booking). A reminder that would come after that isn't sent."
+  ],
+  "playbookSteps": [
+   {
+    "unit": "hours",
+    "wait": 48
+   },
+   {
+    "unit": "hours",
+    "wait": 120
+   }
+  ],
+  "recent": [],
+  "revisions": [],
+  "message": {
+   "ai": {
+    "credits": 1,
+    "ready": false,
+    "why": "AI writing isn't set up for this agent yet."
+   },
+   "company": "Alpha Cleaning",
+   "signature": null
+  },
+  "previewable": []
  },
  "fieldOps:settings": {
   "checkoutGraceHours": 2,
@@ -3366,6 +3461,7 @@
    "signing": null,
    "texting": "mock"
   },
+  "reminderRule": null,
   "settings": {
    "communicationPolicy": null,
    "decideWithinHours": 48,
@@ -3458,6 +3554,70 @@
   "waiting": 0
  },
  "recruiter:inboxRuns": [],
+ "workflowsRecruiter:applicationReminders": {
+  "canEdit": true,
+  "canPublish": true,
+  "draft": null,
+  "enabled": false,
+  "facts": {
+   "declinesAutomatic": false,
+   "linkTtlDays": 14,
+   "linksAutomatic": false,
+   "remindersAutomatic": false,
+   "sendDays": [
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "sendFromMinute": 540,
+   "sendUntilMinute": 1080,
+   "aiWriting": {
+    "credits": 1,
+    "ready": false,
+    "why": "AI writing isn't set up for this agent yet."
+   }
+  },
+  "key": "recruiter.application_reminders",
+  "lastRun": null,
+  "live": {
+   "fingerprint": "application:v1|hours=48,120",
+   "revision": 0,
+   "settings": {
+    "hours": [
+     48,
+     120
+    ],
+    "message": {
+     "mode": "standard"
+    }
+   }
+  },
+  "notes": [
+   "Application links are prepared for you to send: automatic links are off (What Recruiter sends › Send application links). Reminders start once the link has gone.",
+   "Reminders are prepared for you to send, because Remind applicants is set to ask you first (What Recruiter sends).",
+   "Messages go only in your sending hours (Monday to Friday, 9:00 AM to 6:00 PM). A reminder due outside them waits for them to open, and is checked again just before it goes."
+  ],
+  "playbookHours": [
+   48,
+   120
+  ],
+  "recent": [],
+  "revisions": [],
+  "message": {
+   "company": "Alpha Cleaning",
+   "ai": {
+    "credits": 1,
+    "ready": false,
+    "why": "AI writing isn't set up for this agent yet."
+   },
+   "footer": "Alpha Cleaning Hiring Team\n\nThis message was sent by Alpha Cleaning's hiring assistant, an automated system. If you no longer want to hear from us about this application, reply to say so.",
+   "replyTo": "your hiring inbox once Gmail is connected",
+   "sender": "Alpha Cleaning Hiring Team (Alpha Cleaning)"
+  },
+  "previewable": []
+ },
  "marketingResearch:list": {
   "agent": {
    "code": "plan",
