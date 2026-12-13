@@ -135,6 +135,54 @@ How it behaves:
 It depends on the same production plan as staff two-step. An Owner cannot turn it on until their account
 can enroll a second factor.
 
+## Owner changes that need a recent sign-in
+
+Some Owner changes would let someone keep or widen access after a signed-in session is taken over. Each needs a
+factor confirmed in the last ten minutes: the password, an emailed code, or a second factor.
+
+Where it is enforced: `convex/lib/recentSignIn.ts` (`requireRecentSignIn`). The ages come from the same verified
+factor evidence as staff two-step (`convex/lib/signInFactors.ts`).
+
+| Change | Where |
+|---|---|
+| Handing over the company, and accepting it | `members.offerOwnership`, `members.acceptOwnership` |
+| Raising a member to Manager | `members.setRole` (only when the role goes up) |
+| Inviting a Manager | `invitations.create` (only for the Manager role) |
+| Making or rotating an API key | `developer.createKey`, `developer.rotateKey` |
+| Authorizing a partner, or giving a connection more permissions | `developer.connectPartner`, `developer.updateConnection` (only when permissions widen) |
+| Sending events to a new webhook address, or a new signing secret | `developer.createEndpoint`, `developer.rotateEndpointSecret` |
+| Giving Selestial Support Manage access | `support.grantManage` |
+| Turning the team's two-step rule off | `teamSecurity.setRequireTwoStep` (only when turning it off) |
+| Entering a texting or job-system key | `quo.connect`, `quo.rotateKey`, `connectors.connectHousecall` |
+
+Taking access away never asks, because it must stay quick in an incident. That covers:
+
+- lowering a role or removing a member;
+- revoking a key, a connection or an invitation;
+- deleting a webhook endpoint;
+- ending Support access;
+- turning the two-step rule on.
+
+**What the person sees:**
+
+1. The refusal carries the code `recent_sign_in`.
+2. The app's request runners (`useRun` in `src/components/app/form.tsx`, `useConfirm` in
+   `src/components/ui/fields/confirm.tsx`) catch it and open "Confirm it's you"
+   (`src/components/app/confirm-sign-in.tsx`).
+3. The person confirms with their second factor, or with an emailed code when they have none.
+4. The new confirmation is recorded for the session, and the same request is sent once more.
+5. Signing out and back in also counts.
+6. Backing out changes nothing.
+
+The server checks the ages again on the retry; nothing the browser says counts.
+
+**Not verified on a real backend:** the emailed-code confirmation for an Owner. It is the same Clerk call the
+staff console's interim mode uses. Check it once on the development instance: an Owner signed in more than ten
+minutes ago makes an API key, confirms the emailed code, and the key is made.
+
+Support sessions cannot make any of these changes: a support write is closed unless it is opened by name
+(`support:` on the builder), and none of these is.
+
 ## Sign-in instance settings
 
 **Session token claims**, on both instances: `aud: "convex"`, `email`, `email_verified`, `name`.

@@ -3,6 +3,7 @@
 import { cloneElement, isValidElement, useId, useRef, useState } from "react";
 
 import { FieldControlContext, isComposite, joinIds } from "@/components/ui/selection/field-context";
+import { useRecentSignIn } from "@/lib/app/recent-sign-in";
 import { messageOf } from "@/lib/app/request-error";
 import { cn } from "@/lib/utils";
 
@@ -13,6 +14,7 @@ export function useRun() {
   const pending = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const confirmingIfNeeded = useRecentSignIn();
   async function run<T>(work: () => Promise<T>): Promise<T | undefined> {
     // A second submit can arrive before React paints the disabled button.
     if (pending.current) return undefined;
@@ -20,7 +22,8 @@ export function useRun() {
     setBusy(true);
     setError(null);
     try {
-      return await work();
+      // A change that needs a recent sign-in asks the person to confirm it's them, then goes once more.
+      return await confirmingIfNeeded(work);
     } catch (caught) {
       setError(messageOf(caught));
       return undefined;

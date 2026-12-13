@@ -810,6 +810,7 @@ import type * as lib_quo_readiness from "../lib/quo/readiness.js";
 import type * as lib_quo_route from "../lib/quo/route.js";
 import type * as lib_quo_send from "../lib/quo/send.js";
 import type * as lib_rateLimit from "../lib/rateLimit.js";
+import type * as lib_recentSignIn from "../lib/recentSignIn.js";
 import type * as lib_reconnect from "../lib/reconnect.js";
 import type * as lib_recruiter_act from "../lib/recruiter/act.js";
 import type * as lib_recruiter_applications from "../lib/recruiter/applications.js";
@@ -1977,6 +1978,7 @@ declare const fullApi: ApiFromModules<{
   "lib/quo/route": typeof lib_quo_route;
   "lib/quo/send": typeof lib_quo_send;
   "lib/rateLimit": typeof lib_rateLimit;
+  "lib/recentSignIn": typeof lib_recentSignIn;
   "lib/reconnect": typeof lib_reconnect;
   "lib/recruiter/act": typeof lib_recruiter_act;
   "lib/recruiter/applications": typeof lib_recruiter_applications;

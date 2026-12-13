@@ -14,6 +14,7 @@ import { internalMutation, type MutationCtx, type QueryCtx } from "./_generated/
 import { noticeInApp } from "./lib/activation/notices";
 import { ownerMutation, ownerQuery, staffMutation, staffQuery } from "./lib/builders";
 import { notAllowed, notFound, userError } from "./lib/errors";
+import { requireRecentSignIn } from "./lib/recentSignIn";
 import { requireIdentity } from "./lib/access";
 import { byMember, recordEvent } from "./lib/events";
 import { notifyMembers } from "./lib/notify/route";
@@ -321,6 +322,8 @@ export const grantManage = ownerMutation({
   handler: async (ctx, args) => {
     const hours = args.hours ?? GRANT_DEFAULT_HOURS;
     if (!Number.isFinite(hours) || hours < 1 || hours > GRANT_MAX_HOURS) throw userError(`Choose between 1 and ${GRANT_MAX_HOURS} hours.`);
+    // Lets Selestial Support change the company's records: the Owner confirms it's them first.
+    await requireRecentSignIn(ctx, "give Selestial Support Manage access");
     const now = Date.now();
     const existing = await activeGrant(ctx, ctx.companyId, now);
     if (existing) await ctx.db.patch(existing._id, { revokedAt: now, revokedBy: ctx.member._id });

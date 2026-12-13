@@ -9,6 +9,7 @@ import { tutorialDemoEnabled } from "@/lib/app/tutorial-demo";
 import { recordToken } from "@/lib/auth/record-token";
 import { AUTH } from "@/lib/auth/routes";
 
+import { RecentSignInProvider } from "./confirm-sign-in";
 import { ConfirmSignInFactors } from "./sign-in-factors";
 
 const clients = new Map<string, ConvexReactClient>();
@@ -94,7 +95,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
     >
       <ConvexProviderWithAuth client={clientFor(url)} useAuth={useRecordAuth}>
         <ConfirmSignInFactors />
-        {children}
+        <RecentSignInProvider>{children}</RecentSignInProvider>
       </ConvexProviderWithAuth>
     </ClerkProvider>
   );

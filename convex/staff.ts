@@ -86,6 +86,8 @@ export const grant = internalMutation({
     const active = rows.find((row) => row.status === "active");
     if (active) return { staffId: active._id, added: false };
     const staffId = await ctx.db.insert("staff", { email: address, name: text(args.name, "Name", 120), role: args.role, status: "active", addedAt: Date.now(), addedBy: "console" });
+    // Recorded like an admin's addition, with the command line as who did it, so every staff change has a row.
+    await ctx.db.insert("staffAudit", { by: "console", staffId, kind: "added", reason: args.role, at: Date.now() });
     return { staffId, added: true };
   },
 });

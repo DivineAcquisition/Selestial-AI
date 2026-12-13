@@ -22,7 +22,7 @@ export function messageOf(error: unknown, unavailable = "This item is unavailabl
       const words = typeof message === "string" && message !== NOT_FOUND && message !== NOT_ALLOWED ? publicMessage(message) : null;
       return words ?? unavailable;
     }
-    if (code === "invalid" || code === "limit" || code === "billing_locked" || code === "plan") {
+    if (code === "invalid" || code === "limit" || code === "billing_locked" || code === "plan" || code === "recent_sign_in") {
       return publicMessage(message) ?? UNKNOWN;
     }
   }

@@ -22,6 +22,7 @@ import { userError } from "./lib/errors";
 import { recordEvent } from "./lib/events";
 import { notifyMembers } from "./lib/notify/route";
 import { allow } from "./lib/rateLimit";
+import { requireRecentSignIn } from "./lib/recentSignIn";
 import { seal, unseal } from "./lib/recruiter/secrets";
 import { createWebhook, deleteWebhook, listNumbers, registration as readRegistration, sendMessage, updateWebhook, type QuoFailure, type QuoNumber, QUO_EVENTS } from "./lib/quo/api";
 import { QUO_CALL_EVENTS } from "./lib/quality/comms/quoBridge";
@@ -106,6 +107,7 @@ export const connect = ownerMutation({
   args: { apiKey: v.string() },
   handler: async (ctx, args) => {
     const key = cleanKey(args.apiKey);
+    await requireRecentSignIn(ctx, "connect Quo");
     const existing = await quoConnectionOf(ctx, ctx.companyId);
     if (existing && existing.status !== "disconnected") throw userError("Quo is already connected. To use a different key, replace it from the connection's settings.");
     const now = Date.now();
@@ -153,6 +155,7 @@ export const rotateKey = ownerMutation({
   args: { apiKey: v.string() },
   handler: async (ctx, args) => {
     const key = cleanKey(args.apiKey);
+    await requireRecentSignIn(ctx, "replace the Quo key");
     const c = await quoConnectionOf(ctx, ctx.companyId);
     if (!c || c.status === "disconnected") throw userError("Connect Quo first.");
     const sealed = await seal(key, `${c._id}:pending`);

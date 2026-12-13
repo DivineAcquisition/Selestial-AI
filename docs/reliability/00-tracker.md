@@ -600,6 +600,30 @@ Tests: `convex/agents/personAccess.test.ts` (6). Four of them fail on the code b
 taken-away area, an approval decided after the person left, and a follow-up and a routine. Schema: additive
 `agentRoutines.stoppedWhy?`.
 
+## Section 23: Authentication and administrator protection
+
+Audited across Owner and staff changes. Every requirement, where it is enforced, and what changed:
+
+| Requirement | Where | State |
+| --- | --- | --- |
+| Multi-factor enforcement | Staff: second factor on every console call, and a fresh one for sensitive writes (`lib/support/access.ts`). Companies: the Owner's team rule (`teamSecurity.ts`, `lib/access.ts`). Both wait on a sign-in plan with second factors (docs/operations/08-sign-in-security.md). | Existed |
+| **Recent sign-in for sensitive Owner changes** | **New `lib/recentSignIn.ts`.** It covers raising a role, inviting a Manager, API keys, partner access, widening a connection, webhook addresses and secrets, Support's Manage access, turning the two-step rule off, and texting and job-system keys. Before, only handing over the company asked. A session taken over hours after sign-in could mint a key or invite a new Manager, and keep access after the password changed. Taking access away never asks. | **Fixed** |
+| **Asking the person in the app** | **New "Confirm it's you"** (`src/components/app/confirm-sign-in.tsx`), opened by `useRun` and `useConfirm` on the code `recent_sign_in`. The person confirms a factor, it is recorded for the session, and the request goes once more. | **New** |
+| Session revocation | A removed member is refused on their next call (`requireMember` reads the row every time). Removing staff ends their support sessions (`staff.remove` `endSessionsOf`). Ending Support's Manage access drops open sessions to View. | Existed |
+| Role changes | Recorded (`member.role_changed`, `member.areas_changed`; staff `staffAudit` "role"); Owner only, never inside a support session; raising now needs a recent sign-in | Existed; strengthened |
+| Disabled team members | Status `removed`; their agent work stops too (section 18) | Existed |
+| Admin support sessions | Need a second factor confirmed in the last 10 minutes to start, switch to Manage, extend or reveal. They last an hour, act as "Selestial Support", never as the Owner, and write only where opened by name. | Existed |
+| Account recovery | By the sign-in service. Staff lock-out: `staff:grant` from the backend console, and that addition now has an audit row (it had none). | Existed; fixed the missing row |
+| Subscription management | Owner only; every plan change, cancellation and payment is a recorded intent or request with who asked. Cancelling deliberately does not ask for a fresh sign-in, so it is never harder to cancel than to join. | Existed |
+| Data deletion and exports | Requests are verified and worked by staff with the `records.destroy` capability, which needs a fresh second factor. Each step is logged on the request (`trustRequests.actions`) and the deletion run. | Existed |
+| Sensitive configuration and credentials | Permissions and agent pauses: `controlChanges` with before and after. Credentials: `*.connected`, `*.disconnected`, `quo.key_rotated`, `api_key.*`, `webhook_endpoint.*`, `integration.*` events. | Existed |
+
+Tests: `convex/recentSignIn.test.ts` (5). The four Owner tests fail on the code before this change: no refusal
+carried `recent_sign_in`, and none of these changes asked. The staff test fails without the new audit row.
+
+Not verified on a real backend: the Owner's emailed-code confirmation. The check to run once is in
+docs/operations/08-sign-in-security.md.
+
 ## Section 24: SMS, email and notification infrastructure
 
 Audited against the one sending policy (`convex/lib/messaging/policy.ts` `checkSend`), checked when a message is
