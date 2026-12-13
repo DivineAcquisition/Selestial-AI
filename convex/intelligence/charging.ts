@@ -14,7 +14,8 @@
  *
  *   paid      an execution is open: the credit is held before the first model call and charged only if it ends done
  *   test      a deployment that is not production, where the work has no price (billing not connected, no published
- *             rate, agent not released): it runs uncharged and the run's model cost is still recorded
+ *             rate, agent not released): it runs uncharged and the run's model cost is still recorded. In production,
+ *             only a company a staff admin marked internal (internal.ts), and only for billing not connected or no rate
  *   blocked   any refusal; in production that includes "no price", which `mayRun` (router.ts) also refuses before every
  *             model call (the Owner's decision of December 10, 2026: production never runs unmetered agent work)
  *
@@ -23,11 +24,13 @@
  */
 import type { Id } from "../_generated/dataModel";
 import type { ActionCtx, MutationCtx } from "../_generated/server";
+import { agentReleased } from "../lib/billing/catalog";
 import { finishExecution, openExecution, payWithSetupAllowance } from "../lib/billing/executions";
 import { reserveExecution } from "../lib/billing/reserve";
 import type { Block } from "../lib/billing/schema";
 import { environment } from "../lib/environment";
 import type { Agent } from "../lib/statuses";
+import { INTERNAL_TEST_WHY, isInternalCompany } from "./internal";
 
 export type Funding = "paid" | "test" | "blocked";
 
@@ -38,6 +41,8 @@ export type RunCharge =
 
 /** Refusals that mean "this work has no price here", as opposed to "this company may not". */
 const NO_PRICE: ReadonlySet<Block> = new Set(["not_connected", "not_approved", "not_released"]);
+/** The "no price" refusals an internal test company may run past in production. Not `not_released`: a release flag is never funding. */
+const INTERNAL_NO_PRICE: ReadonlySet<Block> = new Set(["not_connected", "not_approved"]);
 
 export type RunEnd = "done" | "failed" | "stopped";
 
@@ -84,6 +89,9 @@ export async function openRunCharge(ctx: MutationCtx, input: { runId: Id<"agentR
   });
   if (opened.ok) return { ok: true, funding: "paid", executionId: opened.executionId, credits: opened.credits, unchecked: false };
   if (NO_PRICE.has(opened.block) && environment() !== "production") return { ok: true, funding: "test", executionId: null, credits: 0, unchecked: true, why: `Test work on a deployment that is not production: ${opened.message}` };
+  // Selestial's own and internal test companies: unpriced work runs as test work in production too. Release flags still hold.
+  // The price is checked before release there, so release is checked here: an unreleased agent never runs on this path.
+  if (INTERNAL_NO_PRICE.has(opened.block) && agentReleased(input.agent) && (await isInternalCompany(ctx, input.companyId))) return { ok: true, funding: "test", executionId: null, credits: 0, unchecked: true, why: `${INTERNAL_TEST_WHY} ${opened.message}` };
   return { ok: false, funding: "blocked", block: opened.block, message: environment() === "production" && NO_PRICE.has(opened.block) ? `Agent work is paused: ${opened.message}` : opened.message };
 }
 

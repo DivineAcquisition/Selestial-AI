@@ -982,12 +982,73 @@ function CompanyActions({ company }: { company: { id: Id<"companies">; name: str
         </p>
       </div>
       <WorkflowsSwitch companyId={company.id} />
+      <InternalCompanySwitch companyId={company.id} />
       <p className="mt-5 border-t border-border pt-4 text-sm text-muted-foreground">
         Plan: {company.plan === "operate" ? "Operate" : company.plan === "expand" ? "Expand" : "none verified"}. Plans are bought and changed through Autumn, never set here.
       </p>
       {done ? <p role="status" className="mt-2 text-sm text-success-foreground">{done}</p> : null}
       <FormError message={error} />
     </Panel>
+  );
+}
+
+/**
+ * Whether the company is one of Selestial's own or an internal test company (convex/intelligence/internal.ts). Marked,
+ * its agent work that has no price in production runs as test work, uncharged and paid by Selestial. Admin only, with
+ * a note; every change is kept.
+ */
+function InternalCompanySwitch({ companyId }: { companyId: Id<"companies"> }) {
+  const status = useQuery(api.intelligence.api.internalStatus, { companyId });
+  const now = useNow();
+  const setInternal = useMutation(api.intelligence.api.setInternal);
+  const { busy, error, run } = useRun();
+  const [note, setNote] = useState("");
+  const [done, setDone] = useState<string | null>(null);
+  const change = (internal: boolean) =>
+    void run(async () => {
+      await setInternal({ companyId, internal, note: note.trim() });
+      setNote("");
+      setDone(internal ? "Marked internal. Its unpriced agent work now runs as test work." : "No longer internal. Unpriced agent work is blocked in production again.");
+    });
+  return (
+    <section aria-label="Internal test company">
+      <h3 className="mt-6 mb-3 border-t border-border pt-5 text-xs font-semibold tracking-wide text-muted-foreground uppercase">Internal test company</h3>
+      {status === undefined ? (
+        <Skeleton className="h-16" />
+      ) : (
+        <div className="grid gap-3">
+          <p className="flex flex-wrap items-center gap-2 text-sm text-strong">
+            <Badge variant={status.internal ? "info" : "outline"} size="sm">
+              {status.internal ? "Internal" : "Customer"}
+            </Badge>
+            <span className="text-muted-foreground">
+              {status.history[0] ? `${status.history[0].internal ? "Marked internal" : "Mark taken off"} ${ago(status.history[0].at, now)} by ${status.history[0].by}: “${status.history[0].note}”.` : "Never marked."}
+              {` ${status.testWork.runs}${status.testWork.capped ? "+" : ""} uncharged agent runs in the last ${status.testWork.days} days`}
+              {status.testWork.costMicros !== null ? `, $${(status.testWork.costMicros / 1_000_000).toFixed(2)} of model cost` : ""}.
+            </span>
+          </p>
+          <div className="flex flex-wrap items-end gap-2">
+            <Field label="Why" className="min-w-56 flex-1">
+              <TextInput value={note} onChange={(event) => setNote(event.target.value)} maxLength={300} placeholder={status.internal ? "Why it is no longer an internal company" : "Which team or test this company is for"} />
+            </Field>
+            {status.internal ? (
+              <Button size="sm" variant="destructive-outline" loading={busy} disabled={!note.trim()} onClick={() => change(false)}>
+                Take off the mark
+              </Button>
+            ) : (
+              <Button size="sm" variant="outline" loading={busy} disabled={!note.trim()} onClick={() => change(true)}>
+                Mark internal
+              </Button>
+            )}
+          </div>
+          <p className="rounded-lg bg-muted/60 px-3 py-2 text-xs leading-relaxed text-muted-foreground">
+            Admins only, with a note; every change is kept. Marked internal, this company&rsquo;s agent work that has no price in production (billing not connected, or no published rate) runs as test work: uncharged, paid by Selestial, and not raised as an unmetered-work alert. Unreleased agents stay unreleased, and a company with billing and a price is charged as usual.
+          </p>
+          {done ? <p role="status" className="text-sm text-success-foreground">{done}</p> : null}
+          <FormError message={error} />
+        </div>
+      )}
+    </section>
   );
 }
 

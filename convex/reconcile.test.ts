@@ -233,6 +233,9 @@ describe("Every company function is bound to the support session", () => {
     // Staff console: switching Selestial Workflows on or off for one company (convex/workflows.ts). Staff admin only, audited.
     outsideWorkspace.add("./workflows.ts:setEnabled");
     outsideWorkspace.add("./workflows.ts:staffStatus");
+    // Staff console: marking a company as one of Selestial's own internal test companies (convex/intelligence/internal.ts). Staff admin only, kept.
+    outsideWorkspace.add("./intelligence/api.ts:internalStatus");
+    outsideWorkspace.add("./intelligence/api.ts:setInternal");
     // My Work: a cleaner's own sign-in (cleanerQuery/cleanerMutation), never a workspace member, so no support session can act through it.
     const cleanerSignIn = (name: string) => name.startsWith("./myWork.ts:");
     expect(missing.filter((name) => !outsideWorkspace.has(name) && !cleanerSignIn(name))).toEqual([]);
