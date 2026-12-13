@@ -6,7 +6,7 @@
 import { CREDIT_PACKS } from "../convex/lib/billing/catalog";
 
 /** Autumn's plan ids: operate_early is the $199 early-user price of Operate, its own plan in the same group. */
-type PlanId = "operate" | "expand" | "operate_early" | "recruiter" | "recruiter_intro" | "recruiter_free";
+type PlanId = "essentials" | "operate" | "expand" | "operate_early" | "recruiter" | "recruiter_intro" | "recruiter_free";
 type Lock = { customerId: string; credits: number; expiresAt: number; finalized: "confirm" | "release" | null; properties: Record<string, unknown>; feature?: string };
 type Customer = {
   id: string;
@@ -34,8 +34,8 @@ type Customer = {
 
 export type Outage = "none" | "network" | "server" | "degraded";
 
-export const GRANTS: Record<PlanId, number> = { operate: 1000, expand: 2000, operate_early: 1000, recruiter: 300, recruiter_intro: 300, recruiter_free: 150 };
-export const PRICES: Record<PlanId, number> = { operate: 299, expand: 499, operate_early: 199, recruiter: 39, recruiter_intro: 29, recruiter_free: 0 };
+export const GRANTS: Record<PlanId, number> = { essentials: 400, operate: 1000, expand: 2000, operate_early: 1000, recruiter: 300, recruiter_intro: 300, recruiter_free: 150 };
+export const PRICES: Record<PlanId, number> = { essentials: 129, operate: 299, expand: 499, operate_early: 199, recruiter: 39, recruiter_intro: 29, recruiter_free: 0 };
 
 export function fakeAutumn() {
   const state = {

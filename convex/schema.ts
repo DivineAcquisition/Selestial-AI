@@ -61,6 +61,7 @@ import { agentChatTables } from "./agents/chat/schema";
 import { agentRuntimeTables } from "./agents/runtime/schema";
 import { planTables } from "./lib/plans/schema";
 import { objectiveTables } from "./lib/objectives/schema";
+import { subscriptionTables } from "./lib/subscriptions/schema";
 import { workflowTables } from "./lib/workflows/schema";
 import { intelligenceTables } from "./intelligence/schema";
 import { highlevelTables } from "./lib/highlevel/schema";
@@ -387,6 +388,8 @@ export default defineSchema({
   // ── Selestial's own prospects: the user-acquisition pipeline (convex/lib/prospects/schema.ts) ─────────
   ...prospectTables,
   ...growthTables,
+  // ── Subscriptions beyond Autumn: release controls, team limits, waitlists (convex/lib/subscriptions/schema.ts) ──
+  ...subscriptionTables,
 
   // ── Public site ────────────────────────────────────────────────────────────────────────────────
   earlyAccessRequests: defineTable({

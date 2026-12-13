@@ -116,6 +116,12 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "impactAssumptions", index: "by_company_version" },
   { table: "messagingCharges", index: "by_company_created", omit: ["lockId"], why: "Autumn's internal reference for a messaging hold." },
   { table: "earlyOffers", index: "by_company_env" },
+  // Subscriptions beyond Autumn (convex/lib/subscriptions/schema.ts): the team-limit exemption, the people set inactive to fit
+  // the plan, who the Owner chose to keep, and the company's waitlist requests.
+  { table: "planLimitExemptions", index: "by_company", omit: ["grantedBy"], why: "Which Selestial staff member granted an exemption is Selestial's own." },
+  { table: "planHolds", index: "by_company_resource" },
+  { table: "limitSelections", index: "by_company_chosen" },
+  { table: "waitlistEntries", index: "by_company_plan", omit: ["notes", "ownerStaffId", "qualification", "prospectId"], why: "Selestial staff's notes, who follows up, their reading of the request and its internal acquisition reference are Selestial's own; what the company asked for and when are included." },
   // The holiday offer's setup by Selestial's team (convex/teamSetup.ts): whether it is waiting or finished, and when.
   { table: "teamSetups", index: "by_company_promo", omit: ["note", "doneBy", "intentId", "staffToldAt"], why: "Selestial staff's internal note, which staff member closed it, the internal purchase reference and when staff were emailed are Selestial's own; the status and its dates are included." },
   // Selestial's own acquisition records (convex/lib/acquisition/schema.ts).
