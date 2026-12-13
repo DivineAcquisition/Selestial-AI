@@ -5,6 +5,7 @@
  * took, and the published revisions with "Restore as draft". Each workflow's own screen keeps its editor, map and
  * review; these read only what the backend returned.
  */
+import Link from "next/link";
 import { useState } from "react";
 
 import { MessagePreview, StatusPill, type StatusTone } from "@/components/app/agentic";
@@ -185,7 +186,14 @@ export function RunningControls({ agent, liveRevision, paused, inFlight, enabled
           ? `Paused${paused.by ? ` by ${paused.by}` : ""} · ${dayName(paused.at, timezone)}. ${agent} follows your Playbook for new work; work already started finishes on the revision it started with.`
           : `Revision ${liveRevision} ${enabled ? "is running" : "is published"}. Pausing hands new work back to ${agent}’s Playbook until you resume it.`}
       </p>
-      {inFlight ? <p className="text-xs text-muted-foreground">{inFlight.words}</p> : null}
+      {inFlight ? (
+        <p className="text-xs text-muted-foreground">
+          {inFlight.words}{" "}
+          <Link href="/app/agents/workflows" className="font-medium text-strong underline underline-offset-2">
+            See each one in All workflows
+          </Link>
+        </p>
+      ) : null}
       {error ? <p role="alert" className="text-xs text-destructive-foreground">{error}</p> : null}
       {confirming ? (
         <div className="flex flex-wrap items-center gap-2">

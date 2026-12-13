@@ -1220,6 +1220,7 @@ import type * as valueReport from "../valueReport.js";
 import type * as waitlist from "../waitlist.js";
 import type * as workflowWriting from "../workflowWriting.js";
 import type * as workflows from "../workflows.js";
+import type * as workflowsActivity from "../workflowsActivity.js";
 import type * as workflowsRecruiter from "../workflowsRecruiter.js";
 import type * as workflowsSales from "../workflowsSales.js";
 import type * as workforce from "../workforce.js";
@@ -2443,6 +2444,7 @@ declare const fullApi: ApiFromModules<{
   waitlist: typeof waitlist;
   workflowWriting: typeof workflowWriting;
   workflows: typeof workflows;
+  workflowsActivity: typeof workflowsActivity;
   workflowsRecruiter: typeof workflowsRecruiter;
   workflowsSales: typeof workflowsSales;
   workforce: typeof workforce;

@@ -11,6 +11,7 @@ import { CompanyProvider } from "@/components/app/company";
 import { RecordPaymentDialog, RefundDialog } from "@/components/app/finance/actions";
 import { PaymentsSetup } from "@/components/app/finance/setup";
 import { PricingSetup } from "@/components/app/services/setup";
+import { AllWorkflows } from "@/components/app/workflows/all-workflows";
 import { CoverageSection } from "@/components/app/settings/coverage";
 import { Field } from "@/components/app/form";
 import { MarketingSetupScreen } from "@/components/app/marketing/setup";
@@ -134,6 +135,7 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   coverage: () => <CoverageSection />,
   "payments-setup": () => <PaymentsSetup />,
   standards: () => <QualityStandardsScreen />,
+  "all-workflows": () => <AllWorkflows />,
   reason: () => <ReasonDemo />,
   modal: () => <ModalDemo />,
   recovery: () => <RecoveryDemo />,

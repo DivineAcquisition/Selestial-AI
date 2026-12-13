@@ -161,6 +161,22 @@ describe("Workflows from chat", () => {
     expect((overview.data.workflows as { workflow: string; unavailable?: string }[]).find((row) => row.workflow === "application_reminders")).toMatchObject({ unavailable: outsideAreaWords("recruiting") });
   });
 
+  it("shows All workflows to Owners and Managers, only for the agents the plan includes", async () => {
+    const full = await setup();
+    const office = await addMember(full.t, full.as, full.companyId, "office-a", "office");
+    expect((await full.manager.query(api.workflowsActivity.overview, { companyId: full.companyId })).workflows.map((row) => row.name)).toEqual(["callout_cover", "quote_follow_up", "application_reminders"]);
+    await expect(office.query(api.workflowsActivity.overview, { companyId: full.companyId })).rejects.toThrow();
+    // Nothing published yet: no work runs under a revision, and each agent follows its Playbook.
+    const view = await full.as.query(api.workflowsActivity.overview, { companyId: full.companyId });
+    expect(view.workflows.every((row) => row.liveRevision === 0 && row.running.length === 0 && row.inFlight.count === 0)).toBe(true);
+    expect(view.enabled).toBe(false);
+
+    const recruiterOnly = await setup("recruiter");
+    const only = await recruiterOnly.as.query(api.workflowsActivity.overview, { companyId: recruiterOnly.companyId });
+    expect(only.workflows.map((row) => row.name)).toEqual(["application_reminders"]);
+    expect(only.playbookOnly).toEqual([]);
+  });
+
   it("answers which workflows can contact a customer", async () => {
     const s = await setup();
     // "Show me which workflows can contact a customer after a complaint. Hold win-back messages while a complaint is open."

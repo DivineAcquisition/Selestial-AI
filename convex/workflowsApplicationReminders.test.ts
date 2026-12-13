@@ -162,6 +162,25 @@ describe("Workflows: remind applicants to finish, through Recruiter's own functi
     expect(sim).toMatchObject({ outcome: { kind: "with_person" }, emails: 2, passed: true });
   });
 
+  it("lists an invited applicant on All workflows, where a person takes it over and hands it back", async () => {
+    const s = await setup();
+    await s.enable();
+    await s.publish(ONCE_AFTER_A_DAY);
+    await s.automatic();
+    await s.receive(indeedApplication());
+    const { applicationId } = await from(s, MARIA);
+    const running = async () => (await s.as.query(api.workflowsActivity.overview, { companyId: s.companyId })).workflows.find((row) => row.name === "application_reminders")!;
+    expect((await running()).running).toEqual([expect.objectContaining({ kind: "applicant", id: applicationId, revision: 1, withPerson: false, next: "0 of 1 reminder sent; the form isn't finished yet." })]);
+
+    // Recruiter's own take-over: no reminder goes while a person has it.
+    await s.as.mutation(api.applications.takeOver, { companyId: s.companyId, applicationId });
+    expect((await running()).running[0]).toMatchObject({ withPerson: true, next: expect.stringContaining("Recruiter sends nothing until you hand it back") });
+    await later(s.t, 30 * HOUR);
+    expect(reminders(MARIA)).toEqual([]);
+    await s.as.mutation(api.applications.handBack, { companyId: s.companyId, applicationId });
+    expect((await running()).running[0]).toMatchObject({ withPerson: false });
+  });
+
   it("does not send a reminder held for sending hours once the form is finished, and leaves who advances to you", async () => {
     const s = await setup();
     await s.enable();
