@@ -13,7 +13,17 @@
  *     - with the scanner set, it is "clean", "infected" (quarantined) or "scan_failed".
  *
  * Nothing calls a file safe. "clean" means a configured scanner said so; "not_scanned" is said plainly.
- * Quarantined files are never served (`servable`), and their blobs are deleted after QUARANTINE_DAYS.
+ *
+ * What is handed out (the owner's "strict, staged" policy of December 12, 2026; `gateOf`):
+ *  - "clean" and "not_scanned" (no scanner configured) are served;
+ *  - "checking" is held until the check finishes. A reader that needs the bytes brings the check forward
+ *    (convex/lib/files/read.ts) instead of reading an unchecked file;
+ *  - a scan that fails is tried again up to SCAN_RETRIES times, held meanwhile, then "scan_failed": held, with
+ *    Retry and Replace for the person (`fileChecks.retry`);
+ *  - quarantined files ("rejected", "infected", "missing") are never served, and their blobs are deleted after
+ *    QUARANTINE_DAYS;
+ *  - a file stored before intake existed has no record and is served. A background type check
+ *    (`fileChecks.checkLegacy`) holds one only if its bytes aren't what its type says, and never deletes it.
  */
 import { internal } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
@@ -21,6 +31,14 @@ import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { userError } from "../errors";
 
 export type FilePolicy = "photo" | "web_image" | "marketing_media" | "document" | "case_file" | "data_import" | "any_attachment";
+
+/**
+ * Policies recorded without the declared-type rules of `admitFile`:
+ *  - "knowledge": Company Knowledge reads each format itself (convex/lib/knowledge/extract.ts) and never renders
+ *    a file, so intake only scans it (a recording too large to scan is recorded "not_scanned");
+ *  - "legacy": a file stored before intake checks existed, given a type check only.
+ */
+export type RecordedPolicy = FilePolicy | "knowledge" | "legacy";
 
 const RASTER = ["image/jpeg", "image/png", "image/webp", "image/gif", "image/heic", "image/heif"];
 const PDF = ["application/pdf"];
@@ -56,12 +74,18 @@ export type FileStatus = "checking" | "not_scanned" | "clean" | "scan_failed" | 
 export const QUARANTINED: readonly FileStatus[] = ["rejected", "infected", "missing"];
 export const QUARANTINE_DAYS = 30;
 
+/** A failed scan is tried again this many times, after these waits, before the file is held as "scan_failed". */
+export const SCAN_RETRIES = 3;
+export const SCAN_RETRY_DELAYS_MS = [60_000, 4 * 60_000, 10 * 60_000] as const;
+/** Knowledge recordings above this are not loaded to be scanned (the reader never loads them either). */
+export const SCAN_MAX_BYTES = 25 * 1024 * 1024;
+
 /** The words a person sees. None of them says "safe". */
 export const STATUS_WORDS: Record<FileStatus, string> = {
   checking: "Checking file",
   not_scanned: "Ready",
   clean: "Ready",
-  scan_failed: "Ready (the virus check didn't finish)",
+  scan_failed: "Held: the check didn't finish",
   rejected: "Not accepted: the file isn't the type it says",
   infected: "Not accepted: the virus check flagged it",
   missing: "Not accepted: the file didn't arrive",
@@ -115,6 +139,46 @@ export async function admitFile(
   return { checkId, status: "checking" };
 }
 
+/**
+ * Records a file kept by a path that checks its own formats (Company Knowledge), so intake scans it and the serving
+ * rules apply. No declared-type refusal here: the path has already decided what it takes.
+ */
+export async function recordForInspection(
+  ctx: MutationCtx,
+  args: { storageId: Id<"_storage">; policy: "knowledge"; source: string; companyId?: Id<"companies"> },
+): Promise<Admitted | null> {
+  const meta = await ctx.db.system.get(args.storageId);
+  if (!meta) return null;
+  const existing = await ctx.db
+    .query("fileChecks")
+    .withIndex("by_storage", (q) => q.eq("storageId", args.storageId))
+    .first();
+  if (existing) return { checkId: existing._id, status: existing.status };
+  const now = Date.now();
+  const checkId = await ctx.db.insert("fileChecks", {
+    storageId: args.storageId,
+    companyId: args.companyId,
+    source: args.source.slice(0, 60),
+    policy: args.policy,
+    fromLink: false,
+    declaredType: (meta.contentType ?? "").slice(0, 120),
+    size: meta.size,
+    sha256: meta.sha256,
+    status: "checking",
+    createdAt: now,
+    updatedAt: now,
+  });
+  await ctx.scheduler.runAfter(0, internal.fileChecks.inspect, { checkId });
+  return { checkId, status: "checking" };
+}
+
+/** Types a legacy file is type-checked for: what uploads may be. A generic or missing type can't be checked. */
+export const LEGACY_CHECKED: ReadonlySet<string> = new Set(
+  Object.values(POLICIES)
+    .flatMap((rule) => rule.types)
+    .filter((type) => type !== "" && type !== "application/octet-stream"),
+);
+
 /** Like admitFile, but throws the refusal as an error a person reads. */
 export async function requireAdmitted(ctx: MutationCtx, args: Parameters<typeof admitFile>[1]): Promise<Admitted> {
   const result = await admitFile(ctx, args);
@@ -131,16 +195,46 @@ export async function fileStatus(ctx: QueryCtx | MutationCtx, storageId: Id<"_st
   return row?.status ?? null;
 }
 
-/** Whether a file may be handed out. Quarantined files never are. */
-export async function servable(ctx: QueryCtx | MutationCtx, storageId: Id<"_storage">): Promise<boolean> {
-  const status = await fileStatus(ctx, storageId);
-  return status === null || !QUARANTINED.includes(status);
+/** Whether a file is handed out: "ready", held while "checking", held after an "unfinished" check, or "refused". */
+export type FileGate = "ready" | "checking" | "unfinished" | "refused";
+
+export function gateOf(status: FileStatus | null): FileGate {
+  if (status === null || status === "clean" || status === "not_scanned") return "ready";
+  if (status === "checking") return "checking";
+  if (status === "scan_failed") return "unfinished";
+  return "refused";
 }
 
-/** A file's address, or null when it is quarantined. Use instead of ctx.storage.getUrl in reads. */
+/** What a person is told about a held file. Calm, and never "safe". */
+export const GATE_WORDS: Record<Exclude<FileGate, "ready">, { title: string; detail: string }> = {
+  checking: { title: "We're checking your document", detail: "It opens here as soon as the check finishes, usually within a minute." },
+  unfinished: { title: "We couldn't finish checking this document", detail: "It's kept, but it won't open until a check finishes. Try the check again, or upload the file again." },
+  refused: { title: "This file wasn't accepted", detail: "The file check didn't accept it, so it can't be opened. Upload a different copy." },
+};
+
+export async function fileGate(ctx: QueryCtx | MutationCtx, storageId: Id<"_storage">): Promise<FileGate> {
+  return gateOf(await fileStatus(ctx, storageId));
+}
+
+/** Whether a file may be handed out now. Only a ready file is. */
+export async function servable(ctx: QueryCtx | MutationCtx, storageId: Id<"_storage">): Promise<boolean> {
+  return (await fileGate(ctx, storageId)) === "ready";
+}
+
+/** A file's address, or null while it is held or when it is quarantined. Use instead of ctx.storage.getUrl in reads. */
 export async function fileUrl(ctx: QueryCtx | MutationCtx, storageId: Id<"_storage">): Promise<string | null> {
   if (!(await servable(ctx, storageId))) return null;
   return ctx.storage.getUrl(storageId);
+}
+
+/** A file for a screen: its address when ready, otherwise why it is held, so the screen can say so. */
+export type FileView = { url: string | null; gate: FileGate; words: string | null };
+
+export async function fileView(ctx: QueryCtx | MutationCtx, storageId: Id<"_storage">): Promise<FileView> {
+  const status = await fileStatus(ctx, storageId);
+  const gate = gateOf(status);
+  if (gate !== "ready") return { url: null, gate, words: gate === "refused" && status ? STATUS_WORDS[status] : GATE_WORDS[gate].title };
+  return { url: await ctx.storage.getUrl(storageId), gate, words: null };
 }
 
 // ── Signatures ─────────────────────────────────────────────────────────────────────────────────────

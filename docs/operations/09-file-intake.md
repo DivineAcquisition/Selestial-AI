@@ -28,13 +28,21 @@ Tests: `convex/fileIntake.test.ts`.
 
    | Status | Shown as | Served? |
    |---|---|---|
-   | `checking` | Checking file | Yes, to the people who could see it before (the inspection usually finishes in seconds) |
+   | `checking` | We're checking your document | **Held** until the check finishes (usually seconds) |
    | `not_scanned` | Ready (hover: "not scanned") | Yes |
    | `clean` | Ready | Yes |
-   | `scan_failed` | Ready (the virus check didn't finish) | Yes |
+   | `scan_failed` | We couldn't finish checking this document | **Held**, with "Try the check again" and "Upload it again" |
    | `rejected` | Not accepted: the file isn't the type it says | **No** |
    | `infected` | Not accepted: the virus check flagged it | **No** |
    | `missing` | Not accepted: the file didn't arrive | **No** |
+
+   The owner chose this "strict, staged" policy on December 12, 2026. Before it, `checking` and `scan_failed`
+   files were served.
+
+   - A failed scan is tried again 3 times (after 1, 4 and 10 minutes), held meanwhile, before it is recorded
+     `scan_failed`.
+   - `fileChecks.retry` lets a member of the company that keeps the file start the check again. It is
+     rate-limited to 10 per 10 minutes per company.
 
    No status says "safe". `clean` is recorded only when a configured scanner answers `clean`.
 
@@ -83,8 +91,39 @@ content checks and statuses, and signed, expiring file addresses. It does not wr
 
 ## Serving
 
-- **Every `getUrl` read refuses quarantined files.** All `ctx.storage.getUrl` calls in queries and mutations
-  go through `fileUrl`, which returns nothing for a quarantined file.
+- **Every read is held to the policy.**
+  - `ctx.storage.getUrl` calls in queries and mutations go through `fileUrl`, or through `fileView`, which also
+    says why a file is held.
+  - Actions that read a file's bytes go through `readStoredFile` (`convex/lib/files/read.ts`). This covers
+    sending a file to a model or a provider, or copying it to someone's Drive.
+  - A reader that finds a file still `checking` runs that first check itself, once, instead of reading an
+    unchecked file.
+  - A background reader that still finds the file held waits for it and tries again in 2 minutes: migration
+    imports, agreement files, receipts and Knowledge.
+- **Paths covered by readStoredFile:**
+  - Chat attachments, agent chat pictures and documents, and photo and video review;
+  - creative media sources (before any credit is held);
+  - migration imports, agreement text extraction, receipt reading, applicant documents;
+  - Knowledge files and recordings, and the Google Drive upload.
+- **Exempt reads:**
+  - the inspection itself, and the first-bytes checks of texting evidence and support attachments, which read a
+    file to judge it, not to use it;
+  - the rehearsal marker, which Selestial writes itself.
+- **Company Knowledge uploads are now recorded too** (`recordForInspection`, policy `knowledge`).
+  - They are scanned, without intake's type rules: Knowledge reads its own formats, HTML and Markdown included,
+    and never renders a file.
+  - A recording over 25 MB is recorded `not_scanned` without being loaded.
+  - The kept original's link (`originalUrl`) is held like any other file.
+- **Files stored before intake existed** have no record and stay served.
+  - `fileChecks.checkLegacy` gives them a background type check, started by a staff admin with
+    `fileChecks.startLegacyCheck`.
+  - It walks stored files a page at a time and skips anything stored in the last 3 hours.
+  - It checks only files with an upload type. Generic types and Selestial's own outputs (JSON, audio) are left
+    alone.
+  - A file whose bytes aren't what its type says is held (`rejected`, policy `legacy`). Every other file is
+    recorded `not_scanned`.
+  - A held legacy file is **never deleted**: staff review it from the overview.
+  - This has not been run on production.
 - **The signed routes refuse them too, and never render active content.** `/photos/`, `/quality-files/` and
   `/texting-evidence/` answer 404 for a quarantined file. They answer through `fileResponse`:
   - only raster images, PDFs and video open inline;
@@ -133,7 +172,8 @@ prove nothing).
 
 `fileChecks.sweep` runs hourly. It:
 
-- deletes the contents of quarantined files after 30 days, keeping the record;
+- deletes the contents of quarantined files after 30 days, keeping the record. Legacy files the type check
+  held are never deleted;
 - re-runs inspections stuck in `checking` for over 15 minutes.
 
 ## Staff view
@@ -141,7 +181,7 @@ prove nothing).
 `api.fileChecks.overview` (staff only) gives:
 
 - counts by status for the last 7 days;
-- the newest quarantined files, with their source, declared type, detected type and reason. File contents
-  are never shown.
+- the newest quarantined and held (`scan_failed`) files, with their source, declared type, detected type and
+  reason, and whether each is a legacy file. File contents are never shown.
 
 It has no screen in the staff console yet.

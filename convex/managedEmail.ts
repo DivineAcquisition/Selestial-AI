@@ -18,6 +18,7 @@ import { healthOf, MANAGED_WAITING, queueThreadEmail, resumeManagedWaiting } fro
 import { addressOf } from "./lib/email/senders";
 import { companyLetter } from "./lib/email/templates/company";
 import { notAllowed, notFound, userError } from "./lib/errors";
+import { fileView } from "./lib/files/intake";
 import { recordEvent, byMember } from "./lib/events";
 import { companyBrand } from "./lib/messaging/companyMail";
 import { allow } from "./lib/rateLimit";
@@ -442,7 +443,9 @@ export const openAttachment = companyMutation({
     await threadOf(ctx, email.threadId);
     const file = (email.attachments ?? [])[args.index];
     if (!file || file.state !== "stored" || !file.storageId) throw userError(file?.why ?? "This file isn't available.");
-    const url = await ctx.storage.getUrl(file.storageId);
+    const view = await fileView(ctx, file.storageId);
+    if (view.gate !== "ready") throw userError(`${view.words ?? "This file isn't available."}.`);
+    const url = view.url;
     if (!url) throw userError("This file isn't available any more.");
     await recordEvent(ctx, { companyId: ctx.companyId, type: "email.attachment_opened", actor: byMember(ctx), subject: { table: "emailInbound", id: email._id }, data: { index: args.index } });
     return { url, name: file.filename, type: file.contentType };

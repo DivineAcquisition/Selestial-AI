@@ -98,10 +98,36 @@ export type StartInput = {
   via?: "person" | "selestial";
   /** The person asked for deeper analysis. Only an Owner's own message gets it; anyone else's runs at the Strategic level. */
   deep?: boolean;
+  /** The sender's key for this message (see `sentBefore`). */
+  clientKey?: string;
 };
 
+/** A usable client key: 8 to 80 characters after trimming, or none. */
+export function cleanClientKey(key: string | undefined): string | undefined {
+  const clean = key?.trim().slice(0, 80);
+  return clean && clean.length >= 8 ? clean : undefined;
+}
+
+/**
+ * The message this person already sent with this key, in this company, if any. A retry of a send whose answer
+ * was lost finds it here and gets the same thread and run back: nothing is sent, charged or run twice.
+ */
+export async function sentBefore(ctx: MutationCtx, access: Pick<Access, "member" | "companyId">, clientKey: string | undefined): Promise<{ threadId: Id<"agentThreads">; runId: Id<"agentRuns"> } | null> {
+  const key = cleanClientKey(clientKey);
+  if (!key) return null;
+  const prior = await ctx.db
+    .query("agentThreadMessages")
+    .withIndex("by_member_client", (q) => q.eq("memberId", access.member._id).eq("clientKey", key))
+    .first();
+  if (!prior || prior.companyId !== access.companyId || !prior.runId) return null;
+  return { threadId: prior.threadId, runId: prior.runId };
+}
+
 /** Sends one message to an agent: a new chat when there is no thread. Returns where it went and the run that answers. */
-export async function startAgentChat(ctx: MutationCtx, access: Access, input: StartInput): Promise<{ threadId: Id<"agentThreads">; runId: Id<"agentRuns">; joined: boolean }> {
+export async function startAgentChat(ctx: MutationCtx, access: Access, input: StartInput): Promise<{ threadId: Id<"agentThreads">; runId: Id<"agentRuns">; joined: boolean; duplicate?: true }> {
+  const again = await sentBefore(ctx, access, input.clientKey);
+  if (again) return { ...again, joined: false, duplicate: true };
+  const clientKey = cleanClientKey(input.clientKey);
   const via = input.via ?? "person";
   const text = input.text.trim().slice(0, MESSAGE_CHARS);
   const images = input.images ?? [];
@@ -140,6 +166,7 @@ export async function startAgentChat(ctx: MutationCtx, access: Access, input: St
     text: via === "selestial" ? `Selestial AI: ${text}` : text,
     ...(images.length ? { images } : {}),
     ...(input.context ? { context: { path: input.context.path.slice(0, 200), ...(input.context.label ? { label: input.context.label.slice(0, 120) } : {}) } } : {}),
+    ...(clientKey ? { clientKey } : {}),
     createdAt: now,
   });
   const started = await enqueueAgentRun(ctx, {

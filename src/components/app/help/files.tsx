@@ -6,6 +6,7 @@ import { useRef, useState } from "react";
 
 import { messageOf } from "@/components/app/form";
 import { Paperclip } from "@/components/icons";
+import { useQuietly } from "@/lib/app/report-failure";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -20,6 +21,7 @@ type Local = { key: string; name: string; size: number; contentType: string; id:
  * bytes. Only files the server marked ready can be sent.
  */
 export function useAttachments(companyId: Id<"companies">) {
+  const quietly = useQuietly();
   const uploadUrl = useMutation(api.supportRequests.uploadUrl);
   const add = useMutation(api.supportRequests.addAttachment);
   const remove = useMutation(api.supportRequests.removeAttachment);
@@ -67,7 +69,7 @@ export function useAttachments(companyId: Id<"companies">) {
   function drop(key: string) {
     const file = files.find((row) => row.key === key);
     setFiles((before) => before.filter((row) => row.key !== key));
-    if (file?.id) void remove({ companyId, attachmentId: file.id }).catch(() => undefined);
+    if (file?.id) quietly(remove({ companyId, attachmentId: file.id }), "help.files.remove");
   }
 
   const readyIds = views.filter((view) => view.state === "ready").map((view) => view.id as Id<"supportAttachments">);

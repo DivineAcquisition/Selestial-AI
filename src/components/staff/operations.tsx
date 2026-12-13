@@ -74,6 +74,12 @@ const CHECK_LABEL: Record<string, string> = {
   messaging_billing: "Messaging settlement",
   messaging_attention: "Messaging balances",
   company_deletion: "Company deletions",
+  knowledge_erasure: "Knowledge erasures",
+  provider_health: "Provider accounts",
+  platform_sms: "Selestial's own texts",
+  client_failures: "App failures",
+  plan_payments: "Plan payments",
+  file_checks: "Upload checks",
 };
 
 const time = (at: number) => new Date(at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });

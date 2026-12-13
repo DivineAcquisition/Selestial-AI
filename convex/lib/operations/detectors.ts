@@ -15,6 +15,7 @@ import type { Area, Check, Kind, OpenState, Severity } from "./catalog";
 import { UNMETERED_WARNING, unmeteredWithoutReason } from "./readiness";
 import { ERASURE_REPORT_AFTER } from "../knowledge/schema";
 import { environment } from "../environment";
+import { parseFingerprint, WATCHED_KINDS } from "../failures";
 
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
@@ -1080,6 +1081,192 @@ const knowledgeErasures: Detector = {
   },
 };
 
+// ── Selestial's own screens ───────────────────────────────────────────────────────────────────────
+
+/**
+ * The same failure reported by several people's screens (convex/clientFailures.ts). One person on a bad
+ * connection is not an incident; the same server failure for three people, or a connection failure in three
+ * companies at once, is. Refusals working as intended (a rate limit, a missing permission) are never counted.
+ */
+const CLIENT_WINDOW = 30 * MINUTE;
+const CLIENT_PEOPLE = 3;
+const CLIENT_COMPANIES_NETWORK = 3;
+const CLIENT_ESCALATE_COMPANIES = 3;
+
+async function clientSignals(ctx: QueryCtx, now: number) {
+  return ctx.db
+    .query("opsSignals")
+    .withIndex("by_kind_at", (q) => q.eq("kind", "client_failure").gt("at", now - CLIENT_WINDOW))
+    .take(1000);
+}
+
+const clientFailures: Detector = {
+  check: "client_failures",
+  everyMinutes: 5,
+  async scan(ctx, now) {
+    const rows = await clientSignals(ctx, now);
+    return [...new Set(rows.map((row) => row.source))].map((fingerprint) => ref("client", fingerprint));
+  },
+  async evaluate(ctx, source, now) {
+    if (source.table !== "client") return null;
+    const parsed = parseFingerprint(source.id);
+    if (!parsed || !WATCHED_KINDS.has(parsed.kind)) return null;
+    const mine = (await clientSignals(ctx, now)).filter((row) => row.source === source.id);
+    const people = new Set(mine.map((row) => row.reporter)).size;
+    const companies = new Set(mine.map((row) => row.workspace)).size;
+    const enough = parsed.kind === "network" ? companies >= CLIENT_COMPANIES_NETWORK : people >= CLIENT_PEOPLE;
+    if (!enough) return null;
+    const kindWords = parsed.kind === "network" ? "couldn't reach Selestial" : parsed.kind === "server" ? "got a server error" : "failed in a way the screen couldn't name";
+    return {
+      key: `client_failure_repeated:${source.id}`,
+      kind: "client_failure_repeated",
+      area: "platform",
+      severity: companies >= CLIENT_ESCALATE_COMPANIES ? "high" : "medium",
+      state: companies >= CLIENT_ESCALATE_COMPANIES ? "needs_staff" : "investigating",
+      title: `${parsed.area} ${kindWords} for ${many(people, "person", "people")}`,
+      impact: `${many(people, "person", "people")} in ${many(companies, "company", "companies")} hit the same failure on ${parsed.route} in the last 30 minutes. The screen could only report it, so they may not have seen what failed.`,
+      nextAction: "Open the route in a test workspace and read the backend logs for the functions it calls. This closes on its own 30 minutes after the last report.",
+      diagnostics: `${source.id}; ${mine.length} reports; codes ${[...new Set(mine.map((row) => row.detail))].join(", ")}`,
+      source,
+      since: mine[0]?.at ?? now,
+      attempts: mine.length,
+    };
+  },
+};
+
+// ── Paying Selestial from the billing workspace ──────────────────────────────────────────────────
+
+/**
+ * A plan payment whose outcome is unknown (Stripe's answer was lost) is checked with Stripe every 15 minutes by
+ * reconcilePayments. Still unknown an hour later, a person looks: the Owner is told it is being checked and is
+ * never offered to pay twice, so it must not wait forever. A bank debit normally settles within a few business
+ * days; still processing after ten, it is worth a look too.
+ */
+const PAYMENT_UNKNOWN_AFTER = HOUR;
+const PAYMENT_PROCESSING_AFTER = 10 * DAY;
+
+const planPayments: Detector = {
+  check: "plan_payments",
+  everyMinutes: 15,
+  async scan(ctx, now) {
+    const unknown = await ctx.db
+      .query("billingRequests")
+      .withIndex("by_status_updated", (q) => q.eq("status", "unconfirmed").lt("updatedAt", now - PAYMENT_UNKNOWN_AFTER))
+      .take(50);
+    const slow = await ctx.db
+      .query("billingRequests")
+      .withIndex("by_status_updated", (q) => q.eq("status", "processing").lt("updatedAt", now - PAYMENT_PROCESSING_AFTER))
+      .take(50);
+    return [...unknown, ...slow].filter((row) => row.kind === "pay_invoice").map((row) => ref("billingRequests", row._id));
+  },
+  async evaluate(ctx, source, now) {
+    const row = await load(ctx, "billingRequests", source);
+    if (!row || row.kind !== "pay_invoice") return null;
+    if (row.status === "unconfirmed" && row.updatedAt < now - PAYMENT_UNKNOWN_AFTER) {
+      return {
+        key: `plan_payment_unconfirmed:${row.companyId}`,
+        kind: "plan_payment_unconfirmed",
+        area: "billing",
+        companyId: row.companyId,
+        provider: "stripe",
+        severity: "high",
+        state: "needs_staff",
+        title: "A plan payment's outcome is unknown",
+        impact: "The Owner paid an invoice and Stripe's answer was lost. They are told it is being checked and are not offered to pay again. The workspace may stay locked until it settles.",
+        nextAction: "Find the invoice in Stripe. If it was paid, the next check settles it; if not, tell the Owner it didn't go through and that they can pay again.",
+        diagnostics: `request ${row._id}, invoice ${row.target ?? "unknown"}, checked ${row.checks ?? 0} times`,
+        source,
+        since: row.updatedAt,
+        attempts: row.checks ?? 0,
+      };
+    }
+    if (row.status === "processing" && row.updatedAt < now - PAYMENT_PROCESSING_AFTER) {
+      return {
+        key: `plan_payment_processing_long:${row.companyId}`,
+        kind: "plan_payment_processing_long",
+        area: "billing",
+        companyId: row.companyId,
+        provider: "stripe",
+        severity: "medium",
+        state: "waiting_provider",
+        title: "A plan bank payment is still processing after 10 days",
+        impact: "The workspace stays open provisionally while the bank debit settles. If the debit fails, the plan locks again and the Owner is told.",
+        nextAction: "Check the payment in Stripe. A bank debit that is still pending there needs nothing; one that failed should already have reached Selestial by webhook.",
+        diagnostics: `request ${row._id}, invoice ${row.target ?? "unknown"}, checked ${row.checks ?? 0} times`,
+        source,
+        since: row.updatedAt,
+        attempts: row.checks ?? 0,
+      };
+    }
+    return null;
+  },
+};
+
+// ── Upload checks ─────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * An upload is held until its check finishes (convex/lib/files/intake.ts). One whose scan failed three times is
+ * held until someone asks for a new check; one still "checking" after half an hour lost its scheduled check.
+ * Several held at once usually means the scanning service is down.
+ */
+const FILE_STUCK_AFTER = 30 * MINUTE;
+const FILE_HELD_WITHIN = 7 * DAY;
+
+const fileChecks: Detector = {
+  check: "file_checks",
+  everyMinutes: 15,
+  async scan(ctx, now) {
+    const held = await ctx.db
+      .query("fileChecks")
+      .withIndex("by_status_updated", (q) => q.eq("status", "scan_failed").gt("updatedAt", now - FILE_HELD_WITHIN))
+      .take(100);
+    const stuck = await ctx.db
+      .query("fileChecks")
+      .withIndex("by_status_updated", (q) => q.eq("status", "checking").lt("updatedAt", now - FILE_STUCK_AFTER))
+      .take(100);
+    return [...held, ...stuck].map((row) => ref("fileChecks", row._id));
+  },
+  async evaluate(ctx, source, now) {
+    const row = await load(ctx, "fileChecks", source);
+    if (!row || row.deletedAt !== undefined) return null;
+    if (row.status === "scan_failed" && row.updatedAt > now - FILE_HELD_WITHIN) {
+      return {
+        key: "file_check_held",
+        kind: "file_check_held",
+        area: "platform",
+        severity: "medium",
+        state: "needs_staff",
+        title: "An upload is held because its check didn't finish",
+        impact: "The file is kept but can't be opened or used until a check finishes. The person was offered Try the check again and Upload it again.",
+        nextAction: "Check that the scanning service (FILE_SCAN_URL) answers. Once it does, the person's retry, or a new upload, settles it.",
+        diagnostics: `check ${row._id}, ${row.source}, ${row.reason ?? "no reason recorded"}`,
+        source,
+        since: row.updatedAt,
+        attempts: row.attempts ?? 0,
+        plural: (n) => ({ title: `${many(n, "upload is", "uploads are")} held because their check didn't finish`, impact: "These files are kept but can't be opened or used until a check finishes. Several at once usually means the scanning service is down." }),
+      };
+    }
+    if (row.status === "checking" && row.updatedAt < now - FILE_STUCK_AFTER) {
+      return {
+        key: "file_check_stuck",
+        kind: "file_check_stuck",
+        area: "platform",
+        severity: "medium",
+        state: "needs_staff",
+        title: "An upload's check never ran",
+        impact: "The file shows as being checked and can't be opened. Its scheduled check was lost.",
+        nextAction: "Check the scheduled jobs. Reading the file from an action brings its first check forward; a person can also upload it again.",
+        diagnostics: `check ${row._id}, ${row.source}, attempts ${row.attempts ?? 0}`,
+        source,
+        since: row.updatedAt,
+        attempts: row.attempts ?? 0,
+        plural: (n) => ({ title: `${many(n, "upload's check", "uploads' checks")} never ran`, impact: "These files show as being checked and can't be opened. Their scheduled checks were lost." }),
+      };
+    }
+    return null;
+  },
+};
+
 export const DETECTORS: readonly Detector[] = [
   agentWork,
   chatRuns,
@@ -1099,6 +1286,9 @@ export const DETECTORS: readonly Detector[] = [
   knowledgeErasures,
   providerHealth,
   platformSms,
+  clientFailures,
+  planPayments,
+  fileChecks,
 ];
 
 export function detectorFor(check: Check): Detector {

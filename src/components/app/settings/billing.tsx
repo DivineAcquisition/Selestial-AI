@@ -31,6 +31,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { money } from "@/lib/app/format";
 import { journeyArgs } from "@/lib/attribution/browser";
+import { useQuietly, useReportFailure } from "@/lib/app/report-failure";
 
 import { formatUnits } from "../../../../convex/lib/messagingBilling/money";
 
@@ -652,6 +653,8 @@ function Comparison({ catalog, current, canBuy, trialDays, holiday, free }: { ca
 
 /** A purchase or change in progress: Autumn's price and date, the Owner's confirmation, then the payment page if one is needed. */
 export function IntentDialog({ intentId, onClose, openedByClick = true }: { intentId: Id<"billingIntents">; onClose: () => void; openedByClick?: boolean }) {
+  const report = useReportFailure();
+  const quietly = useQuietly();
   const { companyId } = useCompany();
   const intent = useQuery(api.billing.intent, { companyId, intentId });
   // The Owner already asked for this: "Confirm and pay" here, or the portal / update-card button. Once billing hands
@@ -684,7 +687,7 @@ export function IntentDialog({ intentId, onClose, openedByClick = true }: { inte
   }, [openHostedCard]);
   // Closing is remembered, so a purchase that was closed is not put back in front of the Owner on the next visit.
   const close = () => {
-    void dismiss({ companyId, intentId }).catch(() => undefined);
+    quietly(dismiss({ companyId, intentId }), "billing.intent.dismiss");
     onClose();
   };
   if (intent === undefined) return null;
@@ -793,7 +796,7 @@ export function IntentDialog({ intentId, onClose, openedByClick = true }: { inte
           <div className="mt-2 flex gap-2">
             <Button size="sm" variant="primary" loading={busy} onClick={() => void run(async () => {
               // Campaign attribution and the advertising choice, refreshed as the plan checkout opens (convex/acquisition.ts). Never blocks paying.
-              if (intent.kind === "plan_change") await noteJourney({ companyId, journey: journeyArgs() }).catch(() => undefined);
+              if (intent.kind === "plan_change") await noteJourney({ companyId, journey: journeyArgs() }).catch((caught: unknown) => report(caught, "billing.journey"));
               setConfirmedHere(true);
               await confirm({ companyId, intentId });
             })}>

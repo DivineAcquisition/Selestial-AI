@@ -9,7 +9,7 @@
 | Lint, types, tests | `npx eslint --max-warnings 50` · `npm run typecheck` (the app) · `npx tsc --noEmit -p convex` (the backend) · `npx vitest run` |
 | Build (deploys nothing) and smoke | Fails if it holds `CONVEX_DEPLOY_KEY` or runs as a production build · `npm run build` with no backend and no keys · starts the built site and runs `tests/e2e/smoke.mjs` |
 | Interactions in a browser | Real screens over fixtures; mutations recorded, not sent (`tests/interaction/run.mjs`) |
-| Backend journeys (real sign-in, throwaway backend) | Starts a self-hosted Convex backend inside the job, deploys the commit to it, and runs `tests/backend/journeys.mjs` with real development-instance tokens. **Runs only when the `CLERK_SECRET_KEY` Actions secret (development key) is set**; otherwise it warns and checks nothing. |
+| Backend journeys (real sign-in, throwaway backend) | Starts a self-hosted Convex backend inside the job, deploys the commit to it, and runs `tests/backend/journeys.mjs` with real development-instance tokens. **Needs the `CLERK_SECRET_KEY` Actions secret (development key, `sk_test_…`); without it the job fails** rather than pass with nothing checked. It does not start on a pull request from a fork, which gets no secrets. |
 
 The build deploys the live backend only when `VERCEL_ENV=production` **and** `CONVEX_DEPLOY_KEY` is set
 (`scripts/build.mjs`). CI sets neither and holds no provider secret. Never add `CONVEX_DEPLOY_KEY` to the
@@ -54,7 +54,7 @@ GitHub › Settings › Branches › Add branch ruleset for `main`:
 
 - Require a pull request before merging.
 - Require status checks to pass: **Lint, types, tests**, **Build (deploys nothing) and smoke** and
-  **Interactions in a browser** (and **Backend journeys…** once its secret is set).
+  **Interactions in a browser** and **Backend journeys (real sign-in, throwaway backend)**.
 - Require branches to be up to date before merging.
 - Block force pushes; do not allow deletion.
 - Do not allow bypassing the above (include administrators).
@@ -74,7 +74,11 @@ or a merge while checks are still running. So the production build checks for it
   default, at most 40) or an unreadable answer from GitHub. Nothing is deployed, and the previous site and
   backend stay live.
 - Required checks by default: **Lint, types, tests**, **Build (deploys nothing) and smoke**, **Interactions
-  in a browser**. Override with `RELEASE_GATE_CHECKS` (comma-separated job names).
+  in a browser** and **Backend journeys (real sign-in, throwaway backend)**. Override with
+  `RELEASE_GATE_CHECKS` (comma-separated job names).
+- Backend journeys became required on December 13, 2026 (audit finding 04). Until then it reported success
+  even when its key was missing and nothing ran. **Set the `CLERK_SECRET_KEY` Actions secret before merging**:
+  without it the job fails, and so does every production build that waits for it.
 
 Settings, all on Vercel's **Production** environment only:
 
@@ -93,7 +97,9 @@ Settings, all on Vercel's **Production** environment only:
 - reruns (the newest attempt wins);
 - timeout;
 - an unreachable GitHub;
-- the bypass, which accepts only an exact SHA.
+- the bypass, which accepts only an exact SHA;
+- Backend journeys is required, a skipped run stops a release, and the job fails without its key (the test
+  reads `.github/workflows/ci.yml`).
 
 It has **not** run inside a real Vercel production build yet. The first production build after merge is
 its first real run. Check that build's log for the line `Release gate: …`.

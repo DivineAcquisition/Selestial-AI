@@ -10,7 +10,7 @@ import { Composer, type Outgoing } from "@/components/app/chat/composer";
 import { useCompany } from "@/components/app/company";
 import { Check, ChevronDown, CircleDashed, FileText, Hand, Loader2, Plus, TriangleAlert, X } from "@/components/icons";
 import { Button } from "@/components/ui/button";
-import { newClientKey } from "@/lib/app/chat/session";
+import { useRetryKey } from "@/lib/app/retry-key";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -195,6 +195,8 @@ export function Conversation({ data, setup, seed, preview }: { data: Workspace; 
   const open = useMutation(api.recruiterSetup.open);
   const send = useMutation(api.chat.send);
   const stop = useMutation(api.chat.stop);
+  // The same message tried again after an error keeps its key, so the server answers it once (audit finding 06).
+  const sendKey = useRetryKey("recruiter-setup");
   const [mode, setMode] = useState<"choose" | "paste" | "existing">("choose");
   const [form, setForm] = useState(false);
   const [skipped, setSkipped] = useState<Set<string>>(new Set());
@@ -222,11 +224,12 @@ export function Conversation({ data, setup, seed, preview }: { data: Workspace; 
       companyId,
       conversationId: conversationId ?? undefined,
       text,
-      clientKey: newClientKey(),
+      clientKey: sendKey.key(JSON.stringify([conversationId, text, files.map((file) => file.storageId)])),
       origin: { kind: "recruiter_setup", setupId },
       draftRevision: setup?.revision,
       attachments: files.map((file) => ({ storageId: file.storageId as Id<"_storage">, name: file.name })),
     });
+    sendKey.done();
     setStarted(result.conversationId as string);
   };
   const onSend = (outgoing: Outgoing) => submit(outgoing.text, outgoing.files);

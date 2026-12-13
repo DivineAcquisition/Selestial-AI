@@ -56,6 +56,9 @@ export const CHECKS = [
   "knowledge_erasure",
   "provider_health",
   "platform_sms",
+  "client_failures",
+  "plan_payments",
+  "file_checks",
 ] as const;
 export type Check = (typeof CHECKS)[number];
 export const checkValidator = literals(CHECKS);
@@ -98,6 +101,9 @@ export const KINDS = [
   "messaging_unmetered",
   "early_offer_switch",
   "billing_dispute",
+  // Paying Selestial's own invoices from the billing workspace (convex/billingWorkspace.ts).
+  "plan_payment_unconfirmed",
+  "plan_payment_processing_long",
   // Company deletion (convex/companyDeletion.ts)
   "company_deletion_due",
   "company_deletion_failed",
@@ -110,6 +116,11 @@ export const KINDS = [
   // Selestial's own texts (convex/platformSms.ts).
   "verification_abuse",
   "platform_sms_failing",
+  // Selestial's own screens: the same failure for several people (convex/clientFailures.ts).
+  "client_failure_repeated",
+  // Uploads held because their check didn't finish (convex/fileChecks.ts).
+  "file_check_held",
+  "file_check_stuck",
   // Grouped: one provider failing for several companies at once.
   "provider_outage",
 ] as const;
@@ -158,6 +169,11 @@ export const KIND_LABELS: Record<Kind, string> = {
   telnyx_balance_low: "Telnyx account balance low",
   verification_abuse: "Unusual sign-in code traffic",
   platform_sms_failing: "Selestial's own texts failing",
+  client_failure_repeated: "Same app failure for several people",
+  plan_payment_unconfirmed: "Plan payment outcome unknown",
+  plan_payment_processing_long: "Plan bank payment still processing",
+  file_check_held: "Upload held: its check didn't finish",
+  file_check_stuck: "Upload check never ran",
   provider_outage: "Provider failing for several companies",
 };
 

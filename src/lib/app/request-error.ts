@@ -1,12 +1,14 @@
 import { ConvexError } from "convex/values";
 
 import { NOT_ALLOWED, NOT_FOUND } from "../../../convex/lib/errors";
+import { kindOfCode, type FailureKind } from "../../../convex/lib/failures";
 import { publicMessage } from "../../../convex/lib/publicMessage";
 
 /** Explicitly authored local validation copy. Never wrap a caught exception in this. */
 export class InputNotice extends Error {}
 
 const UNKNOWN = "We couldn't confirm the result. Check the latest activity before trying again.";
+const NETWORK_WORDS = /failed to fetch|network|connection lost|websocket|load failed|timed? ?out/i;
 const NETWORK = "Selestial couldn't be reached. Once you're back online, check whether the change went through before trying again.";
 
 export function messageOf(error: unknown, unavailable = "This item is unavailable. Check that you’re in the right workspace or ask your administrator for help."): string {
@@ -24,7 +26,7 @@ export function messageOf(error: unknown, unavailable = "This item is unavailabl
       return publicMessage(message) ?? UNKNOWN;
     }
   }
-  if (error instanceof Error && /failed to fetch|network|connection lost|websocket|load failed|timed? ?out/i.test(error.message)) return NETWORK;
+  if (error instanceof Error && NETWORK_WORDS.test(error.message)) return NETWORK;
   return UNKNOWN;
 }
 
@@ -41,3 +43,19 @@ export function codeOf(error: unknown): string | null {
     return null;
   }
 }
+
+/**
+ * What kind of failure this was (convex/lib/failures.ts), from its code and never from its words, except to
+ * recognize a lost connection or the server's own uncaught "Server Error".
+ */
+export function failureKind(error: unknown): FailureKind {
+  const byCode = kindOfCode(codeOf(error));
+  if (byCode) return byCode;
+  if (typeof navigator !== "undefined" && navigator.onLine === false) return "network";
+  const message = error instanceof Error ? error.message : "";
+  if (NETWORK_WORDS.test(message)) return "network";
+  if (/unauthenticated|not authenticated|sign(ed)? ?in again/i.test(message)) return "signed_out";
+  if (/server error/i.test(message)) return "server";
+  return "unknown";
+}
+

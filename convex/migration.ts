@@ -21,6 +21,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { noticeInApp } from "./lib/activation/notices";
+import { readStoredFile } from "./lib/files/read";
 import { companyQuery, managerMutation, managerQuery, ownerMutation, ownerQuery, type MemberAccess } from "./lib/builders";
 import { bookAhead, seriesDays } from "./lib/clients/plans";
 import { authorityFor } from "./lib/authority";
@@ -326,11 +327,18 @@ export const readFile = internalAction({
     const file = await ctx.runQuery(internal.migration.fileToRead, args);
     if (!file) return null;
     const failed = (why: string) => ctx.runMutation(internal.migration.fileFailed, { fileId: args.fileId, why });
-    const blob = await ctx.storage.get(file.storageId);
-    if (!blob) {
-      await failed("The file could not be read from storage. Upload it again.");
+    const read = await readStoredFile(ctx, file.storageId);
+    if (!read.ok) {
+      // A check waiting to be tried again: read once it has finished.
+      if (read.gate === "checking") {
+        await ctx.scheduler.runAfter(2 * 60_000, internal.migration.readFile, args);
+        return null;
+      }
+      // A file intake refused for its type is, here, a file that isn't a CSV: said in this page's own words.
+      await failed(read.gate === "missing" ? "The file could not be read from storage. Upload it again." : read.gate === "refused" ? "This file is not a CSV, so it wasn't read. Save it as CSV and upload that." : read.words);
       return null;
     }
+    const blob = read.blob;
     const bytes = new Uint8Array(await blob.arrayBuffer());
     if (bytes[0] === 0x50 && bytes[1] === 0x4b) {
       await failed("This is an Excel or other zipped file, not a CSV. Save it as CSV and upload that.");

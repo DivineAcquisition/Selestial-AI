@@ -11,6 +11,7 @@ import { ArrowLeft, CheckCircle2, Flag, LifeBuoy, Loader2, Mail, SendIcon } from
 import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/selection";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useQuietly } from "@/lib/app/report-failure";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -141,6 +142,7 @@ export function RequestThread({
   /** 1 when the request is the page itself (its own address), 2 inside Help. */
   titleLevel?: 1 | 2;
 }) {
+  const quietly = useQuietly();
   const data = useQuery(api.supportRequests.get, { companyId, requestId });
   const markSeen = useMutation(api.supportRequests.markSeen);
   const confirm = useMutation(api.supportRequests.confirmResolved);
@@ -151,8 +153,8 @@ export function RequestThread({
 
   const unread = data?.request.unread ?? false;
   useEffect(() => {
-    if (unread && !readOnly) void markSeen({ companyId, requestId }).catch(() => undefined);
-  }, [unread, readOnly, markSeen, companyId, requestId]);
+    if (unread && !readOnly) quietly(markSeen({ companyId, requestId }), "help.requests.seen");
+  }, [unread, readOnly, markSeen, companyId, requestId, quietly]);
 
   if (data === undefined) {
     return (

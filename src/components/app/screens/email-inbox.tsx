@@ -19,6 +19,7 @@ import { AlertTriangle, Paperclip } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useQuietly } from "@/lib/app/report-failure";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -102,6 +103,7 @@ export function EmailInbox({ initialThread }: { initialThread?: string | null })
 }
 
 function Thread({ threadId }: { threadId: Id<"emailThreads"> }) {
+  const quietly = useQuietly();
   const { companyId } = useCompany();
   const view = useQuery(api.managedEmail.thread, { companyId, threadId });
   const markRead = useMutation(api.managedEmail.markRead);
@@ -111,8 +113,8 @@ function Thread({ threadId }: { threadId: Id<"emailThreads"> }) {
   const openFile = useMutation(api.managedEmail.openAttachment);
   const { busy, error, run } = useRun();
   useEffect(() => {
-    if (view?.unread) void markRead({ companyId, threadId }).catch(() => undefined);
-  }, [view?.unread, companyId, threadId, markRead]);
+    if (view?.unread) quietly(markRead({ companyId, threadId }), "inbox.email.read");
+  }, [view?.unread, companyId, threadId, markRead, quietly]);
   if (view === undefined) return <Skeleton className="h-96 rounded-2xl" />;
   return (
     <Panel

@@ -6,7 +6,7 @@
  *  - incidentUpdates   what happened to an incident, in order: opened, state changes, recovery seen, notes
  *  - monitorChecks     when each check last started and last finished, so a check that stopped shows as stale
  *  - opsSignals        failures that leave no record of their own (a provider callback that could not be
- *                      processed), kept a week for the checks to read
+ *                      processed, a screen's failure it could only report), kept a week for the checks to read
  *
  * Nothing here holds a secret, a token or a message body. Recipients and addresses are masked.
  */
@@ -167,8 +167,10 @@ export const operationsTables = {
     /**
      * `webhook_failed`: a provider callback threw. `provider_probe`: the hourly read-only check of a provider
      * account (convex/providerHealth.ts): its key works, it answers, and what balance it has left.
+     * `client_failure`: a screen hit a failure it could only report (convex/clientFailures.ts). Its source is
+     * the failure's fingerprint (area, kind, route with identifiers removed) and its detail the refusal's code.
      */
-    kind: v.union(v.literal("webhook_failed"), v.literal("provider_probe")),
+    kind: v.union(v.literal("webhook_failed"), v.literal("provider_probe"), v.literal("client_failure")),
     /** Where it happened, for example the webhook path /webhooks/telnyx, or the provider probed. */
     source: v.string(),
     /** The error's first line, without request contents. */
@@ -178,5 +180,11 @@ export const operationsTables = {
     outcome: v.optional(v.union(v.literal("ok"), v.literal("refused"), v.literal("unreachable"))),
     /** What the provider account can still spend, in units of $0.0001 (USD only). */
     balanceUnits: v.optional(v.number()),
+    /**
+     * A client failure's reporter and workspace, each as a one-way hash, so a check can count how many people
+     * and companies hit it without the signal naming anyone.
+     */
+    reporter: v.optional(v.string()),
+    workspace: v.optional(v.string()),
   }).index("by_kind_at", ["kind", "at"]),
 };

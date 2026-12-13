@@ -14,6 +14,8 @@ import { MessagesSquare } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetPopup, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
+import { messageOf } from "@/lib/app/request-error";
+import { useQuietly } from "@/lib/app/report-failure";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -91,6 +93,8 @@ function TextConversations({ tabs }: { tabs: React.ReactNode }) {
   const asked = params.get("view");
   const [chosen, setView] = useState<View | null>(asked && VIEW_IDS.has(asked) ? (asked as View) : null);
   const [query, setQuery] = useState("");
+  // A keyboard shortcut that didn't go through says so; before, the conversation simply stayed put (audit finding 07).
+  const [shortcutProblem, setShortcutProblem] = useState<string | null>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const composer = useRef<ComposerHandle>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -157,7 +161,8 @@ function TextConversations({ tabs }: { tabs: React.ReactNode }) {
         event.preventDefault();
         const following = rows[at + 1] ?? rows[at - 1] ?? null;
         const work = key === "e" ? markDone({ companyId, conversationId: current }) : snooze({ companyId, conversationId: current, until: snoozeChoices(Date.now())[1]!.until });
-        void work.then(() => go({ c: following?.conversationId ?? null })).catch(() => undefined);
+        setShortcutProblem(null);
+        void work.then(() => go({ c: following?.conversationId ?? null })).catch((caught: unknown) => setShortcutProblem(`${key === "e" ? "Not marked done" : "Not snoozed"}: ${messageOf(caught)}`));
       }
     }
     window.addEventListener("keydown", onKey);
@@ -211,6 +216,14 @@ function TextConversations({ tabs }: { tabs: React.ReactNode }) {
     <>
       {/* On a phone an open conversation gets the whole screen; the list's Back brings the heading back. */}
       <div className={cn(showThread && "hidden @3xl/main:block")}>{header}</div>
+      {shortcutProblem ? (
+        <p role="status" className="mb-2 flex items-center justify-between gap-3 rounded-lg border border-[#e2d9ff] bg-[#f8f9fc] px-3 py-2 text-xs text-strong">
+          <span>{shortcutProblem}</span>
+          <button type="button" onClick={() => setShortcutProblem(null)} className="font-medium text-[#5126c7] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500">
+            Dismiss
+          </button>
+        </p>
+      ) : null}
       <div
         className={cn(
           "grid h-[var(--inbox-h)] min-h-[28rem] overflow-hidden rounded-2xl border border-border bg-card shadow-xs",
@@ -279,6 +292,7 @@ function DetailsLoader({ conversationId, overview }: { conversationId: Id<"smsCo
  * it open and who is writing, refreshed every 20 seconds.
  */
 function ThreadPane({ conversationId, overview, now, composer, onBack, onDetails, detailsOpen }: { conversationId: Id<"smsConversations">; overview: Overview; now: number; composer: React.RefObject<ComposerHandle | null>; onBack: () => void; onDetails: () => void; detailsOpen: boolean }) {
+  const quietly = useQuietly();
   const { companyId } = useCompany();
   const thread = useQuery(api.inbox.thread, { companyId, conversationId });
   const markRead = useMutation(api.inbox.markRead);
@@ -291,29 +305,29 @@ function ThreadPane({ conversationId, overview, now, composer, onBack, onDetails
   useEffect(() => {
     // Only a conversation a person can see is read: on a phone the list can be showing instead.
     if (!thread || pane.current?.offsetParent === null || document.visibilityState !== "visible") return;
-    if (lastIn > thread.readAt || thread.readAt === 0) void markRead({ companyId, conversationId }).catch(() => undefined);
-  }, [thread, lastIn, companyId, conversationId, markRead]);
+    if (lastIn > thread.readAt || thread.readAt === 0) quietly(markRead({ companyId, conversationId }), "inbox.read");
+  }, [thread, lastIn, companyId, conversationId, markRead, quietly]);
 
   useEffect(() => {
     const beat = () => {
       if (pane.current?.offsetParent === null || document.visibilityState !== "visible") return;
-      void heartbeat({ companyId, conversationId, typing: typing.current }).catch(() => undefined);
+      quietly(heartbeat({ companyId, conversationId, typing: typing.current }), "inbox.presence");
     };
     beat();
     const timer = setInterval(beat, 20_000);
     return () => {
       clearInterval(timer);
-      void leave({ companyId, conversationId }).catch(() => undefined);
+      quietly(leave({ companyId, conversationId }), "inbox.presence");
     };
-  }, [companyId, conversationId, heartbeat, leave]);
+  }, [companyId, conversationId, heartbeat, leave, quietly]);
 
   const onTyping = useCallback(
     (next: boolean) => {
       if (typing.current === next) return;
       typing.current = next;
-      void heartbeat({ companyId, conversationId, typing: next }).catch(() => undefined);
+      quietly(heartbeat({ companyId, conversationId, typing: next }), "inbox.presence");
     },
-    [heartbeat, companyId, conversationId],
+    [heartbeat, companyId, conversationId, quietly],
   );
 
   if (thread === undefined) {

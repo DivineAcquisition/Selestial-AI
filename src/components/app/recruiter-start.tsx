@@ -31,6 +31,7 @@ import { Logo } from "@/components/brand/logo";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { trackDemo, trackOnce } from "@/lib/demo/analytics";
+import { useQuietly } from "@/lib/app/report-failure";
 
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
@@ -45,6 +46,7 @@ const WHY_NOT: Record<string, { title: string; body: string }> = {
 };
 
 export function RecruiterStart() {
+  const quietly = useQuietly();
   const { companyId, name, role } = useCompany();
   const router = useRouter();
   const owner = role === "owner";
@@ -67,8 +69,8 @@ export function RecruiterStart() {
   useEffect(() => {
     if (!owner || entered.current) return;
     entered.current = true;
-    void enter({ companyId }).catch(() => undefined);
-  }, [owner, companyId, enter]);
+    quietly(enter({ companyId }), "recruiter.start.enter");
+  }, [owner, companyId, enter, quietly]);
 
   // Back from checkout: the return proves nothing, so the page waits for billing to confirm it, asking
   // billing to check again a few times (it is limited on the server), and never offers to buy again meanwhile.

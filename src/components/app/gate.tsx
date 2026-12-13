@@ -8,7 +8,6 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { Recovery } from "@/components/app/recovery";
 import { ConnectionNotice } from "@/components/app/connection-notice";
 import { AgentDock } from "@/components/app/agent-dock";
 import { LockedGate, PaymentWarning } from "@/components/app/billing/locked";
@@ -54,6 +53,8 @@ import { ReturnToRecruiterSetup, ReturnToSetup } from "@/components/app/setup/re
 import { TimeZonePicker, zoneHint } from "@/components/app/setup/time-zone";
 import { allowedDuringRecruiterSetup, allowedDuringSetup, isSetupPage, RECRUITER_SETUP_ROOT } from "../../../convex/lib/setup/routes";
 import { AUTH, withNext } from "@/lib/auth/routes";
+import { mayRecoverAutomatically, returnTo } from "@/lib/auth/recovery";
+import { backoffDelay, RETRY_RULES } from "@/lib/app/retry-policy";
 
 import { api } from "../../../convex/_generated/api";
 import { currentVersion } from "../../../convex/lib/trust/documents";
@@ -354,14 +355,14 @@ function WorkspaceInner({ companyId, role, userId, businesses, onSwitch, support
   );
   if (inSetup) {
     return (
-      <CompanyProvider company={{ companyId, name: company.name, timezone: company.timezone, role }}>
+      <CompanyProvider company={{ companyId, name: company.name, timezone: company.timezone, role, userId }}>
         {banner ? <div className="sticky top-0 z-header">{banner}</div> : null}
         <TutorialHost welcome>{children}</TutorialHost>
       </CompanyProvider>
     );
   }
   return (
-    <CompanyProvider company={{ companyId, name: company.name, timezone: company.timezone, role }}>
+    <CompanyProvider company={{ companyId, name: company.name, timezone: company.timezone, role, userId }}>
       <TutorialHost welcome={!support}>
       <UpgradeProvider>
       <NavOwnerProvider>
@@ -416,7 +417,21 @@ function useConfirmVerifiedAccount(hasCompany: boolean) {
   useEffect(() => {
     if (!hasCompany || ran.current) return;
     ran.current = true;
-    void confirm({}).catch(() => undefined);
+    // Nothing waits on this, so a failure isn't shown. It is tried again a few times with backoff (the "read"
+    // rule: the call is idempotent), and then left for the next visit, never retried in a loop.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let live = true;
+    const attempt = (n: number) => {
+      confirm({}).catch(() => {
+        if (!live || n >= RETRY_RULES.read.retries) return;
+        timer = setTimeout(() => attempt(n + 1), backoffDelay(RETRY_RULES.read, n + 1));
+      });
+    };
+    attempt(0);
+    return () => {
+      live = false;
+      if (timer) clearTimeout(timer);
+    };
   }, [hasCompany, confirm]);
 }
 
@@ -506,9 +521,52 @@ function ToSignIn() {
   const router = useRouter();
   const pathname = usePathname();
   useEffect(() => {
-    router.replace(withNext(AUTH.login, pathname));
+    // The whole address, query included: a checkout or onboarding return must survive signing in.
+    router.replace(withNext(AUTH.login, returnTo(pathname, window.location.search)));
   }, [pathname, router]);
   return <Loading />;
+}
+
+/**
+ * The sign-in service knows this person, but the record did not accept their session (an expired or refused token,
+ * or a setup gap). The page tries once by itself, remembered for this tab so it can never loop; then the person
+ * can try again or sign in again, coming back to this same page.
+ */
+function SessionNotAccepted() {
+  const { signOut } = useAuth();
+  const [automatic] = useState(() => (typeof window === "undefined" ? false : mayRecoverAutomatically(safeSessionStorage(), Date.now())));
+  const [leaving, setLeaving] = useState(false);
+  useEffect(() => {
+    if (!automatic) return;
+    const timer = setTimeout(() => window.location.reload(), 1500);
+    return () => clearTimeout(timer);
+  }, [automatic]);
+  if (automatic) return <Loading />;
+  const signInAgain = () => {
+    setLeaving(true);
+    const back = returnTo(window.location.pathname, window.location.search);
+    void signOut({ redirectUrl: withNext(AUTH.login, back) }).catch(() => window.location.assign(withNext(AUTH.login, back)));
+  };
+  return (
+    <main className="mx-auto max-w-md px-5 py-20 text-center">
+      <h1 className="text-xl font-semibold text-strong">We couldn’t confirm your sign-in</h1>
+      <p role="alert" className="my-3 text-sm text-muted-foreground">You’re signed in, but your workspace didn’t accept the session. Trying again usually fixes it. If it doesn’t, sign in again and you’ll come back to this page.</p>
+      <div className="flex items-center justify-center gap-4">
+        <button type="button" className="min-h-11 rounded-xl bg-brand-500 px-4 text-sm font-medium text-white" onClick={() => window.location.reload()}>Try again</button>
+        <button type="button" disabled={leaving} className="font-medium text-[#5126c7] underline-offset-4 hover:underline disabled:opacity-60" onClick={signInAgain}>
+          {leaving ? "Signing out…" : "Sign in again"}
+        </button>
+      </div>
+    </main>
+  );
+}
+
+function safeSessionStorage(): Storage | null {
+  try {
+    return window.sessionStorage;
+  } catch {
+    return null;
+  }
 }
 
 /** A support session that ended or was never this person's: nothing of the company is shown. */
@@ -550,10 +608,7 @@ function SignedIn({ children }: { children: React.ReactNode }) {
   const [supportSessionId] = useState(() => (typeof window === "undefined" ? null : readSupportSession()));
   if (isLoading || !isLoaded) return <Loading />;
   if (!isSignedIn || !userId) return <ToSignIn />;
-  if (!isAuthenticated) {
-    // The sign-in service knows this person, but the record did not accept their session. That is a setup gap.
-    return <Recovery retry={() => window.location.reload()} />;
-  }
+  if (!isAuthenticated) return <SessionNotAccepted />;
   if (supportSessionId) return <SupportWorkspace key={userId} sessionId={supportSessionId as Id<"supportSessions">} userId={userId}>{children}</SupportWorkspace>;
   if (presenterDemoBuild()) return <PresenterGuard userId={userId}>{children}</PresenterGuard>;
   return <Companies key={userId} userId={userId}>{children}</Companies>;

@@ -19,7 +19,7 @@ import { useConfirm } from "@/components/ui/fields/confirm";
 import { Sheet, SheetPanel, SheetPopup, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { changePath, EDITOR_SECTIONS, SERVICES_ROOT, sectionOf, type EditorSection } from "@/lib/app/services";
-import { newClientKey } from "@/lib/app/chat/session";
+import { useRetryKey } from "@/lib/app/retry-key";
 import { EmptyState } from "@/components/app/agentic";
 import { cn } from "@/lib/utils";
 
@@ -92,6 +92,8 @@ function ServiceWorkspace({ view, costs, canSeeCosts }: { view: View; costs: Cos
   const [finishing, setFinishing] = useState(params?.get("finish") === "1");
   const found = useQuery(api.services.assistant, { companyId, serviceId: view.service.id });
   const sendChat = useMutation(api.chat.send);
+  // The same message tried again after an error keeps its key, so it is answered once (audit finding 06).
+  const askKey = useRetryKey("service-ask");
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latest = useRef({ spec: draft.spec, revision: draft.revision });
   const dirty = canonical(spec) !== canonical(base.spec);
@@ -195,7 +197,8 @@ function ServiceWorkspace({ view, costs, canSeeCosts }: { view: View; costs: Cos
   const askNow = async (text: string) => {
     const revision = await settle();
     if (revision === null) throw new InputNotice("Your latest edits aren't saved yet, so nothing was sent. Resolve the save above, then try again.");
-    await sendChat({ companyId, conversationId: found?.conversationId ?? undefined, text, clientKey: newClientKey(), origin: { kind: "service_draft", serviceId: view.service.id }, draftRevision: revision, page: window.location.pathname });
+    await sendChat({ companyId, conversationId: found?.conversationId ?? undefined, text, clientKey: askKey.key(text), origin: { kind: "service_draft", serviceId: view.service.id }, draftRevision: revision, page: window.location.pathname });
+    askKey.done();
     open("assistant");
   };
   const ask = (text: string) => {
@@ -433,6 +436,8 @@ function AssistantPanel({ serviceId, settle, seed }: { serviceId: Id<"services">
   const conversationId = started ?? found?.conversationId ?? null;
   const thread = useQuery(api.chat.thread, conversationId ? { companyId, conversationId } : "skip");
   const send = useMutation(api.chat.send);
+  // The same message tried again after an error keeps its key, so it is answered once (audit finding 06).
+  const sendKey = useRetryKey("service-chat");
   const stop = useMutation(api.chat.stop);
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -455,7 +460,8 @@ function AssistantPanel({ serviceId, settle, seed }: { serviceId: Id<"services">
         // Unsaved edits are saved first, so Selestial works from exactly what is on screen.
         const revision = await settle();
         if (revision === null) throw new InputNotice("Your latest edits aren't saved yet, so nothing was sent. Resolve the save above, then ask again.");
-        const result = await send({ companyId, conversationId: conversationId ?? undefined, text: message, clientKey: newClientKey(), origin: { kind: "service_draft", serviceId }, draftRevision: revision, page: typeof window === "undefined" ? undefined : window.location.pathname });
+        const result = await send({ companyId, conversationId: conversationId ?? undefined, text: message, clientKey: sendKey.key(`${conversationId}:${message}`), origin: { kind: "service_draft", serviceId }, draftRevision: revision, page: typeof window === "undefined" ? undefined : window.location.pathname });
+        sendKey.done();
         setStarted(result.conversationId as string);
         setText("");
       } catch (caught) {
@@ -464,7 +470,7 @@ function AssistantPanel({ serviceId, settle, seed }: { serviceId: Id<"services">
         setSending(false);
       }
     },
-    [companyId, conversationId, send, sending, serviceId, settle],
+    [companyId, conversationId, send, sendKey, sending, serviceId, settle],
   );
 
   return (

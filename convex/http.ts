@@ -565,7 +565,7 @@ http.route({
     verify: async (request) => /^[A-Za-z0-9_-]{32}$/.test(new URL(request.url).pathname.slice("/texting-review/".length)),
     handler: async (ctx, request) => {
       const storageId = await ctx.runQuery(internal.textingCase.reviewCopyFile, { token: new URL(request.url).pathname.slice("/texting-review/".length) });
-      const file = storageId ? await ctx.storage.get(storageId) : null;
+      const file = storageId && (await ctx.runQuery(internal.fileChecks.servableFile, { storageId })) ? await ctx.storage.get(storageId) : null;
       if (!file) return null;
       return new Response(file, { status: 200, headers: { "content-type": file.type || "application/octet-stream", "cache-control": "public, max-age=300", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff", "x-robots-tag": "noindex", "content-security-policy": "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox" } });
     },

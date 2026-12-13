@@ -17,6 +17,7 @@ import { driveIdFrom, pickerConfig, pickFromDrive } from "@/lib/app/google-picke
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { Checkbox, Select } from "@/components/ui/selection";
+import { useQuietly } from "@/lib/app/report-failure";
 
 export type Feature = "drive" | "sheets" | "calendar" | "business_profile" | "ads" | "conversions";
 const PURPOSES = ["photos", "resumes", "agreements", "reports", "creative", "documents"] as const;
@@ -248,6 +249,7 @@ type ChoiceKind = "calendars" | "locations" | "ads_accounts" | "conversion_actio
 
 /** What Google offers to pick from, listed as soon as it opens. */
 function ChooseFromList({ companyId, kind, title, empty, options }: { companyId: Id<"companies">; kind: ChoiceKind; title: string; empty: string; options: { kind: Kind; label: string }[] }) {
+  const quietly = useQuietly();
   const choices = useQuery(api.google.choices, { companyId, kind });
   const refresh = useMutation(api.google.refreshChoices);
   const add = useMutation(api.google.addResource);
@@ -257,9 +259,9 @@ function ChooseFromList({ companyId, kind, title, empty, options }: { companyId:
   useEffect(() => {
     if (choices === null && !asked.current) {
       asked.current = true;
-      void refresh({ companyId, kind }).catch(() => undefined);
+      quietly(refresh({ companyId, kind }), "integrations.google.refresh");
     }
-  }, [choices, companyId, kind, refresh]);
+  }, [choices, companyId, kind, refresh, quietly]);
   return (
     <div className="grid gap-2 rounded-lg border border-border p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">

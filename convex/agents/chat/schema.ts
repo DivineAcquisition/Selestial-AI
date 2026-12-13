@@ -38,11 +38,17 @@ export const agentChatTables = {
     context: v.optional(v.object({ path: v.string(), label: v.optional(v.string()) })),
     /** The run that answers (user) or that this post is about (agent). */
     runId: v.optional(v.id("agentRuns")),
+    /**
+     * Chosen by the sender's browser for each message, so a send retried after a dropped connection finds the
+     * first one instead of starting a second run (audit finding 06). Absent on older rows and agent posts.
+     */
+    clientKey: v.optional(v.string()),
     createdAt: v.number(),
   })
     .index("by_company_created", ["companyId", "createdAt"])
     .index("by_thread_created", ["threadId", "createdAt"])
-    .index("by_thread_run", ["threadId", "runId"]),
+    .index("by_thread_run", ["threadId", "runId"])
+    .index("by_member_client", ["memberId", "clientKey"]),
 
   /** A picture attached in agent chat, claimed by the person who uploaded it. Keeps the file from being taken by another record. */
   agentChatFiles: defineTable({

@@ -6,7 +6,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { addMember, company, dispatchCleaner, NOW, refusal, runSteps, start, type T } from "../tests/harness";
+import { addMember, company, dispatchCleaner, finishFileChecks, NOW, refusal, runSteps, start, type T } from "../tests/harness";
 import { fakeStripe } from "../tests/fakeStripe";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
@@ -394,9 +394,12 @@ describe("a residential booking with no payment", () => {
 
   it("shows only images the company itself uploaded, and never SVG", async () => {
     const s = await setup();
-    const store = (type: string) => s.t.run(async (ctx) => ctx.storage.store(new Blob([new Uint8Array([137, 80, 78, 71, 1, 2, 3])], { type })));
+    const store = (type: string) => s.t.run(async (ctx) => ctx.storage.store(new Blob([new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3])], { type })));
     const png = await store("image/png");
-    expect(await s.as.mutation(api.bookingExperiences.checkUpload, { companyId: s.companyId, storageId: png })).toMatchObject({ url: expect.any(String) });
+    // Held for its check first, then shown.
+    expect(await s.as.mutation(api.bookingExperiences.checkUpload, { companyId: s.companyId, storageId: png })).toMatchObject({ url: null, gate: "checking" });
+    await finishFileChecks(s.t);
+    expect(await s.as.mutation(api.bookingExperiences.checkUpload, { companyId: s.companyId, storageId: png })).toMatchObject({ url: expect.any(String), gate: "ready" });
     await edit(s.as, s.companyId, s.experienceId, (def) => {
       def.theme.heroImage = png;
     });

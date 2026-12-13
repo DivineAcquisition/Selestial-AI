@@ -14,6 +14,7 @@ import { useCompany } from "@/components/app/company";
 import { useNow } from "@/components/app/use-now";
 import { FormError, useRun } from "@/components/app/form";
 import { useHostedCardPage } from "@/components/app/billing/hosted-card";
+import { coalescedRefresh } from "@/components/app/billing/use-billing-refresh";
 import { Panel } from "@/components/app/shell";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetPanel, SheetPopup, SheetTitle } from "@/components/ui/sheet";
@@ -66,15 +67,18 @@ export function BillingWorkspace({ plan, fallback }: { plan: { name: string | nu
   const overview = useQuery(api.billingWorkspace.overview, { companyId });
   const refresh = useMutation(api.billingWorkspace.refresh);
   const asked = useRef(false);
+  // One request at a time across screens, and a failure is said, not thrown away (audit finding 02).
+  const [refreshProblem, setRefreshProblem] = useState<string | null>(null);
+  const ask = useCallback((force: boolean) => void coalescedRefresh(`workspace:${companyId}`, () => refresh({ companyId }), { force, onProblem: setRefreshProblem }), [companyId, refresh]);
   useEffect(() => {
     if (!overview?.available || asked.current) return;
     if (overview.fetchedAt && Date.now() - overview.fetchedAt < STALE_MS) return;
     asked.current = true;
-    void refresh({ companyId }).catch(() => undefined);
-  }, [overview, refresh, companyId]);
+    ask(false);
+  }, [overview, ask]);
   if (overview === undefined) return <Panel title="Billing"><div className="h-40 animate-pulse rounded-xl bg-muted" /></Panel>;
   if (!overview.available) return <>{fallback}</>;
-  const reload = () => void refresh({ companyId }).catch(() => undefined);
+  const reload = () => ask(true);
   return (
     <div className="grid gap-4">
       {overview.outstanding.length ? <Outstanding overview={overview} onPaid={reload} /> : null}
@@ -83,6 +87,14 @@ export function BillingWorkspace({ plan, fallback }: { plan: { name: string | nu
       <BillingInformation details={overview.details} taxStatus={overview.taxStatus} hasCustomer={overview.hasCustomer} />
       <InvoiceCenter moreOnStripe={overview.moreInvoices} onPaid={reload} />
       {overview.problem ? <p className="text-xs text-warning-foreground">{overview.problem}</p> : null}
+      {refreshProblem ? (
+        <p role="status" className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+          <span>We couldn&rsquo;t refresh your billing details, so they may be a few minutes old. {refreshProblem}</span>
+          <button type="button" onClick={reload} className="font-medium text-[#5126c7] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500">
+            Try again
+          </button>
+        </p>
+      ) : null}
     </div>
   );
 }

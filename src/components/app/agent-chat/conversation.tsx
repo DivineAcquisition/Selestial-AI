@@ -5,10 +5,13 @@ import { useMutation, useQuery } from "convex/react";
 import { useEffect, useRef, useState } from "react";
 
 import { useCompany } from "@/components/app/company";
+import { FileHold, type HeldFile } from "@/components/app/file-hold";
 import { messageOf } from "@/components/app/form";
 import { PlanAnswerContext } from "@/components/app/plans/plan-workspace";
 import { ArrowUp, Brain, FileText, MapPin, Paperclip, Square, X } from "@/components/icons";
 import { Spinner } from "@/components/ui/spinner";
+import { useRetryKey } from "@/lib/app/retry-key";
+import { useQuietly } from "@/lib/app/report-failure";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -180,10 +183,14 @@ function Composer({ agent, name, disabled, busy, working, onSend, onStop, contex
   );
 }
 
-function UserBubble({ text, images, files, context }: { text: string; images: string[]; files: { url: string; contentType: string }[]; context: { path: string; label?: string | null } | null }) {
+function UserBubble({ text, images, files, held, context }: { text: string; images: string[]; files: { url: string; contentType: string }[]; held: HeldFile[]; context: { path: string; label?: string | null } | null }) {
   const [open, setOpen] = useState<number | null>(null);
+  const { companyId } = useCompany();
   return (
     <div className="live-enter ml-auto flex max-w-[85%] flex-col items-end gap-1.5">
+      {held.map((file) => (
+        <FileHold key={file.storageId} file={file} companyId={companyId} />
+      ))}
       {images.length ? (
         <div className="flex flex-wrap justify-end gap-1.5">
           {images.map((url, index) => (
@@ -254,11 +261,14 @@ function Welcome({ agent, name, about, onPick, why }: { agent: Agent; name: stri
  * `threadId` null starts a new chat on the first message; a feed thread is read here and answered in a new chat.
  */
 export function Conversation({ agent, name, threadId, onThread, context, about, why, compact }: { agent: Agent; name: string; threadId: Id<"agentThreads"> | null; onThread: (id: Id<"agentThreads">) => void; context: { path: string; label?: string } | null; about: string | null; why: string | null; compact?: boolean }) {
+  const quietly = useQuietly();
   const { companyId, role } = useCompany();
   const view = useQuery(api.agentChat.thread, threadId ? { companyId, threadId } : "skip");
   const send = useMutation(api.agentChat.send);
   const stop = useMutation(api.agentChat.stop);
   const read = useMutation(api.agentChat.read);
+  // Trying the same message again after an error reuses its key, so the server records it once (audit finding 06).
+  const sendKey = useRetryKey("agent-chat");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const end = useRef<HTMLDivElement>(null);
@@ -273,14 +283,16 @@ export function Conversation({ agent, name, threadId, onThread, context, about, 
     end.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [stamp]);
   useEffect(() => {
-    if (threadId && view) void read({ companyId, threadId }).catch(() => undefined);
-  }, [threadId, stamp, companyId, read, view]);
+    if (threadId && view) quietly(read({ companyId, threadId }), "agents.chat.read");
+  }, [threadId, stamp, companyId, read, view, quietly]);
 
   const onSend = async (text: string, images: string[], withPage: boolean, deep: boolean): Promise<boolean> => {
     setBusy(true);
     setError(null);
     try {
-      const result = await send({ companyId, agent, text, ...(threadId && !feed ? { threadId } : {}), ...(images.length ? { images: images as Id<"_storage">[] } : {}), ...(withPage && context ? { context } : {}), ...(deep ? { deep: true } : {}) });
+      const clientKey = sendKey.key(JSON.stringify([threadId, text, images, withPage, deep]));
+      const result = await send({ companyId, agent, text, clientKey, ...(threadId && !feed ? { threadId } : {}), ...(images.length ? { images: images as Id<"_storage">[] } : {}), ...(withPage && context ? { context } : {}), ...(deep ? { deep: true } : {}) });
+      sendKey.done();
       if (result.threadId !== threadId) onThread(result.threadId);
       return true;
     } catch (caught) {
@@ -313,7 +325,7 @@ export function Conversation({ agent, name, threadId, onThread, context, about, 
                 {view!.messages.map((message) =>
                   message.role === "user" ? (
                     <div key={message.id} className="grid gap-6">
-                      <UserBubble text={message.text} images={message.images} files={message.files} context={message.context} />
+                      <UserBubble text={message.text} images={message.images} files={message.files} held={message.held} context={message.context} />
                       {message.run ? (
                         <AgentTurn agent={agent} activity={message.run.status === "running" || message.run.status === "queued" ? "working" : message.run.status === "waiting_approval" ? "waiting" : "idle"}>
                           <RunBlock run={message.run} />
