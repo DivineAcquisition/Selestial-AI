@@ -6,8 +6,8 @@ import { describe, expect, it } from "vitest";
 import { AGENT_CATALOG, PLANS, PLANS_ON_SALE } from "./catalog";
 import { auditProposal, PROPOSED_PLANS, SETUP_ALLOWANCE } from "./proposedPlans";
 import { rateCard } from "./rateCards";
-import { economics, renderReport, simulate, SIMULATION_CARD, unitCost } from "./simulator";
-import { EARLIER_TOTALS, HYPOTHETICAL_RATES, SCENARIOS } from "./simulatorAssumptions";
+import { allLevers, economics, leverAdjust, renderReport, simulate, SIMULATION_CARD, sustainable, unitCost } from "./simulator";
+import { AGENT_RUNS, EARLIER_TOTALS, HYPOTHETICAL_RATES, LEVERS, SCENARIOS, SUPPORT_USD, TARGET_RANGE } from "./simulatorAssumptions";
 
 const REPORT = path.resolve(__dirname, "../../../docs/billing/07-plan-simulation.md");
 
@@ -91,6 +91,46 @@ describe("workload simulator", () => {
     expect(early.grossMargin).toBeLessThan(list.grossMargin);
     expect(early.contributionAfterReferral).toBeLessThan(early.grossMargin);
     expect(renderReport()).toContain("Operate (early-user $199)");
+  });
+
+  it("measures against the Owner's 75–80% target and counts support and delivery in the margin", () => {
+    expect(TARGET_RANGE).toEqual({ low: 0.75, high: 0.8 });
+    const month = simulate("operate", "normal", "routed");
+    const e = economics(month, 299);
+    expect(e.supportUsd).toBe(SUPPORT_USD.operate.value);
+    expect(e.grossMarginUsd).toBeCloseTo(299 - month.cost.providerUsd - e.deliveryUsd - e.supportUsd, 6);
+    const room = sustainable(month, 299);
+    expect(room.budgetUsd).toBeCloseTo(e.providerUsdForTarget, 6);
+    expect(room.credits).toBeGreaterThan(0);
+  });
+
+  it("models agent runtime runs on their own: one credit each, priced at the assumed level mix", () => {
+    const month = simulate("operate", "agents_normal", "routed");
+    const runs = month.lines.find((line) => line.task === "agent_run")!;
+    expect(runs).toMatchObject({ units: AGENT_RUNS.operate, rate: 1, rateBasis: "approved", credits: AGENT_RUNS.operate });
+    expect(unitCost("agent_run", "routed")!.model).toBeGreaterThan(unitCost("chat_response_standard", "routed")!.model);
+    expect(economics(month, 299).grossMargin).toBeLessThan(economics(simulate("operate", "normal", "routed"), 299).grossMargin);
+    // The normal month predates agent runs and keeps reproducing the earlier totals.
+    expect(simulate("operate", "normal", "legacy").lines.some((line) => line.task === "agent_run")).toBe(false);
+  });
+
+  it("costs client inbox triage on Essentials as reading only, and keeps Essentials in its decided agents", () => {
+    const triage = simulate("essentials", "normal", "routed").lines.find((line) => line.task === "care_message_reading")!;
+    expect(triage.units).toBe(150);
+    expect(triage.providerUsd!).toBeLessThan(1);
+  });
+
+  it("improves Expand with the levers without touching its price or allowance", () => {
+    const today = economics(simulate("expand", "normal", "routed"), 499).grossMargin;
+    for (const lever of LEVERS) {
+      if (lever.id === "multimodal" || lever.id === "scheduling") continue;
+      expect(economics(simulate("expand", "normal", "routed", undefined, leverAdjust(lever.id)), 499).grossMargin, lever.id).toBeGreaterThan(today);
+    }
+    const combined = simulate("expand", "normal", "routed", undefined, allLevers());
+    expect(economics(combined, 499).grossMargin).toBeGreaterThan(today);
+    expect(combined.credits.allowance).toBe(10_000);
+    // Credits charged are the same whatever the levers do to Selestial's cost.
+    expect(combined.credits.total).toBe(simulate("expand", "normal", "routed").credits.total - 0.3 * 600 * 2);
   });
 
   it("the committed report is the simulator's current output", () => {

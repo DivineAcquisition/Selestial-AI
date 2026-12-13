@@ -8,7 +8,7 @@ import { isDocsPath } from "@/lib/hosts";
 
 import { DEPARTMENT_VIEWS } from "./catalog";
 import { AGENT_PAGES, agentPagePath, type AgentPageId } from "./agent-pages";
-import { BOOK_CALL_PATH, HOME_SECTIONS, NAV, PRICING } from "./content";
+import { BOOK_CALL_PATH, HOME_SECTIONS, NAV } from "./content";
 import { INTEGRATIONS_PATH } from "./integrations-page";
 
 /** Links the client router must not handle: in-page sections, mail, and docs pages served from the docs host. */
