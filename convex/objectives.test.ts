@@ -7,10 +7,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api, internal } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
 import { objectiveStop } from "./lib/objectives/guard";
-import { addMember, company, refusal, TUESDAY } from "../tests/harness";
-import { recruiterTestEnv, setup, type Setup } from "../tests/recruiterHarness";
+import { addMember, company, refusal } from "../tests/harness";
+import { application, detail, evaluate, propose, readyCleaner, recruiterOnly, start } from "../tests/objectivesHarness";
+import { recruiterTestEnv, setup } from "../tests/recruiterHarness";
 
 const DAY = 24 * 60 * 60 * 1000;
 // Monday March 1, 2027, 10:00 in Chicago.
@@ -22,39 +22,6 @@ beforeEach(() => {
   restore = recruiterTestEnv();
 });
 afterEach(() => restore());
-
-async function recruiterOnly(s: Setup) {
-  await s.t.run((ctx) => ctx.db.patch(s.companyId, { plan: "recruiter" }));
-}
-
-/** A cleaner in Austin who works Tuesdays, marked ready by a person. `hiredFrom` links them to an application. */
-async function readyCleaner(s: Setup, name: string, hiredFrom?: Id<"applications">) {
-  const cleanerId = await s.as.mutation(api.cleaners.create, { companyId: s.companyId, name, engagement: "contractor", skills: [] });
-  await s.t.run((ctx) => ctx.db.patch(cleanerId, { serviceAreas: ["78701"], ...(hiredFrom ? { hiredFrom } : {}) }));
-  await s.as.mutation(api.availability.setWeek, { companyId: s.companyId, cleanerId, windows: [{ weekday: TUESDAY, startMinute: 8 * 60, endMinute: 17 * 60 }] });
-  await s.as.mutation(api.cleaners.setStatus, { companyId: s.companyId, cleanerId, status: "ready" });
-  return cleanerId;
-}
-
-async function application(s: Setup, stage: "invited" | "application_submitted" | "interview" = "application_submitted") {
-  return s.t.run(async (ctx) => {
-    const applicantId = await ctx.db.insert("applicants", { companyId: s.companyId, name: `Applicant ${Math.random().toString(36).slice(2, 7)}`, createdAt: Date.now() } as never);
-    return ctx.db.insert("applications", { companyId: s.companyId, applicantId, needId: s.needId, source: "manual", appliedAt: Date.now(), stage, contact: { status: "direct", address: "applicant@example.test", evidence: [] }, facts: [], followUpsSent: 0, createdAt: Date.now() } as never);
-  });
-}
-
-async function propose(s: Setup, extra: Record<string, unknown> = {}) {
-  return s.as.mutation(api.objectives.prepare, { companyId: s.companyId, kind: "recruiter.ready_cleaners", request: "Get two weekday cleaners ready within 21 days", mode: "add", amount: 2, days: 21, weekdays: [1, 2, 3, 4, 5], submission: "one", ...extra } as never);
-}
-
-async function start(s: Setup, objectiveId: Id<"objectives">) {
-  const plan = (await s.as.query(api.objectives.plan, { companyId: s.companyId, objectiveId }))!;
-  await s.as.mutation(api.objectives.activate, { companyId: s.companyId, objectiveId, revision: plan.shown.revision, bindsTo: plan.shown.bindsTo });
-  return plan;
-}
-
-const evaluate = (s: Setup, objectiveId: Id<"objectives">) => s.t.mutation(internal.objectives.evaluate, { objectiveId, reason: "test" });
-const detail = (s: Setup, objectiveId: Id<"objectives">) => s.as.query(api.objectives.detail, { companyId: s.companyId, objectiveId });
 
 describe("a Recruiter-only owner's hiring objective", () => {
   it("plans from records, starts on the owner's press, counts a newly ready cleaner and touches no other agent", async () => {
@@ -151,6 +118,11 @@ describe("a Recruiter-only owner's hiring objective", () => {
     await evaluate(s, objectiveId);
     const done = (await detail(s, objectiveId))!;
     expect(done.row).toMatchObject({ lifecycle: "completed", result: "achieved", health: "met" });
+    // The last step is done because the goal was reached; what didn't happen is shown as skipped, not done.
+    const steps = done.plan!.steps;
+    expect(steps.at(-1)!.state).toBe("done");
+    expect(steps.slice(0, -1).every((step) => step.state === "done" || step.state === "skipped")).toBe(true);
+    expect(done.progress?.funnel.at(-1)?.value).toBe(1);
   });
 });
 

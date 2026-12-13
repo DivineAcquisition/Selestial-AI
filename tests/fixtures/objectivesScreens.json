@@ -1,0 +1,610 @@
+{
+  "now": 1803924000000,
+  "objectiveId": "0000000000000000010027objectives",
+  "draft": {
+    "objectives:today": {
+      "more": 0,
+      "rows": [
+        {
+          "agents": [
+            "recruiter"
+          ],
+          "blocker": null,
+          "deadline": 1805777999999,
+          "deadlineDay": "2027-03-22",
+          "gained": 0,
+          "hasChange": false,
+          "health": "not_started",
+          "healthWords": "Starting",
+          "id": "0000000000000000010027objectives",
+          "kind": "recruiter.ready_cleaners",
+          "lastEvaluatedAt": null,
+          "lastEvidenceAt": null,
+          "lead": "recruiter",
+          "lifecycle": "draft",
+          "lifecycleWords": "Draft",
+          "needed": 2,
+          "nextStep": null,
+          "result": null,
+          "target": {
+            "amount": 2,
+            "mode": "add",
+            "unit": "cleaner"
+          },
+          "targetWords": "2 more cleaners",
+          "title": "Get 2 weekday cleaners ready for the House Cleaner role",
+          "updatedAt": 1803916800001
+        }
+      ],
+      "starters": [
+        {
+          "agent": "recruiter",
+          "text": "Get 2 weekday cleaners ready within 21 days"
+        },
+        {
+          "agent": "recruiter",
+          "text": "Get 2 weekend cleaners ready within 30 days"
+        }
+      ],
+      "stopped": null
+    },
+    "objectives:plan": {
+      "baseline": null,
+      "canStart": true,
+      "latestRevision": 1,
+      "request": "Get two weekday cleaners ready within 21 days",
+      "row": {
+        "agents": [
+          "recruiter"
+        ],
+        "blocker": null,
+        "deadline": 1805777999999,
+        "deadlineDay": "2027-03-22",
+        "gained": 0,
+        "hasChange": false,
+        "health": "not_started",
+        "healthWords": "Starting",
+        "id": "0000000000000000010027objectives",
+        "kind": "recruiter.ready_cleaners",
+        "lastEvaluatedAt": null,
+        "lastEvidenceAt": null,
+        "lead": "recruiter",
+        "lifecycle": "draft",
+        "lifecycleWords": "Draft",
+        "needed": 2,
+        "nextStep": null,
+        "result": null,
+        "target": {
+          "amount": 2,
+          "mode": "add",
+          "unit": "cleaner"
+        },
+        "targetWords": "2 more cleaners",
+        "title": "Get 2 weekday cleaners ready for the House Cleaner role",
+        "updatedAt": 1803916800001
+      },
+      "shown": {
+        "activatedAt": null,
+        "approvals": [
+          "Any message your Recruiter permissions set to Ask me first",
+          "Publishing a role or application"
+        ],
+        "bindsTo": "2bebea50",
+        "createdAt": 1803916800001,
+        "deadline": 1805777999999,
+        "deadlineDay": "2027-03-22",
+        "deadlineWords": "Mar 22, 2027",
+        "facts": [
+          {
+            "label": "Ready cleaners in scope now",
+            "source": "Cleaners marked ready",
+            "value": "1"
+          },
+          {
+            "label": "Open applications for this role",
+            "source": "Applications for House Cleaner",
+            "value": "3"
+          },
+          {
+            "label": "Still need to finish the form",
+            "source": "Applications awaiting the form",
+            "value": "1"
+          },
+          {
+            "label": "Days",
+            "value": "Weekdays"
+          }
+        ],
+        "firstActions": "Check the 3 open applications for House Cleaner, follow up with the 1 who hasn't finished and offer interview times from your calendar.",
+        "gaps": [
+          "The role's public application page is off, so only people sent a link can apply."
+        ],
+        "ownerKeeps": [
+          "Hiring decisions",
+          "Sending offers",
+          "Anything with employment consequences"
+        ],
+        "question": null,
+        "reason": "Asked in chat",
+        "revision": 1,
+        "state": "draft",
+        "steps": [
+          {
+            "actions": 0,
+            "agent": "recruiter",
+            "completion": "Recruiter has reviewed the open applications.",
+            "dependsOn": [],
+            "detail": "Read every open application for the role and what each applicant still needs to do.",
+            "key": "check",
+            "runId": null,
+            "state": "pending",
+            "title": "Check the applications"
+          },
+          {
+            "actions": 5,
+            "agent": "recruiter",
+            "completion": "No applicant in scope is still waiting to finish the form.",
+            "dependsOn": [
+              "check"
+            ],
+            "detail": "Remind applicants who haven't finished the form, and answer their questions.",
+            "key": "follow_up",
+            "runId": null,
+            "state": "pending",
+            "title": "Follow up with unfinished applications"
+          },
+          {
+            "actions": 2,
+            "agent": "recruiter",
+            "completion": "Applicants who finished have an interview booked or a decision.",
+            "dependsOn": [
+              "check"
+            ],
+            "detail": "Offer times from your calendar to applicants who finished, and remind them before the interview.",
+            "key": "interviews",
+            "runId": null,
+            "state": "pending",
+            "title": "Offer interview times"
+          },
+          {
+            "actions": 0,
+            "agent": "recruiter",
+            "completion": "Every interviewed candidate has a decision.",
+            "dependsOn": [
+              "interviews"
+            ],
+            "detail": "You decide who to hire and send each offer. Recruiter prepares what you need.",
+            "key": "decide",
+            "runId": null,
+            "state": "pending",
+            "title": "Your hiring decisions and offers"
+          },
+          {
+            "actions": 1,
+            "agent": "recruiter",
+            "completion": "New hires are marked ready with every requirement met.",
+            "dependsOn": [
+              "decide"
+            ],
+            "detail": "Remind new hires about what onboarding still needs, until a person marks them ready.",
+            "key": "onboard",
+            "runId": null,
+            "state": "pending",
+            "title": "Onboarding until ready"
+          }
+        ],
+        "target": {
+          "amount": 2,
+          "mode": "add",
+          "unit": "cleaner"
+        },
+        "title": "Get 2 weekday cleaners ready for the House Cleaner role",
+        "usage": {
+          "credits": 22,
+          "words": "Up to 1 agent credit for each day Recruiter works on this (at most 22). Texts and emails count toward your messaging allowance as usual. Checking progress is free."
+        }
+      },
+      "stopped": null,
+      "superseded": false,
+      "unitPlural": "cleaners"
+    }
+  },
+  "started": {
+    "objectives:today": {
+      "more": 0,
+      "rows": [
+        {
+          "agents": [
+            "recruiter"
+          ],
+          "blocker": null,
+          "deadline": 1805777999999,
+          "deadlineDay": "2027-03-22",
+          "gained": 1,
+          "hasChange": false,
+          "health": "on_track",
+          "healthWords": "On track",
+          "id": "0000000000000000010027objectives",
+          "kind": "recruiter.ready_cleaners",
+          "lastEvaluatedAt": 1803920400001,
+          "lastEvidenceAt": 1803920400001,
+          "lead": "recruiter",
+          "lifecycle": "active",
+          "lifecycleWords": "Active",
+          "needed": 2,
+          "nextStep": "Follow up with 1 applicant who hasn't finished the form.",
+          "result": null,
+          "target": {
+            "amount": 2,
+            "mode": "add",
+            "unit": "cleaner"
+          },
+          "targetWords": "2 more cleaners",
+          "title": "Get 2 weekday cleaners ready for the House Cleaner role",
+          "updatedAt": 1803920400001
+        }
+      ],
+      "starters": [
+        {
+          "agent": "recruiter",
+          "text": "Get 2 weekday cleaners ready within 21 days"
+        },
+        {
+          "agent": "recruiter",
+          "text": "Get 2 weekend cleaners ready within 30 days"
+        }
+      ],
+      "stopped": null
+    },
+    "objectives:list": [
+      {
+        "agents": [
+          "recruiter"
+        ],
+        "blocker": null,
+        "deadline": 1805777999999,
+        "deadlineDay": "2027-03-22",
+        "gained": 1,
+        "hasChange": false,
+        "health": "on_track",
+        "healthWords": "On track",
+        "id": "0000000000000000010027objectives",
+        "kind": "recruiter.ready_cleaners",
+        "lastEvaluatedAt": 1803920400001,
+        "lastEvidenceAt": 1803920400001,
+        "lead": "recruiter",
+        "lifecycle": "active",
+        "lifecycleWords": "Active",
+        "needed": 2,
+        "nextStep": "Follow up with 1 applicant who hasn't finished the form.",
+        "result": null,
+        "target": {
+          "amount": 2,
+          "mode": "add",
+          "unit": "cleaner"
+        },
+        "targetWords": "2 more cleaners",
+        "title": "Get 2 weekday cleaners ready for the House Cleaner role",
+        "updatedAt": 1803920400001
+      }
+    ],
+    "objectives:detail": {
+      "activatedAt": 1803916800001,
+      "baseline": {
+        "at": 1803916800001,
+        "complete": true,
+        "source": "Newly ready cleaners",
+        "value": 1
+      },
+      "closedAt": null,
+      "controls": [
+        "pause",
+        "cancel"
+      ],
+      "current": {
+        "at": 1803920400001,
+        "complete": true,
+        "value": 2
+      },
+      "healthWords": "On track",
+      "history": [
+        {
+          "activatedAt": 1803916800001,
+          "createdAt": 1803916800001,
+          "reason": "Asked in chat",
+          "revision": 1,
+          "state": "active",
+          "title": "Get 2 weekday cleaners ready for the House Cleaner role"
+        }
+      ],
+      "lifecycleWords": "Active",
+      "metric": {
+        "key": "new_ready_cleaners",
+        "label": "Newly ready cleaners",
+        "unit": "cleaner",
+        "version": 1
+      },
+      "nextEvaluationAt": 1803942000001,
+      "pausedUntil": null,
+      "pendingChange": null,
+      "plan": {
+        "activatedAt": 1803916800001,
+        "approvals": [
+          "Any message your Recruiter permissions set to Ask me first",
+          "Publishing a role or application"
+        ],
+        "bindsTo": "2bebea50",
+        "createdAt": 1803916800001,
+        "deadline": 1805777999999,
+        "deadlineDay": "2027-03-22",
+        "deadlineWords": "Mar 22, 2027",
+        "facts": [
+          {
+            "label": "Ready cleaners in scope now",
+            "source": "Cleaners marked ready",
+            "value": "1"
+          },
+          {
+            "label": "Open applications for this role",
+            "source": "Applications for House Cleaner",
+            "value": "3"
+          },
+          {
+            "label": "Still need to finish the form",
+            "source": "Applications awaiting the form",
+            "value": "1"
+          },
+          {
+            "label": "Days",
+            "value": "Weekdays"
+          }
+        ],
+        "firstActions": "Check the 3 open applications for House Cleaner, follow up with the 1 who hasn't finished and offer interview times from your calendar.",
+        "gaps": [
+          "The role's public application page is off, so only people sent a link can apply."
+        ],
+        "ownerKeeps": [
+          "Hiring decisions",
+          "Sending offers",
+          "Anything with employment consequences"
+        ],
+        "question": null,
+        "reason": "Asked in chat",
+        "revision": 1,
+        "state": "active",
+        "steps": [
+          {
+            "actions": 0,
+            "agent": "recruiter",
+            "completion": "Recruiter has reviewed the open applications.",
+            "dependsOn": [],
+            "detail": "Read every open application for the role and what each applicant still needs to do.",
+            "key": "check",
+            "runId": null,
+            "state": "running",
+            "title": "Check the applications"
+          },
+          {
+            "actions": 5,
+            "agent": "recruiter",
+            "completion": "No applicant in scope is still waiting to finish the form.",
+            "dependsOn": [
+              "check"
+            ],
+            "detail": "Remind applicants who haven't finished the form, and answer their questions.",
+            "key": "follow_up",
+            "runId": "00000000000000000010034agentRuns",
+            "state": "running",
+            "title": "Follow up with unfinished applications"
+          },
+          {
+            "actions": 2,
+            "agent": "recruiter",
+            "completion": "Applicants who finished have an interview booked or a decision.",
+            "dependsOn": [
+              "check"
+            ],
+            "detail": "Offer times from your calendar to applicants who finished, and remind them before the interview.",
+            "key": "interviews",
+            "runId": null,
+            "state": "running",
+            "title": "Offer interview times"
+          },
+          {
+            "actions": 0,
+            "agent": "recruiter",
+            "completion": "Every interviewed candidate has a decision.",
+            "dependsOn": [
+              "interviews"
+            ],
+            "detail": "You decide who to hire and send each offer. Recruiter prepares what you need.",
+            "key": "decide",
+            "runId": null,
+            "state": "pending",
+            "title": "Your hiring decisions and offers"
+          },
+          {
+            "actions": 1,
+            "agent": "recruiter",
+            "completion": "New hires are marked ready with every requirement met.",
+            "dependsOn": [
+              "decide"
+            ],
+            "detail": "Remind new hires about what onboarding still needs, until a person marks them ready.",
+            "key": "onboard",
+            "runId": null,
+            "state": "pending",
+            "title": "Onboarding until ready"
+          }
+        ],
+        "target": {
+          "amount": 2,
+          "mode": "add",
+          "unit": "cleaner"
+        },
+        "title": "Get 2 weekday cleaners ready for the House Cleaner role",
+        "usage": {
+          "credits": 22,
+          "words": "Up to 1 agent credit for each day Recruiter works on this (at most 22). Texts and emails count toward your messaging allowance as usual. Checking progress is free."
+        }
+      },
+      "progress": {
+        "funnel": [
+          {
+            "label": "Open applications",
+            "value": 3
+          },
+          {
+            "label": "Finished the form",
+            "value": 2
+          },
+          {
+            "label": "Interview booked",
+            "value": 0
+          },
+          {
+            "label": "Offer or onboarding",
+            "value": 0
+          },
+          {
+            "label": "Newly ready",
+            "value": 1
+          }
+        ],
+        "healthWhy": "1 of 2 so far, and 2 more in progress.",
+        "pipeline": 2
+      },
+      "request": "Get two weekday cleaners ready within 21 days",
+      "row": {
+        "agents": [
+          "recruiter"
+        ],
+        "blocker": null,
+        "deadline": 1805777999999,
+        "deadlineDay": "2027-03-22",
+        "gained": 1,
+        "hasChange": false,
+        "health": "on_track",
+        "healthWords": "On track",
+        "id": "0000000000000000010027objectives",
+        "kind": "recruiter.ready_cleaners",
+        "lastEvaluatedAt": 1803920400001,
+        "lastEvidenceAt": 1803920400001,
+        "lead": "recruiter",
+        "lifecycle": "active",
+        "lifecycleWords": "Active",
+        "needed": 2,
+        "nextStep": "Follow up with 1 applicant who hasn't finished the form.",
+        "result": null,
+        "target": {
+          "amount": 2,
+          "mode": "add",
+          "unit": "cleaner"
+        },
+        "targetWords": "2 more cleaners",
+        "title": "Get 2 weekday cleaners ready for the House Cleaner role",
+        "updatedAt": 1803920400001
+      },
+      "stopped": null,
+      "summary": null,
+      "targetTotal": 3,
+      "type": "target",
+      "unitPlural": "cleaners",
+      "usage": {
+        "cap": 22,
+        "creditsUsed": 0,
+        "done": 0,
+        "runs": 1,
+        "words": "Up to 1 agent credit for each day Recruiter works on this (at most 22). Texts and emails count toward your messaging allowance as usual. Checking progress is free.",
+        "working": 1
+      }
+    },
+    "objectives:activity": [
+      {
+        "actor": {
+          "kind": "system"
+        },
+        "at": 1803920400001,
+        "href": "/app/cleaners/000000000000000000010038cleaners",
+        "id": "00000000000010045objectiveEvents",
+        "milestone": true,
+        "revision": 1,
+        "type": "counted",
+        "words": "Maria is ready for assignments"
+      },
+      {
+        "actor": {
+          "agent": "recruiter",
+          "kind": "agent"
+        },
+        "at": 1803916800001,
+        "href": null,
+        "id": "00000000000010037objectiveEvents",
+        "milestone": false,
+        "revision": 1,
+        "type": "dispatched",
+        "words": "Recruiter started: follow up with unfinished applications."
+      },
+      {
+        "actor": {
+          "kind": "member",
+          "memberId": "0000000000000000000010001members"
+        },
+        "at": 1803916800001,
+        "href": null,
+        "id": "00000000000010031objectiveEvents",
+        "milestone": true,
+        "revision": 1,
+        "type": "activated",
+        "words": "Started. Recruiter is on it, by Mar 22, 2027."
+      },
+      {
+        "actor": {
+          "kind": "member",
+          "memberId": "0000000000000000000010001members"
+        },
+        "at": 1803916800001,
+        "href": null,
+        "id": "00000000000010029objectiveEvents",
+        "milestone": false,
+        "revision": 1,
+        "type": "prepared",
+        "words": "Plan prepared. Nothing runs until it's started."
+      }
+    ],
+    "objectives:evidence": [
+      {
+        "counted": true,
+        "eventAt": 1803920400001,
+        "id": "000000000010044objectiveEvidence",
+        "label": "Maria is ready for assignments",
+        "milestone": "ready",
+        "observedAt": 1803920400001,
+        "reason": "Marked ready by a person, with every onboarding requirement met, after this started.",
+        "recordId": "000000000000000000010038cleaners",
+        "reversedAt": null,
+        "reversedReason": null,
+        "table": "cleaners"
+      },
+      {
+        "counted": false,
+        "eventAt": 1803916800001,
+        "id": "000000000010030objectiveEvidence",
+        "label": "Rosa was already ready",
+        "milestone": "baseline",
+        "observedAt": 1803916800001,
+        "reason": "In scope when this started, so part of the baseline.",
+        "recordId": "000000000000000000010016cleaners",
+        "reversedAt": null,
+        "reversedReason": null,
+        "table": "cleaners"
+      }
+    ],
+    "objectives:controlEffects": [
+      "Recruiter stops starting new work for this objective.",
+      "Messages already accepted by the provider can't be recalled.",
+      "Progress is still measured. Approvals already waiting stay in Approvals.",
+      "Other work by your agents carries on."
+    ]
+  }
+}

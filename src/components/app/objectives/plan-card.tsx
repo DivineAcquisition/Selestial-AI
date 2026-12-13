@@ -114,7 +114,14 @@ function PlanCard({ objectiveId, revision }: { objectiveId: Id<"objectives">; re
       </section>
       <section className="grid gap-1">
         <h4 className="text-sm font-semibold text-strong">What stays with you</h4>
-        <p className="text-sm text-foreground">{shown.ownerKeeps.join(", ")}.</p>
+        <ul className="grid gap-0.5 text-sm text-foreground">
+          {shown.ownerKeeps.map((keep) => (
+            <li key={keep} className="flex items-start gap-1.5">
+              <Check className="mt-0.5 size-3.5 shrink-0 text-brand-600" aria-hidden />
+              {keep}
+            </li>
+          ))}
+        </ul>
       </section>
 
       {shown.gaps.length ? (

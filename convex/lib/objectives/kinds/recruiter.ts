@@ -47,10 +47,18 @@ function weekdayWords(days: number[] | undefined): string {
   return sorted.map((d) => WEEKDAY_NAMES[d]).join("/");
 }
 
+/** The plan's "Days" fact: "Weekdays", "Weekends" or the days by name. */
+function daysFact(days: number[]): string {
+  const words = weekdayWords(days);
+  if (words === "weekday") return "Weekdays";
+  if (words === "weekend") return "Weekends";
+  return [...days].sort().map((d) => WEEKDAY_NAMES[d]).join(", ");
+}
+
 function titleFor(input: PrepareInput, scope: Scope, roleTitle: string | null): string {
   const days = weekdayWords(scope.weekdays);
   const who = `${days ? `${days} ` : ""}${input.target.amount === 1 ? "cleaner" : "cleaners"}`;
-  const where = scope.place ? ` in ${scope.place}` : roleTitle ? ` for ${roleTitle}` : "";
+  const where = scope.place ? ` in ${scope.place}` : roleTitle ? ` for the ${roleTitle} role` : "";
   return input.target.mode === "add" ? `Get ${input.target.amount} ${who} ready${where}` : `Reach ${input.target.amount} ready ${who}${where}`;
 }
 
@@ -165,7 +173,7 @@ async function measure(ctx: Ctx, company: Doc<"companies">, objective: Pick<Doc<
     { label: "Finished the form", value: stageCount(IN_PIPELINE) },
     { label: "Interview booked", value: booked.length },
     { label: "Offer or onboarding", value: stageCount(["offer_sent", "accepted", "onboarding_handoff"]) },
-    { label: "Newly ready", value: counted.length },
+    { label: "Newly ready", value: counted.length, counted: true as const },
   ];
 
   const pending = await ctx.db
@@ -182,7 +190,7 @@ async function measure(ctx: Ctx, company: Doc<"companies">, objective: Pick<Doc<
   const nextStep = !needs.length
     ? "Set up the role so Recruiter can work on it."
     : awaitingForm
-      ? `Follow up with ${awaitingForm} ${awaitingForm === 1 ? "applicant" : "applicants"} who haven't finished the form.`
+      ? `Follow up with ${awaitingForm} ${awaitingForm === 1 ? "applicant who hasn't" : "applicants who haven't"} finished the form.`
       : pipeline
         ? "Coordinate interviews and onboarding for applicants in progress."
         : "Find more applicants: share the application link.";
@@ -193,7 +201,8 @@ async function measure(ctx: Ctx, company: Doc<"companies">, objective: Pick<Doc<
     follow_up: !needs.length ? "blocked" : awaitingForm ? "running" : "done",
     interviews: !needs.length ? "blocked" : interviewing ? "running" : booked.length ? "done" : "pending",
     decide: decisions || stageCount(["offer_sent"]) ? "waiting_owner" : "pending",
-    onboard: onboarding ? "running" : counted.length ? "done" : "pending",
+    // Done only once the objective is reached (the engine settles it then): people counted so far say nothing about the rest.
+    onboard: onboarding ? "running" : "pending",
   };
   return { total, baseline, counted, milestones, pipeline, complete, funnel, blocker, nextStep, stepStates };
 }
@@ -218,7 +227,7 @@ async function prepare(ctx: Ctx, company: Doc<"companies">, input: PrepareInput,
     { label: "Open applications for this role", value: role ? String(open) : "No open role", source: role ? `Applications for ${role.title}` : undefined },
     ...(role ? [{ label: "Still need to finish the form", value: String(unfinished), source: "Applications awaiting the form" }] : []),
     ...(scope.place ? [{ label: "Where", value: scope.place }] : []),
-    ...(scope.weekdays?.length ? [{ label: "Days", value: weekdayWords(scope.weekdays) || scope.weekdays.map((d) => WEEKDAY_NAMES[d]).join(", ") }] : []),
+    ...(scope.weekdays?.length ? [{ label: "Days", value: daysFact(scope.weekdays) }] : []),
   ];
   const gaps: string[] = [];
   if (!role && !question) gaps.push("You don't have an open role for this yet. Recruiter can draft one for you to review and publish; nothing goes live until you do.");
@@ -239,7 +248,7 @@ async function prepare(ctx: Ctx, company: Doc<"companies">, input: PrepareInput,
     scope,
     steps,
     firstActions: role
-      ? `Check the ${open} open ${open === 1 ? "application" : "applications"} for ${role.title}${unfinished ? `, follow up with the ${unfinished} who haven't finished` : ""} and offer interview times from your calendar.`
+      ? `Check the ${open} open ${open === 1 ? "application" : "applications"} for ${role.title}${unfinished ? `, follow up with the ${unfinished} who ${unfinished === 1 ? "hasn't" : "haven't"} finished` : ""} and offer interview times from your calendar.`
       : "Help you set up the role first. Recruiter drafts it for you to review and publish; nothing goes live until you do.",
     facts,
     gaps,
@@ -271,7 +280,7 @@ export const RECRUITER_READY: KindDef = {
   type: "target",
   label: "Hiring target",
   metric: { key: "new_ready_cleaners", version: 1, unit: "cleaner", unitPlural: "cleaners", label: "Newly ready cleaners" },
-  starters: ["Get 2 weekday cleaners ready within 21 days", "Finish onboarding for everyone hired this month", "Build an application form for weekend cleaners"],
+  starters: ["Get 2 weekday cleaners ready within 21 days", "Get 2 weekend cleaners ready within 30 days"],
   ownerKeeps: OWNER_KEEPS,
   allowedActions: ALLOWED,
   wakeOn: ["cleaner.status_changed", "application.form_submitted", "application.reply_received", "interview.confirmed", "onboarding.completed", "message.sent", "approval.requested", "approval.approved", "approval.skipped", "approval.carried_out", "approval.expired"],

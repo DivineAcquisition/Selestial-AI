@@ -83,6 +83,10 @@ jobs:
       # Real screens over fixtures, mutations recorded instead of sent: no backend, no sign-in, no keys.
       - name: Keyboard, Back, dialogs, saving, phone width
         run: node tests/interaction/run.mjs interaction-failures
+      # Objectives' Today section, plan card, list and detail page over answers the real backend wrote.
+      - name: Objectives screens
+        if: ${{ !cancelled() }}
+        run: node tests/objectives/run.mjs interaction-failures/objectives
       - if: failure()
         uses: actions/upload-artifact@v4
         with:

@@ -44,7 +44,8 @@ export type Measured = {
   /** Every record the measure needs could be read. */
   complete: boolean;
   /** Progress counts by stage, for the detail view's picture: [label, value]. */
-  funnel: { label: string; value: number }[];
+  /** Stages from first contact to counted. The stage marked `counted` is filled in by the engine from stored evidence. */
+  funnel: { label: string; value: number; counted?: true }[];
   /** The one thing a person should do now, if anything blocks the work. */
   blocker?: { kind: string; words: string; impact: string; action?: { label: string; href: string } };
   nextStep?: string;

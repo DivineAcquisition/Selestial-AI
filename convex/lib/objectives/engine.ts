@@ -408,6 +408,11 @@ async function tell(ctx: MutationCtx, objective: Doc<"objectives">, key: string,
   await notifyMembers(ctx, { companyId: objective.companyId, event: "objective_update", ref: objective._id, key, facts: noticeFacts(objective, title, body), also: [objective.responsible] });
 }
 
+/** The stored funnel: the kind's stages, with the counted stage taken from evidence so it always matches the headline. */
+function funnelOf(measured: Measured, gained: number) {
+  return measured.funnel.map((stage) => ({ label: stage.label, value: stage.counted ? gained : stage.value }));
+}
+
 export type Evaluated = { lifecycle: Lifecycle; health: Health; gained: number; dispatched: boolean };
 
 export async function evaluateObjective(ctx: MutationCtx, objectiveId: Id<"objectives">, reason: string): Promise<Evaluated | null> {
@@ -450,10 +455,10 @@ export async function evaluateObjective(ctx: MutationCtx, objectiveId: Id<"objec
       : result === "unverified"
         ? `Ended without a verifiable count: some records couldn't be read. ${gained} of ${needed} were counted.`
         : `Ended with ${gained} of ${needed} ${kind.metric.unitPlural}.${measured.blocker ? ` What held it back: ${measured.blocker.words}` : measured.pipeline ? ` ${measured.pipeline} more are still in progress, and ${AGENT_PROFILES[kind.agent].name}'s normal work on them continues.` : ""}`;
-    await ctx.db.patch(objective._id, { lifecycle: "completed", result, health: met ? "met" : "behind", current, progress: { funnel: measured.funnel, pipeline: measured.pipeline, healthWhy: words }, workToken: objective.workToken + 1, closedAt: now, nextEvaluationAt: undefined, wakeAt: undefined, blocker: undefined, summary: words, lastEvaluatedAt: now, ...(fresh.length ? { lastEvidenceAt: now } : {}), updatedAt: now });
+    await ctx.db.patch(objective._id, { lifecycle: "completed", result, health: met ? "met" : "behind", current, progress: { funnel: funnelOf(measured, gained), pipeline: measured.pipeline, healthWhy: words }, workToken: objective.workToken + 1, closedAt: now, nextEvaluationAt: undefined, wakeAt: undefined, blocker: undefined, summary: words, lastEvaluatedAt: now, ...(fresh.length ? { lastEvidenceAt: now } : {}), updatedAt: now });
     await event(ctx, objective, "completed", words, { kind: "system" }, { milestone: true });
     await tell(ctx, objective, `completed:${result}`, met ? `Objective reached: ${objective.title}` : `Objective ended: ${objective.title}`, words);
-    await settleSteps(ctx, objective, measured, true);
+    await settleSteps(ctx, objective, measured, met ? "met" : "ended");
     return { lifecycle: "completed", health: met ? "met" : "behind", gained, dispatched: false };
   }
 
@@ -467,14 +472,14 @@ export async function evaluateObjective(ctx: MutationCtx, objectiveId: Id<"objec
 
   let dispatched = false;
   if (objective.lifecycle === "active") dispatched = await dispatch(ctx, company, objective, kind, measured, now);
-  await settleSteps(ctx, objective, measured, false);
+  await settleSteps(ctx, objective, measured, null);
   const next = Math.min(now + CHECK_EVERY, objective.deadline ?? Number.MAX_SAFE_INTEGER);
   await ctx.db.patch(objective._id, {
     health: objective.lifecycle === "paused" ? objective.health : view.health,
     current,
     blocker,
     nextStep: measured.nextStep,
-    progress: { funnel: measured.funnel, pipeline: measured.pipeline, healthWhy: view.why },
+    progress: { funnel: funnelOf(measured, gained), pipeline: measured.pipeline, healthWhy: view.why },
     lastEvaluatedAt: now,
     ...(fresh.length || reversed.length ? { lastEvidenceAt: now } : {}),
     nextEvaluationAt: objective.lifecycle === "paused" ? objective.pausedUntil : next,
@@ -485,16 +490,24 @@ export async function evaluateObjective(ctx: MutationCtx, objectiveId: Id<"objec
   return { lifecycle: objective.lifecycle, health: view.health, gained, dispatched };
 }
 
-/** Moves each step of the running revision to the state its records show. */
-async function settleSteps(ctx: MutationCtx, objective: Doc<"objectives">, measured: Measured, closing: boolean) {
+/**
+ * Moves each step of the running revision to the state its records show. The "check" step follows the agent's runs
+ * (running while one works, done once one finished). At the close, a reached objective's last step is done and any
+ * other unfinished step is skipped.
+ */
+async function settleSteps(ctx: MutationCtx, objective: Doc<"objectives">, measured: Measured, closing: "met" | "ended" | null) {
   if (objective.activeRevision === undefined) return;
   const row = await revisionOf(ctx, objective._id, objective.activeRevision);
   if (!row) return;
   const now = Date.now();
+  const runs = await Promise.all([...new Set(row.steps.map((s) => s.runId).filter((id): id is Id<"agentRuns"> => !!id))].map((id) => ctx.db.get(id)));
+  const checked = runs.some((run) => run?.status === "done") ? "done" : runs.some((run) => run && (run.status === "queued" || run.status === "running" || run.status === "waiting_approval")) ? "running" : null;
   let changed = false;
-  const steps = row.steps.map((step): Step => {
-    let state = measured.stepStates?.[step.key] ?? step.state;
-    if (closing && state !== "done") state = "skipped";
+  const last = row.steps.length - 1;
+  const steps = row.steps.map((step, index): Step => {
+    let state = measured.stepStates?.[step.key] ?? (step.key === "check" && checked ? checked : step.state);
+    if (closing === "met" && index === last) state = "done";
+    else if (closing && state !== "done") state = "skipped";
     if (state === step.state) return step;
     changed = true;
     return { ...step, state, updatedAt: now };
