@@ -288,6 +288,7 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "agentHandoffs", index: "by_company_dedup" },
   { table: "decisionRecords", index: "by_company_agent_created" },
   { table: "outcomeRecords", index: "by_company_updated" },
+  { table: "internalCompanyMarks", index: "by_company_at", omit: ["by"], why: "Which staff member marked it is Selestial's own record; the mark, note and time are exported." },
   // Objectives (convex/lib/objectives/schema.ts): what the team was asked to accomplish, each plan version, the records
   // that counted (by reference) and what happened.
   { table: "objectives", index: "by_company_updated" },

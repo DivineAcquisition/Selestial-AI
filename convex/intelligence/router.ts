@@ -24,6 +24,7 @@ import { environment } from "../lib/environment";
 import { agentProviderName, envWith } from "../lib/ai/claudeRoute";
 import { tierModel, type Tier } from "../lib/ai/routing";
 import type { Agent } from "../lib/statuses";
+import { INTERNAL_TEST_WHY, isInternalCompany } from "./internal";
 
 export const ROUTER_VERSION = "router-2026-12-10";
 export const LEVELS = [1, 2, 3, 4] as const;
@@ -166,14 +167,18 @@ export async function mayRun(ctx: QueryCtx | MutationCtx, companyId: Id<"compani
   if (!plan.ok) return { ok: false, why: plan.words };
   const state = billingState();
   const production = environment() === "production";
+  // An internal test company's unpriced work runs as test work (internal.ts); the plan and release checks above still held.
+  const internalTest = production && (await isInternalCompany(ctx, companyId));
   if (!state.connected) {
+    if (internalTest) return { ok: true, checked: "unchecked", why: INTERNAL_TEST_WHY };
     return production ? { ok: false, why: "Agent work is paused: billing is not connected, so it can't be metered." } : { ok: true, checked: "unchecked", why: "Billing is not connected on this deployment, so credits were not checked." };
   }
   if (production) {
     const price = pricing("agent_run", 1);
-    if (!price.ok) return { ok: false, why: `Agent work is paused: ${price.message}` };
+    if (!price.ok) return internalTest ? { ok: true, checked: "unchecked", why: INTERNAL_TEST_WHY } : { ok: false, why: `Agent work is paused: ${price.message}` };
   }
   const account = await accountFor(ctx, companyId, state.env);
+  if ((!account || account.credits === null) && internalTest) return { ok: true, checked: "unchecked", why: INTERNAL_TEST_WHY };
   if (!account || account.credits === null) return production ? { ok: false, why: "No credit balance is on file yet, so agent work waits for billing to sync." } : { ok: true, checked: "unchecked", why: "No credit balance is on file yet." };
   if (account.credits.remaining <= 0) return { ok: false, why: "The company has no credits left. Nothing is bought automatically." };
   return { ok: true, checked: "billing" };

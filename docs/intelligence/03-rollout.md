@@ -78,10 +78,14 @@ gap), `improvement.test.ts`, `staff/improvement.test.tsx`, `simulate.test.ts`, `
 | Approved rate card `2026-12r` in production `BILLING_RATE_CARD` | An agent run without a price is blocked in production. | Done December 10; check after each deploy |
 | Email and text providers' webhooks (delivered, bounced, complained) | Outcome evidence for sent messages, and opt-out counts. | Already used by messaging; verify in production |
 
-## Open question for the Owner
+## Internal test companies (the Owner's decision of December 13, 2026)
 
-Selestial's own and internal test companies in production are blocked like any customer when an agent has no price.
-Should they be exempt (platform-funded test work), or stay blocked?
+A staff admin can mark a company as one of Selestial's own or an internal test company, on Staff › Companies, with a
+note. Every change is kept. Once it is marked, its agent work that has no price in production runs as test work: it
+isn't charged, Selestial pays the model cost, it raises no unmetered-work alert, and it is counted on that company's
+staff panel. This covers billing not connected and no published rate. It never covers an unreleased agent: release
+flags are not funding. A marked company that has billing and a price is charged as usual. (`intelligence/internal.ts`,
+`charging.ts`, `router.ts` `mayRun`, the operations `ai_billing` detector; tests: `internalCompanies.test.ts`.)
 
 ## Material limitations
 

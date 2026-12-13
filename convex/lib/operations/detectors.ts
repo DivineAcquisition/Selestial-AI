@@ -15,6 +15,7 @@ import type { Area, Check, Kind, OpenState, Severity } from "./catalog";
 import { UNMETERED_WARNING, unmeteredWithoutReason } from "./readiness";
 import { ERASURE_REPORT_AFTER } from "../knowledge/schema";
 import { environment } from "../environment";
+import { isInternalCompany } from "../../intelligence/internal";
 import { parseFingerprint, WATCHED_KINDS } from "../failures";
 
 const MINUTE = 60 * 1000;
@@ -731,6 +732,8 @@ const aiBilling: Detector = {
     if (source.table === "agentRuns") {
       const run = await load(ctx, "agentRuns", source);
       if (!run || environment() !== "production" || !unmeteredRun(run) || (run.heartbeatAt ?? 0) <= now - BILLING_REVIEW_WINDOW) return null;
+      // An internal test company's uncharged work is meant (intelligence/internal.ts): reported apart, never an alert.
+      if (await isInternalCompany(ctx, run.companyId)) return null;
       return {
         key: `agent_run_unmetered:${run.companyId}`,
         kind: "agent_run_unmetered",

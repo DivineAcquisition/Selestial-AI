@@ -309,6 +309,18 @@ export const intelligenceTables = {
    * What happened after agents' work, per agent, across companies, as of one review (improvement.ts measuresFrom).
    * Counts only. An agent seen at fewer than two companies is left out. Observation only: nothing reads it to act.
    */
+  /**
+   * Whether a company is one of Selestial's own or an internal test company (internal.ts): one row per change, set by a
+   * staff admin with a note. The newest row is in force; the rest are its history.
+   */
+  internalCompanyMarks: defineTable({
+    companyId: v.id("companies"),
+    internal: v.boolean(),
+    by: v.id("staff"),
+    note: v.string(),
+    at: v.number(),
+  }).index("by_company_at", ["companyId", "at"]),
+
   improvementMeasures: defineTable({
     at: v.number(),
     rulesVersion: v.string(),
