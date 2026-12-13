@@ -14,6 +14,7 @@ import { flush, indeedApplication, recruiterTestEnv, setup, type Setup } from ".
 import { billing } from "../tests/setupBilling";
 import { api, internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
+import { ATTACHMENT_RETRY_MS } from "./emailInbound";
 import { resolveManagedFrom } from "./lib/email/managed";
 import { MANAGED_WAITING } from "./lib/email/managedSend";
 import { mockEmails } from "./lib/messaging/email";
@@ -26,6 +27,8 @@ const STAFF = { subject: "user_staff", email: "staff@selestial.example", emailVe
 const received = new Map<string, Record<string, unknown>>();
 /** Attachment bytes, by attachment id: the service answers with a download address that serves them. */
 const files = new Map<string, Uint8Array>();
+/** How many more times the service answers 503 for an attachment, by attachment id. */
+const failing = new Map<string, number>();
 let resendCalls: string[] = [];
 
 function stubReceiving() {
@@ -42,6 +45,11 @@ function stubReceiving() {
       resendCalls.push(url);
       const attachment = url.match(/\/emails\/receiving\/[^/]+\/attachments\/([^/]+)$/);
       if (attachment) {
+        const left = failing.get(attachment[1]) ?? 0;
+        if (left > 0) {
+          failing.set(attachment[1], left - 1);
+          return new Response("busy", { status: 503 });
+        }
         const bytes = files.get(attachment[1]);
         return bytes ? new Response(JSON.stringify({ download_url: `https://files.example.test/${attachment[1]}`, size: bytes.length }), { status: 200 }) : new Response("{}", { status: 404 });
       }
@@ -92,6 +100,7 @@ describe("Selestial business email", () => {
     process.env.MESSAGING_BILLING = "on";
     received.clear();
     files.clear();
+    failing.clear();
     resendCalls = [];
     stubReceiving();
   });
@@ -197,6 +206,67 @@ describe("Selestial business email", () => {
     expect(await refusal(open(0))).toMatch(/checking/i);
     const held = await s.as.query(api.managedEmail.thread, { companyId: s.companyId, threadId: thread.id });
     expect(held.items.find((item) => item.id === inbound._id)!.attachments[0].gate).toBe("checking");
+  });
+
+  it("tries an attachment again while the email service is briefly down, and gives up only after its tries", async () => {
+    const s = await setup();
+    const email = await inviteMaria(s);
+    const pdf = new TextEncoder().encode("%PDF-1.4\n1 0 obj\n<<>>\nendobj\n");
+    files.set("att-flaky", pdf);
+    files.set("att-down", pdf);
+    failing.set("att-flaky", 2);
+    failing.set("att-down", 99);
+    const inbound = await arrive(s.t, {
+      from: MARIA,
+      to: [email.replyTo!],
+      subject: `Re: ${email.subject}`,
+      text: "Two files attached.",
+      attachments: [
+        { id: "att-flaky", filename: "resume.pdf", contentType: "application/pdf" },
+        { id: "att-down", filename: "license.pdf", contentType: "application/pdf" },
+        { id: "att-gone", filename: "gone.pdf", contentType: "application/pdf" },
+      ],
+    });
+    // The email is filed and readable at once; the attachments wait on the service.
+    expect(inbound.status).toBe("filed");
+    const state = async () => (await s.t.run(async (ctx) => ctx.db.get(inbound._id)))!.attachments!.map((file) => [file.state, file.tries ?? 0]);
+    expect(await state()).toEqual([
+      ["waiting", 1],
+      ["waiting", 1],
+      // One the service no longer has (404) isn't asked for again.
+      ["failed", 0],
+    ]);
+
+    vi.advanceTimersByTime(ATTACHMENT_RETRY_MS[0]);
+    await flush(s.t);
+    expect(await state()).toEqual([
+      ["waiting", 2],
+      ["waiting", 2],
+      ["failed", 0],
+    ]);
+    vi.advanceTimersByTime(ATTACHMENT_RETRY_MS[1]);
+    await flush(s.t);
+    expect(await state()).toEqual([
+      ["stored", 2],
+      ["waiting", 3],
+      ["failed", 0],
+    ]);
+    vi.advanceTimersByTime(ATTACHMENT_RETRY_MS[2]);
+    await flush(s.t);
+    const row = (await s.t.run(async (ctx) => ctx.db.get(inbound._id)))!;
+    expect(row.attachments!.map((file) => [file.state, file.tries ?? 0])).toEqual([
+      ["stored", 2],
+      ["failed", 4],
+      ["failed", 0],
+    ]);
+    expect(row.attachments![1].why).toBe("The email service answered 503. It was tried 4 times.");
+
+    // No more tries are scheduled, and the recovered file was kept once.
+    vi.advanceTimersByTime(60 * 60_000);
+    await flush(s.t);
+    expect(failing.get("att-down")).toBe(99 - 4);
+    const kept = await s.t.run(async (ctx) => (await ctx.db.query("fileChecks").collect()).filter((check) => check.source === "email.attachment"));
+    expect(kept).toHaveLength(1);
   });
 
   it("sends every other agent's customer email from the company's team address, and hands the customer's reply to Care", async () => {

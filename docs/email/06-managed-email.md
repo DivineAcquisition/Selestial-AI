@@ -106,6 +106,12 @@ At send time, for a business email of a company that has business email turned o
   - Only an allowlist of types (PDF, images, Office, text), at most 10 files and 10 MB each, stored in Convex
     storage.
   - Opened only by members who can see the conversation, and every opening is recorded.
+  - Checked like any upload before it opens (`docs/operations/09-file-intake.md`, "Email attachments"):
+    held while its check runs, never opened if its bytes aren't its type.
+  - A download that fails for a temporary reason (busy or unreachable service, a 408, 429 or 5xx answer) is
+    tried again after 1, 5 and 30 minutes (`ATTACHMENT_RETRY_MS`), then marked failed with how often it was
+    tried. A download only reads, so asking again is safe. An answer that says the service no longer has it
+    (404) is not asked again.
 - **Who acts:**
   - A hiring conversation goes to Recruiter (`applicantReplied`), linked to the application through
     `sourceMessages`.

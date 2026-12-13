@@ -81,7 +81,7 @@ The findings were written against `3a9d79a`. All eight were still present on `b0
 | 11 | Customer recovery components | Not started | |
 | 12 | Monitoring and incidents | Partly done: checks for client failures, plan payments and held uploads | See "Batch 12" below |
 | 13 | Staff Reliability & Security workspace | Done (Staff › Reliability) | See "Batch 13" below |
-| 14 | Performance and failure simulation | Not started | |
+| 14 | Performance and failure simulation | Partly done: outage simulations for the virus scanner and the email service | See "Batch 14" below |
 | 15 | Release gates (F04), verification, docs | F04 done; final verification pending | See "Batch 15" below |
 
 ## Batch 02: financial accuracy (F01, F02)
@@ -437,6 +437,17 @@ stored with no intake record, so it was served as a legacy file without a conten
 - Test: `convex/managedEmail.test.ts`, through the real receive path (stubbed email service). A real PDF opens;
   HTML bytes sent as a PDF never get an address; a file is held while its check runs.
 
+**Attachment downloads now survive a brief email-service outage.** A 503 or a dropped connection marked an
+attachment "failed" for good, though the service keeps it for 30 days and a download only reads.
+
+- `storeAttachments` leaves such an attachment waiting, counts the try (`attachments[].tries`, optional, so
+  older rows are valid), and asks again after 1, 5 and 30 minutes (`ATTACHMENT_RETRY_MS`).
+- It is marked failed once its tries run out, saying how often it was tried.
+- A 404 (the service no longer has it) or any other refusal is not retried.
+- Test: `convex/managedEmail.test.ts`, "tries an attachment again while the email service is briefly down".
+  One attachment recovers after two 503s, one gives up after four tries, and a 404 fails at once. The email
+  is filed and readable throughout, and the recovered file is kept once.
+
 **Reviewed, no change needed:**
 
 | Area | What exists | Verdict |
@@ -481,3 +492,27 @@ Tests:
 - `src/components/staff/reliability.test.tsx` (2): what the page says, and that it shows no addresses;
 - `convex/clientFailures.test.ts`: grouping, the 24-hour window, and that it is staff-only;
 - `convex/fileIntake.test.ts`: the staff intake view and the legacy check, and that both are staff-only.
+
+## Batch 14 (part): failure simulation
+
+Each scenario takes a dependency down, then brings it back. It checks four things:
+
+- nothing a person made is lost;
+- nothing unchecked is handed out meanwhile;
+- staff see one incident, not one per record;
+- recovery needs no data repair.
+
+Synthetic companies and files only; no provider is called.
+
+| Scenario | Test | What it shows |
+| --- | --- | --- |
+| Virus scanner down, then back | `convex/failureSimulation.test.ts` | Three uploads from two companies are each tried 4 times, then held. They are kept and no address is given. One `file_check_held` incident ("3 uploads are held"). A company can retry only its own files. The incident narrows as files clear and closes by itself. |
+| Email service busy while attachments download | `convex/managedEmail.test.ts` | The email is filed at once. Attachments wait and retry, then are stored once or marked failed after 4 tries. |
+| Stripe answer lost during a plan payment | `convex/billingWorkspace.test.ts` (Batch 02) | Shown as unconfirmed and settled from Stripe's record, never paid twice. |
+| Several companies' screens failing at once | `convex/clientFailures.test.ts` (Batches 04–05) | One incident, rate-limited reports, closed when the failures stop. |
+
+Not done:
+
+- load or performance testing against a deployed backend (none is available here);
+- simulations for Google, QuickBooks and texting outages. Their existing checks raise incidents
+  (`docs/operations/02-incidents.md`), but no end-to-end outage test was added in this work.
