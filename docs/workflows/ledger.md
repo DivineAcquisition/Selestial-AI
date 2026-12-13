@@ -40,9 +40,12 @@ A short record so a later session can resume accurately. Newest entry first.
   - `node tests/interaction/run.mjs`: 49 of 49.
 - **Phases:** Phase 3 done, except pausing and resuming a single workflow, which needs the owner's decision.
   Phases 4 to 6 not started.
-- **Open decisions:**
-  - What pausing one workflow should mean.
-  - A credit price for `follow_up_draft`.
+- **Owner's decisions for Phase 4 (asked after Phase 3):**
+  - **Pausing one workflow means "back to Playbook".** New work follows the agent's own Playbook as if nothing
+    were published. Work already started finishes on the version it started with. Resuming brings the published
+    revision back for new work.
+  - **Pause and resume are offered through the agents' chats and the Workflows screens.**
+- **Open decision:** a credit price for `follow_up_draft`.
 
 ## 12 December 2026, Phase 2: the communication designer (on top of `4f14fab`; rebuilt on `main` as `868679b`, see above)
 
