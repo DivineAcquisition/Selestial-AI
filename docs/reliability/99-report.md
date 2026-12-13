@@ -1,7 +1,9 @@
 # Reliability work: final report
 
-Branch `claude/magical-pasteur-qhvi99`, draft PR #313, from `main` at `b0ddd26`. Nothing here was deployed,
-merged, charged or sent. The batch-by-batch record is `docs/reliability/00-tracker.md`.
+Branch `claude/magical-pasteur-qhvi99`, from `main` at `b0ddd26`. The batches (findings 01–08 and batches 09–15)
+were merged by the owner as PR #313 (`98b29aa`, December 13). The sections built after it (15 to 37 below) are on
+a follow-up draft pull request from the same branch, restarted on the new `main`. Nothing here was deployed,
+charged or sent, and nothing was merged by this work. The batch-by-batch record is `docs/reliability/00-tracker.md`.
 
 This report says what was changed and how it was checked. It does not say the platform is enterprise-ready.
 Several checks need configuration this session doesn't have (see "Configuration checklist"). Until they run,
@@ -32,7 +34,31 @@ All eight were revalidated against `b0ddd26` before any change (tracker, "Audit 
 | 12 | Monitoring and incidents | Done for the new states: `client_failures`, `plan_payments` and `file_checks` checks, each with one incident per cause. |
 | 13 | Staff › Reliability | Done. It shows scanner status, held and refused files with why, screen failures grouped by where, and the legacy file check. |
 | 14 | Failure simulation | Done for outages: the virus scanner, the email service and Google, end to end (`failureSimulation.test.ts`, `managedEmail.test.ts`). Texting and QuickBooks outages were already simulated (`telnyxStress.test.ts`, `quickbooks.test.ts`). No load testing: no deployed backend is available here. |
-| 15 | Release gates and verification | This report. The journeys gate is held until the secret exists (finding 04). |
+| 15 | Release gates and verification | This report. The journeys gate was held until the secret exists; section 36 replaced the hold (finding 04). |
+
+## Sections built after the batches (follow-up pull request)
+
+Each is recorded in the tracker under its own heading, with what existed before and what was changed.
+
+| Section | Area | State |
+| --- | --- | --- |
+| 13, 14, 16 | Transaction states, credit accounting, agent recovery identifiers | Revalidated and mapped onto existing records. No code change was needed. |
+| 15, 30 | One execution lifecycle; Staff › Operations › Agent health | Done. Eleven lifecycle states read from both runtimes, why each run ended, a card per agent, and staff Cancel and Resume from checkpoint, each checked on the server and recorded. There is no repeat button. |
+| 17 | Loop prevention | Done. The third identical call in a run is refused; two refusals pause it. |
+| 18 | AI security | Done. The person who asked is checked again before delayed work and approvals; a stopped chat's proposals are withdrawn. |
+| 19, 20 | Integration health; circuit breakers | Done. One set of health words on every integration card. Selestial's own text and email providers pause sends after five "try later" answers and probe. Sends are never switched to another provider. |
+| 23 | Administrator protection | Done. A recent sign-in is required before an Owner widens access. |
+| 24 | Messaging | Audited against the one sending policy; one test added. |
+| 27 | One Reliability & security area | Done in the staff navigation, at the existing addresses. |
+| 28 | The platform's condition in figures | Done on Staff › Operations. Each figure is measured, collecting, or "Not measured here" (availability, error-free sessions). None is invented. |
+| 29 | Incident phases, reach, reopen count, release | Done. |
+| 31 | Security event monitoring | Done: one log, Staff › Security, admins only, 395 days. |
+| 32 | Tracking gaps | Done: background tasks that fail repeatedly, render failures in the app, and unhandled browser failures now reach the existing incident path. |
+| 33 | Alert settings | Done: a staff admin sets the lowest severity that alerts, who receives them, critical texts and a cooldown. Each change is a security event. |
+| 34 | Performance | Partly. Four reads that scanned whole tables now use indexes. Nothing was measured or load tested. |
+| 35 | Regression scenarios | Mapped in `docs/reliability/35-regression-map.md`, with gaps. |
+| 36 | Release gates (finding 04) | Done: Release readiness reports a missing key as missing configuration, never a pass. The journeys still need the key. |
+| 37 | Backup and disaster recovery | Ten runbooks, and a test that every file and command they name exists. Backups themselves are owner checks. |
 
 ## Technical verification
 
@@ -112,7 +138,51 @@ Other checks on the final commit:
   - "Backend journeys" failed on every commit while it was enforced, only because `CLERK_SECRET_KEY` is not
     set. Since `2b50d42` it warns "did not run" and passes, as on main.
 
-### Rollback
+### The follow-up pull request
+
+About 126 files changed against the merged `e9e3fa7` (sections 15 to 37).
+
+New modules:
+
+- agents and runs: `convex/agents/runtime/person.ts`, `convex/lib/executionLifecycle.ts`, `convex/agentHealth.ts`;
+- sign-in and security: `convex/lib/recentSignIn.ts`, `convex/lib/security/` (`catalog`, `record`, `schema`,
+  `staffAudit`), `convex/securityEvents.ts`;
+- integrations and sending: `convex/lib/integrationHealth.ts`, `convex/lib/providerBreaker.ts`;
+- operations: `convex/reliabilityOverview.ts`, `convex/alertSettings.ts`, `convex/lib/operations/alertSettings.ts`;
+- release checks: `scripts/release-readiness.mjs`, `scripts/test-evidence.mjs`;
+- screens: `src/components/app/confirm-sign-in.tsx`, `src/lib/app/recent-sign-in.ts`,
+  `src/components/app/unhandled-failures.tsx`, `src/components/staff/` (`agent-health`, `alert-settings`,
+  `reliability-figures`, `security`) and the `/staff/security` route;
+- docs: `docs/operations/10-security-events.md`, `docs/operations/11-disaster-recovery.md`,
+  `docs/reliability/35-regression-map.md`.
+
+Schema, all additive:
+
+- **New tables:** `securityEvents` (in the company deletion plan with its details removed; not exported, with
+  the reason recorded), `providerBreakers` and `alertSettings` (both Selestial-wide, with no company data).
+- **`incidents.kind`:** adds `provider_paused` and `scheduled_function_failing`.
+- **`agentRuns`:** `endReason?`, `resumes?`, `repeats?` and the index `by_created`.
+- **`agentRoutines`:** `stoppedWhy?`. **Selestial AI chat runs:** the index `by_started`.
+- **`incidents`:** `reopens?` and `release?`. **`staffAlerts`:** the index `by_incident_at`.
+- **`messages.holdReason`:** adds `provider_paused`.
+- **Indexes for section 34:** `companySetups.by_started`, `hiringOffers.by_envelope`, Quo connections
+  `by_status`.
+
+Scheduled jobs: `securityEvents.purge`, daily. The `scheduled_functions` check runs on the existing operations
+tick.
+
+Environment: `SELESTIAL_RELEASE` (optional, Convex) and the repository variable `REQUIRE_BACKEND_JOURNEYS`
+(optional, GitHub). Neither is secret.
+
+Rollback: revert the commits. Before the schema goes back:
+
+- empty `securityEvents`, `providerBreakers` and `alertSettings`;
+- clear `holdReason` on messages held as `provider_paused`. They stay held and go at their retry time;
+- delete incidents of the two new kinds (diagnostics only).
+
+The optional fields and indexes need nothing: the old code ignores them.
+
+### Rollback of the batches (PR #313)
 
 - **Code:** revert the PR's commits. Nothing here deletes data.
 - **Schema:** the old validators reject only rows that use the new values. Patch these before reverting:
@@ -138,10 +208,24 @@ the configuration below, or a deployed backend.
 | Chat dedupe | Yes | Backend tests | A real dropped connection |
 | Failure reporting and incidents | Yes | Backend and unit tests | Volume in production |
 | Sign-in recovery | Yes | Unit tests, browser interaction suite | Real Clerk sessions in CI (needs `CLERK_SECRET_KEY`) |
-| Signed-in journeys gate | Written, then held | It failed as designed on the PR before it was held | Everything: it needs the secret, then `2b50d42` reverted |
+| Signed-in journeys gate (section 36) | Yes: a run without the key is skipped and reported as missing configuration, never passed | `release-readiness.test.mjs`, `test-evidence.test.mjs`, `journey-evidence.test.mjs` | The journeys themselves: they need the development `CLERK_SECRET_KEY` |
 | Tenant isolation | Yes | Isolation tests; static scans of all public functions; guard on file ids | Patterns the scans don't look for. A review by a second person is still worth doing. |
 | Staff › Reliability | Yes | Render and access tests | Use by staff on a deployment |
-| Load and performance | No | — | Needs a deployed backend |
+| Agent authorization re-checked before delayed work (18) | Yes | `agents/personAccess.test.ts`; four tests fail on the old code | Real model runs on a deployment |
+| Recent sign-in for sensitive Owner changes (23) | Yes | `recentSignIn.test.ts` | The Owner's emailed-code confirmation on a real backend |
+| Send checks on every message path (24) | Audited; one test added | `compliance.test.ts` | Real provider delivery |
+| One execution lifecycle, Agent health (15, 30) | Yes | `executionLifecycle.test.ts`, `agentHealth.test.ts`, `agent-health.test.tsx` | Use by staff on a deployment |
+| Loop prevention (17) | Yes | `agents/runtime.test.ts` | A real model repeating itself |
+| Integration health words (19) | Yes | `lib/integrationHealth.test.ts`, `integrations.test.ts` | Real provider states |
+| Sending-provider circuit breaker (20) | Yes | `providerBreaker.test.ts` | A real provider outage |
+| One Reliability & security area, figures (27, 28) | Yes | `reliabilityOverview.test.ts`, `reliability-figures.test.tsx` | Availability and error-free sessions are not measured; the page says "Not measured here" instead of a number |
+| Incident phases, reach, reopen count, release (29) | Yes | `lib/operations/incidents.test.ts`, `operations.test.ts` | The release shows only once `SELESTIAL_RELEASE` is set |
+| Security events (31) | Yes | `securityEvents.test.ts`, `security.test.tsx` | Volume in production |
+| Failing background tasks, render and unhandled browser failures (32) | Yes | `reliabilityChecks.test.ts`, `unhandled-failures.test.tsx` | Noise from real browsers and extensions |
+| Staff alert settings (33) | Yes | `alertSettings.test.ts`, `alert-settings.test.tsx` | A real staff text: it needs a confirmed phone and texting on a deployment |
+| Load and performance (34) | Partly: four unbounded reads now use indexes | Backend tests on the changed paths | No baseline was measured and nothing was load tested: that needs a deployed backend. 40 `.collect()` calls and 4 whole-table sweeps remain |
+| Regression scenarios (35) | Mapped | `docs/reliability/35-regression-map.md` | The gaps listed there, mostly signed-in browser journeys |
+| Backup and disaster recovery (37) | Ten runbooks | `scripts/runbooks.test.mjs` | Whether backups are on, how long they're kept, whether they include files; a restore from a production backup |
 
 ## Configuration checklist
 
@@ -149,13 +233,16 @@ These are for the owner to do. None was done here, because each touches producti
 
 1. **GitHub Actions secret `CLERK_SECRET_KEY`:** the **development** Clerk instance's `sk_test_…` key, under
    Settings › Secrets and variables › Actions. This session's own Clerk connection is the **production**
-   instance, so it must not be used for this, and the journeys were not run here.
-2. **Switch the gate on:** revert `2b50d42`. That makes the job fail without the key, puts it back in
-   `DEFAULT_REQUIRED_CHECKS` and restores its three release-gate tests. Then "Backend journeys" should pass with
-   the secret. Then, under **branch protection on `main`**, add "Backend journeys (real sign-in, throwaway
-   backend)" as a required check.
-3. **`RELEASE_GATE_GITHUB_TOKEN`** (Vercel production build): it must still read check runs, so the release
-   gate sees the new required check (`scripts/release-gate.mjs`).
+   instance, so it must not be used for this, and the journeys were not run here. Preflight refuses a
+   production key.
+2. **Run the journeys:** re-run CI on `main`. "Backend journeys: configuration" says `ready`, the journeys run,
+   and Release readiness shows whether they passed. From then on a journeys failure stops the release.
+3. **Enforce the key:** once they have passed on a few commits, add the repository **variable**
+   `REQUIRE_BACKEND_JOURNEYS` = `true`. Then a missing or removed key stops the release too.
+   - Under **branch protection on `main`**, require "Release readiness", not "Backend journeys": GitHub counts a
+     skipped job as passing there (`docs/launch/release-checks.md`).
+   - **`RELEASE_GATE_GITHUB_TOKEN`** (Vercel production build) must still read check runs, so the release gate
+     sees Release readiness (`scripts/release-gate.mjs`).
 4. **Virus scanner:**
    - deploy `scripts/file-scanner` (ClamAV) and set `FILE_SCAN_URL` and `FILE_SCAN_TOKEN` on the production
      Convex deployment;
@@ -167,16 +254,39 @@ These are for the owner to do. None was done here, because each touches producti
    `invoice.paid`, `invoice.voided`, `invoice.marked_uncollectible` and `invoice.payment_action_required`
    (`DUNNING_EVENTS`). A processing payment is also read from Stripe by `reconcilePayments`, so a missed event
    is caught within hours.
-7. **Before merging:**
+7. **`SELESTIAL_RELEASE`** on the production Convex deployment: the commit or version being deployed, set by
+   the deploy. Incidents record it when they open or reopen, and Staff › Operations shows it under deployment.
+   Without it both say "Not set". It is optional and holds nothing secret.
+8. **Backups** (`docs/operations/11-disaster-recovery.md` › 1): in the Convex dashboard, confirm scheduled
+   backups are on for the production deployment, how long they are kept, and that "Include file storage" is
+   ticked. Then rehearse a restore into a **new** deployment, never production.
+9. **Staff alert settings:** a staff admin opens Staff › Operations and checks who receives alerts. Until then
+   the defaults apply: high and critical incidents, every active admin and support member, critical texts on,
+   60-minute cooldown. A text needs the recipient's phone confirmed.
+10. **Before merging:**
    - run the journeys once with the secret;
    - on a non-production deployment, confirm `npx convex dev` regenerates `convex/_generated/api.d.ts` with no
      difference. It was edited by hand here, because no deployment was available for codegen.
 
 ## Not done
 
-- Finding 04's gate, held until the secret exists (above).
-- Load testing. It needs a deployed backend.
+- **The signed-in journeys have never run in CI.** They need the development `CLERK_SECRET_KEY` (checklist 1–3).
+  Until then Release readiness reports them as missing configuration.
+- **Load testing and performance baselines.** Nothing was measured: that needs a deployed backend. Section 34
+  moved four whole-table reads onto indexes. 40 `.collect()` calls, about 160 reads that take 2,000 rows or more,
+  and 4 whole-table sweeps remain, listed in the tracker.
+- **Availability and error-free sessions are not measured.** Staff › Operations says "Not measured here" for
+  both. Availability belongs to the uptime workflow and the deployment's own self-check; sessions are not
+  tracked anywhere.
+- **The gaps in the regression map** (`docs/reliability/35-regression-map.md`), mostly signed-in browser journeys
+  and a few screens with no browser test.
+- **Owner checks:** backups, a restore rehearsal from a production backup, the virus scanner, the Stripe
+  webhook events (checklist).
 - A line-by-line manual review of all ~1,000 public functions. Batch 10 used static scans and a guard instead.
 - A Google outage test that also runs the real executor against a fake Google. The dispatcher, backoff and
   incidents are real in the simulation, and `google.test.ts` covers how a 503 is classified.
 - Twenty-one `catch` blocks left as they were, each with a reason (`docs/reliability/04-errors.md`).
+- Three slow tests had their time limits raised to 20 seconds rather than made faster (one each in
+  `setupProgress.test.ts`, `retentionAgent.test.ts` and `quo.test.ts`). Each timed out at Vitest's five-second
+  default in a full run on this machine. The `quo` test took 4.4 to 4.6 seconds alone, before and after the
+  section 34 change.

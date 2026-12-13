@@ -624,6 +624,212 @@ carried `recent_sign_in`, and none of these changes asked. The staff test fails 
 Not verified on a real backend: the Owner's emailed-code confirmation. The check to run once is in
 docs/operations/08-sign-in-security.md.
 
+## Sections 15 and 30: one execution lifecycle, and Staff › Operations › Agent health
+
+Revalidated: each runtime kept its own status (agent runs: queued, running, waiting_approval, done, failed,
+stopped; Selestial AI's chat runs: queued, running, awaiting_approval, needs_input, completed, failed, stopped), and
+"stopped" meant four different things (a person's Stop, a limit, the plan, the model declining).
+
+- `convex/lib/executionLifecycle.ts` names both runtimes' records with the eleven states (queued, running, waiting,
+  awaiting approval, interrupted, recovering, partially completed, completed, failed, cancelled, needs attention).
+  No second state is stored. Partially completed is read from the run's own steps: it ended early after carrying
+  out at least one action.
+- `agentRuns.endReason` (additive): why a stopped or failed run ended (cancelled, limit, not_allowed, interrupted,
+  provider, declined), set at every place a run ends. Older runs have none and read as needs attention.
+- Staff › Operations › Agent health (`convex/agentHealth.ts`, `src/components/staff/agent-health.tsx`): a card per
+  agent and Selestial AI over seven days: active, awaiting approval, completed, failed, partly done, interrupted,
+  needs attention, cancelled, average time, credits charged (apart from Selestial's model cost), resumed runs that
+  then finished, and the last problem. With nothing finished a card says "No recent runs", never a rate.
+- A run's account: what started it, who authorized it (or "nobody: the agent worked on its own"), the credit, how
+  it ended, whether a retry is safe and why, what is still waiting, and the timeline as action names, decisions and
+  the gate's words. Never the goal, transcript, inputs or outputs.
+- Recovery actions, staff with "Recover agent work" only, each checked on the server and recorded as a security
+  event and in the company's history: **Cancel** (an active run; its proposals are withdrawn) and **Resume from
+  checkpoint** (only a run that was interrupted or lost its model provider, at most twice, within three days, and
+  not while another run works on the same thing). A turn cut off mid-call is closed first with what really happened
+  to each call. There is no repeat button.
+- Tests: `executionLifecycle.test.ts` (4), `agentHealth.test.ts` (4), `agent-health.test.tsx` (2).
+
+Not built here: reconcile and credit review buttons on the run sheet. Those already exist where the record is
+(Operations incidents for unconfirmed messages and unsettled credit), and the account says which state each is in.
+
+## Sections 13, 14 and 16: revalidated, mapped onto existing records
+
+**Section 13 (transaction integrity).** Selestial's own billing and companies' customer payments stay separate
+systems (`convex/lib/billing` with Autumn and Stripe Billing; `convex/lib/finance` with Stripe Connect and Square).
+The required payment states map onto what exists, without a second state system:
+
+| Required | Plan payments (`billingRequests`, batch 02) | Customer payments (`lib/finance/schema.ts`) |
+| --- | --- | --- |
+| Initiated | `pending` | `awaiting_customer` on a started card payment |
+| Awaiting customer action | `needs_action` | `awaiting_customer` |
+| Awaiting bank approval, processing | `processing` | `processing` (bank debit) |
+| Confirmed | `done`, and the invoice is paid only when Stripe marks it `paid` | `succeeded` |
+| Declined, failed | `failed` | `failed` |
+| Cancelled | (Stripe's invoice state) | `canceled`, `voided` (manual entry) |
+| Unconfirmed, reconciliation required | `unconfirmed`, reconciled every 15 minutes | `checking` |
+| Refunded | (Stripe's invoice and credit state) | refunds: `sending`, `pending`, `succeeded`, `failed`, `checking`, `recorded` |
+
+An uncertain answer becomes `unconfirmed` or `checking` and is read from the provider, never charged again
+(finding 01; Stripe calls carry an idempotency key).
+
+**Section 14 (credits and communication accounting).** Every billable execution has a record with its lifecycle:
+AI work in `aiExecutions` (pending, reserving, reserved, then completed, failed, canceled or expired, with
+settlement and a history of each step), texts and emails in `messagingCharges` (estimated, reserving, reserved,
+pending, captured, released, refunded). A retry keeps the same charge ("a retry is never a second charge" in
+`convex/messaging.ts`). An agent run is charged only if it ends done; a resumed run whose hold lapsed opens a new
+charge under the next attempt, so it is charged once. The provider's cost (`costMicros`, provider cost records) is
+kept apart from what the company is charged. Unsettled charges have detectors (`ai_billing`,
+`messaging_billing`). No code change was needed.
+
+**Section 16 (agent-specific recovery).** Identifiers already persist per request: `agentRuns.dedupKey` (one
+run per event), one active run per agent and record, the gate's once-per-call key, `messages.dedupeKey`, agent
+chat `clientKey` (finding 06), Selestial AI's per-action `idempotencyKey`, and keyed records in each agent's own
+tables (Sales, Quality, Retention, Recruiter, Prospector, Marketing, Care). A retry or resume goes through the
+same checks as new work: kill switches, the agent's level, the plan and credits.
+
+## Sections 17, 19 and 20
+
+- **17, loop prevention.** An identical call (same tool, same input) three times in one run is refused; two
+  refusals pause the run. Every limit pause says what the run finished. Handoff depth and A→B→A were already
+  refused.
+- **19, integration health.** One vocabulary (healthy, delayed, degraded, connecting, reconnection required,
+  permission required, disconnected, disabled, temporarily unavailable) on every live integration card, read
+  from existing state, with a notice of what pauses and what still works.
+- **20, circuit breakers.** Selestial's own text and email providers: five "try later" answers pause sends for
+  everyone; sends are held (words kept, attempt not counted), a test send goes at growing intervals, and the
+  first success sends the rest. Never switched to another provider. Sign-in codes are never held. A send trying
+  more than 20 hours is not held again (inside the 24-hour replay window). Staff see a `provider_paused`
+  incident. For AI, the opt-in OpenRouter stand-in (`OPENROUTER_API_KEY`, `convex/lib/ai/claude.ts`) already retries
+  once when Anthropic is down, reaching the same Claude models; no other automatic switch was added (section
+  20's rule on privacy and cost).
+
+## Section 27: one Reliability & security area, at the existing addresses
+
+Nothing new was built beside Operations. The staff navigation now groups **Operations**, **Reliability** (screen
+failures and file intake), **Security** and **Key health** under one heading, "Reliability & security"
+(`src/components/staff/nav.ts`), and Operations links to the other three under its tabs. The recommended sections map
+onto what exists:
+
+| Recommended | Where it is |
+| --- | --- |
+| Overview | Staff › Operations (now with the section 28 figures) |
+| Incidents | Operations › Needs attention, and each area's tab |
+| Agent health | Operations › Agent health (section 30) |
+| Integrations | Operations › Connections, the Providers panel on the overview, Key health |
+| Security | Staff › Security (section 31) |
+| Recovery | Operations › Agent health (resume and cancel), Recovering automatically on the overview |
+| Audit history | Operations › Activity (incident history), Staff › Security (staff actions, as security events) |
+
+No address changed, so links and bookmarks keep working.
+
+## Section 28: the platform's condition in figures
+
+`convex/reliabilityOverview.ts` (staff only) and `src/components/staff/reliability-figures.tsx`, at the top of the
+Operations overview. Every figure is counted from records, bounded, says when it hit its bound, and links where to look
+next:
+
+| Figure | From | When there is nothing to measure |
+| --- | --- | --- |
+| Platform availability | **Not measured here**: the uptime workflow probes from outside. The backend's own `/health` self-check is shown beside it. | always "Not measured here" |
+| Active companies | companies not deleted or closing | — |
+| Affected companies | open incidents with a company | — |
+| Successful operations, 24 h | sends delivered or sent, billing requests done, agent runs completed, against those that failed and screen failures | "Collecting" |
+| Failed operations, 24 h | the same failures, itemized | — |
+| Error-free sessions | **Not measured**: sessions are not tracked; failures are (sampled) | always "Not measured here" |
+| Agent completion, 7 days | the section 15 lifecycle over agent and Selestial AI runs | "Collecting" under 5 finished runs |
+| Pending recovery | incidents recovering automatically, agent runs that ended early in three days | — |
+| Unconfirmed financial transactions | billing requests unconfirmed or processing, AI and messaging charges not yet settled | — |
+| Failed communications, 24 h | failed sends | — |
+| Integration availability | the latest provider probe per provider, paused senders, open connection incidents | "Collecting" with no probe in a day |
+| Security warnings, 24 h | warning-level security events, open security incidents | — |
+
+Beside them: failures per hour over the last day (one series, a tooltip and a table view), open incidents by
+severity, a provider matrix, and deployment health (backend, release, self-check). Tests:
+`convex/reliabilityOverview.test.ts` (an empty backend shows nothing as healthy; counts come from their records) and
+`src/components/staff/reliability-figures.test.tsx`.
+
+## Section 29: incident phases, reach, reopen count and release
+
+Incidents already grouped repeats under one record (by key), grouped one provider failing for several companies under
+a shared incident, and recorded first and last seen, occurrences, recovery attempts, impact, assignee and history.
+Added:
+
+- `reopens`: how many times it was found again after being resolved (it used to reset `openedAt` with no count);
+- `release`: `SELESTIAL_RELEASE` on the backend when it opened or reopened (unset, nothing is recorded);
+- phases, read from the incident (`incidentPhase`): Detected (new, nobody on it, under 30 minutes), Investigating,
+  Recovering, Reopened, Monitoring (resolved in the last day: found again, it reopens), Resolved;
+- reach (`incidentScope`): one company, several companies (a shared failure, with the count affected), or platform-wide,
+  so a single company's configuration problem reads differently from a widespread failure.
+
+The incident panel shows the phase badge, the `INC-` reference, the reach and the release. Tests:
+`convex/lib/operations/incidents.test.ts` and `convex/operations.test.ts`.
+
+## Section 32: tracking what fails, end to end
+
+What already existed: `onRequestError` (server rendering, logged with a failure reference and no request contents),
+screens reporting failures they could only report (`convex/clientFailures.ts`: kind, area and route; one-way hashes of
+who and which workspace; once per five minutes per tab; 20 per person per ten minutes; kept seven days), provider
+callbacks that threw (`webhook_failed`), hourly provider probes, the detectors (agent work, chat runs, sends, inbox and
+integration authorization, Google, QuickBooks, texting, AI and messaging billing, plan payments, file checks, company
+deletion, knowledge erasure), incidents, staff alerts, `/health` and the outside uptime monitor.
+
+Gaps closed:
+
+| Was missing | Now |
+| --- | --- |
+| A workspace screen that failed to render was shown a recovery page but reported nothing | `src/app/(product)/app/error.tsx` reports it (`app.render`) through the same path |
+| Exceptions outside rendering and promises nobody awaited | `src/components/app/unhandled-failures.tsx`, mounted in the workspace, reports them (`app.unhandled`). Never another origin's scripts (extensions), the browser's ResizeObserver notices, aborted requests, or anything that isn't an Error |
+| Scheduled functions that failed | the `scheduled_functions` check reads Convex's own record of them: three failures of the same task in an hour opens one incident (high at ten), closes an hour after the last. Names and counts only: the error text can carry a customer's data and is never copied |
+
+Correlation: a page that failed on the server shows the person the same `S-` reference the server logged
+(`src/lib/app/failure-reference.ts`, the framework's digest and nothing else), so support can find the log line; an
+incident carries its `INC-` reference into staff alerts and support requests. A screen's own failure report carries no
+reference (it holds kind, area and route only), so it is matched to incidents by fingerprint, not by id. No browser
+event is written unless it is a failure of a watched kind, and those are deduplicated before they are sent.
+
+## Section 33: alerts staff can configure
+
+Immediate (critical incidents: texted to confirmed phones as well as emailed) and grouped (one email per person per
+five-minute run) alerts already existed, on Selestial's own senders, never charged to a company. The outside uptime
+workflow alerts even when this backend is down. Added (`convex/alertSettings.ts`, `convex/lib/operations/alertSettings.ts`,
+panel at the bottom of the Operations overview):
+
+- **threshold**: the least serious incident needing staff that alerts (critical, high — the default — or medium).
+  Critical always alerts, whatever is set;
+- **recipients**: every active admin and support member (default), or chosen staff. If everyone chosen leaves, alerts
+  fall back to the default rather than reach nobody;
+- **texts** for critical incidents, on or off;
+- **cooldown** (default 60 minutes): an incident that reopens within it of its last alert doesn't alert again. Critical
+  is never held.
+
+Every staff member can read the settings and who receives alerts; only a staff admin changes them, and each change is
+a `staff.alert_settings_changed` security event. Tests: `convex/alertSettings.test.ts`,
+`src/components/staff/alert-settings.test.tsx`.
+
+## Section 34: performance
+
+**No measured baselines.** There is no deployed backend or browser session in this environment to measure load
+times, navigation or save acknowledgement against the proposed targets, and none was invented. What was done is a
+read of the code for unbounded work:
+
+- `hiringOffers.agreementCompleted` scanned every offer on each signing callback: now an index on the envelope;
+- `setupProgress.catchUp` read up to 5,000 setups every hour and skipped the old ones: now an index on when setup
+  started, reading only the 60 days it follows;
+- `quo.connect` and `quo.selectNumbers` read up to 5,000 Quo connections and would have let a duplicate number through
+  past them: now only connections still holding numbers, by status, without a silent cap.
+
+Still as they were, and known: about 40 `.collect()` calls on indexed ranges, about 160 bounded `take(2000+)` reads,
+and four sweeps that walk a whole table (`notifications.hourly` over companies; the Recruiter, Retention and Prospector
+inbox sweeps over mailbox connections). Those grow with the number of companies and should move to paginated,
+scheduled batches before that number is large.
+
+## Section 35: regression scenarios
+
+Mapped in `docs/reliability/35-regression-map.md`: every scenario the programme listed, the test that covers it, and
+the gaps. Most are covered by existing tests; the gaps that remain are mostly browser journeys (blocked on a
+development Clerk key) and a few UI-only paths.
+
 ## Section 37: backup and disaster recovery
 
 Reviewed what exists against what has been checked (`docs/operations/11-disaster-recovery.md` › 1). Findings:
