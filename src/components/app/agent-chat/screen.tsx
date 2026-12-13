@@ -25,7 +25,7 @@ function ago(at: number): string {
 }
 
 /** Agent chat, full screen: every agent on the left with what it is doing, the conversation on the right. */
-export function AgentChatScreen({ initialAgent, initialThread }: { initialAgent: string | null; initialThread: string | null }) {
+export function AgentChatScreen({ initialAgent, initialThread, initialDraft }: { initialAgent: string | null; initialThread: string | null; initialDraft?: string | null }) {
   const { companyId, role } = useCompany();
   const router = useRouter();
   // Every member talks to the agents, for what their own role allows (agents act as the person asking).
@@ -120,7 +120,7 @@ export function AgentChatScreen({ initialAgent, initialThread }: { initialAgent:
             </button>
           ) : null}
         </header>
-        {agent && row ? <Conversation key={`${agent}:${threadId ?? "new"}`} agent={agent} name={row.name} threadId={threadId} onThread={setThreadId} context={null} about={row.responsibility} why={row.why} /> : null}
+        {agent && row ? <Conversation key={`${agent}:${threadId ?? "new"}`} agent={agent} name={row.name} threadId={threadId} onThread={setThreadId} context={null} about={row.responsibility} why={row.why} draft={!threadId && initialDraft ? initialDraft.slice(0, 1000) : undefined} /> : null}
       </main>
     </div>
   );

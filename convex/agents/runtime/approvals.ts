@@ -19,6 +19,7 @@ import { salesSettings } from "../../lib/sales/settings";
 import { anyToolFor } from "./registry";
 import { noteDecision } from "./runs";
 import { bumpUsage, forPerson, stopReason } from "./settings";
+import { objectiveStopReason } from "../../lib/objectives/guard";
 
 export type CarriedOut = { ok: boolean; detail: string };
 
@@ -59,7 +60,7 @@ export async function afterRuntimeDecision(ctx: MutationCtx, approval: Doc<"appr
     return save(ctx, approval, { ok: false, detail });
   };
   if (!tool) return refuse("The tool is no longer available.");
-  const stop = await stopReason(ctx, company, run.agent, forPerson(run));
+  const stop = (await stopReason(ctx, company, run.agent, forPerson(run))) ?? (await objectiveStopReason(ctx, run));
   if (stop) return refuse(stop);
   // The plan, checked again as the run's own checkpoint does: an approval made under a plan the company has since
   // left (a downgrade, a lapsed trial) carries out nothing. Prospector is sold apart and checks its own allowance.
