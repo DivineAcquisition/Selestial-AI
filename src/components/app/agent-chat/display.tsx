@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { ChevronRight, X } from "@/components/icons";
+import { ObjectiveCard } from "@/components/app/objectives/plan-card";
 import { PlanCard, PlanWorkspace } from "@/components/app/plans/plan-workspace";
 import { cn } from "@/lib/utils";
 
@@ -13,7 +14,8 @@ export type ShownItem =
   | { kind: "stats"; title?: string; items: { label: string; value: string }[] }
   | { kind: "chart"; title: string; unit?: string; points: { label: string; value: number }[] }
   | { kind: "images"; title?: string; urls: string[] }
-  | { kind: "plan"; planId: string };
+  | { kind: "plan"; planId: string }
+  | { kind: "objective"; objectiveId: string; revision: number };
 
 const caption = "mb-1.5 text-[11px] font-semibold tracking-[0.12em] text-muted-foreground uppercase";
 
@@ -192,6 +194,7 @@ export function Shown({ items }: { items: ShownItem[] }) {
         if (item.kind === "stats") return <Stats key={index} item={item} />;
         if (item.kind === "chart") return <Chart key={index} item={item} />;
         if (item.kind === "plan") return <PlanItem key={index} planId={item.planId} />;
+        if (item.kind === "objective") return <ObjectiveCard key={index} objectiveId={item.objectiveId} revision={item.revision} />;
         return <Images key={index} item={item} />;
       })}
     </div>

@@ -300,5 +300,23 @@ describe("Today", () => {
     await start(s, objectiveId);
     const today = await s.as.query(api.objectives.today, { companyId: s.companyId });
     expect(today.rows.map((row) => row.id)).toEqual([objectiveId]);
+    // An agent home shows only that agent's starters and the objectives it works on.
+    const recruiterHome = await s.as.query(api.objectives.today, { companyId: s.companyId, agent: "recruiter" });
+    expect(recruiterHome.rows.map((row) => row.id)).toEqual([objectiveId]);
+    const salesHome = await s.as.query(api.objectives.today, { companyId: s.companyId, agent: "sales" });
+    expect(salesHome.rows).toEqual([]);
+    expect(salesHome.starters).toEqual([]);
+  });
+
+  it("a company without the Recruiter on its plan is offered no hiring starter and can't start one", async () => {
+    const s = await setup();
+    await recruiterOnly(s);
+    const { objectiveId } = await propose(s);
+    const plan = (await s.as.query(api.objectives.plan, { companyId: s.companyId, objectiveId }))!;
+    await s.t.run((ctx) => ctx.db.patch(s.companyId, { plan: undefined }));
+    const today = await s.as.query(api.objectives.today, { companyId: s.companyId });
+    expect(today.starters).toEqual([]);
+    expect(await refusal(s.as.mutation(api.objectives.activate, { companyId: s.companyId, objectiveId, revision: plan.shown.revision, bindsTo: plan.shown.bindsTo }))).toBeTruthy();
+    expect((await s.t.run((ctx) => ctx.db.get(objectiveId)))!.lifecycle).toBe("draft");
   });
 });

@@ -20,6 +20,7 @@ import { dayWords, neededGain } from "./lib/objectives/metrics";
 import { KINDS, kindOf } from "./lib/objectives/registry";
 import { requestFrom } from "./lib/objectives/toolInput";
 import { isManager } from "./lib/roles";
+import { agentValidator } from "./lib/statuses";
 
 const SWEEP_BATCH = 50;
 
@@ -39,8 +40,8 @@ export function startersFor(ctx: Pick<MemberAccess, "member" | "role" | "company
 
 /** Today: the entry point's starters and the most important open objectives, exceptions first. */
 export const today = companyQuery({
-  args: {},
-  handler: async (ctx) => {
+  args: { agent: v.optional(agentValidator) },
+  handler: async (ctx, args) => {
     if (!isManager(ctx.role)) return { rows: [], more: 0, starters: [], stopped: null };
     const rows = [];
     for (const lifecycle of ["active", "paused", "draft"] as const) {
@@ -49,10 +50,10 @@ export const today = companyQuery({
         .withIndex("by_company_lifecycle_updated", (q) => q.eq("companyId", ctx.companyId).eq("lifecycle", lifecycle))
         .order("desc")
         .take(lifecycle === "draft" ? 3 : 20);
-      rows.push(...page.filter((row) => mayRead(ctx, row)).map(rowOf));
+      rows.push(...page.filter((row) => mayRead(ctx, row) && (!args.agent || row.agents.includes(args.agent))).map(rowOf));
     }
     rows.sort(byImportance);
-    return { rows: rows.slice(0, 4), more: Math.max(0, rows.length - 4), starters: startersFor(ctx), stopped: objectivesStopped(ctx.company) };
+    return { rows: rows.slice(0, 4), more: Math.max(0, rows.length - 4), starters: startersFor(ctx, args.agent), stopped: objectivesStopped(ctx.company) };
   },
 });
 

@@ -80,6 +80,7 @@ export function OverviewView({
   checklist,
   attention,
   footer,
+  objectives,
   recruiterOnly = false,
   access,
 }: {
@@ -100,6 +101,8 @@ export function OverviewView({
   attention?: React.ReactNode;
   /** Below everything else: the occasional Refer & earn invitation (components/app/referrals/invitation.tsx). */
   footer?: React.ReactNode;
+  /** "What would you like your team to accomplish?" and the open objectives (components/app/objectives/today.tsx). */
+  objectives?: React.ReactNode;
   /** The verified plan is Recruiter only (billing.planScope): Home shows the Team department and no operations. */
   recruiterOnly?: boolean;
   /** What the plan includes (billing.entitlements): an agent outside it is shown locked, never as working. */
@@ -158,6 +161,9 @@ export function OverviewView({
           </div>
         )}
       </section>
+
+      {/* What the owner asked the team to accomplish: after what needs them now, before setup's leftovers. */}
+      {objectives}
 
       {/* Setup's leftovers and guides come after the decisions: what needs the owner now is read first. */}
       {checklist}

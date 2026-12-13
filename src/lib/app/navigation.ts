@@ -415,6 +415,12 @@ export const RECRUITER_PAGES: readonly { path: string; label: string; purpose: s
   { path: `${APP_ROOT}/agents/recruiter/forms/[id]`, label: "Application form", purpose: "One application form: its sections and questions, look, words and invitation email, a live preview, versions, publishing, and how to share it." },
 ];
 
+/** Objectives: reached from Today's "Active objectives" and from chat cards. No sidebar entry (decided December 13, 2026). */
+export const OBJECTIVE_PAGES: readonly { path: string; label: string; purpose: string }[] = [
+  { path: `${APP_ROOT}/objectives`, label: "Objectives", purpose: "Every objective the owner set: open ones with exceptions first, drafts waiting for review, completed and archived." },
+  { path: `${APP_ROOT}/objectives/[objectiveId]`, label: "Objective", purpose: "One objective: what was asked, progress counted from records, what happens next, what needs the owner, the team and plan, activity with evidence, controls, usage and versions." },
+];
+
 /** Pages inside Marketing › Campaigns. The list links to each campaign. */
 export const MARKETING_PAGES: readonly { path: string; label: string; purpose: string }[] = [
   { path: `${APP_ROOT}/agents/marketing/campaigns/[campaignId]`, label: "Campaign", purpose: "One campaign: its seven stages, Marketing's drafts as they run, versions, approval, the launch package the Owner uses to launch it by hand, the launch record and its results." },

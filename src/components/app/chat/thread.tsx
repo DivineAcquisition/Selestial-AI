@@ -9,6 +9,7 @@ import { Component, useEffect, useMemo, useRef, useState } from "react";
 import { useChat } from "@/components/app/chat/chat-context";
 import { Composer, type Outgoing } from "@/components/app/chat/composer";
 import { Markdown } from "@/components/app/chat/markdown";
+import { ObjectiveCard } from "@/components/app/objectives/plan-card";
 import { useCompany } from "@/components/app/company";
 import { useDetail } from "@/components/app/detail-panel";
 import { messageOf } from "@/components/app/form";
@@ -443,6 +444,7 @@ function AgentTurn({ message, thread, last, onChoice, onRetry }: { message: Mess
             if (part.kind === "agreement") return <AgreementCard key={group.index} agreement={(thread as { agreements?: Record<string, unknown> }).agreements?.[part.agreementId] as AgreementCardData | undefined} version={part.version} />;
             if (part.kind === "artifact") return <ArtifactCard key={group.index} artifact={thread.artifacts[part.artifactId] as Artifact | undefined} version={part.version} />;
             if (part.kind === "plan") return <ThreadPlanCard key={group.index} planId={part.planId} />;
+            if (part.kind === "objective") return <ObjectiveCard key={group.index} objectiveId={part.objectiveId} revision={part.revision} />;
             if (part.kind === "notice") return <NoticeLine key={group.index} tone={part.tone} text={part.text} />;
             if (part.kind === "choices")
               return (

@@ -14,6 +14,7 @@ import { ChatContextValue } from "@/components/app/chat/chat-context";
 import { useDetail } from "@/components/app/detail-panel";
 import { FormError, TextInput, useRun } from "@/components/app/form";
 import { RecruiterHomeCard } from "@/components/app/recruiter/home-card";
+import { ObjectivesToday } from "@/components/app/objectives/today";
 import { HiringEmailCard } from "@/components/app/settings/business-email";
 import { PageHeader, Panel } from "@/components/app/shell";
 import { useNow } from "@/components/app/use-now";
@@ -170,6 +171,8 @@ export function RecruiterOverviewScreen() {
             </div>
           </div>
         </Panel>
+
+        <ObjectivesToday agent="recruiter" />
 
         <HiringEmailCard />
 
