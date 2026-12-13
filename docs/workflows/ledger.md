@@ -44,10 +44,16 @@ A short record so a later session can resume accurately. Newest entry first.
   - **Pausing one workflow means "back to Playbook".** New work follows the agent's own Playbook as if nothing
     were published. Work already started finishes on the version it started with. Resuming brings the published
     revision back for new work.
-  - **No agent pauses, resumes or deletes a workflow** (clarified by the owner). Agents carry out what the person
-    asks of a feature, such as reading, drafting, testing and explaining. Pausing, resuming and deleting are done
-    only by a person, in the agent's Playbook. The Playbook is how people reach the workflow builder. Chat
-    explains these controls and links to them.
+  - **Agents can pause, resume and delete a workflow** (the owner's correction of an earlier reading). This works
+    from the agents' chats and from the Playbook's Workflows section. The Playbook is how people reach the workflow
+    builder.
+    - Plan for Phase 4:
+      - Each of these runs through the shared action contract, gated by the agent's catalog permission and the
+        person's role.
+      - Resume brings back only a revision that was already published and approved.
+      - Delete ends the workflow, which falls back to the Playbook. Its revision history is kept, so it can be
+        restored.
+      - Publishing a new draft still needs the Owner's control, bound to the reviewed revision.
 - **Open decision:** a credit price for `follow_up_draft`.
 
 ## 12 December 2026, Phase 2: the communication designer (on top of `4f14fab`; rebuilt on `main` as `868679b`, see above)
