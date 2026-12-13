@@ -25,11 +25,11 @@ import { liveInterview, openSlots } from "./interviews";
 import { applicantLinkState, liveApplicantLink } from "./links";
 import { payWords } from "./offers";
 import { applicationMessages } from "./outbox";
-import { remindersFor } from "./reminderRule";
+import { reminderDesignFor, remindersFor } from "./reminderRule";
 import { AWAITING_FORM, OPEN_FINDING, USABLE_CONTACT, type FindingKind, type FindingStatus, type PreparedKind } from "./schema";
 import { DAY, HOUR, recruiterSettings } from "./settings";
 import { invitationWords } from "./forms";
-import { followUpEmail, inquiryReplyEmail, interviewInvitationEmail, interviewReminderEmail, partsFor, payReplyEmail } from "./words";
+import { designedFollowUpEmail, inquiryReplyEmail, interviewInvitationEmail, interviewReminderEmail, partsFor, payReplyEmail } from "./words";
 import { notifyMembers } from "../notify/route";
 
 export type Prepared = NonNullable<Doc<"recruiterFindings">["prepared"]>;
@@ -273,7 +273,9 @@ export async function derive(ctx: QueryCtx | MutationCtx, application: Doc<"appl
     // A reminder already planned for this attempt is on its way: nothing more to prepare until it settles.
     if (messages.some((row) => row.dedupeKey === `followup:${application._id}:${attempt}` && went(row))) return null;
     const due = application.invitedAt + gap * HOUR;
-    const email = followUpEmail(parts);
+    // The workflow's words, or the Playbook's. Where AI writes part of them, these are the fallback words until it has
+    // (lib/recruiter/reminderWriting.ts); a person sees which before sending.
+    const email = designedFollowUpEmail(parts, reminderDesignFor(company, application).design);
     return {
       ...base,
       kind: "incomplete_application",

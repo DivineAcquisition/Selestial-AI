@@ -12,7 +12,8 @@ for a company only once Selestial staff switch Workflows on for that company.
 | Part of the sentence | Where it lives |
 | --- | --- |
 | "Email the application link right away" | What Recruiter sends › *Send application links* (automatic links and the `recruiter.send_invitation` permission). The workflow reads it and shows it; it does not change it |
-| "Remind applicants once after 24 hours" | The workflow's one setting: `companies.applicationReminderRule.hours` (0 to 5 reminders, each 12 hours to 30 days after the link, in order) |
+| "Remind applicants once after 24 hours" | `companies.applicationReminderRule.hours` (0 to 5 reminders, each 12 hours to 30 days after the link, in order) |
+| (how the reminder reads) | `companies.applicationReminderRule.message`: Recruiter's standard words, the owner's exact words, a template AI personalizes, or words AI writes from instructions. See [the communication designer](06-communication-designer.md) |
 | "only if they haven't finished" | Recruiter's own checks: the sweep skips a submitted application and `lib/recruiter/outbox.ts#sendProblem` refuses a reminder at the moment it would go |
 | "Let me decide who advances" | Always: a finished application is screened and becomes a decision for a person. The workflow cannot change that |
 
@@ -31,7 +32,7 @@ Publishing writes one setting Recruiter already reads through `lib/recruiter/rem
   before.
 
 **Pinning.** When the email service accepts an application's link (`lib/recruiter/delivery.ts`), the application
-keeps the rule in force (`applications.reminderRule`: revision and hours). A revision published later changes links
+keeps the rule in force (`applications.reminderRule`: revision, hours and wording). A revision published later changes links
 sent from then on. Sending a new link clears the pin so the new link follows what is live. Switching Workflows off
 stops the rule at once: Recruiter goes back to the Playbook's reminder times (Application & messages), pinned or not.
 While a rule is in force, Follow-ups in Application & messages says so (`recruiter.playbook.reminderRule`).
@@ -70,20 +71,22 @@ or the link closed, goes outside sending hours, goes twice, or exceeds the rule.
 | Table / field | Purpose | Export | Deletion |
 | --- | --- | --- | --- |
 | `companies.applicationReminderRule` | The published rule | with the company | cleared on the tombstone |
-| `applications.reminderRule` | The rule an application's link was sent under | with the application | with the application |
+| `applications.reminderRule` | The rule (and wording) an application's link was sent under | with the application | with the application |
+| `recruiterFindings.draft` | Whether AI is writing a reminder's words, or why they weren't used | with the finding | with the finding |
 | `workflowDrafts`, `workflowRevisions`, `workflowTestRuns` | Shared with every workflow (key `recruiter.application_reminders`) | yes | yes |
 
 All fields are optional; no migration runs.
 
 ## Known limits
 
-- Timing and count only. Reminder wording stays Recruiter's (What Recruiter sends); editing it inside the workflow is
-  the communication designer, a later step.
+- The wording is the workflow's while a rule is published: publishing updates Recruiter's reminder template (What
+  Recruiter sends) to match, and that template is edited in the workflow until Workflows are switched off.
+- AI writing needs an approved credit price, which no production rate card has yet ([06](06-communication-designer.md)).
 - The Test run's cost is an estimate from today's email rate; nothing is charged by a test.
 
 ## Tests
 
-`convex/workflowsApplicationReminders.test.ts` (6), `convex/lib/workflows/applicationSim.test.ts` (10),
+`convex/workflowsApplicationReminders.test.ts` (11, 5 of them for the wording), `convex/lib/workflows/applicationSim.test.ts` (10),
 `convex/lib/workflows/catalog.test.ts`, `src/lib/app/application-flow.test.ts` (3), the Recruiter suites
 (`convex/recruiter*.test.ts`, unchanged and passing) and the browser check *recruiter Workflows* in
 `tests/interaction/run.mjs`.

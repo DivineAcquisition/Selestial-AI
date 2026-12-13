@@ -2,7 +2,8 @@
  * The Test run for "Follow up a sent quote" (docs/workflows/04-quote-follow-up.md §Test run). A virtual clock walks a
  * fictional quote through Sales' reminder sequence and records every step. It decides with the functions the live
  * sequence uses: the owner's waits (lib/sales/quoteRule.ts#stepDueAt), the quiet-hours clock, the reminder's words
- * (lib/sales/words.ts#quoteReminder) and the reasons a due reminder is stopped (lib/sales/agentFollowUps.ts#dueProblem).
+ * (lib/sales/words.ts#designedQuoteReminder) and the reasons a due reminder is stopped (lib/sales/agentFollowUps.ts#dueProblem).
+ * Where AI would write part of a reminder, a labeled fixture stands in: no model is called and nothing is charged.
  * convex/workflowsQuoteFollowUp.test.ts runs the same quote through the real functions and checks both agree.
  *
  * Nothing here reads or writes a record, sends, schedules, charges or calls a model: it is a pure function of the
@@ -15,8 +16,9 @@ import { rateCardAt } from "../messagingBilling/rates";
 import type { ServiceKind } from "../sales/agentSchema";
 import { isBusinessDay, stepDueAt } from "../sales/quoteRule";
 import type { QuoteStep } from "../sales/quoteSteps";
-import { quoteReminder, type Voice } from "../sales/words";
+import { designedQuoteReminder, type Voice } from "../sales/words";
 import { atLocalMinute, startOfDate, startOfLocalDay } from "../time";
+import { cleanDesign, QUOTE_REMINDER_SPEC, STANDARD } from "./messageDesign";
 import { KIND_WORDS, type QuoteFollowUpSettings } from "./quoteWords";
 import { whenWords, type Level } from "./simulate";
 
@@ -56,7 +58,7 @@ export type QuoteTraceEntry = {
   step: "quote" | "playbook" | "wait" | "remind" | "approve" | "stopped" | "you";
   title: string;
   detail?: string;
-  message?: { to: string; channel: "sms"; body: string; segments: number };
+  message?: { to: string; channel: "sms"; body: string; segments: number; fixture?: { part: "line" | "body"; text: string } };
   tone?: "neutral" | "good" | "warn" | "bad";
 };
 
@@ -72,6 +74,8 @@ export type QuoteRun = {
   texts: number;
   segments: number;
   costCents: number;
+  /** How many times AI would write part of a reminder: each is a credit when AI's words are used. */
+  aiWrites: number;
 };
 
 /** Why a planned reminder is not sent, in the owner's words. The checks are Sales' own: lib/sales/agentFollowUps.ts#dueProblem and stopFollowUps. */
@@ -96,6 +100,10 @@ export function simulateQuote(settings: QuoteFollowUpSettings, scenario: QuoteSc
   const tz = scenario.timezone;
   const covered = settings.kinds.includes(scenario.kind);
   const steps = covered ? settings.steps : scenario.playbookSteps;
+  // Quotes this workflow doesn't cover keep Sales' own words, as they keep the Playbook's timing.
+  const design = covered ? cleanDesign(settings.message) : STANDARD;
+  const fixture = design.mode === "personalize" ? { part: "line" as const, text: QUOTE_REMINDER_SPEC.fixtures.line } : design.mode === "instructions" ? { part: "body" as const, text: QUOTE_REMINDER_SPEC.fixtures.body } : undefined;
+  let aiWrites = 0;
   const first = scenario.customer.name.split(" ")[0];
   const trace: QuoteTraceEntry[] = [];
   const broken: string[] = [];
@@ -134,8 +142,9 @@ export function simulateQuote(settings: QuoteFollowUpSettings, scenario: QuoteSc
       outcome = { kind: "with_person", words: `Reminder ${attempt} came to you to send yourself: Sales isn't allowed to follow up.` };
       break;
     }
-    const body = quoteReminder(scenario.customer.name, scenario.voice, { service: scenario.service, totalCents: scenario.totalCents, validUntil: shortDate(expiresAt, tz) });
-    const message = { to: `${scenario.customer.name} (${scenario.customer.phone})`, channel: "sms" as const, body: body.replace("{link}", "[secure link]"), segments: countSegments(body.replace("{link}", SAMPLE_LINK)).segments };
+    const { body } = designedQuoteReminder(scenario.customer.name, scenario.voice, { service: scenario.service, totalCents: scenario.totalCents, validUntil: shortDate(expiresAt, tz) }, design, fixture ? (fixture.part === "line" ? { line: fixture.text } : { body: fixture.text }) : undefined);
+    const message = { to: `${scenario.customer.name} (${scenario.customer.phone})`, channel: "sms" as const, body: body.replace("{link}", "[secure link]"), segments: countSegments(body.replace("{link}", SAMPLE_LINK)).segments, ...(fixture ? { fixture } : {}) };
+    if (fixture) aiWrites += 1;
     if (scenario.level === "propose") {
       trace.push({ at: due, step: "approve", title: `Reminder ${attempt} waits for your approval`, detail: "Nothing goes until you approve it. If the customer replies first, the draft is withdrawn.", message, tone: "warn" });
       outcome = { kind: "approval", words: `Reminder ${attempt} is drafted and waits for your approval. Sales asks first before every follow-up.` };
@@ -167,7 +176,7 @@ export function simulateQuote(settings: QuoteFollowUpSettings, scenario: QuoteSc
   if (!scenario.expect.includes(outcome.kind)) broken.push(`Expected it to end ${scenario.expect.join(" or ")}, but it ended ${outcome.kind}.`);
 
   const card = rateCardAt(scenario.sentAt);
-  return { scenario: scenario.key, title: scenario.title, trace, outcome, broken, passed: broken.length === 0, texts: sent.length, segments, costCents: Math.ceil((segments * card.rates.sms_out) / 100) };
+  return { scenario: scenario.key, title: scenario.title, trace, outcome, broken, passed: broken.length === 0, texts: sent.length, segments, costCents: Math.ceil((segments * card.rates.sms_out) / 100), aiWrites };
 }
 
 // ── Cases ─────────────────────────────────────────────────────────────────────────────────────────

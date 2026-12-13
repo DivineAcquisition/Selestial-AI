@@ -12,16 +12,21 @@
  * reminder (the form finished, a question, a withdrawal, do-not-contact, a person stepping in, a closed role or link)
  * is Recruiter's own check and is never relaxed by a rule.
  *
+ * The rule can also say how the reminder is worded (lib/workflows/messageDesign.ts): Recruiter's standard words, the
+ * owner's exact words, or a template AI personalizes. An application keeps the wording it was invited under too. A rule
+ * published before wording was part of it says nothing about wording: the Playbook's reminder template applies.
+ *
  * Pure, and safe to load in the browser: the Playbook checks a draft with the same function as the backend.
  */
 import { v } from "convex/values";
 
 import type { Doc } from "../../_generated/dataModel";
 import { workflowsOn } from "../dispatch/coverRule";
+import { messageDesignValidator, STANDARD, type MessageDesign } from "../workflows/messageDesign";
 import { recruiterSettings } from "./settings";
 
-/** The waits an application runs under: the revision and the hours after the link for each reminder. */
-export const reminderPinValidator = v.object({ revision: v.number(), hours: v.array(v.number()) });
+/** The waits an application runs under: the revision, the hours after the link for each reminder, and the wording. */
+export const reminderPinValidator = v.object({ revision: v.number(), hours: v.array(v.number()), message: v.optional(messageDesignValidator) });
 export type ReminderPin = typeof reminderPinValidator.type;
 
 /** The Playbook's own limits for reminder times (convex/recruiter.ts#updatePlaybook). */
@@ -40,7 +45,31 @@ export function reminderHoursProblem(hours: readonly number[]): string | null {
 /** What an application invited now would be pinned to, or nothing: the Playbook's times apply. */
 export function reminderPinFor(company: Pick<Doc<"companies">, "workflows" | "applicationReminderRule">): ReminderPin | undefined {
   const rule = company.applicationReminderRule;
-  return workflowsOn(company) && rule ? { revision: rule.revision, hours: [...rule.hours] } : undefined;
+  return workflowsOn(company) && rule ? { revision: rule.revision, hours: [...rule.hours], ...(rule.message ? { message: { ...rule.message } } : {}) } : undefined;
+}
+
+/** The Playbook's reminder wording as a design: the company's own words where it set them, otherwise Recruiter's. */
+export function playbookReminderDesign(company: Pick<Doc<"companies">, "recruiter">): MessageDesign {
+  const own = company.recruiter?.templates?.followUp;
+  return own ? { mode: "exact", subject: own.subject, body: own.body } : STANDARD;
+}
+
+/**
+ * How this application's reminder is worded. One that was invited keeps the wording it was invited under; one not
+ * invited yet would follow what is live. With Workflows off, or a rule that says nothing about wording, the Playbook's.
+ */
+export function reminderDesignFor(company: Pick<Doc<"companies">, "recruiter" | "workflows" | "applicationReminderRule">, application: Pick<Doc<"applications">, "invitedAt" | "reminderRule">): { design: MessageDesign; revision: number | null } {
+  if (workflowsOn(company)) {
+    const pinned = application.invitedAt ? application.reminderRule : reminderPinFor(company);
+    if (pinned?.message) return { design: pinned.message, revision: pinned.revision };
+  }
+  return { design: playbookReminderDesign(company), revision: null };
+}
+
+/** The published rule's wording, when Workflows are on and it has some: the Playbook's own template then waits. */
+export function workflowWording(company: Pick<Doc<"companies">, "workflows" | "applicationReminderRule">): { revision: number; design: MessageDesign } | null {
+  const rule = company.applicationReminderRule;
+  return workflowsOn(company) && rule?.message ? { revision: rule.revision, design: rule.message } : null;
 }
 
 /**

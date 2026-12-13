@@ -13,6 +13,7 @@ only once Selestial staff switch Workflows on for that company, as with [the cal
 | --- | --- | --- |
 | Which quotes (homes, short-term rentals, commercial spaces; at least one) | `companies.quoteRule.kinds` | Quotes for other kinds of work keep the Playbook's quote timing (Follow-ups) |
 | Reminders (0 to 4; each a wait in hours 1–336, days 1–30 or business days 1–10) | `companies.quoteRule.steps` | When each reminder goes, counted from the message before it |
+| Reminder wording (standard, the owner's exact words, a template AI personalizes, or words AI writes from instructions) | `companies.quoteRule.message` (absent: standard) | What each reminder says; the price, service and date are always the quote's own. See [the communication designer](06-communication-designer.md) |
 
 A *business day* is a weekday on which the company lists operating hours (Business & hours), or Monday to Friday
 when it lists none; a business-day reminder goes when the company opens, or at 9:00 AM. *Days* keep the clock time,
@@ -30,9 +31,10 @@ work) and computes the due time with `lib/sales/quoteRule.ts#stepDueAt`. `salesF
 `lib/sales/actions.ts#sendAction` check and send exactly as before; a reply, booking or takeover stops the pending
 reminder through Sales' own checks.
 
-**Pinning.** Each reminder row keeps the rule it was planned under (`salesFollowUps.rule`: revision, kinds, steps),
+**Pinning.** Each reminder row keeps the rule it was planned under (`salesFollowUps.rule`: revision, steps and wording),
 and the next reminder in the sequence is planned with the same pin. A revision published later changes quotes sent
-from then on. Switching Workflows off stops the rule at once: the next reminder Sales plans follows the Playbook.
+from then on. Switching Workflows off stops the rule at once: the next reminder Sales plans follows the Playbook, and
+a reminder already planned goes in Sales' standard words.
 
 **The Playbook says so.** While a rule is in force, Follow-ups shows "Quotes for homes follow your published workflow
 (revision N): …" over the quote sequence (`salesInquiries.playbook.quoteRule`), with a link to Workflows.
@@ -73,11 +75,11 @@ All fields are optional; no migration runs.
 ## Known limits
 
 - Kinds of work come from the opportunity Sales classified; an opportunity with no kind follows the Playbook.
-- The rule sets timing and count only. Wording stays Sales' own (Voice & answers); editing message wording in the
-  workflow is the communication designer, a later step.
+- Wording covers the quote reminder only; Sales' other messages keep their own words (Voice & answers). AI writing
+  needs an approved credit price, which no production rate card has yet ([06](06-communication-designer.md)).
 
 ## Tests
 
-`convex/workflowsQuoteFollowUp.test.ts` (4), `convex/lib/workflows/quoteSim.test.ts` (10),
+`convex/workflowsQuoteFollowUp.test.ts` (9, 5 of them for the wording), `convex/lib/workflows/quoteSim.test.ts` (10),
 `convex/lib/workflows/catalog.test.ts`, `src/lib/app/quote-flow.test.ts` (3), and the browser check *sales
 Workflows* in `tests/interaction/run.mjs`.

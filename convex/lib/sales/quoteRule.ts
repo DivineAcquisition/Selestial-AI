@@ -23,13 +23,14 @@ import type { Doc } from "../../_generated/dataModel";
 import { localParts, type WeeklyWindow } from "../availability";
 import { workflowsOn } from "../dispatch/coverRule";
 import { addLocalDays, atLocalMinute, startOfLocalDay } from "../time";
+import { cleanDesign, messageDesignValidator, STANDARD, type MessageDesign } from "../workflows/messageDesign";
 import { quoteStepValidator, type QuotePin, type QuoteStep } from "./quoteSteps";
 import { serviceKindValidator, type ServiceKind } from "./serviceKinds";
 
 const HOUR = 60 * 60_000;
 
 /** companies.quoteRule: written only by publishing the workflow (convex/workflowsSales.ts). */
-export const quoteRuleValidator = v.object({ revision: v.number(), kinds: v.array(serviceKindValidator), steps: v.array(quoteStepValidator) });
+export const quoteRuleValidator = v.object({ revision: v.number(), kinds: v.array(serviceKindValidator), steps: v.array(quoteStepValidator), message: v.optional(messageDesignValidator) });
 export type QuoteRule = typeof quoteRuleValidator.type;
 
 /** When a business day starts with no operating hours listed. */
@@ -40,7 +41,16 @@ export function quoteRuleFor(company: Pick<Doc<"companies">, "workflows" | "quot
   if (!workflowsOn(company)) return null;
   const rule = company.quoteRule;
   if (!rule || !rule.kinds.includes(kind)) return null;
-  return { revision: rule.revision, steps: rule.steps };
+  return { revision: rule.revision, steps: rule.steps, ...(rule.message ? { message: rule.message } : {}) };
+}
+
+/**
+ * The wording a due quote reminder goes in: the one its sequence was pinned with, while Workflows are on. Switching
+ * Workflows off goes back to Sales' standard words at once, as it does for the waits.
+ */
+export function quoteReminderDesign(company: Pick<Doc<"companies">, "workflows">, pinned: QuotePin | null | undefined): MessageDesign {
+  if (!workflowsOn(company) || !pinned?.message) return STANDARD;
+  return cleanDesign(pinned.message);
 }
 
 /** Whether the local day starting at `dayStart` is a business day for this company. */

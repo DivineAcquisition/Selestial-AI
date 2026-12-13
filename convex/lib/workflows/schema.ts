@@ -32,6 +32,8 @@ const runCaseValidator = v.object({
   emails: v.optional(v.number()),
   segments: v.number(),
   costCents: v.number(),
+  /** AI writes a case would be charged for in live use. The Test run itself never calls AI. */
+  aiWrites: v.optional(v.number()),
 });
 
 export const workflowTables = {

@@ -686,13 +686,26 @@ await check("sales Workflows: homes only, the next business day then 3 days late
   truthy(await list.getByText("The next business day, then 3 days later").isVisible(), "the wait should say when each reminder goes");
   truthy(await panel.getByText(/You have unsaved edits/).isVisible(), "the edit should be called unsaved");
   same(await panel.getByRole("button", { name: "Test what is live" }).isDisabled(), true, "the test waits for the edit to be saved");
+
+  // The wording: a typed price is refused (the quote's own price goes in through {price}), and the text and email
+  // previews both show. Then back to Sales' standard words.
+  const wording = panel.getByRole("group", { name: "The quote reminder’s wording" });
+  await wording.getByRole("radio", { name: /Use my exact words/ }).click();
+  const message = wording.getByRole("textbox", { name: "Message" });
+  truthy((await message.inputValue()).includes("{price}"), "the owner starts from Sales' words, the price as a field");
+  await message.fill("Hi {first_name}, your quote is $150: {link}");
+  truthy(await wording.getByText("Use {price} instead of typing a price, so it always matches the quote.").isVisible(), "a typed price is refused");
+  same(await panel.getByRole("button", { name: "Start a draft" }).isDisabled(), true, "a draft with a typed price can't be saved");
+  truthy(await wording.getByText("Used when the conversation is by email.").isVisible(), "the subject says it is for email");
+  await wording.getByRole("radio", { name: /Standard wording/ }).click();
+  same(await wording.getByRole("textbox", { name: "Message" }).count(), 0, "standard words have no editor");
   same((await calls(page)).length, 0, "nothing is sent while editing");
 
   await panel.getByRole("button", { name: "Start a draft" }).click();
   await settles(async () => (await calls(page)).map((c) => c.name), ["workflowsSales:saveDraft"], "calls after starting the draft");
   same(
     (await calls(page))[0].args.settings,
-    { kinds: ["residential"], steps: [{ wait: 1, unit: "business_days" }, { wait: 3, unit: "days" }] },
+    { kinds: ["residential"], steps: [{ wait: 1, unit: "business_days" }, { wait: 3, unit: "days" }], message: { mode: "standard" } },
     "the draft sent",
   );
   same((await calls(page))[0].args.expectedVersion, null, "a first draft names no earlier version");
@@ -718,7 +731,7 @@ await check("sales Workflows: homes only, the next business day then 3 days late
   if (shots) await page.screenshot({ path: path.join(shots, "sales-workflows.png"), fullPage: true });
 });
 
-await check("recruiter Workflows: one reminder a day after the link; the draft is sent once, the test shows a held reminder not sent after Maria finishes, and Publish waits for the switch", async (page) => {
+await check("recruiter Workflows: one reminder a day after the link in the owner's own words; the draft is sent once, the test shows a held reminder not sent after Maria finishes, and Publish waits for the switch", async (page) => {
   await page.addInitScript(() => {
     const at = (day, hour, minute = 0) => Date.UTC(2027, 2, day, hour + 6, minute);
     window.__afterCall = {
@@ -736,7 +749,10 @@ await check("recruiter Workflows: one reminder a day after the link; the draft i
             updatedBy: "Owner A",
             stale: false,
             fingerprint: "draft",
-            changes: [{ field: "hours", label: "Reminders", before: "2 days and 5 days after the link", after: "1 day after the link", steps: ["wait", "remind", "you"] }],
+            changes: [
+              { field: "hours", label: "Reminders", before: "2 days and 5 days after the link", after: "1 day after the link", steps: ["wait", "remind", "you"] },
+              { field: "message", label: "Reminder wording", before: "Recruiter’s standard words", after: "Your exact words", steps: ["remind", "send_reminder"] },
+            ],
           },
         };
         return { version };
@@ -799,11 +815,38 @@ await check("recruiter Workflows: one reminder a day after the link; the draft i
   truthy(await list.getByText("1 day after the link").isVisible(), "the wait should say when the reminder goes");
   truthy(await panel.getByText(/You have unsaved edits/).isVisible(), "the edit should be called unsaved");
   same(await panel.getByRole("button", { name: "Test what is live" }).isDisabled(), true, "the test waits for the edit to be saved");
+
+  // The wording: Recruiter's standard words, previewed with a fictional applicant, then the owner's own.
+  const wording = panel.getByRole("group", { name: "The reminder’s wording" });
+  truthy(await wording.getByText("Preview with a fictional applicant").isVisible(), "the wording has a fictional preview");
+  same(await wording.getByRole("textbox", { name: "Message" }).count(), 0, "the standard words have no editor");
+  await wording.getByRole("button", { name: "Start from these words" }).click();
+  const message = wording.getByRole("textbox", { name: "Message" });
+  truthy((await message.inputValue()).includes("{link}"), "the owner starts from the standard words, link included");
+  await message.fill("Hi {first_name}, thanks for applying to be our {role}. Your form takes about ten minutes: {link}");
+  await message.press("End");
+  await wording.getByRole("button", { name: "Insert Company name" }).click();
+  truthy((await message.inputValue()).endsWith("{company}"), "a detail goes in where the cursor is");
+  await message.fill("Hi {first_name}, thanks for applying to be our {role}. Your form takes about ten minutes.");
+  truthy(await wording.getByText("The message must include {link}, the application link.").isVisible(), "a message without its link says so");
+  await message.fill("Hi {first_name}, thanks for applying to be our {role}. Your form takes about ten minutes: {link}");
+  same(await wording.getByText("The message must include {link}, the application link.").count(), 0, "the problem clears once the link is back");
+  truthy(await wording.getByText("secure link").first().isVisible(), "the preview shows the link as a chip, not a real link");
+  same(await wording.getByText(/\/c\/apply\//).count(), 0, "no real application link is shown");
+  same(await wording.getByText(/AI writes one sentence/).count(), 0, "exact words say nothing of AI");
+  // AI's personal line can't run without an approved price; the screen says what goes instead.
+  await wording.getByRole("radio", { name: /Personalize this template/ }).click();
+  truthy(await wording.getByText(/AI writing isn't set up for this agent yet\. Until it can, the message goes without the personal line\./).isVisible(), "AI that can't run says what goes instead");
+  await wording.getByRole("radio", { name: /Use my exact words/ }).click();
   same((await calls(page)).length, 0, "nothing is sent while editing");
 
   await panel.getByRole("button", { name: "Start a draft" }).click();
   await settles(async () => (await calls(page)).map((c) => c.name), ["workflowsRecruiter:saveDraft"], "calls after starting the draft");
-  same((await calls(page))[0].args.settings, { hours: [24] }, "the draft sent");
+  same(
+    (await calls(page))[0].args.settings,
+    { hours: [24], message: { mode: "exact", subject: "Reminder: your {role} application at {company}", body: "Hi {first_name}, thanks for applying to be our {role}. Your form takes about ten minutes: {link}" } },
+    "the draft sent",
+  );
   same((await calls(page))[0].args.expectedVersion, null, "a first draft names no earlier version");
   await panel.getByText("Draft · version 1").waitFor();
 

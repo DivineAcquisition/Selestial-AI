@@ -3210,7 +3210,10 @@
       "unit": "hours",
       "wait": 120
      }
-    ]
+    ],
+    "message": {
+     "mode": "standard"
+    }
    }
   },
   "notes": [
@@ -3228,7 +3231,17 @@
    }
   ],
   "recent": [],
-  "revisions": []
+  "revisions": [],
+  "message": {
+   "ai": {
+    "credits": 1,
+    "ready": false,
+    "why": "AI writing isn't set up for this agent yet."
+   },
+   "company": "Alpha Cleaning",
+   "signature": null
+  },
+  "previewable": []
  },
  "fieldOps:settings": {
   "checkoutGraceHours": 2,
@@ -3559,7 +3572,12 @@
     5
    ],
    "sendFromMinute": 540,
-   "sendUntilMinute": 1080
+   "sendUntilMinute": 1080,
+   "aiWriting": {
+    "credits": 1,
+    "ready": false,
+    "why": "AI writing isn't set up for this agent yet."
+   }
   },
   "key": "recruiter.application_reminders",
   "lastRun": null,
@@ -3570,7 +3588,10 @@
     "hours": [
      48,
      120
-    ]
+    ],
+    "message": {
+     "mode": "standard"
+    }
    }
   },
   "notes": [
@@ -3583,7 +3604,19 @@
    120
   ],
   "recent": [],
-  "revisions": []
+  "revisions": [],
+  "message": {
+   "company": "Alpha Cleaning",
+   "ai": {
+    "credits": 1,
+    "ready": false,
+    "why": "AI writing isn't set up for this agent yet."
+   },
+   "footer": "Alpha Cleaning Hiring Team\n\nThis message was sent by Alpha Cleaning's hiring assistant, an automated system. If you no longer want to hear from us about this application, reply to say so.",
+   "replyTo": "your hiring inbox once Gmail is connected",
+   "sender": "Alpha Cleaning Hiring Team (Alpha Cleaning)"
+  },
+  "previewable": []
  },
  "marketingResearch:list": {
   "agent": {

@@ -4,14 +4,19 @@
  */
 import { v } from "convex/values";
 
+import { messageDesignValidator } from "../workflows/messageDesign";
+
 export const WAIT_UNITS = ["hours", "days", "business_days"] as const;
 export type WaitUnit = (typeof WAIT_UNITS)[number];
 
 /** One wait. Stored on the company's rule and on each reminder it plans. */
 export const quoteStepValidator = v.object({ wait: v.number(), unit: v.union(v.literal("hours"), v.literal("days"), v.literal("business_days")) });
 export type QuoteStep = typeof quoteStepValidator.type;
-/** What a reminder sequence runs under: the rule's revision and its waits. */
-export const quotePinValidator = v.object({ revision: v.number(), steps: v.array(quoteStepValidator) });
+/**
+ * What a reminder sequence runs under: the rule's revision, its waits and its wording (lib/workflows/messageDesign.ts;
+ * absent: Sales' standard words, as for a sequence pinned before wording was part of the rule).
+ */
+export const quotePinValidator = v.object({ revision: v.number(), steps: v.array(quoteStepValidator), message: v.optional(messageDesignValidator) });
 export type QuotePin = typeof quotePinValidator.type;
 
 export const QUOTE_RULE_LIMITS = {

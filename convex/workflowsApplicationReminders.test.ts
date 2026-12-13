@@ -12,9 +12,11 @@ import { person, refusal, staffWith } from "../tests/harness";
 import { ANSWERS, DAY, emailsTo, flush, HOUR, indeedApplication, invited, later, MONDAY_10AM, recruiterTestEnv, setup as recruiterSetup, type Setup } from "../tests/recruiterHarness";
 import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
+import { billing } from "../tests/setupBilling";
 import { atLocalMinute, startOfDate } from "./lib/time";
 import type { ApplicationFacts, ApplicationReminderSettings } from "./lib/workflows/applicationReminders";
 import { simulateApplication, type ApplicationEvent } from "./lib/workflows/applicationSim";
+import { mockWriter } from "./lib/workflows/messageWriter";
 
 const TZ = "America/Chicago";
 const MARIA = "maria.lopez@example.test";
@@ -25,6 +27,8 @@ const SUNDAY_2PM = local("2027-03-07", 14);
 const MONDAY_9AM = local("2027-03-08", 9);
 
 const ONCE_AFTER_A_DAY: ApplicationReminderSettings = { hours: [24] };
+const OWN_WORDS = { mode: "exact" as const, subject: "Your {role} application at {company} is waiting", body: "Hi {first_name},\n\nYou're almost done. Finish here:\n{link}\n\nThanks!" };
+const PERSONAL = { mode: "personalize" as const, subject: "Your {role} application at {company}", body: "Hi {first_name},\n\n{personal_line}\n\nYou can finish here:\n{link}", instructions: "Say the form takes about ten minutes, kindly." };
 const REMINDER = /^Reminder: /;
 
 async function setup() {
@@ -48,8 +52,11 @@ async function setup() {
     await s.as.mutation(api.recruiterAutomation.set, { companyId: s.companyId, key: "reminders", on: true });
   };
   const application = (applicationId: Id<"applications">) => s.t.run(async (ctx) => (await ctx.db.get(applicationId))!);
+  const company = () => s.t.run(async (ctx) => (await ctx.db.get(s.companyId))!);
+  const executions = () => s.t.run(async (ctx) => (await ctx.db.query("aiExecutions").collect()).filter((row) => row.task === "follow_up_draft"));
+  const finding = (applicationId: Id<"applications">) => s.t.run(async (ctx) => (await ctx.db.query("recruiterFindings").collect()).filter((row) => row.applicationId === applicationId && row.kind === "incomplete_application").at(-1)!);
   const reminderMessages = () => s.t.run(async (ctx) => (await ctx.db.query("messages").collect()).filter((row) => row.purpose === "application_follow_up"));
-  return { ...s, enable, view, publish, automatic, application, reminderMessages };
+  return { ...s, enable, view, publish, automatic, application, reminderMessages, company, executions, finding };
 }
 
 const reminders = (address: string) => emailsTo(address).filter((email) => REMINDER.test(email.subject));
@@ -81,8 +88,13 @@ describe("Workflows: remind applicants to finish, through Recruiter's own functi
   let undo = () => {};
   beforeEach(() => {
     undo = recruiterTestEnv();
+    mockWriter.answer = null;
+    mockWriter.seen.length = 0;
   });
-  afterEach(() => undo());
+  afterEach(() => {
+    undo();
+    delete process.env.RECRUITER_MODEL;
+  });
 
   it("needs the staff switch to publish, and changes nothing for Recruiter until it is published", async () => {
     const s = await setup();
@@ -197,7 +209,7 @@ describe("Workflows: remind applicants to finish, through Recruiter's own functi
     await s.enable();
     await s.publish(ONCE_AFTER_A_DAY);
     const { applicationId } = await invited(s);
-    expect((await s.application(applicationId)).reminderRule).toEqual({ revision: 1, hours: [24] });
+    expect((await s.application(applicationId)).reminderRule).toEqual({ revision: 1, hours: [24], message: { mode: "standard" } });
     await later(s.t, 25 * HOUR);
     expect(reminders(MARIA)).toHaveLength(0);
     expect(await s.ready()).toEqual([expect.objectContaining({ kind: "incomplete_application", prepared: expect.objectContaining({ kind: "reminder", to: MARIA }) })]);
@@ -216,7 +228,7 @@ describe("Workflows: remind applicants to finish, through Recruiter's own functi
     expect((await manager.query(api.workflowsRecruiter.applicationReminders, { companyId: s.companyId })).canPublish).toBe(false);
     expect(await refusal(manager.mutation(api.workflowsRecruiter.publish, { companyId: s.companyId, draftVersion: version }))).toBeTruthy();
     expect((await s.as.mutation(api.workflowsRecruiter.publish, { companyId: s.companyId, draftVersion: version })).revision).toBe(1);
-    expect(await s.t.run(async (ctx) => (await ctx.db.get(s.companyId))!.applicationReminderRule)).toEqual({ revision: 1, hours: [24] });
+    expect(await s.t.run(async (ctx) => (await ctx.db.get(s.companyId))!.applicationReminderRule)).toEqual({ revision: 1, hours: [24], message: { mode: "standard" } });
   });
 
   it("goes back to the Playbook's reminder times when staff switch Workflows off, even for applications already invited", async () => {
@@ -228,7 +240,7 @@ describe("Workflows: remind applicants to finish, through Recruiter's own functi
     const playbook = async () => (await s.as.query(api.recruiter.playbook, { companyId: s.companyId })).reminderRule;
     expect(await playbook()).toEqual({ revision: 1, summary: "1 day after the link" });
     const { applicationId } = await invited(s);
-    expect((await s.application(applicationId)).reminderRule).toEqual({ revision: 1, hours: [24] });
+    expect((await s.application(applicationId)).reminderRule).toEqual({ revision: 1, hours: [24], message: { mode: "standard" } });
 
     await s.enable(false);
     expect(await playbook()).toBeNull();
@@ -237,5 +249,127 @@ describe("Workflows: remind applicants to finish, through Recruiter's own functi
     await later(s.t, 24 * HOUR);
     expect(reminders(MARIA)).toHaveLength(1);
     expect((await s.view()).enabled).toBe(false);
+  });
+
+  it("sends the owner's own words to applicants invited under them, keeps earlier ones' words, and keeps the Playbook in step", async () => {
+    const s = await setup();
+    await s.t.run((ctx) => ctx.db.patch(s.companyId, { plan: "operate" }));
+    await s.enable();
+    await s.automatic();
+    // A draft's words are checked like the Playbook's: a field Recruiter can't fill in is refused.
+    expect(await refusal(s.as.mutation(api.workflowsRecruiter.saveDraft, { companyId: s.companyId, settings: { hours: [24], message: { ...OWN_WORDS, body: "Finish: {link} ({pay})" } }, expectedVersion: null }))).toMatch(/\{pay\}/);
+    expect(await s.publish({ hours: [24], message: OWN_WORDS })).toBe(1);
+    // Publishing put the same words in Recruiter's own reminder template; the Playbook won't change them behind the workflow.
+    expect((await s.company()).recruiter?.templates?.followUp).toEqual({ subject: OWN_WORDS.subject, body: OWN_WORDS.body });
+    const saved = await s.as.mutation(api.recruiterSetup.saveMessage, { companyId: s.companyId, key: "followUp", subject: "Hi", body: "Finish: [Application link]" });
+    expect(saved).toMatchObject({ ok: false, why: expect.stringContaining("part of your published workflow (revision 1)") });
+
+    await s.receive(indeedApplication());
+    const maria = (await from(s, MARIA)).applicationId;
+    expect((await s.application(maria)).reminderRule).toEqual({ revision: 1, hours: [24], message: OWN_WORDS });
+    // Revision 2 goes back to Recruiter's standard words: links from now on, not Maria's.
+    expect(await s.publish({ hours: [24], message: { mode: "standard" } })).toBe(2);
+    expect((await s.company()).recruiter?.templates?.followUp).toBeUndefined();
+    await s.receive(indeedApplication({ id: "lee", text: `Lee Wong applied to House Cleaner.\nEmail: ${LEE}\nApplication ID: IND-2` }));
+
+    await later(s.t, 25 * HOUR);
+    const [mine] = emailsTo(MARIA).slice(1);
+    expect(mine.subject).toBe("Your House Cleaner application at Alpha Cleaning is waiting");
+    expect(mine.text).toMatch(/^Hi Maria,\n\nYou're almost done\. Finish here:\n\S*\/c\/apply\//);
+    // Who is writing and how to stop are always added.
+    expect(mine.text).toContain("hiring assistant, an automated system");
+    expect(reminders(LEE).map((email) => email.subject)).toEqual(["Reminder: your House Cleaner application at Alpha Cleaning"]);
+  });
+
+  it("has AI write one checked sentence of a personalized reminder, charged once, and shows it to a person who is asked first", async () => {
+    process.env.RECRUITER_MODEL = "mock";
+    const s = await setup();
+    billing.seed(s.companyId, { plan: "operate", grant: 50 });
+    await s.enable();
+    expect((await s.view()).facts.aiWriting).toEqual({ ready: true, credits: 1, why: null });
+    await s.publish({ hours: [24], message: PERSONAL });
+    // The Test run showed a labeled example and called no writer.
+    expect(mockWriter.seen).toHaveLength(0);
+    mockWriter.answer = (input) => (input.part === "line" ? "The form takes about ten minutes to finish." : null);
+    const { applicationId } = await invited(s);
+    await later(s.t, 25 * HOUR);
+
+    // The writer saw the role's approved details and the owner's note: no name, address or link.
+    expect(mockWriter.seen).toHaveLength(1);
+    const asked = JSON.stringify(mockWriter.seen[0]);
+    expect(asked).toContain("Role: House Cleaner");
+    expect(asked).toContain("ten minutes, kindly");
+    expect(asked).not.toMatch(/Maria|maria\.lopez|\/c\/apply\//);
+    // Ready for a person, in AI's words, and charged as one personalized follow-up draft.
+    const [ready] = await s.ready();
+    expect(ready).toMatchObject({ kind: "incomplete_application", prepared: { writtenBy: "assistant", subject: "Your House Cleaner application at Alpha Cleaning" } });
+    expect(ready.prepared!.body).toContain("Hi Maria,\n\nThe form takes about ten minutes to finish.\n\nYou can finish here:");
+    expect((await s.executions()).map((row) => [row.state, row.completedUnits])).toEqual([["completed", 1]]);
+    expect(reminders(MARIA)).toHaveLength(0);
+    await s.sendReady();
+    const [sent] = emailsTo(MARIA).slice(1);
+    expect(sent.text).toContain("The form takes about ten minutes to finish.");
+    expect(sent.text).toMatch(/\/c\/apply\//);
+    expect((await s.application(applicationId)).followUpsSent).toBe(1);
+  });
+
+  it("does not use or charge AI's words that fail the checks: the reminder goes without the line, and the reason is kept", async () => {
+    process.env.RECRUITER_MODEL = "mock";
+    const s = await setup();
+    billing.seed(s.companyId, { plan: "operate", grant: 50 });
+    await s.enable();
+    await s.publish({ hours: [24], message: PERSONAL });
+    await s.automatic();
+    mockWriter.answer = () => "Finish in 5 minutes and you're hired!";
+    const { applicationId } = await invited(s);
+    await later(s.t, 25 * HOUR);
+    const [sent] = emailsTo(MARIA).slice(1);
+    expect(sent.subject).toBe("Your House Cleaner application at Alpha Cleaning");
+    expect(sent.text).toMatch(/^Hi Maria,\n\nYou can finish here:/);
+    expect(sent.text).not.toContain("hired");
+    expect((await s.executions()).every((row) => row.state !== "completed")).toBe(true);
+    expect((await s.finding(applicationId)).draft).toMatchObject({ state: "declined", why: expect.stringMatching(/"5 minutes".*without the personal line/) });
+  });
+
+  it("sends the fallback words while AI writing has no approved price, and says so before publishing", async () => {
+    process.env.RECRUITER_MODEL = "mock";
+    process.env.BILLING_RATE_CARD = "2026-11d";
+    const s = await setup();
+    await s.enable();
+    await s.automatic();
+    const { version } = await s.as.mutation(api.workflowsRecruiter.saveDraft, { companyId: s.companyId, settings: { hours: [24], message: PERSONAL }, expectedVersion: null });
+    const view = await s.view();
+    expect(view.facts.aiWriting).toMatchObject({ ready: false, why: expect.stringMatching(/no approved credit price/) });
+    expect(view.notes.join(" ")).toMatch(/no approved credit price yet.*Until it can, the reminder goes without the line/);
+    const run = await s.as.mutation(api.workflowsRecruiter.testRun, { companyId: s.companyId, draftVersion: version });
+    const never = run.runs.find((row) => row.scenario === "maria_never_finishes")!;
+    expect(never.aiWrites).toBe(1);
+    expect(never.trace.find((entry) => entry.step === "remind")!.message!.fixture).toEqual({ part: "line", text: "Most applicants finish the form in about ten minutes." });
+    await s.as.mutation(api.workflowsRecruiter.publish, { companyId: s.companyId, draftVersion: version });
+    mockWriter.answer = () => "This should never be asked for.";
+    const { applicationId } = await invited(s);
+    await later(s.t, 25 * HOUR);
+    expect(emailsTo(MARIA).slice(1)[0].text).toMatch(/^Hi Maria,\n\nYou can finish here:/);
+    expect(mockWriter.seen).toHaveLength(0);
+    expect(await s.executions()).toHaveLength(0);
+    expect((await s.finding(applicationId)).draft).toMatchObject({ state: "unavailable", why: expect.stringContaining("no approved credit price") });
+  });
+
+  it("previews the words with a real applicant's details and what their record is missing, sending nothing", async () => {
+    const s = await setup();
+    const { applicationId } = await invited(s);
+    const before = emailsTo(MARIA).length;
+    const view = await s.view();
+    expect(view.previewable.map((row) => row.id)).toContain(applicationId);
+    const preview = () => s.as.query(api.workflowsRecruiter.reminderPreview, { companyId: s.companyId, applicationId, message: OWN_WORDS });
+    expect(await preview()).toMatchObject({ to: "Maria Lopez", subject: "Your House Cleaner application at Alpha Cleaning is waiting", missing: [] });
+    expect((await preview()).body).toMatch(/^Hi Maria,\n\nYou're almost done\. Finish here:\n\[secure link\]/);
+    expect((await preview()).body).not.toMatch(/\/c\/apply\//);
+    // A record without a usable first name: the fallback is used, and the preview says so.
+    const applicant = (await s.application(applicationId)).applicantId;
+    await s.t.run((ctx) => ctx.db.patch(applicant, { name: "M" }));
+    expect((await preview()).missing).toEqual([{ token: "{first_name}", label: "Applicant first name", used: "there" }]);
+    expect((await preview()).body).toMatch(/^Hi there,/);
+    expect(emailsTo(MARIA)).toHaveLength(before);
   });
 });

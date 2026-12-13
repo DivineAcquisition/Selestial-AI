@@ -17,6 +17,7 @@ import { Field, FormError, TextArea, useRun } from "@/components/app/form";
 import { useUnsavedWarning } from "@/components/app/settings/save-bar";
 import { Panel } from "@/components/app/shell";
 import { useNow } from "@/components/app/use-now";
+import { MessageDesigner, MessageInspector, type MessageFacts } from "@/components/app/workflows/message-designer";
 import { RevisionList, RunResults, type Outcomes } from "@/components/app/workflows/parts";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -27,8 +28,10 @@ import { applicationFlow } from "@/lib/app/application-flow";
 import { whenLabel } from "@/lib/app/format";
 
 import { api } from "../../../../../convex/_generated/api";
+import type { Id } from "../../../../../convex/_generated/dataModel";
 import { REMINDER_LIMITS, reminderHoursProblem } from "../../../../../convex/lib/recruiter/reminderRule";
-import { APPLICATION_FIELD_STEPS, applicationChanges, type ApplicationReminderSettings } from "../../../../../convex/lib/workflows/applicationReminders";
+import { APPLICATION_FIELD_STEPS, applicationChanges, reminderWordingProblem, remindersSummary, sendingWords, type ApplicationReminderSettings } from "../../../../../convex/lib/workflows/applicationReminders";
+import { APPLICATION_REMINDER_SPEC, cleanDesign, sameDesign, STANDARD, type MessageDesign } from "../../../../../convex/lib/workflows/messageDesign";
 
 type Data = FunctionReturnType<typeof api.workflowsRecruiter.applicationReminders>;
 type TestResult = FunctionReturnType<typeof api.workflowsRecruiter.testRun>;
@@ -40,21 +43,27 @@ const UNITS: { value: Unit; label: string }[] = [
   { value: "hours", label: "hours" },
 ];
 
-type Form = { steps: { wait: string; unit: Unit }[] };
+type Form = { steps: { wait: string; unit: Unit }[]; message: MessageDesign };
 
-const toForm = (settings: ApplicationReminderSettings): Form => ({ steps: settings.hours.map((hours) => (hours % 24 === 0 ? { wait: String(hours / 24), unit: "days" } : { wait: String(hours), unit: "hours" })) });
+const toForm = (settings: ApplicationReminderSettings): Form => ({
+  steps: settings.hours.map((hours) => (hours % 24 === 0 ? { wait: String(hours / 24), unit: "days" } : { wait: String(hours), unit: "hours" })),
+  message: cleanDesign(settings.message ?? STANDARD),
+});
 
 /** The settings the form describes, or what is wrong with it, in the words a person reads. */
-export function readApplicationForm(form: Form): { settings: ApplicationReminderSettings | null; problems: string[] } {
+export function readApplicationForm(form: Form): { settings: ApplicationReminderSettings | null; problems: string[]; wording: string | null } {
   const hours = form.steps.map((step) => {
     const wait = step.wait.trim() === "" ? Number.NaN : Number(step.wait);
     return step.unit === "days" ? wait * 24 : wait;
   });
   const problem = reminderHoursProblem(hours);
-  return problem ? { settings: null, problems: [problem] } : { settings: { hours }, problems: [] };
+  // No reminders, no wording to check: what was written is kept for when a reminder is added back.
+  const wording = hours.length ? reminderWordingProblem(form.message) : null;
+  const problems = [problem, wording].filter((line): line is string => Boolean(line));
+  return problems.length ? { settings: null, problems, wording } : { settings: { hours, message: cleanDesign(form.message) }, problems: [], wording: null };
 }
 
-const same = (a: ApplicationReminderSettings, b: ApplicationReminderSettings) => a.hours.join(",") === b.hours.join(",");
+const same = (a: ApplicationReminderSettings, b: ApplicationReminderSettings) => a.hours.join(",") === b.hours.join(",") && sameDesign(a.message, b.message);
 
 /** What the workflow always does, whatever the owner sets. */
 const ALWAYS = [
@@ -79,6 +88,41 @@ export function ApplicationReminders() {
   const [published, setPublished] = useState<number | null>(null);
   if (data === undefined) return <Skeleton className="h-96 rounded-2xl" />;
   return <Workflow key={`${data.draft?.version ?? "live"}-${data.live.fingerprint}`} data={data} published={data.draft ? null : published} onPublished={setPublished} />;
+}
+
+/**
+ * The reminder as one real applicant would read it, under the wording being edited: their name and role, the link as
+ * "secure link", and what their record is missing. Nothing is sent, saved or charged.
+ */
+function RecordPreview({ options, message }: { options: Data["previewable"]; message: MessageDesign | null }) {
+  const { companyId } = useCompany();
+  const [chosen, setChosen] = useState<string>("");
+  const preview = useQuery(api.workflowsRecruiter.reminderPreview, chosen && message ? { companyId, applicationId: chosen as Id<"applications">, message } : "skip");
+  return (
+    <div className="grid gap-2 rounded-xl border border-dashed border-border p-3">
+      <Field label="Preview with a real applicant" hint="Uses their details to show the words. Nothing is sent.">
+        <Select value={chosen || null} onValueChange={(next) => setChosen(next ?? "")} options={options.map((row) => ({ value: row.id as string, label: row.label }))} placeholder="Choose an applicant…" />
+      </Field>
+      {!message && chosen ? <p className="text-xs text-muted-foreground">Fix the wording above to preview it.</p> : null}
+      {preview ? (
+        <figure className="grid gap-1.5 text-sm">
+          <figcaption className="text-xs text-muted-foreground">To {preview.to}</figcaption>
+          <p className="font-semibold text-strong">{preview.subject}</p>
+          <p className="whitespace-pre-line text-strong">{preview.body}</p>
+          {preview.note ? <p className="text-xs text-muted-foreground">{preview.note}</p> : null}
+          {preview.missing.length ? (
+            <ul className="grid gap-0.5 text-xs text-warning-foreground">
+              {preview.missing.map((row) => (
+                <li key={row.token}>
+                  Their record has no {row.label.toLowerCase()}: {row.used.startsWith("no name") ? "the greeting has no name" : `“${row.used}” is used instead`}.
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </figure>
+      ) : null}
+    </div>
+  );
 }
 
 function Workflow({ data, published, onPublished }: { data: Data; published: number | null; onPublished: (revision: number | null) => void }) {
@@ -109,12 +153,29 @@ function Workflow({ data, published, onPublished }: { data: Data; published: num
   const freshRun = result && result.draftVersion === draftVersion ? result : null;
   const stored = data.lastRun && (data.draft ? data.lastRun.matchesDraft : data.lastRun.matchesLive && data.lastRun.draftVersion === null) ? data.lastRun : null;
   const testedOk = data.draft !== null && ((freshRun?.passed ?? false) || (stored?.passed ?? false));
-  const setStep = (index: number, patch: Partial<Form["steps"][number]>) => setForm((current) => ({ steps: current.steps.map((step, i) => (i === index ? { ...step, ...patch } : step)) }));
+  const setStep = (index: number, patch: Partial<Form["steps"][number]>) => setForm((current) => ({ ...current, steps: current.steps.map((step, i) => (i === index ? { ...step, ...patch } : step)) }));
   const addStep = () =>
     setForm((current) => {
       const last = readApplicationForm(current).settings?.hours.at(-1) ?? 0;
-      return { steps: [...current.steps, { wait: String(Math.min(30, Math.ceil(last / 24) + 2)), unit: "days" }] };
+      return { ...current, steps: [...current.steps, { wait: String(Math.min(30, Math.ceil(last / 24) + 2)), unit: "days" }] };
     });
+  const company = data.message.company;
+  const ai = data.message.ai;
+  const usesAi = form.message.mode === "personalize" || form.message.mode === "instructions";
+  const facts: MessageFacts = {
+    channel: "email",
+    sender: data.message.sender,
+    replyTo: data.message.replyTo,
+    recipient: "The applicant, at the email address on their application. A text goes too only to someone who agreed to texts, in Recruiter’s standard short words.",
+    purpose: "Brings them back to the application they haven’t finished, with their own private link.",
+    timing: shown.hours.length ? remindersSummary(shown.hours) : "No reminders",
+    window: sendingWords(data.facts),
+    permission: data.facts.remindersAutomatic ? "Goes by itself: Remind applicants is on (What Recruiter sends)." : "Waits for you to send it: Remind applicants asks you first.",
+    replies: "Pauses reminders until it’s answered, and comes to you or your approved answers.",
+    stops: ["They finish the form", "They withdraw or ask not to be contacted", "A person takes the application over", "The role or the link closes", "The last reminder has gone"],
+    cost: `One email each time${usesAi ? `, plus ${ai.credits ?? 1} AI credit each time AI’s words are used` : ""}. The Test run costs nothing.`,
+  };
+  const inspector = <MessageInspector facts={facts} spec={APPLICATION_REMINDER_SPEC} design={form.message} company={company} />;
 
   const blockers = [
     ...(data.enabled ? [] : ["Workflows aren’t switched on for your company yet. Selestial switches them on when your rollout starts; until then you can draft and test."]),
@@ -186,7 +247,7 @@ function Workflow({ data, published, onPublished }: { data: Data; published: num
                         <NumberField value={step.wait} onChange={(text) => setStep(index, { wait: text })} min={1} max={step.unit === "days" ? REMINDER_LIMITS.maxHours / 24 : REMINDER_LIMITS.maxHours} disabled={!data.canEdit} className="w-24" aria-label={`Wait before reminder ${index + 1}`} />
                         <Select value={step.unit} onValueChange={(next) => setStep(index, { unit: (next ?? "days") as Unit })} options={UNITS} disabled={!data.canEdit} className="w-44" aria-label={`Unit for reminder ${index + 1}`} />
                         {data.canEdit ? (
-                          <Button type="button" size="xs" variant="ghost" aria-label={`Remove the ${ORDINAL[index].toLowerCase()} reminder`} onClick={() => setForm((current) => ({ steps: current.steps.filter((_, i) => i !== index) }))}>
+                          <Button type="button" size="xs" variant="ghost" aria-label={`Remove the ${ORDINAL[index].toLowerCase()} reminder`} onClick={() => setForm((current) => ({ ...current, steps: current.steps.filter((_, i) => i !== index) }))}>
                             Remove
                           </Button>
                         ) : null}
@@ -204,11 +265,27 @@ function Workflow({ data, published, onPublished }: { data: Data; published: num
               ) : null}
               <p className="text-xs text-muted-foreground">Each time counts from when the link went, from 12 hours to 30 days. A link works for {data.facts.linkTtlDays} days (Application &amp; messages).</p>
             </fieldset>
-            {read.problems.length ? (
+            {form.steps.length ? (
+              <MessageDesigner
+                spec={APPLICATION_REMINDER_SPEC}
+                design={form.message}
+                onChange={(message) => setForm((current) => ({ ...current, message }))}
+                disabled={!data.canEdit}
+                facts={facts}
+                ai={ai}
+                company={company}
+                footer={data.message.footer}
+                problem={read.wording}
+                recordPreview={data.previewable.length ? <RecordPreview options={data.previewable} message={read.wording ? null : form.message} /> : null}
+              />
+            ) : null}
+            {read.problems.filter((line) => line !== read.wording).length ? (
               <ul className="grid gap-0.5 text-xs text-warning-foreground">
-                {read.problems.map((problem) => (
-                  <li key={problem}>{problem}</li>
-                ))}
+                {read.problems
+                  .filter((line) => line !== read.wording)
+                  .map((problem) => (
+                    <li key={problem}>{problem}</li>
+                  ))}
               </ul>
             ) : null}
             <FormError message={editing.error} />
@@ -241,7 +318,7 @@ function Workflow({ data, published, onPublished }: { data: Data; published: num
               {dirty || data.draft ? "How it works with this draft" : "How it works now"}
               {changed.length ? <span className="text-xs font-normal text-muted-foreground">Steps marked Changed differ from what is live.</span> : null}
             </p>
-            <WorkflowView flow={flow} label="Application reminders" changed={changed} />
+            <WorkflowView flow={flow} label="Application reminders" changed={changed} inspect={{ remind: inspector, send_reminder: inspector }} />
           </div>
 
           <div>
@@ -327,7 +404,7 @@ function Workflow({ data, published, onPublished }: { data: Data; published: num
                 inFlight="Applicants already sent a link keep the reminder times they were sent under."
                 communication={[]}
                 audience="applicants"
-                cost={{ label: "Emails for an applicant who never finishes", cents: typical ? typical.costCents : null, note: typical ? `${typical.emails ?? 0} ${typical.emails === 1 ? "email" : "emails"}, the link included, at today’s rates. The test itself cost nothing.` : "Run the test to see an estimate." }}
+                cost={{ label: "Emails for an applicant who never finishes", cents: typical ? typical.costCents : null, note: typical ? `${typical.emails ?? 0} ${typical.emails === 1 ? "email" : "emails"}, the link included, at today’s rates${typical.aiWrites ? `, plus up to ${typical.aiWrites * (ai.credits ?? 1)} AI ${typical.aiWrites * (ai.credits ?? 1) === 1 ? "credit" : "credits"} for AI’s words` : ""}. The test itself cost nothing.` : "Run the test to see an estimate." }}
                 approvals={approvals}
               />
               <Field label="Note for the history" hint="Optional. Shown with this revision.">

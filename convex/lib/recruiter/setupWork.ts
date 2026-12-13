@@ -25,7 +25,8 @@ import type { Criterion } from "./schema";
 import { routeApplication } from "./invitations";
 import { recruiterSettings } from "./settings";
 import { applyFormOps, availabilityImpact, checkedFollowUps, checkedWindow, checkedWording, criteriaConflicts, conflictWords, describeRoleChange, roleBlockers, ROLE_KINDS, snapshotOf, toFriendly, type FormOp, type RoleKind, type Wording } from "./setup";
-import { customInvitationEmail, followUpEmail, interviewInvitationEmail, invitationEmail } from "./words";
+import { customInvitationEmail, designedFollowUpEmail, interviewInvitationEmail, invitationEmail } from "./words";
+import { playbookReminderDesign, workflowWording } from "./reminderRule";
 import { canonical } from "../services/store";
 
 export type SetupCtx = MutationCtx & { company: Doc<"companies">; member: Doc<"members">; role: Role };
@@ -320,6 +321,9 @@ export function wordingOf(company: Doc<"companies">, need: Doc<"hiringNeeds"> | 
 export async function saveTemplate(ctx: SetupCtx, setup: Doc<"recruiterSetups">, key: TemplateKey, words: Wording | null, via: Via): Promise<{ ok: true; changeId: Id<"recruiterSetupChanges"> | null; impact: string[] } | { ok: false; why: string }> {
   const { need, form } = await activeOf(ctx, setup);
   const fromRev = workspaceRevision(setup, need, form);
+  // While a published workflow words the reminder, that is the one place to change it, where it is tested first.
+  const wording = key === "followUp" ? workflowWording(ctx.company) : null;
+  if (wording) return { ok: false, why: `The reminder's wording is part of your published workflow (revision ${wording.revision}). Change it in Workflows › Remind applicants to finish, where it is tested before it goes.` };
   try {
     const label = key === "followUp" ? "reminder" : key === "interviewInvite" ? "interview invitation" : "application invitation";
     const checked = words ? checkedWording(words, label) : null;
@@ -479,7 +483,7 @@ export async function publishSetup(ctx: SetupCtx, setup: Doc<"recruiterSetups">,
 
 // ── Previews of what Recruiter would send ───────────────────────────────────────────────────────
 
-export type MessagePreview = { key: TemplateKey; title: string; subject: string; body: string; /** The wording as the owner edits it: variables by name, no footer. */ template: { subject: string; body: string }; own: boolean; sender: string; replyTo: string; trigger: string; timing: string; stops: string; permissionAction: string };
+export type MessagePreview = { key: TemplateKey; title: string; subject: string; body: string; /** The wording as the owner edits it: variables by name, no footer. */ template: { subject: string; body: string }; own: boolean; sender: string; replyTo: string; trigger: string; timing: string; stops: string; permissionAction: string; /** A published workflow words this message: where to change it instead. */ workflow?: string | null };
 
 const SAMPLE = { name: "Jordan Sample" };
 
@@ -491,7 +495,9 @@ export async function messagePreviews(ctx: QueryCtx, company: Doc<"companies">, 
   const parts = { company: company.name, fromName: settings.fromName, name: SAMPLE.name, role, templates: company.recruiter?.templates };
   const own = form?.draft.invitation.body ? form.draft.invitation : resolved?.definition.invitation.body ? resolved.definition.invitation : null;
   const invite = own ? customInvitationEmail(parts, own) : invitationEmail({ ...parts, source: "direct" });
-  const follow = followUpEmail(parts);
+  // The reminder as it goes now: a published workflow's wording, or the Playbook's (AI's part shown as left out).
+  const wording = workflowWording(company);
+  const follow = designedFollowUpEmail(parts, wording?.design ?? playbookReminderDesign(company));
   const interview = interviewInvitationEmail(parts);
   const link = (text: string) => text.replace(/\{link\}/g, "[Application link]");
   const reply = settings.replyTo ?? "your hiring inbox once Gmail is connected";
@@ -511,7 +517,8 @@ export async function messagePreviews(ctx: QueryCtx, company: Doc<"companies">, 
   ];
   const originals: Record<TemplateKey, Words> = { invitation: invite, followUp: follow, interviewInvite: interview };
   const owns: Record<TemplateKey, Words | undefined | null> = { invitation: own, followUp: mine?.followUp, interviewInvite: mine?.interviewInvite };
-  return rows.map((row) => ({ ...row, subject: friendly(row.subject), body: friendly(row.body), template: bare(originals[row.key], owns[row.key]) }));
+  const workflow = wording ? `Part of your published workflow (revision ${wording.revision}). Change it in Workflows › Remind applicants to finish.` : null;
+  return rows.map((row) => ({ ...row, subject: friendly(row.subject), body: friendly(row.body), template: bare(originals[row.key], owns[row.key]), ...(row.key === "followUp" ? { workflow } : {}) }));
 }
 
 const friendly = (text: string) => toFriendly(text);
