@@ -27,7 +27,14 @@ import { copiedLabel, useCopy } from "@/lib/app/clipboard";
 const AGENT_LABEL = Object.fromEntries(AGENTS.map((agent) => [agent.id, agent.label])) as Record<AgentId, string>;
 
 type Overview = FunctionReturnType<typeof api.integrations.overview>;
-type Live = { state: "connected" | "in_progress" | "ready" | "not_set_up"; detail: string | null };
+type Live = {
+  state: "connected" | "in_progress" | "ready" | "not_set_up";
+  detail: string | null;
+  /** One health vocabulary over every integration (convex/lib/integrationHealth.ts). */
+  health?: string;
+  /** For one that needs the Owner: what keeps working and what waits. */
+  notice?: { title: string; body: string; pauses: string } | null;
+};
 
 function liveOf(integration: Integration, overview: Overview | undefined): Live | null {
   if (integration.status.kind !== "available" || !overview) return null;
@@ -308,6 +315,12 @@ export function IntegrationDetail({ integration, overview, onManage }: { integra
   return (
     <div className="grid gap-5">
       <Status integration={integration} live={live} requested={Boolean(requested)} explain />
+      {live?.notice ? (
+        <div role="status" className="rounded-lg border border-[#6838ef]/25 bg-[#eee8ff] p-3 dark:bg-brand-500/10">
+          <p className="text-sm font-medium text-strong">{live.notice.title}</p>
+          <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{live.notice.body}</p>
+        </div>
+      ) : null}
       <p className="text-sm leading-relaxed text-strong">{integration.does}</p>
       <section className="grid gap-2">
         <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#5126c7] dark:text-brand-300">What agents can do with it</h3>

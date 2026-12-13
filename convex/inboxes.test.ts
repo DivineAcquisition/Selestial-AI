@@ -109,7 +109,7 @@ describe("one way only, and waiting rather than switching", () => {
     expect((await s.as.query(api.inboxes.list, { companyId: s.companyId })).waiting).toBe(1);
     // The integrations card says "Reconnect needed", not "ready to connect".
     const overview = await s.as.query(api.integrations.overview, { companyId: s.companyId });
-    expect((overview.live as Record<string, { state: string; detail: string | null }>).gmail).toEqual({ state: "in_progress", detail: "Reconnect needed" });
+    expect((overview.live as Record<string, { state: string; detail: string | null }>).gmail).toMatchObject({ state: "in_progress", detail: "Reconnect needed", health: "reconnection_required", notice: { title: "Gmail needs to be reconnected" } });
 
     await connectShared(s, ["hiring"]);
     expect(google.state.sent).toHaveLength(1);
