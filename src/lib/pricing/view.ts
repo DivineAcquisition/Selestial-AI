@@ -15,12 +15,12 @@ import type { AgentId } from "../../../convex/lib/billing/catalog";
 import { cardHighlights, comingSoonAgents, comparisonGroups, CORE_PLANS, ENTERPRISE_CAPABILITIES, ENTERPRISE_CONSULTATION, planAgents, PRICING_HERO, RECRUITER_SECTION, RELEASE_DEFAULTS, TIER_COPY, type ComparisonGroup, type CorePlanId, type Highlight, type ReleaseState } from "../../../convex/lib/subscriptions/plans";
 import type { PublicPricing } from "../../../convex/subscriptions";
 
-export const PRICING_PATH = "/pricing";
-export const COMPARE_ID = "compare";
+import { waitlistPath } from "./paths";
+
+export { COMPARE_ID, PRICING_PATH, waitlistPath } from "./paths";
 
 /** Where each plan's call to action leads. Sign-up keeps `next` through every step (src/lib/auth/routes.ts safeNext). */
 export const signupPath = (plan: "essentials" | "operate") => `/signup?next=${encodeURIComponent(`/app/settings/billing?plan=${plan}`)}`;
-export const waitlistPath = (plan: "expand" | "enterprise") => `/waitlist/${plan}`;
 
 export type Money = { cents: number; text: string };
 const money = (cents: number): Money => ({ cents, text: `$${(cents / 100).toLocaleString("en-US", { maximumFractionDigits: 0 })}` });

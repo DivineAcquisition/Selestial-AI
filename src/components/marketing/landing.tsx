@@ -10,7 +10,9 @@ import { EarlyAccessLink, outlineCta } from "@/components/marketing/chrome";
 import { ControlWays, PermissionExamples } from "@/components/marketing/control";
 import { HomeScreen } from "@/components/marketing/home-screen";
 import { OwnerDecision } from "@/components/marketing/owner-decision";
-import { OwnerQuestions, PricingPlans, SetupSection } from "@/components/marketing/sections";
+import { OwnerQuestions, SetupSection } from "@/components/marketing/sections";
+import { PricingExperience } from "@/components/pricing/pricing";
+import type { PricingView } from "@/lib/pricing/view";
 import { BlurFade } from "@/components/ui/blur-fade";
 import { Button } from "@/components/ui/button";
 import { INTEGRATIONS as CATALOG } from "@/lib/app/integrations";
@@ -126,7 +128,7 @@ function LegacyAnchor({ id }: { id: string }) {
   return <span id={id} aria-hidden className="block scroll-mt-24" />;
 }
 
-export function LandingPage({ trustSection, holiday }: { trustSection?: ReactNode; /** The holiday offer while it runs (src/lib/founding/view.ts holidayFrom). */ holiday?: { trialDays: number; endsAt: number; placesLeft: number } | null }) {
+export function LandingPage({ trustSection, pricing }: { trustSection?: ReactNode; /** The plans as the backend opens them, and the offers in force (src/lib/pricing/load.ts). */ pricing: PricingView }) {
   return (
     <>
       {/* 1. Hero */}
@@ -202,7 +204,7 @@ export function LandingPage({ trustSection, holiday }: { trustSection?: ReactNod
 
       {/* 8. Pricing */}
       <Section id={PRICING.id} eyebrow={PRICING.eyebrow} headline={PRICING.headline} lead={PRICING.lead}>
-        <PricingPlans holiday={holiday} />
+        <PricingExperience view={pricing} compact />
       </Section>
 
       {/* 9. Trust, questions, final call to action */}

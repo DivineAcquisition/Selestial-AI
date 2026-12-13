@@ -7,7 +7,8 @@ import { holidayCopy, TRIAL_SIGNUP_PATH } from "@/lib/holiday/content";
 vi.mock("next/navigation", () => ({ usePathname: () => "/", useRouter: () => ({ push: () => undefined }), useSearchParams: () => new URLSearchParams() }));
 
 const { HolidayStrip } = await import("./strip");
-const { PricingPlans } = await import("@/components/marketing/sections");
+const { PricingExperience } = await import("@/components/pricing/pricing");
+const { pricingView } = await import("@/lib/pricing/view");
 
 const holiday = { trialDays: 7, endsAt: Date.UTC(2027, 1, 1, 6), placesLeft: 21 };
 const copy = holidayCopy(holiday.trialDays, holiday.endsAt);
@@ -24,22 +25,24 @@ describe("the holiday offer on the main site", () => {
     expect(html).toContain(copy.cta);
   });
 
-  it("shows only standard pricing when the trial is unavailable", () => {
-    const html = renderToStaticMarkup(<PricingPlans holiday={null} />);
-    expect(html).toContain("No trial, no setup fee.");
-    expect(html).toContain("Sign up for $199/month");
+  // The homepage's pricing is the plan cards (src/components/pricing/pricing.tsx): the holiday offer shows inside Operate's
+  // card, read from the backend, never as a counter or a countdown.
+  const founding = (holidayOn: boolean) => ({ offer: { id: "founding", version: "1", capacity: 25, foundingMonthlyCents: 19900, foundingMonths: 12, renewalMonthlyCents: 29900 }, campaign: null, checkoutOn: true, joined: 3, placesUsed: 4, holiday: holidayOn ? { trialDays: holiday.trialDays, endsAt: holiday.endsAt } : null }) as never;
+  const pricing = { plans: [{ id: "essentials", shown: false, cta: "none", monthlyCents: null, monthlyCredits: 1500 }, { id: "operate", shown: true, cta: "checkout", monthlyCents: 29900, monthlyCredits: 5000 }, { id: "expand", shown: true, cta: "waitlist", monthlyCents: null, monthlyCredits: 10000 }, { id: "enterprise", shown: true, cta: "waitlist", monthlyCents: null, monthlyCredits: null }], billingConnected: true, operateTrialDays: 7 } as never;
+  const now = Date.UTC(2026, 11, 20);
+
+  it("shows the early-user price without a trial when the holiday offer is off", () => {
+    const html = renderToStaticMarkup(<PricingExperience view={pricingView(pricing, founding(false), now)} compact />);
+    expect(html).toContain("For your first 12 months. Then $299/month.");
+    expect(html).not.toContain("free trial");
     expect(html).not.toContain("data-holiday-offer");
   });
 
-  it("replaces the standard card with one trial signup and keeps usage details", () => {
-    const html = renderToStaticMarkup(<PricingPlans holiday={holiday} />);
+  it("shows the holiday trial inside Operate's card, with one signup link for Operate", () => {
+    const html = renderToStaticMarkup(<PricingExperience view={pricingView(pricing, founding(true), now)} compact />);
+    expect(html).toContain(`Starts with a ${holiday.trialDays}-day free trial.`);
     expect(html.split(`href="${trialHref}"`)).toHaveLength(2);
-    expect(html).not.toContain("Sign up for $199/month");
-    expect(html).not.toContain("No trial");
-    expect(html).toContain("What uses credits?");
-    expect(html).toContain("Text messages, calls and other outside services");
-    expect(html).toContain("21 of 25 early-user places left");
-    expect(html).toContain(`href="${trialHref}"`);
+    expect(html).not.toMatch(/\d+ of \d+ early-user places left/);
     if (process.env.HOLIDAY_SITE_PREVIEW) writeFileSync(process.env.HOLIDAY_SITE_PREVIEW, html);
   });
 });

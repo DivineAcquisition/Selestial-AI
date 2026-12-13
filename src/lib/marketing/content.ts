@@ -456,8 +456,10 @@ const bonusNames = BONUS_AGENTS.map(agentDisplayName);
 export const PRICING = {
   id: HOME_SECTIONS.pricing,
   eyebrow: "Pricing",
-  headline: "One plan, with the agents that are released today.",
-  lead: `${PLAN_FACTS.name} includes ${listNames(includedNames)}. Early users also get ${listNames(bonusNames)}.`,
+  headline: "Choose how much of your business you want to delegate.",
+  lead: "Every plan is an AI team with the platform around it. The plans differ in how many agents work for you, how many credits they get, and how large a team they support.",
+  faqEyebrow: "Questions",
+  faqHeadline: "What owners ask about plans.",
   plans: [
     {
       id: PLAN_FACTS.id,
@@ -501,8 +503,11 @@ export const PRICING = {
   faqs: [
     {
       q: "Which agents are included?",
-      a: `${listNames(includedNames)}, all released today. Early users on the ${PLAN_FACTS.early.price} price also get ${listNames(bonusNames)} at no extra cost, and keep it after the ${PLAN_FACTS.early.months} months. Onboarding new cleaners to readiness is part of Recruiter, and staffing their visits is part of Dispatch. Marketing prepares campaigns and posts; you launch and publish them, and Selestial never spends on ads.`,
+      a: `Operate includes ${listNames(includedNames)}, all released today. Early users on the ${PLAN_FACTS.early.price} price also get ${listNames(bonusNames)} at no extra cost, and keep it after the ${PLAN_FACTS.early.months} months. Essentials includes Sales, Recruiter and Dispatch. Onboarding new cleaners to readiness is part of Recruiter, and staffing their visits is part of Dispatch. Marketing prepares campaigns and posts; you launch and publish them, and Selestial never spends on ads.`,
     },
+    { q: "Can I change plans later?", a: "Yes. Moving up takes effect straight away: you see what is due today, worked out by our billing provider for the rest of your month, before you pay. Moving down takes effect at your next renewal, and you see exactly what changes first." },
+    { q: "What if my team is bigger than a plan allows?", a: "Each plan supports a number of office users and active cleaners. If you choose a plan while over its allowance, you pick who stays active. Nobody is deleted: their records, history and documents stay, and you can make them active again on a larger plan." },
+    { q: "When will Expand open?", a: "Expand opens to companies from its waitlist first. Joining the waitlist costs nothing and commits you to nothing; we’ll let you know when it is available for a business your size." },
     { q: "What uses credits?", a: "Selestial Credits pay for defined AI work, such as one Company Chat answer, one hiring email read by AI, or one generated image. Each is charged once when it is completed. Viewing records, opening or answering a cleaner’s link, accepting a job, status changes and scheduled reminders use no credits." },
     { q: "What happens when credits run out?", a: "New AI work pauses and the Owner is told. Schedules, records, cleaner links, active jobs and everything that does not use AI keep working. Nothing is bought automatically; you can buy a top-up or wait for the monthly reset." },
     { q: "Do top-ups unlock agents?", a: "No. A top-up adds credits only. Agents and features come with the plan, and only once they are released." },

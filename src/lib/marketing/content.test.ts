@@ -91,7 +91,8 @@ describe("pricing", () => {
   it("lists exactly the included agents, and the bonus agent apart from them", () => {
     expect(plan.agents.map((agent) => agent.id)).toEqual([...INCLUDED_AGENTS]);
     expect([plan.bonus.id]).toEqual([...BONUS_AGENTS]);
-    expect(PRICING.lead).toContain(AGENT_PROFILES[BONUS_AGENTS[0]].name);
+    // The early-user bonus is named where the agents are explained, not in the section lead (which covers every plan).
+    expect(PRICING.faqs[0].a).toContain(AGENT_PROFILES[BONUS_AGENTS[0]].name);
   });
 
   it("uses only dollar amounts the catalog has", () => {

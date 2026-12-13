@@ -96,10 +96,10 @@ export const SITE_NAV: { menus: NavMenu[]; pricing: { href: string; label: strin
     },
   ],
   pricing: {
-    href: `/#${HOME_SECTIONS.pricing}`,
+    href: "/pricing",
     label: "Pricing",
     section: HOME_SECTIONS.pricing,
-    description: `${PRICING.plans[0].name}: ${PRICING.plans[0].offer.price}${PRICING.plans[0].offer.period} ${PRICING.plans[0].offer.terms}.`,
+    description: "Essentials, Operate, the Expand waitlist and Enterprise.",
   },
   signIn: { href: "/sign-in", label: "Sign in" },
   cta: { href: BOOK_CALL_PATH, label: NAV.cta },
