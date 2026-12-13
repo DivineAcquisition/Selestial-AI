@@ -300,13 +300,14 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("agentHandoffs", "Task contracts from one agent to another: objective, facts, allowed actions, budget and outcome."),
   del("experimentObservations", "How this company's capacity checks compared under a shadow experiment's thresholds: counts only."),
   del("decisionRecords", "How each response was decided: evidence and its source, alternatives, checks and reliability."),
+  del("internalCompanyMarks", "Whether Selestial marked the company as one of its own internal test companies, and each change to that."),
   del("outcomeRecords", "What each tracked agent action came to: the action, its evidence and whether its outcome was verified."),
   // Objectives (convex/lib/objectives/schema.ts): what the team was asked to accomplish and how it went.
   del("objectives", "What the company asked its team to accomplish, its target, dates and result."),
   del("objectiveRevisions", "Each version of an objective's plan."),
   del("objectiveEvidence", "Which records counted toward an objective, by reference only."),
   del("objectiveEvents", "What happened along the way for each objective."),
-  del("objectiveSettings", "Whether objectives were available to the company, and its stop."),
+  del("objectiveSettings", "Whether Selestial switched objectives off for the company and why, and the Owner's stop."),
   // Agent chat (convex/agents/chat/schema.ts).
   del("agentThreads", "Agent chats and each agent's feed."),
   del("agentThreadMessages", "Messages in agent chats and feed posts, with attached pictures."),

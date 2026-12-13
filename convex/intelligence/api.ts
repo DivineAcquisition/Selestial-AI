@@ -395,3 +395,58 @@ export const stopExperiment = staffMutation({
     return { status: "stopped" as const };
   },
 });
+
+// ── Internal test companies (internal.ts). Staff admins mark one; every change is kept. ─────────────────────────
+
+const TEST_WORK_DAYS = 30;
+
+/** Staff › Companies: whether a company is internal, who marked it and why, and the test work it ran in the last 30 days. */
+export const internalStatus = staffQuery({
+  args: { companyId: v.id("companies") },
+  handler: async (ctx, args) => {
+    if (!(await ctx.db.get(args.companyId))) notFound();
+    const history = await ctx.db
+      .query("internalCompanyMarks")
+      .withIndex("by_company_at", (q) => q.eq("companyId", args.companyId))
+      .order("desc")
+      .take(10);
+    const names = new Map<string, string>();
+    for (const row of history) if (!names.has(row.by)) names.set(row.by, (await ctx.db.get(row.by))?.name ?? "A staff member");
+    const since = Date.now() - TEST_WORK_DAYS * DAY;
+    const runs = await ctx.db
+      .query("agentRuns")
+      .withIndex("by_company_created", (q) => q.eq("companyId", args.companyId).gte("createdAt", since))
+      .take(1000);
+    // Uncharged runs that called a model: test work. Reported here, apart from customers' charged work.
+    const test = runs.filter((run) => run.executionId === undefined && run.turns > 0);
+    return {
+      internal: history[0]?.internal === true,
+      history: history.map((row) => ({ internal: row.internal, at: row.at, by: names.get(row.by)!, note: row.note })),
+      testWork: { days: TEST_WORK_DAYS, runs: test.length, costMicros: ctx.staff.role === "admin" ? test.reduce((n, run) => n + run.costMicros, 0) : null, capped: runs.length >= 1000 },
+    };
+  },
+});
+
+/**
+ * A staff admin marks a company as one of Selestial's own or an internal test company, or takes the mark off. A note
+ * is required and the change is kept. In production its unpriced agent work then runs as test work, paid by Selestial;
+ * release flags, plans and permissions are unchanged.
+ */
+export const setInternal = staffMutation({
+  adminOnly: true,
+  args: { companyId: v.id("companies"), internal: v.boolean(), note: v.string() },
+  handler: async (ctx, args) => {
+    if (!(await ctx.db.get(args.companyId))) notFound();
+    const note = args.note.trim();
+    if (!note) throw userError("Say why: which team or test this company is for.");
+    if (note.length > 300) throw userError("Keep the note under 300 characters.");
+    const current = await ctx.db
+      .query("internalCompanyMarks")
+      .withIndex("by_company_at", (q) => q.eq("companyId", args.companyId))
+      .order("desc")
+      .first();
+    if ((current?.internal === true) === args.internal) throw userError(args.internal ? "This company is already marked internal." : "This company isn't marked internal.");
+    await ctx.db.insert("internalCompanyMarks", { companyId: args.companyId, internal: args.internal, by: ctx.staff._id, note, at: Date.now() });
+    return { internal: args.internal };
+  },
+});

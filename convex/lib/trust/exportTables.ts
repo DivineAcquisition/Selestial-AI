@@ -282,13 +282,14 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "agentHandoffs", index: "by_company_dedup" },
   { table: "decisionRecords", index: "by_company_agent_created" },
   { table: "outcomeRecords", index: "by_company_updated" },
+  { table: "internalCompanyMarks", index: "by_company_at", omit: ["by"], why: "Which staff member marked it is Selestial's own record; the mark, note and time are exported." },
   // Objectives (convex/lib/objectives/schema.ts): what the team was asked to accomplish, each plan version, the records
   // that counted (by reference) and what happened.
   { table: "objectives", index: "by_company_updated" },
   { table: "objectiveRevisions", index: "by_company_objective" },
   { table: "objectiveEvidence", index: "by_company_source" },
   { table: "objectiveEvents", index: "by_company_at" },
-  { table: "objectiveSettings", index: "by_company" },
+  { table: "objectiveSettings", index: "by_company", omit: ["changedBy"], why: "Which staff member switched objectives on or off is Selestial's own record; the switch, the note and the time are exported." },
   // How the company's own capacity checks compared under a shadow experiment's thresholds: counts only.
   { table: "experimentObservations", index: "by_company_experiment" },
   { table: "agentMemories", index: "by_company_scope", omit: ["embedding"], why: "Numbers computed from the memory's own text, which is exported." },

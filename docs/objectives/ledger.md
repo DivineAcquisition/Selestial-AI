@@ -12,7 +12,7 @@ Resume from here. Each entry is verified work only; anything not yet run says so
 
 | # | Question | Decision |
 |---|---|---|
-| D1 | Delivery | Branch `feat/objectives` + draft PR. No merge. |
+| D1 | Delivery (revised 13 Dec 2026, see D16) | ~~Branch `feat/objectives` + draft PR. No merge.~~ Superseded by D16. |
 | D2 | Checkpoint | Keep going through all phases; this ledger records where work stopped. |
 | D3 | Open product questions | Stop and ask the owner; do not guess. |
 | D4 | Live sign-in checks | Use convex-test / vitest / mocked auth; list unrun live checks explicitly. |
@@ -27,6 +27,8 @@ Resume from here. Each entry is verified work only; anything not yet run says so
 | D14 | Late bookings (inside the lead time) | Kept out of the percentage, recorded as "booked late". |
 | D15 | Coverage alerts | When the rolling level is under target (once a day), or a visit inside the window has no cleaner and no offer out (once per visit). |
 | D11 | Rollout (revised 13 Dec 2026) | **On for every company, with kill switches.** No settings row means on; nothing starts without a person pressing Start. Selestial staff can switch one company off (`objectives.setAvailability`, admin only, with a reason, recorded as `objectives.disabled`/`objectives.enabled`, shown in the staff console). The Owner can stop objective work from the Objectives page (`objectives.setStopped`). `OBJECTIVES_PAUSED=1` halts all objective work and starts on the deployment. Each blocks objective-owned work and new starts only. |
+| D16 | Delivery and ownership (13 Dec 2026) | One session owns Objectives from #318 through phase 7. Each phase lands as its own PR and is merged once CI is green and checked; merging deploys it. The staff off switch, the Owner's stop and `OBJECTIVES_PAUSED=1` stay the way to halt it. |
+| D17 | Live behaviour (13 Dec 2026) | Built and proven with provider doubles and convex-test. No real messages, charges or ads. Each phase lists exactly which live behaviour stayed unverified. |
 
 ## Audit (reference commit b0ddd269)
 
