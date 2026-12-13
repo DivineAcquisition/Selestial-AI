@@ -10,7 +10,7 @@ one commit. The table at the bottom says what is done, what is partial and what 
 | --- | --- |
 | A plan payment that is still processing (bank debits) | **Unlock provisionally.** Lift the lock while the bank confirms it, and lock again if the bank fails it. |
 | Files that aren't confirmed clean | **Strict, staged.** Hold `checking`. Retry `scan_failed` up to 3 times, then hold it with Retry/Replace. Keep serving `not_scanned` when no scanner is configured. Legacy files with no record get a background type check and stay served unless a mismatch is found. |
-| CI journeys that are skipped | **Enforce now.** The development `CLERK_SECRET_KEY` secret exists, so "Backend journeys" is a required release check. |
+| CI journeys that are skipped | **Enforce now.** "Backend journeys" became a required release check. **Held on December 13:** CI showed the `CLERK_SECRET_KEY` secret is not set. Another session on this branch put the job back as on main (`2b50d42`) so production deploys aren't blocked. To switch it on, see Batch 15. |
 | Unsaved setup and form drafts | **Server drafts plus a local buffer.** One Convex `drafts` table, per user, company and record, expiring after 14 days. A short local copy covers offline gaps only. Conflicting versions are kept side by side, never discarded. |
 
 ## Ground rules kept
@@ -82,7 +82,7 @@ The findings were written against `3a9d79a`. All eight were still present on `b0
 | 12 | Monitoring and incidents | Partly done: checks for client failures, plan payments and held uploads | See "Batch 12" below |
 | 13 | Staff Reliability & Security workspace | Done (Staff › Reliability) | See "Batch 13" below |
 | 14 | Performance and failure simulation | Done for outages (scanner, email service, Google; texting and QuickBooks by their existing stress tests). No load testing. | See "Batch 14" below |
-| 15 | Release gates (F04), verification, docs | Done here; the journeys need `CLERK_SECRET_KEY` to run | `docs/reliability/99-report.md` |
+| 15 | Release gates (F04), verification, docs | Report done. The journeys gate is held until `CLERK_SECRET_KEY` exists. | `docs/reliability/99-report.md` |
 
 ## Batch 02: financial accuracy (F01, F02)
 
@@ -299,8 +299,16 @@ Tests (`scripts/release-gate.test.mjs`, 3 new):
 - a skipped journeys run stops a release;
 - the job has no pass-without-key path.
 
-**Owner action before merging:** add the development instance's `sk_test_…` key as the `CLERK_SECRET_KEY`
-Actions secret. Until then this pull request's "Backend journeys" check is red, correctly.
+**Held (December 13, `2b50d42`, another session on this branch).** A required check that can't pass without
+the secret would stop every production deploy. So the job is back as on main: without the key it warns "did not
+run" and passes, and it is not in the gate's list. Finding 04 stands until this is switched on.
+
+**To switch it on:**
+
+1. Add the development instance's `sk_test_…` key as the `CLERK_SECRET_KEY` Actions secret. Not the key this
+   session's Clerk connection uses: that is the production instance.
+2. Revert `2b50d42`. That restores the failing job, the gate entry and the three tests above.
+3. Add the check to branch protection.
 
 ## Batch 08 (part): agent message dedupe (F06)
 

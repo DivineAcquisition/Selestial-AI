@@ -16,7 +16,7 @@ All eight were revalidated against `b0ddd26` before any change (tracker, "Audit 
 | 01 | A processing payment shown as paid | Fixed | Only an invoice Stripe marks `paid` is paid. Processing is its own state, and Pay is never offered twice. Provisional unlock per the owner's decision. Tests: `billingWorkspace.test.ts`, `billingLock.test.ts` |
 | 02 | Billing refresh fan-out, swallowed errors, endless polling | Fixed | One coalesced refresh per company, bounded polling, calm error with "Try again". Tests: `use-billing-refresh.test.ts`, `retry-policy.test.ts` |
 | 03 | File inspection enforced unevenly | Fixed | One policy on every read path: hold while checking, hold after a failed check, never serve refused files. Email attachments were added in Batch 09. Tests: `fileIntake.test.ts`, `managedEmail.test.ts`, `failureSimulation.test.ts` |
-| 04 | CI green when the signed-in journeys were skipped | Fixed; **needs one secret** | The job now fails instead of skipping. It is a required release check. Revalidated live: it fails on this PR only because `CLERK_SECRET_KEY` is not set. Tests: `release-gate.test.mjs` |
+| 04 | CI green when the signed-in journeys were skipped | **Held: not fixed as merged** | The fix was written and tested: the job failed without the key and was a required release check. It was confirmed live: it failed on this PR only because `CLERK_SECRET_KEY` is not set. Another session on this branch then held it back in `2b50d42`, because a required check that can't pass would stop every production deploy. As the branch stands, the job warns "did not run" and passes, as on main. The finding stands until the secret is added and `2b50d42` is reverted (see the checklist). |
 | 05 | Onboarding draft deleted on a revision mismatch | Fixed | Server drafts (14 days) plus a short local copy. Conflicts are kept side by side. Tests: `drafts.test.ts`, `autosave.test.ts` |
 | 06 | Agent chat messages not deduplicated | Fixed | A client key per message on all six chat entry points. A resend finds the first message and run. Tests: `agents/chat.test.ts` |
 | 07 | Swallowed promise failures | Fixed (37 converted; 21 left on purpose, each listed with why) | Failures are reported as kind, area and route, with hashed reporter. A repeated failure opens an incident. Tests: `clientFailures.test.ts`, `report-failure.test.ts` |
@@ -32,7 +32,7 @@ All eight were revalidated against `b0ddd26` before any change (tracker, "Audit 
 | 12 | Monitoring and incidents | Done for the new states: `client_failures`, `plan_payments` and `file_checks` checks, each with one incident per cause. |
 | 13 | Staff › Reliability | Done. It shows scanner status, held and refused files with why, screen failures grouped by where, and the legacy file check. |
 | 14 | Failure simulation | Done for outages: the virus scanner, the email service and Google, end to end (`failureSimulation.test.ts`, `managedEmail.test.ts`). Texting and QuickBooks outages were already simulated (`telnyxStress.test.ts`, `quickbooks.test.ts`). No load testing: no deployed backend is available here. |
-| 15 | Release gates and verification | Done here. Backend journeys is enforced and required. This report. |
+| 15 | Release gates and verification | This report. The journeys gate is held until the secret exists (finding 04). |
 
 ## Technical verification
 
@@ -106,8 +106,8 @@ Other checks on the final commit:
 - **Browser interaction suite:** `tests/interaction/run.mjs`, 47 of 47 passed (run during Batch 08).
 - **CI on the PR:**
   - "Lint, types, tests", "Build (deploys nothing) and smoke" and "Interactions in a browser" pass.
-  - "Backend journeys" fails until `CLERK_SECRET_KEY` is set. That is finding 04's fix working, not a
-    regression.
+  - "Backend journeys" failed on every commit while it was enforced, only because `CLERK_SECRET_KEY` is not
+    set. Since `2b50d42` it warns "did not run" and passes, as on main.
 
 ### Rollback
 
@@ -135,7 +135,7 @@ the configuration below, or a deployed backend.
 | Chat dedupe | Yes | Backend tests | A real dropped connection |
 | Failure reporting and incidents | Yes | Backend and unit tests | Volume in production |
 | Sign-in recovery | Yes | Unit tests, browser interaction suite | Real Clerk sessions in CI (needs `CLERK_SECRET_KEY`) |
-| Signed-in journeys gate | Yes | Workflow and release-gate tests; fails as designed on the PR | A green run with the secret set |
+| Signed-in journeys gate | Written, then held | It failed as designed on the PR before it was held | Everything: it needs the secret, then `2b50d42` reverted |
 | Tenant isolation | Yes | Isolation tests; static scans of all public functions; guard on file ids | Patterns the scans don't look for. A review by a second person is still worth doing. |
 | Staff › Reliability | Yes | Render and access tests | Use by staff on a deployment |
 | Load and performance | No | — | Needs a deployed backend |
@@ -145,9 +145,12 @@ the configuration below, or a deployed backend.
 These are for the owner to do. None was done here, because each touches production settings or credentials.
 
 1. **GitHub Actions secret `CLERK_SECRET_KEY`:** the **development** Clerk instance's `sk_test_…` key, under
-   Settings › Secrets and variables › Actions. Then re-run "Backend journeys" on PR #313; it should pass.
-2. **Branch protection on `main`:** add "Backend journeys (real sign-in, throwaway backend)" as a required
-   check, next to the existing ones.
+   Settings › Secrets and variables › Actions. This session's own Clerk connection is the **production**
+   instance, so it must not be used for this, and the journeys were not run here.
+2. **Switch the gate on:** revert `2b50d42`. That makes the job fail without the key, puts it back in
+   `DEFAULT_REQUIRED_CHECKS` and restores its three release-gate tests. Then "Backend journeys" should pass with
+   the secret. Then, under **branch protection on `main`**, add "Backend journeys (real sign-in, throwaway
+   backend)" as a required check.
 3. **`RELEASE_GATE_GITHUB_TOKEN`** (Vercel production build): it must still read check runs, so the release
    gate sees the new required check (`scripts/release-gate.mjs`).
 4. **Virus scanner:**
@@ -168,6 +171,7 @@ These are for the owner to do. None was done here, because each touches producti
 
 ## Not done
 
+- Finding 04's gate, held until the secret exists (above).
 - Load testing. It needs a deployed backend.
 - A line-by-line manual review of all ~1,000 public functions. Batch 10 used static scans and a guard instead.
 - A Google outage test that also runs the real executor against a fake Google. The dispatcher, backoff and
