@@ -58,6 +58,7 @@ import { quickbooksTables } from "./lib/quickbooks/schema";
 import { agentChatTables } from "./agents/chat/schema";
 import { agentRuntimeTables } from "./agents/runtime/schema";
 import { planTables } from "./lib/plans/schema";
+import { objectiveTables } from "./lib/objectives/schema";
 import { workflowTables } from "./lib/workflows/schema";
 import { intelligenceTables } from "./intelligence/schema";
 import { highlevelTables } from "./lib/highlevel/schema";
@@ -1473,6 +1474,7 @@ export default defineSchema({
   // ── Selestial Workflows: drafts, published revisions and Test runs (convex/lib/workflows/schema.ts) ──
   ...workflowTables,
   ...planTables,
+  ...objectiveTables,
   ...intelligenceTables,
   ...agentChatTables,
   ...migrationTables,

@@ -1,0 +1,227 @@
+/**
+ * @vitest-environment edge-runtime
+ *
+ * Objectives, end to end on the Recruiter slice (convex/objectives.ts): a plan read from the records, a draft saved
+ * once, a start bound to the exact revision, the starting point read at the start, the agent woken under the
+ * objective's own contract, a newly ready cleaner counted once with evidence, pause and stop reaching the agent's
+ * next step, and tenancy. Nothing here calls a model or sends anything: runs are left queued and inspected.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { addMember, company, NOW, refusal, start, type T } from "../tests/harness";
+import { billing } from "../tests/setupBilling";
+import { api, internal } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
+import { recordEvent } from "./lib/events";
+import { objectiveStopReason } from "./lib/objectives/guard";
+import { RECRUITER_ACTIONS } from "./lib/objectives/recruiter";
+
+const ZIP = "21201";
+const MONTH = { kind: "days" as const, days: 21 };
+
+async function setup(options: { plan?: "recruiter" | null; enabled?: boolean } = {}) {
+  options = { plan: "recruiter", ...options };
+  const t = start();
+  const owner = await company(t, "owner-obj", "Harbor Cleaning");
+  if (options.plan !== undefined) {
+    billing.seed(owner.companyId, { plan: options.plan, grant: 300 });
+    await t.action(internal.billing.syncCompany, { companyId: owner.companyId });
+  }
+  if (options.enabled !== false) await owner.as.mutation(api.objectives.configure, { companyId: owner.companyId, enabled: true });
+  const needId = await t.run(async (ctx) => {
+    const member = (await ctx.db.query("members").withIndex("by_company", (q) => q.eq("companyId", owner.companyId)).first())!;
+    return ctx.db.insert("hiringNeeds", {
+      companyId: owner.companyId,
+      title: "House Cleaner",
+      titleAliases: [],
+      responsibilities: "Clean homes.",
+      serviceTypes: [],
+      location: "Baltimore, MD",
+      coverageAreas: [ZIP, "21202"],
+      requiredAvailability: "Weekdays",
+      requiredSkills: [],
+      engagement: "contractor",
+      openings: 3,
+      questions: [],
+      criteria: [],
+      status: "open",
+      createdBy: member._id,
+      createdAt: NOW,
+    });
+  });
+  return { t, ...owner, needId };
+}
+
+/** A cleaner as the records would hold one: in the area or not, available on these weekdays, ready or onboarding. */
+async function cleaner(s: { t: T; companyId: Id<"companies"> }, name: string, opts: { ready: boolean; zip?: string; weekdays?: number[] }) {
+  return s.t.run(async (ctx) => {
+    const id = await ctx.db.insert("cleaners", {
+      companyId: s.companyId,
+      name,
+      engagement: "contractor",
+      status: opts.ready ? "ready" : "onboarding",
+      skills: [],
+      serviceAreas: [opts.zip ?? ZIP],
+      createdAt: Date.now(),
+      statusChangedAt: Date.now(),
+    } as never);
+    for (const weekday of opts.weekdays ?? [1, 2, 3]) await ctx.db.insert("availabilityWindows", { companyId: s.companyId, cleanerId: id, weekday, startMinute: 480, endMinute: 1020 });
+    return id;
+  });
+}
+
+const request = (needId: Id<"hiringNeeds">, extra: Record<string, unknown> = {}) => ({ kind: "recruiter.ready_cleaners" as const, target: 1, deadline: MONTH, needId, minWeekdays: 3, request: "Get a weekday cleaner ready in Baltimore", ...extra });
+
+describe("Objectives: Recruiter", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it("previews a plan from the records, writing nothing, and asks what it can't know", async () => {
+    const s = await setup();
+    await cleaner(s, "Already Ready", { ready: true });
+    await cleaner(s, "Elsewhere", { ready: true, zip: "90210" });
+    const asked = await s.as.query(api.objectives.preview, { companyId: s.companyId, request: { ...request(s.needId), minWeekdays: undefined } });
+    expect(asked.ok && asked.card.needs.map((n) => n.kind === "question" && n.key)).toContain("minWeekdays");
+    const plan = await s.as.query(api.objectives.preview, { companyId: s.companyId, request: request(s.needId) });
+    if (!plan.ok) throw new Error(plan.why);
+    expect(plan.card.canStart).toBe(true);
+    expect(plan.card.scope.zips).toEqual([ZIP, "21202"]);
+    expect(plan.card.facts[0]).toMatchObject({ value: 1, source: "Cleaners" });
+    expect(plan.card.steps[0].allowedActions).not.toContain("recruiter.send_offer");
+    expect(plan.card.steps[0].allowedActions).not.toContain("recruiter.decline_fixed_requirement");
+    expect(plan.card.withYou.join(" ")).toMatch(/offers/);
+    expect(plan.card.deadline?.words).toBe("Mar 22, 2027");
+    expect(await s.t.run((ctx) => ctx.db.query("objectives").collect())).toHaveLength(0);
+  });
+
+  it("saves one draft for a doubled request, starts only the reviewed revision, and counts a newly ready cleaner once", async () => {
+    const s = await setup();
+    await cleaner(s, "Baseline Bea", { ready: true });
+    const first = await s.as.mutation(api.objectives.saveDraft, { companyId: s.companyId, request: request(s.needId), requestKey: "chat-msg-1" });
+    const again = await s.as.mutation(api.objectives.saveDraft, { companyId: s.companyId, request: request(s.needId), requestKey: "chat-msg-1" });
+    expect(again).toMatchObject({ objectiveId: first.objectiveId, duplicate: true });
+    // Nothing runs from a draft.
+    expect(await s.t.run((ctx) => ctx.db.query("agentRuns").collect())).toHaveLength(0);
+
+    // A stale revision is refused.
+    expect(await refusal(s.as.mutation(api.objectives.start, { companyId: s.companyId, objectiveId: first.objectiveId, revision: 2 }))).toMatch(/plan changed/);
+    await s.as.mutation(api.objectives.start, { companyId: s.companyId, objectiveId: first.objectiveId, revision: 1 });
+    // Double-clicked start: harmless.
+    expect(await s.as.mutation(api.objectives.start, { companyId: s.companyId, objectiveId: first.objectiveId, revision: 1 })).toMatchObject({ already: true });
+    await s.t.mutation(internal.objectives.evaluateNow, { objectiveId: first.objectiveId, reason: "test" });
+
+    let view = await s.as.query(api.objectives.detail, { companyId: s.companyId, objectiveId: first.objectiveId });
+    expect(view).toMatchObject({ state: "active", actual: 0, baseline: { value: 1 } });
+    // Recruiter was woken once, under the objective's contract, for the person who started it.
+    const runs = await s.t.run((ctx) => ctx.db.query("agentRuns").collect());
+    expect(runs).toHaveLength(1);
+    expect(runs[0]).toMatchObject({ agent: "recruiter", objective: { objectiveId: first.objectiveId, revision: 1, step: "recruit" } });
+    expect(runs[0].allowedActions).toEqual([...RECRUITER_ACTIONS]);
+    // Evaluating again in the same cycle starts nothing more.
+    await s.t.mutation(internal.objectives.evaluateNow, { objectiveId: first.objectiveId, reason: "test" });
+    expect(await s.t.run((ctx) => ctx.db.query("agentRuns").collect())).toHaveLength(1);
+
+    // An out-of-area cleaner and one with too few weekdays don't count; a weekday cleaner in the area does.
+    await cleaner(s, "Far Away", { ready: true, zip: "90210" });
+    await cleaner(s, "Weekends Only", { ready: true, weekdays: [0, 6] });
+    const newbie = await cleaner(s, "New Nia", { ready: false });
+    await s.t.mutation(internal.objectives.evaluateNow, { objectiveId: first.objectiveId, reason: "test" });
+    expect((await s.as.query(api.objectives.detail, { companyId: s.companyId, objectiveId: first.objectiveId })).actual).toBe(0);
+
+    // A person marks her ready; the event checks the objective at once.
+    await s.t.run(async (ctx) => {
+      await ctx.db.patch(newbie, { status: "ready", statusChangedAt: Date.now() });
+      await recordEvent(ctx, { companyId: s.companyId, type: "cleaner.status_changed", actor: { kind: "system" } as never, subject: { table: "cleaners", id: newbie }, data: { from: "onboarding", to: "ready" } });
+    });
+    await s.t.finishInProgressScheduledFunctions();
+    await vi.advanceTimersByTimeAsync(1);
+    await s.t.finishInProgressScheduledFunctions();
+    view = await s.as.query(api.objectives.detail, { companyId: s.companyId, objectiveId: first.objectiveId });
+    expect(view).toMatchObject({ state: "closed", result: "achieved", actual: 1 });
+    expect(view.evidence.filter((row) => row.role === "counted" && row.active)).toHaveLength(1);
+    expect(view.evidence[0]).toMatchObject({ source: { table: "cleaners", id: newbie }, via: "Added by a person" });
+    expect(view.activity.map((row) => row.type)).toEqual(expect.arrayContaining(["drafted", "started", "dispatched", "milestone", "closed"]));
+    // The queued run now meets the objective's stop at its next step.
+    expect(await s.t.run((ctx) => objectiveStopReason(ctx, runs[0]))).toMatch(/has ended/);
+  });
+
+  it("reconciles a counted cleaner who stops being ready, keeping the history", async () => {
+    const s = await setup();
+    const { objectiveId } = await s.as.mutation(api.objectives.saveDraft, { companyId: s.companyId, request: request(s.needId, { target: 2 }) });
+    await s.as.mutation(api.objectives.start, { companyId: s.companyId, objectiveId, revision: 1 });
+    const one = await cleaner(s, "Ready Rae", { ready: true });
+    await s.t.mutation(internal.objectives.evaluateNow, { objectiveId, reason: "test" });
+    expect((await s.as.query(api.objectives.detail, { companyId: s.companyId, objectiveId })).actual).toBe(1);
+    await s.t.run((ctx) => ctx.db.patch(one, { status: "paused" }));
+    await vi.advanceTimersByTimeAsync(3 * 60 * 1000);
+    await s.t.mutation(internal.objectives.evaluateNow, { objectiveId, reason: "test" });
+    const view = await s.as.query(api.objectives.detail, { companyId: s.companyId, objectiveId });
+    expect(view.actual).toBe(0);
+    expect(view.evidence[0]).toMatchObject({ active: false, correction: { words: expect.stringMatching(/no longer counts/) } });
+  });
+
+  it("pauses and stops objective work at the agent's next step without touching other work", async () => {
+    const s = await setup();
+    const { objectiveId } = await s.as.mutation(api.objectives.saveDraft, { companyId: s.companyId, request: request(s.needId, { target: 3 }) });
+    await s.as.mutation(api.objectives.start, { companyId: s.companyId, objectiveId, revision: 1 });
+    await s.t.mutation(internal.objectives.evaluateNow, { objectiveId, reason: "test" });
+    const [run] = await s.t.run((ctx) => ctx.db.query("agentRuns").collect());
+    expect(await s.t.run((ctx) => objectiveStopReason(ctx, run))).toBeNull();
+    await s.as.mutation(api.objectives.pause, { companyId: s.companyId, objectiveId });
+    expect(await s.t.run((ctx) => objectiveStopReason(ctx, run))).toMatch(/paused/);
+    // While paused, a check starts nothing.
+    await vi.advanceTimersByTimeAsync(25 * 60 * 60 * 1000);
+    await s.t.mutation(internal.objectives.evaluateNow, { objectiveId, reason: "test" });
+    expect(await s.t.run((ctx) => ctx.db.query("agentRuns").collect())).toHaveLength(1);
+    await s.as.mutation(api.objectives.resume, { companyId: s.companyId, objectiveId });
+    expect(await s.t.run((ctx) => objectiveStopReason(ctx, run))).toBeNull();
+    // A revision invalidates work started for the old one.
+    const preview = await s.as.mutation(api.objectives.revise, { companyId: s.companyId, objectiveId, revision: 1, change: { target: 2 }, reason: "Only need two now" });
+    expect(preview).toMatchObject({ confirmed: false, changes: ["Target 3 → 2 (lower)"] });
+    await s.as.mutation(api.objectives.revise, { companyId: s.companyId, objectiveId, revision: 1, change: { target: 2 }, reason: "Only need two now", confirm: true });
+    expect(await s.t.run((ctx) => objectiveStopReason(ctx, run))).toMatch(/plan changed/);
+    // The company stop halts objective work only.
+    await s.as.mutation(api.objectives.configure, { companyId: s.companyId, stopped: true });
+    expect(await s.t.run((ctx) => objectiveStopReason(ctx, { ...run, objective: { ...run.objective!, revision: 2 } }))).toMatch(/stopped/);
+    expect(await s.t.run((ctx) => objectiveStopReason(ctx, { companyId: s.companyId, objective: undefined }))).toBeNull();
+    await s.as.mutation(api.objectives.cancel, { companyId: s.companyId, objectiveId });
+    const view = await s.as.query(api.objectives.detail, { companyId: s.companyId, objectiveId });
+    expect(view).toMatchObject({ state: "closed", result: "cancelled", revisions: [{ revision: 1, target: 3 }, { revision: 2, target: 2 }] });
+  });
+
+  it("is off until the Owner switches it on, and the plan says so", async () => {
+    const s = await setup({ enabled: false });
+    const plan = await s.as.query(api.objectives.preview, { companyId: s.companyId, request: request(s.needId) });
+    expect(plan.ok && plan.card.canStart).toBe(false);
+    expect(plan.ok && plan.card.needs.some((n) => n.kind === "off")).toBe(true);
+    const { objectiveId } = await s.as.mutation(api.objectives.saveDraft, { companyId: s.companyId, request: request(s.needId) });
+    expect(await refusal(s.as.mutation(api.objectives.start, { companyId: s.companyId, objectiveId, revision: 1 }))).toMatch(/switched on/);
+  });
+
+  it("works for a Recruiter-only company, and keeps other companies and Office out", async () => {
+    const s = await setup({ plan: "recruiter" });
+    const plan = await s.as.query(api.objectives.preview, { companyId: s.companyId, request: request(s.needId) });
+    if (!plan.ok) throw new Error(plan.why);
+    expect(plan.card.canStart).toBe(true);
+    expect(plan.card.steps.every((step) => step.agent === "recruiter")).toBe(true);
+    const { objectiveId } = await s.as.mutation(api.objectives.saveDraft, { companyId: s.companyId, request: request(s.needId) });
+    await s.as.mutation(api.objectives.start, { companyId: s.companyId, objectiveId, revision: 1 });
+    await s.t.mutation(internal.objectives.evaluateNow, { objectiveId, reason: "test" });
+    const runs = await s.t.run((ctx) => ctx.db.query("agentRuns").collect());
+    expect(runs.map((run) => run.agent)).toEqual(["recruiter"]);
+
+    // Another company can't read or act on it, even with its id.
+    const other = await company(s.t, "owner-other", "Other Co");
+    expect(await refusal(other.as.query(api.objectives.detail, { companyId: other.companyId, objectiveId }))).toMatch(/not found|no longer available|Not found/i);
+    expect(await refusal(other.as.mutation(api.objectives.pause, { companyId: other.companyId, objectiveId }))).toMatch(/not found|no longer available|Not found/i);
+    // Office can't start or read objectives; a Manager can (owner decision D8), but can't switch them on.
+    const office = await addMember(s.t, s.as, s.companyId, "office-1", "office");
+    expect(await refusal(office.query(api.objectives.list, { companyId: s.companyId }))).toBeTruthy();
+    const manager = await addMember(s.t, s.as, s.companyId, "manager-1", "manager");
+    expect(await manager.query(api.objectives.list, { companyId: s.companyId })).toHaveLength(1);
+    expect(await refusal(manager.mutation(api.objectives.configure, { companyId: s.companyId, enabled: false }))).toBeTruthy();
+  });
+});

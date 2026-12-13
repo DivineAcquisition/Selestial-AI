@@ -1,0 +1,172 @@
+/**
+ * Objectives (docs/objectives/ledger.md): what an owner asked the team to accomplish, the plan version they
+ * started, the evidence counted against it and what happened along the way.
+ *
+ * Lifecycle (draft → active ⇄ paused → closed) is kept apart from health (how it is going) and result (how it
+ * ended), so an objective can be active and at risk, and a standard can stay active through a healthy week.
+ * Evidence names its source record and never copies a message or a document: the source stays where it is
+ * authorized. Agent work is still an agent run under its own gate; an objective only references it.
+ */
+import { defineTable } from "convex/server";
+import { v } from "convex/values";
+
+import { agentValidator, literals } from "../statuses";
+
+export const OBJECTIVE_STATES = ["draft", "active", "paused", "closed"] as const;
+export type ObjectiveState = (typeof OBJECTIVE_STATES)[number];
+
+/** How it is going. `insufficient_data` is said plainly rather than guessing "on track". */
+export const HEALTHS = ["insufficient_data", "on_track", "at_risk", "behind", "blocked", "achieved"] as const;
+export type Health = (typeof HEALTHS)[number];
+
+/** How a closed objective ended. `cancelled` cancels the objective only, never bookings, subscriptions or employment. */
+export const RESULTS = ["achieved", "partially_met", "missed", "unverified", "cancelled"] as const;
+export type Result = (typeof RESULTS)[number];
+
+export const OBJECTIVE_TYPES = ["once", "target", "standard"] as const;
+
+/** The kinds this release supports (lib/objectives/kinds.ts). A new kind adds its scope here and its rules there. */
+export const recruiterScopeValidator = v.object({
+  kind: v.literal("recruiter.ready_cleaners"),
+  /** The hiring role this reuses, when one matches. */
+  needId: v.optional(v.id("hiringNeeds")),
+  /** Postal codes a cleaner's service areas must overlap. Confirmed by the person on the plan card. */
+  zips: v.array(v.string()),
+  /** A cleaner counts as available when their weekly windows cover at least this many weekdays (Mon–Fri). 0: any. */
+  minWeekdays: v.number(),
+});
+export const scopeValidator = v.union(recruiterScopeValidator);
+
+/** One bounded, typed step of a plan. Never free-form model output: the server builds and validates these. */
+export const stepValidator = v.object({
+  key: v.string(),
+  agent: agentValidator,
+  /** What the agent does, in the owner's words. */
+  words: v.string(),
+  /** The only catalog actions the step's runs may take. The gate's levels and approvals still apply to each. */
+  allowedActions: v.array(v.string()),
+  dependsOn: v.array(v.string()),
+  /** How often the step is woken when nothing happens, in hours. 0: only on events. */
+  cadenceHours: v.number(),
+  /** Runs this step may start over the objective's life; renewal is a revision the person sees. */
+  maxRuns: v.number(),
+});
+
+export const actorValidator = v.union(
+  v.object({ kind: v.literal("member"), memberId: v.id("members") }),
+  v.object({ kind: v.literal("agent"), agent: agentValidator }),
+  v.object({ kind: v.literal("system") }),
+);
+
+export const refValidator = v.object({ table: v.string(), id: v.string() });
+
+export const objectiveTables = {
+  objectives: defineTable({
+    companyId: v.id("companies"),
+    kind: v.string(),
+    type: literals(OBJECTIVE_TYPES),
+    title: v.string(),
+    /** The person's own words, as asked. */
+    request: v.string(),
+    createdBy: v.id("members"),
+    /** The person responsible: who is asked for decisions. */
+    ownerId: v.id("members"),
+    /** The company's clock when it was created; dates are shown on it. */
+    timezone: v.string(),
+    state: literals(OBJECTIVE_STATES),
+    health: literals(HEALTHS),
+    result: v.optional(literals(RESULTS)),
+    metric: v.object({ key: v.string(), version: v.string(), unit: v.string() }),
+    /** The plan revision in force (objectiveRevisions.revision). */
+    revision: v.number(),
+    /** The revision a person started, and who; work for any other revision is refused. */
+    activated: v.optional(v.object({ revision: v.number(), by: v.id("members"), at: v.number() })),
+    target: v.number(),
+    /** What was already true when it started, from the records, and when it was read. Absent until started. */
+    baseline: v.optional(v.object({ value: v.number(), at: v.number(), ids: v.array(v.string()) })),
+    /** The verified result so far (counted evidence), and when it was last re-read from the records. */
+    actual: v.number(),
+    measuredAt: v.optional(v.number()),
+    deadlineAt: v.optional(v.number()),
+    nextCheckAt: v.optional(v.number()),
+    /** A worker holds this while it evaluates, so two never evaluate the same objective at once. */
+    leaseUntil: v.optional(v.number()),
+    /** The one thing that needs a person, when there is one. */
+    blocker: v.optional(v.object({ words: v.string(), href: v.optional(v.string()), ref: v.optional(refValidator) })),
+    /** The caller's key for the request that created it, so a double-click or a retried chat call saves one draft. */
+    requestKey: v.optional(v.string()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+    closedAt: v.optional(v.number()),
+  })
+    .index("by_company_state_updated", ["companyId", "state", "updatedAt"])
+    .index("by_company_updated", ["companyId", "updatedAt"])
+    .index("by_company_kind_state", ["companyId", "kind", "state"])
+    .index("by_state_next", ["state", "nextCheckAt"])
+    .index("by_company_request", ["companyId", "requestKey"]),
+
+  /** Every version of the plan. Earlier ones are kept: the original baseline and target stay readable. */
+  objectiveRevisions: defineTable({
+    companyId: v.id("companies"),
+    objectiveId: v.id("objectives"),
+    revision: v.number(),
+    scope: scopeValidator,
+    target: v.number(),
+    deadlineAt: v.optional(v.number()),
+    steps: v.array(stepValidator),
+    /** What stays with people, in the owner's words. */
+    withYou: v.array(v.string()),
+    reason: v.string(),
+    createdBy: v.id("members"),
+    createdAt: v.number(),
+  }).index("by_objective_revision", ["objectiveId", "revision"]),
+
+  /**
+   * One source record considered for the measure. `counted` rows make up `actual`; an exclusion keeps its reason. A
+   * later correction (a cleaner paused, a booking cancelled) sets `active: false` and says why, so history stays.
+   */
+  objectiveEvidence: defineTable({
+    companyId: v.id("companies"),
+    objectiveId: v.id("objectives"),
+    /** One row per business fact: two objectives may cite the same record, one objective never counts it twice. */
+    dedupKey: v.string(),
+    source: refValidator,
+    role: v.union(v.literal("counted"), v.literal("excluded"), v.literal("milestone")),
+    words: v.string(),
+    value: v.number(),
+    /** When it happened in the business, and when Selestial read it. */
+    eventAt: v.number(),
+    observedAt: v.number(),
+    active: v.boolean(),
+    correction: v.optional(v.object({ at: v.number(), words: v.string() })),
+    /** Where it came from, for context ("Recruiter hiring", "Added by a person"). */
+    via: v.optional(v.string()),
+  })
+    .index("by_objective_dedup", ["objectiveId", "dedupKey"])
+    .index("by_objective_observed", ["objectiveId", "observedAt"])
+    .index("by_company_source", ["companyId", "source.table", "source.id"]),
+
+  objectiveEvents: defineTable({
+    companyId: v.id("companies"),
+    objectiveId: v.id("objectives"),
+    at: v.number(),
+    actor: actorValidator,
+    type: v.string(),
+    words: v.string(),
+    revision: v.optional(v.number()),
+    ref: v.optional(refValidator),
+    /** Names a fact once, so a retried worker never logs it twice. */
+    dedupKey: v.optional(v.string()),
+  })
+    .index("by_objective_at", ["objectiveId", "at"])
+    .index("by_objective_dedup", ["objectiveId", "dedupKey"]),
+
+  /** The company's switch. No row: off (no automatic enrollment). `stopped` halts objective-owned work only. */
+  objectiveSettings: defineTable({
+    companyId: v.id("companies"),
+    enabled: v.boolean(),
+    stopped: v.boolean(),
+    updatedAt: v.number(),
+    updatedBy: v.optional(v.id("members")),
+  }).index("by_company", ["companyId"]),
+};

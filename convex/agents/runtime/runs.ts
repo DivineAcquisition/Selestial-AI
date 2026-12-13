@@ -80,6 +80,8 @@ export async function enqueueAgentRun(
     limits?: Partial<Doc<"agentRuns">["limits"]>;
     /** A person's request for deeper reasoning, and signals from the caller. Deep is honoured only for an active Owner's manual run. */
     reasoning?: Reasoning;
+    /** The objective step this run works for. Its own stop is checked at every step (lib/objectives/guard.ts). */
+    objective?: Doc<"agentRuns">["objective"];
   },
 ): Promise<Enqueued | null> {
   if (!(await runtimeEnabled(ctx, input.companyId, input.agent, input.requestedBy !== undefined))) return null;
@@ -118,6 +120,7 @@ export async function enqueueAgentRun(
     ...(input.untrusted?.length ? { untrusted: input.untrusted.slice(0, 10) } : {}),
     ...(input.allowedActions ? { allowedActions: input.allowedActions.slice(0, 50) } : {}),
     ...(input.requestedBy ? { requestedBy: input.requestedBy } : {}),
+    ...(input.objective ? { objective: input.objective } : {}),
     status: "queued",
     transcript: JSON.stringify([{ role: "user", text: firstMessage(input.goal, input.untrusted), ...(input.images?.length ? { images: input.images.map((storageId) => ({ storageId })) } : {}) }]),
     steps: 0,
