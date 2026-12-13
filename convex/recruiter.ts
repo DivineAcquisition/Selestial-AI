@@ -23,6 +23,7 @@ import { followUpSweep, routeApplication } from "./lib/recruiter/invitations";
 import { googleApp } from "./lib/recruiter/gmail";
 import { connectorFor } from "./lib/recruiter/mailbox";
 import { hiringModel } from "./lib/recruiter/model";
+import { reminderPinFor } from "./lib/recruiter/reminderRule";
 import { redactDue } from "./lib/recruiter/retention";
 import { secretsConfigured } from "./lib/recruiter/secrets";
 import { discoveryOf } from "./lib/recruiter/boundary";
@@ -34,6 +35,7 @@ import { notifyMembers } from "./lib/notify/route";
 import { signatureProvider } from "./lib/recruiter/signature";
 import { proposeUrgentOutreach, urgentCandidates } from "./lib/recruiter/urgent";
 import { email, optionalText } from "./lib/text";
+import { remindersSummary } from "./lib/workflows/applicationReminders";
 
 /** Recruiting area (convex/lib/areas.ts): every company function here is refused to a member whose areas leave it out. */
 const { companyQuery, managerMutation, managerQuery, ownerMutation } = areaBuilders("recruiting");
@@ -113,7 +115,11 @@ export const overview = companyQuery({
 
 export const playbook = companyQuery({
   args: {},
-  handler: async (ctx) => ({ settings: recruiterSettings(ctx.company), timezone: ctx.company.timezone, connections: connections() }),
+  handler: async (ctx) => {
+    // While a published "Remind applicants to finish" rule is in force, Follow-ups says so: its times are the ones used.
+    const pin = reminderPinFor(ctx.company);
+    return { settings: recruiterSettings(ctx.company), timezone: ctx.company.timezone, connections: connections(), reminderRule: pin ? { revision: pin.revision, summary: remindersSummary(pin.hours) } : null };
+  },
 });
 
 export const updatePlaybook = ownerMutation({

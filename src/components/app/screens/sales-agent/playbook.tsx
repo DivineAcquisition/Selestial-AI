@@ -36,6 +36,7 @@ import { api } from "../../../../../convex/_generated/api";
 import type { Requirement } from "../../../../../convex/lib/sales/facts";
 import { STOP_CONDITIONS } from "../../../../../convex/lib/sales/followUpWords";
 import { bookingStepsMessage, missingInfoReminder, questionMessage, quoteReminder, type Voice } from "../../../../../convex/lib/sales/words";
+import { QuoteWorkflow } from "./quote-workflow";
 import { ReadinessPanel } from "./shared";
 
 type Playbook = FunctionReturnType<typeof api.salesInquiries.playbook>;
@@ -210,7 +211,7 @@ function Editor({ playbook, permissions, permissionsLoaded, followUp, readiness,
       <SectionIntro title="Follow-ups">Each sequence starts when Sales is waiting on the customer and ends the moment they answer. Open a step to change its timing or read the message.</SectionIntro>
       <div className="grid gap-4 xl:grid-cols-3">
         {SEQUENCES.map((sequence) => (
-          <Sequence key={sequence.key} sequence={sequence} hours={settings.followUp[sequence.key]} disabled={!can} voice={voice} followUp={followUp} onChange={(next) => patch("followUp", { ...settings.followUp, [sequence.key]: next })} />
+          <Sequence key={sequence.key} sequence={sequence} hours={settings.followUp[sequence.key]} disabled={!can} voice={voice} followUp={followUp} rule={sequence.key === "quoteHours" ? playbook.quoteRule : null} onChange={(next) => patch("followUp", { ...settings.followUp, [sequence.key]: next })} />
         ))}
       </div>
       <p className="text-xs text-muted-foreground">Reminders wait for your quiet hours to end, and go on the channel the customer used.</p>
@@ -404,6 +405,7 @@ function Editor({ playbook, permissions, permissionsLoaded, followUp, readiness,
     { id: "handles", label: "Who Sales handles", group: "detailed", content: handles },
     { id: "permissions", label: "Permissions", group: "detailed", content: permissionSection },
     { id: "connections", label: "Connections", group: "detailed", badge: readiness && readiness.some((r) => !r.ok) ? `${readiness.filter((r) => !r.ok).length} to fix` : undefined, content: <Panel title="What Sales is connected to">{readiness ? <ReadinessPanel rows={readiness} /> : <Skeleton className="h-24 rounded-xl" />}</Panel> },
+    { id: "workflows", label: "Workflows", group: "detailed", content: <QuoteWorkflow /> },
     { id: "history", label: "Change history", group: "detailed", content: <Panel title="Change history"><PlaybookHistory agent="sales" /></Panel> },
   ];
 
@@ -430,7 +432,7 @@ function Editor({ playbook, permissions, permissionsLoaded, followUp, readiness,
 }
 
 /** One reminder sequence as a readable workflow: what starts it, each reminder, and where it ends. */
-function Sequence({ sequence, hours, disabled, voice, followUp, onChange }: { sequence: (typeof SEQUENCES)[number]; hours: number[]; disabled: boolean; voice: Voice; followUp: Action | null; onChange: (next: number[]) => void }) {
+function Sequence({ sequence, hours, disabled, voice, followUp, rule, onChange }: { sequence: (typeof SEQUENCES)[number]; hours: number[]; disabled: boolean; voice: Voice; followUp: Action | null; rule: Playbook["quoteRule"]; onChange: (next: number[]) => void }) {
   const timeline = sequenceTimeline(hours);
   const problem = sequenceProblem(hours);
   const preview = sequence.preview(voice);
@@ -475,6 +477,15 @@ function Sequence({ sequence, hours, disabled, voice, followUp, onChange }: { se
   return (
     <section aria-label={sequence.title} className="grid content-start gap-2 rounded-2xl border border-border bg-card p-3.5">
       <h3 className="px-1 text-sm font-semibold text-strong">{sequence.title}</h3>
+      {rule ? (
+        <p className="rounded-xl border border-info/40 bg-info/10 px-3 py-2 text-xs leading-relaxed text-strong">
+          {rule.allKinds ? "Every quote follows" : `Quotes for ${rule.kinds} follow`} your published workflow (revision {rule.revision}): {rule.steps.toLowerCase()}.{" "}
+          {rule.allKinds ? "This timing is used again only if Workflows are switched off." : "This timing is for quotes on other kinds of work."}{" "}
+          <a href="#workflows" className="font-medium text-brand-300 underline-offset-4 hover:underline">
+            Open Workflows
+          </a>
+        </p>
+      ) : null}
       <WorkflowSteps steps={steps} label={`${sequence.title} sequence`} />
       {!disabled && hours.length < SEQUENCE_LIMITS.reminders ? (
         <div className="pl-12">

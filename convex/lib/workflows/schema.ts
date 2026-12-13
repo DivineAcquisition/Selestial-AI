@@ -11,9 +11,14 @@
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
 
+import { applicationReminderSettingsValidator } from "./applicationReminders";
 import { calloutSettingsValidator } from "./callout";
+import { quoteFollowUpSettingsValidator } from "./quoteFollowUp";
 
-export const workflowKeyValidator = v.literal("dispatch.callout_cover");
+/** Every workflow Selestial offers. Each has its own settings; a row's key says which shape its settings have. */
+export const workflowKeyValidator = v.union(v.literal("dispatch.callout_cover"), v.literal("sales.quote_follow_up"), v.literal("recruiter.application_reminders"));
+export type WorkflowKey = typeof workflowKeyValidator.type;
+const settingsValidator = v.union(calloutSettingsValidator, quoteFollowUpSettingsValidator, applicationReminderSettingsValidator);
 
 const runCaseValidator = v.object({
   scenario: v.string(),
@@ -23,15 +28,19 @@ const runCaseValidator = v.object({
   passed: v.boolean(),
   broken: v.array(v.string()),
   texts: v.number(),
+  /** Emails a case would send. Absent for workflows that only text. */
+  emails: v.optional(v.number()),
   segments: v.number(),
   costCents: v.number(),
+  /** AI writes a case would be charged for in live use. The Test run itself never calls AI. */
+  aiWrites: v.optional(v.number()),
 });
 
 export const workflowTables = {
   workflowDrafts: defineTable({
     companyId: v.id("companies"),
     workflowKey: workflowKeyValidator,
-    settings: calloutSettingsValidator,
+    settings: settingsValidator,
     /** The live settings when the draft started (or was last brought up to date), so a change made elsewhere since is seen. */
     basedOn: v.object({ revision: v.number(), fingerprint: v.string() }),
     /** Goes up on every save. A test run and a publish are bound to the version they were made on. */
@@ -49,7 +58,7 @@ export const workflowTables = {
     companyId: v.id("companies"),
     workflowKey: workflowKeyValidator,
     revision: v.number(),
-    settings: calloutSettingsValidator,
+    settings: settingsValidator,
     /** What this revision changed from the one before it, in the owner's words. */
     changes: v.array(v.object({ label: v.string(), before: v.string(), after: v.string() })),
     note: v.optional(v.string()),
@@ -62,7 +71,7 @@ export const workflowTables = {
   workflowTestRuns: defineTable({
     companyId: v.id("companies"),
     workflowKey: workflowKeyValidator,
-    settings: calloutSettingsValidator,
+    settings: settingsValidator,
     fingerprint: v.string(),
     /** The draft and version it ran on, when it ran on a draft. Publishing needs a passing run of that exact pair. */
     draftId: v.optional(v.id("workflowDrafts")),

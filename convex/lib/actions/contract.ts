@@ -32,7 +32,7 @@ import type { IntegrationId } from "../integrations";
 import type { Role } from "../roles";
 import type { Agent } from "../statuses";
 
-export type Domain = "recruiter" | "services" | "booking" | "agreements" | "communications" | "dispatch" | "knowledge";
+export type Domain = "recruiter" | "services" | "booking" | "agreements" | "communications" | "dispatch" | "knowledge" | "workflows";
 
 /** Where a request came from. The adapter sets it; an action never takes it from a model's input. */
 export type Origin =

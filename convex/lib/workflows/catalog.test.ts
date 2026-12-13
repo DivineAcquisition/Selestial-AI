@@ -11,7 +11,11 @@ import { describe, expect, it } from "vitest";
 import { ACTIONS } from "../permissionCatalog";
 import { AGENTS } from "../statuses";
 import { FIELD_STEPS } from "./callout";
-import { CALLOUT_CONTRACT, CONTRACTS } from "./catalog";
+import { APPLICATION_FIELD_STEPS } from "./applicationReminders";
+import { applicationScenarios, simulateApplication } from "./applicationSim";
+import { APPLICATION_CONTRACT, CALLOUT_CONTRACT, CONTRACTS, QUOTE_CONTRACT } from "./catalog";
+import { QUOTE_FIELD_STEPS, type QuoteFollowUpSettings } from "./quoteWords";
+import { quoteScenarios, simulateQuote } from "./quoteSim";
 import { calloutScenarios } from "./scenarios";
 import { simulate } from "./simulate";
 
@@ -71,5 +75,41 @@ describe("the workflow contracts", () => {
   it("store each setting where the agent already reads it", () => {
     expect(Object.keys(CALLOUT_CONTRACT.settings).sort()).toEqual(Object.keys(FIELD_STEPS).sort());
     for (const where of Object.values(CALLOUT_CONTRACT.settings)) expect(where).toMatch(/^companies\.(dispatchPolicy|coverRule)\./);
+  });
+
+  it("cover every step the application reminders' settings highlight and their Test run can record", () => {
+    const ids = new Set(APPLICATION_CONTRACT.steps.map((step) => step.id));
+    for (const steps of Object.values(APPLICATION_FIELD_STEPS)) for (const id of steps) expect(ids.has(id), id).toBe(true);
+    expect(Object.keys(APPLICATION_CONTRACT.settings).sort()).toEqual(Object.keys(APPLICATION_FIELD_STEPS).sort());
+    for (const where of Object.values(APPLICATION_CONTRACT.settings)) expect(where).toMatch(/^companies\.applicationReminderRule\./);
+    for (const hours of [[24], [], [48, 120], [12, 36, 60, 300, 720]]) {
+      for (const linksAutomatic of [true, false]) {
+        for (const remindersAutomatic of [true, false]) {
+          const facts = { linksAutomatic, remindersAutomatic, declinesAutomatic: false, sendFromMinute: 540, sendUntilMinute: 1080, sendDays: [1, 2, 3, 4, 5], linkTtlDays: 14 };
+          for (const scenario of applicationScenarios({ companyName: "Oak Street Cleaning", fromName: "Oak Street Cleaning Hiring Team", timezone: "America/Chicago", facts })) {
+            for (const entry of simulateApplication({ hours }, scenario).trace) expect(ids.has(entry.step), `${scenario.key}: ${entry.step}`).toBe(true);
+          }
+        }
+      }
+    }
+  });
+
+  it("cover every step the quote follow-up's settings highlight and its Test run can record", () => {
+    const ids = new Set(QUOTE_CONTRACT.steps.map((step) => step.id));
+    for (const steps of Object.values(QUOTE_FIELD_STEPS)) for (const id of steps) expect(ids.has(id), id).toBe(true);
+    expect(Object.keys(QUOTE_CONTRACT.settings).sort()).toEqual(Object.keys(QUOTE_FIELD_STEPS).sort());
+    for (const where of Object.values(QUOTE_CONTRACT.settings)) expect(where).toMatch(/^companies\.quoteRule\./);
+    const drafts: QuoteFollowUpSettings[] = [
+      { kinds: ["residential"], steps: [{ wait: 1, unit: "business_days" }, { wait: 3, unit: "days" }] },
+      { kinds: ["residential", "commercial", "short_term_rental"], steps: [] },
+      { kinds: ["commercial"], steps: [{ wait: 6, unit: "hours" }] },
+    ];
+    for (const draft of drafts) {
+      for (const level of ["execute", "propose", "off"] as const) {
+        for (const scenario of quoteScenarios({ companyName: "Oak Street Cleaning", timezone: "America/Chicago", tone: "warm", signature: null, level, hours: [], playbookSteps: [{ wait: 48, unit: "hours" }], validDays: 14 })) {
+          for (const entry of simulateQuote(draft, scenario).trace) expect(ids.has(entry.step), `${scenario.key}: ${entry.step}`).toBe(true);
+        }
+      }
+    }
   });
 });

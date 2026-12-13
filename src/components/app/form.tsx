@@ -112,11 +112,11 @@ export function Field({ label, hint, error, children, className, aside, required
 /** The text input look, for inputs drawn by another component (the address search). */
 export const textInputClass = control;
 
-export function TextInput(props: React.InputHTMLAttributes<HTMLInputElement>) {
+export function TextInput(props: React.ComponentProps<"input">) {
   return <input {...props} className={cn(control, props.className)} />;
 }
 
-export function TextArea(props: React.TextareaHTMLAttributes<HTMLTextAreaElement>) {
+export function TextArea(props: React.ComponentProps<"textarea">) {
   return <textarea rows={3} {...props} className={cn(control, "min-h-20", props.className)} />;
 }
 

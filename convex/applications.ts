@@ -335,7 +335,8 @@ async function sendNewLink(ctx: MutationCtx & MemberAccess, application: Doc<"ap
   await revokeApplicationLinks(ctx, application, `${ctx.member.name} sent a new link.`, byMember(ctx), "apply");
   const sent = await sendInvitation(ctx, application._id, byMember(ctx), { again: true });
   if (!sent.ok) throw userError(sent.detail);
-  await ctx.db.patch(application._id, { followUpsSent: 0, invitedAt: undefined });
+  // The new link starts the reminders again, under the times that apply now.
+  await ctx.db.patch(application._id, { followUpsSent: 0, invitedAt: undefined, reminderRule: undefined });
   await settleTask(ctx, application, "decision", `${ctx.member.name} sent a new link.`, byMember(ctx));
   await settleTask(ctx, application, "delivery", `${ctx.member.name} sent the invitation again.`, byMember(ctx));
   await refresh(ctx, application._id);

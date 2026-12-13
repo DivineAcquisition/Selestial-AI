@@ -27,6 +27,8 @@ import { applicantLinkState, issueApplicantLink, liveApplicantLink } from "./lin
 import { applicationMessages, queueApplicantMessage, type ApplicantPurpose } from "./outbox";
 import type { PreparedKind } from "./schema";
 import { DAY, recruiterSettings } from "./settings";
+import { AI_MODES } from "../workflows/messageDesign";
+import { reminderDesignFor } from "./reminderRule";
 
 export const REPLY_INQUIRY = "recruiter.reply_inquiry";
 export const ANSWER_QUESTIONS = "recruiter.answer_questions";
@@ -82,6 +84,8 @@ export async function carryOut(ctx: MutationCtx, finding: Doc<"recruiterFindings
   if (!prepared.to) return { ok: false, detail: "There is no address to send this to.", findingId: id };
   const text = words(prepared, edit);
   if ("problem" in text) return { ok: false, detail: text.problem, findingId: id };
+  // A reminder AI is still writing (lib/recruiter/reminderWriting.ts) goes once its words are in, or their fallback.
+  if (prepared.kind === "reminder" && finding.draft?.state === "drafting" && !edit) return { ok: false, detail: "AI is still writing this reminder. It will be ready to send in a moment.", findingId: id };
 
   const application = (await ctx.db.get(finding.applicationId))!;
   const started = Date.now();
@@ -101,7 +105,8 @@ export async function carryOut(ctx: MutationCtx, finding: Doc<"recruiterFindings
       }
       break;
     case "reminder":
-      result = await sendFollowUp(ctx, application._id, prepared.attempt ?? application.followUpsSent + 1, actor, edit ? text : undefined);
+      // Words a person or AI wrote go as they are; otherwise Recruiter writes the reminder again from the record.
+      result = await sendFollowUp(ctx, application._id, prepared.attempt ?? application.followUpsSent + 1, actor, edit || prepared.writtenBy === "assistant" ? text : undefined);
       break;
     case "interview_reminder":
       result = prepared.interviewId ? await sendInterviewReminder(ctx, prepared.interviewId, actor, edit ? text : undefined) : { ok: false, detail: "The interview is gone." };
@@ -160,6 +165,8 @@ async function reply(ctx: MutationCtx, application: Doc<"applications">, text: E
 export async function mayAutomate(ctx: MutationCtx, finding: Doc<"recruiterFindings">): Promise<{ ok: boolean; level?: "execute" | "execute_and_report" }> {
   const prepared = finding.prepared;
   if (finding.status !== "ready" || !prepared?.to || !prepared.body) return { ok: false };
+  // Nothing goes while AI is still writing it: the words that go are the ones a person would have seen.
+  if (finding.draft?.state === "drafting") return { ok: false };
   const key = AUTOMATION[prepared.kind];
   if (!key) return { ok: false };
   const authority = await authorityFor(ctx, finding.companyId, key);
@@ -201,6 +208,31 @@ export function draftable(finding: Doc<"recruiterFindings"> | null): finding is 
 export async function startDraft(ctx: MutationCtx, finding: Doc<"recruiterFindings">, by: Id<"members"> | null): Promise<void> {
   await ctx.db.patch(finding._id, { draft: { state: "drafting", at: Date.now() }, updatedAt: Date.now() });
   await ctx.scheduler.runAfter(0, internal.recruiterDrafts.run, { findingId: finding._id, memberId: by ?? undefined });
+}
+
+/** How long AI may take to write a reminder before it goes in its fallback words. */
+const WRITING_LIMIT = 15 * 60_000;
+
+/**
+ * Where a published workflow has AI write part of the reminder (lib/workflows/messageDesign.ts), starts that once when
+ * the reminder is due (convex/workflowWriting.ts) and holds the reminder until the words are in: AI's, checked, or the
+ * fallback words with the reason. "started" and "writing" mean the reminder waits; null means it can go as prepared.
+ */
+export async function writeReminder(ctx: MutationCtx, applicationId: Id<"applications">, now = Date.now()): Promise<"started" | "writing" | null> {
+  const finding = await refresh(ctx, applicationId, now);
+  if (!finding || finding.kind !== "incomplete_application" || finding.status !== "ready" || finding.prepared?.kind !== "reminder") return null;
+  if (finding.draft?.state === "drafting") {
+    if (now - finding.draft.at < WRITING_LIMIT) return "writing";
+    await ctx.db.patch(finding._id, { draft: { state: "unavailable", at: now, why: "AI did not finish writing in time, so the reminder goes in its fallback words." }, updatedAt: now });
+    return null;
+  }
+  if (finding.draft || finding.prepared.writtenBy !== "template") return null;
+  const application = await ctx.db.get(applicationId);
+  const company = application ? await ctx.db.get(application.companyId) : null;
+  if (!application || !company || !AI_MODES.includes(reminderDesignFor(company, application).design.mode)) return null;
+  await ctx.db.patch(finding._id, { draft: { state: "drafting", at: now }, updatedAt: now });
+  await ctx.scheduler.runAfter(0, internal.workflowWriting.recruiterReminder, { findingId: finding._id });
+  return "started";
 }
 
 /** Where the Owner switched "Answer routine questions" on, Recruiter drafts the reply to a question itself. */

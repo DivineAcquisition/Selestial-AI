@@ -32,7 +32,7 @@ function RecruitingInner({ inbox }: { inbox: boolean }) {
   return (
     <div className="grid gap-5">
       {inbox ? <HiringInbox canEdit={role === "owner"} companyId={companyId} /> : null}
-      <RecruitingFormView saved={playbook.settings as RecruitingSettings} timezone={playbook.timezone} canEdit={role === "owner"} companyId={companyId} />
+      <RecruitingFormView saved={playbook.settings as RecruitingSettings} timezone={playbook.timezone} canEdit={role === "owner"} companyId={companyId} reminderRule={playbook.reminderRule} />
     </div>
   );
 }
@@ -185,7 +185,7 @@ const hoursWords = (value: string) => {
   return hours > 24 ? `${Math.floor(hours / 24)} day${hours < 48 ? "" : "s"} ${hours % 24} hr` : `${hours} hr`;
 };
 
-function RecruitingFormView({ saved, timezone, canEdit, companyId }: { saved: RecruitingSettings; timezone: string; canEdit: boolean; companyId: Id<"companies"> }) {
+function RecruitingFormView({ saved, timezone, canEdit, companyId, reminderRule }: { saved: RecruitingSettings; timezone: string; canEdit: boolean; companyId: Id<"companies">; reminderRule: { revision: number; summary: string } | null }) {
   const update = useMutation(api.recruiter.updatePlaybook);
   const savedForm = useMemo(() => formFrom(saved), [saved]);
   const { value: form, dirty, stale, change, reset } = useSavedDraft(savedForm);
@@ -231,6 +231,14 @@ function RecruitingFormView({ saved, timezone, canEdit, companyId }: { saved: Re
 
       <Panel title="Follow-ups">
         <p className="mb-3 text-sm text-muted-foreground">Reminders to applicants who were invited but haven&apos;t applied yet. Example: 48 and 120 send reminders 2 days and 5 days after the invitation.</p>
+        {reminderRule ? (
+          <p className="mb-3 rounded-xl border border-info/40 bg-info/10 px-3 py-2 text-xs leading-relaxed text-strong">
+            Applicants follow your published workflow (revision {reminderRule.revision}): {reminderRule.summary.toLowerCase()}. These times are used again only if Workflows are switched off.{" "}
+            <a href="#workflows" className="font-medium text-brand-300 underline-offset-4 hover:underline">
+              Open Workflows
+            </a>
+          </p>
+        ) : null}
         {reminders.length === 0 ? <p className="mb-2 text-sm text-strong">No reminders. Applicants only get the invitation.</p> : null}
         <ol className="grid gap-2">
           {reminders.map((value, index) => (
