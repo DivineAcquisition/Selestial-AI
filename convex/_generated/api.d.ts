@@ -1148,6 +1148,7 @@ import type * as staffFinance from "../staffFinance.js";
 import type * as statement from "../statement.js";
 import type * as subcontractors from "../subcontractors.js";
 import type * as subscriptions from "../subscriptions.js";
+import type * as subscriptionsOverview from "../subscriptionsOverview.js";
 import type * as support from "../support.js";
 import type * as supportAssistant from "../supportAssistant.js";
 import type * as supportDesk from "../supportDesk.js";
@@ -2325,6 +2326,7 @@ declare const fullApi: ApiFromModules<{
   statement: typeof statement;
   subcontractors: typeof subcontractors;
   subscriptions: typeof subscriptions;
+  subscriptionsOverview: typeof subscriptionsOverview;
   support: typeof support;
   supportAssistant: typeof supportAssistant;
   supportDesk: typeof supportDesk;

@@ -187,3 +187,35 @@ describe("the limits exemption", () => {
     expect(rows[0].endedAt).toBeDefined();
   });
 });
+
+describe("the staff overview", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it("counts subscriptions by plan and recurring revenue from billing's record, leaving out trials, free plans, one-time purchases and test companies", async () => {
+    const t = start();
+    const seed = async (subject: string, fields: Parameters<typeof billing.seed>[1], test = false) => {
+      const made = await company(t, subject, `${subject} Cleaning`);
+      billing.seed(made.companyId, fields);
+      await sync(t, made.companyId);
+      if (test) await t.run((ctx) => ctx.db.patch(made.companyId, { excludeFromCounts: true }));
+      return made;
+    };
+    await seed("op", { plan: "operate" });
+    await seed("early", { plan: "operate_early" });
+    await seed("ess", { plan: "essentials" });
+    await seed("trial", { plan: "operate", trialEndsAt: NOW + 5 * 86_400_000 });
+    await seed("free", { plan: "recruiter_free" });
+    await seed("staff-test", { plan: "expand" }, true);
+    const admin = await staff(t);
+    const view = await admin.query(api.subscriptionsOverview.overview, {});
+    expect(view.byPlan).toEqual({ recruiter_free: 1, recruiter: 0, essentials: 1, operate: 2, operate_early: 1, expand: 0 });
+    expect(view.active).toBe(5);
+    // $299 + $199 + $129: the trial and the free plan add nothing yet; the test company is left out.
+    expect(view.mrrCents).toBe(299_00 + 199_00 + 129_00);
+    expect(view.paying).toBe(3);
+  });
+});

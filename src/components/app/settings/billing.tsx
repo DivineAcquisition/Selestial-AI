@@ -13,6 +13,7 @@ import { BillingWorkspace } from "@/components/app/billing/workspace";
 import { CancelFlowDialog, usd } from "@/components/app/billing/cancel-flow";
 import { EarlyOfferConfirmNote, EarlyOfferNote, EarlyPriceLine } from "@/components/app/billing/early-offer";
 import { ImpactTab } from "@/components/app/billing/impact";
+import { ExpandWaitlistCard } from "@/components/app/subscriptions/waitlist-card";
 import { MessagingTab, ThreeBalances } from "@/components/app/billing/messaging";
 import { PaymentReturn, usePurchaseReturn } from "@/components/app/billing/payment-return";
 import { useBillingRefresh } from "@/components/app/billing/use-billing-refresh";
@@ -97,6 +98,7 @@ function PlanUsageInner() {
         <ConnectedView data={data} />
       )}
       {(!data.connected && tabOf(params) !== "impact") || (data.connected && tabOf(params) === "plan") ? <Comparison catalog={data.catalog} current={data.plan} canBuy={data.connected} trialDays={data.connected ? data.operateTrialDays : null} holiday={data.connected && data.holidayOffer !== null} free={data.connected && data.account?.free === true} terms={data.connected ? data.operateOffer : null} /> : null}
+      {data.connected && tabOf(params) === "plan" && data.plan !== "expand" ? <ExpandWaitlistCard /> : null}
       {!data.connected && tabOf(params) !== "impact" ? (
         <Guard>
           <AiFeatures />
