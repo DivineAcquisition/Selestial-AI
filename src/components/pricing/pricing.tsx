@@ -81,11 +81,12 @@ function OperatePrice({ card }: { card: PlanCard }) {
           <span className="font-heading text-5xl tracking-tight">{offer.price.text}</span>
           <span className="text-sm text-muted-foreground">/month</span>
         </p>
+        {/* The approved terms in full (src/lib/marketing/content.ts PRICING; tests/e2e/smoke.mjs): who, how much, how long, the price after. */}
         <p className="mt-1.5 text-[13px] font-medium text-strong">
-          For your first {offer.months} months. Then {offer.regular.text}/month.
+          for your first {offer.months} months, then {offer.regular.text}/month.
         </p>
         <p className="mt-0.5 text-[12px] text-muted-foreground">
-          {offer.trialDays ? `Starts with a ${offer.trialDays}-day free trial. ` : ""}Early-user pricing available to eligible cleaning companies.
+          {offer.trialDays ? `Starts with a ${offer.trialDays}-day free trial. ` : ""}Early-user pricing for the first {offer.places} companies. While places last.
         </p>
       </div>
     );
@@ -366,8 +367,16 @@ function CellView({ cell }: { cell: Cell }) {
 }
 
 /** The comparison: each group collapsible, the first open; readable and usable without JavaScript. */
+/** One column per plan on the page (written out in full so the styles are built). */
+const COMPARISON_GRID: Record<number, string> = {
+  1: "grid grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] items-start gap-x-3",
+  2: "grid grid-cols-[minmax(0,1.5fr)_repeat(2,minmax(0,1fr))] items-start gap-x-3",
+  3: "grid grid-cols-[minmax(0,1.5fr)_repeat(3,minmax(0,1fr))] items-start gap-x-3",
+};
+
 export function PlanComparison({ comparison }: { comparison: PricingView["comparison"] }) {
-  const grid = "grid grid-cols-[minmax(0,1.5fr)_repeat(3,minmax(0,1fr))] items-start gap-x-3";
+  if (comparison.plans.length === 0) return null;
+  const grid = COMPARISON_GRID[comparison.plans.length] ?? COMPARISON_GRID[3];
   return (
     <section id={COMPARE_ID} aria-labelledby="compare-title" className="scroll-mt-24">
       <p className={sectionLabel}>Compare plans</p>

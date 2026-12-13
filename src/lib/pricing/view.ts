@@ -27,7 +27,7 @@ const money = (cents: number): Money => ({ cents, text: `$${(cents / 100).toLoca
 
 /** Operate's offer as it stands now, from the backend. Never a counter or a deadline countdown. */
 export type OperateOffer =
-  | { kind: "early"; price: Money; regular: Money; months: number; trialDays: number | null }
+  | { kind: "early"; price: Money; regular: Money; months: number; places: number; trialDays: number | null }
   | { kind: "trial"; trialDays: number; regular: Money }
   | { kind: "none" };
 
@@ -60,7 +60,7 @@ export function operateOfferFrom(status: PublicFoundingStatus | null, regularCen
   const regular = money(regularCents);
   const earlyOpen = status !== null && status.checkoutOn && status.placesUsed !== null && status.placesUsed < EARLY_OFFER.places;
   const holiday = status?.holiday && now < status.holiday.endsAt ? status.holiday : null;
-  if (earlyOpen) return { kind: "early", price: money(EARLY_OFFER.monthlyCents), regular, months: EARLY_OFFER.months, trialDays: holiday ? holiday.trialDays : null };
+  if (earlyOpen) return { kind: "early", price: money(EARLY_OFFER.monthlyCents), regular, months: EARLY_OFFER.months, places: EARLY_OFFER.places, trialDays: holiday ? holiday.trialDays : null };
   if (trialDays) return { kind: "trial", trialDays, regular };
   return { kind: "none" };
 }
@@ -113,6 +113,7 @@ export function pricingView(pricing: PublicPricing | null, status: PublicFoundin
       consultation: { ...ENTERPRISE_CONSULTATION },
     },
     recruiter: RECRUITER_SECTION,
-    comparison: { plans: CORE_PLANS.map((id) => ({ id, name: TIER_COPY[id].name })), groups: comparisonGroups(states as Partial<Record<CorePlanId, ReleaseState>>) },
+    // The comparison has a column for each plan with a card, and no other: a plan not yet released is never compared.
+    comparison: { plans: cards.map((card) => ({ id: card.id, name: TIER_COPY[card.id].name })), groups: comparisonGroups(states as Partial<Record<CorePlanId, ReleaseState>>) },
   };
 }

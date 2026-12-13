@@ -99,7 +99,7 @@ export const SITE_NAV: { menus: NavMenu[]; pricing: { href: string; label: strin
     href: "/pricing",
     label: "Pricing",
     section: HOME_SECTIONS.pricing,
-    description: "Essentials, Operate, the Expand waitlist and Enterprise.",
+    description: "Plans for every stage, the Expand waitlist and Enterprise.",
   },
   signIn: { href: "/sign-in", label: "Sign in" },
   cta: { href: BOOK_CALL_PATH, label: NAV.cta },

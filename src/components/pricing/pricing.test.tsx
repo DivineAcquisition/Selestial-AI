@@ -26,6 +26,9 @@ describe("the pricing page", () => {
   it("shows only plans the backend opens: before Essentials launches, Operate and the Expand waitlist", () => {
     const view = pricingView(beforeLaunch, null, NOW);
     expect(view.cards.map((card) => card.id)).toEqual(["operate", "expand"]);
+    // The comparison compares the plans on the page and no other.
+    expect(view.comparison.plans.map((plan) => plan.id)).toEqual(["operate", "expand"]);
+    expect(pricingView(null, null, NOW).comparison.plans.map((plan) => plan.id)).toEqual(["operate", "expand"]);
     expect(view.cards.find((card) => card.id === "expand")).toMatchObject({ price: null, cta: { label: "Join the Expand Waitlist", href: "/waitlist/expand", kind: "waitlist" }, badge: "Coming Soon" });
   });
 
@@ -61,8 +64,8 @@ describe("the pricing page", () => {
 
   it("shows Operate's early-user price inside the card while a place is open, without a counter", () => {
     const page = html(launched, status({ placesUsed: 24 }));
-    expect(page).toContain("For your first 12 months. Then $299/month.");
-    expect(page).toContain("Early-user pricing available to eligible cleaning companies.");
+    expect(page).toContain("for your first 12 months, then $299/month.");
+    expect(page).toContain("Early-user pricing for the first 25 companies. While places last.");
     expect(page).toMatch(/\$199/);
     expect(page).not.toMatch(/\d+ (of \d+ )?(places|spots|seats) left|countdown|ends in \d|hurry|only \d+ left/i);
   });

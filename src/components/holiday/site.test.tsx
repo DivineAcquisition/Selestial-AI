@@ -33,7 +33,7 @@ describe("the holiday offer on the main site", () => {
 
   it("shows the early-user price without a trial when the holiday offer is off", () => {
     const html = renderToStaticMarkup(<PricingExperience view={pricingView(pricing, founding(false), now)} compact />);
-    expect(html).toContain("For your first 12 months. Then $299/month.");
+    expect(html).toContain("for your first 12 months, then $299/month.");
     expect(html).not.toContain("free trial");
     expect(html).not.toContain("data-holiday-offer");
   });

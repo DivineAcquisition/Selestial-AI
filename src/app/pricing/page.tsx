@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = {
   title: "Pricing",
-  description: "Plans built around how much of your cleaning business you want to delegate: Essentials, Operate, the Expand waitlist and Enterprise.",
+  description: "Plans built around how much of your cleaning business you want to delegate, with Enterprise for multi-location operations.",
   alternates: { canonical: PRICING_PATH },
 };
 
