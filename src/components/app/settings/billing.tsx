@@ -15,6 +15,7 @@ import { EarlyOfferConfirmNote, EarlyOfferNote, EarlyPriceLine } from "@/compone
 import { ImpactTab } from "@/components/app/billing/impact";
 import { MessagingTab, ThreeBalances } from "@/components/app/billing/messaging";
 import { PaymentReturn, usePurchaseReturn } from "@/components/app/billing/payment-return";
+import { useBillingRefresh } from "@/components/app/billing/use-billing-refresh";
 import { UsageDashboard } from "@/components/app/billing/usage";
 import { AvatarStack, CreditRing, HeroCard, HeroStat, Motion, SegmentedTabs } from "@/components/app/billing/visuals";
 import { useCompany } from "@/components/app/company";
@@ -30,6 +31,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { money } from "@/lib/app/format";
 import { journeyArgs } from "@/lib/attribution/browser";
+import { useQuietly, useReportFailure } from "@/lib/app/report-failure";
 
 import { formatUnits } from "../../../../convex/lib/messagingBilling/money";
 
@@ -108,8 +110,8 @@ function PlanUsageInner() {
 
 function ConnectedView({ data }: { data: Connected }) {
   const { companyId } = useCompany();
-  const refresh = useMutation(api.billing.refresh);
-  const { busy, error, run } = useRun();
+  const billingRefresh = useBillingRefresh(companyId);
+  const askBilling = billingRefresh.ask;
   const [intent, setIntent] = useState<{ id: Id<"billingIntents">; clicked: boolean } | null>(data.pendingIntent ? { id: data.pendingIntent, clicked: false } : null);
   const intentId = intent?.id ?? null;
   // Opened by a click on this page: the dialog may go straight on to Stripe or the portal. One restored on load is not,
@@ -120,8 +122,9 @@ function ConnectedView({ data }: { data: Connected }) {
   const purchase = usePurchaseReturn();
   useEffect(() => {
     // Back from Stripe or the billing portal: read Autumn's record again. A purchase shows its own confirmation below.
-    if (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("billing") === "returned") void refresh({ companyId }).catch(() => undefined);
-  }, [companyId, refresh]);
+    // A purchase's own confirmation polls (PaymentReturn); this reads once, sharing the same request.
+    if (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("billing") === "returned") void askBilling();
+  }, [askBilling]);
   return (
     <>
       {purchase ? <PaymentReturn purchase={purchase} /> : null}
@@ -170,7 +173,7 @@ function ConnectedView({ data }: { data: Connected }) {
       ) : null}
       {tab === "impact" ? null : (
       <div className="flex items-center gap-3">
-        <Button size="sm" variant="outline" loading={busy} onClick={() => void run(() => refresh({ companyId }))}>
+        <Button size="sm" variant="outline" loading={billingRefresh.checking} onClick={() => void billingRefresh.ask({ force: true })}>
           Refresh billing details
         </Button>
         <span className="text-xs text-muted-foreground">
@@ -179,7 +182,7 @@ function ConnectedView({ data }: { data: Connected }) {
         </span>
       </div>
       )}
-      <FormError message={error} />
+      <FormError message={billingRefresh.problem} />
     </>
   );
 }
@@ -661,6 +664,8 @@ function Comparison({ catalog, current, canBuy, trialDays, holiday, free, terms 
 
 /** A purchase or change in progress: Autumn's price and date, the Owner's confirmation, then the payment page if one is needed. */
 export function IntentDialog({ intentId, onClose, openedByClick = true }: { intentId: Id<"billingIntents">; onClose: () => void; openedByClick?: boolean }) {
+  const report = useReportFailure();
+  const quietly = useQuietly();
   const { companyId } = useCompany();
   const intent = useQuery(api.billing.intent, { companyId, intentId });
   // The Owner already asked for this: "Confirm and pay" here, or the portal / update-card button. Once billing hands
@@ -693,7 +698,7 @@ export function IntentDialog({ intentId, onClose, openedByClick = true }: { inte
   }, [openHostedCard]);
   // Closing is remembered, so a purchase that was closed is not put back in front of the Owner on the next visit.
   const close = () => {
-    void dismiss({ companyId, intentId }).catch(() => undefined);
+    quietly(dismiss({ companyId, intentId }), "billing.intent.dismiss");
     onClose();
   };
   if (intent === undefined) return null;
@@ -802,7 +807,7 @@ export function IntentDialog({ intentId, onClose, openedByClick = true }: { inte
           <div className="mt-2 flex gap-2">
             <Button size="sm" variant="primary" loading={busy} onClick={() => void run(async () => {
               // Campaign attribution and the advertising choice, refreshed as the plan checkout opens (convex/acquisition.ts). Never blocks paying.
-              if (intent.kind === "plan_change") await noteJourney({ companyId, journey: journeyArgs() }).catch(() => undefined);
+              if (intent.kind === "plan_change") await noteJourney({ companyId, journey: journeyArgs() }).catch((caught: unknown) => report(caught, "billing.journey"));
               setConfirmedHere(true);
               await confirm({ companyId, intentId });
             })}>

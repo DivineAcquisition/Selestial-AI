@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
 import { KeyIcon, PlayCircle, SignOutIcon } from "@/components/icons";
+import { clearLocalDrafts } from "@/lib/app/local-drafts";
 import { TUTORIAL_DEMO_EMAIL, TUTORIAL_DEMO_NAME, tutorialDemoEnabled } from "@/lib/app/tutorial-demo";
 import { AUTH } from "@/lib/auth/routes";
 
@@ -16,7 +17,15 @@ function initials(name: string): string {
 /** Signing out ends the session and leaves the workspace at once: the page is replaced, not kept in history. */
 export function useSignOut() {
   const { signOut } = useClerk();
-  return () => signOut({ redirectUrl: `${AUTH.login}?reason=signed_out` });
+  return () => {
+    // Unsaved drafts kept in this browser leave with the person; a failed save's edits stay in their account.
+    try {
+      clearLocalDrafts(window.localStorage);
+    } catch {
+      // Storage this browser won't open holds no drafts either.
+    }
+    return signOut({ redirectUrl: `${AUTH.login}?reason=signed_out` });
+  };
 }
 
 /** The account button while a tutorial is recorded locally. It never calls the sign-in service. */

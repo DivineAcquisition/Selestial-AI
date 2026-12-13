@@ -23,6 +23,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
 import { staffMutation } from "./lib/builders";
+import { admitFile } from "./lib/files/intake";
 import { normalAddress } from "./lib/compliance/recipients";
 import { receive as careReceive } from "./lib/clientCare/intake";
 import { addressOf } from "./lib/email/senders";
@@ -50,6 +51,12 @@ const KEEP_FACTS_MS = 90 * DAY;
 const MAX_TEXT = 20_000;
 const MAX_ATTACHMENTS = 10;
 export const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
+/**
+ * Waits between tries to download an attachment after a temporary failure (a busy or unreachable email service).
+ * A download only reads, so asking again is safe; the service keeps the attachment for 30 days.
+ */
+export const ATTACHMENT_RETRY_MS = [1, 5, 30].map((minutes) => minutes * MINUTE);
+const temporary = (status: number) => status === 408 || status === 429 || status >= 500;
 /** Kinds a person can open safely. Anything else is listed by name and not stored. */
 const ATTACHMENT_TYPES = /^(application\/pdf|image\/(png|jpe?g|gif|webp|heic)|text\/plain|text\/csv|application\/msword|application\/vnd\.openxmlformats-officedocument\.(wordprocessingml\.document|spreadsheetml\.sheet)|application\/vnd\.ms-excel)$/i;
 /** More than this many emails on one conversation in an hour: kept, and no agent is started. */
@@ -325,9 +332,15 @@ export const storeAttachments = internalAction({
     const row = await ctx.runQuery(internal.emailInbound.forProcess, args);
     const apiKey = process.env.RESEND_API_KEY?.trim();
     if (!row || row.status !== "filed" || !apiKey) return;
+    let again: number | null = null;
     for (const attachment of row.attachments ?? []) {
       if (attachment.state !== "waiting") continue;
       const done = (state: "stored" | "blocked" | "failed", extra: { storageId?: Id<"_storage">; why?: string; size?: number } = {}) => ctx.runMutation(internal.emailInbound.attachmentDone, { inboundId: args.inboundId, providerAttachmentId: attachment.providerAttachmentId, state, ...extra });
+      // A temporary failure: left waiting and tried again later, until its tries run out.
+      const later = async (why: string) => {
+        const delay = await ctx.runMutation(internal.emailInbound.attachmentLater, { inboundId: args.inboundId, providerAttachmentId: attachment.providerAttachmentId, why });
+        if (delay !== null) again = again === null ? delay : Math.min(again, delay);
+      };
       if (!ATTACHMENT_TYPES.test(attachment.contentType)) {
         await done("blocked", { why: "This kind of file isn't opened in Selestial. Ask them to send it another way if you need it." });
         continue;
@@ -336,7 +349,8 @@ export const storeAttachments = internalAction({
         // The service gives a short-lived download address (it lasts an hour), so it is asked for now and used at once.
         const meta = await fetch(`https://api.resend.com/emails/receiving/${row.providerEmailId}/attachments/${attachment.providerAttachmentId}`, { headers: { Authorization: `Bearer ${apiKey}` } });
         if (!meta.ok) {
-          await done("failed", { why: `The email service answered ${meta.status}.` });
+          if (temporary(meta.status)) await later(`The email service answered ${meta.status}.`);
+          else await done("failed", { why: `The email service answered ${meta.status}.` });
           continue;
         }
         const info = (await meta.json()) as { download_url?: unknown; size?: unknown };
@@ -351,16 +365,43 @@ export const storeAttachments = internalAction({
         }
         const file = await fetch(info.download_url);
         const blob = await file.blob();
+        if (!file.ok && temporary(file.status)) {
+          await later("The file couldn't be downloaded.");
+          continue;
+        }
         if (!file.ok || blob.size > MAX_ATTACHMENT_BYTES) {
           await done(file.ok ? "blocked" : "failed", { why: file.ok ? "Larger than 10 MB, so it wasn't kept." : "The file couldn't be downloaded." });
           continue;
         }
-        const storageId = await ctx.storage.store(new Blob([blob], { type: attachment.contentType }));
+        // Stored under its lower-case type (and "image/jpg" as "image/jpeg") so intake reads the type it was allowed as.
+        const type = attachment.contentType.toLowerCase() === "image/jpg" ? "image/jpeg" : attachment.contentType.toLowerCase();
+        const storageId = await ctx.storage.store(new Blob([blob], { type }));
         await done("stored", { storageId, size: blob.size });
       } catch {
-        await done("failed", { why: "The file couldn't be downloaded." });
+        // The connection failed before an answer: nothing was kept, so asking again is safe.
+        await later("The file couldn't be downloaded.");
       }
     }
+    if (again !== null) await ctx.scheduler.runAfter(again, internal.emailInbound.storeAttachments, args);
+  },
+});
+
+/** Counts a temporary failure. The wait before the next try, or null once its tries ran out and it is marked failed. */
+export const attachmentLater = internalMutation({
+  args: { inboundId: v.id("emailInbound"), providerAttachmentId: v.string(), why: v.string() },
+  handler: async (ctx, args): Promise<number | null> => {
+    const row = await ctx.db.get(args.inboundId);
+    if (!row) return null;
+    let delay = null as number | null;
+    const attachments = (row.attachments ?? []).map((a) => {
+      if (a.providerAttachmentId !== args.providerAttachmentId || a.state !== "waiting") return a;
+      const tries = (a.tries ?? 0) + 1;
+      if (tries > ATTACHMENT_RETRY_MS.length) return { ...a, tries, state: "failed" as const, why: `${args.why} It was tried ${tries} times.` };
+      delay = ATTACHMENT_RETRY_MS[tries - 1];
+      return { ...a, tries };
+    });
+    await ctx.db.patch(row._id, { attachments });
+    return delay;
   },
 });
 
@@ -372,7 +413,21 @@ export const attachmentDone = internalMutation({
       if (args.storageId) await ctx.storage.delete(args.storageId);
       return;
     }
-    const attachments = (row.attachments ?? []).map((a) => (a.providerAttachmentId === args.providerAttachmentId ? { ...a, state: args.state, ...(args.storageId ? { storageId: args.storageId } : {}), ...(args.why ? { why: args.why } : {}), ...(args.size !== undefined ? { size: args.size } : {}) } : a));
+    let state = args.state;
+    let why = args.why;
+    let storageId = args.storageId;
+    if (state === "stored" && storageId) {
+      // Held like any upload until its contents are checked against its type (convex/lib/files/intake.ts):
+      // openAttachment hands out no address before then.
+      const admitted = await admitFile(ctx, { storageId, policy: "document", source: "email.attachment", companyId: row.companyId, fromLink: true });
+      if ("refused" in admitted) {
+        await ctx.storage.delete(storageId);
+        state = "blocked";
+        why = "This kind of file isn't opened in Selestial. Ask them to send it another way if you need it.";
+        storageId = undefined;
+      }
+    }
+    const attachments = (row.attachments ?? []).map((a) => (a.providerAttachmentId === args.providerAttachmentId ? { ...a, state, ...(storageId ? { storageId } : {}), ...(why ? { why } : {}), ...(args.size !== undefined ? { size: args.size } : {}) } : a));
     await ctx.db.patch(row._id, { attachments });
   },
 });

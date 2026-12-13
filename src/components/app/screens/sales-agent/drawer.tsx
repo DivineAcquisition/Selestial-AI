@@ -22,6 +22,7 @@ import { Sheet, SheetPopup, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { clientKey, usd } from "@/lib/app/finance";
 import { ago, clock, dayName, localDate, whenLabel, zonedInstant } from "@/lib/app/format";
+import { useReportFailure } from "@/lib/app/report-failure";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../../convex/_generated/api";
@@ -247,6 +248,7 @@ function MoveStage({ detail, now }: { detail: Detail; now: number }) {
 
 /** A person records how the prospect agreed to be contacted. Until then nothing is sent; an imported contact alone never counts. */
 function RecordPermission({ detail }: { detail: Detail }) {
+  const report = useReportFailure();
   const { companyId } = useCompany();
   const record = useMutation(api.consent.record);
   const work = useMutation(api.salesInquiries.work);
@@ -280,7 +282,7 @@ function RecordPermission({ detail }: { detail: Detail }) {
               if (evidence.trim().length < 3) return setError("Say in a few words how they agreed, for the record.");
               await record({ companyId, recipient: { kind: "customer", id: detail.customer!.customerId }, channel, category: "operational", status: "granted", source, evidence });
               // With permission on record, Sales looks at the opportunity again, unless a person is handling it.
-              if (!detail.takeover && detail.card.stage !== "won" && detail.card.stage !== "closed_lost") await work({ companyId, opportunityId: detail.card.opportunityId }).catch(() => undefined);
+              if (!detail.takeover && detail.card.stage !== "won" && detail.card.stage !== "closed_lost") await work({ companyId, opportunityId: detail.card.opportunityId }).catch((caught: unknown) => report(caught, "sales.opportunity.work"));
             })
           }
         >

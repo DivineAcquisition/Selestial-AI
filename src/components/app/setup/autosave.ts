@@ -13,6 +13,10 @@
  *    chooses to load the latest or keep their own.
  *  - Pending edits are kept in this browser's local storage until they are saved, so a reload or a dropped
  *    connection loses nothing. Setup never holds credentials, so none are ever stored.
+ *  - Edits are never thrown away because setup moved on (audit finding 05). Edits started from an older revision
+ *    come back as a conflict, with both versions shown, for the owner to choose.
+ *  - When a save fails or meets a newer version, the edits are also kept as a server draft (convex/drafts.ts),
+ *    per person, company and record, so a cleared browser or another device still has them for 14 days.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -71,6 +75,9 @@ function staleRevision(error: unknown): boolean {
   return data?.code === "invalid" && typeof data.message === "string" && data.message.startsWith("Your setup was changed somewhere else");
 }
 const DELAY_MS = 800;
+/** A failed or conflicting save is kept as a server draft after this pause, so typing doesn't write on every key. */
+const DRAFT_DELAY_MS = 2000;
+export const STALE_WORDS = "These edits were made before setup was last saved somewhere else. Your edits are still here. Review both versions before saving.";
 
 export type SaveInput = Patch & { expectedRevision: number; step: string; skip?: string; confirmContext?: boolean };
 type SaveFn = (input: SaveInput) => Promise<{ revision: number }>;
@@ -91,13 +98,13 @@ export class SaveQueue {
   private saveFn: SaveFn;
 
   constructor(
-    private readonly options: { revision: number; step: string; pending?: Patch; save: SaveFn; onChange: (snapshot: Snapshot) => void; persist?: (revision: number, pending: Patch) => void },
+    private readonly options: { revision: number; step: string; pending?: Patch; status?: SaveStatus; error?: string | null; save: SaveFn; onChange: (snapshot: Snapshot) => void; persist?: (revision: number, pending: Patch) => void },
   ) {
     this.saveFn = options.save;
     this.revision = options.revision;
     this.step = options.step;
     const pending = options.pending ?? {};
-    this.snapshot = { pending, status: isEmpty(pending) ? "saved" : "unsaved", error: null };
+    this.snapshot = { pending, status: isEmpty(pending) ? "saved" : (options.status ?? "unsaved"), error: options.error ?? null };
   }
 
   get state(): Snapshot {
@@ -197,23 +204,41 @@ export class SaveQueue {
     this.set({ pending: {}, status: "saved", error: null });
   }
 
+  /**
+   * Edits kept as a server draft, brought back when this browser had none. Edits from the current revision are just
+   * unsaved; edits from an older one are a conflict for the owner to resolve. Never applied over edits made here.
+   */
+  restoreDraft(patch: Patch, base: number): "unsaved" | "conflict" | null {
+    if (isEmpty(patch) || !isEmpty(this.snapshot.pending) || this.inFlight) return null;
+    const status = base === this.revision ? "unsaved" : "conflict";
+    this.set({ pending: patch, status, error: status === "conflict" ? STALE_WORDS : null });
+    return status;
+  }
+
   /** A revision this tab made through another mutation (Build): known, so it isn't taken for another tab's save. */
   adopt(next: number) {
     if (next > this.revision) this.revision = next;
   }
 }
 
-export function useAutosave({ storageKey, serverRevision, step, save, onExternal }: { storageKey: string; serverRevision: number; step: string; save: SaveFn; onExternal: () => void }) {
-  const [snapshot, setSnapshot] = useState<Snapshot>(() => {
-    const pending = restore(storageKey, serverRevision);
-    return { pending, status: isEmpty(pending) ? "saved" : "unsaved", error: null };
-  });
+/** The server draft for this form: what is kept (undefined while loading), and how to keep or clear it. */
+export type DraftSync = {
+  saved: { base: number; patch: unknown } | null | undefined;
+  keep: (base: number, patch: Patch) => Promise<unknown>;
+  clear: () => Promise<unknown>;
+};
+
+export function useAutosave({ storageKey, legacyKey, serverRevision, step, save, onExternal, draft, onRestore }: { storageKey: string; legacyKey?: string; serverRevision: number; step: string; save: SaveFn; onExternal: () => void; draft?: DraftSync; onRestore?: (patch: Patch) => void }) {
+  const [initial] = useState(() => restoreLocal(localStore(), storageKey, serverRevision, legacyKey));
+  const [snapshot, setSnapshot] = useState<Snapshot>(() => ({ pending: initial.patch, status: isEmpty(initial.patch) ? "saved" : initial.stale ? "conflict" : "unsaved", error: initial.stale ? STALE_WORDS : null }));
   const [queue] = useState(
     () =>
       new SaveQueue({
         revision: serverRevision,
         step,
         pending: snapshot.pending,
+        status: snapshot.status,
+        error: snapshot.error,
         save,
         onChange: setSnapshot,
         persist: (base, pending) => {
@@ -221,11 +246,13 @@ export function useAutosave({ storageKey, serverRevision, step, save, onExternal
             if (isEmpty(pending)) window.localStorage.removeItem(storageKey);
             else window.localStorage.setItem(storageKey, JSON.stringify({ base, patch: pending }));
           } catch {
-            // Not kept across reloads in this browser; saving still works.
+            // Not kept across reloads in this browser; saving still works, and a failed save is kept as a server draft.
           }
         },
       }),
   );
+  // Where unsaved edits are kept beyond this tab: this device only, or the person's account too (a server draft).
+  const [backup, setBackup] = useState<"device" | "account">("device");
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     queue.setStep(step);
@@ -264,8 +291,60 @@ export function useAutosave({ storageKey, serverRevision, step, save, onExternal
     if (queue.serverRevision(serverRevision) === "adopted") onExternal();
   }, [queue, serverRevision, onExternal]);
 
+  // A server draft, when this browser had nothing: brought back once, as unsaved or as a conflict.
+  const savedDraft = draft?.saved;
+  const restoreRef = useRef(onRestore);
+  useEffect(() => {
+    restoreRef.current = onRestore;
+  }, [onRestore]);
+  const looked = useRef(false);
+  useEffect(() => {
+    if (savedDraft === undefined || looked.current) return;
+    looked.current = true;
+    const patch = savedDraft ? asPatch(savedDraft.patch) : null;
+    if (!savedDraft || !patch) return;
+    if (queue.restoreDraft(patch, savedDraft.base)) {
+      restoreRef.current?.(patch);
+      void Promise.resolve().then(() => setBackup("account"));
+    }
+  }, [savedDraft, queue]);
+
+  // A save that failed or met a newer version: its edits are kept as a server draft too, after a short pause.
+  const keepDraft = draft?.keep;
+  const clearDraft = draft?.clear;
+  const { status, pending } = snapshot;
+  useEffect(() => {
+    if (!keepDraft || (status !== "failed" && status !== "conflict") || isEmpty(pending)) return;
+    let live = true;
+    const timer = setTimeout(() => {
+      keepDraft(queue.currentRevision, pending).then(
+        () => live && setBackup("account"),
+        // Offline or refused: the local copy still holds the edits, and the banner says only "this device".
+        () => live && setBackup("device"),
+      );
+    }, DRAFT_DELAY_MS);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [keepDraft, status, pending, queue]);
+
+  // Everything saved: the server draft has done its job.
+  const hasServerDraft = Boolean(savedDraft) || backup === "account";
+  useEffect(() => {
+    if (!clearDraft || status !== "saved" || !isEmpty(pending) || !hasServerDraft) return;
+    let live = true;
+    clearDraft().then(
+      () => live && setBackup("device"),
+      // Not cleared now: it is cleared after the next save, and expires by itself after 14 days. Nothing is lost.
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [clearDraft, status, pending, hasServerDraft]);
+
   // Warn before leaving with edits not yet saved.
-  const { status } = snapshot;
   useEffect(() => {
     const warn = (event: BeforeUnloadEvent) => {
       if (status === "saved") return;
@@ -292,21 +371,44 @@ export function useAutosave({ storageKey, serverRevision, step, save, onExternal
     discard: () => queue.discard(serverRevision),
     adopt: (next: number) => queue.adopt(next),
     revision: () => queue.currentRevision,
+    backup,
   };
 }
 
-/** Edits left unsaved in this browser for the same revision; anything older was overtaken and is dropped. */
-function restore(storageKey: string, serverRevision: number): Patch {
+function localStore(): Storage | null {
   try {
-    const raw = typeof window === "undefined" ? null : window.localStorage.getItem(storageKey);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw) as { base?: number; patch?: Patch };
-    if (parsed.base !== serverRevision || !parsed.patch) {
-      window.localStorage.removeItem(storageKey);
-      return {};
-    }
-    return parsed.patch;
+    return typeof window === "undefined" ? null : window.localStorage;
   } catch {
-    return {};
+    return null;
+  }
+}
+
+function asPatch(value: unknown): Patch | null {
+  return value && typeof value === "object" && !Array.isArray(value) && !isEmpty(value as Patch) ? (value as Patch) : null;
+}
+
+/**
+ * Edits left unsaved in this browser. Edits from an older revision are kept and marked stale, never dropped: the
+ * owner resolves them as a conflict. A copy under the earlier key (per company only) moves to the per-person key.
+ */
+export function restoreLocal(store: Pick<Storage, "getItem" | "setItem" | "removeItem"> | null, storageKey: string, serverRevision: number, legacyKey?: string): { patch: Patch; stale: boolean } {
+  const none = { patch: {}, stale: false };
+  if (!store) return none;
+  try {
+    let raw = store.getItem(storageKey);
+    if (!raw && legacyKey) {
+      raw = store.getItem(legacyKey);
+      if (raw) {
+        store.setItem(storageKey, raw);
+        store.removeItem(legacyKey);
+      }
+    }
+    if (!raw) return none;
+    const parsed = JSON.parse(raw) as { base?: number; patch?: Patch };
+    const patch = asPatch(parsed.patch);
+    if (!patch) return none;
+    return { patch, stale: parsed.base !== serverRevision };
+  } catch {
+    return none;
   }
 }

@@ -34,7 +34,7 @@ import { DAY } from "./lib/recruiter/settings";
 import { email, optionalText, text } from "./lib/text";
 import { refresh } from "./lib/recruiter/findings";
 import { resolveContactTo } from "./lib/recruiter/contactResolve";
-import { fileStatus, fileUrl, QUARANTINED, STATUS_WORDS } from "./lib/files/intake";
+import { fileStatus, fileUrl, gateOf, STATUS_WORDS } from "./lib/files/intake";
 
 /** Recruiting area (convex/lib/areas.ts): every company function here is refused to a member whose areas leave it out. */
 const { companyMutation, companyQuery, managerMutation, managerQuery } = areaBuilders("recruiting");
@@ -112,7 +112,7 @@ export const get = companyQuery({
       attachments: await Promise.all(
         attachments.map(async (file) => {
           const status = await fileStatus(ctx, file.storageId);
-          return { attachmentId: file._id, kind: file.kind, fileName: file.fileName, size: file.size, uploadedAt: file.uploadedAt, verified: false as const, check: status ? { status, words: STATUS_WORDS[status], usable: !QUARANTINED.includes(status) } : null };
+          return { attachmentId: file._id, kind: file.kind, fileName: file.fileName, size: file.size, uploadedAt: file.uploadedAt, verified: false as const, check: status ? { status, words: STATUS_WORDS[status], usable: gateOf(status) === "ready", storageId: gateOf(status) === "unfinished" ? file.storageId : null } : null };
         }),
       ),
       conversation,

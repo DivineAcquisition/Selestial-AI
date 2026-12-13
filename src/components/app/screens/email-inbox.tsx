@@ -19,6 +19,7 @@ import { AlertTriangle, Paperclip } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useQuietly } from "@/lib/app/report-failure";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -33,6 +34,29 @@ const OWNER: Record<Row["owner"], { label: string; variant: "success" | "info" |
   review: { label: "Needs you", variant: "warning" },
 };
 const WORKFLOW: Record<Row["workflow"], string> = { hiring: "Hiring", sales: "Sales", care: "Care", retention: "Retention", dispatch: "Dispatch", quality: "Quality", finance: "Invoices", booking: "Booking", general: "Email" };
+
+/** Why an attachment can't be opened yet, in a few words beside its name. */
+function attachmentNote(file: { state: string; gate: "ready" | "checking" | "unfinished" | "refused" | null }): string {
+  if (file.state === "waiting") return "(saving…)";
+  if (file.state !== "stored") return "(not kept)";
+  if (file.gate === "checking") return "(checking…)";
+  if (file.gate === "unfinished") return "(check didn't finish)";
+  return "(not accepted)";
+}
+
+/** "Check again" beside an attachment whose check didn't finish (fileChecks.retry: the company's own files only). */
+function AttachmentRetry({ companyId, storageId }: { companyId: Id<"companies">; storageId: string }) {
+  const retry = useMutation(api.fileChecks.retry);
+  const { run, busy, error } = useRun();
+  return (
+    <span className="inline-flex items-center gap-1 text-xs">
+      <button type="button" disabled={busy} onClick={() => void run(() => retry({ companyId, storageId: storageId as Id<"_storage"> }))} className="font-medium text-[#5126c7] hover:underline disabled:opacity-50">
+        {busy ? "Asking…" : "Check again"}
+      </button>
+      {error ? <span className="text-muted-foreground">· {error}</span> : null}
+    </span>
+  );
+}
 
 function when(at: number | null): string {
   return at ? new Date(at).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
@@ -102,6 +126,7 @@ export function EmailInbox({ initialThread }: { initialThread?: string | null })
 }
 
 function Thread({ threadId }: { threadId: Id<"emailThreads"> }) {
+  const quietly = useQuietly();
   const { companyId } = useCompany();
   const view = useQuery(api.managedEmail.thread, { companyId, threadId });
   const markRead = useMutation(api.managedEmail.markRead);
@@ -111,8 +136,8 @@ function Thread({ threadId }: { threadId: Id<"emailThreads"> }) {
   const openFile = useMutation(api.managedEmail.openAttachment);
   const { busy, error, run } = useRun();
   useEffect(() => {
-    if (view?.unread) void markRead({ companyId, threadId }).catch(() => undefined);
-  }, [view?.unread, companyId, threadId, markRead]);
+    if (view?.unread) quietly(markRead({ companyId, threadId }), "inbox.email.read");
+  }, [view?.unread, companyId, threadId, markRead, quietly]);
   if (view === undefined) return <Skeleton className="h-96 rounded-2xl" />;
   return (
     <Panel
@@ -166,13 +191,14 @@ function Thread({ threadId }: { threadId: Id<"emailThreads"> }) {
                 <ul className="flex flex-wrap gap-2">
                   {item.attachments.map((file) => (
                     <li key={file.index}>
-                      {file.state === "stored" ? (
+                      {file.state === "stored" && (file.gate === "ready" || file.gate === null) ? (
                         <Button size="xs" variant="outline" className="max-w-full" title={file.name} disabled={busy} onClick={() => void run(() => openInNewTab(async () => (await openFile({ companyId, inboundId: item.id as Id<"emailInbound">, index: file.index })).url))}>
                           <Paperclip aria-hidden /> <span className="truncate">{file.name}</span>
                         </Button>
                       ) : (
                         <span className="inline-flex max-w-full items-center gap-1 rounded-md border border-border px-2 py-1 text-xs text-muted-foreground" title={file.why ?? file.name}>
-                          <Paperclip className="size-3.5 shrink-0" aria-hidden /> <span className="truncate">{file.name}</span> <span className="shrink-0">{file.state === "waiting" ? "(saving…)" : "(not kept)"}</span>
+                          <Paperclip className="size-3.5 shrink-0" aria-hidden /> <span className="truncate">{file.name}</span> <span className="shrink-0">{attachmentNote(file)}</span>
+                          {file.retryId ? <AttachmentRetry companyId={companyId} storageId={file.retryId} /> : null}
                         </span>
                       )}
                     </li>

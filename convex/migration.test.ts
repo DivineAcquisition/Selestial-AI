@@ -229,6 +229,34 @@ describe("A migration, end to end", () => {
     expect(file).toMatchObject({ status: "failed", problem: expect.stringContaining("not a CSV") });
   });
 
+  it("takes only a file just uploaded: never another company's file, which it can neither read nor delete", async () => {
+    const { t, as, companyId } = await prepared();
+    const other = await company(t, "owner-b", "Beta Cleaning");
+    await other.as.mutation(api.migration.open, { companyId: other.companyId });
+    // Alpha's own file, already in its import, and a contract Alpha keeps elsewhere.
+    const [kept] = await t.run((ctx) => ctx.db.query("migrationFiles").collect());
+    const keptFile = kept.storageId;
+    if (!keptFile) throw new Error("The import's file has no stored upload.");
+    const contract = await t.run((ctx) => ctx.storage.store(new Blob(["%PDF-1.7 contract"], { type: "application/pdf" })));
+    await t.run(async (ctx) => {
+      const owner = (await ctx.db.query("members").filter((q) => q.eq(q.field("companyId"), companyId)).first())!;
+      await ctx.db.insert("agreementFiles", { companyId, storageId: contract, name: "contract.pdf", contentType: "application/pdf", size: 17, sha256: "x", classification: "unclassified", access: "restricted", extraction: { state: "pending" }, scan: "not_scanned", uploadedBy: owner._id, createdAt: Date.now() });
+    });
+    for (const storageId of [keptFile, contract]) {
+      // A refused name used to delete the file before anything else was checked.
+      expect(await refusal(other.as.mutation(api.migration.addFile, { companyId: other.companyId, storageId, name: "take.xlsx" }))).toBe("That upload was not found. Try again.");
+      expect(await refusal(other.as.mutation(api.migration.addFile, { companyId: other.companyId, storageId, name: "take.csv" }))).toBe("That upload was not found. Try again.");
+      expect(await t.run(async (ctx) => (await ctx.storage.get(storageId)) !== null)).toBe(true);
+    }
+    expect(await t.run(async (ctx) => (await ctx.db.query("migrationFiles").collect()).filter((row) => row.companyId === other.companyId))).toEqual([]);
+    // Alpha adding its own file again is told so, as before.
+    expect(await refusal(as.mutation(api.migration.addFile, { companyId, storageId: keptFile, name: "again.csv" }))).toBe("That file was already added.");
+    // A file uploaded more than two hours ago is no longer "just uploaded".
+    const stale = await t.run((ctx) => ctx.storage.store(new Blob(["a,b\n1,2"], { type: "text/csv" })));
+    vi.setSystemTime(Date.now() + 3 * 60 * 60 * 1000);
+    expect(await refusal(as.mutation(api.migration.addFile, { companyId, storageId: stale, name: "late.csv" }))).toBe("That upload was not found. Try again.");
+  });
+
   it("flags duplicates, groups commercial sites for review, and imports only what the owner settled, without starting any agent work", async () => {
     const { t, as, companyId } = await prepared();
     // Services: one matched by name, two by the owner.

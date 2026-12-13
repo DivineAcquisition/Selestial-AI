@@ -18,8 +18,10 @@ import { formatPhone, placeName, useSetup, type StepId } from "./context";
 import { EvidenceNotes } from "./evidence";
 import { Needs, Note, Section, StepHeading } from "./parts";
 import { Checkbox } from "@/components/ui/selection";
+import { useQuietly } from "@/lib/app/report-failure";
 
 export function ReviewStep() {
+  const quietly = useQuietly();
   const { view, go, run, companyId, locked } = useSetup();
   const submit = useMutation(api.textingSetup.submit);
   const checkCard = useMutation(api.billing.checkCard);
@@ -30,8 +32,8 @@ export function ReviewStep() {
   useEffect(() => {
     if (!card.checking || asked.current) return;
     asked.current = true;
-    void checkCard({ companyId }).catch(() => undefined);
-  }, [card.checking, checkCard, companyId]);
+    quietly(checkCard({ companyId }), "texting.check-card");
+  }, [card.checking, checkCard, companyId, quietly]);
   const b = view.setup.business;
   const sole = b.entityType === "SOLE_PROPRIETOR";
   const correcting = view.request?.status === "needs_you";

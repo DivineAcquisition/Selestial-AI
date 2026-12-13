@@ -14,6 +14,7 @@ import { useCompany } from "@/components/app/company";
 import { useNow } from "@/components/app/use-now";
 import { AlertTriangle, Bell, CheckCircle2, Hand, Plug, ShieldCheck, Sparkles } from "@/components/icons";
 import { Sheet, SheetPopup, SheetTitle } from "@/components/ui/sheet";
+import { useQuietly } from "@/lib/app/report-failure";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -22,6 +23,7 @@ import { relative } from "./shared";
 const KIND_ICON = { first_result: Sparkles, asset_created: CheckCircle2, task_completed: CheckCircle2, approval_required: Hand, needs_information: Hand, needs_connection: Plug, failed: AlertTriangle, batch_finished: Sparkles, support_access: ShieldCheck, service_issue: AlertTriangle, service_recovered: CheckCircle2 } as const;
 
 export function NotificationBell() {
+  const quietly = useQuietly();
   const { companyId } = useCompany();
   const inbox = useQuery(api.notifications.inbox, { companyId, limit: 30 });
   const markRead = useMutation(api.notifications.markRead);
@@ -45,7 +47,7 @@ export function NotificationBell() {
         <div className="flex items-center justify-between border-b border-border py-3 pr-12 pl-4">
           <SheetTitle className="text-sm font-semibold text-strong">Notifications</SheetTitle>
           {unread ? (
-            <button type="button" onClick={() => void markAll({ companyId }).catch(() => undefined)} className="text-xs font-medium text-brand-600 underline-offset-4 hover:underline">
+            <button type="button" onClick={() => quietly(markAll({ companyId }), "activation.mark-all")} className="text-xs font-medium text-brand-600 underline-offset-4 hover:underline">
               Mark all read
             </button>
           ) : null}

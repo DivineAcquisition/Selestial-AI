@@ -136,6 +136,29 @@ export function stopDueAt(lockedAt: number): number {
   return lockedAt + STOP_AFTER_LOCK_MS;
 }
 
+/**
+ * After a processing bank payment fails, the Owner gets at least this long before the stop: the days the bank
+ * took to say no are not counted against them.
+ */
+export const GRACE_AFTER_RETURNED_PAYMENT_MS = 2 * DAY;
+/** A payment still processing after this long is asked about again at Stripe (bank debits usually settle in 4 business days). */
+export const PROCESSING_RECHECK_MS = 6 * 60 * 60 * 1000;
+
+/** When the stop is due for a locked row, counting the grace after a payment that was processing and failed. */
+export function stopDueFor(row: { lockedAt?: number; processingFailedAt?: number }): number | null {
+  if (row.lockedAt === undefined) return null;
+  const base = stopDueAt(row.lockedAt);
+  return row.processingFailedAt !== undefined ? Math.max(base, row.processingFailedAt + GRACE_AFTER_RETURNED_PAYMENT_MS) : base;
+}
+
+/**
+ * Whether this unpaid invoice holds the company's lock now. A locked invoice whose payment is processing does
+ * not (the provisional unlock); one that is resolved never does.
+ */
+export function holdsLock(row: { lockedAt?: number; resolvedAt?: number; processingSince?: number }): boolean {
+  return row.lockedAt !== undefined && row.resolvedAt === undefined && row.processingSince === undefined;
+}
+
 /** "$299.00", for screens and notices. */
 export function moneyWords(cents: number, currency: string): string {
   try {

@@ -1168,6 +1168,19 @@ async function planAccess(ctx: MutationCtx, company: Doc<"companies">, ref: stri
         ],
         button: pay,
       });
+    case "payment_returned":
+      // A bank payment that was processing failed, and the account locked again (lib/billing/provisional.ts).
+      if (!open || row.processingSince !== undefined || company.billingLockedAt === undefined) return { problem: "The payment went through, or the account reopened, before this notice went." };
+      return alertEmail({
+        ...base,
+        tone: "danger",
+        subject: "Your bank didn't complete your Selestial payment",
+        heading: "Your payment didn't go through",
+        body: `Your bank didn't complete the payment of ${amount} for your Selestial plan, so nothing was taken and your workspace is locked again. Pay the past-due amount with any payment method and it opens again at once.`,
+        note: "Your records are safe, and your customers' booking pages are still working.",
+        facts: [{ label: "Amount due", value: amount }],
+        button: pay,
+      });
     case "stopped":
       if (!open || row.stoppedAt === undefined) return { problem: "The account was reopened before this notice went." };
       return alertEmail({

@@ -168,6 +168,8 @@ export const managedEmailTables = {
           storageId: v.optional(v.id("_storage")),
           state: v.union(v.literal("waiting"), v.literal("stored"), v.literal("blocked"), v.literal("failed")),
           why: v.optional(v.string()),
+          /** Temporary download failures so far; it is tried again until ATTACHMENT_RETRY_MS runs out. */
+          tries: v.optional(v.number()),
         }),
       ),
     ),

@@ -489,7 +489,7 @@ function ApplicantDetail({ applicationId, now, timezone, tab, onTab, onClose }: 
               {detail.attachments.map((file) => (
                 <li key={file.attachmentId} className="flex min-w-0 items-center gap-2">
                   {manager && file.check?.usable !== false ? <FileLink attachmentId={file.attachmentId} fileName={file.fileName} /> : <><Paperclip className="size-4 text-muted-foreground" aria-hidden /> {file.fileName}</>} <span className="text-xs text-muted-foreground">· {file.kind} · not verified</span>
-                  <FileCheckNote check={file.check} />
+                  <FileCheckNote check={file.check} companyId={companyId} />
                 </li>
               ))}
             </ul>

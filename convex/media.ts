@@ -24,6 +24,7 @@ import { finishExecution } from "./lib/billing/executions";
 import { reserveExecution } from "./lib/billing/reserve";
 import type { GenerationParams } from "./lib/ai/media";
 import { recordEvent } from "./lib/events";
+import { readStoredFile } from "./lib/files/read";
 
 const POLL_MS = 15_000;
 /** How long a video may take before Selestial stops waiting and reports it. */
@@ -160,6 +161,17 @@ export const run = internalAction({
     const claimed = await ctx.runMutation(internal.media.claim, { jobId: args.jobId });
     if (!claimed) return null;
     const { job, sources } = claimed;
+    // Source pictures are read under file intake's rules, before any credit is held: one still being checked,
+    // held or quarantined stops the job and nothing is charged.
+    const blobs: Blob[] = [];
+    for (const source of sources) {
+      const read = await readStoredFile(ctx, source.storageId);
+      if (!read.ok) {
+        await ctx.runMutation(internal.media.fail, { jobId: job._id, state: "failed", kind: "rejected_input", words: `${read.words} Nothing was charged.`, billed: false });
+        return null;
+      }
+      blobs.push(read.blob);
+    }
     // Credits are held before the provider is called. Without a verified hold, nothing is generated.
     const held = job.executionId ? await reserveExecution(ctx, job.executionId) : { ok: false as const, message: "This generation has no credit hold, so it was not started. Nothing was charged." };
     if (!held.ok) {
@@ -170,7 +182,7 @@ export const run = internalAction({
     const model = { ...REGISTRY[job.capability as Capability].primary, model: job.model };
     try {
       if (job.kind === "video_generate") {
-        const image = sources[0] ? await ctx.storage.get(sources[0].storageId) : null;
+        const image = blobs[0] ?? null;
         const interaction = await startVideo(model, { prompt: job.prompt, aspectRatio: params.aspectRatio ?? "16:9", durationSeconds: params.durationSeconds ?? 6, image: image ? { bytes: new Uint8Array(await image.arrayBuffer()), mimeType: sources[0].contentType } : undefined });
         await finishVideo(ctx, job._id, interaction);
         return null;
@@ -180,7 +192,7 @@ export const run = internalAction({
           ? await editImage(model, {
               prompt: job.prompt,
               size: (params.size ?? "1024x1024") as ImageSize,
-              images: await Promise.all(sources.map(async (source, index) => ({ bytes: new Uint8Array(await (await ctx.storage.get(source.storageId))!.arrayBuffer()), mimeType: source.contentType, name: `source-${index + 1}.${source.contentType.split("/")[1] ?? "png"}` }))),
+              images: await Promise.all(sources.map(async (source, index) => ({ bytes: new Uint8Array(await blobs[index].arrayBuffer()), mimeType: source.contentType, name: `source-${index + 1}.${source.contentType.split("/")[1] ?? "png"}` }))),
               safetyIdentifier: job.companyId,
             })
           : await generateImage(model, { prompt: job.prompt, size: (params.size ?? "1024x1024") as ImageSize, quality: params.quality, n: params.n, safetyIdentifier: job.companyId });

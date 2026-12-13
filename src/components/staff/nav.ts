@@ -105,6 +105,7 @@ export const STAFF_NAV: StaffNavGroup[] = [
     id: "platform",
     label: "Platform",
     items: [
+      { href: "/staff/reliability", label: "Reliability", hint: "Held and refused files, and failures screens reported", icon: Activity, keywords: "reliability files intake quarantine scanner virus malware legacy errors failures screens client" },
       { href: "/staff/keys", label: "Key health", hint: "Whether each provider key on this backend works", icon: Lock, keywords: "keys credentials api secrets env environment variables health stripe resend telnyx" },
       { href: "/staff/ai", label: "AI models", hint: "Which model each task runs on", icon: Brain, keywords: "llm claude model routing" },
       { href: "/staff/intelligence", label: "Intelligence", hint: "Situations, handoffs and decisions across companies", icon: Lightbulb, keywords: "situations capacity handoffs decisions agents runtime runs" },

@@ -63,10 +63,11 @@ export const runCheck = internalMutation({
     const result = await runDetector(ctx, detectorFor(args.check), now);
     // A fresh unconfirmed text is checked with the provider by Selestial itself; an older one waits for a person.
     if (args.check === "uncertain_messages") await autoReconcile(ctx, now);
-    if (args.check === "inbound_processing") {
+    if (args.check === "inbound_processing" || args.check === "client_failures") {
+      const kind = args.check === "inbound_processing" ? "webhook_failed" : "client_failure";
       const old = await ctx.db
         .query("opsSignals")
-        .withIndex("by_kind_at", (q) => q.eq("kind", "webhook_failed").lt("at", now - SIGNAL_KEEP))
+        .withIndex("by_kind_at", (q) => q.eq("kind", kind).lt("at", now - SIGNAL_KEEP))
         .take(200);
       for (const row of old) await ctx.db.delete(row._id);
     }

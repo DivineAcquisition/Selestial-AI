@@ -6,6 +6,7 @@ const crons = cronJobs();
 
 // Deadlines are kept by the system, not by a page someone has open.
 crons.interval("file intake: retry stuck checks, delete old quarantined files", { hours: 1 }, internal.fileChecks.sweep, {});
+crons.interval("drafts: delete unsaved edits kept longer than 14 days", { hours: 24 }, internal.drafts.purge, {});
 crons.interval("received email: restart stalled processing, remove content past retention", { hours: 1 }, internal.emailInbound.sweep, {});
 crons.interval("custom email domains: read verification from the email service", { hours: 1 }, internal.emailDomains.sweep, {});
 crons.interval("expire unanswered offers", { minutes: 5 }, internal.assignments.expireDue, {});
@@ -115,6 +116,7 @@ crons.interval("prospector outreach sends", { minutes: 5 }, internal.prospectorS
 // Replies to Prospector's emails that reached the outreach mailbox itself, and mail servers' bounce notices.
 crons.interval("prospector reads replies in outreach mailboxes", { minutes: 10 }, internal.prospectorInbox.sweep, {});
 crons.interval("unpaid plans: lock on day 7, stop systems 7 days later", { hours: 1 }, internal.billingLock.sweep, {});
+crons.interval("plan payments: check processing and unconfirmed payments with Stripe", { minutes: 15 }, internal.billingWorkspace.reconcilePayments, {});
 // The early-user offer: unpaid reservations give their place back, the one reminder 30 days before, and the move to $299 at month 12.
 crons.interval("early-user offer: reservations, reminder and month-12 move", { hours: 1 }, internal.earlyOffer.sweep, {});
 crons.interval("retention offers: confirm discounts Stripe didn't answer about", { hours: 1 }, internal.cancellation.sweep, {});

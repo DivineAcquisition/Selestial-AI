@@ -12,6 +12,7 @@ import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery } from "./_generated/server";
 import { REGISTRY } from "./lib/ai/registry";
+import { readStoredFile } from "./lib/files/read";
 import { recordUsage } from "./lib/ai/usage";
 import { recordEvent } from "./lib/events";
 import { isDateKey, MAX_EXPENSE_CENTS, runAutomation, vendorKey } from "./lib/finance/expenses";
@@ -39,11 +40,16 @@ export const read = internalAction({
   handler: async (ctx, args): Promise<null> => {
     const job = await ctx.runQuery(internal.expenseReading.toRead, args);
     if (!job) return null;
-    const blob = await ctx.storage.get(job.storageId);
-    if (!blob) {
-      await ctx.runMutation(internal.expenseReading.done, { receiptId: args.receiptId, state: "failed", note: "The file couldn't be opened. Enter the details from the receipt." });
+    const read = await readStoredFile(ctx, job.storageId);
+    if (!read.ok) {
+      if (read.gate === "checking") {
+        await ctx.scheduler.runAfter(2 * 60_000, internal.expenseReading.read, args);
+        return null;
+      }
+      await ctx.runMutation(internal.expenseReading.done, { receiptId: args.receiptId, state: "failed", note: read.gate === "missing" ? "The file couldn't be opened. Enter the details from the receipt." : `${read.words} Enter the details from the receipt.` });
       return null;
     }
+    const blob = read.blob;
     const bytes = new Uint8Array(await blob.arrayBuffer());
     const mimeType = sniffReceipt(bytes.slice(0, 16));
     if (!mimeType) {

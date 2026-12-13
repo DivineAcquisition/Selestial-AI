@@ -6,12 +6,13 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { start } from "../tests/harness";
-import { internal } from "./_generated/api";
+import { company, person, refusal, staffWith, start } from "../tests/harness";
+import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { discardUpload, freshUpload } from "./lib/uploads";
 import { setFileScannerForTests } from "./lib/recruiter/fileScan";
-import { admitFile, declaredProblem, fileResponse, fileUrl, signatureMatches, sniff, STATUS_WORDS } from "./lib/files/intake";
+import { admitFile, declaredProblem, fileResponse, fileUrl, fileView, gateOf, GATE_WORDS, signatureMatches, sniff, STATUS_WORDS } from "./lib/files/intake";
+import { readStoredFile } from "./lib/files/read";
 
 const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46]);
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0]);
@@ -106,6 +107,122 @@ describe("inspection", () => {
     expect(await t.query(internal.fileChecks.servableFile, { storageId })).toBe(false);
   });
 
+  it("holds a file while it is being checked, and serves it once the check passes", async () => {
+    vi.useFakeTimers();
+    const t = start();
+    const storageId = await stored(t, JPEG, "image/jpeg");
+    await t.run((ctx) => admitFile(ctx, { storageId, policy: "photo", source: "test", fromLink: true }));
+    expect(await t.run((ctx) => fileUrl(ctx, storageId))).toBeNull();
+    expect(await t.run((ctx) => fileView(ctx, storageId))).toEqual({ url: null, gate: "checking", words: GATE_WORDS.checking.title });
+    expect(await t.query(internal.fileChecks.servableFile, { storageId })).toBe(false);
+    await t.finishAllScheduledFunctions(() => vi.runAllTimers());
+    expect(await t.run((ctx) => fileView(ctx, storageId))).toMatchObject({ url: expect.any(String), gate: "ready", words: null });
+  });
+
+  it("serves only ready files: legacy, clean and not scanned; holds checking and unfinished; never quarantined", () => {
+    expect(gateOf(null)).toBe("ready");
+    expect(gateOf("clean")).toBe("ready");
+    expect(gateOf("not_scanned")).toBe("ready");
+    expect(gateOf("checking")).toBe("checking");
+    expect(gateOf("scan_failed")).toBe("unfinished");
+    for (const status of ["rejected", "infected", "missing"] as const) expect(gateOf(status)).toBe("refused");
+    for (const words of Object.values(GATE_WORDS)) expect(`${words.title} ${words.detail}`.toLowerCase()).not.toMatch(/\bsafe\b|virus-free/);
+  });
+
+  it("tries a failed scan again three times, holding the file, then holds it as unfinished", async () => {
+    vi.useFakeTimers();
+    const t = start();
+    const scans = vi.fn(async () => ({ state: "failed" as const, why: "The malware check answered 503." }));
+    setFileScannerForTests(scans);
+    const storageId = await stored(t, PNG, "image/png");
+    await t.run((ctx) => admitFile(ctx, { storageId, policy: "photo", source: "test", fromLink: true }));
+    vi.advanceTimersByTime(1);
+    await t.finishInProgressScheduledFunctions();
+    expect(scans).toHaveBeenCalledTimes(1);
+    expect(await t.run((ctx) => ctx.db.query("fileChecks").first())).toMatchObject({ status: "checking", attempts: 1 });
+    expect(await t.run((ctx) => fileUrl(ctx, storageId))).toBeNull();
+    await t.finishAllScheduledFunctions(() => vi.runAllTimers());
+    expect(scans).toHaveBeenCalledTimes(4);
+    expect(await t.run((ctx) => ctx.db.query("fileChecks").first())).toMatchObject({ status: "scan_failed", attempts: 3 });
+    expect(await t.run((ctx) => fileView(ctx, storageId))).toEqual({ url: null, gate: "unfinished", words: GATE_WORDS.unfinished.title });
+  });
+
+  it("lets a member of the company that keeps the file try the check again, and no one else", async () => {
+    vi.useFakeTimers();
+    const t = start();
+    const { as, companyId } = await company(t, "owner|files", "Sparkle Files");
+    const other = await company(t, "owner|other-files", "Other Co");
+    setFileScannerForTests(async () => ({ state: "failed", why: "The malware check timed out." }));
+    const storageId = await stored(t, PNG, "image/png");
+    await t.run((ctx) => admitFile(ctx, { storageId, policy: "photo", source: "test", fromLink: false, companyId }));
+    await t.finishAllScheduledFunctions(() => vi.runAllTimers());
+    expect(await refusal(other.as.mutation(api.fileChecks.retry, { companyId: other.companyId, storageId }))).toMatch(/not found/i);
+    setFileScannerForTests(async () => ({ state: "clean", engine: "ClamAV 1.4.2" }));
+    expect(await as.mutation(api.fileChecks.retry, { companyId, storageId })).toEqual({ status: "checking" });
+    await t.finishAllScheduledFunctions(() => vi.runAllTimers());
+    expect(await t.run((ctx) => ctx.db.query("fileChecks").first())).toMatchObject({ status: "clean", attempts: 0 });
+    expect(await t.run((ctx) => fileUrl(ctx, storageId))).toEqual(expect.any(String));
+    expect(await refusal(as.mutation(api.fileChecks.retry, { companyId, storageId }))).toMatch(/already finished/);
+  });
+
+  it("reads a file in an action only once it is ready, bringing a first check forward", async () => {
+    vi.useFakeTimers();
+    const t = start();
+    const reader = {
+      runQuery: t.query as unknown,
+      runMutation: t.mutation as unknown,
+      storage: {
+        get: async (id: Id<"_storage">) => {
+          const bytes = await t.run(async (ctx) => (await ctx.storage.get(id))?.arrayBuffer() ?? null);
+          return bytes ? new Blob([bytes]) : null;
+        },
+        getUrl: (id: Id<"_storage">) => t.run((ctx) => ctx.storage.getUrl(id)),
+      },
+    } as unknown as Parameters<typeof readStoredFile>[0];
+    const photo = await stored(t, JPEG, "image/jpeg");
+    await t.run((ctx) => admitFile(ctx, { storageId: photo, policy: "photo", source: "test", fromLink: true }));
+    // The scheduled check hasn't run: the reader runs it, then reads.
+    expect(await readStoredFile(reader, photo)).toMatchObject({ ok: true });
+    const fake = await stored(t, SVG, "image/png");
+    await t.run((ctx) => admitFile(ctx, { storageId: fake, policy: "photo", source: "test", fromLink: true }));
+    expect(await readStoredFile(reader, fake)).toMatchObject({ ok: false, gate: "refused" });
+    // A file stored before intake existed has no record, and is read as before.
+    expect(await readStoredFile(reader, await stored(t, PNG, "image/png"))).toMatchObject({ ok: true });
+    await t.finishAllScheduledFunctions(() => vi.runAllTimers());
+  });
+
+  it("holds a Knowledge upload to its type like every other path", async () => {
+    vi.useFakeTimers();
+    const t = start();
+    const html = await stored(t, HTML_AS_TEXT, "text/plain");
+    await t.run((ctx) => admitFile(ctx, { storageId: html, policy: "knowledge", source: "knowledge.upload", fromLink: false }));
+    await t.finishAllScheduledFunctions(() => vi.runAllTimers());
+    expect(await t.run((ctx) => ctx.db.query("fileChecks").withIndex("by_storage", (q) => q.eq("storageId", html)).first())).toMatchObject({ status: "rejected", policy: "knowledge", detected: "markup" });
+  });
+
+  it("type-checks files stored before intake, holds only a mismatch, and never deletes it", async () => {
+    vi.useFakeTimers();
+    const t = start();
+    const genuine = await stored(t, JPEG, "image/jpeg");
+    const disguised = await stored(t, HTML_AS_TEXT, "image/png");
+    const ownOutput = await stored(t, new TextEncoder().encode('{"a":1}'), "application/json");
+    vi.advanceTimersByTime(4 * 60 * 60 * 1000);
+    const recent = await stored(t, JPEG, "image/jpeg");
+    expect(await t.run((ctx) => fileUrl(ctx, disguised))).toEqual(expect.any(String));
+    await t.mutation(internal.fileChecks.checkLegacy, { cursor: null, before: Date.now() - 3 * 60 * 60 * 1000 });
+    await t.finishAllScheduledFunctions(() => vi.runAllTimers());
+    const rowFor = (storageId: Id<"_storage">) => t.run((ctx) => ctx.db.query("fileChecks").withIndex("by_storage", (q) => q.eq("storageId", storageId)).first());
+    expect(await rowFor(genuine)).toMatchObject({ status: "not_scanned", policy: "legacy" });
+    expect(await rowFor(disguised)).toMatchObject({ status: "rejected", policy: "legacy", detected: "markup" });
+    expect(await rowFor(ownOutput)).toBeNull();
+    expect(await rowFor(recent)).toBeNull();
+    expect(await t.run((ctx) => fileUrl(ctx, genuine))).toEqual(expect.any(String));
+    expect(await t.run((ctx) => fileUrl(ctx, disguised))).toBeNull();
+    vi.advanceTimersByTime(31 * 24 * 60 * 60 * 1000);
+    expect(await t.mutation(internal.fileChecks.sweep, {})).toMatchObject({ deleted: 0 });
+    expect(await t.run((ctx) => ctx.db.system.get(disguised))).not.toBeNull();
+  });
+
   it("records the scanner's verdict, and a failed scan as failed, never as clean", async () => {
     vi.useFakeTimers();
     const t = start();
@@ -177,5 +294,26 @@ describe("serving", () => {
       expect(response.headers.get("x-content-type-options")).toBe("nosniff");
       expect(response.headers.get("content-security-policy")).toMatch(/sandbox/);
     }
+  });
+});
+
+describe("the staff view of intake", () => {
+  it("shows staff held and refused files with why and no address, and keeps it from companies", async () => {
+    const t = start();
+    const a = await company(t, "owner-a", "Alpha Cleaning");
+    const storageId = await t.run((ctx) => ctx.storage.store(new Blob([SVG], { type: "application/pdf" })));
+    await t.run((ctx) => admitFile(ctx, { storageId, policy: "document", source: "test.upload", companyId: a.companyId, fromLink: true }));
+    const [check] = await t.run((ctx) => ctx.db.query("fileChecks").collect());
+    await t.action(internal.fileChecks.inspect, { checkId: check._id });
+
+    expect(await refusal(a.as.query(api.fileChecks.overview, {}))).toBeTruthy();
+    expect(await refusal(a.as.mutation(api.fileChecks.startLegacyCheck, {}))).toBeTruthy();
+
+    await staffWith(t, { subject: "staff-ops", email: "ops@selestial.test", name: "Ops" }, []);
+    const staff = t.withIdentity(person("staff-ops", { email: "ops@selestial.test" }));
+    const view = await staff.query(api.fileChecks.overview, {});
+    expect(view.flagged).toEqual([expect.objectContaining({ source: "test.upload", status: "rejected", fromLink: true, declaredType: "application/pdf", legacy: false })]);
+    expect(JSON.stringify(view)).not.toMatch(/https?:\/\//);
+    expect(await staff.mutation(api.fileChecks.startLegacyCheck, {})).toEqual({ started: true });
   });
 });

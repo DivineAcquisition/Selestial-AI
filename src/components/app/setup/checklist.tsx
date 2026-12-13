@@ -13,6 +13,7 @@ import { AgentAvatar, type AgentId } from "@/components/app/agent";
 import { useCompany } from "@/components/app/company";
 import { ArrowRight, ArrowUpRight, LoaderCircle, Sparkles, X } from "@/components/icons";
 import { Button } from "@/components/ui/button";
+import { useQuietly } from "@/lib/app/report-failure";
 
 import { api } from "../../../../convex/_generated/api";
 import { PRIORITY_INFO } from "../../../../convex/lib/setup/path";
@@ -20,6 +21,7 @@ import { countWords } from "./business";
 import { StateBadge } from "./build-panel";
 
 export function SetupContinuation() {
+  const quietly = useQuietly();
   const { companyId, role } = useCompany();
   const owner = role === "owner";
   const view = useQuery(api.setup.state, owner ? { companyId } : "skip");
@@ -33,7 +35,7 @@ export function SetupContinuation() {
   if (setup.checklistDismissed) {
     return (
       <p className="text-xs text-muted-foreground">
-        <button type="button" className="font-medium text-[#5126c7] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500" onClick={() => void reopen({ companyId }).catch(() => undefined)}>
+        <button type="button" className="font-medium text-[#5126c7] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500" onClick={() => quietly(reopen({ companyId }), "setup.checklist.reopen")}>
           Show setup progress
         </button>
       </p>
@@ -68,7 +70,7 @@ export function SetupContinuation() {
             {started ? countWords(started.counts) : "Your answers are saved. Nothing has been prepared and no agent work has started."}
           </p>
         </div>
-        <Button variant="ghost" size="icon-sm" aria-label="Hide setup progress" onClick={() => void dismiss({ companyId }).catch(() => undefined)}>
+        <Button variant="ghost" size="icon-sm" aria-label="Hide setup progress" onClick={() => quietly(dismiss({ companyId }), "setup.checklist.dismiss")}>
           <X aria-hidden />
         </Button>
       </div>

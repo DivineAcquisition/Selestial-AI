@@ -33,6 +33,7 @@ import { closeReviews, collectionFor, createEntry, ensureWorkspace, holdEntry, L
 import { isManager } from "./lib/roles";
 import { allow } from "./lib/rateLimit";
 import { admitFile, clearance } from "./lib/files/intake";
+import { readableUrl, readStoredFile } from "./lib/files/read";
 import { signedKnowledgeFileUrl } from "./lib/knowledge/fileLinks";
 import { scanRequired } from "./lib/recruiter/fileScan";
 import { freshUpload } from "./lib/uploads";
@@ -394,12 +395,12 @@ export const extract = internalAction({
       await ctx.runMutation(internal.knowledgeSources.failed, { sourceId: args.sourceId, status: "unsupported", note: `This file is ${(job.size / 1048576).toFixed(1)} MB. Files up to ${MAX_SOURCE_BYTES / 1048576} MB can be read: split it and add the parts.` });
       return null;
     }
-    const blob = await ctx.storage.get(job.storageId);
-    if (!blob) {
-      await ctx.runMutation(internal.knowledgeSources.failed, { sourceId: args.sourceId, status: "failed", note: "The file couldn't be opened. Add it again." });
+    const read = await readStoredFile(ctx, job.storageId);
+    if (!read.ok) {
+      await ctx.runMutation(internal.knowledgeSources.failed, { sourceId: args.sourceId, status: "failed", note: read.gate === "missing" ? "The file couldn't be opened. Add it again." : read.words });
       return null;
     }
-    const bytes = new Uint8Array(await blob.arrayBuffer());
+    const bytes = new Uint8Array(await read.blob.arrayBuffer());
     const detected = detectFormat(job.label, job.contentType, bytes);
     if (!detected.ok) {
       await ctx.runMutation(internal.knowledgeSources.failed, { sourceId: args.sourceId, status: "unsupported", note: detected.reason });
@@ -600,12 +601,13 @@ export const readWithModel = internalAction({
         await ctx.runMutation(internal.knowledgeSources.transcribed, { extractionId: args.extractionId, text: job.held.text, seconds: job.held.seconds, speakers: job.held.speakers, language: job.held.language, reused: true });
         return null;
       }
-      const url = await ctx.storage.getUrl(job.storageId);
+      const address = await readableUrl(ctx, job.storageId);
       const mimeType = recordingType(job.label, job.contentType);
-      if (!url || !mimeType) {
-        await ctx.runMutation(internal.knowledgeSources.readEnded, { extractionId: args.extractionId, note: "The recording couldn't be opened. Nothing was charged.", retryable: false });
+      if (!address.ok || !mimeType) {
+        await ctx.runMutation(internal.knowledgeSources.readEnded, { extractionId: args.extractionId, note: address.ok ? "The recording couldn't be opened. Nothing was charged." : `${address.words} Nothing was charged.`, retryable: !address.ok, notAnAttempt: !address.ok });
         return null;
       }
+      const url = address.url;
       const heard = await transcribe({ url, mimeType });
       if (!heard.ok) {
         // A timeout may still be finished and billed by ElevenLabs, so it is metered even though nothing is charged.
@@ -615,8 +617,12 @@ export const readWithModel = internalAction({
       await ctx.runMutation(internal.knowledgeSources.transcribed, { extractionId: args.extractionId, text: heard.transcript.text, seconds: heard.transcript.seconds, speakers: heard.transcript.speakers, language: heard.transcript.language ?? undefined });
       return null;
     }
-    const blob = await ctx.storage.get(job.storageId);
-    const bytes = blob ? new Uint8Array(await blob.arrayBuffer()) : null;
+    const read = await readStoredFile(ctx, job.storageId);
+    if (!read.ok && read.gate !== "missing") {
+      await ctx.runMutation(internal.knowledgeSources.readEnded, { extractionId: args.extractionId, note: `${read.words} Nothing was charged.`, retryable: true, notAnAttempt: true });
+      return null;
+    }
+    const bytes = read.ok ? new Uint8Array(await read.blob.arrayBuffer()) : null;
     const detected = bytes ? detectFormat(job.label, job.contentType, bytes) : null;
     if (!bytes || !detected?.ok || !detected.byModel) {
       await ctx.runMutation(internal.knowledgeSources.readEnded, { extractionId: args.extractionId, note: "The file couldn't be opened. Nothing was charged.", retryable: false });

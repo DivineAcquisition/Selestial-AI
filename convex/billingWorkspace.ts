@@ -26,6 +26,8 @@ import { internalAction, internalMutation, internalQuery, type ActionCtx, type M
 import { accountFor, billingState, customerIdFor } from "./lib/billing/access";
 import { getCustomer, type AutumnEnv } from "./lib/billing/autumn";
 import { cardReadable, readCard } from "./lib/billing/card";
+import { invoicePaymentState } from "./lib/billing/paymentState";
+import { markPaymentProcessing } from "./lib/billing/provisional";
 import { addressValidator, checkDetails, detailsOf, detailsValidator, invoicePaymentSecret, invoiceRow, invoiceValidator, methodRows, methodValidator, TAX_ID_TYPES, type InvoiceRow } from "./lib/billing/workspace";
 import { ownerMutation, ownerQuery } from "./lib/builders";
 import { userError } from "./lib/errors";
@@ -50,9 +52,21 @@ import { envValidator } from "./lib/billing/schema";
 import { allow } from "./lib/rateLimit";
 
 const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
 const UNREACHABLE = "Stripe could not be reached. Nothing was changed. Try again in a few minutes.";
-/** A request still pending after this long is shown as failed: its action never finished. */
+/** Stripe took the payment and is still settling it. Never called paid; never offered to pay again meanwhile. */
+export const PROCESSING_WORDS = "Your bank is still confirming this payment. There’s no need to pay again: we’ll keep checking and update this on its own.";
+/** Stripe's answer was lost: the payment may or may not have gone. Checked, never repeated. */
+export const UNCONFIRMED_WORDS = "We couldn’t confirm this payment with Stripe yet. Don’t pay again: check its status first. You won’t be charged twice for this invoice.";
+/** A request still pending after this long is shown as failed (or, for a payment, unconfirmed): its action never finished. */
 const STALE_MS = 10 * MINUTE;
+/** A processing or unconfirmed payment is asked about at Stripe this often at first, then less often (reconcilePayments). */
+const CHECK_FIRST_MS = 15 * MINUTE;
+const CHECK_MOST_MS = 6 * HOUR;
+/** Payment states that may mean money moved: a second payment is never started while one of these stands. */
+const UNSETTLED = ["pending", "needs_action", "processing", "unconfirmed"] as const;
+const unsettled = (status: Doc<"billingRequests">["status"]) => (UNSETTLED as readonly string[]).includes(status);
 const idOf = (value: unknown): string | null => (typeof value === "string" ? value : value && typeof value === "object" && typeof (value as { id?: unknown }).id === "string" ? (value as { id: string }).id : null);
 
 type Kind = Doc<"billingRequests">["kind"];
@@ -150,12 +164,15 @@ export const request = ownerQuery({
     const row = await ctx.db.get(args.requestId);
     if (!row || row.companyId !== ctx.companyId) return null;
     const stale = row.status === "pending" && Date.now() - row.updatedAt > STALE_MS;
+    // A payment whose work never finished may still have reached Stripe: it is unconfirmed, never "failed".
+    const payment = row.kind === "pay_invoice";
     return {
       kind: row.kind,
-      status: stale ? ("failed" as const) : row.status,
-      problem: stale ? "This took too long to confirm. Check your invoices before trying again." : (row.problem ?? null),
+      status: stale ? (payment ? ("unconfirmed" as const) : ("failed" as const)) : row.status,
+      problem: stale ? (payment ? UNCONFIRMED_WORDS : "This took too long to confirm. Check your invoices before trying again.") : (row.problem ?? null),
       clientSecret: row.status === "needs_action" ? (row.clientSecret ?? null) : null,
       publishableKey: row.status === "needs_action" ? (stripeConfig()?.publishableKey ?? null) : null,
+      checkedAt: row.checkedAt ?? null,
     };
   },
 });
@@ -233,15 +250,37 @@ export const payInvoice = ownerMutation({
   args: { invoiceId: v.string(), methodId: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const invoiceId = checkId(args.invoiceId, "in");
-    // One payment at a time for an invoice: a second click returns the request already running.
+    // One payment at a time for an invoice: a second click returns the request already running. A payment that is
+    // processing or unconfirmed (however old) is returned too: the Owner checks it, and is never offered to pay twice.
     const recent = await ctx.db
       .query("billingRequests")
       .withIndex("by_company_created", (q) => q.eq("companyId", ctx.companyId))
       .order("desc")
-      .take(20);
-    const running = recent.find((row) => row.kind === "pay_invoice" && row.target === invoiceId && (row.status === "pending" || row.status === "needs_action") && Date.now() - row.updatedAt < STALE_MS);
+      .take(50);
+    const running = recent.find((row) => row.kind === "pay_invoice" && row.target === invoiceId && unsettled(row.status) && (row.status === "processing" || row.status === "unconfirmed" || Date.now() - row.updatedAt < STALE_MS || Date.now() - row.createdAt < 30 * DAY));
     if (running) return running._id;
     return startRequest(ctx, "pay_invoice", { target: invoiceId, ...(args.methodId ? { methodId: checkId(args.methodId, "(pm|card|src|ba)") } : {}) });
+  },
+});
+
+/**
+ * "Check payment status" for a payment that is processing or unconfirmed (or whose work never finished). It reads
+ * Stripe's invoice again and never starts a payment: the outcome is paid, still processing, waiting on the bank,
+ * or not paid (and then paying is offered again).
+ */
+export const checkPayment = ownerMutation({
+  whileLocked: true,
+  args: { requestId: v.id("billingRequests") },
+  handler: async (ctx, args) => {
+    const row = await ctx.db.get(args.requestId);
+    if (!row || row.companyId !== ctx.companyId || row.kind !== "pay_invoice") throw userError("That payment wasn't found.", "not_found");
+    const stale = row.status === "pending" && Date.now() - row.updatedAt > STALE_MS;
+    if (row.status !== "processing" && row.status !== "unconfirmed" && !stale) return null;
+    if (!(await allow(ctx, `billing.workspace.check:${ctx.companyId}`, 12, 10 * MINUTE))) throw userError("Checked a moment ago. We keep checking on our own, too: this updates once Stripe answers.", "limit");
+    // The status stays as the Owner sees it while Stripe is read; the check only ever reads.
+    if (stale) await ctx.db.patch(row._id, { status: "unconfirmed", problem: UNCONFIRMED_WORDS, updatedAt: Date.now() });
+    await ctx.scheduler.runAfter(0, internal.billingWorkspace.run, { requestId: row._id, check: true });
+    return null;
   },
 });
 
@@ -279,13 +318,65 @@ export const context = internalQuery({
   },
 });
 
+const finishStatus = v.union(v.literal("needs_action"), v.literal("processing"), v.literal("unconfirmed"), v.literal("done"), v.literal("failed"));
+
 export const finish = internalMutation({
-  args: { requestId: v.id("billingRequests"), status: v.union(v.literal("needs_action"), v.literal("done"), v.literal("failed")), problem: v.optional(v.string()), clientSecret: v.optional(v.string()) },
+  args: { requestId: v.id("billingRequests"), status: finishStatus, problem: v.optional(v.string()), clientSecret: v.optional(v.string()), intentId: v.optional(v.string()), checked: v.optional(v.boolean()) },
   handler: async (ctx, args) => {
     const row = await ctx.db.get(args.requestId);
     if (!row) return;
-    await ctx.db.patch(row._id, { status: args.status, problem: args.problem?.slice(0, 300), clientSecret: args.status === "needs_action" ? args.clientSecret : undefined, updatedAt: Date.now() });
-    if (row.kind === "pay_invoice" && args.status !== "needs_action") await recordEvent(ctx, { companyId: row.companyId, type: `billing.invoice_payment_${args.status}`, actor: { kind: "system" }, subject: { table: "billingRequests", id: row._id }, data: { invoice: row.target ?? null } });
+    const now = Date.now();
+    // A check that finds nothing new records nothing new.
+    const before = row.status;
+    const waiting = args.status === "processing" || args.status === "unconfirmed";
+    await ctx.db.patch(row._id, {
+      status: args.status,
+      problem: args.problem?.slice(0, 300),
+      clientSecret: args.status === "needs_action" ? args.clientSecret : undefined,
+      updatedAt: now,
+      ...(waiting || args.checked ? { checkedAt: now, checks: (row.checks ?? 0) + 1 } : {}),
+    });
+    if (row.kind !== "pay_invoice") return;
+    // A processing payment for an unpaid plan invoice opens a locked account provisionally (lib/billing/provisional.ts).
+    if (args.status === "processing" && row.target) await markPaymentProcessing(ctx, { companyId: row.companyId, invoiceId: row.target, intentId: args.intentId ?? null, now });
+    if (args.status !== "needs_action" && args.status !== before) await recordEvent(ctx, { companyId: row.companyId, type: `billing.invoice_payment_${args.status}`, actor: { kind: "system" }, subject: { table: "billingRequests", id: row._id }, data: { invoice: row.target ?? null } });
+  },
+});
+
+/**
+ * Every 15 minutes: payments that are processing or unconfirmed are asked about at Stripe again, soon at first and
+ * then every few hours, until they settle. A payment whose work never finished becomes unconfirmed and is checked
+ * the same way. Nothing here ever pays: it only reads (billingWorkspace.run with `check`).
+ */
+export const reconcilePayments = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    const now = Date.now();
+    let scheduled = 0;
+    const stuck = await ctx.db
+      .query("billingRequests")
+      .withIndex("by_status_updated", (q) => q.eq("status", "pending").lt("updatedAt", now - STALE_MS))
+      .take(50);
+    for (const row of stuck) {
+      if (row.kind === "pay_invoice") {
+        await ctx.db.patch(row._id, { status: "unconfirmed", problem: UNCONFIRMED_WORDS, updatedAt: now });
+      } else {
+        await ctx.db.patch(row._id, { status: "failed", problem: "This took too long to confirm. Check your invoices before trying again.", updatedAt: now });
+      }
+    }
+    for (const status of ["processing", "unconfirmed"] as const) {
+      const rows = await ctx.db
+        .query("billingRequests")
+        .withIndex("by_status_updated", (q) => q.eq("status", status).lt("updatedAt", now - CHECK_FIRST_MS))
+        .take(100);
+      for (const row of rows) {
+        const due = Math.min(CHECK_MOST_MS, CHECK_FIRST_MS * 2 ** Math.min(10, row.checks ?? 0));
+        if (now - (row.checkedAt ?? row.updatedAt) < due || scheduled >= 40) continue;
+        await ctx.scheduler.runAfter(0, internal.billingWorkspace.run, { requestId: row._id, check: true });
+        scheduled += 1;
+      }
+    }
+    return { stuck: stuck.length, scheduled };
   },
 });
 
@@ -391,17 +482,28 @@ async function paymentSecretFor(invoiceId: string) {
   return null;
 }
 
+/** The invoice with its PaymentIntent filled in, under whichever Stripe API version the account uses. */
+async function invoiceWithPayment(invoiceId: string) {
+  const answer = await getPlatformInvoiceForPayment(invoiceId, false);
+  return answer.kind === "refused" ? getPlatformInvoiceForPayment(invoiceId, true) : answer;
+}
+
 export const run = internalAction({
-  args: { requestId: v.id("billingRequests"), afterAuthentication: v.optional(v.boolean()) },
+  args: { requestId: v.id("billingRequests"), afterAuthentication: v.optional(v.boolean()), check: v.optional(v.boolean()) },
   handler: async (ctx, args): Promise<void> => {
     const found = await ctx.runQuery(internal.billingWorkspace.context, { requestId: args.requestId });
-    if (!found || found.request.status !== "pending") return;
+    if (!found) return;
     const { request } = found;
-    const end = async (status: "done" | "failed" | "needs_action", problem?: string, clientSecret?: string): Promise<void> => {
-      await ctx.runMutation(internal.billingWorkspace.finish, { requestId: request._id, status, ...(problem ? { problem } : {}), ...(clientSecret ? { clientSecret } : {}) });
+    // A status check reads a payment that is processing or unconfirmed as it stands; everything else runs once, from pending.
+    const checkable = request.kind === "pay_invoice" && (request.status === "processing" || request.status === "unconfirmed" || request.status === "pending");
+    if (args.check ? !checkable : request.status !== "pending") return;
+    // Reading again after a payment may have started: an unanswered read is unconfirmed, never failed.
+    const looking = Boolean(args.afterAuthentication || args.check);
+    const end = async (status: "done" | "failed" | "needs_action" | "processing" | "unconfirmed", problem?: string, clientSecret?: string, intentId?: string | null): Promise<void> => {
+      await ctx.runMutation(internal.billingWorkspace.finish, { requestId: request._id, status, ...(problem ? { problem } : {}), ...(clientSecret ? { clientSecret } : {}), ...(intentId ? { intentId } : {}), ...(looking ? { checked: true } : {}) });
     };
     const customer = await customerOf(request.companyId, request.env, found.stripeCustomerId);
-    if (customer.kind === "unknown") return end("failed", UNREACHABLE);
+    if (customer.kind === "unknown") return request.kind === "pay_invoice" && looking ? end("unconfirmed", UNCONFIRMED_WORDS) : end("failed", UNREACHABLE);
     if (customer.kind === "none") {
       await ctx.runMutation(internal.billingWorkspace.storeProfile, { companyId: request.companyId, env: request.env, stripeCustomerId: null, methods: [] });
       return end(request.kind === "refresh" ? "done" : "failed", request.kind === "refresh" ? undefined : "There is no billing account in Stripe yet. Add a payment method or buy a plan first.");
@@ -485,21 +587,33 @@ export const run = internalAction({
           await ctx.runAction(internal.billingLock.recheck, { companyId: request.companyId });
           await syncCard();
         };
-        const current = await getPlatformInvoiceForPayment(invoiceId, false).then((answer) => (answer.kind === "refused" ? getPlatformInvoiceForPayment(invoiceId, true) : answer));
-        if (current.kind === "unavailable") return end("failed", UNREACHABLE);
+        const current = await invoiceWithPayment(invoiceId);
+        if (current.kind === "unavailable") return looking ? end("unconfirmed", UNCONFIRMED_WORDS) : end("failed", UNREACHABLE);
         if (current.kind !== "ok" || idOf(current.data.customer) !== cus) return end("failed", "That invoice isn't on this account.");
-        if (current.data.status === "paid") {
+        const reading = invoicePaymentState(current.data);
+        // Only an invoice Stripe itself calls paid is paid. Processing is its own state: never "paid", never paid twice.
+        if (reading.state === "paid") {
           await settle();
           return end("done");
         }
-        if (args.afterAuthentication) {
-          // Back from the bank's approval: paid now, or still waiting for Stripe to finish (it settles on its own).
-          const secret = invoicePaymentSecret(current.data);
+        if (reading.state === "processing") {
           await settle();
-          if (secret?.status === "processing" || secret?.status === "succeeded") return end("done");
-          return end("failed", "The bank didn't approve the payment, so nothing was charged. Try again, or use a different card.");
+          return end("processing", PROCESSING_WORDS, undefined, reading.paymentIntentId);
         }
-        if (current.data.status !== "open") return end("failed", "This invoice can't be paid: it isn't open.");
+        if (reading.state === "void") {
+          await settle();
+          return end("failed", "This invoice was canceled, so nothing is owed on it.");
+        }
+        if (reading.state === "requires_action" && reading.clientSecret && !args.afterAuthentication) {
+          // The bank is already waiting on the Owner for this invoice: that step is shown again, nothing new is started.
+          return end("needs_action", undefined, reading.clientSecret);
+        }
+        if (looking) {
+          // Back from the bank, or a status check: nothing is under way and the invoice is unpaid.
+          await settle();
+          return end("failed", args.afterAuthentication ? "The bank didn't approve the payment, so nothing was charged. Try again, or use a different card." : "This payment didn't go through, so nothing was taken for it. You can pay the invoice again.");
+        }
+        if (reading.state !== "open" && reading.state !== "uncollectible") return end("failed", "This invoice can't be paid: it isn't open.");
         let methodId = request.methodId ?? null;
         if (methodId) {
           const owns = await ownsMethod(cus, methodId);
@@ -517,14 +631,25 @@ export const run = internalAction({
         if (!methodId) return end("failed", "Add a payment method first, then pay the invoice.");
         // Keyed by this request: a retry after a lost answer is the same payment, never a second one.
         const paid = await payPlatformInvoice(invoiceId, methodId, `pay:${request._id}`);
-        if (paid.kind === "ok") {
+        // Whatever Stripe answered, the invoice is read again: its own status decides, never the answer alone.
+        const after = paid.kind === "ok" && paid.data.status === "paid" ? null : await invoiceWithPayment(invoiceId);
+        const afterReading = after?.kind === "ok" ? invoicePaymentState(after.data) : null;
+        if ((paid.kind === "ok" && paid.data.status === "paid") || afterReading?.state === "paid") {
           await settle();
-          return paid.data.status === "paid" ? end("done") : end("failed", "Stripe didn't confirm the payment yet. It will show here once it does.");
+          return end("done");
         }
-        if (paid.kind === "unavailable") return end("failed", "We couldn't confirm the payment with Stripe. Check your invoices in a minute before trying again; you won't be charged twice for this.");
+        if (afterReading?.state === "processing") {
+          await settle();
+          return end("processing", PROCESSING_WORDS, undefined, afterReading.paymentIntentId);
+        }
+        if (paid.kind === "ok" || paid.kind === "unavailable") {
+          // Stripe took the request but the outcome isn't readable yet, or the answer was lost: unconfirmed, then checked.
+          if (afterReading?.state === "requires_action" && afterReading.clientSecret) return end("needs_action", undefined, afterReading.clientSecret);
+          return end("unconfirmed", UNCONFIRMED_WORDS);
+        }
         // The bank wants the Owner to approve it (3-D Secure): the browser shows the bank's step with Stripe.js.
         if (paid.code === "invoice_payment_intent_requires_action" || /authenticat|requires_action/i.test(paid.message)) {
-          const secret = await paymentSecretFor(invoiceId);
+          const secret = afterReading?.clientSecret ? { clientSecret: afterReading.clientSecret } : await paymentSecretFor(invoiceId);
           if (secret) return end("needs_action", undefined, secret.clientSecret);
         }
         await settle();

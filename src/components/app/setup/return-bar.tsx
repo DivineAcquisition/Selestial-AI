@@ -14,6 +14,7 @@ import { useEffect, useRef } from "react";
 import { useCompany } from "@/components/app/company";
 import { ArrowLeft } from "@/components/icons";
 import { Button } from "@/components/ui/button";
+import { useQuietly } from "@/lib/app/report-failure";
 
 import { api } from "../../../../convex/_generated/api";
 import { setupDestination, type HandoffKind } from "../../../../convex/lib/setup/routes";
@@ -35,6 +36,7 @@ const WORDS: Record<HandoffKind, string> = {
 const FAILED = new Set(["failed", "expired", "declined", "error", "denied"]);
 
 export function ReturnToSetup() {
+  const quietly = useQuietly();
   const { companyId } = useCompany();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -45,8 +47,8 @@ export function ReturnToSetup() {
   useEffect(() => {
     if (!result || told.current === `${pathname}:${result}`) return;
     told.current = `${pathname}:${result}`;
-    if (FAILED.has(result)) void record({ companyId, href: pathname, phase: "failed" }).catch(() => undefined);
-  }, [result, pathname, record, companyId]);
+    if (FAILED.has(result)) quietly(record({ companyId, href: pathname, phase: "failed" }), "setup.return");
+  }, [result, pathname, record, companyId, quietly]);
   if (!view?.setup || view.setup.status !== "in_progress") return null;
   const kind = setupDestination(pathname);
   const step = view.setup.handoff?.step ?? view.setup.step;
@@ -60,7 +62,7 @@ export function ReturnToSetup() {
           variant="primary"
           size="sm"
           render={<Link href={`/app/setup?step=${encodeURIComponent(step)}&from=handoff`} />}
-          onClick={() => void record({ companyId, href: pathname, phase: "returned" }).catch(() => undefined)}
+          onClick={() => quietly(record({ companyId, href: pathname, phase: "returned" }), "setup.return")}
         >
           <ArrowLeft aria-hidden />
           Return to setup

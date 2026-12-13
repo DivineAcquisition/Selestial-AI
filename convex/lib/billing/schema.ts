@@ -242,6 +242,18 @@ export const billingTables = {
     reminderSentAt: v.optional(v.number()),
     /** Older rows only: when canceling the plan was last asked of Autumn. Selestial no longer cancels unpaid plans. */
     cancelTriedAt: v.optional(v.number()),
+    /**
+     * A payment for this invoice is processing (a bank debit Stripe is still settling). While it is, the lock is
+     * lifted provisionally (the Owner's decision of December 12, 2026) and the countdowns wait. A failure ends it
+     * and the lock comes back; the paid event resolves the row as usual.
+     */
+    processingSince: v.optional(v.number()),
+    /** The PaymentIntent that is processing, as Stripe named it. */
+    processingIntentId: v.optional(v.string()),
+    /** When Stripe's record of a processing payment was last read (the hourly sweep asks again every few hours). */
+    processingCheckedAt: v.optional(v.number()),
+    /** When a processing payment was last seen to fail (the lock came back). */
+    processingFailedAt: v.optional(v.number()),
     /** Set once: when the invoice stopped being unpaid, and why. */
     resolvedAt: v.optional(v.number()),
     resolution: v.optional(v.union(v.literal("paid"), v.literal("voided"), v.literal("canceled"), v.literal("lifted"))),
@@ -493,13 +505,24 @@ export const billingTables = {
     /** The card to pay with (pay_invoice); unset: the default. */
     methodId: v.optional(v.string()),
     details: v.optional(v.object({ name: v.string(), email: v.string(), address: addressValidator, language: v.optional(v.string()), reference: v.optional(v.string()), taxId: v.optional(v.object({ type: v.string(), value: v.string() })), removeTaxIds: v.array(v.string()) })),
-    status: v.union(v.literal("pending"), v.literal("needs_action"), v.literal("done"), v.literal("failed")),
+    /**
+     * pay_invoice only: "processing" means Stripe took the payment and is still settling it (a bank debit can take
+     * days): it is not paid. "unconfirmed" means Stripe's answer was lost, so the outcome is not known yet. Neither
+     * ever offers to pay again; both are checked with Stripe until they settle (reconcilePayments).
+     */
+    status: v.union(v.literal("pending"), v.literal("needs_action"), v.literal("processing"), v.literal("unconfirmed"), v.literal("done"), v.literal("failed")),
     /** Only while the bank asks the Owner to approve a payment (3-D Secure); cleared once it is settled. */
     clientSecret: v.optional(v.string()),
     problem: v.optional(v.string()),
+    /** When Stripe was last asked how a processing or unconfirmed payment stands. */
+    checkedAt: v.optional(v.number()),
+    /** How many times a processing or unconfirmed payment has been checked with Stripe. */
+    checks: v.optional(v.number()),
     createdAt: v.number(),
     updatedAt: v.number(),
-  }).index("by_company_created", ["companyId", "createdAt"]),
+  })
+    .index("by_company_created", ["companyId", "createdAt"])
+    .index("by_status_updated", ["status", "updatedAt"]),
 
   /**
    * The early-user offer (convex/earlyOffer.ts): one row per company that ever held or reserved a place,

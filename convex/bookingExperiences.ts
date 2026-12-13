@@ -41,7 +41,7 @@ import { publishedCatalog } from "./lib/services/store";
 import { startingCents } from "./lib/services/engine";
 import { CATEGORY_LABELS, type Category } from "./lib/services/spec";
 import { scheduleLabel } from "./lib/services/words";
-import { requireAdmitted, fileUrl } from "./lib/files/intake";
+import { requireAdmitted, fileUrl, fileView } from "./lib/files/intake";
 import { freshUpload } from "./lib/uploads";
 
 export const STALE_EXPERIENCE = "Someone else saved this experience after you opened it.";
@@ -644,7 +644,9 @@ export const checkUpload = managerMutation({
   args: { storageId: v.id("_storage") },
   handler: async (ctx, args) => {
     await claimImage(ctx, args.storageId);
-    return { url: await fileUrl(ctx, args.storageId) };
+    // A new image is held while it is checked, usually for a few seconds; the builder shows that, not a blank.
+    const view = await fileView(ctx, args.storageId);
+    return { url: view.url, gate: view.gate, words: view.words };
   },
 });
 

@@ -309,6 +309,8 @@ export default defineSchema({
     detected: v.optional(v.string()),
     scanner: v.optional(v.string()),
     reason: v.optional(v.string()),
+    /** Scans tried again after a failed one (at most SCAN_RETRIES); reset when a person asks for a new check. */
+    attempts: v.optional(v.number()),
     checkedAt: v.optional(v.number()),
     deletedAt: v.optional(v.number()),
     createdAt: v.number(),
@@ -317,6 +319,25 @@ export default defineSchema({
     .index("by_storage", ["storageId"])
     .index("by_status_updated", ["status", "updatedAt"])
     .index("by_company_created", ["companyId", "createdAt"]),
+
+  /**
+   * Unsaved edits kept for one person, in one company, on one record (convex/drafts.ts). Written when a save
+   * failed or met a newer version, so the edits survive a cleared browser or another device. Never credentials,
+   * payment details or file contents: only the form's own fields, capped in size. Gone after 14 days.
+   */
+  drafts: defineTable({
+    companyId: v.id("companies"),
+    memberId: v.id("members"),
+    scope: v.string(),
+    recordKey: v.string(),
+    /** The record's revision the edits started from: a different current one means a conflict to resolve. */
+    base: v.number(),
+    patch: v.string(),
+    savedAt: v.number(),
+    expiresAt: v.number(),
+  })
+    .index("by_member_record", ["companyId", "memberId", "scope", "recordKey"])
+    .index("by_expires", ["expiresAt"]),
 
   /**
    * When each sign-in session last confirmed its first and second factor (convex/lib/signInFactors.ts).

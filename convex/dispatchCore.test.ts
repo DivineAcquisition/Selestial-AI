@@ -4,10 +4,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { accepted, dispatchTestEnv, flush, PHONES, setup } from "../tests/dispatchHarness";
-import { addMember, company, HOUR, JOB_END, JOB_START, NOW, PRICE, refusal } from "../tests/harness";
+import { addMember, company, finishFileChecks, HOUR, JOB_END, JOB_START, NOW, PRICE, refusal } from "../tests/harness";
 import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { mockOutbox } from "./lib/messaging/provider";
+
+/** The first bytes of a real JPEG, so the upload check accepts the photo. */
+const JPEG_HEAD = new Uint8Array([0xff, 0xd8, 0xff, 0xe0]);
 
 type S = Awaited<ReturnType<typeof setup>>;
 
@@ -380,9 +383,10 @@ describe("Dispatch: the crew's photos are the company's to see, and only theirs"
     await s.t.mutation(api.links.checkInJob, { token: a.jobToken });
     const [oven] = (await s.t.query(api.links.job, { token: a.jobToken })).detail!.checklist;
     for (const [kind, key, itemId] of [["before", "before-photo-0001", undefined], ["item", "oven-photo-00001", oven.id]] as const) {
-      const storageId = await s.t.run(async (ctx) => ctx.storage.store(new Blob(["jpeg-bytes"], { type: "image/jpeg" })));
+      const storageId = await s.t.run(async (ctx) => ctx.storage.store(new Blob([JPEG_HEAD, "jpeg-bytes"], { type: "image/jpeg" })));
       await s.t.mutation(api.links.attachPhoto, { token: a.jobToken, storageId, kind, clientKey: key, itemId });
     }
+    await finishFileChecks(s.t);
     const photos = await s.as.query(api.dispatchViews.jobPhotos, { companyId: s.companyId, jobId: a.jobId });
     expect(photos.map((row) => [row.kind, row.by, row.item, typeof row.url])).toEqual([
       ["before", "Lena", null, "string"],
@@ -448,8 +452,12 @@ describe("Dispatch: a photo's address stops working", () => {
     const a = await accepted(s);
     vi.setSystemTime(JOB_START);
     await s.t.mutation(api.links.checkInJob, { token: a.jobToken });
-    const storageId = await s.t.run(async (ctx) => ctx.storage.store(new Blob(["jpeg-bytes"], { type: "image/jpeg" })));
+    const storageId = await s.t.run(async (ctx) => ctx.storage.store(new Blob([JPEG_HEAD, "jpeg-bytes"], { type: "image/jpeg" })));
     await s.t.mutation(api.links.attachPhoto, { token: a.jobToken, storageId, kind: "before", clientKey: "before-photo-0001" });
+    // Held while it is checked, then served.
+    const [held] = await s.as.query(api.dispatchViews.jobPhotos, { companyId: s.companyId, jobId: a.jobId, asOf: JOB_START });
+    expect(held.url).toBeNull();
+    await finishFileChecks(s.t);
 
     const [photo] = await s.as.query(api.dispatchViews.jobPhotos, { companyId: s.companyId, jobId: a.jobId, asOf: JOB_START });
     expect(photo.expiring).toBe(true);
@@ -462,7 +470,7 @@ describe("Dispatch: a photo's address stops working", () => {
     expect(ok.status).toBe(200);
     expect(ok.headers.get("content-type")).toBe("image/jpeg");
     expect(ok.headers.get("cache-control")).toMatch(/^private, max-age=\d+$/);
-    expect(await ok.text()).toBe("jpeg-bytes");
+    expect(new Uint8Array(await ok.arrayBuffer())).toEqual(new Uint8Array([...JPEG_HEAD, ...new TextEncoder().encode("jpeg-bytes")]));
 
     // A changed signature, a changed expiry, or another id: all a plain 404.
     expect((await s.t.fetch(path.replace(/sig=./, "sig=x"), { method: "GET" })).status).toBe(404);

@@ -476,6 +476,7 @@ export const NOT_EXPORTED: Readonly<Record<string, string>> = {
   sendIntents: "Internal bookkeeping for the sending check: the same facts are in each message and in the event log.",
   knowledgeErasures: "Work in progress erasing a person from Company Knowledge: it holds the erased name, which must not leave in an export.",
   knowledgePassages: "A search index rebuilt from approved knowledge entries, which are exported themselves.",
+  drafts: "Unsaved edits private to the member who made them, deleted after 14 days; what was saved is exported with its record.",
   conversations: "Chats are private to the member who wrote them until sharing exists; what a chat did to the business is exported as chatActionSteps, and its drafts as chatArtifacts.",
   knowledgeChunks: "A search index rebuilt from company knowledge and drafts, which are exported themselves.",
   chatUploads: "Internal file references for chat attachments; the files themselves are private to the member who uploaded them.",
