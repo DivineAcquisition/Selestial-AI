@@ -599,3 +599,34 @@ changed:
 Tests: `convex/agents/personAccess.test.ts` (6). Four of them fail on the code before this change: removal, a
 taken-away area, an approval decided after the person left, and a follow-up and a routine. Schema: additive
 `agentRoutines.stoppedWhy?`.
+
+## Section 24: SMS, email and notification infrastructure
+
+Audited against the one sending policy (`convex/lib/messaging/policy.ts` `checkSend`), checked when a message is
+planned and again in `messaging.claim` at the moment it goes, and against every direct provider call.
+
+| Before sending, verify | Where | State |
+| --- | --- | --- |
+| Company authorization | `company_suspended`, `sender_not_ready`, `no_plan` | Existed |
+| Agent permissions | `agent_paused`; the runtime gate and levels before a message is planned (section 18) | Existed |
+| Recipient validity | `no_address`, `not_registered` | Existed |
+| Consent and eligibility | `no_permission`; `conversation_owned` | Existed |
+| Suppression | `suppressed`; STOP, complaints and a carrier's opt-out (Telnyx 40300) become suppressions | Existed |
+| Sending windows | `quiet_hours` (held, sent when they end, asked again then); Recruiter's own sending hours | Existed |
+| Available balance | Held with its content kept while the messaging balance doesn't cover it; nothing charged | Existed |
+| Business record status | At send time, per kind: applicant and interview (`sendProblem`, `interviewChanged`), cleaner links and follow-ups, Care, invoices, Jobber quotes, bookings, Retention, Quality, Sales records; Dispatch texts carry a job or offer link that ending or cancelling closes | Existed; **test added** |
+| Existing attempts | `dedupeKey` on every message; a provider's lost answer is `unconfirmed` and reconciled inside the replay window, never resent blindly | Existed |
+| Still relevant | The same send-time checks; a refusal is final (`not_sent`, with its words) | Existed |
+
+States: `queued`, `held` (scheduled or waiting), `sending`, `sent` (accepted by the provider), `delivered` (only on
+the provider's delivery evidence), `failed`, `unconfirmed`, `not_sent` (refused, suppressed or cancelled, with the
+policy code). A draft or a message awaiting approval lives in Approvals or a draft until it is planned.
+
+Direct provider calls outside `messaging.ts` were each checked: Selestial's own mail (invitations, support replies,
+staff alerts, data-rights requests, notices to members, partner notices, the growth inbox under its own policy),
+platform texts, and the e-signature envelope for an accepted offer, which a manager sends and which re-checks the
+offer first. None sends a company's message to its customers, cleaners or applicants around the policy.
+
+New test: `convex/compliance.test.ts`, "never sends a held visit reminder once the visit is cancelled". The
+reminder is held for quiet hours with its job link, the visit is cancelled, and when quiet hours end it is
+`not_sent` ("The link was closed before the text went out.") and nothing goes.
