@@ -18,6 +18,7 @@ import { addLocalDays, startOfLocalDay } from "../time";
 import { cleanersSettings } from "./settings";
 import { cleanerCommitments } from "./schedule";
 import type { PersonnelKind } from "./schema";
+import { roomFor } from "../subscriptions/limits";
 
 export const KIND_WORDS: Record<PersonnelKind, string> = {
   pay_change: "Change pay",
@@ -182,6 +183,9 @@ export async function carryOut(ctx: MutationCtx, company: Doc<"companies">, requ
     }
     case "reinstate": {
       if (cleaner.status !== "suspended") return { ok: false, detail: "They are not suspended." };
+      // Reinstated counts toward the plan's active cleaners.
+      const room = await roomFor(ctx, company, "active_cleaners");
+      if (!room.ok) return { ok: false, detail: room.words };
       await setStatus(ctx, cleaner, "ready", actor);
       return { ok: true, detail: "Reinstated as active. Their requirements still decide whether work can be offered." };
     }

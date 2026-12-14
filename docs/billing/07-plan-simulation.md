@@ -14,9 +14,9 @@ The Owner's desired gross margin is **75.0%–80.0%**. Gross margin here is pric
 
 1. **Operate** at $299 in a normal month: 70.9% routed (below target). At the early-user $199: 57.8%.
 2. **Expand** at $499 with its provisional 10,000 credits: 56.6% routed in a normal month (below target), and its credits run out in 9 of 14 scenarios. With every lever below together: 70.3%. Price and allowance unchanged.
-3. **Client inbox triage on Essentials** reads 150 client messages a month for about $0.09 of provider cost (150 credits at the hypothetical 1 credit per message): it answers from records and templates, so reading is its only AI cost. Essentials stays at 74.2% (below target).
+3. **Client inbox triage on Launch** reads 150 client messages a month for about $0.09 of provider cost (150 credits at the hypothetical 1 credit per message): it answers from records and templates, so reading is its only AI cost. Essentials stays at 74.2% (below target).
 4. **Agent runtime runs** are the largest unmeasured cost: at the assumed level mix one run costs about $0.06 against 1 credit. With normal agent use, Operate falls to 57.0% and Expand to 39.9%. Measure real runs before any release.
-5. The team-limit exemption for companies on Operate or Expand before Essentials launches lasts while they stay on Operate or higher (confirmed December 13, 2026).
+5. The team-limit exemption for companies on Operate or Expand before Launch (Essentials) launches lasts while they stay on Operate or higher (confirmed December 13, 2026).
 
 ## Hypothetical rates (not approved)
 
@@ -31,7 +31,7 @@ The Owner's desired gross margin is **75.0%–80.0%**. Gross margin here is pric
 
 | Plan | Credits (approved rates) | Credits (hypothetical rates) | Total | Earlier illustrative total | With 25% more activity | Allowance |
 |---|---:|---:|---:|---:|---:|---:|
-| Essentials | 780 | 150 | 930 | 930 | 1,167 | 1,500 (approved) |
+| Launch | 780 | 150 | 930 | 930 | 1,167 | 1,500 (approved) |
 | Operate | 2,940 | 760 | 3,700 | 3,700 | 4,589 | 5,000 (approved) |
 | Expand | 6,230 | 2,530 | 8,760 | 8,760 | 10,919 | 10,000 (provisional) |
 
@@ -39,7 +39,7 @@ The Owner's desired gross margin is **75.0%–80.0%**. Gross margin here is pric
 
 Credits used / left after each scenario; a negative number means the allowance runs out.
 
-| Scenario | Essentials used / left | Operate used / left | Expand used / left |
+| Scenario | Launch used / left | Operate used / left | Expand used / left |
 |---|---:|---:|---:|
 | Normal month | 930 / 570 | 3,700 / 1,300 | 8,760 / 1,240 |
 | Normal plus 25% more activity | 1,167 / 333 | 4,589 / 411 | 10,919 / -919 |
@@ -62,20 +62,20 @@ Today's routing (legacy) against the proposed routing with its flags on (routed)
 
 | Plan | Scenario | Price | Provider cost, legacy | Provider cost, routed | Gross margin, legacy | Gross margin, routed | Against 75–80% | Contribution after referral (routed) |
 |---|---|---:|---:|---:|---:|---:|---|---:|
-| Essentials | Normal month | $129.00 | $21.36 | $19.20 | 72.6% | 74.2% | below target | 49.2% |
-| Essentials | Normal plus 25% more activity | $129.00 | $26.78 | $24.08 | 68.4% | 70.5% | below target | 45.5% |
-| Essentials | First month with imports | $129.00 | $46.66 | $40.16 | 52.9% | 58.0% | below target | 33.0% |
-| Essentials | Hiring spike | $129.00 | $36.41 | $29.91 | 60.9% | 65.9% | below target | 40.9% |
-| Essentials | High job volume | $129.00 | $21.45 | $19.28 | 72.5% | 74.2% | below target | 49.2% |
-| Essentials | Heavy chat use | $129.00 | $40.42 | $38.25 | 57.8% | 59.5% | below target | 34.5% |
-| Essentials | Repeated evidence review | $129.00 | $21.36 | $19.20 | 72.6% | 74.2% | below target | 49.2% |
-| Essentials | Creative-heavy month | $129.00 | $21.36 | $19.20 | 72.6% | 74.2% | below target | 49.2% |
-| Essentials | Quality readings with photos | $129.00 | $21.36 | $19.20 | 72.6% | 74.2% | below target | 49.2% |
-| Essentials | Commercial prospect research | $129.00 | $21.36 | $19.20 | 72.6% | 74.2% | below target | 49.2% |
-| Essentials | Agent runtime, normal use | $129.00 | $36.25 | $34.09 | 61.0% | 62.7% | below target | 37.7% |
-| Essentials | Background agents and repeated automation | $129.00 | $58.59 | $56.42 | 43.7% | 45.4% | below target | 20.4% |
-| Essentials | Multi-agent objectives | $129.00 | $53.46 | $51.30 | 47.7% | 49.4% | below target | 24.4% |
-| Essentials | Provider failures and retries | $129.00 | $24.04 | $21.61 | 70.5% | 72.4% | below target | 47.4% |
+| Launch | Normal month | $129.00 | $21.36 | $19.20 | 72.6% | 74.2% | below target | 49.2% |
+| Launch | Normal plus 25% more activity | $129.00 | $26.78 | $24.08 | 68.4% | 70.5% | below target | 45.5% |
+| Launch | First month with imports | $129.00 | $46.66 | $40.16 | 52.9% | 58.0% | below target | 33.0% |
+| Launch | Hiring spike | $129.00 | $36.41 | $29.91 | 60.9% | 65.9% | below target | 40.9% |
+| Launch | High job volume | $129.00 | $21.45 | $19.28 | 72.5% | 74.2% | below target | 49.2% |
+| Launch | Heavy chat use | $129.00 | $40.42 | $38.25 | 57.8% | 59.5% | below target | 34.5% |
+| Launch | Repeated evidence review | $129.00 | $21.36 | $19.20 | 72.6% | 74.2% | below target | 49.2% |
+| Launch | Creative-heavy month | $129.00 | $21.36 | $19.20 | 72.6% | 74.2% | below target | 49.2% |
+| Launch | Quality readings with photos | $129.00 | $21.36 | $19.20 | 72.6% | 74.2% | below target | 49.2% |
+| Launch | Commercial prospect research | $129.00 | $21.36 | $19.20 | 72.6% | 74.2% | below target | 49.2% |
+| Launch | Agent runtime, normal use | $129.00 | $36.25 | $34.09 | 61.0% | 62.7% | below target | 37.7% |
+| Launch | Background agents and repeated automation | $129.00 | $58.59 | $56.42 | 43.7% | 45.4% | below target | 20.4% |
+| Launch | Multi-agent objectives | $129.00 | $53.46 | $51.30 | 47.7% | 49.4% | below target | 24.4% |
+| Launch | Provider failures and retries | $129.00 | $24.04 | $21.61 | 70.5% | 72.4% | below target | 47.4% |
 | Operate | Normal month | $299.00 | $65.42 | $60.00 | 69.1% | 70.9% | below target | 45.9% |
 | Operate | Normal plus 25% more activity | $299.00 | $81.52 | $74.73 | 63.7% | 66.0% | below target | 41.0% |
 | Operate | First month with imports | $299.00 | $128.84 | $112.59 | 47.9% | 53.3% | below target | 28.3% |
@@ -125,7 +125,7 @@ Referral commission is 25% of the price for the first 3 paid invoices (draft par
 
 | Plan | Payment processing at list price | Platform | Support and implementation |
 |---|---:|---:|---:|
-| Essentials | $4.04 | $6.00 | $4.00 (About 10 minutes of support a month at 25 dollars an hour.) |
+| Launch | $4.04 | $6.00 | $4.00 (About 10 minutes of support a month at 25 dollars an hour.) |
 | Operate | $8.97 | $6.00 | $12.00 (About 20 minutes a month, plus guided setup and standard migration spread over a year.) |
 | Expand | $14.77 | $6.00 | $30.00 (Priority support and concierge implementation, about an hour a month spread over a year.) |
 
@@ -135,7 +135,7 @@ The provider budget the 75% target leaves at each price, and the credits it buys
 
 | Plan | Price | Provider budget at 75% | Provider cost per credit | Credits the budget covers | Allowance |
 |---|---:|---:|---:|---:|---:|
-| Essentials | $129.00 | $18.21 | $0.02 | 882 | 1,500 |
+| Launch | $129.00 | $18.21 | $0.02 | 882 | 1,500 |
 | Operate | $299.00 | $47.78 | $0.02 | 2,946 | 5,000 |
 | Expand | $499.00 | $73.98 | $0.02 | 3,909 | 10,000 |
 | Operate (early-user $199) | $199.00 | $25.68 | $0.02 | 1,583 | 5,000 |
@@ -160,7 +160,7 @@ Usage charging is the other lever: pricing Quality readings, Care readings and r
 
 ## Normal month, cost by task (routed)
 
-### Essentials
+### Launch
 
 | Task | Units | Credits | Rate basis | Provider cost | of which escalation | of which retries and failures | of which paid tools/media |
 |---|---:|---:|---|---:|---:|---:|---:|
@@ -233,10 +233,10 @@ The price the lower end of the target needs at each month's routed provider cost
 
 | Plan | Scenario | Gross margin (routed) | Provider budget for 75% | Price 75% needs |
 |---|---|---:|---:|---:|
-| Essentials | Normal month | 74.2% | $18.21 | $133.47 |
-| Essentials | Normal plus 25% more activity | 70.5% | $18.21 | $155.55 |
-| Essentials | Heavy chat use | 59.5% | $18.21 | $219.69 |
-| Essentials | Agent runtime, normal use | 62.7% | $18.21 | $200.85 |
+| Launch | Normal month | 74.2% | $18.21 | $133.47 |
+| Launch | Normal plus 25% more activity | 70.5% | $18.21 | $155.55 |
+| Launch | Heavy chat use | 59.5% | $18.21 | $219.69 |
+| Launch | Agent runtime, normal use | 62.7% | $18.21 | $200.85 |
 | Operate | Normal month | 70.9% | $47.78 | $354.32 |
 | Operate | Normal plus 25% more activity | 66.0% | $47.78 | $420.96 |
 | Operate | Heavy chat use | 51.2% | $47.78 | $620.54 |

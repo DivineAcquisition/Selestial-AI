@@ -38,6 +38,7 @@ import {
 import { allow } from "./lib/rateLimit";
 import { grantableRoleValidator } from "./lib/roles";
 import { email, text } from "./lib/text";
+import { assertRoom } from "./lib/subscriptions/limits";
 
 const MINUTE = 60 * 1000;
 /** Invitations made or sent again by one company in an hour. */
@@ -105,6 +106,8 @@ export const create = ownerMutation({
       }
     }
     await withinCompanyLimit(ctx);
+    // An invitation holds an office seat until it is accepted, revoked or expires.
+    await assertRoom(ctx, ctx.company, "office_users");
 
     const memberId = seat ? seat._id : await ctx.db.insert("members", { companyId: ctx.companyId, email: address, name, role: args.role, status: "invited", createdAt: now });
     if (seat) await ctx.db.patch(seat._id, { name, role: args.role, status: "invited" });
@@ -196,6 +199,8 @@ export const reissue = ownerMutation({
     await withinCompanyLimit(ctx);
 
     const now = Date.now();
+    // An invitation still open already holds its seat; one that expired or was revoked takes a seat again.
+    if (!(seat.status === "invited" && invitation.status === "pending" && invitation.expiresAt > now)) await assertRoom(ctx, ctx.company, "office_users");
     const { delivery, answer } = plannedDelivery(now);
     // A new public id is what stops the old link: its signature no longer names anything.
     const publicId = newPublicId();

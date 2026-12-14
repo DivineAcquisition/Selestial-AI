@@ -35,7 +35,7 @@ describe("the pricing page", () => {
   it("shows the three cards once Essentials is public, with their prices and calls to action", () => {
     const view = pricingView(launched, null, NOW);
     expect(view.cards.map((card) => [card.id, card.price?.text ?? null, card.cta.label, card.cta.href])).toEqual([
-      ["essentials", "$129", "Get Started", signupPath("essentials")],
+      ["essentials", "$129", "Get Started with Launch", signupPath("essentials")],
       ["operate", "$299", "Get Started with Operate", signupPath("operate")],
       ["expand", null, "Join the Expand Waitlist", "/waitlist/expand"],
     ]);
