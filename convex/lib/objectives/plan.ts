@@ -14,6 +14,8 @@ import { deadlineWords, resolveDeadline, type Deadline, DAY_MS } from "./dates";
 import { objectivesOff } from "./guard";
 import { DISPATCH_ACTIONS, DISPATCH_KIND, DISPATCH_METRIC, DISPATCH_WITH_YOU, openShortage, uncoveredSoon, weekAhead, WINDOW_DAYS } from "./dispatch";
 import { cleanerFacts, measure, normalizeZip, RECRUITER_ACTIONS, RECRUITER_KIND, RECRUITER_METRIC, RECRUITER_WITH_YOU } from "./recruiter";
+import { inactiveCohort, RETENTION_ACTIONS, RETENTION_KIND, RETENTION_METRIC, RETENTION_WITH_YOU } from "./retention";
+import { dollars, recurringValues, SALES_ACTIONS, SALES_DISCOUNT_ACTION, SALES_KIND, SALES_METRIC, SALES_WITH_YOU } from "./sales";
 
 type Ctx = QueryCtx | MutationCtx;
 
@@ -34,7 +36,23 @@ export type DispatchRequest = {
   deadline?: Deadline;
   request?: string;
 };
-export type ObjectiveRequest = RecruiterRequest | DispatchRequest;
+export type SalesRequest = {
+  kind: typeof SALES_KIND;
+  mode: "add" | "reach";
+  amountCents: number;
+  deadline: Deadline;
+  allowDiscounts?: boolean;
+  request?: string;
+};
+export type RetentionRequest = {
+  kind: typeof RETENTION_KIND;
+  amountCents: number;
+  deadline: Deadline;
+  inactiveDays?: number;
+  discountCeiling?: number;
+  request?: string;
+};
+export type ObjectiveRequest = RecruiterRequest | DispatchRequest | SalesRequest | RetentionRequest;
 
 export type Need =
   | { kind: "question"; key: string; words: string; choices?: { value: string; label: string }[] }
@@ -58,7 +76,11 @@ export type PlanCard = {
   withYou: string[];
   approvals: { action: string; label: string }[];
   usage: { maxRuns: number; words: string };
-  scope: { kind: typeof RECRUITER_KIND; needId?: Id<"hiringNeeds">; zips: string[]; minWeekdays: number } | { kind: typeof DISPATCH_KIND; leadHours: number; windowDays: number };
+  scope:
+    | { kind: typeof RECRUITER_KIND; needId?: Id<"hiringNeeds">; zips: string[]; minWeekdays: number }
+    | { kind: typeof DISPATCH_KIND; leadHours: number; windowDays: number }
+    | { kind: typeof SALES_KIND; mode: "add" | "reach"; allowDiscounts: boolean }
+    | { kind: typeof RETENTION_KIND; inactiveDays: number; discountCeiling: number };
   scopeWords: string[];
   steps: Step[];
   needs: Need[];
@@ -73,6 +95,8 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 export async function planFor(ctx: Ctx, access: Access, request: ObjectiveRequest, now: number): Promise<PlanResult> {
   if (request.kind === RECRUITER_KIND) return recruiterPlan(ctx, access, request, now);
   if (request.kind === DISPATCH_KIND) return dispatchPlan(ctx, access, request, now);
+  if (request.kind === SALES_KIND) return salesPlan(ctx, access, request, now);
+  if (request.kind === RETENTION_KIND) return retentionPlan(ctx, access, request, now);
   return { ok: false, why: "That kind of objective isn't supported yet." };
 }
 
@@ -80,6 +104,8 @@ export async function planFor(ctx: Ctx, access: Access, request: ObjectiveReques
 export function requestFromRevision(revision: Pick<Doc<"objectiveRevisions">, "scope" | "target" | "deadlineAt">): ObjectiveRequest {
   const scope = revision.scope;
   if (scope.kind === DISPATCH_KIND) return { kind: DISPATCH_KIND, target: revision.target, leadHours: scope.leadHours, ...(revision.deadlineAt ? { deadline: { kind: "at", at: revision.deadlineAt } } : {}) };
+  if (scope.kind === SALES_KIND) return { kind: SALES_KIND, mode: scope.mode, amountCents: revision.target, deadline: { kind: "at", at: revision.deadlineAt ?? 0 }, allowDiscounts: scope.allowDiscounts };
+  if (scope.kind === RETENTION_KIND) return { kind: RETENTION_KIND, amountCents: revision.target, deadline: { kind: "at", at: revision.deadlineAt ?? 0 }, inactiveDays: scope.inactiveDays, discountCeiling: scope.discountCeiling };
   return { kind: RECRUITER_KIND, target: revision.target, deadline: { kind: "at", at: revision.deadlineAt ?? 0 }, needId: scope.needId, zips: scope.zips, minWeekdays: scope.minWeekdays };
 }
 
@@ -286,6 +312,137 @@ async function recruiterPlan(ctx: Ctx, access: Access, request: RecruiterRequest
       steps,
       needs,
       canStart,
+    },
+  };
+}
+
+// ── Sales: net recurring monthly value ─────────────────────────────────────────────────────────────
+
+async function salesPlan(ctx: Ctx, access: Access, request: SalesRequest, now: number): Promise<PlanResult> {
+  const company = access.company;
+  const amount = Math.round(request.amountCents);
+  if (!Number.isFinite(amount) || amount < 10_000 || amount > 100_000_000) return { ok: false, why: "Give an amount between $100 and $1,000,000 a month." };
+  const at = resolveDeadline(request.deadline, now, company.timezone);
+  if (typeof at !== "number") return { ok: false, why: at.error };
+  const needs: Need[] = [];
+  const off = await objectivesOff(ctx, company._id);
+  if (off) needs.push({ kind: "off", words: off });
+  // Revenue is the Owner's to see (role-based financial visibility, decision D18): only the Owner plans or starts it.
+  if (access.role !== "owner") needs.push({ kind: "locked", words: "Revenue objectives are the Owner's: amounts are shown to the Owner only. Ask the Owner to start this one." });
+  const state = await availability(ctx, access, "sales");
+  if (!state.ok) needs.push({ kind: "locked", words: `${state.why} You can still follow up quotes yourself from Sales.`, ...(state.fix === "plan" ? { href: "/app/settings/billing" } : state.fix === "settings" ? { href: "/app/settings/agents" } : {}) });
+  const now$ = await recurringValues(ctx, company, now);
+  const active = now$.values.filter((row) => row.cents > 0);
+  const target = amount;
+  if (request.mode === "reach" && now$.total >= amount) return { ok: false, why: `Recurring service is already ${dollars(now$.total)} a month, at or above ${dollars(amount)}. Try "add" an amount instead.` };
+  const gap = request.mode === "add" ? amount : amount - now$.total;
+  const actions: string[] = [...SALES_ACTIONS, ...(request.allowDiscounts ? [SALES_DISCOUNT_ACTION] : [])];
+  const approvals: PlanCard["approvals"] = [];
+  for (const action of actions) {
+    const authority = await authorityFor(ctx, company._id, action, now);
+    if (authority.kind === "level" && authority.level === "propose") approvals.push({ action, label: actionDef(action)?.label ?? action });
+  }
+  const facts: PlanCard["facts"] = [
+    { label: "Recurring customers now", value: active.length, source: "Recurring plans" },
+    { label: "Paused now", value: now$.values.filter((row) => row.why === "paused").length, source: "Recurring plans" },
+  ];
+  const average = active.length ? Math.round(now$.total / active.length) : null;
+  const summary = [
+    `Recurring service is ${dollars(now$.total)} a month today, from ${plural(active.length, "plan")}${now$.partial ? " (read in part: the company has more plans than one read covers)" : ""}.`,
+    average ? `At about ${dollars(average)} a month per customer, ${dollars(gap)} is roughly ${Math.ceil(gap / average)} more recurring customers, before any losses.` : "There's no recurring service yet to estimate from, so how many customers this takes isn't known.",
+    "This counts scheduled recurring service value, not cash collected, and never quotes that haven't become a recurring plan.",
+  ].join(" ");
+  const maxRuns = 40;
+  return {
+    ok: true,
+    card: {
+      kind: SALES_KIND,
+      type: "target",
+      title: request.mode === "add" ? `Add ${dollars(amount)} a month in recurring service` : `Reach ${dollars(amount)} a month in recurring service`,
+      metric: { ...SALES_METRIC },
+      target,
+      deadline: { at, words: deadlineWords(at, company.timezone) },
+      lead: "sales",
+      facts,
+      summary,
+      firstSteps: "Follow up open quotes and inquiries with your approved prices, and offer one-time customers a recurring plan at the times they choose.",
+      withYou: [...SALES_WITH_YOU],
+      approvals,
+      usage: { maxRuns, words: `Sales is woken at most every 12 hours, up to ${maxRuns} runs before you're asked to renew. Reading recurring value uses no credits.` },
+      scope: { kind: SALES_KIND, mode: request.mode, allowDiscounts: Boolean(request.allowDiscounts) },
+      scopeWords: [
+        request.mode === "add" ? `Counts the net change from ${dollars(now$.total)} a month: new and grown plans add, lost, shrunk and paused plans subtract.` : `Counts the total recurring value a month, against ${dollars(amount)}.`,
+        "A plan's value is its price in force today times its visits per year, divided by twelve. A price change waiting for you isn't used.",
+        request.allowDiscounts ? "Discounts inside your rules are allowed; anything beyond them comes to you." : "No discounts: any price below your rates comes to you.",
+      ],
+      steps: [{ key: "grow", agent: "sales", words: "Follow up open quotes and inquiries, answer with approved prices, and confirm the times customers choose.", allowedActions: actions, dependsOn: [], cadenceHours: 12, maxRuns }],
+      needs,
+      canStart: !needs.length,
+    },
+  };
+}
+
+// ── Retention: recovered bookings ───────────────────────────────────────────────────────────────────
+
+async function retentionPlan(ctx: Ctx, access: Access, request: RetentionRequest, now: number): Promise<PlanResult> {
+  const company = access.company;
+  const amount = Math.round(request.amountCents);
+  if (!Number.isFinite(amount) || amount < 5_000 || amount > 10_000_000) return { ok: false, why: "Give an amount between $50 and $100,000." };
+  const ceiling = Math.round((request.discountCeiling ?? 0) * 10) / 10;
+  if (ceiling < 0 || ceiling > 50) return { ok: false, why: "Keep the discount ceiling between 0% and 50%." };
+  const inactiveDays = Math.round(request.inactiveDays ?? 60);
+  if (inactiveDays < 14 || inactiveDays > 730) return { ok: false, why: "Count customers inactive between 14 days and 2 years." };
+  const at = resolveDeadline(request.deadline, now, company.timezone);
+  if (typeof at !== "number") return { ok: false, why: at.error };
+  const needs: Need[] = [];
+  const off = await objectivesOff(ctx, company._id);
+  if (off) needs.push({ kind: "off", words: off });
+  if (access.role !== "owner") needs.push({ kind: "locked", words: "Revenue objectives are the Owner's: amounts are shown to the Owner only. Ask the Owner to start this one." });
+  const state = await availability(ctx, access, "retention");
+  if (!state.ok) needs.push({ kind: "locked", words: `${state.why} You can still reach out to past customers yourself.`, ...(state.fix === "plan" ? { href: "/app/settings/billing" } : state.fix === "settings" ? { href: "/app/settings/agents" } : {}) });
+  const cohort = await inactiveCohort(ctx, company._id, inactiveDays, now);
+  if (!cohort.members.length) needs.push({ kind: "setup", words: `No customer has been inactive ${inactiveDays} days or more, so there's no one to win back yet. Try a shorter period.`, href: "/app/agents/retention" });
+  const approvals: PlanCard["approvals"] = [];
+  for (const action of RETENTION_ACTIONS) {
+    const authority = await authorityFor(ctx, company._id, action, now);
+    if (authority.kind === "level" && authority.level === "propose") approvals.push({ action, label: actionDef(action)?.label ?? action });
+  }
+  const maxRuns = 40;
+  return {
+    ok: true,
+    card: {
+      kind: RETENTION_KIND,
+      type: "target",
+      title: `Win back ${dollars(amount)} in bookings from past customers`,
+      metric: { ...RETENTION_METRIC },
+      target: amount,
+      deadline: { at, words: deadlineWords(at, company.timezone) },
+      lead: "retention",
+      facts: [
+        { label: `Inactive ${inactiveDays}+ days`, value: cohort.members.length, source: "Visits" },
+        { label: "Left out: open serious case or complaint", value: cohort.excluded.serious, source: "Retention cases" },
+      ],
+      summary: [
+        cohort.members.length ? `${plural(cohort.members.length, "customer")} ${cohort.members.length === 1 ? "hasn't" : "haven't"} had a visit in ${inactiveDays} days or more and ${cohort.members.length === 1 ? "has" : "have"} nothing scheduled.` : `No customer is inactive ${inactiveDays} days or more yet.`,
+        cohort.excluded.serious ? `${plural(cohort.excluded.serious, "customer")} with an open complaint or serious concern ${cohort.excluded.serious === 1 ? "is" : "are"} left out.` : "",
+        cohort.partial ? "The company has more customers than one read covers, so the group was read in part." : "",
+        "Counts confirmed bookings that follow return outreach, at their price after any discount. It doesn't claim outreach caused every booking.",
+      ]
+        .filter(Boolean)
+        .join(" "),
+      firstSteps: "Open a return case for each eligible customer and send a return offer within your discount ceiling, under your contact rules.",
+      withYou: [...RETENTION_WITH_YOU],
+      approvals,
+      usage: { maxRuns, words: `Retention is woken at most every 12 hours, up to ${maxRuns} runs before you're asked to renew. Reading bookings uses no credits.` },
+      scope: { kind: RETENTION_KIND, inactiveDays, discountCeiling: ceiling },
+      scopeWords: [
+        `Customers inactive ${inactiveDays}+ days with nothing scheduled; anyone with an open complaint or serious concern is left out. Eligibility is checked again before each message.`,
+        ceiling ? `Return offers stay within a ${ceiling}% discount. A booking discounted more is shown but not counted.` : "No discounts. A discounted booking is shown but not counted.",
+        "A cancelled booking stops counting. Replies are shown as progress, never as value.",
+      ],
+      steps: [{ key: "win_back", agent: "retention", words: `Reach out to customers inactive ${inactiveDays}+ days with a return offer within ${ceiling}%, and hand interested replies to Sales.`, allowedActions: [...RETENTION_ACTIONS], dependsOn: [], cadenceHours: 12, maxRuns }],
+      needs,
+      canStart: !needs.length,
     },
   };
 }

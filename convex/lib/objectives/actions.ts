@@ -9,11 +9,14 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import type { Access } from "../../agents/chat/start";
 import { notFound, userError } from "../errors";
-import { baselineFor, close, currentRevision, logEvent } from "./engine";
+import { amountOf, baselineFor, close, currentRevision, logEvent } from "./engine";
 import { objectivesOff } from "./guard";
 import { mayMove } from "./lifecycle";
 import { planFor, requestFromRevision, type ObjectiveRequest, type PlanCard } from "./plan";
 import { RECRUITER_KIND } from "./recruiter";
+import { seesAmounts } from "./visibility";
+import { RETENTION_KIND } from "./retention";
+import { SALES_KIND } from "./sales";
 import type { changeValidator, requestValidator } from "./validators";
 
 export const objectiveHref = (id: Id<"objectives">) => `/app/objectives/${id}`;
@@ -147,7 +150,7 @@ export async function resumeObjective(ctx: MutationCtx, who: Access, args: { obj
 export async function cancelObjective(ctx: MutationCtx, who: Access, args: { objectiveId: Id<"objectives">; note?: string }) {
   const objective = await ownedObjective(ctx, who, args.objectiveId);
   if (objective.state === "closed") return { ok: true };
-  await close(ctx, objective, "cancelled", `Stopped by ${who.member.name || "a manager"}${args.note ? `: ${args.note.slice(0, 200)}` : ""}. Applicants, cleaners and anything already sent are unchanged.`, { kind: "member", memberId: who.member._id });
+  await close(ctx, objective, "cancelled", `Stopped by ${who.member.name || "a manager"}${args.note ? `: ${args.note.slice(0, 200)}` : ""}. Nothing it touched is cancelled: bookings, recurring plans, applicants, cleaners and anything already sent stay as they are.`, { kind: "member", memberId: who.member._id });
   return { ok: true };
 }
 
@@ -162,23 +165,31 @@ export async function reviseObjective(ctx: MutationCtx, who: Access, args: { obj
   if (objective.revision !== args.revision) throw userError("The plan changed since you looked. Review the latest version.");
   const reason = args.reason.trim();
   if (!reason) throw userError("Say why it's changing.");
+  // A money objective's target and terms are the Owner's to change (D18). Pausing and stopping stay open to Managers.
+  if (!seesAmounts(objective, who.role)) throw userError("Only the Owner changes a revenue objective. You can still pause or stop it.");
   const current = (await currentRevision(ctx, objective))!;
   const was = requestFromRevision(current);
-  const changed =
+  const changed: ObjectiveRequest =
     was.kind === RECRUITER_KIND
       ? { ...was, target: args.change.target ?? was.target, deadline: args.change.deadline ?? was.deadline, zips: args.change.zips ?? was.zips, minWeekdays: args.change.minWeekdays ?? was.minWeekdays }
-      : { ...was, target: args.change.target ?? was.target, ...(args.change.deadline ? { deadline: args.change.deadline } : {}), leadHours: args.change.leadHours ?? was.leadHours };
+      : was.kind === SALES_KIND
+        ? { ...was, amountCents: args.change.target ?? was.amountCents, deadline: args.change.deadline ?? was.deadline, allowDiscounts: args.change.allowDiscounts ?? was.allowDiscounts }
+        : was.kind === RETENTION_KIND
+          ? { ...was, amountCents: args.change.target ?? was.amountCents, deadline: args.change.deadline ?? was.deadline, discountCeiling: args.change.discountCeiling ?? was.discountCeiling }
+          : { ...was, target: args.change.target ?? was.target, ...(args.change.deadline ? { deadline: args.change.deadline } : {}), leadHours: args.change.leadHours ?? was.leadHours };
   const plan = await planFor(ctx, who, changed, Date.now());
   if (!plan.ok) throw userError(plan.why);
   const card = plan.card;
   const changes: string[] = [];
-  if (card.target !== current.target) changes.push(`Target ${current.target} → ${card.target}${card.target < current.target ? " (lower)" : ""}`);
+  if (card.target !== current.target) changes.push(`Target ${amountOf(objective, current.target)} → ${amountOf(objective, card.target)}${card.target < current.target ? " (lower)" : ""}`);
   if ((card.deadline?.at ?? null) !== (current.deadlineAt ?? null)) changes.push(`Deadline → ${card.deadline?.words ?? "none"}`);
   if (card.scope.kind === RECRUITER_KIND && current.scope.kind === RECRUITER_KIND) {
     if (card.scope.zips.join(",") !== current.scope.zips.join(",")) changes.push(`Area → ${card.scope.zips.length} ZIP codes`);
     if (card.scope.minWeekdays !== current.scope.minWeekdays) changes.push(`Availability → at least ${card.scope.minWeekdays} weekdays`);
   }
   if (card.scope.kind === "dispatch.coverage" && current.scope.kind === "dispatch.coverage" && card.scope.leadHours !== current.scope.leadHours) changes.push(`Checked ${current.scope.leadHours} → ${card.scope.leadHours} hours ahead`);
+  if (card.scope.kind === SALES_KIND && current.scope.kind === SALES_KIND && card.scope.allowDiscounts !== current.scope.allowDiscounts) changes.push(card.scope.allowDiscounts ? "Discounts inside your rules allowed" : "No discounts from now on");
+  if (card.scope.kind === RETENTION_KIND && current.scope.kind === RETENTION_KIND && card.scope.discountCeiling !== current.scope.discountCeiling) changes.push(`Discount ceiling ${current.scope.discountCeiling}% → ${card.scope.discountCeiling}%`);
   if (!changes.length) return { confirmed: false, changes, effects: ["Nothing would change."] };
   const effects =
     objective.state === "active"

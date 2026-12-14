@@ -29,6 +29,7 @@ Resume from here. Each entry is verified work only; anything not yet run says so
 | D11 | Rollout (revised 13 Dec 2026) | **On for every company, with kill switches.** No settings row means on; nothing starts without a person pressing Start. Selestial staff can switch one company off (`objectives.setAvailability`, admin only, with a reason, recorded as `objectives.disabled`/`objectives.enabled`, shown in the staff console). The Owner can stop objective work from the Objectives page (`objectives.setStopped`). `OBJECTIVES_PAUSED=1` halts all objective work and starts on the deployment. Each blocks objective-owned work and new starts only. |
 | D16 | Delivery and ownership (13 Dec 2026) | One session owns Objectives from #318 through phase 7. Each phase lands as its own PR and is merged once CI is green and checked; merging deploys it. The staff off switch, the Owner's stop and `OBJECTIVES_PAUSED=1` stay the way to halt it. |
 | D17 | Live behaviour (13 Dec 2026) | Built and proven with provider doubles and convex-test. No real messages, charges or ads. Each phase lists exactly which live behaviour stayed unverified. |
+| D18 | Money on objectives (14 Dec 2026) | Follows the app's role-based financial visibility: amounts are the Owner's. Only the Owner plans, starts or changes a revenue objective. Others who can see it get its state, health, blockers and progress as a share of the target (`unit: "share"`), with dollar figures in words replaced; they can still pause or stop it. |
 
 ## Audit (reference commit b0ddd269)
 
@@ -51,7 +52,7 @@ Remaining audit items are recorded per phase below as they are traced.
 
 - [x] 1. Shared contracts + Recruiter slice (see "Phase 1" below)
 - [x] 2. Dispatch, scheduler recovery, staffing handoff, Today/onboarding/approvals/notifications
-- [ ] 3. Sales + Retention
+- [x] 3. Sales + Retention
 - [ ] 4. Care + Quality
 - [ ] 5. Marketing + Prospector
 - [ ] 6. Shared objectives and adaptation
@@ -136,4 +137,43 @@ Remaining audit items are recorded per phase below as they are traced.
   and the staff switch), `objectivesScreens.test.ts`, the rule and component tests, the navigation test, and the
   browser checks (16).
 - **Not run here**: backend journeys (they need a Clerk development key).
+
+## Phase 3 — Revenue: Sales and Retention (done, verified by tests; branch `claude/objectives-phase-3`)
+
+- **Sales, `sales.net_recurring`** (`lib/objectives/sales.ts`): "add $X" (net change) or "reach $X" (total) a month
+  in **scheduled recurring service value**, labelled as such: not cash collected, never a quote that hasn't become a
+  recurring plan. A plan's value is its price in force today × visits per year ÷ 12, one rounding, whole cents
+  (weekly 52 per weekday, every 2 weeks 26, every 4 weeks 13, monthly 12, twice monthly 24). A confirmed plan counts
+  from booking even if its first visit is later; a pending one doesn't; a paused one counts nothing while paused; an
+  ended one is lost. The baseline keeps each plan's value at the start, so the net is per plan: adding $5,000 and
+  losing $1,000 reads $4,000. Evidence: one row per plan that moved, with the signed change, updated in place with
+  the correction kept. Sales may follow up, reply with approved prices and confirm the times customers choose;
+  in-band discounts only when allowed. "Keep the goal but drop discounts" is a revision (`allowDiscounts`).
+- **Retention, `retention.recovered_bookings`** (`lib/objectives/retention.ts`): the cohort is fixed at the start
+  (stored as the baseline's ids): active customers whose last completed visit is at least N days old (default 60),
+  with nothing scheduled, leaving out anyone with an open serious concern, a held case or an open recovery case.
+  Counted: a confirmed booking made after the start by a cohort customer who had a return (reactivation) case opened
+  after the start and before the booking, at its own price after discount, whole cents. Shown but not counted: no
+  return outreach, not confirmed, cancelled (the booking or its visit), discounted past the ceiling. It never claims
+  outreach caused a booking. Retention's own send path re-checks consent, opt-outs, quiet hours and open cases at
+  delivery; the objective sends nothing itself.
+- **Engine**: baselines and reconcilers for both kinds; agent names from `AGENT_PROFILES` in log lines; amounts in
+  the objective's unit (`amountOf`); a "read in part" event when a company has more records than one check reads;
+  ending words per kind ("nothing is cancelled").
+- **Visibility (D18)**: `lib/objectives/visibility.ts`; applied in `list`, `plan`, `detail` and the chat tools
+  (`list_objectives`, `explain_objective`, change previews). Revising a money objective is Owner-only on the server.
+- **Chat**: `plan_objective` takes the two kinds (amount in dollars, kept in cents; mode add/reach, asked when
+  unclear); `change_objective` takes `amount`, `allowDiscounts`, `discountCeiling`.
+- **Screens**: progress in dollars, or "N% of the way · Amounts: Owner only"; net change / still to go tiles; kind-
+  specific empty evidence; the change panel takes dollars and the discount controls, and is hidden from those who
+  can't change it.
+- **Tests**: `convex/objectivesRevenue.test.ts` (7): cadence → monthly cents; +$5,000 −$1,000 = $4,000 net; every
+  win-back counting rule; masking; Sales end to end over real recurring plans made by bookings (baseline, a new plan
+  counted, an ended plan subtracted, Manager sees only the share and can't change it but can pause, discounts change
+  previewed); Retention end to end (a return case then a confirmed booking counts; cancelling its visit drops it;
+  the agent's instructions carry the ceiling and the complaint rule); a serious concern keeps a customer out.
+- **Not done / follow-ups**: a hard per-objective cap on the discount inside Retention's own offer action (today the
+  ceiling is in the agent's instructions and in counting, and offers above the Owner's Retention limits already need
+  approval); collected cash and partial refunds as separate metrics; capacity check with Dispatch on the Sales plan
+  card (phase 6). **Not verified live**: real agent runs (no model calls in tests).
 

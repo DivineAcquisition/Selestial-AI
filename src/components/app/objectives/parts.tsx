@@ -19,6 +19,8 @@ export type ObjectiveRow = {
   actual: number;
   target: number;
   unit: string;
+  /** True when the amounts are the Owner's and this person sees progress as a share of the target. */
+  amountsHidden?: boolean;
   deadlineWords: string | null;
   measuredAt: number | null;
   standing?: { counted: number; eligible: number; excluded: number; exceptions: number } | null;
@@ -41,6 +43,17 @@ export function HealthBadge({ row }: { row: Pick<ObjectiveRow, "state" | "health
   return <span className={cn("inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium", tone)}>{words}</span>;
 }
 
+/** An amount in the objective's own unit: dollars for money (whole cents on the record), plain counts otherwise. */
+export function amountWords(value: number, unit: string): string {
+  if (unit === "cents") {
+    const sign = value < 0 ? "\u2212" : "";
+    const abs = Math.abs(Math.round(value));
+    return `${sign}$${(abs / 100).toLocaleString("en-US", { minimumFractionDigits: abs % 100 ? 2 : 0, maximumFractionDigits: 2 })}`;
+  }
+  if (unit === "%" || unit === "share") return `${value}%`;
+  return String(value);
+}
+
 /** Actual against target as a bar, with the numbers written out for screen readers and everyone else. */
 export function Progress({ actual, target, unit, className }: { actual: number; target: number; unit: string; className?: string }) {
   if (unit === "%") {
@@ -60,16 +73,35 @@ export function Progress({ actual, target, unit, className }: { actual: number; 
       </div>
     );
   }
-  const pct = target > 0 ? Math.min(100, Math.round((actual / target) * 100)) : 0;
+  if (unit === "share") {
+    // A revenue objective seen by someone other than the Owner: how far along, never the amounts.
+    const share = Math.max(0, Math.min(100, actual));
+    return (
+      <div className={cn("grid gap-1", className)}>
+        <div className="flex items-baseline justify-between gap-2 text-sm">
+          <span className="font-semibold tabular-nums text-strong">
+            {share}% <span className="font-normal text-muted-foreground">of the way</span>
+          </span>
+          <span className="text-xs text-muted-foreground">Amounts: Owner only</span>
+        </div>
+        <div role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={share} aria-label={`${share}% of the way to the target. Amounts are shown to the Owner only.`} className="h-2 overflow-hidden rounded-full bg-brand-500/10">
+          <div className="h-full rounded-full bg-brand-500 transition-[width] duration-500 motion-reduce:transition-none" style={{ width: `${share}%` }} />
+        </div>
+      </div>
+    );
+  }
+  const pct = target > 0 ? Math.max(0, Math.min(100, Math.round((actual / target) * 100))) : 0;
+  const money = unit === "cents";
+  const shown = money ? `${amountWords(actual, unit)} of ${amountWords(target, unit)}` : `${actual} of ${target} ${unit}`;
   return (
     <div className={cn("grid gap-1", className)}>
       <div className="flex items-baseline justify-between gap-2 text-sm">
         <span className="font-semibold tabular-nums text-strong">
-          {actual} <span className="font-normal text-muted-foreground">of {target} {unit}</span>
+          {money ? amountWords(actual, unit) : actual} <span className="font-normal text-muted-foreground">of {money ? amountWords(target, unit) : `${target} ${unit}`}</span>
         </span>
         <span className="text-xs tabular-nums text-muted-foreground">{pct}%</span>
       </div>
-      <div role="progressbar" aria-valuemin={0} aria-valuemax={target} aria-valuenow={actual} aria-label={`${actual} of ${target} ${unit} verified`} className="h-2 overflow-hidden rounded-full bg-brand-500/10">
+      <div role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label={`${shown} verified`} className="h-2 overflow-hidden rounded-full bg-brand-500/10">
         <div className="h-full rounded-full bg-brand-500 transition-[width] duration-500 motion-reduce:transition-none" style={{ width: `${pct}%` }} />
       </div>
     </div>

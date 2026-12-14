@@ -23,6 +23,8 @@ import { objectiveSettings, objectivesOff, objectivesPaused } from "./lib/object
 import { HEALTH_WORDS, RESULT_WORDS, STATE_WORDS } from "./lib/objectives/lifecycle";
 import { planFor, requestFromRevision, type ObjectiveRequest } from "./lib/objectives/plan";
 import { RECRUITER_KIND } from "./lib/objectives/recruiter";
+import { HIDDEN_WORDS, maskMoney, seesAmounts, shareOf, SHARE_UNIT } from "./lib/objectives/visibility";
+import type { Role } from "./lib/roles";
 import { changeValidator, requestValidator } from "./lib/objectives/validators";
 import { optionalText } from "./lib/text";
 
@@ -91,27 +93,31 @@ export const preview = managerQuery({
   handler: async (ctx, args) => planFor(ctx, access(ctx), args.request as ObjectiveRequest, Date.now()),
 });
 
-function rowOf(objective: Doc<"objectives">) {
+/** One objective as a list row, for this person: amounts only for those who may see them (lib/objectives/visibility). */
+function rowOf(objective: Doc<"objectives">, role: Role) {
   const agents = [...new Set([objective.kind.split(".")[0]])].filter((agent) => agent in AGENT_PROFILES);
+  const sees = seesAmounts(objective, role);
+  const words = (text: string) => (sees ? text : maskMoney(text));
   return {
     id: objective._id,
     href: href(objective._id),
-    title: objective.title,
+    title: words(objective.title),
     kind: objective.kind,
     state: objective.state,
     stateWords: STATE_WORDS[objective.state],
     health: objective.health,
     healthWords: objective.state === "closed" && objective.result ? RESULT_WORDS[objective.result] : HEALTH_WORDS[objective.health],
     result: objective.result ?? null,
-    actual: objective.actual,
-    target: objective.target,
-    unit: objective.metric.unit,
+    actual: sees ? objective.actual : shareOf(objective.actual, objective.target),
+    target: sees ? objective.target : 100,
+    unit: sees ? objective.metric.unit : SHARE_UNIT,
+    amountsHidden: !sees,
     deadlineAt: objective.deadlineAt ?? null,
     deadlineWords: objective.deadlineAt ? deadlineWords(objective.deadlineAt, objective.timezone) : null,
     measuredAt: objective.measuredAt ?? null,
     standing: objective.standing ?? null,
     agents,
-    blocker: objective.blocker ?? null,
+    blocker: objective.blocker ? { ...objective.blocker, words: words(objective.blocker.words) } : null,
     updatedAt: objective.updatedAt,
   };
 }
@@ -134,7 +140,7 @@ export const list = managerQuery({
           .take(take)),
       );
     }
-    const out = rows.map(rowOf);
+    const out = rows.map((row) => rowOf(row, ctx.role));
     if (!args.state) out.sort((a, b) => (a.blocker ? -1 : 0) - (b.blocker ? -1 : 0) || (ORDER[a.health] ?? 9) - (ORDER[b.health] ?? 9) || b.updatedAt - a.updatedAt);
     return out.slice(0, take);
   },
@@ -154,7 +160,9 @@ export const plan = managerQuery({
       .unique();
     if (!revision) notFound();
     const result = await planFor(ctx, access(ctx), requestFromRevision(revision), Date.now());
-    return { objective: rowOf(objective), revision: objective.revision, result };
+    // A money objective's plan card is the Owner's: it is built from the amounts.
+    if (!seesAmounts(objective, ctx.role)) return { objective: rowOf(objective, ctx.role), revision: objective.revision, result: { ok: false as const, why: HIDDEN_WORDS } };
+    return { objective: rowOf(objective, ctx.role), revision: objective.revision, result };
   },
 });
 
@@ -186,7 +194,8 @@ export const detail = managerQuery({
         .withIndex("by_company_agent_entity", (q) => q.eq("companyId", ctx.companyId).eq("agent", step.agent).eq("entityKey", `objective:${objective._id}:${step.key}`))
         .order("desc")
         .take(5);
-      runs.push({ step: step.key, agent: step.agent, words: step.words, last: recent[0] ? { id: recent[0]._id, status: recent[0].status, at: recent[0].finishedAt ?? recent[0].createdAt, result: recent[0].result?.slice(0, 400) ?? null } : null });
+      const said = recent[0]?.result?.slice(0, 400) ?? null;
+      runs.push({ step: step.key, agent: step.agent, words: step.words, last: recent[0] ? { id: recent[0]._id, status: recent[0].status, at: recent[0].finishedAt ?? recent[0].createdAt, result: said && !seesAmounts(objective, ctx.role) ? maskMoney(said) : said } : null });
     }
     const pipeline = current && objective.kind === RECRUITER_KIND && objective.state !== "closed" ? await pipelineOf(ctx, current) : null;
     const usage = [];
@@ -197,24 +206,26 @@ export const detail = managerQuery({
         .take(step.maxRuns + 1);
       usage.push({ step: step.key, agent: step.agent, runs: used.length, maxRuns: step.maxRuns });
     }
+    const sees = seesAmounts(objective, ctx.role);
+    const words = (text: string) => (sees ? text : maskMoney(text));
     return {
-      ...rowOf(objective),
-      request: objective.request,
+      ...rowOf(objective, ctx.role),
+      request: words(objective.request),
       type: objective.type,
       timezone: objective.timezone,
       createdAt: objective.createdAt,
       closedAt: objective.closedAt ?? null,
       nextCheckAt: objective.nextCheckAt ?? null,
-      baseline: objective.baseline ? { value: objective.baseline.value, at: objective.baseline.at } : null,
+      baseline: objective.baseline && sees ? { value: objective.baseline.value, at: objective.baseline.at } : null,
       activated: objective.activated ? { revision: objective.activated.revision, at: objective.activated.at } : null,
       revision: objective.revision,
-      plan: current ? { scope: current.scope, steps: current.steps, withYou: current.withYou, target: current.target, deadlineAt: current.deadlineAt ?? null } : null,
-      revisions: revisions.map((row) => ({ revision: row.revision, target: row.target, deadlineAt: row.deadlineAt ?? null, reason: row.reason, createdAt: row.createdAt })),
+      plan: current ? { scope: current.scope, steps: current.steps, withYou: current.withYou, target: sees ? current.target : 100, deadlineAt: current.deadlineAt ?? null } : null,
+      revisions: revisions.map((row) => ({ revision: row.revision, target: sees ? row.target : null, deadlineAt: row.deadlineAt ?? null, reason: words(row.reason), createdAt: row.createdAt })),
       steps: runs,
       pipeline,
       usage,
-      evidence: evidence.map((row) => ({ id: row._id, role: row.role, words: row.words, active: row.active, source: row.source, via: row.via ?? null, eventAt: row.eventAt, correction: row.correction ?? null })),
-      activity: activity.slice(0, 30).map((row) => ({ id: row._id, at: row.at, type: row.type, words: row.words, actor: row.actor.kind === "agent" ? row.actor.agent : row.actor.kind, ref: row.ref ?? null })),
+      evidence: evidence.map((row) => ({ id: row._id, role: row.role, words: words(row.words), active: row.active, source: row.source, via: row.via ?? null, eventAt: row.eventAt, correction: row.correction ? { at: row.correction.at, words: words(row.correction.words) } : null })),
+      activity: activity.slice(0, 30).map((row) => ({ id: row._id, at: row.at, type: row.type, words: words(row.words), actor: row.actor.kind === "agent" ? row.actor.agent : row.actor.kind, ref: row.ref ?? null })),
       activityCursor: activity.length > 30 ? activity[29].at : null,
     };
   },

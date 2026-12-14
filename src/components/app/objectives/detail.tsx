@@ -14,7 +14,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
-import { freshness, HealthBadge, Progress } from "./parts";
+import { amountWords, freshness, HealthBadge, Progress } from "./parts";
 import { ObjectivePlanCard } from "./plan-card";
 
 const RUN_WORDS: Record<string, string> = { queued: "Starting", running: "Working", waiting_approval: "Waiting for your approval", done: "Finished", failed: "Couldn't finish", stopped: "Stopped" };
@@ -82,7 +82,7 @@ export function ObjectiveDetail({ objectiveId }: { objectiveId: Id<"objectives">
         <Panel title="How close are we?">
           <Progress actual={data.actual} target={data.target} unit={data.unit} />
           <p className="mt-2 text-xs text-muted-foreground">
-            {data.deadlineWords ? `By ${data.deadlineWords}` : "No deadline"} · Starting point {data.baseline?.value ?? "—"} · {freshness(data.measuredAt, now)}
+            {data.deadlineWords ? `By ${data.deadlineWords}` : "No deadline"} · Starting point {data.amountsHidden ? "shown to the Owner only" : data.baseline ? amountWords(data.baseline.value, data.unit) : "—"} · {freshness(data.measuredAt, now)}
           </p>
           {pipeline ? (
             <ol className="mt-4 grid grid-cols-3 gap-2 text-center" aria-label="Hiring funnel">
@@ -96,6 +96,18 @@ export function ObjectiveDetail({ objectiveId }: { objectiveId: Id<"objectives">
               </li>
               <li className="rounded-xl bg-muted/50 p-3">
                 <p className="text-xl font-semibold tabular-nums text-strong">{Math.max(0, data.target - data.actual)}</p>
+                <p className="text-xs text-muted-foreground">Still to go</p>
+              </li>
+            </ol>
+          ) : null}
+          {data.unit === "cents" ? (
+            <ol className="mt-4 grid grid-cols-2 gap-2 text-center" aria-label="Verified so far and still to go">
+              <li className="rounded-xl bg-brand-500/8 p-3">
+                <p className="text-xl font-semibold tabular-nums text-strong">{amountWords(data.actual, data.unit)}</p>
+                <p className="text-xs text-muted-foreground">{data.kind === "sales.net_recurring" ? "Net change a month" : "Booked after outreach"}</p>
+              </li>
+              <li className="rounded-xl bg-muted/50 p-3">
+                <p className="text-xl font-semibold tabular-nums text-strong">{amountWords(Math.max(0, data.target - data.actual), data.unit)}</p>
                 <p className="text-xs text-muted-foreground">Still to go</p>
               </li>
             </ol>
@@ -204,7 +216,7 @@ export function ObjectiveDetail({ objectiveId }: { objectiveId: Id<"objectives">
 
       <Panel title="Evidence and usage">
         <ul className="grid gap-1 text-sm">
-          {data.evidence.length === 0 ? <li className="text-muted-foreground">{data.unit === "%" ? "No visit has reached its mark yet." : "Nothing counted yet. Only records that meet the objective count: a cleaner a person has marked ready, in your area and availability."}</li> : null}
+          {data.evidence.length === 0 ? <li className="text-muted-foreground">{data.unit === "%" ? "No visit has reached its mark yet." : data.kind === "sales.net_recurring" ? "No recurring plan has changed since the start yet. New, grown, shrunk, paused and ended plans show here." : data.kind === "retention.recovered_bookings" ? "No booking from a past customer yet. Bookings that follow return outreach show here, counted or not, with the reason." : "Nothing counted yet. Only records that meet the objective count: a cleaner a person has marked ready, in your area and availability."}</li> : null}
           {data.evidence.map((row) => (
             <li key={row.id} className={row.active ? "" : "text-muted-foreground line-through"}>
               {row.words} {row.via ? <span className="text-xs text-muted-foreground">({row.via})</span> : null}
@@ -233,9 +245,11 @@ export function ObjectiveDetail({ objectiveId }: { objectiveId: Id<"objectives">
                 Resume
               </Button>
             )}
-            <Button size="sm" onClick={() => setChanging((open) => !open)} aria-expanded={changing}>
-              {data.unit === "%" ? "Change the standard" : "Change target or date"}
-            </Button>
+            {data.amountsHidden ? null : (
+              <Button size="sm" onClick={() => setChanging((open) => !open)} aria-expanded={changing}>
+                {data.unit === "%" ? "Change the standard" : data.unit === "cents" ? "Change amount, date or discounts" : "Change target or date"}
+              </Button>
+            )}
             {confirmStop ? (
               <>
                 <Button size="sm" variant="destructive" loading={busy === "stop"} disabled={busy !== null} onClick={() => void act("stop", () => cancel({ companyId, objectiveId }), "Stopped. Nothing else was cancelled.")}>
@@ -251,7 +265,8 @@ export function ObjectiveDetail({ objectiveId }: { objectiveId: Id<"objectives">
               </Button>
             )}
           </div>
-          {confirmStop ? <p className="mt-2 text-xs text-muted-foreground">Stopping ends the objective only. Applicants, cleaners and anything already sent stay as they are.</p> : null}
+          {data.amountsHidden ? <p className="mt-2 text-xs text-muted-foreground">Only the Owner changes a revenue objective. You can pause or stop it.</p> : null}
+          {confirmStop ? <p className="mt-2 text-xs text-muted-foreground">Stopping ends the objective only. Bookings, recurring plans, applicants, cleaners and anything already sent stay as they are.</p> : null}
           <ChangePanel open={changing} onOpen={setChanging} objectiveId={objectiveId} revision={data.revision} current={{ target: data.target, scope: data.plan?.scope ?? null }} timezone={data.timezone} />
           {data.revisions.length > 1 ? (
             <details className="mt-3 text-sm">
@@ -259,7 +274,7 @@ export function ObjectiveDetail({ objectiveId }: { objectiveId: Id<"objectives">
               <ol className="mt-2 grid gap-1 text-xs text-muted-foreground">
                 {data.revisions.map((row) => (
                   <li key={row.revision}>
-                    Version {row.revision}: target {row.target}
+                    Version {row.revision}: target {row.target === null ? "shown to the Owner only" : amountWords(row.target, data.unit)}
                     {row.deadlineAt ? `, by ${when(row.deadlineAt - 1, data.timezone)}` : ""} · {row.reason}
                   </li>
                 ))}
@@ -291,14 +306,29 @@ function CoverageStrip({ evidence }: { evidence: { id: string; role: string; wor
 }
 
 /** Change the target, date or availability rule: preview what changes first, then confirm with a reason. */
-type Scope = { kind: "recruiter.ready_cleaners"; zips: string[]; minWeekdays: number } | { kind: "dispatch.coverage"; leadHours: number; windowDays: number };
+type Scope =
+  | { kind: "recruiter.ready_cleaners"; zips: string[]; minWeekdays: number }
+  | { kind: "dispatch.coverage"; leadHours: number; windowDays: number }
+  | { kind: "sales.net_recurring"; mode: "add" | "reach"; allowDiscounts: boolean }
+  | { kind: "retention.recovered_bookings"; inactiveDays: number; discountCeiling: number };
 
 function ChangePanel({ open, onOpen, objectiveId, revision, current }: { open: boolean; onOpen: (open: boolean) => void; objectiveId: Id<"objectives">; revision: number; current: { target: number; scope: Scope | null }; timezone: string }) {
   const coverage = current.scope?.kind === "dispatch.coverage";
-  const was = { minWeekdays: current.scope?.kind === "recruiter.ready_cleaners" ? current.scope.minWeekdays : 0, leadHours: current.scope?.kind === "dispatch.coverage" ? current.scope.leadHours : 48 };
+  const sales = current.scope?.kind === "sales.net_recurring";
+  const winBack = current.scope?.kind === "retention.recovered_bookings";
+  const money = sales || winBack;
+  const was = {
+    minWeekdays: current.scope?.kind === "recruiter.ready_cleaners" ? current.scope.minWeekdays : 0,
+    leadHours: current.scope?.kind === "dispatch.coverage" ? current.scope.leadHours : 48,
+    allowDiscounts: current.scope?.kind === "sales.net_recurring" ? current.scope.allowDiscounts : false,
+    discountCeiling: current.scope?.kind === "retention.recovered_bookings" ? current.scope.discountCeiling : 0,
+  };
   const { companyId } = useCompany();
   const revise = useMutation(api.objectives.revise);
-  const [target, setTarget] = useState(String(current.target));
+  // Money is entered in dollars and kept in whole cents.
+  const [target, setTarget] = useState(String(money ? current.target / 100 : current.target));
+  const [allowDiscounts, setAllowDiscounts] = useState(was.allowDiscounts);
+  const [discountCeiling, setDiscountCeiling] = useState(String(was.discountCeiling));
   const [date, setDate] = useState("");
   const [minWeekdays, setMinWeekdays] = useState(String(was.minWeekdays));
   const [leadHours, setLeadHours] = useState(String(was.leadHours));
@@ -308,9 +338,11 @@ function ChangePanel({ open, onOpen, objectiveId, revision, current }: { open: b
   const [busy, setBusy] = useState(false);
   if (!open) return null;
   const change = {
-    ...(Number(target) !== current.target ? { target: Number(target) } : {}),
+    ...((money ? Math.round(Number(target) * 100) : Number(target)) !== current.target ? { target: money ? Math.round(Number(target) * 100) : Number(target) } : {}),
     ...(date ? { deadline: { kind: "date" as const, date } } : {}),
-    ...(!coverage && Number(minWeekdays) !== was.minWeekdays ? { minWeekdays: Number(minWeekdays) } : {}),
+    ...(!coverage && !money && Number(minWeekdays) !== was.minWeekdays ? { minWeekdays: Number(minWeekdays) } : {}),
+    ...(sales && allowDiscounts !== was.allowDiscounts ? { allowDiscounts } : {}),
+    ...(winBack && Number(discountCeiling) !== was.discountCeiling ? { discountCeiling: Number(discountCeiling) } : {}),
     ...(coverage && Number(leadHours) !== was.leadHours ? { leadHours: Number(leadHours) } : {}),
   };
   const go = async (confirm: boolean) => {
@@ -339,14 +371,24 @@ function ChangePanel({ open, onOpen, objectiveId, revision, current }: { open: b
     >
       <div className="grid gap-3 sm:grid-cols-3">
         <label className="grid gap-1 text-sm">
-          {coverage ? "Standard (%)" : "Target"}
-          <input className={field} type="number" min={coverage ? 50 : 1} max={coverage ? 100 : 200} step={coverage ? 0.5 : 1} value={target} onChange={(event) => setTarget(event.target.value)} />
+          {coverage ? "Standard (%)" : money ? "Amount ($)" : "Target"}
+          <input className={field} type="number" min={coverage ? 50 : 1} max={coverage ? 100 : money ? 1000000 : 200} step={coverage ? 0.5 : 1} value={target} onChange={(event) => setTarget(event.target.value)} />
         </label>
         <label className="grid gap-1 text-sm">
           {coverage ? "End date (optional)" : "New date (optional)"}
           <input className={field} type="date" value={date} onChange={(event) => setDate(event.target.value)} />
         </label>
-        {coverage ? (
+        {sales ? (
+          <label className="flex items-center gap-2 self-end pb-2 text-sm">
+            <input type="checkbox" checked={allowDiscounts} onChange={(event) => setAllowDiscounts(event.target.checked)} />
+            Allow discounts inside your rules
+          </label>
+        ) : winBack ? (
+          <label className="grid gap-1 text-sm">
+            Discount ceiling (%)
+            <input className={field} type="number" min={0} max={50} step={1} value={discountCeiling} onChange={(event) => setDiscountCeiling(event.target.value)} />
+          </label>
+        ) : coverage ? (
           <label className="grid gap-1 text-sm">
             Hours ahead
             <input className={field} type="number" min={1} max={168} value={leadHours} onChange={(event) => setLeadHours(event.target.value)} />
