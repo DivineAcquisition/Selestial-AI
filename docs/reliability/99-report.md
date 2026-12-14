@@ -168,6 +168,16 @@ Schema, all additive:
 - **Indexes for section 34:** `companySetups.by_started`, `hiringOffers.by_envelope`, Quo connections
   `by_status`.
 
+Tests, full suite on the follow-up rebased onto `main` (`npx vitest run`, December 14):
+
+- **576 test files passed, 2 skipped; 4,933 tests passed, 25 skipped;** exit 0, in 328 s;
+- the same 25 skipped as the baseline (they need live keys or large fixtures);
+- app and Convex `tsc --noEmit` exit 0; `eslint` on every changed file, 0 errors.
+
+The first full run after the rebase had 3 failures, all from section 32. The workspace error screen needed a Convex
+client to render, and the unhandled-failure listener read an error's words where the guard didn't expect it. Both
+were fixed (tracker, section 32), not skipped.
+
 Scheduled jobs: `securityEvents.purge`, daily. The `scheduled_functions` check runs on the existing operations
 tick.
 
@@ -221,7 +231,7 @@ the configuration below, or a deployed backend.
 | One Reliability & security area, figures (27, 28) | Yes | `reliabilityOverview.test.ts`, `reliability-figures.test.tsx` | Availability and error-free sessions are not measured; the page says "Not measured here" instead of a number |
 | Incident phases, reach, reopen count, release (29) | Yes | `lib/operations/incidents.test.ts`, `operations.test.ts` | The release shows only once `SELESTIAL_RELEASE` is set |
 | Security events (31) | Yes | `securityEvents.test.ts`, `security.test.tsx` | Volume in production |
-| Failing background tasks, render and unhandled browser failures (32) | Yes | `reliabilityChecks.test.ts`, `unhandled-failures.test.tsx` | Noise from real browsers and extensions |
+| Failing background tasks, render and unhandled browser failures (32) | Yes | `reliabilityChecks.test.ts`, `unhandled-failures.test.tsx`, `report-failure-connected.test.tsx` | Noise from real browsers and extensions |
 | Staff alert settings (33) | Yes | `alertSettings.test.ts`, `alert-settings.test.tsx` | A real staff text: it needs a confirmed phone and texting on a deployment |
 | Load and performance (34) | Partly: four unbounded reads now use indexes | Backend tests on the changed paths | No baseline was measured and nothing was load tested: that needs a deployed backend. 40 `.collect()` calls and 4 whole-table sweeps remain |
 | Regression scenarios (35) | Mapped | `docs/reliability/35-regression-map.md` | The gaps listed there, mostly signed-in browser journeys |

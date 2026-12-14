@@ -2,7 +2,11 @@
 
 This is the working tracker for the platform-wide reliability programme (security, reliability, error handling
 and recovery). Another session can resume from here. Branch: `claude/magical-pasteur-qhvi99`. Each batch is
-one commit. The table at the bottom says what is done, what is partial and what is left.
+one commit. The tables under "Batches" say what is done, what is partial and what is left.
+
+The owner merged the batches as PR #313 (`98b29aa`, December 13, from `e9e3fa7`). The branch was then restarted
+on the new `main`, and the sections after it (18 onwards in this file) were rebased onto it for a follow-up pull
+request.
 
 ## Decisions the owner made (December 12, 2026)
 
@@ -82,7 +86,28 @@ The findings were written against `3a9d79a`. All eight were still present on `b0
 | 12 | Monitoring and incidents | Partly done: checks for client failures, plan payments and held uploads | See "Batch 12" below |
 | 13 | Staff Reliability & Security workspace | Done (Staff › Reliability) | See "Batch 13" below |
 | 14 | Performance and failure simulation | Done for outages (scanner, email service, Google; texting and QuickBooks by their existing stress tests). No load testing. | See "Batch 14" below |
-| 15 | Release gates (F04), verification, docs | Report done. The journeys gate is held until `CLERK_SECRET_KEY` exists. | `docs/reliability/99-report.md` |
+| 15 | Release gates (F04), verification, docs | Report done. The hold on the journeys gate was replaced by section 36. | `docs/reliability/99-report.md` |
+
+Sections built after the batches (follow-up pull request):
+
+| Section | Scope | State |
+| --- | --- | --- |
+| 13, 14, 16 | Transaction states, credit accounting, agent recovery identifiers | Revalidated; mapped onto existing records, no code needed |
+| 15, 30 | One execution lifecycle; Agent health with Cancel and Resume | Done |
+| 17 | Loop prevention | Done |
+| 18 | AI security: the person re-checked before delayed work | Done |
+| 19, 20 | Integration health words; sending-provider circuit breaker | Done |
+| 23 | Recent sign-in before an Owner widens access | Done |
+| 24 | Send checks on every message path | Audited; one test added |
+| 27, 28 | One Reliability & security area; figures | Done. Availability and error-free sessions are not measured |
+| 29 | Incident phases, reach, reopen count, release | Done |
+| 31 | Security events and Staff › Security | Done |
+| 32 | Tracking gaps: background tasks, render and unhandled failures | Done |
+| 33 | Staff alert settings | Done |
+| 34 | Performance | Partly: four reads moved onto indexes. Nothing measured or load tested |
+| 35 | Regression scenarios | Mapped, with gaps (`35-regression-map.md`) |
+| 36 | Release readiness (F04) | Done. The journeys still need the development key |
+| 37 | Backup and disaster recovery | Runbooks done. Backups are owner checks |
 
 ## Batch 02: financial accuracy (F01, F02)
 
@@ -778,7 +803,7 @@ Gaps closed:
 
 | Was missing | Now |
 | --- | --- |
-| A workspace screen that failed to render was shown a recovery page but reported nothing | `src/app/(product)/app/error.tsx` reports it (`app.render`) through the same path |
+| A workspace screen that failed to render was shown a recovery page but reported nothing | `src/app/(product)/app/error.tsx` reports it (`app.render`) through the same path, only when a Convex client is there (`useReportFailureIfConnected`): the page must still render when the providers above it are what failed, which `recovery.test.tsx` checks |
 | Exceptions outside rendering and promises nobody awaited | `src/components/app/unhandled-failures.tsx`, mounted in the workspace, reports them (`app.unhandled`). Never another origin's scripts (extensions), the browser's ResizeObserver notices, aborted requests, or anything that isn't an Error |
 | Scheduled functions that failed | the `scheduled_functions` check reads Convex's own record of them: three failures of the same task in an hour opens one incident (high at ten), closes an hour after the last. Names and counts only: the error text can carry a customer's data and is never copied |
 
@@ -787,6 +812,11 @@ Correlation: a page that failed on the server shows the person the same `S-` ref
 incident carries its `INC-` reference into staff alerts and support requests. A screen's own failure report carries no
 reference (it holds kind, area and route only), so it is matched to incidents by fingerprint, not by id. No browser
 event is written unless it is a failure of a watched kind, and those are deduplicated before they are sent.
+
+Tests: `reliabilityChecks.test.ts` (scheduled functions), `unhandled-failures.test.tsx` (2),
+`report-failure-connected.test.tsx` (2: sent through a client; nothing sent and nothing thrown without one). The
+unhandled listener reads an error's words only to drop browser noise, so it is on the reads-without-showing list in
+`src/lib/app/error-words.test.ts`.
 
 ## Section 33: alerts staff can configure
 

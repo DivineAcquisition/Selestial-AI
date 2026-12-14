@@ -6,7 +6,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
 const sent: { error: unknown; area: string }[] = [];
-vi.mock("@/lib/app/report-failure", () => ({ useReportFailure: () => (error: unknown, area: string) => sent.push({ error, area }) }));
+vi.mock("@/lib/app/report-failure", () => {
+  const report = () => (error: unknown, area: string) => sent.push({ error, area });
+  return { useReportFailure: report, useReportFailureIfConnected: report };
+});
 
 const { worthReporting } = await import("./unhandled-failures");
 
