@@ -58,11 +58,11 @@ export type Inspect = Readonly<Partial<Record<string, React.ReactNode>>>;
 
 type View = "list" | "map";
 
-export function WorkflowView({ flow, label, changed, inspect, className }: { flow: FlowDefinition; label: string; /** Step ids a draft changes: marked "Changed" in both views. */ changed?: readonly string[]; /** What opens with a step, in both views. */ inspect?: Inspect; className?: string }) {
+export function WorkflowView({ flow, label, changed, inspect, className, listOnly = false }: { flow: FlowDefinition; label: string; /** Step ids a draft changes: marked "Changed" in both views. */ changed?: readonly string[]; /** What opens with a step, in both views. */ inspect?: Inspect; className?: string; /** No Map: the screen draws the workflow on its own canvas (the workflow builder). */ listOnly?: boolean }) {
   const [view, setView] = useState<View>("list");
   return (
     <div className={cn("@container grid gap-3", className)}>
-      <div className="hidden justify-end @2xl:flex">
+      <div className={cn("hidden justify-end", listOnly ? "" : "@2xl:flex")}>
         <LayoutToggle
           label={`Show ${label.toLowerCase()} as`}
           value={view}

@@ -595,6 +595,80 @@ await check("all workflows: Office is told who sees it, and nothing is asked of 
   same(await page.evaluate(() => window.__unanswered ?? []), [], "queries asked");
 });
 
+// --- The workflow builder's canvas ----------------------------------------------------------------------
+
+/** The step on the canvas with this title. */
+const onCanvas = (page, title) => page.getByTestId("builder-canvas").locator(".react-flow__node").filter({ has: page.getByText(title, { exact: true }) });
+
+/** Drags a palette item onto the canvas, just under a step (or into open space with `at`). */
+async function dropUnder(page, item, under) {
+  const target = await onCanvas(page, under).boundingBox();
+  const canvas = page.getByTestId("builder-canvas");
+  const box = await canvas.boundingBox();
+  await page.getByRole("button", { name: `Add ${item}` }).dragTo(canvas, { targetPosition: { x: target.x - box.x + target.width / 2, y: target.y - box.y + target.height + 24 } });
+}
+
+await check("builder canvas: a Wait and a reminder dragged under the last reminder become a third reminder, and the draft sends it", async (page) => {
+  await page.addInitScript(() => {
+    window.__afterCall = { "workflowsSales:saveDraft": () => ({ version: 1 }) };
+  });
+  await open(page, "sales", "#workflows");
+  const panel = page.locator('[role="tabpanel"]:not([hidden])');
+  await onCanvas(page, "Send reminder 2").waitFor();
+  await dropUnder(page, "Wait", "Send reminder 2");
+  await onCanvas(page, "Wait before reminder 3").waitFor();
+  // A wait with nothing after it but the ending is something Sales can't run, and the builder says so.
+  const problems = panel.getByRole("list", { name: "What the agent can’t run yet" });
+  truthy(await problems.getByText("A Wait has to be followed by a reminder. Sales only waits before sending one.").isVisible(), "a lone wait is refused in words");
+  same(await panel.getByRole("button", { name: "Start a draft" }).isDisabled(), true, "a drawing Sales can't run can't be saved");
+  await dropUnder(page, "Send a quote reminder", "Wait before reminder 3");
+  await onCanvas(page, "Send reminder 3").waitFor();
+  same(await problems.count(), 0, "nothing is left that Sales can't run");
+  // The new wait is selected beside the canvas, where its time is set.
+  await onCanvas(page, "Wait before reminder 3").click();
+  const selected = page.getByRole("complementary", { name: "Selected step" });
+  await selected.getByRole("textbox", { name: "Wait before reminder 3" }).fill("4");
+  await panel.getByRole("button", { name: "Start a draft" }).click();
+  await settles(async () => (await calls(page)).map((c) => c.name), ["workflowsSales:saveDraft"], "calls after saving");
+  const sent = (await calls(page))[0].args.settings.steps;
+  same(sent.length, 3, "reminders in the draft");
+  same(sent[2], { wait: 4, unit: "days" }, "the third reminder's wait");
+  if (shots) await page.getByRole("region", { name: "Quote follow-up builder" }).screenshot({ path: path.join(shots, "builder-canvas-sales.png") });
+});
+
+await check("builder canvas: Add puts a step where it usually goes, Delete takes a selected step off, and Always here steps stay", async (page) => {
+  await open(page, "dispatch", "#workflows");
+  const panel = page.locator('[role="tabpanel"]:not([hidden])');
+  await onCanvas(page, "Offer the visit to cleaners").waitFor();
+  same(await onCanvas(page, "Care drafts a customer update").count(), 0, "Care's update before it is added");
+  // Choosing a palette item adds it without dragging: Care's update goes on the "Someone accepts" way.
+  await page.getByRole("button", { name: "Add Care drafts a customer update" }).click();
+  await onCanvas(page, "Care drafts a customer update").waitFor();
+  same(await panel.getByRole("list", { name: "What the agent can’t run yet" }).count(), 0, "Care's update where it belongs");
+  truthy(await panel.getByText(/You have unsaved edits/).isVisible(), "adding Care's update is an edit");
+  same(await page.getByRole("button", { name: "Add Care drafts a customer update" }).getAttribute("aria-disabled"), "true", "a second Care update");
+  // Selected and deleted from the keyboard, it comes off and the offer joins straight to Covered again.
+  await onCanvas(page, "Care drafts a customer update").click();
+  await page.keyboard.press("Delete");
+  await settles(() => onCanvas(page, "Care drafts a customer update").count(), 0, "Care's update after Delete");
+  same(await panel.getByText(/You have unsaved edits/).count(), 0, "back to what is live");
+  // The offer is always here: Delete leaves it.
+  await onCanvas(page, "Offer the visit to cleaners").click();
+  await page.keyboard.press("Delete");
+  await page.waitForTimeout(200);
+  same(await onCanvas(page, "Offer the visit to cleaners").count(), 1, "the offer after Delete");
+});
+
+await check("builder canvas: a phone gets the Outline, with every step's settings and no sideways scrolling", async (page) => {
+  await open(page, "sales", "#workflows");
+  const panel = page.locator('[role="tabpanel"]:not([hidden])');
+  await panel.getByRole("list", { name: "The builder’s steps" }).waitFor();
+  same(await page.getByTestId("builder-canvas").count(), 0, "no canvas on a phone");
+  truthy(await panel.getByRole("textbox", { name: "Wait before reminder 1" }).isVisible(), "a wait's time in the Outline");
+  truthy(await page.getByRole("button", { name: "Add Wait" }).isVisible(), "the palette on a phone");
+  same(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, "fits the phone's width");
+}, { viewport: { width: 375, height: 812 } });
+
 // --- Selestial Workflows: Dispatch's callout cover ------------------------------------------------------
 
 await check("dispatch Workflows: an edit marks the steps it changes, the draft is sent once, the test runs on the saved draft, and Publish waits for the switch", async (page) => {
@@ -634,6 +708,8 @@ await check("dispatch Workflows: an edit marks the steps it changes, the draft i
   await open(page, "dispatch", "#workflows");
   const panel = page.locator('[role="tabpanel"]:not([hidden])');
   await panel.getByText("Not switched on yet").waitFor();
+  // The Outline: the builder's steps as a list, each with its own settings.
+  await panel.getByRole("radio", { name: "Outline" }).click();
   const list = panel.getByRole("list", { name: "Callout cover" });
   same(await list.getByText("Changed", { exact: true }).count(), 0, "steps marked Changed before any edit");
 
@@ -727,6 +803,8 @@ await check("sales Workflows: homes only, the next business day then 3 days late
   await open(page, "sales", "#workflows");
   const panel = page.locator('[role="tabpanel"]:not([hidden])');
   await panel.getByText("Not switched on yet").waitFor();
+  // The Outline: the builder's steps as a list, each with its own settings.
+  await panel.getByRole("radio", { name: "Outline" }).click();
   const list = panel.getByRole("list", { name: "Quote follow-up" });
   same(await list.getByText("Changed", { exact: true }).count(), 0, "steps marked Changed before any edit");
 
@@ -908,13 +986,16 @@ await check("recruiter Workflows: one reminder a day after the link in the owner
   await open(page, "recruiter", "#workflows");
   const panel = page.locator('[role="tabpanel"]:not([hidden])');
   await panel.getByText("Not switched on yet").waitFor();
+  // The Outline: the builder's steps as a list, each with its own settings.
+  await panel.getByRole("radio", { name: "Outline" }).click();
   const list = panel.getByRole("list", { name: "Application reminders" });
   same(await list.getByText("Changed", { exact: true }).count(), 0, "steps marked Changed before any edit");
-  // The Playbook's 48 and 120 hours read as 2 and 5 days.
-  same(await panel.getByRole("textbox", { name: "Wait before reminder 2" }).inputValue(), "5", "the second reminder in days");
+  // The Playbook's 48 and 120 hours after the link read as 2 days, then 3 days more.
+  same(await panel.getByRole("textbox", { name: "Wait before reminder 2" }).inputValue(), "3", "the second wait in days, from the first reminder");
 
-  // One reminder, a day after the link.
-  await panel.getByRole("button", { name: "Remove the second reminder" }).click();
+  // One reminder, a day after the link: the second reminder and its wait come off.
+  await panel.getByRole("button", { name: "Take “Send reminder 2” off" }).click();
+  await panel.getByRole("button", { name: "Take “Wait before reminder 2” off" }).click();
   await panel.getByRole("textbox", { name: "Wait before reminder 1" }).fill("1");
   // The reminders mark the wait, the reminder and the hand-off.
   await settles(() => list.getByText("Changed", { exact: true }).count(), 3, "steps marked Changed after the edit");
