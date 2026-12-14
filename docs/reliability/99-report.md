@@ -2,7 +2,7 @@
 
 Branch `claude/magical-pasteur-qhvi99`, from `main` at `b0ddd26`. The batches (findings 01–08 and batches 09–15)
 were merged by the owner as PR #313 (`98b29aa`, December 13). The sections built after it (15 to 37 below) are on
-a follow-up draft pull request from the same branch, restarted on the new `main`. Nothing here was deployed,
+a follow-up draft pull request, #325, from the same branch restarted on the new `main`. Nothing here was deployed,
 charged or sent, and nothing was merged by this work. The batch-by-batch record is `docs/reliability/00-tracker.md`.
 
 This report says what was changed and how it was checked. It does not say the platform is enterprise-ready.
