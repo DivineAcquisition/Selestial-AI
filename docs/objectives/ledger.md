@@ -30,6 +30,8 @@ Resume from here. Each entry is verified work only; anything not yet run says so
 | D16 | Delivery and ownership (13 Dec 2026) | One session owns Objectives from #318 through phase 7. Each phase lands as its own PR and is merged once CI is green and checked; merging deploys it. The staff off switch, the Owner's stop and `OBJECTIVES_PAUSED=1` stay the way to halt it. |
 | D17 | Live behaviour (13 Dec 2026) | Built and proven with provider doubles and convex-test. No real messages, charges or ads. Each phase lists exactly which live behaviour stayed unverified. |
 | D18 | Money on objectives (14 Dec 2026) | Follows the app's role-based financial visibility: amounts are the Owner's. Only the Owner plans, starts or changes a revenue objective. Others who can see it get its state, health, blockers and progress as a share of the target (`unit: "share"`), with dollar figures in words replaced; they can still pause or stop it. |
+| D19 | Care's response clock (14 Dec 2026, default chosen in phase 4; the Owner can change it) | Runs on the company's **booking hours** (Business settings), on its own time zone; with no hours set the plan asks for them instead of counting nights. It stops at the first reply that reached the client (a care step whose message was accepted); an automatic acknowledgment, a relay, a hand-off or a failed send never stops it, and a resolution with no message on record (a person called) stops it at the resolution. Each request's result stands once known. Complaints, urgent requests, staff-entered requests and messages that needed no reply are left out, with why. |
+| D20 | Quality's review standard (14 Dec 2026, default chosen in phase 4) | Each done visit is checked once, at the crew's done report + H hours (default 24), from its latest review round: counted only when the review ran and no required photo or answer is missing. Missing evidence at the mark stays an exception, as D13 does for coverage. Imported visits are left out. |
 
 ## Audit (reference commit b0ddd269)
 
@@ -53,7 +55,7 @@ Remaining audit items are recorded per phase below as they are traced.
 - [x] 1. Shared contracts + Recruiter slice (see "Phase 1" below)
 - [x] 2. Dispatch, scheduler recovery, staffing handoff, Today/onboarding/approvals/notifications
 - [x] 3. Sales + Retention
-- [ ] 4. Care + Quality
+- [x] 4. Care + Quality
 - [ ] 5. Marketing + Prospector
 - [ ] 6. Shared objectives and adaptation
 - [ ] 7. Hardening and rollout
@@ -177,3 +179,37 @@ Remaining audit items are recorded per phase below as they are traced.
   approval); collected cash and partial refunds as separate metrics; capacity check with Dispatch on the Sales plan
   card (phase 6). **Not verified live**: real agent runs (no model calls in tests).
 
+## Phase 4 — Service standards: Care and Quality (done, verified by tests; branch `claude/objectives-phase-4`)
+
+- **Care, `care.first_response`** (`lib/objectives/care.ts`): "answer P% of routine requests within M business
+  minutes" (default 30). Business minutes are counted on the company's booking hours in its own time zone, window by
+  window in local wall-clock time, so a message after hours starts at the next opening and a daylight-saving change
+  keeps 9 to 5 local (`businessMinutes`, `dueAfter`). Each request is judged once its result is known and the result
+  stands (D19); requests still inside their time are watched. The next check is set to the moment the earliest
+  waiting request is halfway, then due, so a miss is recorded on time rather than at the six-hourly sweep. Customer
+  Care is woken only when a request is halfway with nobody on it (status new); requests waiting on the team or the
+  Owner are the blocker. Reopened requests are shown on their evidence and don't change the first response.
+- **Quality, `quality.review_coverage`** (`lib/objectives/quality.ts`): "review P% of completed visits within H hours,
+  with the evidence the standard asks for" (D20). Open exceptions (past the mark, still no complete review) are
+  shown apart; Quality is woken for them. Findings, corrections, refunds and anything about a cleaner stay with
+  people; Quality's allowed actions are review, ask a cleaner for evidence and remind.
+- **One standard path in the engine**: Dispatch, Care and Quality now share `settleStandard` (health against the
+  line, exception-only alerts once per fact, the below-the-line notice once a day, exact next check, waking the lead
+  only when it has work only it would pick up). Dispatch's behaviour is unchanged (its tests pass as before).
+- **Events**: `care_request.opened`, `job.completion_reported`, `quality_review.created` and `quality_review.updated`
+  wake the matching active objectives (`lib/events.ts`).
+- **Lead agent**: `leadAgent(kind)` maps `care.*` to Customer Care for notices and list rows.
+- **Chat**: `plan_objective` takes both kinds (`minutes`, `hours`); `change_objective` takes `minutes` and `hours`.
+- **Screens**: the level tiles and per-check strip name each standard's parts (answered in time / left out / past
+  the time; reviewed / imported / still missing a review); the strip reads each check's result, not its words; the
+  change panel takes business minutes or hours.
+- **Tests**: `convex/objectivesService.test.ts` (8): after-hours start, the weekend, a daylight-saving Monday,
+  in time / late / overdue / waiting, what's left out; Quality's judgment (missing photo, waiting on evidence,
+  queued, none, imported); Care end to end (no hours asks for them; a failed send and an acknowledgment don't stop
+  the clock; a reopened request keeps its result; a complaint is left out; 3 of 5 is behind with one open exception;
+  the next check is the halfway mark; a late reply doesn't change a recorded miss; Care woken once with only its
+  actions); Quality end to end (reviewed, missing a photo, unreviewed, imported, not yet due; a photo arriving later
+  closes the exception but the result stands; Quality woken once); a response-time change previewed then saved.
+- **Not done / follow-ups**: a per-request first-response view on Customer Care's own screens; counting a phone call
+  a person logs as a reply (today only a resolution stops the clock without a message). **Not verified live**: real
+  agent runs and real message delivery (provider doubles; no model calls in tests).

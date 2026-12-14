@@ -23,6 +23,7 @@ import { objectiveSettings, objectivesOff, objectivesPaused } from "./lib/object
 import { HEALTH_WORDS, RESULT_WORDS, STATE_WORDS } from "./lib/objectives/lifecycle";
 import { planFor, requestFromRevision, type ObjectiveRequest } from "./lib/objectives/plan";
 import { RECRUITER_KIND } from "./lib/objectives/recruiter";
+import { leadAgent } from "./lib/objectives/schema";
 import { HIDDEN_WORDS, maskMoney, seesAmounts, shareOf, SHARE_UNIT } from "./lib/objectives/visibility";
 import type { Role } from "./lib/roles";
 import { changeValidator, requestValidator } from "./lib/objectives/validators";
@@ -95,7 +96,8 @@ export const preview = managerQuery({
 
 /** One objective as a list row, for this person: amounts only for those who may see them (lib/objectives/visibility). */
 function rowOf(objective: Doc<"objectives">, role: Role) {
-  const agents = [...new Set([objective.kind.split(".")[0]])].filter((agent) => agent in AGENT_PROFILES);
+  const lead = leadAgent(objective.kind);
+  const agents = lead && lead in AGENT_PROFILES ? [lead] : [];
   const sees = seesAmounts(objective, role);
   const words = (text: string) => (sees ? text : maskMoney(text));
   return {
@@ -224,7 +226,7 @@ export const detail = managerQuery({
       steps: runs,
       pipeline,
       usage,
-      evidence: evidence.map((row) => ({ id: row._id, role: row.role, words: words(row.words), active: row.active, source: row.source, via: row.via ?? null, eventAt: row.eventAt, correction: row.correction ? { at: row.correction.at, words: words(row.correction.words) } : null })),
+      evidence: evidence.map((row) => ({ id: row._id, role: row.role, words: words(row.words), active: row.active, met: objective.metric.unit === "%" ? row.value === 1 : null, source: row.source, via: row.via ?? null, eventAt: row.eventAt, correction: row.correction ? { at: row.correction.at, words: words(row.correction.words) } : null })),
       activity: activity.slice(0, 30).map((row) => ({ id: row._id, at: row.at, type: row.type, words: words(row.words), actor: row.actor.kind === "agent" ? row.actor.agent : row.actor.kind, ref: row.ref ?? null })),
       activityCursor: activity.length > 30 ? activity[29].at : null,
     };
