@@ -50,6 +50,27 @@ export function ObjectivesSwitch({ companyId }: { companyId: Id<"companies"> }) 
               {status.paused ? " Paused for every company on this deployment." : ""}
             </span>
           </p>
+          <dl className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4" aria-label="Objectives health">
+            <div className="rounded-lg bg-muted/50 px-3 py-2">
+              <dt className="text-muted-foreground">Agent runs, last 24 hours</dt>
+              <dd className={status.health.runsToday >= status.health.dailyCap ? "font-semibold text-warning-foreground" : "font-semibold text-strong"}>
+                {status.health.runsToday} of {status.health.dailyCap}
+              </dd>
+            </div>
+            <div className="rounded-lg bg-muted/50 px-3 py-2">
+              <dt className="text-muted-foreground">Checks running late</dt>
+              <dd className={status.health.lateChecks ? "font-semibold text-warning-foreground" : "font-semibold text-strong"}>{status.health.lateChecks}</dd>
+            </div>
+            <div className="rounded-lg bg-muted/50 px-3 py-2">
+              <dt className="text-muted-foreground">Blocked</dt>
+              <dd className="font-semibold text-strong">{status.health.blocked}</dd>
+            </div>
+            <div className="rounded-lg bg-muted/50 px-3 py-2">
+              <dt className="text-muted-foreground">Paused</dt>
+              <dd className="font-semibold text-strong">{status.health.pausedCount}</dd>
+            </div>
+          </dl>
+          {status.health.byKind.length ? <p className="text-xs text-muted-foreground">Active: {status.health.byKind.map((row) => `${row.kind} ${row.count}`).join(" · ")}</p> : null}
           <div className="flex flex-wrap items-end gap-2">
             <Field label="Why" className="min-w-56 flex-1">
               <TextInput value={note} onChange={(event) => setNote(event.target.value)} maxLength={300} placeholder={status.enabled ? "What went wrong" : "Why it can run again"} />

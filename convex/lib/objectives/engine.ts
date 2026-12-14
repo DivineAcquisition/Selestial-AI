@@ -213,9 +213,35 @@ function goalFor(objective: Doc<"objectives">, revision: Doc<"objectiveRevisions
   return lines.join("\n");
 }
 
+/**
+ * The most agent runs a company's objectives may start in any 24 hours, across every objective (phase 7 cost control),
+ * on top of each step's own run budget. `OBJECTIVES_DAILY_RUN_CAP` overrides it for the deployment (1 to 500).
+ */
+export const DAILY_RUN_CAP = 48;
+export function dailyRunCap(env: Record<string, string | undefined> = process.env): number {
+  const set = Number(env.OBJECTIVES_DAILY_RUN_CAP);
+  return Number.isInteger(set) && set >= 1 && set <= 500 ? set : DAILY_RUN_CAP;
+}
+
+/** Objective-started runs for the company in the last 24 hours, read from the activity log (bounded). */
+export async function runsToday(ctx: QueryCtx | MutationCtx, companyId: Id<"companies">, now: number, cap: number): Promise<number> {
+  const recent = await ctx.db
+    .query("objectiveEvents")
+    .withIndex("by_company_at", (q) => q.eq("companyId", companyId).gte("at", now - DAY_MS))
+    .take(5000);
+  return Math.min(cap + 1, recent.filter((row) => row.type === "dispatched").length);
+}
+
 /** Starts the step's run for this cycle, at most once per cycle and never past its run budget. */
 async function dispatchDue(ctx: MutationCtx, objective: Doc<"objectives">, revision: Doc<"objectiveRevisions">, now: number): Promise<void> {
   if (!objective.activated) return;
+  // The company's daily cap across every objective: said once a day, and the work picks up when there's room.
+  const cap = dailyRunCap();
+  if ((await runsToday(ctx, objective.companyId, now, cap)) >= cap) {
+    const fresh = await logEvent(ctx, objective, { type: "daily_cap", words: `Your objectives have started ${cap} agent runs in the last 24 hours, the daily limit, so the next round waits until there's room. Checking progress continues.`, dedupKey: `daily_cap:${Math.floor(now / DAY_MS)}` });
+    if (fresh) console.log(JSON.stringify({ event: "objectives.daily_cap", companyId: objective.companyId, objectiveId: objective._id, cap }));
+    return;
+  }
   const by = await ctx.db.get(objective.activated.by);
   // The person who started it must still be an active Owner or Manager of this company.
   const member = by && by.companyId === objective.companyId && by.status === "active" ? by : null;
@@ -260,7 +286,9 @@ async function dispatchDue(ctx: MutationCtx, objective: Doc<"objectives">, revis
 export async function close(ctx: MutationCtx, objective: Doc<"objectives">, result: Result, words: string, actor: Actor = SYSTEM): Promise<void> {
   const now = Date.now();
   await ctx.db.patch(objective._id, { state: "closed", result, health: result === "achieved" ? "achieved" : objective.health, closedAt: now, updatedAt: now, nextCheckAt: undefined, leaseUntil: undefined, blocker: undefined });
-  await logEvent(ctx, objective, { type: "closed", words, actor, dedupKey: "closed" });
+  const logged = await logEvent(ctx, objective, { type: "closed", words, actor, dedupKey: "closed" });
+  // One structured line per ending, for the deployment's logs: ids and outcome only, never names or amounts.
+  if (logged) console.log(JSON.stringify({ event: "objectives.closed", companyId: objective.companyId, objectiveId: objective._id, kind: objective.kind, result, days: objective.activated ? Math.round((now - objective.activated.at) / DAY_MS) : null }));
   if (actor.kind !== "member") await notify(ctx, objective, { kind: "task_completed", headline: result === "achieved" ? `Achieved: ${objective.title}` : `Ended: ${objective.title}`, summary: words, key: "closed" });
 }
 
