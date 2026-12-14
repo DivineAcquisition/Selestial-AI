@@ -15,6 +15,7 @@ import { objectivesOff } from "./guard";
 import { DISPATCH_ACTIONS, DISPATCH_KIND, DISPATCH_METRIC, DISPATCH_WITH_YOU, openShortage, uncoveredSoon, weekAhead, WINDOW_DAYS } from "./dispatch";
 import { cleanerFacts, measure, normalizeZip, RECRUITER_ACTIONS, RECRUITER_KIND, RECRUITER_METRIC, RECRUITER_WITH_YOU } from "./recruiter";
 import { businessSettingsOf } from "../settings/business";
+import { conflictsFor } from "./conflicts";
 import { CARE_ACTIONS, CARE_KIND, CARE_METRIC, CARE_WINDOW_DAYS, CARE_WITH_YOU, careRequestsSince, judgeRequest, minutesWords } from "./care";
 import { QUALITY_ACTIONS, QUALITY_KIND, QUALITY_METRIC, QUALITY_WINDOW_DAYS, QUALITY_WITH_YOU, qualityChecks } from "./quality";
 import { campaignBookings, MARKETING_ACTIONS, MARKETING_KIND, MARKETING_METRIC, MARKETING_WITH_YOU } from "./marketing";
@@ -47,6 +48,8 @@ export type SalesRequest = {
   amountCents: number;
   deadline: Deadline;
   allowDiscounts?: boolean;
+  /** The whole team on it: Retention protects current customers and Marketing prepares demand when the pipeline is short. */
+  team?: boolean;
   request?: string;
 };
 export type RetentionRequest = {
@@ -83,7 +86,9 @@ export type Need =
   | { kind: "question"; key: string; words: string; choices?: { value: string; label: string }[] }
   | { kind: "setup"; words: string; href: string }
   | { kind: "locked"; words: string; href?: string }
-  | { kind: "off"; words: string };
+  | { kind: "off"; words: string }
+  /** Said plainly, doesn't block: a tension with other work (lib/objectives/conflicts.ts). */
+  | { kind: "note"; words: string; href?: string };
 
 export type Step = { key: string; agent: Doc<"agentRuns">["agent"]; words: string; allowedActions: string[]; dependsOn: string[]; cadenceHours: number; maxRuns: number };
 
@@ -104,7 +109,7 @@ export type PlanCard = {
   scope:
     | { kind: typeof RECRUITER_KIND; needId?: Id<"hiringNeeds">; zips: string[]; minWeekdays: number }
     | { kind: typeof DISPATCH_KIND; leadHours: number; windowDays: number }
-    | { kind: typeof SALES_KIND; mode: "add" | "reach"; allowDiscounts: boolean }
+    | { kind: typeof SALES_KIND; mode: "add" | "reach"; allowDiscounts: boolean; team?: boolean }
     | { kind: typeof RETENTION_KIND; inactiveDays: number; discountCeiling: number }
     | { kind: typeof CARE_KIND; minutes: number; windowDays: number }
     | { kind: typeof QUALITY_KIND; hours: number; windowDays: number }
@@ -121,7 +126,25 @@ export type PlanResult = { ok: true; card: PlanCard } | { ok: false; why: string
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-export async function planFor(ctx: Ctx, access: Access, request: ObjectiveRequest, now: number): Promise<PlanResult> {
+/** Needs that stop a start. A question is answered in the conversation; a note only informs. */
+export function blocking(need: Need): boolean {
+  return need.kind !== "question" && need.kind !== "note";
+}
+
+/**
+ * The plan card for a request, with conflicts against the company's other objectives (lib/objectives/conflicts.ts):
+ * a duplicate blocks, a tension is noted. `self` is the objective being started or changed, left out of the check.
+ */
+export async function planFor(ctx: Ctx, access: Access, request: ObjectiveRequest, now: number, self?: Id<"objectives">): Promise<PlanResult> {
+  const plan = await buildPlan(ctx, access, request, now);
+  if (!plan.ok) return plan;
+  const conflicts = await conflictsFor(ctx, access.companyId, plan.card.scope, self);
+  if (!conflicts.length) return plan;
+  const needs = [...plan.card.needs, ...conflicts];
+  return { ok: true, card: { ...plan.card, needs, canStart: plan.card.canStart && !conflicts.some(blocking) } };
+}
+
+async function buildPlan(ctx: Ctx, access: Access, request: ObjectiveRequest, now: number): Promise<PlanResult> {
   if (request.kind === RECRUITER_KIND) return recruiterPlan(ctx, access, request, now);
   if (request.kind === DISPATCH_KIND) return dispatchPlan(ctx, access, request, now);
   if (request.kind === SALES_KIND) return salesPlan(ctx, access, request, now);
@@ -137,7 +160,7 @@ export async function planFor(ctx: Ctx, access: Access, request: ObjectiveReques
 export function requestFromRevision(revision: Pick<Doc<"objectiveRevisions">, "scope" | "target" | "deadlineAt">): ObjectiveRequest {
   const scope = revision.scope;
   if (scope.kind === DISPATCH_KIND) return { kind: DISPATCH_KIND, target: revision.target, leadHours: scope.leadHours, ...(revision.deadlineAt ? { deadline: { kind: "at", at: revision.deadlineAt } } : {}) };
-  if (scope.kind === SALES_KIND) return { kind: SALES_KIND, mode: scope.mode, amountCents: revision.target, deadline: { kind: "at", at: revision.deadlineAt ?? 0 }, allowDiscounts: scope.allowDiscounts };
+  if (scope.kind === SALES_KIND) return { kind: SALES_KIND, mode: scope.mode, amountCents: revision.target, deadline: { kind: "at", at: revision.deadlineAt ?? 0 }, allowDiscounts: scope.allowDiscounts, ...(scope.team ? { team: true } : {}) };
   if (scope.kind === MARKETING_KIND || scope.kind === PROSPECTOR_KIND) return { kind: scope.kind, target: revision.target, deadline: { kind: "at", at: revision.deadlineAt ?? 0 } };
   if (scope.kind === CARE_KIND) return { kind: CARE_KIND, target: revision.target, minutes: scope.minutes, ...(revision.deadlineAt ? { deadline: { kind: "at", at: revision.deadlineAt } } : {}) };
   if (scope.kind === QUALITY_KIND) return { kind: QUALITY_KIND, target: revision.target, hours: scope.hours, ...(revision.deadlineAt ? { deadline: { kind: "at", at: revision.deadlineAt } } : {}) };
@@ -210,7 +233,7 @@ async function dispatchPlan(ctx: Ctx, access: Access, request: DispatchRequest, 
       ],
       steps: [{ key: "cover", agent: "dispatch", words: "Offer uncovered visits to eligible cleaners, replace no-answers and find backup cover, under Dispatch's own rules.", allowedActions: [...DISPATCH_ACTIONS], dependsOn: [], cadenceHours: 6, maxRuns }],
       needs,
-      canStart: !needs.length,
+      canStart: !needs.some(blocking),
     },
   };
 }
@@ -389,6 +412,8 @@ async function salesPlan(ctx: Ctx, access: Access, request: SalesRequest, now: n
     "This counts scheduled recurring service value, not cash collected, and never quotes that haven't become a recurring plan.",
   ].join(" ");
   const maxRuns = 40;
+  const team = request.team ? await teamFor(ctx, access, company._id, { gap, average, recurring: active.length, now }) : null;
+  if (team) facts.push(...team.facts);
   return {
     ok: true,
     card: {
@@ -405,15 +430,16 @@ async function salesPlan(ctx: Ctx, access: Access, request: SalesRequest, now: n
       withYou: [...SALES_WITH_YOU],
       approvals,
       usage: { maxRuns, words: `Sales is woken at most every 12 hours, up to ${maxRuns} runs before you're asked to renew. Reading recurring value uses no credits.` },
-      scope: { kind: SALES_KIND, mode: request.mode, allowDiscounts: Boolean(request.allowDiscounts) },
+      scope: { kind: SALES_KIND, mode: request.mode, allowDiscounts: Boolean(request.allowDiscounts), ...(team ? { team: true } : {}) },
       scopeWords: [
         request.mode === "add" ? `Counts the net change from ${dollars(now$.total)} a month: new and grown plans add, lost, shrunk and paused plans subtract.` : `Counts the total recurring value a month, against ${dollars(amount)}.`,
         "A plan's value is its price in force today times its visits per year, divided by twelve. A price change waiting for you isn't used.",
         request.allowDiscounts ? "Discounts inside your rules are allowed; anything beyond them comes to you." : "No discounts: any price below your rates comes to you.",
+        ...(team?.words ?? []),
       ],
-      steps: [{ key: "grow", agent: "sales", words: "Follow up open quotes and inquiries, answer with approved prices, and confirm the times customers choose.", allowedActions: actions, dependsOn: [], cadenceHours: 12, maxRuns }],
+      steps: [{ key: "grow", agent: "sales", words: "Follow up open quotes and inquiries, answer with approved prices, and confirm the times customers choose.", allowedActions: actions, dependsOn: [], cadenceHours: 12, maxRuns }, ...(team?.steps ?? [])],
       needs,
-      canStart: !needs.length,
+      canStart: !needs.some(blocking),
     },
   };
 }
@@ -478,7 +504,7 @@ async function retentionPlan(ctx: Ctx, access: Access, request: RetentionRequest
       ],
       steps: [{ key: "win_back", agent: "retention", words: `Reach out to customers inactive ${inactiveDays}+ days with a return offer within ${ceiling}%, and hand interested replies to Sales.`, allowedActions: [...RETENTION_ACTIONS], dependsOn: [], cadenceHours: 12, maxRuns }],
       needs,
-      canStart: !needs.length,
+      canStart: !needs.some(blocking),
     },
   };
 }
@@ -558,7 +584,7 @@ async function carePlan(ctx: Ctx, access: Access, request: CareRequest, now: num
       ],
       steps: [{ key: "answer", agent: "customer-care", words: "Answer routine client requests from the records, under Customer Care's own rules, and hand anything else to the right person.", allowedActions: [...CARE_ACTIONS], dependsOn: [], cadenceHours: 1, maxRuns }],
       needs,
-      canStart: !needs.length,
+      canStart: !needs.some(blocking),
     },
   };
 }
@@ -615,7 +641,7 @@ async function qualityPlan(ctx: Ctx, access: Access, request: QualityRequest, no
       ],
       steps: [{ key: "review", agent: "quality", words: "Review completed visits against the standard that applied and ask cleaners for missing photos or answers, under Quality's own rules.", allowedActions: [...QUALITY_ACTIONS], dependsOn: [], cadenceHours: 6, maxRuns }],
       needs,
-      canStart: !needs.length,
+      canStart: !needs.some(blocking),
     },
   };
 }
@@ -677,7 +703,7 @@ async function marketingPlan(ctx: Ctx, access: Access, request: MarketingRequest
       ],
       steps: [{ key: "campaigns", agent: "marketing", words: "Draft campaigns for the services and areas with room, review launched ones each week, and hand capacity questions to Dispatch.", allowedActions: [...MARKETING_ACTIONS], dependsOn: [], cadenceHours: 24, maxRuns }],
       needs,
-      canStart: !needs.length,
+      canStart: !needs.some(blocking),
     },
   };
 }
@@ -731,7 +757,49 @@ async function prospectorPlan(ctx: Ctx, access: Access, request: ProspectorReque
       ],
       steps: [{ key: "prospect", agent: "prospector", words: "Research suitable businesses, write to the person who buys cleaning, qualify replies and hand interest to Sales.", allowedActions: [...PROSPECTOR_ACTIONS], dependsOn: [], cadenceHours: 24, maxRuns }],
       needs,
-      canStart: !needs.length,
+      canStart: !needs.some(blocking),
     },
   };
+}
+
+/** Retention's part in a team growth plan: keeping the customers you have. Never win-back offers or discounts. */
+const PROTECT_ACTIONS = ["retention.send_case_message", "retention.request_feedback", "retention.hand_off"] as const;
+
+/**
+ * Who else joins a growth plan, and why, from the records (phase 6). Retention protects the baseline when there are
+ * recurring customers; Marketing prepares demand only when open quotes and inquiries are fewer than the customers the
+ * gap needs; Dispatch's capacity is read, not run, and Recruiter joins only through Dispatch's existing handoff. An
+ * agent that isn't available is left out and the card says why. The objective is still measured once, from the
+ * recurring plans, never by adding up what each agent did.
+ */
+async function teamFor(ctx: Ctx, access: Access, companyId: Id<"companies">, input: { gap: number; average: number | null; recurring: number; now: number }) {
+  const steps: Step[] = [];
+  const words: string[] = [];
+  const facts: PlanCard["facts"] = [];
+  const retention = await availability(ctx, access, "retention");
+  if (!retention.ok) words.push(`Retention isn't part of this: ${retention.why}`);
+  else if (!input.recurring) words.push("Retention isn't part of this: there are no recurring customers to protect yet.");
+  else steps.push({ key: "protect", agent: "retention", words: `Keep the ${plural(input.recurring, "recurring customer")} you have: answer anyone who asks to pause or cancel, ask how it's going, and hand anyone who wants more to Sales.`, allowedActions: [...PROTECT_ACTIONS], dependsOn: [], cadenceHours: 24, maxRuns: 30 });
+  let open = 0;
+  for (const stage of ["new", "qualifying", "quoting"] as const) {
+    open += (
+      await ctx.db
+        .query("salesOpportunities")
+        .withIndex("by_company_stage", (q) => q.eq("companyId", companyId).eq("stage", stage))
+        .take(500)
+    ).length;
+  }
+  const needed = input.average ? Math.ceil(input.gap / input.average) : null;
+  facts.push({ label: "Open quotes and inquiries", value: open, source: "Sales" });
+  if (needed !== null && open >= needed) words.push(`Marketing isn't part of this: ${open} open quotes and inquiries already cover the roughly ${needed} customers needed.`);
+  else {
+    const marketing = await availability(ctx, access, "marketing");
+    if (!marketing.ok) words.push(`Marketing isn't part of this: ${marketing.why}`);
+    else steps.push({ key: "demand", agent: "marketing", words: `Prepare campaigns for you to approve and launch: ${open} open quotes and inquiries for ${needed === null ? "an unknown number of" : `roughly ${needed}`} customers needed. Marketing never launches or spends.`, allowedActions: [...MARKETING_ACTIONS], dependsOn: [], cadenceHours: 24, maxRuns: 20 });
+  }
+  const week = await weekAhead(ctx, companyId, input.now);
+  facts.push({ label: "Visits next 7 days without an accepted cleaner", value: week.visits - week.covered, source: "Schedule" });
+  const shortage = await openShortage(ctx, companyId);
+  words.push(shortage ? `Dispatch sees a staffing shortage (${shortage.title}): new recurring customers add visits, and staffing goes through Dispatch's usual handoff to Recruiter.` : "Dispatch's capacity is read, not run: no staffing shortage is open now. Recruiter joins only through Dispatch's usual handoff.");
+  return { steps, words, facts };
 }
