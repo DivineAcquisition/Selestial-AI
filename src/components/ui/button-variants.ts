@@ -7,6 +7,11 @@ import { cn } from "@/lib/utils";
  * every width, so a row of controls lines up. Fills are flat: one violet for the main action, lavender for a
  * secondary one, a quiet edge for the rest. No gradients or glossy insets on routine buttons; icons take the
  * label's colour at full strength.
+ *
+ * Each filled variant carries a `ui-btn-*` marker. On the public sites (the main site, the cookie banner,
+ * partner and pricing pages: everywhere outside the operator application) and inside any `data-site-buttons`
+ * region, globals.css gives those markers the brand's lit gradient and soft inset highlight. The operator
+ * application keeps the flat fills.
  */
 export const buttonVariants = cva(
   "relative inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-lg border font-medium text-sm outline-none transition-[box-shadow,transform,background-color,border-color,color] duration-150 ease-out before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-lg)-1px)] pointer-coarse:after:absolute pointer-coarse:after:size-full pointer-coarse:after:min-h-11 pointer-coarse:after:min-w-11 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-55 data-loading:select-none data-loading:text-transparent active:not-disabled:scale-[0.98] motion-reduce:active:not-disabled:scale-100 [&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:-mx-0.5 [&_svg]:shrink-0",
@@ -33,22 +38,22 @@ export const buttonVariants = cva(
       },
       variant: {
         default:
-          "border-transparent bg-[#6838ef] text-white hover:bg-[#5126c7] data-pressed:bg-[#5126c7] *:data-[slot=button-loading-indicator]:text-white",
+          "ui-btn-default border-transparent bg-[#6838ef] text-white hover:bg-[#5126c7] data-pressed:bg-[#5126c7] *:data-[slot=button-loading-indicator]:text-white",
         primary:
-          "border-transparent bg-[#6838ef] text-white shadow-[0_1px_2px_rgba(33,26,53,0.12)] hover:bg-[#5126c7] data-pressed:bg-[#5126c7] *:data-[slot=button-loading-indicator]:text-white [:disabled,:active,[data-pressed]]:shadow-none",
+          "ui-btn-primary border-transparent bg-[#6838ef] text-white shadow-[0_1px_2px_rgba(33,26,53,0.12)] hover:bg-[#5126c7] data-pressed:bg-[#5126c7] *:data-[slot=button-loading-indicator]:text-white [:disabled,:active,[data-pressed]]:shadow-none",
         gradient:
-          "border-transparent bg-[#6838ef] text-white shadow-[0_6px_18px_-10px_rgba(104,56,239,0.8)] hover:bg-[#5126c7] data-pressed:bg-[#5126c7] *:data-[slot=button-loading-indicator]:text-white [:disabled,:active,[data-pressed]]:shadow-none",
+          "ui-btn-gradient border-transparent bg-[#6838ef] text-white shadow-[0_6px_18px_-10px_rgba(104,56,239,0.8)] hover:bg-[#5126c7] data-pressed:bg-[#5126c7] *:data-[slot=button-loading-indicator]:text-white [:disabled,:active,[data-pressed]]:shadow-none",
         destructive:
-          "border-transparent bg-[#dc2626] text-white hover:bg-[#b91c1c] data-pressed:bg-[#b91c1c] *:data-[slot=button-loading-indicator]:text-white",
+          "ui-btn-destructive border-transparent bg-[#dc2626] text-white hover:bg-[#b91c1c] data-pressed:bg-[#b91c1c] *:data-[slot=button-loading-indicator]:text-white",
         "destructive-outline":
-          "border-destructive/45 bg-card text-destructive-foreground hover:border-destructive/70 hover:bg-destructive/[0.06] data-pressed:bg-destructive/10 *:data-[slot=button-loading-indicator]:text-destructive-foreground",
+          "ui-btn-destructive-outline border-destructive/45 bg-card text-destructive-foreground hover:border-destructive/70 hover:bg-destructive/[0.06] data-pressed:bg-destructive/10 *:data-[slot=button-loading-indicator]:text-destructive-foreground",
         ghost:
           "border-transparent text-strong hover:bg-overlay/[0.06] data-pressed:bg-overlay/[0.09] *:data-[slot=button-loading-indicator]:text-foreground",
         link: "border-transparent text-brand-300 underline-offset-4 hover:underline data-pressed:underline *:data-[slot=button-loading-indicator]:text-foreground",
         outline:
-          "border-control bg-card text-strong shadow-[0_1px_1px_rgba(33,26,53,0.04)] hover:border-field-hover/60 hover:bg-overlay/[0.03] data-pressed:bg-overlay/[0.06] *:data-[slot=button-loading-indicator]:text-foreground [:disabled,:active,[data-pressed]]:shadow-none dark:shadow-none",
+          "ui-btn-outline border-control bg-card text-strong shadow-[0_1px_1px_rgba(33,26,53,0.04)] hover:border-field-hover/60 hover:bg-overlay/[0.03] data-pressed:bg-overlay/[0.06] *:data-[slot=button-loading-indicator]:text-foreground [:disabled,:active,[data-pressed]]:shadow-none dark:shadow-none",
         secondary:
-          "border-transparent bg-secondary text-secondary-foreground hover:bg-[color-mix(in_oklab,var(--secondary),var(--primary)_14%)] data-pressed:bg-[color-mix(in_oklab,var(--secondary),var(--primary)_22%)] *:data-[slot=button-loading-indicator]:text-secondary-foreground",
+          "ui-btn-secondary border-transparent bg-secondary text-secondary-foreground hover:bg-[color-mix(in_oklab,var(--secondary),var(--primary)_14%)] data-pressed:bg-[color-mix(in_oklab,var(--secondary),var(--primary)_22%)] *:data-[slot=button-loading-indicator]:text-secondary-foreground",
       },
     },
   },

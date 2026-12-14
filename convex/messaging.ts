@@ -62,6 +62,7 @@ import { laneOf, throughputWait } from "./lib/messaging/throughput";
 import { reserveCharge } from "./messagingBilling";
 import { admit as admitToProvider, MAX_HOLD_MS, noteOutcome } from "./lib/providerBreaker";
 import { blocksExternal, DEMO_UNSAFE, isPresenterDemo } from "./lib/presenter/identity";
+import { applyGrantReceipt } from "./lib/foundingPartners/grants";
 
 const MAX_ATTEMPTS = 3;
 const SPREAD_MS = 30_000;
@@ -835,6 +836,8 @@ export async function applyReceipt(ctx: MutationCtx, args: { provider: string; e
   if (!message && (await applyGrowthReceipt(ctx, { provider: args.provider, providerMessageId: args.providerMessageId, outcome: args.outcome, problem: args.problem, providerCost: args.providerCost }))) return "growth" as const;
   // One of Selestial's own texts (a sign-in code, a notice): it has its own record and never touches a company's.
   if (!message && (await applyPlatformReceipt(ctx, { provider: args.provider, providerMessageId: args.providerMessageId, outcome: args.outcome, providerCost: args.providerCost }))) return "platform" as const;
+  // A Founding Partner invitation (convex/foundingPartners.ts): its delivery is shown to staff on the grant.
+  if (!message && args.provider === "resend" && (await applyGrantReceipt(ctx, { providerMessageId: args.providerMessageId, outcome: args.outcome }))) return "platform" as const;
   if (!message) {
     // Out of order: the report beat the send's own answer, which is what records the provider's id. Kept, and
     // applied when that send settles (a later retry of this report would be a duplicate and dropped).

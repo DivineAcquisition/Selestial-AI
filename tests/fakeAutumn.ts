@@ -6,7 +6,7 @@
 import { CREDIT_PACKS } from "../convex/lib/billing/catalog";
 
 /** Autumn's plan ids: operate_early is the $199 early-user price of Operate, its own plan in the same group. */
-type PlanId = "essentials" | "operate" | "expand" | "operate_early" | "recruiter" | "recruiter_intro" | "recruiter_free";
+type PlanId = "essentials" | "operate" | "expand" | "operate_early" | "recruiter" | "recruiter_intro" | "recruiter_free" | "operate_founding_partner";
 type Lock = { customerId: string; credits: number; expiresAt: number; finalized: "confirm" | "release" | null; properties: Record<string, unknown>; feature?: string };
 type Customer = {
   id: string;
@@ -34,13 +34,18 @@ type Customer = {
 
 export type Outage = "none" | "network" | "server" | "degraded";
 
-export const GRANTS: Record<PlanId, number> = { essentials: 400, operate: 1000, expand: 2000, operate_early: 1000, recruiter: 300, recruiter_intro: 300, recruiter_free: 150 };
-export const PRICES: Record<PlanId, number> = { essentials: 129, operate: 299, expand: 499, operate_early: 199, recruiter: 39, recruiter_intro: 29, recruiter_free: 0 };
+export const GRANTS: Record<PlanId, number> = { essentials: 400, operate: 1000, expand: 2000, operate_early: 1000, recruiter: 300, recruiter_intro: 300, recruiter_free: 150, operate_founding_partner: 1000 };
+export const PRICES: Record<PlanId, number> = { essentials: 129, operate: 299, expand: 499, operate_early: 199, recruiter: 39, recruiter_intro: 29, recruiter_free: 0, operate_founding_partner: 0 };
 
 export function fakeAutumn() {
+  // Per fake: a company's own Enterprise plan made with plans.create (convex/enterprise.ts) adds its price and grant here.
+  const prices: Record<string, number> = { ...PRICES };
+  const grants: Record<string, number> = { ...GRANTS };
   const state = {
     /** Autumn's live catalog, as plans.list and features.list answer (convex/staffFinance.ts). */
     livePlans: [] as { id: string; price?: { amount?: number } | null; archived?: boolean }[],
+    /** Plans made with plans.create, as sent. */
+    createdPlans: [] as Record<string, unknown>[],
     liveFeatures: [] as { id: string; archived?: boolean }[],
     /** A customer seen for the first time starts on this plan, with a card on file. */
     defaultPlan: "expand" as PlanId | null,
@@ -170,12 +175,12 @@ export function fakeAutumn() {
         customer.canceledAt = null;
       }
       customer.plan = target;
-      customer.grant = GRANTS[target];
+      customer.grant = grants[target];
       if (!carry) customer.usage = 0;
       // A free trial (`free_trial`): the plan now, its first invoice when the trial ends. A free plan is never invoiced.
       const trial = body.free_trial as { duration_length: number } | undefined;
       customer.trialEndsAt = trial ? Date.now() + trial.duration_length * 86_400_000 : null;
-      if (!trial && PRICES[target] > 0) customer.invoices.push({ id: `inv_${customer.invoices.length + 1}`, plan_ids: [target], status: "paid", total: PRICES[target], currency: "usd", created_at: Date.now(), hosted_invoice_url: "https://invoice.stripe.test/1" });
+      if (!trial && prices[target] > 0) customer.invoices.push({ id: `inv_${customer.invoices.length + 1}`, plan_ids: [target], status: "paid", total: prices[target], currency: "usd", created_at: Date.now(), hosted_invoice_url: "https://invoice.stripe.test/1" });
     }
     return { customer_id: customer.id, payment_url: null };
   };
@@ -280,13 +285,13 @@ export function fakeAutumn() {
         // An immediate upgrade is prorated the way Stripe does by default: the price difference for the part of
         // the 30-day period that is left, to the cent. Never a flat difference of the two monthly prices.
         const left = Math.min(1, Math.max(0, (customer.periodEnd - Date.now()) / (30 * 86_400_000)));
-        const due = downgrade || body.free_trial ? 0 : customer.plan ? Math.round((PRICES[target] - PRICES[customer.plan]) * left * 100) / 100 : PRICES[target];
-        return json(200, { currency: "usd", total: due, subtotal: due, line_items: [{ display_name: `${target} plan`, total: due }], next_cycle: { starts_at: customer.periodEnd, total: PRICES[target] }, plan_activates: downgrade ? "on_finalize" : "on_payment", resets_usage: false, incoming: [{ plan_id: target, effective_at: downgrade ? customer.periodEnd : null }] });
+        const due = downgrade || body.free_trial ? 0 : customer.plan ? Math.round((prices[target] - prices[customer.plan]) * left * 100) / 100 : prices[target];
+        return json(200, { currency: "usd", total: due, subtotal: due, line_items: [{ display_name: `${target} plan`, total: due }], next_cycle: { starts_at: customer.periodEnd, total: prices[target] }, plan_activates: downgrade ? "on_finalize" : "on_payment", resets_usage: false, incoming: [{ plan_id: target, effective_at: downgrade ? customer.periodEnd : null }] });
       }
       case "/v1/billing.attach": {
         const customer = customerFor(customerId);
         // A free plan needs no card; a card-required trial does, like any paid plan.
-        if (!customer.cardOnFile && PRICES[(body.plan_id as PlanId)] !== 0) {
+        if (!customer.cardOnFile && prices[(body.plan_id as PlanId)] !== 0) {
           state.checkouts.set(customerId, body);
           return json(200, { customer_id: customerId, payment_url: "https://checkout.stripe.test/session", required_action: { code: "payment_method_required", reason: "Add a card." } });
         }
@@ -295,7 +300,7 @@ export function fakeAutumn() {
       case "/v1/billing.update": {
         const customer = customerFor(customerId);
         // Autumn's own answer, seen in production on December 9, 2026.
-        if (body.cancel_action === "cancel_end_of_cycle" && customer.plan && PRICES[customer.plan] === 0) return json(400, { code: "invalid_request", message: "Free products do not have billing cycles; use cancel: 'immediately' instead." });
+        if (body.cancel_action === "cancel_end_of_cycle" && customer.plan && prices[customer.plan] === 0) return json(400, { code: "invalid_request", message: "Free products do not have billing cycles; use cancel: 'immediately' instead." });
         if (body.cancel_action === "cancel_end_of_cycle") customer.canceledAt = Date.now();
         if (body.cancel_action === "cancel_immediately") {
           customer.plan = null;
@@ -317,6 +322,19 @@ export function fakeAutumn() {
         return state.ledger ? json(200, { list: state.ledger, has_more: false, next_cursor: null }) : json(404, { code: "not_found", message: "No history" });
       case "/v1/billing.setup_payment":
         return json(200, { customer_id: customerId, url: "https://checkout.stripe.test/setup" });
+      case "/v1/plans.create": {
+        const id = String(body.plan_id);
+        if (id in prices) return json(409, { code: "duplicate", message: "Plan already exists" });
+        const items = (body.items ?? []) as { feature_id: string; included?: number }[];
+        prices[id] = Number((body.price as { amount: number } | undefined)?.amount ?? 0);
+        grants[id] = Number(items.find((item) => item.feature_id === "selestial_credits")?.included ?? 0);
+        state.createdPlans.push(body);
+        return json(200, { id, plan_id: id });
+      }
+      case "/v1/plans.get": {
+        const id = String(body.plan_id);
+        return id in prices ? json(200, { id, plan_id: id }) : json(404, { code: "not_found", message: "No such plan" });
+      }
       case "/v1/plans.list":
         return json(200, { list: state.livePlans });
       case "/v1/features.list":
@@ -340,12 +358,12 @@ export function fakeAutumn() {
     }
     if (customer.scheduled) {
       customer.plan = customer.scheduled;
-      customer.grant = GRANTS[customer.scheduled];
+      customer.grant = grants[customer.scheduled];
       customer.scheduled = null;
     }
     customer.usage = 0;
     customer.periodEnd += periodMs;
-    if (customer.plan) customer.invoices.push({ id: `inv_${customer.invoices.length + 1}`, plan_ids: [customer.plan], status: "paid", total: PRICES[customer.plan], currency: "usd", created_at: Date.now(), hosted_invoice_url: "https://invoice.stripe.test/renewal" });
+    if (customer.plan) customer.invoices.push({ id: `inv_${customer.invoices.length + 1}`, plan_ids: [customer.plan], status: "paid", total: prices[customer.plan], currency: "usd", created_at: Date.now(), hosted_invoice_url: "https://invoice.stripe.test/renewal" });
     return customer;
   };
 

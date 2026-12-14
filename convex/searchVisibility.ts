@@ -170,7 +170,7 @@ export const finishAudit = internalMutation({
   handler: async (ctx, args) => {
     await ctx.db.patch(args.id, { ...args.result, finishedAt: Date.now() });
     // Keep the last 30 audits.
-    const old = await ctx.db.query("searchAudits").withIndex("by_requested").order("desc").collect();
+    const old = await ctx.db.query("searchAudits").withIndex("by_requested").order("desc").take(80);
     for (const row of old.slice(30)) await ctx.db.delete(row._id);
   },
 });

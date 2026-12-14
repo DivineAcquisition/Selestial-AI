@@ -1,7 +1,7 @@
 /**
  * Interaction checks in a real browser, without signing in: the real Sales, Retention, Dispatch, Quality,
  * Care, Marketing and Recruiter Playbooks, pricing setup, service coverage, payments setup, Quality's
- * standards editor, the reason dialog, preview dialog, Calendar's task form, Finance's payment and refund dialogs and the stored-number fields,
+ * standards editor, the shared recovery components (save status, reconnecting, partly done work, a connection to fix, steps taken), the reason dialog, preview dialog, Calendar's task form, Finance's payment and refund dialogs and the stored-number fields,
  * bundled with Vite and driven with Playwright. "convex/react" answers from the same
  * fixture the screen tests use (tests/fixtures/playbookScreens.json) and records every mutation instead
  * of sending it; "next/navigation" and "next/link" are plain History API stand-ins (./mocks).
@@ -1181,6 +1181,128 @@ await check(
   },
   { reducedMotion: "reduce" },
 );
+
+// --- Recovery components (section 26) ---------------------------------------------------------------------
+
+const indicator = (page) => page.locator('[role="status"][aria-live="polite"]').first().innerText().then((text) => text.trim());
+
+await check("recovery: offline, unsaved and saving changes say they wait for the connection; back online they say what they are", async (page) => {
+  await open(page, "recovery");
+  await page.getByRole("button", { name: "Show unsaved" }).click();
+  await settles(() => indicator(page), "Unsaved changes", "unsaved, online");
+  await page.context().setOffline(true);
+  await settles(() => indicator(page), "Waiting for connection", "unsaved, offline");
+  await page.getByRole("button", { name: "Show saving" }).click();
+  await settles(() => indicator(page), "Waiting for connection", "saving, offline");
+  // A save that finished, or one that needs a person, says so even offline: only waiting work waits.
+  await page.getByRole("button", { name: "Show attention" }).click();
+  truthy((await indicator(page)).startsWith("Changes need attention"), "attention offline keeps its own words");
+  await page.getByRole("button", { name: "Show saving" }).click();
+  await page.context().setOffline(false);
+  await settles(() => indicator(page), "Saving…", "saving, back online");
+});
+
+await check("recovery: the reconnecting notice waits three seconds, warns against submitting twice, and leaves once back online", async (page) => {
+  await open(page, "recovery");
+  await page.evaluate(() => (window.__inflight = true));
+  await page.context().setOffline(true);
+  await page.waitForTimeout(1500);
+  same(await page.getByText("Reconnecting to Selestial").count(), 0, "a short interruption shows nothing");
+  await page.getByText("Reconnecting to Selestial").waitFor({ timeout: 4000 });
+  truthy(await page.getByText("A request is still on its way").isVisible(), "the pending request is mentioned");
+  await page.context().setOffline(false);
+  await settles(() => page.getByText("Reconnecting to Selestial").count(), 0, "the notice once back online");
+});
+
+await check("recovery: partly done work names what finished, leaves cancelled work out, and links to what blocks the rest", async (page) => {
+  await open(page, "recovery");
+  const card = page.getByRole("region", { name: "Partly complete" });
+  const text = await card.innerText();
+  truthy(text.includes("2 of 3 tasks completed"), `counts the tasks that will run: ${text}`);
+  truthy(text.includes("Sales and Care finished their tasks."), `names who finished: ${text}`);
+  const link = card.getByRole("link", { name: /Reconnect Gmail/ });
+  same(await link.getAttribute("href"), "/app/integrations#gmail", "the blocker's link");
+  await link.focus();
+  same(await page.evaluate(() => document.activeElement?.tagName), "A", "the link takes keyboard focus");
+});
+
+await check("recovery: a connection that needs fixing says what is paused, and its action works from the keyboard", async (page) => {
+  await open(page, "recovery");
+  const card = page.getByRole("region", { name: "Gmail: Gmail needs reconnecting" });
+  truthy((await card.innerText()).includes("Paused: Inbox monitoring"), "what waits is named");
+  const button = card.getByRole("button", { name: "Reconnect Gmail" });
+  await button.focus();
+  await page.keyboard.press("Enter");
+  same(await page.evaluate(() => window.__reconnect), 1, "Enter on the action runs it once");
+});
+
+await check("recovery: steps taken are read aloud by what happened, never as a percentage", async (page) => {
+  await open(page, "recovery");
+  const list = page.getByRole("list", { name: "Actions taken" });
+  const spoken = await list.locator("li").evaluateAll((items) => items.map((item) => item.textContent.replace(/\s+/g, " ").trim()));
+  same(spoken, ["Done: Read 12 new emails · 15:00", "Failed: Gmail stopped answering · 15:01", "Waiting: Waiting for Gmail to be reconnected · 15:02"], "the steps as a screen reader hears them");
+  same(await page.locator("body").innerText().then((text) => /\d+\s?%/.test(text)), false, "no percentage anywhere");
+});
+
+await check(
+  "recovery: on a phone, nothing scrolls sideways, offline or not",
+  async (page) => {
+    await open(page, "recovery");
+    await page.context().setOffline(true);
+    await page.getByText("Reconnecting to Selestial").waitFor({ timeout: 4500 });
+    same(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, "fits the width");
+  },
+  { viewport: { width: 375, height: 740 } },
+);
+
+// --- Leaving unsaved edits ---------------------------------------------------------------------------------
+
+const openLeave = (page) => page.goto(`${base}?screen=leave`).then(() => page.getByRole("textbox", { name: "Greeting" }).waitFor());
+
+await check("leaving: a link away from unsaved edits asks first; Keep editing keeps them, Leave goes", async (page) => {
+  await openLeave(page);
+  const box = page.getByRole("textbox", { name: "Greeting" });
+  await box.fill("Hello from Alpha");
+  await page.getByRole("link", { name: "Another page" }).click();
+  const dialog = page.getByRole("alertdialog").or(page.getByRole("dialog"));
+  await dialog.getByText("Leave without saving?").waitFor();
+  truthy((await dialog.innerText()).includes("Your changes to the greeting have not been saved"), "names what would be lost");
+  await dialog.getByRole("button", { name: "Keep editing" }).click();
+  await settles(() => dialog.count(), 0, "dialog after Keep editing");
+  same(await box.inputValue(), "Hello from Alpha", "the edits after Keep editing");
+  same(new URL(page.url()).pathname, "/", "still on the page");
+  // A link within the same page never asks.
+  await page.getByRole("link", { name: "Further down this page" }).click();
+  same(await dialog.count(), 0, "a link within the page");
+  await page.getByRole("link", { name: "Another page" }).click();
+  await dialog.getByRole("button", { name: "Leave without saving" }).click();
+  await settles(() => new URL(page.url()).pathname, "/app/other", "where Leave goes");
+});
+
+await check("leaving: closing the tab with unsaved edits asks the browser to confirm; with none it closes freely", async (page) => {
+  await openLeave(page);
+  const asked = [];
+  page.on("dialog", async (dialog) => {
+    asked.push(dialog.type());
+    await dialog.dismiss();
+  });
+  // A clean form: closing doesn't ask.
+  await page.getByRole("textbox", { name: "Greeting" }).fill("x");
+  await page.getByRole("textbox", { name: "Greeting" }).fill("");
+  await page.close({ runBeforeUnload: true });
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  same(asked, [], "a clean form closes without asking");
+  const second = await page.context().newPage();
+  const seen = [];
+  second.on("dialog", async (dialog) => {
+    seen.push(dialog.type());
+    await dialog.dismiss();
+  });
+  await openLeave(second);
+  await second.getByRole("textbox", { name: "Greeting" }).fill("Unsaved words");
+  await second.close({ runBeforeUnload: true });
+  await settles(() => seen, ["beforeunload"], "the browser's own confirmation");
+});
 
 await browser.close();
 server.close();

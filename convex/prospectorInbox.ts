@@ -211,16 +211,23 @@ export const sync = internalAction({
 
 /** Every ten minutes: a run for each outreach inbox of a company whose Prospector is working. */
 export const sweep = internalMutation({
-  args: {},
-  handler: async (ctx): Promise<number> => {
+  // Connected inboxes only, a page at a time: every one is reached however many there are; later pages are their
+  // own steps.
+  args: { cursor: v.optional(v.union(v.string(), v.null())) },
+  handler: async (ctx, args): Promise<number> => {
     let started = 0;
-    for await (const connection of ctx.db.query("mailboxConnections")) {
-      if (connection.status !== "connected" || !purposesOf(connection).includes("outreach")) continue;
+    const page = await ctx.db
+      .query("mailboxConnections")
+      .withIndex("by_status", (q) => q.eq("status", "connected"))
+      .paginate({ cursor: args.cursor ?? null, numItems: 200 });
+    for (const connection of page.page) {
+      if (!purposesOf(connection).includes("outreach")) continue;
       const settings = await settingsOf(ctx, connection.companyId);
       if (!settings || settings.status !== "active") continue;
       await ctx.scheduler.runAfter(0, internal.prospectorInbox.sync, { connectionId: connection._id });
       started += 1;
     }
+    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.prospectorInbox.sweep, { cursor: page.continueCursor });
     return started;
   },
 });

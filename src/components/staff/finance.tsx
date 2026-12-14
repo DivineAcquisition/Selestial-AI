@@ -12,6 +12,8 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { FormError, useRun } from "@/components/app/form";
+import { EffectiveAccess } from "@/components/staff/effective-access";
+import { EnterpriseContract } from "@/components/staff/enterprise-contract";
 import { PageHeader, Panel } from "@/components/app/shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -87,6 +89,7 @@ function Subscriptions({ data }: { data: Overview }) {
       <p className="mt-3 text-xs text-muted-foreground">
         From billing sync (Autumn&apos;s record). Recurring revenue counts renewing paid plans only: trials and plans set to end are left out. {s.pastDue ? `${s.pastDue} plan${s.pastDue === 1 ? " is" : "s are"} past due. ` : ""}
         {s.ending ? `${s.ending} plan${s.ending === 1 ? " ends" : "s end"} at the period end.` : ""}
+        {s.partial ? " Only the first 4,000 accounts were read, so these figures are a floor." : ""}
       </p>
       {s.byPlan.length ? (
         <table className="mt-3 w-full text-sm">
@@ -285,6 +288,8 @@ export function FinanceCompany({ companyId }: { companyId: Id<"companies"> }) {
             <Stat label="Messaging balance" value={"messagingCents" in data ? usd(data.messagingCents) : "—"} hint={data.workspaceReadAt ? `Stripe read ${day(data.workspaceReadAt)}` : "Invoices not read from Stripe yet"} />
           </dl>
         ) : null}
+        <EffectiveAccess companyId={companyId} />
+        <EnterpriseContract companyId={companyId} />
         <Panel title="Timeline">
           {data.entries.length === 0 ? (
             <p className="text-sm text-muted-foreground">Nothing financial on record yet.</p>

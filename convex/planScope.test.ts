@@ -32,7 +32,7 @@ describe("full-platform records on the Recruiter plan", () => {
 
   it("are view and export only: every write is refused on the server, reads and the export still work", async () => {
     const s = await onPlan("recruiter");
-    expect(await s.as.query(api.billing.planScope, { companyId: s.companyId })).toEqual({ recruiterOnly: true });
+    expect(await s.as.query(api.billing.planScope, { companyId: s.companyId })).toEqual({ recruiterOnly: true, upgradeTo: "Operate" });
     expect(await refusal(s.as.mutation(api.customers.create, { companyId: s.companyId, name: "Dana Whitfield", kind: "home" }))).toBe(RECRUITER_ONLY_WORDS);
     expect(await refusal(s.as.mutation(api.googleAds.draftCampaign, { companyId: s.companyId, accountId: "123", name: "Spring", dailyBudgetCents: 1000, keywords: ["house cleaning"], postalCodes: ["78701"], headline: "Cleaning", description: "Book a clean" }))).toBe(RECRUITER_ONLY_WORDS);
     // Records made before the plan was Recruiter alone stay visible.
@@ -49,7 +49,7 @@ describe("full-platform records on the Recruiter plan", () => {
     expect(await s.t.run((ctx) => ctx.db.get(needId))).toMatchObject({ title: "House Cleaner" });
     billing.customerFor(`company_${s.companyId}`).plan = "operate";
     await sync(s.t, s.companyId);
-    expect(await s.as.query(api.billing.planScope, { companyId: s.companyId })).toEqual({ recruiterOnly: false });
+    expect(await s.as.query(api.billing.planScope, { companyId: s.companyId })).toEqual({ recruiterOnly: false, upgradeTo: null });
     expect(await s.as.mutation(api.customers.create, { companyId: s.companyId, name: "Dana Whitfield", kind: "home" })).toEqual(expect.any(String));
   });
 

@@ -42,7 +42,8 @@ export const presenterTables = {
   })
     .index("by_presenter_created", ["presenter", "createdAt"])
     .index("by_company", ["companyId"])
-    .index("by_status", ["status", "createdAt"]),
+    .index("by_status", ["status", "createdAt"])
+    .index("by_status_purged", ["status", "purgedAt"]),
 
   /** Where a scenario stands in a run. Advancing moves `step` on only after the step's event really happened. */
   presenterScenarios: defineTable({

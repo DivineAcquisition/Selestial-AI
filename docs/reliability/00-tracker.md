@@ -597,9 +597,11 @@ Synthetic companies and files only; no provider is called.
 Not done:
 
 - load or performance testing against a deployed backend (none is available here);
-- an end-to-end test that also drives the real Google executor against a fake Google. The dispatcher, backoff,
-  retries and incidents are real. The worker's outcome for a 503 is the one `googleCall`'s classification gives,
-  which `convex/google.test.ts` tests.
+- ~~an end-to-end test that also drives the real Google executor against a fake Google~~: done after PR #325 in
+  `convex/googleOutage.test.ts`. The real worker and calendar executor write to a fake Google that answers 503: each
+  unanswered write is settled as uncertain (never written blind in a loop), backs off 30 s, 2, 8 and 32 minutes, stops
+  after 5 tries with no call after the last, raises one incident per company; on recovery the same jobs finish once
+  and each meeting is exactly one event in Google.
 
 ## Section 18: AI security and authorization
 
@@ -850,10 +852,32 @@ read of the code for unbounded work:
 - `quo.connect` and `quo.selectNumbers` read up to 5,000 Quo connections and would have let a duplicate number through
   past them: now only connections still holding numbers, by status, without a silent cap.
 
-Still as they were, and known: about 40 `.collect()` calls on indexed ranges, about 160 bounded `take(2000+)` reads,
-and four sweeps that walk a whole table (`notifications.hourly` over companies; the Recruiter, Retention and Prospector
-inbox sweeps over mailbox connections). Those grow with the number of companies and should move to paginated,
-scheduled batches before that number is large.
+Follow-up (after PR #325): the four sweeps that walked a whole table in one step now read a page at a time and
+schedule the next page, the way `retentionWork.sweep` already did:
+
+- `notifications.hourly`: 50 companies a page; every page judges the run's first moment (`at`), so a page that runs a
+  little later still decides "Monday 7 AM" the same way;
+- `recruiterInbox.sweep`: connected inboxes, then those in error, by the `by_status` index, 200 a page; disconnected
+  and expired ones are no longer read at all;
+- `retentionInbox.sweep` and `prospectorInbox.sweep`: connected inboxes only, by `by_status`, 200 a page.
+
+`convex/boundedSweeps.test.ts` makes each cross a page boundary (201 inboxes, 51 companies) and checks every row is
+reached once and closed inboxes never are.
+
+The `.collect()` calls were read one by one (41). Most read a naturally small set: one company's members or
+permissions, one job's assignments, one payout's lines, one case's actions, this month's billing intents. Three grew
+without limit and are now bounded:
+
+- Staff › Finance read every billing account of every environment at once: now this environment's accounts by index,
+  at most 4,000, and past that the figures say they are a floor ("Only the first 4,000 accounts were read") instead
+  of the page failing;
+- the presenter readiness check read every retired run ever: now only those still being emptied, by a new
+  `presenterRuns.by_status_purged` index, at most 100;
+- search audits kept the last 30 by reading all of them: now it reads 80 at most.
+
+Still as they were: about 160 bounded `take(2000+)` reads, and a partner's lifetime ledger (`partners.ledgerOf`),
+which grows with that partner's commissions over years. No baseline was measured: that still needs a deployed
+backend.
 
 ## Section 35: regression scenarios
 
@@ -987,3 +1011,16 @@ save status. What section 26 lists, and where it is now:
 Tests: `src/components/app/recovery-components.test.tsx` (8); `convex/recovery.test.ts` now checks the fixed notice is the
 same row, unread again, and the only one; `convex/reviewStaff.test.ts` counts every notice, so closing a problem adds none.
 
+## After PR #325: bounded reads, a Google outage through the real worker, browser checks
+
+- Bounded reads: see Section 34 above (four paged sweeps, three bounded reads, `convex/boundedSweeps.test.ts`).
+- Google outage end to end: `convex/googleOutage.test.ts` (Batch 14 "Not done" item closed).
+- Browser checks (`tests/interaction/run.mjs`, the "Interactions in a browser" CI job), eight new, over the real
+  components in Chromium:
+  - recovery components: a save waiting for the connection offline and back; the reconnecting notice's three-second
+    wait, its "request still on its way" warning and leaving once online; partly done work counting only tasks that
+    will run and linking to the blocker; a connection to fix naming what is paused, its action by keyboard; steps
+    read aloud as Done/Failed/Waiting, never a percentage; no sideways scroll on a phone while offline;
+  - leaving unsaved edits (`useUnsavedWarning`): a link out asks, Keep editing keeps the words, Leave goes, a link
+    within the page never asks; closing the tab with edits brings the browser's own confirmation, a clean form closes
+    freely.

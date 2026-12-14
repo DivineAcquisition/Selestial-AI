@@ -24,6 +24,7 @@ import { RetentionPlaybookScreen } from "@/components/app/screens/retention/play
 import { SalesPlaybookScreen } from "@/components/app/screens/sales-agent/playbook";
 import { Button } from "@/components/ui/button";
 import { CentsField, Disclosure, PhoneInput, StoredNumberField } from "@/components/ui/fields";
+import { LeaveDemo, RecoveryDemo } from "./recovery-demo";
 
 /** A button that asks for a reason the way the real screens do, and shows what came back. */
 function ReasonDemo() {
@@ -133,6 +134,8 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   standards: () => <QualityStandardsScreen />,
   reason: () => <ReasonDemo />,
   modal: () => <ModalDemo />,
+  recovery: () => <RecoveryDemo />,
+  leave: () => <LeaveDemo />,
 };
 
 const screen = new URLSearchParams(window.location.search).get("screen") ?? "sales";

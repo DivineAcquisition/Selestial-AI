@@ -15,9 +15,9 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { accountFor, agentVerdict, billingState, BLOCK_WORDS, customerIdFor, featureVerdict, verifiedPlan } from "./lib/billing/access";
 import { attach, attachBody, finalizeLock, openPortal, previewAttach, setupPayment, updateSubscription, type RawInvoice } from "./lib/billing/autumn";
-import { AGENT_CATALOG, AGENT_IDS, agentReleased, APPROVED_INCLUDED_CREDITS, AUTUMN, BOTH_PLANS_INCLUDE, CREDIT_PACKS, type CreditPack, EARLY_OFFER, FREE_CAP_WORDS, HOLIDAY_OFFER, isFreeAutumnPlan, isFullPlan, lostOnChange, PLAN_FEATURES, PLAN_IDS, planIncludesAgent, planIncludesFeature, PLANS, RECRUITER_INTRO, RETIRED_AGENT_NAMES, type PlanFeature, type PlanId } from "./lib/billing/catalog";
+import { AGENT_CATALOG, AGENT_IDS, agentReleased, APPROVED_INCLUDED_CREDITS, AUTUMN, BOTH_PLANS_INCLUDE, CREDIT_PACKS, type CreditPack, EARLY_OFFER, FREE_CAP_WORDS, FULL_PLANS, HOLIDAY_OFFER, isComplimentaryAutumnPlan, isFreeAutumnPlan, isFullPlan, isNoChargeAutumnPlan, lostOnChange, PLAN_FEATURES, PLAN_IDS, planIncludesAgent, planIncludesFeature, PLANS, RECRUITER_INTRO, RETIRED_AGENT_NAMES, type PlanFeature, type PlanId } from "./lib/billing/catalog";
 import { isUpgrade } from "./lib/subscriptions/plans";
-import { assertMaySubscribe, maySubscribe } from "./lib/subscriptions/release";
+import { assertMaySubscribe, maySubscribe, releaseStates } from "./lib/subscriptions/release";
 import { afterPlanStored } from "./lib/subscriptions/sync";
 import { offerFor, onAccountSynced, releasePlace, reservePlace } from "./lib/billing/earlyOffer";
 import { returnAllowance } from "./lib/billing/allowance";
@@ -27,7 +27,10 @@ import { latestCardCheck, openTrialCardCheck } from "./billingCardCheck";
 import { openTeamSetup } from "./teamSetup";
 import { remaining as remainingRenewals } from "./lib/billing/retention";
 import { introFor, onRecruiterSynced, recruiterCredits, releaseIntro, reserveIntro } from "./lib/demo/intro";
-import { entitlementsOf } from "./lib/billing/entitlements";
+import { accessContextFor, entitlementsOf } from "./lib/billing/entitlements";
+import { isEnterpriseAutumnPlan } from "./lib/billing/enterprise";
+import { onSynced as enterpriseSynced } from "./enterprise";
+import { planChangeEffects as effectsOfChange, planChangeWords } from "./lib/billing/planChange";
 import { effectiveStatus, onboardingOf, onPlanSynced } from "./lib/recruiter/onboarding";
 import type { Projection } from "./lib/billing/projection";
 import { TASKS } from "./lib/billing/rateCards";
@@ -43,6 +46,7 @@ import { appOrigin } from "./lib/invitations";
 import { notifyMembers } from "./lib/notify/route";
 import { allow } from "./lib/rateLimit";
 import { openPlanCancelledWork } from "./lib/texting/offboarding";
+import { activationFailed, onGrantSynced } from "./lib/foundingPartners/grants";
 
 const MINUTE = 60_000;
 const ACTIVE_STATES = new Set(["reserving", "reserved"]);
@@ -260,7 +264,10 @@ export const storeAccount = internalMutation({
     stripeCustomerId: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const projection = JSON.parse(args.projection) as Projection;
+    const reported = JSON.parse(args.projection) as Projection;
+    // An Enterprise plan counts only while its contract does (convex/enterprise.ts); an ended contract's plan is no plan.
+    const enterprise = billingState().connected ? await enterpriseSynced(ctx, args.companyId, reported.autumnPlanId ?? null) : { counts: true };
+    const projection: Projection = enterprise.counts ? reported : { ...reported, plan: null };
     const rawInvoices = JSON.parse(args.invoices) as RawInvoice[];
     const invoices = rawInvoices.slice(0, 24).map((row) => ({ id: row.id, status: row.status, cents: Math.round(Number(row.total) * 100), currency: row.currency, createdAt: row.created_at, url: row.hosted_invoice_url ?? null, planIds: (row.plan_ids ?? []).slice(0, 10) }));
     const now = Date.now();
@@ -313,6 +320,8 @@ export const storeAccount = internalMutation({
         if (row) await notifyMembers(ctx, { companyId: args.companyId, event: "founding_claimed", ref: row._id, key: "claimed", now });
       }
     }
+    // Founding Partner: the complimentary months start only here, once Autumn shows the plan active; a move away ends them.
+    if (billingState().connected) await onGrantSynced(ctx, { companyId: args.companyId, env: args.env, projection, now });
     // The booked-demo introductory Recruiter month: claimed only here, once Autumn shows the $29 plan paid and active.
     if (billingState().connected) {
       const intro = await onRecruiterSynced(ctx, { companyId: args.companyId, env: args.env, projection, now });
@@ -520,7 +529,7 @@ export function topUpPacks(): CreditPack[] {
   return CREDIT_PACKS.filter((pack) => sizes.has(pack.credits));
 }
 
-export async function startIntent(ctx: MutationCtx & { companyId: Id<"companies">; member: Doc<"members"> }, fields: { kind: Doc<"billingIntents">["kind"]; planId?: string; quantity?: number; stage: "previewing" | "submitting"; offer?: "early" | "recruiter_intro" | "recruiter_free"; trialDays?: number; promo?: string; flowId?: Id<"cancelFlows">; returnTo?: ReturnPage }) {
+export async function startIntent(ctx: MutationCtx & { companyId: Id<"companies">; member: Doc<"members"> }, fields: { kind: Doc<"billingIntents">["kind"]; planId?: string; quantity?: number; stage: "previewing" | "submitting"; offer?: "early" | "recruiter_intro" | "recruiter_free" | "founding_partner"; trialDays?: number; promo?: string; flowId?: Id<"cancelFlows">; returnTo?: ReturnPage }) {
   const state = connectedOrRefuse();
   if (!(await allow(ctx, `billing:${ctx.companyId}`, 20, 10 * MINUTE))) throw userError("That is a lot of billing requests in a few minutes. Wait a moment and try again.", "limit");
   const now = Date.now();
@@ -536,7 +545,9 @@ export const startPlanChange = ownerMutation({
   handler: async (ctx, args) => {
     const state = connectedOrRefuse();
     const account = await accountFor(ctx, ctx.companyId, state.env);
-    if (account?.plan === args.plan && !account.subscription.scheduledPlan) throw userError(`This company is already on ${PLANS[args.plan].name}.`);
+    // A complimentary Founding Partner grant reads as Operate; choosing Operate itself is the Owner's explicit move to paying.
+    const complimentary = isComplimentaryAutumnPlan(account?.autumnPlanId);
+    if (account?.plan === args.plan && !account.subscription.scheduledPlan && !complimentary) throw userError(`This company is already on ${PLANS[args.plan].name}.`);
     // A plan the company may not start (its release state: lib/subscriptions/release.ts) can only be kept, by undoing a
     // scheduled move away from it, never newly bought. Expand on its waitlist is refused here for every route.
     if (account?.plan !== args.plan) await assertMaySubscribe(ctx, ctx.company, args.plan);
@@ -546,6 +557,21 @@ export const startPlanChange = ownerMutation({
     // offer, exactly as the plan card showed them. Nothing is reserved yet: that happens when the Owner confirms.
     const offer = args.plan === "operate" ? await operateOffer(ctx, { companyId: ctx.companyId, env: state.env, account, now: Date.now() }) : null;
     return startIntent(ctx, { kind: "plan_change", planId: args.plan, stage: "previewing", ...(offer?.offer ? { offer: offer.offer } : {}), ...(offer?.trialDays ? { trialDays: offer.trialDays } : {}), ...(offer?.promo ? { promo: offer.promo } : {}) });
+  },
+});
+
+/** The company's Owner accepts the Enterprise offer staff made: the same confirmed request as any plan, at the contract's price. */
+export const acceptEnterprise = ownerMutation({
+  args: {},
+  handler: async (ctx) => {
+    connectedOrRefuse();
+    const offered = await ctx.db
+      .query("enterpriseContracts")
+      .withIndex("by_company_state", (q) => q.eq("companyId", ctx.companyId).eq("state", "offered"))
+      .first();
+    if (!offered?.autumnPlanId) throw userError("There is no Enterprise offer to accept. Selestial will send one when your contract is ready.", "not_found");
+    if (offered.startsAt > Date.now()) throw userError(`This offer opens on ${new Date(offered.startsAt).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}.`);
+    return startIntent(ctx, { kind: "plan_change", planId: offered.autumnPlanId, stage: "previewing" });
   },
 });
 
@@ -575,6 +601,11 @@ export const confirmIntent = ownerMutation({
     if (intent.kind === "plan_change" && (intent.planId === "essentials" || intent.planId === "operate" || intent.planId === "expand")) {
       const account = await accountFor(ctx, ctx.companyId, intent.env);
       if (account?.plan !== intent.planId) await assertMaySubscribe(ctx, ctx.company, intent.planId);
+    }
+    // An Enterprise offer is checked again: one staff ended since the preview is never bought.
+    if (intent.kind === "plan_change" && isEnterpriseAutumnPlan(intent.planId)) {
+      const offered = await ctx.db.query("enterpriseContracts").withIndex("by_autumn_plan", (q) => q.eq("autumnPlanId", intent.planId!)).first();
+      if (!offered || offered.companyId !== ctx.companyId || offered.state !== "offered") throw userError("This Enterprise offer is no longer open. Nothing was charged.");
     }
     if (intent.kind === "plan_change" && intent.planId === "operate") {
       // The offer is worked out again at the moment of confirmation. If anything that decides the charge changed
@@ -760,7 +791,8 @@ export const intentFor = internalQuery({
     const intent = await ctx.db.get(args.intentId);
     if (!intent) return null;
     const account = await accountFor(ctx, intent.companyId, intent.env);
-    return { intent, plan: account?.plan ?? null };
+    const company = await ctx.db.get(intent.companyId);
+    return { intent, plan: account?.plan ?? null, bonuses: company?.agentBonuses ?? [] };
   },
 });
 
@@ -777,6 +809,8 @@ export const intentAnswered = internalMutation({
       const intro = await introFor(ctx, intent.companyId, intent.env);
       if (intro?.intentId === intent._id) await releaseIntro(ctx, intro, "The purchase did not go through, so the introductory month was not used.", Date.now());
     }
+    // A Founding Partner activation that billing refused goes back to waiting, so the link can be used again.
+    if (args.stage === "failed" && intent.offer === "founding_partner") await activationFailed(ctx, intent, args.problem ?? null);
     if (args.stage === "failed" && intent.offer === "early") {
       const offer = await offerFor(ctx, intent.companyId, intent.env);
       if (offer?.intentId === intent._id) await releasePlace(ctx, offer, "The purchase did not go through, so the place was given back.", "system", Date.now());
@@ -802,7 +836,7 @@ export const runIntent = internalAction({
   handler: async (ctx, args): Promise<void> => {
     const found = await ctx.runQuery(internal.billing.intentFor, { intentId: args.intentId });
     if (!found) return;
-    const { intent, plan } = found;
+    const { intent, plan, bonuses } = found;
     const customerId = customerIdFor(intent.companyId);
     // A fixed Selestial page chosen on the server (lib/billing/returns.ts); a browser never supplies the address.
     // A Recruiter purchase returns to Recruiter's own page, for the same company, which waits for billing to
@@ -829,7 +863,7 @@ export const runIntent = internalAction({
     }
     if (intent.kind === "cancel" || intent.kind === "uncancel") {
       // A free plan has no billing cycle: Autumn refuses to end it "at the end of the cycle", so it ends now.
-      const answer = await updateSubscription({ customerId, planId: intent.planId!, cancelAction: intent.kind === "cancel" ? (isFreeAutumnPlan(intent.planId) ? "cancel_immediately" : "cancel_end_of_cycle") : "uncancel" }, `intent:${intent._id}`);
+      const answer = await updateSubscription({ customerId, planId: intent.planId!, cancelAction: intent.kind === "cancel" ? (isNoChargeAutumnPlan(intent.planId) ? "cancel_immediately" : "cancel_end_of_cycle") : "uncancel" }, `intent:${intent._id}`);
       if (answer.kind === "ok" || answer.kind === "replayed") {
         await answered("done");
         await syncAccount(ctx, intent.companyId);
@@ -839,7 +873,7 @@ export const runIntent = internalAction({
     }
 
     // The early-user price is Autumn's own plan; the intent still names the app's plan (Operate).
-    const target = intent.offer === "early" ? AUTUMN.earlyPlan : intent.offer === "recruiter_intro" ? AUTUMN.recruiterIntroPlan : intent.offer === "recruiter_free" ? AUTUMN.recruiterFreePlan : intent.planId!;
+    const target = intent.offer === "early" ? AUTUMN.earlyPlan : intent.offer === "recruiter_intro" ? AUTUMN.recruiterIntroPlan : intent.offer === "recruiter_free" ? AUTUMN.recruiterFreePlan : intent.offer === "founding_partner" ? AUTUMN.foundingPartnerPlan : intent.planId!;
     // A move to a cheaper plan (Expand or Operate down to Operate or Essentials) waits for renewal and lists what is lost;
     // every other plan change is an upgrade that starts now, prorated by Autumn (lib/subscriptions/plans.ts PLAN_RANK).
     const toPlan = intent.kind === "plan_change" && (PLAN_IDS as readonly string[]).includes(intent.planId ?? "") ? (intent.planId as PlanId) : null;
@@ -852,7 +886,7 @@ export const runIntent = internalAction({
       if (answer.kind !== "ok") return failed(answer as never);
       const data = answer.data;
       const incoming = data.incoming?.find((row) => row.plan_id === target);
-      const lost = downgrade && plan && toPlan ? lostOnChange(plan, toPlan) : { agents: [], features: [] };
+      const lost = downgrade && plan && toPlan ? lostOnChange(plan, toPlan, bonuses) : { agents: [], features: [] };
       const preview = {
         currency: data.currency,
         dueNowCents: cents(data.total),
@@ -1107,7 +1141,13 @@ export const intent = ownerQuery({
     // What the Owner agrees to, shown beside Autumn's exact charge before anything is paid.
     // The discount and trial are read from this intent, the record the provider request is built from, so the words agree with the charge.
     const discount = row.offer === "early" ? { firstMonthlyCents: EARLY_OFFER.monthlyCents, discountMonths: EARLY_OFFER.months } : row.offer === "recruiter_intro" ? { firstMonthlyCents: RECRUITER_INTRO.firstMonthCents, discountMonths: 1 } : row.offer === "recruiter_free" ? { firstMonthlyCents: 0, discountMonths: null } : null;
-    const terms = plan
+    // One company's Enterprise plan: its terms are the contract's (convex/enterprise.ts), never a list price.
+    const contract = row.kind === "plan_change" && isEnterpriseAutumnPlan(row.planId) ? await ctx.db.query("enterpriseContracts").withIndex("by_autumn_plan", (q) => q.eq("autumnPlanId", row.planId!)).first() : null;
+    const enterprise = contract && contract.companyId === ctx.companyId ? contract : null;
+    const enterpriseAgents = AGENT_IDS.filter((agent) => agentReleased(agent) && planIncludesAgent("expand", agent)).map((agent) => AGENT_CATALOG[agent].name);
+    const terms = enterprise
+      ? { planName: "Enterprise", regularMonthlyCents: enterprise.monthlyCents, includedCredits: enterprise.includedCredits, agents: enterpriseAgents, firstMonthlyCents: enterprise.monthlyCents, discountMonths: null, trialDays: null, messagingSeparate: true }
+      : plan
       ? {
           planName: PLANS[plan].name,
           regularMonthlyCents: PLANS[plan].monthlyCents,
@@ -1122,7 +1162,9 @@ export const intent = ownerQuery({
       : null;
     // An upgrade says what the company gains: the released agents the new plan includes that the current one doesn't.
     const current = verifiedPlan(ctx.company);
-    const change = plan ? { fromName: current ? PLANS[current].name : null, fromMonthlyCents: current ? PLANS[current].monthlyCents : null, toName: PLANS[plan].name, toMonthlyCents: PLANS[plan].monthlyCents, gains: AGENT_IDS.filter((agent) => agentReleased(agent) && planIncludesAgent(plan, agent) && !(current && planIncludesAgent(current, agent))).map((agent) => ({ agent, name: AGENT_CATALOG[agent].name })) } : null;
+    const change = enterprise
+      ? { fromName: current ? PLANS[current].name : null, fromMonthlyCents: current ? PLANS[current].monthlyCents : null, toName: "Enterprise", toMonthlyCents: enterprise.monthlyCents, gains: AGENT_IDS.filter((agent) => agentReleased(agent) && planIncludesAgent("expand", agent) && !(current && planIncludesAgent(current, agent))).map((agent) => ({ agent, name: AGENT_CATALOG[agent].name })) }
+      : plan ? { fromName: current ? PLANS[current].name : null, fromMonthlyCents: current ? PLANS[current].monthlyCents : null, toName: PLANS[plan].name, toMonthlyCents: PLANS[plan].monthlyCents, gains: AGENT_IDS.filter((agent) => agentReleased(agent) && planIncludesAgent(plan, agent) && !(current && planIncludesAgent(current, agent))).map((agent) => ({ agent, name: AGENT_CATALOG[agent].name })) } : null;
     // The payment method Autumn will charge, for the checkout: brand, last four and expiry only.
     const state = billingState();
     const account = state.connected ? await accountFor(ctx, ctx.companyId, state.env) : null;
@@ -1169,7 +1211,12 @@ export const planScope = companyQuery({
   whileLocked: true,
   handler: async (ctx) => {
     const plan = verifiedPlan(ctx.company);
-    return { recruiterOnly: plan !== null && !isFullPlan(plan) };
+    const recruiterOnly = plan !== null && !isFullPlan(plan);
+    if (!recruiterOnly) return { recruiterOnly, upgradeTo: null };
+    // The cheapest full plan anyone can buy today (Launch once it is public, otherwise Operate): the one checkout accepts.
+    const releases = await releaseStates(ctx);
+    const target = FULL_PLANS.filter((id) => releases[id] === "public").sort((a, b) => PLANS[a].monthlyCents - PLANS[b].monthlyCents)[0] ?? null;
+    return { recruiterOnly, upgradeTo: target ? PLANS[target].name : null };
   },
 });
 
@@ -1184,11 +1231,26 @@ export const entitlements = companyQuery({
   handler: async (ctx) => {
     const onboarding = await onboardingOf(ctx, ctx.companyId);
     const recruiterSetUp = onboarding ? onboarding.status === "complete" : (await ctx.db.query("hiringNeeds").withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", "open")).first()) !== null;
-    return { ...entitlementsOf(ctx.company, { recruiter: recruiterSetUp }), onboarding: onboarding ? { status: effectiveStatus(onboarding, ctx.company), stage: onboarding.stage } : null };
+    const context = await accessContextFor(ctx, ctx.company);
+    return { ...entitlementsOf(ctx.company, { recruiter: recruiterSetUp }, context), onboarding: onboarding ? { status: effectiveStatus(onboarding, ctx.company), stage: onboarding.stage } : null };
   },
 });
 
 /** Settings → Plan & Usage. The Owner only. */
+/**
+ * What moving to a cheaper plan changes here, screen by screen, shown with the confirmation (lib/billing/planChange.ts).
+ * Null for a move up or to the same plan: an upgrade removes nothing.
+ */
+export const planChangeEffects = ownerQuery({
+  args: { plan: v.union(v.literal("essentials"), v.literal("operate"), v.literal("expand")) },
+  handler: async (ctx, args) => {
+    const from = verifiedPlan(ctx.company);
+    if (!from || from === args.plan || isUpgrade(from, args.plan)) return null;
+    const effects = await effectsOfChange(ctx, ctx.company, args.plan);
+    return effects ? { ...effects, toName: PLANS[args.plan].name, lines: planChangeWords(effects) } : null;
+  },
+});
+
 export const planAndUsage = ownerQuery({
   args: {},
   handler: async (ctx) => {

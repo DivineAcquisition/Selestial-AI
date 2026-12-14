@@ -6,5 +6,5 @@ export const metadata: Metadata = { title: "Subscriptions" };
 
 export default async function Page({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   const { tab } = await searchParams;
-  return <SubscriptionsWorkspace tab={tab === "waitlist" || tab === "releases" ? tab : "overview"} />;
+  return <SubscriptionsWorkspace tab={tab === "waitlist" || tab === "releases" || tab === "partners" ? tab : "overview"} />;
 }

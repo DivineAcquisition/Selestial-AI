@@ -1,5 +1,6 @@
 "use client";
 
+import { ContinueAfterUpgrade } from "@/components/app/billing/continue-after-upgrade";
 import { ReferEarnCard } from "@/components/partners/refer-earn";
 import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
@@ -78,6 +79,7 @@ function PlanUsageInner() {
   return (
     <Motion>
     <div className="grid min-w-0 gap-5 [&>*]:min-w-0">
+      {tabOf(params) === "plan" ? <ContinueAfterUpgrade /> : null}
       {!data.connected && tabOf(params) === "impact" ? (
         <>
           <p role="status" className="rounded-xl border border-warning/40 bg-warning/10 px-4 py-2 text-sm text-strong">Billing isn&apos;t available for your account right now, so what you paid can&apos;t be shown. Your agents&apos; completed work is still counted below.</p>
@@ -146,6 +148,7 @@ function ConnectedView({ data }: { data: Connected }) {
       {intentId ? <IntentDialog key={intentId} intentId={intentId} openedByClick={intent?.clicked ?? false} onClose={() => setIntentId(null)} /> : null}
       {tab === "plan" ? (
         <>
+          <EnterpriseCard onIntent={setIntentId} />
           <CurrentPlan data={data} onIntent={setIntentId} />
           <ThreeBalances plan={account?.plan ? (data.catalog.plans.find((row) => row.id === account.plan) ?? null) : null} credits={account?.credits ?? null} />
         </>
@@ -187,6 +190,60 @@ function ConnectedView({ data }: { data: Connected }) {
       )}
       <FormError message={billingRefresh.problem} />
     </>
+  );
+}
+
+/**
+ * The Enterprise contract in force, or the offer Selestial made, from convex/enterprise.ts. Accepting opens the same
+ * confirmation as any plan: the exact charge from billing, confirmed before anything is paid.
+ */
+function EnterpriseCard({ onIntent }: { onIntent: (id: Id<"billingIntents">) => void }) {
+  const { companyId } = useCompany();
+  const data = useQuery(api.enterprise.mine, { companyId });
+  const accept = useMutation(api.billing.acceptEnterprise);
+  const { busy, error, run } = useRun();
+  if (!data || (!data.active && !data.offer)) return null;
+  const terms = (row: NonNullable<typeof data.active>) => [
+    `${money(row.monthlyCents)} a month, ${n(row.includedCredits)} AI credits each month`,
+    `Up to ${n(row.limits.office_users)} office users, ${n(row.limits.active_cleaners)} active cleaners, ${n(row.limits.locations)} locations and ${n(row.limits.objectives)} running objectives`,
+    row.endsAt ? `Until ${day(row.endsAt)}` : "No end date",
+  ];
+  return (
+    <section aria-labelledby="enterprise-contract" className="grid gap-2 rounded-2xl border border-border bg-card p-5 text-sm">
+      <h2 id="enterprise-contract" className="font-heading text-lg text-strong">
+        {data.active ? "Your Enterprise contract" : "Your Enterprise offer"}
+      </h2>
+      {data.active ? (
+        <>
+          <p className="text-muted-foreground">Every released AI agent, with the limits in your contract. It shows as Expand where plans are compared.</p>
+          <ul className="grid list-disc gap-1 pl-4 text-strong">
+            {terms(data.active).map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+      {data.offer ? (
+        <>
+          <p className="text-muted-foreground">Selestial prepared these terms for your company. Accepting shows the exact charge before anything is paid.</p>
+          <ul className="grid list-disc gap-1 pl-4 text-strong">
+            {terms(data.offer).map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+          {data.offer.open ? (
+            <div>
+              <Button size="sm" variant="primary" loading={busy} onClick={() => void run(async () => onIntent(await accept({ companyId })))}>
+                Review and accept
+              </Button>
+            </div>
+          ) : (
+            <p className="text-muted-foreground">You can accept it from {day(data.offer.opensAt)}.</p>
+          )}
+          <FormError message={error} />
+        </>
+      ) : null}
+    </section>
   );
 }
 
@@ -667,6 +724,26 @@ function Comparison({ catalog, current, canBuy, trialDays, holiday, free, terms 
 }
 
 /** A purchase or change in progress: Autumn's price and date, the Owner's confirmation, then the payment page if one is needed. */
+/**
+ * Before a move down: what changes here, screen by screen (convex/lib/billing/planChange.ts). Agents leaving the plan with
+ * their open work, features, and anything over the new plan's team or objective limits. Nothing is removed by the move.
+ */
+function PlanChangeEffects({ plan }: { plan: "essentials" | "operate" | "expand" }) {
+  const { companyId } = useCompany();
+  const effects = useQuery(api.billing.planChangeEffects, { companyId, plan });
+  if (!effects || effects.lines.length === 0) return null;
+  return (
+    <div className="grid gap-1.5 rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm" data-plan-change-effects>
+      <p className="font-medium text-strong">What changes on {effects.toName}</p>
+      <ul className="grid list-disc gap-1 pl-4 text-muted-foreground">
+        {effects.lines.map((line) => (
+          <li key={line}>{line}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 export function IntentDialog({ intentId, onClose, openedByClick = true }: { intentId: Id<"billingIntents">; onClose: () => void; openedByClick?: boolean }) {
   const report = useReportFailure();
   const quietly = useQuietly();
@@ -807,6 +884,7 @@ export function IntentDialog({ intentId, onClose, openedByClick = true }: { inte
             </details>
           ) : null}
           {preview.lostAgents.length || preview.lostFeatures.length ? <p className="text-strong">At that date the company loses: {[...preview.lostAgents, ...preview.lostFeatures].join(", ")}. Records, completed work, signed agreements and portal data are kept. Work already started before then finishes; new work for these stops.</p> : null}
+          {intent.kind === "plan_change" && (intent.planId === "essentials" || intent.planId === "operate" || intent.planId === "expand") ? <PlanChangeEffects plan={intent.planId} /> : null}
           {intent.kind === "plan_change" && intent.planId === "expand" ? <p className="text-xs text-muted-foreground">Credits used so far this month still count after the upgrade: the new allowance is Expand&apos;s, less what was already used.</p> : null}
           <div className="mt-2 flex gap-2">
             <Button size="sm" variant="primary" loading={busy} onClick={() => void run(async () => {

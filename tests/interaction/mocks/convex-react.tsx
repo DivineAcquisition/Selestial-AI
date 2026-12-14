@@ -31,6 +31,8 @@ const subscribe = (listener: () => void) => {
   listeners.add(listener);
   return () => listeners.delete(listener);
 };
+/** window.__notify(): answer every query afresh, as Convex does when the record changes (a live update). */
+if (typeof window !== "undefined") (window as Window & { __notify?: () => void }).__notify = () => listeners.forEach((listener) => listener());
 
 const call = (ref: Ref) => async (args: unknown) => {
   const name = getFunctionName(ref);
@@ -75,4 +77,21 @@ export function useConvexAuth() {
 }
 export function ConvexProvider({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
+}
+/**
+ * The connection the way Convex's client reports it, from the browser's own online state: Playwright's offline
+ * switch drops it. `window.__inflight` stands for a request still on its way.
+ */
+const onlineNow = () => navigator.onLine;
+const onlineChanges = (listener: () => void) => {
+  window.addEventListener("online", listener);
+  window.addEventListener("offline", listener);
+  return () => {
+    window.removeEventListener("online", listener);
+    window.removeEventListener("offline", listener);
+  };
+};
+export function useConvexConnectionState() {
+  const connected = useSyncExternalStore(onlineChanges, onlineNow);
+  return { isWebSocketConnected: connected, hasInflightRequests: Boolean((window as { __inflight?: boolean }).__inflight) };
 }

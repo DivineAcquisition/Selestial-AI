@@ -208,3 +208,60 @@ export const answers: Record<string, unknown> = {
   },
   "clients:directory": clients,
 };
+
+/** One Dispatch run part-way through, as agentRuntime.run answers it: two steps recorded, still running. */
+const runStep = (index: number, minutes: number, step: Record<string, unknown>) => ({ index, text: null, tool: null, action: null, risk: null, decision: null, level: null, why: null, input: null, output: null, approvalId: null, costDollars: null, at: NOW - minutes * MIN, words: null, ...step });
+export const runSteps = [
+  runStep(0, 6, { kind: "model", text: "Maria can't make Thursday's deep clean at 418 Alder Street. I'll look for a free cleaner that morning." }),
+  runStep(1, 5, { kind: "tool", tool: "dispatch.find_cover", decision: "read", level: "act", words: { title: "Looked for cover on Thursday morning", detail: "Two cleaners are free from 8:00 AM: Ana Silva and Jo Park." } }),
+];
+export const nextRunStep = runStep(2, 0, { kind: "tool", tool: "dispatch.offer_visit", decision: "proposed", level: "propose", approvalId: "approval_1", words: { title: "Asked to offer the visit to Ana Silva", detail: "Offering a visit is set to ask you first." } });
+Object.assign(answers, {
+  "agentRuntime:run": { runId: "run_1", agent: "dispatch", trigger: { kind: "event", name: "assignment.declined" }, goal: "Find cover for Thursday's deep clean at 418 Alder Street after Maria declined.", status: "running", turns: 1, costDollars: 0.03, result: null, error: null, waitingOn: [], createdAt: NOW - 6 * MIN, finishedAt: null, inputTokens: 5210, outputTokens: 640, model: null, steps: runSteps } as unknown,
+});
+
+/**
+ * The plan screens (locked agent pages, the upgrade dialog, the read-only view and Staff › Effective access), from the
+ * same entitlement rules the server answers with: Launch is public, Operate is public, Expand is on a waitlist.
+ */
+const RELEASES = { essentials: "public", operate: "public", expand: "waitlist", enterprise: "waitlist" } as const;
+const launch = { plan: "essentials" } as unknown as Parameters<typeof entitlementsOf>[0];
+const operate = { plan: "operate" } as unknown as Parameters<typeof entitlementsOf>[0];
+export const planScreens = {
+  launch: entitlementsOf(launch, {}, { releases: RELEASES }),
+  operate: entitlementsOf(operate, {}, { releases: RELEASES }),
+  needsPlan: entitlementsOf(company, {}, { releases: RELEASES, noPlan: "needs_plan" }),
+};
+
+const accessRow = (agent: string, name: string, state: string, reason: string, target: string | null = null) => ({ agent, name, state, executable: state === "included", reason, target });
+export const effectiveAccess = {
+  company: "Harbor Clean Co.",
+  plan: { id: "operate", name: "Operate", monthlyCents: 29900 },
+  autumnPlanId: "operate",
+  lifecycle: "active",
+  noPlanRule: "needs_plan",
+  planRequired: true,
+  sync: { at: NOW - 3 * HOUR, stale: false, problem: null },
+  bonuses: [],
+  agents: planScreens.operate.agents.map((row) =>
+    row.agent === "prospector"
+      ? accessRow(row.agent, row.name, "not_released", "Prospector is not available yet. No plan or purchase makes it available before then.")
+      : accessRow(row.agent, row.name, row.state, row.state === "included" ? "On the plan" : `${row.name} isn't part of the Operate plan.`, row.plan?.name ?? null),
+  ),
+  features: [
+    { feature: "client_triage", name: "Client inbox triage", ok: false, reason: "Client inbox triage is not available yet. No plan or purchase makes it available before then." },
+    { feature: "advanced_approvals", name: "Advanced approval routing", ok: false, reason: "Advanced approval routing isn't part of the Operate plan." },
+    { feature: "creative_studio", name: "Creative Studio", ok: true, reason: "On the plan" },
+  ],
+  limits: {
+    inForceSince: NOW - 20 * 24 * HOUR,
+    exemption: null,
+    rows: [
+      { resource: "office_users", used: 3, limit: 5, planLimit: 5 },
+      { resource: "active_cleaners", used: 18, limit: 25, planLimit: 25 },
+      { resource: "locations", used: 1, limit: 1, planLimit: 1 },
+    ],
+    objectives: { limit: 10, over: false },
+  },
+  releases: RELEASES,
+};

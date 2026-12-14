@@ -188,17 +188,24 @@ export const sync = internalAction({
 
 /** Every ten minutes: a run for each inbox Retention may read. */
 export const sweep = internalMutation({
-  args: {},
-  handler: async (ctx) => {
+  // Connected inboxes only, a page at a time: every one is reached however many there are; later pages are their
+  // own steps.
+  args: { cursor: v.optional(v.union(v.string(), v.null())) },
+  handler: async (ctx, args): Promise<number> => {
     if (!AGENT_PROFILES["customer-care"].built) return 0;
     let started = 0;
-    for await (const connection of ctx.db.query("mailboxConnections")) {
-      if (connection.status !== "connected" || !purposesOf(connection).includes("care")) continue;
+    const page = await ctx.db
+      .query("mailboxConnections")
+      .withIndex("by_status", (q) => q.eq("status", "connected"))
+      .paginate({ cursor: args.cursor ?? null, numItems: 200 });
+    for (const connection of page.page) {
+      if (!purposesOf(connection).includes("care")) continue;
       const company = await ctx.db.get(connection.companyId);
       if (!company || !careSettings(company).readInbox) continue;
       await ctx.scheduler.runAfter(0, internal.retentionInbox.sync, { connectionId: connection._id });
       started += 1;
     }
+    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.retentionInbox.sweep, { cursor: page.continueCursor });
     return started;
   },
 });

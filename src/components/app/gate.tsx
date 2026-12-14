@@ -159,9 +159,13 @@ function Onboarding() {
   // A Founding Access claim on its way in (/app/founding?claim=...) already named the company: start from it.
   const [claimKey] = useState(() => (typeof window !== "undefined" && window.location.pathname === "/app/founding" ? new URLSearchParams(window.location.search).get("claim") : null));
   const claimed = useQuery(api.founding.claimPreview, claimKey ? { claimKey } : "skip");
+  // A Founding Partner invitation on its way in (/app/founding-partner?invite=...) named the company too.
+  const [partnerToken] = useState(() => (typeof window !== "undefined" && window.location.pathname === "/app/founding-partner" ? new URLSearchParams(window.location.search).get("invite") : null));
+  const partnerInvite = useQuery(api.foundingPartners.preview, partnerToken ? { token: partnerToken } : "skip");
+  const partnerCompany = partnerInvite && partnerInvite.state === "invited" ? partnerInvite.companyName : null;
   const [touched, setTouched] = useState(false);
   // Shown from the claim until the person types their own.
-  const companyName = touched ? name : name || claimed?.companyName || "";
+  const companyName = touched ? name : name || claimed?.companyName || partnerCompany || "";
   // Selestial Partners: a partner code the owner was given, if any (convex/partners.ts lockReferral).
   // A referral link opened earlier fills it in, so the owner sees the referral was kept and the code still counts if
   // the link's visit could not be recorded. Left empty when the link's visit was recorded: the click decides.
@@ -341,7 +345,8 @@ function WorkspaceInner({ companyId, role, userId, businesses, onSwitch, support
   const [recording] = useRecording();
   // The Founding Access claim page is part of setup: it links the claim before setup starts, so it is
   // shown full screen, like setup, and an Owner in setup is not sent away from it (and its claim) first.
-  const onFounding = pathname === "/app/founding";
+  // A Founding Partner activation is part of setup in the same way: it comes before setup, full screen.
+  const onFounding = pathname === "/app/founding" || pathname === "/app/founding-partner";
   // The Recruiter start (from a booked demo) is the same: shown full screen for a new company, which it then
   // takes straight to Recruiter instead of the full-platform setup (convex/recruiterOffer.ts linkBooking).
   const onRecruiterStart = pathname === RECRUITER_SETUP_ROOT;

@@ -30,6 +30,13 @@ type Row = { topic: string; them: string; selestial: string };
 export type Competitor = {
   id: CompareId;
   name: string;
+  /**
+   * Its own site icon, as its maker's website serves it (saved in public/compare on CHECKED_ON), shown only on
+   * these comparison pages to identify the product, always with its name beside it. It's their trademark (see
+   * COMPARE_DISCLOSURE), and it never appears on the integrations pages: these products are not integrations.
+   * `padded` icons have a transparent background and sit inside a white tile; the others fill their own tile.
+   */
+  icon: { src: string; padded: boolean };
   /** The migration source it maps to (convex/lib/migration/sources.ts). */
   source: Extract<Source, "jobber" | "housecall_pro" | "bookingkoala">;
   /** One line: what kind of product it is. */
@@ -80,6 +87,7 @@ export const COMPETITORS: Record<CompareId, Competitor> = {
   jobber: {
     id: "jobber",
     name: "Jobber",
+    icon: { src: "/compare/jobber.png", padded: false },
     source: "jobber",
     kind: "Field service management software",
     summary:
@@ -97,6 +105,7 @@ export const COMPETITORS: Record<CompareId, Competitor> = {
   "housecall-pro": {
     id: "housecall-pro",
     name: "Housecall Pro",
+    icon: { src: "/compare/housecall-pro.png", padded: true },
     source: "housecall_pro",
     kind: "Field service software for home service businesses",
     summary: "Housecall Pro is software for home service businesses across many trades to run scheduling, dispatching, invoicing and payments.",
@@ -113,6 +122,7 @@ export const COMPETITORS: Record<CompareId, Competitor> = {
   bookingkoala: {
     id: "bookingkoala",
     name: "BookingKoala",
+    icon: { src: "/compare/bookingkoala.png", padded: true },
     source: "bookingkoala",
     kind: "Online booking platform for service businesses",
     summary: "BookingKoala is an online booking platform for service businesses, cleaning companies among them: booking forms for your website, scheduling and online payments.",
@@ -128,6 +138,68 @@ for (const competitor of [COMPETITORS.jobber, COMPETITORS["housecall-pro"]]) com
 export function competitor(id: string): Competitor | null {
   return (COMPARE_IDS as readonly string[]).includes(id) ? COMPETITORS[id as CompareId] : null;
 }
+
+/**
+ * At a glance: Selestial and all three products in one short table, for /compare and the top of each page.
+ * Every cell restates a fact already on the full pages (the summaries, AI lines and sources above); a "yes" or
+ * "no" is only given where the maker's own pages say so. Where they say nothing, the cell says that.
+ */
+export type GlanceMark = "yes" | "no" | "not_described";
+export type GlanceCell = { mark: GlanceMark | null; text: string };
+export type GlanceColumn = "selestial" | CompareId;
+export const GLANCE_COLUMNS: readonly GlanceColumn[] = ["selestial", ...COMPARE_IDS];
+
+const NOT_DESCRIBED: GlanceCell = { mark: "not_described", text: "Not described on its pages" };
+
+export const AT_A_GLANCE: { topic: string; cells: Record<GlanceColumn, GlanceCell> }[] = [
+  {
+    topic: "Built for",
+    cells: {
+      selestial: { mark: null, text: "Cleaning companies only" },
+      jobber: { mark: null, text: "Many service trades, cleaning among them" },
+      "housecall-pro": { mark: null, text: "Many home service trades" },
+      bookingkoala: { mark: null, text: "Service businesses that take bookings online" },
+    },
+  },
+  {
+    topic: "Who does the daily work",
+    cells: {
+      selestial: { mark: null, text: `${released.length} AI agents, from your own records` },
+      jobber: { mark: null, text: "Your team, in Jobber" },
+      "housecall-pro": { mark: null, text: "Your team, in Housecall Pro" },
+      bookingkoala: { mark: null, text: "Customers book; your team does the rest" },
+    },
+  },
+  {
+    topic: "AI answers customer texts",
+    cells: {
+      selestial: { mark: "yes", text: "Sales and Care, by text and email" },
+      jobber: { mark: "yes", text: "AI Receptionist" },
+      "housecall-pro": { mark: "yes", text: "CSR AI, also chat" },
+      bookingkoala: NOT_DESCRIBED,
+    },
+  },
+  {
+    topic: "AI answers phone calls",
+    cells: {
+      selestial: { mark: "no", text: "Not today: text and email" },
+      jobber: { mark: "yes", text: "AI Receptionist" },
+      "housecall-pro": { mark: "yes", text: "CSR AI, an optional add-on" },
+      bookingkoala: NOT_DESCRIBED,
+    },
+  },
+  {
+    topic: "Scheduling and payments",
+    cells: {
+      selestial: { mark: "yes", text: "Payments into your own Stripe account" },
+      jobber: { mark: "yes", text: "Quotes, scheduling, invoicing, payments" },
+      "housecall-pro": { mark: "yes", text: "Scheduling, dispatch, invoicing, payments" },
+      bookingkoala: { mark: "yes", text: "Booking forms, scheduling, online payments" },
+    },
+  },
+];
+
+export const GLANCE_MOVING = "Moving from any of them is an export, not a connection: download your records as CSV files and Selestial's guided import reads them.";
 
 /** The kinds of records, in the order the migration offers them. */
 const ORDER: readonly Dataset[] = ["clients", "properties", "upcoming", "recurring", "cleaners", "invoices", "services", "quotes"];
@@ -150,7 +222,7 @@ export function moving(id: CompareId) {
 
 const NO_PASSWORDS = "Selestial never asks for your password to another system, or for card details.";
 
-export const COMPARE_DISCLOSURE = `Written by Selestial. What other products do is taken from their makers' own public pages as they read on ${CHECKED_ON_WORDS}, linked on each page, and may have changed since. Product names are trademarks of their owners; Selestial isn't affiliated with them.`;
+export const COMPARE_DISCLOSURE = `Written by Selestial. What other products do is taken from their makers' own public pages as they read on ${CHECKED_ON_WORDS}, linked on each page, and may have changed since. Product names and icons are trademarks of their owners, shown only to identify their products; Selestial isn't affiliated with or endorsed by them.`;
 
 export const COMPARE_HUB = {
   title: "Selestial compared",
