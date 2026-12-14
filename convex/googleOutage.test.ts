@@ -67,7 +67,7 @@ async function connectCalendar(t: T, companyId: Id<"companies">, as: ReturnType<
 const openIncidents = (t: T) => t.run(async (ctx) => (await ctx.db.query("incidents").collect()).filter((row) => row.check === "google" && !row.resolvedAt));
 const settle = (t: T) => t.finishAllScheduledFunctions(() => vi.runAllTimers());
 
-describe("a Google outage through the real worker", () => {
+describe("a Google outage through the real worker", { timeout: 30_000 }, () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime(NOW);

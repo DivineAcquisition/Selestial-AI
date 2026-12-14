@@ -33,7 +33,7 @@ async function onPlan(plan: "recruiter" | "operate") {
   });
   billing.seed(s.companyId, { plan, grant: plan === "recruiter" ? 300 : 1000 });
   await s.t.action(internal.billing.syncCompany, { companyId: s.companyId });
-  expect(await s.as.query(api.billing.planScope, { companyId: s.companyId })).toEqual({ recruiterOnly: plan === "recruiter" });
+  expect(await s.as.query(api.billing.planScope, { companyId: s.companyId })).toEqual({ recruiterOnly: plan === "recruiter", upgradeTo: plan === "recruiter" ? "Operate" : null });
   return { ...s, manager, jobId, assignmentId, ...ids };
 }
 

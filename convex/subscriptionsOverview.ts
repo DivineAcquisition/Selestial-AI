@@ -4,29 +4,32 @@
  * billing's own plan-change events. Selestial's own test companies (companies.excludeFromCounts) are left out.
  *
  * Recurring revenue counts what each subscription bills a month at its Autumn plan id (the early-user price at $199, the
- * Recruiter introductory month at $29), and nothing for a trial still running or a free plan. Credit packs and messaging
+ * Recruiter introductory month at $29), and nothing for a trial still running, a free plan or a complimentary Founding
+ * Partner grant (convex/foundingPartners.ts). Credit packs and messaging
  * funds are one-time purchases: shown as cash, never as recurring revenue.
  */
 import { billingState } from "./lib/billing/access";
-import { AUTUMN, CREDIT_PURCHASE_PLANS, monthlyCentsOf, type PlanId } from "./lib/billing/catalog";
+import { AUTUMN, CREDIT_PURCHASE_PLANS, isComplimentaryAutumnPlan, monthlyCentsOf, type PlanId } from "./lib/billing/catalog";
 import { staffQuery } from "./lib/builders";
 import { PLAN_RANK } from "./lib/subscriptions/plans";
 
 const DAY = 86_400_000;
 
-type Row = "recruiter_free" | "recruiter" | "essentials" | "operate" | "operate_early" | "expand";
+type Row = "recruiter_free" | "recruiter" | "essentials" | "operate" | "operate_early" | "operate_founding_partner" | "expand";
 const ROWS: { id: Row; label: string }[] = [
   { id: "recruiter_free", label: "Recruiter Free" },
   { id: "recruiter", label: "Recruiter (paid)" },
   { id: "essentials", label: "Launch" },
   { id: "operate", label: "Operate" },
   { id: "operate_early", label: "Operate, early-user price" },
+  { id: "operate_founding_partner", label: "Operate, Founding Partner (complimentary)" },
   { id: "expand", label: "Expand (existing)" },
 ];
 
 function rowOf(autumnPlanId: string | null | undefined, plan: PlanId): Row {
   if (autumnPlanId === AUTUMN.recruiterFreePlan) return "recruiter_free";
   if (autumnPlanId === AUTUMN.earlyPlan) return "operate_early";
+  if (autumnPlanId === AUTUMN.foundingPartnerPlan) return "operate_founding_partner";
   if (plan === "recruiter") return "recruiter";
   return plan;
 }
@@ -38,8 +41,8 @@ export const overview = staffQuery({
     const state = billingState();
     const now = Date.now();
     const since = now - 30 * DAY;
-    const byPlan: Record<Row, number> = { recruiter_free: 0, recruiter: 0, essentials: 0, operate: 0, operate_early: 0, expand: 0 };
-    const cents: Record<Row, number | null> = { recruiter_free: null, recruiter: null, essentials: null, operate: null, operate_early: null, expand: null };
+    const byPlan: Record<Row, number> = { recruiter_free: 0, recruiter: 0, essentials: 0, operate: 0, operate_early: 0, operate_founding_partner: 0, expand: 0 };
+    const cents: Record<Row, number | null> = { recruiter_free: null, recruiter: null, essentials: null, operate: null, operate_early: null, operate_founding_partner: null, expand: null };
     let mrrCents = 0;
     let paying = 0;
     let active = 0;
@@ -76,7 +79,8 @@ export const overview = staffQuery({
         active += 1;
         const row = rowOf(account.autumnPlanId, account.plan);
         byPlan[row] += 1;
-        const monthly = monthlyCentsOf(account.autumnPlanId ?? account.plan);
+        // A complimentary plan (Founding Partner) is $0 by construction: counted as active, never as recurring revenue.
+        const monthly = isComplimentaryAutumnPlan(account.autumnPlanId) ? 0 : monthlyCentsOf(account.autumnPlanId ?? account.plan);
         cents[row] = monthly && monthly > 0 ? monthly : null;
         const trialing = (account.subscription.trialEndsAt ?? 0) > now;
         if (monthly && monthly > 0 && !trialing) {
@@ -101,7 +105,7 @@ export const overview = staffQuery({
         customers: waitlist.filter((row) => row.companyId).length,
         converted: waitlist.filter((row) => row.conversion).length,
       },
-      basis: "Counted from Selestial's copy of each company's billing record, refreshed by billing webhooks. Trials count as active but add no recurring revenue until their first payment. Selestial's own test companies are left out.",
+      basis: "Counted from Selestial's copy of each company's billing record, refreshed by billing webhooks. Trials and complimentary Founding Partner grants count as active but add no recurring revenue. Selestial's own test companies are left out.",
     };
   },
 });

@@ -18,66 +18,114 @@
  * stops a company whose plan leaves the agent out. convex/entitlements.test.ts walks the matrix.
  */
 import type { Doc } from "../../_generated/dataModel";
-import { verifiedPlan } from "./access";
+import type { MutationCtx, QueryCtx } from "../../_generated/server";
+import { planEnded, planRequired, verifiedPlan } from "./access";
 import { AGENT_CATALOG, AGENT_IDS, agentReleased, companyIncludesAgent, isFullPlan, planIncludesAgent, planOnSale, PLAN_IDS, PLANS, type AgentId, type PlanId } from "./catalog";
+import { RELEASE_DEFAULTS, type ReleasablePlanId, type ReleaseState } from "../subscriptions/plans";
+import { releaseStates } from "../subscriptions/release";
 
 /**
  * What one agent is for one company.
  *
- *  included        on the verified plan, released, set up (or nothing to set up)
+ *  included        on the verified plan (or an explicit grant), released, set up (or nothing to set up)
  *  awaiting_setup  on the plan and released, but its own setup is not finished
- *  upgrade         released, not on this plan, and a plan on sale today includes it
- *  unavailable     released, not on this plan, and no plan on sale today includes it (for example Expand-only)
+ *  upgrade         released, not on this plan, and a plan anyone can buy today includes it: `plan` names the cheapest
+ *  waitlist        released, not on this plan, and the only plans that include it are waitlisted or invitation-only
+ *                  (Quality on Operate: Expand). No price and no checkout: join the waitlist
+ *  unavailable     released, not on this plan, and no plan includes it that is sold or waitlisted
  *  not_released    not released yet: no plan or purchase opens it, and nothing says an upgrade would
- *  open            the company has no verified plan yet (still choosing, or billing not connected): the
- *                  screens behave as before, and AI work still needs a plan through billing
+ *  needs_plan      the company has no verified plan where one is required (live billing, or the plan ended): nothing
+ *                  is opened for free. Choosing or restoring a plan is the next step, never an upgrade to one agent
+ *  open            the company has no verified plan yet and none is required (local development and the sandbox):
+ *                  the screens behave as before, and AI work still needs a plan through billing
  */
-export type AgentState = "included" | "awaiting_setup" | "upgrade" | "unavailable" | "not_released" | "open";
+export type AgentState = "included" | "awaiting_setup" | "upgrade" | "waitlist" | "unavailable" | "not_released" | "needs_plan" | "open";
+
+/** A plan an agent could be reached through. `monthlyCents` only for a plan anyone can buy: a waitlisted price is never sent. */
+export type TargetPlan = { id: PlanId; name: string; monthlyCents: number | null };
 
 export type AgentAccess = {
   agent: AgentId;
   name: string;
   state: AgentState;
-  /** For "upgrade": the cheapest plan on sale that includes the agent, from the catalog. Never hard-coded. */
-  plan: { id: PlanId; name: string; monthlyCents: number } | null;
+  /** For "upgrade": the cheapest plan open to buy that includes the agent. For "waitlist": the plan to join the waitlist for. */
+  plan: TargetPlan | null;
   /** One short line for a label or tooltip. */
   label: string;
   /** Whether new agent work may start (executable controls, chat tools, scheduled steps). */
   executable: boolean;
 };
 
-/** The cheapest plan on sale today whose catalog entry includes the agent, or null. */
-export function eligiblePlanFor(agent: AgentId): PlanId | null {
-  const candidates = PLAN_IDS.filter((plan) => planOnSale(plan) && planIncludesAgent(plan, agent));
-  candidates.sort((a, b) => PLANS[a].monthlyCents - PLANS[b].monthlyCents);
-  return candidates[0] ?? null;
+/** Who may buy each plan now (lib/subscriptions/release.ts releaseStates). Missing plans read their code default. */
+export type Releases = Partial<Record<ReleasablePlanId, ReleaseState>>;
+
+/** What the caller knows beyond the company row: live release states, and whether a missing plan must be chosen first. */
+export type AccessContext = { releases?: Releases; noPlan?: "open" | "needs_plan" };
+
+const stateOf = (plan: PlanId, releases: Releases | undefined): ReleaseState | "static" => {
+  if (plan === "recruiter") return "static";
+  if (!releases) return "static";
+  return releases[plan] ?? RELEASE_DEFAULTS[plan];
+};
+
+/**
+ * Where an agent can be reached from a plan that leaves it out: the cheapest plan anyone can buy today that includes it,
+ * or else the plan whose waitlist to join. Recruiter (a single-agent plan) is never an upgrade target. Without live
+ * release states the code's on-sale list is read, as before.
+ */
+export function upgradeTargetFor(agent: AgentId, releases?: Releases): { kind: "upgrade" | "waitlist"; plan: PlanId } | null {
+  const plans = PLAN_IDS.filter((plan) => plan !== "recruiter" && planIncludesAgent(plan, agent)).sort((a, b) => PLANS[a].monthlyCents - PLANS[b].monthlyCents);
+  const buyable = plans.find((plan) => {
+    const state = stateOf(plan, releases);
+    return state === "static" ? planOnSale(plan) : state === "public";
+  });
+  if (buyable) return { kind: "upgrade", plan: buyable };
+  const waitlisted = plans.find((plan) => {
+    const state = stateOf(plan, releases === undefined ? {} : releases);
+    return state === "waitlist" || state === "invitation_only";
+  });
+  return waitlisted ? { kind: "waitlist", plan: waitlisted } : null;
+}
+
+/** The cheapest plan anyone can buy today that includes the agent, or null. */
+export function eligiblePlanFor(agent: AgentId, releases?: Releases): PlanId | null {
+  const target = upgradeTargetFor(agent, releases);
+  return target?.kind === "upgrade" ? target.plan : null;
 }
 
 const LABELS: Record<AgentState, string> = {
   included: "Included",
   awaiting_setup: "Included · finish setup",
   upgrade: "Available on an upgraded plan",
+  waitlist: "On a waitlisted plan",
   unavailable: "Not available on a plan right now",
   not_released: "Not released yet",
+  needs_plan: "Choose a plan",
   open: "Included",
 };
+
+const target = (plan: PlanId, priced: boolean): TargetPlan => ({ id: plan, name: PLANS[plan].name, monthlyCents: priced ? PLANS[plan].monthlyCents : null });
 
 /**
  * Questions 1 and 2 (and 4, when the caller knows it) for one agent. `setUp` says whether the agent's own setup
  * is finished; pass `true` for an agent that has none to finish.
  */
-export function agentAccessFor(company: Pick<Doc<"companies">, "plan"> & Partial<Pick<Doc<"companies">, "agentBonuses">>, agent: AgentId, setUp = true): AgentAccess {
+export function agentAccessFor(company: Pick<Doc<"companies">, "plan"> & Partial<Pick<Doc<"companies">, "agentBonuses">>, agent: AgentId, setUp = true, context: AccessContext = {}): AgentAccess {
   const name = AGENT_CATALOG[agent].name;
   const base = { agent, name, plan: null };
   if (!agentReleased(agent)) return { ...base, state: "not_released", label: LABELS.not_released, executable: false };
   const plan = verifiedPlan(company);
-  if (!plan) return { ...base, state: "open", label: LABELS.open, executable: true };
+  if (!plan) {
+    if (context.noPlan === "needs_plan") return { ...base, state: "needs_plan", label: LABELS.needs_plan, executable: false };
+    return { ...base, state: "open", label: LABELS.open, executable: true };
+  }
   if (companyIncludesAgent(plan, company.agentBonuses, agent)) {
     return setUp ? { ...base, state: "included", label: LABELS.included, executable: true } : { ...base, state: "awaiting_setup", label: LABELS.awaiting_setup, executable: true };
   }
-  const eligible = eligiblePlanFor(agent);
-  if (!eligible) return { ...base, state: "unavailable", label: LABELS.unavailable, executable: false };
-  return { ...base, state: "upgrade", label: `Available with ${PLANS[eligible].name}`, executable: false, plan: { id: eligible, name: PLANS[eligible].name, monthlyCents: PLANS[eligible].monthlyCents } };
+  const found = upgradeTargetFor(agent, context.releases);
+  if (!found) return { ...base, state: "unavailable", label: LABELS.unavailable, executable: false };
+  if (found.kind === "waitlist") return { ...base, state: "waitlist", label: `${PLANS[found.plan].name} waitlist`, executable: false, plan: target(found.plan, false) };
+  return { ...base, state: "upgrade", label: `Available with ${PLANS[found.plan].name}`, executable: false, plan: target(found.plan, true) };
 }
 
 export type Entitlements = {
@@ -85,17 +133,30 @@ export type Entitlements = {
   planName: string | null;
   /** Recruiter on its own: full-platform records are view and export only. */
   recruiterOnly: boolean;
+  /** No verified plan where one is required: every agent reads "needs_plan" and the next step is choosing a plan. */
+  needsPlan: boolean;
   agents: AgentAccess[];
   /** The plan an upgrade would move to for the agents marked "upgrade", if any is on sale. */
-  upgradePlan: { id: PlanId; name: string; monthlyCents: number } | null;
+  upgradePlan: TargetPlan | null;
 };
 
 /** Every agent, for the sidebar, the dock, Home, chat, search and the agent pages. */
-export function entitlementsOf(company: Pick<Doc<"companies">, "plan"> & Partial<Pick<Doc<"companies">, "agentBonuses">>, setUp: Partial<Record<AgentId, boolean>> = {}): Entitlements {
+export function entitlementsOf(company: Pick<Doc<"companies">, "plan"> & Partial<Pick<Doc<"companies">, "agentBonuses">>, setUp: Partial<Record<AgentId, boolean>> = {}, context: AccessContext = {}): Entitlements {
   const plan = verifiedPlan(company);
-  const agents = AGENT_IDS.map((agent) => agentAccessFor(company, agent, setUp[agent] ?? true));
+  const agents = AGENT_IDS.map((agent) => agentAccessFor(company, agent, setUp[agent] ?? true, context));
   const upgrade = agents.find((row) => row.state === "upgrade")?.plan ?? null;
-  return { plan, planName: plan ? PLANS[plan].name : null, recruiterOnly: plan !== null && !isFullPlan(plan), agents, upgradePlan: upgrade };
+  return { plan, planName: plan ? PLANS[plan].name : null, recruiterOnly: plan !== null && !isFullPlan(plan), needsPlan: plan === null && context.noPlan === "needs_plan", agents, upgradePlan: upgrade };
+}
+
+/**
+ * What an entitlement answer needs beyond the company row: who may buy each plan now (so an upgrade names a plan
+ * checkout would accept, and a waitlisted plan never shows a price), and whether a company with no verified plan must
+ * choose one first. With live billing, or once a plan has ended, no plan opens nothing (lib/billing/access.ts agentMayAct).
+ */
+export async function accessContextFor(ctx: QueryCtx | MutationCtx, company: Doc<"companies">): Promise<AccessContext> {
+  const releases = await releaseStates(ctx);
+  if (verifiedPlan(company)) return { releases };
+  return { releases, noPlan: planRequired() || (await planEnded(ctx, company)) ? "needs_plan" : "open" };
 }
 
 // ── The capability matrix ─────────────────────────────────────────────────────────────────────────

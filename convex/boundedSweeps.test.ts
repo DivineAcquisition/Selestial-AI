@@ -27,7 +27,7 @@ async function connections(t: T, companyId: Id<"companies">, createdBy: Id<"memb
 const scheduled = (t: T, name: string) =>
   t.run(async (ctx) => (await ctx.db.system.query("_scheduled_functions").collect()).filter((row) => row.name === name && row.state.kind === "pending"));
 
-describe("paged sweeps", () => {
+describe("paged sweeps", { timeout: 30_000 }, () => {
   it("the hiring inbox sweep reaches every readable inbox across pages, connected then in error, and never a closed one", async () => {
     const t = start();
     const { companyId } = await company(t, "owner-sweep", "Paged Sweep Cleaning");

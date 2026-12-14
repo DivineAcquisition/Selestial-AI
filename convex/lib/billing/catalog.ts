@@ -8,7 +8,7 @@
  * there enough credits, and is what it needs connected. Buying credits answers only the fourth. A plan
  * never answers the first.
  */
-import { AGENT_CATALOG, AGENT_IDS, EARLY_OFFER, PLAN_IDS, PLAN_WORDS, PUBLIC_MONTHLY_CENTS, planOnSale, type AgentId, type PlanId } from "./publicCatalog";
+import { AGENT_CATALOG, AGENT_IDS, agentReleased, EARLY_OFFER, PLAN_IDS, PLAN_WORDS, PUBLIC_MONTHLY_CENTS, planOnSale, type AgentId, type PlanId } from "./publicCatalog";
 
 // The browser-safe part of the catalog lives in publicCatalog.ts (no internal price); server code imports it from here.
 export { AGENT_CATALOG, AGENT_IDS, EARLY_BONUS_AGENTS, EARLY_OFFER, HOLIDAY_OFFER, PLAN_IDS, PLAN_WORDS, PLANS_ON_SALE, PUBLIC_MONTHLY_CENTS, RETIRED_AGENT_IDS, RETIRED_AGENT_NAMES, STORED_AGENT_IDS, agentReleased, planOnSale, releaseAgentForTests } from "./publicCatalog";
@@ -44,6 +44,14 @@ export const AUTUMN = {
    * at the cap the Owner upgrades to Recruiter ($39) or starts the Operate trial.
    */
   recruiterFreePlan: "recruiter_free",
+  /**
+   * Founding Partner: Operate at no charge, granted by Selestial staff to a named company by a signed invitation
+   * (convex/foundingPartners.ts; FOUNDING_PARTNER below). Same group and items as "operate", Operate's monthly credits,
+   * and no price at all, so no card is ever asked for and nothing can be billed on it. The app reads it as Operate for
+   * every entitlement. It is ended by Selestial when the grant's months are over (cancelled at once, as a free plan is);
+   * continuing on Operate is a separate purchase the Owner confirms. Never counted as recurring revenue.
+   */
+  foundingPartnerPlan: "operate_founding_partner",
 } as const;
 
 /** The early-user offer: the first 25 companies whose first plan payment succeeds pay $199 a month for 12 months (raised from 15 by the Owner on November 22, 2026). */
@@ -73,6 +81,24 @@ export function freeCapWords(essentialsOnSale: boolean): string {
 /** Whether Autumn's plan id is the free Recruiter plan. */
 export function isFreeAutumnPlan(autumnPlanId: string | null | undefined): boolean {
   return autumnPlanId === AUTUMN.recruiterFreePlan;
+}
+
+/**
+ * The Founding Partner grant (the Owner's decision of December 14, 2026): six months of Operate at no charge, with Operate's
+ * full entitlements and included monthly credits, for a company Selestial invites by name. No card. The months start when
+ * Autumn shows the plan active on the company (activation), not when the invitation is sent. When they end the plan is
+ * cancelled; nothing renews or charges unless the Owner chooses a plan themselves. One grant per email and per company.
+ */
+export const FOUNDING_PARTNER = { plan: "operate" as PlanId, months: 6, offerId: "founding-partner", version: "2026-12-14.1", reminderDays: 30 } as const;
+
+/** Whether Autumn's plan id is the complimentary Founding Partner plan. */
+export function isComplimentaryAutumnPlan(autumnPlanId: string | null | undefined): boolean {
+  return autumnPlanId === AUTUMN.foundingPartnerPlan;
+}
+
+/** A plan with no price and no billing cycle (Recruiter Free, Founding Partner): Autumn ends it at once, never "at the end of the cycle". */
+export function isNoChargeAutumnPlan(autumnPlanId: string | null | undefined): boolean {
+  return isFreeAutumnPlan(autumnPlanId) || isComplimentaryAutumnPlan(autumnPlanId);
 }
 
 /**
@@ -185,24 +211,42 @@ export function planIncludesFeature(plan: PlanId | null, feature: PlanFeature): 
 /** The app's plan for an Autumn plan id. The early-user price is Operate in every respect but its price. */
 export function planIdFromAutumn(planId: string | null | undefined): PlanId | null {
   if (planId === AUTUMN.earlyPlan) return EARLY_OFFER.plan;
+  // One company's Enterprise plan (lib/billing/enterprise.ts): every agent and feature Expand has, its limits per contract.
+  if (typeof planId === "string" && planId.startsWith(ENTERPRISE_PREFIX) && planId.length > ENTERPRISE_PREFIX.length) return "expand";
   if (planId === AUTUMN.recruiterIntroPlan) return RECRUITER_INTRO.plan;
   if (planId === AUTUMN.recruiterFreePlan) return RECRUITER_FREE.plan;
+  if (planId === AUTUMN.foundingPartnerPlan) return FOUNDING_PARTNER.plan;
   return (PLAN_IDS as readonly string[]).includes(planId ?? "") ? (planId as PlanId) : null;
 }
 
+/** The prefix of every company's own Enterprise plan in Autumn (lib/billing/enterprise.ts). */
+export const ENTERPRISE_PREFIX = "enterprise_";
+
 /** What Autumn's plan id charges a month, in cents: $199 for the early-user price, otherwise the plan's price. */
 export function monthlyCentsOf(autumnPlanId: string | null | undefined): number | null {
+  // Negotiated per contract: read from the contract (convex/enterprise.ts), never from a list price.
+  if (typeof autumnPlanId === "string" && autumnPlanId.startsWith(ENTERPRISE_PREFIX)) return null;
   if (autumnPlanId === AUTUMN.earlyPlan) return EARLY_OFFER.monthlyCents;
   if (autumnPlanId === AUTUMN.recruiterIntroPlan) return RECRUITER_INTRO.firstMonthCents;
   if (autumnPlanId === AUTUMN.recruiterFreePlan) return 0;
+  if (autumnPlanId === AUTUMN.foundingPartnerPlan) return 0;
   const plan = planIdFromAutumn(autumnPlanId);
   return plan ? PLANS[plan].monthlyCents : null;
 }
 
-/** What moving from one plan to another removes, for the confirmation before a downgrade. */
-export function lostOnChange(from: PlanId, to: PlanId): { agents: string[]; features: string[] } {
+/**
+ * What moving from one plan to another removes, for the confirmation before a downgrade: only what the company can use
+ * today. An agent that isn't released, or a feature that isn't built, is nothing to lose; an agent the company keeps
+ * through its own grant (the early-user Quality grant) is not lost either.
+ */
+export function lostOnChange(from: PlanId, to: PlanId, bonuses: readonly { agent: string }[] = []): { agents: string[]; features: string[] } {
   return {
-    agents: AGENT_IDS.filter((agent) => planIncludesAgent(from, agent) && !planIncludesAgent(to, agent)).map((agent) => AGENT_CATALOG[agent].name),
-    features: (Object.keys(PLAN_FEATURES) as PlanFeature[]).filter((feature) => planIncludesFeature(from, feature) && !planIncludesFeature(to, feature)).map((feature) => PLAN_FEATURES[feature].name),
+    agents: lostAgentsOnChange(from, to, bonuses).map((agent) => AGENT_CATALOG[agent].name),
+    features: (Object.keys(PLAN_FEATURES) as PlanFeature[]).filter((feature) => PLAN_FEATURES[feature].built && planIncludesFeature(from, feature) && !planIncludesFeature(to, feature)).map((feature) => PLAN_FEATURES[feature].name),
   };
+}
+
+/** The released agents a company has on one plan and would not have on the other, its own grants counted. */
+export function lostAgentsOnChange(from: PlanId, to: PlanId, bonuses: readonly { agent: string }[] = []): AgentId[] {
+  return AGENT_IDS.filter((agent) => agentReleased(agent) && companyIncludesAgent(from, bonuses, agent) && !companyIncludesAgent(to, bonuses, agent));
 }

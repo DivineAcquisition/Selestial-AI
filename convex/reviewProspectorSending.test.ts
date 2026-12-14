@@ -27,7 +27,7 @@ const AREAS = ["78701", "78702", "78703"];
 
 async function setup(t: T, subject = "owner-p", name = "Juniper Commercial Cleaning") {
   const owner = await company(t, subject, name);
-  billing.seed(owner.companyId, { plan: "operate", grant: 1000 });
+  billing.seed(owner.companyId, { plan: "expand", grant: 1000 });
   await t.action(internal.billing.syncCompany, { companyId: owner.companyId });
   await t.run(async (ctx) => {
     const row = (await ctx.db.get(owner.companyId))!;

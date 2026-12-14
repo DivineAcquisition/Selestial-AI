@@ -121,6 +121,8 @@ crons.interval("plan payments: check processing and unconfirmed payments with St
 crons.interval("early-user offer: reservations, reminder and month-12 move", { hours: 1 }, internal.earlyOffer.sweep, {});
 crons.interval("retention offers: confirm discounts Stripe didn't answer about", { hours: 1 }, internal.cancellation.sweep, {});
 crons.interval("Recruiter introductory month: abandoned checkouts and the move to $39", { hours: 1 }, internal.recruiterOffer.sweep, {});
+// Founding Partner grants: the one reminder 30 days before the complimentary months end, and ending the plan at the end (no charge).
+crons.interval("founding partner grants: reminder and end of complimentary access", { hours: 1 }, internal.foundingPartners.sweep, {});
 crons.interval("messaging charges settle and recover", { minutes: 5 }, internal.messagingBilling.sweep, {});
 crons.interval("texting number monthly fees", { hours: 6 }, internal.texting.chargeNumbers, {});
 // Telnyx callbacks can be lost: a registration the carriers are working on is checked if it has been quiet for six hours.

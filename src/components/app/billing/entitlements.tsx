@@ -12,12 +12,15 @@ import { KnowledgeCard } from "@/components/app/agent-runtime/knowledge";
 import { OutcomesCard } from "@/components/app/agent-runtime/outcomes";
 import { ReadinessCard, type Readiness } from "@/components/app/agent-runtime/readiness";
 import { Lock } from "@phosphor-icons/react";
-import { useQuery } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { createContext, useContext, useState } from "react";
+import { createContext, useCallback, useContext, useState } from "react";
 
+import { AgentAvatar, type AgentId } from "@/components/app/agent";
+import { rememberUpgradeFrom } from "@/components/app/billing/continue-after-upgrade";
 import { useCompany } from "@/components/app/company";
+import { FormError, useRun } from "@/components/app/form";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogDescription, DialogFooter, DialogHeader, DialogPopup, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -38,16 +41,18 @@ export function useEntitlements(): Entitlements | undefined {
   return useQuery(api.billing.entitlements, { companyId });
 }
 
-/** Locked: visible, but this company's plan doesn't run it. */
-export const isLocked = (access: AgentAccess | undefined | null) => access !== undefined && access !== null && (access.state === "upgrade" || access.state === "unavailable");
+/** Locked: visible, but this company's plan doesn't run it (or no plan is verified where one is required). */
+export const isLocked = (access: AgentAccess | undefined | null) => access !== undefined && access !== null && (access.state === "upgrade" || access.state === "waitlist" || access.state === "unavailable" || access.state === "needs_plan");
 
 const usd = (cents: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: cents % 100 ? 2 : 0 }).format(cents / 100);
 
 /** The short line under a locked agent's name. */
 export function lockLabel(access: AgentAccess): string {
   if (access.state === "upgrade") return access.plan ? `Upgrade · ${access.plan.name}` : "Upgrade";
+  if (access.state === "waitlist") return access.plan ? `${access.plan.name} waitlist` : "Waitlist";
   if (access.state === "unavailable") return "Not on a plan right now";
   if (access.state === "not_released") return "Coming soon";
+  if (access.state === "needs_plan") return "Choose a plan";
   if (access.state === "awaiting_setup") return "Finish setup";
   return access.label;
 }
@@ -62,17 +67,38 @@ export function LockMark({ access }: { access: AgentAccess }) {
   );
 }
 
+/**
+ * What each agent does for the company, in one outcome and one sentence: the headline of its upgrade explanation. No
+ * figure is promised (no recovered revenue, no hours saved): only what the agent does.
+ */
+export const AGENT_PITCH: Record<string, { headline: string; body: string }> = {
+  sales: { headline: "Turn inquiries into booked visits", body: "Sales answers new inquiries, prepares quotes for you to approve and follows up until the customer books or says no." },
+  dispatch: { headline: "Give your new hires their first assignments", body: "Dispatch offers open visits to the right cleaners, covers callouts and keeps the schedule moving." },
+  recruiter: { headline: "Hire cleaners without the busywork", body: "Recruiter reads applications, schedules interviews and keeps every applicant moving." },
+  retention: { headline: "Bring past customers back", body: "Retention follows up with customers who stopped booking and helps recover a visit that went wrong, with every message routed by your approval settings." },
+  "customer-care": { headline: "Answer every customer request", body: "Care handles routine customer requests, passes schedule changes to Dispatch and brings anything unusual to a person." },
+  marketing: { headline: "Plan campaigns and content in one place", body: "Marketing prepares campaigns, posts and ads for you to review. You stay in control of anything that is published or spends money." },
+  quality: { headline: "Review every completed visit", body: "Quality reads the evidence from each visit, notices patterns and prepares improvements for your team." },
+  prospector: { headline: "Find commercial accounts worth pursuing", body: "Prospector researches commercial accounts and prepares outreach for you to approve." },
+};
+
+const pitchOf = (access: AgentAccess) => AGENT_PITCH[access.agent] ?? { headline: access.name, body: "" };
+
 type Open = (access: AgentAccess) => void;
 const UpgradeContext = createContext<Open | null>(null);
 
 /** Lets any locked agent anywhere open the one upgrade explanation. Mounted once around the workspace. */
 export function UpgradeProvider({ children }: { children: React.ReactNode }) {
-  const [shown, setShown] = useState<AgentAccess | null>(null);
-  const entitlements = useEntitlements();
+  const { companyId } = useCompany();
+  const [shown, setShown] = useState<{ access: AgentAccess; companyId: string } | null>(null);
+  // A dialog opened for one company never stays open over another's workspace.
+  const open = shown && shown.companyId === companyId ? shown.access : null;
+  // One function per company, so screens that hold it (in a dependency list, say) don't redraw with every dialog change.
+  const show = useCallback<Open>((access) => setShown({ access, companyId }), [companyId]);
   return (
-    <UpgradeContext.Provider value={setShown}>
+    <UpgradeContext.Provider value={show}>
       {children}
-      <UpgradeDialog access={shown} plan={entitlements?.upgradePlan ?? null} onClose={() => setShown(null)} />
+      <UpgradeDialog access={open} onClose={() => setShown(null)} />
     </UpgradeContext.Provider>
   );
 }
@@ -82,43 +108,113 @@ export function useUpgrade(): Open {
   return open ?? (() => undefined);
 }
 
-/** The upgrade explanation: what a full-platform plan adds, with the plan and price from the live catalog. */
-export function UpgradeDialog({ access, plan, onClose }: { access: AgentAccess | null; plan: Entitlements["upgradePlan"]; onClose: () => void }) {
+/** The Plan tab. Where the Owner came from is remembered separately (continue-after-upgrade.tsx), never trusted from the address. */
+function planHref(): string {
+  return "/app/settings/billing?tab=plan";
+}
+
+/** The title, the words and what to do next, from the server's answer alone (convex/lib/billing/entitlements.ts). */
+export function upgradeCopy(access: AgentAccess, role: string): { title: string; lines: string[]; action: { kind: "plans" | "choose_plan" | "waitlist"; label: string } | null } {
+  const pitch = pitchOf(access);
+  const owner = role === "owner";
+  const kept = "Your current agents, records and settings stay as they are.";
+  if (access.state === "upgrade" && access.plan) {
+    const price = access.plan.monthlyCents !== null ? `, ${usd(access.plan.monthlyCents)} a month` : "";
+    return {
+      title: pitch.headline,
+      lines: [pitch.body, `${access.name} is included with ${access.plan.name}${price}. ${kept}`, owner ? "Billing shows what changes today before you confirm." : "Only the company Owner can change the plan."].filter(Boolean),
+      action: owner ? { kind: "plans", label: `Explore ${access.plan.name}` } : null,
+    };
+  }
+  if (access.state === "waitlist" && access.plan) {
+    return {
+      title: pitch.headline,
+      lines: [pitch.body, `${access.name} comes with ${access.plan.name}, which opens to new companies from its waitlist. Joining is free and commits you to nothing.`].filter(Boolean),
+      action: role === "owner" || role === "manager" ? { kind: "waitlist", label: `Join the ${access.plan.name} waitlist` } : null,
+    };
+  }
+  if (access.state === "not_released") return { title: `${access.name} is coming soon`, lines: [pitch.body, "It isn't released yet, so there's nothing to buy. It will appear here when it's ready."].filter(Boolean), action: null };
+  if (access.state === "needs_plan") {
+    return {
+      title: "Choose a plan to start",
+      lines: [`${access.name} and the rest of your AI team start once your company has an active plan. If you just subscribed, this updates as soon as billing confirms it.`, owner ? "" : "Only the company Owner can choose the plan."].filter(Boolean),
+      action: owner ? { kind: "choose_plan", label: "Choose a plan" } : null,
+    };
+  }
+  return { title: `${access.name} isn't on a plan right now`, lines: ["No plan offered today includes it. Everything you already use keeps working."], action: null };
+}
+
+/** Joins the plan's waitlist from where the agent was opened, or says the company is already on it. No price, no checkout. */
+function WaitlistAction({ access, label }: { access: AgentAccess; label: string }) {
+  const { companyId } = useCompany();
+  const mine = useQuery(api.waitlist.mine, { companyId });
+  const join = useMutation(api.waitlist.joinFromApp);
+  const { busy, error, run } = useRun();
+  const plan = access.plan?.id === "expand" ? "expand" : null;
+  if (!plan) return null;
+  const joined = mine?.find((row) => row.plan === plan);
+  if (joined) {
+    return (
+      <p role="status" className="text-sm font-medium text-strong">
+        {joined.invited ? `You’re invited to start ${access.plan?.name}. Choose it in Plan & Usage.` : `You’re on the ${access.plan?.name} waitlist.`}
+      </p>
+    );
+  }
+  return (
+    <div className="grid gap-2">
+      <Button variant="default" loading={busy} onClick={() => void run(() => join({ companyId, plan, reasons: [], source: `agent:${access.agent}` }))}>
+        {label}
+      </Button>
+      <FormError message={error} />
+    </div>
+  );
+}
+
+function NextStep({ access, onDone, size }: { access: AgentAccess; onDone?: () => void; size?: "lg" }) {
+  const { companyId, role } = useCompany();
+  const { action } = upgradeCopy(access, role);
+  if (!action) return null;
+  if (action.kind === "waitlist") return <WaitlistAction access={access} label={action.label} />;
+  const go = () => {
+    rememberUpgradeFrom(companyId, `/app/agents/${access.agent}`);
+    onDone?.();
+  };
+  return (
+    <Button variant="default" size={size} render={<Link href={planHref()} onClick={go} />}>
+      {action.label}
+    </Button>
+  );
+}
+
+/** The upgrade explanation for one agent: its outcome, the lowest plan that adds it, and the one next step that applies. */
+export function UpgradeDialog({ access, onClose }: { access: AgentAccess | null; onClose: () => void }) {
   const { role } = useCompany();
-  const target = access?.plan ?? plan;
+  const copy = access ? upgradeCopy(access, role) : null;
   return (
     <Dialog open={access !== null} onOpenChange={(next) => (next ? undefined : onClose())}>
       <DialogPopup className="bg-card sm:max-w-lg">
-        {access ? (
+        {access && copy ? (
           <>
             <DialogHeader>
-              <DialogTitle>{access.state === "upgrade" ? "Expand your AI team" : `${access.name} isn't available yet`}</DialogTitle>
-              <DialogDescription>
-                {access.state === "upgrade"
-                  ? "Add agents for sales, dispatch, customer follow-up and more with a full-platform plan."
-                  : access.state === "unavailable"
-                    ? `${access.name} isn't part of a plan on sale right now. Your Recruiter keeps working as usual.`
-                    : `${access.name} hasn't been released yet. Nothing to buy: it will appear here when it's ready.`}
-              </DialogDescription>
+              <div className="flex items-center gap-3">
+                <AgentAvatar agent={access.agent as AgentId} size="lg" />
+                <div className="grid gap-0.5">
+                  <p className="text-xs font-semibold text-[#5126c7] dark:text-brand-300">{access.name}</p>
+                  <DialogTitle>{copy.title}</DialogTitle>
+                </div>
+              </div>
+              <DialogDescription>{copy.lines[0]}</DialogDescription>
             </DialogHeader>
-            <div className="grid gap-3 px-6 pb-2 text-sm text-muted-foreground">
-              {access.state === "upgrade" && target ? (
-                <p>
-                  <span className="font-medium text-strong">{access.name}</span> is included with <span className="font-medium text-strong">{target.name}</span>, {usd(target.monthlyCents)} a month. Upgrading keeps everything in Recruiter, and you pay only the difference for the rest of this month, as billing shows before you confirm.
-                </p>
-              ) : null}
-              <p>Records you already have stay yours to view and export.</p>
-              {role !== "owner" ? <p>Only the company Owner can change the plan.</p> : null}
+            <div className="grid gap-2 px-6 pb-2 text-sm text-muted-foreground">
+              {copy.lines.slice(1).map((line) => (
+                <p key={line}>{line}</p>
+              ))}
             </div>
             <DialogFooter>
               <Button variant="outline" onClick={onClose}>
                 Not now
               </Button>
-              {access.state === "upgrade" && role === "owner" ? (
-                <Button variant="default" render={<Link href="/app/settings/billing" onClick={onClose} />}>
-                  Explore plans
-                </Button>
-              ) : null}
+              <NextStep access={access} onDone={onClose} />
             </DialogFooter>
           </>
         ) : null}
@@ -129,20 +225,24 @@ export function UpgradeDialog({ access, plan, onClose }: { access: AgentAccess |
 
 /**
  * Around every agent page: a page reached by its address for an agent outside the plan shows the upgrade
- * explanation instead, with a way to look at records made before (read and export only; the server refuses
- * any change). Nothing renders as available while the answer loads.
+ * explanation instead, with a way to look at records made before. That view is read only: a labelled banner, and every
+ * control inside it is disabled (a disabled fieldset), so nothing on it can start work; the server refuses any change
+ * either way (convex/lib/billing/entitledModules.ts). Nothing renders as available while the answer loads, and the
+ * choice to look at earlier records is forgotten when the company or the agent changes.
  */
 export function AgentLockGate({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const agent = agentForPath(pathname);
   const entitlements = useEntitlements();
+  const { companyId } = useCompany();
   const [viewing, setViewing] = useState<string | null>(null);
   if (!agent) return <>{children}</>;
   if (entitlements === undefined) return <Skeleton className="m-6 h-64 rounded-2xl" />;
   const access = entitlements.agents.find((row) => row.agent === agent);
-  if (!access || !isLocked(access) || viewing === agent) {
+  if (access && isLocked(access) && viewing === `${companyId}:${agent}`) return <ReadOnlyRecords access={access} onClose={() => setViewing(null)}>{children}</ReadOnlyRecords>;
+  if (!access || !isLocked(access)) {
     // On the agent's own overview, what it can do now and what stops more (components/app/agent-runtime/readiness.tsx).
-    if (access && !isLocked(access) && pathname.replace(/\/+$/, "") === `/app/agents/${agent}`) {
+    if (access && pathname.replace(/\/+$/, "") === `/app/agents/${agent}`) {
       return (
         <>
           <div className="grid gap-3 px-4 pt-4 sm:px-6">
@@ -156,43 +256,72 @@ export function AgentLockGate({ children }: { children: React.ReactNode }) {
     }
     return <>{children}</>;
   }
-  return <LockedAgentPage access={access} plan={entitlements.upgradePlan} onView={() => setViewing(agent)} />;
+  return <LockedAgentPage access={access} recruiterOnly={entitlements.recruiterOnly} onView={() => setViewing(`${companyId}:${agent}`)} />;
 }
 
-export function LockedAgentPage({ access, plan, onView }: { access: AgentAccess; plan: Entitlements["upgradePlan"]; onView: () => void }) {
+/**
+ * A disabled fieldset disables native buttons and fields, but not controls drawn as ARIA widgets (a checkbox or switch
+ * that is a span). Their clicks and keys stop here instead, before they reach the control.
+ */
+const WIDGETS = "[role='checkbox'], [role='switch'], [role='radio'], [role='slider'], [role='option'], [role='menuitem'], [role='menuitemcheckbox'], [role='menuitemradio']";
+function holdWidget(event: React.SyntheticEvent) {
+  if (event.target instanceof Element && event.target.closest(WIDGETS)) {
+    event.preventDefault();
+    event.stopPropagation();
+  }
+}
+
+/** Earlier records, read only: labelled, and with every control inside disabled. */
+function ReadOnlyRecords({ access, onClose, children }: { access: AgentAccess; onClose: () => void; children: React.ReactNode }) {
+  return (
+    <>
+      <div role="status" className="flex flex-wrap items-center justify-between gap-2 border-b border-[#e2d9ff] bg-[#eee8ff] dark:border-border dark:bg-muted px-4 py-2.5 text-sm text-strong sm:px-6">
+        <span>
+          <span className="font-medium">Read only.</span> {access.name}&apos;s earlier records, as they were. Nothing here can start new work.
+        </span>
+        <button type="button" onClick={onClose} className="font-medium text-[#5126c7] dark:text-brand-300 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-[#6838ef]">
+          Close
+        </button>
+      </div>
+      <fieldset disabled aria-label={`${access.name}, read only`} className="contents" data-read-only-records onClickCapture={holdWidget} onKeyDownCapture={holdWidget}>
+        {children}
+      </fieldset>
+    </>
+  );
+}
+
+export function LockedAgentPage({ access, recruiterOnly, onView }: { access: AgentAccess; recruiterOnly: boolean; onView: () => void }) {
   const { role } = useCompany();
-  const target = access.plan ?? plan;
+  const copy = upgradeCopy(access, role);
+  const back = recruiterOnly ? { href: "/app/agents/recruiter", label: "Back to Recruiter" } : { href: "/app", label: "Back to Home" };
   return (
     <main className="mx-auto grid w-full max-w-2xl gap-5 px-4 py-10 sm:px-6">
-      <section aria-labelledby="locked-agent" className="grid gap-4 rounded-2xl border border-[#e7e3f5] bg-white p-6 shadow-[0_24px_60px_-48px_rgba(81,38,199,0.5)] sm:p-8">
-        <span aria-hidden className="grid size-11 place-items-center rounded-full bg-[#eee8ff] text-[#6838ef]">
-          <Lock weight="bold" className="size-5" />
+      <section aria-labelledby="locked-agent" className="grid gap-4 rounded-2xl border border-[#e7e3f5] bg-white p-6 dark:border-border dark:bg-card shadow-[0_24px_60px_-48px_rgba(81,38,199,0.5)] sm:p-8">
+        <span className="opacity-80 grayscale-[35%]">
+          <AgentAvatar agent={access.agent as AgentId} size="lg" />
         </span>
         <div className="grid gap-1.5">
-          <p className="text-xs font-semibold text-[#5126c7]">{access.name}</p>
+          <p className="text-xs font-semibold text-[#5126c7] dark:text-brand-300">{access.name}</p>
           <h1 id="locked-agent" className="font-heading text-[1.625rem] leading-8 text-strong">
-            {access.state === "upgrade" ? "Expand your AI team" : `${access.name} isn't on a plan right now`}
+            {copy.title}
           </h1>
-          <p className="text-[15px] text-muted-foreground">
-            {access.state === "upgrade"
-              ? `Add agents for sales, dispatch, customer follow-up and more with a full-platform plan.${target ? ` ${access.name} is included with ${target.name}.` : ""}`
-              : "Your Recruiter keeps working as usual."}
-          </p>
-          {access.state === "upgrade" && role !== "owner" ? <p className="text-sm text-muted-foreground">Only the company Owner can change the plan.</p> : null}
+          {copy.lines.map((line, index) => (
+            <p key={line} className={index === 0 ? "text-[15px] text-muted-foreground" : "text-sm text-muted-foreground"}>
+              {line}
+            </p>
+          ))}
         </div>
-        <div className="flex flex-wrap gap-3">
-          {access.state === "upgrade" && role === "owner" ? (
-            <Button variant="default" size="lg" render={<Link href="/app/settings/billing" />}>
-              Explore plans
-            </Button>
-          ) : null}
-          <Button variant="outline" size="lg" render={<Link href="/app/agents/recruiter" />}>
-            Back to Recruiter
+        <div className="flex flex-wrap items-start gap-3">
+          <NextStep access={access} size="lg" />
+          <Button variant="outline" size="lg" render={<Link href={back.href} />}>
+            {back.label}
           </Button>
         </div>
-        <button type="button" onClick={onView} className="justify-self-start text-sm font-medium text-[#5126c7] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-[#6838ef]">
-          View records from before (read only)
-        </button>
+        {access.state !== "needs_plan" ? (
+          <button type="button" onClick={onView} className="justify-self-start text-sm font-medium text-[#5126c7] dark:text-brand-300 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-[#6838ef]">
+            View records from before (read only)
+          </button>
+        ) : null}
       </section>
     </main>
   );
