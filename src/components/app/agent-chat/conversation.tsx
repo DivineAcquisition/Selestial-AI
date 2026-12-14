@@ -41,12 +41,25 @@ const PICTURE_TYPES = ["image/png", "image/jpeg", "image/webp"];
 const DOCUMENT_TYPES = ["application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "text/plain", "text/csv", "text/markdown"];
 const ACCEPT = [...PICTURE_TYPES, ...DOCUMENT_TYPES].join(",");
 
-function Composer({ agent, name, disabled, busy, working, onSend, onStop, context, autoFocus, canDeep, initialText }: { agent: Agent; name: string; disabled: string | null; busy: boolean; working: boolean; onSend: (text: string, images: string[], withPage: boolean, deep: boolean) => Promise<boolean>; canDeep: boolean; onStop: () => void; context: { path: string; label?: string } | null; autoFocus?: boolean; initialText?: string }) {
+type WorkspaceComposer = {
+  resting: boolean;
+  offline: boolean;
+  seed?: { text: string };
+  drafts: Map<string, string>;
+  draftKey: string;
+};
+
+function Composer({ workspace, agent, name, disabled, busy, working, onSend, onStop, context, autoFocus, canDeep, initialText }: { workspace?: WorkspaceComposer; agent: Agent; name: string; disabled: string | null; busy: boolean; working: boolean; onSend: (text: string, images: string[], withPage: boolean, deep: boolean) => Promise<boolean>; canDeep: boolean; onStop: () => void; context: { path: string; label?: string } | null; autoFocus?: boolean; initialText?: string }) {
   const { companyId } = useCompany();
   const uploadUrl = useMutation(api.agentChat.uploadUrl);
   const register = useMutation(api.agentChat.registerUpload);
   // Text another screen left for the person to read, edit and send themselves (Today's objective starters). Never sent for them.
-  const [text, setText] = useState(initialText ?? "");
+  const [text, setText] = useState(() => workspace?.drafts.get(workspace.draftKey) ?? initialText ?? "");
+  const [seen, setSeen] = useState<WorkspaceComposer["seed"]>();
+  if (workspace?.seed && workspace.seed !== seen) {
+    setSeen(workspace.seed);
+    setText(previous => [previous, workspace.seed?.text].filter(Boolean).join("\n"));
+  }
   const [pictures, setPictures] = useState<Pending[]>([]);
   const [withPage, setWithPage] = useState(true);
   const [deep, setDeep] = useState(false);
@@ -54,8 +67,13 @@ function Composer({ agent, name, disabled, busy, working, onSend, onStop, contex
   const file = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (autoFocus) area.current?.focus();
-  }, [autoFocus, agent]);
+    if (autoFocus || seen) area.current?.focus();
+  }, [autoFocus, agent, seen]);
+  useEffect(() => {
+    if (!workspace) return;
+    if (text) workspace.drafts.set(workspace.draftKey, text);
+    else workspace.drafts.delete(workspace.draftKey);
+  }, [text, workspace]);
   useEffect(() => {
     const node = area.current;
     if (!node) return;
@@ -86,13 +104,14 @@ function Composer({ agent, name, disabled, busy, working, onSend, onStop, contex
 
   const uploading = pictures.some((p) => !p.storageId && !p.error);
   const ready = pictures.filter((p) => p.storageId).map((p) => p.storageId!);
-  const canSend = !disabled && !busy && !uploading && (text.trim().length > 0 || ready.length > 0);
+  const canSend = !workspace?.offline && !disabled && !busy && !uploading && (text.trim().length > 0 || ready.length > 0);
 
   const submit = async () => {
     if (!canSend) return;
     const sent = await onSend(text, ready, withPage, canDeep && deep && !working);
     if (sent) {
-      setText("");
+      workspace?.drafts.delete(workspace.draftKey);
+      setText(current => current === text ? "" : current);
       setDeep(false);
       for (const p of pictures) if (p.preview) URL.revokeObjectURL(p.preview);
       setPictures([]);
@@ -105,7 +124,7 @@ function Composer({ agent, name, disabled, busy, working, onSend, onStop, contex
       onDragOver={(event) => event.preventDefault()}
       onDrop={(event) => {
         event.preventDefault();
-        if (event.dataTransfer.files.length) void add(event.dataTransfer.files);
+        if (!disabled && !working && !busy && event.dataTransfer.files.length) void add(event.dataTransfer.files);
       }}
     >
       {pictures.length ? (
@@ -136,7 +155,7 @@ function Composer({ agent, name, disabled, busy, working, onSend, onStop, contex
       <textarea
         id={`agent-composer-${agent}`}
         ref={area}
-        rows={1}
+        rows={workspace?.resting ? 2 : 1}
         value={text}
         disabled={!!disabled}
         onChange={(event) => setText(event.target.value)}
@@ -150,12 +169,12 @@ function Composer({ agent, name, disabled, busy, working, onSend, onStop, contex
             void submit();
           }
         }}
-        placeholder={disabled ?? (working ? `Add to what ${name} is doing…` : `Ask ${name} anything…`)}
+        placeholder={disabled ?? (workspace?.resting ? "What would you like me to handle?" : working ? `Add to what ${name} is doing…` : `Ask ${name} anything…`)}
         className="block max-h-[200px] w-full resize-none bg-transparent px-4 pt-3.5 pb-1 text-[15px] text-strong outline-none placeholder:text-placeholder disabled:cursor-not-allowed"
       />
-      <div className="flex items-center gap-1.5 px-2.5 pt-1 pb-2.5">
+      <div className="flex flex-wrap items-center gap-1.5 px-2.5 pt-1 pb-2.5">
         <input ref={file} type="file" accept={ACCEPT} multiple className="hidden" onChange={(event) => event.target.files && void add(event.target.files)} />
-        <button type="button" onClick={() => file.current?.click()} disabled={!!disabled || working || pictures.length >= MAX_PICTURES} aria-label="Attach pictures or documents" title={working ? `Attach files once ${name} has answered` : "Attach pictures or documents (PDF, Word, text)"} className="inline-flex size-8 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-strong disabled:opacity-40">
+        <button type="button" onClick={() => file.current?.click()} disabled={workspace?.offline || !!disabled || working || pictures.length >= MAX_PICTURES} aria-label="Attach pictures or documents" title={working ? `Attach files once ${name} has answered` : "Attach pictures or documents (PDF, Word, text)"} className="inline-flex size-8 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-strong disabled:opacity-40">
           <Paperclip className="size-4" aria-hidden />
         </button>
         {context ? (
@@ -261,15 +280,16 @@ function Welcome({ agent, name, about, onPick, why }: { agent: Agent; name: stri
  * A conversation with one agent: its turns (each a run, with steps, cards and approvals) and the composer.
  * `threadId` null starts a new chat on the first message; a feed thread is read here and answered in a new chat.
  */
-export function Conversation({ agent, name, threadId, onThread, context, about, why, compact, draft }: { agent: Agent; name: string; threadId: Id<"agentThreads"> | null; onThread: (id: Id<"agentThreads">) => void; context: { path: string; label?: string } | null; about: string | null; why: string | null; compact?: boolean; draft?: string }) {
+export function Conversation({ workspace, agent, name, threadId, onThread, context, about, why, compact, draft }: { workspace?: WorkspaceComposer; agent: Agent; name: string; threadId: Id<"agentThreads"> | null; onThread: (id: Id<"agentThreads">) => void; context: { path: string; label?: string } | null; about: string | null; why: string | null; compact?: boolean; draft?: string }) {
   const quietly = useQuietly();
   const { companyId, role } = useCompany();
-  const view = useQuery(api.agentChat.thread, threadId ? { companyId, threadId } : "skip");
+  const view = useQuery(api.agentChat.thread, threadId ? { companyId, threadId, agent } : "skip");
   const send = useMutation(api.agentChat.send);
   const stop = useMutation(api.agentChat.stop);
   const read = useMutation(api.agentChat.read);
   // Trying the same message again after an error reuses its key, so the server records it once (audit finding 06).
   const sendKey = useRetryKey("agent-chat");
+  const sending = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const end = useRef<HTMLDivElement>(null);
@@ -288,6 +308,8 @@ export function Conversation({ agent, name, threadId, onThread, context, about, 
   }, [threadId, stamp, companyId, read, view, quietly]);
 
   const onSend = async (text: string, images: string[], withPage: boolean, deep: boolean): Promise<boolean> => {
+    if (workspace?.offline || sending.current || (threadId && !view)) return false;
+    sending.current = true;
     setBusy(true);
     setError(null);
     try {
@@ -300,10 +322,12 @@ export function Conversation({ agent, name, threadId, onThread, context, about, 
       setError(messageOf(caught));
       return false;
     } finally {
+      sending.current = false;
       setBusy(false);
     }
   };
 
+  if (threadId && view === null) return <p role="alert" className="p-5 text-sm">This conversation is unavailable. Choose another from History.</p>;
   const empty = !threadId || (view && view.messages.length === 0);
   // A plan's decision chips and edits are the person's own next message in this chat.
   const answerPlan = (text: string) => void onSend(text, [], false, false);
@@ -312,7 +336,7 @@ export function Conversation({ agent, name, threadId, onThread, context, about, 
   return (
     <PlanAnswerContext.Provider value={answerPlan}>
       <div className="flex min-h-0 flex-1 flex-col">
-        <div className={cn("min-h-0 flex-1 overflow-y-auto", compact ? "px-4" : "px-4 sm:px-8")}>
+        <div hidden={workspace?.resting} className={cn("min-h-0 flex-1 overflow-y-auto", compact ? "px-4" : "px-4 sm:px-8")}>
           <div className={cn("mx-auto flex min-h-full w-full flex-col", compact ? "max-w-none" : "max-w-3xl")}>
             {threadId && view === undefined ? (
               <div className="flex flex-1 items-center justify-center py-16">
@@ -345,7 +369,7 @@ export function Conversation({ agent, name, threadId, onThread, context, about, 
             )}
           </div>
         </div>
-        <div className={cn("shrink-0 pt-2 pb-3", compact ? "px-3" : "px-4 sm:px-8")}>
+        <div className={cn("shrink-0 pt-2 pb-3", workspace?.resting ? "" : compact ? "px-3" : "px-4 sm:px-8")}>
           <div className={cn("mx-auto w-full", compact ? "" : "max-w-3xl")}>
             {error ? (
               <p role="alert" className="mb-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
@@ -353,8 +377,8 @@ export function Conversation({ agent, name, threadId, onThread, context, about, 
               </p>
             ) : null}
             {waiting && !feed ? <p className="mb-2 text-center text-xs text-warning-foreground">Waiting on your decision above.</p> : null}
-            <Composer agent={agent} name={name} disabled={unavailable ? "Not available right now" : null} busy={busy} working={working} onSend={onSend} onStop={() => threadId && void stop({ companyId, threadId })} context={context} autoFocus canDeep={role === "owner" && !feed} initialText={draft} />
-            <p className="mt-1.5 text-center text-2xs text-muted-foreground">Agents act within the levels you set in Permissions. Anything that needs you waits for your approval.</p>
+            <Composer workspace={workspace} agent={agent} name={name} disabled={unavailable ? "Not available right now" : null} busy={busy} working={working} onSend={onSend} onStop={() => threadId && void stop({ companyId, threadId })} context={context} autoFocus={!workspace} canDeep={role === "owner" && !feed} initialText={draft} />
+            <p hidden={workspace?.resting} className="mt-1.5 text-center text-2xs text-muted-foreground">Agents act within the levels you set in Permissions. Anything that needs you waits for your approval.</p>
           </div>
         </div>
       </div>

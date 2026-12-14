@@ -17,6 +17,8 @@ export const agentChatTables = {
     kind: v.union(v.literal("chat"), v.literal("feed")),
     /** The person a chat thread belongs to. Absent on a feed. */
     memberId: v.optional(v.id("members")),
+    /** The real role and private form this thread prepared, retained when setup switches roles. */
+    recruiting: v.optional(v.object({ needId: v.id("hiringNeeds"), formId: v.optional(v.id("applicationForms")) })),
     title: v.string(),
     lastAt: v.number(),
     /** What the last message said, for the list. */
@@ -24,6 +26,7 @@ export const agentChatTables = {
     createdAt: v.number(),
   })
     .index("by_company_member_last", ["companyId", "memberId", "lastAt"])
+    .index("by_member_agent_last", ["companyId", "memberId", "agent", "lastAt"])
     .index("by_company_kind_agent", ["companyId", "kind", "agent"]),
 
   agentThreadMessages: defineTable({

@@ -6,8 +6,8 @@ Base `24bd2750` (main, #341). No matching overlapping open PR in the GitHub agen
 
 - [x] Inspect registry, shell, overviews, guided setup, application builder, approvals, chat, runtime and permissions. Compare both references and read Next client/navigation guides.
 - [x] Start clean baseline tests. Three failures first observed in convex/billing.test.ts, including a 5s timeout.
-- [ ] Reference briefing, embedded conversation, history, operations and Recruiter application
-- [ ] Recruiter journey and responsive visual review
+- [x] Reference briefing, embedded conversation, history, operations and Recruiter application
+- [x] Recruiter journey and responsive visual review
 - [ ] Six remaining live agents, gate and feature regression
 - [ ] Type check, lint, tests, browser evidence and isolated production build
 - [ ] Rollout notes and draft PR

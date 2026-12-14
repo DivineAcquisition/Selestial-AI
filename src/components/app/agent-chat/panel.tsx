@@ -18,9 +18,15 @@ import { Conversation } from "./conversation";
 import { ACTIVITY_WORDS, AgentOrb, SelestialOrb } from "./orb";
 
 type Target = { agent: Agent | null; threadId: Id<"agentThreads"> | null };
-type AgentChat = { open: boolean; target: Target; openChat: (agent?: Agent | null, threadId?: Id<"agentThreads"> | null) => void; close: () => void; setThread: (threadId: Id<"agentThreads"> | null) => void };
+type Embedded = { agent: Agent; focus: (thread?: Id<"agentThreads"> | null) => void };
+type AgentChat = {
+  support: boolean;
+  embedded: Embedded | null;
+  register: (value: Embedded | null) => void;
+  drafts: Map<string, string>;
+ open: boolean; target: Target; openChat: (agent?: Agent | null, threadId?: Id<"agentThreads"> | null) => void; close: () => void; setThread: (threadId: Id<"agentThreads"> | null) => void };
 
-const Context = createContext<AgentChat>({ open: false, target: { agent: null, threadId: null }, openChat: () => undefined, close: () => undefined, setThread: () => undefined });
+const Context = createContext<AgentChat>({ support: false, drafts: new Map(), embedded: null, register: () => undefined, open: false, target: { agent: null, threadId: null }, openChat: () => undefined, close: () => undefined, setThread: () => undefined });
 
 export function useAgentChat(): AgentChat {
   return useContext(Context);
@@ -49,7 +55,9 @@ export function usePageContext(): { path: string; label?: string } | null {
 
 const LAST = "selestial.agent-chat.last";
 
-export function AgentChatProvider({ children }: { children: React.ReactNode }) {
+export function AgentChatProvider({ children, support = false }: { children: React.ReactNode; support?: boolean }) {
+  const [embedded, register] = useState<Embedded | null>(null);
+  const [drafts] = useState(() => new Map<string, string>());
   const [open, setOpen] = useState(false);
   const [target, setTarget] = useState<Target>({ agent: null, threadId: null });
   const { panelOpen, closePanel } = useChat();
@@ -60,27 +68,32 @@ export function AgentChatProvider({ children }: { children: React.ReactNode }) {
     if (panelOpen) setOpen(false);
   }
   const openChat = useCallback((agent?: Agent | null, threadId?: Id<"agentThreads"> | null) => {
+    if (embedded && (!agent || agent === embedded.agent)) {
+      if (panelOpen) closePanel();
+      embedded.focus(threadId);
+      return;
+    }
     setTarget((current) => ({ agent: agent ?? current.agent, threadId: threadId === undefined ? (agent && agent !== current.agent ? null : current.threadId) : threadId }));
     setOpen(true);
     if (panelOpen) closePanel();
-  }, [panelOpen, closePanel]);
+  }, [panelOpen, closePanel, embedded]);
   const close = useCallback(() => setOpen(false), []);
   const setThread = useCallback((threadId: Id<"agentThreads"> | null) => setTarget((current) => ({ ...current, threadId })), []);
   useEffect(() => {
     if (target.agent) window.localStorage.setItem(LAST, target.agent);
   }, [target.agent]);
-  const value = useMemo(() => ({ open, target, openChat, close, setThread }), [open, target, openChat, close, setThread]);
+  const value = useMemo(() => ({ support, embedded, register, drafts, open, target, openChat, close, setThread }), [support, embedded, drafts, open, target, openChat, close, setThread]);
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
 
 /** The round button beside the team dock: the way into agent chat from any page. A dot when an agent spoke first. */
 export function AgentChatLauncher() {
   const { companyId, role } = useCompany();
-  const { openChat } = useAgentChat();
+  const { openChat, embedded } = useAgentChat();
   const pathname = usePathname();
   const unread = useQuery(api.agentChat.unread, role ? { companyId } : "skip");
   const agents = useQuery(api.agentChat.agents, role ? { companyId } : "skip");
-  if (!role) return null;
+  if (!role || embedded) return null;
   const working = agents?.some((a) => a.activity === "working");
   const here = agentForPath(pathname ?? "");
   const remembered = typeof window === "undefined" ? null : (window.localStorage.getItem(LAST) as Agent | null);

@@ -14,6 +14,9 @@ import { ReadinessCard, type Readiness } from "@/components/app/agent-runtime/re
 import { Lock } from "@phosphor-icons/react";
 import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
+import { useAgentChat } from "@/components/app/agent-chat/panel";
+import { agentById } from "@/lib/app/navigation-helpers";
 import { usePathname } from "next/navigation";
 import { createContext, useCallback, useContext, useState } from "react";
 
@@ -27,6 +30,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 import { api } from "../../../../convex/_generated/api";
 import { AGENT_PROFILES } from "../../../../convex/lib/departments";
+
+const AgentWorkspace = dynamic(() => import("../agent-workspace/workspace"), { loading: () => <Skeleton className="h-64" /> });
 
 export type Entitlements = NonNullable<ReturnType<typeof useQuery<typeof api.billing.entitlements>>>;
 export type AgentAccess = Entitlements["agents"][number];
@@ -233,6 +238,7 @@ export function UpgradeDialog({ access, onClose }: { access: AgentAccess | null;
 export function AgentLockGate({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const agent = agentForPath(pathname);
+  const { support } = useAgentChat();
   const entitlements = useEntitlements();
   const { companyId } = useCompany();
   const [viewing, setViewing] = useState<string | null>(null);
@@ -243,7 +249,7 @@ export function AgentLockGate({ children }: { children: React.ReactNode }) {
   if (!access || !isLocked(access)) {
     // On the agent's own overview, what it can do now and what stops more (components/app/agent-runtime/readiness.tsx).
     if (access && pathname.replace(/\/+$/, "") === `/app/agents/${agent}`) {
-      return (
+      const operations = (
         <>
           <div className="grid gap-3 px-4 pt-4 sm:px-6">
             <ReadinessCard agent={agent as Readiness["agent"]} />
@@ -253,6 +259,9 @@ export function AgentLockGate({ children }: { children: React.ReactNode }) {
           {children}
         </>
       );
+      const entry = agentById(agent);
+      if (support || entry?.workflow !== "built" || entry.id !== "recruiter") return operations;
+      return <AgentWorkspace key={companyId + agent} agent={entry.id}>{operations}</AgentWorkspace>;
     }
     return <>{children}</>;
   }
