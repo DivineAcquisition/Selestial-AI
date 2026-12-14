@@ -100,6 +100,7 @@ export const state = companyQuery({
           methods: setup.methods,
           priority: setup.priority ?? null,
           secondary: setup.secondary,
+          firstRequest: setup.firstRequest ?? null,
           answers: setup.answers,
           skipped: setup.skipped,
           revision: setup.revision,
@@ -202,6 +203,8 @@ export const save = ownerMutation({
     facts: v.optional(v.record(v.string(), factValueValidator)),
     /** The owner looked at the summary of their company and said it is right. */
     confirmContext: v.optional(v.boolean()),
+    /** What they want the team to accomplish first, in their own words. An empty string clears it. */
+    firstRequest: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const setup = await setupOf(ctx, ctx.companyId);
@@ -235,6 +238,7 @@ export const save = ownerMutation({
     const timezone = args.company?.timezone;
     if (timezone !== undefined && !isTimezone(timezone)) throw userError("Choose a time zone from the list.");
     if (args.confirmContext && !(name ?? ctx.company.name).trim()) throw userError("Give your company a name first.");
+    const firstRequest = args.firstRequest === undefined ? setup.firstRequest : args.firstRequest.trim() ? text(args.firstRequest, "What you want accomplished", 500) : undefined;
 
     // The company's name and clock live on the company, where every schedule already reads them.
     const companyChanged = (name !== undefined && name !== ctx.company.name) || (timezone !== undefined && timezone !== ctx.company.timezone);
@@ -267,6 +271,7 @@ export const save = ownerMutation({
       methods,
       priority,
       secondary,
+      firstRequest,
       answers,
       skipped,
       milestones: {

@@ -50,7 +50,7 @@ Remaining audit items are recorded per phase below as they are traced.
 ## Phases
 
 - [x] 1. Shared contracts + Recruiter slice (see "Phase 1" below)
-- [~] 2. Dispatch, scheduler recovery, staffing handoff, Today/onboarding/approvals/notifications (Dispatch standard, recovery, notices done; onboarding hand-through not done)
+- [x] 2. Dispatch, scheduler recovery, staffing handoff, Today/onboarding/approvals/notifications
 - [ ] 3. Sales + Retention
 - [ ] 4. Care + Quality
 - [ ] 5. Marketing + Prospector
@@ -92,7 +92,27 @@ Remaining audit items are recorded per phase below as they are traced.
 - UI: standards render as a level against a line, with covered/late/exceptions tiles and a per-visit strip (each with a screen-reader label); the change panel adapts (standard %, hours ahead, end date).
 - Tests: 2 more Convex tests (exact checkpoint, miss stands after recovery, cancellation keeps result, late booking excluded, Dispatch woken once, Recruiter-only locked).
 
-**Not done in Phase 2**: carrying a first objective through sign-up/onboarding; showing the objective on each approval row in Approvals; email notices (in-app only).
+**Finished 14 December 2026** (branch `claude/objectives-phase-2-3`):
+
+- **Approvals name their objective.** `approvals.objective` (optional `{ objectiveId, revision }`) is set by the runtime's
+  gate from the run's objective (`agents/runtime/gate.ts` → `lib/approvalQueue.ts`, which refuses another company's
+  objective). `overview.decisions` returns `objective: { id, title } | null`, same company only, and the decision
+  card links "For your objective …". Office still sees no approvals.
+- **A first request carried through sign-up and setup.** The public site can send `?ask=` to `/signup`; the sign-up
+  page keeps it in this browser (`src/lib/app/first-request.ts`). Setup's outcome step has an optional "Anything
+  specific you want done first?" field (`companySetups.firstRequest`, saved by `setup.save`, an empty string clears
+  it, 500 characters at most); a carried request is saved once through the normal autosave, then the browser copy is
+  dropped. Today's composer offers it back as "From your setup: … Use this" (editable, never sent by itself) until
+  the company has any objective, so it can't lead to a second draft (`objectives.starters.firstRequest`).
+- **Notices under each person's preferences.** Two catalog events: `objective_attention` (escalations, high: a
+  decision or blocker, or a standard under its line) and `objective_result` (activity: first verified result, and
+  the end). Emails are written from the objective when they go (a cleared blocker sends nothing), honour quiet hours
+  and email/text preferences, and are deduplicated per fact. The in-app notice is kept. A run's own approval still
+  notifies through `approval_needed`, not twice.
+- **Tests**: `convex/objectives.test.ts` (13: approval names its objective and never another company's; first request
+  offered back until an objective exists, cleared by an empty answer; the end plans one `objective_result` email),
+  `autosave.test.ts` (first request merge/remaining).
+- **Not verified live**: the email itself (provider double); a real sign-up through Clerk with `?ask=`.
 
 ## 13 December 2026: on for all, kill-switch screens, browser checks
 

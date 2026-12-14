@@ -31,7 +31,7 @@ import type { Patch } from "./autosave";
 type View = FunctionReturnType<typeof api.setup.state>;
 type Value = string | string[];
 
-export type Form = { priority: Priority | null; secondary: Priority[]; answers: Record<string, Value>; facts: Record<string, Value>; name: string; timezone: string; methods: string[] };
+export type Form = { priority: Priority | null; secondary: Priority[]; answers: Record<string, Value>; facts: Record<string, Value>; name: string; timezone: string; methods: string[]; firstRequest: string };
 
 const one = (value: Value | undefined) => (typeof value === "string" ? value : "");
 const many = (value: Value | undefined) => (Array.isArray(value) ? value : []);
@@ -72,6 +72,7 @@ export function OutcomeStep({ form, update, outcomes }: { form: Form; update: (p
       <>
         <StepHeading id="step-heading" eyebrow="Step 1 · Your outcome" title={only.title} lead="Your plan includes Recruiter, so setup starts with hiring. Nothing about dispatch, pricing or booking is asked." />
         <p className="rounded-xl border border-brand-500/30 bg-brand-500/10 px-4 py-3 text-sm text-strong">{only.first}</p>
+        <FirstRequest form={form} update={update} />
       </>
     );
   }
@@ -89,7 +90,20 @@ export function OutcomeStep({ form, update, outcomes }: { form: Form; update: (p
           return { value: item.id, label: item.title, description: item.hint, icon: <Icon className="size-5" /> };
         })}
       />
+      <FirstRequest form={form} update={update} />
     </>
+  );
+}
+
+/**
+ * Optional: the first thing the owner wants accomplished, in their own words. Saved with setup and offered back,
+ * editable, on Today once they're in; it never starts anything by itself.
+ */
+function FirstRequest({ form, update }: { form: Form; update: (patch: Patch) => void }) {
+  return (
+    <Field label="Anything specific you want done first?" hint="Optional. For example: three weekday cleaners ready in Baltimore within 21 days. You'll see a plan before anything starts.">
+      <TextInput value={form.firstRequest} onChange={(event) => update({ firstRequest: event.target.value })} maxLength={500} />
+    </Field>
   );
 }
 

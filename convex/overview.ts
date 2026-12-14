@@ -113,6 +113,13 @@ async function visitsBetween(ctx: Ctx, from: number, to: number): Promise<Visit[
   return visits;
 }
 
+/** The objective a decision serves, named for the card: only one in this company. */
+async function objectiveFor(ctx: Ctx, objectiveId: Id<"objectives"> | undefined): Promise<Decision["objective"]> {
+  if (!objectiveId) return null;
+  const objective = await ctx.db.get(objectiveId);
+  return objective && objective.companyId === ctx.companyId ? { id: objective._id, title: objective.title } : null;
+}
+
 async function openDecisions(ctx: Ctx) {
   const tasks = await ctx.db
     .query("tasks")
@@ -308,6 +315,8 @@ export type Decision = {
   ifWaiting: string | null;
   deadline: number;
   context: { label: string; value: string; ref: RecordRef | null }[];
+  /** The objective whose work asked for this decision, when one did. */
+  objective: { id: Id<"objectives">; title: string } | null;
   /** True when this person may approve, change or skip it. */
   canDecide: boolean;
   /** True when approving carries the action out, not only records the decision. */
@@ -354,6 +363,7 @@ export const decisions = companyQuery({
         run: await runFor(ctx, approval.agent, approval.about, args.asOf),
         reasons: reasonsFor(approval),
         oneByOne: needsOneByOne(approval),
+        objective: await objectiveFor(ctx, approval.objective?.objectiveId),
       });
     }
     for (const task of tasks) {
@@ -374,6 +384,7 @@ export const decisions = companyQuery({
         run: await runFor(ctx, task.agent, task.about, args.asOf),
         reasons: null,
         oneByOne: false,
+        objective: null,
       });
     }
     return items.sort((a, b) => a.deadline - b.deadline);

@@ -59,7 +59,7 @@ export const starters = managerQuery({
   handler: async (ctx) => {
     const off = await objectivesOff(ctx, ctx.companyId);
     const via = entitlementsOf(ctx.company).recruiterOnly ? ("recruiter" as const) : ("chat" as const);
-    if (off) return { available: false, via, starters: [] as { label: string; text: string }[] };
+    if (off) return { available: false, via, starters: [] as { label: string; text: string }[], firstRequest: null };
     const open = await ctx.db
       .query("hiringNeeds")
       .withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", "open"))
@@ -69,7 +69,19 @@ export const starters = managerQuery({
       return { label: `Get ${n} ${need.title.toLowerCase()}${n === 1 ? "" : "s"} ready`, text: `Get ${n} new ${need.title.toLowerCase()}${n === 1 ? "" : "s"} ready for work in ${need.location} within 21 days.` };
     });
     if (!list.length) list.push({ label: "Hire cleaners", text: "I need new cleaners ready for work within 30 days." });
-    return { available: true, via, starters: list.slice(0, 4) };
+    // What the owner said in setup they want accomplished first: offered back, editable, until the company has any
+    // objective. Once one exists it is no longer a first request, so it can never lead to a second draft.
+    const setup = await ctx.db
+      .query("companySetups")
+      .withIndex("by_company", (q) => q.eq("companyId", ctx.companyId))
+      .first();
+    const any = setup?.firstRequest
+      ? await ctx.db
+          .query("objectives")
+          .withIndex("by_company_updated", (q) => q.eq("companyId", ctx.companyId))
+          .first()
+      : null;
+    return { available: true, via, starters: list.slice(0, 4), firstRequest: setup?.firstRequest && !any ? setup.firstRequest : null };
   },
 });
 

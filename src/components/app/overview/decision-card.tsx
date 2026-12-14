@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 import { AgentAvatar } from "@/components/app/agent";
 import { EmptyState } from "@/components/app/agentic/empty";
 import { HoldButton } from "@/components/app/hold-button";
@@ -90,6 +92,15 @@ export function DecisionCard({
       </header>
 
       <h3 className="mt-3 text-base font-semibold leading-snug text-strong">{decision.title}</h3>
+
+      {decision.objective ? (
+        <p className="mt-1 text-xs text-muted-foreground">
+          For your objective{" "}
+          <Link href={`/app/objectives/${decision.objective.id}`} className="font-medium text-brand-600 underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500">
+            {decision.objective.title}
+          </Link>
+        </p>
+      ) : null}
 
       {decision.context.length > 0 ? (
         <ul className="mt-2 flex flex-wrap gap-1.5">

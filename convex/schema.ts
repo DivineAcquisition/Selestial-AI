@@ -1026,6 +1026,8 @@ export default defineSchema({
     carriedOut: v.optional(v.object({ ok: v.boolean(), detail: v.string(), at: v.number() })),
     /** When its deciders were reminded that its deadline is near (convex/notifications.ts hourly): once only. */
     expiryRemindedAt: v.optional(v.number()),
+    /** The objective whose work asked for this, and the plan revision it ran under (docs/objectives). */
+    objective: v.optional(v.object({ objectiveId: v.id("objectives"), revision: v.number() })),
     createdAt: v.number(),
   })
     .index("by_company_status_decideBy", ["companyId", "status", "decideBy"])
