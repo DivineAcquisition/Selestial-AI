@@ -11,6 +11,7 @@ import type { Doc } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { userError } from "../errors";
 import { recordEvent, type Actor } from "../events";
+import { addsActiveCleaner, assertRoom } from "../subscriptions/limits";
 import { handOverJobs } from "./personnel";
 
 type Routine = "onboarding" | "ready" | "paused";
@@ -23,6 +24,8 @@ export async function changeRoutineStatus(ctx: MutationCtx, company: Doc<"compan
       .take(500);
     if (open.some((row) => row.cleanerId === cleaner._id)) throw userError("Their onboarding is still open in Recruiter. Approve readiness there, where each item is reviewed.");
   }
+  // Paused back to active counts toward the plan's active cleaners.
+  if (addsActiveCleaner(cleaner.status, to)) await assertRoom(ctx, company, "active_cleaners");
   await ctx.db.patch(cleaner._id, { status: to, statusChangedAt: Date.now(), updatedAt: Date.now() });
   await recordEvent(ctx, { companyId: company._id, type: "cleaner.status_changed", actor, subject: { table: "cleaners", id: cleaner._id }, data: { from: cleaner.status, to } });
   if (cleaner.status === "ready" && to !== "ready") await handOverJobs(ctx, company, cleaner, to === "paused" ? "paused" : "moved back to onboarding", actor);

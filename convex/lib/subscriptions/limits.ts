@@ -17,8 +17,8 @@ import { verifiedPlan } from "../billing/access";
 import type { PlanId } from "../billing/catalog";
 import { userError } from "../errors";
 import { PLAN_NAMES } from "./names";
-import { LIMITED_RESOURCES, numberWord, PLAN_LIMITS, RESOURCE_WORDS, type LimitedResource } from "./plans";
-import { releaseRow } from "./release";
+import { LIMITED_RESOURCES, numberWord, PLAN_LIMITS, releasedAgentCount, RESOURCE_WORDS, type LimitedResource } from "./plans";
+import { releaseRow, releaseStateOf } from "./release";
 
 type Ctx = QueryCtx | MutationCtx;
 
@@ -111,23 +111,45 @@ export function limitWords(plan: PlanId, resource: LimitedResource, limit: numbe
 
 export type Room = { ok: true } | { ok: false; resource: LimitedResource; limit: number; used: number; plan: PlanId; words: string };
 
+/** The plan one step up, for the words at a limit. */
+const NEXT_PLAN: Partial<Record<PlanId, "operate" | "expand">> = { essentials: "operate", operate: "expand" };
+
 /**
- * Whether the company can add `adding` more of a resource. `nextPlan` names the plan an upgrade would move to (the
- * caller knows which plans are on sale); without one the words point to the waitlist.
+ * The next plan up, offered only while anyone can buy it (its release state is public); otherwise the words point to the
+ * waitlist and Selestial's team. Never a price.
  */
-export async function roomFor(ctx: Ctx, company: Doc<"companies">, resource: LimitedResource, adding = 1, nextPlan: (plan: PlanId, resource: LimitedResource) => { name: string; limit: number; extraAgents: number } | null = () => null): Promise<Room> {
+async function upgradeHint(ctx: Ctx, plan: PlanId, resource: LimitedResource): Promise<{ name: string; limit: number; extraAgents: number } | null> {
+  const next = NEXT_PLAN[plan];
+  const limit = next ? PLAN_LIMITS[next]?.[resource] : undefined;
+  if (!next || limit === undefined || (await releaseStateOf(ctx, next)) !== "public") return null;
+  return { name: PLAN_NAMES[next], limit, extraAgents: Math.max(0, releasedAgentCount(next) - releasedAgentCount(plan)) };
+}
+
+/**
+ * Whether the company can add `adding` more of a resource now. Before Essentials launches, for an exempt company, or on
+ * a plan with no limits (Recruiter), there is always room.
+ */
+export async function roomFor(ctx: Ctx, company: Doc<"companies">, resource: LimitedResource, adding = 1): Promise<Room> {
   const state = await limitStateOf(ctx, company);
   if (!state.limits || !state.plan) return { ok: true };
   const used = (await usageOf(ctx, company._id))[resource];
   const limit = state.limits[resource];
   if (used + adding <= limit) return { ok: true };
-  return { ok: false, resource, limit, used, plan: state.plan, words: limitWords(state.plan, resource, limit, nextPlan(state.plan, resource)) };
+  return { ok: false, resource, limit, used, plan: state.plan, words: limitWords(state.plan, resource, limit, await upgradeHint(ctx, state.plan, resource)) };
 }
 
-/** Throws the limit words when there is no room. */
-export async function assertRoom(ctx: Ctx, company: Doc<"companies">, resource: LimitedResource, adding = 1, nextPlan?: Parameters<typeof roomFor>[4]): Promise<void> {
-  const room = await roomFor(ctx, company, resource, adding, nextPlan);
+/** Throws the limit words when there is no room. Call it before writing anything. */
+export async function assertRoom(ctx: Ctx, company: Doc<"companies">, resource: LimitedResource, adding = 1): Promise<void> {
+  const room = await roomFor(ctx, company, resource, adding);
   if (!room.ok) throw userError(room.words, "plan");
+}
+
+/** The cleaner statuses that count as active (RESOURCE_WORDS.active_cleaners). */
+export const ACTIVE_CLEANER_STATUSES: readonly Doc<"cleaners">["status"][] = ["onboarding", "ready"];
+
+/** Whether moving a cleaner between these statuses adds one active cleaner (paused, suspended or ended back to active). */
+export function addsActiveCleaner(from: Doc<"cleaners">["status"], to: Doc<"cleaners">["status"]): boolean {
+  return !ACTIVE_CLEANER_STATUSES.includes(from) && ACTIVE_CLEANER_STATUSES.includes(to);
 }
 
 /** Where a company is over a plan's limits, for a plan it is moving to (or on). */
