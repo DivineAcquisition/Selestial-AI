@@ -150,6 +150,19 @@ Autumn is an additive flag (the app decides access, not Autumn's flags). New lim
   Your Requirements" → `/book-a-call`, "Join the Enterprise Waitlist"), Recruiter band, and the full comparison (12 groups).
 - The home page's pricing section renders the same component in compact form. Nav, sitemap and consent allowlist updated.
 - `src/lib/pricing/view.ts`: a price is shown only if the backend sent it; `load.ts` reads `subscriptions:pricing` server-side.
+  The comparison has a column only for plans with a card, so Essentials is never compared before its release; the FAQ,
+  page description and nav don't name it while it is hidden.
+- Operate's early-user price states the approved terms in full ("for your first 12 months, then $299/month", "for the first
+  25 companies. While places last."), and the announcement bar now ends "…, then $299."
+- **Expand's price out of the browser.** The public site's content imported `catalog.ts`, so the home page's and `/pricing`'s
+  JavaScript carried `49900` (already so on `main`). The browser-safe part of the catalog moved to
+  `convex/lib/billing/publicCatalog.ts` (no internal price; `catalog.ts` re-exports it, so server code is unchanged);
+  marketing, holiday and partner content import it. `publicCatalog.test.ts` walks every browser entry's imports. Verified on a
+  production build: no chunk loaded by `/` or `/pricing` contains `49900`. Four chunks still do, all for signed-in screens
+  (in-app Plan & Usage and Staff); moving those reads to the backend is Phase 4 work.
+- Smoke run (`tests/e2e/smoke.mjs`, a required release check) updated for the line-up: `/pricing` and both waitlists answer;
+  $299 shown; Expand only through its waitlist and never its price; Essentials not offered before release; Enterprise's two
+  ways in; an unknown waitlist is 404; no script a public pricing page loads holds Expand's price.
 
 ### Phase 5 — done
 
@@ -166,3 +179,19 @@ Autumn is an additive flag (the app decides access, not Autumn's flags). New lim
   messaging, plan changes, waitlist counts), the waitlist, and the release controls with their history.
 - Simulator (`docs/billing/07-plan-simulation.md`): 75–80% target, agent runs modelled apart from chat, support allocated per plan,
   14 scenarios, maximum sustainable consumption, and Expand's cost levers. Findings at the top of the report.
+
+### Go-live verification (December 14, before merging to `main`)
+
+Run on the branch after merging `main` at `e6ef829`, against the release gate's three required checks and the Owner's
+condition ("page and waitlist verified"):
+
+- `npx vitest run`: 564 files / 4,910 tests passed (25 skipped, as on `main`).
+- `npm run typecheck` equivalent (`tsc --noEmit -p tsconfig.json`) and `npx tsc --noEmit -p convex`: clean. ESLint on every
+  changed file: clean.
+- `npm run build` with no backend and no keys, `NODE_ENV=production` (as CI's "Build (deploys nothing) and smoke"): passed.
+  `tests/e2e/smoke.mjs` against `next start`: 54/54.
+- `tests/interaction/run.mjs` ("Interactions in a browser"): 49/49.
+- Bundle scan: no chunk loaded by `/` or `/pricing` contains `49900`; the prerendered `/` and `/pricing` contain no `$499`.
+- Screenshots of the production build before Essentials' launch (`docs/billing/screenshots/pricing-before-launch-*.jpg`):
+  desktop 1440 and iPhone 14, no sideways scroll, no console errors.
+
