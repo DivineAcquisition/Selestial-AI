@@ -124,10 +124,21 @@ export function ObjectivePlanCard({ objectiveId, compact = false }: { objectiveI
               <li key={line}>{line}</li>
             ))}
           </ul>
-          <p>
-            <span className="font-medium">Waits for your approval: </span>
-            {card.approvals.length ? card.approvals.map((row) => row.label).join("; ") : "Nothing beyond what's listed above as yours."}
-          </p>
+          {card.approvals.length ? (
+            <div>
+              <p className="font-medium">Waits for your approval</p>
+              <ul className="mt-0.5 list-disc pl-5">
+                {card.approvals.map((row) => (
+                  <li key={row.action}>{row.label}</li>
+                ))}
+              </ul>
+            </div>
+          ) : (
+            <p>
+              <span className="font-medium">Waits for your approval: </span>
+              Nothing beyond what&apos;s listed above as yours.
+            </p>
+          )}
           <p>
             <span className="font-medium">Usage: </span>
             {card.usage.words}

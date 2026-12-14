@@ -312,7 +312,7 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("objectiveRevisions", "Each version of an objective's plan."),
   del("objectiveEvidence", "Which records counted toward an objective, by reference only."),
   del("objectiveEvents", "What happened along the way for each objective."),
-  del("objectiveSettings", "Whether objectives were available to the company, and its stop."),
+  del("objectiveSettings", "Whether Selestial switched objectives off for the company and why, and the Owner's stop."),
   // Agent chat (convex/agents/chat/schema.ts).
   del("agentThreads", "Agent chats and each agent's feed."),
   del("agentThreadMessages", "Messages in agent chats and feed posts, with attached pictures."),

@@ -11,18 +11,20 @@ import type { Doc, Id } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
 import { internalMutation } from "./_generated/server";
 import type { Access } from "./agents/chat/start";
-import { managerMutation, managerQuery, ownerMutation, staffMutation, type MemberAccess } from "./lib/builders";
+import { managerMutation, managerQuery, ownerMutation, staffMutation, staffQuery, type MemberAccess } from "./lib/builders";
 import { entitlementsOf } from "./lib/billing/entitlements";
 import { AGENT_PROFILES } from "./lib/departments";
 import { notFound, userError } from "./lib/errors";
+import { recordEvent } from "./lib/events";
 import { cancelObjective, objectiveHref, pauseObjective, resumeObjective, reviseObjective, saveDraftObjective, startObjective } from "./lib/objectives/actions";
 import { deadlineWords } from "./lib/objectives/dates";
 import { evaluate, readRecruiter } from "./lib/objectives/engine";
-import { objectiveSettings, objectivesOff } from "./lib/objectives/guard";
+import { objectiveSettings, objectivesOff, objectivesPaused } from "./lib/objectives/guard";
 import { HEALTH_WORDS, RESULT_WORDS, STATE_WORDS } from "./lib/objectives/lifecycle";
 import { planFor, requestFromRevision, type ObjectiveRequest } from "./lib/objectives/plan";
 import { RECRUITER_KIND } from "./lib/objectives/recruiter";
 import { changeValidator, requestValidator } from "./lib/objectives/validators";
+import { optionalText } from "./lib/text";
 
 const access = (ctx: MemberAccess): Access => ({ member: ctx.member, role: ctx.role, company: ctx.company, companyId: ctx.companyId });
 const href = objectiveHref;
@@ -41,7 +43,8 @@ export const status = managerQuery({
   handler: async (ctx) => {
     const settings = await objectiveSettings(ctx, ctx.companyId);
     const off = await objectivesOff(ctx, ctx.companyId);
-    return { enabled: settings?.enabled ?? false, stopped: settings?.stopped ?? false, off, canStop: ctx.role === "owner" && (settings?.enabled ?? false) };
+    const enabled = settings?.enabled ?? true;
+    return { enabled, stopped: settings?.stopped ?? false, off, canStop: ctx.role === "owner" && enabled };
   },
 });
 
@@ -216,21 +219,40 @@ async function pipelineOf(ctx: QueryCtx & MemberAccess, revision: Doc<"objective
 // ── Writes ────────────────────────────────────────────────────────────────────────────────────────
 
 /**
- * Rollout (owner decision D11): Selestial staff make objectives available to a company, one company at a time. No
- * company is enrolled automatically, and switching it on starts nothing: the company's people still create and start
- * each objective.
+ * Rollout (owner decision D11, revised 13 December 2026): objectives are on for every company, and nothing starts
+ * without a person's press. This is Selestial staff's off switch for one company: it halts objective-owned work and
+ * new starts, and nothing else. Switching it back on resumes nothing by itself beyond what was active.
  */
 export const setAvailability = staffMutation({
-  args: { companyId: v.id("companies"), enabled: v.boolean() },
+  args: { companyId: v.id("companies"), enabled: v.boolean(), note: v.optional(v.string()) },
   adminOnly: true,
   handler: async (ctx, args) => {
     const company = await ctx.db.get(args.companyId);
     if (!company) notFound();
+    const note = optionalText(args.note, "The note", 300);
     const now = Date.now();
+    const changed = { enabled: args.enabled, updatedAt: now, changedAt: now, changedBy: ctx.staff._id, note };
     const row = await objectiveSettings(ctx, args.companyId);
-    if (row) await ctx.db.patch(row._id, { enabled: args.enabled, updatedAt: now });
-    else await ctx.db.insert("objectiveSettings", { companyId: args.companyId, enabled: args.enabled, stopped: false, updatedAt: now });
+    if (row) await ctx.db.patch(row._id, changed);
+    else await ctx.db.insert("objectiveSettings", { companyId: args.companyId, stopped: false, ...changed });
+    await recordEvent(ctx, { companyId: company._id, type: args.enabled ? "objectives.enabled" : "objectives.disabled", actor: { kind: "system" }, subject: { table: "companies", id: company._id }, data: { by: ctx.staff._id, ...(note ? { note } : {}) } });
     return { enabled: args.enabled };
+  },
+});
+
+/** Objectives for one company, for the staff console: on or off, who switched it and why, the Owner's stop, and what is under way. */
+export const staffStatus = staffQuery({
+  args: { companyId: v.id("companies") },
+  handler: async (ctx, args) => {
+    const company = await ctx.db.get(args.companyId);
+    if (!company) notFound();
+    const row = await objectiveSettings(ctx, args.companyId);
+    const by = row?.changedBy ? await ctx.db.get(row.changedBy) : null;
+    const active = await ctx.db
+      .query("objectives")
+      .withIndex("by_company_state_updated", (q) => q.eq("companyId", args.companyId).eq("state", "active"))
+      .take(51);
+    return { enabled: row?.enabled ?? true, stopped: row?.stopped ?? false, paused: objectivesPaused(), changedAt: row?.changedAt ?? null, by: by?.name ?? null, note: row?.note ?? null, active: active.length };
   },
 });
 
@@ -239,8 +261,10 @@ export const setStopped = ownerMutation({
   args: { stopped: v.boolean() },
   handler: async (ctx, args) => {
     const row = await objectiveSettings(ctx, ctx.companyId);
-    if (!row?.enabled) throw userError("Objectives aren't available for this company yet.");
-    await ctx.db.patch(row._id, { stopped: args.stopped, updatedAt: Date.now(), updatedBy: ctx.member._id });
+    if (row && !row.enabled) throw userError("Selestial has turned objectives off for this company.");
+    const now = Date.now();
+    if (row) await ctx.db.patch(row._id, { stopped: args.stopped, updatedAt: now, updatedBy: ctx.member._id });
+    else await ctx.db.insert("objectiveSettings", { companyId: ctx.companyId, enabled: true, stopped: args.stopped, updatedAt: now, updatedBy: ctx.member._id });
     return { stopped: args.stopped };
   },
 });

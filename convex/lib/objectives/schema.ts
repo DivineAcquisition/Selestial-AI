@@ -175,12 +175,20 @@ export const objectiveTables = {
     .index("by_company_at", ["companyId", "at"])
     .index("by_objective_dedup", ["objectiveId", "dedupKey"]),
 
-  /** The company's switch. No row: off (no automatic enrollment). `stopped` halts objective-owned work only. */
+  /**
+   * The company's switches. No row: on, as for every company; nothing starts without a person's press. `enabled`
+   * false is Selestial staff's off switch for the company; `stopped` is the Owner's stop. Either halts
+   * objective-owned work and new starts only.
+   */
   objectiveSettings: defineTable({
     companyId: v.id("companies"),
     enabled: v.boolean(),
     stopped: v.boolean(),
     updatedAt: v.number(),
     updatedBy: v.optional(v.id("members")),
+    /** The last time Selestial staff switched objectives on or off for the company, by whom and why. */
+    changedAt: v.optional(v.number()),
+    changedBy: v.optional(v.id("staff")),
+    note: v.optional(v.string()),
   }).index("by_company", ["companyId"]),
 };

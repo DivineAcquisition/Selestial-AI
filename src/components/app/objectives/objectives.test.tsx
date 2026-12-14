@@ -31,7 +31,7 @@ const render = (node: React.ReactNode, role: "owner" | "office" = "owner") =>
 const row = {
   id: "o1",
   href: "/app/objectives/o1",
-  title: "Get 3 new cleaners ready for House Cleaner",
+  title: "Get 3 new cleaners ready for the House Cleaner role",
   kind: "recruiter.ready_cleaners",
   state: "active",
   stateWords: "Active",
@@ -73,7 +73,7 @@ describe("Objectives on Today", () => {
 const card = {
   kind: "recruiter.ready_cleaners",
   type: "target",
-  title: "Get 3 new cleaners ready for House Cleaner",
+  title: "Get 3 new cleaners ready for the House Cleaner role",
   metric: { key: "ready_cleaners", version: "v", unit: "cleaners" },
   target: 3,
   deadline: { at: 1, words: "Mar 21, 2027" },
@@ -105,9 +105,9 @@ describe("The plan card", () => {
   });
 
   it("disables Start and says why when something blocks it", () => {
-    answers.set("plan", { objective: { ...row, state: "draft", stateWords: "Draft", blocker: null }, revision: 1, result: { ok: true, card: { ...card, canStart: false, needs: [{ kind: "off", words: "Objectives aren't available for this company yet." }] } } });
+    answers.set("plan", { objective: { ...row, state: "draft", stateWords: "Draft", blocker: null }, revision: 1, result: { ok: true, card: { ...card, canStart: false, needs: [{ kind: "off", words: "Selestial has turned objectives off for this company." }] } } });
     const html = render(<ObjectivePlanCard objectiveId={"o1" as never} />);
-    expect(html).toContain("Objectives aren&#x27;t available for this company yet.");
+    expect(html).toContain("Selestial has turned objectives off for this company.");
     expect(html).toMatch(/disabled=""[^>]*>[\s\S]*Start objective/);
   });
 });

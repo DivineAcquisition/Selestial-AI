@@ -26,6 +26,7 @@ import { Checkbox, Select } from "@/components/ui/selection";
 import { Disclosure, EmailInput, NumberField } from "@/components/ui/fields";
 import { TextingCasePanel, TextingReadiness } from "@/components/staff/texting-case";
 import { CompanyDeletionPanel } from "@/components/staff/company-deletion";
+import { ObjectivesSwitch } from "@/components/staff/objectives-switch";
 import { StaffShell } from "@/components/staff/shell";
 import { SecondFactor } from "@/components/app/support/verify";
 import { Detail, EmptyState, FilterTabs, ListSkeleton, Monogram, QueueCard, StatTile, ago } from "@/components/staff/ui";
@@ -983,6 +984,7 @@ function CompanyActions({ company }: { company: PickedCompany }) {
         </p>
       </div>
       <WorkflowsSwitch companyId={company.id} />
+      <ObjectivesSwitch companyId={company.id} />
       <InternalCompanySwitch companyId={company.id} />
       <p className="mt-5 border-t border-border pt-4 text-sm text-muted-foreground">
         Plan: {planName(company.plan) ?? "none verified"}. Plans are bought and changed through Autumn, never set here.
