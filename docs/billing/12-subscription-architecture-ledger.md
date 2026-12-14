@@ -213,3 +213,13 @@ condition ("page and waitlist verified"):
 - `3fa6752`: team limits enforced at every way of adding an active cleaner or an office seat (`subscriptionLimits.test.ts`).
 - Both must reach `main` before staff release Essentials. They change nothing before that release.
 
+### Launch on sale (December 14)
+
+- #322 merged both commits and the Launch naming to `main` (`f0a14b3`); all CI checks passed and production deployed
+  (`dpl_CVss4MFqFjhkADzzi9kgN7MUMYMK`).
+- The Owner directed going live without the sandbox step. Live Autumn: `essentials` created create-only
+  (`docs/billing/09-catalog-process.md`, Last run); a live checkout for it returned a Stripe Checkout session at $129.
+- Left for staff: Staff › Subscriptions › Releases, Launch to `public` with "checkout verified". That grants the launch
+  exemptions and puts Launch on `/pricing`.
+- Still not built: client inbox triage (shown "Coming soon"), the over-limit selection at checkout, the Phase 4 Plan tab.
+
