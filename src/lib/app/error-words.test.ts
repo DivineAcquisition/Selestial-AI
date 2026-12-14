@@ -50,6 +50,7 @@ const READS_WITHOUT_SHOWING: Record<string, string> = {
 /** Plain Errors with sentence-like text that are build mistakes, never shown on a screen. */
 const INVARIANTS: Record<string, string> = {
   "src/lib/trust/documents/index.ts": "a legal document version listed without its text: a build mistake",
+  "src/lib/turnstile/config.ts": "broken Turnstile settings stop the build (next.config.ts): words for the operator, never a screen",
 };
 
 /** Files that call the clipboard directly and catch a refusal themselves. */

@@ -7,6 +7,7 @@ import { headers } from "next/headers";
 
 import { serverBackendUrl } from "@/lib/app/server-backend";
 import { submitWaitlist, type SaveWaitlist, type WaitlistState } from "@/lib/pricing/waitlist-submit";
+import { checkTurnstile, recordTurnstile } from "@/lib/turnstile/server";
 
 import { api } from "../../../convex/_generated/api";
 
@@ -37,7 +38,17 @@ async function visitorKey(): Promise<string> {
   return createHash("sha256").update(address).digest("hex").slice(0, 32);
 }
 
-/** Stores one waitlist request. It never reports success for a request that was not saved. */
+/**
+ * Stores one waitlist request. It never reports success for a request that was not saved. Turnstile, when this form
+ * takes part (src/lib/turnstile/config.ts), is checked first: a refused check writes, sends and counts nothing.
+ */
 export async function joinWaitlist(_previous: WaitlistState, form: FormData): Promise<WaitlistState> {
-  return submitWaitlist(form, await visitorKey(), saver());
+  const gate = await checkTurnstile("waitlist", form);
+  if (!gate.proceed) {
+    recordTurnstile("waitlist", gate, "not_submitted");
+    return { status: "error", message: gate.message ?? "", verification: "failed" };
+  }
+  const result = await submitWaitlist(form, await visitorKey(), saver());
+  recordTurnstile("waitlist", gate, result.status === "done" ? "saved" : "not_saved");
+  return result;
 }

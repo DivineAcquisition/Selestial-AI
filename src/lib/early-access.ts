@@ -6,7 +6,8 @@ import { EARLY_ACCESS } from "@/lib/marketing/content";
 
 import { ASSESSMENT_QUESTIONS, checkedAnswers, phoneOk, websiteOk, type AssessmentAnswers, type AssessmentQuestion } from "../../convex/lib/assessment";
 
-export type EarlyAccessState = { status: "idle" } | { status: "done" } | { status: "error"; message: string };
+/** `verification: "failed"`: the Turnstile check refused the submission (nothing was saved). */
+export type EarlyAccessState = { status: "idle" } | { status: "done" } | { status: "error"; message: string; verification?: "failed" };
 
 export type EarlyAccessEntry = AssessmentAnswers & { name: string; email: string; company: string; phone: string; website: string; smsConsent: boolean };
 export type SaveResult = { status: "saved" } | { status: "invalid" } | { status: "limited" };

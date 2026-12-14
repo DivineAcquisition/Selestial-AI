@@ -36,4 +36,15 @@ describe("public settings under plain names", () => {
     expect(sources).not.toContain("GOOGLE_PLACE_API");
     expect(PUBLIC_ALIASES.every((alias) => alias.name.startsWith("NEXT_PUBLIC_"))).toBe(true);
   });
+
+  it("fills the Turnstile site key only from a site-key shaped value", () => {
+    const site = "1x00000000000000000000AA";
+    const env = { TURNSTILE_SITE_KEY: site };
+    expect(fillPublicSettings(env).filled).toEqual({ NEXT_PUBLIC_TURNSTILE_SITE_KEY: site });
+    const secretUnderPublicName = { TURNSTILE_SITE_KEY: "1x0000000000000000000000000000000AA" };
+    const { filled, refused } = fillPublicSettings(secretUnderPublicName);
+    expect(filled).toEqual({});
+    expect(refused).toEqual(["TURNSTILE_SITE_KEY"]);
+    expect(secretUnderPublicName).not.toHaveProperty("NEXT_PUBLIC_TURNSTILE_SITE_KEY");
+  });
 });

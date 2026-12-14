@@ -8,13 +8,15 @@
  * It imports only the waitlist's word lists (convex/lib/subscriptions/waitlist.ts), never the billing catalog: no price
  * can reach this page's script.
  */
-import { useActionState, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { startTransition, useActionState, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 
 import { joinWaitlist } from "@/app/waitlist/actions";
 import { ArrowRight, Check } from "@/components/icons";
+import { TurnstileNotice, useTurnstile } from "@/components/turnstile/turnstile";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { WAITLIST_TRAP, type WaitlistState } from "@/lib/pricing/waitlist-submit";
 import { marketingField, marketingFieldControl, marketingFieldSelect, marketingFormLabel } from "@/lib/marketing/ui";
+import { TOKEN_FIELD, type TurnstileWidget } from "@/lib/turnstile/config";
 import { cn } from "@/lib/utils";
 
 import { CONFIRMATION, MARKETING_CONSENT_WORDS, SMS_CONSENT_WORDS, WAITLIST_WORDS, consentWording } from "../../../convex/lib/subscriptions/waitlist";
@@ -48,8 +50,12 @@ function Field({ label, optional, children, htmlFor }: { label: string; optional
   );
 }
 
-export function WaitlistForm({ plan, source, attribution }: { plan: WaitlistPlan; source: string; attribution: { utm_source?: string; utm_medium?: string; utm_campaign?: string; landingPage?: string } }) {
+export function WaitlistForm({ plan, source, attribution, turnstile = null }: { plan: WaitlistPlan; source: string; attribution: { utm_source?: string; utm_medium?: string; utm_campaign?: string; landingPage?: string }; turnstile?: TurnstileWidget | null }) {
   const [state, action, pending] = useActionState<WaitlistState, FormData>(joinWaitlist, { status: "idle" });
+  // Turnstile, only when the page says this form takes part (src/lib/turnstile/server.ts). Without it the form submits
+  // exactly as it always has.
+  const verifier = useTurnstile(turnstile);
+  const [checking, setChecking] = useState(false);
   // Until the script runs (on the server and before hydration), every step shows: the form works without JavaScript.
   const enhanced = useSyncExternalStore(noop, () => true, () => false);
   const [step, setStep] = useState(0);
@@ -61,7 +67,31 @@ export function WaitlistForm({ plan, source, attribution }: { plan: WaitlistPlan
   useEffect(() => {
     if (state.status === "done") heading.current?.focus();
   }, [state.status]);
+  // A token is good for one check: after any answer from the server, the next submission gets a fresh one.
+  const { reset: resetVerifier } = verifier;
+  useEffect(() => {
+    if (state.status === "error") resetVerifier();
+  }, [state, resetVerifier]);
 
+  /**
+   * With Turnstile: the check runs at the moment of sending, then the form is sent by hand. Sent this way React does
+   * not clear the form afterwards, so a refused or failed request keeps every answer. A second click while the first
+   * is still checking or sending does nothing.
+   */
+  const submit = turnstile
+    ? async (event: React.FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+        if (pending || checking) return;
+        const data = new FormData(event.currentTarget);
+        setChecking(true);
+        const token = await verifier.token();
+        setChecking(false);
+        if (!token && turnstile.mode === "enforce") return;
+        if (token) data.set(TOKEN_FIELD, token);
+        startTransition(() => action(data));
+      }
+    : undefined;
+  const busy = pending || checking;
   if (state.status === "done") {
     return (
       <div role="status" className="rounded-[20px] border border-[#6838ef]/25 bg-card p-6 text-center shadow-[0_24px_60px_-40px_rgba(104,56,239,0.6)] sm:p-8">
@@ -93,7 +123,7 @@ export function WaitlistForm({ plan, source, attribution }: { plan: WaitlistPlan
   const planName = WAITLIST_WORDS.plans[plan];
 
   return (
-    <form ref={form} action={action} className="rounded-[20px] border border-border bg-card p-5 shadow-[0_24px_60px_-40px_rgba(33,26,53,0.5)] sm:p-7" noValidate={false}>
+    <form ref={form} action={action} onSubmit={submit} aria-busy={busy || undefined} className="rounded-[20px] border border-border bg-card p-5 shadow-[0_24px_60px_-40px_rgba(33,26,53,0.5)] sm:p-7" noValidate={false}>
       <input type="hidden" name="plan" value={plan} />
       <input type="hidden" name="source" value={source} />
       {attribution.utm_source ? <input type="hidden" name="utm_source" value={attribution.utm_source} /> : null}
@@ -221,11 +251,13 @@ export function WaitlistForm({ plan, source, attribution }: { plan: WaitlistPlan
         </div>
       </fieldset>
 
-      {state.status === "error" ? (
+      {turnstile ? <div className="mt-5">{verifier.slot}</div> : null}
+      {state.status === "error" && !(checking || verifier.status === "failed") ? (
         <p role="alert" className="mt-5 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-strong">
           {state.message}
         </p>
       ) : null}
+      {turnstile ? <TurnstileNotice status={verifier.status} enforce={turnstile.mode === "enforce"} onRetry={() => form.current?.requestSubmit()} /> : null}
 
       <div className="mt-6 flex items-center justify-between gap-3">
         {enhanced && step > 0 ? (
@@ -243,8 +275,8 @@ export function WaitlistForm({ plan, source, attribution }: { plan: WaitlistPlan
             <ArrowRight aria-hidden className="size-4" />
           </button>
         ) : (
-          <button key="submit" type="submit" disabled={pending} className={buttonVariants({ variant: "gradient", size: "lg" })}>
-            {pending ? "Joining…" : `Join the ${planName} Waitlist`}
+          <button key="submit" type="submit" disabled={busy} className={buttonVariants({ variant: "gradient", size: "lg" })}>
+            {checking ? "Checking…" : pending ? "Joining…" : `Join the ${planName} Waitlist`}
           </button>
         )}
       </div>
