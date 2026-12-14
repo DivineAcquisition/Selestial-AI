@@ -183,15 +183,17 @@ const CONCURRENCY = 6;
 const PUBLIC_SAMPLES = ["/", "/pricing", "/agents/dispatch", "/using-selestial", "/llms.txt"];
 const PRIVATE_SAMPLES = ["/app/approvals", "/c/offer/x", "/login", "/staff/growth"];
 
-type Fetched = { status: number; location: string | null; robotsHeader: string | null; contentType: string | null; body: string };
+type Fetched = { status: number; location: string | null; robotsHeader: string | null; contentType: string | null; body: string; cloudflareMitigated?: string | null; vercelMitigated?: string | null };
 
 async function get(url: string): Promise<Fetched> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   try {
     const response = await fetch(url, { redirect: "manual", signal: controller.signal, headers: { accept: "text/html,application/xml,text/plain;q=0.9,*/*;q=0.5", "user-agent": "SelestialSearchAudit/1.0" } });
-    const body = response.status === 200 ? (await response.text()).slice(0, MAX_BODY) : "";
-    return { status: response.status, location: response.headers.get("location"), robotsHeader: response.headers.get("x-robots-tag"), contentType: response.headers.get("content-type"), body };
+    // A challenge page is read too (403 or 503 with a body), so the audit can say the page was challenged.
+    const mitigated = response.headers.get("cf-mitigated") ?? response.headers.get("x-vercel-mitigated");
+    const body = response.status === 200 || mitigated ? (await response.text()).slice(0, MAX_BODY) : "";
+    return { status: response.status, location: response.headers.get("location"), robotsHeader: response.headers.get("x-robots-tag"), contentType: response.headers.get("content-type"), body, cloudflareMitigated: response.headers.get("cf-mitigated"), vercelMitigated: response.headers.get("x-vercel-mitigated") };
   } catch {
     return { status: 0, location: null, robotsHeader: null, contentType: null, body: "" };
   } finally {
@@ -237,7 +239,7 @@ export const runAudit = internalAction({
         const answers = await Promise.all(batch.map((url) => get(url)));
         batch.forEach((url, index) => {
           const answer = answers[index];
-          facts.push(analyzePage({ url, status: answer.status, location: answer.location, robotsHeader: answer.robotsHeader, contentType: answer.contentType, html: answer.body }));
+          facts.push(analyzePage({ url, status: answer.status, location: answer.location, robotsHeader: answer.robotsHeader, contentType: answer.contentType, html: answer.body, cloudflareMitigated: answer.cloudflareMitigated, vercelMitigated: answer.vercelMitigated }));
         });
       }
       const duplicates = duplicateTitles(facts);

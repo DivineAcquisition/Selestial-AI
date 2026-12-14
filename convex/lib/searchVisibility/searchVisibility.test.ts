@@ -134,6 +134,17 @@ describe("the audit", () => {
     expect(analyzePage({ url: "https://www.selestial.io/x", status: 0 }).issues).toEqual(["Did not answer in time."]);
   });
 
+  it("says when a page was served a bot challenge instead of its content", () => {
+    const cloudflare = analyzePage({ url: "https://www.selestial.io/pricing", status: 403, cloudflareMitigated: "challenge", contentType: "text/html", html: "<title>Just a moment...</title>" });
+    expect(cloudflare.issues.join(" ")).toMatch(/Cloudflare bot challenge/);
+    const vercel = analyzePage({ url: "https://www.selestial.io/pricing", status: 429, vercelMitigated: "challenge" });
+    expect(vercel.issues.join(" ")).toMatch(/Vercel bot challenge/);
+    // A 200 challenge page without the header is still recognised by its body.
+    const quiet = analyzePage({ url: "https://www.selestial.io/pricing", status: 200, contentType: "text/html", html: html(`${good}<script src="/cdn-cgi/challenge-platform/h/b/orchestrate"></script>`) });
+    expect(quiet.issues.join(" ")).toMatch(/challenge/);
+    expect(analyzePage({ url: "https://www.selestial.io/pricing", status: 200, contentType: "text/html", html: html(good) }).issues).toEqual([]);
+  });
+
   it("finds titles shared by more than one page", () => {
     const a = analyzePage({ url: "https://www.selestial.io/a", status: 200, html: html(good) });
     const b = analyzePage({ url: "https://www.selestial.io/b", status: 200, html: html(good) });
