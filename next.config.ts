@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 
 import { fillPublicSettings } from "./scripts/public-env.mjs";
+import { assertTurnstileBuild } from "./src/lib/turnstile/config";
 
 /**
  * Public settings saved under a plain name (GOOGLE_CLIENT_ID for NEXT_PUBLIC_GOOGLE_CLIENT_ID, and the others in
@@ -9,6 +10,13 @@ import { fillPublicSettings } from "./scripts/public-env.mjs";
  */
 const publicSettings = fillPublicSettings(process.env);
 for (const name of publicSettings.refused) console.warn(`${name} doesn't look like a public value, so the website doesn't use it.`);
+
+/**
+ * Turnstile switched on with settings it can't use (a missing key, an unknown form, test keys on production, a secret
+ * in the public setting) stops the build, so it is never promoted. Off, the default, checks nothing else
+ * (src/lib/turnstile/config.ts).
+ */
+assertTurnstileBuild(process.env);
 
 const securityHeaders = [
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },

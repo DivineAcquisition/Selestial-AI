@@ -5,7 +5,8 @@
 import type { JoinResult } from "../../../convex/waitlist";
 import type { WaitlistPlan } from "../../../convex/lib/subscriptions/waitlistOptions";
 
-export type WaitlistState = { status: "idle" } | { status: "done"; already: boolean; plan: WaitlistPlan } | { status: "error"; message: string };
+/** `verification: "failed"`: the Turnstile check refused the submission (nothing was saved); the widget makes a fresh token. */
+export type WaitlistState = { status: "idle" } | { status: "done"; already: boolean; plan: WaitlistPlan } | { status: "error"; message: string; verification?: "failed" };
 
 export type WaitlistEntry = {
   plan: string;

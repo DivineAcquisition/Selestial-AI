@@ -7,6 +7,7 @@ import { headers } from "next/headers";
 
 import { submitEarlyAccess, type EarlyAccessState, type Save } from "@/lib/early-access";
 import { serverBackendUrl } from "@/lib/app/server-backend";
+import { checkTurnstile, recordTurnstile } from "@/lib/turnstile/server";
 
 import { api } from "../../convex/_generated/api";
 
@@ -40,7 +41,17 @@ async function visitorKey(): Promise<string> {
   return createHash("sha256").update(address).digest("hex").slice(0, 32);
 }
 
-/** Stores one early-access request in Convex. It never reports success for a request that was not saved. */
+/**
+ * Stores one early-access request in Convex. It never reports success for a request that was not saved. Turnstile,
+ * when this form takes part (src/lib/turnstile/config.ts), is checked first: a refused check writes nothing.
+ */
 export async function requestEarlyAccess(_previous: EarlyAccessState, form: FormData): Promise<EarlyAccessState> {
-  return submitEarlyAccess(form, await visitorKey(), saver());
+  const gate = await checkTurnstile("early_access", form);
+  if (!gate.proceed) {
+    recordTurnstile("early_access", gate, "not_submitted");
+    return { status: "error", message: gate.message ?? "", verification: "failed" };
+  }
+  const result = await submitEarlyAccess(form, await visitorKey(), saver());
+  recordTurnstile("early_access", gate, result.status === "done" ? "saved" : "not_saved");
+  return result;
 }

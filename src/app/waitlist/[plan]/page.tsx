@@ -9,6 +9,7 @@ import { PublicPage } from "@/components/trust/public-page";
 import { marketingLead, marketingPageGutter, marketingShell } from "@/lib/marketing/ui";
 import { PRICING_PATH } from "@/lib/pricing/paths";
 import { loadPublicTrust } from "@/lib/trust/public";
+import { turnstileWidget } from "@/lib/turnstile/server";
 import { sectionLabel } from "@/lib/ui";
 import { cn } from "@/lib/utils";
 
@@ -88,7 +89,7 @@ export default async function WaitlistPage({ params, searchParams }: { params: P
               )}
             </p>
           </div>
-          <WaitlistForm plan={id} source={source} attribution={{ utm_source: one(query.utm_source), utm_medium: one(query.utm_medium), utm_campaign: one(query.utm_campaign), landingPage: `/waitlist/${id}` }} />
+          <WaitlistForm plan={id} source={source} attribution={{ utm_source: one(query.utm_source), utm_medium: one(query.utm_medium), utm_campaign: one(query.utm_campaign), landingPage: `/waitlist/${id}` }} turnstile={turnstileWidget("waitlist")} />
         </div>
       </div>
     </PublicPage>
