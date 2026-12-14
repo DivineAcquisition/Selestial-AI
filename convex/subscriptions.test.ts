@@ -108,6 +108,30 @@ describe("plan availability", () => {
     expect(pricing.plans.find((plan) => plan.id === "essentials")).toMatchObject({ shown: true, cta: "checkout", monthlyCents: 12900, monthlyCredits: 1500 });
   });
 
+  it("releases from an operator's terminal under the same rules, recorded against a named staff member", async () => {
+    const t = start();
+    const owner = await company(t, "owner-o", "Oscar Cleaning");
+    await staffWith(t, ADMIN, ["billing.adjust"]);
+    await staffWith(t, PLAIN, []);
+    const run = (args: { staffEmail: string; checkoutVerified?: boolean }) => t.mutation(internal.subscriptions.setReleaseAsOperator, { plan: "essentials", state: "public", reason: "Launch plan live in Autumn and Stripe", ...args });
+    expect(await refusal(run({ staffEmail: "nobody@example.com", checkoutVerified: true }))).toMatch(/No active staff member/);
+    expect(await refusal(run({ staffEmail: PLAIN.email, checkoutVerified: true }))).toMatch(/billing\.adjust/);
+    expect(await refusal(run({ staffEmail: ADMIN.email }))).toMatch(/checkout was verified/);
+    expect(await refusal(owner.as.mutation(api.billing.startPlanChange, { companyId: owner.companyId, plan: "essentials" }))).toMatch(/isn't available to new companies yet/);
+
+    const result = await run({ staffEmail: "  Staff-Admin@Example.com ", checkoutVerified: true });
+    expect(result.changed).toBe(true);
+    expect(result.exemptionsGranted).not.toBeNull();
+    const adminId = await t.run(async (ctx) => (await ctx.db.query("staff").withIndex("by_email", (q) => q.eq("email", ADMIN.email)).first())!._id);
+    const events = await t.run((ctx) => ctx.db.query("planReleaseEvents").collect());
+    expect(events).toMatchObject([{ plan: "essentials", from: "internal_testing", to: "public", by: adminId, reason: "Launch plan live in Autumn and Stripe" }]);
+    const intentId = await owner.as.mutation(api.billing.startPlanChange, { companyId: owner.companyId, plan: "essentials" });
+    await settle(t);
+    expect((await intentOf(t, intentId)).stage).toBe("awaiting_confirmation");
+    // Running it again changes nothing.
+    expect(await run({ staffEmail: ADMIN.email, checkoutVerified: true })).toEqual({ changed: false, exemptionsGranted: null });
+  });
+
   it("opens Essentials' internal testing to a company staff marked internal, and only while testing", async () => {
     const t = start();
     const marked = await company(t, "owner-i", "Internal Cleaning");
