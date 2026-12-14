@@ -42,6 +42,7 @@ const SECTION_WORDS: Record<string, string> = {
   pricing: "Pricing",
   agents: "Agents",
   integrations: "Integrations",
+  compare: "Compare",
   book_a_call: "Book a call",
   docs: "Docs",
   founding: "Founding",

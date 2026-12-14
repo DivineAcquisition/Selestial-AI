@@ -12,6 +12,9 @@
   catalogs (`src/lib/app/integrations.ts`, `convex/lib/integrations.ts`), the public site, the founding and campaign
   pages, the assessment and claim forms, Help & Support's tutorial filters and the developer docs.
   `src/lib/app/integrations.test.ts` keeps the two catalogs apart.
+  **December 14, 2026:** the Owner allowed naming them on the public comparison pages (`/compare`,
+  docs/website/02-search-visibility.md), which compare products and describe moving over as an export and import,
+  never as a connection.
 - **Step 1 now has three parts** (`step-source.tsx`, `convex/lib/migration/sources.ts`): choose the source; choose
   what to bring (clients, properties, services, upcoming work first; cleaners, recurring schedules, quotes,
   invoices after); and the export guide for each dataset with three facts — *Can export* (documented by the

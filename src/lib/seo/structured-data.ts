@@ -9,6 +9,7 @@
 import { AUDIENCE_INFO, type DocPage } from "../../../convex/lib/docs/model";
 import { pagePath } from "../../../convex/lib/docs/catalog";
 import { AGENT_PAGES, agentPagePath, type AgentPage } from "../marketing/agent-pages";
+import { COMPARE_HUB, COMPARE_PATH, compareFaq, comparePath, type Competitor } from "../marketing/compare";
 import { availabilityOf, type AgentId } from "../marketing/catalog";
 import { SITE_DESCRIPTION } from "../marketing/content";
 import type { PricingView } from "../pricing/view";
@@ -96,6 +97,25 @@ export function agentPageGraph(agent: AgentPage, origin: string): Json[] {
       { name: "Agents", url: `${origin}/agents` },
       { name: agent.name, url },
     ]),
+  ];
+}
+
+/** /compare: a page about Selestial, with its breadcrumb. Other products are named in text only, never as entities. */
+export function compareHubGraph(origin: string): Json[] {
+  const url = `${origin}${COMPARE_PATH}`;
+  return [webPage(url, origin, { name: COMPARE_HUB.title, description: COMPARE_HUB.description }), breadcrumbs([{ name: "Compare", url }])];
+}
+
+/** /compare/<product>: the page, its breadcrumb and the questions it answers on the page. */
+export function compareGraph(c: Competitor, origin: string): Json[] {
+  const url = `${origin}${comparePath(c.id)}`;
+  return [
+    webPage(url, origin, { name: `Selestial vs ${c.name}`, description: `Selestial's AI agents for cleaning companies compared with ${c.name}.` }),
+    breadcrumbs([
+      { name: "Compare", url: `${origin}${COMPARE_PATH}` },
+      { name: `Selestial vs ${c.name}`, url },
+    ]),
+    faqPage(url, compareFaq(c.id)),
   ];
 }
 

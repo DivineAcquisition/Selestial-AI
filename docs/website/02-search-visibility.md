@@ -95,6 +95,21 @@ testimonials or certifications, because Selestial doesn't publish any. `sameAs` 
 profiles exist. Product, VideoObject and Article types weren't added: SoftwareApplication covers the product,
 there's no public video page, and the changelog isn't written as articles.
 
+## Comparison pages
+
+`/compare` and `/compare/<product>` (Jobber, Housecall Pro, BookingKoala, Launch27, ZenMaid), from
+`src/lib/marketing/compare.ts`. The Owner's decision of December 14, 2026: competitors may be named on these pages
+to compare products. Elsewhere they stay named only inside the signed-in migration, and they are never presented as
+integrations: each page says there is no live connection and moving over is an export and an import.
+
+- What another product does comes only from its maker's own pages, linked on the page, as read on the date the
+  pages carry (`CHECKED_ON`). No prices, ratings, customer counts or quality claims about it.
+- What Selestial does comes from the site's own content (agents, plan price, the migration's `DATASET_INFO` and
+  export guides), so a page can't say more than the rest of the site.
+- Every page says where the other product may suit a company better.
+- Re-read the sources and update `CHECKED_ON` when a product changes; the sitemap dates the pages from it.
+  `src/lib/marketing/compare.test.ts` holds these rules.
+
 ## Rendering
 
 Every public page is rendered on the server: its text, headings, links, metadata and JSON-LD are in the first HTML
@@ -139,7 +154,7 @@ Not done by this change, and not verified as done:
    don't add rules that let a request through because of its user agent. Use Vercel's verified-bot handling (which
    checks the operator's published addresses), and confirm afterwards that `robots.txt`, `sitemap.xml` and the
    public pages still answer 200 to Googlebot and Bingbot (Search Console's URL Inspection does this).
-5. **`AI_TRAINING_CRAWLERS`**: decide (above). Unset means disallowed.
+5. **`AI_TRAINING_CRAWLERS`**: set to `disallow` in Vercel Production on December 14, 2026 (the same as unset). Change it to `allow` to let training crawlers read public pages; it applies from the next production deployment.
 6. **Vercel Web Analytics** (optional): not enabled. It would give referrer reports alongside these counts.
 
 ## Sources

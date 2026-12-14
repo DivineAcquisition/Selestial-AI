@@ -4,14 +4,16 @@
  * (llmstxt.org), not a standard any search engine requires or ranks by; it is offered because it is cheap and exact.
  *
  * Every sentence is read from the same definitions the website uses (agent pages, the billing catalog, the FAQ), so it
- * can't say more than the site does. It names no competitor (the Owner's decision of December 11, 2026: migration
- * sources are named only inside the signed-in migration flow) and states no customer result, rating or count.
+ * can't say more than the site does. Other products are named only in its comparison section, linking the
+ * /compare pages (the Owner's decision of December 14, 2026), never as integrations. It states no customer result,
+ * rating or count.
  * The documentation's own index stays on the docs host (convex/lib/docs/catalog.ts llmsIndex).
  */
 import type { HostMap } from "../hosts";
 import { AGENT_PAGES, agentPagePath, type AgentPageId } from "../marketing/agent-pages";
 import { DEPARTMENT_VIEWS, PLAN_FACTS, availabilityOf, type AgentId } from "../marketing/catalog";
 import { BOOK_CALL_PATH, CONTROL, FAQ, FOOTER, HERO, LEVEL_WORDS, PRICING, SITE_DESCRIPTION } from "../marketing/content";
+import { CHECKED_ON_WORDS, COMPARE_HUB, COMPARE_IDS, COMPARE_PATH, COMPETITORS, comparePath } from "../marketing/compare";
 import { INTEGRATIONS_PATH, integrationsByCategory } from "../marketing/integrations-page";
 import { PRICING_PATH } from "../pricing/paths";
 import { canonicalUrl } from "./public-pages";
@@ -95,6 +97,12 @@ export function siteLlmsTxt(map: HostMap, fallbackOrigin: string): string {
       .flatMap((category) => category.items.map((item) => item.name))
       .join(", ")}. Owners can also import clients and properties from their current software's export or a spreadsheet; importing changes nothing in the other system. [Integrations](${url(INTEGRATIONS_PATH)})`,
     "",
+    "## Compared with other software",
+    "",
+    `${COMPARE_HUB.lead} Other products are described from their makers' own pages as read on ${CHECKED_ON_WORDS}. Moving from any of them is an export and an import, not a connection.`,
+    "",
+    ...COMPARE_IDS.map((id) => `- [Selestial vs ${COMPETITORS[id].name}](${url(comparePath(id))}): ${COMPETITORS[id].kind.charAt(0).toLowerCase()}${COMPETITORS[id].kind.slice(1)}.`),
+    "",
     "## Common questions",
     "",
     ...FAQ.items.flatMap((item) => [`### ${item.q}`, "", oneLine(item.a), ""]),
@@ -104,6 +112,7 @@ export function siteLlmsTxt(map: HostMap, fallbackOrigin: string): string {
     `- [The agents](${url("/agents")})`,
     `- [Pricing](${url(PRICING_PATH)})`,
     `- [Integrations](${url(INTEGRATIONS_PATH)})`,
+    `- [Compare](${url(COMPARE_PATH)}): Selestial beside Jobber, Housecall Pro, BookingKoala, Launch27 and ZenMaid.`,
     `- [Book a call](${url(BOOK_CALL_PATH)}): talk with the team about the right setup.`,
     `- [Security](${url("/security")})`,
     `- [Privacy notice](${url("/privacy")})`,

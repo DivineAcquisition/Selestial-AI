@@ -11,6 +11,7 @@ import { currentVersion, type DocumentKind } from "../../../convex/lib/trust/doc
 import { FOUNDING_PATH, hostMap, hrefFor, type HostMap } from "../hosts";
 import { AGENT_PAGE_IDS, AGENT_PAGES, agentPagePath } from "../marketing/agent-pages";
 import { BOOK_CALL_PATH } from "../marketing/content";
+import { CHECKED_ON, COMPARE_IDS, COMPARE_PATH, COMPETITORS, comparePath } from "../marketing/compare";
 import { INTEGRATIONS_PATH } from "../marketing/integrations-page";
 import { PRICING_PATH } from "../pricing/paths";
 
@@ -38,6 +39,9 @@ export const PUBLIC_PAGES: readonly PublicPage[] = [
   { path: "/agents", section: "agents", title: "The agents", changeFrequency: "monthly", priority: 0.8 },
   ...AGENT_PAGE_IDS.map((id): PublicPage => ({ path: agentPagePath(id), section: "agents", title: `${AGENT_PAGES[id].name} agent`, changeFrequency: "monthly", priority: 0.7 })),
   { path: INTEGRATIONS_PATH, section: "pages", title: "Integrations", changeFrequency: "monthly", priority: 0.7 },
+  // Dated from when the other products' pages were last read for them.
+  { path: COMPARE_PATH, section: "pages", title: "Compare Selestial", changeFrequency: "monthly", priority: 0.6, lastModified: CHECKED_ON },
+  ...COMPARE_IDS.map((id): PublicPage => ({ path: comparePath(id), section: "pages", title: `Selestial vs ${COMPETITORS[id].name}`, changeFrequency: "monthly", priority: 0.6, lastModified: CHECKED_ON })),
   { path: BOOK_CALL_PATH, section: "pages", title: "Book a call", changeFrequency: "monthly", priority: 0.6 },
   legal("security", "/security"),
   { path: "/security/subprocessors", section: "trust", title: "Subprocessors", changeFrequency: "monthly", priority: 0.4 },
