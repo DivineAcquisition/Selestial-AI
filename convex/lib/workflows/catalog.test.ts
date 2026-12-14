@@ -13,7 +13,9 @@ import { AGENTS } from "../statuses";
 import { FIELD_STEPS } from "./callout";
 import { APPLICATION_FIELD_STEPS } from "./applicationReminders";
 import { applicationScenarios, simulateApplication } from "./applicationSim";
-import { APPLICATION_CONTRACT, CALLOUT_CONTRACT, CONTRACTS, QUOTE_CONTRACT } from "./catalog";
+import { APPLICATION_CONTRACT, CALLOUT_CONTRACT, COMPLAINT_CONTRACT, CONTRACTS, QUOTE_CONTRACT } from "./catalog";
+import { COMPLAINT_FIELD_STEPS } from "./complaint";
+import { complaintScenarios, simulateComplaint } from "./complaintSim";
 import { QUOTE_FIELD_STEPS, type QuoteFollowUpSettings } from "./quoteWords";
 import { quoteScenarios, simulateQuote } from "./quoteSim";
 import { calloutScenarios } from "./scenarios";
@@ -108,6 +110,22 @@ describe("the workflow contracts", () => {
       for (const level of ["execute", "propose", "off"] as const) {
         for (const scenario of quoteScenarios({ companyName: "Oak Street Cleaning", timezone: "America/Chicago", tone: "warm", signature: null, level, hours: [], playbookSteps: [{ wait: 48, unit: "hours" }], validDays: 14 })) {
           for (const entry of simulateQuote(draft, scenario).trace) expect(ids.has(entry.step), `${scenario.key}: ${entry.step}`).toBe(true);
+        }
+      }
+    }
+  });
+
+  it("cover every step the complaint schedule's settings highlight and its Test run can record", () => {
+    const ids = new Set(COMPLAINT_CONTRACT.steps.map((step) => step.id));
+    for (const steps of Object.values(COMPLAINT_FIELD_STEPS)) for (const id of steps) expect(ids.has(id), id).toBe(true);
+    expect(Object.keys(COMPLAINT_CONTRACT.settings).sort()).toEqual(Object.keys(COMPLAINT_FIELD_STEPS).sort());
+    for (const where of Object.values(COMPLAINT_CONTRACT.settings)) expect(where).toMatch(/^companies\.complaintRule\./);
+    for (const settings of [{ waits: [24, 24, 24, 24], seriousHours: 4 }, { waits: [1], seriousHours: 24 }, { waits: [2, 6, 12, 24, 48, 72, 72], seriousHours: 1 }]) {
+      for (const intakeAutomatic of [true, false]) {
+        for (const updatesAutomatic of [true, false]) {
+          for (const scenario of complaintScenarios({ companyName: "Oak Street Cleaning", sender: "Oak Street Cleaning", tone: "warm", timezone: "America/Chicago", facts: { intakeAutomatic, updatesAutomatic } })) {
+            for (const entry of simulateComplaint(settings, scenario).trace) expect(ids.has(entry.step), `${scenario.key}: ${entry.step}`).toBe(true);
+          }
         }
       }
     }

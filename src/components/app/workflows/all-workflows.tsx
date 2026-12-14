@@ -32,7 +32,7 @@ function stateOf(row: Workflow): { words: string; variant: "success" | "warning"
   return { words: `Revision ${row.liveRevision} running`, variant: "success" };
 }
 
-const WHEN_WORDS: Record<Running["kind"], string> = { cover: "Visit", quote_reminder: "Due", applicant: "Invited" };
+const WHEN_WORDS: Record<Running["kind"], string> = { cover: "Visit", quote_reminder: "Due", applicant: "Invited", complaint: "Reported" };
 
 function RunningRow({ row, timezone }: { row: Running; timezone: string }) {
   const { companyId } = useCompany();
@@ -41,8 +41,10 @@ function RunningRow({ row, timezone }: { row: Running; timezone: string }) {
   const takeApplication = useMutation(api.applications.takeOver);
   const giveApplication = useMutation(api.applications.handBack);
   const cancelReminder = useMutation(api.salesFollowUps.cancel);
+  const takeRequest = useMutation(api.clientCare.takeOver);
+  const giveRequest = useMutation(api.clientCare.handBack);
   const acting = useRun();
-  const href = row.kind === "cover" ? recordHref("job", row.id) : row.kind === "quote_reminder" ? recordHref("opportunity", row.record) : recordHref("applicant", row.id);
+  const href = row.kind === "cover" ? recordHref("job", row.id) : row.kind === "quote_reminder" ? recordHref("opportunity", row.record) : row.kind === "complaint" ? recordHref("careRequest", row.id) : recordHref("applicant", row.id);
   const act = (work: () => Promise<unknown>) => void acting.run(work);
   return (
     <li className="grid gap-2 rounded-xl border border-border bg-card px-4 py-3 text-sm sm:grid-cols-[1fr_auto] sm:items-center">
@@ -77,6 +79,16 @@ function RunningRow({ row, timezone }: { row: Running; timezone: string }) {
             </Button>
           ) : (
             <Button size="xs" variant="outline" loading={acting.busy} onClick={() => act(() => takeApplication({ companyId, applicationId: row.id }))}>
+              Take over
+            </Button>
+          )
+        ) : row.kind === "complaint" ? (
+          row.withPerson ? (
+            <Button size="xs" variant="outline" loading={acting.busy} onClick={() => act(() => giveRequest({ companyId, requestId: row.id }))}>
+              Hand back to Care
+            </Button>
+          ) : (
+            <Button size="xs" variant="outline" loading={acting.busy} onClick={() => act(() => takeRequest({ companyId, requestId: row.id }))}>
               Take over
             </Button>
           )

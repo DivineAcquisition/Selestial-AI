@@ -86,7 +86,7 @@ export async function openRequest(ctx: MutationCtx, input: NewRequest, actor: Ac
   return (await ctx.db.get(id))!;
 }
 
-export type RequestMove = Partial<Pick<Request, "status" | "waiting" | "blocker" | "nextAction" | "pending" | "promised" | "nextCheckAt" | "jobId" | "propertyId" | "plan" | "invoiceId" | "agreementId" | "qualityCaseId" | "retentionCaseId" | "opportunityId" | "urgency" | "urgencyReason" | "summary" | "requestedOutcome" | "ask" | "category" | "lastUpdateAt" | "updatesSent" | "lastCustomerAt" | "owner">> & {
+export type RequestMove = Partial<Pick<Request, "status" | "waiting" | "blocker" | "nextAction" | "pending" | "promised" | "nextCheckAt" | "jobId" | "propertyId" | "plan" | "invoiceId" | "agreementId" | "qualityCaseId" | "retentionCaseId" | "opportunityId" | "urgency" | "urgencyReason" | "summary" | "requestedOutcome" | "ask" | "category" | "lastUpdateAt" | "updatesSent" | "lastCustomerAt" | "owner" | "complaintRule" | "complaintCheckIns">> & {
   clear?: ("waiting" | "blocker" | "pending" | "promised" | "nextCheckAt" | "nextAction")[];
   facts?: Fact[];
   /** Counts as a material change: the version moves, and anything prepared on the old one is re-checked. */

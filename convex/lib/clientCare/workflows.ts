@@ -30,6 +30,7 @@ import { dayStartOf } from "../booking/capacity";
 import { localParts } from "../availability";
 import { mayDo, openBookings, PERMIT_WORDS, pickVisit, plansInScope, propertiesInScope, visitLabel, visitState, visitsInScope, type Permit } from "./context";
 import { priceExtra } from "./extras";
+import { acknowledgmentWords, addedWords, checkInWords, complaintPinFor, complaintRuleForRequest, playbookComplaint } from "./complaintRule";
 import { changeRules, timing } from "./policy";
 import type { Answer } from "./read";
 import { addEntry, CARE, closeRequest, isOpen, moveRequest, nextCheck, resolveRequest, type Request } from "./requests";
@@ -482,7 +483,7 @@ async function complaint(ctx: Ctx, w: W) {
     if (row && row.status !== "closed") {
       await addCaseEntry(ctx, row, { kind: "evidence", basis: "customer_stated", text: "The client wrote again about this concern (through Care).", quote: w.text.slice(0, 600), actor: CARE });
       const fresh = await moveRequest(ctx, request, { status: "waiting_team", waiting: request.waiting ?? { on: "team", reason: "Quality is reviewing the visit; Retention prepares any remedy.", who: "Quality and Retention", since: w.now } });
-      return say(ctx, { ...w, request: fresh }, `complaint-more:${w.now}`, "care.complaint_intake", compose(w.voice, `Thanks, I've added that to the review.${fresh.promised ? ` I'll update you by ${clock(fresh.promised.by, tz)} ${localParts(fresh.promised.by, tz).day === localParts(w.now, tz).day ? "today" : dayName(fresh.promised.by, tz)}.` : ""}`), {}, `Tell ${request.authority.name} their words were added to the review`);
+      return say(ctx, { ...w, request: fresh }, `complaint-more:${w.now}`, "care.complaint_intake", addedWords(w.voice, { promised: fresh.promised?.by ?? null, now: w.now, timezone: tz }), {}, `Tell ${request.authority.name} their words were added to the review`);
     }
   }
   const recent = (
@@ -496,8 +497,12 @@ async function complaint(ctx: Ctx, w: W) {
     const options = recent.slice(0, 4).map((j, i) => ({ key: String(i + 1), label: visitLabel(j, null, tz, false), jobId: j._id, propertyId: j.propertyId }));
     return ask(ctx, w, "which_visit", "Which visit was this?", options, compose(w.voice, `I'm sorry to hear that. Which visit was it? ${numbered(options)}.`));
   }
-  const promise = w.now + (serious ? 4 * HOUR : careSettings(company).updateEveryHours * HOUR);
+  // The owner's published update schedule ("Handle a client's complaint"), pinned on the request; otherwise Care's Playbook.
+  const rule = complaintPinFor(company);
+  const playbook = playbookComplaint(company);
+  const promise = w.now + (serious ? (rule?.seriousHours ?? playbook.seriousHours) : (rule?.waits[0] ?? playbook.waits[0])) * HOUR;
   const fresh = await moveRequest(ctx, request, {
+    ...(rule ? { complaintRule: rule, complaintCheckIns: 0 } : {}),
     jobId: job?._id,
     propertyId: job?.propertyId ?? request.propertyId,
     urgency: serious ? "urgent" : request.urgency,
@@ -508,11 +513,8 @@ async function complaint(ctx: Ctx, w: W) {
     nextCheckAt: promise,
   });
   if (serious) await ctx.db.insert("careEntries", { companyId: company._id, requestId: request._id, kind: "found", text: "A serious concern (safety, damage, theft, injury or conduct). It goes to the Owner now; Care states nothing about fault.", actor: CARE, at: w.now });
-  const when = job ? ` after your visit on ${visitLabel(job, null, tz, false)}` : "";
   // Acknowledged without findings, fault, refunds or a re-clean time: Quality and Retention own those.
-  const body = serious
-    ? compose(w.voice, `I'm very sorry. I've passed this straight to the owner, who will contact you directly.`)
-    : compose(w.voice, `I'm sorry it wasn't right${when}. I've passed it to our team to review, and I'll update you by ${clock(promise, tz)} ${localParts(promise, tz).day === localParts(w.now, tz).day ? "today" : dayName(promise, tz)}.`);
+  const body = acknowledgmentWords(w.voice, { serious: Boolean(serious), visit: job ? visitLabel(job, null, tz, false) : null, promise, now: w.now, timezone: tz });
   await step(ctx, { ...w, request: fresh }, { kind: "complaint", key: "complaint", permission: "care.complaint_intake", summary: `Acknowledge ${request.authority.name}'s concern and open the recovery case${job ? ` for the visit on ${visitLabel(job, null, tz, false)}` : ""}`, payload: { jobId: job?._id, propertyId: job?.propertyId ?? request.propertyId, text: (request.ask.detail ?? w.text).slice(0, 600), staleSafe: true }, message: { channel: request.conversation.channel, body } });
 }
 
@@ -673,6 +675,19 @@ export async function followThrough(ctx: Ctx, company: Doc<"companies">, request
     await moveRequest(ctx, request, { status: "waiting_owner", clear: ["pending"], waiting: { on: "owner", reason: "The client hasn't answered Care's question, even after one reminder.", since: now }, blocker: "The client hasn't answered. Call them, or close the request.", nextAction: "Reach the client another way, or close the request." });
     return "The client didn't answer after one reminder; a person has it.";
   }
+  // A complaint acknowledged under the owner's published schedule: its check-ins and hand-off follow that revision.
+  const complaintRule = complaintRuleForRequest(company, request);
+  if (complaintRule && request.promised && request.promised.by <= now && request.status === "waiting_team") {
+    const sent = request.complaintCheckIns ?? 0;
+    if (sent >= complaintRule.waits.length - 1) {
+      await moveRequest(ctx, request, { status: "waiting_owner", waiting: { on: "owner", reason: `The review hasn't finished after ${sent === 0 ? "the promised update time" : `${sent} ${sent === 1 ? "check-in" : "check-ins"}`}, as “Handle a client's complaint” (revision ${complaintRule.revision}) says.`, since: now }, blocker: "The review is taking longer than promised. Decide what to tell the client." });
+      return "Taking longer than promised; a person decides what to tell the client.";
+    }
+    const next = now + complaintRule.waits[sent + 1] * HOUR;
+    request = await moveRequest(ctx, request, { promised: { words: "An update on the review", by: next, madeAt: now }, nextCheckAt: next, complaintCheckIns: sent + 1 });
+    await say(ctx, { ...w, request }, `update:${request.promised!.madeAt}`, "care.send_update", checkInWords(w.voice, { who: request.waiting?.who ?? "the team", next, timezone: company.timezone }), {}, `Promised update to ${request.authority.name}`);
+    return "Sent the promised update.";
+  }
   if (request.promised && request.promised.by <= now && request.status === "waiting_team") {
     if (request.updatesSent >= 4) {
       await moveRequest(ctx, request, { status: "waiting_owner", waiting: { on: "owner", reason: "The team hasn't finished, and Care has already updated the client several times.", since: now }, blocker: "The team's part is taking longer than promised. Decide what to tell the client." });
@@ -681,7 +696,7 @@ export async function followThrough(ctx: Ctx, company: Doc<"companies">, request
     const next = now + settings.updateEveryHours * HOUR;
     const who = request.waiting?.who ?? "the team";
     request = await moveRequest(ctx, request, { promised: { words: "An update on where the request stands", by: next, madeAt: now }, nextCheckAt: next });
-    await say(ctx, { ...w, request }, `update:${request.promised!.madeAt}`, "care.send_update", compose({ ...w.voice, first: false }, `A quick update: ${who} is still working on your request. I'll update you again by ${clock(next, company.timezone)} ${dayName(next, company.timezone)}.`), {}, `Promised update to ${request.authority.name}`);
+    await say(ctx, { ...w, request }, `update:${request.promised!.madeAt}`, "care.send_update", checkInWords(w.voice, { who, next, timezone: company.timezone }), {}, `Promised update to ${request.authority.name}`);
     return "Sent the promised update.";
   }
   // A step that failed or was set aside because the record moved: the request is worked again on what is true now.

@@ -11,6 +11,7 @@
 import type { Agent } from "../statuses";
 import { APPLICATION_REMINDERS } from "./applicationReminders";
 import { CALLOUT } from "./callout";
+import { COMPLAINT_HANDLING } from "./complaint";
 import { QUOTE_FOLLOW_UP } from "./quoteFollowUp";
 
 /** Who performs an effect: an agent through its own domain functions, a person, or Selestial itself (events, notices). */
@@ -135,4 +136,33 @@ export const APPLICATION_CONTRACT: WorkflowContract = {
   reaches: { people: ["applicants"], words: "Emails applicants the application link and reminders (by text only if they agreed to texts). It never messages customers." },
 };
 
-export const CONTRACTS: readonly WorkflowContract[] = [CALLOUT_CONTRACT, QUOTE_CONTRACT, APPLICATION_CONTRACT];
+/** "Handle a client's complaint": Care's acknowledgment and promised updates under the owner's schedule (docs/workflows/12-complaint-handling.md). */
+export const COMPLAINT_CONTRACT: WorkflowContract = {
+  key: COMPLAINT_HANDLING,
+  agent: "customer-care",
+  title: "Handle a client's complaint",
+  trigger: { event: "care_request.opened", handler: "lib/clientCare/requests.ts#openRequest" },
+  entitlement: "Customer Care on the company's plan; Selestial Workflows switched on by Selestial staff (companies.workflows) to publish or run the rule.",
+  settings: {
+    waits: "companies.complaintRule.waits",
+    seriousHours: "companies.complaintRule.seriousHours",
+  },
+  steps: [
+    { id: "reported", kind: "trigger", owner: "customer-care", handler: "lib/clientCare/workflows.ts#advance", evidence: "The Care request, read as a complaint, with the client's words and the visit it is about", recovery: "Working the same request again does the one next thing; a second message adds to it", cost: "none" },
+    { id: "acknowledge", kind: "message", owner: "customer-care", authority: "care.complaint_intake", handler: "lib/clientCare/steps.ts#routeStep", evidence: "The complaint step done, its message in the outbox, and the request pinned to the revision of the update schedule it follows", recovery: "One step per request version (its key); quiet hours hold the text. A step that fails leaves the request with a person", cost: "sms" },
+    { id: "approve", kind: "person", owner: "person", authority: "care.complaint_intake", handler: "lib/clientCare/steps.ts#carryOut", evidence: "The prepared step in Approvals, bound to the request version", recovery: "A step a later message makes stale is re-checked and never carried out on the old version", cost: "none" },
+    { id: "review", kind: "agent", owner: "retention", handler: "lib/retention/recovery.ts#openRecovery", evidence: "The Retention recovery case linked to the request, with Quality's review of the visit", recovery: "One case per concern: a second complaint about the same visit adds to it", cost: "none" },
+    { id: "owner", kind: "person", owner: "person", handler: "lib/clientCare/requests.ts#moveRequest", evidence: "The request marked urgent and waiting on the Owner, with Care's finding that it is serious", recovery: "Stays with the Owner until they act", cost: "none" },
+    { id: "wait", kind: "wait", owner: "customer-care", handler: "lib/clientCare/workflows.ts#followThrough", evidence: "The update promised to the client and when Care looks again (nextCheckAt)", recovery: "Care's sweep reads the request again at that time; nothing is cached", cost: "none" },
+    { id: "check_in", kind: "message", owner: "customer-care", authority: "care.send_update", handler: "lib/clientCare/workflows.ts#followThrough", evidence: "The check-in in the outbox under its own key, and the next update promised", recovery: "One check-in per promise (its key); quiet hours hold the text", cost: "sms" },
+    { id: "wrote_again", kind: "agent", owner: "customer-care", handler: "lib/retention/cases.ts#addEntry", evidence: "The client's words added to the recovery case as evidence", recovery: "The promised update stays as it was", cost: "sms" },
+    { id: "held", kind: "agent", owner: "retention", handler: "lib/retention/cases.ts#openConcernsFor", evidence: "The return offer back to prepared, with the reason", recovery: "The same offer can be submitted again once the concern is resolved", cost: "none" },
+    { id: "resolved", kind: "end", owner: "person", handler: "lib/clientCare/requests.ts#resolveRequest", evidence: "The recovery case closed and the request resolved, with the outcome", recovery: "A person confirms the client knows the outcome", cost: "none" },
+    { id: "stopped", kind: "end", owner: "person", handler: "lib/clientCare/requests.ts#moveRequest", evidence: "The request held by a person, or the client's opt-out kept", recovery: "Care sends nothing by itself until a person hands it back", cost: "none" },
+    { id: "you", kind: "end", owner: "person", handler: "lib/clientCare/workflows.ts#followThrough", evidence: "The request waiting on the Owner: the review is taking longer than promised", recovery: "Care sends no more updates; a person decides what to tell the client", cost: "none" },
+  ],
+  stops: ["Quality and Retention finish the review: a person tells the client the outcome", "The client asks not to be contacted", "A person takes the request over", "The last promised update passes: a person decides what to tell the client", "Selestial staff switch Workflows off: Care follows its Playbook update interval again"],
+  reaches: { people: ["customers"], words: "Texts or emails a client who complained, on the channel they used: the acknowledgment and the promised updates. It never states findings, fault or refunds, and holds any return offer until the complaint is resolved." },
+};
+
+export const CONTRACTS: readonly WorkflowContract[] = [CALLOUT_CONTRACT, QUOTE_CONTRACT, APPLICATION_CONTRACT, COMPLAINT_CONTRACT];

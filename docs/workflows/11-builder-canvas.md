@@ -1,8 +1,8 @@
 # The workflow builder: a canvas with the agent's own steps
 
 The owner asked for the builder to be redone around the canvas: "it's supposed to act as drag and drop, with
-selection items like Action, Comms: essential actions relevant to the agent". Each of the three Workflows sections
-(Dispatch, Sales, Recruiter) now edits its workflow on a canvas, in place of the form.
+selection items like Action, Comms: essential actions relevant to the agent". Each Workflows section
+(Dispatch, Sales, Recruiter, and since then Care) now edits its workflow on a canvas, in place of the form.
 
 ## What a person sees
 
@@ -37,6 +37,7 @@ selection items like Action, Comms: essential actions relevant to the agent". Ea
 | Dispatch: callout cover | A cleaner drops out (every drop-out, or only close to the visit) | Offer the visit to cleaners (answer time, how many asked; two ways forward: Someone accepts / Nobody accepts) | Care drafts a customer update (on the accepts way only) | none | Covered; Comes to you |
 | Sales: quote follow-up | A quote is sent (which kinds of work) | none | Send a quote reminder (up to 4) | Wait (hours, days, business days from the message before) | Comes to you |
 | Recruiter: application reminders | The application link is sent | none | Send an application reminder (up to 5) | Wait (hours or days from the step before) | Comes to you |
+| Care: complaint handling ([12](12-complaint-handling.md)) | A client reports a problem | Straight to the Owner (serious way; hours) | Acknowledge and open the review (two ways: A concern about the work / A serious concern); Send a check-in (up to 6) | Wait (hours or days) | With the Owner; Comes to you |
 
 The palette offers only what the agent already does. Nothing on it is new execution.
 

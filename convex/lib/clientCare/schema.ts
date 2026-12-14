@@ -14,6 +14,7 @@ import { defineTable } from "convex/server";
 import { v } from "convex/values";
 
 import { actorValidator } from "../events";
+import { complaintPinValidator } from "./complaintPin";
 import { planRefValidator, PLAN_CHANGES } from "../retention/schema";
 import { agentValidator, literals } from "../statuses";
 
@@ -236,6 +237,10 @@ export const clientCareTables = {
     lastCustomerAt: v.number(),
     lastUpdateAt: v.optional(v.number()),
     updatesSent: v.number(),
+    /** The published complaint rule this request was acknowledged under. Absent: Care's Playbook interval. */
+    complaintRule: v.optional(complaintPinValidator),
+    /** Check-ins Care sent under that rule. */
+    complaintCheckIns: v.optional(v.number()),
     qualityCaseId: v.optional(v.id("qualityCases")),
     retentionCaseId: v.optional(v.id("retentionCases")),
     opportunityId: v.optional(v.id("salesOpportunities")),

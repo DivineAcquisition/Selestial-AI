@@ -600,6 +600,7 @@ export const COMPANY_TOMBSTONE_CLEARS = [
   "coverRule",
   "quoteRule",
   "applicationReminderRule",
+  "complaintRule",
   "pausedWorkflows",
   "workflows",
   "recruiter",
