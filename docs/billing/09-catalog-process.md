@@ -48,7 +48,19 @@ staff move Essentials to `public` in Staff › Subscriptions › Releases (it ne
 
 ## Last run
 
-December 10, 2026, against live Autumn (catalog `2026-12-10.1`), with the Owner's go-ahead. The drift check listed one
+December 14, 2026, against live Autumn (catalog `2026-12-13.1`). The Owner directed going live without the sandbox step.
+The drift check listed `essentials` and `feature_client_triage` as additions, and `feature_client_triage` joining
+`operate`, `operate_early` and `expand` as changes; no deletions or price edits. `atmn push --safe --yes` (create-only)
+created `essentials` ("Launch", group `selestial`, $129 a month, 1,500 `selestial_credits` a month, Sales, Recruiter,
+Dispatch, `feature_client_triage`) and the `feature_client_triage` feature. The three changes to existing plans were
+skipped on purpose (the app decides access, not Autumn's flags) and the drift check still lists them.
+
+Checkout check: a throwaway live customer was previewed at $129 for Launch and attached with no card, which returned a
+live Stripe Checkout session; the customer was then deleted in Autumn and Stripe. Nothing was charged.
+
+### December 10, 2026
+
+Against live Autumn (catalog `2026-12-10.1`), with the Owner's go-ahead. The drift check listed one
 addition, `recruiter_free`, and nothing blocking. `atmn push --safe --yes` (create-only: no updates, no deletions)
 created it: group `selestial`, no price, `agent_recruiter`, 150 `selestial_credits` a month. The drift check then
 reported no changes. `atmn` is installed with `npm i --no-save atmn@2.0.360`, and Node needs `NODE_USE_ENV_PROXY=1`
