@@ -112,7 +112,7 @@ function RoleCard({ need }: { need: Need }) {
         ].map(([label, value]) => (
           <div key={label as string} className="rounded-xl bg-muted/50 px-2 py-2">
             <p className="font-heading text-xl tabular-nums text-strong">{value}</p>
-            <p className="text-[11px] text-muted-foreground">{label}</p>
+            <p className="text-2xs text-muted-foreground">{label}</p>
           </div>
         ))}
       </div>

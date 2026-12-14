@@ -44,7 +44,7 @@ export function ImpactPreview({ cleanerId, change, firstName }: { cleanerId: str
   if (!change) return null;
   return (
     <div className="rounded-xl border border-border bg-muted/30 px-3 py-2.5 text-sm" aria-live="polite">
-      <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Booked work this touches</p>
+      <p className="text-xs font-medium text-muted-foreground">Booked work this touches</p>
       {clashes === undefined ? (
         <p className="mt-1 text-muted-foreground">Checking the next 60 days…</p>
       ) : clashes.length === 0 ? (

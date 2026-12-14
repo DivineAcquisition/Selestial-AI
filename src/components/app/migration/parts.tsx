@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 export function StepHeading({ eyebrow, title, lead }: { eyebrow: string; title: string; lead?: React.ReactNode }) {
   return (
     <header className="grid gap-1.5">
-      <p className="text-xs font-semibold tracking-wide text-brand-300 uppercase">{eyebrow}</p>
+      <p className="text-xs font-semibold text-brand-300">{eyebrow}</p>
       <h2 className="font-display text-2xl font-semibold text-balance text-strong">{title}</h2>
       {lead ? <p className="text-sm text-muted-foreground">{lead}</p> : null}
     </header>
@@ -60,7 +60,7 @@ export function Tile({ label, value, tone = "plain", hint, onClick, active }: { 
     <>
       <span className={cn("font-display text-2xl font-semibold tabular-nums", tone === "good" ? "text-success-foreground" : tone === "warn" ? "text-warning-foreground" : tone === "bad" ? "text-destructive-foreground" : tone === "muted" ? "text-muted-foreground" : "text-strong")}>{value.toLocaleString()}</span>
       <span className="text-xs font-medium text-strong">{label}</span>
-      {hint ? <span className="text-[11px] text-muted-foreground">{hint}</span> : null}
+      {hint ? <span className="text-2xs text-muted-foreground">{hint}</span> : null}
     </>
   );
   const cls = cn("grid content-start gap-0.5 rounded-xl border p-3 text-left", active ? "border-brand-500 bg-brand-500/[0.06]" : "border-border bg-card");

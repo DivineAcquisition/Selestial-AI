@@ -47,7 +47,7 @@ export function rewardSentence(rules: Rules): string {
 }
 
 const card = "relative overflow-hidden rounded-2xl border border-border bg-card shadow-[0_1px_2px_rgba(33,26,53,0.04)]";
-const eyebrow = "text-[11px] font-semibold tracking-[0.14em] text-[#5126c7] uppercase";
+const eyebrow = "text-xs font-semibold text-[#5126c7]";
 
 export function ReferEarnPage({ linkOrigin, termsHref, portalHref }: { linkOrigin: string | null; termsHref: string; portalHref: string }) {
   const me = useQuery(api.partners.me, {});
@@ -442,12 +442,12 @@ function LinkCard({ link, rules, firstName }: { link: string; rules: Rules | nul
                 setEdited(null);
               }}
               placeholder="Jamie"
-              className="min-h-9 max-w-xs rounded-lg border border-border bg-card px-3 text-sm text-strong"
+              className="min-h-9 max-w-xs rounded-lg border border-field bg-(--field-bg) px-3 text-base sm:text-sm text-strong placeholder:text-placeholder"
             />
           </label>
           <label className="mt-3 grid gap-1 text-xs text-muted-foreground">
             Message (edit anything before sending)
-            <textarea value={draft} onChange={(e) => setEdited(e.target.value)} rows={channel === "sms" ? 3 : 7} className="rounded-lg border border-border bg-card px-3 py-2 text-sm leading-relaxed text-strong" />
+            <textarea value={draft} onChange={(e) => setEdited(e.target.value)} rows={channel === "sms" ? 3 : 7} className="rounded-lg border border-field bg-(--field-bg) px-3 py-2 text-base sm:text-sm leading-relaxed text-strong placeholder:text-placeholder" />
           </label>
           {!draft.includes(link) ? <p className="mt-1.5 text-xs text-warning-foreground">Your link isn&rsquo;t in the message any more.</p> : null}
           <div className="mt-3 flex flex-wrap gap-2">
@@ -555,7 +555,7 @@ function Referrals({ overview }: { overview: Overview }) {
                     {stages.map((s) => (
                       <li key={s.key} aria-current={s.state === "now" ? "step" : undefined} className="min-w-0">
                         <span className={cn("block h-1.5 rounded-full", s.state === "done" ? "bg-[#6838ef]" : s.state === "now" ? "bg-[linear-gradient(90deg,#6838ef,#b39eff)] motion-safe:animate-pulse" : "bg-muted")} />
-                        <span className={cn("mt-1 hidden truncate text-[11px] sm:block", s.state === "next" ? "text-muted-foreground" : "font-medium text-strong")}>{s.label}</span>
+                        <span className={cn("mt-1 hidden truncate text-2xs sm:block", s.state === "next" ? "text-muted-foreground" : "font-medium text-strong")}>{s.label}</span>
                         <span className="sr-only">{s.state === "done" ? "done" : s.state === "now" ? "current" : "not yet"}</span>
                       </li>
                     ))}

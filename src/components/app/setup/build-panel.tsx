@@ -158,7 +158,7 @@ export function ResultPanel({ status, onEdit, onFinishLater, beforeLeave }: { st
 
       {rest.length ? (
         <section className="grid gap-2" aria-labelledby="also-prepared">
-          <h3 id="also-prepared" className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+          <h3 id="also-prepared" className="text-xs font-semibold text-muted-foreground">
             Also in your workspace
           </h3>
           <ul className="grid gap-2">
@@ -238,7 +238,7 @@ function ClosingPlan({ status }: { status: Status }) {
           .filter((row) => row.items.length > 0)
           .map((row) => (
             <div key={row.title} className="grid gap-1">
-              <dt className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{row.title}</dt>
+              <dt className="text-xs font-semibold text-muted-foreground">{row.title}</dt>
               {row.items.map((item, index) => (
                 <dd key={index} className="text-strong">
                   {item}
@@ -248,13 +248,13 @@ function ClosingPlan({ status }: { status: Status }) {
           ))}
         {allowance ? (
           <div className="grid gap-1">
-            <dt className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Credits</dt>
+            <dt className="text-xs font-semibold text-muted-foreground">Credits</dt>
             <dd className="text-strong">{allowance.credits === 0 ? "This work uses no AI credits." : `Up to ${allowance.credits} Selestial Credits for this work, and never more.`}</dd>
             <dd className="text-muted-foreground">{allowance.words}</dd>
           </div>
         ) : null}
         <div className="grid gap-1">
-          <dt className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Stays with you</dt>
+          <dt className="text-xs font-semibold text-muted-foreground">Stays with you</dt>
           {(STAYS_WITH_YOU[status.outcome] ?? STAYS_WITH_YOU.default).map((line) => (
             <dd key={line} className="text-strong">
               {line}

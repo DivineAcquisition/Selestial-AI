@@ -34,7 +34,7 @@ export function ExpandWaitlistCard({ source = "plan_tab" }: { source?: string })
     <section aria-labelledby="expand-waitlist" className="relative overflow-hidden rounded-3xl bg-[#211a35] p-5 text-white sm:p-6">
       <div aria-hidden className="pointer-events-none absolute -top-20 -right-16 size-60 rounded-full bg-[radial-gradient(closest-side,rgba(104,56,239,0.55),transparent)] blur-2xl" />
       <div className="relative">
-        <p className="text-xs font-semibold tracking-[0.14em] text-[#d9ceff] uppercase">Coming soon</p>
+        <p className="text-xs font-semibold text-[#d9ceff]">Coming soon</p>
         <h2 id="expand-waitlist" className="mt-1 font-heading text-2xl tracking-tight">
           {EXPAND_PITCH.title}
         </h2>
@@ -52,7 +52,7 @@ export function ExpandWaitlistCard({ source = "plan_tab" }: { source?: string })
                 {WAITLIST_REASONS.filter((reason) => reason !== "other").map((reason) => {
                   const on = reasons.includes(reason);
                   return (
-                    <button key={reason} type="button" aria-pressed={on} onClick={() => setReasons((list) => (on ? list.filter((row) => row !== reason) : [...list, reason]))} className={`rounded-full px-3 py-1.5 text-[13px] font-medium ring-1 transition-colors ${on ? "bg-white text-[#211a35] ring-white" : "text-white ring-white/25 hover:ring-white/60"}`}>
+                    <button key={reason} type="button" aria-pressed={on} onClick={() => setReasons((list) => (on ? list.filter((row) => row !== reason) : [...list, reason]))} className={`rounded-full px-3 py-1.5 text-xs font-medium ring-1 transition-colors ${on ? "bg-white text-[#211a35] ring-white" : "text-white ring-white/25 hover:ring-white/60"}`}>
                       {WAITLIST_WORDS.reasons[reason]}
                     </button>
                   );

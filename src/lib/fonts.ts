@@ -2,9 +2,11 @@ import localFont from "next/font/local";
 import { Geist_Mono } from "next/font/google";
 
 /**
- * Inter Display across every face: landing, auth, and the operator app.
- * The variable files include the opsz axis; locking it to 32 in the
- * @font-face is the Display cut at every size.
+ * Inter across every face: landing, auth, and the operator app.
+ * The shipped variable files carry only the weight axis (wght 100–900): they are Inter's text cut, with
+ * no optical-size axis. An earlier `'opsz' 32` declaration here never changed a glyph (checked December 14
+ * by rendering both settings and comparing pixels), so it is gone. Large headings get their presence from
+ * size, weight and tracking (globals.css), not from a Display cut.
  * Geist Mono stays on code, kbd, and pre.
  */
 export const interDisplay = localFont({
@@ -22,9 +24,6 @@ export const interDisplay = localFont({
   ],
   variable: "--font-sans",
   display: "swap",
-  // Single quotes: next/font serializes this into a query string and
-  // double-quoted `"opsz"` breaks that parse.
-  declarations: [{ prop: "font-variation-settings", value: "'opsz' 32" }],
 });
 
 export const geistMono = Geist_Mono({

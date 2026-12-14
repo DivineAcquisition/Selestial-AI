@@ -35,10 +35,10 @@ const isTab = (value: string | null): value is Tab => TABS.some((tab) => tab.id 
 
 /** How an asset came to be, in words, on every card. Real work and generated work never look alike. */
 function Provenance({ asset }: { asset: Asset }) {
-  if (asset.origin === "generated") return <span className="rounded-full border border-brand-500/40 bg-brand-500/10 px-2 py-0.5 text-[10px] font-semibold text-brand-300">AI generated · {asset.generation?.model}</span>;
-  if (asset.origin === "composed") return <span className={cn("rounded-full border px-2 py-0.5 text-[10px] font-semibold", asset.realWork ? "border-success/40 bg-success/10 text-success-foreground" : "border-border bg-muted text-muted-foreground")}>{asset.realWork ? "Composed from real photos" : "Composed"}</span>;
-  if (asset.kind === "logo") return <span className="rounded-full border border-border bg-muted px-2 py-0.5 text-[10px] font-semibold text-muted-foreground">Logo</span>;
-  return <span className="rounded-full border border-success/40 bg-success/10 px-2 py-0.5 text-[10px] font-semibold text-success-foreground">Real {asset.kind === "video" ? "footage" : "job photo"}</span>;
+  if (asset.origin === "generated") return <span className="rounded-full border border-brand-500/40 bg-brand-500/10 px-2 py-0.5 text-2xs font-semibold text-brand-300">AI generated · {asset.generation?.model}</span>;
+  if (asset.origin === "composed") return <span className={cn("rounded-full border px-2 py-0.5 text-2xs font-semibold", asset.realWork ? "border-success/40 bg-success/10 text-success-foreground" : "border-border bg-muted text-muted-foreground")}>{asset.realWork ? "Composed from real photos" : "Composed"}</span>;
+  if (asset.kind === "logo") return <span className="rounded-full border border-border bg-muted px-2 py-0.5 text-2xs font-semibold text-muted-foreground">Logo</span>;
+  return <span className="rounded-full border border-success/40 bg-success/10 px-2 py-0.5 text-2xs font-semibold text-success-foreground">Real {asset.kind === "video" ? "footage" : "job photo"}</span>;
 }
 
 function Meter({ label, used, reserved, limit }: { label: string; used: number; reserved: number; limit: number }) {
@@ -366,15 +366,15 @@ function Composer({ assets, initial }: { assets: Asset[]; initial: string | null
           {picker("Logo (optional)", logo, setLogo)}
           <label className="grid gap-1 text-xs font-medium text-strong">
             Caption
-            <input value={caption} maxLength={80} onChange={(event) => setCaption(event.target.value)} className="h-9 rounded-lg border border-border bg-card px-2.5 text-sm" />
+            <input value={caption} maxLength={80} onChange={(event) => setCaption(event.target.value)} className="h-9 rounded-lg border border-field bg-(--field-bg) px-2.5 text-base sm:text-sm placeholder:text-placeholder" />
           </label>
           <label className="grid gap-1 text-xs font-medium text-strong">
             Offer (exactly as it should read)
-            <input value={offer} maxLength={60} onChange={(event) => setOffer(event.target.value)} placeholder="e.g. $40 off your first deep clean" className="h-9 rounded-lg border border-border bg-card px-2.5 text-sm" />
+            <input value={offer} maxLength={60} onChange={(event) => setOffer(event.target.value)} placeholder="e.g. $40 off your first deep clean" className="h-9 rounded-lg border border-field bg-(--field-bg) px-2.5 text-base sm:text-sm placeholder:text-placeholder" />
           </label>
           <label className="grid gap-1 text-xs font-medium text-strong">
             Call to action
-            <input value={cta} maxLength={40} onChange={(event) => setCta(event.target.value)} className="h-9 rounded-lg border border-border bg-card px-2.5 text-sm" />
+            <input value={cta} maxLength={40} onChange={(event) => setCta(event.target.value)} className="h-9 rounded-lg border border-field bg-(--field-bg) px-2.5 text-base sm:text-sm placeholder:text-placeholder" />
           </label>
           <label className="grid gap-1 text-xs font-medium text-strong">
             Format
@@ -444,7 +444,7 @@ function Generator({ assets, allowance }: { assets: Asset[]; allowance: { images
         <SegmentedControl label="What to make" hideLabel density="compact" value={kind} options={[{ id: "image_generate", label: "New image" }, { id: "image_edit", label: "Edit an image" }, { id: "video_generate", label: "Video" }]} onChange={setKind} />
         <label className="grid gap-1 text-xs font-medium text-strong">
           Prompt
-          <textarea value={prompt} maxLength={4000} rows={4} onChange={(event) => setPrompt(event.target.value)} placeholder={isVideo ? "A bright, tidy living room in morning light, slow camera pan, no people" : "A friendly illustration of a sparkling kitchen, flat style, brand purple accents"} className="rounded-xl border border-border bg-card p-3 text-sm" />
+          <textarea value={prompt} maxLength={4000} rows={4} onChange={(event) => setPrompt(event.target.value)} placeholder={isVideo ? "A bright, tidy living room in morning light, slow camera pan, no people" : "A friendly illustration of a sparkling kitchen, flat style, brand purple accents"} className="rounded-xl border border-field bg-(--field-bg) p-3 text-base sm:text-sm placeholder:text-placeholder" />
         </label>
         {kind === "image_edit" || isVideo ? (
           <label className="grid gap-1 text-xs font-medium text-strong">

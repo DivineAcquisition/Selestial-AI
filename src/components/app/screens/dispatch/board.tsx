@@ -240,7 +240,7 @@ export function DispatchBoardScreen() {
                             {group.label}
                             <span className="tabular-nums text-muted-foreground">{rows.length}</span>
                           </h2>
-                          <p className="mt-0.5 text-[11px] leading-snug text-muted-foreground">{group.hint}</p>
+                          <p className="mt-0.5 text-2xs leading-snug text-muted-foreground">{group.hint}</p>
                         </header>
                         <div className="grid gap-2 p-2.5">
                           {rows.length === 0 ? <p className="px-1 py-3 text-xs text-muted-foreground">None{filtered ? " match the filters" : ""}.</p> : rows.map((row) => <Card key={row.jobId} row={row} now={now} timezone={timezone} onOpen={() => openJob(row.jobId)} selected={row.jobId === openId} compact />)}

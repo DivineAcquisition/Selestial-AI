@@ -39,11 +39,11 @@ export function Snippets({ url, label = "Apply now" }: { url: string; label?: st
         </a>
       </div>
       <Field label="Button for your website" hint="A link styled as a button. Paste it into any page.">
-        <textarea readOnly rows={3} value={button} className="block w-full rounded-lg border border-border bg-muted/40 p-2 font-mono text-[11px] text-strong" onFocus={(e) => e.target.select()} />
+        <textarea readOnly rows={3} value={button} className="block w-full rounded-lg border border-field bg-(--field-bg) p-2 font-mono text-2xs text-strong placeholder:text-placeholder" onFocus={(e) => e.target.select()} />
       </Field>
       <CopyButton value={button} label="Copy button" />
       <Field label="Embedded card" hint="A small card with the role and an Apply button that opens the application in a new tab. It holds no applicant data.">
-        <textarea readOnly rows={3} value={frame} className="block w-full rounded-lg border border-border bg-muted/40 p-2 font-mono text-[11px] text-strong" onFocus={(e) => e.target.select()} />
+        <textarea readOnly rows={3} value={frame} className="block w-full rounded-lg border border-field bg-(--field-bg) p-2 font-mono text-2xs text-strong placeholder:text-placeholder" onFocus={(e) => e.target.select()} />
       </Field>
       <CopyButton value={frame} label="Copy embed" />
       <p className="text-xs text-muted-foreground">Add <code>?utm_source=…</code> to the link to see where applicants came from. Never put names or emails in a link.</p>

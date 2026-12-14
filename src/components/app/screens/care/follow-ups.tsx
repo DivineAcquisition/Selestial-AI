@@ -44,12 +44,12 @@ export function CareFollowUpsScreen() {
                   </span>
                 </span>
                 <span className="min-w-0 text-sm">
-                  <span className="block text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">Waiting for</span>
+                  <span className="block text-xs font-semibold text-muted-foreground">Waiting for</span>
                   <span className="block font-medium text-strong">{row.waitingFor}</span>
                   {row.reason ? <span className="block text-xs text-muted-foreground [overflow-wrap:anywhere]">{row.reason}</span> : null}
                 </span>
                 <span className="min-w-0 text-sm">
-                  <span className="block text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">Next</span>
+                  <span className="block text-xs font-semibold text-muted-foreground">Next</span>
                   <span className="block text-strong">{row.planned}</span>
                   <span className={cn("block text-xs", row.overdue ? "font-semibold text-warning-foreground" : "text-muted-foreground")}>
                     {row.promisedBy && now ? `Promised ${whenLabel(row.promisedBy, now, timezone)}` : row.nextCheckAt && now ? `Checks ${whenLabel(row.nextCheckAt, now, timezone)}` : "When something changes"}

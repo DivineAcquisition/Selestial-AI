@@ -14,7 +14,7 @@ export function SectionPage({ id, children }: { id: string; children: React.Reac
     <>
       <header className="mb-5">
         {section.parent ? <ParentLink id={section.id} /> : null}
-        <h1 className="font-heading text-2xl tracking-tight text-strong">{section.label}</h1>
+        <h1 className="font-heading text-[1.625rem] leading-8 text-strong">{section.label}</h1>
         <p className="mt-1 max-w-2xl text-sm text-muted-foreground">{section.purpose}</p>
         <ViewOnlyNote id={section.id} />
       </header>

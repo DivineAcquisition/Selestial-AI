@@ -58,7 +58,7 @@ export function ViewRail({ views, counts, view, onView, layout }: { views: Overv
 
 function Count({ n, loud, active }: { n: number; loud: boolean; active: boolean }) {
   if (!n) return null;
-  return <span className={cn("min-w-5 rounded-full px-1.5 text-center text-[11px] leading-5 tabular-nums", loud ? "bg-brand-500 text-white" : active ? "bg-brand-500/15 text-strong" : "bg-muted text-muted-foreground")}>{n > 99 ? "99+" : n}</span>;
+  return <span className={cn("min-w-5 rounded-full px-1.5 text-center text-2xs leading-5 tabular-nums", loud ? "bg-brand-500 text-white" : active ? "bg-brand-500/15 text-strong" : "bg-muted text-muted-foreground")}>{n > 99 ? "99+" : n}</span>;
 }
 
 export function SearchBox({ value, onChange }: { value: string; onChange: (value: string) => void }) {
@@ -72,9 +72,9 @@ export function SearchBox({ value, onChange }: { value: string; onChange: (value
         value={value}
         onChange={(event) => onChange(event.target.value)}
         placeholder="Search names, numbers, words"
-        className="h-9 w-full rounded-lg border border-border bg-card ps-8 pe-8 text-sm text-strong placeholder:text-muted-foreground/70 focus-visible:border-brand-500/60 focus-visible:outline-2 focus-visible:outline-brand-500/30"
+        className="h-9 w-full rounded-lg border border-field bg-(--field-bg) ps-8 pe-8 text-base sm:text-sm text-strong placeholder:text-placeholder focus-visible:border-brand-500/60 focus-visible:outline-2 focus-visible:outline-brand-500/30"
       />
-      <kbd className="pointer-events-none absolute end-2 top-1/2 hidden -translate-y-1/2 rounded border border-border px-1 text-[10px] text-muted-foreground sm:block">/</kbd>
+      <kbd className="pointer-events-none absolute end-2 top-1/2 hidden -translate-y-1/2 rounded border border-border px-1 text-2xs text-muted-foreground sm:block">/</kbd>
     </label>
   );
 }
@@ -103,9 +103,9 @@ export const ConversationRow = forwardRef<HTMLButtonElement, { row: Row; selecte
             {row.known ? row.name : phone(row.address)}
             {row.unread ? <span className="sr-only"> (unread)</span> : null}
           </span>
-          <span className={cn("shrink-0 text-[11px] tabular-nums", row.unread ? "font-medium text-brand-300" : "text-muted-foreground")}>{shortAgo(row.lastAt, now)}</span>
+          <span className={cn("shrink-0 text-2xs tabular-nums", row.unread ? "font-medium text-brand-300" : "text-muted-foreground")}>{shortAgo(row.lastAt, now)}</span>
         </span>
-        <span className="mt-0.5 block truncate text-[13px] text-muted-foreground">
+        <span className="mt-0.5 block truncate text-xs text-muted-foreground">
           {typing ? (
             <span className="italic text-brand-300">{typing.name} is typing…</span>
           ) : row.preview ? (
@@ -156,12 +156,12 @@ const CHIP_TONES = {
 } as const;
 
 export function Chip({ tone, children, className }: { tone: keyof typeof CHIP_TONES; children: React.ReactNode; className?: string }) {
-  return <span className={cn("inline-flex items-center gap-1 rounded-md px-1.5 py-px text-[11px] font-medium leading-4", CHIP_TONES[tone], className)}>{children}</span>;
+  return <span className={cn("inline-flex items-center gap-1 rounded-md px-1.5 py-px text-2xs font-medium leading-4", CHIP_TONES[tone], className)}>{children}</span>;
 }
 
 export function Avatar({ name, seed, here, size = "md" }: { name: string; seed: string; here?: boolean; size?: "sm" | "md" | "lg" }) {
   return (
-    <span className={cn("relative grid shrink-0 place-items-center rounded-full font-semibold", avatarTone(seed), size === "sm" ? "size-6 text-[10px]" : size === "lg" ? "size-11 text-sm" : "size-9 text-xs")} aria-hidden>
+    <span className={cn("relative grid shrink-0 place-items-center rounded-full font-semibold", avatarTone(seed), size === "sm" ? "size-6 text-2xs" : size === "lg" ? "size-11 text-sm" : "size-9 text-xs")} aria-hidden>
       {name ? initials(name) : "#"}
       {here ? <span className="absolute -end-0.5 -bottom-0.5 size-2.5 rounded-full border-2 border-card bg-success" /> : null}
     </span>

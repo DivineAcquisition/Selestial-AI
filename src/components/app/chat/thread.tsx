@@ -3,6 +3,7 @@
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { motion } from "motion/react";
+import { useCalm } from "@/components/motion/preferences";
 import Link from "next/link";
 import { Component, useEffect, useMemo, useRef, useState } from "react";
 
@@ -61,10 +62,11 @@ function Avatar({ live }: { live?: boolean }) {
 }
 
 export function Thinking() {
+  const calm = useCalm();
   return (
     <span className="inline-flex h-9 w-16 items-center justify-center gap-1 rounded-2xl rounded-tl-md bg-muted" role="status" aria-label="Thinking">
       {[0, 1, 2].map((index) => (
-        <motion.span key={index} className="size-1.5 rounded-full bg-muted-foreground" animate={{ opacity: [0.3, 1, 0.3], y: [0, -2, 0] }} transition={{ duration: 1, repeat: Infinity, delay: index * 0.15 }} />
+        <motion.span key={index} className="size-1.5 rounded-full bg-muted-foreground" animate={calm ? { opacity: 1, y: 0 } : { opacity: [0.3, 1, 0.3], y: [0, -2, 0] }} transition={calm ? { duration: 0 } : { duration: 1, repeat: Infinity, delay: index * 0.15 }} />
       ))}
     </span>
   );
@@ -132,7 +134,7 @@ function PricingResult({ raw }: { raw: string }) {
                   <td className="px-2.5 py-1.5">{money(row.totalCostCents)}</td>
                   <td className="px-2.5 py-1.5 font-semibold text-strong">
                     {price === null ? "—" : money(price)}
-                    {row.monthly?.priceAtMarginCents ? <span className="block text-[11px] font-normal text-muted-foreground">{money(row.monthly.priceAtMarginCents)} / month</span> : null}
+                    {row.monthly?.priceAtMarginCents ? <span className="block text-2xs font-normal text-muted-foreground">{money(row.monthly.priceAtMarginCents)} / month</span> : null}
                   </td>
                   <td className="px-2.5 py-1.5">{check ? `${check.marginPercent}% / ${check.markupPercent}%` : "—"}</td>
                 </tr>
@@ -143,7 +145,7 @@ function PricingResult({ raw }: { raw: string }) {
       </div>
       <details className="group text-xs text-muted-foreground">
         <summary className="cursor-pointer select-none font-medium text-brand-300 hover:text-brand-200">Show the formulas and assumptions</summary>
-        <ul className="mt-1.5 grid gap-0.5 font-mono text-[11px] leading-relaxed">
+        <ul className="mt-1.5 grid gap-0.5 font-mono text-2xs leading-relaxed">
           {parsed.scenarios.flatMap((row) => [...row.formulas, ...row.assumptions.map((line) => `Assumed: ${line}`)].map((line, index) => <li key={`${row.name}-${index}`}>{line}</li>))}
         </ul>
       </details>
@@ -170,12 +172,12 @@ function ApprovalCard({ step }: { step: Step }) {
   };
   return (
     <div className="mt-2 rounded-xl border border-brand-500/30 bg-gradient-to-br from-brand-500/[0.08] to-transparent p-3.5">
-      <p className="flex items-center gap-1.5 text-[11px] font-semibold tracking-[0.12em] text-warning-foreground uppercase">
+      <p className="flex items-center gap-1.5 text-2xs font-semibold text-warning-foreground">
         <Hand className="size-3.5" aria-hidden /> Needs your approval
       </p>
       <p className="mt-1.5 text-sm font-semibold text-strong">{step.preview?.summary}</p>
       {step.preview?.lines.length ? (
-        <ul className="mt-1.5 grid gap-1 text-[13px] leading-relaxed text-muted-foreground">
+        <ul className="mt-1.5 grid gap-1 text-xs leading-relaxed text-muted-foreground">
           {step.preview.lines.map((line) => (
             <li key={line} className="flex gap-2">
               <ArrowRight className="mt-1 size-3 shrink-0 text-brand-300" aria-hidden />
@@ -197,7 +199,7 @@ function ApprovalCard({ step }: { step: Step }) {
           <Button variant="ghost" size="sm" loading={busy === "decline"} disabled={busy !== null} onClick={() => void answer(false)}>
             Decline
           </Button>
-          <span className="text-[11px] text-muted-foreground">Checked again when you approve. If anything changed, nothing is done.</span>
+          <span className="text-2xs text-muted-foreground">Checked again when you approve. If anything changed, nothing is done.</span>
         </div>
       ) : null}
     </div>
@@ -232,10 +234,10 @@ function WorkLog({ steps }: { steps: Step[] }) {
             <div className="min-w-0 flex-1 pt-0.5">
               <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm">
                 <span className={cn("font-medium text-strong", step.status === "running" && "live-shimmer-text")}>{toolWords(step.tool, step.status)}</span>
-                {step.agent ? <span className="rounded-full border border-brand-500/30 bg-brand-500/10 px-1.5 py-px text-[10px] font-semibold text-brand-300">{SPECIALIST_NAMES[step.agent] ?? step.agent}</span> : null}
+                {step.agent ? <span className="rounded-full border border-brand-500/30 bg-brand-500/10 px-1.5 py-px text-2xs font-semibold text-brand-300">{SPECIALIST_NAMES[step.agent] ?? step.agent}</span> : null}
                 <span className="text-xs text-muted-foreground">{STEP_WORDS[step.status]}</span>
               </p>
-              {step.summary && step.status !== "awaiting_approval" ? <p className={cn("mt-0.5 text-[13px] leading-relaxed", step.status === "refused" || step.status === "unavailable" || step.status === "expired" ? "text-strong" : "text-muted-foreground")}>{step.summary}</p> : null}
+              {step.summary && step.status !== "awaiting_approval" ? <p className={cn("mt-0.5 text-xs leading-relaxed", step.status === "refused" || step.status === "unavailable" || step.status === "expired" ? "text-strong" : "text-muted-foreground")}>{step.summary}</p> : null}
               {step.result && (step.tool === "price_service" || step.tool === "calculate") ? <PricingResult raw={step.result} /> : null}
               {step.status === "awaiting_approval" ? <ApprovalCard step={step} /> : null}
               {step.record || step.link ? (
@@ -297,7 +299,7 @@ function HandoffCard({ handoff }: { handoff: Handoff }) {
           <span className="font-semibold text-strong">{handoff.name}</span>
           <span className={cn("text-xs", activity === "working" ? "live-shimmer-text text-muted-foreground" : activity === "waiting" ? "text-warning-foreground" : "text-muted-foreground")}>{words}</span>
         </p>
-        {answer ? <p className="mt-0.5 line-clamp-3 text-[13px] leading-relaxed text-muted-foreground">{answer}</p> : thread === null ? <p className="mt-0.5 text-[13px] text-muted-foreground">This chat isn&apos;t yours to open.</p> : null}
+        {answer ? <p className="mt-0.5 line-clamp-3 text-xs leading-relaxed text-muted-foreground">{answer}</p> : thread === null ? <p className="mt-0.5 text-xs text-muted-foreground">This chat isn&apos;t yours to open.</p> : null}
         {thread ? (
           <button type="button" onClick={() => openChat(handoff.agent as never, handoff.threadId as Id<"agentThreads">)} className="group mt-2 inline-flex items-center gap-1 rounded-full border border-border bg-card px-2.5 py-1 text-xs font-medium text-strong hover:border-brand-500/50 focus-visible:outline-2 focus-visible:outline-brand-500">
             Open chat with {handoff.name}
@@ -364,7 +366,7 @@ function ThreadPlanCard({ planId }: { planId: string }) {
 function NoticeLine({ tone, text }: { tone: "info" | "warning" | "error"; text: string }) {
   const Icon = tone === "error" ? TriangleAlert : tone === "warning" ? CircleSlash : Info;
   return (
-    <p role={tone === "error" ? "alert" : undefined} className={cn("flex items-start gap-2 rounded-xl border px-3 py-2 text-[13px] leading-relaxed", tone === "error" ? "border-destructive/30 bg-destructive/5 text-destructive-foreground" : tone === "warning" ? "border-warning/40 bg-warning/10 text-warning-foreground" : "border-border bg-muted/60 text-muted-foreground")}>
+    <p role={tone === "error" ? "alert" : undefined} className={cn("flex items-start gap-2 rounded-xl border px-3 py-2 text-xs leading-relaxed", tone === "error" ? "border-destructive/30 bg-destructive/5 text-destructive-foreground" : tone === "warning" ? "border-warning/40 bg-warning/10 text-warning-foreground" : "border-border bg-muted/60 text-muted-foreground")}>
       <Icon className="mt-0.5 size-3.5 shrink-0" aria-hidden />
       {text}
     </p>
@@ -379,19 +381,19 @@ function UserTurn({ message }: { message: Message }) {
       {message.contextRefs.length || message.attachments.length ? (
         <div className="flex max-w-[min(34rem,85%)] flex-wrap justify-end gap-1.5">
           {message.contextRefs.map((ref) => (
-            <span key={`${ref.table}:${ref.id}`} className="rounded-lg border border-border bg-card px-2 py-0.5 text-[11px] text-muted-foreground">
+            <span key={`${ref.table}:${ref.id}`} className="rounded-lg border border-border bg-card px-2 py-0.5 text-2xs text-muted-foreground">
               {ref.label}
             </span>
           ))}
           {message.attachments.map((file) => (
-            <span key={file.name} className={cn("rounded-lg border px-2 py-0.5 text-[11px]", file.state === "unreadable" ? "border-destructive/40 text-destructive-foreground" : "border-border text-muted-foreground")} title={file.note ?? undefined}>
+            <span key={file.name} className={cn("rounded-lg border px-2 py-0.5 text-2xs", file.state === "unreadable" ? "border-destructive/40 text-destructive-foreground" : "border-border text-muted-foreground")} title={file.note ?? undefined}>
               {file.name}
               {file.state === "unreadable" ? ` · could not be read${file.note ? `: ${file.note}` : ""}` : file.state === "pending" ? " · reading" : ""}
             </span>
           ))}
         </div>
       ) : null}
-      <p className="max-w-[min(34rem,85%)] rounded-2xl rounded-tr-md bg-brand-500/10 px-4 py-2.5 text-[14.5px] leading-relaxed whitespace-pre-wrap text-strong ring-1 ring-brand-500/20">{message.text}</p>
+      <p className="max-w-[min(34rem,85%)] rounded-2xl rounded-tr-md bg-brand-500/10 px-4 py-2.5 text-base leading-[1.5625rem] whitespace-pre-wrap text-strong ring-1 ring-brand-500/20">{message.text}</p>
     </motion.li>
   );
 }
@@ -433,7 +435,7 @@ function AgentTurn({ message, thread, last, onChoice, onRetry }: { message: Mess
         <p className="flex flex-wrap items-baseline gap-x-1.5 text-sm">
           <span className="font-semibold text-strong">Selestial AI</span>
           <span className={cn("text-muted-foreground", streaming && "live-shimmer-text")}>{verbFor(message, allSteps)}</span>
-          {message.answeredBy ? <span className="text-[11px] text-muted-foreground/80">· {message.answeredBy}</span> : null}
+          {message.answeredBy ? <span className="text-2xs text-muted-foreground/80">· {message.answeredBy}</span> : null}
         </p>
         <div className="mt-2 grid gap-3">
           {groups.length === 0 && streaming ? <Thinking /> : null}
@@ -539,7 +541,7 @@ function CorrectionForm({ messageId, onDone }: { messageId: string; onDone: () =
     >
       <label className="grid gap-1 text-sm">
         <span className="font-medium text-strong">What should Selestial say next time?</span>
-        <textarea value={corrected} onChange={(event) => setCorrected(event.target.value)} rows={4} maxLength={4000} className="rounded-lg border border-border bg-background px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-brand-500" />
+        <textarea value={corrected} onChange={(event) => setCorrected(event.target.value)} rows={4} maxLength={4000} className="rounded-lg border border-field bg-(--field-bg) px-3 py-2 text-base sm:text-sm focus-visible:outline-2 focus-visible:outline-brand-500 placeholder:text-placeholder" />
       </label>
       <p className="text-xs text-muted-foreground">Saved to Company knowledge for review. It can&apos;t change a Playbook setting, price or pay.</p>
       {error ? (
@@ -574,12 +576,12 @@ export function EmptyChat({ compact, onPick, pageStarters }: { compact?: boolean
       </div>
       {pageStarters ? (
         <div className="grid gap-2">
-          <h3 className="text-[11px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">For {pageStarters.label}</h3>
+          <h3 className="text-xs font-semibold text-muted-foreground">For {pageStarters.label}</h3>
           <StarterList starters={pageStarters.starters} compact={compact} onPick={onPick} highlight />
         </div>
       ) : null}
       <div className="grid gap-2">
-        {pageStarters ? <h3 className="text-[11px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">Anything else</h3> : null}
+        {pageStarters ? <h3 className="text-xs font-semibold text-muted-foreground">Anything else</h3> : null}
         <StarterList starters={general} compact={compact} onPick={onPick} />
       </div>
       <p className="text-xs text-muted-foreground">A starter fills in the message box. You can edit it before sending.</p>

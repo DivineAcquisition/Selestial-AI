@@ -40,7 +40,7 @@ const asOptions = (choices: Choice[]) => choices.map((choice) => ({ value: choic
 export function StepHeading({ eyebrow, title, lead, id }: { eyebrow: string; title: string; lead?: string; id: string }) {
   return (
     <header className="grid gap-1.5">
-      <p className="text-xs font-semibold tracking-wide text-[#6838ef] uppercase">{eyebrow}</p>
+      <p className="text-xs font-semibold text-[#6838ef]">{eyebrow}</p>
       <h1 id={id} tabIndex={-1} className="font-display text-2xl font-semibold text-balance text-strong outline-none sm:text-3xl">
         {title}
       </h1>
@@ -538,7 +538,7 @@ export function BuildStep({ preview, outcome }: { preview: Preview | null | unde
     <>
       <StepHeading id="step-heading" eyebrow="Step 4 · Build" title="Build my workspace" lead={preview.sentence} />
       <section className="grid gap-2" aria-labelledby="will-prepare">
-        <h2 id="will-prepare" className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+        <h2 id="will-prepare" className="text-xs font-semibold text-muted-foreground">
           What will be prepared
         </h2>
         <ul className="grid gap-2">

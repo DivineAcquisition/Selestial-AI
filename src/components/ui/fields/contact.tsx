@@ -90,7 +90,7 @@ export function PhoneInput({ value, onChange, disabled, readOnly, required, plac
               if (formatted !== value) onChange(formatted);
             }
           }}
-          className="h-full min-w-0 flex-1 bg-transparent py-2 pr-3 text-strong outline-none placeholder:text-muted-foreground/70 disabled:cursor-not-allowed"
+          className="h-full min-w-0 flex-1 bg-transparent py-2 pr-3 text-strong outline-none placeholder:text-placeholder disabled:cursor-not-allowed"
         />
       </div>
       {c.problem ? (
@@ -131,7 +131,7 @@ export function EmailInput({ value, onChange, disabled, readOnly, required, plac
             c.setTouched(true);
             if (value !== value.trim()) onChange(value.trim());
           }}
-          className="h-full min-w-0 flex-1 bg-transparent py-2 pr-3 text-strong outline-none placeholder:text-muted-foreground/70 disabled:cursor-not-allowed"
+          className="h-full min-w-0 flex-1 bg-transparent py-2 pr-3 text-strong outline-none placeholder:text-placeholder disabled:cursor-not-allowed"
         />
       </div>
       {c.problem ? (

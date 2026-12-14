@@ -55,7 +55,7 @@ export function RadioGroup<V extends string>({ value, onValueChange, options, di
         const on = value === option.value;
         const optionId = `${id}-${option.value}`;
         return (
-          <label key={option.value} className={cn("flex items-start gap-2.5 text-sm", option.disabled || disabled ? "cursor-not-allowed opacity-70" : "cursor-pointer", density === "compact" && "text-[13px]")}>
+          <label key={option.value} className={cn("flex items-start gap-2.5 text-sm", option.disabled || disabled ? "cursor-not-allowed opacity-70" : "cursor-pointer", density === "compact" && "text-xs")}>
             <Radio.Root
               value={option.value}
               disabled={option.disabled}
@@ -123,7 +123,7 @@ export function SegmentedControl<V extends string>({
               key={option.id}
               className={cn(
                 "inline-flex cursor-pointer items-center rounded-lg border px-3 text-sm transition-colors motion-reduce:transition-none",
-                density === "compact" ? "min-h-control-sm px-2.5 text-[13px]" : "min-h-9 py-1.5",
+                density === "compact" ? "min-h-control-sm px-2.5 text-xs" : "min-h-9 py-1.5",
                 on ? cn(selectedSurface, "font-medium text-strong") : cn(restingSurface, "text-muted-foreground"),
                 focusWithin,
                 disabled && "cursor-not-allowed opacity-60",

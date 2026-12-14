@@ -13,7 +13,7 @@ import { Switch } from "@/components/ui/selection";
 import { CHECKLIST_LIMITS, checklistFromText, groupChecklist, type ChecklistSection } from "@/lib/app/agentic";
 import { cn } from "@/lib/utils";
 
-const input = "h-9 w-full min-w-0 rounded-lg border border-border bg-background px-2.5 text-sm text-strong outline-none placeholder:text-muted-foreground focus:border-brand-500/60 focus-visible:outline-2 focus-visible:outline-brand-500/40 disabled:opacity-60";
+const input = "h-9 w-full min-w-0 rounded-lg border border-border bg-background px-2.5 text-sm text-strong outline-none placeholder:text-placeholder focus:border-brand-500/60 focus-visible:outline-2 focus-visible:outline-brand-500/40 disabled:opacity-60";
 
 export function ChecklistEditor({ sections, onChange, disabled, roomSuggestions = ["Kitchen", "Bathrooms", "Bedrooms", "Living areas", "Whole home"] }: { sections: ChecklistSection[]; onChange: (next: ChecklistSection[]) => void; disabled?: boolean; roomSuggestions?: readonly string[] }) {
   const [pasting, setPasting] = useState(false);

@@ -175,7 +175,7 @@ export function ListInput({
                 add(pasted.split(/[,;\n\t]+/));
                 setText("");
               }}
-              className="h-full min-w-0 flex-1 bg-transparent py-2 text-strong outline-none placeholder:text-muted-foreground/70 disabled:cursor-not-allowed"
+              className="h-full min-w-0 flex-1 bg-transparent py-2 text-strong outline-none placeholder:text-placeholder disabled:cursor-not-allowed"
             />
             <button type="button" onClick={commit} disabled={!text.trim() || full} aria-label={`Add ${noun}`} className={cn("grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground hover:text-strong disabled:opacity-40", focusRing)}>
               <Plus className="size-4" aria-hidden />

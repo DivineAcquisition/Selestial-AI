@@ -73,11 +73,11 @@ export function ObjectivePlanCard({ objectiveId, compact = false }: { objectiveI
 
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         <div>
-          <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">What I&apos;ll do first</h4>
+          <h4 className="text-xs font-semibold text-muted-foreground">What I&apos;ll do first</h4>
           <p className="mt-1 text-sm">{card.firstSteps}</p>
         </div>
         <div>
-          <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">What stays with you</h4>
+          <h4 className="text-xs font-semibold text-muted-foreground">What stays with you</h4>
           <ul className="mt-1 grid gap-0.5 text-sm">
             {card.withYou.map((line) => (
               <li key={line}>{line}</li>

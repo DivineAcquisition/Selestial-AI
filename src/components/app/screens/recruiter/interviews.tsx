@@ -108,7 +108,7 @@ export function InterviewsScreen() {
               <ol className="grid gap-4">
                 {agenda.map(([day, entry]) => (
                   <li key={day}>
-                    <p className="mb-1.5 text-xs font-semibold tracking-wide text-muted-foreground uppercase">{day}</p>
+                    <p className="mb-1.5 text-xs font-semibold text-muted-foreground">{day}</p>
                     <ul className="relative grid gap-1.5 border-l border-border pl-4">
                       {entry.items
                         .sort((a, b) => a.at - b.at)

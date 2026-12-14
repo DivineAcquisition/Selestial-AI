@@ -200,7 +200,7 @@ export function AccountLocked({ companyId, status, businesses, onSwitch }: { com
             <div className="mt-6 rounded-2xl border border-border bg-background p-4 sm:p-5">
               <div className="flex flex-wrap items-end justify-between gap-3">
                 <span>
-                  <span className="block text-xs font-medium tracking-wide text-muted-foreground uppercase">Amount due</span>
+                  <span className="block text-xs font-medium text-muted-foreground">Amount due</span>
                   <span className="mt-1 block font-heading text-4xl tracking-tight text-strong tabular-nums">{amount}</span>
                 </span>
                 {daysLeft !== null ? (

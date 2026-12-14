@@ -95,7 +95,7 @@ export function HelpWorkspace({ tab: initial, area }: { tab: HelpTab; area?: str
               )}
             >
               {entry.label}
-              {count ? <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-brand-500 px-1.5 text-[11px] font-semibold text-white">{count}</span> : null}
+              {count ? <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-brand-500 px-1.5 text-2xs font-semibold text-white">{count}</span> : null}
             </button>
           );
         })}

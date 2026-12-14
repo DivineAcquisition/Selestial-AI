@@ -119,7 +119,7 @@ export function SituationCard({ situation, initiallyOpen = false }: { situation:
         <div id={detailsId} className="mt-4 grid gap-4 border-t border-border pt-3 text-sm">
           {shortDays.length ? (
             <div>
-              <h4 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Short days</h4>
+              <h4 className="text-xs font-medium text-muted-foreground">Short days</h4>
               <table className="mt-1.5 w-full text-left text-sm">
                 <thead className="text-xs text-muted-foreground">
                   <tr>
@@ -144,7 +144,7 @@ export function SituationCard({ situation, initiallyOpen = false }: { situation:
           ) : null}
           {situation.areas.length ? (
             <div>
-              <h4 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Short areas</h4>
+              <h4 className="text-xs font-medium text-muted-foreground">Short areas</h4>
               <table className="mt-1.5 w-full text-left text-sm">
                 <thead className="text-xs text-muted-foreground">
                   <tr>
@@ -171,7 +171,7 @@ export function SituationCard({ situation, initiallyOpen = false }: { situation:
           ) : null}
           {situation.skills.length ? (
             <div>
-              <h4 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Short skills</h4>
+              <h4 className="text-xs font-medium text-muted-foreground">Short skills</h4>
               <table className="mt-1.5 w-full text-left text-sm">
                 <thead className="text-xs text-muted-foreground">
                   <tr>
@@ -198,7 +198,7 @@ export function SituationCard({ situation, initiallyOpen = false }: { situation:
           ) : null}
           {situation.options.length ? (
             <div>
-              <h4 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">What would cover it</h4>
+              <h4 className="text-xs font-medium text-muted-foreground">What would cover it</h4>
               <ul className="mt-1.5 grid gap-1">
                 {situation.assessment ? <li className="text-strong">Now: {situation.assessment.current}</li> : null}
                 {situation.options.map((option) => (
@@ -244,7 +244,7 @@ export function SituationCard({ situation, initiallyOpen = false }: { situation:
           {situation.explanation ? (
             <>
               <div>
-                <h4 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">How it was decided</h4>
+                <h4 className="text-xs font-medium text-muted-foreground">How it was decided</h4>
                 <p className="mt-1 text-strong">{situation.explanation.rationale}</p>
                 <ul className="mt-2 grid gap-1">
                   {situation.explanation.checks.map((check) => (
@@ -258,7 +258,7 @@ export function SituationCard({ situation, initiallyOpen = false }: { situation:
                 </ul>
               </div>
               <div>
-                <h4 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Evidence</h4>
+                <h4 className="text-xs font-medium text-muted-foreground">Evidence</h4>
                 <ul className="mt-1 grid gap-1">
                   {situation.explanation.evidence.map((item, index) => (
                     <li key={index}>

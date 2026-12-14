@@ -18,7 +18,7 @@ type Need = Booking["needs"][number];
 function Lines({ visit, title }: { visit: NonNullable<Booking["visit"]>; title: string }) {
   return (
     <div className="grid gap-1.5">
-      <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{title}</p>
+      <p className="text-xs font-semibold text-muted-foreground">{title}</p>
       <dl className="grid gap-1">
         {visit.lines
           .filter((line) => line.amountCents !== 0 || line.kind === "base")
@@ -79,12 +79,12 @@ export function BookingSummary({ data, working, summary, saving }: { data: Draft
               <Sparkles aria-hidden className="size-4" /> Live quote
             </p>
             {/* What the agent is doing with the draft right now, in words as well as a dot. */}
-            <span role="status" className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-2 py-0.5 text-[0.6875rem] font-medium ring-1 ring-white/25">
+            <span role="status" className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-2 py-0.5 text-2xs font-medium ring-1 ring-white/25">
               <span aria-hidden className={cn("size-1.5 rounded-full", saving ? "animate-pulse bg-amber-200 motion-reduce:animate-none" : "bg-emerald-300")} />
               {saving ? "Re-checking" : "Checked"}
             </span>
           </div>
-          <p className="relative mt-0.5 text-[0.6875rem] text-white/85">Selestial prices this and checks crew and coverage as you edit.</p>
+          <p className="relative mt-0.5 text-2xs text-white/85">Selestial prices this and checks crew and coverage as you edit.</p>
           <p className="relative mt-3 truncate text-sm font-medium">{summary.first && summary.visit ? `${summary.first.name}, then ${summary.visit.name}` : summary.visit ? summary.visit.name : "No service chosen"}</p>
           <p className="relative truncate text-xs text-white/80">{property ? `${property.address.line1}, ${property.address.city}` : "No address yet"}</p>
           <p className="relative mt-2 font-heading text-3xl tracking-tight tabular-nums" aria-live="polite">
@@ -111,11 +111,11 @@ export function BookingSummary({ data, working, summary, saving }: { data: Draft
           ) : null}
           <div className="grid grid-cols-2 gap-2">
             <div className="rounded-lg border border-brand-500/25 bg-brand-500/6 px-3 py-2">
-              <p className="text-[0.6875rem] font-semibold tracking-wide text-muted-foreground uppercase">Due now</p>
+              <p className="text-xs font-semibold text-muted-foreground">Due now</p>
               <p className="text-base font-semibold text-strong tabular-nums">{summary.dueNowCents !== null ? money(summary.dueNowCents) : "—"}</p>
             </div>
             <div className="rounded-lg border border-border bg-muted/40 px-3 py-2">
-              <p className="text-[0.6875rem] font-semibold tracking-wide text-muted-foreground uppercase">{recurring ? "First visit balance" : "Balance later"}</p>
+              <p className="text-xs font-semibold text-muted-foreground">{recurring ? "First visit balance" : "Balance later"}</p>
               <p className="text-base font-semibold text-strong tabular-nums">{summary.dueLaterCents !== null ? money(summary.dueLaterCents) : "—"}</p>
             </div>
           </div>
@@ -132,7 +132,7 @@ export function BookingSummary({ data, working, summary, saving }: { data: Draft
             </dl>
           ) : null}
           <div className="grid gap-2">
-            <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Readiness</p>
+            <p className="text-xs font-semibold text-muted-foreground">Readiness</p>
             <ul className="grid gap-2">
               <ReadyLine label="Schedule" state={schedule.state} detail={schedule.detail} />
               <ReadyLine label="Payment" state={!payment ? "waiting" : payment === "deposit" || payment === "full" ? "waiting" : "done"} detail={!payment ? "Choose how the customer pays." : payment === "deposit" || payment === "full" ? "A payment link goes out with the booking." : payment === "external" ? "Recorded when received." : "Invoiced later."} />

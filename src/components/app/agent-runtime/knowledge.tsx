@@ -43,7 +43,7 @@ export function KnowledgeCard({ agent, name, className }: { agent: Agent; name: 
           {!data ? <p className="text-muted-foreground">Loading…</p> : null}
           {data?.sections.map((section) => (
             <div key={section.section}>
-              <h3 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{section.label}</h3>
+              <h3 className="text-xs font-medium text-muted-foreground">{section.label}</h3>
               <ul className="mt-1.5 grid gap-1.5">
                 {section.lines.map((line, index) => (
                   <li key={index} className="text-strong">
@@ -67,7 +67,7 @@ export function KnowledgeCard({ agent, name, className }: { agent: Agent; name: 
           ))}
           {data?.missing.length ? (
             <div>
-              <h3 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Not known yet</h3>
+              <h3 className="text-xs font-medium text-muted-foreground">Not known yet</h3>
               <ul className="mt-1.5 grid gap-1 text-muted-foreground">
                 {data.missing.map((line) => (
                   <li key={line}>{line}</li>
@@ -77,7 +77,7 @@ export function KnowledgeCard({ agent, name, className }: { agent: Agent; name: 
           ) : null}
           {data ? (
             <div>
-              <h3 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Remembered for the whole business</h3>
+              <h3 className="text-xs font-medium text-muted-foreground">Remembered for the whole business</h3>
               {data.memories.length === 0 ? <p className="mt-1.5 text-muted-foreground">Nothing yet. Tell {name} in chat, or add it in Settings › Agents.</p> : null}
               <ul className="mt-1.5 grid gap-1.5">
                 {data.memories.map((memory) => (

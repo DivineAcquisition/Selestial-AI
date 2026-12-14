@@ -1,6 +1,7 @@
 "use client";
 
-import { MotionConfig, motion, useReducedMotion } from "motion/react";
+import { MotionConfig, motion } from "motion/react";
+import { useCalm } from "@/components/motion/preferences";
 import Link from "next/link";
 import { useEffect, useId, useRef } from "react";
 
@@ -15,7 +16,7 @@ import { cn } from "@/lib/utils";
  * people who ask their system for reduced motion.
  */
 export function Motion({ children }: { children: React.ReactNode }) {
-  return <MotionConfig reducedMotion="user">{children}</MotionConfig>;
+  return <MotionConfig reducedMotion={useCalm() ? "always" : "user"}>{children}</MotionConfig>;
 }
 
 const RING = 54;
@@ -24,7 +25,7 @@ const EASE = [0.22, 1, 0.36, 1] as const;
 
 /** How much of this cycle's credits are left, as a ring that fills in and glows. The number inside is the real one. */
 export function CreditRing({ left, total, low, empty, size = "lg" }: { left: number | null; total: number; low?: boolean; empty?: boolean; size?: "md" | "lg" }) {
-  const reduced = useReducedMotion();
+  const reduced = useCalm();
   const gradient = useId();
   const known = left !== null;
   const share = known && total > 0 ? Math.max(0, Math.min(1, left / total)) : 0;

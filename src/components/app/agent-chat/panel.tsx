@@ -159,7 +159,7 @@ function ThreadMenu({ agent, threadId, feedId, onPick }: { agent: Agent; threadI
               <Spark className="size-3.5 text-brand-300" /> Updates from this agent
             </button>
           ) : null}
-          {threads?.length ? <p className="px-2 pt-2 pb-1 text-[11px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">Recent</p> : null}
+          {threads?.length ? <p className="px-2 pt-2 pb-1 text-xs font-semibold text-muted-foreground">Recent</p> : null}
           <ul className="max-h-60 overflow-y-auto">
             {(threads ?? []).map((t) => (
               <li key={t.id}>

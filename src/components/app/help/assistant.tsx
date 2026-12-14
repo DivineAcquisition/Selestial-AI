@@ -107,7 +107,7 @@ function StartView({ companyId, availability, page, onConversation, onAskTeam }:
       {/* No autofocus: on the full page it would skip the heading and open issues, and pull focus out of the tab row. */}
       <Composer companyId={companyId} conversationId={null} writing={false} page={page} onSent={onConversation} />
       <div className="grid gap-1.5">
-        <h3 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Try asking</h3>
+        <h3 className="text-xs font-medium text-muted-foreground">Try asking</h3>
         <StarterList companyId={companyId} starters={starters.map((row) => row.words)} page={page} onSent={onConversation} />
       </div>
       <RecentConversations companyId={companyId} onOpen={onConversation} />
@@ -166,7 +166,7 @@ function RecentConversations({ companyId, onOpen }: { companyId: Id<"companies">
   if (!rows?.length) return null;
   return (
     <section className="grid gap-1.5" aria-labelledby="assistant-recent">
-      <h3 id="assistant-recent" className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+      <h3 id="assistant-recent" className="text-xs font-medium text-muted-foreground">
         Your recent questions
       </h3>
       <ul className="grid gap-1">
@@ -262,7 +262,7 @@ function Composer({ companyId, conversationId, writing, page, onSent, disabledWo
           }}
           placeholder={disabledWords ?? (conversationId ? "Ask a follow-up" : "What do you need help with?")}
           aria-invalid={tooLong || undefined}
-          className="max-h-40 min-h-10 flex-1 resize-none bg-transparent px-1.5 py-1 text-sm text-strong placeholder:text-muted-foreground focus:outline-none disabled:cursor-not-allowed"
+          className="max-h-40 min-h-10 flex-1 resize-none bg-transparent px-1.5 py-1 text-sm text-strong placeholder:text-placeholder focus:outline-none disabled:cursor-not-allowed"
         />
         {writing ? (
           <Button
@@ -297,7 +297,7 @@ function Composer({ companyId, conversationId, writing, page, onSent, disabledWo
           {error}
         </p>
       ) : null}
-      <p className="text-[11px] text-muted-foreground">Don&rsquo;t share passwords, codes or card numbers. Answers are written by AI and can be wrong.</p>
+      <p className="text-2xs text-muted-foreground">Don&rsquo;t share passwords, codes or card numbers. Answers are written by AI and can be wrong.</p>
     </form>
   );
 }
@@ -548,7 +548,7 @@ export function AnswerCard({ companyId, card, compact = false, onTeam, onHealth,
         </ul>
       ) : null}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-[11px] text-muted-foreground" title={exactTime(card.readAt)}>
+        <span className="text-2xs text-muted-foreground" title={exactTime(card.readAt)}>
           <Clock className="mr-1 inline size-3 align-[-2px]" aria-hidden />
           Read {now ? whenWords(card.readAt, now).toLowerCase() : "earlier"}
         </span>
@@ -729,7 +729,7 @@ function EscalationForm({ companyId, conversation, draft, escalate, onCancel, on
     }
   }
 
-  const field = "w-full rounded-xl border border-border bg-card px-3 py-2 text-sm text-strong placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-brand-500";
+  const field = "w-full rounded-xl border border-border bg-card px-3 py-2 text-sm text-strong placeholder:text-placeholder focus-visible:outline-2 focus-visible:outline-brand-500";
   return (
     <form
       className="grid gap-3 rounded-2xl border border-brand-500/25 bg-brand-500/[0.03] p-4"
@@ -757,7 +757,7 @@ function EscalationForm({ companyId, conversation, draft, escalate, onCancel, on
               <li key={line}>{line}</li>
             ))}
           </ul>
-          <span className="text-[11px] text-muted-foreground">Read from your account by Selestial, not written by the assistant.</span>
+          <span className="text-2xs text-muted-foreground">Read from your account by Selestial, not written by the assistant.</span>
         </div>
       ) : null}
       <label className="grid gap-1 text-sm">

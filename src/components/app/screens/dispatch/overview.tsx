@@ -181,7 +181,7 @@ export function DispatchOverviewScreen() {
                 ) : null}
               </div>
               <div className="mt-4 rounded-xl border border-brand-500/30 bg-brand-500/5 px-3 py-2.5">
-                <p className="text-[11px] font-semibold tracking-[0.14em] text-brand-300 uppercase">Next</p>
+                <p className="text-xs font-semibold text-brand-300">Next</p>
                 <p className="mt-1 text-sm font-medium text-strong">{next.text}</p>
                 {next.jobId ? (
                   <Button className="mt-2" variant="outline" size="xs" onClick={() => openVisit(next.jobId!)}>

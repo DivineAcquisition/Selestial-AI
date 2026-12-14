@@ -252,7 +252,7 @@ function Composer({ threadId }: { threadId: Id<"emailThreads"> }) {
       <label className="text-sm font-medium text-strong" htmlFor={`reply-${threadId}`}>
         Reply
       </label>
-      <textarea id={`reply-${threadId}`} value={body} onChange={(event) => setBody(event.target.value)} rows={4} maxLength={10_000} className="block w-full rounded-lg border border-border bg-card px-3 py-2 text-sm text-strong" />
+      <textarea id={`reply-${threadId}`} value={body} onChange={(event) => setBody(event.target.value)} rows={4} maxLength={10_000} className="block w-full rounded-lg border border-field bg-(--field-bg) px-3 py-2 text-base sm:text-sm text-strong placeholder:text-placeholder" />
       <div className="flex items-center gap-3">
         <Button size="sm" type="submit" loading={busy} disabled={!body.trim()}>
           Send reply

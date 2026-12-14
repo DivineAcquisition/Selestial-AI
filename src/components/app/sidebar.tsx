@@ -149,7 +149,7 @@ function NavBadge({ badge }: { badge: Badge }) {
   const look = BADGE[badge.kind];
   const Icon = look.icon;
   return (
-    <span title={badge.label} className={cn("inline-flex max-w-full min-w-0 items-center gap-1 rounded-full border px-1.5 py-0.5 text-[10px] leading-none font-semibold", look.tone)}>
+    <span title={badge.label} className={cn("inline-flex max-w-full min-w-0 items-center gap-1 rounded-full border px-1.5 py-0.5 text-2xs leading-none font-semibold", look.tone)}>
       <Icon className="size-3 shrink-0" aria-hidden />
       <span className="sr-only">{look.word}: </span>
       <span className="min-w-0 truncate">{badge.label}</span>
@@ -158,7 +158,7 @@ function NavBadge({ badge }: { badge: Badge }) {
 }
 
 function NotBuilt({ quiet }: { quiet?: boolean }) {
-  return quiet ? <span className="sr-only"> (not built yet)</span> : <span className="shrink-0 rounded-full border border-dashed border-border px-1.5 py-0.5 text-[10px] leading-none font-medium whitespace-nowrap text-muted-foreground">Not built yet</span>;
+  return quiet ? <span className="sr-only"> (not built yet)</span> : <span className="shrink-0 rounded-full border border-dashed border-border px-1.5 py-0.5 text-2xs leading-none font-medium whitespace-nowrap text-muted-foreground">Not built yet</span>;
 }
 
 // ── Rows ────────────────────────────────────────────────────────────────────────────────────────────
@@ -178,8 +178,10 @@ const MARK = "flex size-6 shrink-0 items-center justify-center";
 const GUIDE = "ml-5 border-l border-border";
 /** A work tab's name starts in the name column: 8 + 24 + 10 = 42px from the row's edge, less the 21px guide. */
 const INSET = "pl-[1.3125rem]";
-const linked = "text-muted-foreground hover:bg-muted hover:text-strong focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500";
-const current = "bg-brand-950 text-brand-300";
+// Rows read in the sidebar's ink (darker than secondary text); the open page is filled lavender with a violet bar,
+// a stronger label and a violet icon, so it is found at a glance without relying on colour alone.
+const linked = "text-sidebar-foreground hover:bg-overlay/[0.05] hover:text-strong focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500 [&_svg]:text-muted-foreground hover:[&_svg]:text-strong";
+const current = "relative bg-brand-950 font-semibold text-brand-300 before:absolute before:inset-y-2 before:-left-3 before:w-[3px] before:rounded-r-full before:bg-brand-500";
 const arrow =
   "inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-strong focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500";
 
@@ -238,7 +240,7 @@ function ItemRow({ item, active, badge, onNavigate, onOpen, expanded, launcher }
 
 /** A work tab, or any link listed inside a group. Same height, same inset, everywhere. */
 function ChildRow({ href, label, on, onNavigate, trailing, ariaLabel, muted }: { href: string | null; label: string; on?: boolean; onNavigate?: () => void; trailing?: React.ReactNode; ariaLabel?: string; muted?: boolean }) {
-  const classes = cn("relative flex min-h-8 min-w-0 items-center gap-2 rounded-md py-1 pr-2 text-[13px]", INSET);
+  const classes = cn("relative flex min-h-8 min-w-0 items-center gap-2 rounded-md py-1 pr-2 text-xs", INSET);
   if (href === null) {
     return (
       <span className={cn(classes, "text-muted-foreground/70")} aria-disabled="true">
@@ -316,7 +318,7 @@ function AgentRow({ agent, open, active, facts, access, onToggle, onNavigate }: 
   const tabs = disclosedTabs(agent);
   const expandable = tabs.length > 0;
   // Included but not set up yet (Recruiter before its guided setup is finished): say so, never "active".
-  const status = access?.state === "awaiting_setup" ? <span className="text-[11px] leading-none font-medium text-[#5126c7]">Finish setup</span> : built ? badge ? <NavBadge badge={badge} /> : null : <span className="text-[11px] leading-none font-medium text-brand-300">Coming soon</span>;
+  const status = access?.state === "awaiting_setup" ? <span className="text-2xs leading-none font-medium text-[#5126c7]">Finish setup</span> : built ? badge ? <NavBadge badge={badge} /> : null : <span className="text-2xs leading-none font-medium text-brand-300">Coming soon</span>;
   const name = (
     <>
       <span className={MARK}>
@@ -466,7 +468,7 @@ function BusinessSelector({ company, businesses, activeId, onSwitch }: { company
         <span title={company} className="line-clamp-2 text-sm leading-snug font-semibold break-words text-strong">
           {company}
         </span>
-        <span className="block text-[11px] text-muted-foreground">Selestial</span>
+        <span className="block text-2xs text-muted-foreground">Selestial</span>
       </span>
     </>
   );
@@ -586,7 +588,7 @@ function DepartmentTabs({ selected, onSelect, panelId, tabId, holdsCurrent }: { 
 
 // ── The sidebar ─────────────────────────────────────────────────────────────────────────────────────
 
-const heading = "px-2 text-[11px] font-semibold tracking-[0.14em] text-muted-foreground uppercase";
+const heading = "px-2 text-xs font-semibold text-muted-foreground";
 
 /**
  * Keeps the open page's link on screen. It scrolls only when that link is out of view, and only when

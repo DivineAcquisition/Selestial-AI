@@ -163,7 +163,7 @@ export function Shortcuts() {
         {KEYS.map(([k, v]) => (
           <div key={k} className="contents">
             <dt>
-              <kbd className="rounded border border-border px-1 font-mono text-[10px]">{k}</kbd>
+              <kbd className="rounded border border-border px-1 font-mono text-2xs">{k}</kbd>
             </dt>
             <dd className="text-muted-foreground">{v}</dd>
           </div>

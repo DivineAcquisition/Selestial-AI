@@ -107,7 +107,7 @@ export function ImportStep() {
               </tbody>
             </table>
           </div>
-          <p className="text-[11px] text-muted-foreground">Duplicates you decided are counted where your choice puts them when they&apos;re written. &ldquo;Left out for now&rdquo; means waiting for your choice or a correction; they stay in Review &amp; fix.</p>
+          <p className="text-2xs text-muted-foreground">Duplicates you decided are counted where your choice puts them when they&apos;re written. &ldquo;Left out for now&rdquo; means waiting for your choice or a correction; they stay in Review &amp; fix.</p>
           {Object.keys(view.migration.summary).some((k) => !(IMPORTABLE as readonly string[]).includes(k)) ? <Note>Files with services, agreements or other records are kept with the migration but not imported. They&apos;re listed in your report as not transferred.</Note> : null}
           {readiness.blockers.map((b) => (
             <p key={b} className="flex items-center gap-2 text-xs text-warning-foreground">

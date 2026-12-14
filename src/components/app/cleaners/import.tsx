@@ -120,7 +120,7 @@ export function ImportScreen() {
           </label>
           <label className="grid gap-1.5 text-sm">
             <span className="font-medium text-strong">Or paste the rows, with a header row first</span>
-            <textarea value={text} onChange={(event) => setText(event.target.value)} rows={8} placeholder={SAMPLE} className="min-h-40 rounded-lg border border-border bg-card px-3 py-2 font-mono text-xs text-strong placeholder:text-muted-foreground/60 focus-visible:outline-2 focus-visible:outline-brand-500/30" />
+            <textarea value={text} onChange={(event) => setText(event.target.value)} rows={8} placeholder={SAMPLE} className="min-h-40 rounded-lg border border-field bg-(--field-bg) px-3 py-2 font-mono text-xs text-strong placeholder:text-placeholder focus-visible:outline-2 focus-visible:outline-brand-500/30" />
           </label>
           <FormError message={error} />
           <div className="flex flex-wrap items-center justify-between gap-2">

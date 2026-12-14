@@ -44,7 +44,7 @@ function Flow({ counts }: { counts: TeamAgent["counts"] }) {
       {stages.map((stage, index) => (
         <li key={stage.label} className="flex items-center gap-1">
           {index > 0 ? <span className="h-px w-2 bg-border" aria-hidden /> : null}
-          <span className={cn("inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium", stage.count > 0 ? stage.on : "border-border text-muted-foreground")}>
+          <span className={cn("inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-2xs font-medium", stage.count > 0 ? stage.on : "border-border text-muted-foreground")}>
             <span className="tabular-nums">{stage.count}</span>
             {stage.label}
           </span>

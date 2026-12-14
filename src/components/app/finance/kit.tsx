@@ -1,6 +1,7 @@
 "use client";
 
-import { motion, useReducedMotion } from "motion/react";
+import { motion } from "motion/react";
+import { useCalm } from "@/components/motion/preferences";
 import { useId, useState } from "react";
 
 import { StatusPill, type StatusTone } from "@/components/app/agentic/status";
@@ -34,7 +35,7 @@ export function Amount({ cents, className, muted }: { cents: number; className?:
   return <span className={cn("tabular-nums", muted ? "text-muted-foreground" : "text-strong", className)}>{usd(cents)}</span>;
 }
 
-export const eyebrow = "text-[11px] font-semibold tracking-[0.12em] text-muted-foreground uppercase";
+export const eyebrow = "text-xs font-semibold text-muted-foreground";
 
 export function Section({ title, description, action, children, className, flush }: { title: string; description?: string; action?: React.ReactNode; children: React.ReactNode; className?: string; flush?: boolean }) {
   return (
@@ -87,7 +88,7 @@ function niceMax(value: number): number {
  * tooltip and in the table that follows the chart for screen readers.
  */
 export function TrendChart({ weeks }: { weeks: Week[] }) {
-  const reduced = useReducedMotion();
+  const reduced = useCalm();
   const [hover, setHover] = useState<number | null>(null);
   const titleId = useId();
   const max = niceMax(Math.max(...weeks.flatMap((w) => [w.collectedCents, w.invoicedCents])));
@@ -117,7 +118,7 @@ export function TrendChart({ weeks }: { weeks: Week[] }) {
           {ticks.map((tick) => (
             <g key={tick}>
               <line x1={PAD.left} x2={W - PAD.right} y1={y(tick)} y2={y(tick)} className="stroke-border" strokeWidth={1} />
-              <text x={PAD.left - 8} y={y(tick)} dy="0.32em" textAnchor="end" className="fill-muted-foreground text-[11px] tabular-nums">
+              <text x={PAD.left - 8} y={y(tick)} dy="0.32em" textAnchor="end" className="fill-muted-foreground text-2xs tabular-nums">
                 {usdShort(tick)}
               </text>
             </g>
@@ -139,7 +140,7 @@ export function TrendChart({ weeks }: { weeks: Week[] }) {
                   <motion.path d={path(cx - bar - 1, inv)} fill="color-mix(in oklab, var(--fin-chart) 12%, transparent)" stroke="var(--fin-chart)" strokeWidth={1.5} initial={reduced ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.4, delay: i * 0.03 }} />
                 ) : null}
                 {col > 0 ? <motion.path d={path(cx + 1, col)} fill="var(--fin-chart)" initial={reduced ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.4, delay: i * 0.03 + 0.05 }} /> : null}
-                <text x={cx} y={H - 6} textAnchor="middle" className={cn("text-[11px]", hover === i ? "fill-foreground" : "fill-muted-foreground")}>
+                <text x={cx} y={H - 6} textAnchor="middle" className={cn("text-2xs", hover === i ? "fill-foreground" : "fill-muted-foreground")}>
                   {week.label}
                 </text>
               </g>

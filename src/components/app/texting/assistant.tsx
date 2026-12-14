@@ -22,7 +22,7 @@ export function Assistant() {
     <div className="grid gap-5 text-sm">
       {step !== "review" && step !== "progress" ? (
         <section className="grid gap-2" aria-label="Checks">
-          <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">On this step</h3>
+          <h3 className="text-xs font-semibold text-muted-foreground">On this step</h3>
           <Needs items={issues} />
         </section>
       ) : null}
@@ -30,18 +30,18 @@ export function Assistant() {
       <Recommendations step={step} />
 
       <section className="grid gap-2" aria-label={step === "review" ? "What it costs" : step === "progress" ? "What happens next" : "Preview"}>
-        <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{step === "review" ? "What it costs" : step === "progress" ? "What happens next" : "Preview"}</h3>
+        <h3 className="text-xs font-semibold text-muted-foreground">{step === "review" ? "What it costs" : step === "progress" ? "What happens next" : "Preview"}</h3>
         <Preview name={name} />
       </section>
 
       {notes.length ? (
         <section className="grid gap-2" aria-label="What Selestial did">
-          <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">What I did</h3>
+          <h3 className="text-xs font-semibold text-muted-foreground">What I did</h3>
           <ul className="grid gap-2">
             {notes.map((note) => (
               <li key={note.key} className="rounded-lg bg-muted/50 px-3 py-2 text-xs text-strong">
                 {note.words}
-                <span className="mt-0.5 block text-[11px] text-muted-foreground">{when(note.at)}</span>
+                <span className="mt-0.5 block text-2xs text-muted-foreground">{when(note.at)}</span>
               </li>
             ))}
           </ul>

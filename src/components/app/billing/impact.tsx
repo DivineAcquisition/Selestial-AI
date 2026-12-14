@@ -190,11 +190,11 @@ function PeriodPicker({ kind, custom, onChange, view }: { kind: PeriodKind; cust
         >
           <label className="grid gap-1 text-xs text-muted-foreground">
             From
-            <input type="date" value={from} max={todayIso()} onChange={(event) => setFrom(event.target.value)} className="h-9 rounded-lg border border-border bg-background px-2 text-sm text-strong" />
+            <input type="date" value={from} max={todayIso()} onChange={(event) => setFrom(event.target.value)} className="h-9 rounded-lg border border-field bg-(--field-bg) px-2 text-base sm:text-sm text-strong placeholder:text-placeholder" />
           </label>
           <label className="grid gap-1 text-xs text-muted-foreground">
             To
-            <input type="date" value={to} onChange={(event) => setTo(event.target.value)} className="h-9 rounded-lg border border-border bg-background px-2 text-sm text-strong" />
+            <input type="date" value={to} onChange={(event) => setTo(event.target.value)} className="h-9 rounded-lg border border-field bg-(--field-bg) px-2 text-base sm:text-sm text-strong placeholder:text-placeholder" />
           </label>
           <Button type="submit" size="sm" disabled={!from || !to || problem !== null}>
             Show period
@@ -333,7 +333,7 @@ function StaffPay({ view }: { view: View }) {
                       setSaved(false);
                       setDraft((prev) => ({ ...prev, [row.role]: event.target.value }));
                     }}
-                    className="h-9 w-28 rounded-lg border border-border bg-background px-2 text-right text-sm text-strong tabular-nums"
+                    className="h-9 w-28 rounded-lg border border-field bg-(--field-bg) px-2 text-right text-base sm:text-sm text-strong tabular-nums placeholder:text-placeholder"
                   />
                   per hour
                 </span>
@@ -430,13 +430,13 @@ function Agents({ view, onActivity }: { view: View; onActivity: (agent: string) 
                 <div className="grid gap-4 border-t border-border px-4 py-4 sm:px-5">
                   {outcomes.length ? (
                     <div>
-                      <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Verified outcomes</p>
+                      <p className="text-xs font-semibold text-muted-foreground">Verified outcomes</p>
                       <TaskRows tasks={outcomes} />
                     </div>
                   ) : null}
                   {activity.length ? (
                     <div>
-                      <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Activity</p>
+                      <p className="text-xs font-semibold text-muted-foreground">Activity</p>
                       <TaskRows tasks={activity} />
                     </div>
                   ) : null}
@@ -656,7 +656,7 @@ function Activity({ view, agent, onAgent }: { view: View; agent: string | null; 
                     <td className="px-2 py-2 whitespace-nowrap text-strong">{row.agentName}</td>
                     <td className="px-2 py-2 text-strong">
                       {row.what}
-                      {row.kind === "outcome" ? <span className="ml-2 rounded-full bg-brand-500/10 px-1.5 py-0.5 text-[11px] font-medium text-brand-700">Outcome</span> : null}
+                      {row.kind === "outcome" ? <span className="ml-2 rounded-full bg-brand-500/10 px-1.5 py-0.5 text-2xs font-medium text-brand-700">Outcome</span> : null}
                     </td>
                     <td className="max-w-48 truncate px-2 py-2 text-muted-foreground">{row.subject ?? "—"}</td>
                     <td className="px-2 py-2 text-right whitespace-nowrap text-muted-foreground tabular-nums">{row.minutes === null ? <span title={row.includedIn ? `Part of ${row.includedIn}` : undefined}>Included</span> : `${row.minutes} min`}</td>
@@ -765,7 +765,7 @@ function AssumptionsDrawer({ open, onOpenChange, view, whatIf, onWhatIf }: { ope
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
           <p className="text-sm text-muted-foreground">Estimated hours are the number of tasks times the minutes each would take a person, divided by 60. Labor cost is those hours times the hourly rate. These are modeling assumptions, not measured time and not market benchmarks.</p>
 
-          <h4 className="mt-5 text-xs font-semibold tracking-wide text-muted-foreground uppercase">Hourly rates</h4>
+          <h4 className="mt-5 text-xs font-semibold text-muted-foreground">Hourly rates</h4>
           <ul className="mt-2 grid gap-3">
             {a.rates.map((rate) => (
               <li key={rate.role} className="grid gap-1">
@@ -773,7 +773,7 @@ function AssumptionsDrawer({ open, onOpenChange, view, whatIf, onWhatIf }: { ope
                   {rate.label}
                   <span className="flex items-center gap-1 text-muted-foreground">
                     $
-                    <input inputMode="decimal" aria-label={`${rate.label}, dollars per hour`} value={rates[rate.role] ?? String(rate.cents / 100)} onChange={(event) => setRates((prev) => ({ ...prev, [rate.role]: event.target.value }))} className="h-8 w-20 rounded-lg border border-border bg-background px-2 text-right text-sm text-strong tabular-nums" />
+                    <input inputMode="decimal" aria-label={`${rate.label}, dollars per hour`} value={rates[rate.role] ?? String(rate.cents / 100)} onChange={(event) => setRates((prev) => ({ ...prev, [rate.role]: event.target.value }))} className="h-8 w-20 rounded-lg border border-field bg-(--field-bg) px-2 text-right text-base sm:text-sm text-strong tabular-nums placeholder:text-placeholder" />
                     /h
                   </span>
                 </label>
@@ -787,7 +787,7 @@ function AssumptionsDrawer({ open, onOpenChange, view, whatIf, onWhatIf }: { ope
             ))}
           </ul>
 
-          <h4 className="mt-6 text-xs font-semibold tracking-wide text-muted-foreground uppercase">Minutes per task</h4>
+          <h4 className="mt-6 text-xs font-semibold text-muted-foreground">Minutes per task</h4>
           {byAgent.map((name) => (
             <div key={name} className="mt-3">
               <p className="text-sm font-semibold text-strong">{name}</p>
@@ -799,11 +799,11 @@ function AssumptionsDrawer({ open, onOpenChange, view, whatIf, onWhatIf }: { ope
                       <div className="flex items-center justify-between gap-3 text-sm">
                         <span className="min-w-0 text-strong">
                           {task.label}
-                          {task.kind === "outcome" ? <span className="ml-1.5 text-[11px] text-brand-700">Outcome</span> : null}
+                          {task.kind === "outcome" ? <span className="ml-1.5 text-2xs text-brand-700">Outcome</span> : null}
                         </span>
                         {task.editable ? (
                           <span className="flex shrink-0 items-center gap-1 text-muted-foreground">
-                            <input inputMode="numeric" aria-label={`${task.label}, minutes`} value={minutes[task.id] ?? String(task.minutes)} onChange={(event) => setMinutes((prev) => ({ ...prev, [task.id]: event.target.value }))} className="h-8 w-16 rounded-lg border border-border bg-background px-2 text-right text-sm text-strong tabular-nums" />
+                            <input inputMode="numeric" aria-label={`${task.label}, minutes`} value={minutes[task.id] ?? String(task.minutes)} onChange={(event) => setMinutes((prev) => ({ ...prev, [task.id]: event.target.value }))} className="h-8 w-16 rounded-lg border border-field bg-(--field-bg) px-2 text-right text-base sm:text-sm text-strong tabular-nums placeholder:text-placeholder" />
                             min
                           </span>
                         ) : (
@@ -820,7 +820,7 @@ function AssumptionsDrawer({ open, onOpenChange, view, whatIf, onWhatIf }: { ope
             </div>
           ))}
 
-          <h4 className="mt-6 text-xs font-semibold tracking-wide text-muted-foreground uppercase">Never counted</h4>
+          <h4 className="mt-6 text-xs font-semibold text-muted-foreground">Never counted</h4>
           <ul className="mt-2 grid list-disc gap-1 pl-5 text-xs text-muted-foreground">
             {a.excluded.map((line) => (
               <li key={line}>{line}</li>
@@ -829,7 +829,7 @@ function AssumptionsDrawer({ open, onOpenChange, view, whatIf, onWhatIf }: { ope
 
           {a.history.length ? (
             <>
-              <h4 className="mt-6 text-xs font-semibold tracking-wide text-muted-foreground uppercase">Saved versions</h4>
+              <h4 className="mt-6 text-xs font-semibold text-muted-foreground">Saved versions</h4>
               <ul className="mt-2 grid gap-1 text-xs text-muted-foreground">
                 {a.history.map((row) => (
                   <li key={row.version}>
@@ -841,12 +841,12 @@ function AssumptionsDrawer({ open, onOpenChange, view, whatIf, onWhatIf }: { ope
               <p className="mt-1 text-xs text-muted-foreground">Saving adds a version. Earlier versions are kept, so a past period can be shown as it was.</p>
             </>
           ) : null}
-          <p className="mt-6 text-[11px] text-muted-foreground">Task definitions: {a.registryVersion}. {editable.length} of {a.tasks.length} tasks have their own minutes.</p>
+          <p className="mt-6 text-2xs text-muted-foreground">Task definitions: {a.registryVersion}. {editable.length} of {a.tasks.length} tasks have their own minutes.</p>
         </div>
         <div className="grid gap-2 border-t border-border px-4 py-3">
           {problem ? <p className="text-xs text-destructive-foreground">{problem}</p> : null}
           {saved ? <p className="text-xs text-strong">Saved as version {saved}.</p> : null}
-          <input value={note} onChange={(event) => setNote(event.target.value)} maxLength={200} placeholder="Note for this version (optional)" aria-label="Note for this version" className="h-8 rounded-lg border border-border bg-background px-2 text-sm" />
+          <input value={note} onChange={(event) => setNote(event.target.value)} maxLength={200} placeholder="Note for this version (optional)" aria-label="Note for this version" className="h-8 rounded-lg border border-field bg-(--field-bg) px-2 text-base sm:text-sm placeholder:text-placeholder" />
           <div className="flex flex-wrap gap-2">
             <Button
               size="sm"

@@ -117,7 +117,7 @@ function ConnectForm({ onCancel, initial }: { onCancel?: () => void; initial?: {
 
       <label className="grid gap-1.5">
         <span className="text-sm font-medium text-strong">Only read one label (optional)</span>
-        <input value={label} onChange={(e) => setLabel(e.target.value)} maxLength={200} placeholder="For example: Hiring" className="h-10 rounded-lg border border-border bg-card px-3 text-sm text-strong" />
+        <input value={label} onChange={(e) => setLabel(e.target.value)} maxLength={200} placeholder="For example: Hiring" className="h-10 rounded-lg border border-field bg-(--field-bg) px-3 text-base sm:text-sm text-strong placeholder:text-placeholder" />
         <span className="text-xs text-muted-foreground">Leave empty to read the whole inbox. Mail outside the label is never opened.</span>
       </label>
 
@@ -268,7 +268,7 @@ function InboxCard({ inbox, owner }: { inbox: Inbox; owner: boolean }) {
 
       {inbox.findings && inbox.status !== "disconnected" ? (
         <div className="rounded-lg border border-border bg-muted/40 p-3">
-          <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">What Recruiter found</p>
+          <p className="text-xs font-semibold text-muted-foreground">What Recruiter found</p>
           {inbox.findings.read === 0 ? (
             <p className="mt-1 text-sm text-muted-foreground">{inbox.lastReadAt ? "No hiring mail in the time it read." : "Reading for the first time…"}</p>
           ) : (

@@ -46,7 +46,7 @@ export function QualityCorrectionsScreen() {
                   </div>
                   <ol className="grid grid-cols-3 gap-1 sm:grid-cols-6" aria-label="Where the correction stands">
                     {STEPS.map((step, i) => (
-                      <li key={step} className={`rounded-md border px-2 py-1 text-center text-[11px] ${i <= reached && reached >= 0 ? "border-brand-500/40 bg-brand-500/10 text-strong" : "border-border text-muted-foreground"}`}>
+                      <li key={step} className={`rounded-md border px-2 py-1 text-center text-2xs ${i <= reached && reached >= 0 ? "border-brand-500/40 bg-brand-500/10 text-strong" : "border-border text-muted-foreground"}`}>
                         {STEP_WORDS[step]}
                         <span className="sr-only">{i <= reached && reached >= 0 ? ": reached" : ": not yet"}</span>
                       </li>

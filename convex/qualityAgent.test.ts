@@ -249,6 +249,17 @@ describe("cases, findings and corrections", () => {
     await expect(manager.query(api.quality.caseDetail, { companyId: s.companyId, caseId: qcase._id })).rejects.toThrow();
     expect((await manager.query(api.quality.cases, { companyId: s.companyId })).hidden).toBe(1);
     expect((await s.caseDetail(qcase._id)).serious?.reason).toContain("broke");
+    // Home, the event stream and the detail drawer respect the same access as the case.
+    const task = await s.t.run(async ctx => (await ctx.db.query("tasks").collect()).find(row => row.key === `quality.case:${qcase._id}`)!);
+    const args = { companyId: s.companyId, asOf: Date.now() };
+    const ref = { kind: "task" as const, id: task._id };
+    const team = await manager.query(api.overview.team, { companyId: s.companyId });
+    expect(JSON.stringify(team)).not.toContain(task._id);
+    expect(JSON.stringify(await s.as.query(api.overview.team, { companyId: s.companyId }))).toContain(task._id);
+    expect((await s.as.query(api.details.activity, { ...args, limit: 100 })).some(e => e.ref?.id === task._id)).toBe(true);
+    expect((await manager.query(api.details.activity, { ...args, limit: 100 })).some(e => e.ref?.id === task._id)).toBe(false);
+    await expect(manager.query(api.details.get, { ...args, ref })).rejects.toThrow();
+    await expect(s.as.query(api.details.get, { ...args, ref })).resolves.toBeDefined();
     // Closing needs the Owner's recorded decision first.
     await expect(s.as.mutation(api.quality.close, { companyId: s.companyId, caseId: qcase._id, code: "serious_decided" })).rejects.toThrow(/decision/);
     await s.as.mutation(api.quality.recordSeriousDecision, { companyId: s.companyId, caseId: qcase._id, text: "Spoke with the customer and the cleaner; the Owner is handling it with the customer directly.", continueOperations: false });

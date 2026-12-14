@@ -26,7 +26,7 @@ const inDay = (item: Item, from: number, to: number) => item.startsAt < to && Ma
 
 function StripChip({ item, timezone, onOpen }: { item: Item; timezone: string; onOpen: Open }) {
   return (
-    <button type="button" onClick={() => onOpen(item)} aria-label={itemLabel(item, timezone)} className={cn("flex w-full min-w-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-left text-[11px] leading-tight focus-visible:outline-2 focus-visible:outline-brand-500", blockClass(item))}>
+    <button type="button" onClick={() => onOpen(item)} aria-label={itemLabel(item, timezone)} className={cn("flex w-full min-w-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-left text-2xs leading-tight focus-visible:outline-2 focus-visible:outline-brand-500", blockClass(item))}>
       {item.timing === "due" ? <Flag className="size-3 shrink-0 opacity-70" aria-hidden /> : <TimingMark item={item} />}
       <span className="min-w-0 truncate font-medium">{item.timing === "due" && !item.allDay ? `${clock(item.startsAt, timezone)} ` : ""}{item.title}</span>
     </button>
@@ -81,14 +81,14 @@ export function TimeGrid({ range, items, timezone, now, onOpen, dense, canMove, 
       </p>
       <div className={cn(days.length > 1 && "min-w-[52rem]")}>
         <div className={cn("sticky top-0 z-10 grid border-b border-border bg-card", cols)}>
-          <div className="border-r border-border px-1 py-2 text-[10px] leading-tight text-muted-foreground" title="Times are shown on the company's clock">
+          <div className="border-r border-border px-1 py-2 text-2xs leading-tight text-muted-foreground" title="Times are shown on the company's clock">
             {new Intl.DateTimeFormat("en-US", { timeZone: timezone, timeZoneName: "short" }).formatToParts(new Date(range.from)).find((part) => part.type === "timeZoneName")?.value}
           </div>
           {days.map((day) => {
             const today = isToday(day.from, now, timezone);
             return (
               <div key={day.from} className="border-r border-border/60 px-2 py-1.5 last:border-r-0">
-                <p className={cn("text-[11px] font-semibold tracking-wide uppercase", today ? "text-brand-300" : "text-muted-foreground")}>{new Intl.DateTimeFormat("en-US", { timeZone: timezone, weekday: "short" }).format(new Date(day.from))}</p>
+                <p className={cn("text-xs font-semibold", today ? "text-brand-300" : "text-muted-foreground")}>{new Intl.DateTimeFormat("en-US", { timeZone: timezone, weekday: "short" }).format(new Date(day.from))}</p>
                 <p className={cn("text-lg leading-tight font-semibold tabular-nums", today ? "text-brand-300" : "text-strong")}>
                   {today ? <span className="sr-only">Today, </span> : null}
                   {Number(localDate(day.from, timezone).slice(8))}
@@ -100,7 +100,7 @@ export function TimeGrid({ range, items, timezone, now, onOpen, dense, canMove, 
 
         {strip.length > 0 ? (
           <div className={cn("grid border-b border-border bg-muted/30", cols)}>
-            <div className="border-r border-border px-1 py-1.5 text-[10px] text-muted-foreground">All day · due</div>
+            <div className="border-r border-border px-1 py-1.5 text-2xs text-muted-foreground">All day · due</div>
             {days.map((day) => (
               <div key={day.from} className="grid content-start gap-0.5 border-r border-border/60 p-1 last:border-r-0">
                 {strip.filter((item) => inDay(item, day.from, day.to)).map((item) => (
@@ -114,7 +114,7 @@ export function TimeGrid({ range, items, timezone, now, onOpen, dense, canMove, 
         <div className={cn("relative grid", cols)} style={{ height }}>
           <div className="relative border-r border-border">
             {hours.map((minute) => (
-              <span key={minute} className="absolute right-1.5 -translate-y-1/2 text-[10px] text-muted-foreground tabular-nums first:translate-y-0" style={{ top: y(minute) }}>
+              <span key={minute} className="absolute right-1.5 -translate-y-1/2 text-2xs text-muted-foreground tabular-nums first:translate-y-0" style={{ top: y(minute) }}>
                 {minute === first ? "" : HOUR_LABEL(minute)}
               </span>
             ))}
@@ -133,7 +133,7 @@ export function TimeGrid({ range, items, timezone, now, onOpen, dense, canMove, 
                     type="button"
                     onClick={() => onOpen(row.item)}
                     aria-label={itemLabel(row.item, timezone)}
-                    className={cn("absolute inset-x-0 flex flex-col justify-start overflow-hidden border-y border-border/40 px-1 text-left text-[10px] text-strong/70 focus-visible:outline-2 focus-visible:outline-brand-500", HATCH)}
+                    className={cn("absolute inset-x-0 flex flex-col justify-start overflow-hidden border-y border-border/40 px-1 text-left text-2xs text-strong/70 focus-visible:outline-2 focus-visible:outline-brand-500", HATCH)}
                     style={{ top: y(row.top), height: Math.max(y(row.bottom) - y(row.top), 12) }}
                   >
                     <span className="block truncate">{row.item.title}</span>
@@ -201,7 +201,7 @@ export function TimeGrid({ range, items, timezone, now, onOpen, dense, canMove, 
                       aria-keyshortcuts={movable ? "Alt+ArrowUp Alt+ArrowDown Alt+ArrowLeft Alt+ArrowRight Alt+Shift+ArrowUp Alt+Shift+ArrowDown" : undefined}
                       aria-describedby={movable ? moveHint : undefined}
                       className={cn(
-                        "absolute flex flex-col items-stretch justify-start overflow-hidden rounded-md px-1.5 py-1 text-left text-[11px] leading-tight shadow-[0_1px_0_rgba(0,0,0,0.04)] focus-visible:z-20 focus-visible:outline-2 focus-visible:outline-brand-500",
+                        "absolute flex flex-col items-stretch justify-start overflow-hidden rounded-md px-1.5 py-1 text-left text-2xs leading-tight shadow-[0_1px_0_rgba(0,0,0,0.04)] focus-visible:z-20 focus-visible:outline-2 focus-visible:outline-brand-500",
                         blockClass(item),
                         item.problems.length > 0 && "ring-1 ring-destructive/50",
                         row.continuesBefore && "rounded-t-none",
@@ -254,7 +254,7 @@ export function MonthGrid({ range, items, timezone, now, onOpen, onDay }: { rang
         <thead>
           <tr>
             {weeks[0].map((day) => (
-              <th key={day} scope="col" className="border-b border-border px-2 py-1.5 text-left text-[11px] font-semibold tracking-wide text-strong/70 uppercase">
+              <th key={day} scope="col" className="border-b border-border px-2 py-1.5 text-left text-2xs font-semibold text-strong/70">
                 {new Intl.DateTimeFormat("en-US", { timeZone: timezone, weekday: "short" }).format(new Date(day))}
               </th>
             ))}
@@ -277,18 +277,18 @@ export function MonthGrid({ range, items, timezone, now, onOpen, onDay }: { rang
                     </button>
                     <div className="grid gap-0.5">
                       {mine.slice(0, MONTH_LIMIT).map((item) => (
-                        <button key={item.key} type="button" onClick={() => onOpen(item)} aria-label={itemLabel(item, timezone)} className={cn("flex min-h-6 min-w-0 items-center gap-1 rounded px-1 py-px text-left text-[11px] leading-tight focus-visible:outline-2 focus-visible:outline-brand-500", blockClass(item))}>
+                        <button key={item.key} type="button" onClick={() => onOpen(item)} aria-label={itemLabel(item, timezone)} className={cn("flex min-h-6 min-w-0 items-center gap-1 rounded px-1 py-px text-left text-2xs leading-tight focus-visible:outline-2 focus-visible:outline-brand-500", blockClass(item))}>
                           <TimingMark item={item} />
                           <span className={cn("shrink-0 tabular-nums", QUIET)}>{item.allDay ? "" : clock(item.startsAt, timezone).replace(":00", "").replace(" ", "").toLowerCase()}</span>
                           <span className="min-w-0 truncate font-medium">{item.title}</span>
                         </button>
                       ))}
                       {mine.length > MONTH_LIMIT ? (
-                        <button type="button" onClick={() => onDay(date)} className="min-h-6 rounded px-1 text-left text-[11px] font-medium text-brand-300 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500">
+                        <button type="button" onClick={() => onDay(date)} className="min-h-6 rounded px-1 text-left text-2xs font-medium text-brand-300 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500">
                           {mine.length - MONTH_LIMIT} more
                         </button>
                       ) : null}
-                      {away > 0 ? <span className={cn("px-1 text-[10px]", QUIET)}>{away} away</span> : null}
+                      {away > 0 ? <span className={cn("px-1 text-2xs", QUIET)}>{away} away</span> : null}
                     </div>
                   </td>
                 );
@@ -399,10 +399,10 @@ export function TeamLanes({ data, range, items, timezone, onOpen, cleanerIds }: 
     <div className="overflow-x-auto">
       <div className="min-w-[46rem]">
         <div className="grid grid-cols-[9rem_1fr] border-b border-border bg-muted sm:grid-cols-[11rem_1fr]">
-          <div className={cn("border-r border-border px-3 py-1.5 text-[11px] font-semibold", QUIET)}>{timezone}</div>
+          <div className={cn("border-r border-border px-3 py-1.5 text-2xs font-semibold", QUIET)}>{timezone}</div>
           <div className="relative h-7">
             {hours.slice(0, -1).map((hour) => (
-              <span key={hour} className={cn("absolute top-1.5 pl-1 text-[11px] tabular-nums", QUIET)} style={{ left: `${pos(hour)}%` }}>
+              <span key={hour} className={cn("absolute top-1.5 pl-1 text-2xs tabular-nums", QUIET)} style={{ left: `${pos(hour)}%` }}>
                 {HOUR_LABEL(hour)}
               </span>
             ))}

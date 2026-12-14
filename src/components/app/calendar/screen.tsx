@@ -103,7 +103,7 @@ function FilterSelect({ label, value, options, onChange }: { label: string; valu
   const id = useId();
   return (
     <div className="grid min-w-[10rem] flex-1 gap-1 sm:max-w-[14rem]">
-      <span id={id} className="text-[11px] font-medium text-muted-foreground">
+      <span id={id} className="text-2xs font-medium text-muted-foreground">
         {label}
       </span>
       <Select aria-labelledby={id} value={value ?? ""} onValueChange={(next) => onChange(next || null)} options={options} emptyLabel="Any" placeholder="Any" searchable="auto" density="compact" />
@@ -115,7 +115,7 @@ function FilterSelect({ label, value, options, onChange }: { label: string; valu
 
 type Creating = "visit" | "interview" | "task" | "hours" | EventKind;
 
-const MENU_GROUP = "px-3 pt-2 pb-1 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase";
+const MENU_GROUP = "px-3 pt-2 pb-1 text-xs font-semibold text-muted-foreground";
 
 /**
  * Everything Calendar can create, each through its own workflow: a booking through Sales, a visit
@@ -425,7 +425,7 @@ export function CalendarScreen() {
     <div className="grid gap-3">
       {/* The toolbar: compact, and it wraps rather than scrolls on a narrow screen. */}
       <header className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <h1 className="mr-1 font-heading text-2xl tracking-tight text-strong">Calendar</h1>
+        <h1 className="mr-1 font-heading text-[1.625rem] leading-8 text-strong">Calendar</h1>
         <div className="flex items-center gap-1">
           <Button variant="outline" size="sm" onClick={() => update({ date: null })} aria-keyshortcuts="T">
             Today
@@ -477,7 +477,7 @@ export function CalendarScreen() {
           <Button variant="outline" size="sm" onClick={() => setFiltersOpen((before) => !before)} aria-expanded={filtersOpen} aria-controls="calendar-filters">
             <FunnelIcon aria-hidden />
             Filters
-            {activeFilters > 0 ? <span className="rounded-full bg-brand-500 px-1.5 text-[10px] font-semibold text-white tabular-nums">{activeFilters}</span> : null}
+            {activeFilters > 0 ? <span className="rounded-full bg-brand-500 px-1.5 text-2xs font-semibold text-white tabular-nums">{activeFilters}</span> : null}
           </Button>
           <Button variant="ghost" size="icon-sm" className="hidden xl:inline-flex" aria-label={railOpen ? "Hide Needs attention" : "Show Needs attention"} aria-pressed={railOpen} onClick={() => setRailOpen((before) => !before)}>
             <PanelLeftIcon className="rotate-180" aria-hidden />
@@ -493,7 +493,7 @@ export function CalendarScreen() {
       {filtersOpen ? (
         <section id="calendar-filters" aria-label="Filters" className="grid gap-3 rounded-2xl border border-border bg-card p-3 sm:p-4">
           <fieldset className="flex flex-wrap gap-1.5">
-            <legend className="mb-1.5 text-[11px] font-medium text-muted-foreground">Show</legend>
+            <legend className="mb-1.5 text-2xs font-medium text-muted-foreground">Show</legend>
             {LAYER_IDS.filter((layer) => allowed.includes(layer)).map((layer) => {
               const on = layers.includes(layer);
               return (

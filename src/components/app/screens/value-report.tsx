@@ -32,7 +32,7 @@ const plural = (n: number, word: string) => `${n.toLocaleString("en-US")} ${word
 function Stat({ label, value, note, testId }: { label: string; value: string; note: string; testId: string }) {
   return (
     <div className="flex min-w-0 flex-col gap-1 rounded-xl border border-border bg-background p-4" data-testid={testId}>
-      <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{label}</p>
+      <p className="text-xs font-medium text-muted-foreground">{label}</p>
       <p className="font-heading text-2xl tracking-tight text-strong tabular-nums">{value}</p>
       <p className="text-xs text-muted-foreground">{note}</p>
     </div>

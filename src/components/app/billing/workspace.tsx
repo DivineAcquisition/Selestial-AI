@@ -179,7 +179,7 @@ function PaymentMethods({ overview }: { overview: Overview }) {
           return (
             <li key={method.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-3 py-2.5">
               <div className="flex min-w-0 items-center gap-3">
-                <span aria-hidden className="grid h-8 w-12 shrink-0 place-items-center rounded-md border border-border bg-muted text-[10px] font-semibold uppercase tracking-wide text-strong">
+                <span aria-hidden className="grid h-8 w-12 shrink-0 place-items-center rounded-md border border-border bg-muted text-2xs font-semibold text-strong">
                   {method.kind === "card" ? (BRANDS[method.brand] ?? method.brand).slice(0, 4) : method.kind === "link" ? "Link" : "Bank"}
                 </span>
                 <div className="min-w-0 text-sm">
@@ -281,7 +281,7 @@ function BillingInformation({ details, taxStatus, hasCustomer }: { details: Deta
   const field = (label: string, value: string, set: (value: string) => void, props: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
     <label className="grid gap-1 text-sm">
       <span className="text-xs text-muted-foreground">{label}</span>
-      <input className="h-9 rounded-lg border border-border bg-card px-3 text-strong" value={value} onChange={(event) => set(event.target.value)} {...props} />
+      <input className="h-9 rounded-lg border border-field bg-(--field-bg) px-3 text-strong placeholder:text-placeholder" value={value} onChange={(event) => set(event.target.value)} {...props} />
     </label>
   );
   const address = details?.address;
@@ -344,7 +344,7 @@ function BillingInformation({ details, taxStatus, hasCustomer }: { details: Deta
                   </option>
                 ))}
               </select>
-              <input aria-label="Tax ID" className="h-9 min-w-0 flex-1 rounded-lg border border-border bg-card px-3 text-sm" placeholder="Add a tax ID" value={form.taxValue} onChange={(event) => setForm({ ...form, taxValue: event.target.value })} />
+              <input aria-label="Tax ID" className="h-9 min-w-0 flex-1 rounded-lg border border-field bg-(--field-bg) px-3 text-base sm:text-sm placeholder:text-placeholder" placeholder="Add a tax ID" value={form.taxValue} onChange={(event) => setForm({ ...form, taxValue: event.target.value })} />
             </div>
           </div>
           <div className="grid gap-3 rounded-xl border border-border bg-muted/30 p-3 sm:grid-cols-2">

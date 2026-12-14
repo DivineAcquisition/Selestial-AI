@@ -192,10 +192,10 @@ export const Composer = forwardRef<ComposerHandle, { thread: Thread; overview: O
           >
             {m === "note" ? <NotebookPenIcon aria-hidden className="size-3.5" /> : <SendIcon aria-hidden className="size-3.5" />}
             {m === "reply" ? "Reply" : "Note"}
-            <kbd className="ms-1 hidden rounded border border-border px-1 text-[10px] font-normal text-muted-foreground sm:inline">{m === "reply" ? "R" : "N"}</kbd>
+            <kbd className="ms-1 hidden rounded border border-border px-1 text-2xs font-normal text-muted-foreground sm:inline">{m === "reply" ? "R" : "N"}</kbd>
           </button>
         ))}
-        <span className="ms-auto text-[11px] text-muted-foreground">{isNote ? "Only your team sees notes. Type @ to tell someone." : thread.channel === "rcs" ? "RCS" : "SMS"}</span>
+        <span className="ms-auto text-2xs text-muted-foreground">{isNote ? "Only your team sees notes. Type @ to tell someone." : thread.channel === "rcs" ? "RCS" : "SMS"}</span>
       </div>
 
       {editing ? (
@@ -270,7 +270,7 @@ export const Composer = forwardRef<ComposerHandle, { thread: Thread; overview: O
           }}
           placeholder={isNote ? "Write a note. @name tells a teammate." : thread.optedOut ? "They opted out. Texts to this number are not sent." : `Text ${thread.firstName ?? thread.name}…`}
           maxLength={MAX + 200}
-          className="block max-h-[40vh] min-h-16 w-full resize-none bg-transparent px-3 py-2.5 text-[15px] text-strong outline-none placeholder:text-muted-foreground/70 sm:text-sm"
+          className="block max-h-[40vh] min-h-16 w-full resize-none bg-transparent px-3 py-2.5 text-[15px] text-strong outline-none placeholder:text-placeholder sm:text-sm"
           aria-describedby={`compose-help-${conversationId}`}
         />
         {matches.length > 0 ? (
@@ -324,7 +324,7 @@ export const Composer = forwardRef<ComposerHandle, { thread: Thread; overview: O
               />
             </>
           ) : null}
-          <span id={`compose-help-${conversationId}`} className="ms-1 min-w-0 flex-1 truncate text-[11px] text-muted-foreground">
+          <span id={`compose-help-${conversationId}`} className="ms-1 min-w-0 flex-1 truncate text-2xs text-muted-foreground">
             {count ? `${count.segments} segment${count.segments === 1 ? "" : "s"}${count.encoding === "ucs2" ? " · emoji make segments shorter" : ""}${cost !== null ? ` · about ${formatUnits(cost)}` : ""}` : ""}
             {body.length > MAX - 200 ? ` · ${MAX - body.length} characters left` : ""}
           </span>
@@ -347,7 +347,7 @@ export const Composer = forwardRef<ComposerHandle, { thread: Thread; overview: O
             maxLength={60}
             onChange={(event) => setSaving(event.target.value)}
             placeholder="Name it, like “Running late”"
-            className="h-8 min-w-0 flex-1 rounded-lg border border-border bg-card px-2.5 text-sm text-strong"
+            className="h-8 min-w-0 flex-1 rounded-lg border border-field bg-(--field-bg) px-2.5 text-base sm:text-sm text-strong placeholder:text-placeholder"
           />
           <Button
             type="button"
@@ -370,8 +370,8 @@ export const Composer = forwardRef<ComposerHandle, { thread: Thread; overview: O
       ) : null}
 
       <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-        <p className="text-[11px] text-muted-foreground">{isNote ? "Notes are never sent." : thread.owner.kind === "member" && thread.owner.memberId === overview.me ? "This conversation is yours. Agents won't write in it until you return it." : "Sending takes this conversation for you. Agents stop writing in it until it's returned."}</p>
-        <p className="hidden text-[11px] text-muted-foreground sm:block">
+        <p className="text-2xs text-muted-foreground">{isNote ? "Notes are never sent." : thread.owner.kind === "member" && thread.owner.memberId === overview.me ? "This conversation is yours. Agents won't write in it until you return it." : "Sending takes this conversation for you. Agents stop writing in it until it's returned."}</p>
+        <p className="hidden text-2xs text-muted-foreground sm:block">
           <kbd className="rounded border border-border px-1">⌘</kbd> <kbd className="rounded border border-border px-1">Enter</kbd> to {isNote ? "add" : "send"}
         </p>
       </div>
@@ -397,7 +397,7 @@ function SavedReplies({ replies, onPick, onSave, onRemove, canSave, canManage }:
       <Menu.Portal>
         <Menu.Positioner side="top" align="start" sideOffset={6} collisionPadding={overlayCollisionPadding()} className="z-popover">
           <Menu.Popup className={popup}>
-            <p className="px-2.5 pt-1 pb-1.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Saved replies</p>
+            <p className="px-2.5 pt-1 pb-1.5 text-xs font-medium text-muted-foreground">Saved replies</p>
             <div className="max-h-72 overflow-y-auto">
               {replies.length === 0 ? <p className="px-2.5 py-1.5 text-xs text-muted-foreground">None yet. Write a reply you send often, then save it here.</p> : null}
               {replies.map((reply) => (
@@ -434,7 +434,7 @@ function AiMenu({ available, why, hasText, onPick }: { available: boolean; why: 
       <Menu.Portal>
         <Menu.Positioner side="top" align="start" sideOffset={6} collisionPadding={overlayCollisionPadding()} className="z-popover">
           <Menu.Popup className={popup}>
-            <p className="px-2.5 pt-1 pb-1.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Writing help</p>
+            <p className="px-2.5 pt-1 pb-1.5 text-xs font-medium text-muted-foreground">Writing help</p>
             {!available ? <p className="px-2.5 pb-1.5 text-xs text-muted-foreground">{why ?? "Writing help isn't available right now."}</p> : null}
             {AI_KINDS.map((k) => (
               <Menu.Item key={k.kind} className={item} disabled={!available || (k.needsText && !hasText)} onClick={() => onPick(k.kind)}>
@@ -442,7 +442,7 @@ function AiMenu({ available, why, hasText, onPick }: { available: boolean; why: 
                 <span className="text-xs text-muted-foreground">{k.needsText && !hasText ? "Write something first" : k.hint}</span>
               </Menu.Item>
             ))}
-            <p className="px-2.5 pt-1.5 pb-1 text-[11px] text-muted-foreground">Charged from your AI credits only when it answers. It never sends anything.</p>
+            <p className="px-2.5 pt-1.5 pb-1 text-2xs text-muted-foreground">Charged from your AI credits only when it answers. It never sends anything.</p>
           </Menu.Popup>
         </Menu.Positioner>
       </Menu.Portal>

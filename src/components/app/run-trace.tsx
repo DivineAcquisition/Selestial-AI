@@ -14,7 +14,7 @@ const LOOK: Record<RunStep["state"], { ring: string; text: string; word: string 
 function Mark({ state, index }: { state: RunStep["state"]; index: number }) {
   const live = state === "waiting" || state === "needs_you";
   return (
-    <span className={cn("relative z-10 flex size-6 shrink-0 items-center justify-center rounded-full border text-[11px] font-semibold tabular-nums", LOOK[state].ring)} aria-label={LOOK[state].word}>
+    <span className={cn("relative z-10 flex size-6 shrink-0 items-center justify-center rounded-full border text-2xs font-semibold tabular-nums", LOOK[state].ring)} aria-label={LOOK[state].word}>
       {state === "done" ? <Check className="size-3.5" aria-hidden /> : state === "waiting" ? <Hourglass className="size-3.5" aria-hidden /> : state === "needs_you" ? <Hand className="size-3.5" aria-hidden /> : state === "blocked" ? <X className="size-3.5" aria-hidden /> : index + 1}
       {live ? <span className={cn("live-pulse absolute -inset-1 -z-10 rounded-full", state === "needs_you" ? "bg-warning/25" : "bg-info/25")} aria-hidden /> : null}
     </span>

@@ -1,6 +1,7 @@
 "use client";
 
-import { animate, motion, useMotionValue, useReducedMotion, useTransform } from "motion/react";
+import { animate, motion, useMotionValue, useTransform } from "motion/react";
+import { useCalm } from "@/components/motion/preferences";
 import { useEffect, useState } from "react";
 
 import { AlertTriangle, ArrowDownRight, ArrowUpRight, CheckCircle2, XCircle } from "@/components/icons";
@@ -15,7 +16,7 @@ import { InfoTip } from "./shared";
  * it simply changes.
  */
 export function AnimatedMoney({ cents, className }: { cents: number; className?: string }) {
-  const reduce = useReducedMotion();
+  const reduce = useCalm();
   const value = useMotionValue(cents);
   const text = useTransform(value, (v) => formatCents(Math.round(v)));
   useEffect(() => {
@@ -39,7 +40,7 @@ export function AnimatedMoney({ cents, className }: { cents: number; className?:
  * visual cue; the amount itself is announced by the price.
  */
 export function PriceChange({ cents }: { cents: number | null }) {
-  const reduce = useReducedMotion();
+  const reduce = useCalm();
   const [seen, setSeen] = useState({ cents, delta: 0, n: 0 });
   if (seen.cents !== cents) setSeen({ cents, delta: cents !== null && seen.cents !== null ? cents - seen.cents : 0, n: seen.n + 1 });
   if (!seen.delta) return null;
@@ -185,13 +186,13 @@ export function PriceStrip({ points, low, high, unit, kind, mine }: { points: St
         })}
         {mine ? (
           <span aria-hidden className="absolute top-1 bottom-1 w-0.5 -translate-x-1/2 rounded-full bg-strong" style={{ left: at(mine.cents) }}>
-            <span className="absolute -top-1 left-1.5 whitespace-nowrap text-[11px] font-medium text-strong">You</span>
+            <span className="absolute -top-1 left-1.5 whitespace-nowrap text-2xs font-medium text-strong">You</span>
           </span>
         ) : null}
-        <span aria-hidden className="absolute top-12 -translate-x-1/2 text-[11px] tabular-nums text-muted-foreground" style={{ left: at(low) }}>
+        <span aria-hidden className="absolute top-12 -translate-x-1/2 text-2xs tabular-nums text-muted-foreground" style={{ left: at(low) }}>
           {formatCents(low)}
         </span>
-        <span aria-hidden className="absolute top-12 -translate-x-1/2 text-[11px] tabular-nums text-muted-foreground" style={{ left: at(high) }}>
+        <span aria-hidden className="absolute top-12 -translate-x-1/2 text-2xs tabular-nums text-muted-foreground" style={{ left: at(high) }}>
           {formatCents(high)}
         </span>
       </div>

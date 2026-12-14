@@ -1,5 +1,6 @@
 "use client";
 
+import { MotionOptions } from "@/components/motion/preferences";
 import { useQuery } from "convex/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -178,7 +179,7 @@ export function SettingsOverview() {
   return (
     <div className="grid gap-6">
       <header>
-        <h1 className="font-heading text-2xl tracking-tight text-strong">Settings</h1>
+        <h1 className="font-heading text-[1.625rem] leading-8 text-strong">Settings</h1>
         <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
           {role === "owner"
             ? "Where your setup stands, and the changes owners make most. Most pages save when you choose Save; switches that save at once say so."
@@ -223,6 +224,7 @@ export function SettingsOverview() {
         </section>
       ) : null}
 
+      <MotionOptions />
       <p className="text-sm text-muted-foreground">Every settings page is in the Settings menu. Search it by what you want to change, like &ldquo;quiet hours&rdquo; or &ldquo;invoices&rdquo;; it also finds settings kept in other workspaces, like Dispatch&apos;s rules.</p>
     </div>
   );

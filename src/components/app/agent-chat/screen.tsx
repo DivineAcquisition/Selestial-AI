@@ -93,7 +93,7 @@ export function AgentChatScreen({ initialAgent, initialThread, initialDraft }: {
                           <li key={t.id}>
                             <button type="button" onClick={() => setThreadId(t.id)} className={cn("flex w-full items-center gap-2 rounded-lg px-2 py-1 text-left text-xs", threadId === t.id ? "bg-muted text-strong" : "text-muted-foreground hover:text-strong")}>
                               <span className="min-w-0 flex-1 truncate">{t.title}</span>
-                              <span className="shrink-0 text-[10px] tabular-nums opacity-70">{ago(t.lastAt)}</span>
+                              <span className="shrink-0 text-2xs tabular-nums opacity-70">{ago(t.lastAt)}</span>
                             </button>
                           </li>
                         ))}

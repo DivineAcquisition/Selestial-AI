@@ -22,7 +22,7 @@ const ORIGIN_CLASS: Record<ValueOrigin, string> = {
 /** The origin chip on its own, for a value that cannot be overridden here. */
 export function OriginChip({ origin, from, className }: { origin: ValueOrigin; from?: string; className?: string }) {
   return (
-    <span className={cn("inline-flex max-w-full items-center rounded-md border px-1.5 py-0.5 text-[11px] font-medium", ORIGIN_CLASS[origin], className)}>
+    <span className={cn("inline-flex max-w-full items-center rounded-md border px-1.5 py-0.5 text-2xs font-medium", ORIGIN_CLASS[origin], className)}>
       <span className="truncate">
         {ORIGIN_WORDS[origin]}
         {from ? ` · ${from}` : ""}

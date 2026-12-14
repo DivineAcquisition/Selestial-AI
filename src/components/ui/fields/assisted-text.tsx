@@ -135,7 +135,7 @@ export function AssistedTextArea({
           onChange(event.target.value);
           setUndo(null);
         }}
-        className="block min-h-20 w-full rounded-lg border border-border bg-card px-3 py-2 text-sm text-strong placeholder:text-muted-foreground/70 focus-visible:border-[color-mix(in_srgb,var(--sel-accent,var(--brand))_60%,var(--border))] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color-mix(in_srgb,var(--sel-accent,var(--brand))_55%,transparent)] aria-invalid:border-destructive/60 disabled:cursor-not-allowed disabled:bg-muted/50 disabled:text-muted-foreground"
+        className="block min-h-20 w-full rounded-lg border border-border bg-card px-3 py-2 text-sm text-strong placeholder:text-placeholder focus-visible:border-[color-mix(in_srgb,var(--sel-accent,var(--brand))_60%,var(--border))] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color-mix(in_srgb,var(--sel-accent,var(--brand))_55%,transparent)] aria-invalid:border-destructive/60 disabled:cursor-not-allowed disabled:bg-muted/50 disabled:text-muted-foreground"
       />
       {!disabled && (actions.length || undo !== null || maxLength) ? (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
