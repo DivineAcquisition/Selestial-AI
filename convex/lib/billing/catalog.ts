@@ -44,6 +44,14 @@ export const AUTUMN = {
    * at the cap the Owner upgrades to Recruiter ($39) or starts the Operate trial.
    */
   recruiterFreePlan: "recruiter_free",
+  /**
+   * Founding Partner: Operate at no charge, granted by Selestial staff to a named company by a signed invitation
+   * (convex/foundingPartners.ts; FOUNDING_PARTNER below). Same group and items as "operate", Operate's monthly credits,
+   * and no price at all, so no card is ever asked for and nothing can be billed on it. The app reads it as Operate for
+   * every entitlement. It is ended by Selestial when the grant's months are over (cancelled at once, as a free plan is);
+   * continuing on Operate is a separate purchase the Owner confirms. Never counted as recurring revenue.
+   */
+  foundingPartnerPlan: "operate_founding_partner",
 } as const;
 
 /** The early-user offer: the first 25 companies whose first plan payment succeeds pay $199 a month for 12 months (raised from 15 by the Owner on November 22, 2026). */
@@ -73,6 +81,24 @@ export function freeCapWords(essentialsOnSale: boolean): string {
 /** Whether Autumn's plan id is the free Recruiter plan. */
 export function isFreeAutumnPlan(autumnPlanId: string | null | undefined): boolean {
   return autumnPlanId === AUTUMN.recruiterFreePlan;
+}
+
+/**
+ * The Founding Partner grant (the Owner's decision of December 14, 2026): six months of Operate at no charge, with Operate's
+ * full entitlements and included monthly credits, for a company Selestial invites by name. No card. The months start when
+ * Autumn shows the plan active on the company (activation), not when the invitation is sent. When they end the plan is
+ * cancelled; nothing renews or charges unless the Owner chooses a plan themselves. One grant per email and per company.
+ */
+export const FOUNDING_PARTNER = { plan: "operate" as PlanId, months: 6, offerId: "founding-partner", version: "2026-12-14.1", reminderDays: 30 } as const;
+
+/** Whether Autumn's plan id is the complimentary Founding Partner plan. */
+export function isComplimentaryAutumnPlan(autumnPlanId: string | null | undefined): boolean {
+  return autumnPlanId === AUTUMN.foundingPartnerPlan;
+}
+
+/** A plan with no price and no billing cycle (Recruiter Free, Founding Partner): Autumn ends it at once, never "at the end of the cycle". */
+export function isNoChargeAutumnPlan(autumnPlanId: string | null | undefined): boolean {
+  return isFreeAutumnPlan(autumnPlanId) || isComplimentaryAutumnPlan(autumnPlanId);
 }
 
 /**
@@ -187,6 +213,7 @@ export function planIdFromAutumn(planId: string | null | undefined): PlanId | nu
   if (planId === AUTUMN.earlyPlan) return EARLY_OFFER.plan;
   if (planId === AUTUMN.recruiterIntroPlan) return RECRUITER_INTRO.plan;
   if (planId === AUTUMN.recruiterFreePlan) return RECRUITER_FREE.plan;
+  if (planId === AUTUMN.foundingPartnerPlan) return FOUNDING_PARTNER.plan;
   return (PLAN_IDS as readonly string[]).includes(planId ?? "") ? (planId as PlanId) : null;
 }
 
@@ -195,6 +222,7 @@ export function monthlyCentsOf(autumnPlanId: string | null | undefined): number 
   if (autumnPlanId === AUTUMN.earlyPlan) return EARLY_OFFER.monthlyCents;
   if (autumnPlanId === AUTUMN.recruiterIntroPlan) return RECRUITER_INTRO.firstMonthCents;
   if (autumnPlanId === AUTUMN.recruiterFreePlan) return 0;
+  if (autumnPlanId === AUTUMN.foundingPartnerPlan) return 0;
   const plan = planIdFromAutumn(autumnPlanId);
   return plan ? PLANS[plan].monthlyCents : null;
 }

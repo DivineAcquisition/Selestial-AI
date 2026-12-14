@@ -274,7 +274,7 @@ describe("the staff overview", () => {
     await seed("staff-test", { plan: "expand" }, true);
     const admin = await staff(t);
     const view = await admin.query(api.subscriptionsOverview.overview, {});
-    expect(view.byPlan).toEqual({ recruiter_free: 1, recruiter: 0, essentials: 1, operate: 2, operate_early: 1, expand: 0 });
+    expect(view.byPlan).toEqual({ recruiter_free: 1, recruiter: 0, essentials: 1, operate: 2, operate_early: 1, operate_founding_partner: 0, expand: 0 });
     expect(view.active).toBe(5);
     // $299 + $199 + $129: the trial and the free plan add nothing yet; the test company is left out.
     expect(view.mrrCents).toBe(299_00 + 199_00 + 129_00);

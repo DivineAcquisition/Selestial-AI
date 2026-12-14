@@ -116,6 +116,7 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "impactAssumptions", index: "by_company_version" },
   { table: "messagingCharges", index: "by_company_created", omit: ["lockId"], why: "Autumn's internal reference for a messaging hold." },
   { table: "earlyOffers", index: "by_company_env" },
+  { table: "foundingPartnerGrants", index: "by_company", omit: ["publicId", "invitedBy", "revokedBy", "log"], why: "The invitation link's id, and Selestial's own staff record of who sent or withdrew it." },
   // Subscriptions beyond Autumn (convex/lib/subscriptions/schema.ts): the team-limit exemption, the people set inactive to fit
   // the plan, who the Owner chose to keep, and the company's waitlist requests.
   { table: "planLimitExemptions", index: "by_company", omit: ["grantedBy"], why: "Which Selestial staff member granted an exemption is Selestial's own." },

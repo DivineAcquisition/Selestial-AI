@@ -48,6 +48,13 @@ staff move Essentials to `public` in Staff › Subscriptions › Releases (it ne
 
 ## Last run
 
+December 14, 2026, against live Autumn (catalog `2026-12-14.1`), with the Owner's go-ahead. The drift check listed one
+addition, `operate_founding_partner`, and no changes, deletions or price edits. `atmn push --safe --yes` created it:
+"Operate (Founding Partner)", no price, Operate's agents and features, 5,000 `selestial_credits` a month
+(docs/billing/13-founding-partners.md). The drift check then reported no changes.
+
+### December 14, 2026 (Launch)
+
 December 14, 2026, against live Autumn (catalog `2026-12-13.1`). The Owner directed going live without the sandbox step.
 The drift check listed `essentials` and `feature_client_triage` as additions, and `feature_client_triage` joining
 `operate`, `operate_early` and `expand` as changes; no deletions or price edits. `atmn push --safe --yes` (create-only)

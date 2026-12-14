@@ -16,6 +16,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CheckboxRow } from "@/components/ui/selection";
 import { Skeleton } from "@/components/ui/skeleton";
+import { FoundingPartners } from "@/components/staff/founding-partners";
 import { EmptyState, FilterTabs, QueueCard, StatTile } from "@/components/staff/ui";
 import { cn } from "@/lib/utils";
 
@@ -23,7 +24,7 @@ import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { RELEASE_STATE_WORDS, type ReleasablePlanId, type ReleaseState } from "../../../convex/lib/subscriptions/plans";
 
-type Tab = "overview" | "waitlist" | "releases";
+type Tab = "overview" | "waitlist" | "releases" | "partners";
 const day = (at: number | null | undefined) => (at ? new Date(at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "—");
 const usd = (cents: number) => `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
 const PLAN_NAME: Record<ReleasablePlanId, string> = { essentials: "Launch", operate: "Operate", expand: "Expand", enterprise: "Enterprise" };
@@ -33,13 +34,13 @@ export function SubscriptionsWorkspace({ tab }: { tab: Tab }) {
     <>
       <PageHeader title="Subscriptions" crumbs={[{ label: "Subscriptions", href: "/staff/subscriptions" }]} />
       <nav aria-label="Subscriptions sections" className="mb-5 flex flex-wrap gap-2">
-        {(["overview", "waitlist", "releases"] as const).map((id) => (
+        {(["overview", "waitlist", "releases", "partners"] as const).map((id) => (
           <Link key={id} href={`/staff/subscriptions?tab=${id}`} aria-current={id === tab ? "page" : undefined} className={cn("rounded-full px-3.5 py-1.5 text-sm font-medium ring-1", id === tab ? "bg-brand-500/10 text-brand-600 ring-brand-500/30" : "text-muted-foreground ring-border hover:text-strong")}>
-            {id === "overview" ? "Overview" : id === "waitlist" ? "Waitlist" : "Plan releases"}
+            {id === "overview" ? "Overview" : id === "waitlist" ? "Waitlist" : id === "releases" ? "Plan releases" : "Founding partners"}
           </Link>
         ))}
       </nav>
-      {tab === "overview" ? <Overview /> : tab === "waitlist" ? <Waitlist /> : <Releases />}
+      {tab === "overview" ? <Overview /> : tab === "waitlist" ? <Waitlist /> : tab === "partners" ? <FoundingPartners /> : <Releases />}
     </>
   );
 }
