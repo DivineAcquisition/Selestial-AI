@@ -26,6 +26,7 @@ export type Patch = {
   priority?: string;
   secondary?: string[];
   methods?: string[];
+  firstRequest?: string;
   answers?: Record<string, string | string[]>;
   facts?: Record<string, string | string[]>;
   company?: { name?: string; timezone?: string };
@@ -47,7 +48,7 @@ const same = (x: unknown, y: unknown) => JSON.stringify(x) === JSON.stringify(y)
 /** What is still unsaved after `sent` was saved, given everything pending now. Pure. */
 export function remaining(pending: Patch, sent: Patch): Patch {
   const out: Patch = {};
-  for (const key of ["priority", "secondary", "methods"] as const) if (pending[key] !== undefined && !same(pending[key], sent[key])) (out as Record<string, unknown>)[key] = pending[key];
+  for (const key of ["priority", "secondary", "methods", "firstRequest"] as const) if (pending[key] !== undefined && !same(pending[key], sent[key])) (out as Record<string, unknown>)[key] = pending[key];
   for (const key of ["answers", "facts", "company"] as const) {
     const now = pending[key] as Record<string, unknown> | undefined;
     if (!now) continue;

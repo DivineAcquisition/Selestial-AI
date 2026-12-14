@@ -68,6 +68,16 @@ export function TodayObjectives({ agent }: { agent?: "recruiter" } = {}) {
             {!agent && starters.via === "chat" ? "Plan it with Selestial AI" : "Plan it with Recruiter"}
           </Button>
         </form>
+        {starters.firstRequest && text !== starters.firstRequest ? (
+          <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-[#eee8ff] px-3 py-2 text-sm text-[#211a35]">
+            <span className="min-w-0 flex-1">
+              <span className="font-medium">From your setup:</span> &ldquo;{starters.firstRequest}&rdquo;
+            </span>
+            <button type="button" onClick={() => setText(starters.firstRequest ?? "")} className="font-medium text-[#5126c7] hover:underline focus-visible:outline-2 focus-visible:outline-brand-500">
+              Use this
+            </button>
+          </div>
+        ) : null}
         <div className="mt-3 flex flex-wrap gap-2" aria-label="Suggestions">
           {starters.starters.map((starter) => (
             <button

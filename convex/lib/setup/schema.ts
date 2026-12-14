@@ -50,6 +50,11 @@ export const setupTables = {
     methods: v.array(methodValidator),
     priority: v.optional(priorityValidator),
     secondary: v.array(priorityValidator),
+    /**
+     * What the owner said they want the team to accomplish first, in their own words (optional, skippable). It is
+     * offered back, editable, in Today's composer until the company has an objective; it never starts anything.
+     */
+    firstRequest: v.optional(v.string()),
     /** Answers to the priority's own questions, by question id. "unsure" is an answer. */
     answers: v.record(v.string(), factValueValidator),
     /** Optional steps the owner chose to skip, so they are not asked again. */

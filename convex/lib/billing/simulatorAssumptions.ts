@@ -19,6 +19,8 @@ export type CallShape = { tier: ModelTier; inputTokens: number; outputTokens: nu
 export type TaskCostAssumption = {
   /** How the task runs today. Null for work with no model call (media is priced per output below). */
   legacy: CallShape[] | null;
+  /** Several ways the same unit can run, each with its share of units (agent runs at their four levels). Used instead of `legacy`. */
+  mix?: { share: number; calls: CallShape[] }[];
   /** How it runs with its routing flag on, and how often it escalates. Absent: the same as today. */
   routed?: { first: CallShape[]; escalation?: { calls: CallShape[]; share: number } };
   /** A paid external cost per unit (search, generation, transcription), and where its price came from. */
@@ -93,6 +95,21 @@ export const TASK_COSTS: Partial<Record<Task, TaskCostAssumption>> = {
   image_generation: { legacy: null, external: { label: "Image (1024 × 1024)", usd: 0.04, basis: "assumed", source: "The registry has no verified per-image rate; 0.04 dollars is a planning assumption." }, note: "One standard image." },
   image_edit: { legacy: null, external: { label: "Edited image", usd: 0.04, basis: "assumed", source: "The registry has no verified per-image rate; 0.04 dollars is a planning assumption." }, note: "One edited image." },
   video_generation: { legacy: null, external: { label: "Video (6 seconds)", usd: 2.4, basis: "assumed", source: "The registry has no verified per-second rate; 0.40 dollars a second is a planning assumption." }, note: "One 6-second clip." },
+  /**
+   * One agent runtime run (convex/agents/runtime, 1 credit on rate card 2026-12r), at the four reasoning levels of
+   * convex/intelligence/router.ts with an ASSUMED mix. Each level's budget caps a run (5, 15, 30 and 50 cents); these
+   * shapes sit well under the caps. Measure real runs (Staff › Intelligence, agentRuns.costMicros) before relying on them.
+   */
+  agent_run: {
+    legacy: null,
+    mix: [
+      { share: 0.3, calls: [{ tier: "economical", inputTokens: 10_000, outputTokens: 600, cacheShare: 0.5 }] },
+      { share: 0.5, calls: [{ tier: "balanced", inputTokens: 36_000, outputTokens: 2_000, cacheShare: 0.5 }] },
+      { share: 0.18, calls: [{ tier: "balanced", inputTokens: 72_000, outputTokens: 4_200, cacheShare: 0.5 }] },
+      { share: 0.02, calls: [{ tier: "advanced", inputTokens: 90_000, outputTokens: 7_200, cacheShare: 0.5 }] },
+    ],
+    note: "Level 1 (30%): 2 economical steps. Level 2 (50%): 4 balanced steps. Level 3 (18%): 6 balanced steps. Level 4 (2%): 6 advanced steps. Half of each step's input read from the prompt cache.",
+  },
 };
 
 /**
@@ -100,8 +117,11 @@ export const TASK_COSTS: Partial<Record<Task, TaskCostAssumption>> = {
  * total (Essentials 930, Operate 3,700, Expand 8,760 credits). The earlier figures' own task mix was not
  * kept; these mixes are one consistent reconstruction, not a record of it.
  *
- * Essentials' three agents are not decided. For simulation only, it is modeled with Recruiter, Sales and
- * Care; that is not a proposal.
+ * Essentials is Sales, Recruiter and Dispatch (the Owner's pricing brief, December 2026). Its "Care message read by AI"
+ * line is client inbox triage reading client messages: triage answers from the visit and invoice records and hands
+ * booking changes to Dispatch without a model call, so reading is its only AI cost. Dispatch's offers, cover and job
+ * updates run on rules and use no credits. Agent runtime runs are modeled apart (AGENT_RUNS), because the earlier
+ * totals predate them.
  */
 export const NORMAL_VOLUMES: Record<"essentials" | "operate" | "expand", Partial<Record<Task, number>>> = {
   essentials: {
@@ -161,8 +181,29 @@ export const NORMAL_VOLUMES: Record<"essentials" | "operate" | "expand", Partial
 /** The earlier illustrative monthly totals the normal volumes must reproduce. */
 export const EARLIER_TOTALS = { essentials: 930, operate: 3_700, expand: 8_760 } as const;
 
-/** Multipliers on normal volumes, per scenario. A task not named keeps its normal volume. */
-export const SCENARIOS: { id: string; label: string; multipliers: Partial<Record<Task | "*", number>> }[] = [
+/**
+ * Agent runtime runs a month in a normal month, per plan: a planning ASSUMPTION (about four runs a working day per
+ * released agent on Essentials, rising with the team on Operate and Expand). Added to the scenarios that name them.
+ */
+export const AGENT_RUNS: Record<"essentials" | "operate" | "expand", number> = { essentials: 250, operate: 700, expand: 1_400 };
+
+export type Scenario = {
+  id: string;
+  label: string;
+  /** Multipliers on normal volumes. A task not named keeps its normal volume. */
+  multipliers: Partial<Record<Task | "*", number>>;
+  /** Agent runtime runs added, as a multiple of AGENT_RUNS. */
+  agentRuns?: number;
+  /** Extra units by plan, for work the normal mix doesn't have (commercial prospecting). */
+  extra?: Partial<Record<"essentials" | "operate" | "expand", Partial<Record<Task, number>>>>;
+  /** Failure rates instead of OVERHEAD's, for a month of provider trouble. */
+  overhead?: { retryShare: number; failedShare: number };
+  /** A task's cost shape instead of TASK_COSTS's (photos sent with Quality readings). */
+  costs?: Partial<Record<Task, TaskCostAssumption>>;
+};
+
+/** Scenarios: each names what changes from the normal month. */
+export const SCENARIOS: Scenario[] = [
   { id: "normal", label: "Normal month", multipliers: {} },
   { id: "headroom", label: "Normal plus 25% more activity", multipliers: { "*": 1.25 } },
   { id: "first_month", label: "First month with imports", multipliers: { knowledge_document_draft: 6, knowledge_page_reading: 5, applicant_document_reading: 3, chat_response_standard: 1.5, knowledge_preview_answer: 3 } },
@@ -171,6 +212,23 @@ export const SCENARIOS: { id: string; label: string; multipliers: Partial<Record
   { id: "heavy_chat", label: "Heavy chat use", multipliers: { chat_response_standard: 2.5, chat_response_advanced: 3 } },
   { id: "evidence_rereads", label: "Repeated evidence review", multipliers: { quality_review: 1.6 } },
   { id: "creative_heavy", label: "Creative-heavy month", multipliers: { image_generation: 4, image_edit: 4, video_generation: 3, campaign_generation: 2 } },
+  {
+    id: "quality_photos",
+    label: "Quality readings with photos",
+    multipliers: {},
+    costs: {
+      quality_review: {
+        legacy: [{ tier: "advanced", inputTokens: 16_000, outputTokens: 1_500 }],
+        routed: { first: [{ tier: "balanced", inputTokens: 16_000, outputTokens: 1_500 }], escalation: { calls: [{ tier: "advanced", inputTokens: 16_000, outputTokens: 1_500 }], share: 0.25 } },
+        note: "Six photos a case sent to the reader (about 6,000 more input tokens).",
+      },
+    },
+  },
+  { id: "prospecting", label: "Commercial prospect research", multipliers: {}, extra: { operate: { research_brief: 40 }, expand: { research_brief: 120 } } },
+  { id: "agents_normal", label: "Agent runtime, normal use", multipliers: {}, agentRuns: 1 },
+  { id: "agents_heavy", label: "Background agents and repeated automation", multipliers: {}, agentRuns: 2.5 },
+  { id: "objectives", label: "Multi-agent objectives", multipliers: { chat_response_standard: 1.2 }, agentRuns: 2 },
+  { id: "provider_trouble", label: "Provider failures and retries", multipliers: {}, overhead: { retryShare: 0.15, failedShare: 0.1 } },
 ];
 
 /** Delivery costs other than AI, per company per month. Messaging is excluded: it is separately funded. */
@@ -180,5 +238,32 @@ export const DELIVERY = {
   platformUsd: { value: 6, basis: "assumed" as Basis, source: "Hosting, database, auth and email infrastructure allocated per company; replace with the economics rollup's allocation." },
 };
 
-/** The target gross margin the report measures against. A target, not a result. */
-export const TARGET_MARGIN = 0.7;
+/**
+ * Support and implementation time allocated per company per month (the brief's "support allocation"): standard support on
+ * Essentials, guided setup and standard migration on Operate, priority support and concierge implementation on Expand.
+ * ASSUMED, spread over a year; replace with real support time once it is measured.
+ */
+export const SUPPORT_USD: Record<"essentials" | "operate" | "expand", { value: number; basis: Basis; source: string }> = {
+  essentials: { value: 4, basis: "assumed", source: "About 10 minutes of support a month at 25 dollars an hour." },
+  operate: { value: 12, basis: "assumed", source: "About 20 minutes a month, plus guided setup and standard migration spread over a year." },
+  expand: { value: 30, basis: "assumed", source: "Priority support and concierge implementation, about an hour a month spread over a year." },
+};
+
+/** The Owner's desired gross margin: 75–80% (the pricing brief, section 13). A target, not a result. */
+export const TARGET_RANGE = { low: 0.75, high: 0.8 } as const;
+/** The lower end, which every check measures against. */
+export const TARGET_MARGIN = TARGET_RANGE.low;
+
+/**
+ * Ways to improve Expand's economics without changing its price or its allowance (the brief, section 13). Each is an
+ * ASSUMED effect on the routed cost, for the Owner to weigh; none is switched on by this file.
+ */
+export const LEVERS: { id: string; label: string; how: string }[] = [
+  { id: "caching", label: "Prompt caching", how: "Read 60% of chat input from the prompt cache instead of 30% (system prompt, tools and company context kept stable between steps)." },
+  { id: "context", label: "Context reduction", how: "Prune repeated context between chat steps: 25% less chat input." },
+  { id: "routing", label: "Dynamic model routing", how: "Answer 35% of standard chat questions (lookups, status) on the economical model, escalating on the objective signals routing already uses." },
+  { id: "deterministic", label: "Deterministic execution", how: "Run 30% of Quality readings by rules when the checklist and evidence are complete, with no model call." },
+  { id: "documents", label: "Efficient document processing", how: "Extract text from PDFs locally so 40% of scanned-PDF applicant files skip the advanced model." },
+  { id: "multimodal", label: "Selective multimodal analysis", how: "Send photos only with Quality cases that need them (a third), not every case." },
+  { id: "scheduling", label: "Smarter background scheduling", how: "Batch background agent sweeps: 20% fewer agent runs for the same work." },
+];

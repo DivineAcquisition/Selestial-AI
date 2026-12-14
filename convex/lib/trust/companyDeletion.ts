@@ -186,6 +186,11 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   keep("metaEvents", "Which conversion events Selestial sent to Meta, when, and Meta's answer. Holds no email, browser data or personal text: what was sent is rebuilt from acquisitionJourneys at the moment of sending."),
   keep("teamSetups", "Whether Selestial set up the company's team for the holiday offer, and when. Selestial's own record of a promise made with a purchase. The staff note is removed.", { personal: ["note"] }),
   keep("earlyOffers", "The introductory $199 plan price: when it was reserved, claimed and ended. Selestial's own billing record, and what stops a returning company getting the introductory price again. No personal data.", { personal: ["switchProblem"] }),
+  // Subscriptions beyond Autumn (convex/lib/subscriptions/schema.ts).
+  keep("planLimitExemptions", "Whether the company was exempt from the team limits, since when and why. Selestial's own billing record of a commercial commitment. No personal data."),
+  del("planHolds", "Which cleaners and office users the Owner set inactive to fit the plan. About people and records that are deleted with the company."),
+  del("limitSelections", "Who the Owner chose to keep active before a plan change. About people and records that are deleted with the company."),
+  del("waitlistEntries", "A request to hear about Expand or Enterprise, linked to the company. The Growth prospect it was filed under keeps Selestial's own acquisition record under its own rules."),
   keep("chatUsage", "Monthly AI chat usage counted against the plan. Numbers only."),
   keep("mediaAllowances", "Monthly image and video usage counted against the plan. Numbers only."),
 
@@ -308,7 +313,7 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("objectiveRevisions", "Each version of an objective's plan."),
   del("objectiveEvidence", "Which records counted toward an objective, by reference only."),
   del("objectiveEvents", "What happened along the way for each objective."),
-  del("objectiveSettings", "Whether objectives were available to the company, and its stop."),
+  del("objectiveSettings", "Whether Selestial switched objectives off for the company and why, and the Owner's stop."),
   // Agent chat (convex/agents/chat/schema.ts).
   del("agentThreads", "Agent chats and each agent's feed."),
   del("agentThreadMessages", "Messages in agent chats and feed posts, with attached pictures."),

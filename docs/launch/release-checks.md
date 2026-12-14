@@ -7,7 +7,7 @@
 | Job | Steps |
 |---|---|
 | Lint, types, tests | `npx eslint --max-warnings 50` · `npm run typecheck` (the app) · `npx tsc --noEmit -p convex` (the backend) · `npx vitest run` with its JSON report · `scripts/test-evidence.mjs`: every test file in the repository ran and passed something, nothing is focused with `.only`, and the total is not far below the suite's size |
-| Build (deploys nothing) and smoke | Fails if it holds `CONVEX_DEPLOY_KEY` or runs as a production build · `npm run build` with no backend and no keys · starts the built site and runs `tests/e2e/smoke.mjs`, which fails if fewer than its 38 checks ran or it found no script to scan for secrets |
+| Build (deploys nothing) and smoke | Fails if it holds `CONVEX_DEPLOY_KEY` or runs as a production build · `npm run build` with no backend and no keys · starts the built site and runs `tests/e2e/smoke.mjs`, which fails if fewer than its 55 checks ran or it found no script to scan for secrets |
 | Interactions in a browser | Real screens over fixtures; mutations recorded, not sent (`tests/interaction/run.mjs`). Fails if fewer checks ran than the file defines; the fixture probe is refused in CI |
 | Backend journeys: configuration | Decides whether the journeys can run: `ready` (the development key is offered to this run), `missing_configuration` (a trusted run without the `CLERK_SECRET_KEY` secret) or `untrusted` (a fork's pull request: development credentials are never offered to it). Reads whether the secret is set, never its value |
 | Backend journeys (real sign-in, throwaway backend) | Starts **only** when configuration says `ready`; otherwise GitHub shows it as skipped, never as passed. Once started it fails closed: `journey-evidence.mjs preflight` (a development key, never `sk_live_`), a self-hosted Convex backend inside the job, this commit deployed to it, `tests/backend/journeys.mjs` and `redesign-journeys.mjs` with real development-instance tokens, then `journey-evidence.mjs verify` (both reports exist, name this commit, are fresh, finished, and every check the scripts define passed) |
@@ -22,7 +22,7 @@ step skipped itself. Now:
   Skipped is never counted as passed by the release gate.
 - A job that starts has no step that skips itself (`scripts/release-readiness.test.mjs` reads the workflow).
 - Each runner fails if it checked less than it defines: Vitest's report against the repository's test files,
-  the smoke run's 38 checks, the interaction runner's `check(` calls, the journeys' reports against the checks
+  the smoke run's 55 checks, the interaction runner's `check(` calls, the journeys' reports against the checks
   each script defines.
 
 ### Switching the journeys on (owner action, in this order)

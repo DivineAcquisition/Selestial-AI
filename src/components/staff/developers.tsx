@@ -20,6 +20,7 @@ import { Button } from "@/components/ui/button";
 
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
+import { planName } from "../../../convex/lib/subscriptions/names";
 
 type Overview = FunctionReturnType<typeof api.developerStaff.overview>;
 type CompanyRow = Overview["companies"][number];
@@ -104,7 +105,7 @@ function CompanyCard({ row, open, onToggle }: { row: CompanyRow; open: boolean; 
     <QueueCard
       tone={status.tone}
       title={row.companyName}
-      meta={`${row.plan ? `On ${row.plan === "expand" ? "Expand" : row.plan === "operate" ? "Operate" : row.plan}` : "No paid plan"} · ${row.activeConnections} active connection${row.activeConnections === 1 ? "" : "s"} · ${row.requests7d} requests in 7 days${row.refused7d ? `, ${row.refused7d} refused` : ""}`}
+      meta={`${row.plan ? `On ${planName(row.plan) ?? row.plan}` : "No paid plan"} · ${row.activeConnections} active connection${row.activeConnections === 1 ? "" : "s"} · ${row.requests7d} requests in 7 days${row.refused7d ? `, ${row.refused7d} refused` : ""}`}
       status={<Badge variant={status.variant}>{status.label}</Badge>}
     >
       <div className="grid gap-2 text-sm">

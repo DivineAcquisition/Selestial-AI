@@ -31,6 +31,8 @@ export async function requestApproval(
     taskId?: Id<"tasks">;
     /** Reasons the agent expects a person might give for this one proposal, offered first (lib/approvalReasons.ts). */
     suggestedReasons?: { skip?: { code: string; label: string }[]; change?: { code: string; label: string }[] };
+    /** The objective whose work asked for this, so the Approvals screen can say which goal it serves. */
+    objective?: { objectiveId: Id<"objectives">; revision: number };
   },
 ): Promise<Id<"approvals">> {
   const def = actionDef(input.action);
@@ -39,6 +41,10 @@ export async function requestApproval(
   if (input.taskId) {
     const task = await ctx.db.get(input.taskId);
     if (!task || task.companyId !== input.companyId) notFound();
+  }
+  if (input.objective) {
+    const objective = await ctx.db.get(input.objective.objectiveId);
+    if (!objective || objective.companyId !== input.companyId) notFound();
   }
   const agent: Agent = def.agent;
   const approvalId = await ctx.db.insert("approvals", {
@@ -53,6 +59,7 @@ export async function requestApproval(
     about: input.about,
     taskId: input.taskId,
     suggestedReasons: cleanSuggestions(input.suggestedReasons),
+    ...(input.objective ? { objective: { objectiveId: input.objective.objectiveId, revision: input.objective.revision } } : {}),
     status: "pending",
     decideBy: instant(input.decideBy, "The decision deadline"),
     createdAt: Date.now(),

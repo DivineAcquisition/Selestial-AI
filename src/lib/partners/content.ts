@@ -5,7 +5,7 @@
  */
 import { hostMap, hrefFor } from "@/lib/hosts";
 
-import { PLANS } from "../../../convex/lib/billing/catalog";
+import { PLAN_WORDS, PUBLIC_MONTHLY_CENTS } from "../../../convex/lib/billing/publicCatalog";
 import { DESTINATIONS, RULES_V1 } from "../../../convex/lib/partners/rules";
 
 export const RULES = RULES_V1;
@@ -38,8 +38,8 @@ export function commissionSentence(published = termsPublished()): string {
 
 /** The plans on sale today, from the billing catalog. Expand is not offered to new companies, so it isn't listed. */
 export const PLAN_FACTS = [
-  { name: PLANS.operate.name, monthlyCents: PLANS.operate.monthlyCents, note: PLANS.operate.positioning },
-  { name: PLANS.recruiter.name, monthlyCents: PLANS.recruiter.monthlyCents, note: "Recruiter on its own: applicants, screening, interviews, offers and onboarding." },
+  { name: PLAN_WORDS.operate.name, monthlyCents: PUBLIC_MONTHLY_CENTS.operate, note: PLAN_WORDS.operate.positioning },
+  { name: PLAN_WORDS.recruiter.name, monthlyCents: PUBLIC_MONTHLY_CENTS.recruiter, note: "Recruiter on its own: applicants, screening, interviews, offers and onboarding." },
 ] as const;
 
 export const DESTINATION_OPTIONS = Object.entries(DESTINATIONS).map(([key, value]) => ({ key: key as keyof typeof DESTINATIONS, label: value.label }));

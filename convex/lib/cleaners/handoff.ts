@@ -14,6 +14,7 @@ import { normalEmail, normalPhone } from "./duplicates";
 import { applyTemplate } from "./enroll";
 import { companyDefinitions } from "./records";
 import type { Engagement } from "./schema";
+import { assertRoom } from "../subscriptions/limits";
 
 /** Read from the record (weekly hours, areas), never ticked by hand. They stay in the Cleaners profile. */
 const FROM_RECORD_ONLY = ["availability", "service_areas"];
@@ -52,6 +53,8 @@ export async function existingPerson(ctx: MutationCtx, companyId: Id<"companies"
  * person who completes the handoff.
  */
 export async function linkReturningWorker(ctx: MutationCtx, company: Doc<"companies">, cleaner: Doc<"cleaners">, applicationId: Id<"applications">, actor: Actor): Promise<{ restricted: boolean }> {
+  // An ended engagement starting onboarding again counts toward the plan's active cleaners.
+  if (cleaner.status === "ended") await assertRoom(ctx, company, "active_cleaners");
   const patch: Partial<Doc<"cleaners">> = { hiredFrom: applicationId, updatedAt: Date.now() };
   if (cleaner.status === "ended") Object.assign(patch, { status: "onboarding", statusChangedAt: Date.now() });
   await ctx.db.patch(cleaner._id, patch);

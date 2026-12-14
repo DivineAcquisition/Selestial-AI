@@ -319,6 +319,7 @@ export async function runToolCall(ctx: MutationCtx, runId: Id<"agentRuns">, call
       ifWaiting: "Nothing happens until someone decides. If nobody decides in time, it does not happen.",
       decideBy: now + (review.urgent ? URGENT_DECIDE_WITHIN_MS : DECIDE_WITHIN_MS),
       proposal: { kind: "agent_runtime", runId: run._id, stepId, tool: tool.name, ...(review.urgent ? { urgent: true } : {}), ...(review.ownerOnly || tool.risk === "money" ? { ownerOnly: true } : {}) },
+      ...(run.objective ? { objective: { objectiveId: run.objective.objectiveId, revision: run.objective.revision } } : {}),
     });
     await ctx.db.patch(stepId, { approvalId });
     const fresh = (await ctx.db.get(run._id))!;

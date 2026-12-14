@@ -10,12 +10,16 @@ import { internal } from "../../_generated/api";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { enqueueAgentRun } from "../../agents/runtime/runs";
 import { noticeInApp, type NoticeKind } from "../activation/notices";
+import { notifyMembers } from "../notify/route";
 import { isManager } from "../roles";
 import { deadlineWords, DAY_MS } from "./dates";
 import { objectivesOff } from "./guard";
 import { healthOf, resultAtDeadline } from "./lifecycle";
 import { checksBetween, DISPATCH_KIND, levelOf, MIN_CHECKS, nextCheckpoint, openShortage, standardHealth, uncoveredSoon } from "./dispatch";
 import { cleanerFacts, measure, newlyReady, RECRUITER_KIND } from "./recruiter";
+import { AGENT_PROFILES } from "../departments";
+import { candidates, inactiveCohort, judge, RETENTION_KIND } from "./retention";
+import { decodeBaseline, dollars, encodeBaseline, movements, recurringValues, SALES_KIND } from "./sales";
 import type { Result } from "./schema";
 
 const HOUR = 60 * 60 * 1000;
@@ -67,6 +71,10 @@ export async function notify(ctx: MutationCtx, objective: Pick<Doc<"objectives">
     target: { table: "objectives", id: objective._id, label: objective.title, href: `/app/objectives/${objective._id}` },
     key: `objective:${objective._id}:${input.key}`,
   });
+  // Material facts also go out under each person's own email and text preferences (convex/lib/notify): a decision or
+  // blocker that is theirs, the first verified result, and the end. The in-app notice above is always kept.
+  const event = input.kind === "needs_information" ? ("objective_attention" as const) : input.kind === "first_result" || input.kind === "task_completed" ? ("objective_result" as const) : null;
+  if (event) await notifyMembers(ctx, { companyId: objective.companyId, event, ref: objective._id, key: `objective:${objective._id}:${input.key}` });
 }
 
 export async function currentRevision(ctx: MutationCtx, objective: Pick<Doc<"objectives">, "_id" | "revision">): Promise<Doc<"objectiveRevisions"> | null> {
@@ -152,13 +160,22 @@ async function waitingApproval(ctx: MutationCtx, objective: Doc<"objectives">, a
 function goalFor(objective: Doc<"objectives">, revision: Doc<"objectiveRevisions">, step: Doc<"objectiveRevisions">["steps"][number], need: Doc<"hiringNeeds"> | null): string {
   const lines = [
     `You are working on an objective the company started: "${objective.title}", by ${objective.deadlineAt ? deadlineWords(objective.deadlineAt, objective.timezone) : "no set date"}.`,
-    objective.metric.unit === "%" ? `The level is ${objective.actual}% against a ${objective.target}% standard.` : `So far ${objective.actual} of ${objective.target} counted.`,
+    objective.metric.unit === "%" ? `The level is ${objective.actual}% against a ${objective.target}% standard.` : objective.metric.unit === "cents" ? `So far ${dollars(objective.actual)} of ${dollars(objective.target)} counted.` : `So far ${objective.actual} of ${objective.target} counted.`,
     `Your part: ${step.words}`,
   ];
   if (need) lines.push(`Work only on applicants for the role "${need.title}" (hiring need ${need._id}).`);
   if (revision.scope.kind === RECRUITER_KIND) {
     if (revision.scope.zips.length) lines.push(`Only cleaners who work in these ZIP codes count: ${revision.scope.zips.slice(0, 30).join(", ")}.`);
     lines.push(`These stay with people: ${revision.withYou.join(" ")} Never decline an applicant or send an offer. Propose anything that needs a person.`);
+  } else if (revision.scope.kind === SALES_KIND) {
+    lines.push("Work on open quotes, inquiries and one-time customers who might want recurring service. Use only the company's approved prices and the times customers choose; never promise a price your rules don't produce.");
+    lines.push(revision.scope.allowDiscounts ? "Discounts are allowed only inside the company's own rules." : "Offer no discounts on this objective.");
+    lines.push(`These stay with people: ${revision.withYou.join(" ")} Propose anything that needs a person.`);
+  } else if (revision.scope.kind === RETENTION_KIND) {
+    lines.push(`Reach out only to customers with no completed visit in ${revision.scope.inactiveDays} days and nothing scheduled. Leave out anyone with an open complaint or a serious concern, and follow every contact rule (consent, opt-outs, quiet hours).`);
+    lines.push(revision.scope.discountCeiling > 0 ? `Any return offer stays at or below a ${revision.scope.discountCeiling}% discount.` : "Make return offers without a discount.");
+    lines.push("Hand interested replies to Sales to book. Never claim a booking came from your message.");
+    lines.push(`These stay with people: ${revision.withYou.join(" ")} Propose anything that needs a person.`);
   } else {
     lines.push(`Work only on scheduled visits starting within the next ${revision.scope.leadHours} hours that have no accepted cleaner. Follow Dispatch's usual eligibility, conflict and pay rules.`);
     lines.push(`These stay with people: ${revision.withYou.join(" ")} Propose anything that needs a person.`);
@@ -187,7 +204,7 @@ async function dispatchDue(ctx: MutationCtx, objective: Doc<"objectives">, revis
       .take(step.maxRuns + 1);
     if (dispatched.length >= step.maxRuns) {
       // The run budget is used: say so, and let a person renew it with a revision.
-      await logEvent(ctx, objective, { type: "budget", words: `${step.agent === "dispatch" ? "Dispatch" : "Recruiter"} has used all ${step.maxRuns} runs this plan allows. Change the plan to renew it.`, dedupKey: `budget:${revision.revision}:${step.key}` });
+      await logEvent(ctx, objective, { type: "budget", words: `${AGENT_PROFILES[step.agent].name} has used all ${step.maxRuns} runs this plan allows. Change the plan to renew it.`, dedupKey: `budget:${revision.revision}:${step.key}` });
       continue;
     }
     const key = `dispatch:${revision.revision}:${step.key}:${cycle}`;
@@ -204,9 +221,9 @@ async function dispatchDue(ctx: MutationCtx, objective: Doc<"objectives">, revis
       objective: { objectiveId: objective._id, revision: revision.revision, step: step.key },
     });
     if (started) {
-      await logEvent(ctx, objective, { type: "dispatched", words: started.outcome === "merged" ? "Added the latest to work already under way." : `${step.agent === "dispatch" ? "Dispatch" : "Recruiter"} picked up the next round of work.`, actor: { kind: "agent", agent: step.agent }, ref: { table: "agentRuns", id: started.runId }, dedupKey: key });
+      await logEvent(ctx, objective, { type: "dispatched", words: started.outcome === "merged" ? "Added the latest to work already under way." : `${AGENT_PROFILES[step.agent].name} picked up the next round of work.`, actor: { kind: "agent", agent: step.agent }, ref: { table: "agentRuns", id: started.runId }, dedupKey: key });
     } else {
-      await ctx.db.patch(objective._id, { blocker: { words: `${step.agent === "dispatch" ? "Dispatch" : "Recruiter"} can't take work right now. Check Settings → Agents.`, href: "/app/settings/agents" } });
+      await ctx.db.patch(objective._id, { blocker: { words: `${AGENT_PROFILES[step.agent].name} can't take work right now. Check Settings → Agents.`, href: "/app/settings/agents" } });
     }
   }
 }
@@ -230,6 +247,14 @@ export async function baselineFor(ctx: MutationCtx, company: Doc<"companies">, s
       baseline: { value: level.level ?? 0, at: now, ids: [] },
       words: level.eligible ? `Starting point: ${level.level}% of ${level.eligible} visits in the last ${scope.windowDays} days, as they stand now.` : "No visits in the last week to compare with.",
     };
+  }
+  if (scope.kind === SALES_KIND) {
+    const read = await recurringValues(ctx, company, now);
+    return { baseline: { value: read.total, at: now, ids: encodeBaseline(read.values) }, words: `Starting point: ${dollars(read.total)} a month in recurring service.` };
+  }
+  if (scope.kind === RETENTION_KIND) {
+    const cohort = await inactiveCohort(ctx, company._id, scope.inactiveDays, now);
+    return { baseline: { value: 0, at: now, ids: cohort.members.map((row) => row.customerId) }, words: `Starting point: ${cohort.members.length} past ${cohort.members.length === 1 ? "customer" : "customers"} to win back, fixed now.` };
   }
   const m = await readRecruiter(ctx, company, scope, now);
   const ids = m.readyInScope.map((fact) => fact.id);
@@ -292,6 +317,81 @@ async function reconcileDispatch(ctx: MutationCtx, objective: Doc<"objectives">,
   const level = levelOf(inWindow.map((row) => ({ covered: row.value === 1, late: row.role === "excluded" })));
   const soon = await uncoveredSoon(ctx, objective.companyId, scope.leadHours, now);
   return { level, soon, truncated };
+}
+
+/**
+ * Sales: one evidence row per plan whose monthly value moved since the start, with the signed change. A row is
+ * updated in place (with the correction kept) when the plan moves again, and switched off when it's back to where it
+ * started. Returns the measure: the net change ("add") or the total ("reach").
+ */
+async function reconcileSales(ctx: MutationCtx, objective: Doc<"objectives">, company: Doc<"companies">, scope: Extract<Doc<"objectiveRevisions">["scope"], { kind: "sales.net_recurring" }>, now: number): Promise<{ actual: number; partial: boolean }> {
+  const read = await recurringValues(ctx, company, now);
+  const { moves, net, total } = movements(read.values, decodeBaseline(objective.baseline?.ids ?? []), dollars);
+  const rows = await ctx.db
+    .query("objectiveEvidence")
+    .withIndex("by_objective_observed", (q) => q.eq("objectiveId", objective._id))
+    .take(5000);
+  const byKey = new Map(rows.map((row) => [row.dedupKey, row]));
+  const moved = new Set<string>();
+  for (const move of moves) {
+    const key = `plan:${move.planId}`;
+    moved.add(key);
+    const row = byKey.get(key);
+    if (!row) {
+      await ctx.db.insert("objectiveEvidence", { companyId: objective.companyId, objectiveId: objective._id, dedupKey: key, source: { table: "recurringPlans", id: move.planId }, role: "counted", words: move.words, value: move.delta, eventAt: now, observedAt: now, active: true });
+      if (move.delta > 0) await logEvent(ctx, objective, { type: "milestone", words: move.words, ref: { table: "recurringPlans", id: move.planId }, dedupKey: `plan:${move.planId}:${move.after}` });
+      else await logEvent(ctx, objective, { type: "correction", words: move.words, ref: { table: "recurringPlans", id: move.planId }, dedupKey: `plan:${move.planId}:${move.after}` });
+    } else if (row.value !== move.delta || !row.active) {
+      await ctx.db.patch(row._id, { value: move.delta, words: move.words, active: true, observedAt: now, correction: { at: now, words: `Was ${dollars(row.value)}; ${move.words}` } });
+      await logEvent(ctx, objective, { type: move.delta >= row.value ? "milestone" : "correction", words: move.words, ref: { table: "recurringPlans", id: move.planId }, dedupKey: `plan:${move.planId}:${move.after}` });
+    }
+  }
+  for (const row of rows) {
+    if (!row.active || moved.has(row.dedupKey) || !row.dedupKey.startsWith("plan:")) continue;
+    await ctx.db.patch(row._id, { active: false, observedAt: now, correction: { at: now, words: "Back where it started, so it no longer changes the total." } });
+  }
+  return { actual: scope.mode === "add" ? net : total, partial: read.partial };
+}
+
+/**
+ * Retention: one evidence row per booking by a cohort customer since the start, counted or excluded with the reason.
+ * A booking that is cancelled later, or whose discount is changed past the ceiling, stops counting and says why.
+ */
+async function reconcileRetention(ctx: MutationCtx, objective: Doc<"objectives">, scope: Extract<Doc<"objectiveRevisions">["scope"], { kind: "retention.recovered_bookings" }>, now: number): Promise<{ actual: number; partial: boolean }> {
+  const since = objective.activated?.at ?? now;
+  const cohort = new Set(objective.baseline?.ids ?? []);
+  const { rows: found, partial } = await candidates(ctx, objective.companyId, cohort, since, Math.min(now, objective.deadlineAt ?? now));
+  const judged = judge(found, scope.discountCeiling, dollars);
+  let actual = 0;
+  for (const row of judged) {
+    const key = `booking:${row.bookingId}`;
+    const existing = await ctx.db
+      .query("objectiveEvidence")
+      .withIndex("by_objective_dedup", (q) => q.eq("objectiveId", objective._id).eq("dedupKey", key))
+      .first();
+    const value = row.role === "counted" ? row.cents : 0;
+    if (row.role === "counted") actual += row.cents;
+    if (!existing) {
+      await ctx.db.insert("objectiveEvidence", { companyId: objective.companyId, objectiveId: objective._id, dedupKey: key, source: { table: "bookings", id: row.bookingId }, role: row.role, words: row.words, value, eventAt: row.at, observedAt: now, active: true, ...(row.caseAt !== null ? { via: "Return outreach" } : {}) });
+      if (row.role === "counted") await logEvent(ctx, objective, { type: "milestone", words: row.words, ref: { table: "bookings", id: row.bookingId }, dedupKey: `booked:${row.bookingId}` });
+    } else if (existing.role !== row.role || existing.value !== value) {
+      await ctx.db.patch(existing._id, { role: row.role, value, words: row.words, observedAt: now, correction: { at: now, words: row.words } });
+      await logEvent(ctx, objective, { type: "correction", words: row.words, ref: { table: "bookings", id: row.bookingId }, dedupKey: `booking:${row.bookingId}:${row.role}:${value}` });
+    }
+  }
+  return { actual, partial };
+}
+
+/** An amount on the objective's own unit, for people. */
+export function amountOf(objective: Pick<Doc<"objectives">, "metric">, value: number): string {
+  return objective.metric.unit === "cents" ? dollars(value) : objective.metric.unit === "%" ? `${value}%` : String(value);
+}
+
+/** What carries on by itself when an objective ends: nothing it touched is cancelled. */
+function continuesWords(kind: Doc<"objectiveRevisions">["scope"]["kind"]): string {
+  if (kind === SALES_KIND) return "Quotes and recurring service already under way carry on as they are; nothing is cancelled.";
+  if (kind === RETENTION_KIND) return "Return conversations already open carry on as cases; nothing is cancelled.";
+  return "Anything still in progress, like onboarding already started, continues on its own; nothing is cancelled.";
 }
 
 /**
@@ -362,21 +462,29 @@ export async function evaluate(ctx: MutationCtx, objectiveId: Id<"objectives">, 
 
   let actual = objective.actual;
   let measured = objective.measuredAt !== undefined;
+  let partial = false;
   if (revision.scope.kind === RECRUITER_KIND) {
     actual = await reconcileRecruiter(ctx, objective, company, revision, now);
     measured = true;
+  } else if (revision.scope.kind === SALES_KIND) {
+    ({ actual, partial } = await reconcileSales(ctx, objective, company, revision.scope, now));
+    measured = true;
+  } else if (revision.scope.kind === RETENTION_KIND) {
+    ({ actual, partial } = await reconcileRetention(ctx, objective, revision.scope, now));
+    measured = true;
   }
+  if (partial) await logEvent(ctx, objective, { type: "partial", words: "The company has more records than one check reads, so this check read them in part.", dedupKey: `partial:${Math.floor(now / DAY_MS)}` });
   const fresh = { ...objective, actual, measuredAt: now };
 
   if (actual >= objective.target) {
     await ctx.db.patch(objective._id, { actual, measuredAt: now });
-    await close(ctx, fresh, "achieved", `Achieved: ${actual} of ${objective.target} verified. Anything still in progress, like onboarding already started, continues on its own.`);
+    await close(ctx, fresh, "achieved", `Achieved: ${amountOf(objective, actual)} of ${amountOf(objective, objective.target)} verified. ${continuesWords(revision.scope.kind)}`);
     return;
   }
   if (deadlinePassed) {
     const result = resultAtDeadline({ actual, target: objective.target, measured });
     await ctx.db.patch(objective._id, { actual, measuredAt: now });
-    await close(ctx, fresh, result, `The deadline passed with ${actual} of ${objective.target} verified. Applicants already in progress stay where they are; nothing is cancelled.`);
+    await close(ctx, fresh, result, `The deadline passed with ${amountOf(objective, actual)} of ${amountOf(objective, objective.target)} verified. ${continuesWords(revision.scope.kind)}`);
     return;
   }
 
@@ -384,7 +492,7 @@ export async function evaluate(ctx: MutationCtx, objectiveId: Id<"objectives">, 
   const health = healthOf({ actual, target: objective.target, startedAt: objective.activated?.at ?? objective.createdAt, deadlineAt: objective.deadlineAt, now, blocked: Boolean(blocker) });
   if (actual > objective.actual && objective.actual === 0) {
     const first = await logEvent(ctx, objective, { type: "first_value", words: "First verified result.", dedupKey: "first_value" });
-    if (first) await notify(ctx, objective, { kind: "first_result", headline: `First result: ${objective.title}`, summary: `${actual} of ${objective.target} verified so far.`, key: "first_value" });
+    if (first) await notify(ctx, objective, { kind: "first_result", headline: `First result: ${objective.title}`, summary: `${amountOf(objective, actual)} of ${amountOf(objective, objective.target)} verified so far.`, key: "first_value" });
   }
   // A decision the run is waiting on already reaches the person as an approval notice; it is shown here as the blocker, not noticed twice.
   if (health !== objective.health && (health === "behind" || health === "at_risk")) {

@@ -904,7 +904,7 @@ the false green.
   readiness.
 - **No zero-test passes**: `scripts/test-evidence.mjs` reads Vitest's JSON report: every test file in the
   repository ran, each passed something (two snapshot-only files are named with reasons), no `.only`, at least
-  4,000 passed, skips stay a handful. Smoke fails under its 38 checks or with no script to scan. The
+  4,000 passed, skips stay a handful. Smoke fails under its 55 checks (38 before main added the waitlist and pricing checks) or with no script to scan. The
   interaction runner fails if fewer checks ran than it defines; its fixture probe is refused in CI.
 - Branch protection guidance changed: require Release readiness, not Backend journeys (GitHub counts a skipped
   job as passing for branch protection).

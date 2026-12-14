@@ -7,6 +7,7 @@ import { hostMap, publicOrigin } from "@/lib/hosts";
 import { AGENT_PAGE_IDS, agentPagePath } from "@/lib/marketing/agent-pages";
 import { BOOK_CALL_PATH } from "@/lib/marketing/content";
 import { INTEGRATIONS_PATH } from "@/lib/marketing/integrations-page";
+import { PRICING_PATH } from "@/lib/pricing/paths";
 
 import { pagePath } from "../../convex/lib/docs/catalog";
 import type { DocPage } from "../../convex/lib/docs/model";
@@ -27,6 +28,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   }
   return [
     { url: `${origin}/`, changeFrequency: "weekly", priority: 1 },
+    { url: `${origin}${PRICING_PATH}`, changeFrequency: "weekly", priority: 0.9 },
     { url: `${origin}${BOOK_CALL_PATH}`, changeFrequency: "monthly", priority: 0.8 },
     { url: `${origin}/agents`, changeFrequency: "monthly", priority: 0.8 },
     { url: `${origin}${INTEGRATIONS_PATH}`, changeFrequency: "monthly", priority: 0.7 },

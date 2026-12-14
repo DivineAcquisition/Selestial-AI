@@ -36,6 +36,7 @@ import { STATUS_WORDS, useAutosave, type Patch } from "./autosave";
 import { compareRows } from "./compare";
 import { ResultPanel } from "./build-panel";
 import { BuildStep, ContextStep, contextBlocked, contextNeeded, EssentialsStep, OutcomeStep, StepHeading, type Form } from "./steps";
+import { dropFirstRequest, readFirstRequest } from "@/lib/app/first-request";
 
 type View = FunctionReturnType<typeof api.setup.state>;
 type Setup = NonNullable<View["setup"]>;
@@ -98,6 +99,7 @@ function fromServer(view: View, setup: Setup): Form {
     name: view.company.name,
     timezone: view.company.timezone,
     methods: setup.methods,
+    firstRequest: setup.firstRequest ?? readFirstRequest(),
   };
 }
 
@@ -107,6 +109,7 @@ function apply(form: Form, patch: Patch): Form {
     ...(patch.priority !== undefined ? { priority: patch.priority as Priority } : {}),
     ...(patch.secondary !== undefined ? { secondary: patch.secondary as Priority[] } : {}),
     ...(patch.methods !== undefined ? { methods: patch.methods } : {}),
+    ...(patch.firstRequest !== undefined ? { firstRequest: patch.firstRequest } : {}),
     answers: { ...form.answers, ...patch.answers },
     facts: { ...form.facts, ...patch.facts },
     name: patch.company?.name ?? form.name,
@@ -179,6 +182,23 @@ function Flow({ view, setup, onReload }: { view: View; setup: Setup; onReload: (
     },
     [autosave],
   );
+
+  // A request carried from the public site is saved with setup once, then the browser's copy is dropped.
+  const carried = useRef(false);
+  useEffect(() => {
+    if (carried.current) return;
+    carried.current = true;
+    const fromSite = readFirstRequest();
+    if (!fromSite) return;
+    if (setup.firstRequest) {
+      dropFirstRequest();
+      return;
+    }
+    autosave.edit({ firstRequest: fromSite });
+  }, [setup.firstRequest, autosave]);
+  useEffect(() => {
+    if (setup.firstRequest) dropFirstRequest();
+  }, [setup.firstRequest]);
 
   // Coming back after "Save and exit" is recorded once, for the funnel.
   const resumed = useRef(false);

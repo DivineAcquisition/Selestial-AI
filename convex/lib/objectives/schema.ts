@@ -42,7 +42,21 @@ export const dispatchScopeValidator = v.object({
   /** The rolling period the level is judged over, in days (owner decision D12: 7). */
   windowDays: v.number(),
 });
-export const scopeValidator = v.union(recruiterScopeValidator, dispatchScopeValidator);
+export const salesScopeValidator = v.object({
+  kind: v.literal("sales.net_recurring"),
+  /** add: the net change against the start; reach: the total recurring value a month. Amounts are whole cents. */
+  mode: v.union(v.literal("add"), v.literal("reach")),
+  /** Whether Sales may offer discounts inside the company's own rules. */
+  allowDiscounts: v.boolean(),
+});
+export const retentionScopeValidator = v.object({
+  kind: v.literal("retention.recovered_bookings"),
+  /** A customer counts as inactive with no completed visit in this many days and nothing scheduled. */
+  inactiveDays: v.number(),
+  /** The largest discount a counted booking may carry, in percent. */
+  discountCeiling: v.number(),
+});
+export const scopeValidator = v.union(recruiterScopeValidator, dispatchScopeValidator, salesScopeValidator, retentionScopeValidator);
 
 /** One bounded, typed step of a plan. Never free-form model output: the server builds and validates these. */
 export const stepValidator = v.object({
@@ -175,12 +189,20 @@ export const objectiveTables = {
     .index("by_company_at", ["companyId", "at"])
     .index("by_objective_dedup", ["objectiveId", "dedupKey"]),
 
-  /** The company's switch. No row: off (no automatic enrollment). `stopped` halts objective-owned work only. */
+  /**
+   * The company's switches. No row: on, as for every company; nothing starts without a person's press. `enabled`
+   * false is Selestial staff's off switch for the company; `stopped` is the Owner's stop. Either halts
+   * objective-owned work and new starts only.
+   */
   objectiveSettings: defineTable({
     companyId: v.id("companies"),
     enabled: v.boolean(),
     stopped: v.boolean(),
     updatedAt: v.number(),
     updatedBy: v.optional(v.id("members")),
+    /** The last time Selestial staff switched objectives on or off for the company, by whom and why. */
+    changedAt: v.optional(v.number()),
+    changedBy: v.optional(v.id("staff")),
+    note: v.optional(v.string()),
   }).index("by_company", ["companyId"]),
 };

@@ -12,7 +12,7 @@ Resume from here. Each entry is verified work only; anything not yet run says so
 
 | # | Question | Decision |
 |---|---|---|
-| D1 | Delivery | Branch `feat/objectives` + draft PR. No merge. |
+| D1 | Delivery (revised 13 Dec 2026, see D16) | ~~Branch `feat/objectives` + draft PR. No merge.~~ Superseded by D16. |
 | D2 | Checkpoint | Keep going through all phases; this ledger records where work stopped. |
 | D3 | Open product questions | Stop and ask the owner; do not guess. |
 | D4 | Live sign-in checks | Use convex-test / vitest / mocked auth; list unrun live checks explicitly. |
@@ -26,7 +26,10 @@ Resume from here. Each entry is verified work only; anything not yet run says so
 | D13 | Visits cancelled/moved after their mark | The result recorded at the mark stands; a moved visit still ahead gets its own check at the new time. |
 | D14 | Late bookings (inside the lead time) | Kept out of the percentage, recorded as "booked late". |
 | D15 | Coverage alerts | When the rolling level is under target (once a day), or a visit inside the window has no cleaner and no offer out (once per visit). |
-| D11 | Rollout | Selestial staff make objectives available per company (`objectives.setAvailability`, admin staff). Owners can stop objective work (`objectives.setStopped`) but can't opt in. Deployment switch `OBJECTIVES_PAUSED=1` halts all objective work and starts. |
+| D11 | Rollout (revised 13 Dec 2026) | **On for every company, with kill switches.** No settings row means on; nothing starts without a person pressing Start. Selestial staff can switch one company off (`objectives.setAvailability`, admin only, with a reason, recorded as `objectives.disabled`/`objectives.enabled`, shown in the staff console). The Owner can stop objective work from the Objectives page (`objectives.setStopped`). `OBJECTIVES_PAUSED=1` halts all objective work and starts on the deployment. Each blocks objective-owned work and new starts only. |
+| D16 | Delivery and ownership (13 Dec 2026) | One session owns Objectives from #318 through phase 7. Each phase lands as its own PR and is merged once CI is green and checked; merging deploys it. The staff off switch, the Owner's stop and `OBJECTIVES_PAUSED=1` stay the way to halt it. |
+| D17 | Live behaviour (13 Dec 2026) | Built and proven with provider doubles and convex-test. No real messages, charges or ads. Each phase lists exactly which live behaviour stayed unverified. |
+| D18 | Money on objectives (14 Dec 2026) | Follows the app's role-based financial visibility: amounts are the Owner's. Only the Owner plans, starts or changes a revenue objective. Others who can see it get its state, health, blockers and progress as a share of the target (`unit: "share"`), with dollar figures in words replaced; they can still pause or stop it. |
 
 ## Audit (reference commit b0ddd269)
 
@@ -48,8 +51,8 @@ Remaining audit items are recorded per phase below as they are traced.
 ## Phases
 
 - [x] 1. Shared contracts + Recruiter slice (see "Phase 1" below)
-- [~] 2. Dispatch, scheduler recovery, staffing handoff, Today/onboarding/approvals/notifications (Dispatch standard, recovery, notices done; onboarding hand-through not done)
-- [ ] 3. Sales + Retention
+- [x] 2. Dispatch, scheduler recovery, staffing handoff, Today/onboarding/approvals/notifications
+- [x] 3. Sales + Retention
 - [ ] 4. Care + Quality
 - [ ] 5. Marketing + Prospector
 - [ ] 6. Shared objectives and adaptation
@@ -90,4 +93,87 @@ Remaining audit items are recorded per phase below as they are traced.
 - UI: standards render as a level against a line, with covered/late/exceptions tiles and a per-visit strip (each with a screen-reader label); the change panel adapts (standard %, hours ahead, end date).
 - Tests: 2 more Convex tests (exact checkpoint, miss stands after recovery, cancellation keeps result, late booking excluded, Dispatch woken once, Recruiter-only locked).
 
-**Not done in Phase 2**: carrying a first objective through sign-up/onboarding; showing the objective on each approval row in Approvals; email notices (in-app only).
+**Finished 14 December 2026** (branch `claude/objectives-phase-2-3`):
+
+- **Approvals name their objective.** `approvals.objective` (optional `{ objectiveId, revision }`) is set by the runtime's
+  gate from the run's objective (`agents/runtime/gate.ts` → `lib/approvalQueue.ts`, which refuses another company's
+  objective). `overview.decisions` returns `objective: { id, title } | null`, same company only, and the decision
+  card links "For your objective …". Office still sees no approvals.
+- **A first request carried through sign-up and setup.** The public site can send `?ask=` to `/signup`; the sign-up
+  page keeps it in this browser (`src/lib/app/first-request.ts`). Setup's outcome step has an optional "Anything
+  specific you want done first?" field (`companySetups.firstRequest`, saved by `setup.save`, an empty string clears
+  it, 500 characters at most); a carried request is saved once through the normal autosave, then the browser copy is
+  dropped. Today's composer offers it back as "From your setup: … Use this" (editable, never sent by itself) until
+  the company has any objective, so it can't lead to a second draft (`objectives.starters.firstRequest`).
+- **Notices under each person's preferences.** Two catalog events: `objective_attention` (escalations, high: a
+  decision or blocker, or a standard under its line) and `objective_result` (activity: first verified result, and
+  the end). Emails are written from the objective when they go (a cleared blocker sends nothing), honour quiet hours
+  and email/text preferences, and are deduplicated per fact. The in-app notice is kept. A run's own approval still
+  notifies through `approval_needed`, not twice.
+- **Tests**: `convex/objectives.test.ts` (13: approval names its objective and never another company's; first request
+  offered back until an objective exists, cleared by an empty answer; the end plans one `objective_result` email),
+  `autosave.test.ts` (first request merge/remaining).
+- **Not verified live**: the email itself (provider double); a real sign-up through Clerk with `?ask=`.
+
+## 13 December 2026: on for all, kill-switch screens, browser checks
+
+- **Rollout** changed to D11 (revised) above. Code: `lib/objectives/guard.ts` (`objectivesOff`), `objectives.ts`
+  (`status`, `setAvailability` with a note and an event, `staffStatus`, `setStopped` without a settings row),
+  `objectiveSettings` gains optional `changedAt`, `changedBy` and `note` (additive). Screens: the staff console's
+  "Selestial Objectives" switch (`src/components/staff/objectives-switch.tsx`) and the Owner's "Stop all objective
+  work" on `/app/objectives`, each asking first and saying what it leaves alone.
+- **Browser checks**: `tests/objectives/run.mjs` mounts the real Today section, Recruiter section, plan card, list
+  and detail page over answers written through the real backend (`convex/objectivesScreens.test.ts` with
+  `OBJECTIVES_SCREENS_OUT=tests/fixtures/objectivesScreens.json`). There are 16 checks: requests only open a chat
+  and are never sent; Start sends the reviewed revision; Stop and the Owner's stop ask first; Office sees nothing; a
+  Manager gets no Owner's stop; no sideways scrolling on a phone; reduced motion. It runs in CI's "Interactions in a
+  browser" job. Locally it needs `PLAYWRIGHT_CHROMIUM=/opt/pw-browsers/chromium` where Playwright's own build
+  isn't installed.
+- **Fixes the screenshots found**: the title now reads "for the House Cleaner role", and the plan card lists each
+  action that waits for approval instead of one run-on line.
+- **Shared scenario**: `tests/objectivesHarness.ts` (`setup`, `cleaner`, `request`) is used by
+  `convex/objectives.test.ts` and the fixture writer.
+- **Tests**: `convex/objectives.test.ts` (11, including on-by-default with no row, the Owner's stop without a row,
+  and the staff switch), `objectivesScreens.test.ts`, the rule and component tests, the navigation test, and the
+  browser checks (16).
+- **Not run here**: backend journeys (they need a Clerk development key).
+
+## Phase 3 — Revenue: Sales and Retention (done, verified by tests; branch `claude/objectives-phase-3`)
+
+- **Sales, `sales.net_recurring`** (`lib/objectives/sales.ts`): "add $X" (net change) or "reach $X" (total) a month
+  in **scheduled recurring service value**, labelled as such: not cash collected, never a quote that hasn't become a
+  recurring plan. A plan's value is its price in force today × visits per year ÷ 12, one rounding, whole cents
+  (weekly 52 per weekday, every 2 weeks 26, every 4 weeks 13, monthly 12, twice monthly 24). A confirmed plan counts
+  from booking even if its first visit is later; a pending one doesn't; a paused one counts nothing while paused; an
+  ended one is lost. The baseline keeps each plan's value at the start, so the net is per plan: adding $5,000 and
+  losing $1,000 reads $4,000. Evidence: one row per plan that moved, with the signed change, updated in place with
+  the correction kept. Sales may follow up, reply with approved prices and confirm the times customers choose;
+  in-band discounts only when allowed. "Keep the goal but drop discounts" is a revision (`allowDiscounts`).
+- **Retention, `retention.recovered_bookings`** (`lib/objectives/retention.ts`): the cohort is fixed at the start
+  (stored as the baseline's ids): active customers whose last completed visit is at least N days old (default 60),
+  with nothing scheduled, leaving out anyone with an open serious concern, a held case or an open recovery case.
+  Counted: a confirmed booking made after the start by a cohort customer who had a return (reactivation) case opened
+  after the start and before the booking, at its own price after discount, whole cents. Shown but not counted: no
+  return outreach, not confirmed, cancelled (the booking or its visit), discounted past the ceiling. It never claims
+  outreach caused a booking. Retention's own send path re-checks consent, opt-outs, quiet hours and open cases at
+  delivery; the objective sends nothing itself.
+- **Engine**: baselines and reconcilers for both kinds; agent names from `AGENT_PROFILES` in log lines; amounts in
+  the objective's unit (`amountOf`); a "read in part" event when a company has more records than one check reads;
+  ending words per kind ("nothing is cancelled").
+- **Visibility (D18)**: `lib/objectives/visibility.ts`; applied in `list`, `plan`, `detail` and the chat tools
+  (`list_objectives`, `explain_objective`, change previews). Revising a money objective is Owner-only on the server.
+- **Chat**: `plan_objective` takes the two kinds (amount in dollars, kept in cents; mode add/reach, asked when
+  unclear); `change_objective` takes `amount`, `allowDiscounts`, `discountCeiling`.
+- **Screens**: progress in dollars, or "N% of the way · Amounts: Owner only"; net change / still to go tiles; kind-
+  specific empty evidence; the change panel takes dollars and the discount controls, and is hidden from those who
+  can't change it.
+- **Tests**: `convex/objectivesRevenue.test.ts` (7): cadence → monthly cents; +$5,000 −$1,000 = $4,000 net; every
+  win-back counting rule; masking; Sales end to end over real recurring plans made by bookings (baseline, a new plan
+  counted, an ended plan subtracted, Manager sees only the share and can't change it but can pause, discounts change
+  previewed); Retention end to end (a return case then a confirmed booking counts; cancelling its visit drops it;
+  the agent's instructions carry the ceiling and the complaint rule); a serious concern keeps a customer out.
+- **Not done / follow-ups**: a hard per-objective cap on the discount inside Retention's own offer action (today the
+  ceiling is in the agent's instructions and in counting, and offers above the Owner's Retention limits already need
+  approval); collected cash and partial refunds as separate metrics; capacity check with Dispatch on the Sales plan
+  card (phase 6). **Not verified live**: real agent runs (no model calls in tests).
+

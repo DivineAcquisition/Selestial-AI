@@ -1,0 +1,149 @@
+/**
+ * The part of the commercial catalog that may reach a visitor's browser: plan ids, the plans on sale by default, the
+ * early-user offer, the agents and which plans include them, whether each agent is released, and the prices that are
+ * public. It holds no internal price: Expand's is in catalog.ts only, and browser code (the public site's
+ * src/lib/marketing/catalog.ts) imports this file, never catalog.ts, so the browser bundle never carries it.
+ *
+ * catalog.ts re-exports everything here, so server code keeps one import. Nothing here may import catalog.ts or any
+ * module that holds an internal price (publicCatalog.test.ts walks every browser entry's imports).
+ */
+import { AGENT_PROFILES } from "../departments";
+
+/**
+ * Essentials (the Owner's pricing brief of December 2026, docs/billing/12-subscription-architecture-ledger.md) is the
+ * entry into the full platform: Sales, Recruiter and Dispatch, $129 a month, 1,500 credits. It is listed first because
+ * screens list plans in this order, cheapest full plan first.
+ */
+export const PLAN_IDS = ["essentials", "operate", "expand", "recruiter"] as const;
+export type PlanId = (typeof PLAN_IDS)[number];
+
+/**
+ * The plans a company can buy by default, before any staff release control (convex/lib/subscriptions/release.ts) says
+ * otherwise. Operate is sold. Essentials starts in internal testing: it opens to the public once its Autumn plan exists
+ * and checkout is verified, by the audited release control, never by editing this line. Expand stays a known plan id so
+ * a company already on it keeps it, and its usage and invoices still read correctly; new companies can only join its
+ * waitlist, and nothing public shows its price (docs/launch/readiness.md, "Offer accuracy").
+ */
+export const PLANS_ON_SALE: readonly PlanId[] = ["operate"];
+export function planOnSale(plan: PlanId): boolean {
+  return PLANS_ON_SALE.includes(plan);
+}
+
+/**
+ * The prices a prospective customer may be shown, in cents a month. Expand's is not here: it is internal
+ * (catalog.ts PLANS) and never public (convex/lib/subscriptions/plans.ts priceVisible).
+ */
+export const PUBLIC_MONTHLY_CENTS = { essentials: 129_00, operate: 299_00, recruiter: 39_00 } as const satisfies Partial<Record<PlanId, number>>;
+export type PublicPricedPlan = keyof typeof PUBLIC_MONTHLY_CENTS;
+
+/** Each plan's name and its one-line descriptions in the app. Its price is in PUBLIC_MONTHLY_CENTS when public. */
+export const PLAN_WORDS: Record<PlanId, { name: string; positioning: string; summary: string }> = {
+  essentials: {
+    name: "Launch",
+    positioning: "Get established with three AI agents.",
+    summary: "Generate bookings, hire cleaners and coordinate your schedule with Sales, Recruiter and Dispatch.",
+  },
+  operate: {
+    name: "Operate",
+    positioning: "Delegate your daily operations with six AI agents.",
+    summary: "Sales, hiring, scheduling, customer care, retention and marketing, handled by your AI team while you keep control.",
+  },
+  recruiter: {
+    name: "Recruiter",
+    positioning: "Recruiter on its own: applicants, screening, interviews, offers and onboarding.",
+    summary: "Recruiter-only access. Other agents, Company Chat and platform features need Operate.",
+  },
+  expand: {
+    name: "Expand",
+    positioning: "Everything in Operate, with Quality, advanced approval routing and template governance.",
+    summary: "Waitlist only: not open to new companies yet.",
+  },
+};
+
+/**
+ * The holiday offer (the Owner's decision of December 11, 2026). Until January 31, 2027 at 11:59 PM Central:
+ *   - the card-required Operate trial is 7 days instead of 14, with the same $1.00 card check;
+ *   - a company that can have the early-user price gets it after the trial ($199 a month for 12 months, then $299,
+ *     while places last), so the trial and that price go together; any other company gets Operate after the trial;
+ *   - Selestial's own team sets the company up with the Owner (a team setup, convex/teamSetup.ts).
+ * After `endsAt` the trial is 14 days again and the early-user price goes back to its own, without a trial, with no
+ * change needed. HOLIDAY_OFFER=off ends it sooner.
+ */
+export const HOLIDAY_OFFER = { id: "holiday-2026", trialDays: 7, endsAt: Date.UTC(2027, 1, 1, 6, 0, 0), version: "2026-12-11.1" } as const;
+
+export const EARLY_OFFER = { places: 25, monthlyCents: 199_00, months: 12, plan: "operate" as PlanId } as const;
+
+export const AGENT_IDS = ["sales", "retention", "recruiter", "dispatch", "marketing", "quality", "customer-care", "prospector"] as const;
+export type AgentId = (typeof AGENT_IDS)[number];
+/**
+ * Team Coordinator was planned for Expand and never released. It was retired on November 22, 2026: Recruiter
+ * owns onboarding through readiness and Dispatch owns visit coordination, both in every plan, so nothing it
+ * would have done sits behind an upgrade. Its id stays readable on older usage rows; nothing new is filed
+ * under it.
+ */
+export const RETIRED_AGENT_IDS = ["team-coordinator"] as const;
+export const STORED_AGENT_IDS = [...AGENT_IDS, ...RETIRED_AGENT_IDS] as const;
+export type StoredAgentId = (typeof STORED_AGENT_IDS)[number];
+export const RETIRED_AGENT_NAMES: Record<(typeof RETIRED_AGENT_IDS)[number], string> = { "team-coordinator": "Team Coordinator (retired)" };
+
+export const AGENT_CATALOG: Record<AgentId, { name: string; department: "growth" | "operations" | "team"; plans: readonly PlanId[] }> = {
+  // Essentials' three agents (the Owner's pricing brief, December 2026): Sales, Recruiter and Dispatch.
+  sales: { name: "Sales", department: "growth", plans: ["essentials", "operate", "expand"] },
+  retention: { name: "Retention", department: "growth", plans: ["operate", "expand"] },
+  recruiter: { name: "Recruiter", department: "team", plans: ["essentials", "operate", "expand", "recruiter"] },
+  dispatch: { name: "Dispatch", department: "operations", plans: ["essentials", "operate", "expand"] },
+  // Operate and Expand, by the Owner's decision of December 5, 2026 (docs/marketing/00-architecture.md).
+  marketing: { name: "Marketing", department: "growth", plans: ["operate", "expand"] },
+  quality: { name: "Quality", department: "operations", plans: ["expand"] },
+  // The front door for clients' requests on every full plan (the Owner's decision of November 25, 2026,
+  // docs/care/00-architecture.md). On Essentials that front door is client inbox triage (PLAN_FEATURES.client_triage,
+  // the Owner's decision of December 12, 2026), not the Care agent: full Care stays on Operate and Expand.
+  "customer-care": { name: "Care", department: "operations", plans: ["operate", "expand"] },
+  // Operate and Expand, charged in Selestial Credits under a monthly cap the Owner sets (the Owner's decision of
+  // December 7, 2026, docs/prospector/01-decisions.md).
+  prospector: { name: "Prospector", department: "growth", plans: ["operate", "expand"] },
+};
+
+/**
+ * Whether the agent does its work today, from what is actually implemented (checked November 16, 2026):
+ *
+ *   dispatch    released: offers, coverage, live jobs and cleaner action links run end to end.
+ *   recruiter   released: the hiring inbox, invitations, applicant pages, screening, interviews, offers
+ *               and onboarding through readiness approval run end to end, with its own screens under Team › Recruiter.
+ *   sales, retention   released: each follows its own built flag in lib/departments.
+ *   quality, customer-care   released: each follows its own built flag in lib/departments.
+ *   marketing   released December 5, 2026: campaign drafts, launch packages, content plans and read-only results
+ *               (docs/marketing/00-architecture.md). It follows its built flag in lib/departments.
+ *   prospector  coming soon (December 7, 2026): built and tested, not released. It follows its built flag in lib/departments.
+ */
+const RELEASED: Record<AgentId, boolean> = {
+  dispatch: AGENT_PROFILES.dispatch.built,
+  recruiter: AGENT_PROFILES.recruiter.built,
+  sales: AGENT_PROFILES.sales.built,
+  retention: AGENT_PROFILES.retention.built,
+  marketing: AGENT_PROFILES.marketing.built,
+  // Released with its workflows. Plan access is unchanged: the catalog above still puts Quality on Expand only.
+  quality: AGENT_PROFILES.quality.built,
+  // Released with its workflows on November 25, 2026 (docs/care/00-architecture.md).
+  "customer-care": AGENT_PROFILES["customer-care"].built,
+  // Commercial acquisition (docs/prospector/02-architecture.md). Coming soon: built and tested, not released
+  // (the Owner's decision of December 7, 2026). It follows its built flag in lib/departments.
+  prospector: AGENT_PROFILES.prospector.built,
+};
+
+/**
+ * Tests of an agent's workflows that run before the agent is released (Prospector's) switch it on for the test file
+ * only. Nothing outside a test calls this, and no Convex function exposes it.
+ */
+const releasedForTests = new Set<AgentId>();
+export function releaseAgentForTests(agent: AgentId, released = true): void {
+  if (released) releasedForTests.add(agent);
+  else releasedForTests.delete(agent);
+}
+
+export function agentReleased(agent: AgentId): boolean {
+  return RELEASED[agent] || releasedForTests.has(agent);
+}
+
+/** Agents an early-user place brings beyond the plan. Kept once the place was claimed, also after the 12 months. */
+export const EARLY_BONUS_AGENTS = ["quality"] as const satisfies readonly AgentId[];

@@ -36,21 +36,37 @@ const visible = (html) =>
     .replace(/\s+/g, " ");
 
 // Public pages answer.
-for (const path of ["/", "/agents", "/agents/sales", "/agents/dispatch", "/agents/recruiter", "/agents/retention", "/integrations", "/messaging", "/privacy", "/terms", "/eula", "/security", "/security/subprocessors", "/cookies", "/book-a-call"]) {
+for (const path of ["/", "/pricing", "/waitlist/expand", "/waitlist/enterprise", "/agents", "/agents/sales", "/agents/dispatch", "/agents/recruiter", "/agents/retention", "/integrations", "/messaging", "/privacy", "/terms", "/eula", "/security", "/security/subprocessors", "/cookies", "/book-a-call"]) {
   const page = await get(path);
   check(`GET ${path} answers`, page.status === 200, `status ${page.status}`);
 }
 
-// The offer on the public site is the one on sale: one plan, $299, and no plan that cannot be bought.
+// The offer on the public site is the one on sale (the Owner's line-up, December 13, 2026): Operate at $299, Expand
+// and Enterprise only through their waitlists with no price, and no plan that is not released yet. With no backend the
+// site shows the code defaults, so Essentials (internal testing until it is released) is not offered.
 const home = visible((await get("/")).body);
-check("pricing shows $299", home.includes("$299"));
-check("pricing does not sell a $499 plan", !home.includes("$499"));
-check("pricing does not sell Expand", !/\bExpand\b/.test(home.replace(/\bExpand (into|your|the)\b/gi, "")));
-check("no trial is promised", !/free trial|7-day trial|seven-day trial|14-day trial/i.test(home));
-// The early-user offer, if shown, is stated in full: who, how much, for how long, and the price after.
-check("the early-user offer is stated in full", !home.includes("$199") || (/\$199\s*\/month for your first 12 months, then \$299/.test(home) && /first 25 companies/.test(home)));
-check("the four working agents are named", ["Sales", "Recruiter", "Dispatch", "Retention"].every((name) => home.includes(name)));
-check("Team Coordinator is not sold", !/Team Coordinator/.test(home));
+const pricing = visible((await get("/pricing")).body);
+for (const [where, page] of [["home", home], ["pricing", pricing]]) {
+  check(`${where}: shows $299`, page.includes("$299"));
+  check(`${where}: never shows Expand's price`, !page.includes("$499") && !page.includes("499"));
+  check(`${where}: Expand only through its waitlist`, !/\bExpand\b/.test(page.replace(/\bExpand (into|your|the)\b/gi, "")) || (page.includes("Join the Expand Waitlist") && !/(Start|Buy|Get|Choose|Subscribe to|Upgrade to) Expand\b/i.test(page)));
+  check(`${where}: Essentials is not offered before it is released`, !/\bEssentials\b/.test(page));
+  check(`${where}: no trial is promised`, !/free trial|7-day trial|seven-day trial|14-day trial/i.test(page));
+  // The early-user offer, if shown, is stated in full: who, how much, for how long, and the price after.
+  check(`${where}: the early-user offer is stated in full`, !page.includes("$199") || (/\$199\s*\/month for your first 12 months, then \$299/.test(page) && /first 25 companies/i.test(page)));
+  check(`${where}: the four working agents are named`, ["Sales", "Recruiter", "Dispatch", "Retention"].every((name) => page.includes(name)));
+  check(`${where}: Team Coordinator is not sold`, !/Team Coordinator/.test(page));
+}
+// Enterprise is arranged with the team: never a price, and both of its ways in are there.
+check("pricing: Enterprise has its consultation and its waitlist", pricing.includes("Discuss Your Requirements") && pricing.includes("Join the Enterprise Waitlist"));
+// The waitlist pages never quote a plan's price: not Expand's, and no monthly price in the form (its revenue bands,
+// "Under $25,000 a month", are the visitor's own figures, not prices).
+for (const path of ["/waitlist/expand", "/waitlist/enterprise"]) {
+  const page = visible((await get(path)).body);
+  const form = page.slice(Math.max(0, page.indexOf("All plans")));
+  check(`${path}: no plan price`, !page.includes("$499") && !/\$\d[\d,]*(\.\d{2})?\s*\/\s*month/.test(form));
+}
+check("an unknown waitlist is not found", (await get("/waitlist/premium")).status === 404);
 
 // The operations assessment became Book a call: old links and ads land there, campaign tags intact.
 const assessment = await get("/assessment?utm_source=ad");
@@ -87,10 +103,20 @@ for (const src of [...new Set(scripts)].slice(0, 80)) {
 check("the browser bundle was read (a scan of nothing proves nothing)", scripts.length > 0, "no script found on /");
 check("no provider secret in the browser bundle", scripts.length > 0 && !leaked, leaked);
 
-// Every check above ran: the public pages, the offer, the closed workspace, the link pages and the bundle.
-if (checked < 38) {
+// Expand's price is internal: not in any script a public pricing page loads (convex/lib/billing/publicCatalog.test.ts).
+const priced = [];
+for (const page of ["/", "/pricing", "/waitlist/expand", "/waitlist/enterprise"]) {
+  const pageScripts = [...(await get(page)).body.matchAll(/\/_next\/static\/[^"']+\.js/g)].map((match) => match[0]);
+  for (const src of [...new Set(pageScripts)].slice(0, 80)) {
+    if (/\b49900\b|\b499_00\b/.test(await (await fetch(`${BASE}${src}`)).text())) priced.push(`${page} ${src}`);
+  }
+}
+check("Expand's price is in no script a public pricing page loads", priced.length === 0, [...new Set(priced)].join(", "));
+
+// Every check above ran: the public pages, the offer and waitlists, the closed workspace, the link pages and the bundles.
+if (checked < 55) {
   failed += 1;
-  console.log(`FAIL only ${checked} smoke checks ran; at least 38 are defined.`);
+  console.log(`FAIL only ${checked} smoke checks ran; at least 55 are defined.`);
 }
 console.log(failed ? `\n${failed} check(s) failed.` : `\nAll ${checked} smoke checks passed.`);
 process.exit(failed ? 1 : 0);

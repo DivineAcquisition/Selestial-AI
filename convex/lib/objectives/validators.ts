@@ -2,6 +2,8 @@ import { v } from "convex/values";
 
 import { DISPATCH_KIND } from "./dispatch";
 import { RECRUITER_KIND } from "./recruiter";
+import { RETENTION_KIND } from "./retention";
+import { SALES_KIND } from "./sales";
 
 export const deadlineValidator = v.union(
   v.object({ kind: v.literal("days"), days: v.number() }),
@@ -27,6 +29,24 @@ export const requestValidator = v.union(
     deadline: v.optional(deadlineValidator),
     request: v.optional(v.string()),
   }),
+  v.object({
+    kind: v.literal(SALES_KIND),
+    /** "add $5,000" is the net change; "reach $40,000" is the total. Whole cents a month. */
+    mode: v.union(v.literal("add"), v.literal("reach")),
+    amountCents: v.number(),
+    deadline: deadlineValidator,
+    allowDiscounts: v.optional(v.boolean()),
+    request: v.optional(v.string()),
+  }),
+  v.object({
+    kind: v.literal(RETENTION_KIND),
+    /** Booking value to win back, in whole cents. */
+    amountCents: v.number(),
+    deadline: deadlineValidator,
+    inactiveDays: v.optional(v.number()),
+    discountCeiling: v.optional(v.number()),
+    request: v.optional(v.string()),
+  }),
 );
 
 export const changeValidator = v.object({
@@ -35,4 +55,8 @@ export const changeValidator = v.object({
   zips: v.optional(v.array(v.string())),
   minWeekdays: v.optional(v.number()),
   leadHours: v.optional(v.number()),
+  /** Sales: whether discounts inside the company's rules are allowed. "Keep the goal but drop discounts". */
+  allowDiscounts: v.optional(v.boolean()),
+  /** Retention: the largest discount a return offer may carry, in percent. */
+  discountCeiling: v.optional(v.number()),
 });

@@ -11,18 +11,22 @@ import type { Doc, Id } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
 import { internalMutation } from "./_generated/server";
 import type { Access } from "./agents/chat/start";
-import { managerMutation, managerQuery, ownerMutation, staffMutation, type MemberAccess } from "./lib/builders";
+import { managerMutation, managerQuery, ownerMutation, staffMutation, staffQuery, type MemberAccess } from "./lib/builders";
 import { entitlementsOf } from "./lib/billing/entitlements";
 import { AGENT_PROFILES } from "./lib/departments";
 import { notFound, userError } from "./lib/errors";
+import { recordEvent } from "./lib/events";
 import { cancelObjective, objectiveHref, pauseObjective, resumeObjective, reviseObjective, saveDraftObjective, startObjective } from "./lib/objectives/actions";
 import { deadlineWords } from "./lib/objectives/dates";
 import { evaluate, readRecruiter } from "./lib/objectives/engine";
-import { objectiveSettings, objectivesOff } from "./lib/objectives/guard";
+import { objectiveSettings, objectivesOff, objectivesPaused } from "./lib/objectives/guard";
 import { HEALTH_WORDS, RESULT_WORDS, STATE_WORDS } from "./lib/objectives/lifecycle";
 import { planFor, requestFromRevision, type ObjectiveRequest } from "./lib/objectives/plan";
 import { RECRUITER_KIND } from "./lib/objectives/recruiter";
+import { HIDDEN_WORDS, maskMoney, seesAmounts, shareOf, SHARE_UNIT } from "./lib/objectives/visibility";
+import type { Role } from "./lib/roles";
 import { changeValidator, requestValidator } from "./lib/objectives/validators";
+import { optionalText } from "./lib/text";
 
 const access = (ctx: MemberAccess): Access => ({ member: ctx.member, role: ctx.role, company: ctx.company, companyId: ctx.companyId });
 const href = objectiveHref;
@@ -41,7 +45,8 @@ export const status = managerQuery({
   handler: async (ctx) => {
     const settings = await objectiveSettings(ctx, ctx.companyId);
     const off = await objectivesOff(ctx, ctx.companyId);
-    return { enabled: settings?.enabled ?? false, stopped: settings?.stopped ?? false, off, canStop: ctx.role === "owner" && (settings?.enabled ?? false) };
+    const enabled = settings?.enabled ?? true;
+    return { enabled, stopped: settings?.stopped ?? false, off, canStop: ctx.role === "owner" && enabled };
   },
 });
 
@@ -56,7 +61,7 @@ export const starters = managerQuery({
   handler: async (ctx) => {
     const off = await objectivesOff(ctx, ctx.companyId);
     const via = entitlementsOf(ctx.company).recruiterOnly ? ("recruiter" as const) : ("chat" as const);
-    if (off) return { available: false, via, starters: [] as { label: string; text: string }[] };
+    if (off) return { available: false, via, starters: [] as { label: string; text: string }[], firstRequest: null };
     const open = await ctx.db
       .query("hiringNeeds")
       .withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", "open"))
@@ -66,7 +71,19 @@ export const starters = managerQuery({
       return { label: `Get ${n} ${need.title.toLowerCase()}${n === 1 ? "" : "s"} ready`, text: `Get ${n} new ${need.title.toLowerCase()}${n === 1 ? "" : "s"} ready for work in ${need.location} within 21 days.` };
     });
     if (!list.length) list.push({ label: "Hire cleaners", text: "I need new cleaners ready for work within 30 days." });
-    return { available: true, via, starters: list.slice(0, 4) };
+    // What the owner said in setup they want accomplished first: offered back, editable, until the company has any
+    // objective. Once one exists it is no longer a first request, so it can never lead to a second draft.
+    const setup = await ctx.db
+      .query("companySetups")
+      .withIndex("by_company", (q) => q.eq("companyId", ctx.companyId))
+      .first();
+    const any = setup?.firstRequest
+      ? await ctx.db
+          .query("objectives")
+          .withIndex("by_company_updated", (q) => q.eq("companyId", ctx.companyId))
+          .first()
+      : null;
+    return { available: true, via, starters: list.slice(0, 4), firstRequest: setup?.firstRequest && !any ? setup.firstRequest : null };
   },
 });
 
@@ -76,27 +93,31 @@ export const preview = managerQuery({
   handler: async (ctx, args) => planFor(ctx, access(ctx), args.request as ObjectiveRequest, Date.now()),
 });
 
-function rowOf(objective: Doc<"objectives">) {
+/** One objective as a list row, for this person: amounts only for those who may see them (lib/objectives/visibility). */
+function rowOf(objective: Doc<"objectives">, role: Role) {
   const agents = [...new Set([objective.kind.split(".")[0]])].filter((agent) => agent in AGENT_PROFILES);
+  const sees = seesAmounts(objective, role);
+  const words = (text: string) => (sees ? text : maskMoney(text));
   return {
     id: objective._id,
     href: href(objective._id),
-    title: objective.title,
+    title: words(objective.title),
     kind: objective.kind,
     state: objective.state,
     stateWords: STATE_WORDS[objective.state],
     health: objective.health,
     healthWords: objective.state === "closed" && objective.result ? RESULT_WORDS[objective.result] : HEALTH_WORDS[objective.health],
     result: objective.result ?? null,
-    actual: objective.actual,
-    target: objective.target,
-    unit: objective.metric.unit,
+    actual: sees ? objective.actual : shareOf(objective.actual, objective.target),
+    target: sees ? objective.target : 100,
+    unit: sees ? objective.metric.unit : SHARE_UNIT,
+    amountsHidden: !sees,
     deadlineAt: objective.deadlineAt ?? null,
     deadlineWords: objective.deadlineAt ? deadlineWords(objective.deadlineAt, objective.timezone) : null,
     measuredAt: objective.measuredAt ?? null,
     standing: objective.standing ?? null,
     agents,
-    blocker: objective.blocker ?? null,
+    blocker: objective.blocker ? { ...objective.blocker, words: words(objective.blocker.words) } : null,
     updatedAt: objective.updatedAt,
   };
 }
@@ -119,7 +140,7 @@ export const list = managerQuery({
           .take(take)),
       );
     }
-    const out = rows.map(rowOf);
+    const out = rows.map((row) => rowOf(row, ctx.role));
     if (!args.state) out.sort((a, b) => (a.blocker ? -1 : 0) - (b.blocker ? -1 : 0) || (ORDER[a.health] ?? 9) - (ORDER[b.health] ?? 9) || b.updatedAt - a.updatedAt);
     return out.slice(0, take);
   },
@@ -139,7 +160,9 @@ export const plan = managerQuery({
       .unique();
     if (!revision) notFound();
     const result = await planFor(ctx, access(ctx), requestFromRevision(revision), Date.now());
-    return { objective: rowOf(objective), revision: objective.revision, result };
+    // A money objective's plan card is the Owner's: it is built from the amounts.
+    if (!seesAmounts(objective, ctx.role)) return { objective: rowOf(objective, ctx.role), revision: objective.revision, result: { ok: false as const, why: HIDDEN_WORDS } };
+    return { objective: rowOf(objective, ctx.role), revision: objective.revision, result };
   },
 });
 
@@ -171,7 +194,8 @@ export const detail = managerQuery({
         .withIndex("by_company_agent_entity", (q) => q.eq("companyId", ctx.companyId).eq("agent", step.agent).eq("entityKey", `objective:${objective._id}:${step.key}`))
         .order("desc")
         .take(5);
-      runs.push({ step: step.key, agent: step.agent, words: step.words, last: recent[0] ? { id: recent[0]._id, status: recent[0].status, at: recent[0].finishedAt ?? recent[0].createdAt, result: recent[0].result?.slice(0, 400) ?? null } : null });
+      const said = recent[0]?.result?.slice(0, 400) ?? null;
+      runs.push({ step: step.key, agent: step.agent, words: step.words, last: recent[0] ? { id: recent[0]._id, status: recent[0].status, at: recent[0].finishedAt ?? recent[0].createdAt, result: said && !seesAmounts(objective, ctx.role) ? maskMoney(said) : said } : null });
     }
     const pipeline = current && objective.kind === RECRUITER_KIND && objective.state !== "closed" ? await pipelineOf(ctx, current) : null;
     const usage = [];
@@ -182,24 +206,26 @@ export const detail = managerQuery({
         .take(step.maxRuns + 1);
       usage.push({ step: step.key, agent: step.agent, runs: used.length, maxRuns: step.maxRuns });
     }
+    const sees = seesAmounts(objective, ctx.role);
+    const words = (text: string) => (sees ? text : maskMoney(text));
     return {
-      ...rowOf(objective),
-      request: objective.request,
+      ...rowOf(objective, ctx.role),
+      request: words(objective.request),
       type: objective.type,
       timezone: objective.timezone,
       createdAt: objective.createdAt,
       closedAt: objective.closedAt ?? null,
       nextCheckAt: objective.nextCheckAt ?? null,
-      baseline: objective.baseline ? { value: objective.baseline.value, at: objective.baseline.at } : null,
+      baseline: objective.baseline && sees ? { value: objective.baseline.value, at: objective.baseline.at } : null,
       activated: objective.activated ? { revision: objective.activated.revision, at: objective.activated.at } : null,
       revision: objective.revision,
-      plan: current ? { scope: current.scope, steps: current.steps, withYou: current.withYou, target: current.target, deadlineAt: current.deadlineAt ?? null } : null,
-      revisions: revisions.map((row) => ({ revision: row.revision, target: row.target, deadlineAt: row.deadlineAt ?? null, reason: row.reason, createdAt: row.createdAt })),
+      plan: current ? { scope: current.scope, steps: current.steps, withYou: current.withYou, target: sees ? current.target : 100, deadlineAt: current.deadlineAt ?? null } : null,
+      revisions: revisions.map((row) => ({ revision: row.revision, target: sees ? row.target : null, deadlineAt: row.deadlineAt ?? null, reason: words(row.reason), createdAt: row.createdAt })),
       steps: runs,
       pipeline,
       usage,
-      evidence: evidence.map((row) => ({ id: row._id, role: row.role, words: row.words, active: row.active, source: row.source, via: row.via ?? null, eventAt: row.eventAt, correction: row.correction ?? null })),
-      activity: activity.slice(0, 30).map((row) => ({ id: row._id, at: row.at, type: row.type, words: row.words, actor: row.actor.kind === "agent" ? row.actor.agent : row.actor.kind, ref: row.ref ?? null })),
+      evidence: evidence.map((row) => ({ id: row._id, role: row.role, words: words(row.words), active: row.active, source: row.source, via: row.via ?? null, eventAt: row.eventAt, correction: row.correction ? { at: row.correction.at, words: words(row.correction.words) } : null })),
+      activity: activity.slice(0, 30).map((row) => ({ id: row._id, at: row.at, type: row.type, words: words(row.words), actor: row.actor.kind === "agent" ? row.actor.agent : row.actor.kind, ref: row.ref ?? null })),
       activityCursor: activity.length > 30 ? activity[29].at : null,
     };
   },
@@ -216,21 +242,40 @@ async function pipelineOf(ctx: QueryCtx & MemberAccess, revision: Doc<"objective
 // ── Writes ────────────────────────────────────────────────────────────────────────────────────────
 
 /**
- * Rollout (owner decision D11): Selestial staff make objectives available to a company, one company at a time. No
- * company is enrolled automatically, and switching it on starts nothing: the company's people still create and start
- * each objective.
+ * Rollout (owner decision D11, revised 13 December 2026): objectives are on for every company, and nothing starts
+ * without a person's press. This is Selestial staff's off switch for one company: it halts objective-owned work and
+ * new starts, and nothing else. Switching it back on resumes nothing by itself beyond what was active.
  */
 export const setAvailability = staffMutation({
-  args: { companyId: v.id("companies"), enabled: v.boolean() },
+  args: { companyId: v.id("companies"), enabled: v.boolean(), note: v.optional(v.string()) },
   adminOnly: true,
   handler: async (ctx, args) => {
     const company = await ctx.db.get(args.companyId);
     if (!company) notFound();
+    const note = optionalText(args.note, "The note", 300);
     const now = Date.now();
+    const changed = { enabled: args.enabled, updatedAt: now, changedAt: now, changedBy: ctx.staff._id, note };
     const row = await objectiveSettings(ctx, args.companyId);
-    if (row) await ctx.db.patch(row._id, { enabled: args.enabled, updatedAt: now });
-    else await ctx.db.insert("objectiveSettings", { companyId: args.companyId, enabled: args.enabled, stopped: false, updatedAt: now });
+    if (row) await ctx.db.patch(row._id, changed);
+    else await ctx.db.insert("objectiveSettings", { companyId: args.companyId, stopped: false, ...changed });
+    await recordEvent(ctx, { companyId: company._id, type: args.enabled ? "objectives.enabled" : "objectives.disabled", actor: { kind: "system" }, subject: { table: "companies", id: company._id }, data: { by: ctx.staff._id, ...(note ? { note } : {}) } });
     return { enabled: args.enabled };
+  },
+});
+
+/** Objectives for one company, for the staff console: on or off, who switched it and why, the Owner's stop, and what is under way. */
+export const staffStatus = staffQuery({
+  args: { companyId: v.id("companies") },
+  handler: async (ctx, args) => {
+    const company = await ctx.db.get(args.companyId);
+    if (!company) notFound();
+    const row = await objectiveSettings(ctx, args.companyId);
+    const by = row?.changedBy ? await ctx.db.get(row.changedBy) : null;
+    const active = await ctx.db
+      .query("objectives")
+      .withIndex("by_company_state_updated", (q) => q.eq("companyId", args.companyId).eq("state", "active"))
+      .take(51);
+    return { enabled: row?.enabled ?? true, stopped: row?.stopped ?? false, paused: objectivesPaused(), changedAt: row?.changedAt ?? null, by: by?.name ?? null, note: row?.note ?? null, active: active.length };
   },
 });
 
@@ -239,8 +284,10 @@ export const setStopped = ownerMutation({
   args: { stopped: v.boolean() },
   handler: async (ctx, args) => {
     const row = await objectiveSettings(ctx, ctx.companyId);
-    if (!row?.enabled) throw userError("Objectives aren't available for this company yet.");
-    await ctx.db.patch(row._id, { stopped: args.stopped, updatedAt: Date.now(), updatedBy: ctx.member._id });
+    if (row && !row.enabled) throw userError("Selestial has turned objectives off for this company.");
+    const now = Date.now();
+    if (row) await ctx.db.patch(row._id, { stopped: args.stopped, updatedAt: now, updatedBy: ctx.member._id });
+    else await ctx.db.insert("objectiveSettings", { companyId: ctx.companyId, enabled: true, stopped: args.stopped, updatedAt: now, updatedBy: ctx.member._id });
     return { stopped: args.stopped };
   },
 });
