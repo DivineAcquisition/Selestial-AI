@@ -79,11 +79,11 @@ export async function readinessChecks(ctx: QueryCtx, input: { presenter: { email
   add("formSecret", "Application form secret", formSecret, formSecret ? "Set (its value is never shown)." : "PUBLIC_FORM_SECRET is missing, so the public application page (Recruiter scenario) cannot open.", "Set PUBLIC_FORM_SECRET on the demo backend to a new random value used nowhere else.");
 
   // 7. Nothing left over from earlier runs.
-  const retired = await ctx.db
+  // Only closed runs still being emptied: emptied ones are kept and would otherwise be read on every check.
+  const pending = await ctx.db
     .query("presenterRuns")
-    .withIndex("by_status", (q) => q.eq("status", "retired"))
-    .collect();
-  const pending = retired.filter((row) => row.purgedAt === undefined);
+    .withIndex("by_status_purged", (q) => q.eq("status", "retired").eq("purgedAt", undefined))
+    .take(100);
   add("leftovers", "Earlier runs cleaned up", pending.length === 0, pending.length ? `${pending.length} earlier run${pending.length === 1 ? " is" : "s are"} closed and still being emptied. Closed runs cannot act, and their scheduled work is cancelled.` : "No earlier run is left; nothing scheduled for one can reach the current run.", "Wait a minute: cleanup runs on its own. Closed runs can't touch the current one meanwhile.");
 
   return { ready: checks.every((row) => row.ok || row.key === "leftovers"), checks, checkedAt: Date.now() };

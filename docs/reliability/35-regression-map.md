@@ -99,14 +99,15 @@ the mock messaging provider, `tests/networkGuard.ts`). None reaches a real provi
 | --- | --- | --- |
 | Desktop and mobile | `tests/e2e/ux-screens.mjs` (desktop and a phone viewport), `smoke.mjs`, `redesign-screens.mjs` | covered for public and fixture screens |
 | Keyboard navigation, dialogs, disabled buttons, repeated clicks, loading states | `tests/interaction/` (the interaction runner over real components) | covered for the components it mounts |
-| Back navigation | none | gap |
-| Recovery components | `src/components/app/recovery.test.tsx`; `src/components/app/unhandled-failures.test.tsx` (the workspace error page reports what failed) | covered |
+| Back navigation | `tests/interaction/run.mjs` "sections: Back and Forward return to the sections visited" and "sales Playbook: … Back returns to the first" | covered for the screens it mounts |
+| Leaving a page with unsaved edits | `tests/interaction/run.mjs` "leaving: …" (a link out asks; Keep editing keeps the edits; closing the tab asks the browser) and "coverage: … leaving asks first" | covered |
+| Recovery components | `src/components/app/recovery.test.tsx`; `src/components/app/recovery-components.test.tsx`; `src/components/app/unhandled-failures.test.tsx` (the workspace error page reports what failed); in a browser, `tests/interaction/run.mjs` "recovery: …" (offline and back, the reconnecting notice's delay, keyboard, phone width) | covered |
 | Actual signed-in customer journeys | `tests/e2e/auth.mjs` through the CI journeys gate | **not running**: needs `CLERK_SECRET_KEY` for a development Clerk instance (configuration checklist in 99-report.md). The gate reports itself as skipped, never as passed. |
 
 ## Gaps, in order of value
 
 1. Signed-in browser journeys: blocked on a development Clerk key, not on code.
 2. Delayed workspace initialization and company switching in the browser.
-3. Back navigation and leaving a page with unsaved edits, in a browser.
+3. ~~Back navigation and leaving a page with unsaved edits, in a browser~~: covered by `tests/interaction/run.mjs`.
 4. A failed or refused subscription change at Autumn.
 5. Session expiry while editing, driven as one scenario.

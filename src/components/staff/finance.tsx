@@ -87,6 +87,7 @@ function Subscriptions({ data }: { data: Overview }) {
       <p className="mt-3 text-xs text-muted-foreground">
         From billing sync (Autumn&apos;s record). Recurring revenue counts renewing paid plans only: trials and plans set to end are left out. {s.pastDue ? `${s.pastDue} plan${s.pastDue === 1 ? " is" : "s are"} past due. ` : ""}
         {s.ending ? `${s.ending} plan${s.ending === 1 ? " ends" : "s end"} at the period end.` : ""}
+        {s.partial ? " Only the first 4,000 accounts were read, so these figures are a floor." : ""}
       </p>
       {s.byPlan.length ? (
         <table className="mt-3 w-full text-sm">

@@ -1,9 +1,11 @@
 # Reliability work: final report
 
 Branch `claude/magical-pasteur-qhvi99`, from `main` at `b0ddd26`. The batches (findings 01–08 and batches 09–15)
-were merged by the owner as PR #313 (`98b29aa`, December 13). The sections built after it (15 to 37 below) are on
-a follow-up draft pull request, #325, from the same branch restarted on the new `main`. Nothing here was deployed,
-charged or sent, and nothing was merged by this work. The batch-by-batch record is `docs/reliability/00-tracker.md`.
+were merged by the owner as PR #313 (`98b29aa`, December 13). The sections built after it (15 to 37 below) were
+merged as PR #325 (`3145d58`, December 14) once every check passed, at the owner's request. A third pull request
+from the same branch bounds the remaining whole-table reads, runs a Google outage through the real worker, and adds
+browser checks for the recovery components and for leaving unsaved edits ("After PR #325" below). Nothing here
+charged a card or sent a message. The batch-by-batch record is `docs/reliability/00-tracker.md`.
 
 This report says what was changed and how it was checked. It does not say the platform is enterprise-ready.
 Several checks need configuration this session doesn't have (see "Configuration checklist"). Until they run,
@@ -230,13 +232,13 @@ the configuration below, or a deployed backend.
 | Loop prevention (17) | Yes | `agents/runtime.test.ts` | A real model repeating itself |
 | Integration health words (19) | Yes | `lib/integrationHealth.test.ts`, `integrations.test.ts` | Real provider states |
 | Sending-provider circuit breaker (20) | Yes | `providerBreaker.test.ts` | A real provider outage |
-| Customer-facing recovery components (26) | Yes | `recovery-components.test.tsx`, `recovery.test.ts` | How they look in a browser on real data: no browser test covers them yet |
+| Customer-facing recovery components (26) | Yes | `recovery-components.test.tsx`, `recovery.test.ts`; in Chromium, `tests/interaction/run.mjs` "recovery: …" (offline and back, the notice's delay, keyboard, phone width) | On real data in a signed-in workspace |
 | One Reliability & security area, figures (27, 28) | Yes | `reliabilityOverview.test.ts`, `reliability-figures.test.tsx` | Availability and error-free sessions are not measured; the page says "Not measured here" instead of a number |
 | Incident phases, reach, reopen count, release (29) | Yes | `lib/operations/incidents.test.ts`, `operations.test.ts` | The release shows only once `SELESTIAL_RELEASE` is set |
 | Security events (31) | Yes | `securityEvents.test.ts`, `security.test.tsx` | Volume in production |
 | Failing background tasks, render and unhandled browser failures (32) | Yes | `reliabilityChecks.test.ts`, `unhandled-failures.test.tsx`, `report-failure-connected.test.tsx` | Noise from real browsers and extensions |
 | Staff alert settings (33) | Yes | `alertSettings.test.ts`, `alert-settings.test.tsx` | A real staff text: it needs a confirmed phone and texting on a deployment |
-| Load and performance (34) | Partly: four unbounded reads now use indexes | Backend tests on the changed paths | No baseline was measured and nothing was load tested: that needs a deployed backend. 40 `.collect()` calls and 4 whole-table sweeps remain |
+| Load and performance (34) | Partly: four unbounded reads use indexes; the four whole-table sweeps page through; Staff › Finance, presenter readiness and search audits are bounded | Backend tests on the changed paths; `boundedSweeps.test.ts` crosses page boundaries | No baseline was measured and nothing was load tested: that needs a deployed backend. About 160 bounded `take(2000+)` reads and a partner's lifetime ledger remain |
 | Regression scenarios (35) | Mapped | `docs/reliability/35-regression-map.md` | The gaps listed there, mostly signed-in browser journeys |
 | Backup and disaster recovery (37) | Ten runbooks | `scripts/runbooks.test.mjs` | Whether backups are on, how long they're kept, whether they include files; a restore from a production backup |
 
@@ -276,28 +278,26 @@ These are for the owner to do. None was done here, because each touches producti
 9. **Staff alert settings:** a staff admin opens Staff › Operations and checks who receives alerts. Until then
    the defaults apply: high and critical incidents, every active admin and support member, critical texts on,
    60-minute cooldown. A text needs the recipient's phone confirmed.
-10. **Before merging:**
-   - run the journeys once with the secret;
-   - on a non-production deployment, confirm `npx convex dev` regenerates `convex/_generated/api.d.ts` with no
-     difference. It was edited by hand here, because no deployment was available for codegen.
+10. **Generated API types:** on a non-production deployment, confirm `npx convex dev` regenerates
+   `convex/_generated/api.d.ts` with no difference. It was edited by hand here, because no deployment was available
+   for codegen. (PR #313 and #325 are merged; the journeys still need item 1.)
 
 ## Not done
 
 - **The signed-in journeys have never run in CI.** They need the development `CLERK_SECRET_KEY` (checklist 1–3).
   Until then Release readiness reports them as missing configuration.
-- **Load testing and performance baselines.** Nothing was measured: that needs a deployed backend. Section 34
-  moved four whole-table reads onto indexes. 40 `.collect()` calls, about 160 reads that take 2,000 rows or more,
-  and 4 whole-table sweeps remain, listed in the tracker.
+- **Load testing and performance baselines.** Nothing was measured: that needs a deployed backend. The whole-table
+  sweeps now page through, and the reads that grew without limit are bounded (tracker, Section 34). About 160 reads
+  that take 2,000 rows or more, and a partner's lifetime ledger, remain.
 - **Availability and error-free sessions are not measured.** Staff › Operations says "Not measured here" for
   both. Availability belongs to the uptime workflow and the deployment's own self-check; sessions are not
   tracked anywhere.
-- **The gaps in the regression map** (`docs/reliability/35-regression-map.md`), mostly signed-in browser journeys
-  and a few screens with no browser test.
+- **The gaps in the regression map** (`docs/reliability/35-regression-map.md`): signed-in browser journeys (the
+  Clerk key), the workspace's "preparing" state and company switching in a browser, a refused plan change at Autumn,
+  and a session that expires mid-edit as one scenario.
 - **Owner checks:** backups, a restore rehearsal from a production backup, the virus scanner, the Stripe
   webhook events (checklist).
 - A line-by-line manual review of all ~1,000 public functions. Batch 10 used static scans and a guard instead.
-- A Google outage test that also runs the real executor against a fake Google. The dispatcher, backoff and
-  incidents are real in the simulation, and `google.test.ts` covers how a 503 is classified.
 - Twenty-one `catch` blocks left as they were, each with a reason (`docs/reliability/04-errors.md`).
 - Three slow tests had their time limits raised to 20 seconds rather than made faster (one each in
   `setupProgress.test.ts`, `retentionAgent.test.ts` and `quo.test.ts`). Each timed out at Vitest's five-second
