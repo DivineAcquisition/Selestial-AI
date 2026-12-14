@@ -1,6 +1,8 @@
 import { v } from "convex/values";
 
+import { CARE_KIND } from "./care";
 import { DISPATCH_KIND } from "./dispatch";
+import { QUALITY_KIND } from "./quality";
 import { RECRUITER_KIND } from "./recruiter";
 import { RETENTION_KIND } from "./retention";
 import { SALES_KIND } from "./sales";
@@ -47,6 +49,22 @@ export const requestValidator = v.union(
     discountCeiling: v.optional(v.number()),
     request: v.optional(v.string()),
   }),
+  v.object({
+    kind: v.literal(CARE_KIND),
+    /** The percentage of routine requests with a first reply in time. */
+    target: v.number(),
+    minutes: v.optional(v.number()),
+    deadline: v.optional(deadlineValidator),
+    request: v.optional(v.string()),
+  }),
+  v.object({
+    kind: v.literal(QUALITY_KIND),
+    /** The percentage of done visits reviewed in time, evidence complete. */
+    target: v.number(),
+    hours: v.optional(v.number()),
+    deadline: v.optional(deadlineValidator),
+    request: v.optional(v.string()),
+  }),
 );
 
 export const changeValidator = v.object({
@@ -59,4 +77,8 @@ export const changeValidator = v.object({
   allowDiscounts: v.optional(v.boolean()),
   /** Retention: the largest discount a return offer may carry, in percent. */
   discountCeiling: v.optional(v.number()),
+  /** Care: business minutes to a first reply. */
+  minutes: v.optional(v.number()),
+  /** Quality: hours after a visit is done to a complete review. */
+  hours: v.optional(v.number()),
 });
