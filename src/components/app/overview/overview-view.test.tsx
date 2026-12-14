@@ -1,24 +1,127 @@
 import { writeFileSync } from "node:fs";
 
+import type { Id } from "../../../../convex/_generated/dataModel";
+import type { Described } from "../../../../convex/lib/eventWords";
+import type { Decision } from "../../../../convex/overview";
+import type { AgentAccess } from "../billing/entitlements";
+import type { TeamAgent, TeamDepartment } from "./team-at-work";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("next/navigation", () => ({ usePathname: () => "/app", useRouter: () => ({ push: () => undefined, replace: () => undefined }), useSearchParams: () => new URLSearchParams() }));
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/app",
+  useRouter: () => ({ push: () => undefined, replace: () => undefined }),
+  useSearchParams: () => new URLSearchParams(),
+}));
 
 const { OverviewView } = await import("./overview-view");
 
 const NOW = Date.UTC(2026, 11, 7, 15);
-const agent = (id: string, name: string, state = "working") => ({ agent: id, name, responsibility: `${name} work.`, state, counts: { open: 0, waiting: 0, needsDecision: 0 }, lines: [] });
-const team = [
-  { id: "operations", name: "Operations", purpose: "", summary: "Dispatch is on.", agents: [agent("dispatch", "Dispatch"), agent("quality", "Quality", "not_built")] },
+const agent = (id: TeamAgent["agent"], name: string, state: TeamAgent["state"] = "working"): TeamAgent => ({
+  agent: id,
+  name,
+  responsibility: `${name} work.`,
+  state,
+  counts: { open: 1, waiting: 0, needsDecision: 0 },
+  lines: [
+    {
+      taskId: id as Id<"tasks">,
+      title: id === "dispatch" ? "Cover Thursday’s deep clean" : "Review two applications",
+      status: "open",
+      dueAt: NOW + 3600000,
+      nextAction: id === "dispatch" ? "Check availability" : "Send interview times",
+      waitingOn: null,
+      followUpAt: null,
+    },
+  ],
+});
+const team: TeamDepartment[] = [
+  {
+    id: "operations",
+    name: "Operations",
+    purpose: "",
+    summary: "Dispatch is on.",
+    agents: [agent("dispatch", "Dispatch"), agent("quality", "Quality", "not_built")],
+  },
   { id: "team", name: "Team", purpose: "", summary: "Recruiter is on.", agents: [agent("recruiter", "Recruiter")] },
 ];
-const indicators = { jobs: { total: 2, completed: 0, inProgress: 1, upcoming: 1 }, coverage: { needing: 2, accepted: 2, awaiting: 0, partly: 0, uncovered: 0 }, decisions: { count: 0, nextDeadline: null }, payments: { state: "not_set_up" as const } };
+const activity: Described[] = [
+  {
+    id: "event1" as Id<"events">,
+    at: NOW - 60000,
+    type: "assignment.offered",
+    actor: { kind: "agent", label: "Dispatch", agent: "dispatch" },
+    text: "offered Friday’s visit to Jo.",
+    described: true,
+    ref: { kind: "job", id: "visit" as Id<"jobs"> },
+  },
+  {
+    id: "event2" as Id<"events">,
+    at: NOW - 300000,
+    type: "task.done",
+    actor: { kind: "agent", label: "Recruiter", agent: "recruiter" },
+    text: "scheduled an interview with Maria.",
+    described: true,
+    ref: null,
+  },
+];
+const decision: Decision = {
+  ref: { kind: "task", id: "owner" as Id<"tasks"> },
+  agent: "dispatch",
+  agentName: "Dispatch",
+  department: "Operations",
+  title: "Choose a replacement cleaner",
+  situation: "Jo can’t make Friday’s visit.",
+  recommended: null,
+  authorizes: null,
+  ifWaiting: null,
+  deadline: NOW + 3600000,
+  context: [],
+  objective: null,
+  canDecide: true,
+  carriesOut: false,
+  run: [],
+  reasons: null,
+  oneByOne: false,
+};
+const indicators = {
+  jobs: { total: 2, completed: 0, inProgress: 1, upcoming: 1 },
+  coverage: { needing: 2, accepted: 2, awaiting: 0, partly: 0, uncovered: 0 },
+  decisions: { count: 0, nextDeadline: null },
+  payments: { state: "not_set_up" as const },
+};
 
-function render(recruiterOnly: boolean) {
+function render(recruiterOnly: boolean, connected = true, access?: AgentAccess[]) {
   return renderToStaticMarkup(
     <OverviewView
-      data={{ firstName: "Ana", now: NOW, timezone: "America/Chicago", today: { lastChangeAt: null, briefing: [], indicators }, decisions: [], schedule: { visits: [], dayStarts: [] }, team: team as never, activity: [], week: [{ key: "x", label: "Completed revenue", why: "", state: "not_set_up", kind: "cents", value: null, previous: null, limitation: null }] }}
+      data={{
+        firstName: "Ana",
+        now: NOW,
+        timezone: "America/Chicago",
+        today: {
+          lastChangeAt: null,
+          briefing: [{ text: "Two visits scheduled today.", certainty: "confirmed", link: null }],
+          indicators,
+        },
+        decisions: [decision],
+        schedule: { visits: [], dayStarts: [] },
+        team,
+        activity,
+        week: [
+          {
+            key: "x",
+            label: "Completed revenue",
+            why: "",
+            state: "not_set_up",
+            kind: "cents",
+            value: null,
+            previous: null,
+            limitation: null,
+          },
+        ],
+      }}
+      connected={connected}
+      access={access}
       view="today"
       onView={() => undefined}
       onOpen={() => undefined}
@@ -31,14 +134,23 @@ function render(recruiterOnly: boolean) {
 }
 
 describe("Home", () => {
-  it("puts Needs you before agent work, recent activity and what is coming up", () => {
+  it("leads with live agent work and updates, then decisions before the day’s details", () => {
     const page = render(false);
     if (process.env.VISUAL_OUT) {
       writeFileSync(`${process.env.VISUAL_OUT}/home.html`, page);
       writeFileSync(`${process.env.VISUAL_OUT}/home-recruiter-only.html`, render(true));
     }
     expect(page.indexOf("Needs you")).toBeLessThan(page.indexOf("Getting started checklist"));
-    const order = ["Needs you", "In progress", "Recent activity", "Up next", "This week"].map((text) => page.indexOf(text));
+    const order = [
+      "Agent activity",
+      "Latest agent updates",
+      "Needs you",
+      "Daily briefing",
+      "In progress",
+      "Recent activity",
+      "Up next",
+      "This week",
+    ].map((text) => page.indexOf(text));
     expect(order.every((at) => at >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
   });
@@ -56,9 +168,39 @@ describe("Home", () => {
   it("shows a Recruiter-only company its own work, and no schedule, coverage or revenue", () => {
     const page = render(true);
     expect(page).toContain("Recruiter");
+    expect(page).toContain("scheduled an interview");
     expect(page).not.toContain("Dispatch");
+    expect(page).not.toContain("offered Friday");
+    expect(page).not.toContain("replacement cleaner");
+    expect(page).not.toContain("Daily briefing");
     expect(page).not.toContain("Up next");
     expect(page).not.toContain("Coverage");
     expect(page).not.toContain("This week");
+  });
+
+  it("connects real tasks, updates and the review shortcut to the owner's current work", () => {
+    const page = render(false);
+    const first = page.split('id="decisions"')[0];
+    expect(first).toContain("Open task");
+    expect(first).toContain("Cover Thursday");
+    expect(first).toContain("offered Friday");
+    expect(first).toContain('href="#decisions"');
+    expect(first).toContain("Review 1 decision");
+    expect(first).toContain("Live updates");
+    expect(render(false, false)).toContain("Updates may be delayed");
+    expect(render(false, false)).not.toContain("Live updates");
+  });
+
+  it("keeps upgrade prompts out of live work and excludes locked tasks and events", () => {
+    const page = render(false, true, [
+      { agent: "dispatch", name: "Dispatch", label: "Upgrade", plan: null, state: "upgrade", executable: false },
+      { agent: "recruiter", name: "Recruiter", label: "Included", plan: null, state: "included", executable: true },
+    ]);
+    expect(page).toContain("Expand your AI team");
+    expect(page).toContain("scheduled an interview");
+    expect(page.split('id="decisions"')[0]).not.toContain("Dispatch");
+    expect(page).not.toContain("Cover Thursday");
+    expect(page).not.toContain("offered Friday");
+    expect(page).not.toContain("Review 1 decision");
   });
 });

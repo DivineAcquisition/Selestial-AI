@@ -511,11 +511,17 @@ export type WorkLine = {
 };
 
 async function agentWork(ctx: Ctx, agent: Agent) {
-  const read = (status: "open" | "waiting" | "needs_decision") =>
-    ctx.db
+  const read = async (status: "open" | "waiting" | "needs_decision") => {
+    const tasks = await ctx.db
       .query("tasks")
       .withIndex("by_company_agent_status", (q) => q.eq("companyId", ctx.companyId).eq("agent", agent).eq("status", status))
       .take(200);
+    if (agent !== "quality" || ctx.role === "owner") return tasks;
+    // Match the decision queue before computing task counts, lines or department summaries.
+    const viewer = { role: ctx.role, memberId: ctx.member._id };
+    const hidden = await Promise.all(tasks.map(task => qualityTaskHidden(ctx, task, viewer)));
+    return tasks.filter((_, index) => !hidden[index]);
+  };
   const [open, waiting, needsDecision] = [await read("open"), await read("waiting"), await read("needs_decision")];
   const profile = AGENT_PROFILES[agent];
   let state: AgentState;

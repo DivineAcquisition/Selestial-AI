@@ -5,7 +5,7 @@ import { MigrationBanner } from "@/components/app/migration/entry";
 import { SetupContinuation } from "@/components/app/setup/checklist";
 import { GettingStarted } from "@/components/app/tutorials/setup-help";
 import { useUser } from "@clerk/nextjs";
-import { useMutation, useQuery } from "convex/react";
+import { useConvexConnectionState, useMutation, useQuery } from "convex/react";
 import { Suspense, useState } from "react";
 
 import { IssueCards } from "@/components/app/issues/issue-cards";
@@ -21,6 +21,8 @@ import { TodayObjectives } from "@/components/app/objectives/today";
 import { useEntitlements } from "@/components/app/billing/entitlements";
 import type { PickedReason } from "@/components/app/reason-picker";
 import type { ScheduleView } from "@/components/app/overview/schedule-table";
+import { useCalm } from "@/components/motion/preferences";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useNow } from "@/components/app/use-now";
 
 import { api } from "../../../../convex/_generated/api";
@@ -55,6 +57,8 @@ export function useApprove() {
 export function OverviewScreen() {
   const { companyId, timezone, role } = useCompany();
   const { user } = useUser();
+  const { isWebSocketConnected } = useConvexConnectionState();
+  const calm = useCalm();
   const now = useNow();
   const open = useDetail();
   const [view, setView] = useState<ScheduleView>("today");
@@ -76,13 +80,16 @@ export function OverviewScreen() {
 
   function follow(link: Link) {
     if (link.kind !== "view") return open(link);
-    if (link.view === "decisions") return document.getElementById("decisions")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (link.view === "decisions") return document.getElementById("decisions")?.scrollIntoView({ behavior: calm ? "instant" : "smooth", block: "start" });
     setView(link.view === "schedule_tomorrow" ? "tomorrow" : "today");
-    document.getElementById("schedule")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    document.getElementById("schedule")?.scrollIntoView({ behavior: calm ? "instant" : "smooth", block: "start" });
   }
 
+  if (!scope || !entitlements) return <Skeleton className="h-56 rounded-2xl" />;
   return (
     <OverviewView
+      key={companyId}
+      connected={isWebSocketConnected}
       agentsWorking={
         <Suspense fallback={null}>
           <AgentsWorking />
