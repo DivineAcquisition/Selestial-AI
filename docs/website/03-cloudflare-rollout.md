@@ -192,7 +192,103 @@ its action, the widget in its form, and the same observe-then-enforce steps.
   the message and keeps the answers, observe goes on to the backend, off loads no Cloudflare script.
 - **Pending:** a check against Cloudflare's real Siteverify with the test keys, and on a preview deployment.
 
+## 5. AI Gateway: a development-only pilot
+
+### 5.1 What it is, and what it is not
+
+One text task, the retention reader (`retention.assessment`: a customer's message in, a category and the areas it
+names out, JSON only, no tools, the rules decide when it doesn't answer), can be sent to Anthropic through Cloudflare
+AI Gateway instead of straight to `api.anthropic.com`, **on a development backend, on made-up messages only**. The
+direct route stays the default everywhere, including for this task: real cases never take the gateway, in any
+environment, in this change.
+
+What a gateway could add: one place to see request counts, latency, errors and token use per model; rate limits
+and spend alerts in front of a provider. What it does not do: it doesn't lower Anthropic's prices or make anything
+build faster, and it is not the cost record. `aiUsage` (the usage meter, `convex/lib/ai/meter.ts`) stays the
+authority for what Selestial spent.
+
+Kept out of the pilot: media, voice, files, tool calls, hiring decisions, customer communications, and every other task.
+
+### 5.2 How it is built
+
+`convex/lib/ai/gateway.ts` wraps the SDK's fetch. Only `https://api.anthropic.com/...` is moved, to
+`https://gateway.ai.cloudflare.com/v1/<account>/<gateway>/anthropic/...`, path and query unchanged; the OpenRouter
+stand-in and everything else pass through untouched. Each moved request carries:
+
+| Header | Value | Why |
+|---|---|---|
+| `x-api-key` | Anthropic key (unchanged) | Provider auth stays the provider's |
+| `cf-aig-authorization` | `Bearer <CF_AI_GATEWAY_TOKEN>` | Gateway auth, separate; never sent anywhere but the gateway |
+| `cf-aig-skip-cache` | `true` | No answer is read from or written to the gateway cache |
+| `cf-aig-collect-log-payload` | `false` | The gateway keeps metadata (model, tokens, status, duration), never prompts or answers |
+| `cf-aig-max-attempts` | `1` | The SDK is the one owner of retries |
+
+Nothing that names a company, person or case is added (no `cf-aig-metadata`, no cache key), any `Authorization`
+header and any `cf-aig-*` header from the caller are dropped, and `redirect: "error"` stops both keys from following
+a redirect. The pilot uses the provider endpoint, not the gateway's universal endpoint, so the gateway has no
+fallback of its own. The settings refuse the production backend by name (`PRODUCTION_DEPLOYMENTS`, custom domain
+included), any task but `retention.assessment`, and incomplete or malformed values; the reason never contains a value.
+
+`npx convex run aiGatewayPilot:compare` (internal, development backend) runs the reader on three made-up messages,
+once direct and once through the gateway, with the OpenRouter stand-in off for both, and returns per message: the
+category each route read and whether it matched, milliseconds, attempts and statuses seen by the meter, token counts,
+and the gateway's cache status (must never be `HIT`). No text is returned or logged. The calls belong to no company,
+so they are not written to `aiUsage`; the result carries the token counts.
+
+### 5.3 Settings and the Owner's steps
+
+| Name | Where | Value |
+|---|---|---|
+| `CF_AI_GATEWAY_ENABLED` | A developer's own Convex deployment | `true` |
+| `CF_AI_GATEWAY_TASKS` | Same | `retention.assessment` |
+| `CF_ACCOUNT_ID` | Same | The Cloudflare account id |
+| `CF_AI_GATEWAY_ID` | Same | e.g. `selestial-dev` |
+| `CF_AI_GATEWAY_TOKEN` | Same, set by the person running it (`npx convex env set`) | An AI Gateway token |
+| `ANTHROPIC_API_KEY` | Same | A development key, not production's |
+
+1. **(Owner)** Cloudflare dashboard › AI › AI Gateway › Create gateway `selestial-dev`. Turn on **Authenticated
+   Gateway**; leave caching off; under logging, keep logs but turn payload storage off at the gateway too; no rate
+   limiting, no guardrails, no DLP, no Bring-Your-Own-Keys (the provider key stays in Convex), no Unified Billing
+   (its requests are always logged).
+2. **(Owner)** Create an API token with **AI Gateway: Run** only. AI Gateway permissions can't be limited to one
+   gateway: the token can use every gateway in the account, so keep the account's other gateways (if any) free of
+   stored provider keys, give the token a short expiry, and revoke it after the pilot. Never a Global API Key.
+3. A developer sets the six values above on their own Convex deployment and runs the comparison.
+
+New gateways created after September 24, 2026 store logs under Workers Logs pricing; a pilot of a few dozen
+requests stays far inside any free allowance, but the Owner should confirm the account's plan before step 1.
+
+### 5.4 Checked, pending, and how to stop
+
+- `npx vitest run convex/lib/ai/gateway.test.ts` (10 tests, stand-in fetch, no network): settings and the production
+  refusal; the rewrite and every header; other requests untouched and never given the gateway token; the same request
+  body and answer direct and through the gateway, and the meter counting both; a gateway 503 with the stand-in set
+  goes to OpenRouter without the gateway token; the comparison keeps no text and never uses the stand-in.
+- **Pending:** a real run against a gateway (needs steps 1–3), and reading the gateway's log to confirm no payload
+  was stored and no cache entry was made.
+- To stop: unset `CF_AI_GATEWAY_ENABLED` (or any other value), revoke the token, delete the gateway. Nothing in
+  production ever depended on it.
+
+Going further (another task, a non-development backend, or real customer words) is a new decision for the Owner.
+
+## 6. Order, and what each step needs
+
+| Step | Live change | Who | Undo |
+|---|---|---|---|
+| 1. Merge the baseline and the Staff › Search challenge check | None | Review | Revert |
+| 2. Merge Turnstile with nothing set | None (off) | Review | Revert |
+| 3. Turnstile widget, preview in observe with test keys | Cloudflare widget created; preview settings | **Owner** | Delete widget; unset |
+| 4. Production observe on `waitlist` | Production settings, redeploy | **Owner** | Instant Rollback, or `TURNSTILE_MODE=off` + redeploy |
+| 5. Production enforce on `waitlist` | Production setting, redeploy | **Owner**, after a week of observe | Same |
+| 6. Second rollout (§4.6), one form at a time | Per form | **Owner** | Same |
+| 7. AI Gateway pilot on a development backend | A gateway and a Run-only token in Cloudflare; settings on a dev backend | **Owner** creates; developer runs | Unset, revoke, delete |
+
+Steps 1 and 2 can ship on their own; nothing after them is needed for them to work. The AI Gateway code is inert
+everywhere until step 7, and refused on production whatever is set.
+
 ## Sources
 
 - Vercel, "Can I use a proxy on top of my Vercel deployment?" (vercel.com/kb), checked December 14, 2026.
 - Cloudflare Turnstile: server-side validation, client-side rendering, testing (developers.cloudflare.com/turnstile).
+- Cloudflare AI Gateway: Anthropic provider, authentication, caching, logging, request handling, and the
+  `cf-aig-collect-log-payload` changelog of March 17, 2026 (developers.cloudflare.com/ai-gateway).

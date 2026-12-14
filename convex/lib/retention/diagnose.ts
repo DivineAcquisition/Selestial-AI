@@ -167,8 +167,12 @@ const SCHEMA = {
   additionalProperties: false,
 };
 
-function claude(apiKey: string, meter?: UsageMeter): RetentionModel {
-  const client = claudeClient({ apiKey, timeout: 45_000, maxRetries: 2, fetch: meter?.fetch });
+/**
+ * The Claude reader. `transport` is only for the AI Gateway pilot (convex/aiGatewayPilot.ts): another fetch around the
+ * meter's, and the settings the client is built from. Real cases always take the direct route.
+ */
+export function claudeReader(apiKey: string, meter?: UsageMeter, transport?: { fetch?: typeof fetch; env?: Record<string, string | undefined> }): RetentionModel {
+  const client = claudeClient({ apiKey, timeout: 45_000, maxRetries: 2, fetch: transport?.fetch ?? meter?.fetch }, transport?.env);
   return {
     name: "claude",
     async read(words) {
@@ -200,7 +204,7 @@ export function retentionModel(meter?: UsageMeter): RetentionModel | null {
   const choice = modelChoice("RETENTION_MODEL")?.trim().toLowerCase();
   if (choice === "mock") return mock;
   const key = claudeKey();
-  return choice === "claude" && key ? claude(key, meter) : null;
+  return choice === "claude" && key ? claudeReader(key, meter) : null;
 }
 
 /**

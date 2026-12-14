@@ -257,6 +257,8 @@ the code has a safe default.
 | `CHAT_MODEL`, `SALES_MODEL`, `RECRUITER_MODEL`, `DISPATCH_MODEL`, `QUALITY_MODEL`, `RETENTION_MODEL`, `CARE_MODEL`, `INBOX_AI_MODEL`, `OPENROUTER_CHAT_MODEL` | Which model each agent uses (`claude`, `mock`, …) | Config | Prod; `mock` in tests |
 | `CHAT_MONTHLY_RUNS`, `MEDIA_IMAGES_PER_MONTH`, `MEDIA_VIDEOS_PER_MONTH` | Usage caps | Config | Optional |
 | `CHAT_MOCK_FALLBACK`, `CARE_DEBUG`, `SALES_DEBUG`, `AI_EVAL`, `AI_EVAL_MAX_FALSE_POSITIVES` | Test and debugging switches | Config | Dev/tests only |
+| `CF_AI_GATEWAY_ENABLED`, `CF_AI_GATEWAY_TASKS`, `CF_ACCOUNT_ID`, `CF_AI_GATEWAY_ID` | The Cloudflare AI Gateway pilot (`convex/lib/ai/gateway.ts`, docs/website/03-cloudflare-rollout.md §5). Refused on the production backend whatever they say | Config | **A developer's own backend only**; never Prod |
+| `CF_AI_GATEWAY_TOKEN` | The pilot's AI Gateway token, sent only to the gateway (`cf-aig-authorization`). An AI Gateway token, never a global Cloudflare API key | Secret | **A developer's own backend only**; never Prod |
 
 ### Convex: email and texting
 
