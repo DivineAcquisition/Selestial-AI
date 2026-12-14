@@ -27,8 +27,10 @@ import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { PRIORITY_INFO } from "../../../../convex/lib/setup/path";
 import type { Priority } from "../../../../convex/lib/setup/schema";
+import { OperationProgress } from "@/components/app/operation-progress";
+import { PartialCompletion } from "@/components/app/partial-completion";
 import { ActivationReview } from "./review";
-import { relative, StateBadge, STEP_DOT, type TaskState } from "./shared";
+import { relative, StateBadge, type TaskState } from "./shared";
 import { RadioButtonGroup } from "@/components/ui/selection";
 
 const AGENT_ORDER: AgentId[] = ["sales", "recruiter", "dispatch", "retention"];
@@ -91,6 +93,8 @@ export function AgentsWorking() {
             ) : null}
           </p>
         ) : null}
+        {/* Settled with part done and part waiting: what's done, and the one action that finishes the rest. */}
+        {running ? null : <PartialCompletion tasks={a.tasks} className="mt-3" />}
       </div>
 
       <div className="grid gap-3 p-3 sm:p-4 lg:grid-cols-2">
@@ -152,16 +156,7 @@ function TaskCard({ task, onOpen }: { task: HomeTask; onOpen: () => void }) {
       <p className="text-sm text-strong" aria-live={task.state === "working" ? "polite" : undefined}>
         {task.statusLine}
       </p>
-      {task.steps.length ? (
-        <ol className="grid gap-1 border-l border-border pl-3 text-xs text-muted-foreground">
-          {task.steps.map((s, i) => (
-            <li key={`${s.at}-${i}`} className="relative">
-              <span className={cn("absolute top-1.5 -left-[15.5px] size-1.5 rounded-full", STEP_DOT[s.kind])} aria-hidden />
-              {s.words} <span className="text-muted-foreground/70">· {relative(s.at, now)}</span>
-            </li>
-          ))}
-        </ol>
-      ) : null}
+      <OperationProgress steps={task.steps} when={(at) => relative(at, now)} rail className="text-xs text-muted-foreground" />
       {task.outputs.length ? (
         <ul className="grid gap-1.5">
           {task.outputs.map((o) => (
@@ -249,16 +244,7 @@ function TaskDetail({ taskId, onClose }: { taskId: Id<"activationTasks"> | null;
             </details>
           </Section>
           <Section title="Actions taken">
-            <ol className="grid gap-1 text-muted-foreground">
-              {task.steps.map((s, i) => (
-                <li key={`${s.at}-${i}`} className="flex gap-2">
-                  <span className={cn("mt-1.5 size-1.5 shrink-0 rounded-full", STEP_DOT[s.kind])} aria-hidden />
-                  <span>
-                    {s.words} <span className="text-xs">· {new Date(s.at).toLocaleString()}</span>
-                  </span>
-                </li>
-              ))}
-            </ol>
+            <OperationProgress steps={task.steps} when={(at) => <span className="text-xs">{new Date(at).toLocaleString()}</span>} label="Actions taken" className="text-muted-foreground" />
           </Section>
           <Section title="Outputs">
             {task.outputs.length ? (

@@ -11,7 +11,7 @@ import { billing } from "./setupBilling";
 export const ZIP = "21201";
 export const MONTH = { kind: "days" as const, days: 21 };
 
-export async function setup(options: { plan?: "recruiter" | "operate" | null; enabled?: boolean } = {}) {
+export async function setup(options: { plan?: "recruiter" | "operate" | "expand" | null; enabled?: boolean } = {}) {
   options = { plan: "recruiter", ...options };
   const t = start();
   const owner = await company(t, "owner-obj", "Harbor Cleaning");

@@ -10,7 +10,14 @@
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
 
-import { agentValidator, literals } from "../statuses";
+import { type Agent, AGENTS, agentValidator, literals } from "../statuses";
+
+/** The agent that leads a kind: its prefix, except Customer Care, whose kinds are "care.*". */
+export function leadAgent(kind: string): Agent | null {
+  const prefix = kind.split(".")[0];
+  const agent = prefix === "care" ? "customer-care" : prefix;
+  return (AGENTS as readonly string[]).includes(agent) ? (agent as Agent) : null;
+}
 
 export const OBJECTIVE_STATES = ["draft", "active", "paused", "closed"] as const;
 export type ObjectiveState = (typeof OBJECTIVE_STATES)[number];
@@ -56,7 +63,24 @@ export const retentionScopeValidator = v.object({
   /** The largest discount a counted booking may carry, in percent. */
   discountCeiling: v.number(),
 });
-export const scopeValidator = v.union(recruiterScopeValidator, dispatchScopeValidator, salesScopeValidator, retentionScopeValidator);
+export const careScopeValidator = v.object({
+  kind: v.literal("care.first_response"),
+  /** Business minutes from the client's message to the first reply that reached them. */
+  minutes: v.number(),
+  /** The rolling period the level is judged over, in days. */
+  windowDays: v.number(),
+});
+export const qualityScopeValidator = v.object({
+  kind: v.literal("quality.review_coverage"),
+  /** Hours after the crew reports a visit done by which its review must have run, evidence complete. */
+  hours: v.number(),
+  windowDays: v.number(),
+});
+/** Marketing: bookings through a launched campaign's own link. Nothing to set: campaigns are approved one by one. */
+export const marketingScopeValidator = v.object({ kind: v.literal("marketing.campaign_bookings") });
+/** Prospector: first walkthroughs after a handoff to Sales. Its targets, limit and outreach level stay in its own setup. */
+export const prospectorScopeValidator = v.object({ kind: v.literal("prospector.walkthroughs") });
+export const scopeValidator = v.union(recruiterScopeValidator, dispatchScopeValidator, salesScopeValidator, retentionScopeValidator, careScopeValidator, qualityScopeValidator, marketingScopeValidator, prospectorScopeValidator);
 
 /** One bounded, typed step of a plan. Never free-form model output: the server builds and validates these. */
 export const stepValidator = v.object({

@@ -19,8 +19,8 @@ import { readStoredFile } from "../../lib/files/read";
 import { postRunState } from "../chat/feed";
 import { relatedMemory } from "../memory/embed";
 import { MEMORY_RULE, memoryLine, recentMemory } from "../memory/store";
-import { runToolCall, logStep } from "./gate";
-import { innerCall } from "./stepWords";
+import { logStep, REPEATS_TO_STOP, runToolCall } from "./gate";
+import { actionLabel, innerCall, pastTense } from "./stepWords";
 import { costMicros, ProviderError, type ImageRef, type LLMMessage } from "./provider";
 import { agentContext } from "../../intelligence/context";
 import { chargeLapsed, openRunCharge, reserveRunCharge, settleRunCharge } from "../../intelligence/charging";
@@ -31,8 +31,11 @@ import { agentProvider } from "./providers";
 import { systemPrompt } from "./prompt";
 import { specsFor, toolsFor } from "./registry";
 import { redact } from "./redact";
+import { personStopReason } from "./person";
 import { bumpUsage, forPerson, settingsOf, stopReason, usageToday } from "./settings";
 import { objectiveStopReason } from "../../lib/objectives/guard";
+import { END_REASONS, type EndReason } from "../../lib/executionLifecycle";
+import { literals } from "../../lib/statuses";
 
 const TRANSCRIPT_CHARS = 600_000;
 const MAX_TOKENS = 4096;
@@ -50,8 +53,31 @@ export function fitTranscript(messages: LLMMessage[]): string {
   return json;
 }
 
-export async function finish(ctx: MutationCtx, run: Doc<"agentRuns">, status: "done" | "failed" | "stopped", words: string): Promise<void> {
-  await ctx.db.patch(run._id, { status, ...(status === "done" ? { result: words.slice(0, 4000) } : { error: words.slice(0, 2000) }), finishedAt: Date.now() });
+/**
+ * Why a run paused, and what it had finished by then: "Reached the limit of 12 steps. Done: Created the customer;
+ * Prepared the quote." The finished steps are its executed actions, in order, by their plain labels.
+ */
+export async function pausedWords(ctx: MutationCtx, run: Doc<"agentRuns">, why: string): Promise<string> {
+  const steps = await ctx.db
+    .query("agentRunSteps")
+    .withIndex("by_run_index", (q) => q.eq("runId", run._id))
+    .take(200);
+  const done = [...new Set(steps.filter((step) => step.decision === "executed" || step.decision === "executed_reported").map((step) => pastTense(actionLabel(innerCall(step.tool ?? "tool", parseInput(step.input)).name))))];
+  if (!done.length) return `${why} Nothing was changed yet.`;
+  return `${why} Done: ${done.slice(0, 6).join("; ")}${done.length > 6 ? `; and ${done.length - 6} more` : ""}. Start it again to carry on from here.`;
+}
+
+function parseInput(input: string | undefined): unknown {
+  try {
+    return input ? JSON.parse(input) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** `reason`: why a stopped or failed run ended, for its lifecycle (lib/executionLifecycle.ts). */
+export async function finish(ctx: MutationCtx, run: Doc<"agentRuns">, status: "done" | "failed" | "stopped", words: string, reason?: EndReason): Promise<void> {
+  await ctx.db.patch(run._id, { status, ...(status === "done" ? { result: words.slice(0, 4000) } : { error: words.slice(0, 2000) }), ...(status !== "done" && reason ? { endReason: reason } : {}), finishedAt: Date.now() });
   // Only a run that finished its work is charged; any other end releases the hold. Safe to call twice.
   await settleRunCharge(ctx, run.executionId ?? null, status, { setupWork: status === "done" && (await isSetupRun(ctx, run)) });
   await postRunState(ctx, run._id, status, words);
@@ -169,7 +195,7 @@ export const begin = internalMutation({
       if (!charge.ok && !UNPRICED.has(charge.block)) {
         const ended = { ...run, chargeOpenedAt: now, chargeAttempt: attempt, executionId: undefined };
         await ctx.db.patch(run._id, { chargeOpenedAt: now, chargeAttempt: attempt, executionId: undefined });
-        await finish(ctx, ended, "stopped", charge.message);
+        await finish(ctx, ended, "stopped", charge.message, "not_allowed");
         return null;
       }
       const executionId = charge.ok ? charge.executionId : null;
@@ -206,21 +232,24 @@ export const checkpoint = internalMutation({
     if (!run || run.status !== "running") return { ok: false };
     const company = (await ctx.db.get(run.companyId))!;
     const now = Date.now();
-    const stop = (await stopReason(ctx, company, run.agent, forPerson(run))) ?? (await objectiveStopReason(ctx, run));
-    if (stop) return (await finish(ctx, run, "stopped", stop), { ok: false });
+    const stop = (await stopReason(ctx, company, run.agent, forPerson(run))) ?? (await personStopReason(ctx, run, [run.agent])) ?? (await objectiveStopReason(ctx, run));
+    if (stop) return (await finish(ctx, run, "stopped", stop, "cancelled"), { ok: false });
     const verdict = agentVerdict(company, run.agent);
-    if (!verdict.ok && run.agent !== "prospector") return (await finish(ctx, run, "stopped", verdict.message), { ok: false });
+    if (!verdict.ok && run.agent !== "prospector") return (await finish(ctx, run, "stopped", verdict.message, "not_allowed"), { ok: false });
     // The company's plan and credits, from Selestial's copy of the billing record. Nothing is charged here.
     if (run.agent !== "prospector") {
       const may = await mayRun(ctx, run.companyId, run.agent);
-      if (!may.ok) return (await finish(ctx, run, "stopped", may.why), { ok: false });
+      if (!may.ok) return (await finish(ctx, run, "stopped", may.why, "not_allowed"), { ok: false });
     }
-    if (run.turns >= run.limits.maxSteps) return (await finish(ctx, run, "stopped", `Reached the limit of ${run.limits.maxSteps} steps.`), { ok: false });
-    if (run.costMicros >= run.limits.maxCostMicros) return (await finish(ctx, run, "stopped", "Reached this run's budget."), { ok: false });
-    if (run.startedAt !== undefined && now - run.startedAt > run.limits.timeoutMs) return (await finish(ctx, run, "stopped", "Ran out of time."), { ok: false });
+    // A limit pauses the run and says what it finished, so the person sees where it stopped (section 17).
+    const limited = async (why: string) => (await finish(ctx, run, "stopped", await pausedWords(ctx, run, why), "limit"), { ok: false as const });
+    if ((run.repeats ?? 0) >= REPEATS_TO_STOP) return limited("Paused: it kept repeating the same action without making progress.");
+    if (run.turns >= run.limits.maxSteps) return limited(`Reached the limit of ${run.limits.maxSteps} steps.`);
+    if (run.costMicros >= run.limits.maxCostMicros) return limited("Reached this run's budget.");
+    if (run.startedAt !== undefined && now - run.startedAt > run.limits.timeoutMs) return limited("Ran out of time.");
     const settings = await settingsOf(ctx, run.companyId, run.agent);
     if (settings?.dailyBudgetMicros !== undefined && ((await usageToday(ctx, run.companyId, run.agent, now))?.costMicros ?? 0) >= settings.dailyBudgetMicros) {
-      return (await finish(ctx, run, "stopped", "Reached today's budget for this agent."), { ok: false });
+      return limited("Reached today's budget for this agent.");
     }
     const inbox = run.inbox ?? [];
     await ctx.db.patch(run._id, { heartbeatAt: now, ...(inbox.length ? { inbox: [] } : {}) });
@@ -291,7 +320,7 @@ export const recordFailure = internalMutation({
 
 /** Saves the conversation and either goes on, waits for approvals, or ends. */
 export const settleTurn = internalMutation({
-  args: { runId: v.id("agentRuns"), transcript: v.string(), end: v.optional(v.object({ status: v.union(v.literal("done"), v.literal("failed"), v.literal("stopped")), words: v.string() })) },
+  args: { runId: v.id("agentRuns"), transcript: v.string(), end: v.optional(v.object({ status: v.union(v.literal("done"), v.literal("failed"), v.literal("stopped")), words: v.string(), reason: v.optional(literals(END_REASONS)) })) },
   handler: async (ctx, args): Promise<"continue" | "waiting" | "ended"> => {
     const run = await ctx.db.get(args.runId);
     if (!run || run.status !== "running") return "ended";
@@ -299,7 +328,7 @@ export const settleTurn = internalMutation({
     if (args.end) {
       // A message that arrived while the model wrote its answer is answered too, before the run ends.
       if (args.end.status === "done" && run.inbox?.length) return "continue";
-      await finish(ctx, run, args.end.status, args.end.words);
+      await finish(ctx, run, args.end.status, args.end.words, args.end.reason);
       return "ended";
     }
     const pending = [];
@@ -331,7 +360,7 @@ export const run = internalAction({
     // The model the router chose for this run's level, unless the deployment pins its own (router.ts).
     const choice = agentProvider(started.model ? envWith(process.env, { AGENT_LLM_MODEL: started.model }) : process.env);
     if (!choice.ok) {
-      await ctx.runMutation(internal.agents.runtime.loop.settleTurn, { runId: args.runId, transcript: fitTranscript(messages), end: { status: "failed", words: choice.why } });
+      await ctx.runMutation(internal.agents.runtime.loop.settleTurn, { runId: args.runId, transcript: fitTranscript(messages), end: { status: "failed", words: choice.why, reason: "provider" } });
       return;
     }
     const provider = choice.provider;
@@ -339,7 +368,7 @@ export const run = internalAction({
     if (started.reserve) {
       const held = await reserveRunCharge(ctx, { ok: true, executionId: started.reserve, credits: 1, unchecked: false });
       if (!held.ok) {
-        await ctx.runMutation(internal.agents.runtime.loop.settleTurn, { runId: args.runId, transcript: fitTranscript(messages), end: { status: "stopped", words: held.message } });
+        await ctx.runMutation(internal.agents.runtime.loop.settleTurn, { runId: args.runId, transcript: fitTranscript(messages), end: { status: "stopped", words: held.message, reason: "not_allowed" } });
         return;
       }
     }
@@ -357,7 +386,7 @@ export const run = internalAction({
         reply = await provider.chat({ system, messages: await withImages(ctx, messages, pictures), tools, maxTokens: MAX_TOKENS });
       } catch (error) {
         const words = error instanceof ProviderError ? error.message : "The model could not be reached.";
-        await ctx.runMutation(internal.agents.runtime.loop.settleTurn, { runId: args.runId, transcript: fitTranscript(messages), end: { status: "failed", words } });
+        await ctx.runMutation(internal.agents.runtime.loop.settleTurn, { runId: args.runId, transcript: fitTranscript(messages), end: { status: "failed", words, reason: "provider" } });
         return;
       }
       messages.push({ role: "assistant", text: reply.text, toolCalls: reply.toolCalls });
@@ -374,7 +403,7 @@ export const run = internalAction({
         model: reply.model,
       });
       if (reply.stop === "refusal") {
-        await ctx.runMutation(internal.agents.runtime.loop.settleTurn, { runId: args.runId, transcript: fitTranscript(messages), end: { status: "stopped", words: "The model declined this work." } });
+        await ctx.runMutation(internal.agents.runtime.loop.settleTurn, { runId: args.runId, transcript: fitTranscript(messages), end: { status: "stopped", words: "The model declined this work.", reason: "declined" } });
         return;
       }
       if (reply.toolCalls.length === 0) {
@@ -409,7 +438,7 @@ export const sweep = internalMutation({
       .query("agentRuns")
       .withIndex("by_status_heartbeat", (q) => q.eq("status", "running").lt("heartbeatAt", cutoff))
       .take(100);
-    for (const run of stale) await finish(ctx, run, "failed", "The run was interrupted.");
+    for (const run of stale) await finish(ctx, run, "failed", "The run was interrupted.", "interrupted");
     return stale.length;
   },
 });

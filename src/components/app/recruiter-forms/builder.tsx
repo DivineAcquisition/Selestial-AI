@@ -24,6 +24,7 @@ import { Notice } from "@/components/app/services/shared";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { RadioButtonGroup } from "@/components/ui/selection";
+import { SaveIndicator } from "@/components/app/save-indicator";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -440,12 +441,8 @@ function RailItem({ active, onClick, icon, label, hint }: { active: boolean; onC
 }
 
 function SaveStatus({ save, savedBy, savedAt }: { save: SaveState; savedBy: string; savedAt: number }) {
-  const words = save.kind === "saving" ? "Saving…" : save.kind === "unsaved" ? "Unsaved changes" : save.kind === "conflict" || save.kind === "error" ? "Not saved" : `Saved ${new Date(savedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}${savedBy ? ` · ${savedBy}` : ""}`;
-  return (
-    <span role="status" aria-live="polite" className={cn("hidden max-w-[220px] truncate px-1 text-xs md:inline", save.kind === "conflict" || save.kind === "error" ? "text-destructive-foreground" : "text-muted-foreground")}>
-      {words}
-    </span>
-  );
+  const state = save.kind === "conflict" || save.kind === "error" ? "attention" : save.kind;
+  return <SaveIndicator state={state} saved={`Saved ${new Date(savedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}${savedBy ? ` · ${savedBy}` : ""}`} className="hidden max-w-[220px] px-1 md:inline-flex" />;
 }
 
 function NameField({ formId, name, disabled }: { formId: Id<"applicationForms">; name: string; disabled: boolean }) {

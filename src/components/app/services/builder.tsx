@@ -21,6 +21,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { changePath, EDITOR_SECTIONS, SERVICES_ROOT, sectionOf, type EditorSection } from "@/lib/app/services";
 import { useRetryKey } from "@/lib/app/retry-key";
 import { EmptyState } from "@/components/app/agentic";
+import { SaveIndicator } from "@/components/app/save-indicator";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -391,12 +392,14 @@ function MoreOptions({ label, detail, children }: { label: string; detail: strin
 }
 
 function SaveStatus({ state }: { state: SaveState }) {
-  const text = state.kind === "saving" ? "Saving…" : state.kind === "unsaved" ? "Unsaved changes" : state.kind === "saved" ? `Draft saved ${when(state.at)}` : state.kind === "conflict" ? "Not saved: a newer version exists" : "Not saved";
+  const indicator = state.kind === "conflict" || state.kind === "error" ? "attention" : state.kind;
   return (
-    <p role="status" aria-live="polite" className={cn("rounded-full border px-3 py-1 text-xs", state.kind === "saved" ? "border-border text-muted-foreground" : state.kind === "saving" || state.kind === "unsaved" ? "border-brand-500/30 text-strong" : "border-destructive/40 text-destructive-foreground")}>
-      {text}
-      {state.kind === "error" ? `: ${state.message}` : ""}
-    </p>
+    <SaveIndicator
+      state={indicator}
+      saved={state.kind === "saved" ? `Draft saved ${when(state.at)}` : undefined}
+      detail={state.kind === "conflict" ? "a newer version exists" : state.kind === "error" ? state.message : null}
+      className={cn("rounded-full border px-3 py-1", indicator === "saved" ? "border-border" : indicator === "attention" ? "border-destructive/40" : "border-brand-500/30")}
+    />
   );
 }
 

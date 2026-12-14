@@ -52,6 +52,20 @@ describe("Recruiter: screening, interviews, offers and the handoff to onboarding
   });
   afterEach(() => undo());
 
+  it("a signing provider's callback completes only the agreement it names, found by its envelope", async () => {
+    const s = await setup();
+    const { offerId } = await offered(s);
+    await s.t.run((ctx) => ctx.db.patch(offerId, { agreement: { status: "sent", provider: "docusign", envelopeId: "env-1" } }));
+    // Another provider's envelope with the same id, and an unknown envelope, change nothing.
+    expect(await s.t.mutation(internal.hiringOffers.agreementCompleted, { provider: "dropbox_sign", envelopeId: "env-1" })).toBe("ignored");
+    expect(await s.t.mutation(internal.hiringOffers.agreementCompleted, { provider: "docusign", envelopeId: "env-2" })).toBe("ignored");
+    expect(await s.t.mutation(internal.hiringOffers.agreementCompleted, { provider: "docusign", envelopeId: "env-1" })).toBe("completed");
+    const offer = await s.t.run((ctx) => ctx.db.get(offerId));
+    expect(offer?.agreement).toMatchObject({ status: "completed", envelopeId: "env-1" });
+    // Delivered twice: the second is ignored.
+    expect(await s.t.mutation(internal.hiringOffers.agreementCompleted, { provider: "docusign", envelopeId: "env-1" })).toBe("ignored");
+  });
+
   it("shows each criterion with the answer as evidence, names contradictions, and gives no score", async () => {
     const s = await setup();
     const { applicationId } = await submitted(s, { ...ANSWERS, experienceYears: 0, availableDays: ["Monday", "Tuesday"], "q.own_supplies": false });

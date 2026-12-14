@@ -36,7 +36,7 @@ const liveAgents = (plan: PlanId): AgentId[] => AGENT_IDS.filter((agent) => AGEN
 
 export const PROPOSED_PLANS: readonly ProposedPlan[] = [
   // Sales, Recruiter and Dispatch (the Owner's pricing brief, December 2026), with client inbox triage as a plan feature.
-  { id: "essentials", name: "Essentials", monthlyCents: PLANS.essentials.monthlyCents, agentCount: 3, agents: liveAgents("essentials"), monthlyCredits: 1_500, creditsStatus: "approved", liveCredits: LIVE_CREDITS.essentials ?? null },
+  { id: "essentials", name: "Launch", monthlyCents: PLANS.essentials.monthlyCents, agentCount: 3, agents: liveAgents("essentials"), monthlyCredits: 1_500, creditsStatus: "approved", liveCredits: LIVE_CREDITS.essentials ?? null },
   // Six released agents, and Prospector coming soon (the Owner's decision of December 12, 2026).
   { id: "operate", name: "Operate", monthlyCents: PLANS.operate.monthlyCents, agentCount: 6, agents: liveAgents("operate"), monthlyCredits: 5_000, creditsStatus: "approved", liveCredits: LIVE_CREDITS.operate ?? null },
   // Every agent: seven released and Prospector coming soon. 10,000 credits kept provisionally (the Owner, December 2026).

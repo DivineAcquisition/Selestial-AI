@@ -203,6 +203,7 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   keep("supportSessions", "When Selestial staff were in the company's workspace and why: Selestial's access audit.", { personal: ["changes"], counsel: true }),
   keep("supportGrants", "The owner's grants of support access: Selestial's access audit."),
   keep("supportEvents", "What staff did in the workspace: Selestial's access audit. Summaries are removed; ids and times stay.", { personal: ["summary"], counsel: true }),
+  keep("securityEvents", "Selestial's security monitoring: sign-in refusals, permission changes, refused keys and webhooks. The details and the sign-in account are removed; types and times stay until the 395-day purge.", { personal: ["detail", "account"] }),
   // Help & Support requests: the company's words and Selestial's replies go with the company; who handled what stays.
   del("supportRequests", "The company's requests to Selestial Support: what they asked, in their words."),
   del("supportMessages", "The conversation on each support request."),

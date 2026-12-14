@@ -34,13 +34,6 @@ export function StateBadge({ state, className }: { state: TaskState; className?:
   );
 }
 
-export const STEP_DOT: Record<"done" | "info" | "failed" | "waiting", string> = {
-  done: "bg-success",
-  info: "bg-muted-foreground/50",
-  failed: "bg-destructive",
-  waiting: "bg-warning",
-};
-
 export function relative(at: number, now: number): string {
   if (!now) return "";
   const minutes = Math.max(0, Math.round((now - at) / 60_000));

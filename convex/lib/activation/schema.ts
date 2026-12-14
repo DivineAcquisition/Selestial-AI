@@ -159,6 +159,8 @@ export const activationTables = {
     dedupeKey: v.string(),
     readAt: v.optional(v.number()),
     createdAt: v.number(),
+    /** When the same notice was last brought up to date (section 26: a problem's notice changes, it isn't repeated). */
+    updatedAt: v.optional(v.number()),
   })
     .index("by_member_created", ["companyId", "memberId", "createdAt"])
     .index("by_member_unread", ["companyId", "memberId", "readAt"])

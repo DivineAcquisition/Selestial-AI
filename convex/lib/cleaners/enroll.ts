@@ -10,6 +10,7 @@ import { recordEvent, type Actor } from "../events";
 import { optionalEmail, optionalText, tags, text } from "../text";
 import { companyDefinitions } from "./records";
 import type { Engagement } from "./schema";
+import { assertRoom } from "../subscriptions/limits";
 
 export type NewWorker = {
   name: string;
@@ -42,6 +43,8 @@ export async function applyTemplate(ctx: MutationCtx, company: Doc<"companies">,
 }
 
 export async function createWorker(ctx: MutationCtx, company: Doc<"companies">, input: NewWorker, actor: Actor, options: { template: boolean; source: "added" | "imported" | "hiring" }): Promise<Id<"cleaners">> {
+  // A new worker starts onboarding, which counts as active: the plan's team limit is checked before anything is written.
+  await assertRoom(ctx, company, "active_cleaners");
   if (input.engagement === "subcontractor") {
     if (!input.subcontractorId) throw userError("A subcontractor worker needs the subcontractor company they work through.");
     const sub = await ctx.db.get(input.subcontractorId);

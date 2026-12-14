@@ -151,7 +151,8 @@ describe("Staff console and support tools", () => {
     expect(opened).toHaveLength(1);
     expect(opened[0]).toMatchObject({ kind: "texting_failed", state: "needs_staff", severity: "high" });
     const alertsBefore = await t.run(async (ctx) => (await ctx.db.query("staffAlerts").collect()).length);
-    const noticesBefore = await t.run(async (ctx) => (await ctx.db.query("memberNotices").collect()).filter((row) => row.kind === "service_issue").length);
+    // Every notice, whatever it now says: closing changes the one notice about this problem, it adds none.
+    const noticesBefore = await t.run(async (ctx) => (await ctx.db.query("memberNotices").collect()).length);
     expect(alertsBefore).toBe(1);
 
     // "Close this once handled": staff close it with a reason, as the kind allows (CLOSE_BY_HAND).
@@ -161,7 +162,7 @@ describe("Staff console and support tools", () => {
     const after = await t.run(async (ctx) => ({
       open: (await ctx.db.query("incidents").collect()).filter((row) => row.resolvedAt === 0).map((row) => row.kind),
       alerts: (await ctx.db.query("staffAlerts").collect()).length,
-      notices: (await ctx.db.query("memberNotices").collect()).filter((row) => row.kind === "service_issue").length,
+      notices: (await ctx.db.query("memberNotices").collect()).length,
     }));
     expect(after).toEqual({ open: [], alerts: alertsBefore, notices: noticesBefore });
   });

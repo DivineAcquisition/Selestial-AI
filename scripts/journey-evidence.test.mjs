@@ -109,14 +109,15 @@ describe("the CI workflow", () => {
   const workflow = readFileSync(".github/workflows/ci.yml", "utf8");
   const journeys = workflow.slice(workflow.indexOf("  journeys:"));
 
-  // Failing closed without the key (preflight, then `verify` on SHA-bound reports) is held back until the
-  // CLERK_SECRET_KEY Actions secret exists: required by the release gate without it, it would stop every
-  // production deploy (docs/launch/release-checks.md). Until then the job warns and runs nothing without the key,
-  // and still writes both reports when it runs.
-  it("runs both journey scripts with their reports when the development key is set", () => {
+  // Without the key the job does not start (a skipped job, never a pass) and Release readiness reports missing
+  // configuration; once started it fails closed: preflight first, then `verify` on SHA-bound reports
+  // (scripts/release-readiness.test.mjs covers the wiring between the jobs).
+  it("runs both journey scripts with their reports, then proves they ran on this commit", () => {
     expect(journeys).toContain("BACKEND_JOURNEYS_REPORT=journeys.json node tests/backend/journeys.mjs --configure");
     expect(journeys).toContain("REDESIGN_JOURNEYS_REPORT=redesign-journeys.json node tests/backend/redesign-journeys.mjs");
-    expect(journeys).toMatch(/CLERK_SECRET_KEY \(development instance\) is not set: backend journeys did not run\./);
+    expect(journeys).toContain("node scripts/journey-evidence.mjs preflight");
+    expect(journeys).toContain("node scripts/journey-evidence.mjs verify journeys.json redesign-journeys.json");
+    expect(journeys).not.toMatch(/backend journeys did not run/);
   });
 
   it("holds no deploy key and no production setting", () => {

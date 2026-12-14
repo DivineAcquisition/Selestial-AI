@@ -29,6 +29,7 @@ const CHECKLIST = [
 ];
 
 describe("first-service follow-through and recovery", () => {
+  // A long end-to-end scenario: about five seconds alone, more on a busy CI machine.
   it("takes feedback to a case, a proposed correction, approval, a Dispatch handoff, and the customer's confirmation", async () => {
     const s = await retentionSetup();
     const jobId = await s.completed({ scope: SCOPE, checklist: CHECKLIST });
@@ -98,7 +99,7 @@ describe("first-service follow-through and recovery", () => {
     expect(closed.card).toMatchObject({ status: "closed", outcome: { code: "customer_confirmed", verified: true } });
     // Every link of a closed case stops working.
     expect((await s.t.query(api.retentionCare.view, { token: confirmToken }))?.state).toBe("revoked");
-  });
+  }, 20_000);
 });
 
 // ── Helpers for the scenarios below ──────────────────────────────────────────────────────────────

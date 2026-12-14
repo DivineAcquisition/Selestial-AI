@@ -18,7 +18,7 @@ type Row = "recruiter_free" | "recruiter" | "essentials" | "operate" | "operate_
 const ROWS: { id: Row; label: string }[] = [
   { id: "recruiter_free", label: "Recruiter Free" },
   { id: "recruiter", label: "Recruiter (paid)" },
-  { id: "essentials", label: "Essentials" },
+  { id: "essentials", label: "Launch" },
   { id: "operate", label: "Operate" },
   { id: "operate_early", label: "Operate, early-user price" },
   { id: "expand", label: "Expand (existing)" },

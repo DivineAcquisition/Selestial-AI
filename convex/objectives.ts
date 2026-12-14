@@ -23,6 +23,9 @@ import { objectiveSettings, objectivesOff, objectivesPaused } from "./lib/object
 import { HEALTH_WORDS, RESULT_WORDS, STATE_WORDS } from "./lib/objectives/lifecycle";
 import { planFor, requestFromRevision, type ObjectiveRequest } from "./lib/objectives/plan";
 import { RECRUITER_KIND } from "./lib/objectives/recruiter";
+import { leadAgent } from "./lib/objectives/schema";
+import { campaignBookings, MARKETING_KIND } from "./lib/objectives/marketing";
+import { PROSPECTOR_KIND, walkthroughsSince } from "./lib/objectives/prospector";
 import { HIDDEN_WORDS, maskMoney, seesAmounts, shareOf, SHARE_UNIT } from "./lib/objectives/visibility";
 import type { Role } from "./lib/roles";
 import { changeValidator, requestValidator } from "./lib/objectives/validators";
@@ -95,7 +98,8 @@ export const preview = managerQuery({
 
 /** One objective as a list row, for this person: amounts only for those who may see them (lib/objectives/visibility). */
 function rowOf(objective: Doc<"objectives">, role: Role) {
-  const agents = [...new Set([objective.kind.split(".")[0]])].filter((agent) => agent in AGENT_PROFILES);
+  const lead = leadAgent(objective.kind);
+  const agents = lead && lead in AGENT_PROFILES ? [lead] : [];
   const sees = seesAmounts(objective, role);
   const words = (text: string) => (sees ? text : maskMoney(text));
   return {
@@ -198,6 +202,7 @@ export const detail = managerQuery({
       runs.push({ step: step.key, agent: step.agent, words: step.words, last: recent[0] ? { id: recent[0]._id, status: recent[0].status, at: recent[0].finishedAt ?? recent[0].createdAt, result: said && !seesAmounts(objective, ctx.role) ? maskMoney(said) : said } : null });
     }
     const pipeline = current && objective.kind === RECRUITER_KIND && objective.state !== "closed" ? await pipelineOf(ctx, current) : null;
+    const stages = objective.state === "closed" ? null : await stagesOf(ctx, objective);
     const usage = [];
     for (const step of current?.steps ?? []) {
       const used = await ctx.db
@@ -223,13 +228,35 @@ export const detail = managerQuery({
       revisions: revisions.map((row) => ({ revision: row.revision, target: sees ? row.target : null, deadlineAt: row.deadlineAt ?? null, reason: words(row.reason), createdAt: row.createdAt })),
       steps: runs,
       pipeline,
+      stages,
       usage,
-      evidence: evidence.map((row) => ({ id: row._id, role: row.role, words: words(row.words), active: row.active, source: row.source, via: row.via ?? null, eventAt: row.eventAt, correction: row.correction ? { at: row.correction.at, words: words(row.correction.words) } : null })),
+      evidence: evidence.map((row) => ({ id: row._id, role: row.role, words: words(row.words), active: row.active, met: objective.metric.unit === "%" ? row.value === 1 : null, source: row.source, via: row.via ?? null, eventAt: row.eventAt, correction: row.correction ? { at: row.correction.at, words: words(row.correction.words) } : null })),
       activity: activity.slice(0, 30).map((row) => ({ id: row._id, at: row.at, type: row.type, words: words(row.words), actor: row.actor.kind === "agent" ? row.actor.agent : row.actor.kind, ref: row.ref ?? null })),
       activityCursor: activity.length > 30 ? activity[29].at : null,
     };
   },
 });
+
+/** Acquisition's stages, kept apart: Marketing's ready, live and booked; Prospector's handed off and booked. Counts only. */
+async function stagesOf(ctx: QueryCtx & MemberAccess, objective: Doc<"objectives">): Promise<{ label: string; value: number }[] | null> {
+  const since = objective.activated?.at ?? Date.now();
+  if (objective.kind === MARKETING_KIND) {
+    const { stages } = await campaignBookings(ctx, ctx.companyId, since);
+    return [
+      { label: "Ready for you to launch", value: stages.ready },
+      { label: "Live", value: stages.live },
+      { label: "Booked", value: objective.actual },
+    ];
+  }
+  if (objective.kind === PROSPECTOR_KIND) {
+    const { handedOff } = await walkthroughsSince(ctx, ctx.companyId, since);
+    return [
+      { label: "Handed to Sales", value: handedOff },
+      { label: "Walkthroughs booked", value: objective.actual },
+    ];
+  }
+  return null;
+}
 
 /** The hiring funnel for the detail page: ready in scope, onboarding in scope, starting point. Counts only. */
 async function pipelineOf(ctx: QueryCtx & MemberAccess, revision: Doc<"objectiveRevisions">) {

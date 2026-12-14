@@ -14,10 +14,17 @@
  *     Fails unless both reports exist, parse, name this exact commit (GITHUB_SHA), were written in the last few
  *     hours, finished (complete: true), hold at least every check the script defines, and every check passed.
  *
- * The job runs both, so "Backend journeys" is green only when the journeys ran and passed on this revision; the
- * release gate (scripts/release-gate.mjs) requires that check before anything is deployed.
+ *   node scripts/journey-evidence.mjs state
+ *     Run by "Backend journeys: configuration" before the journeys job: says whether the job will run (ready),
+ *     has no key (missing_configuration) or is a fork's pull request (untrusted). Only "ready" starts the job, so
+ *     a run without its key shows as skipped, never as a pass, and "Release readiness" names the missing setting.
+ *
+ * When the job runs, it runs preflight and verify, so "Backend journeys" is green only when the journeys ran and
+ * passed on this revision. "Release readiness" (scripts/release-readiness.mjs), which the release gate requires,
+ * fails if they ran and failed; it fails on a missing key too once the repository variable
+ * REQUIRE_BACKEND_JOURNEYS is "true".
  */
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 
 /** The checks each script defines (`await check(` in its source); scripts/journey-evidence.test.mjs keeps these in step. */
 export const MIN_CHECKS = { journeys: 13, "redesign-journeys": 9 };
@@ -31,6 +38,22 @@ export function preflight(env = process.env) {
   if (key.startsWith("sk_live_")) return { ok: false, reason: "CLERK_SECRET_KEY is a production key. Backend journeys use the development instance only; replace the Actions secret with the development key (sk_test_…)." };
   if (!key.startsWith("sk_test_")) return { ok: false, reason: "CLERK_SECRET_KEY is not a development key (it should start with sk_test_)." };
   return { ok: true };
+}
+
+/**
+ * Whether the journeys job should start on this event, decided before it starts so that a run without its key is
+ * reported as "missing configuration" (a skipped job), never as a pass. Pure, for tests.
+ *
+ *   ready                  the development key is offered to this run: the job runs, and fails closed on anything wrong
+ *   missing_configuration  a trusted run with no key: the job does not start, and Release readiness says why
+ *   untrusted              a pull request from a fork: development credentials are never offered to it
+ *
+ * `hasKey` is whether the secret is non-empty (the workflow passes `secrets.X != ''`, never the value).
+ */
+export function journeyState({ hasKey, event, headRepo, repo }) {
+  const trusted = event === "push" || event === "workflow_dispatch" || event === "merge_group" || (event === "pull_request" && !!headRepo && headRepo === repo);
+  if (!trusted) return "untrusted";
+  return hasKey === true || hasKey === "true" ? "ready" : "missing_configuration";
 }
 
 /**
@@ -81,7 +104,17 @@ export function testedSha(env = process.env, git = () => null) {
 const isMain = import.meta.url === `file://${process.argv[1]}`;
 if (isMain) {
   const [command, ...paths] = process.argv.slice(2);
-  if (command === "preflight") {
+  if (command === "state") {
+    const state = journeyState({ hasKey: process.env.HAS_CLERK_SECRET_KEY, event: process.env.GITHUB_EVENT_NAME, headRepo: process.env.HEAD_REPO, repo: process.env.GITHUB_REPOSITORY });
+    const said = {
+      ready: "The development sign-in key is offered to this run: backend journeys run.",
+      missing_configuration: "Missing configuration: the CLERK_SECRET_KEY Actions secret (development instance, sk_test_…) is not set, so backend journeys do not run. They are reported as not run, never as passed (docs/launch/release-checks.md).",
+      untrusted: "A pull request from a fork: development credentials are never offered to it, so backend journeys do not run here.",
+    }[state];
+    console.log(said);
+    if (state === "missing_configuration") console.log(`::warning::${said}`);
+    if (process.env.GITHUB_OUTPUT) writeFileSync(process.env.GITHUB_OUTPUT, `state=${state}\n`, { flag: "a" });
+  } else if (command === "preflight") {
     const result = preflight();
     if (!result.ok) {
       console.error(`::error::${result.reason}`);
@@ -104,7 +137,7 @@ if (isMain) {
     }
     process.exit(bad ? 1 : 0);
   } else {
-    console.error("Usage: node scripts/journey-evidence.mjs preflight | verify <report.json>…");
+    console.error("Usage: node scripts/journey-evidence.mjs state | preflight | verify <report.json>…");
     process.exit(2);
   }
 }

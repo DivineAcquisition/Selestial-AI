@@ -40,6 +40,7 @@ import { openAccessRequest } from "./lib/developer/support";
 import { modeValidator } from "./lib/developer/schema";
 import { publicApiOrigin } from "./lib/environment";
 import { allow } from "./lib/rateLimit";
+import { requireRecentSignIn } from "./lib/recentSignIn";
 import { seal, secretsConfigured } from "./lib/recruiter/secrets";
 import { optionalText, text } from "./lib/text";
 
@@ -446,6 +447,7 @@ export const connectPartner = ownerMutation({
   handler: async (ctx, args) => {
     ownerOnly(ctx);
     await requireGranted(ctx);
+    await requireRecentSignIn(ctx, "connect a partner");
     const code = args.code.trim().toUpperCase();
     const partner = /^P-[A-Z0-9]{6}$/.test(code)
       ? await ctx.db
@@ -476,7 +478,10 @@ export const updateConnection = ownerMutation({
     if (args.scopes !== undefined) {
       const scopes = scopesOf(args.scopes);
       // Adding a permission is a new authorization: only while access is active.
-      if (scopes.some((scope) => !connection.scopes.includes(scope))) await requireGranted(ctx);
+      if (scopes.some((scope) => !connection.scopes.includes(scope))) {
+        await requireGranted(ctx);
+        await requireRecentSignIn(ctx, "give a connection more permissions");
+      }
       patch.scopes = scopes;
     }
     await ctx.db.patch(connection._id, patch);
@@ -535,6 +540,7 @@ export const createKey = ownerMutation({
   handler: async (ctx, args) => {
     ownerOnly(ctx);
     await requireGranted(ctx);
+    await requireRecentSignIn(ctx, "make an API key");
     const connection = await ownConnection(ctx, args.connectionId);
     if (connection.status !== "active") throw userError("This connection was revoked.");
     const label = text(args.label, "The key's label", 60);
@@ -553,6 +559,7 @@ export const rotateKey = ownerMutation({
   handler: async (ctx, args) => {
     ownerOnly(ctx);
     await requireGranted(ctx);
+    await requireRecentSignIn(ctx, "rotate an API key");
     const old = await ownKey(ctx, args.apiKeyId);
     const now = Date.now();
     if (keyState(old, now) !== "active") throw userError("Only an active key can be rotated. Make a new key instead.");
@@ -607,6 +614,7 @@ export const createEndpoint = ownerMutation({
   handler: async (ctx, args) => {
     ownerOnly(ctx);
     await requireGranted(ctx);
+    await requireRecentSignIn(ctx, "send events to a new webhook address");
     const connection = await ownConnection(ctx, args.connectionId);
     if (connection.status !== "active") throw userError("This connection was revoked.");
     const problem = destinationProblem(args.url);
@@ -683,6 +691,7 @@ export const rotateEndpointSecret = ownerMutation({
   args: { endpointId: v.id("webhookEndpoints") },
   handler: async (ctx, args) => {
     ownerOnly(ctx);
+    await requireRecentSignIn(ctx, "make a new signing secret");
     const endpoint = await ownEndpoint(ctx, args.endpointId);
     const pair = await sealedPair(endpoint._id);
     const until = Date.now() + ROTATION_OVERLAP_HOURS * HOUR;

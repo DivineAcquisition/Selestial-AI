@@ -16,6 +16,7 @@ import { PageHeader, Panel } from "@/components/app/shell";
 import { Sheet, SheetHeader, SheetPanel, SheetPopup, SheetTitle } from "@/components/ui/sheet";
 import { messageOf } from "@/components/app/form";
 import { ArrowLeft, ArrowRight, CheckCircle2, ChevronRight, Lock, Plug, Search, Sparkles, X } from "@/components/icons";
+import { IntegrationRecoveryCard } from "@/components/app/integration-recovery";
 import { CAUSE_FIX, checkSearch, mapsKey, type SearchHealth } from "@/lib/app/address";
 import { CATEGORIES, INTEGRATIONS, integrationsFor, type Integration } from "@/lib/app/integrations";
 import { AGENTS, type AgentId } from "@/lib/app/navigation";
@@ -27,7 +28,14 @@ import { copiedLabel, useCopy } from "@/lib/app/clipboard";
 const AGENT_LABEL = Object.fromEntries(AGENTS.map((agent) => [agent.id, agent.label])) as Record<AgentId, string>;
 
 type Overview = FunctionReturnType<typeof api.integrations.overview>;
-type Live = { state: "connected" | "in_progress" | "ready" | "not_set_up"; detail: string | null };
+type Live = {
+  state: "connected" | "in_progress" | "ready" | "not_set_up";
+  detail: string | null;
+  /** One health vocabulary over every integration (convex/lib/integrationHealth.ts). */
+  health?: string;
+  /** For one that needs the Owner: what keeps working and what waits. */
+  notice?: { title: string; body: string; pauses: string } | null;
+};
 
 function liveOf(integration: Integration, overview: Overview | undefined): Live | null {
   if (integration.status.kind !== "available" || !overview) return null;
@@ -308,6 +316,17 @@ export function IntegrationDetail({ integration, overview, onManage }: { integra
   return (
     <div className="grid gap-5">
       <Status integration={integration} live={live} requested={Boolean(requested)} explain />
+      {live?.notice ? (
+        // Needs someone to act: what stands, what waits, and the same connect control the sheet ends with, moved up here.
+        <IntegrationRecoveryCard
+          id={integration.id}
+          name={integration.name}
+          status={live.notice.title}
+          explanation={live.notice.body}
+          affected={live.notice.pauses}
+          action={<CardAction integration={integration} live={live} requested={requested} onOpen={onManage} />}
+        />
+      ) : null}
       <p className="text-sm leading-relaxed text-strong">{integration.does}</p>
       <section className="grid gap-2">
         <h3 className="text-xs font-semibold text-[#5126c7] dark:text-brand-300">What agents can do with it</h3>
@@ -318,9 +337,11 @@ export function IntegrationDetail({ integration, overview, onManage }: { integra
         <UsedBy agents={integration.agents} highlight={null} />
       </section>
       {integration.note ? <p className="rounded-lg bg-[#f8f9fc] p-3 text-xs leading-relaxed text-muted-foreground dark:bg-muted/40">{integration.note}</p> : null}
-      <div className="border-t border-border pt-4">
-        <CardAction integration={integration} live={live} requested={requested} onOpen={onManage} />
-      </div>
+      {live?.notice ? null : (
+        <div className="border-t border-border pt-4">
+          <CardAction integration={integration} live={live} requested={requested} onOpen={onManage} />
+        </div>
+      )}
     </div>
   );
 }

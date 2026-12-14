@@ -21,6 +21,7 @@ import { ChatProvider, useChat } from "@/components/app/chat/chat-context";
 import { AskButton, ChatPanel } from "@/components/app/chat/panel";
 import { SidebarChatList } from "@/components/app/chat/sessions";
 import { CompanyProvider, type Role, useCompany } from "@/components/app/company";
+import { UnhandledFailures } from "@/components/app/unhandled-failures";
 import { TutorialHost } from "@/components/app/tutorials/host";
 import { DetailProvider, useDetail } from "@/components/app/detail-panel";
 import { useRun } from "@/components/app/form";
@@ -385,6 +386,7 @@ function WorkspaceInner({ companyId, role, userId, businesses, onSwitch, support
   if (inSetup) {
     return (
       <CompanyProvider company={{ companyId, name: company.name, timezone: company.timezone, role, userId }}>
+        <UnhandledFailures />
         {/* The setup flow is part of the operator app: the same type and edge tokens (globals.css). */}
         <div data-app-text className="contents">
           {banner ? <div className="sticky top-0 z-header">{banner}</div> : null}
@@ -395,6 +397,7 @@ function WorkspaceInner({ companyId, role, userId, businesses, onSwitch, support
   }
   return (
     <CompanyProvider company={{ companyId, name: company.name, timezone: company.timezone, role, userId }}>
+      <UnhandledFailures />
       <TutorialHost welcome={!support}>
       <UpgradeProvider>
       <NavOwnerProvider>
