@@ -99,6 +99,7 @@ Sections built after the batches (follow-up pull request):
 | 19, 20 | Integration health words; sending-provider circuit breaker | Done |
 | 23 | Recent sign-in before an Owner widens access | Done |
 | 24 | Send checks on every message path | Audited; one test added |
+| 26 | Shared customer-facing recovery components | Done: save indicator, connection notice, partial completion, integration recovery, operation progress, one notice per problem |
 | 27, 28 | One Reliability & security area; figures | Done. Availability and error-free sessions are not measured |
 | 29 | Incident phases, reach, reopen count, release | Done |
 | 31 | Security events and Staff › Security | Done |
@@ -968,3 +969,21 @@ offer first. None sends a company's message to its customers, cleaners or applic
 New test: `convex/compliance.test.ts`, "never sends a held visit reminder once the visit is cancelled". The
 reminder is held for quiet hours with its job link, the visit is cancelled, and when quiet hours end it is
 `not_sent` ("The link was closed before the text went out.") and nothing goes.
+
+## Section 26: shared customer-facing recovery components
+
+Before this, batch 11 built recovery pieces inside the batches that needed them, and four builders each kept their own
+save status. What section 26 lists, and where it is now:
+
+| Component | Where | State |
+| --- | --- | --- |
+| Inline save indicator: Saving…, Saved, Waiting for connection, Changes need attention | `src/components/app/save-indicator.tsx`, used by the booking, services, recruiter form and sales builders (each had its own words, and none said "Waiting for connection") | **New, adopted** |
+| Connection notice: "Reconnecting to Selestial" | `src/components/app/connection-notice.tsx`: the section's words, a calm lavender line instead of a warning band, still only after three seconds, and still warning against submitting twice while a request is on its way | **Changed** |
+| Partial completion card: "3 of 4 tasks completed" | `src/components/app/partial-completion.tsx` on Home's agent work once a batch settles. Counted from the tasks' own states (cancelled and not-on-plan tasks don't count), with the first waiting task's own action | **New** |
+| Integration recovery card | `src/components/app/integration-recovery.tsx` in an integration's sheet when its health needs someone: mark, status, explanation, what is paused (the server sent it, the screen didn't show it), and the existing connect control moved into the card | **New** |
+| Operation progress | `src/components/app/operation-progress.tsx`: the steps the server recorded, each with how it went (read out for screen readers) and when. No percentage and no timer. Home's task card and task detail use it. A search found no screen that simulates progress | **New, adopted** |
+| Persistent recovery notification | `convex/lib/activation/notices.ts` `keepNoticeInApp`, used by `lib/operations/notify.ts`: one in-app notice per problem, changed as it changes (worse, escalated, fixed) instead of one notice per step. When fixed or when the person must act, it is marked unread again. Problems first told under the older keys keep their own notices. Schema: `memberNotices.updatedAt?` (additive) | **Changed** |
+
+Tests: `src/components/app/recovery-components.test.tsx` (8); `convex/recovery.test.ts` now checks the fixed notice is the
+same row, unread again, and the only one; `convex/reviewStaff.test.ts` counts every notice, so closing a problem adds none.
+

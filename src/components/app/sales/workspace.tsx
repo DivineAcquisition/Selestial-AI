@@ -30,6 +30,7 @@ import { ServiceSection } from "./service-section";
 import { BookingSummary } from "./summary";
 import { useDraft, type SaveState, type Segment, type Working } from "./use-draft";
 import { SegmentedControl, Select } from "@/components/ui/selection";
+import { SaveIndicator } from "@/components/app/save-indicator";
 import { useRetryKey } from "@/lib/app/retry-key";
 import { blankTab } from "@/lib/app/new-tab";
 
@@ -41,24 +42,19 @@ const SEGMENTS: { id: Segment; label: string }[] = [
 ];
 
 function SaveStatus({ state, onReload }: { state: SaveState; onReload: () => void }) {
-  if (state.kind === "saving") return <span className="text-xs text-muted-foreground">Saving…</span>;
-  if (state.kind === "dirty") return <span className="text-xs text-muted-foreground">Unsaved changes</span>;
-  if (state.kind === "error")
-    return (
-      <span role="alert" className="text-xs text-destructive-foreground">
-        Not saved: {state.message}
-      </span>
-    );
+  if (state.kind === "saving") return <SaveIndicator state="saving" />;
+  if (state.kind === "dirty") return <SaveIndicator state="unsaved" />;
+  if (state.kind === "error") return <SaveIndicator state="attention" detail={state.message} />;
   if (state.kind === "conflict")
     return (
-      <span role="alert" className="flex items-center gap-1.5 text-xs text-destructive-foreground">
-        Changed in another window.
-        <button type="button" onClick={onReload} className="font-medium underline">
+      <span className="flex items-center gap-1.5">
+        <SaveIndicator state="attention" detail="changed in another window" />
+        <button type="button" onClick={onReload} className="text-xs font-medium text-destructive-foreground underline">
           Load latest
         </button>
       </span>
     );
-  return <span className="text-xs text-muted-foreground">{state.at ? `Draft saved ${new Date(state.at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}` : "Draft saved"}</span>;
+  return <SaveIndicator state="saved" saved={state.at ? `Draft saved ${new Date(state.at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}` : "Draft saved"} />;
 }
 
 function Segmented<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: readonly { id: T; label: string }[]; onChange: (value: T) => void }) {

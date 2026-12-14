@@ -3,11 +3,11 @@
  * incident opens, changes or resolves; it decides from the incident itself and remembers on it who was
  * told, so a check that runs every five minutes never tells anyone twice.
  *
- * The company's Owner and Managers, in the app:
+ * The company's Owner and Managers, in the app, on one notice per problem that changes as it does (section 26):
  *  - when they must act (waiting for the owner);
  *  - when a serious interruption begins (high or critical, being handled by Selestial or a provider);
  *  - when Selestial's own retries ran out and its team took over;
- *  - when a problem they were told about is fixed.
+ *  - when a problem they were told about is fixed (the same notice says so, unread again).
  * The Owner by email: once per problem, when they must act or when an interruption is critical; never for
  * a retry. Kinds that already send their own email (inbox reconnect, texting) are not emailed twice.
  *
@@ -19,7 +19,7 @@
  */
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
-import { noticeInApp } from "../activation/notices";
+import { keepNoticeInApp, noticeInApp } from "../activation/notices";
 import { notifyMembers } from "../notify/route";
 import { alertSettings } from "./alertSettings";
 import { severityRank } from "./catalog";
@@ -72,23 +72,32 @@ export async function afterIncidentChange(ctx: MutationCtx, before: Doc<"inciden
       notified.emailed = now;
     };
 
+    // One notice per problem (section 26): the same notice changes as the problem does, and says when it's fixed.
+    // A problem first told under the older one-notice-per-step keys keeps getting its own notices for each step.
+    const one = key("notice");
+    const keep = async (input: { kind: "service_issue" | "service_recovered"; headline: string; summary: string; resurface?: boolean; onlyExisting?: boolean }, step: string) => {
+      const kept = await keepNoticeInApp(ctx, { companyId, ...input, key: one });
+      if (input.onlyExisting && kept.found + kept.made === 0) await noticeInApp(ctx, { companyId, kind: input.kind, headline: input.headline, summary: input.summary, key: key(step) });
+    };
+
     if (incident.resolvedAt !== 0) {
-      // Fixed: told only to those who heard about it.
+      // Fixed: told only to those who heard about it, on the notice they already have, marked unread again.
       if (notified.action || notified.interruption || notified.escalated) {
-        await noticeInApp(ctx, { companyId, kind: "service_recovered", headline: `Fixed: ${card.title.charAt(0).toLowerCase()}${card.title.slice(1)}`, summary: "Selestial checked that it's working again. Nothing needs doing.", key: key("resolved") });
+        await keep({ kind: "service_recovered", headline: `Fixed: ${card.title.charAt(0).toLowerCase()}${card.title.slice(1)}`, summary: "Selestial checked that it's working again. Nothing needs doing.", resurface: true, onlyExisting: true }, "resolved");
       }
     } else {
       if (incident.state === "waiting_owner" && !notified.action) {
-        await noticeInApp(ctx, { companyId, kind: "service_issue", headline: card.title, summary: card.affected, key: key("action") });
+        // They must act now: an interruption notice they had already becomes this one, unread again.
+        await keep({ kind: "service_issue", headline: card.title, summary: card.affected, resurface: true }, "action");
         notified.action = now;
         await email();
       } else if (serious && incident.state !== "waiting_owner" && !notified.interruption) {
-        await noticeInApp(ctx, { companyId, kind: "service_issue", headline: card.title, summary: `${card.affected} ${card.done}`, key: key("interruption") });
+        await keep({ kind: "service_issue", headline: card.title, summary: `${card.affected} ${card.done}` }, "interruption");
         notified.interruption = now;
         if (incident.severity === "critical") await email();
       }
       if (wasAutomatic && incident.state === "needs_staff" && !notified.escalated && (notified.interruption || notified.action)) {
-        await noticeInApp(ctx, { companyId, kind: "service_issue", headline: card.title, summary: "Selestial's automatic retries didn't fix it, so its team has taken over.", key: key("escalated") });
+        await keep({ kind: "service_issue", headline: card.title, summary: "Selestial's automatic retries didn't fix it, so its team has taken over.", onlyExisting: true }, "escalated");
         notified.escalated = now;
       }
     }

@@ -49,6 +49,7 @@ Each is recorded in the tracker under its own heading, with what existed before 
 | 19, 20 | Integration health; circuit breakers | Done. One set of health words on every integration card. Selestial's own text and email providers pause sends after five "try later" answers and probe. Sends are never switched to another provider. |
 | 23 | Administrator protection | Done. A recent sign-in is required before an Owner widens access. |
 | 24 | Messaging | Audited against the one sending policy; one test added. |
+| 26 | Customer-facing recovery components | Done: one save indicator in four builders, the reconnecting notice, a partial completion card on Home, an integration recovery card, recorded-steps progress, and one in-app notice per problem that changes as it does. |
 | 27 | One Reliability & security area | Done in the staff navigation, at the existing addresses. |
 | 28 | The platform's condition in figures | Done on Staff › Operations. Each figure is measured, collecting, or "Not measured here" (availability, error-free sessions). None is invented. |
 | 29 | Incident phases, reach, reopen count, release | Done. |
@@ -161,6 +162,7 @@ Schema, all additive:
 - **New tables:** `securityEvents` (in the company deletion plan with its details removed; not exported, with
   the reason recorded), `providerBreakers` and `alertSettings` (both Selestial-wide, with no company data).
 - **`incidents.kind`:** adds `provider_paused` and `scheduled_function_failing`.
+- **`memberNotices`:** `updatedAt?` (section 26: one notice per problem, changed in place).
 - **`agentRuns`:** `endReason?`, `resumes?`, `repeats?` and the index `by_created`.
 - **`agentRoutines`:** `stoppedWhy?`. **Selestial AI chat runs:** the index `by_started`.
 - **`incidents`:** `reopens?` and `release?`. **`staffAlerts`:** the index `by_incident_at`.
@@ -228,6 +230,7 @@ the configuration below, or a deployed backend.
 | Loop prevention (17) | Yes | `agents/runtime.test.ts` | A real model repeating itself |
 | Integration health words (19) | Yes | `lib/integrationHealth.test.ts`, `integrations.test.ts` | Real provider states |
 | Sending-provider circuit breaker (20) | Yes | `providerBreaker.test.ts` | A real provider outage |
+| Customer-facing recovery components (26) | Yes | `recovery-components.test.tsx`, `recovery.test.ts` | How they look in a browser on real data: no browser test covers them yet |
 | One Reliability & security area, figures (27, 28) | Yes | `reliabilityOverview.test.ts`, `reliability-figures.test.tsx` | Availability and error-free sessions are not measured; the page says "Not measured here" instead of a number |
 | Incident phases, reach, reopen count, release (29) | Yes | `lib/operations/incidents.test.ts`, `operations.test.ts` | The release shows only once `SELESTIAL_RELEASE` is set |
 | Security events (31) | Yes | `securityEvents.test.ts`, `security.test.tsx` | Volume in production |

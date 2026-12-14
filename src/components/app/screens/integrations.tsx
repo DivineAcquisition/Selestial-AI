@@ -16,6 +16,7 @@ import { PageHeader, Panel } from "@/components/app/shell";
 import { Sheet, SheetHeader, SheetPanel, SheetPopup, SheetTitle } from "@/components/ui/sheet";
 import { messageOf } from "@/components/app/form";
 import { ArrowLeft, ArrowRight, CheckCircle2, ChevronRight, Lock, Plug, Search, Sparkles, X } from "@/components/icons";
+import { IntegrationRecoveryCard } from "@/components/app/integration-recovery";
 import { CAUSE_FIX, checkSearch, mapsKey, type SearchHealth } from "@/lib/app/address";
 import { CATEGORIES, INTEGRATIONS, integrationsFor, type Integration } from "@/lib/app/integrations";
 import { AGENTS, type AgentId } from "@/lib/app/navigation";
@@ -316,10 +317,15 @@ export function IntegrationDetail({ integration, overview, onManage }: { integra
     <div className="grid gap-5">
       <Status integration={integration} live={live} requested={Boolean(requested)} explain />
       {live?.notice ? (
-        <div role="status" className="rounded-lg border border-[#6838ef]/25 bg-[#eee8ff] p-3 dark:bg-brand-500/10">
-          <p className="text-sm font-medium text-strong">{live.notice.title}</p>
-          <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{live.notice.body}</p>
-        </div>
+        // Needs someone to act: what stands, what waits, and the same connect control the sheet ends with, moved up here.
+        <IntegrationRecoveryCard
+          id={integration.id}
+          name={integration.name}
+          status={live.notice.title}
+          explanation={live.notice.body}
+          affected={live.notice.pauses}
+          action={<CardAction integration={integration} live={live} requested={requested} onOpen={onManage} />}
+        />
       ) : null}
       <p className="text-sm leading-relaxed text-strong">{integration.does}</p>
       <section className="grid gap-2">
@@ -331,9 +337,11 @@ export function IntegrationDetail({ integration, overview, onManage }: { integra
         <UsedBy agents={integration.agents} highlight={null} />
       </section>
       {integration.note ? <p className="rounded-lg bg-[#f8f9fc] p-3 text-xs leading-relaxed text-muted-foreground dark:bg-muted/40">{integration.note}</p> : null}
-      <div className="border-t border-border pt-4">
-        <CardAction integration={integration} live={live} requested={requested} onOpen={onManage} />
-      </div>
+      {live?.notice ? null : (
+        <div className="border-t border-border pt-4">
+          <CardAction integration={integration} live={live} requested={requested} onOpen={onManage} />
+        </div>
+      )}
     </div>
   );
 }
