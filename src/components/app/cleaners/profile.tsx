@@ -508,12 +508,12 @@ function AttentionList({ profile, onSection }: { profile: Profile; onSection?: (
             {item.evidence
               .filter((row) => row.jobId)
               .map((row) => (
-                <button key={row.jobId} type="button" onClick={() => openJob({ kind: "job", id: row.jobId as Id<"jobs"> })} className="rounded-md border border-border bg-card px-2 py-0.5 text-[11px] font-medium text-strong hover:border-brand-500/50">
+                <button key={row.jobId} type="button" onClick={() => openJob({ kind: "job", id: row.jobId as Id<"jobs"> })} className="rounded-md border border-border bg-card px-2 py-0.5 text-2xs font-medium text-strong hover:border-brand-500/50">
                   {row.label}
                 </button>
               ))}
             {onSection && item.section !== "overview" ? (
-              <button type="button" onClick={() => onSection(item.section as SectionId)} className="text-[11px] font-medium text-brand-300 underline-offset-4 hover:underline">
+              <button type="button" onClick={() => onSection(item.section as SectionId)} className="text-2xs font-medium text-brand-300 underline-offset-4 hover:underline">
                 Go to {SECTIONS.find((section) => section.id === item.section)?.label}
               </button>
             ) : null}
@@ -546,7 +546,7 @@ export function OverviewSection({ profile, onSection }: { profile: Profile; onSe
                 <li key={row.assignmentId}>
                   <button type="button" onClick={() => openJob({ kind: "job", id: row.jobId as Id<"jobs"> })} className="flex w-full items-center gap-3 rounded-xl border border-border px-3 py-2 text-left hover:border-brand-500/40 focus-visible:outline-2 focus-visible:outline-brand-500">
                     <span className="grid w-12 shrink-0 text-center">
-                      <span className="text-[11px] font-medium text-muted-foreground uppercase">{new Intl.DateTimeFormat("en-US", { timeZone: timezone, weekday: "short" }).format(new Date(row.startsAt))}</span>
+                      <span className="text-xs font-medium text-muted-foreground uppercase">{new Intl.DateTimeFormat("en-US", { timeZone: timezone, weekday: "short" }).format(new Date(row.startsAt))}</span>
                       <span className="font-heading text-lg leading-tight text-strong">{new Intl.DateTimeFormat("en-US", { timeZone: timezone, day: "numeric" }).format(new Date(row.startsAt))}</span>
                     </span>
                     <span className="min-w-0 flex-1">
@@ -646,7 +646,7 @@ function WeekBars({ windows }: { windows: Profile["availability"]["windows"] }) 
           </div>
         );
       })}
-      <div className="grid grid-cols-[2.5rem_1fr] gap-2 text-[10px] text-muted-foreground">
+      <div className="grid grid-cols-[2.5rem_1fr] gap-2 text-2xs text-muted-foreground">
         <span />
         <span className="flex justify-between">
           <span>6 AM</span>
@@ -979,7 +979,7 @@ export function PaySection({ profile }: { profile: Profile }) {
             { label: `Paid · ${plural(pay.finance.paidCount, "payment")}`, cents: pay.finance.paidCents },
           ].map((cell) => (
             <div key={cell.label} className="rounded-xl border border-border px-2.5 py-2">
-              <dt className="text-[11px] leading-tight text-muted-foreground">{cell.label}</dt>
+              <dt className="text-2xs leading-tight text-muted-foreground">{cell.label}</dt>
               <dd className="mt-1 text-sm font-semibold tabular-nums text-strong">{money(cell.cents)}</dd>
             </div>
           ))}

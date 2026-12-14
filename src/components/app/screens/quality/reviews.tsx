@@ -56,7 +56,7 @@ function Results({ review }: { review: ReviewDetail }) {
                 <Flag>{r.level === "required" ? "Required" : "Advisory"}</Flag>
               </div>
               <p className="text-sm text-muted-foreground">{r.detail}</p>
-              <p className="text-[11px] text-muted-foreground">From: {r.fromWords}</p>
+              <p className="text-2xs text-muted-foreground">From: {r.fromWords}</p>
               {r.outcome === "unverifiable" && (review.canClose || true) ? (
                 <Button size="xs" variant="outline" className="w-fit" loading={busy} onClick={() => run(() => record({ companyId, reviewId: review.id as Id<"qualityReviews">, requirementId: r.requirementId, note: "Checked by a person on review." }))}>Record that I checked this</Button>
               ) : null}
@@ -113,7 +113,7 @@ export function ReviewBody({ reviewId }: { reviewId: Id<"qualityReviews"> }) {
           <h3 className="text-sm font-semibold text-strong">Photos</h3>
           <ul className="grid grid-cols-3 gap-2 sm:grid-cols-5">
             {review.photos.map((p) => <li key={p.id}>{p.url ? <a href={p.url} target="_blank" rel="noreferrer noopener">{/* eslint-disable-next-line @next/next/no-img-element -- a private, signed storage URL; nothing to optimize */}
-                      <img src={p.url} alt={`${p.kind} photo`} className="aspect-square w-full rounded-lg border border-border object-cover" loading="lazy" /></a> : null}<span className="text-[11px] text-muted-foreground">{p.kind}</span></li>)}
+                      <img src={p.url} alt={`${p.kind} photo`} className="aspect-square w-full rounded-lg border border-border object-cover" loading="lazy" /></a> : null}<span className="text-2xs text-muted-foreground">{p.kind}</span></li>)}
           </ul>
         </section>
       ) : null}

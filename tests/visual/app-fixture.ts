@@ -1,0 +1,210 @@
+/**
+ * Made-up records for the operator visual harness (tests/visual/app.mjs). Every name, address and number here is
+ * invented: example.com addresses and 555 numbers, no real company, customer, cleaner or applicant. The shapes follow
+ * what the Convex functions return (convex/overview.ts, convex/clients.ts, convex/lib/eventWords.ts) so the real
+ * screens draw them as they would draw live answers.
+ */
+import { entitlementsOf } from "../../convex/lib/billing/entitlements";
+
+export const NOW = Date.UTC(2026, 11, 14, 15, 0); // Monday 9:00 in Chicago
+const MIN = 60_000;
+const HOUR = 60 * MIN;
+const id = (prefix: string, n: number | string) => `${prefix}_${n}`;
+
+const work = (agent: string, name: string, state: string, title: string, next: string, status = "open", extra: Record<string, unknown> = {}) => ({
+  agent,
+  name,
+  responsibility: `${name} work.`,
+  state,
+  counts: { open: 2, waiting: 1, needsDecision: state === "needs_you" ? 1 : 0 },
+  lines: title ? [{ taskId: id("task", agent), title, status, dueAt: NOW + 3 * HOUR, nextAction: next, waitingOn: status === "waiting" ? "customer" : null, followUpAt: status === "waiting" ? NOW + 20 * HOUR : null, ...extra }] : [],
+});
+
+const departments = [
+  {
+    id: "growth",
+    name: "Growth",
+    purpose: "",
+    summary: "Sales is following up with 4 leads.",
+    agents: [
+      work("marketing", "Marketing", "clear", "", ""),
+      work("prospector", "Prospector", "clear", "", ""),
+      work("sales", "Sales", "working", "Follow up with Priya Shah about a biweekly quote", "Send the revised quote", "waiting"),
+      work("retention", "Retention", "working", "Check in with the Okafor household after a missed visit", "Call before noon"),
+    ],
+  },
+  {
+    id: "operations",
+    name: "Operations",
+    purpose: "",
+    summary: "Dispatch is covering 2 visits.",
+    agents: [
+      work("dispatch", "Dispatch", "needs_you", "Cover Thursday’s deep clean at 418 Alder Street", "Choose a replacement cleaner", "needs_decision"),
+      work("quality", "Quality", "working", "Review photos from the Lakeview move-out", "Compare against the checklist"),
+      work("customer-care", "Care", "clear", "", ""),
+    ],
+  },
+  {
+    id: "team",
+    name: "Team",
+    purpose: "",
+    summary: "Recruiter has 3 applicants moving.",
+    agents: [work("recruiter", "Recruiter", "working", "Schedule interviews for two house cleaner applicants", "Send interview times")],
+  },
+];
+
+const event = (n: number, minutes: number, agent: string | null, label: string, text: string, ref: unknown = null, kind = agent ? "agent" : "member") => ({
+  id: id("event", n),
+  at: NOW - minutes * MIN,
+  type: "task.done",
+  actor: { kind, label, agent },
+  text,
+  described: true,
+  ref,
+});
+
+const activity = [
+  event(1, 8, "recruiter", "Recruiter", "scheduled an interview with Jordan Ellis for Wednesday at 2:00 PM.", { kind: "task", id: "task_recruiter" }),
+  event(2, 14, "dispatch", "Dispatch", "offered Thursday’s deep clean at 418 Alder Street to Maria Lopez.", { kind: "job", id: "job_1" }),
+  event(3, 26, "sales", "Sales", "sent Priya Shah a biweekly quote for $164 per visit.", { kind: "task", id: "task_sales" }),
+  event(4, 41, "quality", "Quality", "flagged two missed baseboards in the Lakeview move-out photos.", { kind: "task", id: "task_quality" }),
+  event(5, 58, "retention", "Retention", "noted that the Okafor household skipped two visits in a row.", null),
+  event(6, 75, null, "Rae Owner", "approved a $40 refund for the Chen account.", null),
+  event(7, 92, "dispatch", "Dispatch", "confirmed Grace Kim for tomorrow’s 9:00 AM standard clean.", { kind: "job", id: "job_2" }),
+  event(8, 130, "recruiter", "Recruiter", "screened a new application from Sam Rivera.", null),
+];
+
+const decision = (n: number, agent: string, agentName: string, department: string, title: string, situation: string, recommended: string | null, hours: number, context: { label: string; value: string }[] = []) => ({
+  ref: { kind: n % 2 ? "approval" : "task", id: id("decision", n) },
+  agent,
+  agentName,
+  department,
+  title,
+  situation,
+  recommended,
+  authorizes: recommended ? "Dispatch will send the offer and update the schedule." : null,
+  ifWaiting: hours < 4 ? "If nobody decides, the visit stays uncovered." : null,
+  deadline: NOW + hours * HOUR,
+  context: context.map((row) => ({ ...row, ref: null })),
+  objective: null,
+  canDecide: true,
+  carriesOut: Boolean(recommended),
+  run: [],
+  reasons: recommended ? { skip: [{ id: "not_now", label: "Not now" }], takeOver: [] } : null,
+  oneByOne: false,
+});
+
+const decisions = [
+  decision(1, "dispatch", "Dispatch", "Operations", "Choose a replacement cleaner", "Maria can’t make Thursday’s deep clean at 418 Alder Street. Two cleaners are free that morning.", "Offer the visit to Grace Kim, who has cleaned this home twice.", 3, [
+    { label: "Visit", value: "Thu, Dec 17 · 9:00 AM" },
+    { label: "Client", value: "Hannah Morales" },
+  ]),
+  decision(2, "sales", "Sales", "Growth", "Approve a first-visit discount", "Priya Shah asked for a lower first visit before starting biweekly service.", "Take 15% off the first visit only.", 26, [{ label: "Quote", value: "$164 per visit" }]),
+  decision(3, "recruiter", "Recruiter", "Team", "Decide on Jordan Ellis", "Jordan passed screening and the interview. References are in.", null, 50),
+];
+
+const visit = (n: number, hour: number, customer: string, place: string, service: string, state: string, cleaner: string | null, crew: string[], required = 1) => ({
+  jobId: id("job", n),
+  startsAt: NOW + hour * HOUR,
+  endsAt: NOW + (hour + 3) * HOUR,
+  customer,
+  place,
+  serviceType: service,
+  state,
+  cleaner,
+  crew,
+  requiredCrew: required,
+  acceptedCrew: crew.length,
+  respondBy: state === "awaiting_acceptance" ? NOW + 2 * HOUR : null,
+});
+
+const clientRow = (n: number, name: string, type: "person" | "business", contact: string, city: string, kind: string, services: string[], relationship: string, attention: { kind: string; text: string } | null, owner: string | null) => ({
+  customerId: id("customer", n),
+  name,
+  type,
+  primaryContact: { name: contact, email: `${contact.split(" ")[0].toLowerCase()}@example.com`, phone: `(312) 555-01${String(n).padStart(2, "0")}` },
+  properties: { count: n % 3 === 0 ? 2 : 1, relevant: 1, main: { id: id("property", n), name: `${100 + n * 7} ${["Alder", "Birch", "Cedar", "Elm", "Maple"][n % 5]} Street`, city, kind, details: null } },
+  services,
+  plans: relationship === "active" ? [{ id: id("plan", n), kind: "recurring", state: "active", cadence: n % 2 ? "every_14_days" : "every_7_days" }] : [],
+  nextVisit: null,
+  lastVisit: { id: id("job", 100 + n), startsAt: NOW - (n + 2) * 24 * HOUR, service: services[0] ?? "standard", status: "completed" },
+  attention,
+  relationship,
+  owner,
+  categories: [type === "business" ? "Commercial" : "Residential"],
+});
+
+const clients = [
+  clientRow(1, "Hannah Morales", "person", "Hannah Morales", "Evanston", "home", ["Standard clean"], "active", { kind: "schedule", text: "Next visit: needs a cleaner" }, "Rae Owner"),
+  clientRow(2, "Lakeview Dental Group", "business", "Dr. Amir Patel", "Chicago", "office", ["Office clean", "Window wash"], "active", null, "Sam Office"),
+  clientRow(3, "Priya Shah", "person", "Priya Shah", "Oak Park", "home", ["Deep clean"], "paused", { kind: "task", text: "Follow up on biweekly quote" }, null),
+  clientRow(4, "The Okafor household", "person", "Chidi Okafor", "Skokie", "home", ["Standard clean"], "active", null, "Rae Owner"),
+  clientRow(5, "Northshore Rentals LLC — Unit 4B and the long-named garden apartment", "business", "Alexandra Montgomery-Whitfield", "Wilmette", "short_term_rental", ["Turnover clean"], "active", { kind: "setup", text: "No service set up yet" }, null),
+  clientRow(6, "Grace Chen", "person", "Grace Chen", "Chicago", "home", ["Standard clean", "Inside oven"], "active", null, "Sam Office"),
+  clientRow(7, "Elm Street Yoga", "business", "Taylor Brooks", "Evanston", "commercial", ["Studio clean"], "active", null, null),
+  clientRow(8, "Marcus Reed", "person", "Marcus Reed", "Chicago", "home", [], "active", null, null),
+];
+
+const company = { plan: undefined } as unknown as Parameters<typeof entitlementsOf>[0];
+
+export const answers: Record<string, unknown> = {
+  "overview:team": { departments },
+  "overview:today": {
+    lastChangeAt: NOW - 8 * MIN,
+    briefing: [
+      { text: "Six visits are on today’s schedule; one still needs a cleaner.", certainty: "confirmed", link: { kind: "view", view: "schedule_today" } },
+      { text: "Sales is waiting on two quotes sent last week.", certainty: "confirmed", link: null },
+    ],
+    indicators: {
+      jobs: { total: 6, completed: 1, inProgress: 2, upcoming: 3 },
+      coverage: { needing: 6, accepted: 5, awaiting: 1, partly: 0, uncovered: 0 },
+      decisions: { count: decisions.length, nextDeadline: NOW + 3 * HOUR },
+      payments: { state: "not_set_up" },
+    },
+  },
+  "overview:decisions": decisions,
+  "overview:schedule": {
+    visits: [
+      visit(1, -1, "Grace Chen", "Chicago", "Standard clean", "completed", "Maria Lopez", ["Maria Lopez"]),
+      visit(2, 0, "Lakeview Dental Group", "Chicago", "Office clean", "in_progress", "Ana Silva", ["Ana Silva", "Jo Park"], 2),
+      visit(3, 2, "Hannah Morales", "Evanston", "Deep clean", "awaiting_acceptance", "Grace Kim", []),
+      visit(4, 4, "Marcus Reed", "Chicago", "Standard clean", "accepted", "Jo Park", ["Jo Park"]),
+    ],
+    dayStarts: [NOW - 15 * HOUR + 6 * HOUR],
+  },
+  "details:activity": activity,
+  "overview:week": {
+    measures: [
+      { key: "visits", label: "Visits completed", why: "", state: "measured", kind: "count", value: 38, previous: 34, limitation: null },
+      { key: "revenue", label: "Completed revenue", why: "", state: "measured", kind: "cents", value: 612400, previous: 588000, limitation: null },
+      { key: "leads", label: "New leads", why: "", state: "measured", kind: "count", value: 11, previous: 14, limitation: null },
+      { key: "reviews", label: "Five-star reviews", why: "", state: "not_set_up", kind: "count", value: null, previous: null, limitation: null },
+    ],
+  },
+  "billing:planScope": { recruiterOnly: false },
+  "billing:entitlements": entitlementsOf(company),
+  "overview:sidebar": {
+    decisions: decisions.length,
+    dispatch: { paused: false, withYou: 1, inProgress: 2, waiting: 1, unfilled: 1, unfilledWithinDay: 0, awaitingAnswer: 1 },
+    sales: { paused: false, withYou: 1, running: 0, waiting: 2 },
+    retention: { paused: false, serious: 0, withYou: 0, overdue: 0, underway: 1, waiting: 0 },
+    quality: { paused: false, serious: 0, withYou: 0, overdue: 0, underway: 1, waiting: 0 },
+    care: { paused: false, urgent: 0, withYou: 0, overdue: 0, underway: 0, waiting: 0 },
+  },
+  "supportRequests:overview": { attention: 0 },
+  "clients:overview": {
+    counts: { all: 128, residential: 96, residential_recurring: 71, residential_one_time: 25, commercial: 22, office: 9, str: 10, prospects: 14, archived: 31 },
+    cap: 999,
+    attention: [
+      { kind: "followup", label: "Needs follow-up", detail: "An open Sales or Retention task about the client.", count: 5 },
+      { kind: "setup", label: "Awaiting service setup", detail: "An active client with no property or plan.", count: 3 },
+      { kind: "schedule", label: "Schedule exceptions", detail: "A visit in the next 14 days without its full crew.", count: 2 },
+      { kind: "issues", label: "Open service issues", detail: "An open quality review or care task.", count: 0 },
+    ],
+    owners: [{ id: "member_1", name: "Rae Owner" }, { id: "member_2", name: "Sam Office" }],
+    needsPrepare: false,
+    role: "owner",
+    canManage: true,
+  },
+  "clients:directory": clients,
+};

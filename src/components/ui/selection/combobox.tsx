@@ -154,7 +154,7 @@ export function SearchableSelect<V extends string>({ value, onValueChange, optio
           data-testid={aria["data-testid"]}
           aria-describedby={joinIds(aria["aria-describedby"], field?.describedBy, current?.unavailable ? `${field?.controlId ?? id}-unavailable` : undefined)}
           aria-invalid={invalid || undefined}
-          className="h-full w-0 min-w-0 flex-1 bg-transparent text-sm text-strong outline-none placeholder:text-muted-foreground/70"
+          className="h-full w-0 min-w-0 flex-1 bg-transparent text-base text-strong outline-none placeholder:text-placeholder sm:text-sm"
         />
         {clearable && current && !disabled && !readOnly ? (
           <Combobox.Clear aria-label="Clear" className={cn("grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground hover:text-strong", focusRing)}>
@@ -269,7 +269,7 @@ export function MultiSelect<V extends string>({
             aria-labelledby={aria["aria-labelledby"]}
             aria-describedby={joinIds(aria["aria-describedby"], field?.describedBy, statusId)}
             aria-invalid={invalid || undefined}
-            className="h-full w-0 min-w-0 flex-1 bg-transparent text-sm text-strong outline-none placeholder:text-muted-foreground/70"
+            className="h-full w-0 min-w-0 flex-1 bg-transparent text-base text-strong outline-none placeholder:text-placeholder sm:text-sm"
           />
           <Combobox.Trigger aria-label="Show options" className={cn("grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground hover:text-strong", focusRing)}>
             <ChevronDown className="size-4" aria-hidden />
@@ -277,7 +277,7 @@ export function MultiSelect<V extends string>({
         </div>
         <Popup<V> state={{ loading, error, onRetry, emptyText }} />
       </Combobox.Root>
-      <p id={statusId} className="text-[11px] text-muted-foreground" aria-live="polite">
+      <p id={statusId} className="text-2xs text-muted-foreground" aria-live="polite">
         {value.length === 0 ? "None chosen yet." : `${value.length} ${noun}`}
         {max !== undefined ? ` · up to ${max}` : ""}
         {chosen.some((option) => option.unavailable) ? " · some earlier choices can't be found and stay until you remove them" : ""}

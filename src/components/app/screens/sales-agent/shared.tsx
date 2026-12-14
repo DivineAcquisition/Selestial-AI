@@ -168,7 +168,7 @@ export function OpportunityCard({ card, now, onOpen, timezone, dense }: { card: 
         <AttentionBadge attention={card.attention} words={card.attentionWords} />
       </span>
       <NextStep next={card.nextAction} now={now} compact />
-      <span className="text-[11px] text-muted-foreground">
+      <span className="text-2xs text-muted-foreground">
         {card.lastInboundAt && card.lastInboundAt >= (card.lastOutboundAt ?? 0) ? `Customer wrote ${ago(card.lastInboundAt, now, timezone)}` : card.lastOutboundAt ? `Last message ${ago(card.lastOutboundAt, now, timezone)}` : `Received ${ago(card.receivedAt, now, timezone)}`}
       </span>
     </button>
@@ -462,7 +462,7 @@ export function Thread({ rows, now, timezone }: { rows: ThreadRow[]; now: number
         return (
           <li key={row.messageId} className={cn("flex", mine ? "justify-end" : note ? "justify-center" : "justify-start")}>
             <div className={cn("max-w-[88%] rounded-2xl px-3.5 py-2.5 text-sm", note ? "w-full max-w-full border border-dashed border-border bg-muted/40" : mine ? "rounded-br-md bg-brand-500/10 text-strong" : "rounded-bl-md border border-border bg-card text-strong")}>
-              <p className="mb-0.5 flex flex-wrap items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
+              <p className="mb-0.5 flex flex-wrap items-center gap-1.5 text-2xs font-medium text-muted-foreground">
                 <ChannelIcon channel={row.channel} className="size-3" />
                 {note ? `Note from ${row.author} · not sent to the customer` : row.author}
                 <span aria-hidden>·</span>
@@ -470,7 +470,7 @@ export function Thread({ rows, now, timezone }: { rows: ThreadRow[]; now: number
               </p>
               {row.subject ? <p className="text-xs font-semibold text-strong">{row.subject}</p> : null}
               <p className="leading-relaxed whitespace-pre-wrap">{row.body}</p>
-              {row.delivery ? <p className={cn("mt-1 text-[11px]", DELIVERY_TONE[row.delivery.state] ?? "text-muted-foreground")}>{row.delivery.words}</p> : null}
+              {row.delivery ? <p className={cn("mt-1 text-2xs", DELIVERY_TONE[row.delivery.state] ?? "text-muted-foreground")}>{row.delivery.words}</p> : null}
             </div>
           </li>
         );
@@ -533,7 +533,7 @@ export function Stat({ label, value, hint, href }: { label: string; value: strin
     <>
       <span className="text-xs font-medium text-muted-foreground">{label}</span>
       <span className="font-heading text-2xl leading-none tracking-tight text-strong tabular-nums">{value}</span>
-      {hint ? <span className="text-[11px] leading-snug text-muted-foreground">{hint}</span> : null}
+      {hint ? <span className="text-2xs leading-snug text-muted-foreground">{hint}</span> : null}
     </>
   );
   const shell = "grid content-start gap-1.5 rounded-xl border border-border bg-background px-3.5 py-3";

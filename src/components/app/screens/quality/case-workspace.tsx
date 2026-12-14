@@ -81,7 +81,7 @@ function Finding({ finding, canManage }: { finding: CaseDetail["findings"][numbe
       <div className="flex flex-wrap items-center gap-2">
         <Badge variant={finding.state === "reviewed" ? "success" : finding.state === "rejected" ? "outline" : "info"} size="sm">{finding.state === "suggested" ? "Suggested" : finding.state === "reviewed" ? "Reviewed" : finding.state === "rejected" ? "Rejected" : "Superseded"}</Badge>
         <span className="text-xs font-semibold text-strong">{finding.categoryWords}</span>
-        <span className="text-[11px] text-muted-foreground">{finding.suggestedBy === "rules" ? "From the company's rules" : finding.suggestedBy === "person" ? "Recorded by a person" : `Suggested by an AI reader (${finding.suggestedBy})`}</span>
+        <span className="text-2xs text-muted-foreground">{finding.suggestedBy === "rules" ? "From the company's rules" : finding.suggestedBy === "person" ? "Recorded by a person" : `Suggested by an AI reader (${finding.suggestedBy})`}</span>
       </div>
       <p className="text-sm leading-snug text-foreground">{finding.statement}</p>
       {finding.supporting.length ? <p className="text-xs text-muted-foreground">Rests on: {finding.supporting.map((s) => s.label).join(", ")}</p> : null}
@@ -320,12 +320,12 @@ function Outcome({ detail }: { detail: CaseDetail }) {
               <li key={c.id} className="grid gap-2 rounded-xl border border-border bg-background p-3.5">
                 <div className="grid gap-2 sm:grid-cols-2">
                   <div className="rounded-lg border border-border p-2.5">
-                    <p className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">The work</p>
+                    <p className="text-xs font-semibold text-muted-foreground">The work</p>
                     <p className="text-sm font-medium text-strong">{c.stateWords}</p>
                     {c.verification ? <p className="text-xs text-muted-foreground">{c.verification.detail}</p> : null}
                   </div>
                   <div className="rounded-lg border border-border p-2.5">
-                    <p className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">The customer</p>
+                    <p className="text-xs font-semibold text-muted-foreground">The customer</p>
                     <p className="text-sm font-medium text-strong">{c.customerWords}</p>
                     <p className="text-xs text-muted-foreground">Recorded by Retention, which owns the conversation.</p>
                   </div>
@@ -403,9 +403,9 @@ export function CaseBody({ caseId }: { caseId: Id<"qualityCases"> }) {
         </div>
         <h2 className="font-heading text-xl tracking-tight text-strong">{card.title}</h2>
         <dl className="grid gap-2 text-sm">
-          <div className="grid gap-0.5 sm:grid-cols-[8rem_1fr]"><dt className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">Reported</dt><dd>{card.happened}</dd></div>
-          <div className="grid gap-0.5 sm:grid-cols-[8rem_1fr]"><dt className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">Quality is</dt><dd>{card.doing}</dd></div>
-          {card.needs ? <div className="grid gap-0.5 sm:grid-cols-[8rem_1fr]"><dt className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">Needs you</dt><dd className="font-medium text-strong">{card.needs}</dd></div> : null}
+          <div className="grid gap-0.5 sm:grid-cols-[8rem_1fr]"><dt className="text-xs font-semibold text-muted-foreground">Reported</dt><dd>{card.happened}</dd></div>
+          <div className="grid gap-0.5 sm:grid-cols-[8rem_1fr]"><dt className="text-xs font-semibold text-muted-foreground">Quality is</dt><dd>{card.doing}</dd></div>
+          {card.needs ? <div className="grid gap-0.5 sm:grid-cols-[8rem_1fr]"><dt className="text-xs font-semibold text-muted-foreground">Needs you</dt><dd className="font-medium text-strong">{card.needs}</dd></div> : null}
         </dl>
       </header>
       <div role="tablist" aria-label="Case sections" className="flex gap-1 overflow-x-auto border-b border-border">
@@ -434,7 +434,7 @@ export function CaseBody({ caseId }: { caseId: Id<"qualityCases"> }) {
                     <li key={p.id} className="grid gap-1">
                       {p.url ? <a href={p.url} target="_blank" rel="noreferrer noopener" className="block aspect-square overflow-hidden rounded-lg border border-border bg-muted">{/* eslint-disable-next-line @next/next/no-img-element -- a private, signed storage URL; nothing to optimize */}
                       <img src={p.url} alt={`${p.kind} photo`} className="size-full object-cover" loading="lazy" /></a> : <span className="flex aspect-square items-center justify-center rounded-lg border border-dashed border-border"><CameraIcon className="size-5 text-muted-foreground" aria-hidden /></span>}
-                      <span className="text-[11px] text-muted-foreground">{p.kind} · {whenLabel(p.uploadedAt, now, timezone)}</span>
+                      <span className="text-2xs text-muted-foreground">{p.kind} · {whenLabel(p.uploadedAt, now, timezone)}</span>
                     </li>
                   ))}
                 </ul>
@@ -455,7 +455,7 @@ export function CaseBody({ caseId }: { caseId: Id<"qualityCases"> }) {
                             <ol className="mt-2 grid gap-1 text-sm">
                               {c.transcript.segments.map((s, i) => (
                                 <li key={i} className="grid grid-cols-[4.5rem_1fr] gap-2">
-                                  <span className="text-[11px] text-muted-foreground tabular-nums">{Math.floor(s.start / 60)}:{String(Math.floor(s.start % 60)).padStart(2, "0")} {s.speakerKind === "company" ? "Company" : s.speakerKind === "external" ? "Caller" : "Unknown"}</span>
+                                  <span className="text-2xs text-muted-foreground tabular-nums">{Math.floor(s.start / 60)}:{String(Math.floor(s.start % 60)).padStart(2, "0")} {s.speakerKind === "company" ? "Company" : s.speakerKind === "external" ? "Caller" : "Unknown"}</span>
                                   <span className="whitespace-pre-wrap">{s.text}</span>
                                 </li>
                               ))}

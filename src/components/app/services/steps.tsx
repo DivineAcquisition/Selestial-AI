@@ -88,7 +88,7 @@ export function ScopeStep({ spec, edit, disabled }: StepProps) {
       {sections.length === 0 ? <p className="text-sm text-muted-foreground">No tasks yet.</p> : null}
       {sections.map((name) => (
         <div key={name} className="grid grid-cols-1 gap-1.5">
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{name}</p>
+          <p className="text-xs font-semibold text-muted-foreground">{name}</p>
           <ul className="grid grid-cols-1 gap-1.5">
             {spec.included
               .filter((i) => (i.section ?? "General") === name)
@@ -365,10 +365,10 @@ function BandsEditor({ spec, edit, disabled }: StepProps) {
               return (
                 <tr key={i} className="border-t border-border">
                   <td className="py-1.5 pr-2">
-                    <input aria-label={`Band ${i + 1} from`} type="number" min={0} disabled={disabled} className="w-full rounded-md border border-border bg-card px-2 py-1.5 tabular-nums" value={band.from} onChange={(e) => set({ from: Number(e.target.value) })} />
+                    <input aria-label={`Band ${i + 1} from`} type="number" min={0} disabled={disabled} className="w-full rounded-md border border-field bg-(--field-bg) px-2 py-1.5 tabular-nums placeholder:text-placeholder" value={band.from} onChange={(e) => set({ from: Number(e.target.value) })} />
                   </td>
                   <td className="py-1.5 pr-2">
-                    <input aria-label={`Band ${i + 1} up to`} type="number" min={0} disabled={disabled} placeholder="and up" className="w-full rounded-md border border-border bg-card px-2 py-1.5 tabular-nums" value={band.to ?? ""} onChange={(e) => set({ to: e.target.value === "" ? null : Number(e.target.value) })} />
+                    <input aria-label={`Band ${i + 1} up to`} type="number" min={0} disabled={disabled} placeholder="and up" className="w-full rounded-md border border-field bg-(--field-bg) px-2 py-1.5 tabular-nums placeholder:text-placeholder" value={band.to ?? ""} onChange={(e) => set({ to: e.target.value === "" ? null : Number(e.target.value) })} />
                   </td>
                   <td className="py-1.5 pr-2">
                     <div className="flex items-center rounded-md border border-border bg-card">
@@ -377,7 +377,7 @@ function BandsEditor({ spec, edit, disabled }: StepProps) {
                     </div>
                   </td>
                   <td className="py-1.5 pr-2">
-                    <input aria-label={`Band ${i + 1} cleaner-hours`} type="number" min={0} step={0.25} disabled={disabled} className="w-full rounded-md border border-border bg-card px-2 py-1.5 tabular-nums" value={hours(band.laborMinutes)} onChange={(e) => set({ laborMinutes: minutesOf(Number(e.target.value)) })} />
+                    <input aria-label={`Band ${i + 1} cleaner-hours`} type="number" min={0} step={0.25} disabled={disabled} className="w-full rounded-md border border-field bg-(--field-bg) px-2 py-1.5 tabular-nums placeholder:text-placeholder" value={hours(band.laborMinutes)} onChange={(e) => set({ laborMinutes: minutesOf(Number(e.target.value)) })} />
                   </td>
                   <td className="py-1.5">
                     <Button size="icon-xs" variant="ghost" disabled={disabled || p.bands.length === 1} aria-label={`Remove band ${i + 1}`} onClick={() => setBands(p.bands.filter((_, j) => j !== i))}>
@@ -591,7 +591,7 @@ function QuestionsEditor({ spec, edit, disabled }: StepProps) {
               {q.kind === "number" ? (
                 <label className="inline-flex items-center gap-1.5">
                   Walkthrough at
-                  <input type="number" disabled={disabled} className="w-20 rounded-md border border-border bg-card px-2 py-1" value={q.walkthroughIf?.atLeast ?? ""} onChange={(e) => set(q.id, { walkthroughIf: e.target.value === "" ? null : { atLeast: Number(e.target.value) } })} />
+                  <input type="number" disabled={disabled} className="w-20 rounded-md border border-field bg-(--field-bg) px-2 py-1 placeholder:text-placeholder" value={q.walkthroughIf?.atLeast ?? ""} onChange={(e) => set(q.id, { walkthroughIf: e.target.value === "" ? null : { atLeast: Number(e.target.value) } })} />
                   or more
                 </label>
               ) : q.kind === "yes_no" || q.kind === "choice" ? (
@@ -647,8 +647,8 @@ function StrEditor({ spec, edit, disabled }: StepProps) {
             <ul className="grid grid-cols-1 gap-1.5">
               {str.restock.map((item) => (
                 <li key={item.id} className="grid grid-cols-1 gap-2 rounded-lg border border-border p-2 sm:grid-cols-[minmax(0,1fr)_4.5rem_minmax(0,11rem)_auto] sm:items-center">
-                  <input aria-label="Item" disabled={disabled} className="rounded-md border border-border bg-card px-2 py-1.5 text-sm" value={item.label} onChange={(e) => setStr({ restock: str.restock.map((r) => (r.id === item.id ? { ...r, label: e.target.value } : r)) })} />
-                  <input aria-label="Per turnover" type="number" min={0} disabled={disabled} className="rounded-md border border-border bg-card px-2 py-1.5 text-sm tabular-nums" value={item.perTurnover} onChange={(e) => setStr({ restock: str.restock.map((r) => (r.id === item.id ? { ...r, perTurnover: Number(e.target.value) } : r)) })} />
+                  <input aria-label="Item" disabled={disabled} className="rounded-md border border-field bg-(--field-bg) px-2 py-1.5 text-base sm:text-sm placeholder:text-placeholder" value={item.label} onChange={(e) => setStr({ restock: str.restock.map((r) => (r.id === item.id ? { ...r, label: e.target.value } : r)) })} />
+                  <input aria-label="Per turnover" type="number" min={0} disabled={disabled} className="rounded-md border border-field bg-(--field-bg) px-2 py-1.5 text-base sm:text-sm tabular-nums placeholder:text-placeholder" value={item.perTurnover} onChange={(e) => setStr({ restock: str.restock.map((r) => (r.id === item.id ? { ...r, perTurnover: Number(e.target.value) } : r)) })} />
                   <Select value={item.rule} onValueChange={(next) => setStr({ restock: str.restock.map((r) => (r.id === item.id ? { ...r, rule: (next ?? "") as typeof r.rule } : r)) })} options={[{ value: "included", label: "Included in the price" }, { value: "at_cost", label: "Billed at cost, after" }, { value: "cost_plus", label: "Billed at cost plus a markup" }, { value: "host_supplied", label: "The host supplies it" }]} disabled={disabled} aria-label="How it's paid for" />
                   <Button size="icon-xs" variant="ghost" disabled={disabled} aria-label={`Remove ${item.label}`} onClick={() => setStr({ restock: str.restock.filter((r) => r.id !== item.id) })}>
                     <Trash2 aria-hidden />
@@ -671,7 +671,7 @@ function StrEditor({ spec, edit, disabled }: StepProps) {
             <ul className="grid grid-cols-1 gap-1.5">
               {str.conditionCharges.map((c) => (
                 <li key={c.id} className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_12rem_auto] sm:items-end">
-                  <input aria-label="Charge" disabled={disabled} className="rounded-md border border-border bg-card px-2 py-1.5 text-sm" value={c.label} onChange={(e) => setStr({ conditionCharges: str.conditionCharges.map((x) => (x.id === c.id ? { ...x, label: e.target.value } : x)) })} />
+                  <input aria-label="Charge" disabled={disabled} className="rounded-md border border-field bg-(--field-bg) px-2 py-1.5 text-base sm:text-sm placeholder:text-placeholder" value={c.label} onChange={(e) => setStr({ conditionCharges: str.conditionCharges.map((x) => (x.id === c.id ? { ...x, label: e.target.value } : x)) })} />
                   <MoneyInput label="Amount" unit="per turnover" cents={c.amountCents} disabled={disabled} onCents={(v) => setStr({ conditionCharges: str.conditionCharges.map((x) => (x.id === c.id ? { ...x, amountCents: v ?? 0 } : x)) })} />
                   <Button size="icon-xs" variant="ghost" disabled={disabled} aria-label={`Remove ${c.label}`} onClick={() => setStr({ conditionCharges: str.conditionCharges.filter((x) => x.id !== c.id) })}>
                     <Trash2 aria-hidden />

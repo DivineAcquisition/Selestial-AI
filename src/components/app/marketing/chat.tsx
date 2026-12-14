@@ -118,7 +118,7 @@ function Conversation({ conversationId, campaignId, onStarted }: { conversationI
           onSend={(outgoing: Outgoing) => submit(outgoing.text, outgoing.files)}
           onStop={() => (conversationId ? stop({ companyId, conversationId }).then(() => undefined) : Promise.resolve())}
         />
-        <p className="px-1 text-[11px] text-muted-foreground">Each answer uses one credit; a draft says its cost before it runs. Marketing never launches, posts or spends.</p>
+        <p className="px-1 text-2xs text-muted-foreground">Each answer uses one credit; a draft says its cost before it runs. Marketing never launches, posts or spends.</p>
       </div>
     </>
   );

@@ -81,9 +81,9 @@ export function ReadyForYou({ onReview, onOpenInvoice }: { onReview: () => void;
                   <span className="shrink-0 text-right">
                     <span className="block text-sm tabular-nums text-strong">{usd(draft.requestedCents)}</span>
                     {draft.canSend?.ok ? (
-                      <span className="text-[11px] text-success-foreground">Can send</span>
+                      <span className="text-2xs text-success-foreground">Can send</span>
                     ) : (
-                      <span className="text-[11px] text-warning-foreground">Needs you</span>
+                      <span className="text-2xs text-warning-foreground">Needs you</span>
                     )}
                   </span>
                 </li>
@@ -269,7 +269,7 @@ export function DraftCard({ draft, onOpenInvoice, compact }: { draft: Draft; onO
         <div className="min-w-0 flex-1">
           <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-strong">
             {draft.stageWords} to {draft.customer}
-            <span className="rounded border border-border px-1 text-[10px] font-medium tracking-wide text-muted-foreground uppercase">{draft.canSend?.ok ? "Needs your approval" : "Needs attention"}</span>
+            <span className="rounded border border-border px-1 text-2xs font-medium text-muted-foreground">{draft.canSend?.ok ? "Needs your approval" : "Needs attention"}</span>
           </p>
           <p className="truncate text-xs text-muted-foreground">
             {CHANNEL[draft.channel].label} to {draft.to ?? "no address on file"} ·{" "}

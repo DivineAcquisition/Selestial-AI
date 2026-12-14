@@ -76,7 +76,7 @@ const dayWords = (day: string) => {
 /** Real work and generated work never look alike, here as everywhere in Creative Studio. */
 function AssetChip({ asset }: { asset: { label: string; generated: boolean; real: boolean; kind: string } }) {
   return (
-    <span className={cn("inline-flex max-w-full items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium", asset.generated ? "border-brand-500/40 bg-brand-500/10 text-brand-300" : asset.real ? "border-success/40 bg-success/10 text-success-foreground" : "border-border bg-muted text-muted-foreground")}>
+    <span className={cn("inline-flex max-w-full items-center gap-1 rounded-full border px-2 py-0.5 text-2xs font-medium", asset.generated ? "border-brand-500/40 bg-brand-500/10 text-brand-300" : asset.real ? "border-success/40 bg-success/10 text-success-foreground" : "border-border bg-muted text-muted-foreground")}>
       <span className="truncate">{asset.label}</span>
       <span className="shrink-0 opacity-80">· {asset.generated ? "AI generated" : asset.real ? `real ${asset.kind === "video" ? "footage" : "photo"}` : asset.kind}</span>
     </span>
@@ -216,7 +216,7 @@ function PostCard({ item, canEdit, onEdit }: { item: Item; canEdit: boolean; onE
           ))}
         </div>
       ) : null}
-      <p className="text-[11px] text-muted-foreground">{item.origin === "agent" ? "Drafted by Marketing" : "Written by your team"}</p>
+      <p className="text-2xs text-muted-foreground">{item.origin === "agent" ? "Drafted by Marketing" : "Written by your team"}</p>
       {item.needs.length ? (
         <ul className="grid gap-0.5 text-xs text-muted-foreground">
           {item.needs.map((need) => (
@@ -394,7 +394,7 @@ function PostEditor({ item, month, assets, onClose }: { item: Item | null; month
                       ) : null}
                       <span className="min-w-0">
                         <span className="block truncate text-strong">{a.label}</span>
-                        <span className={cn("block text-[11px]", needsPermission ? "text-warning-foreground" : "text-muted-foreground")}>
+                        <span className={cn("block text-2xs", needsPermission ? "text-warning-foreground" : "text-muted-foreground")}>
                           {generated ? "AI generated, labelled as such" : a.realWork ? (needsPermission ? "Real photo, no marketing permission yet" : "Real work, permission recorded") : a.kind === "logo" ? "Logo" : "Composed"}
                           {a.adApproval?.state === "approved" ? " · approved for ads and posts" : ""}
                         </span>

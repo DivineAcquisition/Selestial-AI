@@ -127,7 +127,7 @@ export function TextingFrame() {
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-5">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="max-w-2xl">
-          <h1 className="font-heading text-2xl tracking-tight text-strong">Set up business texting</h1>
+          <h1 className="font-heading text-[1.625rem] leading-8 text-strong">Set up business texting</h1>
           <p className="mt-1 text-sm text-muted-foreground">Get a dedicated number for your cleaning company. Selestial helps prepare your registration and lets you know when your agents can start texting.</p>
           <p className="mt-1.5 text-xs text-muted-foreground">
             US carriers ask every business that texts customers to register first. This is called A2P 10DLC (application-to-person texting on a regular 10-digit number). It shows carriers who you are and how people agree to your texts, so your messages are delivered instead of filtered.
@@ -172,7 +172,7 @@ export function TextingFrame() {
               return (
                 <li key={row.id}>
                   <button type="button" onClick={() => void go(row.id)} disabled={!reachable(row.id)} aria-current={current ? "step" : undefined} className={cn("flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm focus-visible:outline-2 focus-visible:outline-brand-500 disabled:cursor-not-allowed disabled:opacity-50", current ? "bg-brand-500/10 font-medium text-strong" : "text-muted-foreground hover:bg-muted")}>
-                    <span className={cn("grid size-5 shrink-0 place-items-center rounded-full text-[11px] font-semibold", done ? "bg-success text-white" : current ? "bg-brand-500 text-white" : "bg-muted text-muted-foreground")} aria-hidden>
+                    <span className={cn("grid size-5 shrink-0 place-items-center rounded-full text-2xs font-semibold", done ? "bg-success text-white" : current ? "bg-brand-500 text-white" : "bg-muted text-muted-foreground")} aria-hidden>
                       {done ? <Check className="size-3" /> : at + 1}
                     </span>
                     <span className="min-w-0">{row.label}</span>

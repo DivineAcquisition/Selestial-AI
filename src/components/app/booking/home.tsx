@@ -135,12 +135,12 @@ function ExperienceCard({ x, canDraft }: { x: { id: Id<"bookingExperiences">; na
       <dl className="mt-3 grid grid-cols-3 gap-2 text-center">
         {[["Started", x.started], ["Booked", x.confirmed], ["Requests", x.requests]].map(([k, v]) => (
           <div key={String(k)} className="rounded-lg bg-muted/50 px-2 py-1.5">
-            <dt className="text-[11px] text-muted-foreground">{k}</dt>
+            <dt className="text-2xs text-muted-foreground">{k}</dt>
             <dd className="text-sm font-medium tabular-nums text-strong">{v}</dd>
           </div>
         ))}
       </dl>
-      <p className="mt-1 text-[11px] text-muted-foreground">Last 30 days, test bookings left out.</p>
+      <p className="mt-1 text-2xs text-muted-foreground">Last 30 days, test bookings left out.</p>
       <div className="relative z-10 mt-3 flex flex-wrap gap-1.5 border-t border-border pt-3">
         {x.url ? (
           <>
@@ -168,7 +168,7 @@ function ExperienceCard({ x, canDraft }: { x: { id: Id<"bookingExperiences">; na
             {copying.busy ? "Duplicating…" : "Duplicate"}
           </button>
         ) : null}
-        {x.draftDiffers && x.publishedVersion ? <span className="ml-auto self-center text-[11px] text-warning-foreground">Draft has unpublished changes</span> : null}
+        {x.draftDiffers && x.publishedVersion ? <span className="ml-auto self-center text-2xs text-warning-foreground">Draft has unpublished changes</span> : null}
       </div>
       {copying.error ? <FormError message={`Not duplicated: ${copying.error}`} /> : null}
     </li>

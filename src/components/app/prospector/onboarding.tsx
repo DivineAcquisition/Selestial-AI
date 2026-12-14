@@ -216,7 +216,7 @@ function Form({ onboarding }: { onboarding: Onboarding }) {
           <ol className="grid gap-1.5 p-4 sm:p-5">
             {PROGRESS.map((step, index) => (
               <li key={step} className="flex items-center gap-3 text-sm text-muted-foreground">
-                <span className="grid size-5 shrink-0 place-items-center rounded-full border border-border text-[11px] tabular-nums">{index + 1}</span>
+                <span className="grid size-5 shrink-0 place-items-center rounded-full border border-border text-2xs tabular-nums">{index + 1}</span>
                 {step}
               </li>
             ))}

@@ -96,7 +96,7 @@ export function ChatPanel() {
               <SelestialOrb size="md" />
               <div className="min-w-0 flex-1">
                 <h2 className="font-heading text-base leading-tight tracking-tight text-strong">Selestial AI</h2>
-                <p className="truncate text-[11px] text-muted-foreground">Ask anything, or tell your agents what to do</p>
+                <p className="truncate text-2xs text-muted-foreground">Ask anything, or tell your agents what to do</p>
               </div>
               <Link
                 href={conversationId ? `/app/chat/${conversationId}` : "/app/chat"}

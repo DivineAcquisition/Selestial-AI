@@ -61,7 +61,7 @@ export function MapPreview({ lat, lng, miles, label }: { lat: number; lng: numbe
             <circle cx={WIDTH / 2} cy={HEIGHT / 2} r={4} className="fill-brand-600 stroke-white" strokeWidth={1.5} />
           </svg>
         </div>
-        <span className="absolute right-1 bottom-0.5 rounded bg-card/85 px-1 text-[10px] text-muted-foreground">
+        <span className="absolute right-1 bottom-0.5 rounded bg-card/85 px-1 text-2xs text-muted-foreground">
           © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer noopener" className="underline">OpenStreetMap</a> contributors
         </span>
       </div>

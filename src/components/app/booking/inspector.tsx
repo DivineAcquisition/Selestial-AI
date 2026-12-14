@@ -77,7 +77,7 @@ function Panel({ title, description, children }: { title: string; description?: 
 }
 
 function Count({ value, max }: { value: string; max: number }) {
-  return <span className={cn("text-[11px] tabular-nums", value.length > max ? "text-destructive-foreground" : "text-muted-foreground")}>{value.length}/{max}</span>;
+  return <span className={cn("text-2xs tabular-nums", value.length > max ? "text-destructive-foreground" : "text-muted-foreground")}>{value.length}/{max}</span>;
 }
 
 function Text({ label, value, max, onChange, area, disabled }: { label: string; value: string; max: number; onChange: (v: string) => void; area?: boolean; disabled?: boolean }) {

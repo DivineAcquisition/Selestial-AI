@@ -19,7 +19,7 @@ export function initialsOf(name: string) {
   return ((parts[0]?.[0] ?? "?") + (parts.length > 1 ? parts[parts.length - 1][0] : (parts[0]?.[1] ?? ""))).toUpperCase();
 }
 
-const SIZES = { sm: "size-8 text-[11px]", md: "size-10 text-xs", lg: "size-14 text-base" } as const;
+const SIZES = { sm: "size-8 text-2xs", md: "size-10 text-xs", lg: "size-14 text-base" } as const;
 
 /** A person's initials in a circle, or a business's in a rounded square with a building. */
 export function ClientMark({ name, type, size = "md", className }: { name: string; type: "person" | "business"; size?: keyof typeof SIZES; className?: string }) {
@@ -43,7 +43,7 @@ export function CategoryChips({ labels }: { labels: string[] }) {
   return (
     <span className="flex flex-wrap gap-1">
       {labels.map((label) => (
-        <span key={label} className="rounded-full border border-border bg-muted/40 px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+        <span key={label} className="rounded-full border border-border bg-muted/40 px-2 py-0.5 text-2xs font-medium text-muted-foreground">
           {label}
         </span>
       ))}

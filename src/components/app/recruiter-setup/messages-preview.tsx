@@ -24,7 +24,7 @@ function permissionWords(setup: Setup, action: string): { words: string; level: 
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="grid grid-cols-[6.5rem_1fr] gap-2 py-1.5 text-[13px]">
+    <div className="grid grid-cols-[6.5rem_1fr] gap-2 py-1.5 text-xs">
       <dt className="text-muted-foreground">{label}</dt>
       <dd className="min-w-0 text-foreground">{children}</dd>
     </div>
@@ -101,7 +101,7 @@ function Timing({ setup }: { setup: Setup }) {
   };
   return (
     <div className="grid gap-2 rounded-xl border border-border bg-card p-4">
-      <h3 className="text-[13px] font-semibold text-strong">Reminder timing</h3>
+      <h3 className="text-xs font-semibold text-strong">Reminder timing</h3>
       <div className="flex flex-wrap items-end gap-3">
         <label className="grid gap-1 text-xs text-muted-foreground">
           Reminders

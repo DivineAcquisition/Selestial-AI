@@ -113,8 +113,8 @@ function OfferRow({ row }: { row: Row }) {
               return (
                 <li key={step.id} className="flex flex-1 items-center last:flex-none">
                   <span className="flex flex-col items-center gap-1">
-                    <span className={cn("grid size-6 place-items-center rounded-full border-2 text-[10px]", done ? "border-brand-500 bg-brand-500 text-white" : "border-border bg-card text-muted-foreground")}>{done ? <Check className="size-3.5" aria-hidden /> : index + 1}</span>
-                    <span className={cn("text-[11px]", index === reached ? "font-semibold text-strong" : "text-muted-foreground")}>{step.label}</span>
+                    <span className={cn("grid size-6 place-items-center rounded-full border-2 text-2xs", done ? "border-brand-500 bg-brand-500 text-white" : "border-border bg-card text-muted-foreground")}>{done ? <Check className="size-3.5" aria-hidden /> : index + 1}</span>
+                    <span className={cn("text-2xs", index === reached ? "font-semibold text-strong" : "text-muted-foreground")}>{step.label}</span>
                   </span>
                   {index < OFFER_STEPS.length - 1 ? <span aria-hidden className={cn("mx-1 mb-5 h-0.5 flex-1", done && index < reached ? "bg-brand-500" : "bg-border")} /> : null}
                 </li>

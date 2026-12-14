@@ -21,7 +21,7 @@ export function SettingsNavList({ sections, shortcuts = [], activeId, onNavigate
         if (rows.length === 0) return null;
         return (
           <div key={group.id}>
-            <p className="px-2 text-[0.6875rem] font-semibold tracking-wide text-muted-foreground uppercase">{group.label}</p>
+            <p className="px-2 text-xs font-semibold text-muted-foreground">{group.label}</p>
             <ul className="mt-1 grid gap-0.5">
               {rows.map((row) => {
                 const active = activeId === row.id;
@@ -51,7 +51,7 @@ export function SettingsNavList({ sections, shortcuts = [], activeId, onNavigate
       })}
       {shortcuts.length > 0 ? (
         <div>
-          <p className="px-2 text-[0.6875rem] font-semibold tracking-wide text-muted-foreground uppercase">Elsewhere in Selestial</p>
+          <p className="px-2 text-xs font-semibold text-muted-foreground">Elsewhere in Selestial</p>
           <ul className="mt-1 grid gap-0.5">
             {shortcuts.map((row) => (
               <li key={row.id}>
@@ -98,7 +98,7 @@ function SearchBox({ id, value, onChange, autoFocus }: { id: string; value: stri
         onChange={(event) => onChange(event.target.value)}
         placeholder="Search settings"
         autoComplete="off"
-        className="block min-h-10 w-full rounded-lg border border-border bg-card py-1.5 pr-3 pl-8 text-sm text-strong placeholder:text-muted-foreground/70 focus-visible:border-brand-500/60 focus-visible:outline-2 focus-visible:outline-brand-500/30"
+        className="block min-h-10 w-full rounded-lg border border-field bg-(--field-bg) py-1.5 pr-3 pl-8 text-base sm:text-sm text-strong placeholder:text-placeholder focus-visible:border-brand-500/60 focus-visible:outline-2 focus-visible:outline-brand-500/30"
       />
     </div>
   );

@@ -127,7 +127,7 @@ function Campaigns({ data }: { data: ResultsView }) {
               {f ? (
                 <div className="grid gap-4 p-4 sm:p-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,16rem)]">
                   <section aria-label="Reported by the platform" className="grid content-start gap-2">
-                    <h3 className="flex items-center gap-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                    <h3 className="flex items-center gap-2 text-xs font-semibold text-muted-foreground">
                       Reported <BasisTag basis="reported" />
                     </h3>
                     {f.reported.days ? (
@@ -148,7 +148,7 @@ function Campaigns({ data }: { data: ResultsView }) {
                     ) : null}
                   </section>
                   <section aria-label="Matched in your records" className="grid content-start gap-2">
-                    <h3 className="flex items-center gap-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                    <h3 className="flex items-center gap-2 text-xs font-semibold text-muted-foreground">
                       Matched in your records <BasisTag basis="record" />
                     </h3>
                     <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm">
@@ -162,7 +162,7 @@ function Campaigns({ data }: { data: ResultsView }) {
                     </dl>
                   </section>
                   <section aria-label="Costs" className="grid content-start gap-2 rounded-xl bg-muted/50 p-3">
-                    <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Cost, reported spend ÷ matched</h3>
+                    <h3 className="text-xs font-semibold text-muted-foreground">Cost, reported spend ÷ matched</h3>
                     <p className={cn("text-sm", overQualified ? "text-warning-foreground" : "text-strong")}>
                       <span className="text-lg font-semibold">{f.costPerQualifiedCents !== null ? dollars(f.costPerQualifiedCents) : "—"}</span> per qualified lead
                     </p>

@@ -88,7 +88,7 @@ const BASIS: Record<string, { label: string; tone: string }> = {
 /** What a finding rests on. Anything that is not the company's own evidence is drawn dashed. */
 export function BasisTag({ basis }: { basis: string }) {
   const look = BASIS[basis] ?? BASIS.record;
-  return <span className={cn("inline-flex h-5 shrink-0 items-center rounded-md border px-1.5 text-[11px] font-medium whitespace-nowrap", look.tone)}>{look.label}</span>;
+  return <span className={cn("inline-flex h-5 shrink-0 items-center rounded-md border px-1.5 text-2xs font-medium whitespace-nowrap", look.tone)}>{look.label}</span>;
 }
 
 /** A field the Owner copies into Meta or Google, with a button that says what happened. */
@@ -208,7 +208,7 @@ export function OpenLink({ href, children }: { href: string; children: React.Rea
 export function Figure({ label, value, hint, tone }: { label: string; value: string; hint?: string; tone?: "warn" | "muted" }) {
   return (
     <div className={cn("grid gap-0.5 rounded-xl border bg-card px-3.5 py-3", tone === "warn" ? "border-warning/40" : "border-border")}>
-      <span className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">{label}</span>
+      <span className="text-xs font-semibold text-muted-foreground">{label}</span>
       <span className={cn("text-xl font-semibold tabular-nums", tone === "muted" ? "text-muted-foreground" : "text-strong")}>{value}</span>
       {hint ? <span className="text-xs text-muted-foreground">{hint}</span> : null}
     </div>

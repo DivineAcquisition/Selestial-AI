@@ -55,7 +55,7 @@ export function lockLabel(access: AgentAccess): string {
 /** A small lock mark with its words, for a row or a card. */
 export function LockMark({ access }: { access: AgentAccess }) {
   return (
-    <span className="inline-flex min-w-0 items-center gap-1 text-[11px] leading-none font-medium text-[#5d5878]">
+    <span className="inline-flex min-w-0 items-center gap-1 text-2xs leading-none font-medium text-[#5d5878]">
       <Lock aria-hidden weight="bold" className="size-3 shrink-0" />
       <span className="truncate">{lockLabel(access)}</span>
     </span>
@@ -169,8 +169,8 @@ export function LockedAgentPage({ access, plan, onView }: { access: AgentAccess;
           <Lock weight="bold" className="size-5" />
         </span>
         <div className="grid gap-1.5">
-          <p className="text-xs font-semibold tracking-[0.14em] text-[#5126c7] uppercase">{access.name}</p>
-          <h1 id="locked-agent" className="font-heading text-2xl tracking-tight text-strong">
+          <p className="text-xs font-semibold text-[#5126c7]">{access.name}</p>
+          <h1 id="locked-agent" className="font-heading text-[1.625rem] leading-8 text-strong">
             {access.state === "upgrade" ? "Expand your AI team" : `${access.name} isn't on a plan right now`}
           </h1>
           <p className="text-[15px] text-muted-foreground">

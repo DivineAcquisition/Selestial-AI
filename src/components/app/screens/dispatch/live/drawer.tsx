@@ -50,7 +50,7 @@ export function QualityBadge({ state }: { state: keyof typeof QUALITY_LOOK }) {
 }
 
 export function OwnerChip({ owner }: { owner: string }) {
-  return <span className="inline-flex h-5 items-center rounded-md border border-brand-500/30 bg-brand-50 px-1.5 text-[11px] font-semibold text-brand-700">{OWNER_WORDS[owner as Owner] ?? owner}</span>;
+  return <span className="inline-flex h-5 items-center rounded-md border border-brand-500/30 bg-brand-50 px-1.5 text-2xs font-semibold text-brand-700">{OWNER_WORDS[owner as Owner] ?? owner}</span>;
 }
 
 function CopyLinkButton({ url }: { url: string }) {
@@ -66,7 +66,7 @@ function Section({ title, children, aside }: { title: string; children: ReactNod
   return (
     <section className="grid gap-2">
       <div className="flex items-baseline justify-between gap-2">
-        <h3 className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">{title}</h3>
+        <h3 className="text-xs font-semibold text-muted-foreground">{title}</h3>
         {aside}
       </div>
       {children}
@@ -77,7 +77,7 @@ function Section({ title, children, aside }: { title: string; children: ReactNod
 function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="rounded-lg bg-muted px-2.5 py-1.5">
-      <dt className="text-[11px] text-muted-foreground">{label}</dt>
+      <dt className="text-2xs text-muted-foreground">{label}</dt>
       <dd className="text-sm font-medium text-strong">{children}</dd>
     </div>
   );
@@ -313,7 +313,7 @@ function ProgressTab({ data, timezone }: { data: VisitData; timezone: string }) 
   const kinds = ["before", "after", "item", "issue"] as const;
   return (
     <div className="grid gap-5">
-      <Section title="Checklist" aside={p.checklistVersion ? <span className="text-[11px] text-muted-foreground">Version {p.checklistVersion.version}, kept as it was when the visit was booked</span> : null}>
+      <Section title="Checklist" aside={p.checklistVersion ? <span className="text-2xs text-muted-foreground">Version {p.checklistVersion.version}, kept as it was when the visit was booked</span> : null}>
         {p.checklist.length === 0 ? (
           <p className="text-sm text-muted-foreground">No checklist on this visit.</p>
         ) : (
@@ -372,7 +372,7 @@ function ProgressTab({ data, timezone }: { data: VisitData; timezone: string }) 
                         <img src={photo.url} alt={`${kind} photo by ${photo.by}, ${clock(photo.uploadedAt, timezone)}`} className="aspect-square w-full rounded-md object-cover" loading="lazy" />
                       </a>
                     ) : (
-                      <span className="grid aspect-square place-items-center rounded-md bg-muted text-[11px] text-muted-foreground">Unavailable</span>
+                      <span className="grid aspect-square place-items-center rounded-md bg-muted text-2xs text-muted-foreground">Unavailable</span>
                     )}
                   </li>
                 ))}
@@ -654,7 +654,7 @@ function QualityTab({ data, timezone }: { data: VisitData; timezone: string }) {
         <FormError message={error} />
       </Section>
       {q.review ? (
-        <Section title={`Review · round ${q.review.round}`} aside={<span className="text-[11px] text-muted-foreground">Standard as of {dayName(q.review.standardAsOf, timezone)} · {q.review.requirements} requirements</span>}>
+        <Section title={`Review · round ${q.review.round}`} aside={<span className="text-2xs text-muted-foreground">Standard as of {dayName(q.review.standardAsOf, timezone)} · {q.review.requirements} requirements</span>}>
           <p className="text-sm text-strong">{q.review.summary}</p>
           <dl className="grid grid-cols-3 gap-2">
             <Fact label="Met">{q.review.completeness.met}</Fact>
@@ -727,7 +727,7 @@ function ActivityTab({ data, timezone }: { data: VisitData; timezone: string }) 
             <span className="text-xs text-muted-foreground tabular-nums">{clock(e.at, timezone)}</span>
             <span>
               <span className={cn("font-medium", e.actor.kind === "agent" ? "text-brand-700" : "text-strong")}>{e.actor.label}</span> {e.text}
-              <span className="block text-[11px] text-muted-foreground">{dayName(e.at, timezone)}</span>
+              <span className="block text-2xs text-muted-foreground">{dayName(e.at, timezone)}</span>
             </span>
           </li>
         ))}

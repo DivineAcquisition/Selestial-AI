@@ -42,7 +42,7 @@ export function ItemPanel({ item, missing, timezone, onClose }: { item: Item | n
           {item ? (
             <div className="grid gap-5 p-6">
               <div className="grid gap-1.5">
-                <p className="flex items-center gap-1.5 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                <p className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
                   <span className={cn("size-2 rounded-full", LAYER_LOOK[item.layer].swatch)} aria-hidden />
                   {LAYER_LABEL[item.layer]}
                   {item.timing !== "appointment" ? <span className="font-medium normal-case tracking-normal">· {TIMING_WORDS[item.timing]}</span> : null}

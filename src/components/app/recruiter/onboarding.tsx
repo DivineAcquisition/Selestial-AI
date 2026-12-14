@@ -514,7 +514,7 @@ function ApplicationPreview({ application }: { application: NonNullable<Details[
       </div>
       {application.sections.map((section) => (
         <div key={section.id} className="grid gap-1">
-          <p className="text-xs font-semibold tracking-wide text-[#5126c7] uppercase">{section.title}</p>
+          <p className="text-xs font-semibold text-[#5126c7]">{section.title}</p>
           <ul className="grid gap-0.5 text-sm text-strong">
             {section.fields.map((field) => (
               <li key={field.key}>

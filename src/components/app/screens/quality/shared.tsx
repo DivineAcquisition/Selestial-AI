@@ -56,12 +56,12 @@ const BASIS: Record<Basis, { label: string; tone: string }> = {
 /** What a line rests on. An analysis and a provider's summary are drawn dashed on purpose: neither is a fact. */
 export function BasisTag({ basis }: { basis: string | null }) {
   const look = BASIS[(basis ?? "fact") as Basis] ?? BASIS.fact;
-  return <span className={cn("inline-flex h-5 shrink-0 items-center rounded-md border px-1.5 text-[11px] font-medium", look.tone)}>{look.label}</span>;
+  return <span className={cn("inline-flex h-5 shrink-0 items-center rounded-md border px-1.5 text-2xs font-medium", look.tone)}>{look.label}</span>;
 }
 
 export function Flag({ children, tone = "neutral" }: { children: React.ReactNode; tone?: "neutral" | "warn" | "danger" }) {
   return (
-    <span className={cn("inline-flex h-5 items-center gap-1 rounded-md border px-1.5 text-[11px] font-medium", tone === "danger" ? "border-destructive/30 bg-destructive/10 text-destructive-foreground" : tone === "warn" ? "border-warning/40 bg-warning/10 text-warning-foreground" : "border-border bg-muted text-muted-foreground")}>
+    <span className={cn("inline-flex h-5 items-center gap-1 rounded-md border px-1.5 text-2xs font-medium", tone === "danger" ? "border-destructive/30 bg-destructive/10 text-destructive-foreground" : tone === "warn" ? "border-warning/40 bg-warning/10 text-warning-foreground" : "border-border bg-muted text-muted-foreground")}>
       {children}
     </span>
   );
@@ -89,7 +89,7 @@ export function useParam(name: "case" | "review") {
 function Line({ label, children, strong }: { label: string; children: React.ReactNode; strong?: boolean }) {
   return (
     <span className="grid grid-cols-1 gap-0.5 sm:grid-cols-[7.5rem_minmax(0,1fr)] sm:gap-3">
-      <span className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase sm:pt-0.5">{label}</span>
+      <span className="text-xs font-semibold text-muted-foreground sm:pt-0.5">{label}</span>
       <span className={cn("min-w-0 text-sm leading-snug [overflow-wrap:anywhere]", strong ? "font-medium text-strong" : "text-foreground")}>{children}</span>
     </span>
   );
@@ -171,9 +171,9 @@ export function OpenLink({ href, children }: { href: string; children: React.Rea
 export function Stat({ label, value, hint, href, tone }: { label: string; value: string; hint?: string; href?: string; tone?: "warn" }) {
   const body = (
     <>
-      <span className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">{label}</span>
+      <span className="text-xs font-semibold text-muted-foreground">{label}</span>
       <span className={cn("font-heading text-2xl leading-none tracking-tight tabular-nums", tone === "warn" ? "text-warning-foreground" : "text-strong")}>{value}</span>
-      {hint ? <span className="text-[11px] leading-snug text-muted-foreground">{hint}</span> : null}
+      {hint ? <span className="text-2xs leading-snug text-muted-foreground">{hint}</span> : null}
     </>
   );
   const shell = "grid content-start gap-1.5 rounded-xl border border-border bg-background px-3.5 py-3";
@@ -199,7 +199,7 @@ export function RunSummary({ checked, found, next, at, now, timezone, blockedRea
       <div className="grid gap-3 md:grid-cols-3">
         {columns.map((col) => (
           <div key={col.title} className="rounded-xl border border-border bg-background p-3.5">
-            <p className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">{col.title}</p>
+            <p className="text-xs font-semibold text-muted-foreground">{col.title}</p>
             {col.rows.length ? (
               <ul className="mt-2 grid gap-1.5 text-sm leading-snug text-foreground">
                 {col.rows.map((row, i) => (
@@ -234,14 +234,14 @@ export function EvidenceSections({ sections, now, timezone }: { sections: Sectio
                 <div className="flex flex-wrap items-center gap-2">
                   <BasisTag basis={item.basis} />
                   <span className="text-xs font-semibold text-strong">{item.label}</span>
-                  {item.at ? <span className="text-[11px] text-muted-foreground">{item.atKind === "received" ? "Received " : item.atKind === "recorded" ? "Recorded " : item.atKind === "scheduled" ? "Scheduled " : ""}{whenLabel(item.at, now, timezone)}</span> : null}
+                  {item.at ? <span className="text-2xs text-muted-foreground">{item.atKind === "received" ? "Received " : item.atKind === "recorded" ? "Recorded " : item.atKind === "scheduled" ? "Scheduled " : ""}{whenLabel(item.at, now, timezone)}</span> : null}
                 </div>
                 <p className="text-sm leading-snug text-foreground">{item.detail}</p>
               </li>
             ))}
             {section.gaps.map((gap, i) => (
               <li key={`${section.id}:gap:${i}`} className="flex flex-wrap items-start gap-2 bg-muted/30 px-4 py-2.5">
-                <span className="inline-flex h-5 items-center rounded-md border border-dashed border-border px-1.5 text-[11px] font-medium text-muted-foreground">{GAP_WORDS[gap.state] ?? gap.state}</span>
+                <span className="inline-flex h-5 items-center rounded-md border border-dashed border-border px-1.5 text-2xs font-medium text-muted-foreground">{GAP_WORDS[gap.state] ?? gap.state}</span>
                 <p className="min-w-0 flex-1 text-sm leading-snug text-muted-foreground">{gap.what}</p>
               </li>
             ))}

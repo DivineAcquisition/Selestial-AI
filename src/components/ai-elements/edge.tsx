@@ -96,7 +96,7 @@ const Outcome = ({ id, data, markerEnd, sourceX, sourceY, targetX, targetY }: Ed
         <EdgeLabelRenderer>
           <div
             className={cn(
-              "nodrag nopan pointer-events-none absolute max-w-40 rounded-full border bg-card px-2 py-0.5 text-center text-[11px] leading-tight",
+              "nodrag nopan pointer-events-none absolute max-w-40 rounded-full border bg-card px-2 py-0.5 text-center text-2xs leading-tight",
               edge.lit ? "border-brand-500/50 font-medium text-strong" : "border-border text-muted-foreground",
             )}
             style={{ transform: `translate(-50%, -50%) translate(${edge.label.x}px, ${edge.label.y}px)` }}

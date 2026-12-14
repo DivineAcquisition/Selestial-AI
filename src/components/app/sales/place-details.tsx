@@ -48,7 +48,7 @@ const present = (value: unknown) => value !== undefined && value !== null && val
 
 function Badge({ tone, children }: { tone: "need" | "visit" | "file"; children: React.ReactNode }) {
   return (
-    <span className={cn("rounded-full px-1.5 py-px text-[11px] font-medium", tone === "need" ? "bg-destructive/10 text-destructive-foreground" : tone === "visit" ? "bg-brand-500/10 text-brand-700 dark:text-brand-300" : "bg-muted text-muted-foreground")}>{children}</span>
+    <span className={cn("rounded-full px-1.5 py-px text-2xs font-medium", tone === "need" ? "bg-destructive/10 text-destructive-foreground" : tone === "visit" ? "bg-brand-500/10 text-brand-700 dark:text-brand-300" : "bg-muted text-muted-foreground")}>{children}</span>
   );
 }
 

@@ -164,7 +164,7 @@ function EnterDay({ campaignId }: { campaignId: Id<"marketingCampaigns"> }) {
           <TextInput inputMode="numeric" value={leads} onChange={(event) => setLeads(event.target.value)} placeholder="0" />
         </Field>
       </div>
-      <p className="text-[11px] text-muted-foreground">As the ad platform showed them. Leads are the platform&apos;s count, kept apart from the inquiries Selestial matched.</p>
+      <p className="text-2xs text-muted-foreground">As the ad platform showed them. Leads are the platform&apos;s count, kept apart from the inquiries Selestial matched.</p>
       <FormError message={error} />
       <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" size="sm" loading={busy} disabled={!day}>

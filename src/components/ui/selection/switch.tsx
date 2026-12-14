@@ -90,7 +90,7 @@ export function SwitchRow({
     <div className={cn("grid gap-2", className)}>
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
-          <label htmlFor={id} id={`${id}-title`} className={cn("block font-medium text-strong", density === "compact" ? "text-[13px]" : "text-sm", !disabled && !readOnly && "cursor-pointer")}>
+          <label htmlFor={id} id={`${id}-title`} className={cn("block font-medium text-strong", density === "compact" ? "text-xs" : "text-sm", !disabled && !readOnly && "cursor-pointer")}>
             {title}
           </label>
           {description ? (
@@ -105,7 +105,7 @@ export function SwitchRow({
       {/* Pass a <Requirement> (it carries whether the need is met); the row only gives it an id to be described by. */}
       {requirement ? <div id={`${id}-requirement`}>{requirement}</div> : null}
       {showEffect ? (
-        <p id={`${id}-effect`} className="text-[11px] text-muted-foreground" aria-live="polite">
+        <p id={`${id}-effect`} className="text-2xs text-muted-foreground" aria-live="polite">
           {EFFECT_WORDS[effect!]}
         </p>
       ) : null}

@@ -114,7 +114,7 @@ export function Select<V extends string>({ value, onValueChange, options, placeh
                 {groupOptions(options).map((group, at) =>
                   group.group ? (
                     <SelectPrimitive.Group key={`${group.group}-${at}`} className="mt-1 first:mt-0">
-                      <SelectPrimitive.GroupLabel className="px-2 pt-1.5 pb-1 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">{group.group}</SelectPrimitive.GroupLabel>
+                      <SelectPrimitive.GroupLabel className="px-2 pt-1.5 pb-1 text-xs font-semibold text-muted-foreground">{group.group}</SelectPrimitive.GroupLabel>
                       {group.options.map((option) => (
                         <OptionItem key={option.value} option={option} />
                       ))}

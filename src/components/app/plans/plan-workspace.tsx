@@ -105,12 +105,12 @@ function Effects({ step }: { step: Step }) {
       <div className="flex flex-wrap gap-1.5">
         {facts.length ? (
           facts.map((fact) => (
-            <span key={fact} className="rounded-full border border-warning/40 bg-warning/10 px-2 py-0.5 text-[11px] font-medium text-warning-foreground">
+            <span key={fact} className="rounded-full border border-warning/40 bg-warning/10 px-2 py-0.5 text-2xs font-medium text-warning-foreground">
               {fact}
             </span>
           ))
         ) : (
-          <span className="rounded-full border border-border bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">Private · sends nothing · no money</span>
+          <span className="rounded-full border border-border bg-muted px-2 py-0.5 text-2xs text-muted-foreground">Private · sends nothing · no money</span>
         )}
       </div>
       {effects.affects.length ? <p className="text-xs text-muted-foreground">Affects: {effects.affects.join("; ")}</p> : null}
@@ -145,7 +145,7 @@ function StepRow({ plan, step, checked, onToggle }: { plan: Plan; step: Step; ch
             {ownerOnly ? <span className="font-medium text-strong">· The Owner approves this</span> : null}
           </p>
           {step.preview.lines.length ? (
-            <ul className="mt-2 grid gap-0.5 text-[13px] leading-relaxed text-foreground">
+            <ul className="mt-2 grid gap-0.5 text-xs leading-relaxed text-foreground">
               {step.preview.lines.map((line, index) => (
                 <li key={index} className="break-words">
                   {line}
@@ -309,11 +309,11 @@ export function PlanWorkspace({ planId, onClose }: { planId: string; onClose: ()
 
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
         <div className="grid gap-4">
-          {plan.note ? <p className="rounded-xl border border-border bg-muted/60 px-3 py-2 text-[13px] text-muted-foreground">{plan.note}</p> : null}
+          {plan.note ? <p className="rounded-xl border border-border bg-muted/60 px-3 py-2 text-xs text-muted-foreground">{plan.note}</p> : null}
 
           {open.length ? (
             <div className="grid gap-3 rounded-xl border border-brand-500/30 bg-brand-500/5 p-3">
-              <p className="text-xs font-semibold tracking-[0.12em] text-brand-600 uppercase">Decisions for you</p>
+              <p className="text-xs font-semibold text-brand-600">Decisions for you</p>
               {open.map((row) => (
                 <div key={row.key} className="grid gap-2">
                   <p className="text-sm font-medium text-strong">{row.question}</p>
@@ -387,7 +387,7 @@ export function PlanWorkspace({ planId, onClose }: { planId: string; onClose: ()
                 value={edit}
                 onChange={(event) => setEdit(event.target.value)}
                 rows={2}
-                className="w-full resize-none rounded-lg border border-border bg-background px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-brand-500"
+                className="w-full resize-none rounded-lg border border-field bg-(--field-bg) px-3 py-2 text-base sm:text-sm focus-visible:outline-2 focus-visible:outline-brand-500 placeholder:text-placeholder"
               />
               <div className="flex gap-2">
                 <Button type="submit" size="sm" variant="primary" disabled={!edit.trim()}>
@@ -442,7 +442,7 @@ export function PlanWorkspace({ planId, onClose }: { planId: string; onClose: ()
               </Button>
             ) : null}
           </div>
-          {approvable ? <p className="text-[11px] text-muted-foreground">Approval covers this version and the steps you select. Each step is checked again right before it runs.</p> : null}
+          {approvable ? <p className="text-2xs text-muted-foreground">Approval covers this version and the steps you select. Each step is checked again right before it runs.</p> : null}
         </footer>
       ) : null}
     </section>

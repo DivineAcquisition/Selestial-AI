@@ -11,6 +11,7 @@ import { owned } from "./lib/access";
 import { reasonsFor, type DecisionReasons } from "./lib/approvalReasons";
 import { companyQuery, type MemberAccess } from "./lib/builders";
 import { AGENT_PROFILES, departmentOf } from "./lib/departments";
+import { qualityTaskHidden } from "./lib/quality/cases";
 import { notAllowed } from "./lib/errors";
 import { describeEvents, type Described, type EventRef } from "./lib/eventWords";
 import { staffing, type Staffing } from "./lib/dispatch/crew";
@@ -377,6 +378,7 @@ async function latestReading(ctx: Ctx, taskId: Id<"tasks">): Promise<NonNullable
 
 async function taskDetail(ctx: Ctx, taskId: Id<"tasks">, asOf: number): Promise<Detail> {
   const task = await owned(ctx, taskId);
+  if (await qualityTaskHidden(ctx, task, { role: ctx.role, memberId: ctx.member._id })) notAllowed();
   const context: Fact[] = [{ label: "Done when", value: task.completionCondition, ref: null }];
   if (task.about?.table === "jobs") {
     const job = await ctx.db.get(task.about.id);

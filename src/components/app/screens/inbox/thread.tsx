@@ -41,7 +41,7 @@ export function ThreadHeader({ thread, now, onBack, onDetails, detailsOpen }: { 
           </p>
         </div>
         {thread.here.length > 0 ? (
-          <span className="hidden shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-success/10 px-2 py-0.5 text-[11px] font-medium text-success-foreground @5xl/main:inline-flex" title={thread.here.map((h) => h.name).join(", ")}>
+          <span className="hidden shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-success/10 px-2 py-0.5 text-2xs font-medium text-success-foreground @5xl/main:inline-flex" title={thread.here.map((h) => h.name).join(", ")}>
             <span aria-hidden className="size-1.5 rounded-full bg-success" />
             {thread.here.length === 1 ? `${thread.here[0]!.name} is here` : `${thread.here.length} teammates here`}
           </span>
@@ -155,11 +155,11 @@ export function Timeline({ thread, now, onEditDraft, onUse }: { thread: Thread; 
             <Fragment key={item.id}>
               {newDay ? (
                 <li className="my-3 flex justify-center" aria-label={dayLabel(item.at, now)}>
-                  <span className="rounded-full border border-border bg-card/90 px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground backdrop-blur">{dayLabel(item.at, now)}</span>
+                  <span className="rounded-full border border-border bg-card/90 px-2.5 py-0.5 text-xs font-medium text-muted-foreground backdrop-blur">{dayLabel(item.at, now)}</span>
                 </li>
               ) : null}
               {item.id === firstUnread ? (
-                <li className="my-2 flex items-center gap-2 text-[11px] font-medium text-brand-300" aria-label="New since you last looked">
+                <li className="my-2 flex items-center gap-2 text-2xs font-medium text-brand-300" aria-label="New since you last looked">
                   <span className="h-px flex-1 bg-brand-500/30" />
                   New
                   <span className="h-px flex-1 bg-brand-500/30" />
@@ -208,7 +208,7 @@ function Bubble({ item, conversationId, startsRun, endsRun }: { item: TextItem; 
   return (
     <li className={cn("grid max-w-[min(85%,34rem)] gap-1", incoming ? "justify-self-start" : "justify-self-end justify-items-end", startsRun ? "mt-3" : "mt-0.5")}>
       {startsRun && !incoming ? (
-        <span className="flex items-center gap-1 px-1 text-[11px] font-medium text-muted-foreground">
+        <span className="flex items-center gap-1 px-1 text-2xs font-medium text-muted-foreground">
           {agent ? <BotIcon aria-hidden className="size-3" /> : null}
           {agent ? `${item.by} agent` : item.by}
         </span>
@@ -234,14 +234,14 @@ function Bubble({ item, conversationId, startsRun, endsRun }: { item: TextItem; 
       ) : null}
       {item.card ? <RecordCard card={item.card} /> : null}
       {endsRun || failed || item.problem ? (
-        <span className={cn("flex flex-wrap items-center gap-x-1.5 px-1 text-[11px]", incoming ? "" : "justify-end")}>
+        <span className={cn("flex flex-wrap items-center gap-x-1.5 px-1 text-2xs", incoming ? "" : "justify-end")}>
           <time dateTime={new Date(item.at).toISOString()} title={fullTime(item.at)} className="text-muted-foreground">
             {clock(item.at)}
           </time>
           {item.status ? <span className={STATUS_TONE[item.status.tone] ?? "text-muted-foreground"}>· {item.status.label}</span> : null}
         </span>
       ) : null}
-      {item.problem ? <span className="max-w-full px-1 text-[11px] text-warning-foreground">{item.problem}</span> : null}
+      {item.problem ? <span className="max-w-full px-1 text-2xs text-warning-foreground">{item.problem}</span> : null}
       {item.retry ? (
         <span className="flex items-center gap-2 px-1">
           <Button size="xs" variant="outline" loading={busy} onClick={() => void run(() => send({ companyId, conversationId, body: item.body, clientKey: `retry-${item.id}` }))}>
@@ -262,7 +262,7 @@ function RecordCard({ card }: { card: NonNullable<TextItem["card"]> }) {
   return (
     <div className="w-72 max-w-full rounded-xl border border-border bg-card p-3 text-left shadow-xs">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{card.label}</span>
+        <span className="text-2xs font-medium text-muted-foreground">{card.label}</span>
         <Chip tone={CARD_TONE[card.tone] ?? "neutral"}>{card.state}</Chip>
       </div>
       <p className="mt-1 text-sm font-semibold text-strong">{card.title}</p>
@@ -287,7 +287,7 @@ function Photos({ photos, incoming }: { photos: TextItem["photos"]; incoming: bo
             <img src={photo.url} alt={incoming ? "Photo they sent" : "Photo sent"} loading="lazy" className="max-h-72 w-full max-w-64 object-cover" />
           </a>
         ) : (
-          <span key={photo.id} className="flex h-24 w-48 max-w-full flex-col items-center justify-center gap-1 rounded-2xl border border-dashed border-border bg-muted/50 px-3 text-center text-[11px] text-muted-foreground">
+          <span key={photo.id} className="flex h-24 w-48 max-w-full flex-col items-center justify-center gap-1 rounded-2xl border border-dashed border-border bg-muted/50 px-3 text-center text-2xs text-muted-foreground">
             <FileImage aria-hidden className="size-4" />
             {photo.state === "fetching" ? "Getting the photo…" : photo.state === "refused" ? (photo.reason ?? "This file wasn't kept.") : "Photo not available"}
           </span>
@@ -306,7 +306,7 @@ function Note({ note, canRemove }: { note: NoteItem; canRemove: boolean }) {
   const parts = note.body.split(/(@[\p{L}][\p{L}'-]*)/u);
   return (
     <li className="group my-2 w-full max-w-xl justify-self-center rounded-xl border border-amber-500/30 bg-amber-500/[0.07] px-3 py-2 text-sm">
-      <div className="mb-0.5 flex items-center justify-between gap-2 text-[11px] text-amber-800 dark:text-amber-300">
+      <div className="mb-0.5 flex items-center justify-between gap-2 text-2xs text-amber-800 dark:text-amber-300">
         <span className="inline-flex items-center gap-1 font-medium">
           <NotebookPenIcon aria-hidden className="size-3" />
           Note from {note.by} · only your team sees this
@@ -346,7 +346,7 @@ function DraftCard({ draft, thread, onEdit }: { draft: Draft; thread: Thread; on
   const [done, setDone] = useState<string | null>(null);
   return (
     <li className="mt-4 w-full max-w-[min(90%,34rem)] justify-self-end rounded-2xl border border-dashed border-brand-500/45 bg-brand-500/[0.05] p-3" aria-label={`Draft from the ${draft.agent} agent`}>
-      <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+      <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-2xs">
         <span className="inline-flex items-center gap-1 font-medium text-brand-300">
           <SparklesIcon aria-hidden className="size-3" />
           {draft.agent} agent drafted a reply
@@ -408,7 +408,7 @@ function AssistCard({ assist, onUse }: { assist: Assist; onUse: (text: string) =
   const summary = assist.kind === "summary";
   return (
     <li className="mt-4 w-full max-w-[min(90%,34rem)] justify-self-center rounded-2xl border border-brand-500/25 bg-gradient-to-b from-brand-500/[0.06] to-transparent p-3" aria-live="polite">
-      <div className="mb-1.5 flex items-center justify-between gap-2 text-[11px]">
+      <div className="mb-1.5 flex items-center justify-between gap-2 text-2xs">
         <span className="inline-flex items-center gap-1 font-medium text-brand-300">
           <SparklesIcon aria-hidden className="size-3" />
           {assist.label}
@@ -430,7 +430,7 @@ function AssistCard({ assist, onUse }: { assist: Assist; onUse: (text: string) =
               <Button size="xs" variant="secondary" onClick={() => onUse(assist.text!)}>
                 Use this
               </Button>
-              <span className="self-center text-[11px] text-muted-foreground">You can change it before sending.</span>
+              <span className="self-center text-2xs text-muted-foreground">You can change it before sending.</span>
             </div>
           ) : null}
         </>

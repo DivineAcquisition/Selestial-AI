@@ -117,7 +117,7 @@ export function JobberWorkspace() {
                   className={cn("rounded-lg px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-brand-500", tab === item.id ? "bg-card text-strong shadow-sm" : "text-muted-foreground hover:text-strong")}
                 >
                   {item.label}
-                  {item.id === "review" && status.toReview > 0 ? <span className="ml-1.5 rounded-full bg-brand-500 px-1.5 text-[10px] font-semibold text-white">{status.toReview}</span> : null}
+                  {item.id === "review" && status.toReview > 0 ? <span className="ml-1.5 rounded-full bg-brand-500 px-1.5 text-2xs font-semibold text-white">{status.toReview}</span> : null}
                 </button>
               ))}
             </div>

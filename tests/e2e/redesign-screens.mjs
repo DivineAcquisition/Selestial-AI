@@ -103,15 +103,26 @@ try {
     for (const name of ["Jordan Sample", "Casey Example"]) await client.mutation("applications:addManually", { companyId, needId, name, email: `${name.split(" ")[0].toLowerCase()}-${run}+clerk_test@example.com` });
   });
 
-  await report.check("Home opens with Needs you first and no page error", async () => {
+  await report.check("Home opens with agent activity, then decisions and no page error", async () => {
     const before = errors.length;
     await page.goto(`${BASE}/app`, { waitUntil: "networkidle" });
-    await page.getByText("Needs you").first().waitFor({ timeout: 30000 });
-    const text = await page.locator("main").innerText();
-    const at = ["Needs you", "In progress", "Recent activity"].map((word) => text.indexOf(word));
-    expect(at.every((value) => value >= 0) && at[0] < at[1] && at[1] < at[2], `Home sections out of order: ${at.join(",")}`);
+    const main = page.locator("main");
+    await main.locator("#decisions-title").waitFor({ timeout: 30000 });
+    // Section titles are h2; the activity panel's two parts are h3 inside it.
+    const titles = await main.locator("h2, h3").allInnerTexts();
+    const order = ["Agent activity", "Latest agent updates", "Needs you", "In progress", "Recent activity"];
+    const at = order.map(label => titles.findIndex(title => title.trim().startsWith(label)));
+    expect(at.every((value, index) => value >= 0 && (!index || at[index - 1] < value)), `Home sections out of order: ${at.join(",")}`);
+    const text = await main.innerText();
     const guides = text.indexOf("Getting started");
-    expect(guides === -1 || at[0] < guides, "Getting started comes before Needs you");
+    expect(guides === -1 || text.indexOf("Needs you") < guides, "Getting started comes before Needs you");
+    // The shortcut shows only when the decisions sit below the activity (a narrow page); beside it, it is hidden.
+    const shortcut = main.locator('a[href="#decisions"]');
+    if (await shortcut.isVisible()) {
+      await shortcut.click();
+      expect(await main.locator("#decisions").evaluate(node => node === document.activeElement), "Review shortcut missed the decision queue");
+      await main.locator("#live-team-title").scrollIntoViewIfNeeded();
+    }
     // Setup saves many times; Recent activity shows that as one line with a count, not a wall of repeats.
     const repeats = await page.getByText(/made a change/).count();
     expect(repeats <= 1, `"made a change" is listed ${repeats} times`);

@@ -334,7 +334,7 @@ function Summary({ summary, attention, onAttention }: { summary: Day["summary"];
           const value = summary[d.key];
           const inner = (
             <>
-              <dt className="text-[11px] text-muted-foreground">{d.label}</dt>
+              <dt className="text-2xs text-muted-foreground">{d.label}</dt>
               <dd className="text-lg font-semibold text-strong tabular-nums">{value}</dd>
             </>
           );
@@ -440,7 +440,7 @@ function VisitCard({ visit, selected, onSelect, timezone, team }: { visit: Visit
       </span>
       <span className="text-xs">
         {team ? (
-          <span className="mr-1 rounded px-1 text-[10px] font-semibold text-white" style={{ background: team.color }}>
+          <span className="mr-1 rounded px-1 text-2xs font-semibold text-white" style={{ background: team.color }}>
             {team.name}
           </span>
         ) : null}
@@ -455,7 +455,7 @@ function VisitCard({ visit, selected, onSelect, timezone, team }: { visit: Visit
           {EXECUTION_WORDS[f.dims.execution]}
         </Badge>
         {visit.checklist.total ? (
-          <span className="text-[11px] text-muted-foreground tabular-nums">
+          <span className="text-2xs text-muted-foreground tabular-nums">
             Checklist {visit.checklist.done + visit.checklist.skipped}/{visit.checklist.total}
           </span>
         ) : null}
@@ -484,7 +484,7 @@ function BoardView({ visits, card }: { visits: Visit[]; card: (v: Visit) => Reac
             <h3 className="text-xs font-semibold text-strong">
               {col.label} <span className="font-normal text-muted-foreground tabular-nums">{col.visits.length}</span>
             </h3>
-            <p className="text-[11px] text-muted-foreground">{col.hint}</p>
+            <p className="text-2xs text-muted-foreground">{col.hint}</p>
           </header>
           {col.visits.length ? <ul className="grid gap-2">{col.visits.map((v) => <li key={v.jobId}>{card(v)}</li>)}</ul> : <p className="px-1 text-xs text-muted-foreground">None</p>}
         </section>
@@ -526,7 +526,7 @@ function AddressAttention({ visits, manager }: { visits: Visit[]; manager: boole
           </Button>
         ) : null}
       </div>
-      <p className="text-[11px] text-muted-foreground">Not on the map. They stay in every list and on the board.</p>
+      <p className="text-2xs text-muted-foreground">Not on the map. They stay in every list and on the board.</p>
       <ul className="grid gap-1.5 text-xs">
         {visits.map((v) => (
           <li key={v.jobId}>

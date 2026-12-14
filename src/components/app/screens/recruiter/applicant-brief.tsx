@@ -400,7 +400,7 @@ function SourceChips({ sources, onSource }: { sources: Source[]; onSource: (docu
     <span className="flex flex-wrap gap-1">
       {sources.map((source, index) =>
         source.gone ? (
-          <span key={index} className="rounded-md bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">
+          <span key={index} className="rounded-md bg-muted px-1.5 py-0.5 text-2xs text-muted-foreground">
             {source.fileName} · removed
           </span>
         ) : (
@@ -408,7 +408,7 @@ function SourceChips({ sources, onSource }: { sources: Source[]; onSource: (docu
             key={index}
             type="button"
             onClick={() => onSource(source.documentId as Id<"applicantDocuments">, source)}
-            className="inline-flex items-center gap-1 rounded-md bg-[#eee8ff] px-1.5 py-0.5 text-[11px] text-[#5126c7] hover:bg-[#e4dbff] focus-visible:outline-2 focus-visible:outline-brand-500 dark:bg-brand-500/15 dark:text-brand-300"
+            className="inline-flex items-center gap-1 rounded-md bg-[#eee8ff] px-1.5 py-0.5 text-2xs text-[#5126c7] hover:bg-[#e4dbff] focus-visible:outline-2 focus-visible:outline-brand-500 dark:bg-brand-500/15 dark:text-brand-300"
           >
             <FileText className="size-3" aria-hidden />
             {source.fileName}
@@ -972,7 +972,7 @@ function SourceViewer({ documentId, source, onClose }: { documentId: Id<"applica
       ) : null}
       {view.changes ? (
         <div className="grid gap-1 text-sm">
-          <h4 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+          <h4 className="text-xs font-semibold text-muted-foreground">
             What changed from version {view.changes.from.version} ({view.changes.from.fileName})
           </h4>
           {view.changes.rows.length ? (
@@ -1008,7 +1008,7 @@ export function BriefCard({ applicationId, onOpen }: { applicationId: Id<"applic
   return (
     <section className="grid gap-2 rounded-2xl border border-[#eee8ff] bg-white p-4 dark:border-border dark:bg-card" aria-label="Applicant brief">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Applicant brief</h3>
+        <h3 className="text-xs font-semibold text-muted-foreground">Applicant brief</h3>
         <div className="flex gap-1.5">
           <Button size="xs" variant="outline" onClick={onOpen}>
             Add files

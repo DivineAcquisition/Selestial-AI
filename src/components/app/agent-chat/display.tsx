@@ -15,7 +15,7 @@ export type ShownItem =
   | { kind: "images"; title?: string; urls: string[] }
   | { kind: "plan"; planId: string };
 
-const caption = "mb-1.5 text-[11px] font-semibold tracking-[0.12em] text-muted-foreground uppercase";
+const caption = "mb-1.5 text-xs font-semibold text-muted-foreground";
 
 function Records({ item }: { item: Extract<ShownItem, { kind: "records" }> }) {
   return (
@@ -30,7 +30,7 @@ function Records({ item }: { item: Extract<ShownItem, { kind: "records" }> }) {
                 <span className="block truncate text-sm font-medium text-strong">{row.title}</span>
                 {row.subtitle ? <span className="block truncate text-xs text-muted-foreground">{row.subtitle}</span> : null}
               </span>
-              {row.badge ? <span className="shrink-0 rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-foreground">{row.badge}</span> : null}
+              {row.badge ? <span className="shrink-0 rounded-full border border-border px-2 py-0.5 text-2xs text-muted-foreground">{row.badge}</span> : null}
               {row.href ? <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden /> : null}
             </>
           );
@@ -59,7 +59,7 @@ function Stats({ item }: { item: Extract<ShownItem, { kind: "stats" }> }) {
       <dl className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
         {item.items.map((row, index) => (
           <div key={index} className="rounded-xl border border-border bg-background/40 px-3 py-2">
-            <dt className="text-[11px] text-muted-foreground">{row.label}</dt>
+            <dt className="text-2xs text-muted-foreground">{row.label}</dt>
             <dd className="mt-0.5 font-heading text-lg tracking-tight text-strong tabular-nums">{row.value}</dd>
           </div>
         ))}
@@ -79,7 +79,7 @@ function Chart({ item }: { item: Extract<ShownItem, { kind: "chart" }> }) {
         <div className="flex h-28 items-end gap-1.5">
           {item.points.map((point, index) => (
             <div key={index} className="group flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1">
-              <span className="text-[10px] text-muted-foreground tabular-nums opacity-0 transition-opacity group-hover:opacity-100">
+              <span className="text-2xs text-muted-foreground tabular-nums opacity-0 transition-opacity group-hover:opacity-100">
                 {point.value}
                 {unit}
               </span>
@@ -89,7 +89,7 @@ function Chart({ item }: { item: Extract<ShownItem, { kind: "chart" }> }) {
         </div>
         <div className="mt-1.5 flex gap-1.5 border-t border-border pt-1.5">
           {item.points.map((point, index) => (
-            <span key={index} className="min-w-0 flex-1 truncate text-center text-[10px] text-muted-foreground">
+            <span key={index} className="min-w-0 flex-1 truncate text-center text-2xs text-muted-foreground">
               {point.label}
             </span>
           ))}

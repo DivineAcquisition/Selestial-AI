@@ -139,7 +139,7 @@ function Datasets({ source, datasets, toggle, locked }: { source: Source; datase
           <button key={dataset} type="button" aria-pressed={on} disabled={locked} onClick={() => toggle(dataset)} className={cn("inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 text-xs font-medium focus-visible:outline-2 focus-visible:outline-brand-500", on ? "border-brand-500 bg-brand-500/10 text-strong" : "border-border text-muted-foreground hover:bg-muted")}>
             {on ? <Check className="size-3" aria-hidden /> : null}
             {info.label}
-            <span className={cn("rounded-full px-1.5 py-px text-[10px]", info.level === "imports" || info.level === "imports_held" ? "bg-success/15 text-success-foreground" : info.level === "review" ? "bg-warning/15 text-warning-foreground" : "bg-muted text-strong")}>{IMPORT_LABEL[info.level]}</span>
+            <span className={cn("rounded-full px-1.5 py-px text-2xs", info.level === "imports" || info.level === "imports_held" ? "bg-success/15 text-success-foreground" : info.level === "review" ? "bg-warning/15 text-warning-foreground" : "bg-muted text-strong")}>{IMPORT_LABEL[info.level]}</span>
           </button>
         );
       })}
@@ -307,7 +307,7 @@ function Assisted() {
 function SourceMark({ id }: { id: Source }) {
   const letters: Record<Source, string> = { jobber: "J", housecall_pro: "HP", bookingkoala: "BK", launch27: "L27", zenmaid: "ZM", other: "CSV", spreadsheet: "CSV", assisted: "S", instant_shine: "IS" };
   return (
-    <span className="grid h-6 min-w-6 place-items-center rounded-md bg-muted px-1 text-[10px] font-bold text-strong" aria-hidden>
+    <span className="grid h-6 min-w-6 place-items-center rounded-md bg-muted px-1 text-2xs font-bold text-strong" aria-hidden>
       {letters[id]}
     </span>
   );

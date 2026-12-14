@@ -1,3 +1,6 @@
+"use client";
+
+import { newActivity, useHighlights } from "@/components/motion/changes";
 import { EmptyState } from "@/components/app/agentic/empty";
 import { ActorAvatar, AgentAvatar } from "@/components/app/agent";
 import { ago } from "@/lib/app/format";
@@ -23,10 +26,12 @@ export function collapseRepeats(events: Described[]): Shown[] {
 
 /** What the team did, newest first. Every line is an event from the record and opens what it is about. */
 export function ActivityFeed({ events, now, timezone, onOpen, empty }: { events: Described[]; now: number; timezone: string; onOpen: (ref: EventRef) => void; empty?: string }) {
+  const rows = collapseRepeats(events);
+  const list = useHighlights(new Map(rows.map(row => [row.id, String(row.at)])), newActivity);
   if (events.length === 0) return <EmptyState inline title={empty ?? "Nothing has happened yet."} />;
   return (
-    <ol className="grid gap-0.5">
-      {collapseRepeats(events).map((event) => {
+    <ol ref={list} className="grid gap-0.5">
+      {rows.map((event) => {
         const ref = event.ref;
         const body = (
           <>
@@ -39,7 +44,7 @@ export function ActivityFeed({ events, now, timezone, onOpen, empty }: { events:
           </>
         );
         return (
-          <li key={event.id} className="live-enter">
+          <li key={event.id} data-highlight={event.id} className="rounded-lg">
             {ref ? (
               <button type="button" onClick={() => onOpen(ref)} className="-mx-2 flex w-[calc(100%+1rem)] items-start gap-2.5 rounded-lg px-2 py-2 text-left hover:bg-muted focus-visible:outline-2 focus-visible:outline-brand-500">
                 {body}

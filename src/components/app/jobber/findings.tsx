@@ -78,8 +78,8 @@ function ActionLine({ action, offers, canPrepare, findingKey, onError }: { actio
   if (action.kind === "reschedule_visit")
     return (
       <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-        <label>From <input type="datetime-local" value={when.start} onChange={(e) => setWhen({ ...when, start: e.target.value })} className="h-8 rounded-lg border border-border bg-card px-2 text-sm text-strong" /></label>
-        <label>to <input type="datetime-local" value={when.end} onChange={(e) => setWhen({ ...when, end: e.target.value })} className="h-8 rounded-lg border border-border bg-card px-2 text-sm text-strong" /></label>
+        <label>From <input type="datetime-local" value={when.start} onChange={(e) => setWhen({ ...when, start: e.target.value })} className="h-8 rounded-lg border border-field bg-(--field-bg) px-2 text-base sm:text-sm text-strong placeholder:text-placeholder" /></label>
+        <label>to <input type="datetime-local" value={when.end} onChange={(e) => setWhen({ ...when, end: e.target.value })} className="h-8 rounded-lg border border-field bg-(--field-bg) px-2 text-base sm:text-sm text-strong placeholder:text-placeholder" /></label>
         <Button size="xs" variant="outline" disabled={!when.start || !when.end} onClick={() => go({ startAt: new Date(when.start).getTime(), endAt: new Date(when.end).getTime() })}>{PREPARE_WORDS.reschedule_visit}</Button>
       </div>
     );
@@ -143,7 +143,7 @@ export function FindingsPanel() {
                   <p className="mt-1 text-sm text-muted-foreground">{finding.why}</p>
                   <div className="mt-3 grid gap-3 sm:grid-cols-2">
                     <div>
-                      <p className="text-[11px] font-semibold uppercase tracking-wider text-[#5126c7]">What the records show</p>
+                      <p className="text-xs font-semibold text-[#5126c7]">What the records show</p>
                       <ul className="mt-1 grid gap-0.5 text-sm text-strong">
                         {finding.evidence.map((line) => (
                           <li key={line}>{line}</li>
@@ -151,7 +151,7 @@ export function FindingsPanel() {
                       </ul>
                     </div>
                     <div>
-                      <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">What isn&rsquo;t known</p>
+                      <p className="text-xs font-semibold text-muted-foreground">What isn&rsquo;t known</p>
                       <ul className="mt-1 grid gap-0.5 text-sm text-muted-foreground">
                         {finding.missing.map((line) => (
                           <li key={line}>{line}</li>

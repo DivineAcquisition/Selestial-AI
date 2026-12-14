@@ -74,7 +74,7 @@ export function AiFeatures() {
                   <Icon className="size-5" />
                 </span>
                 {!available && !on ? (
-                  <span className="rounded-full border border-border bg-muted px-2 py-0.5 text-[0.6875rem] font-medium text-muted-foreground">Not available yet</span>
+                  <span className="rounded-full border border-border bg-muted px-2 py-0.5 text-2xs font-medium text-muted-foreground">Not available yet</span>
                 ) : (
                   <Switch checked={on} label={item.label} disabled={!data.canChange || pending !== null} onChange={() => toggle(item.key)} />
                 )}
@@ -85,7 +85,7 @@ export function AiFeatures() {
               </div>
               {limit && limit.limit !== null && (available || on) ? (
                 <div className="relative mt-auto">
-                  <div className="flex justify-between text-[0.6875rem] text-muted-foreground tabular-nums">
+                  <div className="flex justify-between text-2xs text-muted-foreground tabular-nums">
                     <span>This month</span>
                     <span>
                       {limit.used.toLocaleString("en-US")} of {limit.limit.toLocaleString("en-US")}
@@ -96,7 +96,7 @@ export function AiFeatures() {
                   </div>
                 </div>
               ) : null}
-              <p role="status" className="relative min-h-4 text-[0.6875rem] text-muted-foreground">
+              <p role="status" className="relative min-h-4 text-2xs text-muted-foreground">
                 {pending === item.key ? "Saving…" : saved === item.key ? (on ? "On. Saved." : "Off. Saved.") : !data.canChange ? "Only the Owner can switch this." : ""}
               </p>
             </li>

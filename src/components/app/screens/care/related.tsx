@@ -48,7 +48,7 @@ export function CareOnRecord({ target, quietWhenEmpty = false, className }: { ta
                 </span>
                 {row.visit ? <span className="text-xs text-muted-foreground">Visit {row.visit}</span> : null}
                 <span className="text-xs text-foreground [overflow-wrap:anywhere]">{row.line}</span>
-                <span className="text-[11px] text-muted-foreground">Updated {now ? whenLabel(row.updatedAt, now, timezone) : ""}</span>
+                <span className="text-2xs text-muted-foreground">Updated {now ? whenLabel(row.updatedAt, now, timezone) : ""}</span>
               </Link>
             </li>
           ))}

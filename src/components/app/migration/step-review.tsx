@@ -125,7 +125,7 @@ export function ReviewStep() {
                 <button key={k} type="button" role="tab" aria-selected={kind === k} onClick={() => setKind(k)} className={cn("flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-brand-500", kind === k ? "bg-brand-500/10 font-medium text-strong" : "text-muted-foreground hover:bg-muted")}>
                   {KIND_LABELS[k].label}
                   <span className="text-xs text-muted-foreground tabular-nums">{s.total ?? 0}</span>
-                  {attention ? <span className="rounded-full bg-warning/15 px-1.5 text-[11px] font-semibold text-warning-foreground tabular-nums">{attention}</span> : null}
+                  {attention ? <span className="rounded-full bg-warning/15 px-1.5 text-2xs font-semibold text-warning-foreground tabular-nums">{attention}</span> : null}
                 </button>
               );
             })}
@@ -217,7 +217,7 @@ function Records({ kind, filter, setFilter }: { kind: FileKind; filter: Filter; 
                   <span className="truncate pl-5 text-xs text-muted-foreground">{subtitle(row)}</span>
                   {row.problems[0] || row.notes[0] ? <span className={cn("pl-5 text-xs", row.problems[0] ? "text-destructive-foreground" : "text-muted-foreground")}>{row.problems[0] ?? row.notes[0]}</span> : null}
                 </button>
-                <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">Row {row.index + 2}</span>
+                <span className="shrink-0 text-2xs text-muted-foreground tabular-nums">Row {row.index + 2}</span>
               </div>
               {open === row.id ? <Detail row={row} /> : null}
             </li>
@@ -349,7 +349,7 @@ function Detail({ row }: { row: Row }) {
                   <span className="text-muted-foreground">Customer type</span>
                   <span className="grid gap-0.5">
                     <Select aria-label="Customer type" value={row.category?.value ?? ""} disabled={locked || written} placeholder="Choose a type…" onValueChange={(next) => next && void act(() => setCategory({ companyId, rowIds: [row.id], category: next as Category }))} options={CATEGORIES.map((c) => ({ value: c, label: CATEGORY_LABELS[c] }))} />
-                    {row.category ? <span className="text-[11px] text-muted-foreground">{row.category.confirmed ? "You chose it." : `Suggested: ${row.category.because}`}</span> : null}
+                    {row.category ? <span className="text-2xs text-muted-foreground">{row.category.confirmed ? "You chose it." : `Suggested: ${row.category.because}`}</span> : null}
                   </span>
                 </label>
               ) : null}

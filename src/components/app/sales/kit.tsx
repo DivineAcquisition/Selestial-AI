@@ -112,11 +112,11 @@ export function Chip({ tone = "neutral", children }: { tone?: "neutral" | "brand
     warning: "border-warning/30 bg-warning/10 text-warning-foreground",
     danger: "border-destructive/30 bg-destructive/8 text-destructive-foreground",
   } as const;
-  return <span className={cn("inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[0.6875rem] font-medium whitespace-nowrap", styles[tone])}>{children}</span>;
+  return <span className={cn("inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-2xs font-medium whitespace-nowrap", styles[tone])}>{children}</span>;
 }
 
 export function fieldClass(extra?: string) {
-  return cn("min-h-10 w-full rounded-lg border border-border bg-card px-3 text-sm text-strong placeholder:text-muted-foreground/70 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-500 disabled:opacity-60", extra);
+  return cn("min-h-10 w-full rounded-lg border border-border bg-card px-3 text-sm text-strong placeholder:text-placeholder focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-500 disabled:opacity-60", extra);
 }
 
 export const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;

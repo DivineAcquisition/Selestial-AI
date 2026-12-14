@@ -338,7 +338,7 @@ function Flow({ view, setup, onReload }: { view: View; setup: Setup; onReload: (
               const done = index > at;
               return (
                 <li key={item.id} aria-current={current ? "step" : undefined} className={cn("flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium", current ? "bg-[#eee8ff] text-[#5126c7]" : done ? "text-strong" : "text-muted-foreground")}>
-                  <span className={cn("grid size-4 place-items-center rounded-full text-[10px]", done ? "bg-[#6838ef] text-white" : current ? "bg-[#5126c7] text-white" : "bg-muted text-muted-foreground")} aria-hidden>
+                  <span className={cn("grid size-4 place-items-center rounded-full text-2xs", done ? "bg-[#6838ef] text-white" : current ? "bg-[#5126c7] text-white" : "bg-muted text-muted-foreground")} aria-hidden>
                     {done ? <Check className="size-3" /> : at + 1}
                   </span>
                   {item.label}

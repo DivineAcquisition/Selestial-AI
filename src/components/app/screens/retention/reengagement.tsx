@@ -115,19 +115,19 @@ export function RetentionReengagementScreen() {
                   </div>
                   <dl className="grid gap-3 text-sm sm:grid-cols-3">
                     <div>
-                      <dt className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">Service history</dt>
+                      <dt className="text-xs font-semibold text-muted-foreground">Service history</dt>
                       <dd className="mt-0.5 text-strong">
                         {plural(candidate.completedVisits, "completed visit")}
                         {candidate.lastServiceAt ? `, last ${whenLabel(candidate.lastServiceAt, now, timezone)}` : ""}
                       </dd>
                     </div>
                     <div>
-                      <dt className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">Why they left</dt>
+                      <dt className="text-xs font-semibold text-muted-foreground">Why they left</dt>
                       <dd className="mt-0.5 text-strong">{candidate.statedReason ? `“${candidate.statedReason.words}”` : <span className="text-muted-foreground">Not on record</span>}</dd>
                       {candidate.statedReason ? <dd className="text-xs text-muted-foreground">{candidate.statedReason.source}</dd> : null}
                     </div>
                     <div>
-                      <dt className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">Contact</dt>
+                      <dt className="text-xs font-semibold text-muted-foreground">Contact</dt>
                       <dd className={cn("mt-0.5", candidate.contact.ok ? "text-strong" : "text-warning-foreground")}>{candidate.contact.words}</dd>
                     </div>
                   </dl>

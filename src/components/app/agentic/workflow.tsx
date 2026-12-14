@@ -117,11 +117,11 @@ function StepHeading({ step }: { step: WorkflowStep }) {
         <span className="sr-only">{KIND_WORDS[step.kind]}: </span>
         <span className="text-sm font-semibold text-strong">{step.title}</span>
         {step.fixed ? (
-          <span className="inline-flex items-center gap-1 rounded-md border border-border px-1.5 text-[11px] text-muted-foreground">
+          <span className="inline-flex items-center gap-1 rounded-md border border-border px-1.5 text-2xs text-muted-foreground">
             <Lock aria-hidden className="size-3" /> Fixed
           </span>
         ) : null}
-        {step.flag ? <span className={cn("rounded-md border px-1.5 text-[11px] font-medium", FLAG_CLASS[step.flag.tone])}>{step.flag.label}</span> : null}
+        {step.flag ? <span className={cn("rounded-md border px-1.5 text-2xs font-medium", FLAG_CLASS[step.flag.tone])}>{step.flag.label}</span> : null}
       </span>
       {step.summary ? <span className="mt-0.5 block text-xs text-muted-foreground">{step.summary}</span> : null}
     </span>

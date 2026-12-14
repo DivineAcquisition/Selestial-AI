@@ -105,7 +105,7 @@ function CapabilityCard({ capability, index }: { capability: Capability; index: 
         <Mock kind={capability.mock} />
       </div>
       <div className="grid gap-1 px-1 pb-1">
-        <p className="text-[11px] font-semibold tracking-wide text-brand-300 uppercase">{capability.tab}</p>
+        <p className="text-xs font-semibold text-brand-300">{capability.tab}</p>
         <p className="text-sm font-semibold text-strong">{capability.title}</p>
         <p className="text-sm leading-relaxed text-muted-foreground">{capability.detail}</p>
       </div>
@@ -192,7 +192,7 @@ function RequestAccess({ agent }: { agent: ComingSoonAgent }) {
             </fieldset>
             <label className="grid gap-1 text-sm font-medium text-strong">
               Anything else we should know? (optional)
-              <textarea value={note} onChange={(event) => setNote(event.target.value)} maxLength={500} rows={3} placeholder={agent.notePlaceholder ?? "For example: what you'd want it to take off your plate first."} className="rounded-lg border border-border bg-background px-3 py-2 text-sm font-normal text-strong placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-brand-500" />
+              <textarea value={note} onChange={(event) => setNote(event.target.value)} maxLength={500} rows={3} placeholder={agent.notePlaceholder ?? "For example: what you'd want it to take off your plate first."} className="rounded-lg border border-field bg-(--field-bg) px-3 py-2 text-base sm:text-sm font-normal text-strong placeholder:text-placeholder focus-visible:outline-2 focus-visible:outline-brand-500" />
             </label>
             <div className="flex flex-wrap items-center gap-2">
               <Button type="submit" variant="primary" loading={busy} disabled={mine === undefined}>

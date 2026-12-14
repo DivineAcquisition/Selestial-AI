@@ -276,7 +276,7 @@ function Snippet({ label, text, state, onCopy }: { label: string; text: string; 
     <div className="grid gap-1">
       <span className="font-medium text-strong">{label}</span>
       <div className="flex items-start gap-2">
-        <code className="min-w-0 flex-1 rounded-lg bg-muted px-2.5 py-2 font-mono text-[11px] break-all text-strong">{text}</code>
+        <code className="min-w-0 flex-1 rounded-lg bg-muted px-2.5 py-2 font-mono text-2xs break-all text-strong">{text}</code>
         <Button variant="outline" size="sm" onClick={onCopy} aria-label={`Copy ${label.toLowerCase()}`}>
           <Copy aria-hidden />
           {copiedLabel(state, "Copy")}

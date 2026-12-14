@@ -122,7 +122,7 @@ export function RecruiterStart() {
         <header className="border-b border-border bg-white px-5 py-4 sm:px-8">
           <div className={`mx-auto flex items-center justify-between ${wide ? "max-w-6xl" : "max-w-3xl"}`}>
             <Logo />
-            <span className="text-xs font-semibold tracking-[0.14em] text-[#5126c7] uppercase">Recruiter setup</span>
+            <span className="text-xs font-semibold text-[#5126c7]">Recruiter setup</span>
           </div>
         </header>
       ) : null}

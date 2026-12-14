@@ -36,7 +36,7 @@ export function ActivationReview({ focus, secondary }: { focus?: Priority | null
   return (
     <div className="grid gap-4">
       <div className="rounded-2xl border border-brand-500/30 bg-gradient-to-br from-brand-500/10 via-brand-500/5 to-transparent p-4">
-        <p className="text-[11px] font-semibold tracking-[0.14em] text-brand-600 uppercase">Your focus</p>
+        <p className="text-xs font-semibold text-brand-600">Your focus</p>
         <p className="mt-1 font-display text-lg font-semibold text-strong">{preview.focus.words}</p>
         <p className="mt-1 text-sm text-muted-foreground">{preview.focus.lead}</p>
       </div>
@@ -79,7 +79,7 @@ type PreviewTask = NonNullable<ReturnType<typeof useQuery<typeof api.activation.
 function TaskGroup({ title, tasks, muted }: { title: string; tasks: PreviewTask[]; muted?: boolean }) {
   return (
     <section className="grid gap-2" aria-label={title}>
-      <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{title}</h3>
+      <h3 className="text-xs font-semibold text-muted-foreground">{title}</h3>
       <ul className="grid gap-2">
         {tasks.map((task) => (
           <li key={task.template} className={cn("grid gap-2 rounded-xl border border-border bg-card p-3.5", muted && "bg-muted/30")}>

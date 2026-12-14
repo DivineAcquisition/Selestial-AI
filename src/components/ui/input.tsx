@@ -23,13 +23,20 @@ function densitySize(
 ): InputProps["size"] {
   if (density === "compact") return "sm";
   if (size === "sm" || size === "lg" || typeof size === "number") return size;
-  return "lg";
+  return "default";
 }
 
 const temporalTypes = new Set(["date", "time", "datetime-local", "month", "week"]);
 
+/**
+ * The field shell. White on light (the dark theme's field colour on dark), a 1px edge in the field tone so an input
+ * is found by its outline, a violet edge and ring on focus, red on invalid. Heights are the shared control scale,
+ * measured outside the border: 40px by default, 32px compact, 44px large, at every width.
+ */
 const inputShellClassName =
-  "relative inline-flex w-full rounded-xl border border-overlay/[0.09] bg-ink-850 not-dark:bg-clip-padding text-base shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] ring-brand-500/20 transition-[box-shadow,border-color,background-color] duration-150 dark:scheme-dark before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-xl)-1px)] not-has-disabled:not-has-focus-visible:not-has-aria-invalid:before:shadow-[0_1px_--theme(--color-black/4%)] has-focus-visible:has-aria-invalid:border-destructive/64 has-focus-visible:has-aria-invalid:ring-destructive/16 has-aria-invalid:border-destructive/36 has-focus-visible:border-brand-500/55 has-autofill:bg-foreground/4 has-disabled:opacity-64 has-[:disabled,:focus-visible,[aria-invalid]]:shadow-none has-focus-visible:ring-[3px] hover:not-has-disabled:not-has-focus-visible:border-overlay/[0.16] sm:text-sm dark:bg-ink-850 dark:has-autofill:bg-foreground/8 dark:has-aria-invalid:ring-destructive/24 dark:not-has-disabled:not-has-focus-visible:not-has-aria-invalid:before:shadow-[0_-1px_--theme(--color-white/6%)]";
+  "relative inline-flex w-full items-center rounded-lg border border-field bg-(--field-bg) text-base text-card-foreground ring-brand-500/20 transition-[box-shadow,border-color,background-color] duration-150 motion-reduce:transition-none dark:scheme-dark hover:not-has-disabled:not-has-focus-visible:not-has-aria-invalid:border-field-hover has-focus-visible:border-brand-500 has-focus-visible:ring-[3px] has-aria-invalid:border-destructive/70 has-focus-visible:has-aria-invalid:border-destructive has-focus-visible:has-aria-invalid:ring-destructive/16 has-autofill:bg-brand-500/[0.04] has-disabled:cursor-not-allowed has-disabled:border-control has-disabled:bg-muted has-disabled:text-muted-foreground sm:text-sm dark:has-aria-invalid:ring-destructive/24";
+
+const shellHeight = { sm: "h-control-sm", default: "h-control-md", lg: "h-control-lg" } as const;
 
 export function Input({
   className,
@@ -42,17 +49,15 @@ export function Input({
 }: InputProps): React.ReactElement {
   const resolvedSize = densitySize(density, size);
   const inputClassName = cn(
-    "h-8.5 w-full min-w-0 rounded-[inherit] px-[calc(--spacing(4)-1px)] text-card-foreground leading-8.5 outline-none [transition:background-color_5000000s_ease-in-out_0s] placeholder:text-muted-foreground/72 sm:h-7.5 sm:leading-7.5 autofill:[-webkit-text-fill-color:var(--card-foreground)]",
-    resolvedSize === "sm" &&
-      "h-7.5 px-[calc(--spacing(2.5)-1px)] leading-7.5 sm:h-6.5 sm:leading-6.5",
-    resolvedSize === "lg" &&
-      "h-10 px-[calc(--spacing(4)-1px)] leading-10 sm:h-9 sm:leading-9",
+    "h-full w-full min-w-0 rounded-[inherit] bg-transparent px-[calc(--spacing(3)-1px)] text-inherit outline-none [transition:background-color_5000000s_ease-in-out_0s] placeholder:text-placeholder autofill:[-webkit-text-fill-color:var(--card-foreground)] disabled:cursor-not-allowed",
+    unstyled && "h-auto",
+    resolvedSize === "sm" && "px-[calc(--spacing(2.5)-1px)]",
     props.type === "search" &&
       "[&::-webkit-search-cancel-button]:appearance-none [&::-webkit-search-decoration]:appearance-none [&::-webkit-search-results-button]:appearance-none [&::-webkit-search-results-decoration]:appearance-none",
     props.type === "file" &&
       "text-muted-foreground file:me-3 file:bg-transparent file:font-medium file:text-foreground file:text-sm",
     temporalTypes.has(String(props.type)) &&
-      "[&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-70 dark:[&::-webkit-calendar-picker-indicator]:invert [&::-webkit-calendar-picker-indicator]:hover:opacity-100",
+      "[&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-80 dark:[&::-webkit-calendar-picker-indicator]:invert [&::-webkit-calendar-picker-indicator]:hover:opacity-100",
   );
 
   return (
@@ -60,7 +65,7 @@ export function Input({
       className={
         cn(
           !unstyled && inputShellClassName,
-          !unstyled && resolvedSize === "sm" && "rounded-lg before:rounded-[calc(var(--radius-lg)-1px)]",
+          !unstyled && typeof resolvedSize === "string" && shellHeight[resolvedSize],
           className,
         ) || undefined
       }
@@ -115,35 +120,29 @@ export function InputGroup({
 
   return (
     <span
-      className={cn(
-        inputShellClassName,
-        "items-center",
-        resolvedSize === "sm" && "rounded-lg before:rounded-[calc(var(--radius-lg)-1px)]",
-        className,
-      )}
+      className={cn(inputShellClassName, typeof resolvedSize === "string" && shellHeight[resolvedSize], className)}
       data-size={resolvedSize}
       data-slot="input-group"
       role="group"
     >
       {prefix ? (
-        <span className="flex items-center ps-[calc(--spacing(4)-1px)] text-muted-foreground">
+        <span className={cn("flex items-center text-muted-foreground", resolvedSize === "sm" ? "ps-[calc(--spacing(2.5)-1px)]" : "ps-[calc(--spacing(3)-1px)]")}>
           {prefix}
         </span>
       ) : null}
       <input
         data-slot="input"
         className={cn(
-          "h-8.5 w-full min-w-0 bg-transparent px-[calc(--spacing(4)-1px)] text-card-foreground leading-8.5 outline-none placeholder:text-muted-foreground/72 sm:h-7.5 sm:leading-7.5",
-          resolvedSize === "sm" &&
-            "h-7.5 px-[calc(--spacing(2.5)-1px)] leading-7.5 sm:h-6.5 sm:leading-6.5",
-          resolvedSize === "lg" &&
-            "h-10 px-[calc(--spacing(4)-1px)] leading-10 sm:h-9 sm:leading-9",
+          "h-full w-full min-w-0 bg-transparent px-[calc(--spacing(3)-1px)] text-inherit outline-none placeholder:text-placeholder",
+          prefix && "ps-2",
+          suffix && "pe-2",
+          resolvedSize === "sm" && "px-[calc(--spacing(2.5)-1px)]",
           inputClassName,
         )}
         {...props}
       />
       {suffix ? (
-        <span className="flex items-center pe-[calc(--spacing(4)-1px)] text-muted-foreground">
+        <span className={cn("flex items-center text-muted-foreground", resolvedSize === "sm" ? "pe-[calc(--spacing(2.5)-1px)]" : "pe-[calc(--spacing(3)-1px)]")}>
           {suffix}
         </span>
       ) : null}

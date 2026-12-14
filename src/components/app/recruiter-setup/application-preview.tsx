@@ -23,7 +23,7 @@ function Preview({ field }: { field: AppField }) {
   const base = "pointer-events-none";
   return (
     <div className="grid gap-1">
-      <label htmlFor={id} className="text-[13px] font-medium text-strong">
+      <label htmlFor={id} className="text-xs font-medium text-strong">
         {field.label}
         {field.required ? <span aria-label="required" className="ml-0.5 text-destructive-foreground"> *</span> : <span className="ml-1 text-xs font-normal text-muted-foreground">(optional)</span>}
       </label>
@@ -122,11 +122,11 @@ export function ApplicationPreview({ setup, ask, goTab }: { setup: Setup; ask: (
       {note ? <p role="status" className="text-xs text-muted-foreground">Saved: {note}</p> : null}
       {refused.length ? <p className="text-xs text-warning-foreground">Not changed: {refused.join(" ")}</p> : null}
       <div className={cn("mx-auto w-full rounded-2xl border border-border bg-background p-4 shadow-sm", mode === "mobile" ? "max-w-[22rem]" : "max-w-none")}>
-        <p className="text-center text-[11px] uppercase tracking-wide text-muted-foreground">What an applicant sees. Preview only.</p>
+        <p className="text-center text-xs text-muted-foreground">What an applicant sees. Preview only.</p>
         <h3 className="mt-2 text-base font-semibold text-strong">{app.title.replace(/\{role\}/g, setup.role?.title ?? "this role").replace(/\{company\}/g, companyName)}</h3>
         {app.sections.map((section) => (
           <div key={section.id} className="mt-4 grid gap-3">
-            <h4 className="text-[13px] font-semibold uppercase tracking-wide text-muted-foreground">{section.title}</h4>
+            <h4 className="text-xs font-semibold text-muted-foreground">{section.title}</h4>
             {section.fields.map((field, index) => (
               <div key={field.key} className={cn(editing && "rounded-lg border border-dashed border-border p-2")}>
                 <Preview field={field} />
