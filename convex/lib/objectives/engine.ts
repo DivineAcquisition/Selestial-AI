@@ -17,6 +17,8 @@ import { objectivesOff } from "./guard";
 import { healthOf, resultAtDeadline } from "./lifecycle";
 import { checksBetween, DISPATCH_KIND, levelOf, MIN_CHECKS, nextCheckpoint, openShortage, standardHealth, uncoveredSoon } from "./dispatch";
 import { CARE_KIND, careRequestsSince, dueAfter, judgeRequest, minutesWords } from "./care";
+import { campaignBookings, MARKETING_KIND } from "./marketing";
+import { outreachGate, PROSPECTOR_KIND, walkthroughsSince } from "./prospector";
 import { openExceptions, QUALITY_KIND, qualityChecks } from "./quality";
 import { cleanerFacts, measure, newlyReady, RECRUITER_KIND } from "./recruiter";
 import { businessSettingsOf } from "../settings/business";
@@ -183,6 +185,14 @@ function goalFor(objective: Doc<"objectives">, revision: Doc<"objectiveRevisions
     lines.push(`Work only on routine client requests that have no first reply yet: answer each from the records within ${minutesWords(revision.scope.minutes)} of the client writing, counting business hours only.`);
     lines.push("An acknowledgment alone isn't an answer. Complaints, urgent and sensitive requests go to a person, as they always do; never answer them yourself to make the time.");
     lines.push(`These stay with people: ${revision.withYou.join(" ")} Propose anything that needs a person.`);
+  } else if (revision.scope.kind === MARKETING_KIND) {
+    lines.push("Draft campaigns for the services and areas that have room, using only claims the company confirmed, and review launched campaigns each week. You never launch, pause or spend: the Owner does that on their own ad accounts.");
+    lines.push("A booking counts only when it came through a campaign's own link. Never claim a campaign caused a booking.");
+    lines.push(`These stay with people: ${revision.withYou.join(" ")} Propose anything that needs a person.`);
+  } else if (revision.scope.kind === PROSPECTOR_KIND) {
+    lines.push("Find suitable commercial businesses, write to the person who buys cleaning and qualify replies, under the strategy, monthly credit limit and outreach level the Owner confirmed. Hand any interest in a walkthrough, a price or a person to Sales the same day.");
+    lines.push("Follow every contact rule: opt-outs, sending hours and the cool-down. Never write to a business Sales now owns.");
+    lines.push(`These stay with people: ${revision.withYou.join(" ")} Propose anything that needs a person.`);
   } else if (revision.scope.kind === QUALITY_KIND) {
     lines.push(`Work only on visits the crew reported done that have no complete review yet: review each within ${revision.scope.hours} hours of it being done and ask the cleaner for any required photo or answer that's missing.`);
     lines.push("Never mark a visit reviewed without the evidence, and never record a finding about a cleaner: findings stay with people.");
@@ -277,6 +287,14 @@ export async function baselineFor(ctx: MutationCtx, company: Doc<"companies">, s
       baseline: { value: level.level ?? 0, at: now, ids: [] },
       words: level.eligible ? `Starting point: ${level.level}% of ${level.eligible} visits done in the last ${scope.windowDays} days were reviewed within ${scope.hours} hours with complete evidence.` : "No completed visits in the last week to compare with.",
     };
+  }
+  if (scope.kind === MARKETING_KIND) {
+    const read = await campaignBookings(ctx, company._id, now);
+    return { baseline: { value: 0, at: now, ids: [] }, words: `Starting point: ${read.stages.live} ${read.stages.live === 1 ? "campaign" : "campaigns"} live, ${read.stages.ready} ready for you to launch. Bookings count from now.` };
+  }
+  if (scope.kind === PROSPECTOR_KIND) {
+    const read = await walkthroughsSince(ctx, company._id, now);
+    return { baseline: { value: 0, at: now, ids: [] }, words: `Starting point: ${read.handedOff} ${read.handedOff === 1 ? "business" : "businesses"} handed to Sales so far. Walkthroughs count from now.` };
   }
   if (scope.kind === SALES_KIND) {
     const read = await recurringValues(ctx, company, now);
@@ -412,6 +430,80 @@ async function reconcileRetention(ctx: MutationCtx, objective: Doc<"objectives">
   return { actual, partial };
 }
 
+/**
+ * Targets counted as items (a booking, a walkthrough): one evidence row per item, counted or shown with why. A row
+ * whose item changes is updated with the correction kept; one no longer found in a complete read is switched off.
+ */
+async function reconcileItems(ctx: MutationCtx, objective: Doc<"objectives">, items: { key: string; source: { table: string; id: string }; counted: boolean; words: string; at: number; via?: string }[], complete: boolean, now: number): Promise<number> {
+  const rows = await ctx.db
+    .query("objectiveEvidence")
+    .withIndex("by_objective_observed", (q) => q.eq("objectiveId", objective._id))
+    .take(5000);
+  const byKey = new Map(rows.map((row) => [row.dedupKey, row]));
+  const seen = new Set<string>();
+  for (const item of items) {
+    seen.add(item.key);
+    const row = byKey.get(item.key);
+    const role = item.counted ? "counted" : "excluded";
+    const value = item.counted ? 1 : 0;
+    if (!row) {
+      await ctx.db.insert("objectiveEvidence", { companyId: objective.companyId, objectiveId: objective._id, dedupKey: item.key, source: item.source, role, words: item.words, value, eventAt: item.at, observedAt: now, active: true, ...(item.via ? { via: item.via } : {}) });
+      if (item.counted) await logEvent(ctx, objective, { type: "milestone", words: item.words, ref: item.source, dedupKey: `${item.key}:counted` });
+    } else if (row.role !== role || !row.active) {
+      await ctx.db.patch(row._id, { role, value, words: item.words, active: true, observedAt: now, correction: { at: now, words: item.words } });
+      await logEvent(ctx, objective, { type: item.counted ? "milestone" : "correction", words: item.words, ref: item.source, dedupKey: `${item.key}:${role}:${now}` });
+    }
+  }
+  if (complete) {
+    for (const row of rows) {
+      if (!row.active || seen.has(row.dedupKey) || row.role === "milestone") continue;
+      await ctx.db.patch(row._id, { active: false, value: 0, observedAt: now, correction: { at: now, words: "No longer found in the records, so it no longer counts." } });
+    }
+  }
+  // A partial read keeps what earlier reads counted and this one didn't reach.
+  const kept = complete ? 0 : rows.filter((row) => row.active && row.role === "counted" && !seen.has(row.dedupKey)).length;
+  return items.filter((item) => item.counted).length + kept;
+}
+
+/**
+ * Marketing: bookings through a launched campaign's own link since the start, each once. Ready and live campaigns
+ * are never counted. With nothing live and something ready, the Owner's launch is what's needed: that's the blocker,
+ * and Marketing isn't woken to wait on it. The Owner approved the campaign themselves, so it isn't noticed again.
+ */
+async function reconcileMarketing(ctx: MutationCtx, objective: Doc<"objectives">, now: number): Promise<{ actual: number; partial: boolean; blocker?: NonNullable<Doc<"objectives">["blocker"]> }> {
+  const read = await campaignBookings(ctx, objective.companyId, objective.activated?.at ?? now);
+  const actual = await reconcileItems(
+    ctx,
+    objective,
+    read.booked.map((row) => ({ key: `booked:${row.key}`, source: row.source, counted: row.counted, words: row.words, at: row.at, via: `Campaign: ${row.campaign}` })),
+    !read.partial,
+    now,
+  );
+  const blocker =
+    read.stages.ready && !read.stages.live
+      ? { words: `${read.stages.ready} ${read.stages.ready === 1 ? "campaign is" : "campaigns are"} ready for you to launch on Meta or Google. Nothing can be booked through a campaign until one is live.`, href: "/app/agents/marketing" }
+      : undefined;
+  return { actual, partial: read.partial, blocker };
+}
+
+/** Prospector: each business's first walkthrough after its handoff, once. A closed outreach gate is the blocker. */
+async function reconcileProspector(ctx: MutationCtx, objective: Doc<"objectives">, now: number): Promise<{ actual: number; partial: boolean; blocker?: NonNullable<Doc<"objectives">["blocker"]> }> {
+  const read = await walkthroughsSince(ctx, objective.companyId, objective.activated?.at ?? now);
+  const actual = await reconcileItems(
+    ctx,
+    objective,
+    read.rows.map((row) => ({ key: `walkthrough:${row.organizationId}`, source: { table: "assessments", id: row.assessmentId }, counted: row.counted, words: row.words, at: row.at, via: "Prospector, then Sales" })),
+    !read.partial,
+    now,
+  );
+  const settings = await ctx.db
+    .query("prospectorSettings")
+    .withIndex("by_company", (q) => q.eq("companyId", objective.companyId))
+    .first();
+  const gate = outreachGate(settings, now);
+  return { actual, partial: read.partial, blocker: gate ? { words: gate, href: "/app/agents/prospector/strategy" } : undefined };
+}
+
 /** An amount on the objective's own unit, for people. */
 export function amountOf(objective: Pick<Doc<"objectives">, "metric">, value: number): string {
   return objective.metric.unit === "cents" ? dollars(value) : objective.metric.unit === "%" ? `${value}%` : String(value);
@@ -421,6 +513,8 @@ export function amountOf(objective: Pick<Doc<"objectives">, "metric">, value: nu
 function continuesWords(kind: Doc<"objectiveRevisions">["scope"]["kind"]): string {
   if (kind === SALES_KIND) return "Quotes and recurring service already under way carry on as they are; nothing is cancelled.";
   if (kind === RETENTION_KIND) return "Return conversations already open carry on as cases; nothing is cancelled.";
+  if (kind === MARKETING_KIND) return "Campaigns you launched keep running on your own ad accounts until you end them; nothing is paused or cancelled.";
+  if (kind === PROSPECTOR_KIND) return "Conversations already under way follow Prospector's and Sales' own rules; nothing is cancelled.";
   return "Anything still in progress, like onboarding already started, continues on its own; nothing is cancelled.";
 }
 
@@ -681,6 +775,7 @@ export async function evaluate(ctx: MutationCtx, objectiveId: Id<"objectives">, 
   let actual = objective.actual;
   let measured = objective.measuredAt !== undefined;
   let partial = false;
+  let kindBlocker: Doc<"objectives">["blocker"] = undefined;
   if (revision.scope.kind === RECRUITER_KIND) {
     actual = await reconcileRecruiter(ctx, objective, company, revision, now);
     measured = true;
@@ -689,6 +784,12 @@ export async function evaluate(ctx: MutationCtx, objectiveId: Id<"objectives">, 
     measured = true;
   } else if (revision.scope.kind === RETENTION_KIND) {
     ({ actual, partial } = await reconcileRetention(ctx, objective, revision.scope, now));
+    measured = true;
+  } else if (revision.scope.kind === MARKETING_KIND) {
+    ({ actual, partial, blocker: kindBlocker } = await reconcileMarketing(ctx, objective, now));
+    measured = true;
+  } else if (revision.scope.kind === PROSPECTOR_KIND) {
+    ({ actual, partial, blocker: kindBlocker } = await reconcileProspector(ctx, objective, now));
     measured = true;
   }
   if (partial) await logEvent(ctx, objective, { type: "partial", words: "The company has more records than one check reads, so this check read them in part.", dedupKey: `partial:${Math.floor(now / DAY_MS)}` });
@@ -706,7 +807,7 @@ export async function evaluate(ctx: MutationCtx, objectiveId: Id<"objectives">, 
     return;
   }
 
-  const blocker = off ? { words: off } : approvalBlocker;
+  const blocker = off ? { words: off } : (approvalBlocker ?? kindBlocker);
   const health = healthOf({ actual, target: objective.target, startedAt: objective.activated?.at ?? objective.createdAt, deadlineAt: objective.deadlineAt, now, blocked: Boolean(blocker) });
   if (actual > objective.actual && objective.actual === 0) {
     const first = await logEvent(ctx, objective, { type: "first_value", words: "First verified result.", dedupKey: "first_value" });
@@ -724,7 +825,8 @@ export async function evaluate(ctx: MutationCtx, objectiveId: Id<"objectives">, 
     nextCheckAt: Math.min(now + CHECK_EVERY_MS, objective.deadlineAt ?? Number.MAX_SAFE_INTEGER),
     updatedAt: now,
   });
-  if (!off) {
+  // A lead held up by the Owner's own step (a launch, Prospector's setup) isn't woken to wait on it.
+  if (!off && !kindBlocker) {
     const current = (await ctx.db.get(objective._id))!;
     await dispatchDue(ctx, current, revision, now);
   }

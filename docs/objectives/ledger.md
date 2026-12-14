@@ -32,6 +32,7 @@ Resume from here. Each entry is verified work only; anything not yet run says so
 | D18 | Money on objectives (14 Dec 2026) | Follows the app's role-based financial visibility: amounts are the Owner's. Only the Owner plans, starts or changes a revenue objective. Others who can see it get its state, health, blockers and progress as a share of the target (`unit: "share"`), with dollar figures in words replaced; they can still pause or stop it. |
 | D19 | Care's response clock (14 Dec 2026, default chosen in phase 4; the Owner can change it) | Runs on the company's **booking hours** (Business settings), on its own time zone; with no hours set the plan asks for them instead of counting nights. It stops at the first reply that reached the client (a care step whose message was accepted); an automatic acknowledgment, a relay, a hand-off or a failed send never stops it, and a resolution with no message on record (a person called) stops it at the resolution. Each request's result stands once known. Complaints, urgent requests, staff-entered requests and messages that needed no reply are left out, with why. |
 | D20 | Quality's review standard (14 Dec 2026, default chosen in phase 4) | Each done visit is checked once, at the crew's done report + H hours (default 24), from its latest review round: counted only when the review ran and no required photo or answer is missing. Missing evidence at the mark stays an exception, as D13 does for coverage. Imported visits are left out. |
+| D21 | Acquisition counts (14 Dec 2026, defaults chosen in phase 5) | Marketing counts a visit or a confirmed booking whose own record carries a launched campaign's tracking code, first touched after the start, each record once; ready (approved, not launched) and live campaigns are shown, never counted, and Marketing never launches or spends. Prospector counts each business once, at its first walkthrough saved with a time after its handoff to Sales and after the start; it can't start while Prospector's own gate is closed (setup confirmed, first email approved, sender name and postal address set, outreach not paused) and never changes Prospector's limit or outreach level. |
 
 ## Audit (reference commit b0ddd269)
 
@@ -56,7 +57,7 @@ Remaining audit items are recorded per phase below as they are traced.
 - [x] 2. Dispatch, scheduler recovery, staffing handoff, Today/onboarding/approvals/notifications
 - [x] 3. Sales + Retention
 - [x] 4. Care + Quality
-- [ ] 5. Marketing + Prospector
+- [x] 5. Marketing + Prospector
 - [ ] 6. Shared objectives and adaptation
 - [ ] 7. Hardening and rollout
 
@@ -213,3 +214,31 @@ Remaining audit items are recorded per phase below as they are traced.
 - **Not done / follow-ups**: a per-request first-response view on Customer Care's own screens; counting a phone call
   a person logs as a reply (today only a resolution stops the clock without a message). **Not verified live**: real
   agent runs and real message delivery (provider doubles; no model calls in tests).
+
+## Phase 5 — Acquisition: Marketing and Prospector (done, verified by tests; branch `claude/objectives-phase-5`)
+
+- **Marketing, `marketing.campaign_bookings`** (`lib/objectives/marketing.ts`): "get N bookings from your campaigns by
+  a date". Ready, live and booked are kept apart (D21). A booking counts through the same attribution Marketing's
+  funnel uses (`marketingTouches` naming a launched campaign, then the booking session's visit or the inquiry's
+  confirmed booking), first touched after the start, keyed by its visit so a booking page and an inquiry, or two
+  campaigns, never count it twice. A cancelled visit or booking stops counting, with the correction kept. With nothing
+  live and something ready to launch, that is the blocker and Marketing isn't woken to wait on the Owner.
+- **Prospector, `prospector.walkthroughs`** (`lib/objectives/prospector.ts`): "book N walkthroughs with new commercial
+  accounts by a date". Each business counts once, at its first walkthrough with a time after its handoff to Sales
+  and after the start (the rule `lib/prospector/outcomes.ts` already uses); a request without a time never counts; a
+  cancelled one stops counting. Outreach stays behind Prospector's own gate (`outreachGate`): the plan can't start
+  while it's closed, and while running a closed gate (for example outreach paused) is the blocker and Prospector
+  isn't woken. The card shows the monthly credit limit, unchanged.
+- **Engine**: `reconcileItems` is the shared way a counted-items target keeps evidence (one row per item, counted or
+  shown with why, corrections kept, rows no longer found switched off only after a complete read). Targets now
+  carry a kind's own blocker, and a lead held up by the Owner's own step isn't woken.
+- **Screens**: the detail page shows the stages side by side (ready / live / booked; handed to Sales / walkthroughs
+  booked); empty states per kind; the change panel shows only target and date for these kinds.
+- **Chat**: `plan_objective` takes both kinds (target = N, date or days required).
+- **Tests**: `convex/objectivesAcquire.test.ts` (4): stages kept apart; Prospector's gate; Marketing end to end (a
+  ready campaign with nothing live blocks; a booking through a launched campaign's link counts once even when
+  touched twice; an inquiry that hasn't booked doesn't count; Marketing woken once; a cancelled visit stops counting
+  with the correction); Prospector end to end (won't start until its gate is open; first walkthrough counts once per
+  business; a request without a time doesn't; outreach paused becomes the blocker).
+- **Not verified live**: real campaign launches on Meta or Google, real prospecting email and real agent runs
+  (provider doubles; nothing published, sent or spent in tests).

@@ -14,6 +14,8 @@ import { objectivesOff } from "./guard";
 import { mayMove } from "./lifecycle";
 import { planFor, requestFromRevision, type ObjectiveRequest, type PlanCard } from "./plan";
 import { CARE_KIND, minutesWords } from "./care";
+import { MARKETING_KIND } from "./marketing";
+import { PROSPECTOR_KIND } from "./prospector";
 import { QUALITY_KIND } from "./quality";
 import { RECRUITER_KIND } from "./recruiter";
 import { seesAmounts } from "./visibility";
@@ -180,6 +182,8 @@ export async function reviseObjective(ctx: MutationCtx, who: Access, args: { obj
           ? { ...was, amountCents: args.change.target ?? was.amountCents, deadline: args.change.deadline ?? was.deadline, discountCeiling: args.change.discountCeiling ?? was.discountCeiling }
           : was.kind === CARE_KIND
             ? { ...was, target: args.change.target ?? was.target, ...(args.change.deadline ? { deadline: args.change.deadline } : {}), minutes: args.change.minutes ?? was.minutes }
+            : was.kind === MARKETING_KIND || was.kind === PROSPECTOR_KIND
+              ? { ...was, target: args.change.target ?? was.target, deadline: args.change.deadline ?? was.deadline }
             : was.kind === QUALITY_KIND
               ? { ...was, target: args.change.target ?? was.target, ...(args.change.deadline ? { deadline: args.change.deadline } : {}), hours: args.change.hours ?? was.hours }
               : { ...was, target: args.change.target ?? was.target, ...(args.change.deadline ? { deadline: args.change.deadline } : {}), leadHours: args.change.leadHours ?? was.leadHours };
