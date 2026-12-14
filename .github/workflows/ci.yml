@@ -270,14 +270,15 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
+      # The runner image ships a Microsoft package source this job never uses. On 14 Dec 2026 it answered 403, apt
+      # refused to refresh, the browser was never installed and main's 0006a81e missed production. Chromium's system
+      # packages all come from Ubuntu's own sources, so that one source is dropped before apt runs. With the browser
+      # restored from the cache, Playwright skips the download and installs only the system packages.
       - name: Install the browser
-        if: steps.scope.outputs.run == 'true'
         run: |
-          if [ "${{ steps.browser-cache.outputs.cache-hit }}" = "true" ]; then
-            npx playwright install-deps chromium
-          else
-            npx playwright install --with-deps chromium
-          fi
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
+          npx playwright install --with-deps chromium
+        if: steps.scope.outputs.run == 'true'
       # Real screens over fixtures, mutations recorded instead of sent: no backend, no sign-in, no keys.
       - name: Keyboard, Back, dialogs, saving, phone width
         if: steps.scope.outputs.run == 'true'
