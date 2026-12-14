@@ -12,7 +12,7 @@ import { internalAction, internalMutation, internalQuery, type MutationCtx, type
 import { startIntent } from "./billing";
 import { accountFor, billingState, customerIdFor } from "./lib/billing/access";
 import { attach, attachBody } from "./lib/billing/autumn";
-import { AUTUMN, isFreeAutumnPlan, PLANS, RECRUITER_FREE, RECRUITER_INTRO } from "./lib/billing/catalog";
+import { AUTUMN, isFreeAutumnPlan, isFullPlan, PLANS, RECRUITER_FREE, RECRUITER_INTRO } from "./lib/billing/catalog";
 import { syncAccount } from "./lib/billing/reserve";
 import { areaBuilders, type MemberAccess } from "./lib/builders";
 import { userError } from "./lib/errors";
@@ -166,9 +166,9 @@ export const state = companyQuery({
       terms: recruiterTerms(),
       checkoutOpen: recruiterCheckoutOn(),
       /** Recruiter at its regular $39 a month, for a company the introductory month doesn't apply to. */
-      regular: billing.connected && recruiterCheckoutOn() && (!onRecruiter || onFree) && account?.plan !== "operate" && account?.plan !== "expand" && verdict.kind !== "eligible",
+      regular: billing.connected && recruiterCheckoutOn() && (!onRecruiter || onFree) && !isFullPlan(account?.plan ?? null) && verdict.kind !== "eligible",
       renewsAt: account?.subscription.periodEnd ?? null,
-      progress: onRecruiter || account?.plan === "operate" || account?.plan === "expand" ? await recruiterProgress(ctx, ctx.companyId) : null,
+      progress: onRecruiter || isFullPlan(account?.plan ?? null) ? await recruiterProgress(ctx, ctx.companyId) : null,
     };
   },
 });
@@ -230,7 +230,7 @@ export const startRegular = ownerMutation({
     ).find((row) => row.kind === "plan_change" && row.planId === "recruiter" && (row.stage === "previewing" || row.stage === "awaiting_confirmation" || row.stage === "submitting" || row.stage === "payment_needed"));
     if (open) return open._id;
     const account = await accountFor(ctx, ctx.companyId, billing.env);
-    if (account?.plan === "operate" || account?.plan === "expand") throw userError(REFUSALS.included);
+    if (isFullPlan(account?.plan ?? null)) throw userError(REFUSALS.included);
     if (account?.plan === "recruiter" && !isFreeAutumnPlan(account.autumnPlanId)) throw userError(REFUSALS.subscribed);
     // Someone who can still get the $29 month is never charged $39 for it by mistake.
     if ((await introEligibility(ctx, { companyId: ctx.companyId, env: billing.env, account, now })).kind === "eligible") throw userError("Recruiter's $29 first month is available to you. Start it from the button for $29.");

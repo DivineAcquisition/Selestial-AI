@@ -1,13 +1,17 @@
 /**
  * What the public site may say about agents, plans and prices, read from the product's own definitions
  * instead of retyped: departments and agents from convex/lib/departments.ts, plan inclusions, the early-user
- * offer and prices from convex/lib/billing/catalog.ts. Copy in content.ts describes; this file decides.
+ * offer and public prices from convex/lib/billing/publicCatalog.ts. Copy in content.ts describes; this file decides.
+ *
+ * This file reaches the browser, so it imports publicCatalog.ts and never catalog.ts: the internal Expand price must not
+ * be in any bundle a visitor downloads (convex/lib/billing/publicCatalog.test.ts checks).
  *
  * "Built" is not the same as "every production prerequisite is met" (docs/website/00-refresh-audit.md lists
  * what still needs verification), so availability here only ever says what the code releases and sells.
  */
 import { AGENT_PROFILES, DEPARTMENTS, type DepartmentId } from "../../../convex/lib/departments";
-import { AGENT_CATALOG, EARLY_BONUS_AGENTS, EARLY_OFFER, PLANS, PLANS_ON_SALE, agentReleased, planOnSale, type AgentId } from "../../../convex/lib/billing/catalog";
+import { AGENT_CATALOG, EARLY_BONUS_AGENTS, EARLY_OFFER, PLANS_ON_SALE, PUBLIC_MONTHLY_CENTS, agentReleased, planOnSale, type AgentId, type PublicPricedPlan } from "../../../convex/lib/billing/publicCatalog";
+import { PLAN_NAMES } from "../../../convex/lib/subscriptions/names";
 
 export type { AgentId, DepartmentId };
 
@@ -21,7 +25,7 @@ export type Availability =
   | { kind: "not_on_sale"; label: string }
   | { kind: "not_released"; label: string };
 
-const onSale = PLANS_ON_SALE.map((plan) => PLANS[plan].name);
+const onSale = PLANS_ON_SALE.map((plan) => PLAN_NAMES[plan]);
 const saleName = onSale.join(" or ");
 
 export function availabilityOf(agent: AgentId): Availability {
@@ -57,18 +61,19 @@ const dollars = (cents: number) => `$${(cents / 100).toLocaleString("en-US", { m
 
 /** The one plan on sale and its approved early-user price, as the pricing section writes them. */
 export const PLAN_FACTS = (() => {
-  const planId = PLANS_ON_SALE[0];
-  const plan = PLANS[planId];
+  // Only a plan with a public price can be the plan on sale: the site never states an internal price
+  // (content.test.ts checks the price shown is the catalog's).
+  const planId = PLANS_ON_SALE[0] as PublicPricedPlan;
   return {
     id: planId,
-    name: plan.name,
-    price: dollars(plan.monthlyCents),
+    name: PLAN_NAMES[planId],
+    price: dollars(PUBLIC_MONTHLY_CENTS[planId]),
     early: {
       price: dollars(EARLY_OFFER.monthlyCents),
       months: EARLY_OFFER.months,
       places: EARLY_OFFER.places,
       /** The early price applies to the plan on sale only. */
-      appliesTo: PLANS[EARLY_OFFER.plan].name,
+      appliesTo: PLAN_NAMES[EARLY_OFFER.plan],
     },
   };
 })();

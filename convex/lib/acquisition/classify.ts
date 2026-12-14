@@ -48,7 +48,7 @@ export function reportedValueCents(invoice: Pick<PaidInvoice, "amountPaid" | "ta
 export function productOfPlan(autumnPlanId: string | null | undefined): Product {
   if (!autumnPlanId) return "unknown";
   if (autumnPlanId === "recruiter" || autumnPlanId === "recruiter_intro") return "recruiter";
-  if (autumnPlanId === "operate" || autumnPlanId === "operate_early" || autumnPlanId === "expand") return "platform";
+  if (autumnPlanId === "essentials" || autumnPlanId === "operate" || autumnPlanId === "operate_early" || autumnPlanId === "expand") return "platform";
   if (autumnPlanId === "credit_top_up") return "credits";
   if (autumnPlanId === "messaging_top_up") return "messaging";
   return "unknown";

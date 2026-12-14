@@ -1,0 +1,137 @@
+/**
+ * Plan availability (docs/billing/12-subscription-architecture-ledger.md).
+ *
+ *   pricing      public: which plans the pricing page shows and how (checkout or waitlist), and only the prices a
+ *                prospective customer may see. Expand's internal price and Enterprise never leave the server here.
+ *   releases     staff: every plan's release state and its history.
+ *   setRelease   staff with billing.adjust: change who may buy a plan, with a reason, audited. Essentials' first public
+ *                release starts the team limits and records the companies exempt from them.
+ *
+ * A release state decides who may buy a plan. It never releases an agent (lib/billing/catalog.ts agentReleased).
+ */
+import { v } from "convex/values";
+
+import { billingState } from "./lib/billing/access";
+import { APPROVED_INCLUDED_CREDITS, HOLIDAY_OFFER, OPERATE_TRIAL, PLANS } from "./lib/billing/catalog";
+import { holidayOfferOn, operateTrialOn } from "./lib/billing/trial";
+import { publicQuery, staffMutation, staffQuery } from "./lib/builders";
+import { userError } from "./lib/errors";
+import { grantLaunchExemptions } from "./lib/subscriptions/limits";
+import { CORE_PLANS, priceVisible, RELEASABLE_PLANS, RELEASE_DEFAULTS, RELEASE_STATE_WORDS, shownPublicly, waitlistOnly, type ReleasablePlanId, type ReleaseState } from "./lib/subscriptions/plans";
+import { releaseRow, releaseStates } from "./lib/subscriptions/release";
+import { releasablePlanValidator, releaseStateValidator } from "./lib/subscriptions/schema";
+
+export type PublicPlan = {
+  id: ReleasablePlanId;
+  /** Whether the page shows the plan at all. */
+  shown: boolean;
+  /** "checkout": its call to action starts a purchase. "waitlist": it opens the plan's waitlist. */
+  cta: "checkout" | "waitlist" | "none";
+  /** The monthly price, only where a prospective customer may see it. */
+  monthlyCents: number | null;
+  monthlyCredits: number | null;
+};
+
+export type PublicPricing = {
+  plans: PublicPlan[];
+  billingConnected: boolean;
+  /** The card-required Operate trial a new company can start now, in days (14, or 7 during the holiday offer), or null when off. */
+  operateTrialDays: number | null;
+};
+
+/** What the public pricing page may show. Read by the web server (src/lib/pricing/load.ts) every few minutes. */
+export const pricing = publicQuery({
+  args: {},
+  handler: async (ctx): Promise<PublicPricing> => {
+    const states = await releaseStates(ctx);
+    const plans = RELEASABLE_PLANS.map((id): PublicPlan => {
+      const state = states[id];
+      const shown = shownPublicly(state);
+      const visible = shown && priceVisible(id, state);
+      return {
+        id,
+        shown,
+        cta: !shown ? "none" : id === "enterprise" || waitlistOnly(state) ? "waitlist" : "checkout",
+        monthlyCents: visible && id !== "enterprise" ? PLANS[id].monthlyCents : null,
+        monthlyCredits: id === "enterprise" ? null : APPROVED_INCLUDED_CREDITS[id],
+      };
+    });
+    const now = Date.now();
+    return { plans, billingConnected: billingState().connected, operateTrialDays: operateTrialOn() ? (holidayOfferOn(now) ? HOLIDAY_OFFER.trialDays : OPERATE_TRIAL.days) : null };
+  },
+});
+
+/** Staff › Subscriptions › Releases: each plan's state, where it came from, and its recent history. */
+export const releases = staffQuery({
+  args: {},
+  handler: async (ctx) => {
+    const out = [];
+    for (const plan of RELEASABLE_PLANS) {
+      const row = await releaseRow(ctx, plan);
+      const history = await ctx.db
+        .query("planReleaseEvents")
+        .withIndex("by_plan_at", (q) => q.eq("plan", plan))
+        .order("desc")
+        .take(20);
+      const names = new Map<string, string>();
+      for (const event of history) {
+        if (names.has(event.by)) continue;
+        const staff = await ctx.db.get(event.by);
+        names.set(event.by, staff?.name ?? "A staff member");
+      }
+      out.push({
+        plan,
+        state: row?.state ?? RELEASE_DEFAULTS[plan],
+        isDefault: row === null,
+        firstPublicAt: row?.firstPublicAt ?? null,
+        words: RELEASE_STATE_WORDS[row?.state ?? RELEASE_DEFAULTS[plan]],
+        history: history.map((event) => ({ from: event.from, to: event.to, at: event.at, by: names.get(event.by) ?? "A staff member", reason: event.reason, exemptionsGranted: event.exemptionsGranted ?? null })),
+      });
+    }
+    return { plans: out, core: [...CORE_PLANS] };
+  },
+});
+
+/** The states each plan may be put in. Enterprise is never sold online, so it is never "public" or "invitation only". */
+const ALLOWED: Record<ReleasablePlanId, readonly ReleaseState[]> = {
+  essentials: ["draft", "internal_testing", "waitlist", "invitation_only", "public", "retired"],
+  operate: ["internal_testing", "public", "retired"],
+  expand: ["draft", "internal_testing", "waitlist", "invitation_only", "public", "retired"],
+  enterprise: ["draft", "waitlist", "retired"],
+};
+
+export const setRelease = staffMutation({
+  args: {
+    plan: releasablePlanValidator,
+    state: releaseStateValidator,
+    reason: v.string(),
+    /**
+     * Expand to invitation only or public: the Owner reviewed Expand's economics first (the Owner's brief, section 13:
+     * "Present the findings to me before any future commercial release of Expand"). Staff confirm that here.
+     */
+    expandEconomicsReviewed: v.optional(v.boolean()),
+    /** Essentials to public: its Autumn plan exists and a checkout was verified. Staff confirm that here. */
+    checkoutVerified: v.optional(v.boolean()),
+  },
+  capability: "billing.adjust",
+  handler: async (ctx, args) => {
+    const reason = args.reason.trim();
+    if (reason.length < 10 || reason.length > 500) throw userError("Say why, in 10 to 500 characters. The reason is kept with the change.");
+    if (!ALLOWED[args.plan].includes(args.state)) throw userError(`${args.plan === "enterprise" ? "Enterprise" : PLANS[args.plan].name} can't be put in that state.`);
+    if (args.plan === "expand" && (args.state === "public" || args.state === "invitation_only") && args.expandEconomicsReviewed !== true) throw userError("Expand opens only after the Owner has reviewed its economics. Confirm that before releasing it.");
+    if ((args.plan === "essentials" || args.plan === "expand") && args.state === "public" && args.checkoutVerified !== true) throw userError("Confirm that the plan exists in Autumn and a checkout was verified before making it public.");
+    const row = await releaseRow(ctx, args.plan);
+    const from = row?.state ?? RELEASE_DEFAULTS[args.plan];
+    if (from === args.state) return { changed: false, exemptionsGranted: null };
+    const now = Date.now();
+    // Essentials' first public release is its launch: the team limits start, and companies already on Operate or
+    // Expand are recorded as exempt in the same transaction, so no company is ever limited without its record.
+    const launching = args.plan === "essentials" && args.state === "public" && row?.firstPublicAt === undefined;
+    const exemptionsGranted = launching ? await grantLaunchExemptions(ctx, now) : null;
+    const firstPublicAt = row?.firstPublicAt ?? (args.state === "public" ? now : undefined);
+    if (row) await ctx.db.patch(row._id, { state: args.state, changedAt: now, changedBy: ctx.staff._id, reason, ...(firstPublicAt !== undefined ? { firstPublicAt } : {}) });
+    else await ctx.db.insert("planReleases", { plan: args.plan, state: args.state, changedAt: now, changedBy: ctx.staff._id, reason, ...(firstPublicAt !== undefined ? { firstPublicAt } : {}) });
+    await ctx.db.insert("planReleaseEvents", { plan: args.plan, from, to: args.state, at: now, by: ctx.staff._id, reason, ...(exemptionsGranted !== null ? { exemptionsGranted } : {}) });
+    return { changed: true, exemptionsGranted };
+  },
+});

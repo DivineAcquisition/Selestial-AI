@@ -116,6 +116,16 @@ describe("the Operate offer: shown, previewed, sent", () => {
     expect(sent).not.toHaveProperty("free_trial");
   });
 
+  it("a company that paid for Essentials before gets neither the early price nor a trial", async () => {
+    const t = start();
+    const a = await fresh(t, "owner-paid-essentials", { invoices: [{ id: "in_ess", plan_ids: ["essentials"], status: "paid", total: 129, currency: "usd", created_at: 1, hosted_invoice_url: null }] });
+    const { usage, intent, sent } = await shownPreviewedSent(t, a);
+    expect(usage).toMatchObject({ operateTrialDays: null, operateOffer: { offer: null, trialDays: null, firstMonthlyCents: 299_00 } });
+    expect(intent).toMatchObject({ offer: null, trialDays: null });
+    expect(sent).toMatchObject({ plan_id: "operate" });
+    expect(sent).not.toHaveProperty("free_trial");
+  });
+
   it("a company that paid for Operate before gets neither the early price nor a trial", async () => {
     const t = start();
     const a = await fresh(t, "owner-paid-before", { invoices: [{ id: "in_old", plan_ids: ["operate"], status: "paid", total: 299, currency: "usd", created_at: 1, hosted_invoice_url: null }] });

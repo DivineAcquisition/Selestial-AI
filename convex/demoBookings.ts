@@ -15,7 +15,7 @@ import { v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { accountFor, billingState } from "./lib/billing/access";
-import { AUTUMN } from "./lib/billing/catalog";
+import { AUTUMN, isFullPlan } from "./lib/billing/catalog";
 import { publicQuery, serverMutation, staffMutation, staffQuery } from "./lib/builders";
 import { CONFIRM_KEY_LIFE_MS, DEMO_FOCUS, DEMO_FOCUS_WORDS, HANDOFF_KEY_LIFE_MS, keyHash, manageLinks, newKey, phaseOf, type CalEvent, type DemoFocus } from "./lib/demo/booking";
 import { FIT_FLAG_WORDS, FIT_TIER_WORDS, type FitResult } from "./lib/demo/fit";
@@ -374,7 +374,8 @@ async function offerView(ctx: QueryCtx, row: Doc<"demoBookings">, now: number) {
     return { state: open ? ("available" as const) : ("closed" as const), terms, progress: null };
   }
   const account = await accountFor(ctx, row.companyId, billing.env);
-  if (account?.plan === "recruiter" || account?.plan === "operate" || account?.plan === "expand") {
+  // Recruiter is part of every full plan (Essentials, Operate, Expand): nothing to buy there.
+  if (account && (account.plan === "recruiter" || isFullPlan(account.plan))) {
     const intro = await introFor(ctx, row.companyId, billing.env);
     return { state: account.plan === "recruiter" ? (intro && (intro.state === "claimed" || intro.state === "ended") ? ("purchased" as const) : ("subscribed" as const)) : ("included" as const), terms, progress: await recruiterProgress(ctx, row.companyId) };
   }
