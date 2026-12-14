@@ -120,6 +120,7 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   // Subscriptions beyond Autumn (convex/lib/subscriptions/schema.ts): the team-limit exemption, the people set inactive to fit
   // the plan, who the Owner chose to keep, and the company's waitlist requests.
   { table: "planLimitExemptions", index: "by_company", omit: ["grantedBy"], why: "Which Selestial staff member granted an exemption is Selestial's own." },
+  { table: "enterpriseContracts", index: "by_company_state", omit: ["note", "problem", "history", "autumnPlanId"], why: "Selestial staff's internal note and step-by-step record, a setup problem and the billing provider's plan reference are Selestial's own; the terms, dates and state are included." },
   { table: "planHolds", index: "by_company_resource" },
   { table: "limitSelections", index: "by_company_chosen" },
   { table: "waitlistEntries", index: "by_company_plan", omit: ["notes", "ownerStaffId", "qualification", "prospectId"], why: "Selestial staff's notes, who follows up, their reading of the request and its internal acquisition reference are Selestial's own; what the company asked for and when are included." },

@@ -360,8 +360,8 @@ describe("billing", () => {
       const preview = (await s.as.query(api.billing.intent, { companyId: s.companyId, intentId }))!.preview!;
       // Nothing Recruiter or Dispatch does is lost on Operate: onboarding and visit coordination are theirs.
       // Care is on Operate too, so moving down loses nothing of it.
-      // Prospector moved to Expand (December 14, 2026): not released yet, but moving down gives up its place on the plan.
-      expect(preview.lostAgents).toEqual(["Quality", "Prospector"]);
+      // Only what the company can use today: Prospector is on Expand alone but not released, so it isn't listed.
+      expect(preview.lostAgents).toEqual(["Quality"]);
       // Marketing and Creative Studio are on Operate too (December 5, 2026), so moving down loses neither.
       expect(preview.lostFeatures).not.toContain("Creative Studio");
       expect(preview.effectiveAt).toBe(billing.customerFor(`company_${s.companyId}`).periodEnd);

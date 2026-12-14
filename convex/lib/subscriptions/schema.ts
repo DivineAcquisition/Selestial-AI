@@ -6,6 +6,7 @@
  *   planHolds                          cleaners and office users set inactive to fit a plan, kept with every record
  *   limitSelections                    who an Owner chose to keep active before a plan change
  *   waitlistEntries                    Expand and Enterprise waitlists, for visitors and customers alike
+ *   enterpriseContracts                one company's negotiated Enterprise terms and its own Autumn plan
  *
  * Autumn stays the authority on which plan a company has; none of these grant a plan.
  */
@@ -26,6 +27,45 @@ export type { WaitlistPlan, WaitlistReason } from "./waitlistOptions";
 export const waitlistPlanValidator = literals(WAITLIST_PLANS);
 
 export const subscriptionTables = {
+  /**
+   * An Enterprise contract (the Owner's decisions of December 14, 2026; lib/billing/enterprise.ts): all released agents,
+   * limits set per contract with Expand's as the floor, its own Autumn plan at the negotiated price, created and ended by
+   * staff admins only. It grants nothing until Autumn reports that plan paid and active (billing sync), and when it ends
+   * the company has no plan.
+   *
+   *   draft     staff are still writing the terms; editable
+   *   creating  the Autumn plan is being made
+   *   offered   the Autumn plan exists; the company's Owner can accept and pay in Plan & Usage
+   *   active    Autumn reports the plan; access and limits follow the contract
+   *   ended     ended by staff, at its end date, or because the subscription ended; never reopened
+   */
+  enterpriseContracts: defineTable({
+    companyId: v.id("companies"),
+    state: v.union(v.literal("draft"), v.literal("creating"), v.literal("offered"), v.literal("active"), v.literal("ended")),
+    /** The negotiated monthly price, in cents. */
+    monthlyCents: v.number(),
+    /** AI credits included each month, reset at renewal. */
+    includedCredits: v.number(),
+    limits: v.object({ office_users: v.number(), active_cleaners: v.number(), locations: v.number(), objectives: v.number() }),
+    /** When access may start, and when the contract ends (none: until ended by staff or the subscription ends). */
+    startsAt: v.number(),
+    endsAt: v.optional(v.number()),
+    /** Autumn's plan id, once made: enterprise_<company>_<n>. */
+    autumnPlanId: v.optional(v.string()),
+    note: v.optional(v.string()),
+    problem: v.optional(v.string()),
+    activatedAt: v.optional(v.number()),
+    endedAt: v.optional(v.number()),
+    endReason: v.optional(v.union(v.literal("staff"), v.literal("end_date"), v.literal("subscription_ended"), v.literal("replaced"))),
+    /** Every change, by whom: a staff member, or billing itself. Nothing is ever removed from it. */
+    history: v.array(v.object({ at: v.number(), by: v.union(v.id("staff"), v.literal("billing")), action: v.string(), note: v.optional(v.string()) })),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_company_state", ["companyId", "state"])
+    .index("by_autumn_plan", ["autumnPlanId"]),
+
+
   /** One row per plan once staff first set its state. No row: the code default (plans.ts RELEASE_DEFAULTS). */
   planReleases: defineTable({
     plan: releasablePlanValidator,

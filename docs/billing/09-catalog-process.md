@@ -53,6 +53,20 @@ addition, `operate_founding_partner`, and no changes, deletions or price edits. 
 "Operate (Founding Partner)", no price, Operate's agents and features, 5,000 `selestial_credits` a month
 (docs/billing/13-founding-partners.md). The drift check then reported no changes.
 
+### December 14, 2026 (Prospector off Operate)
+
+Earlier the same day, against live Autumn (recorded as catalog `2026-12-14.2`), approved by the Owner. The drift check
+listed five changes and nothing blocking: `agent_prospector` leaving `operate` and `operate_early` (Prospector is on
+Expand only), and `feature_client_triage` joining `operate`, `operate_early` and `expand`. `atmn push --yes` applied
+them. Autumn made a **draft** migration (`operate-update-7zx`, one Operate customer) to move existing subscriptions to
+the new plan items; it was left as a draft, so no live subscription was changed. The app decides access, not Autumn's
+flags: Prospector is refused on Operate in the app either way. Run or discard that draft in Autumn's dashboard. A
+second drift check reported no differences.
+
+Enterprise plans (`enterprise_*`, one per company, made by the app when staff offer a contract) are not in this file.
+The drift check skips them and warns that a full push would delete them: once any exists, push with `--safe` for
+additions, and make other changes to existing plans one at a time.
+
 ### December 14, 2026 (Launch)
 
 December 14, 2026, against live Autumn (catalog `2026-12-13.1`). The Owner directed going live without the sandbox step.

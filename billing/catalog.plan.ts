@@ -20,8 +20,11 @@ import { AGENT_CATALOG, AGENT_IDS, APPROVED_INCLUDED_CREDITS, AUTUMN, CREDIT_PAC
  * (docs/billing/12-subscription-architecture-ledger.md). Planned only: nothing is pushed without the Owner's approval.
  * 2026-12-14.1: adds "operate_founding_partner" (Founding Partner: Operate's items and credits, no price), the complimentary
  * plan staff grant by invitation (convex/foundingPartners.ts). Nothing existing changes.
+ * 2026-12-14.2: records that Prospector left Operate (Expand only, docs/billing/plan-access-matrix.md) and client triage
+ * joined Operate and Expand. Pushed to live Autumn on December 14, 2026 with the Owner's approval, before the
+ * Founding Partner addition above was pushed; the planned plans are unchanged from 2026-12-14.1.
  */
-export const CATALOG_VERSION = "2026-12-14.1";
+export const CATALOG_VERSION = "2026-12-14.2";
 
 export type PlannedFeature = { id: string; name: string; type: "boolean" | "metered" };
 export type PlannedItem = { featureId: string; included?: number; reset?: "month"; price?: { amount: number; billingUnits: number; interval: "one_off"; billingMethod: "prepaid" } };
@@ -119,8 +122,12 @@ export function catalogDrift(planned: PlannedCatalog, live: { plans: LivePlan[];
   const plannedPlans = new Map(planned.plans.map((plan) => [plan.id, plan]));
   const plannedFeatures = new Set(planned.features.map((feature) => feature.id));
   for (const feature of live.features) if (!feature.archived && !plannedFeatures.has(feature.id)) blocking.push(`Feature "${feature.id}" is live in Autumn but not in the planned catalog: a push would delete it.`);
+  const enterprise = live.plans.filter((plan) => !plan.archived && plan.id.startsWith("enterprise_"));
+  // Each company's own Enterprise plan is made by the app (convex/enterprise.ts), never by this file. A full `atmn push`
+  // would delete them, so with any live, only a create-only push (`atmn push --safe`) is allowed.
+  if (enterprise.length) warnings.push(`${enterprise.length} company Enterprise plan(s) are live in Autumn (${enterprise.map((plan) => plan.id).slice(0, 5).join(", ")}). A full push would delete them: push only with \`atmn push --safe\`, or change a plan with plans.update.`);
   for (const plan of live.plans) {
-    if (plan.archived) continue;
+    if (plan.archived || plan.id.startsWith("enterprise_")) continue;
     const next = plannedPlans.get(plan.id);
     if (!next) {
       blocking.push(`Plan "${plan.id}" is live in Autumn but not in the planned catalog: a push would delete it.`);

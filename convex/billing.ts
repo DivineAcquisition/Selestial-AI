@@ -28,6 +28,9 @@ import { openTeamSetup } from "./teamSetup";
 import { remaining as remainingRenewals } from "./lib/billing/retention";
 import { introFor, onRecruiterSynced, recruiterCredits, releaseIntro, reserveIntro } from "./lib/demo/intro";
 import { accessContextFor, entitlementsOf } from "./lib/billing/entitlements";
+import { isEnterpriseAutumnPlan } from "./lib/billing/enterprise";
+import { onSynced as enterpriseSynced } from "./enterprise";
+import { planChangeEffects as effectsOfChange, planChangeWords } from "./lib/billing/planChange";
 import { effectiveStatus, onboardingOf, onPlanSynced } from "./lib/recruiter/onboarding";
 import type { Projection } from "./lib/billing/projection";
 import { TASKS } from "./lib/billing/rateCards";
@@ -261,7 +264,10 @@ export const storeAccount = internalMutation({
     stripeCustomerId: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const projection = JSON.parse(args.projection) as Projection;
+    const reported = JSON.parse(args.projection) as Projection;
+    // An Enterprise plan counts only while its contract does (convex/enterprise.ts); an ended contract's plan is no plan.
+    const enterprise = billingState().connected ? await enterpriseSynced(ctx, args.companyId, reported.autumnPlanId ?? null) : { counts: true };
+    const projection: Projection = enterprise.counts ? reported : { ...reported, plan: null };
     const rawInvoices = JSON.parse(args.invoices) as RawInvoice[];
     const invoices = rawInvoices.slice(0, 24).map((row) => ({ id: row.id, status: row.status, cents: Math.round(Number(row.total) * 100), currency: row.currency, createdAt: row.created_at, url: row.hosted_invoice_url ?? null, planIds: (row.plan_ids ?? []).slice(0, 10) }));
     const now = Date.now();
@@ -554,6 +560,21 @@ export const startPlanChange = ownerMutation({
   },
 });
 
+/** The company's Owner accepts the Enterprise offer staff made: the same confirmed request as any plan, at the contract's price. */
+export const acceptEnterprise = ownerMutation({
+  args: {},
+  handler: async (ctx) => {
+    connectedOrRefuse();
+    const offered = await ctx.db
+      .query("enterpriseContracts")
+      .withIndex("by_company_state", (q) => q.eq("companyId", ctx.companyId).eq("state", "offered"))
+      .first();
+    if (!offered?.autumnPlanId) throw userError("There is no Enterprise offer to accept. Selestial will send one when your contract is ready.", "not_found");
+    if (offered.startsAt > Date.now()) throw userError(`This offer opens on ${new Date(offered.startsAt).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}.`);
+    return startIntent(ctx, { kind: "plan_change", planId: offered.autumnPlanId, stage: "previewing" });
+  },
+});
+
 export const startTopUp = ownerMutation({
   args: { credits: v.number() },
   handler: async (ctx, args) => {
@@ -580,6 +601,11 @@ export const confirmIntent = ownerMutation({
     if (intent.kind === "plan_change" && (intent.planId === "essentials" || intent.planId === "operate" || intent.planId === "expand")) {
       const account = await accountFor(ctx, ctx.companyId, intent.env);
       if (account?.plan !== intent.planId) await assertMaySubscribe(ctx, ctx.company, intent.planId);
+    }
+    // An Enterprise offer is checked again: one staff ended since the preview is never bought.
+    if (intent.kind === "plan_change" && isEnterpriseAutumnPlan(intent.planId)) {
+      const offered = await ctx.db.query("enterpriseContracts").withIndex("by_autumn_plan", (q) => q.eq("autumnPlanId", intent.planId!)).first();
+      if (!offered || offered.companyId !== ctx.companyId || offered.state !== "offered") throw userError("This Enterprise offer is no longer open. Nothing was charged.");
     }
     if (intent.kind === "plan_change" && intent.planId === "operate") {
       // The offer is worked out again at the moment of confirmation. If anything that decides the charge changed
@@ -765,7 +791,8 @@ export const intentFor = internalQuery({
     const intent = await ctx.db.get(args.intentId);
     if (!intent) return null;
     const account = await accountFor(ctx, intent.companyId, intent.env);
-    return { intent, plan: account?.plan ?? null };
+    const company = await ctx.db.get(intent.companyId);
+    return { intent, plan: account?.plan ?? null, bonuses: company?.agentBonuses ?? [] };
   },
 });
 
@@ -809,7 +836,7 @@ export const runIntent = internalAction({
   handler: async (ctx, args): Promise<void> => {
     const found = await ctx.runQuery(internal.billing.intentFor, { intentId: args.intentId });
     if (!found) return;
-    const { intent, plan } = found;
+    const { intent, plan, bonuses } = found;
     const customerId = customerIdFor(intent.companyId);
     // A fixed Selestial page chosen on the server (lib/billing/returns.ts); a browser never supplies the address.
     // A Recruiter purchase returns to Recruiter's own page, for the same company, which waits for billing to
@@ -859,7 +886,7 @@ export const runIntent = internalAction({
       if (answer.kind !== "ok") return failed(answer as never);
       const data = answer.data;
       const incoming = data.incoming?.find((row) => row.plan_id === target);
-      const lost = downgrade && plan && toPlan ? lostOnChange(plan, toPlan) : { agents: [], features: [] };
+      const lost = downgrade && plan && toPlan ? lostOnChange(plan, toPlan, bonuses) : { agents: [], features: [] };
       const preview = {
         currency: data.currency,
         dueNowCents: cents(data.total),
@@ -1114,7 +1141,13 @@ export const intent = ownerQuery({
     // What the Owner agrees to, shown beside Autumn's exact charge before anything is paid.
     // The discount and trial are read from this intent, the record the provider request is built from, so the words agree with the charge.
     const discount = row.offer === "early" ? { firstMonthlyCents: EARLY_OFFER.monthlyCents, discountMonths: EARLY_OFFER.months } : row.offer === "recruiter_intro" ? { firstMonthlyCents: RECRUITER_INTRO.firstMonthCents, discountMonths: 1 } : row.offer === "recruiter_free" ? { firstMonthlyCents: 0, discountMonths: null } : null;
-    const terms = plan
+    // One company's Enterprise plan: its terms are the contract's (convex/enterprise.ts), never a list price.
+    const contract = row.kind === "plan_change" && isEnterpriseAutumnPlan(row.planId) ? await ctx.db.query("enterpriseContracts").withIndex("by_autumn_plan", (q) => q.eq("autumnPlanId", row.planId!)).first() : null;
+    const enterprise = contract && contract.companyId === ctx.companyId ? contract : null;
+    const enterpriseAgents = AGENT_IDS.filter((agent) => agentReleased(agent) && planIncludesAgent("expand", agent)).map((agent) => AGENT_CATALOG[agent].name);
+    const terms = enterprise
+      ? { planName: "Enterprise", regularMonthlyCents: enterprise.monthlyCents, includedCredits: enterprise.includedCredits, agents: enterpriseAgents, firstMonthlyCents: enterprise.monthlyCents, discountMonths: null, trialDays: null, messagingSeparate: true }
+      : plan
       ? {
           planName: PLANS[plan].name,
           regularMonthlyCents: PLANS[plan].monthlyCents,
@@ -1129,7 +1162,9 @@ export const intent = ownerQuery({
       : null;
     // An upgrade says what the company gains: the released agents the new plan includes that the current one doesn't.
     const current = verifiedPlan(ctx.company);
-    const change = plan ? { fromName: current ? PLANS[current].name : null, fromMonthlyCents: current ? PLANS[current].monthlyCents : null, toName: PLANS[plan].name, toMonthlyCents: PLANS[plan].monthlyCents, gains: AGENT_IDS.filter((agent) => agentReleased(agent) && planIncludesAgent(plan, agent) && !(current && planIncludesAgent(current, agent))).map((agent) => ({ agent, name: AGENT_CATALOG[agent].name })) } : null;
+    const change = enterprise
+      ? { fromName: current ? PLANS[current].name : null, fromMonthlyCents: current ? PLANS[current].monthlyCents : null, toName: "Enterprise", toMonthlyCents: enterprise.monthlyCents, gains: AGENT_IDS.filter((agent) => agentReleased(agent) && planIncludesAgent("expand", agent) && !(current && planIncludesAgent(current, agent))).map((agent) => ({ agent, name: AGENT_CATALOG[agent].name })) }
+      : plan ? { fromName: current ? PLANS[current].name : null, fromMonthlyCents: current ? PLANS[current].monthlyCents : null, toName: PLANS[plan].name, toMonthlyCents: PLANS[plan].monthlyCents, gains: AGENT_IDS.filter((agent) => agentReleased(agent) && planIncludesAgent(plan, agent) && !(current && planIncludesAgent(current, agent))).map((agent) => ({ agent, name: AGENT_CATALOG[agent].name })) } : null;
     // The payment method Autumn will charge, for the checkout: brand, last four and expiry only.
     const state = billingState();
     const account = state.connected ? await accountFor(ctx, ctx.companyId, state.env) : null;
@@ -1202,6 +1237,20 @@ export const entitlements = companyQuery({
 });
 
 /** Settings → Plan & Usage. The Owner only. */
+/**
+ * What moving to a cheaper plan changes here, screen by screen, shown with the confirmation (lib/billing/planChange.ts).
+ * Null for a move up or to the same plan: an upgrade removes nothing.
+ */
+export const planChangeEffects = ownerQuery({
+  args: { plan: v.union(v.literal("essentials"), v.literal("operate"), v.literal("expand")) },
+  handler: async (ctx, args) => {
+    const from = verifiedPlan(ctx.company);
+    if (!from || from === args.plan || isUpgrade(from, args.plan)) return null;
+    const effects = await effectsOfChange(ctx, ctx.company, args.plan);
+    return effects ? { ...effects, toName: PLANS[args.plan].name, lines: planChangeWords(effects) } : null;
+  },
+});
+
 export const planAndUsage = ownerQuery({
   args: {},
   handler: async (ctx) => {
