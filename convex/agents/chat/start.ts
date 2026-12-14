@@ -6,13 +6,14 @@
  */
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
-import { memberMayUse, type Area } from "../../lib/areas";
+import { memberMayUse } from "../../lib/areas";
 import { agentVerdict } from "../../lib/billing/access";
 import { AGENT_PROFILES } from "../../lib/departments";
 import { notFound, userError } from "../../lib/errors";
 import type { Role } from "../../lib/roles";
 import type { Agent } from "../../lib/statuses";
 import { activeRun, enqueueAgentRun, PERSON_LIMITS } from "../runtime/runs";
+import { AGENT_AREAS } from "../runtime/person";
 import { runtimeEnabled, runtimeOffered, stopReason } from "../runtime/settings";
 import { THREAD_PREFIX } from "./feed";
 
@@ -20,9 +21,6 @@ export type Access = { member: Doc<"members">; role: Role; company: Doc<"compani
 
 const MESSAGE_CHARS = 8000;
 const HISTORY = 14;
-
-/** The area an agent's work is in (lib/areas.ts). An agent not listed is Operations, open to every manager. */
-const AGENT_AREAS: Partial<Record<Agent, Area>> = { recruiter: "recruiting" };
 
 export function mayUse(access: Pick<Access, "member" | "role">, agent: Agent): boolean {
   return memberMayUse(access.member, access.role, AGENT_AREAS[agent]);

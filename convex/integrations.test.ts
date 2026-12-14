@@ -54,12 +54,33 @@ describe("Integrations", () => {
 
     const member = await t.run(async (ctx) => (await ctx.db.query("members").collect()).find((row) => row.companyId === companyId)!);
     await t.run((ctx) => ctx.db.insert("textingRequests", { companyId, phoneNumber: "+15125550100", status: "provisioning", brand: BRAND, consentWording: "Reply STOP to opt out.", requestedBy: member._id, requestedAt: NOW }));
-    expect((await as.query(api.integrations.overview, { companyId })).live["texting-number"]).toEqual({ state: "in_progress", detail: null });
+    expect((await as.query(api.integrations.overview, { companyId })).live["texting-number"]).toMatchObject({ state: "in_progress", detail: null, health: "connecting", notice: null });
     await t.run(async (ctx) => {
       const row = (await ctx.db.query("textingRequests").collect())[0];
       await ctx.db.patch(row._id, { status: "active" });
       await ctx.db.insert("mailboxConnections", { companyId, provider: "gmail", address: "hiring@alpha.example", sources: [], processFrom: NOW, status: "connected", failures: 0, createdBy: member._id, createdAt: NOW } as never);
     });
     expect((await as.query(api.integrations.overview, { companyId })).live).toMatchObject({ gmail: { state: "connected", detail: "hiring@alpha.example" }, "texting-number": { state: "connected", detail: "+15125550100" } });
+  });
+
+  it("names Gmail's health in the shared vocabulary, and says what still works while it needs reconnecting", async () => {
+    const t = start();
+    const { as, companyId } = await company(t, "owner-a", "Alpha Cleaning");
+    const member = await t.run(async (ctx) => (await ctx.db.query("members").collect()).find((row) => row.companyId === companyId)!);
+    const mailbox = await t.run((ctx) => ctx.db.insert("mailboxConnections", { companyId, provider: "gmail", address: "hiring@alpha.example", sources: [], processFrom: NOW, status: "connected", failures: 0, lastSyncAt: NOW, createdBy: member._id, createdAt: NOW } as never));
+    const gmail = async () => (await as.query(api.integrations.overview, { companyId })).live.gmail;
+    expect(await gmail()).toMatchObject({ health: "healthy", notice: null, lastSuccessAt: NOW });
+    // Reads failing while still connected: late, then not working fully, which asks the Owner to look.
+    await t.run((ctx) => ctx.db.patch(mailbox, { failures: 1 }));
+    expect(await gmail()).toMatchObject({ state: "connected", health: "delayed", notice: null });
+    await t.run((ctx) => ctx.db.patch(mailbox, { failures: 3 }));
+    expect(await gmail()).toMatchObject({ health: "degraded", notice: { title: "Gmail isn't working fully" } });
+    // Google ended access: reconnect, and the application link keeps working meanwhile.
+    await t.run((ctx) => ctx.db.patch(mailbox, { status: "expired" }));
+    const expired = await gmail();
+    expect(expired).toMatchObject({ health: "reconnection_required", notice: { title: "Gmail needs to be reconnected", pauses: "Inbox monitoring" } });
+    expect(expired.notice?.body).toBe("Recruiter can still accept applications through your application link. Inbox monitoring will resume once Gmail is connected.");
+    // Nothing secret travels with it.
+    expect(JSON.stringify(expired)).not.toMatch(/token|secret|key/i);
   });
 });

@@ -29,6 +29,7 @@ describe("setup progress", () => {
     vi.unstubAllEnvs();
   });
 
+  // A long end-to-end scenario: about five seconds alone, more on a busy CI machine.
   it("records the first decision and first agent message after entering, at the times they happened, without making the Owner's save stale", async () => {
     const { as, companyId } = await company(t, "owner", "Alpha");
     await as.mutation(api.setup.enter, { companyId });
@@ -46,7 +47,7 @@ describe("setup progress", () => {
     expect(after.revision).toBe(before.revision);
     // Nothing more to record: the sweep leaves it alone.
     expect(await t.mutation(internal.setupProgress.catchUp, {})).toBe(0);
-  });
+  }, 20_000);
 
   it("gives Selestial staff the funnel in counts, keeps companies that opted in later apart, and refuses anyone else", async () => {
     vi.stubEnv("STAFF_BOOTSTRAP_EMAIL", STAFF.email);
@@ -95,11 +96,11 @@ describe("setup progress", () => {
     for (const id of ["jobber", "housecall-pro", "zenmaid", "launch27", "bookingkoala"]) expect(live[id], id).toBeUndefined();
     await refusal(as.mutation(api.integrations.request, { companyId, integrationId: "jobber" }));
     // No Google app or sealing key on this deployment: Selestial still has to switch it on.
-    expect(live["google-sheets"]).toEqual({ state: "not_set_up", detail: null });
+    expect(live["google-sheets"]).toMatchObject({ state: "not_set_up", detail: null, health: "disabled" });
     vi.stubEnv("MAILBOX_TOKEN_KEY", KEY);
     vi.stubEnv("GOOGLE_CLIENT_ID", "client.apps.googleusercontent.com");
     vi.stubEnv("GOOGLE_CLIENT_SECRET", "secret");
     live = (await as.query(api.integrations.overview, { companyId })).live as typeof live;
-    expect(live["google-sheets"]).toEqual({ state: "ready", detail: null });
+    expect(live["google-sheets"]).toMatchObject({ state: "ready", detail: null, health: "disconnected" });
   });
 });

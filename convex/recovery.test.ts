@@ -75,15 +75,17 @@ describe("Owner recovery and notifications", () => {
     expect(await refusal(b.as.mutation(api.operations.contactSupport, { companyId: b.companyId, incidentId: incident._id }))).toBe("Not found.");
   });
 
-  test("the owner is told once that they must act, emailed once for a problem with no email of its own, and told once when it is fixed", async () => {
+  test("the owner is told once that they must act, emailed once for a problem with no email of its own, and told on the same notice when it is fixed", async () => {
     const t = start();
     const { companyId, as: owner } = await company(t, "owner_a", "Alpha");
     const connectionId = await googleConnection(t, companyId, "expired");
     await run(t, "google");
     await run(t, "google");
     await run(t, "google");
+    const [told] = await notices(t, "service_issue");
     expect(await notices(t, "service_issue")).toHaveLength(1);
     expect(await emails(t, "service_attention")).toHaveLength(1);
+    await t.run((ctx) => ctx.db.patch(told._id, { readAt: Date.now() }));
 
     await t.run((ctx) => ctx.db.patch(connectionId, { status: "connected" }));
     await run(t, "google");
@@ -91,6 +93,11 @@ describe("Owner recovery and notifications", () => {
     const fixed = await notices(t, "service_recovered");
     expect(fixed).toHaveLength(1);
     expect(fixed[0].headline).toBe("Fixed: google needs reconnecting");
+    // Section 26: the notice they already had now says it's fixed, unread again; no second notice was added.
+    expect(fixed[0]._id).toBe(told._id);
+    expect(fixed[0].readAt).toBeUndefined();
+    expect(fixed[0].updatedAt).toBeGreaterThan(0);
+    expect(await t.run((ctx) => ctx.db.query("memberNotices").collect())).toHaveLength(1);
     const { open, fixed: recent } = await owner.query(api.operations.issues, { companyId });
     expect(open).toHaveLength(0);
     expect(recent[0].updates.map((row) => row.words)).toEqual(["Fixed, and checked.", "Selestial noticed the problem."]);

@@ -13,6 +13,9 @@ import { PageHeader, Panel } from "@/components/app/shell";
 import { PageTabs } from "@/components/app/layout";
 import { StatTile } from "@/components/staff/ui";
 import { SecondFactor } from "@/components/app/support/verify";
+import { AgentHealthView } from "@/components/staff/agent-health";
+import { ReliabilityFigures } from "@/components/staff/reliability-figures";
+import { AlertSettingsPanel } from "@/components/staff/alert-settings";
 import { CancellationsPanel } from "@/components/staff/cancellations";
 import { EarlyOfferPanel, TeamSetupPanel } from "@/components/staff/early-offer";
 import { useNow } from "@/components/app/use-now";
@@ -39,6 +42,7 @@ const VIEW_LEAD: Record<OperationsView, string> = {
   "": "What is broken, who it affects, whether recovery is running, and who acts next. Every number is a count of open incidents.",
   attention: "Every open incident, worst first. Waiting on the owner or a provider is shown apart from what needs Selestial.",
   agents: "Agent steps that stopped reporting and first work that failed after its retries. Work waiting for an approval is not here: that is normal.",
+  "agent-health": "Each agent and Selestial AI over the last week: runs going, finished, failed and interrupted, credit used, and each run's account with audited Cancel and Resume.",
   communications: "Messages whose delivery is not confirmed, failing notices and callbacks, and texting registrations that are stuck or need the owner.",
   connections: "Inboxes and apps whose authorization ended or whose reads keep failing, and Google work that failed or is uncertain.",
   billing: "Charges that could not be settled after every retry, and balances at their floor. The work behind each charge is never run again.",
@@ -108,11 +112,17 @@ export function OperationsWorkspace({ view }: { view: OperationsView }) {
           <CancellationsPanel />
         </>
       ) : null}
-      {view === "" ? <OverviewView onOpen={setOpenId} /> : view === "activity" ? <ActivityView onOpen={setOpenId} /> : <IncidentsView area={VIEW_AREA[view]} onOpen={setOpenId} />}
+      {view === "" ? <OverviewView onOpen={setOpenId} /> : view === "activity" ? <ActivityView onOpen={setOpenId} /> : view === "agent-health" ? <AgentHealthView /> : <IncidentsView area={VIEW_AREA[view]} onOpen={setOpenId} />}
       <IncidentPanel id={openId} onClose={() => setOpenId(null)} />
     </>
   );
 }
+
+const RELATED = [
+  { href: "/staff/security", label: "Security events" },
+  { href: "/staff/reliability", label: "Screen failures and file intake" },
+  { href: "/staff/keys", label: "Key health" },
+] as const;
 
 function OperationsTabs({ current }: { current: OperationsView }) {
   const overview = useQuery(api.operations.overview, {});
@@ -125,6 +135,14 @@ function OperationsTabs({ current }: { current: OperationsView }) {
   return (
     <div className="mb-5">
       <PageTabs label="Operations views" activeId={current || "overview"} tabs={OPERATIONS_VIEWS.map((item) => ({ id: item.slug || "overview", label: item.label, href: item.slug ? `/staff/operations/${item.slug}` : "/staff/operations", trailing: count(item.slug) }))} />
+      {/* The rest of Reliability & security, kept at their own addresses (section 27: reuse, don't duplicate). */}
+      <nav aria-label="Related" className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
+        {RELATED.map((item) => (
+          <Link key={item.href} href={item.href} className="text-muted-foreground hover:text-strong hover:underline">
+            {item.label}
+          </Link>
+        ))}
+      </nav>
     </div>
   );
 }
@@ -142,6 +160,7 @@ function OverviewView({ onOpen }: { onOpen: (id: Id<"incidents">) => void }) {
     <div className="grid gap-5 [&>*]:min-w-0">
       <MonitoringStrip checks={data.checks} now={data.now} healthy={data.monitoringHealthy} />
       {data.alerts.delivering ? null : <AlertsNotDelivered alerts={data.alerts} now={data.now} />}
+      <ReliabilityFigures />
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
         <StatTile label="Open incidents" value={data.openCount} icon={Activity} tone={data.openCount ? "brand" : "neutral"} hint={data.complete ? null : "First 500 shown"} href="/staff/operations/attention" />
         <StatTile label="Need Selestial staff" value={needsStaff} icon={AlertTriangle} tone={needsStaff > 0 ? "warning" : "neutral"} />
@@ -191,6 +210,7 @@ function OverviewView({ onOpen }: { onOpen: (id: Id<"incidents">) => void }) {
         {data.recentlyResolved.length ? <IncidentTable rows={data.recentlyResolved} now={data.now} onOpen={onOpen} compact /> : <Empty words="Nothing resolved in the last day." />}
       </Panel>
       <ReadinessPanel readiness={data.readiness} />
+      <AlertSettingsPanel />
     </div>
   );
 }
@@ -447,7 +467,8 @@ function IncidentDetail({ id }: { id: Id<"incidents"> }) {
         <div className="flex flex-wrap items-center gap-2">
           <Badge variant={SEVERITY_BADGE[incident.severity].variant}>{SEVERITY_BADGE[incident.severity].label}</Badge>
           <Badge variant={STATE_BADGE[incident.state]}>{incident.stateWords}</Badge>
-          <span className="text-xs text-muted-foreground">{incident.label}</span>
+          <Badge variant="outline">{incident.phaseWords}{incident.reopens > 1 ? ` ×${incident.reopens}` : ""}</Badge>
+          <span className="text-xs text-muted-foreground">{incident.label} · {incident.reference}</span>
         </div>
         <SheetTitle className="mt-2">{incident.title}</SheetTitle>
         <SheetDescription>{incident.company ? incident.company.name : "Platform"}{incident.provider ? ` · ${incident.provider}` : ""}</SheetDescription>
@@ -457,6 +478,10 @@ function IncidentDetail({ id }: { id: Id<"incidents"> }) {
           <Fact label="What it blocks">{incident.impact}</Fact>
           <Fact label="Next">{incident.nextAction}</Fact>
           <Fact label="Who acts next">{incident.nextActor}</Fact>
+          <Fact label="Reach">
+            {incident.scopeWords}
+            {incident.affectedCompanies !== null && incident.scope === "widespread" ? ` · ${incident.affectedCompanies} affected` : ""}
+          </Fact>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <Fact label="Records">{incident.occurrences}</Fact>
             <Fact label="Retries seen">{incident.recoveryAttempts}</Fact>
@@ -464,6 +489,7 @@ function IncidentDetail({ id }: { id: Id<"incidents"> }) {
             <Fact label="Last checked">{time(incident.lastCheckedAt)}</Fact>
           </div>
           {incident.assignedName ? <Fact label="Assigned to">{incident.assignedName}</Fact> : null}
+          {incident.release ? <Fact label="Release when it opened">{incident.release}</Fact> : null}
           <Fact label="Told">{incident.told.length ? incident.told.join(" · ") : "Nobody yet"}</Fact>
           {!open ? (
             <Fact label="Resolved">

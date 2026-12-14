@@ -12,9 +12,7 @@ import { byMember, recordEvent } from "./lib/events";
 import { invitationOfMember, invitationState, joinByInvitation, revokeInvitation } from "./lib/invitations";
 import { grantableRoleValidator, roleOf } from "./lib/roles";
 import { areaValidator, AREAS } from "./lib/areas";
-import { withFactorEvidence } from "./lib/signInFactors";
-import { firstFactorAge, secondFactorAge } from "./lib/support/access";
-import { RECENT_VERIFICATION_MINUTES } from "./lib/support/catalog";
+import { requireRecentSignIn } from "./lib/recentSignIn";
 
 export const list = companyQuery({
   args: {},
@@ -75,6 +73,8 @@ export const setRole = ownerMutation({
     const target = await owned(ctx, args.memberId);
     if (target.status === "removed") notFound();
     if (roleOf(target.role) === "owner") throw userError("The Owner's role cannot be changed here.");
+    // Raising someone to Manager widens what they reach, so it needs the Owner at the keyboard now. Lowering never asks.
+    if (args.role === "manager" && roleOf(target.role) !== "manager") await requireRecentSignIn(ctx, "make someone a Manager");
     await ctx.db.patch(target._id, { role: args.role });
     if (target.status === "invited") {
       // The role a person joins with is the invitation's, so a change made before they join is made there too.
@@ -127,15 +127,6 @@ export const setAreas = ownerMutation({
 // ── Handing the company to someone else ─────────────────────────────────────────────────────────────
 
 const OWNERSHIP_OFFER_HOURS = 72;
-
-/** A sign-in confirmed in the last ten minutes, by either factor: the person is at the keyboard now. */
-async function requireRecentSignIn(ctx: Parameters<typeof withFactorEvidence>[0], what: string) {
-  const identity = await ctx.auth.getUserIdentity();
-  if (!identity) notFound();
-  const evidenced = await withFactorEvidence(ctx, identity);
-  const ages = [firstFactorAge(evidenced), secondFactorAge(evidenced)].filter((age): age is number => age !== null && age >= 0);
-  if (!ages.some((age) => age <= RECENT_VERIFICATION_MINUTES)) throw userError(`To ${what}, sign in again first (it needs a sign-in from the last ten minutes).`, "not_allowed");
-}
 
 /** The Owner offers the company to an active Manager. Nothing changes until that Manager accepts. */
 export const offerOwnership = ownerMutation({

@@ -66,6 +66,7 @@ const HOLD_WORDS: Record<NonNullable<Doc<"messages">["holdReason"]>, string> = {
   messaging_limit: "Spending limit reached",
   billing_unavailable: "Waiting for billing to answer",
   messaging_paused: "Paused by the owner",
+  provider_paused: "Waiting for the provider to answer again",
 };
 
 export function refusalClassOf(code: string | undefined | null): RefusalClass | null {

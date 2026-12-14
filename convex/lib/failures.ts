@@ -44,6 +44,7 @@ const CODE_KINDS: Record<string, FailureKind> = {
   limit: "limit",
   plan: "plan",
   billing_locked: "plan",
+  recent_sign_in: "not_allowed",
   conflict: "conflict",
 };
 

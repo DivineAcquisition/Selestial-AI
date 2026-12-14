@@ -12,7 +12,8 @@ import { areaBuilders } from "./lib/builders";
 import { publicApiOrigin } from "./lib/environment";
 import { notFound, userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
-import { BUILT, isIntegrationId } from "./lib/integrations";
+import { BUILT, isIntegrationId, type IntegrationId } from "./lib/integrations";
+import { healthOf, noticeOf, type IntegrationHealth, type Signals } from "./lib/integrationHealth";
 import { googleApp } from "./lib/recruiter/gmail";
 import { enabledFeatures, type Feature } from "./lib/google/features";
 import { activeConnections } from "./lib/google/connection";
@@ -132,24 +133,34 @@ export const overview = companyQuery({
       .query("integrationRequests")
       .withIndex("by_company_integration", (q) => q.eq("companyId", ctx.companyId))
       .take(100);
+    const cards = {
+      stripe: stripeCard,
+      square: squareCard,
+      gmail: { state: gmailState, detail: brokenGmail ? "Reconnect needed" : gmail ? gmail.address : null },
+      "google-drive": googleCard("drive", ["drive_source", "drive_output"]),
+      "google-calendar": googleCard("calendar", ["calendar_sync", "calendar_busy"]),
+      "google-business-profile": googleCard("business_profile", ["business_location"]),
+      "google-ads": googleCard("ads", ["ads_account"]),
+      "google-local-services-ads": googleCard("ads", ["ads_account"]),
+      "google-sheets": await sheetsCard(ctx, googleReady),
+      "texting-number": { state: textingState, detail: texting?.status === "active" ? (texting.phoneNumber ?? null) : null },
+      quo: quoCard,
+      highlevel: highlevelCard,
+      "quickbooks-online": quickbooksCard,
+    };
+    // One health vocabulary over every card (lib/integrationHealth.ts), and for the ones that need the Owner, what keeps
+    // working and what waits. The Gmail card also knows its own failed reads.
+    const signals: Partial<Record<IntegrationId, Signals>> = { gmail: { failures: gmail?.failures ?? 0, lastSuccessAt: gmail?.lastSyncAt ?? null } };
+    const live = Object.fromEntries(
+      Object.entries(cards).map(([id, card]) => {
+        const health = healthOf(card, signals[id as IntegrationId]);
+        return [id, { ...card, health, notice: noticeOf(id as IntegrationId, health), lastSuccessAt: signals[id as IntegrationId]?.lastSuccessAt ?? null }];
+      }),
+    ) as { [K in keyof typeof cards]: (typeof cards)[K] & { health: IntegrationHealth; notice: ReturnType<typeof noticeOf>; lastSuccessAt: number | null } };
     return {
       /** The address people see for Selestial's HTTP routes: integration webhooks today, the API and MCP later. */
       publicApi: publicApiOrigin(),
-      live: {
-        stripe: stripeCard,
-        square: squareCard,
-        gmail: { state: gmailState, detail: brokenGmail ? "Reconnect needed" : gmail ? gmail.address : null },
-        "google-drive": googleCard("drive", ["drive_source", "drive_output"]),
-        "google-calendar": googleCard("calendar", ["calendar_sync", "calendar_busy"]),
-        "google-business-profile": googleCard("business_profile", ["business_location"]),
-        "google-ads": googleCard("ads", ["ads_account"]),
-        "google-local-services-ads": googleCard("ads", ["ads_account"]),
-        "google-sheets": await sheetsCard(ctx, googleReady),
-        "texting-number": { state: textingState, detail: texting?.status === "active" ? (texting.phoneNumber ?? null) : null },
-        quo: quoCard,
-        highlevel: highlevelCard,
-        "quickbooks-online": quickbooksCard,
-      },
+      live,
       // Requests for something no longer in the catalog (an old "Moving in" card) aren't shown.
       requested: requests.filter((row) => isIntegrationId(row.integrationId)).map((row) => ({ integrationId: row.integrationId, requestedAt: row.requestedAt })),
     };
