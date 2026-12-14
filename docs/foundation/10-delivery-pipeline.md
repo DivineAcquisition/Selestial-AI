@@ -90,6 +90,9 @@ type information its rules read; the shard balancing replaces Vitest's run-order
   most of the app (331s locally).
 - One balanced test shard: 73s locally (the whole suite: 295s).
 - The release gate notices a passed check within one 5-second poll (tests with a simulated GitHub).
+- First real CI run on GitHub (pull request #328, every check run, every cache cold): 5m 37s from start to
+  finish, against a 12m 46s median before. The app type check (5m 16s) set the critical path; the four test
+  shards took 1m 59s to 2m 36s.
 
 **Projected** (to be confirmed by the timing summaries after merge; do not treat as guarantees):
 
