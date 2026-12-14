@@ -42,16 +42,18 @@ function Disclosure() {
 }
 
 /**
- * A product's tile. Selestial's is its own app icon. The others are neutral grey initials, never their logos:
- * those are their trademarks, and a row of brand logos would read like the integrations wall, which these
- * products are not on. Decorative: the name is always written beside the tile.
+ * A product's tile: Selestial's app icon, or the other product's own site icon (see Competitor.icon).
+ * Decorative: the product's name is always written beside the tile.
  */
 function ProductTile({ id, size = "md" }: { id: GlanceColumn; size?: "sm" | "md" | "lg" }) {
-  const box = { sm: "size-7 rounded-[8px] text-[10px]", md: "size-10 rounded-[10px] text-xs", lg: "size-14 rounded-[14px] text-sm" }[size];
+  const box = { sm: "size-7 rounded-[8px]", md: "size-10 rounded-[10px]", lg: "size-14 rounded-[14px]" }[size];
+  const inset = { sm: "p-1", md: "p-1.5", lg: "p-2" }[size];
+  const pixels = { sm: 56, md: 80, lg: 112 }[size];
   if (id === "selestial") return <LogoMark className={cn("shrink-0", box)} />;
+  const { icon } = COMPETITORS[id];
   return (
-    <span aria-hidden className={cn("inline-flex shrink-0 items-center justify-center border border-border bg-muted font-heading font-semibold tracking-tight text-muted-foreground", box)}>
-      {COMPETITORS[id].monogram}
+    <span aria-hidden className={cn("box-border inline-flex shrink-0 items-center justify-center overflow-hidden border border-border", icon.padded ? cn("bg-white", inset) : "bg-card", box)}>
+      <Image src={icon.src} alt="" width={pixels} height={pixels} className="size-full object-contain" />
     </span>
   );
 }

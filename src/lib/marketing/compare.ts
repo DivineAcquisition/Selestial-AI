@@ -31,10 +31,12 @@ export type Competitor = {
   id: CompareId;
   name: string;
   /**
-   * The initials on its tile. Selestial shows no other company's logo: their logos are their trademarks, and a
-   * row of them would read like the integrations wall. The tile is neutral grey with the name written beside it.
+   * Its own site icon, as its maker's website serves it (saved in public/compare on CHECKED_ON), shown only on
+   * these comparison pages to identify the product, always with its name beside it. It's their trademark (see
+   * COMPARE_DISCLOSURE), and it never appears on the integrations pages: these products are not integrations.
+   * `padded` icons have a transparent background and sit inside a white tile; the others fill their own tile.
    */
-  monogram: string;
+  icon: { src: string; padded: boolean };
   /** The migration source it maps to (convex/lib/migration/sources.ts). */
   source: Extract<Source, "jobber" | "housecall_pro" | "bookingkoala">;
   /** One line: what kind of product it is. */
@@ -85,7 +87,7 @@ export const COMPETITORS: Record<CompareId, Competitor> = {
   jobber: {
     id: "jobber",
     name: "Jobber",
-    monogram: "J",
+    icon: { src: "/compare/jobber.png", padded: false },
     source: "jobber",
     kind: "Field service management software",
     summary:
@@ -103,7 +105,7 @@ export const COMPETITORS: Record<CompareId, Competitor> = {
   "housecall-pro": {
     id: "housecall-pro",
     name: "Housecall Pro",
-    monogram: "HP",
+    icon: { src: "/compare/housecall-pro.png", padded: true },
     source: "housecall_pro",
     kind: "Field service software for home service businesses",
     summary: "Housecall Pro is software for home service businesses across many trades to run scheduling, dispatching, invoicing and payments.",
@@ -120,7 +122,7 @@ export const COMPETITORS: Record<CompareId, Competitor> = {
   bookingkoala: {
     id: "bookingkoala",
     name: "BookingKoala",
-    monogram: "BK",
+    icon: { src: "/compare/bookingkoala.png", padded: true },
     source: "bookingkoala",
     kind: "Online booking platform for service businesses",
     summary: "BookingKoala is an online booking platform for service businesses, cleaning companies among them: booking forms for your website, scheduling and online payments.",
@@ -220,7 +222,7 @@ export function moving(id: CompareId) {
 
 const NO_PASSWORDS = "Selestial never asks for your password to another system, or for card details.";
 
-export const COMPARE_DISCLOSURE = `Written by Selestial. What other products do is taken from their makers' own public pages as they read on ${CHECKED_ON_WORDS}, linked on each page, and may have changed since. Product names are trademarks of their owners; Selestial isn't affiliated with them.`;
+export const COMPARE_DISCLOSURE = `Written by Selestial. What other products do is taken from their makers' own public pages as they read on ${CHECKED_ON_WORDS}, linked on each page, and may have changed since. Product names and icons are trademarks of their owners, shown only to identify their products; Selestial isn't affiliated with or endorsed by them.`;
 
 export const COMPARE_HUB = {
   title: "Selestial compared",

@@ -110,9 +110,11 @@ integrations: each page says there is no live connection and moving over is an e
 - "At a glance" (`AT_A_GLANCE`) puts Selestial and all three in one short table, on `/compare` and at the top of
   each page with that product's column highlighted. A yes/no is given only where the maker's pages say so; where
   they say nothing the cell reads "Not described", and Selestial's own gaps (no phone answering today) are shown.
-- No other company's logo is shown. Their logos are their trademarks, and a row of them would look like the
-  integrations wall. Each product gets a neutral grey tile with its initials (`monogram`), its name written beside
-  it; Selestial uses its own app icon. Use a real logo only with that company's written permission.
+- Each product is shown with its own site icon (`icon`, in `public/compare`, downloaded from its maker's website
+  on December 14, 2026), always with its name beside it, to identify the product. The icons are their
+  trademarks: the disclosure on every page says so and that Selestial isn't affiliated or endorsed. They appear
+  only on the comparison pages, never on the integrations pages (a test checks), because these products are not
+  integrations. If a company asks for its icon to be removed, delete the file and its `icon` entry.
 - Re-read the sources and update `CHECKED_ON` when a product changes; the sitemap dates the pages from it.
   `src/lib/marketing/compare.test.ts` holds these rules.
 
