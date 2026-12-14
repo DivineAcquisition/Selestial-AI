@@ -132,6 +132,24 @@ describe("plan availability", () => {
     expect(await run({ staffEmail: ADMIN.email, checkoutVerified: true })).toEqual({ changed: false, exemptionsGranted: null });
   });
 
+  it("launches Essentials once at deploy, and never undoes a later withdrawal", async () => {
+    const t = start();
+    const owner = await company(t, "owner-l", "Lima Cleaning");
+    expect(await refusal(t.mutation(internal.subscriptions.launchEssentialsOnce, {}))).toMatch(/No active staff member/);
+    await staffWith(t, PLAIN, []);
+    await staffWith(t, ADMIN, ["billing.adjust"]);
+    const first = await t.mutation(internal.subscriptions.launchEssentialsOnce, {});
+    expect(first).toMatchObject({ changed: true, note: `Recorded against ${ADMIN.email}.` });
+    expect(first.exemptionsGranted).not.toBeNull();
+    const intentId = await owner.as.mutation(api.billing.startPlanChange, { companyId: owner.companyId, plan: "essentials" });
+    await settle(t);
+    expect((await intentOf(t, intentId)).stage).toBe("awaiting_confirmation");
+    // Staff pull it back; the next deploy leaves it alone.
+    await t.mutation(internal.subscriptions.setReleaseAsOperator, { plan: "essentials", state: "internal_testing", reason: "Pulled back for a fix", staffEmail: ADMIN.email });
+    expect(await t.mutation(internal.subscriptions.launchEssentialsOnce, {})).toMatchObject({ changed: false });
+    expect((await t.query(api.subscriptions.pricing, {})).plans.find((plan) => plan.id === "essentials")).toMatchObject({ shown: false });
+  });
+
   it("opens Essentials' internal testing to a company staff marked internal, and only while testing", async () => {
     const t = start();
     const marked = await company(t, "owner-i", "Internal Cleaning");

@@ -81,7 +81,14 @@ if (demoBuild) {
   console.log("Production build: building the site, then deploying the Convex backend it was built for.");
   // The app's own connection always uses the deployment's own address, never a custom domain (scripts/convex-address.mjs).
   process.env.SELESTIAL_PRODUCTION_DEPLOYMENT = PRODUCTION_DEPLOYMENTS[0];
-  run("npx", ["convex", "deploy", "--cmd", "node scripts/next-build.mjs", "--cmd-url-env-var-name", "NEXT_PUBLIC_CONVEX_URL"]);
+  const deployed = spawnSync("npx", ["convex", "deploy", "--cmd", "node scripts/next-build.mjs", "--cmd-url-env-var-name", "NEXT_PUBLIC_CONVEX_URL"], { stdio: "inherit", env: process.env });
+  if (deployed.status === 0) {
+    // Launch's first public release (convex/subscriptions.ts launchEssentialsOnce). A no-op once Launch has ever been
+    // public; a failure here is reported and never fails a deploy that already went live.
+    const launched = spawnSync("npx", ["convex", "run", "subscriptions:launchEssentialsOnce", "{}"], { stdio: "inherit", env: process.env });
+    if (launched.status !== 0) console.warn("Launch's one-time release did not run; staff can release it in Staff › Subscriptions › Releases.");
+  }
+  process.exit(deployed.status ?? 1);
 } else {
   if (production) console.log("Production build without CONVEX_DEPLOY_KEY: building the site only. The backend is not deployed.");
   else if (key) console.log(`Not a production build (${process.env.VERCEL_ENV ?? "local"}): the backend is not deployed.`);

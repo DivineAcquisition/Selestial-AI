@@ -155,6 +155,30 @@ export const setRelease = staffMutation({
  * Internal, so no browser or signed-in person can call it. It is recorded against the named staff member, who must be
  * active and hold billing.adjust, exactly as if they had made it in Staff › Subscriptions › Releases.
  */
+/**
+ * Launch's first public release, run once by the production deploy (scripts/build.mjs) on the Owner's instruction of
+ * December 14, 2026: the plan is live in Autumn and Stripe and its checkout was verified (docs/billing/09-catalog-process.md).
+ * It does nothing once Launch has ever been public, so a later withdrawal by staff is never undone by a deploy. Recorded
+ * against the earliest-added active staff member holding billing.adjust, or else the earliest active admin.
+ */
+export const launchEssentialsOnce = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    const row = await releaseRow(ctx, "essentials");
+    if (row?.firstPublicAt !== undefined) return { changed: false, exemptionsGranted: null, note: "Launch has already been public." };
+    const active = (await ctx.db.query("staff").take(500)).filter((item) => item.status === "active").sort((a, b) => a.addedAt - b.addedAt);
+    const by = active.find((item) => capabilitiesOf(item).has("billing.adjust")) ?? active.find((item) => item.role === "admin");
+    if (!by) throw userError("No active staff member to record Launch's release against.");
+    const result = await applyRelease(ctx, by._id, {
+      plan: "essentials",
+      state: "public",
+      reason: "Launch live in Autumn and Stripe, checkout verified December 14, 2026; released at deploy on the Owner's instruction.",
+      checkoutVerified: true,
+    });
+    return { ...result, note: `Recorded against ${by.email}.` };
+  },
+});
+
 export const setReleaseAsOperator = internalMutation({
   args: { ...releaseArgs, staffEmail: v.string() },
   handler: async (ctx, { staffEmail, ...args }) => {
