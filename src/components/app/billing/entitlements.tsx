@@ -199,7 +199,7 @@ export function UpgradeDialog({ access, onClose }: { access: AgentAccess | null;
               <div className="flex items-center gap-3">
                 <AgentAvatar agent={access.agent as AgentId} size="lg" />
                 <div className="grid gap-0.5">
-                  <p className="text-xs font-semibold text-[#5126c7]">{access.name}</p>
+                  <p className="text-xs font-semibold text-[#5126c7] dark:text-brand-300">{access.name}</p>
                   <DialogTitle>{copy.title}</DialogTitle>
                 </div>
               </div>
@@ -275,11 +275,11 @@ function holdWidget(event: React.SyntheticEvent) {
 function ReadOnlyRecords({ access, onClose, children }: { access: AgentAccess; onClose: () => void; children: React.ReactNode }) {
   return (
     <>
-      <div role="status" className="flex flex-wrap items-center justify-between gap-2 border-b border-[#e2d9ff] bg-[#eee8ff] px-4 py-2.5 text-sm text-strong sm:px-6">
+      <div role="status" className="flex flex-wrap items-center justify-between gap-2 border-b border-[#e2d9ff] bg-[#eee8ff] dark:border-border dark:bg-muted px-4 py-2.5 text-sm text-strong sm:px-6">
         <span>
           <span className="font-medium">Read only.</span> {access.name}&apos;s earlier records, as they were. Nothing here can start new work.
         </span>
-        <button type="button" onClick={onClose} className="font-medium text-[#5126c7] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-[#6838ef]">
+        <button type="button" onClick={onClose} className="font-medium text-[#5126c7] dark:text-brand-300 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-[#6838ef]">
           Close
         </button>
       </div>
@@ -296,12 +296,12 @@ export function LockedAgentPage({ access, recruiterOnly, onView }: { access: Age
   const back = recruiterOnly ? { href: "/app/agents/recruiter", label: "Back to Recruiter" } : { href: "/app", label: "Back to Home" };
   return (
     <main className="mx-auto grid w-full max-w-2xl gap-5 px-4 py-10 sm:px-6">
-      <section aria-labelledby="locked-agent" className="grid gap-4 rounded-2xl border border-[#e7e3f5] bg-white p-6 shadow-[0_24px_60px_-48px_rgba(81,38,199,0.5)] sm:p-8">
+      <section aria-labelledby="locked-agent" className="grid gap-4 rounded-2xl border border-[#e7e3f5] bg-white p-6 dark:border-border dark:bg-card shadow-[0_24px_60px_-48px_rgba(81,38,199,0.5)] sm:p-8">
         <span className="opacity-80 grayscale-[35%]">
           <AgentAvatar agent={access.agent as AgentId} size="lg" />
         </span>
         <div className="grid gap-1.5">
-          <p className="text-xs font-semibold text-[#5126c7]">{access.name}</p>
+          <p className="text-xs font-semibold text-[#5126c7] dark:text-brand-300">{access.name}</p>
           <h1 id="locked-agent" className="font-heading text-[1.625rem] leading-8 text-strong">
             {copy.title}
           </h1>
@@ -318,7 +318,7 @@ export function LockedAgentPage({ access, recruiterOnly, onView }: { access: Age
           </Button>
         </div>
         {access.state !== "needs_plan" ? (
-          <button type="button" onClick={onView} className="justify-self-start text-sm font-medium text-[#5126c7] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-[#6838ef]">
+          <button type="button" onClick={onView} className="justify-self-start text-sm font-medium text-[#5126c7] dark:text-brand-300 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-[#6838ef]">
             View records from before (read only)
           </button>
         ) : null}
