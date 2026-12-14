@@ -586,6 +586,45 @@ async function workerReady(ctx: MutationCtx, company: Doc<"companies">, ref: str
 }
 
 /**
+ * An objective that needs a person, or its first verified result or end (docs/objectives). Written from the objective
+ * as it stands when the email goes: a blocker already cleared, or an objective deleted, sends nothing.
+ */
+async function objectiveNotice(ctx: MutationCtx, company: Doc<"companies">, event: "objective_attention" | "objective_result", ref: string | undefined, c: Context): Promise<Built> {
+  const id = ref ? ctx.db.normalizeId("objectives", ref) : null;
+  const objective = id ? await ctx.db.get(id) : null;
+  if (!objective || objective.companyId !== company._id) return { problem: "The objective is no longer in the record." };
+  const progress = objective.metric.unit === "%" ? `${objective.actual}% against a ${objective.target}% standard` : `${objective.actual} of ${objective.target} verified`;
+  const path = `/app/objectives/${encodeURIComponent(objective._id)}`;
+  if (event === "objective_attention") {
+    const under = objective.type === "standard" && (objective.health === "behind" || objective.health === "at_risk");
+    if (objective.state !== "active" || (!objective.blocker && !under)) return { problem: "Nothing on the objective needs a person any more." };
+    return alertEmail({
+      ...c,
+      eyebrow: "Objectives",
+      subject: `${objective.title}: needs you`,
+      heading: `${objective.title} needs you`,
+      body: objective.blocker ? `${objective.blocker.words} So far: ${progress}.` : `It is under its standard: ${progress}.`,
+      tone: "warning",
+      button: { label: "Open the objective", path },
+      because: "notices about escalations are on",
+    });
+  }
+  const ended = objective.state === "closed";
+  if (!ended && objective.actual <= 0) return { problem: "There is no verified result to report." };
+  const result = objective.result === "achieved" ? "was achieved" : objective.result === "partially_met" ? "ended partly met" : objective.result === "missed" ? "ended without reaching its target" : objective.result === "cancelled" ? "was stopped" : "ended without enough verified evidence";
+  return alertEmail({
+    ...c,
+    eyebrow: "Objectives",
+    subject: ended ? `${objective.title} ${result}` : `First result: ${objective.title}`,
+    heading: ended ? `${objective.title} ${result}` : `First result: ${objective.title}`,
+    body: ended ? `It ended at ${progress}. Work already under way, like onboarding someone started, continues on its own; nothing was cancelled.` : `${progress} so far, each counted from your records.`,
+    tone: "info",
+    button: { label: "See what changed", path },
+    because: "notices about what your agents and team did are on",
+  });
+}
+
+/**
  * A crew reported the visit done. Written from the record when the email goes: a report sent back, a visit
  * cancelled or a cleaner taken off it sends nothing. It says what is recorded, and that nothing is approved.
  * One email per report: a report sent back and made again while this one waited has its own notice, so this
@@ -904,6 +943,9 @@ async function build(ctx: MutationCtx, message: Doc<"messages">, company: Doc<"c
     case "care_urgent":
     case "care_attention":
       return careRequest(ctx, company, notice.event, notice.ref, facts, c);
+    case "objective_attention":
+    case "objective_result":
+      return objectiveNotice(ctx, company, notice.event, notice.ref, c);
     case "texting_progress":
     case "texting_attention":
       return textingNotice(ctx, company, notice.ref, facts, c);

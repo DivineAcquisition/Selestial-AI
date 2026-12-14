@@ -2,7 +2,7 @@
 
 import { useAuth, useSignUp } from "@clerk/nextjs";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { CodeField, ConsentField, Notice, PasswordField, QuietButton, Requirements, SubmitButton, TextField, useCooldown } from "@/components/auth/fields";
 import { enter, goOn, useNext, useSkipWhenSignedIn } from "@/components/auth/flow";
@@ -11,6 +11,7 @@ import { AuthLink, AuthShell, useEvents, type TraceStep } from "@/components/aut
 import { codeOf, problemOf, type AuthProblem } from "@/lib/auth/errors";
 import { meets, requirements, splitName, type PasswordPolicy } from "@/lib/auth/password";
 import { AUTH, inviteTokenIn, withNext } from "@/lib/auth/routes";
+import { keepFirstRequest } from "@/lib/app/first-request";
 
 /** What this form collects. If the sign-in service asks for anything else, the screen says setup is unfinished. */
 const COLLECTED = new Set(["email_address", "password", "first_name", "last_name", "legal_accepted"]);
@@ -48,6 +49,8 @@ export function SignupScreen({ policy, google = false }: { policy: PasswordPolic
   const [agreed, setAgreed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<AuthProblem | null>(null);
+  // "What would you like your team to accomplish?" asked on the public site arrives as ?ask=; setup offers it back.
+  useEffect(() => keepFirstRequest(new URLSearchParams(window.location.search).get("ask")), []);
   const [touched, setTouched] = useState(false);
   useSkipWhenSignedIn(!busy, next);
   const invited = inviteTokenIn(next) !== null;

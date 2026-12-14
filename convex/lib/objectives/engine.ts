@@ -10,6 +10,7 @@ import { internal } from "../../_generated/api";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { enqueueAgentRun } from "../../agents/runtime/runs";
 import { noticeInApp, type NoticeKind } from "../activation/notices";
+import { notifyMembers } from "../notify/route";
 import { isManager } from "../roles";
 import { deadlineWords, DAY_MS } from "./dates";
 import { objectivesOff } from "./guard";
@@ -67,6 +68,10 @@ export async function notify(ctx: MutationCtx, objective: Pick<Doc<"objectives">
     target: { table: "objectives", id: objective._id, label: objective.title, href: `/app/objectives/${objective._id}` },
     key: `objective:${objective._id}:${input.key}`,
   });
+  // Material facts also go out under each person's own email and text preferences (convex/lib/notify): a decision or
+  // blocker that is theirs, the first verified result, and the end. The in-app notice above is always kept.
+  const event = input.kind === "needs_information" ? ("objective_attention" as const) : input.kind === "first_result" || input.kind === "task_completed" ? ("objective_result" as const) : null;
+  if (event) await notifyMembers(ctx, { companyId: objective.companyId, event, ref: objective._id, key: `objective:${objective._id}:${input.key}` });
 }
 
 export async function currentRevision(ctx: MutationCtx, objective: Pick<Doc<"objectives">, "_id" | "revision">): Promise<Doc<"objectiveRevisions"> | null> {

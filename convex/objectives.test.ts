@@ -13,6 +13,7 @@ import { cleaner, request, setup, ZIP } from "../tests/objectivesHarness";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { mockChat } from "./lib/chat/model";
+import { requestApproval } from "./lib/approvalQueue";
 import { recordEvent } from "./lib/events";
 import { objectiveStopReason } from "./lib/objectives/guard";
 import { RECRUITER_ACTIONS } from "./lib/objectives/recruiter";
@@ -94,8 +95,55 @@ describe("Objectives: Recruiter", () => {
     const notices = await s.t.run((ctx) => ctx.db.query("memberNotices").collect());
     expect(notices.filter((row) => row.target?.table === "objectives")).toHaveLength(1);
     expect(notices[0]).toMatchObject({ kind: "task_completed", target: { href: `/app/objectives/${first.objectiveId}` } });
+    // The end also goes out under each person's own email preferences, once, written from the objective when it goes.
+    const mail = await s.t.run((ctx) => ctx.db.query("messages").collect());
+    expect(mail.filter((row) => row.purpose === "member_notice" && row.notice?.event === "objective_result" && row.notice.ref === first.objectiveId)).toHaveLength(1);
     // The queued run now meets the objective's stop at its next step.
     expect(await s.t.run((ctx) => objectiveStopReason(ctx, runs[0]))).toMatch(/has ended/);
+  });
+
+  it("names the objective on an approval its work asked for, and never another company's", async () => {
+    const s = await setup();
+    const { objectiveId } = await s.as.mutation(api.objectives.saveDraft, { companyId: s.companyId, request: request(s.needId), requestKey: "approval-1" });
+    await s.as.mutation(api.objectives.start, { companyId: s.companyId, objectiveId, revision: 1 });
+    // The runtime's gate passes the run's objective when a step waits for a person (agents/runtime/gate.ts).
+    const approvalId = await s.t.run((ctx) =>
+      requestApproval(ctx, { companyId: s.companyId, action: RECRUITER_ACTIONS[0], summary: "Invite Nia to an interview", reason: "She finished her application.", decideBy: NOW + 24 * 60 * 60 * 1000, objective: { objectiveId, revision: 1 } }),
+    );
+    const decisions = await s.as.query(api.overview.decisions, { companyId: s.companyId, asOf: NOW });
+    const row = decisions.find((item) => item.ref.kind === "approval" && item.ref.id === approvalId);
+    expect(row?.objective).toEqual({ id: objectiveId, title: expect.stringContaining("House Cleaner") });
+    // An approval can never point at another company's objective.
+    const other = await company(s.t, "owner-other", "Other Co");
+    expect(
+      await s.t
+        .run((ctx) => requestApproval(ctx, { companyId: other.companyId, action: RECRUITER_ACTIONS[0], summary: "x", reason: "y", decideBy: NOW + 60_000, objective: { objectiveId, revision: 1 } }))
+        .then(() => "accepted", (error: Error) => error.message),
+    ).not.toBe("accepted");
+    // Office sees no approvals, so no objective either.
+    const office = await addMember(s.t, s.as, s.companyId, "office-approvals", "office");
+    expect((await office.query(api.overview.decisions, { companyId: s.companyId, asOf: NOW })).some((item) => item.ref.kind === "approval")).toBe(false);
+  });
+
+  it("offers back what the owner said in setup they want done first, until the company has an objective", async () => {
+    const s = await setup();
+    await s.as.mutation(api.setup.begin, { companyId: s.companyId });
+    const first = await s.as.query(api.setup.state, { companyId: s.companyId });
+    const words = "I need three weekday cleaners in Baltimore within 21 days";
+    const saved = await s.as.mutation(api.setup.save, { companyId: s.companyId, expectedRevision: first.setup!.revision, step: "outcome", firstRequest: `  ${words}  ` });
+    expect((await s.as.query(api.setup.state, { companyId: s.companyId })).setup?.firstRequest).toBe(words);
+    // Offered back, editable, on Today; nothing was drafted or started from it.
+    expect((await s.as.query(api.objectives.starters, { companyId: s.companyId })).firstRequest).toBe(words);
+    expect(await s.t.run((ctx) => ctx.db.query("objectives").collect())).toHaveLength(0);
+    expect(await s.t.run((ctx) => ctx.db.query("agentRuns").collect())).toHaveLength(0);
+    // Once the company has an objective it is no longer a first request, so it can't lead to a second draft.
+    await s.as.mutation(api.objectives.saveDraft, { companyId: s.companyId, request: request(s.needId), requestKey: "from-setup" });
+    expect((await s.as.query(api.objectives.starters, { companyId: s.companyId })).firstRequest).toBeNull();
+    // An empty answer clears it; too long is refused.
+    await s.as.mutation(api.setup.save, { companyId: s.companyId, expectedRevision: saved.revision, step: "outcome", firstRequest: "" });
+    expect((await s.as.query(api.setup.state, { companyId: s.companyId })).setup?.firstRequest).toBeNull();
+    const now = (await s.as.query(api.setup.state, { companyId: s.companyId })).setup!.revision;
+    expect(await refusal(s.as.mutation(api.setup.save, { companyId: s.companyId, expectedRevision: now, step: "outcome", firstRequest: "x".repeat(501) }))).toMatch(/accomplished/);
   });
 
   it("reconciles a counted cleaner who stops being ready, keeping the history", async () => {

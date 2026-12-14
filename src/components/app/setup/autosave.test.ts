@@ -5,6 +5,11 @@ import { isEmpty, mergePatch, remaining, restoreLocal } from "./autosave";
 import { compareRows, humanize } from "./compare";
 
 describe("Setup autosave", () => {
+  it("keeps the first request until the same words are saved", () => {
+    expect(remaining({ firstRequest: "Three cleaners in 21 days" }, {})).toEqual({ firstRequest: "Three cleaners in 21 days" });
+    expect(isEmpty(remaining({ firstRequest: "Three cleaners" }, { firstRequest: "Three cleaners" }))).toBe(true);
+    expect(mergePatch({ firstRequest: "old" }, { firstRequest: "new" }).firstRequest).toBe("new");
+  });
   it("merges newer edits over older ones field by field", () => {
     expect(mergePatch({ facts: { "company.location": "Austin" }, priority: "sales" }, { facts: { "contact.phone": "512" }, company: { name: "A" } })).toEqual({ priority: "sales", facts: { "company.location": "Austin", "contact.phone": "512" }, company: { name: "A" } });
   });
