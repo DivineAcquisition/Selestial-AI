@@ -114,8 +114,8 @@ Decided December 14, 2026 (Owner, "Expand only and honor existing"):
   Operate subscription that started before `before`, and records `billing.commitment_recorded`. The grant
   applies only on Operate or Expand (`bonusApplies`), and only once Prospector is released: until then it
   opens nothing.
-- **Before deploying, set `PROSPECTOR_OPERATE_COMMITMENT.before` to the actual ship date.** It is
-  December 16, 2026 in this change.
+- `PROSPECTOR_OPERATE_COMMITMENT.before` is the end of the ship day, December 14, 2026, Pacific time
+  (08:00 UTC on December 15): an Operate subscription that started before then holds the commitment.
 - **Not done:** the Autumn catalog still lists Prospector on Operate. Pushing the catalog change is a live
   billing change and needs the Owner's approval. The public pricing page reads `publicCatalog.ts` and shows
   Prospector with Expand after deploy.
@@ -169,7 +169,7 @@ The plan-policy change adds:
 
 - **Rollout:** ships with the normal deploy. It only refuses writes the plan never included. Check after
   deploy that no paying company holds records in an agent its plan leaves out (Staff console, by agent).
-- **Plan-policy rollout**, in this order: (1) set `PROSPECTOR_OPERATE_COMMITMENT.before`; (2) deploy;
+- **Plan-policy rollout**, in this order: (1) the cutoff is set to the ship day; (2) deploy;
   (3) after the next billing sync, check Staff › Effective access for each Operate company: a Prospector grant
   where it subscribed before the change, none after; check that no company with live work reads `needs_plan`;
   check objective counts against the new limits (none are stopped: only new starts and resumes are held);

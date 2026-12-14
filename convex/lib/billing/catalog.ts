@@ -180,9 +180,11 @@ export function planIncludesAgent(plan: PlanId | null, agent: AgentId): boolean 
  * Prospector once Prospector is released, only while the company is on Operate or higher, and nothing else.
  *
  * `before`: an Operate subscription that started before this moment holds the commitment. Set to the day the change
- * that moved Prospector to Expand ships; a later Operate subscription was never shown Prospector on Operate.
+ * that moved Prospector to Expand ships; a later Operate subscription was never shown Prospector on Operate. It shipped
+ * on December 14, 2026; the cutoff is the end of that day in Pacific time (08:00 UTC on December 15), so nobody who
+ * bought Operate that day is left out.
  */
-export const PROSPECTOR_OPERATE_COMMITMENT = { agent: "prospector" as AgentId, version: "2026-12-14.1", before: Date.UTC(2026, 11, 16), plans: ["operate", "expand"] as readonly PlanId[] } as const;
+export const PROSPECTOR_OPERATE_COMMITMENT = { agent: "prospector" as AgentId, version: "2026-12-14.1", before: Date.UTC(2026, 11, 15, 8), plans: ["operate", "expand"] as readonly PlanId[] } as const;
 
 type Bonus = { agent: string; reason?: string };
 
