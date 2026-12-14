@@ -26,7 +26,7 @@ import { RELEASE_STATE_WORDS, type ReleasablePlanId, type ReleaseState } from ".
 type Tab = "overview" | "waitlist" | "releases";
 const day = (at: number | null | undefined) => (at ? new Date(at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "—");
 const usd = (cents: number) => `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
-const PLAN_NAME: Record<ReleasablePlanId, string> = { essentials: "Essentials", operate: "Operate", expand: "Expand", enterprise: "Enterprise" };
+const PLAN_NAME: Record<ReleasablePlanId, string> = { essentials: "Launch", operate: "Operate", expand: "Expand", enterprise: "Enterprise" };
 
 export function SubscriptionsWorkspace({ tab }: { tab: Tab }) {
   return (

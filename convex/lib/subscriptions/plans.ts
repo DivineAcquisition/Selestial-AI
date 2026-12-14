@@ -197,13 +197,13 @@ export const TIER_COPY: Record<TierId, TierCopy> = {
     cta: { label: "Explore AI Recruiter", kind: "recruiter" },
   },
   essentials: {
-    name: "Essentials",
+    name: "Launch",
     tagline: "Get established.",
     positioning: "For cleaning companies getting established.",
     outcome: "Acquire customers, hire cleaners and coordinate appointments without immediately building an administrative team.",
     description: "Three AI agents to help you generate bookings, hire cleaners and coordinate your schedule.",
     badge: null,
-    cta: { label: "Get Started", kind: "checkout" },
+    cta: { label: "Get Started with Launch", kind: "checkout" },
   },
   operate: {
     name: "Operate",

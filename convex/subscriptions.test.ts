@@ -89,7 +89,7 @@ describe("plan availability", () => {
     const owner = await company(t, "owner-n", "November Cleaning");
     const tester = await company(t, "owner-t", "Test Cleaning");
     await t.run((ctx) => ctx.db.patch(tester.companyId, { excludeFromCounts: true }));
-    expect(await refusal(owner.as.mutation(api.billing.startPlanChange, { companyId: owner.companyId, plan: "essentials" }))).toMatch(/Essentials isn't available to new companies yet/);
+    expect(await refusal(owner.as.mutation(api.billing.startPlanChange, { companyId: owner.companyId, plan: "essentials" }))).toMatch(/Launch isn't available to new companies yet/);
     const testIntent = await tester.as.mutation(api.billing.startPlanChange, { companyId: tester.companyId, plan: "essentials" });
     await settle(t);
     expect((await intentOf(t, testIntent)).stage).toBe("awaiting_confirmation");
@@ -198,7 +198,7 @@ describe("the limits exemption", () => {
     expect((await exemption()).endedAt).toBeUndefined();
     billing.seed(owner.companyId, { plan: "essentials" });
     await sync(t, owner.companyId);
-    expect(await exemption()).toMatchObject({ endedReason: "Moved to Essentials." });
+    expect(await exemption()).toMatchObject({ endedReason: "Moved to Launch." });
     // Back on Operate later: a new subscription, so the new limits apply. The ended record is kept.
     billing.seed(owner.companyId, { plan: "operate" });
     await sync(t, owner.companyId);

@@ -10,7 +10,7 @@ describe("plan names", () => {
   });
 
   it("name nothing for no plan or a retired staff-set value", () => {
-    expect(planName("essentials")).toBe("Essentials");
+    expect(planName("essentials")).toBe("Launch");
     expect(planName(null)).toBeNull();
     expect(planName("growth")).toBeNull();
     expect(planName("scale")).toBeNull();
