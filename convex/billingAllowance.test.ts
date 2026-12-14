@@ -211,9 +211,23 @@ describe("billing allowances and purchase returns", () => {
       expect(drift.blocking.join("\n")).toMatch(/messaging_top_up.*never edited in place/);
     });
 
+    it("plans Essentials as a new plan in the same group, added without touching a live plan", () => {
+      const planned = plannedCatalog(env);
+      const essentials = planned.plans.find((row) => row.id === "essentials")!;
+      expect(essentials).toMatchObject({ name: "Essentials", group: "selestial", monthlyCents: 12900 });
+      expect(essentials.items.map((item) => item.featureId)).toEqual(["selestial_credits", "agent_sales", "agent_recruiter", "agent_dispatch", "feature_client_triage"]);
+      expect(essentials.items[0]).toMatchObject({ included: 1500, reset: "month" });
+      // Live Autumn has no Essentials yet: the push adds it and its feature flag, and refuses nothing.
+      const drift = catalogDrift(planned, { plans: [{ id: "operate", price: { amount: 299 }, items: [{ feature_id: "selestial_credits", included: 5000 }] }], features: [{ id: "selestial_credits" }] });
+      expect(drift.blocking).toEqual([]);
+      expect(drift.additions).toContain('New plan "essentials" (Essentials).');
+      expect(drift.additions).toContain('New feature "feature_client_triage".');
+      expect(plannedCatalog({ ...env, SELESTIAL_ESSENTIALS_CREDITS: "400" }).plans.find((row) => row.id === "essentials")!.items[0]).toMatchObject({ included: 400 });
+    });
+
     it("builds Recruiter and the credit packs from the approved values only", () => {
       const planned = plannedCatalog(env);
-      expect(planned.plans.map((row) => row.id)).toEqual(["operate", "operate_early", "expand", "recruiter", "recruiter_intro", "recruiter_free", "credit_pack_10", "credit_pack_25", "credit_pack_50", "credit_pack_100", "messaging_top_up"]);
+      expect(planned.plans.map((row) => row.id)).toEqual(["essentials", "operate", "operate_early", "expand", "recruiter", "recruiter_intro", "recruiter_free", "credit_pack_10", "credit_pack_25", "credit_pack_50", "credit_pack_100", "messaging_top_up"]);
       const credits = (id: string) => planned.plans.find((row) => row.id === id)!.items.find((item) => item.featureId === "selestial_credits");
       expect(credits("recruiter")).toMatchObject({ included: 650, reset: "month" });
       expect(credits("recruiter_intro")).toMatchObject({ included: 650 });

@@ -57,6 +57,8 @@ export const PUBLIC_QUERY_FILES = [
   "convex/prospectorOptOut.ts",
   // The signup screen's Terms checkbox: the current Terms' document id, title and effective date only, the same for everyone.
   "convex/agreements.ts",
+  // The pricing page: which plans are shown and how, and only the prices a prospective customer may see (never Expand's internal price).
+  "convex/subscriptions.ts",
 ] as const;
 
 /** A `publicQuery` anywhere except the reviewed files is a violation. */

@@ -14,8 +14,12 @@
  */
 import { AGENT_CATALOG, AGENT_IDS, APPROVED_INCLUDED_CREDITS, AUTUMN, CREDIT_PACKS, EARLY_OFFER, PLAN_FEATURES, PLANS, RECRUITER_FREE, RECRUITER_INTRO, type PlanId } from "../convex/lib/billing/catalog";
 
-/** Bump when the planned catalog changes. Recorded in docs/billing/08-audit-2026-12.md with what changed. */
-export const CATALOG_VERSION = "2026-12-10.1";
+/**
+ * Bump when the planned catalog changes. Recorded in docs/billing/08-audit-2026-12.md with what changed.
+ * 2026-12-13.1: adds the "essentials" plan ($129, 1,500 credits, Sales, Recruiter, Dispatch) and the client triage flag
+ * (docs/billing/12-subscription-architecture-ledger.md). Planned only: nothing is pushed without the Owner's approval.
+ */
+export const CATALOG_VERSION = "2026-12-13.1";
 
 export type PlannedFeature = { id: string; name: string; type: "boolean" | "metered" };
 export type PlannedItem = { featureId: string; included?: number; reset?: "month"; price?: { amount: number; billingUnits: number; interval: "one_off"; billingMethod: "prepaid" } };
@@ -45,6 +49,8 @@ export function plannedCatalog(env: Record<string, string | undefined> = process
   const expandCredits = positive(env, "SELESTIAL_EXPAND_CREDITS") ?? operateCredits * 2;
   // Approved December 8, 2026 (catalog.ts). The variable overrides it for the sandbox only.
   const recruiterCredits = positive(env, "SELESTIAL_RECRUITER_CREDITS") ?? APPROVED_INCLUDED_CREDITS.recruiter;
+  // The Owner's pricing brief (December 2026): 1,500 a month. The variable overrides it for the sandbox only.
+  const essentialsCredits = positive(env, "SELESTIAL_ESSENTIALS_CREDITS") ?? APPROVED_INCLUDED_CREDITS.essentials;
 
   const features: PlannedFeature[] = [
     { id: AUTUMN.credits, name: "Selestial Credits", type: "metered" },
@@ -72,6 +78,9 @@ export function plannedCatalog(env: Record<string, string | undefined> = process
   });
 
   const plans: PlannedPlan[] = [
+    // Essentials (new in 2026-12-13.1): its own plan id in the same group, so moving between Recruiter, Essentials,
+    // Operate and Expand is an upgrade or a scheduled downgrade of one subscription, never a second one.
+    subscription("essentials", essentialsCredits),
     subscription("operate", operateCredits),
     // The early-user price of Operate ($199): same group, credits, agents and features as Operate, plus the
     // early-user bonus agent (catalog.ts EARLY_BONUS_AGENTS), which the live version already lists.

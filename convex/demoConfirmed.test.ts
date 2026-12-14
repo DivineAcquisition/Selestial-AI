@@ -387,6 +387,17 @@ describe("demo confirmation and the Recruiter introductory month", () => {
       expect(await view(t, owner.key)).toMatchObject({ offer: { state: "closed" } });
       expect(await refusal(owner.as.mutation(api.recruiterOffer.start, { companyId: owner.companyId }))).toMatch(/isn't open yet/);
     });
+
+    it("tells an Essentials company Recruiter is included, and never offers it Recruiter at $39", async () => {
+      const t = start();
+      const essentials = await company(t, "owner-essentials", "Essentials Cleaning");
+      billing.seed(essentials.companyId, { plan: "essentials" });
+      await t.action(internal.billing.syncCompany, { companyId: essentials.companyId });
+      expect(await essentials.as.query(api.recruiterOffer.state, { companyId: essentials.companyId })).toMatchObject({ eligibility: "included", regular: false });
+      expect(await refusal(essentials.as.mutation(api.recruiterOffer.start, { companyId: essentials.companyId }))).toMatch(/included/);
+      expect(await refusal(essentials.as.mutation(api.recruiterOffer.startRegular, { companyId: essentials.companyId }))).toMatch(/included/);
+      expect(billing.state.calls.filter((call) => call.path.endsWith("/attach"))).toEqual([]);
+    });
   });
 
   describe("starting from the landing page", () => {

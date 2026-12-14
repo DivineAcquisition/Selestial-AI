@@ -61,6 +61,7 @@ import { agentChatTables } from "./agents/chat/schema";
 import { agentRuntimeTables } from "./agents/runtime/schema";
 import { planTables } from "./lib/plans/schema";
 import { objectiveTables } from "./lib/objectives/schema";
+import { subscriptionTables } from "./lib/subscriptions/schema";
 import { workflowTables } from "./lib/workflows/schema";
 import { intelligenceTables } from "./intelligence/schema";
 import { highlevelTables } from "./lib/highlevel/schema";
@@ -387,6 +388,8 @@ export default defineSchema({
   // ── Selestial's own prospects: the user-acquisition pipeline (convex/lib/prospects/schema.ts) ─────────
   ...prospectTables,
   ...growthTables,
+  // ── Subscriptions beyond Autumn: release controls, team limits, waitlists (convex/lib/subscriptions/schema.ts) ──
+  ...subscriptionTables,
 
   // ── Public site ────────────────────────────────────────────────────────────────────────────────
   earlyAccessRequests: defineTable({
@@ -544,7 +547,7 @@ export default defineSchema({
      * and "scale" are the retired, staff-set values: they grant nothing and are cleared by
      * billing.clearLegacyPlans.
      */
-    plan: v.optional(v.union(v.literal("operate"), v.literal("expand"), v.literal("recruiter"), v.literal("growth"), v.literal("scale"))),
+    plan: v.optional(v.union(v.literal("essentials"), v.literal("operate"), v.literal("expand"), v.literal("recruiter"), v.literal("growth"), v.literal("scale"))),
     /**
      * Agents a company has beyond its plan, and why. Today only Quality, for a company that claimed an
      * early-user place: kept for good, also after its 12 months at $199 (the Owner's decision of November 23,

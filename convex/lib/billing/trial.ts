@@ -21,7 +21,7 @@ export function operateTrialOn(env: Record<string, string | undefined> = process
   return env.OPERATE_TRIAL?.trim().toLowerCase() === "on";
 }
 
-const FULL_AUTUMN_PLANS: readonly string[] = [AUTUMN.plans.operate, AUTUMN.plans.expand, AUTUMN.earlyPlan];
+const FULL_AUTUMN_PLANS: readonly string[] = [AUTUMN.plans.essentials, AUTUMN.plans.operate, AUTUMN.plans.expand, AUTUMN.earlyPlan];
 
 export type TrialVerdict = { eligible: true; days: number; holiday: boolean } | { eligible: false; why: "off" | "on_full_plan" | "paid_before" | "used" };
 
