@@ -107,6 +107,12 @@ integrations: each page says there is no live connection and moving over is an e
 - What Selestial does comes from the site's own content (agents, plan price, the migration's `DATASET_INFO` and
   export guides), so a page can't say more than the rest of the site.
 - Every page says where the other product may suit a company better.
+- "At a glance" (`AT_A_GLANCE`) puts Selestial and all three in one short table, on `/compare` and at the top of
+  each page with that product's column highlighted. A yes/no is given only where the maker's pages say so; where
+  they say nothing the cell reads "Not described", and Selestial's own gaps (no phone answering today) are shown.
+- No other company's logo is shown. Their logos are their trademarks, and a row of them would look like the
+  integrations wall. Each product gets a neutral grey tile with its initials (`monogram`), its name written beside
+  it; Selestial uses its own app icon. Use a real logo only with that company's written permission.
 - Re-read the sources and update `CHECKED_ON` when a product changes; the sitemap dates the pages from it.
   `src/lib/marketing/compare.test.ts` holds these rules.
 
