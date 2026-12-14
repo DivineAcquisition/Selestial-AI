@@ -11,11 +11,15 @@
  */
 import { v } from "convex/values";
 
+import type { Id } from "./_generated/dataModel";
+import { internalMutation, type MutationCtx } from "./_generated/server";
+
 import { billingState } from "./lib/billing/access";
 import { APPROVED_INCLUDED_CREDITS, HOLIDAY_OFFER, OPERATE_TRIAL, PLANS } from "./lib/billing/catalog";
 import { holidayOfferOn, operateTrialOn } from "./lib/billing/trial";
 import { publicQuery, staffMutation, staffQuery } from "./lib/builders";
 import { userError } from "./lib/errors";
+import { capabilitiesOf } from "./lib/support/catalog";
 import { grantLaunchExemptions } from "./lib/subscriptions/limits";
 import { CORE_PLANS, priceVisible, RELEASABLE_PLANS, RELEASE_DEFAULTS, RELEASE_STATE_WORDS, shownPublicly, waitlistOnly, type ReleasablePlanId, type ReleaseState } from "./lib/subscriptions/plans";
 import { releaseRow, releaseStates } from "./lib/subscriptions/release";
@@ -100,38 +104,88 @@ const ALLOWED: Record<ReleasablePlanId, readonly ReleaseState[]> = {
   enterprise: ["draft", "waitlist", "retired"],
 };
 
+const releaseArgs = {
+  plan: releasablePlanValidator,
+  state: releaseStateValidator,
+  reason: v.string(),
+  /**
+   * Expand to invitation only or public: the Owner reviewed Expand's economics first (the Owner's brief, section 13:
+   * "Present the findings to me before any future commercial release of Expand"). Staff confirm that here.
+   */
+  expandEconomicsReviewed: v.optional(v.boolean()),
+  /** Essentials to public: its Autumn plan exists and a checkout was verified. Staff confirm that here. */
+  checkoutVerified: v.optional(v.boolean()),
+};
+
+type ReleaseArgs = { plan: ReleasablePlanId; state: ReleaseState; reason: string; expandEconomicsReviewed?: boolean; checkoutVerified?: boolean };
+
+/** One release change, the same rules and audit wherever it is made from. `by` is the staff member it is recorded against. */
+async function applyRelease(ctx: MutationCtx, by: Id<"staff">, args: ReleaseArgs) {
+  const reason = args.reason.trim();
+  if (reason.length < 10 || reason.length > 500) throw userError("Say why, in 10 to 500 characters. The reason is kept with the change.");
+  if (!ALLOWED[args.plan].includes(args.state)) throw userError(`${args.plan === "enterprise" ? "Enterprise" : PLANS[args.plan].name} can't be put in that state.`);
+  if (args.plan === "expand" && (args.state === "public" || args.state === "invitation_only") && args.expandEconomicsReviewed !== true) throw userError("Expand opens only after the Owner has reviewed its economics. Confirm that before releasing it.");
+  if ((args.plan === "essentials" || args.plan === "expand") && args.state === "public" && args.checkoutVerified !== true) throw userError("Confirm that the plan exists in Autumn and a checkout was verified before making it public.");
+  const row = await releaseRow(ctx, args.plan);
+  const from = row?.state ?? RELEASE_DEFAULTS[args.plan];
+  if (from === args.state) return { changed: false, exemptionsGranted: null };
+  const now = Date.now();
+  // Essentials' first public release is its launch: the team limits start, and companies already on Operate or
+  // Expand are recorded as exempt in the same transaction, so no company is ever limited without its record.
+  const launching = args.plan === "essentials" && args.state === "public" && row?.firstPublicAt === undefined;
+  const exemptionsGranted = launching ? await grantLaunchExemptions(ctx, now) : null;
+  const firstPublicAt = row?.firstPublicAt ?? (args.state === "public" ? now : undefined);
+  if (row) await ctx.db.patch(row._id, { state: args.state, changedAt: now, changedBy: by, reason, ...(firstPublicAt !== undefined ? { firstPublicAt } : {}) });
+  else await ctx.db.insert("planReleases", { plan: args.plan, state: args.state, changedAt: now, changedBy: by, reason, ...(firstPublicAt !== undefined ? { firstPublicAt } : {}) });
+  await ctx.db.insert("planReleaseEvents", { plan: args.plan, from, to: args.state, at: now, by, reason, ...(exemptionsGranted !== null ? { exemptionsGranted } : {}) });
+  return { changed: true, exemptionsGranted };
+}
+
 export const setRelease = staffMutation({
-  args: {
-    plan: releasablePlanValidator,
-    state: releaseStateValidator,
-    reason: v.string(),
-    /**
-     * Expand to invitation only or public: the Owner reviewed Expand's economics first (the Owner's brief, section 13:
-     * "Present the findings to me before any future commercial release of Expand"). Staff confirm that here.
-     */
-    expandEconomicsReviewed: v.optional(v.boolean()),
-    /** Essentials to public: its Autumn plan exists and a checkout was verified. Staff confirm that here. */
-    checkoutVerified: v.optional(v.boolean()),
-  },
+  args: releaseArgs,
   capability: "billing.adjust",
-  handler: async (ctx, args) => {
-    const reason = args.reason.trim();
-    if (reason.length < 10 || reason.length > 500) throw userError("Say why, in 10 to 500 characters. The reason is kept with the change.");
-    if (!ALLOWED[args.plan].includes(args.state)) throw userError(`${args.plan === "enterprise" ? "Enterprise" : PLANS[args.plan].name} can't be put in that state.`);
-    if (args.plan === "expand" && (args.state === "public" || args.state === "invitation_only") && args.expandEconomicsReviewed !== true) throw userError("Expand opens only after the Owner has reviewed its economics. Confirm that before releasing it.");
-    if ((args.plan === "essentials" || args.plan === "expand") && args.state === "public" && args.checkoutVerified !== true) throw userError("Confirm that the plan exists in Autumn and a checkout was verified before making it public.");
-    const row = await releaseRow(ctx, args.plan);
-    const from = row?.state ?? RELEASE_DEFAULTS[args.plan];
-    if (from === args.state) return { changed: false, exemptionsGranted: null };
-    const now = Date.now();
-    // Essentials' first public release is its launch: the team limits start, and companies already on Operate or
-    // Expand are recorded as exempt in the same transaction, so no company is ever limited without its record.
-    const launching = args.plan === "essentials" && args.state === "public" && row?.firstPublicAt === undefined;
-    const exemptionsGranted = launching ? await grantLaunchExemptions(ctx, now) : null;
-    const firstPublicAt = row?.firstPublicAt ?? (args.state === "public" ? now : undefined);
-    if (row) await ctx.db.patch(row._id, { state: args.state, changedAt: now, changedBy: ctx.staff._id, reason, ...(firstPublicAt !== undefined ? { firstPublicAt } : {}) });
-    else await ctx.db.insert("planReleases", { plan: args.plan, state: args.state, changedAt: now, changedBy: ctx.staff._id, reason, ...(firstPublicAt !== undefined ? { firstPublicAt } : {}) });
-    await ctx.db.insert("planReleaseEvents", { plan: args.plan, from, to: args.state, at: now, by: ctx.staff._id, reason, ...(exemptionsGranted !== null ? { exemptionsGranted } : {}) });
-    return { changed: true, exemptionsGranted };
+  handler: async (ctx, args) => applyRelease(ctx, ctx.staff._id, args),
+});
+
+/**
+ * The same change from an operator's terminal, for whoever holds the production deploy key:
+ *
+ *   npx convex run --prod subscriptions:setReleaseAsOperator '{"plan":"essentials","state":"public","reason":"…","checkoutVerified":true,"staffEmail":"…"}'
+ *
+ * Internal, so no browser or signed-in person can call it. It is recorded against the named staff member, who must be
+ * active and hold billing.adjust, exactly as if they had made it in Staff › Subscriptions › Releases.
+ */
+/**
+ * Launch's first public release, run once by the production deploy (scripts/build.mjs) on the Owner's instruction of
+ * December 14, 2026: the plan is live in Autumn and Stripe and its checkout was verified (docs/billing/09-catalog-process.md).
+ * It does nothing once Launch has ever been public, so a later withdrawal by staff is never undone by a deploy. Recorded
+ * against the earliest-added active staff member holding billing.adjust, or else the earliest active admin.
+ */
+export const launchEssentialsOnce = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    const row = await releaseRow(ctx, "essentials");
+    if (row?.firstPublicAt !== undefined) return { changed: false, exemptionsGranted: null, note: "Launch has already been public." };
+    const active = (await ctx.db.query("staff").take(500)).filter((item) => item.status === "active").sort((a, b) => a.addedAt - b.addedAt);
+    const by = active.find((item) => capabilitiesOf(item).has("billing.adjust")) ?? active.find((item) => item.role === "admin");
+    if (!by) throw userError("No active staff member to record Launch's release against.");
+    const result = await applyRelease(ctx, by._id, {
+      plan: "essentials",
+      state: "public",
+      reason: "Launch live in Autumn and Stripe, checkout verified December 14, 2026; released at deploy on the Owner's instruction.",
+      checkoutVerified: true,
+    });
+    return { ...result, note: `Recorded against ${by.email}.` };
+  },
+});
+
+export const setReleaseAsOperator = internalMutation({
+  args: { ...releaseArgs, staffEmail: v.string() },
+  handler: async (ctx, { staffEmail, ...args }) => {
+    const email = staffEmail.trim().toLowerCase();
+    const staff = await ctx.db.query("staff").withIndex("by_email", (q) => q.eq("email", email)).first();
+    if (!staff || staff.status !== "active") throw userError("No active staff member has that email.");
+    if (!capabilitiesOf(staff).has("billing.adjust")) throw userError("That staff member can't change plan releases (billing.adjust).");
+    return applyRelease(ctx, staff._id, args);
   },
 });
