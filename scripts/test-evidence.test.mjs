@@ -61,7 +61,13 @@ describe("test evidence", () => {
   });
 
   it("finds a focused test", () => {
-    expect(focusedFiles([{ file: "a", text: "it.only('x', () => {})" }, { file: "b", text: "describe.only (" }, { file: "c", text: "it('only works', () => {})" }])).toEqual(["a", "b"]);
+    // Joined at run time: written out whole, these samples would make this file look focused to the check it tests.
+    const focus = (name, rest) => [name, `only${rest}`].join(".");
+    expect(focusedFiles([{ file: "a", text: focus("it", "('x', () => {})") }, { file: "b", text: focus("describe", " (") }, { file: "c", text: "it('only works', () => {})" }])).toEqual(["a", "b"]);
+  });
+
+  it("does not count this file's own samples as a focused test", () => {
+    expect(focusedFiles([{ file: "scripts/test-evidence.test.mjs", text: read(new URL(import.meta.url), "utf8") }])).toEqual([]);
   });
 
   it("selects the files Vitest includes", () => {
