@@ -1,0 +1,19 @@
+# Whether this CI job has anything to check for this change (scripts/change-scope.mjs). Runs before Node is set up,
+# with the runner's own Node: the script uses nothing but Node's built-ins. On pull requests a job whose work the
+# change cannot affect skips its steps and says why; on `main` and manual runs every job always runs.
+name: Change scope for one job
+description: Decides whether a CI job runs its checks for this change.
+inputs:
+  job:
+    description: The job's key in scripts/change-scope.mjs JOBS (lint, typecheck_app, typecheck_convex, tests, build, interactions, journeys).
+    required: true
+outputs:
+  run:
+    description: "'true' when the job must run its checks."
+    value: ${{ steps.scope.outputs.run }}
+runs:
+  using: composite
+  steps:
+    - id: scope
+      shell: bash
+      run: node scripts/change-scope.mjs job "${{ inputs.job }}"

@@ -1,0 +1,30 @@
+# Node and the project's dependencies, shared by every CI job (docs/foundation/10-delivery-pipeline.md).
+#
+# node_modules is cached under a key made of the OS, CPU, the exact Node version and the hashes of package.json
+# and package-lock.json. Only an exact match is restored (no partial fallback), so a changed lockfile, Node
+# version or runner image always installs fresh with `npm ci`. A cache holds only what `npm ci` installs from the
+# public registry: CI holds no provider secret, and nothing is installed with one.
+name: Set up Node and dependencies
+description: Checks out nothing; installs Node 24 and restores or installs node_modules.
+outputs:
+  cache-hit:
+    description: Whether node_modules came from the cache.
+    value: ${{ steps.modules.outputs.cache-hit }}
+runs:
+  using: composite
+  steps:
+    - id: node
+      uses: actions/setup-node@v4
+      with:
+        node-version: 24
+    - id: modules
+      uses: actions/cache@v4
+      with:
+        path: node_modules
+        key: node-modules-${{ runner.os }}-${{ runner.arch }}-node${{ steps.node.outputs.node-version }}-${{ hashFiles('package.json', 'package-lock.json') }}
+    - if: steps.modules.outputs.cache-hit != 'true'
+      shell: bash
+      run: npm ci --no-audit --no-fund
+    - shell: bash
+      run: |
+        echo "node_modules: $([ '${{ steps.modules.outputs.cache-hit }}' = 'true' ] && echo 'restored from cache' || echo 'installed with npm ci')" >> "$GITHUB_STEP_SUMMARY"

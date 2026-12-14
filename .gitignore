@@ -56,3 +56,6 @@ convex/tutorialDemo.ts
 
 # Local preview of tutorial media (production files live in Vercel Blob)
 public/tutorial-media/
+
+# Compiler state cached by CI (.github/workflows/ci.yml)
+/.cache/

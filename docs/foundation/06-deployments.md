@@ -22,13 +22,21 @@ was lost, but the work had to be redeployed.
    and `CONVEX_DEPLOY_KEY` set, it runs `npx convex deploy --cmd "node scripts/next-build.mjs"`. Convex's
    order is: **run the command first** (the site build, given the live backend's address), **then** type-check
    and push the functions and schema (`npx convex deploy --help`, steps 1 to 5; `convex/src/cli/lib/deploy2.ts`).
+   The command builds the site and runs the release gate at the same time, and succeeds only when CI has passed
+   on this exact commit (`docs/launch/release-checks.md`). Because the gate proves CI's type checks passed, the
+   site build and the Convex push skip their own (`--typecheck disable`; `scripts/build-plan.mjs`).
    Vercel publishes the built site only after the whole script exits successfully.
+   - The release gate does not pass (failed, cancelled or missing checks, a timeout, or a newer commit on
+     `main`): the site build is stopped, nothing is pushed, the previous site and backend stay live.
    - The site fails to build: nothing is pushed, the previous site and backend stay live.
    - The backend fails its type check or schema check: the build fails, the site just built is not published,
      and the previous site and backend stay live.
    - Both succeed: the new backend is live at once; the new site follows when Vercel finishes publishing.
 3. Preview builds (pull requests) and local builds only run `next build`. A preview never deploys a
-   backend, even if it can see the key.
+   backend, even if it can see the key, and skips the site's type check (CI checks every pull request).
+4. A commit that changes only documentation since the last successful deployment is not built at all
+   (`vercel.json` `ignoreCommand`, `scripts/vercel-ignore-build.mjs`). Timings for every stage:
+   `docs/foundation/10-delivery-pipeline.md`.
 
 Without `CONVEX_DEPLOY_KEY` in Vercel's production settings, step 2 builds the site only, as before, and the
 backend has to be deployed by hand from `main`.
@@ -55,7 +63,8 @@ previous site in Vercel leaves the new backend running, and it only works if tha
 previous site.
 
 A Vercel **Redeploy** of an older production commit is not a rollback: it runs this build again, so it
-pushes that commit's **old backend code** to the live backend. Use **Promote** (or Instant Rollback) to go
+would push that commit's **old backend code** to the live backend. The release gate stops such a build because
+the commit is no longer the head of `main` (unless `RELEASE_GATE_ALLOW_SUPERSEDED` names it). Use **Promote** (or Instant Rollback) to go
 back to an earlier site without touching the backend.
 
 ## One-time setup (the Owner, in the dashboards)

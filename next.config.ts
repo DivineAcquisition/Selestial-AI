@@ -30,6 +30,13 @@ function convexSite(): string | null {
 const nextConfig: NextConfig = {
   // The settings filled from plain names above, built into the code like any NEXT_PUBLIC_ setting.
   env: publicSettings.filled,
+  // `next build` type-checks the whole project: 5.3 of the production build's 19 minutes on December 14, 2026.
+  // It skips that step only when scripts/build.mjs says the same commit's types are checked elsewhere
+  // (SELESTIAL_BUILD_TYPECHECK=skip): the production build, which publishes nothing and pushes no backend until
+  // the release gate has seen CI's type checks pass on this exact commit; CI's own build job, which runs beside
+  // CI's type-check job; and previews, which deploy no backend and whose pull request CI checks. `next dev` and a
+  // plain `next build` check types as before. docs/foundation/10-delivery-pipeline.md.
+  typescript: { ignoreBuildErrors: process.env.SELESTIAL_BUILD_TYPECHECK === "skip" },
   // Google's return after an Owner allows access lands on Selestial's own domain, which Google can verify, and
   // is passed straight through to the backend that handles it (convex/lib/google/oauth.ts, redirectUri). The
   // backend's answer, a redirect into the app, comes back to the browser unchanged. Nothing is read or kept here.
