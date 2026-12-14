@@ -67,7 +67,7 @@ const WAYS: readonly { id: View; label: string }[] = [
   { id: "preview", label: "Preview" },
 ];
 
-export function WorkflowView({ flow, label, changed, inspect, className }: { flow: FlowDefinition; label: string; /** Step ids a draft changes: marked "Changed" in both views. */ changed?: readonly string[]; /** What opens with a step, in both views. */ inspect?: Inspect; className?: string }) {
+export function WorkflowView({ flow, label, changed, inspect, className, listOnly = false }: { flow: FlowDefinition; label: string; /** Step ids a draft changes: marked "Changed" in both views. */ changed?: readonly string[]; /** What opens with a step, in both views. */ inspect?: Inspect; className?: string; /** No Map: the screen draws the workflow on its own canvas (the workflow builder). */ listOnly?: boolean }) {
   const [view, setView] = useState<View>("list");
   // A walk belongs to the definition it walked: a changed draft starts it again.
   const [walked, setWalked] = useState<{ flow: FlowDefinition; walk: Walk } | null>(null);
@@ -75,12 +75,13 @@ export function WorkflowView({ flow, label, changed, inspect, className }: { flo
   const onWalk = (next: Walk) => setWalked({ flow, walk: next });
   const trail = trailOf(walk);
   const restart = () => setWalked(null);
+  // With listOnly the screen draws the workflow on its own canvas, so there is no Map to choose.
   const toggle = (narrow: boolean) => (
     <LayoutToggle
       label={`Show ${label.toLowerCase()} as`}
-      value={narrow && view === "map" ? "list" : view}
+      value={(narrow || listOnly) && view === "map" ? "list" : view}
       onChange={setView}
-      options={narrow ? WAYS.filter((way) => way.id !== "map") : WAYS}
+      options={narrow || listOnly ? WAYS.filter((way) => way.id !== "map") : WAYS}
     />
   );
   return (

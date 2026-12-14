@@ -1,5 +1,8 @@
 # Workflow map (AI Elements)
 
+> The three Workflows sections now edit on the builder canvas ([11](11-builder-canvas.md)), and their "How it works"
+> list has no Map choice. The read-only map below is still used for Dispatch's cover sequence in Coverage & Escalations.
+
 A workflow can be read as a list or as a map. Both are drawn from one definition, so they always agree. The
 first one shipped is Dispatch's cover sequence: **Dispatch → Playbook → Coverage & Escalations → "When a
 confirmed cleaner drops out"**, with a **List | Map** choice above it.

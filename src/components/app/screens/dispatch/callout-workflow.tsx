@@ -16,12 +16,15 @@ import { Field, FormError, TextArea, useRun } from "@/components/app/form";
 import { useUnsavedWarning } from "@/components/app/settings/save-bar";
 import { Panel } from "@/components/app/shell";
 import { useNow } from "@/components/app/use-now";
+import { WorkflowBuilder } from "@/components/app/workflows/builder/workflow-builder";
 import { RevisionList, RunResults, RunningControls, type Outcomes } from "@/components/app/workflows/parts";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { NumberField } from "@/components/ui/fields";
-import { Checkbox, Select } from "@/components/ui/selection";
+import { Select } from "@/components/ui/selection";
 import { Skeleton } from "@/components/ui/skeleton";
+import { CALLOUT_SPEC } from "@/lib/app/builder/callout";
+import type { BuilderGraph, BuilderNode, Config } from "@/lib/app/builder/model";
 import { coverFlow } from "@/lib/app/dispatch-flows";
 import { clock, whenLabel } from "@/lib/app/format";
 
@@ -31,33 +34,52 @@ import { CALLOUT_LIMITS, calloutChanges, FIELD_STEPS, type CalloutSettings } fro
 type Callout = FunctionReturnType<typeof api.workflows.callout>;
 type TestResult = FunctionReturnType<typeof api.workflows.testRun>;
 
-type Form = { offerMinutes: string; within: "any" | "limit"; withinHours: string; asks: "any" | "limit"; maxAttempts: string; careUpdate: boolean };
+/** The builder's drawing of the steps. */
+type Form = { graph: BuilderGraph };
 
-const toForm = (settings: CalloutSettings): Form => ({
-  offerMinutes: String(settings.offerMinutes),
-  within: settings.withinHours === null ? "any" : "limit",
-  withinHours: String(settings.withinHours ?? 24),
-  asks: settings.maxAttempts === null ? "any" : "limit",
-  maxAttempts: String(settings.maxAttempts ?? 3),
-  careUpdate: settings.careUpdate,
-});
+const toForm = (settings: CalloutSettings): Form => ({ graph: CALLOUT_SPEC.toGraph(settings) });
 
-const whole = (text: string, limit: { min: number; max: number }) => {
-  const value = Number(text);
-  return text.trim() !== "" && Number.isInteger(value) && value >= limit.min && value <= limit.max ? value : null;
-};
-
-/** The settings the form describes, or what is wrong with it, in the words a person reads. */
+/** The settings the builder describes, or what is wrong with it, in the words a person reads. */
 export function readForm(form: Form): { settings: CalloutSettings | null; problems: string[] } {
-  const problems: string[] = [];
-  const offerMinutes = whole(form.offerMinutes, CALLOUT_LIMITS.offerMinutes);
-  if (offerMinutes === null) problems.push(`The time each cleaner has to answer must be a whole number of minutes from ${CALLOUT_LIMITS.offerMinutes.min} to ${CALLOUT_LIMITS.offerMinutes.max}.`);
-  const withinHours = form.within === "any" ? null : whole(form.withinHours, CALLOUT_LIMITS.withinHours);
-  if (form.within === "limit" && withinHours === null) problems.push(`The hours before the visit must be a whole number from ${CALLOUT_LIMITS.withinHours.min} to ${CALLOUT_LIMITS.withinHours.max}.`);
-  const maxAttempts = form.asks === "any" ? null : whole(form.maxAttempts, CALLOUT_LIMITS.maxAttempts);
-  if (form.asks === "limit" && maxAttempts === null) problems.push(`The number of cleaners asked must be a whole number from ${CALLOUT_LIMITS.maxAttempts.min} to ${CALLOUT_LIMITS.maxAttempts.max}.`);
-  if (problems.length || offerMinutes === null) return { settings: null, problems };
-  return { settings: { offerMinutes, withinHours, maxAttempts, careUpdate: form.careUpdate }, problems };
+  const compiled = CALLOUT_SPEC.compile(form.graph);
+  return { settings: compiled.value, problems: compiled.problems };
+}
+
+/** One step's own settings in the builder. */
+function CalloutStepFields({ node, set, canEdit }: { node: BuilderNode; set: (patch: Config) => void; canEdit: boolean }) {
+  if (node.type === "dropout") {
+    return (
+      <>
+        <Field label="Which drop-outs get these steps" hint="Earlier drop-outs are offered like any open visit: the regular answer time, no limit on asks, no alert.">
+          <Select value={String(node.config.within ?? "any")} onValueChange={(next) => set({ within: next ?? "any" })} options={[{ value: "any", label: "Every drop-out" }, { value: "limit", label: "Only close to the visit" }]} disabled={!canEdit} />
+        </Field>
+        {node.config.within === "limit" ? (
+          <Field label="Hours before the visit">
+            <NumberField value={String(node.config.withinHours ?? "")} onChange={(text) => set({ withinHours: text })} min={CALLOUT_LIMITS.withinHours.min} max={CALLOUT_LIMITS.withinHours.max} suffix="hours" disabled={!canEdit} className="w-40" />
+          </Field>
+        ) : null}
+      </>
+    );
+  }
+  if (node.type === "offer") {
+    return (
+      <>
+        <Field label="Time each cleaner has to answer" hint={`Dispatch’s cover answer time, also in Coverage & Escalations. From ${CALLOUT_LIMITS.offerMinutes.min} to ${CALLOUT_LIMITS.offerMinutes.max} minutes.`}>
+          <NumberField value={String(node.config.offerMinutes ?? "")} onChange={(text) => set({ offerMinutes: text })} min={CALLOUT_LIMITS.offerMinutes.min} max={CALLOUT_LIMITS.offerMinutes.max} suffix="minutes" disabled={!canEdit} className="w-40" />
+        </Field>
+        <Field label="Cleaners asked before you’re alerted" hint="Then you get an email naming each cleaner asked and what happened. The visit keeps its time.">
+          <Select value={String(node.config.asks ?? "any")} onValueChange={(next) => set({ asks: next ?? "any" })} options={[{ value: "any", label: "Everyone eligible" }, { value: "limit", label: "A set number" }]} disabled={!canEdit} />
+        </Field>
+        {node.config.asks === "limit" ? (
+          <Field label="How many cleaners">
+            <NumberField value={String(node.config.maxAttempts ?? "")} onChange={(text) => set({ maxAttempts: text })} min={CALLOUT_LIMITS.maxAttempts.min} max={CALLOUT_LIMITS.maxAttempts.max} suffix="cleaners" disabled={!canEdit} className="w-40" />
+          </Field>
+        ) : null}
+      </>
+    );
+  }
+  if (node.type === "care_update") return <p className="text-xs text-muted-foreground">It waits for a person to review it. Nothing goes to the customer on its own.</p>;
+  return null;
 }
 
 const same = (a: CalloutSettings, b: CalloutSettings) => a.offerMinutes === b.offerMinutes && a.withinHours === b.withinHours && a.maxAttempts === b.maxAttempts && a.careUpdate === b.careUpdate;
@@ -127,7 +149,6 @@ function Workflow({ data, published, onPublished }: { data: Callout; published: 
   const changes = calloutChanges(data.live.settings, shown);
   const flow = coverFlow({ backupOfferWindowMinutes: shown.offerMinutes, broadcastEnabled: data.broadcast.enabled, broadcastSize: data.broadcast.size, levels: data.levels, rule: { withinHours: shown.withinHours, maxAttempts: shown.maxAttempts, careUpdate: shown.careUpdate } });
   const changed = changedSteps(changes);
-  const set = (patch: Partial<Form>) => setForm((current) => ({ ...current, ...patch }));
   const draftVersion = data.draft?.version ?? null;
   const freshRun = result && result.draftVersion === draftVersion ? result : null;
   const stored = data.lastRun && (data.draft ? data.lastRun.matchesDraft : data.lastRun.matchesLive && data.lastRun.draftVersion === null) ? data.lastRun : null;
@@ -192,45 +213,15 @@ function Workflow({ data, published, onPublished }: { data: Callout; published: 
               });
             }}
           >
-            <div className="grid gap-4 @lg:grid-cols-2">
-              <div className="grid gap-2">
-                <Field label="Which drop-outs get these steps" hint="Earlier drop-outs are offered like any open visit: the regular answer time, no limit on asks, no alert.">
-                  <Select value={form.within} onValueChange={(next) => set({ within: (next ?? "any") as Form["within"] })} options={[{ value: "any", label: "Every drop-out" }, { value: "limit", label: "Only close to the visit" }]} disabled={!data.canEdit} />
-                </Field>
-                {form.within === "limit" ? (
-                  <Field label="Hours before the visit">
-                    <NumberField value={form.withinHours} onChange={(text) => set({ withinHours: text })} min={CALLOUT_LIMITS.withinHours.min} max={CALLOUT_LIMITS.withinHours.max} suffix="hours" disabled={!data.canEdit} className="w-40" />
-                  </Field>
-                ) : null}
-              </div>
-              <Field label="Time each cleaner has to answer" hint={`Dispatch’s cover answer time, also in Coverage & Escalations. From ${CALLOUT_LIMITS.offerMinutes.min} to ${CALLOUT_LIMITS.offerMinutes.max} minutes.`}>
-                <NumberField value={form.offerMinutes} onChange={(text) => set({ offerMinutes: text })} min={CALLOUT_LIMITS.offerMinutes.min} max={CALLOUT_LIMITS.offerMinutes.max} suffix="minutes" disabled={!data.canEdit} className="w-40" />
-              </Field>
-              <div className="grid gap-2">
-                <Field label="Cleaners asked before you’re alerted" hint="Then you get an email naming each cleaner asked and what happened. The visit keeps its time.">
-                  <Select value={form.asks} onValueChange={(next) => set({ asks: (next ?? "any") as Form["asks"] })} options={[{ value: "any", label: "Everyone eligible" }, { value: "limit", label: "A set number" }]} disabled={!data.canEdit} />
-                </Field>
-                {form.asks === "limit" ? (
-                  <Field label="How many cleaners">
-                    <NumberField value={form.maxAttempts} onChange={(text) => set({ maxAttempts: text })} min={CALLOUT_LIMITS.maxAttempts.min} max={CALLOUT_LIMITS.maxAttempts.max} suffix="cleaners" disabled={!data.canEdit} className="w-40" />
-                  </Field>
-                ) : null}
-              </div>
-              <label className="flex items-start gap-2 self-start text-sm text-strong">
-                <Checkbox disabled={!data.canEdit} checked={form.careUpdate} onCheckedChange={(checked) => set({ careUpdate: checked })} className="mt-1" />
-                <span>
-                  Have Care draft a message for the customer once someone accepts
-                  <span className="block text-xs text-muted-foreground">It waits for a person to review it. Nothing goes to the customer on its own.</span>
-                </span>
-              </label>
-            </div>
-            {read.problems.length ? (
-              <ul className="grid gap-0.5 text-xs text-warning-foreground">
-                {read.problems.map((problem) => (
-                  <li key={problem}>{problem}</li>
-                ))}
-              </ul>
-            ) : null}
+            <WorkflowBuilder
+              spec={CALLOUT_SPEC}
+              graph={form.graph}
+              onChange={(graph) => setForm({ graph })}
+              canEdit={data.canEdit}
+              notes={data.levels.cover === "propose" ? { offer: "Waits for your approval: Find cover is set to Ask first." } : {}}
+              problems={read.problems}
+              fields={(node, set) => <CalloutStepFields node={node} set={set} canEdit={data.canEdit} />}
+            />
             {shown.maxAttempts !== null ? (
               <p className="text-xs text-muted-foreground">
                 If nobody answers, you hear about it at most {shown.maxAttempts * shown.offerMinutes} minutes after the drop-out (longer if a text waits for quiet hours to end).
@@ -266,7 +257,7 @@ function Workflow({ data, published, onPublished }: { data: Callout; published: 
               {dirty || data.draft ? "How it works with this draft" : "How it works now"}
               {changed.length ? <span className="text-xs font-normal text-muted-foreground">Steps marked Changed differ from what is live.</span> : null}
             </p>
-            <WorkflowView flow={flow} label="Callout cover" changed={changed} />
+            <WorkflowView listOnly flow={flow} label="Callout cover" changed={changed} />
           </div>
 
           <div>

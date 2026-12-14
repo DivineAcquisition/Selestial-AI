@@ -17,6 +17,7 @@ import { Field, FormError, TextArea, useRun } from "@/components/app/form";
 import { useUnsavedWarning } from "@/components/app/settings/save-bar";
 import { Panel } from "@/components/app/shell";
 import { useNow } from "@/components/app/use-now";
+import { WorkflowBuilder } from "@/components/app/workflows/builder/workflow-builder";
 import { MessageDesigner, MessageInspector, type MessageFacts } from "@/components/app/workflows/message-designer";
 import { RevisionList, RunResults, RunningControls, type Outcomes } from "@/components/app/workflows/parts";
 import { Badge } from "@/components/ui/badge";
@@ -24,12 +25,14 @@ import { Button } from "@/components/ui/button";
 import { NumberField } from "@/components/ui/fields";
 import { Checkbox, Select } from "@/components/ui/selection";
 import { Skeleton } from "@/components/ui/skeleton";
+import type { BuilderGraph, BuilderNode, Config } from "@/lib/app/builder/model";
+import { QUOTE_SPEC } from "@/lib/app/builder/quote";
 import { whenLabel } from "@/lib/app/format";
 import { quoteFlow } from "@/lib/app/quote-flow";
 
 import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
-import { QUOTE_RULE_LIMITS, stepsProblem, type QuoteStep, type WaitUnit } from "../../../../../convex/lib/sales/quoteSteps";
+import { QUOTE_RULE_LIMITS, type WaitUnit } from "../../../../../convex/lib/sales/quoteSteps";
 import type { ServiceKind } from "../../../../../convex/lib/sales/serviceKinds";
 import { cleanDesign, designProblem, QUOTE_REMINDER_SPEC, sameDesign, STANDARD, type MessageDesign } from "../../../../../convex/lib/workflows/messageDesign";
 import { KIND_WORDS, QUOTE_FIELD_STEPS, quoteChanges, stepsSummary, type QuoteFollowUpSettings } from "../../../../../convex/lib/workflows/quoteWords";
@@ -38,29 +41,56 @@ type Data = FunctionReturnType<typeof api.workflowsSales.quoteFollowUp>;
 type TestResult = FunctionReturnType<typeof api.workflowsSales.testRun>;
 
 const KINDS: ServiceKind[] = ["residential", "short_term_rental", "commercial"];
-const ORDINAL = ["First", "Second", "Third", "Fourth"];
 const UNITS: { value: WaitUnit; label: string }[] = [
   { value: "business_days", label: "business days" },
   { value: "days", label: "days" },
   { value: "hours", label: "hours" },
 ];
 
-type Form = { kinds: ServiceKind[]; steps: { wait: string; unit: WaitUnit }[]; message: MessageDesign };
+/** The builder's drawing of the steps, and the reminder's wording, which every reminder shares. */
+type Form = { graph: BuilderGraph; message: MessageDesign };
 
-const toForm = (settings: QuoteFollowUpSettings): Form => ({ kinds: [...settings.kinds], steps: settings.steps.map((step) => ({ wait: String(step.wait), unit: step.unit })), message: cleanDesign(settings.message ?? STANDARD) });
+const toForm = (settings: QuoteFollowUpSettings): Form => ({ graph: QUOTE_SPEC.toGraph({ kinds: [...settings.kinds], steps: settings.steps }), message: cleanDesign(settings.message ?? STANDARD) });
 
-/** The settings the form describes, or what is wrong with it, in the words a person reads. */
+/** The settings the builder describes, or what is wrong with it, in the words a person reads. */
 export function readQuoteForm(form: Form): { settings: QuoteFollowUpSettings | null; problems: string[]; wording: string | null } {
-  const problems: string[] = [];
-  const kinds = KINDS.filter((kind) => form.kinds.includes(kind));
-  if (kinds.length === 0) problems.push("Choose at least one kind of work.");
-  const steps: QuoteStep[] = form.steps.map((step) => ({ wait: step.wait.trim() === "" ? Number.NaN : Number(step.wait), unit: step.unit }));
-  const problem = stepsProblem(steps);
-  if (problem) problems.push(problem);
+  const compiled = QUOTE_SPEC.compile(form.graph);
+  const problems = [...compiled.problems];
+  const reminders = form.graph.nodes.some((node) => node.type === "quote_reminder");
   // No reminders, no wording to check: what was written is kept for when a reminder is added back.
-  const wording = steps.length ? designProblem(cleanDesign(form.message), QUOTE_REMINDER_SPEC) : null;
+  const wording = reminders ? designProblem(cleanDesign(form.message), QUOTE_REMINDER_SPEC) : null;
   if (wording) problems.push(wording);
-  return problems.length ? { settings: null, problems, wording } : { settings: { kinds, steps, message: cleanDesign(form.message) }, problems, wording: null };
+  return problems.length || !compiled.value ? { settings: null, problems, wording } : { settings: { ...compiled.value, message: cleanDesign(form.message) }, problems, wording: null };
+}
+
+/** One step's own settings in the builder. Every reminder shares the wording, edited below the builder. */
+function QuoteStepFields({ node, set, title, canEdit }: { node: BuilderNode; set: (patch: Config) => void; title: string; canEdit: boolean }) {
+  if (node.type === "quote_sent") {
+    const kinds = Array.isArray(node.config.kinds) ? node.config.kinds : [];
+    return (
+      <fieldset className="grid gap-1.5">
+        <legend className="mb-1 text-xs font-medium text-strong">Which quotes</legend>
+        {KINDS.map((kind) => (
+          <label key={kind} className="flex items-center gap-2 text-sm text-strong">
+            <Checkbox disabled={!canEdit} checked={kinds.includes(kind)} onCheckedChange={(checked) => set({ kinds: checked ? [...kinds, kind] : kinds.filter((row) => row !== kind) })} />
+            {KIND_WORDS[kind]}
+          </label>
+        ))}
+        <p className="text-xs text-muted-foreground">Quotes for other kinds of work keep the timing in Follow-ups.</p>
+      </fieldset>
+    );
+  }
+  if (node.type === "wait") {
+    const unit = (node.config.unit as WaitUnit) ?? "days";
+    return (
+      <span className="flex flex-wrap items-center gap-2">
+        <NumberField value={String(node.config.wait ?? "")} onChange={(text) => set({ wait: text })} min={1} max={QUOTE_RULE_LIMITS[unit].max} disabled={!canEdit} className="w-24" aria-label={title} />
+        <Select value={unit} onValueChange={(next) => set({ unit: (next ?? "days") as WaitUnit })} options={UNITS} disabled={!canEdit} className="w-44" aria-label={title.replace(/^Wait before/, "Unit for")} />
+      </span>
+    );
+  }
+  if (node.type === "quote_reminder") return <p className="text-xs text-muted-foreground">Every reminder uses the wording under the builder.</p>;
+  return null;
 }
 
 const same = (a: QuoteFollowUpSettings, b: QuoteFollowUpSettings) => JSON.stringify([[...a.kinds].sort(), a.steps]) === JSON.stringify([[...b.kinds].sort(), b.steps]) && sameDesign(a.message, b.message);
@@ -171,8 +201,9 @@ function Workflow({ data, published, onPublished }: { data: Data; published: num
   const freshRun = result && result.draftVersion === draftVersion ? result : null;
   const stored = data.lastRun && (data.draft ? data.lastRun.matchesDraft : data.lastRun.matchesLive && data.lastRun.draftVersion === null) ? data.lastRun : null;
   const testedOk = data.draft !== null && ((freshRun?.passed ?? false) || (stored?.passed ?? false));
-  const setStep = (index: number, patch: Partial<Form["steps"][number]>) => setForm((current) => ({ ...current, steps: current.steps.map((step, i) => (i === index ? { ...step, ...patch } : step)) }));
   const ai = data.message.ai;
+  const hasReminders = form.graph.nodes.some((node) => node.type === "quote_reminder");
+  const reminderNote = data.level === "propose" ? "Waits for your approval: Follow up is set to Ask first." : data.level === "off" ? "Comes to you to send: Follow up is Off in Permissions." : undefined;
   const usesAi = form.message.mode === "personalize" || form.message.mode === "instructions";
   const facts: MessageFacts = {
     channel: "either",
@@ -245,51 +276,19 @@ function Workflow({ data, published, onPublished }: { data: Data; published: num
               });
             }}
           >
-            <fieldset className="grid gap-2">
-              <legend className="text-sm font-medium text-strong">Which quotes</legend>
-              <div className="flex flex-wrap gap-x-5 gap-y-2">
-                {KINDS.map((kind) => (
-                  <label key={kind} className="flex items-center gap-2 text-sm text-strong">
-                    <Checkbox disabled={!data.canEdit} checked={form.kinds.includes(kind)} onCheckedChange={(checked) => setForm((current) => ({ ...current, kinds: checked ? [...current.kinds, kind] : current.kinds.filter((row) => row !== kind) }))} />
-                    {KIND_WORDS[kind]}
-                  </label>
-                ))}
-              </div>
-              <p className="text-xs text-muted-foreground">Quotes for other kinds of work keep the timing in Follow-ups.</p>
-            </fieldset>
-
-            <fieldset className="grid gap-2">
-              <legend className="text-sm font-medium text-strong">Reminders</legend>
-              {form.steps.length === 0 ? <p className="text-xs text-muted-foreground">No reminders: Sales waits for the customer, then it comes to you.</p> : null}
-              <ol className="grid gap-2">
-                {form.steps.map((step, index) => (
-                  <li key={index}>
-                    <Field label={index === 0 ? "First reminder, after the quote" : `${ORDINAL[index]} reminder, after the ${ORDINAL[index - 1].toLowerCase()}`}>
-                      <span className="flex flex-wrap items-center gap-2">
-                        <NumberField value={step.wait} onChange={(text) => setStep(index, { wait: text })} min={1} max={QUOTE_RULE_LIMITS[step.unit].max} disabled={!data.canEdit} className="w-24" aria-label={`Wait before reminder ${index + 1}`} />
-                        <Select value={step.unit} onValueChange={(next) => setStep(index, { unit: (next ?? "days") as WaitUnit })} options={UNITS} disabled={!data.canEdit} className="w-44" aria-label={`Unit for reminder ${index + 1}`} />
-                        {data.canEdit ? (
-                          <Button type="button" size="xs" variant="ghost" aria-label={`Remove the ${ORDINAL[index].toLowerCase()} reminder`} onClick={() => setForm((current) => ({ ...current, steps: current.steps.filter((_, i) => i !== index) }))}>
-                            Remove
-                          </Button>
-                        ) : null}
-                      </span>
-                    </Field>
-                  </li>
-                ))}
-              </ol>
-              {data.canEdit && form.steps.length < QUOTE_RULE_LIMITS.steps ? (
-                <div>
-                  <Button type="button" size="xs" variant="outline" onClick={() => setForm((current) => ({ ...current, steps: [...current.steps, { wait: "3", unit: "days" }] }))}>
-                    Add a reminder
-                  </Button>
-                </div>
-              ) : null}
-              <p className="text-xs text-muted-foreground">
-                {data.hoursListed ? "Business days are the days you list operating hours for; a business-day reminder goes when you open." : "Business days are Monday to Friday, and a business-day reminder goes at 9:00 AM, until you list operating hours in Business & hours."}
-              </p>
-            </fieldset>
-            {form.steps.length ? (
+            <WorkflowBuilder
+              spec={QUOTE_SPEC}
+              graph={form.graph}
+              onChange={(graph) => setForm((current) => ({ ...current, graph }))}
+              canEdit={data.canEdit}
+              notes={reminderNote ? { quote_reminder: reminderNote } : {}}
+              problems={read.problems.filter((line) => line !== read.wording)}
+              fields={(node, set, words) => <QuoteStepFields node={node} set={set} title={words.title} canEdit={data.canEdit} />}
+            />
+            <p className="text-xs text-muted-foreground">
+              {data.hoursListed ? "Business days are the days you list operating hours for; a business-day reminder goes when you open." : "Business days are Monday to Friday, and a business-day reminder goes at 9:00 AM, until you list operating hours in Business & hours."}
+            </p>
+            {hasReminders ? (
               <MessageDesigner
                 spec={QUOTE_REMINDER_SPEC}
                 design={form.message}
@@ -303,15 +302,6 @@ function Workflow({ data, published, onPublished }: { data: Data; published: num
                 problem={read.wording}
                 recordPreview={data.previewable.length ? <RecordPreview options={data.previewable} message={read.wording ? null : form.message} /> : null}
               />
-            ) : null}
-            {read.problems.filter((line) => line !== read.wording).length ? (
-              <ul className="grid gap-0.5 text-xs text-warning-foreground">
-                {read.problems
-                  .filter((line) => line !== read.wording)
-                  .map((problem) => (
-                    <li key={problem}>{problem}</li>
-                  ))}
-              </ul>
             ) : null}
             <FormError message={editing.error} />
             {data.canEdit ? (
@@ -343,7 +333,7 @@ function Workflow({ data, published, onPublished }: { data: Data; published: num
               {dirty || data.draft ? "How it works with this draft" : "How it works now"}
               {changed.length ? <span className="text-xs font-normal text-muted-foreground">Steps marked Changed differ from what is live.</span> : null}
             </p>
-            <WorkflowView flow={flow} label="Quote follow-up" changed={changed} inspect={{ remind: inspector, approve: inspector }} />
+            <WorkflowView listOnly flow={flow} label="Quote follow-up" changed={changed} inspect={{ remind: inspector, approve: inspector }} />
           </div>
 
           <div>

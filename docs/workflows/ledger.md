@@ -2,6 +2,27 @@
 
 A short record so a later session can resume accurately. Newest entry first.
 
+## 14 December 2026, Phase 5 (part 3): the builder redone around a drag-and-drop canvas
+
+- **The owner's request:** the builder should act as drag and drop, with palette items (Actions, Comms and so on)
+  holding the essential actions relevant to each agent.
+- **Done:** [11-builder-canvas.md](11-builder-canvas.md).
+  - The three Workflows sections edit on a canvas in place of the form. Each has a palette per agent (Triggers,
+    Actions, Comms, Timing, Endings), drop-to-insert, join by dragging, Delete, and Tidy up.
+  - Beside the canvas, the selected step's settings, including where each way forward leads.
+  - An Outline of the same steps, for phones, keyboards and screen readers.
+  - Each drawing compiles to the settings the agent already runs. What it can't run is listed in words and blocks
+    saving.
+- **Off by default:** unchanged. The builder only edits a draft's settings; nothing new runs.
+- **Not done:** step positions aren't saved; the canvas lays the steps out again on the next visit.
+- **Tests:**
+  - `src/lib/app/builder/builder.test.ts` (8).
+  - Three new harness checks, one dragging from the palette and one on a phone.
+  - The three existing Workflows checks now edit through the Outline and send the same drafts.
+  - Full vitest: 540 files passed, 2 skipped; 4,724 tests passed, 25 skipped.
+  - Lint: 0 errors and the same 16 warnings.
+  - Typecheck and build pass. Harness: 56 of 56.
+
 ## 13 December 2026, Phase 5 (part 2): All workflows, and per-record intervention
 
 - **Done:** [10-all-workflows.md](10-all-workflows.md).
