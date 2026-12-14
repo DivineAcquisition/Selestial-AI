@@ -189,6 +189,7 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   keep("earlyOffers", "The introductory $199 plan price: when it was reserved, claimed and ended. Selestial's own billing record, and what stops a returning company getting the introductory price again. No personal data.", { personal: ["switchProblem"] }),
   // Subscriptions beyond Autumn (convex/lib/subscriptions/schema.ts).
   keep("planLimitExemptions", "Whether the company was exempt from the team limits, since when and why. Selestial's own billing record of a commercial commitment. No personal data."),
+  keep("enterpriseContracts", "The Enterprise contract terms Selestial offered and the company accepted: price, credits, limits, dates and each step. Selestial's own record of a commercial agreement. Staff's free-text note is removed.", { personal: ["note", "problem"] }),
   del("planHolds", "Which cleaners and office users the Owner set inactive to fit the plan. About people and records that are deleted with the company."),
   del("limitSelections", "Who the Owner chose to keep active before a plan change. About people and records that are deleted with the company."),
   del("waitlistEntries", "A request to hear about Expand or Enterprise, linked to the company. The Growth prospect it was filed under keeps Selestial's own acquisition record under its own rules."),

@@ -141,17 +141,60 @@ The plan-policy change adds:
   read-only view is live, or a checkbox changes when clicked) and `staff-access`, in both themes from 1440 to
   320 wide.
 
-## Open decisions
+## Downgrade preview
 
-- **Enterprise**: no contract terms are modelled; Enterprise stays on its waitlist.
+Before a move to a lower plan is confirmed, the confirmation dialog lists what changes on that plan
+(`convex/lib/billing/planChange.ts`, served by `billing.planChangeEffects`):
+
+- Agents lost: released agents only (`lostOnChange` uses `companyIncludesAgent`, so a staff bonus that carries over
+  is not listed), each with its open tasks (open, waiting, needs a decision). They stop taking on new work; the
+  tasks stay for a person to finish; records stay readable and exportable.
+- Team limits the company is over on the lower plan (office users, active cleaners, locations): nobody is removed
+  or set inactive, but no one can be added until the count is under the limit. Companies exempt from limits are
+  not shown limits.
+- Running objectives over the lower plan's limit: none are stopped; new starts and resumes are held.
+- Built features that leave.
+
+Nothing is changed by the preview; the move itself is unchanged (a downgrade takes effect at the end of the
+period, as before).
+
+## Enterprise
+
+Decided December 14, 2026 (Owner): the waitlist and "Talk to sales" stay on the public page, **and** staff can
+write a contract per company.
+
+- **Terms** (`enterpriseContracts`, `convex/enterprise.ts`): monthly price, monthly credits, limits for office
+  users, active cleaners, locations and running objectives (never below Expand's), start date, optional end
+  date, note. Every step is in the contract's history.
+- **Who**: staff admins with `billing.adjust` (Staff › Finance › Enterprise contract). Nobody in the company can
+  write or change terms.
+- **Billing**: offering a contract creates the company's own Autumn plan (`enterprise_<company>_<contract>`,
+  group `selestial`, the contract's monthly price and credits, every Expand agent and feature). Nothing is
+  attached and nobody is charged by staff. The company's Owner sees the offer on Settings › Billing, reviews
+  the exact charge and confirms it, like any plan change.
+- **Access**: an active contract counts as Expand for agents (every released agent) with the contract's
+  limits, which apply from activation (the launch exemption does not carry over). An Enterprise plan whose
+  contract was withdrawn, ended or never offered counts as no plan.
+- **Ending**: staff end it with a written reason, or it ends on its end date. The Enterprise subscription is
+  cancelled in Autumn and the company has **no plan** until the Owner picks one. Records stay; new work is
+  refused as for any company without a plan. Moving the subscription to any other plan also ends the contract.
+- **Catalog pushes**: Enterprise plans are not in `billing/catalog.plan.ts`. The drift check skips them and
+  warns; push with `--safe` once any exists (`docs/billing/09-catalog-process.md`).
+- Tests: `convex/enterprise.test.ts` (floor, admin only, offer creates the Autumn plan without attaching,
+  accept and confirm, access and limits, staff end, end date, a withdrawn offer can't be bought).
+
+Known gaps: Staff › Finance revenue figures leave Enterprise out (`monthlyCentsOf` has no Enterprise price);
+the current-plan card shows Expand under the Enterprise card; withdrawing an offer leaves its unused Autumn plan
+in Autumn (nothing is subscribed to it).
 
 ## Not verified yet
 
 - The screens were checked in the visual harness (made-up records, mocked Convex), not against a deployment.
 - Every background worker and queue was not re-audited one by one. Those listed under "Where it is enforced"
   are; others rely on `agentMayAct` and each agent's own state, as before.
-- The downgrade preview names agents and features lost (`lostOnChange`) but not the people and records
-  affected per surface.
+- The downgrade preview and the Enterprise screens were checked by tests and type checks, not in the visual
+  harness or a deployment.
+- No Enterprise contract has been offered on the live service.
 - Live accounts: no account was migrated or changed. A company on a plan without an agent that already has
   records there keeps reading them and can wind them down; it can no longer start new work there.
 
@@ -161,6 +204,7 @@ The plan-policy change adds:
   deploy that no paying company holds records in an agent its plan leaves out (Staff console, by agent).
 - **Plan-policy rollout**, in this order: (1) deploy; (2) check Staff › Effective access: no company with live
   work reads `needs_plan`, and objective counts sit within the new limits (none are stopped: only new starts and
-  resumes are held); (3) push the Autumn catalog change (Prospector off Operate) through the drift check.
+  resumes are held); (3) push the Autumn catalog change (Prospector off Operate) through the drift check. Done December 14, 2026;
+  Autumn's draft migration for the one Operate customer was left unrun.
 - **Rollback:** revert the commit. Never remove the agents' own runner checks while doing so: those predate
   this change and stay in place either way.

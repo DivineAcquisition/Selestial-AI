@@ -282,3 +282,15 @@ export function listPlans() {
 export function listFeatures() {
   return call<{ list?: unknown[]; data?: unknown[] }>("/v1/features.list", {});
 }
+
+// ── One company's Enterprise plan (convex/enterprise.ts), made by a staff admin's offer ─────────────
+
+/** Creates the contract's own plan in Autumn. Idempotent by the contract: a retry after a lost answer reads as replayed. */
+export function createPlan(body: Record<string, unknown>, idempotencyKey: string) {
+  return call<{ id?: string; plan_id?: string }>("/v1/plans.create", body, { idempotencyKey });
+}
+
+/** Reads one plan, to confirm a plan made earlier exists before it is offered. */
+export function getPlan(planId: string) {
+  return call<{ id?: string; plan_id?: string }>("/v1/plans.get", { plan_id: planId });
+}

@@ -71,7 +71,8 @@ export const effectiveAccess = staffQuery({
         inForceSince: limits.inForceSince,
         exemption: limits.exemption,
         rows: LIMITED_RESOURCES.map((resource) => ({ resource, used: usage[resource], limit: limits.limits?.[resource] ?? null, planLimit: limits.planLimits?.[resource] ?? null })),
-        objectives: { limit: limits.limits && plan && isCorePlan(plan) ? OBJECTIVES.limits[plan] : null, over: !objectives.ok },
+        objectives: { limit: limits.limits && plan && isCorePlan(plan) ? (limits.objectives ?? OBJECTIVES.limits[plan]) : null, over: !objectives.ok },
+        enterprise: limits.enterprise === true,
       },
       releases: context.releases ?? null,
     };
