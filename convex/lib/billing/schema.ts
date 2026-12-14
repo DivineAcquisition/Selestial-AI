@@ -339,7 +339,7 @@ export const billingTables = {
      * Autumn's "operate_early" plan. Set when the preview is asked for; cleared if no place can be reserved
      * when the Owner confirms, and the purchase is previewed again at the full price.
      */
-    offer: v.optional(v.union(v.literal("early"), v.literal("recruiter_intro"), v.literal("recruiter_free"))),
+    offer: v.optional(v.union(v.literal("early"), v.literal("recruiter_intro"), v.literal("recruiter_free"), v.literal("founding_partner"))),
     /** Days of the card-required Operate trial sent with this purchase (lib/billing/catalog.ts OPERATE_TRIAL). Unset: no trial. */
     trialDays: v.optional(v.number()),
     /** A promotion this purchase was made under, e.g. "holiday-2026" (lib/billing/catalog.ts HOLIDAY_OFFER). Unset: none. */

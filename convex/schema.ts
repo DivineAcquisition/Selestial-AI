@@ -28,6 +28,7 @@ import { trustTables } from "./lib/trust/schema";
 import { approverValidator, controlsTables } from "./lib/controls/schema";
 import { staffTables } from "./lib/trust/staffSchema";
 import { partnerTables } from "./lib/partners/schema";
+import { foundingPartnerTables } from "./lib/foundingPartners/schema";
 import { managedEmailTables } from "./lib/email/managedSchema";
 import { v } from "convex/values";
 
@@ -1572,6 +1573,7 @@ export default defineSchema({
 
   // ── Selestial Partners: affiliate identity, attribution, commission ledger, payouts (convex/lib/partners/schema.ts)
   ...partnerTables,
+  ...foundingPartnerTables,
 
   // ── Managed business email: identities, settings, conversations, received mail, domains (convex/lib/email/managedSchema.ts)
   ...managedEmailTables,

@@ -10,6 +10,8 @@ import { blocksExternal, DEMO_NOT_SENT } from "../presenter/identity";
 import { isVerifiedFrom } from "./senders";
 export type EmailInput = {
   to: string;
+  /** Copied recipients (CC), for a personal message a Selestial person should see go out. Each address is checked like `to`. */
+  cc?: string[];
   subject: string;
   html: string;
   text: string;
@@ -137,6 +139,7 @@ function resendProvider(apiKey: string, from: string): EmailProvider {
           body: JSON.stringify({
             from: input.from ?? senderWithName(from, input.fromName, input.fromAddress),
             to: [input.to],
+            ...(input.cc?.length ? { cc: input.cc } : {}),
             subject: input.subject,
             html: input.html,
             text: input.text,
@@ -165,7 +168,7 @@ function testSafe(provider: EmailProvider): EmailProvider {
   return {
     name: provider.name,
     async send(input) {
-      const blocked = sendBlocked(input.to);
+      const blocked = [input.to, ...(input.cc ?? [])].map(sendBlocked).find((problem) => problem !== null) ?? null;
       return blocked ? { ok: false, retryable: false, problem: blocked } : provider.send(input);
     },
   };

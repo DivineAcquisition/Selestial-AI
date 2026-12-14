@@ -15,7 +15,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { accountFor, agentVerdict, billingState, BLOCK_WORDS, customerIdFor, featureVerdict, verifiedPlan } from "./lib/billing/access";
 import { attach, attachBody, finalizeLock, openPortal, previewAttach, setupPayment, updateSubscription, type RawInvoice } from "./lib/billing/autumn";
-import { AGENT_CATALOG, AGENT_IDS, agentReleased, APPROVED_INCLUDED_CREDITS, AUTUMN, BOTH_PLANS_INCLUDE, CREDIT_PACKS, type CreditPack, EARLY_OFFER, FREE_CAP_WORDS, HOLIDAY_OFFER, isFreeAutumnPlan, isFullPlan, lostOnChange, PLAN_FEATURES, PLAN_IDS, planIncludesAgent, planIncludesFeature, PLANS, RECRUITER_INTRO, RETIRED_AGENT_NAMES, type PlanFeature, type PlanId } from "./lib/billing/catalog";
+import { AGENT_CATALOG, AGENT_IDS, agentReleased, APPROVED_INCLUDED_CREDITS, AUTUMN, BOTH_PLANS_INCLUDE, CREDIT_PACKS, type CreditPack, EARLY_OFFER, FREE_CAP_WORDS, HOLIDAY_OFFER, isComplimentaryAutumnPlan, isFreeAutumnPlan, isFullPlan, isNoChargeAutumnPlan, lostOnChange, PLAN_FEATURES, PLAN_IDS, planIncludesAgent, planIncludesFeature, PLANS, RECRUITER_INTRO, RETIRED_AGENT_NAMES, type PlanFeature, type PlanId } from "./lib/billing/catalog";
 import { isUpgrade } from "./lib/subscriptions/plans";
 import { assertMaySubscribe, maySubscribe } from "./lib/subscriptions/release";
 import { afterPlanStored } from "./lib/subscriptions/sync";
@@ -43,6 +43,7 @@ import { appOrigin } from "./lib/invitations";
 import { notifyMembers } from "./lib/notify/route";
 import { allow } from "./lib/rateLimit";
 import { openPlanCancelledWork } from "./lib/texting/offboarding";
+import { activationFailed, onGrantSynced } from "./lib/foundingPartners/grants";
 
 const MINUTE = 60_000;
 const ACTIVE_STATES = new Set(["reserving", "reserved"]);
@@ -313,6 +314,8 @@ export const storeAccount = internalMutation({
         if (row) await notifyMembers(ctx, { companyId: args.companyId, event: "founding_claimed", ref: row._id, key: "claimed", now });
       }
     }
+    // Founding Partner: the complimentary months start only here, once Autumn shows the plan active; a move away ends them.
+    if (billingState().connected) await onGrantSynced(ctx, { companyId: args.companyId, env: args.env, projection, now });
     // The booked-demo introductory Recruiter month: claimed only here, once Autumn shows the $29 plan paid and active.
     if (billingState().connected) {
       const intro = await onRecruiterSynced(ctx, { companyId: args.companyId, env: args.env, projection, now });
@@ -520,7 +523,7 @@ export function topUpPacks(): CreditPack[] {
   return CREDIT_PACKS.filter((pack) => sizes.has(pack.credits));
 }
 
-export async function startIntent(ctx: MutationCtx & { companyId: Id<"companies">; member: Doc<"members"> }, fields: { kind: Doc<"billingIntents">["kind"]; planId?: string; quantity?: number; stage: "previewing" | "submitting"; offer?: "early" | "recruiter_intro" | "recruiter_free"; trialDays?: number; promo?: string; flowId?: Id<"cancelFlows">; returnTo?: ReturnPage }) {
+export async function startIntent(ctx: MutationCtx & { companyId: Id<"companies">; member: Doc<"members"> }, fields: { kind: Doc<"billingIntents">["kind"]; planId?: string; quantity?: number; stage: "previewing" | "submitting"; offer?: "early" | "recruiter_intro" | "recruiter_free" | "founding_partner"; trialDays?: number; promo?: string; flowId?: Id<"cancelFlows">; returnTo?: ReturnPage }) {
   const state = connectedOrRefuse();
   if (!(await allow(ctx, `billing:${ctx.companyId}`, 20, 10 * MINUTE))) throw userError("That is a lot of billing requests in a few minutes. Wait a moment and try again.", "limit");
   const now = Date.now();
@@ -536,7 +539,9 @@ export const startPlanChange = ownerMutation({
   handler: async (ctx, args) => {
     const state = connectedOrRefuse();
     const account = await accountFor(ctx, ctx.companyId, state.env);
-    if (account?.plan === args.plan && !account.subscription.scheduledPlan) throw userError(`This company is already on ${PLANS[args.plan].name}.`);
+    // A complimentary Founding Partner grant reads as Operate; choosing Operate itself is the Owner's explicit move to paying.
+    const complimentary = isComplimentaryAutumnPlan(account?.autumnPlanId);
+    if (account?.plan === args.plan && !account.subscription.scheduledPlan && !complimentary) throw userError(`This company is already on ${PLANS[args.plan].name}.`);
     // A plan the company may not start (its release state: lib/subscriptions/release.ts) can only be kept, by undoing a
     // scheduled move away from it, never newly bought. Expand on its waitlist is refused here for every route.
     if (account?.plan !== args.plan) await assertMaySubscribe(ctx, ctx.company, args.plan);
@@ -777,6 +782,8 @@ export const intentAnswered = internalMutation({
       const intro = await introFor(ctx, intent.companyId, intent.env);
       if (intro?.intentId === intent._id) await releaseIntro(ctx, intro, "The purchase did not go through, so the introductory month was not used.", Date.now());
     }
+    // A Founding Partner activation that billing refused goes back to waiting, so the link can be used again.
+    if (args.stage === "failed" && intent.offer === "founding_partner") await activationFailed(ctx, intent, args.problem ?? null);
     if (args.stage === "failed" && intent.offer === "early") {
       const offer = await offerFor(ctx, intent.companyId, intent.env);
       if (offer?.intentId === intent._id) await releasePlace(ctx, offer, "The purchase did not go through, so the place was given back.", "system", Date.now());
@@ -829,7 +836,7 @@ export const runIntent = internalAction({
     }
     if (intent.kind === "cancel" || intent.kind === "uncancel") {
       // A free plan has no billing cycle: Autumn refuses to end it "at the end of the cycle", so it ends now.
-      const answer = await updateSubscription({ customerId, planId: intent.planId!, cancelAction: intent.kind === "cancel" ? (isFreeAutumnPlan(intent.planId) ? "cancel_immediately" : "cancel_end_of_cycle") : "uncancel" }, `intent:${intent._id}`);
+      const answer = await updateSubscription({ customerId, planId: intent.planId!, cancelAction: intent.kind === "cancel" ? (isNoChargeAutumnPlan(intent.planId) ? "cancel_immediately" : "cancel_end_of_cycle") : "uncancel" }, `intent:${intent._id}`);
       if (answer.kind === "ok" || answer.kind === "replayed") {
         await answered("done");
         await syncAccount(ctx, intent.companyId);
@@ -839,7 +846,7 @@ export const runIntent = internalAction({
     }
 
     // The early-user price is Autumn's own plan; the intent still names the app's plan (Operate).
-    const target = intent.offer === "early" ? AUTUMN.earlyPlan : intent.offer === "recruiter_intro" ? AUTUMN.recruiterIntroPlan : intent.offer === "recruiter_free" ? AUTUMN.recruiterFreePlan : intent.planId!;
+    const target = intent.offer === "early" ? AUTUMN.earlyPlan : intent.offer === "recruiter_intro" ? AUTUMN.recruiterIntroPlan : intent.offer === "recruiter_free" ? AUTUMN.recruiterFreePlan : intent.offer === "founding_partner" ? AUTUMN.foundingPartnerPlan : intent.planId!;
     // A move to a cheaper plan (Expand or Operate down to Operate or Essentials) waits for renewal and lists what is lost;
     // every other plan change is an upgrade that starts now, prorated by Autumn (lib/subscriptions/plans.ts PLAN_RANK).
     const toPlan = intent.kind === "plan_change" && (PLAN_IDS as readonly string[]).includes(intent.planId ?? "") ? (intent.planId as PlanId) : null;
