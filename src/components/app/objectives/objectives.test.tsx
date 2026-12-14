@@ -129,6 +129,10 @@ describe("The objective page", () => {
       revisions: [{ revision: 1, target: 3, deadlineAt: 1, reason: "First plan.", createdAt: 1 }],
       steps: [{ step: "recruit", agent: "recruiter", words: "Follow up on unfinished applications.", last: { id: "r", status: "waiting_approval", at: Date.UTC(2027, 2, 1, 15), result: null } }],
       pipeline: { readyInScope: 3, onboardingInScope: 2, readyOutOfScope: 0 },
+      stages: null,
+      resumeAt: null,
+      why: ["10% of the time has passed and 1 of 3 is verified (33%).", "That's at or ahead of an even pace to the date."],
+      recommendation: null,
       usage: [{ step: "recruit", agent: "recruiter", runs: 2, maxRuns: 21 }],
       evidence: [{ id: "e1", role: "counted", words: "Nia is ready for assignments.", active: true, source: { table: "cleaners", id: "c1" }, via: "Recruiter hiring", eventAt: 1, correction: null }],
       activity: [{ id: "a1", at: Date.UTC(2027, 2, 1, 15), type: "milestone", words: "Nia is ready for assignments (recruiter hiring).", actor: "system", ref: { table: "cleaners", id: "c1" } }],
@@ -138,6 +142,9 @@ describe("The objective page", () => {
     expect(html).toContain("I need three weekday cleaners in Baltimore within 21 days");
     expect(html).toContain("How close are we?");
     expect(html).toContain("Do you need me?");
+    // "Why is it here?" reads from the record, plainly.
+    expect(html).toContain("Why is it here?");
+    expect(html).toContain("1 of 3 is verified (33%)");
     expect(html).toContain("Waiting for your decision: Mark Nia ready");
     expect(html).toContain("Waiting for your approval");
     expect(html).toContain("2 of up to 21 runs used");

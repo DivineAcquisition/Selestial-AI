@@ -41,6 +41,7 @@ export function ObjectiveDetail({ objectiveId }: { objectiveId: Id<"objectives">
   const [status, setStatus] = useState<string | null>(null);
   const [changing, setChanging] = useState(false);
   const [confirmStop, setConfirmStop] = useState(false);
+  const [pauseUntil, setPauseUntil] = useState("");
 
   if (data === undefined) return <Skeleton className="h-[60vh] rounded-2xl" />;
   const act = async (key: string, work: () => Promise<unknown>, done: string) => {
@@ -105,7 +106,7 @@ export function ObjectiveDetail({ objectiveId }: { objectiveId: Id<"objectives">
             <ol className={cn("mt-4 grid gap-2 text-center", data.stages.length === 3 ? "grid-cols-3" : "grid-cols-2")} aria-label="Where things stand">
               {data.stages.map((stage, index) => (
                 <li key={stage.label} className={index === data.stages!.length - 1 ? "rounded-xl bg-brand-500/8 p-3" : "rounded-xl bg-muted/50 p-3"}>
-                  <p className="text-xl font-semibold tabular-nums text-strong">{stage.value}</p>
+                  <p className="text-xl font-semibold tabular-nums text-strong">{stage.unit ? amountWords(stage.value, stage.unit) : stage.value}</p>
                   <p className="text-xs text-muted-foreground">{stage.label}</p>
                 </li>
               ))}
@@ -160,9 +161,21 @@ export function ObjectiveDetail({ objectiveId }: { objectiveId: Id<"objectives">
           ) : (
             <p className="text-sm text-muted-foreground">{live ? "Nothing right now. You'll be told when a decision is yours." : "No."}</p>
           )}
+          {data.recommendation ? <Suggestion objectiveId={objectiveId} revision={data.revision} suggestion={data.recommendation} canChange={!data.amountsHidden} /> : null}
           {data.nextCheckAt && data.state === "active" ? <p className="mt-3 text-xs text-muted-foreground">Next check {when(data.nextCheckAt, data.timezone)}, or sooner when something changes.</p> : null}
+          {data.resumeAt ? <p className="mt-3 text-xs text-muted-foreground">Paused until {when(data.resumeAt, data.timezone)}; it resumes by itself then.</p> : null}
         </Panel>
       </div>
+
+      {data.why.length ? (
+        <Panel title="Why is it here?">
+          <ul className="grid gap-1 text-sm">
+            {data.why.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+        </Panel>
+      ) : null}
 
       <Panel title="The team and its plan">
         <ul className="grid gap-3">
@@ -248,9 +261,20 @@ export function ObjectiveDetail({ objectiveId }: { objectiveId: Id<"objectives">
         <Panel title="Change or stop">
           <div className="flex flex-wrap gap-2">
             {data.state === "active" ? (
-              <Button size="sm" loading={busy === "pause"} disabled={busy !== null} onClick={() => void act("pause", () => pause({ companyId, objectiveId }), "Paused. Agent work for it stops at its next step.")}>
-                Pause
-              </Button>
+              <>
+                <Button size="sm" loading={busy === "pause"} disabled={busy !== null} onClick={() => void act("pause", () => pause({ companyId, objectiveId }), "Paused. Agent work for it stops at its next step.")}>
+                  Pause
+                </Button>
+                <label className="flex items-center gap-1.5 text-sm">
+                  <span className="text-muted-foreground">or until</span>
+                  <input type="date" className="h-8 rounded-lg border border-input bg-background px-2 text-sm" value={pauseUntil} onChange={(event) => setPauseUntil(event.target.value)} aria-label="Pause until this date" />
+                </label>
+                {pauseUntil ? (
+                  <Button size="sm" loading={busy === "pauseUntil"} disabled={busy !== null} onClick={() => void act("pauseUntil", () => pause({ companyId, objectiveId, until: pauseUntil }), "Paused. It resumes by itself on the date you chose.")}>
+                    Pause until then
+                  </Button>
+                ) : null}
+              </>
             ) : (
               <Button size="sm" variant="primary" loading={busy === "resume"} disabled={busy !== null} onClick={() => void act("resume", () => resume({ companyId, objectiveId }), "Resumed.")}>
                 Resume
@@ -478,5 +502,64 @@ function ChangePanel({ open, onOpen, objectiveId, revision, current }: { open: b
         </Button>
       </div>
     </form>
+  );
+}
+
+/**
+ * A change Selestial suggests when an objective is behind (lib/objectives/reassess.ts). Nothing changes until the
+ * person previews it here and confirms; the change goes through the same path as any other, with its permissions.
+ */
+function Suggestion({ objectiveId, revision, suggestion, canChange }: { objectiveId: Id<"objectives">; revision: number; suggestion: { words: string; change: { deadline?: { kind: "date"; date: string }; allowDiscounts?: boolean } | null }; canChange: boolean }) {
+  const { companyId } = useCompany();
+  const revise = useMutation(api.objectives.revise);
+  const [preview, setPreview] = useState<{ changes: string[]; effects: string[] } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(false);
+  const change = suggestion.change;
+  const go = async (confirm: boolean) => {
+    if (!change) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await revise({ companyId, objectiveId, revision, change, reason: "Suggested by Selestial when it fell behind", confirm });
+      if (confirm && result.confirmed) setDone(true);
+      else setPreview({ changes: result.changes, effects: result.effects });
+    } catch (caught) {
+      setError(messageOf(caught));
+    } finally {
+      setBusy(false);
+    }
+  };
+  if (done) return <p className="mt-3 text-sm text-success-foreground">Changed. The next round follows the new plan.</p>;
+  return (
+    <div className="mt-3 grid gap-2 rounded-xl border border-border p-3">
+      <p className="text-sm">
+        <span className="font-medium text-strong">Suggested: </span>
+        {suggestion.words}
+      </p>
+      {preview ? (
+        <ul className="grid gap-0.5 text-sm">
+          {[...preview.changes, ...preview.effects].map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+      ) : null}
+      <FormError message={error} />
+      {change && canChange ? (
+        <div className="flex flex-wrap gap-2">
+          {preview ? (
+            <Button size="sm" variant="primary" loading={busy} disabled={busy || preview.changes.length === 0} onClick={() => void go(true)}>
+              Confirm change
+            </Button>
+          ) : (
+            <Button size="sm" loading={busy} disabled={busy} onClick={() => void go(false)}>
+              Review this change
+            </Button>
+          )}
+        </div>
+      ) : null}
+      {change && !canChange ? <p className="text-xs text-muted-foreground">Only the Owner changes a revenue objective.</p> : null}
+    </div>
   );
 }

@@ -87,9 +87,9 @@ export function ObjectivePlanCard({ objectiveId, compact = false }: { objectiveI
       </div>
 
       {card.needs.length > 0 ? (
-        <ul className="mt-3 grid gap-1.5" aria-label="Before this can start">
+        <ul className="mt-3 grid gap-1.5" aria-label={card.needs.every((need) => need.kind === "note") ? "Worth knowing" : "Before this can start"}>
           {card.needs.map((need) => (
-            <li key={need.words} className="rounded-lg bg-warning/10 px-3 py-2 text-sm text-warning-foreground">
+            <li key={need.words} className={need.kind === "note" ? "rounded-lg bg-muted/50 px-3 py-2 text-sm" : "rounded-lg bg-warning/10 px-3 py-2 text-sm text-warning-foreground"}>
               {need.words}
               {"href" in need && need.href ? (
                 <>

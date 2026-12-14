@@ -55,6 +55,8 @@ export const salesScopeValidator = v.object({
   mode: v.union(v.literal("add"), v.literal("reach")),
   /** Whether Sales may offer discounts inside the company's own rules. */
   allowDiscounts: v.boolean(),
+  /** The whole team on it (phase 6): Retention protects current customers, Marketing prepares demand when needed. */
+  team: v.optional(v.boolean()),
 });
 export const retentionScopeValidator = v.object({
   kind: v.literal("retention.recovered_bookings"),
@@ -140,6 +142,20 @@ export const objectiveTables = {
     nextCheckAt: v.optional(v.number()),
     /** A worker holds this while it evaluates, so two never evaluate the same objective at once. */
     leaseUntil: v.optional(v.number()),
+    /** Paused until this moment, when a date was given; the sweep resumes it then. */
+    resumeAt: v.optional(v.number()),
+    /**
+     * A change suggested when it fell behind (lib/objectives/reassess.ts), for the revision it was made on. Never
+     * applied by Selestial: a person previews and confirms it through the normal change path.
+     */
+    recommendation: v.optional(
+      v.object({
+        words: v.string(),
+        change: v.optional(v.object({ deadline: v.optional(v.object({ kind: v.literal("date"), date: v.string() })), allowDiscounts: v.optional(v.boolean()) })),
+        revision: v.number(),
+        at: v.number(),
+      }),
+    ),
     /** The one thing that needs a person, when there is one. */
     blocker: v.optional(v.object({ words: v.string(), href: v.optional(v.string()), ref: v.optional(refValidator) })),
     /** The caller's key for the request that created it, so a double-click or a retried chat call saves one draft. */
