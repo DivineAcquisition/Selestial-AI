@@ -77,9 +77,9 @@ export function PipelineFlow({ rows, counts, attention, selected, onSelect }: { 
                 on ? "border-brand-500 bg-brand-500/10" : count > 0 ? "border-brand-500/40 bg-card hover:border-brand-500" : "border-dashed border-border bg-transparent",
               )}
             >
-              {needs > 0 ? <span className="absolute -top-1.5 -right-1.5 grid size-5 place-items-center rounded-full bg-warning text-[10px] font-semibold text-strong">{needs}</span> : null}
+              {needs > 0 ? <span className="absolute -top-1.5 -right-1.5 grid size-5 place-items-center rounded-full bg-warning text-2xs font-semibold text-strong">{needs}</span> : null}
               <span className={cn("font-heading text-2xl leading-none tabular-nums", count > 0 ? "text-strong" : "text-muted-foreground")}>{n(count)}</span>
-              <span className="text-[11px] font-medium text-muted-foreground">{step.label}</span>
+              <span className="text-2xs font-medium text-muted-foreground">{step.label}</span>
             </button>
           </li>
         );
@@ -127,8 +127,8 @@ export function JourneyTimeline({ stage, times }: { stage: Stage; times: { invit
               <span className={cn("relative z-10 grid size-6 place-items-center rounded-full border-2", done ? "border-brand-500 bg-brand-500 text-white" : here ? "border-brand-500 bg-card text-brand-300" : "border-border bg-card text-muted-foreground")}>
                 {done ? <Check className="size-3.5" aria-hidden /> : here ? <span className="size-2 rounded-full bg-brand-500" /> : <span className="size-1.5 rounded-full bg-border" />}
               </span>
-              <span className={cn("text-[11px] leading-tight", here ? "font-semibold text-strong" : "text-muted-foreground")}>{step.label}</span>
-              {when[step.id] ? <span className="text-[10px] text-muted-foreground">{new Date(when[step.id]!).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span> : null}
+              <span className={cn("text-2xs leading-tight", here ? "font-semibold text-strong" : "text-muted-foreground")}>{step.label}</span>
+              {when[step.id] ? <span className="text-2xs text-muted-foreground">{new Date(when[step.id]!).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span> : null}
             </li>
           );
         })}
@@ -188,14 +188,14 @@ export function CriteriaList({ results }: { results: Screening["results"] }) {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-sm font-medium text-strong">
               {row.label}
-              {row.fixed ? <span className="ml-1.5 text-[11px] font-normal text-muted-foreground">fixed requirement</span> : null}
+              {row.fixed ? <span className="ml-1.5 text-2xs font-normal text-muted-foreground">fixed requirement</span> : null}
             </span>
             <Badge variant={OUTCOME[row.outcome].variant} size="sm">
               {OUTCOME[row.outcome].label}
             </Badge>
           </div>
           {row.evidence ? <blockquote className="mt-1 border-l-2 border-brand-500/40 pl-2 text-xs text-muted-foreground">“{row.evidence}”</blockquote> : null}
-          <p className="mt-0.5 text-[11px] text-muted-foreground">From {row.source}</p>
+          <p className="mt-0.5 text-2xs text-muted-foreground">From {row.source}</p>
         </li>
       ))}
     </ul>

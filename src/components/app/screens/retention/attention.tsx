@@ -51,23 +51,23 @@ function SignalCard({ signal, now, timezone, onOpen }: { signal: Signal; now: nu
       <p className="text-sm leading-relaxed text-foreground">{signal.what}</p>
       <dl className="grid gap-2 text-xs sm:grid-cols-2">
         <div>
-          <dt className="font-semibold text-muted-foreground uppercase">Source</dt>
+          <dt className="font-semibold text-muted-foreground">Source</dt>
           <dd className="mt-0.5 text-strong">
             {signal.source.label} · {whenLabel(signal.occurredAt, now, timezone)}
           </dd>
         </div>
         <div>
-          <dt className="font-semibold text-muted-foreground uppercase">What it rests on</dt>
+          <dt className="font-semibold text-muted-foreground">What it rests on</dt>
           <dd className="mt-0.5 text-strong">{signal.basisWords}</dd>
         </div>
         {signal.missing.length ? (
           <div className="sm:col-span-2">
-            <dt className="font-semibold text-muted-foreground uppercase">Not known</dt>
+            <dt className="font-semibold text-muted-foreground">Not known</dt>
             <dd className="mt-0.5 text-strong">{signal.missing.join(" ")}</dd>
           </div>
         ) : null}
         <div className="sm:col-span-2">
-          <dt className="font-semibold text-muted-foreground uppercase">Suggested next step</dt>
+          <dt className="font-semibold text-muted-foreground">Suggested next step</dt>
           <dd className="mt-0.5 text-strong">{signal.suggestedAction}</dd>
         </div>
       </dl>

@@ -51,7 +51,7 @@ export function TutorialDirectory({ embedded = false }: { embedded?: boolean } =
         <label className="relative block">
           <span className="sr-only">Search tutorials</span>
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-          <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search, for example “recurring” or “clients”" className="h-11 w-full rounded-xl border border-border bg-card pr-3 pl-9 text-sm text-strong placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-brand-500" />
+          <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search, for example “recurring” or “clients”" className="h-11 w-full rounded-xl border border-field bg-(--field-bg) pr-3 pl-9 text-base sm:text-sm text-strong placeholder:text-placeholder focus-visible:outline-2 focus-visible:outline-brand-500" />
         </label>
         <p className="flex flex-wrap items-center gap-x-1.5 text-sm text-muted-foreground">
           Switching from other software? Export guides for each platform are in

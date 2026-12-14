@@ -81,7 +81,7 @@ function ScreeningCard({ row }: { row: NonNullable<ReturnType<typeof useQuery<ty
           {screening ? (
             <>
               <div className={cn("rounded-xl border px-3 py-2.5", RECOMMENDATION[screening.recommendation].tone)}>
-                <p className="flex items-center gap-1.5 text-[11px] font-semibold tracking-[0.14em] text-brand-300 uppercase">
+                <p className="flex items-center gap-1.5 text-2xs font-semibold text-brand-300">
                   <Sparkles className="size-3.5" aria-hidden /> Recruiter&apos;s reading
                 </p>
                 <p className="mt-1 text-sm font-medium text-strong">{RECOMMENDATION[screening.recommendation].label}</p>

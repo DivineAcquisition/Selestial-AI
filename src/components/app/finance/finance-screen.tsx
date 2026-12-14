@@ -157,7 +157,7 @@ function Tabs({ active, onPick }: { active: FinanceTab; onPick: (tab: FinanceTab
           ) : (
             <span key={tab.id} title="Not built yet" className="inline-flex h-9 shrink-0 cursor-not-allowed items-center gap-1.5 rounded-lg px-3 text-sm whitespace-nowrap text-muted-foreground/60">
               {tab.label}
-              <span className="rounded border border-border px-1 text-[10px] font-medium tracking-wide uppercase">Soon</span>
+              <span className="rounded border border-border px-1 text-xs font-medium">Soon</span>
             </span>
           ),
         )}

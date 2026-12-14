@@ -364,7 +364,7 @@ function AssetPicker({ chosen, onChange }: { chosen: string[]; onChange: (next: 
                 ) : (
                   <span className="flex size-full items-center justify-center text-muted-foreground">{asset.kind === "video" ? "Video" : "No preview"}</span>
                 )}
-                <span className={cn("absolute top-1 left-1 rounded-full border px-1.5 py-px text-[10px] font-semibold", asset.origin === "generated" ? "border-brand-500/40 bg-brand-950/80 text-brand-300" : real ? "border-success/40 bg-background/90 text-success-foreground" : "border-border bg-background/90 text-muted-foreground")}>{asset.origin === "generated" ? "AI generated" : real ? "Real work" : asset.kind === "logo" ? "Logo" : "Composed"}</span>
+                <span className={cn("absolute top-1 left-1 rounded-full border px-1.5 py-px text-2xs font-semibold", asset.origin === "generated" ? "border-brand-500/40 bg-brand-950/80 text-brand-300" : real ? "border-success/40 bg-background/90 text-success-foreground" : "border-border bg-background/90 text-muted-foreground")}>{asset.origin === "generated" ? "AI generated" : real ? "Real work" : asset.kind === "logo" ? "Logo" : "Composed"}</span>
               </span>
               <span className="flex items-start gap-1.5">
                 <Checkbox checked={on} disabled={blocked} onCheckedChange={(next) => onChange(next ? [...chosen, asset.assetId] : chosen.filter((id) => id !== asset.assetId))} aria-label={`Use ${asset.label}`} />

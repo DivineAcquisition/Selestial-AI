@@ -58,7 +58,7 @@ export function RunList() {
     <main className="mx-auto grid w-full max-w-5xl gap-4 px-4 py-6 sm:px-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="font-heading text-2xl tracking-tight text-strong">Agent runs</h1>
+          <h1 className="font-heading text-[1.625rem] leading-8 text-strong">Agent runs</h1>
           <p className="text-sm text-muted-foreground">
             What each agent did, step by step, and why.{" "}
             <Link href="/app/settings/agents" className="font-medium text-brand-600 underline-offset-2 hover:underline">
@@ -108,7 +108,7 @@ export function RunDetail({ runId }: { runId: Id<"agentRuns"> }) {
         All runs
       </Link>
       <div className="grid gap-1">
-        <h1 className="flex flex-wrap items-center gap-2 font-heading text-2xl tracking-tight text-strong">
+        <h1 className="flex flex-wrap items-center gap-2 font-heading text-[1.625rem] leading-8 text-strong">
           {agentName(run.agent)} <Badge variant={STATUS[run.status]?.variant ?? "outline"}>{STATUS[run.status]?.words ?? run.status}</Badge>
         </h1>
         <p className="text-sm text-muted-foreground">
@@ -129,7 +129,7 @@ export function RunDetail({ runId }: { runId: Id<"agentRuns"> }) {
               <>
                 <span className="flex flex-wrap items-center gap-2">
                   <span className="font-medium text-strong">{step.words?.title ?? step.tool}</span>
-                  <span className="font-mono text-[11px] text-muted-foreground">{step.tool}</span>
+                  <span className="font-mono text-2xs text-muted-foreground">{step.tool}</span>
                   {step.decision ? <Badge variant={step.decision.startsWith("executed") || step.decision === "read" ? "success" : step.decision === "proposed" ? "warning" : "error"}>{DECISION[step.decision] ?? step.decision}</Badge> : null}
                   {step.level ? <span className="text-xs text-muted-foreground">at {step.level.replace(/_/g, " ")}</span> : null}
                   {step.approvalId ? (

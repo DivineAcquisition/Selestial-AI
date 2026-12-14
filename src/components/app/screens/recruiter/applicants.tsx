@@ -451,13 +451,13 @@ function ApplicantDetail({ applicationId, now, timezone, tab, onTab, onClose }: 
         {tab === "activity" ? (
           <>
             <section>
-              <h3 className="mb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">How Recruiter got here</h3>
+              <h3 className="mb-2 text-xs font-semibold text-muted-foreground">How Recruiter got here</h3>
               <EvidenceTrace steps={traceFor(detail)} />
             </section>
             <Conversation detail={detail} now={now} timezone={timezone} />
             {manager ? (
               <section>
-                <h3 className="mb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">Changes to the brief</h3>
+                <h3 className="mb-2 text-xs font-semibold text-muted-foreground">Changes to the brief</h3>
                 <BriefHistory applicationId={applicationId} now={now} timezone={timezone} />
               </section>
             ) : null}
@@ -473,7 +473,7 @@ function ApplicantDetail({ applicationId, now, timezone, tab, onTab, onClose }: 
 
         {detail.applicant ? (
           <section className="grid gap-1 text-sm">
-            <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Contact</h3>
+            <h3 className="text-xs font-semibold text-muted-foreground">Contact</h3>
             <p className="text-strong">
               {detail.applicant.email ?? "No email"} {detail.applicant.phone ? `· ${detail.applicant.phone}` : ""} {detail.applicant.location ? `· ${detail.applicant.location}` : ""}
             </p>
@@ -484,7 +484,7 @@ function ApplicantDetail({ applicationId, now, timezone, tab, onTab, onClose }: 
 
         {detail.attachments.length ? (
           <section>
-            <h3 className="mb-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">Files</h3>
+            <h3 className="mb-1 text-xs font-semibold text-muted-foreground">Files</h3>
             <ul className="grid gap-1 text-sm">
               {detail.attachments.map((file) => (
                 <li key={file.attachmentId} className="flex min-w-0 items-center gap-2">
@@ -563,7 +563,7 @@ function ApplicantDetail({ applicationId, now, timezone, tab, onTab, onClose }: 
 function Conversation({ detail, now, timezone }: { detail: ApplicationDetail; now: number; timezone: string }) {
   return (
     <section>
-      <h3 className="mb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">Conversation</h3>
+      <h3 className="mb-2 text-xs font-semibold text-muted-foreground">Conversation</h3>
       {detail.conversation.length === 0 ? (
         <p className="text-sm text-muted-foreground">Nothing sent or received yet.</p>
       ) : (
@@ -629,7 +629,7 @@ function PreparedStep({ applicationId, fallback }: { applicationId: Id<"applicat
       ) : null}
       {earlier.length ? (
         <details className="text-sm">
-          <summary className="cursor-pointer text-xs font-semibold tracking-wide text-muted-foreground uppercase">Done before · {earlier.length}</summary>
+          <summary className="cursor-pointer text-xs font-semibold text-muted-foreground">Done before · {earlier.length}</summary>
           <ul className="mt-2 grid gap-1.5">
             {earlier.map((row) => (
               <li key={row.findingId} className="rounded-lg bg-muted/40 px-3 py-1.5">

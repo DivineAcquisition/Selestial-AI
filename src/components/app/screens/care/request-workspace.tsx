@@ -57,7 +57,7 @@ function Thread({ items, now, timezone }: { items: CareDetail["thread"]; now: nu
       {items.map((m) => (
         <li key={m.id} className={cn("grid max-w-[88%] gap-1", m.direction === "out" ? "justify-self-end" : "justify-self-start")}>
           <div className={cn("rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]", m.direction === "out" ? "rounded-br-md bg-brand-500/12 text-strong" : "rounded-bl-md border border-border bg-card text-foreground")}>{m.body}</div>
-          <p className={cn("text-[11px] text-muted-foreground", m.direction === "out" ? "text-right" : "")}>
+          <p className={cn("text-2xs text-muted-foreground", m.direction === "out" ? "text-right" : "")}>
             {m.by} · {m.channel === "sms" ? "Text" : "Email"} · {now ? whenLabel(m.at, now, timezone) : ""}
             {m.withheld ? " · access details withheld" : ""}
             {m.statusWords ? <span className={cn(" font-medium", m.status === "failed" || m.status === "not_sent" ? "text-destructive-foreground" : m.status === "unknown" ? "text-warning-foreground" : "")}> · {m.statusWords}</span> : null}
@@ -155,7 +155,7 @@ export function RequestWorkspaceBody({ requestId }: { requestId: Id<"careRequest
           <StatusPill status={r.status} words={r.statusWords} />
           <UrgencyFlag urgency={r.urgency} />
           {r.held ? (
-            <span className="inline-flex h-5 items-center gap-1 rounded-md border border-border bg-muted px-1.5 text-[11px] font-medium text-strong">
+            <span className="inline-flex h-5 items-center gap-1 rounded-md border border-border bg-muted px-1.5 text-2xs font-medium text-strong">
               <Hand className="size-3" aria-hidden />
               {r.owner} has this
             </span>
@@ -173,22 +173,22 @@ export function RequestWorkspaceBody({ requestId }: { requestId: Id<"careRequest
         </div>
         <dl className="grid gap-2 text-sm">
           <div className="grid gap-0.5 sm:grid-cols-[9rem_1fr]">
-            <dt className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">Asked</dt>
+            <dt className="text-xs font-semibold text-muted-foreground">Asked</dt>
             <dd className="[overflow-wrap:anywhere]">{r.summary}</dd>
           </div>
           <div className="grid gap-0.5 sm:grid-cols-[9rem_1fr]">
-            <dt className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">Resolved means</dt>
+            <dt className="text-xs font-semibold text-muted-foreground">Resolved means</dt>
             <dd>{r.requestedOutcome}</dd>
           </div>
           {r.blocker || r.waiting ? (
             <div className="grid gap-0.5 sm:grid-cols-[9rem_1fr]">
-              <dt className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">{r.status === "waiting_owner" ? "Needs you" : "Waiting"}</dt>
+              <dt className="text-xs font-semibold text-muted-foreground">{r.status === "waiting_owner" ? "Needs you" : "Waiting"}</dt>
               <dd className="font-medium text-strong [overflow-wrap:anywhere]">{r.blocker ?? r.waiting}</dd>
             </div>
           ) : null}
           {r.resolution ? (
             <div className="grid gap-0.5 sm:grid-cols-[9rem_1fr]">
-              <dt className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">Outcome</dt>
+              <dt className="text-xs font-semibold text-muted-foreground">Outcome</dt>
               <dd>{r.resolution.words}</dd>
             </div>
           ) : null}
@@ -346,7 +346,7 @@ export function RequestWorkspaceBody({ requestId }: { requestId: Id<"careRequest
                 {e.kind === "problem" ? <AlertTriangle className="mr-1 inline size-3.5 text-warning-foreground" aria-hidden /> : null}
                 {e.text}
               </p>
-              <p className="text-[11px] text-muted-foreground">
+              <p className="text-2xs text-muted-foreground">
                 {e.by} · {now ? whenLabel(e.at, now, timezone) : ""}
               </p>
             </li>

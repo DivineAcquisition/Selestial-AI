@@ -7,7 +7,6 @@ import { EmptyState } from "@/components/app/agentic/empty";
 import { HoldButton } from "@/components/app/hold-button";
 import { ReasonPicker, type PickedReason } from "@/components/app/reason-picker";
 import { RunTrace } from "@/components/app/run-trace";
-import { BorderBeam } from "@/components/ui/border-beam";
 import { Clock, LightningIcon, ShieldCheck } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -42,6 +41,7 @@ export function DecisionCard({
   onSelect,
   focused,
   skipRequest = 0,
+  compact = false,
 }: {
   decision: Decision;
   now: number;
@@ -58,6 +58,8 @@ export function DecisionCard({
   focused?: boolean;
   /** Raised to open Skip from outside the card (the "s" shortcut). */
   skipRequest?: number;
+  /** Home's decision column: the same facts and actions, set tighter, with the reasoning as one short paragraph. */
+  compact?: boolean;
 }) {
   const due = until(decision.deadline, now);
   const proposal = decision.ref.kind === "approval";
@@ -66,14 +68,14 @@ export function DecisionCard({
       data-decision={decision.ref.id}
       aria-current={focused || undefined}
       className={cn(
-        "live-enter relative overflow-hidden rounded-2xl border bg-card p-4 sm:p-5",
-        due.late ? "border-destructive/50" : due.soon ? "border-warning/60" : "border-border",
+        "live-enter relative overflow-hidden rounded-2xl border bg-card",
+        compact ? "p-4" : "p-4 sm:p-5",
+        // Urgency is the deadline badge's words; the edge repeats it for a glance, never on its own.
+        due.late ? "border-destructive/60" : due.soon ? "border-warning/70" : "border-(--panel-border)",
         focused ? "ring-2 ring-brand-500/60 ring-offset-2 ring-offset-background" : null,
         selected ? "bg-brand-500/[0.03]" : null,
       )}
     >
-      {/* The agent is waiting on a person: the edge keeps moving until someone decides. */}
-      {due.soon ? <BorderBeam size={90} duration={7} colorFrom="#f0b45c" colorTo="#6838ef" borderWidth={2} /> : null}
       <header className="flex flex-wrap items-center justify-between gap-2">
         <span className="flex items-center gap-2.5 text-xs text-muted-foreground">
           {onSelect && proposal ? <Checkbox checked={Boolean(selected)} onCheckedChange={onSelect} aria-label={`Select "${decision.title}"`} /> : null}
@@ -91,7 +93,7 @@ export function DecisionCard({
         </Badge>
       </header>
 
-      <h3 className="mt-3 text-base font-semibold leading-snug text-strong">{decision.title}</h3>
+      <h3 className={cn("font-semibold leading-snug text-strong", compact ? "mt-2.5 text-[0.9375rem]" : "mt-3 text-base")}>{decision.title}</h3>
 
       {decision.objective ? (
         <p className="mt-1 text-xs text-muted-foreground">
@@ -126,15 +128,19 @@ export function DecisionCard({
         </ul>
       ) : null}
 
-      <div className="mt-3">
+      <div className={compact ? "mt-2.5" : "mt-3"}>
         <p className="text-xs font-semibold text-muted-foreground">{proposal ? `${decision.agentName}’s reasoning` : "Why this is with you"}</p>
-        <ol className="mt-1.5 grid gap-1.5 border-l-2 border-brand-500/30 pl-3">
-          {steps(decision.situation).map((step) => (
-            <li key={step} className="text-sm leading-relaxed text-foreground">
-              {step}
-            </li>
-          ))}
-        </ol>
+        {compact ? (
+          <p className="mt-1 border-l-2 border-brand-500/30 pl-3 text-sm leading-relaxed text-foreground">{decision.situation}</p>
+        ) : (
+          <ol className="mt-1.5 grid gap-1.5 border-l-2 border-brand-500/30 pl-3">
+            {steps(decision.situation).map((step) => (
+              <li key={step} className="text-sm leading-relaxed text-foreground">
+                {step}
+              </li>
+            ))}
+          </ol>
+        )}
       </div>
 
       {decision.run.length > 0 ? (
@@ -146,7 +152,7 @@ export function DecisionCard({
 
       {proposal ? (
         <dl className="mt-3 grid gap-2 text-sm">
-          <div className="rounded-xl border border-brand-500/30 bg-brand-500/5 px-3 py-2.5">
+          <div className={cn("rounded-xl border border-brand-500/30 bg-brand-500/5 px-3", compact ? "py-2" : "py-2.5")}>
             <dt className="flex items-center gap-1.5 text-xs font-semibold text-brand-200">
               <ShieldCheck className="size-3.5" aria-hidden />
               Approving authorizes
@@ -166,7 +172,7 @@ export function DecisionCard({
         </p>
       ) : null}
 
-      <footer className="mt-4 flex flex-wrap items-center gap-2">
+      <footer className={cn("flex flex-wrap items-center gap-2", compact ? "mt-3" : "mt-4")}>
         {proposal ? (
           <>
             <HoldButton label="Hold to approve" holdingLabel="Keep holding" busy={busy} onConfirm={() => onApprove(decision)} />

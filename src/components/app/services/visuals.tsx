@@ -186,13 +186,13 @@ export function PriceStrip({ points, low, high, unit, kind, mine }: { points: St
         })}
         {mine ? (
           <span aria-hidden className="absolute top-1 bottom-1 w-0.5 -translate-x-1/2 rounded-full bg-strong" style={{ left: at(mine.cents) }}>
-            <span className="absolute -top-1 left-1.5 whitespace-nowrap text-[11px] font-medium text-strong">You</span>
+            <span className="absolute -top-1 left-1.5 whitespace-nowrap text-2xs font-medium text-strong">You</span>
           </span>
         ) : null}
-        <span aria-hidden className="absolute top-12 -translate-x-1/2 text-[11px] tabular-nums text-muted-foreground" style={{ left: at(low) }}>
+        <span aria-hidden className="absolute top-12 -translate-x-1/2 text-2xs tabular-nums text-muted-foreground" style={{ left: at(low) }}>
           {formatCents(low)}
         </span>
-        <span aria-hidden className="absolute top-12 -translate-x-1/2 text-[11px] tabular-nums text-muted-foreground" style={{ left: at(high) }}>
+        <span aria-hidden className="absolute top-12 -translate-x-1/2 text-2xs tabular-nums text-muted-foreground" style={{ left: at(high) }}>
           {formatCents(high)}
         </span>
       </div>

@@ -271,7 +271,7 @@ export function ContactList({ contacts, properties, onEdit }: { contacts: Contac
           </div>
           <div className="mt-1 flex flex-wrap gap-1">
             {contact.roles.map((role) => (
-              <span key={role} className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-strong">
+              <span key={role} className="rounded-full bg-muted px-2 py-0.5 text-2xs font-medium text-strong">
                 {ROLE_WORDS[role]}
               </span>
             ))}

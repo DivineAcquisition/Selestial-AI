@@ -226,13 +226,13 @@ function CurrentPlan({ data, onIntent }: { data: Connected; onIntent: (id: Id<"b
         <div className="grid min-w-0 gap-4">
           {!name ? (
             <div>
-              <p className="text-xs font-semibold tracking-[0.14em] text-brand-600 uppercase">Your plan</p>
+              <p className="text-xs font-semibold text-brand-600">Your plan</p>
               <h2 className="mt-1 font-heading text-2xl tracking-tight text-strong">No active plan yet</h2>
               <p className="mt-1 text-sm text-muted-foreground">Agents and AI work need an active plan. See what it includes below.</p>
             </div>
           ) : (
             <div>
-              <p className="flex items-center gap-2 text-xs font-semibold tracking-[0.14em] text-brand-600 uppercase">
+              <p className="flex items-center gap-2 text-xs font-semibold text-brand-600">
                 <span aria-hidden className={sub?.pastDue ? "size-2 rounded-full bg-destructive" : "live-pulse size-2 rounded-full bg-success"} />
                 {sub?.pastDue ? "Payment overdue" : sub?.endsAt ? "Ending" : trialEndsAt ? "Free trial" : "Active plan"}
               </p>
@@ -542,7 +542,7 @@ function Comparison({ catalog, current, canBuy, trialDays, holiday, free, terms 
                 <div aria-hidden className="pointer-events-none absolute -top-20 -right-16 size-52 rounded-full bg-brand-500/15 blur-3xl" />
                 <div className="relative flex flex-wrap items-start justify-between gap-2">
                   <div>
-                    <p className="text-xs font-semibold tracking-[0.14em] text-brand-600 uppercase">{plan.onSale ? "Early-user plan" : "Your current plan"}</p>
+                    <p className="text-xs font-semibold text-brand-600">{plan.onSale ? "Early-user plan" : "Your current plan"}</p>
                     <h3 id={`plan-card-${plan.id}`} className="mt-1 font-heading text-2xl tracking-tight text-strong">
                       {plan.name}
                     </h3>
@@ -715,7 +715,7 @@ export function IntentDialog({ intentId, onClose, openedByClick = true }: { inte
   const card = intent.card?.details && intent.card.status === "valid" ? intent.card.details : null;
   return (
     <div role="dialog" aria-label={what} className="rounded-2xl border border-brand-500/40 bg-card p-4 sm:p-5">
-      {purchase ? <p className="text-xs font-medium uppercase tracking-wide text-brand-600">Secure checkout</p> : null}
+      {purchase ? <p className="text-xs font-medium text-brand-600">Secure checkout</p> : null}
       <h3 className="text-base font-semibold text-strong">{what}</h3>
       {intent.stage === "previewing" || (intent.stage === "submitting" && !intent.problem) ? <p className="mt-1 text-sm text-muted-foreground">Asking billing…</p> : null}
       {(intent.stage === "submitting" || intent.stage === "payment_needed") && intent.problem ? <p role="status" className="mt-1 text-sm text-strong">{intent.problem}</p> : null}

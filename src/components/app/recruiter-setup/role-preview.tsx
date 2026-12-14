@@ -12,7 +12,7 @@ import { ChoiceChips } from "@/components/ui/selection";
 import { api } from "../../../../convex/_generated/api";
 import { Problem, savedWords, SourceChip, StatusBadge, useSaving, type Part, type Setup } from "./shared";
 
-export const control = "block w-full min-h-10 rounded-lg border border-border bg-card px-3 py-2 text-sm text-strong placeholder:text-muted-foreground/70 focus-visible:border-brand-500/60 focus-visible:outline-2 focus-visible:outline-brand-500/30";
+export const control = "block w-full min-h-10 rounded-lg border border-border bg-card px-3 py-2 text-sm text-strong placeholder:text-placeholder focus-visible:border-brand-500/60 focus-visible:outline-2 focus-visible:outline-brand-500/30";
 export const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"] as const;
 
 /** "Weekends only", "Weekdays", or the days named, from the days a person ticked. */
@@ -94,7 +94,7 @@ function PartRow({ part, setup, owner, ask }: { part: Part; setup: Setup; owner:
   return (
     <div className="grid gap-1.5 border-b border-border/70 py-3 last:border-b-0">
       <div className="flex flex-wrap items-center gap-2">
-        <dt className="text-[13px] font-semibold text-strong">{part.label}</dt>
+        <dt className="text-xs font-semibold text-strong">{part.label}</dt>
         <SourceChip state={part.state} note={part.note} />
         <span className="ml-auto flex gap-1">
           {suggested && part.note && !part.note.includes("accepted") && draft ? (

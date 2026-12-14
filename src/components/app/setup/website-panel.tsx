@@ -168,7 +168,7 @@ export function WebsitePanel({ facts, current, onUse, onStarted }: { facts: Fact
       {suggestions.length ? (
         <div className="grid gap-2">
           <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">What we found</h3>
+            <h3 className="text-xs font-semibold text-muted-foreground">What we found</h3>
             {bulk.length > 1 ? (
               <Button variant="ghost" size="xs" className="ml-auto" onClick={() => bulk.forEach((row) => onUse(row.key, row.value))}>
                 Use all {bulk.length} suggestions

@@ -40,7 +40,7 @@ export function NotificationBell() {
         className={cn("relative inline-flex size-9 items-center justify-center rounded-lg border bg-card text-strong hover:border-brand-500/50 focus-visible:outline-2 focus-visible:outline-brand-500", unread ? "border-brand-500/50" : "border-border")}
       >
         <Bell className="size-4" aria-hidden />
-        {unread ? <span className="absolute -top-1 -right-1 grid min-w-4.5 place-items-center rounded-full bg-brand-500 px-1 text-[10px] font-semibold text-white tabular-nums">{unread > 99 ? "99+" : unread}</span> : null}
+        {unread ? <span className="absolute -top-1 -right-1 grid min-w-4.5 place-items-center rounded-full bg-brand-500 px-1 text-2xs font-semibold text-white tabular-nums">{unread > 99 ? "99+" : unread}</span> : null}
       </button>
       <Sheet open={open} onOpenChange={setOpen}>
       <SheetPopup side="right" className="max-w-[26rem] bg-card p-0">
@@ -66,7 +66,7 @@ export function NotificationBell() {
                   <span className="min-w-0 flex-1">
                     <span className={cn("block text-sm", notice.read ? "text-foreground" : "font-semibold text-strong")}>{notice.headline}</span>
                     <span className="line-clamp-2 block text-xs text-muted-foreground">{notice.summary}</span>
-                    <span className="block text-[11px] text-muted-foreground/80">{relative(notice.at, now)}</span>
+                    <span className="block text-2xs text-muted-foreground/80">{relative(notice.at, now)}</span>
                   </span>
                   {notice.read ? null : <span className="mt-1.5 size-2 shrink-0 rounded-full bg-brand-500" aria-label="Unread" />}
                 </>

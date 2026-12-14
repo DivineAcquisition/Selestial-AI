@@ -179,7 +179,7 @@ export function SettingsOverview() {
   return (
     <div className="grid gap-6">
       <header>
-        <h1 className="font-heading text-2xl tracking-tight text-strong">Settings</h1>
+        <h1 className="font-heading text-[1.625rem] leading-8 text-strong">Settings</h1>
         <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
           {role === "owner"
             ? "Where your setup stands, and the changes owners make most. Most pages save when you choose Save; switches that save at once say so."

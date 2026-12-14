@@ -107,7 +107,7 @@ export function EmailPreviews() {
       <nav aria-label="Emails" className="hidden content-start gap-4 @5xl/main:grid">
         {groups.map((g) => (
           <div key={g.kind}>
-            <p className="mb-1.5 px-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">{g.label}</p>
+            <p className="mb-1.5 px-2 text-xs font-semibold text-muted-foreground">{g.label}</p>
             <ul className="grid gap-0.5">
               {PREVIEWS.filter((p) => p.kind === g.kind).map((p) => (
                 <li key={p.id}>
@@ -163,7 +163,7 @@ export function EmailPreviews() {
         {view === "email" ? (
           <Frame key={`${preview.id}-${width}-${scheme}-${origin}`} html={inScheme(mail.html, scheme)} width={width} title={`${preview.name} email preview`} />
         ) : (
-          <pre className="max-w-[680px] overflow-x-auto rounded-xl border border-border bg-card p-4 font-mono text-[13px] leading-relaxed whitespace-pre-wrap text-strong">{mail.text}</pre>
+          <pre className="max-w-[680px] overflow-x-auto rounded-xl border border-border bg-card p-4 font-mono text-xs leading-relaxed whitespace-pre-wrap text-strong">{mail.text}</pre>
         )}
         <p className="max-w-[680px] text-xs text-muted-foreground">
           Previews use sample names and numbers. Real emails use your records at the moment they&apos;re sent, and leave out anything that isn&apos;t known. Links in previews don&apos;t go anywhere.

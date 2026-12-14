@@ -209,7 +209,7 @@ function Editor({ entry, onDone }: { entry: Entry; onDone: () => void }) {
           <TextArea value={summary} onChange={(e) => setSummary(e.target.value)} maxLength={600} rows={2} />
         </Field>
         <Field label="What Selestial should know" required hint="Write it as you would explain it to a new manager. Use headings (## Heading) and lists for long procedures.">
-          <TextArea value={body} onChange={(e) => setBody(e.target.value)} rows={14} className="font-mono text-[13px]" />
+          <TextArea value={body} onChange={(e) => setBody(e.target.value)} rows={14} className="font-mono text-xs" />
         </Field>
         {fillIn ? <Notice tone="warning">There are still [FILL IN] blanks. It can&apos;t be approved until they are replaced.</Notice> : null}
         {entry.can.approve && working ? (

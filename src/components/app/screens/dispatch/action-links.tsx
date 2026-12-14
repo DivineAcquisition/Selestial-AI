@@ -66,7 +66,7 @@ function Reveal({ row }: { row: Row }) {
             Hide
           </Button>
         </div>
-        <p className="text-[11px] text-muted-foreground">Anyone with this address can act as {row.recipient.name ?? "the cleaner"} on this {row.purpose === "offer" ? "offer" : "job"}. Send it only to them. Showing it was recorded.</p>
+        <p className="text-2xs text-muted-foreground">Anyone with this address can act as {row.recipient.name ?? "the cleaner"} on this {row.purpose === "offer" ? "offer" : "job"}. Send it only to them. Showing it was recorded.</p>
       </div>
     );
   }
@@ -155,7 +155,7 @@ function LinkRow({ row, now, timezone }: { row: Row; now: number; timezone: stri
         <span className="text-muted-foreground">Next: </span>
         {row.nextAction}
       </p>
-      <p className="text-[11px] text-muted-foreground">Can do: {row.allowed.map((action) => lower(ACTION[action] ?? action)).join(", ")}.</p>
+      <p className="text-2xs text-muted-foreground">Can do: {row.allowed.map((action) => lower(ACTION[action] ?? action)).join(", ")}.</p>
       <FormError message={error} />
       {note ? <p className="text-xs text-muted-foreground">{note}</p> : null}
       {manager ? (

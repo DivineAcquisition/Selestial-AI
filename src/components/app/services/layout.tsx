@@ -92,7 +92,7 @@ export function ServicesLayout({ children }: { children: React.ReactNode }) {
           </Link>
           {current ? (
             <div>
-              <h1 className="font-heading text-2xl tracking-tight text-strong">{current.label}</h1>
+              <h1 className="font-heading text-[1.625rem] leading-8 text-strong">{current.label}</h1>
               <p className="text-sm text-muted-foreground">{current.blurb}</p>
             </div>
           ) : null}

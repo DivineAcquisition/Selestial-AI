@@ -1,11 +1,11 @@
 import Link from "next/link";
 
-import { AgentAvatar, eyebrow } from "@/components/app/agent";
+import { AgentAvatar } from "@/components/app/agent";
 import { type AgentAccess, isLocked, LockMark, useUpgrade } from "@/components/app/billing/entitlements";
 import { EmptyState } from "@/components/app/agentic/empty";
 import { ActivityFeed } from "@/components/app/overview/activity-feed";
 import { Briefing } from "@/components/app/overview/briefing";
-import { LiveTeam } from "@/components/app/overview/live-team";
+import { AgentActivity, HomeHeader } from "@/components/app/overview/live-team";
 import { DecisionCard, NoDecisions } from "@/components/app/overview/decision-card";
 import { IndicatorRow, type Indicators } from "@/components/app/overview/indicators";
 import { ScheduleTable, type ScheduleView, ViewSwitch } from "@/components/app/overview/schedule-table";
@@ -32,17 +32,18 @@ export type OverviewData = {
   week?: Measure[];
 };
 
-const MAX_DECISIONS = 4;
+/** Beside the activity, three decisions keep the column about as tall as the activity; the rest are one link away. */
+const MAX_DECISIONS = 3;
 
-function SectionHeading({ id, eyebrowText, title, count, action }: { id: string; eyebrowText: string; title: string; count?: number; action?: React.ReactNode }) {
+function SectionHeading({ id, title, count, action, detail }: { id: string; title: string; count?: number; action?: React.ReactNode; detail?: string }) {
   return (
-    <div className="mb-3 flex items-end justify-between gap-3">
-      <div>
-        <p className={eyebrow}>{eyebrowText}</p>
-        <h2 id={id} className="mt-1 font-heading text-xl tracking-tight text-strong">
+    <div className="mb-3 flex flex-wrap items-end justify-between gap-x-3 gap-y-1">
+      <div className="min-w-0">
+        <h2 id={id} className="flex items-center gap-2 font-heading text-lg text-strong">
           {title}
-          {count ? <span className="ml-2 rounded-full bg-warning px-2 py-0.5 align-middle text-xs font-semibold text-black tabular-nums">{count}</span> : null}
+          {count ? <span className="rounded-full bg-warning px-2 py-0.5 text-2xs font-semibold text-black tabular-nums">{count}</span> : null}
         </h2>
+        {detail ? <p className="mt-0.5 text-sm text-muted-foreground">{detail}</p> : null}
       </div>
       {action}
     </div>
@@ -54,9 +55,9 @@ function NavLink({ to, children }: { to: Parameters<typeof linkTo>[0]; children:
   const href = linkTo(to);
   if (!href) return null;
   return (
-    <Link href={href} className="inline-flex min-h-6 items-center gap-1 text-xs font-medium text-brand-300 underline-offset-4 hover:underline">
+    <Link href={href} className="inline-flex min-h-8 items-center gap-1 rounded-md text-sm font-medium text-brand-300 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500">
       {children}
-      <ArrowRight className="size-3" aria-hidden />
+      <ArrowRight className="size-3.5" aria-hidden />
     </Link>
   );
 }
@@ -131,39 +132,48 @@ export function OverviewView({
   const measured = (week ?? []).filter((measure) => measure.state === "measured");
   return (
     <div className="grid gap-6">
-      <LiveTeam firstName={data.firstName} now={now} timezone={timezone} connected={connected}
-        decisions={decisions?.length} agents={data.team ? agents : undefined} events={events} onOpen={onOpen} />
+      <HomeHeader firstName={data.firstName} now={now} timezone={timezone} connected={connected} decisions={decisions?.length} />
 
-      <section id="decisions" tabIndex={-1} className="scroll-mt-20" aria-labelledby="decisions-title">
-        <SectionHeading
-          id="decisions-title"
-          eyebrowText="Where you decide"
-          title="Needs you"
-          count={decisions?.length}
-          action={decisions && decisions.length > MAX_DECISIONS ? <NavLink to="approvals">See all {decisions.length}</NavLink> : null}
-        />
-        {decisions === undefined ? (
-          <Skeleton className="h-32 rounded-2xl" />
-        ) : decisions.length === 0 ? (
-          <NoDecisions />
-        ) : (
-          <div className={decisions.length > 1 ? "grid gap-3 @3xl/main:grid-cols-2" : "grid"}>
-            {decisions.slice(0, MAX_DECISIONS).map((decision) => (
-              <DecisionCard
-                key={decision.ref.id}
-                decision={decision}
-                now={now}
-                timezone={timezone}
-                busy={approving === decision.ref.id}
-                error={approveError?.id === decision.ref.id ? approveError.message : null}
-                onApprove={onApprove}
-                onSkip={onSkip}
-                onOpen={onOpen}
-              />
-            ))}
-          </div>
-        )}
-      </section>
+      {/*
+        The owner's order: live agent work first, decisions beside it from the same top line, business measures
+        below. On a narrower page the decisions follow a short activity preview, before everything else.
+      */}
+      <div className="grid gap-6 @5xl/main:grid-cols-12 @5xl/main:items-start @5xl/main:gap-5">
+        <div className="min-w-0 @5xl/main:col-span-7">
+          <AgentActivity now={now} timezone={timezone} agents={data.team ? agents : undefined} events={events} onOpen={onOpen} />
+        </div>
+
+        <section id="decisions" tabIndex={-1} className="min-w-0 scroll-mt-20 @5xl/main:col-span-5" aria-labelledby="decisions-title">
+          <SectionHeading
+            id="decisions-title"
+            title="Needs you"
+            count={decisions?.length}
+            action={decisions && decisions.length > MAX_DECISIONS ? <NavLink to="approvals">See all {decisions.length}</NavLink> : decisions?.length ? <NavLink to="approvals">Approvals</NavLink> : null}
+          />
+          {decisions === undefined ? (
+            <Skeleton className="h-32 rounded-2xl" />
+          ) : decisions.length === 0 ? (
+            <NoDecisions />
+          ) : (
+            <div className="grid gap-3 @3xl/main:@max-5xl/main:grid-cols-2">
+              {decisions.slice(0, MAX_DECISIONS).map((decision) => (
+                <DecisionCard
+                  key={decision.ref.id}
+                  decision={decision}
+                  now={now}
+                  timezone={timezone}
+                  busy={approving === decision.ref.id}
+                  error={approveError?.id === decision.ref.id ? approveError.message : null}
+                  onApprove={onApprove}
+                  onSkip={onSkip}
+                  onOpen={onOpen}
+                  compact
+                />
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
 
       {attention}
       {!recruiterOnly && !today && <Skeleton className="h-32 rounded-2xl" />}
@@ -179,7 +189,7 @@ export function OverviewView({
       {agentsWorking}
 
       <section id="team" tabIndex={-1} className="scroll-mt-20" aria-labelledby="team-title">
-        <SectionHeading id="team-title" eyebrowText="What your agents are handling" title="In progress" />
+        <SectionHeading id="team-title" title="In progress" detail="What each agent is handling, by department." />
         {data.team === undefined ? (
           <Skeleton className="h-44 rounded-2xl" />
         ) : (
@@ -189,13 +199,13 @@ export function OverviewView({
       </section>
 
       <section id="activity" tabIndex={-1} className="scroll-mt-20" aria-labelledby="activity-title">
-        <SectionHeading id="activity-title" eyebrowText="What just happened" title="Recent activity" />
+        <SectionHeading id="activity-title" title="Recent activity" detail="Everything that happened recently, by people and agents." />
         <Panel>{events ? <ActivityFeed events={events} now={now} timezone={timezone} onOpen={onOpen} /> : <Skeleton className="h-40" />}</Panel>
       </section>
 
       {recruiterOnly ? null : (
         <section id="schedule" className="scroll-mt-20" aria-labelledby="schedule-title">
-          <SectionHeading id="schedule-title" eyebrowText="What's coming" title="Up next" action={<ViewSwitch view={view} onChange={onView} />} />
+          <SectionHeading id="schedule-title" title="Up next" action={<ViewSwitch view={view} onChange={onView} />} />
           <div className="grid gap-3">
             {today ? <IndicatorRow indicators={today.indicators} onSchedule={() => onLink({ kind: "view", view: "schedule_today" })} /> : <Skeleton className="h-24 rounded-2xl" />}
             <Panel flush>
@@ -222,13 +232,13 @@ export function OverviewView({
 
       {recruiterOnly ? null : (
         <section aria-labelledby="week-title">
-          <SectionHeading id="week-title" eyebrowText="Is the business improving" title="This week" action={<NavLink to="reports">Open Reports</NavLink>} />
+          <SectionHeading id="week-title" title="This week" detail="The last seven days against the seven before." action={<NavLink to="reports">Open Reports</NavLink>} />
           {week === undefined ? (
             <Skeleton className="h-28 rounded-2xl" />
           ) : measured.length ? (
             <>
               <WeekMeasures measures={week} compact />
-              <p className="mt-2 text-xs text-muted-foreground">The last seven days against the seven before. Measures that can&apos;t be counted yet are listed in Reports.</p>
+              <p className="mt-2 text-xs text-muted-foreground">Measures that can&apos;t be counted yet are listed in Reports.</p>
             </>
           ) : (
             <EmptyState title="Nothing can be measured for this week yet." detail="Reports says what each measure needs." />

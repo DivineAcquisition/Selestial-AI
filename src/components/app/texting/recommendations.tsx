@@ -42,7 +42,7 @@ export function Recommendations({ step }: { step: StepId }) {
   if (!rows.length) return null;
   return (
     <section className="grid gap-2" aria-label="Recommendations">
-      <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Recommendations</h3>
+      <h3 className="text-xs font-semibold text-muted-foreground">Recommendations</h3>
       <ul className="grid gap-2">
         {live.map((row) => (
           <RecommendationCard key={row.id} rec={row} owner={data.viewer.kind === "owner"} manage={data.viewer.manage} />
@@ -59,7 +59,7 @@ export function Recommendations({ step }: { step: StepId }) {
           </ul>
         </Disclosure>
       ) : null}
-      <p className="text-[11px] text-muted-foreground">Checks against known carrier requirements. Passing them doesn&apos;t guarantee the carriers&apos; approval.</p>
+      <p className="text-2xs text-muted-foreground">Checks against known carrier requirements. Passing them doesn&apos;t guarantee the carriers&apos; approval.</p>
     </section>
   );
 }

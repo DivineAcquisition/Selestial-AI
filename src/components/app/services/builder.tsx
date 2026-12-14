@@ -222,7 +222,7 @@ function ServiceWorkspace({ view, costs, canSeeCosts }: { view: View; costs: Cos
           <Link href={SERVICES_ROOT} className="inline-flex items-center gap-1 rounded-md text-sm text-muted-foreground hover:text-strong focus-visible:outline-2 focus-visible:outline-brand-500/50">
             <ArrowLeft aria-hidden className="size-4" /> All services
           </Link>
-          <h1 className="mt-1 truncate font-heading text-2xl tracking-tight text-strong">{spec.name || "New service"}</h1>
+          <h1 className="mt-1 truncate font-heading text-[1.625rem] leading-8 text-strong">{spec.name || "New service"}</h1>
           <p className="text-sm text-muted-foreground">
             {CATEGORY_LABELS[spec.category]} · {priceSummary(spec)} · {view.live ? `draft of live version ${view.live.version}` : "not live yet"}
             {draft.rollbackOf ? ` · rolling back to version ${draft.rollbackOf}` : ""}
@@ -868,7 +868,7 @@ function LiveService({ view, costs }: { view: View; costs: Parameters<typeof Ser
           <Link href={SERVICES_ROOT} className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-strong">
             <ArrowLeft aria-hidden className="size-4" /> All services
           </Link>
-          <h1 className="mt-1 font-heading text-2xl tracking-tight text-strong">{spec.name}</h1>
+          <h1 className="mt-1 font-heading text-[1.625rem] leading-8 text-strong">{spec.name}</h1>
           <p className="text-sm text-muted-foreground">
             {CATEGORY_LABELS[spec.category]} · live version {view.live.version}
             {view.service.publishedAt ? ` since ${day(view.service.publishedAt)}` : ""} · {view.service.status === "archived" ? "archived: new visits cannot use it" : "used for new quotes and visits"}
@@ -906,7 +906,7 @@ function LiveService({ view, costs }: { view: View; costs: Parameters<typeof Ser
             <ol aria-label="Version history" className="relative grid grid-cols-1 gap-3 before:absolute before:top-2 before:bottom-2 before:left-[0.6875rem] before:w-px before:bg-border">
               {view.versions.map((v) => (
                 <li key={v.version} className="relative flex items-start gap-3">
-                  <span aria-hidden className={cn("relative z-10 mt-0.5 grid size-6 shrink-0 place-items-center rounded-full text-[11px] font-semibold tabular-nums ring-4 ring-card", v.live ? "bg-brand-500 text-white" : "border border-border bg-card text-muted-foreground")}>
+                  <span aria-hidden className={cn("relative z-10 mt-0.5 grid size-6 shrink-0 place-items-center rounded-full text-2xs font-semibold tabular-nums ring-4 ring-card", v.live ? "bg-brand-500 text-white" : "border border-border bg-card text-muted-foreground")}>
                     {v.version}
                   </span>
                   <div className="flex min-w-0 flex-1 flex-wrap items-start justify-between gap-2">
@@ -919,7 +919,7 @@ function LiveService({ view, costs }: { view: View; costs: Parameters<typeof Ser
                           </Badge>
                         ) : null}
                         {v.source === "rollback" ? (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">
+                          <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-2xs text-muted-foreground">
                             <RollbackIcon aria-hidden className="size-3" /> from version {v.basedOn}
                           </span>
                         ) : null}

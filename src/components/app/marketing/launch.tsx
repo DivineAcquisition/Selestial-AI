@@ -76,7 +76,7 @@ export function LaunchPackageView({ pkg, campaignId, versionId }: { pkg: Package
       <ManualLaunchNote />
       {pkg.url ? (
         <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-background px-3 py-2.5">
-          <span className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Link with tracking</span>
+          <span className="text-xs font-semibold text-muted-foreground">Link with tracking</span>
           <code className="min-w-0 flex-1 font-mono text-xs break-all text-strong">{pkg.url}</code>
           <CopyButton value={pkg.url} />
         </div>

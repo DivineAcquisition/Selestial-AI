@@ -52,7 +52,7 @@ export function GetAnswers({ onAskTeam, onGuides, compact = false }: { onAskTeam
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="What do you need help with?"
-            className="h-11 w-full rounded-xl border border-border bg-card pr-3 pl-9 text-sm text-strong placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-brand-500"
+            className="h-11 w-full rounded-xl border border-field bg-(--field-bg) pr-3 pl-9 text-base sm:text-sm text-strong placeholder:text-placeholder focus-visible:outline-2 focus-visible:outline-brand-500"
           />
         </label>
       </form>
@@ -61,7 +61,7 @@ export function GetAnswers({ onAskTeam, onGuides, compact = false }: { onAskTeam
         {words && tutorials?.published === undefined && tutorials ? <p className="text-sm text-muted-foreground">Loading guides…</p> : null}
         {words && matches.length ? (
           <>
-            <h3 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Guides that may help</h3>
+            <h3 className="text-xs font-medium text-muted-foreground">Guides that may help</h3>
             <ul className="grid gap-1.5">
               {matches.map((tutorial) => (
                 <li key={tutorial.id}>
@@ -80,7 +80,7 @@ export function GetAnswers({ onAskTeam, onGuides, compact = false }: { onAskTeam
         {words && tutorials?.published && matches.length === 0 ? <p className="text-sm text-muted-foreground">No guide covers that yet. Our team can answer it.</p> : null}
         {!words && library.length ? (
           <>
-            <h3 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Common questions</h3>
+            <h3 className="text-xs font-medium text-muted-foreground">Common questions</h3>
             <ul className="grid gap-1">
               {library.slice(0, compact ? 6 : 11).map((tutorial) => (
                 <li key={tutorial.id}>

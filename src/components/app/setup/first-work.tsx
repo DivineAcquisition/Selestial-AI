@@ -37,7 +37,7 @@ export function FirstWork() {
   return (
     <div className="mx-auto grid w-full max-w-3xl gap-5 px-4 py-6 sm:px-6 sm:py-10">
       <header className="grid gap-2">
-        <p className="text-xs font-medium tracking-wide text-brand-300 uppercase">Your first work</p>
+        <p className="text-xs font-medium text-brand-300">Your first work</p>
         <h1 className="font-heading text-2xl tracking-tight text-strong sm:text-3xl">{info ? info.title : "Your workspace is ready"}</h1>
         <p className="text-sm text-muted-foreground">Everything here is counted from your records right now.</p>
       </header>

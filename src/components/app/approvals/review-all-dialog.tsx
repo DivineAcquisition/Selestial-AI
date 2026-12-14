@@ -180,7 +180,7 @@ export function ReviewAllView({
         {groups.length === 0 && handed.length === 0 ? <p className="text-sm text-muted-foreground">Nothing is waiting.</p> : null}
         {handed.length > 0 ? (
           <section aria-label="Handed to you" className="grid gap-2">
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Handed to you</h3>
+            <h3 className="text-xs font-semibold text-muted-foreground">Handed to you</h3>
             {handed.map((group) => (
               <GroupRow key={group.key} group={{ ...group, actionLabel: group.label }} now={now} timezone={timezone}>
                 <Button variant="outline" size="sm" onClick={() => onReviewGroup(group)}>
@@ -200,7 +200,7 @@ export function ReviewAllView({
         ) : null}
         {departments.map((department) => (
           <section key={department} aria-label={department} className="grid gap-2">
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{department}</h3>
+            <h3 className="text-xs font-semibold text-muted-foreground">{department}</h3>
             {routine
               .filter((group) => group.department === department)
               .map((group) => (
@@ -213,7 +213,7 @@ export function ReviewAllView({
         ))}
         {oneByOne.length > 0 ? (
           <section aria-label="Review one by one" className="grid gap-2">
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Review one by one</h3>
+            <h3 className="text-xs font-semibold text-muted-foreground">Review one by one</h3>
             {oneByOne.map((group) => (
               <GroupRow key={group.key} group={group} now={now} timezone={timezone} note={group.notYours ?? "Prices, money above the limit and hiring outcomes are read one at a time."}>
                 <Button variant="outline" size="sm" onClick={() => onReviewGroup(group)}>

@@ -331,7 +331,7 @@ function DealRecord({ deal, id, now }: { deal: Deal | null; id: string; now: num
           ["Reminders", deal.followUps === "paused" ? "Paused: a person has taken over" : "On, to your team"],
         ].map(([label, value]) => (
           <div key={label} className="grid gap-0.5 @md/record:grid-cols-[7rem_minmax(0,1fr)]">
-            <dt className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">{label}</dt>
+            <dt className="text-xs font-semibold text-muted-foreground">{label}</dt>
             <dd className="text-strong">{value}</dd>
           </div>
         ))}

@@ -310,7 +310,7 @@ function Message({ message, now, companyId }: { message: MessageView; now: numbe
         <span className="text-muted-foreground" title={exactTime(message.at)}>
           {whenWords(message.at, now)}
         </span>
-        {message.asksForInfo ? <span className="rounded-full border border-warning/40 bg-warning/10 px-1.5 py-0.5 text-[11px] font-medium text-amber-800 dark:text-amber-300">Needs your answer</span> : null}
+        {message.asksForInfo ? <span className="rounded-full border border-warning/40 bg-warning/10 px-1.5 py-0.5 text-2xs font-medium text-amber-800 dark:text-amber-300">Needs your answer</span> : null}
       </div>
       {assistant ? (
         <>

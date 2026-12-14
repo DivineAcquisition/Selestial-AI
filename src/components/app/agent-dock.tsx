@@ -82,7 +82,7 @@ export function AgentDock({ departments, access, activity, now, timezone, onOpen
                 return (
                   <li key={agent.agent} className="group/row relative">
                     {onChat && agent.state !== "paused" ? (
-                      <button type="button" onClick={() => (setOpen(false), onChat(agent.agent))} aria-label={`Chat with ${agent.name}`} className="absolute top-2 right-2 z-10 inline-flex h-7 items-center gap-1 rounded-full border border-brand-500/40 bg-card px-2.5 text-[11px] font-medium text-brand-300 opacity-0 transition-opacity group-hover/row:opacity-100 hover:bg-brand-500/10 focus-visible:opacity-100">
+                      <button type="button" onClick={() => (setOpen(false), onChat(agent.agent))} aria-label={`Chat with ${agent.name}`} className="absolute top-2 right-2 z-10 inline-flex h-7 items-center gap-1 rounded-full border border-brand-500/40 bg-card px-2.5 text-2xs font-medium text-brand-300 opacity-0 transition-opacity group-hover/row:opacity-100 hover:bg-brand-500/10 focus-visible:opacity-100">
                         Chat
                       </button>
                     ) : null}
@@ -99,7 +99,7 @@ export function AgentDock({ departments, access, activity, now, timezone, onOpen
             </ul>
             {locked.length > 0 ? (
               <div className="border-t border-border px-2 py-2">
-                <p className="px-2 pb-1 text-[11px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">Expand your AI team</p>
+                <p className="px-2 pb-1 text-xs font-semibold text-muted-foreground">Expand your AI team</p>
                 <ul className="grid gap-0.5">
                   {locked.map(({ agent, row }) => (
                     <li key={agent.agent}>
@@ -124,7 +124,7 @@ export function AgentDock({ departments, access, activity, now, timezone, onOpen
               </p>
             ) : null}
             <div className="border-t border-border px-4 py-3">
-              <p className="text-[11px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">Latest</p>
+              <p className="text-xs font-semibold text-muted-foreground">Latest</p>
               <div className="mt-1">{activity ? <ActivityFeed events={activity.slice(0, 6)} now={now} timezone={timezone} onOpen={pick} empty="Nothing has happened yet." /> : null}</div>
             </div>
           </div>
@@ -150,7 +150,7 @@ export function AgentDock({ departments, access, activity, now, timezone, onOpen
         {needsYou || working ? <BorderBeam size={50} duration={needsYou ? 6 : 4} colorFrom={needsYou ? "#f0b45c" : "#6838ef"} colorTo="#b39eff" borderWidth={2} /> : null}
         <span className="min-w-0 text-left leading-tight">
           <span className="block text-xs font-semibold text-strong">Your team</span>
-          <span className={cn("block truncate text-[11px]", needsYou ? "font-medium text-warning-foreground" : "text-muted-foreground")}>{teamLine(agents)}</span>
+          <span className={cn("block truncate text-2xs", needsYou ? "font-medium text-warning-foreground" : "text-muted-foreground")}>{teamLine(agents)}</span>
         </span>
         <ChevronDown className={cn("size-3.5 text-muted-foreground transition-transform", open ? "" : "rotate-180")} aria-hidden />
       </button>

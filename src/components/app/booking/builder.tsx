@@ -285,7 +285,7 @@ export function ExperienceBuilder({ experienceId }: { experienceId: Id<"bookingE
         <nav aria-label="Steps and settings" className={cn("space-y-4 rounded-2xl border border-border bg-card p-3 @5xl/main:max-h-[calc(100dvh-170px)] @5xl/main:overflow-y-auto", pane === "preview" && "@max-5xl/main:hidden")}>
           <RailGroup title="Steps">
             {draft.steps.map((step) => (
-              <RailItem key={step.id} active={selected === `copy:${step.id}`} onClick={() => select(`copy:${step.id}`)} icon={<span className="grid size-5 place-items-center rounded-full border border-border text-[10px] tabular-nums">{draft.steps.indexOf(step) + 1}</span>} label={STEP_LABELS[step.id]} hint={step.sections.filter((s) => !s.hidden).length ? `${step.sections.filter((s) => !s.hidden).length} block${step.sections.filter((s) => !s.hidden).length === 1 ? "" : "s"}` : undefined} />
+              <RailItem key={step.id} active={selected === `copy:${step.id}`} onClick={() => select(`copy:${step.id}`)} icon={<span className="grid size-5 place-items-center rounded-full border border-border text-2xs tabular-nums">{draft.steps.indexOf(step) + 1}</span>} label={STEP_LABELS[step.id]} hint={step.sections.filter((s) => !s.hidden).length ? `${step.sections.filter((s) => !s.hidden).length} block${step.sections.filter((s) => !s.hidden).length === 1 ? "" : "s"}` : undefined} />
             ))}
           </RailGroup>
           <RailGroup title="Design & content">
@@ -373,7 +373,7 @@ function BuilderSkeleton() {
 function RailGroup({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div>
-      <p className="mb-1.5 px-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{title}</p>
+      <p className="mb-1.5 px-2 text-xs font-semibold text-muted-foreground">{title}</p>
       <ul className="space-y-0.5">{children}</ul>
     </div>
   );
@@ -385,7 +385,7 @@ function RailItem({ active, onClick, icon, label, hint }: { active: boolean; onC
       <button type="button" onClick={onClick} aria-current={active ? "true" : undefined} className={cn("flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm transition-colors", active ? "bg-brand-500/10 font-medium text-strong" : "text-muted-foreground hover:bg-muted hover:text-strong")}>
         <span className="shrink-0 text-muted-foreground">{icon}</span>
         <span className="min-w-0 flex-1 truncate">{label}</span>
-        {hint ? <span className="shrink-0 text-[11px] text-muted-foreground">{hint}</span> : null}
+        {hint ? <span className="shrink-0 text-2xs text-muted-foreground">{hint}</span> : null}
       </button>
     </li>
   );
@@ -498,11 +498,11 @@ function Share({ url, handle, status, brandColor }: { url: string | null; handle
         ) : null}
       </div>
       <Field label="Button for your website" hint="A link styled as a button. Paste it into any page.">
-        <textarea readOnly rows={4} value={button} className="block w-full rounded-lg border border-border bg-muted/40 p-2 font-mono text-[11px] text-strong" onFocus={(e) => e.target.select()} />
+        <textarea readOnly rows={4} value={button} className="block w-full rounded-lg border border-field bg-(--field-bg) p-2 font-mono text-2xs text-strong placeholder:text-placeholder" onFocus={(e) => e.target.select()} />
       </Field>
       <CopyButton value={button} label="Copy button" />
       <Field label="Embedded ZIP box" hint="A small form that opens the full booking page in a new tab. It holds no customer data.">
-        <textarea readOnly rows={3} value={frame} className="block w-full rounded-lg border border-border bg-muted/40 p-2 font-mono text-[11px] text-strong" onFocus={(e) => e.target.select()} />
+        <textarea readOnly rows={3} value={frame} className="block w-full rounded-lg border border-field bg-(--field-bg) p-2 font-mono text-2xs text-strong placeholder:text-placeholder" onFocus={(e) => e.target.select()} />
       </Field>
       <CopyButton value={frame} label="Copy embed" />
       <p className="text-xs text-muted-foreground">Add <code>?utm_source=…&amp;utm_campaign=…</code> to the link to see where bookings came from. Never put names or emails in a link.</p>

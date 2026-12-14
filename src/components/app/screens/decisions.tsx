@@ -254,5 +254,5 @@ function ReviewAll({ loaded, onReviewGroup }: { loaded: number; onReviewGroup: (
 }
 
 function Key({ children }: { children: React.ReactNode }) {
-  return <kbd className="rounded border border-border bg-muted px-1 py-0.5 font-mono text-[10px] text-strong">{children}</kbd>;
+  return <kbd className="rounded border border-border bg-muted px-1 py-0.5 font-mono text-2xs text-strong">{children}</kbd>;
 }

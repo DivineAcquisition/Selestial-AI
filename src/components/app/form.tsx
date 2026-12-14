@@ -32,8 +32,12 @@ export function useRun() {
   return { busy, error, run, setError };
 }
 
+/**
+ * The app's text field: 40px, white with an edge in the field tone (globals.css, "The operator application"), a
+ * violet edge and ring on focus, red when invalid. 16px text on a phone so focusing it never zooms the page.
+ */
 const control =
-  "block w-full min-h-10 rounded-lg border border-border bg-card px-3 py-2 text-sm text-strong placeholder:text-muted-foreground/70 focus-visible:border-brand-500/60 focus-visible:outline-2 focus-visible:outline-brand-500/30 aria-invalid:border-destructive/60 disabled:cursor-not-allowed disabled:bg-muted/50 disabled:text-muted-foreground";
+  "block w-full min-h-control-md rounded-lg border border-field bg-(--field-bg) px-3 py-2 text-base text-strong placeholder:text-placeholder transition-[border-color,box-shadow] duration-150 motion-reduce:transition-none hover:not-focus-visible:not-disabled:not-aria-invalid:border-field-hover focus-visible:border-brand-500 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-brand-500/20 aria-invalid:border-destructive/70 aria-invalid:focus-visible:ring-destructive/16 disabled:cursor-not-allowed disabled:border-control disabled:bg-muted disabled:text-muted-foreground sm:text-sm";
 
 /**
  * A labelled control. A hint and an error are tied to the control with aria-describedby, and an error

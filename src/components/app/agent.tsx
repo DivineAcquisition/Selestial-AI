@@ -56,10 +56,10 @@ export function AgentAvatar({ agent, state, size = "md" }: { agent: AgentId | Na
 /** A person's or the system's mark in the activity feed. */
 export function ActorAvatar({ label }: { label: string }) {
   return (
-    <span className="flex size-7 shrink-0 items-center justify-center rounded-lg border border-border bg-muted text-[11px] font-semibold text-muted-foreground" aria-hidden>
+    <span className="flex size-7 shrink-0 items-center justify-center rounded-lg border border-border bg-muted text-2xs font-semibold text-muted-foreground" aria-hidden>
       {label.trim().charAt(0).toUpperCase() || "?"}
     </span>
   );
 }
 
-export const eyebrow = "text-[11px] font-semibold tracking-[0.14em] text-brand-300 uppercase";
+export const eyebrow = "text-xs font-semibold text-brand-300";

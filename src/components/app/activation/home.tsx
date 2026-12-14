@@ -314,7 +314,7 @@ function TaskDetail({ taskId, onClose }: { taskId: Id<"activationTasks"> | null;
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="grid gap-1">
-      <h4 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{title}</h4>
+      <h4 className="text-xs font-semibold text-muted-foreground">{title}</h4>
       {children}
     </section>
   );

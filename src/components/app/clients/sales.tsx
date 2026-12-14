@@ -219,7 +219,7 @@ export function SalesWork({ sales }: { sales: Sales }) {
 function Group({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section>
-      <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{title}</h3>
+      <h3 className="mb-2 text-xs font-semibold text-muted-foreground">{title}</h3>
       <ul className="grid gap-2">{children}</ul>
     </section>
   );

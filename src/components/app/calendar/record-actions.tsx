@@ -20,7 +20,7 @@ import { EventForm, type EventKind } from "./event-form";
 import type { Item } from "./look";
 
 const section = "grid gap-2 border-t border-border pt-4";
-const heading = "text-xs font-semibold tracking-wide text-muted-foreground uppercase";
+const heading = "text-xs font-semibold text-muted-foreground";
 
 /**
  * What can be done with an item, through its own record's workflow: Calendar's events through

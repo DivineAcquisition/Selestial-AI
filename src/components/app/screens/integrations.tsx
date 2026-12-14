@@ -177,7 +177,7 @@ function CardAction({ integration, live, requested, onOpen }: { integration: Int
           {label}
           <ArrowRight className="size-3.5" aria-hidden />
         </Link>
-        <span className="text-[11px] text-muted-foreground">In {status.setUpWhere}</span>
+        <span className="text-2xs text-muted-foreground">In {status.setUpWhere}</span>
       </div>
     );
   }
@@ -310,11 +310,11 @@ export function IntegrationDetail({ integration, overview, onManage }: { integra
       <Status integration={integration} live={live} requested={Boolean(requested)} explain />
       <p className="text-sm leading-relaxed text-strong">{integration.does}</p>
       <section className="grid gap-2">
-        <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#5126c7] dark:text-brand-300">What agents can do with it</h3>
+        <h3 className="text-xs font-semibold text-[#5126c7] dark:text-brand-300">What agents can do with it</h3>
         <Abilities can={integration.can} />
       </section>
       <section className="grid gap-2">
-        <h3 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Used by</h3>
+        <h3 className="text-xs font-semibold text-muted-foreground">Used by</h3>
         <UsedBy agents={integration.agents} highlight={null} />
       </section>
       {integration.note ? <p className="rounded-lg bg-[#f8f9fc] p-3 text-xs leading-relaxed text-muted-foreground dark:bg-muted/40">{integration.note}</p> : null}
@@ -351,7 +351,7 @@ function AgentTools({ agent, selected, onSelect }: { agent: AgentId; selected: b
           {shown.map((tool) => (
             <IntegrationMark key={tool.id} id={tool.id} size="sm" className="ring-2 ring-card" />
           ))}
-          {tools.length > shown.length ? <span className="z-10 flex size-6 items-center justify-center rounded-md border border-border bg-muted text-[10px] font-semibold text-muted-foreground ring-2 ring-card">+{tools.length - shown.length}</span> : null}
+          {tools.length > shown.length ? <span className="z-10 flex size-6 items-center justify-center rounded-md border border-border bg-muted text-2xs font-semibold text-muted-foreground ring-2 ring-card">+{tools.length - shown.length}</span> : null}
         </span>
       </button>
     </li>
@@ -423,7 +423,7 @@ export function IntegrationsScreen({ embedded = false }: { embedded?: boolean })
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Find a tool, like Drive or reviews"
-            className="block min-h-10 w-full rounded-lg border border-border bg-card py-2 pl-9 pr-3 text-sm text-strong placeholder:text-muted-foreground/70 focus-visible:border-brand-500/60 focus-visible:outline-2 focus-visible:outline-brand-500/30"
+            className="block min-h-10 w-full rounded-lg border border-field bg-(--field-bg) py-2 pl-9 pr-3 text-base sm:text-sm text-strong placeholder:text-placeholder focus-visible:border-brand-500/60 focus-visible:outline-2 focus-visible:outline-brand-500/30"
           />
         </label>
         <p className="flex items-center gap-2 text-sm text-muted-foreground" aria-live="polite">

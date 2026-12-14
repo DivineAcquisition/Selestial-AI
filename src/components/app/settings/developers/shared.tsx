@@ -155,7 +155,7 @@ export function SecretReveal({ open, onClose, title, what, value, notes }: { ope
             spellCheck={false}
             autoComplete="off"
             onFocus={(event) => event.currentTarget.select()}
-            className="w-full resize-none rounded-lg border border-border bg-muted/60 px-3 py-2 font-mono text-sm break-all text-strong focus-visible:outline-2 focus-visible:outline-brand-500"
+            className="w-full resize-none rounded-lg border border-field bg-muted/60 px-3 py-2 font-mono text-base sm:text-sm break-all text-strong focus-visible:outline-2 focus-visible:outline-brand-500 placeholder:text-placeholder"
           />
           {value ? <CopySecret value={value} what={what} /> : null}
         </div>

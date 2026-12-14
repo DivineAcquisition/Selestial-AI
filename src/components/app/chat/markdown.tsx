@@ -113,7 +113,7 @@ function BlockView({ block }: { block: Block }) {
     case "table":
       return (
         <div className="overflow-x-auto rounded-xl border border-border">
-          <table className="w-full border-collapse text-left text-[13px]">
+          <table className="w-full border-collapse text-left text-xs">
             <thead className="bg-muted/60">
               <tr>
                 {block.header.map((cell, index) => (
@@ -144,7 +144,7 @@ function BlockView({ block }: { block: Block }) {
 export function Markdown({ source, className, streaming }: { source: string; className?: string; streaming?: boolean }) {
   const blocks = useMemo(() => parseMarkdown(source), [source]);
   return (
-    <div className={cn("an-markdown grid gap-2.5 text-[14.5px] leading-relaxed text-foreground", className)}>
+    <div className={cn("an-markdown grid gap-3 text-base leading-[1.5625rem] text-foreground", className)}>
       {blocks.map((block, index) => (
         <BlockView key={index} block={block} />
       ))}

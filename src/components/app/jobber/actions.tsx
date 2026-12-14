@@ -112,7 +112,7 @@ export function ActionsPanel() {
                       <p className="text-xs font-medium text-muted-foreground">
                         {AGENT[a.agent].name} · {a.preparedBy === "agent" ? "Prepared by the agent" : "Asked for by your team"}
                       </p>
-                      <span className={cn("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold", state.tone)}>
+                      <span className={cn("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-2xs font-semibold", state.tone)}>
                         <Icon className={cn("size-3", a.status.state === "working" && "animate-spin")} aria-hidden />
                         {state.label}
                       </span>
@@ -123,7 +123,7 @@ export function ActionsPanel() {
                     </h3>
                     <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-3">
                       <div>
-                        <dt className="text-[11px] font-semibold uppercase tracking-wider text-[#5126c7]">What will change</dt>
+                        <dt className="text-xs font-semibold text-[#5126c7]">What will change</dt>
                         <dd className="mt-1 grid gap-1 text-strong">
                           {a.change.map((line) => (
                             <p key={line} className="whitespace-pre-line">
@@ -133,11 +133,11 @@ export function ActionsPanel() {
                         </dd>
                       </div>
                       <div>
-                        <dt className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Where</dt>
+                        <dt className="text-xs font-semibold text-muted-foreground">Where</dt>
                         <dd className="mt-1 text-strong">{a.platform}</dd>
                       </div>
                       <div>
-                        <dt className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Client contacted</dt>
+                        <dt className="text-xs font-semibold text-muted-foreground">Client contacted</dt>
                         <dd className="mt-1 text-strong">{a.contactsCustomer ? `Yes, by ${a.platform === "Selestial email" ? "email" : "text"}` : "No"}</dd>
                       </div>
                     </dl>

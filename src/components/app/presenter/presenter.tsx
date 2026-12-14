@@ -139,7 +139,7 @@ export function PresenterConsole() {
             </Button>
           </div>
         </div>
-        <p className="mt-0.5 text-[11px] text-muted-foreground">
+        <p className="mt-0.5 text-2xs text-muted-foreground">
           Only you see this ·{" "}
           <span title="Agent wording comes from prepared, scenario-specific responses on this backend, not a live AI model, so every run reads the same and works when a model provider is down.">
             AI: prepared responses, not a live model
@@ -194,7 +194,7 @@ function Scenarios() {
             <button type="button" onClick={() => setChosen(row.id)} className="w-full rounded-lg border border-border p-2.5 text-left hover:border-brand-500/50 focus-visible:outline-2 focus-visible:outline-brand-500">
               <span className="flex items-center gap-2 font-medium text-strong">
                 {row.title}
-                {row.state ? <span className="ml-auto shrink-0 whitespace-nowrap text-[11px] font-normal text-muted-foreground">{row.state.status === "done" ? "Complete" : `Step ${row.state.step + 1} of ${row.steps.length}`}</span> : null}
+                {row.state ? <span className="ml-auto shrink-0 whitespace-nowrap text-2xs font-normal text-muted-foreground">{row.state.status === "done" ? "Complete" : `Step ${row.state.step + 1} of ${row.steps.length}`}</span> : null}
               </span>
               <span className="mt-0.5 block text-xs text-muted-foreground">{row.summary}</span>
             </button>
@@ -232,7 +232,7 @@ function Scenarios() {
               <div className="flex items-center gap-2">
                 <span aria-hidden className="w-4 text-xs text-muted-foreground">{position === "done" ? "✓" : index + 1}</span>
                 <span className="font-medium text-strong">{step.title}</span>
-                <span className={cn("ml-auto shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium", WHO[step.who].className)}>{WHO[step.who].label}</span>
+                <span className={cn("ml-auto shrink-0 rounded px-1.5 py-0.5 text-2xs font-medium", WHO[step.who].className)}>{WHO[step.who].label}</span>
               </div>
               {position === "now" ? <p className="mt-1 pl-6 text-xs text-muted-foreground">{step.explain}</p> : null}
               {position === "now" && step.open ? (
@@ -298,7 +298,7 @@ function Outbox() {
       <ul className="space-y-1.5">
         {rows.map((row) => (
           <li key={row.id} className="rounded-lg border border-border p-2">
-            <div className="mb-1 flex items-center gap-1.5 text-[11px] text-muted-foreground">
+            <div className="mb-1 flex items-center gap-1.5 text-2xs text-muted-foreground">
               <span className={cn("rounded px-1 py-0.5 font-medium", row.direction === "inbound" ? "bg-sky-100 text-sky-900 dark:bg-sky-900/40 dark:text-sky-100" : "bg-muted text-strong")}>{row.direction === "inbound" ? "Simulated reply" : "Simulated send"}</span>
               <span>{row.channel === "email" ? "Email" : "Text"}</span>
               <span>{row.direction === "inbound" ? "from" : "to"} {row.name ?? row.address}</span>

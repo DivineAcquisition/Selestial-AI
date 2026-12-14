@@ -29,20 +29,20 @@ function TaskList({ agents, now, timezone, onOpen }: Pick<Props, "agents" | "now
   const key = (agent: TeamAgent) => [agent.agent, agent.state, agent.lines[0]?.taskId, agent.lines[0]?.status].join("/");
   const list = useHighlights(new Map(rows.map((agent) => [agent.agent, key(agent)])));
   if (!agents) return <Skeleton className="h-32 rounded-xl" />;
-  if (!rows.length) return <p className="py-5 text-sm text-muted-foreground">No open agent tasks right now.</p>;
+  if (!rows.length) return <p className="py-4 text-sm text-muted-foreground">No open agent tasks right now.</p>;
   return (
-    <ol ref={list} className="mt-2 grid gap-1">
+    <ol ref={list} className="-mx-2 grid gap-0.5">
       {rows.map((agent) => {
         const task = agent.state === "paused" ? undefined : agent.lines[0];
         const body = (
           <>
-            <AgentAvatar agent={agent.agent} size="md" state={agent.state === "working" ? undefined : agent.state} />
+            <AgentAvatar agent={agent.agent} size="sm" state={agent.state === "working" ? undefined : agent.state} />
             <span className="min-w-0 flex-1">
               <span className="flex flex-wrap items-center gap-x-2 text-sm font-semibold text-strong">
                 {agent.name}
                 <span
                   className={cn(
-                    "text-xs font-medium",
+                    "text-2xs font-medium",
                     agent.state === "needs_you" ? "text-warning-foreground" : "text-muted-foreground",
                   )}
                 >
@@ -58,17 +58,17 @@ function TaskList({ agents, now, timezone, onOpen }: Pick<Props, "agents" | "now
             </span>
           </>
         );
-        const layout = "flex w-full min-w-0 items-center gap-3 rounded-xl px-2 py-2.5 text-left";
+        const layout = "flex w-full min-w-0 items-start gap-2.5 rounded-lg px-2 py-2 text-left";
         return (
           <li key={agent.agent} data-highlight={key(agent)} className="min-w-0 rounded-xl">
             {task ? (
               <button
                 type="button"
-                className={cn(layout, "hover:bg-brand-500/5 focus-visible:outline-2 focus-visible:outline-brand-500")}
+                className={cn(layout, "hover:bg-overlay/[0.04] focus-visible:outline-2 focus-visible:outline-brand-500")}
                 onClick={() => onOpen({ kind: "task", id: task.taskId })}
               >
                 {body}
-                <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+                <ChevronRight aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
               </button>
             ) : (
               <div className={layout}>{body}</div>
@@ -80,59 +80,72 @@ function TaskList({ agents, now, timezone, onOpen }: Pick<Props, "agents" | "now
   );
 }
 
-export function LiveTeam(props: Props) {
-  const { firstName, now, timezone, connected, decisions, events, onOpen } = props;
-  const recent = events?.filter((event) => event.actor.agent && event.described).slice(0, 3);
-  const jump =
-    "inline-flex min-h-9 items-center gap-1 rounded-lg text-xs font-medium hover:underline focus-visible:outline-2 focus-visible:outline-brand-500";
-  const link = cn(jump, "text-brand-300 dark:text-brand-200");
+/**
+ * Home's header: who it is for, whether updates are live, and (while the decisions are not beside the activity)
+ * a jump to them. Compact on purpose: the work starts right under it.
+ */
+export function HomeHeader({ firstName, now, timezone, connected, decisions }: Pick<Props, "firstName" | "now" | "timezone" | "connected" | "decisions">) {
   return (
-    <section
-      aria-labelledby="live-team-title"
-      className="min-w-0 rounded-2xl border border-brand-500/20 bg-card bg-linear-to-br from-brand-500/8 via-transparent to-transparent p-4 sm:p-5"
-    >
-      <header className="flex flex-wrap items-center justify-between gap-2">
-        <h1 id="live-team-title" className="min-w-0 font-heading text-2xl tracking-tight break-words text-strong">
+    <header className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
+      <div className="min-w-0">
+        <h1 id="live-team-title" className="min-w-0 font-heading text-[1.625rem] leading-8 break-words text-strong">
           {greeting(now, timezone)}
           {firstName ? ", " + firstName : ""}.
         </h1>
-        <div className="flex flex-wrap items-center gap-3">
-          <span role="status" className="inline-flex items-center gap-2 text-xs text-muted-foreground">
-            <span aria-hidden className={cn("size-2 rounded-full", connected ? "bg-success" : "bg-warning")} />
-            {connected ? "Live updates" : "Reconnecting · Updates may be delayed"}
-          </span>
-          {!!decisions && (
-            <a href="#decisions" className={cn(jump, "bg-warning/10 px-3 font-semibold text-warning-foreground")}>
-              Review {decisions} {decisions === 1 ? "decision" : "decisions"} ↓
-            </a>
-          )}
+        <p role="status" className="mt-1 inline-flex items-center gap-2 text-sm text-muted-foreground">
+          <span aria-hidden className={cn("size-2 rounded-full", connected ? "bg-success" : "bg-warning")} />
+          {connected ? "Live updates" : "Reconnecting · Updates may be delayed"}
+        </p>
+      </div>
+      {!!decisions && (
+        // Beside the activity on a wide page the decisions are already in view; on a narrower one this jumps to them.
+        <a href="#decisions" className="inline-flex min-h-control-sm items-center gap-1.5 rounded-lg bg-warning/12 px-3 text-sm font-semibold text-warning-foreground hover:bg-warning/20 focus-visible:outline-2 focus-visible:outline-brand-500 @5xl/main:hidden">
+          Review {decisions} {decisions === 1 ? "decision" : "decisions"} <span aria-hidden>↓</span>
+        </a>
+      )}
+    </header>
+  );
+}
+
+/**
+ * The leading column of Home: the agents' open tasks, then the latest things they did, each a row that names who,
+ * what, which record and when, and opens the record. Nothing here is simulated: an open task is labelled open, not
+ * "running", and the updates are the company's own events.
+ */
+export function AgentActivity(props: Pick<Props, "agents" | "events" | "now" | "timezone" | "onOpen">) {
+  const { now, timezone, events, onOpen } = props;
+  const recent = events?.filter((event) => event.actor.agent && event.described).slice(0, 5);
+  const link = "inline-flex min-h-8 items-center gap-1 rounded-md text-sm font-medium text-brand-300 hover:underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-brand-500";
+  return (
+    <section aria-labelledby="agent-activity-title" className="min-w-0">
+      {/* The same heading line as "Needs you" beside it, so both columns start together. */}
+      <div className="mb-3 flex items-end justify-between gap-3">
+        <h2 id="agent-activity-title" className="font-heading text-lg text-strong">Agent activity</h2>
+        <a className={link} href="#team">
+          View team <span aria-hidden>↓</span>
+        </a>
+      </div>
+      <div className="rounded-2xl border border-(--panel-border) bg-card">
+      <div className="grid gap-1 px-4 pt-3.5 sm:px-5">
+        <h3 className="text-xs font-semibold text-muted-foreground">Open tasks</h3>
+        <TaskList {...props} />
+      </div>
+      {/* A short preview while the decisions follow below; the full five beside them on a wide page. */}
+      <div className="mt-2 grid gap-1 border-t border-border px-4 pt-3 pb-2 sm:px-5 @max-5xl/main:[&_ol>li:nth-child(n+4)]:hidden">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-xs font-semibold text-muted-foreground">Latest agent updates</h3>
+          <a className={link} href="#activity">
+            All activity <span aria-hidden>↓</span>
+          </a>
         </div>
-      </header>
-      <div className="mt-3 grid gap-3 @3xl/main:grid-cols-2">
-        <div className="min-w-0">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="font-semibold text-strong">Agent activity</h2>
-            <a className={link} href="#team">
-              View team ↓
-            </a>
-          </div>
-          <TaskList {...props} />
-        </div>
-        <div className="min-w-0 border-t border-border pt-2 @3xl/main:border-t-0 @3xl/main:border-l @3xl/main:pt-0 @3xl/main:pl-5">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="font-semibold text-strong">Latest agent updates</h2>
-            <a className={link} href="#activity">
-              Activity log ↓
-            </a>
-          </div>
-          {recent === undefined ? (
-            <Skeleton className="h-32 rounded-xl" />
-          ) : recent.length ? (
-            <ActivityFeed events={recent} now={now} timezone={timezone} onOpen={onOpen} />
-          ) : (
-            <p className="py-5 text-sm text-muted-foreground">No agent updates in recent activity.</p>
-          )}
-        </div>
+        {recent === undefined ? (
+          <Skeleton className="h-32 rounded-xl" />
+        ) : recent.length ? (
+          <ActivityFeed events={recent} now={now} timezone={timezone} onOpen={onOpen} />
+        ) : (
+          <p className="py-4 text-sm text-muted-foreground">No agent updates in recent activity.</p>
+        )}
+      </div>
       </div>
     </section>
   );

@@ -385,8 +385,11 @@ function WorkspaceInner({ companyId, role, userId, businesses, onSwitch, support
   if (inSetup) {
     return (
       <CompanyProvider company={{ companyId, name: company.name, timezone: company.timezone, role, userId }}>
-        {banner ? <div className="sticky top-0 z-header">{banner}</div> : null}
-        <TutorialHost welcome>{children}</TutorialHost>
+        {/* The setup flow is part of the operator app: the same type and edge tokens (globals.css). */}
+        <div data-app-text className="contents">
+          {banner ? <div className="sticky top-0 z-header">{banner}</div> : null}
+          <TutorialHost welcome>{children}</TutorialHost>
+        </div>
       </CompanyProvider>
     );
   }

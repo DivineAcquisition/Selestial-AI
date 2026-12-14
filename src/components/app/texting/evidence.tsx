@@ -371,7 +371,7 @@ function Notes({ companyId, data }: { companyId: Id<"companies">; data: Case }) 
   const [editing, setEditing] = useState<{ id: Id<"textingNotes">; body: string } | null>(null);
   return (
     <div className="grid gap-2">
-      <h4 className="flex items-center gap-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+      <h4 className="flex items-center gap-2 text-xs font-semibold text-muted-foreground">
         <MessageSquareText className="size-3.5" aria-hidden />
         Notes
       </h4>
@@ -379,7 +379,7 @@ function Notes({ companyId, data }: { companyId: Id<"companies">; data: Case }) 
         <ul className="grid gap-2" aria-label="Notes">
           {data.notes.map((note) => (
             <li key={note.id} className={cn("grid gap-1 rounded-lg px-3 py-2 text-sm", note.audience === "internal" ? "border border-dashed border-info/50 bg-info/5" : "bg-muted/50")}>
-              <p className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+              <p className="flex flex-wrap items-center gap-2 text-2xs text-muted-foreground">
                 <span className="font-medium text-strong">{note.by === "Owner" ? "You" : "Selestial"}</span>
                 {note.audience === "internal" ? <Badge variant="info">Internal · Selestial only</Badge> : null}
                 {note.status === "draft" ? <Badge variant="outline">Draft</Badge> : null}

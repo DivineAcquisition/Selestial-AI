@@ -28,7 +28,7 @@ function toneOf(name: string): string {
   return TONES[hash % TONES.length];
 }
 
-const SIZES = { xs: "size-7 text-[11px]", sm: "size-9 text-xs", md: "size-11 text-sm", lg: "size-14 text-base", xl: "size-20 text-xl" } as const;
+const SIZES = { xs: "size-7 text-2xs", sm: "size-9 text-xs", md: "size-11 text-sm", lg: "size-14 text-base", xl: "size-20 text-xl" } as const;
 
 export function Avatar({ name, initials, photoUrl, size = "md", className }: { name: string; initials: string; photoUrl?: string | null; size?: keyof typeof SIZES; className?: string }) {
   if (photoUrl) {
@@ -98,11 +98,11 @@ export function Chips({ items, max = 3, tone = "muted", label }: { items: string
   return (
     <ul className="flex flex-wrap gap-1" aria-label={label}>
       {shown.map((item) => (
-        <li key={item} className={cn("rounded-md px-1.5 py-0.5 text-[11px] font-medium leading-4", tone === "brand" ? "bg-brand-950 text-brand-300" : "bg-muted text-muted-foreground")}>
+        <li key={item} className={cn("rounded-md px-1.5 py-0.5 text-2xs font-medium leading-4", tone === "brand" ? "bg-brand-950 text-brand-300" : "bg-muted text-muted-foreground")}>
           {item}
         </li>
       ))}
-      {items.length > max ? <li className="rounded-md px-1.5 py-0.5 text-[11px] font-medium leading-4 text-muted-foreground">+{items.length - max}</li> : null}
+      {items.length > max ? <li className="rounded-md px-1.5 py-0.5 text-2xs font-medium leading-4 text-muted-foreground">+{items.length - max}</li> : null}
     </ul>
   );
 }

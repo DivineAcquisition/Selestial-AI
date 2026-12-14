@@ -65,6 +65,13 @@
   --radius-4xl: 1.75rem;
 
   /*
+   * Short badges and timestamps: the smallest text in the product. Nothing smaller is drawn in the
+   * operator app (10 and 11px labels were raised to this size in the December 14 redesign).
+   */
+  --text-2xs: 0.75rem;
+  --text-2xs--line-height: 1rem;
+
+  /*
    * Control heights. Every interactive control lands on one of these three, so
    * a button, an input and a select sitting on the same row line up without
    * anybody nudging padding.
@@ -158,6 +165,13 @@
   --color-strong: var(--strong);
   /* Tints and hairlines over a surface. bg-overlay/5 is a faint wash in either theme. */
   --color-overlay: var(--overlay);
+  /* The edge of a control you type into or choose from: stronger than a panel's edge, so a field reads as a field. */
+  --color-field: var(--field-border);
+  --color-field-hover: var(--field-border-hover);
+  /* The quiet edge of a button or chip that is not a field. */
+  --color-control: var(--control-border);
+  /* Placeholder text: clearly lighter than a typed value, still 4.5:1 on a field. */
+  --color-placeholder: var(--placeholder);
   @keyframes ob-scan {
   from {
     transform: translateX(-100%);
@@ -430,26 +444,6 @@
   .font-display {
     font-weight: 500;
     letter-spacing: -0.022em;
-  }
-
-  /*
-   * Inside the app, text is a touch bolder: the same Inter, every weight moved up by 50.
-   * The product shell marks the page with data-app-text. The rule sits on :root so dialogs,
-   * menus and toasts drawn outside the shell follow it too. The public site is unchanged.
-   */
-  :root:has([data-app-text]) {
-    --font-weight-normal: 450;
-    --font-weight-medium: 550;
-    --font-weight-semibold: 650;
-    --font-weight-bold: 750;
-  }
-
-  :root:has([data-app-text]) body {
-    font-weight: 450;
-  }
-
-  :root:has([data-app-text]) :is(h1, h2, h3, h4, h5, h6, .font-heading, .font-display) {
-    font-weight: 550;
   }
 
   h1 {
@@ -1616,6 +1610,8 @@
   --field-bg: #ffffff;
   --field-border: #d5dae5;
   --field-border-hover: #b9c0cf;
+  --control-border: #d5dae5;
+  --placeholder: #6e7588;
   --shadow-deep: rgba(33, 26, 53, 0.16);
 
   --color-ink-950: #f8f9fc;
@@ -1742,6 +1738,8 @@
   --field-bg: #100f18;
   --field-border: rgba(255, 255, 255, 0.09);
   --field-border-hover: rgba(255, 255, 255, 0.16);
+  --control-border: rgba(255, 255, 255, 0.14);
+  --placeholder: #85848f;
   --shadow-deep: rgba(0, 0, 0, 0.88);
 
   --color-ink-950: #07070b;
@@ -1765,6 +1763,89 @@
   --color-brand-800: #3f1d9e;
   --color-brand-900: #2f1777;
   --color-brand-950: #1b0e45;
+}
+
+/*
+ * ---------- The operator application ----------
+ *
+ * The signed-in workspace (AppShell, and the setup flow before it) marks the page with data-app-text. The rules
+ * sit on :root so dialogs, menus, sheets and toasts portalled outside the shell follow them too. The public site,
+ * auth desk, cleaner pages and booking pages never carry the mark and are unchanged.
+ *
+ * Why (December 14 redesign, measured in tests/visual/app.mjs): at normal zoom the app read thin and washed out.
+ * Supporting text was 12px at weight 400 in Slate (#667085), micro-labels were 10-11px tracked capitals, fields
+ * had a 1.24:1 edge, and the rounder radius scale (12px controls, 22px panels) softened every edge. Inter is the
+ * text cut at every size: the shipped InterVariable.woff2 has only a weight axis, so the old 'opsz' 32 setting
+ * never changed a glyph.
+ *
+ *   Type        supporting text (text-xs) 13/18; badges and timestamps (text-2xs) 12/16; body 14/20 at 440;
+ *               medium 540, semibold 620, bold 700; headings 600 with near-neutral tracking.
+ *   Colour      secondary text #585f72 (6.4:1 on white, 5.3:1 on Soft Lavender). Primary text stays Deep Plum.
+ *   Edges       quiet dividers stay Mist #e4e7ef; panel edges #dfe2ea; button edges #c9cedb; fields #8a90a0
+ *               (3.2:1 on white, 3.0:1 on Cloud White: an input is found without relying on its fill).
+ *   Radius      8px controls (rounded-lg), 11px rows and cards (rounded-xl), 14px panels and dialogs (rounded-2xl).
+ *
+ * The dark theme is tuned separately below. Brand colours are unchanged in both.
+ */
+:root:has([data-app-text]) {
+  --radius: 0.5rem;
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.125rem;
+  --font-weight-normal: 440;
+  --font-weight-medium: 540;
+  --font-weight-semibold: 620;
+  --font-weight-bold: 700;
+
+  --muted-foreground: #585f72;
+  --sidebar-foreground: #3f4454;
+  --color-silver: #585f72;
+  --color-dim: #585f72;
+  --panel-border: #dfe2ea;
+  --panel-shadow: 0 1px 2px rgba(33, 26, 53, 0.04);
+  --field-bg: #ffffff;
+  --field-border: #8a90a0;
+  --field-border-hover: #5d6478;
+  --control-border: #c9cedb;
+  --input: #8a90a0;
+}
+
+:root.dark:has([data-app-text]) {
+  --foreground: #c9c9d1;
+  --muted-foreground: #9a9aa3;
+  --sidebar-foreground: #b4b4bc;
+  --color-silver: #b4b4bc;
+  --color-dim: #9a9aa3;
+  --border: rgba(255, 255, 255, 0.09);
+  --panel-border: rgba(255, 255, 255, 0.1);
+  --panel-sheen: transparent;
+  --panel-sheen-soft: transparent;
+  --panel-shadow: none;
+  --field-bg: #100f18;
+  --field-border: #6b6a78;
+  --field-border-hover: #8d8c99;
+  --control-border: rgba(255, 255, 255, 0.18);
+  --input: #6b6a78;
+}
+
+@layer base {
+  :root:has([data-app-text]) body {
+    font-weight: 440;
+  }
+
+  /* Headings: 600, with only a touch of negative tracking at the page-title size. */
+  :root:has([data-app-text]) :is(h1, h2, h3, h4, h5, h6, .font-heading, .font-display) {
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+
+  :root:has([data-app-text]) h1 {
+    letter-spacing: -0.016em;
+  }
+
+  /* Numbers that are compared line up wherever they are. */
+  :root:has([data-app-text]) [data-numeric] {
+    font-variant-numeric: tabular-nums;
+  }
 }
 
 /* ---------- Workflow canvas (AI Elements on React Flow) ----------

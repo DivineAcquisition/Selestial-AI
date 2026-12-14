@@ -85,7 +85,7 @@ function BookingKindCards({ value, onChange }: { value: Working["bookingKind"]; 
             </span>
             <span className="min-w-0">
               <span className={cn("block text-sm leading-tight font-semibold", on ? "text-strong" : "text-muted-foreground")}>{label}</span>
-              <span className="block text-[0.6875rem] leading-tight text-muted-foreground">{detail}</span>
+              <span className="block text-2xs leading-tight text-muted-foreground">{detail}</span>
             </span>
           </label>
         );
@@ -109,8 +109,8 @@ function SectionNav({ done }: { done: (section: string) => boolean }) {
       {SECTIONS.map((section, i) => {
         const complete = section.id !== "review" && done(section.id);
         return (
-          <a key={section.id} href={`#${section.id}`} className="inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-[0.8125rem] font-medium text-muted-foreground hover:bg-muted/60 hover:text-strong focus-visible:outline-2 focus-visible:outline-brand-500">
-            <span aria-hidden className={cn("inline-flex size-5 items-center justify-center rounded-full text-[0.6875rem] leading-none tabular-nums", complete ? "bg-success/12 text-success-foreground" : "bg-muted text-muted-foreground")}>
+          <a key={section.id} href={`#${section.id}`} className="inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-muted-foreground hover:bg-muted/60 hover:text-strong focus-visible:outline-2 focus-visible:outline-brand-500">
+            <span aria-hidden className={cn("inline-flex size-5 items-center justify-center rounded-full text-2xs leading-none tabular-nums", complete ? "bg-success/12 text-success-foreground" : "bg-muted text-muted-foreground")}>
               {complete ? <Check className="size-3" /> : i + 1}
             </span>
             {section.label}
@@ -236,7 +236,7 @@ export function SalesWorkspace({ draftId, from }: { draftId: Id<"salesDrafts">; 
             <div className="hidden @xl/main:block [&_nav]:mb-0.5">
               <Breadcrumbs crumbs={crumbs} />
             </div>
-            <p className="text-[0.6875rem] font-semibold tracking-wide text-brand-600 uppercase">{working.mode === "booking" ? (working.bookingKind === "recurring" ? "Recurring booking" : "One-time booking") : "Prepare proposal"}</p>
+            <p className="text-xs font-semibold text-brand-600">{working.mode === "booking" ? (working.bookingKind === "recurring" ? "Recurring booking" : "One-time booking") : "Prepare proposal"}</p>
             <h1 className="truncate font-heading text-lg tracking-tight text-strong">{name}</h1>
           </div>
           <Segmented
@@ -277,7 +277,7 @@ export function SalesWorkspace({ draftId, from }: { draftId: Id<"salesDrafts">; 
             <label className="min-w-64 flex-1">
               <span className="sr-only">Ask Chat about this draft</span>
               <textarea
-                className="min-h-10 w-full rounded-lg border border-border bg-card px-3 py-2 text-sm text-strong"
+                className="min-h-10 w-full rounded-lg border border-field bg-(--field-bg) px-3 py-2 text-base text-strong placeholder:text-placeholder focus-visible:border-brand-500 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-brand-500/20 sm:text-sm"
                 rows={2}
                 autoFocus
                 placeholder="For example: what's still missing to book this? Compare weekly and every 2 weeks."

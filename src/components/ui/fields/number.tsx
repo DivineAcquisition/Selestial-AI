@@ -124,7 +124,7 @@ export function NumberField({ value, onChange, min, max, step = 1, precision = 0
                 bump(-1);
               }
             }}
-            className={cn("w-full min-w-0 bg-transparent py-1.5 text-strong tabular-nums outline-none placeholder:text-muted-foreground/70 disabled:cursor-not-allowed", prefix ? "pl-1.5" : "pl-3", suffix ? "pr-1.5" : "pr-3")}
+            className={cn("w-full min-w-0 bg-transparent py-1.5 text-strong tabular-nums outline-none placeholder:text-placeholder disabled:cursor-not-allowed", prefix ? "pl-1.5" : "pl-3", suffix ? "pr-1.5" : "pr-3")}
           />
           {suffix ? <span className="shrink-0 pr-3 text-xs whitespace-nowrap text-muted-foreground">{suffix}</span> : null}
         </div>

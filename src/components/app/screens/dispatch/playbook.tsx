@@ -474,7 +474,7 @@ function Messages() {
           {samples.map((sample) => (
             <li key={sample.purpose} className="rounded-xl border border-border bg-background px-3 py-2.5">
               <p className="text-xs font-medium text-strong">{sample.purpose}</p>
-              <p className="text-[11px] text-muted-foreground">{sample.when}</p>
+              <p className="text-2xs text-muted-foreground">{sample.when}</p>
               <p className="mt-1.5 rounded-lg bg-muted px-2.5 py-2 text-xs leading-relaxed text-strong">{sample.body.replace("{link}", "https://…/c/…")}</p>
             </li>
           ))}

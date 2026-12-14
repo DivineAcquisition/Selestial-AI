@@ -70,13 +70,13 @@ export function JobInputs({ spec, input, onInput, compact, fromBooking, fromProp
         {!fromBooking && spec.modifiers.area.enabled ? (
           <label className="grid grid-cols-1 gap-1.5 text-sm">
             <span className="font-medium text-strong">Postal code</span>
-            <input className="min-h-10 rounded-lg border border-border bg-card px-3 text-sm text-strong" value={input.postalCode ?? ""} onChange={(event) => set({ postalCode: event.target.value || undefined })} />
+            <input className="min-h-10 rounded-lg border border-field bg-(--field-bg) px-3 text-base sm:text-sm text-strong placeholder:text-placeholder" value={input.postalCode ?? ""} onChange={(event) => set({ postalCode: event.target.value || undefined })} />
           </label>
         ) : null}
         {!fromBooking && (spec.modifiers.demand.enabled || spec.modifiers.promotions.length) ? (
           <label className="grid grid-cols-1 gap-1.5 text-sm">
             <span className="font-medium text-strong">Visit date</span>
-            <input type="date" className="min-h-10 rounded-lg border border-border bg-card px-3 text-sm text-strong" value={input.date ?? ""} onChange={(event) => set({ date: event.target.value || undefined })} />
+            <input type="date" className="min-h-10 rounded-lg border border-field bg-(--field-bg) px-3 text-base sm:text-sm text-strong placeholder:text-placeholder" value={input.date ?? ""} onChange={(event) => set({ date: event.target.value || undefined })} />
           </label>
         ) : null}
         {!fromBooking && spec.modifiers.demand.enabled && spec.modifiers.demand.busyDay.enabled ? <NumberInput label="How full the day is" unit="% booked" max={100} value={input.dayFullnessPercent ?? null} onValue={(v) => set({ dayFullnessPercent: v ?? undefined })} tip="For a real visit this is read from the schedule. Here you can try any value." /> : null}
@@ -136,7 +136,7 @@ export function JobInputs({ spec, input, onInput, compact, fromBooking, fromProp
                   {q.kind === "choice" || q.kind === "yes_no" ? (
                     <Select value={String(value ?? "")} onValueChange={(next) => setAnswer(next || undefined)} options={[...(q.kind === "yes_no" ? ["yes", "no"] : q.options).map((o) => ({ value: o, label: o }))]} emptyLabel="Not answered" placeholder="Not answered" searchable="auto" />
                   ) : (
-                    <input className="min-h-10 rounded-lg border border-border bg-card px-3 text-sm text-strong" type={q.kind === "number" ? "number" : "text"} value={value === undefined ? "" : String(value)} onChange={(event) => setAnswer(q.kind === "number" ? (event.target.value === "" ? undefined : Number(event.target.value)) : event.target.value)} />
+                    <input className="min-h-10 rounded-lg border border-field bg-(--field-bg) px-3 text-base sm:text-sm text-strong placeholder:text-placeholder" type={q.kind === "number" ? "number" : "text"} value={value === undefined ? "" : String(value)} onChange={(event) => setAnswer(q.kind === "number" ? (event.target.value === "" ? undefined : Number(event.target.value)) : event.target.value)} />
                   )}
                 </label>
               );
@@ -260,10 +260,10 @@ export function QuoteLines({ result, showOrder, open }: { result: Quote; showOrd
             {showOrder ? (
               <div className="mt-2 border-t border-border pt-2">
                 <p className="text-xs font-medium text-strong">The order every price is worked out in</p>
-                <ol className="mt-1.5 flex flex-wrap gap-1 text-[11px] text-muted-foreground">
+                <ol className="mt-1.5 flex flex-wrap gap-1 text-2xs text-muted-foreground">
                   {CALCULATION_ORDER.map((step, i) => (
                     <li key={step} className="inline-flex items-center gap-1 rounded-full bg-muted/50 py-0.5 pl-0.5 pr-2">
-                      <span className="grid size-4 place-items-center rounded-full bg-card text-[10px] font-semibold text-strong tabular-nums">{i + 1}</span>
+                      <span className="grid size-4 place-items-center rounded-full bg-card text-2xs font-semibold text-strong tabular-nums">{i + 1}</span>
                       {step}
                     </li>
                   ))}
@@ -381,7 +381,7 @@ function Stat({ label, value, hint, tip }: { label: string; value: string; hint:
         {tip ? <InfoTip label={label} className="size-5">{tip}</InfoTip> : null}
       </dt>
       <dd className="font-semibold tabular-nums text-strong">{value}</dd>
-      <dd className="text-[11px] text-muted-foreground">{hint}</dd>
+      <dd className="text-2xs text-muted-foreground">{hint}</dd>
     </div>
   );
 }
@@ -391,7 +391,7 @@ export function CustomerView({ spec, result }: { spec: Spec; result: Quote }) {
   return (
     <div className="grid grid-cols-1 gap-4">
       <div>
-        <p className="text-xs font-medium uppercase tracking-wide text-brand-300">{CATEGORY_LABELS[spec.category]}</p>
+        <p className="text-xs font-medium text-brand-300">{CATEGORY_LABELS[spec.category]}</p>
         <h3 className="font-heading text-xl tracking-tight text-strong">{spec.name || "Unnamed service"}</h3>
         <p className="mt-1 text-sm text-muted-foreground">{spec.summary || "No description yet."}</p>
         <p className="mt-2 text-sm font-medium text-strong">{priceSummary(spec)}</p>
@@ -505,7 +505,7 @@ export function TeamView({ spec, result }: { spec: Spec; result: Quote }) {
           <div className="mt-1 grid gap-2">
             {sections.map(([section, items]) => (
               <div key={section}>
-                <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{section}</p>
+                <p className="text-xs font-medium text-muted-foreground">{section}</p>
                 <ul className="grid grid-cols-1 gap-0.5">
                   {items.map((i) => (
                     <li key={i.id} className="flex items-center gap-1.5 text-strong">
@@ -566,7 +566,7 @@ export function ScheduleCalendar({ schedule, start }: { schedule: (typeof SCHEDU
       <ul className="grid grid-cols-4 gap-1.5 sm:grid-cols-6">
         {months.map((m) => (
           <li key={m.month} className="rounded-lg border border-border px-2 py-1 text-center">
-            <span className="block text-[11px] text-muted-foreground">{new Date(`${m.month}-15T12:00:00Z`).toLocaleDateString("en-US", { month: "short" })}</span>
+            <span className="block text-2xs text-muted-foreground">{new Date(`${m.month}-15T12:00:00Z`).toLocaleDateString("en-US", { month: "short" })}</span>
             <span className="font-semibold tabular-nums text-strong">{m.visits}</span>
           </li>
         ))}

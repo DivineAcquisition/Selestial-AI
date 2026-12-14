@@ -80,7 +80,7 @@ function ChangePlan({ row, onClose, onCase }: { row: PlanRow; onClose: () => voi
           <TextInput value={reason} onChange={(event) => setReason(event.target.value)} />
         </Field>
         <section aria-label="What this change does" className="rounded-xl border border-border bg-background p-4">
-          <p className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">What this does</p>
+          <p className="text-xs font-semibold text-muted-foreground">What this does</p>
           {preview === undefined ? (
             <Skeleton className="mt-2 h-24 rounded-lg" />
           ) : preview === null ? (
@@ -150,8 +150,8 @@ function ShareLink({ row }: { row: PlanRow }) {
         <Copy aria-hidden />
         Customer link
       </Button>
-      {url ? <input readOnly aria-label="The customer's private link" value={url} onFocus={(event) => event.currentTarget.select()} className="w-56 rounded-md border border-border bg-background px-2 py-1 text-[11px] text-strong" /> : null}
-      {error ? <span className="text-[11px] text-destructive-foreground">{error}</span> : null}
+      {url ? <input readOnly aria-label="The customer's private link" value={url} onFocus={(event) => event.currentTarget.select()} className="w-56 rounded-md border border-field bg-(--field-bg) px-2 py-1 text-2xs text-strong placeholder:text-placeholder" /> : null}
+      {error ? <span className="text-2xs text-destructive-foreground">{error}</span> : null}
     </span>
   );
 }
@@ -208,15 +208,15 @@ export function RetentionContinuityScreen() {
                   </div>
                   <dl className="grid gap-3 text-sm sm:grid-cols-3">
                     <div>
-                      <dt className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">Service</dt>
+                      <dt className="text-xs font-semibold text-muted-foreground">Service</dt>
                       <dd className="mt-0.5 font-medium text-strong">{row.service}</dd>
                     </div>
                     <div>
-                      <dt className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">Next visit</dt>
+                      <dt className="text-xs font-semibold text-muted-foreground">Next visit</dt>
                       <dd className="mt-0.5 text-strong">{row.nextVisit}</dd>
                     </div>
                     <div>
-                      <dt className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">Billing</dt>
+                      <dt className="text-xs font-semibold text-muted-foreground">Billing</dt>
                       <dd className="mt-0.5 text-foreground">{row.billing}</dd>
                     </div>
                   </dl>
@@ -273,7 +273,7 @@ export function RetentionContinuityScreen() {
             <div className="overflow-x-auto">
               <table className="w-full min-w-[40rem] text-left text-sm">
                 <caption className="sr-only">Customer agreements with their end of term and notice dates</caption>
-                <thead className="text-[11px] tracking-wide text-muted-foreground uppercase">
+                <thead className="text-xs text-muted-foreground">
                   <tr>
                     <th className="py-2 pr-3 font-semibold">Customer and agreement</th>
                     <th className="py-2 pr-3 font-semibold">Term</th>

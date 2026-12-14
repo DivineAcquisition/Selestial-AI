@@ -1,8 +1,15 @@
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
+/**
+ * Buttons sit on the shared control scale (--spacing-control-*): 32px in dense tools (sm), 40px for ordinary
+ * actions (default), 44px for the one action a page is about (lg). The same heights as inputs and selects, at
+ * every width, so a row of controls lines up. Fills are flat: one violet for the main action, lavender for a
+ * secondary one, a quiet edge for the rest. No gradients or glossy insets on routine buttons; icons take the
+ * label's colour at full strength.
+ */
 export const buttonVariants = cva(
-  "relative inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-lg border font-medium text-base outline-none transition-[box-shadow,transform,background-color,border-color,color] duration-150 ease-out before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-lg)-1px)] pointer-coarse:after:absolute pointer-coarse:after:size-full pointer-coarse:after:min-h-11 pointer-coarse:after:min-w-11 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-64 data-loading:select-none data-loading:text-transparent active:not-disabled:scale-[0.98] sm:text-sm [&_svg:not([class*='opacity-'])]:opacity-80 [&_svg:not([class*='size-'])]:size-4.5 sm:[&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:-mx-0.5 [&_svg]:shrink-0",
+  "relative inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-lg border font-medium text-sm outline-none transition-[box-shadow,transform,background-color,border-color,color] duration-150 ease-out before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-lg)-1px)] pointer-coarse:after:absolute pointer-coarse:after:size-full pointer-coarse:after:min-h-11 pointer-coarse:after:min-w-11 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-55 data-loading:select-none data-loading:text-transparent active:not-disabled:scale-[0.98] motion-reduce:active:not-disabled:scale-100 [&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:-mx-0.5 [&_svg]:shrink-0",
   {
     defaultVariants: {
       size: "default",
@@ -10,38 +17,38 @@ export const buttonVariants = cva(
     },
     variants: {
       size: {
-        default: "h-10 px-[calc(--spacing(3.5)-1px)] sm:h-9",
-        icon: "size-10 sm:size-9",
-        "icon-lg": "size-11 sm:size-10",
-        "icon-sm": "size-8 sm:size-7",
+        default: "h-control-md px-[calc(--spacing(3.5)-1px)]",
+        icon: "size-control-md",
+        "icon-lg": "size-control-lg [&_svg:not([class*='size-'])]:size-5",
+        "icon-sm": "size-control-sm",
         "icon-xl":
-          "size-11 sm:size-10 [&_svg:not([class*='size-'])]:size-5 sm:[&_svg:not([class*='size-'])]:size-4.5",
+          "size-12 [&_svg:not([class*='size-'])]:size-5",
         "icon-xs":
-          "size-7 rounded-md before:rounded-[calc(var(--radius-md)-1px)] sm:size-6 not-in-data-[slot=input-group]:[&_svg:not([class*='size-'])]:size-4 sm:not-in-data-[slot=input-group]:[&_svg:not([class*='size-'])]:size-3.5",
-        lg: "h-11 px-[calc(--spacing(4)-1px)] sm:h-10",
-        sm: "h-8 gap-1.5 px-[calc(--spacing(2.5)-1px)] sm:h-8",
-        xl: "h-12 px-[calc(--spacing(5)-1px)] text-lg sm:h-11 sm:text-base [&_svg:not([class*='size-'])]:size-5 sm:[&_svg:not([class*='size-'])]:size-4.5",
-        xs: "h-7 gap-1 rounded-md px-[calc(--spacing(2)-1px)] text-sm before:rounded-[calc(var(--radius-md)-1px)] sm:h-6 sm:text-xs [&_svg:not([class*='size-'])]:size-4 sm:not-in-data-[slot=input-group]:[&_svg:not([class*='size-'])]:size-3.5",
-        md: "h-10 px-[calc(--spacing(3.5)-1px)] sm:h-9",
+          "size-7 rounded-md before:rounded-[calc(var(--radius-md)-1px)] not-in-data-[slot=input-group]:[&_svg:not([class*='size-'])]:size-3.5",
+        lg: "h-control-lg px-[calc(--spacing(4.5)-1px)] text-[0.9375rem] [&_svg:not([class*='size-'])]:size-[1.125rem]",
+        sm: "h-control-sm gap-1.5 px-[calc(--spacing(3)-1px)]",
+        xl: "h-12 px-[calc(--spacing(5)-1px)] text-base [&_svg:not([class*='size-'])]:size-5",
+        xs: "h-7 gap-1 rounded-md px-[calc(--spacing(2)-1px)] text-xs before:rounded-[calc(var(--radius-md)-1px)] [&_svg:not([class*='size-'])]:size-3.5",
+        md: "h-control-md px-[calc(--spacing(3.5)-1px)]",
       },
       variant: {
         default:
-          "border-[#5126c7]/40 bg-[#6838ef] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.18)] hover:bg-[#5126c7] data-pressed:bg-[#5126c7] *:data-[slot=button-loading-indicator]:text-white [:disabled,:active,[data-pressed]]:shadow-none",
+          "border-transparent bg-[#6838ef] text-white hover:bg-[#5126c7] data-pressed:bg-[#5126c7] *:data-[slot=button-loading-indicator]:text-white",
         primary:
-          "border-[#3f1d9e]/40 bg-gradient-to-b from-[#8e6df6] via-[#6838ef] to-[#5126c7] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35)] hover:from-[#a08af8] hover:via-[#7a4ff2] hover:to-[#5c2fdb] data-pressed:from-[#6838ef] data-pressed:via-[#5126c7] data-pressed:to-[#3f1d9e] *:data-[slot=button-loading-indicator]:text-white [:disabled,:active,[data-pressed]]:shadow-none",
+          "border-transparent bg-[#6838ef] text-white shadow-[0_1px_2px_rgba(33,26,53,0.12)] hover:bg-[#5126c7] data-pressed:bg-[#5126c7] *:data-[slot=button-loading-indicator]:text-white [:disabled,:active,[data-pressed]]:shadow-none",
         gradient:
-          "border-[#3f1d9e]/45 bg-gradient-to-b from-[#8e6df6] via-[#6838ef] to-[#5126c7] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.4),0_10px_28px_-12px_rgba(104,56,239,0.88)] hover:from-[#a08af8] hover:via-[#7a4ff2] hover:to-[#5c2fdb] data-pressed:from-[#6838ef] data-pressed:via-[#5126c7] data-pressed:to-[#3f1d9e] *:data-[slot=button-loading-indicator]:text-white [:disabled,:active,[data-pressed]]:shadow-none",
+          "border-transparent bg-[#6838ef] text-white shadow-[0_6px_18px_-10px_rgba(104,56,239,0.8)] hover:bg-[#5126c7] data-pressed:bg-[#5126c7] *:data-[slot=button-loading-indicator]:text-white [:disabled,:active,[data-pressed]]:shadow-none",
         destructive:
-          "border-[#991b1b]/30 bg-destructive bg-gradient-to-b from-[#fca5a5] to-[#dc2626] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35)] hover:from-[#fecaca] hover:to-[#ef4444] data-pressed:from-[#f87171] data-pressed:to-[#b91c1c] *:data-[slot=button-loading-indicator]:text-white [:disabled,:active,[data-pressed]]:shadow-none",
+          "border-transparent bg-[#dc2626] text-white hover:bg-[#b91c1c] data-pressed:bg-[#b91c1c] *:data-[slot=button-loading-indicator]:text-white",
         "destructive-outline":
-          "border-destructive/30 bg-gradient-to-b from-background to-destructive/10 text-destructive-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.5)] hover:to-destructive/16 data-pressed:to-destructive/20 *:data-[slot=button-loading-indicator]:text-destructive-foreground [:disabled,:active,[data-pressed]]:shadow-none",
+          "border-destructive/45 bg-card text-destructive-foreground hover:border-destructive/70 hover:bg-destructive/[0.06] data-pressed:bg-destructive/10 *:data-[slot=button-loading-indicator]:text-destructive-foreground",
         ghost:
-          "border-transparent text-foreground hover:bg-gradient-to-b hover:from-overlay/[0.02] hover:to-overlay/[0.07] data-pressed:bg-overlay/[0.08] *:data-[slot=button-loading-indicator]:text-foreground",
-        link: "border-transparent text-foreground underline-offset-4 hover:underline data-pressed:underline *:data-[slot=button-loading-indicator]:text-foreground",
+          "border-transparent text-strong hover:bg-overlay/[0.06] data-pressed:bg-overlay/[0.09] *:data-[slot=button-loading-indicator]:text-foreground",
+        link: "border-transparent text-brand-300 underline-offset-4 hover:underline data-pressed:underline *:data-[slot=button-loading-indicator]:text-foreground",
         outline:
-          "border-overlay/[0.12] bg-gradient-to-b from-background to-overlay/[0.05] text-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.65)] hover:to-overlay/[0.09] data-pressed:to-overlay/[0.12] *:data-[slot=button-loading-indicator]:text-foreground [:disabled,:active,[data-pressed]]:shadow-none",
+          "border-control bg-card text-strong shadow-[0_1px_1px_rgba(33,26,53,0.04)] hover:border-field-hover/60 hover:bg-overlay/[0.03] data-pressed:bg-overlay/[0.06] *:data-[slot=button-loading-indicator]:text-foreground [:disabled,:active,[data-pressed]]:shadow-none dark:shadow-none",
         secondary:
-          "border-primary/20 bg-gradient-to-b from-secondary to-[color-mix(in_oklab,var(--secondary),var(--primary)_16%)] text-secondary-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.45)] hover:to-[color-mix(in_oklab,var(--secondary),var(--primary)_28%)] data-pressed:to-primary/25 *:data-[slot=button-loading-indicator]:text-secondary-foreground [:disabled,:active,[data-pressed]]:shadow-none",
+          "border-transparent bg-secondary text-secondary-foreground hover:bg-[color-mix(in_oklab,var(--secondary),var(--primary)_14%)] data-pressed:bg-[color-mix(in_oklab,var(--secondary),var(--primary)_22%)] *:data-[slot=button-loading-indicator]:text-secondary-foreground",
       },
     },
   },

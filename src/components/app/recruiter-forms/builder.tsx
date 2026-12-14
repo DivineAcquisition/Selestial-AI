@@ -248,25 +248,25 @@ export function FormBuilder({ formId }: { formId: Id<"applicationForms"> }) {
             <RailItem active={selected === "share"} onClick={() => select("share")} icon={<ShareNetwork aria-hidden className="size-4" />} label="Share and send" />
           </RailGroup>
           <div>
-            <p className="mb-1.5 px-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Questions</p>
+            <p className="mb-1.5 px-2 text-xs font-semibold text-muted-foreground">Questions</p>
             <ol className="space-y-2">
               {draft.sections.map((section) => (
                 <li key={section.id} className="rounded-xl border border-border">
                   <button type="button" onClick={() => select(`section:${section.id}`, section.id)} aria-current={selected === `section:${section.id}` ? "true" : undefined} className={cn("flex w-full items-center gap-2 rounded-t-xl px-2.5 py-2 text-left text-sm font-medium", selected === `section:${section.id}` ? "bg-brand-500/10 text-strong" : "text-strong hover:bg-muted")}>
                     <ListBullets aria-hidden className="size-4 shrink-0 text-muted-foreground" />
                     <span className="min-w-0 flex-1 truncate">{section.title || "Untitled section"}</span>
-                    <span className="text-[11px] font-normal text-muted-foreground">{section.fields.length}</span>
+                    <span className="text-2xs font-normal text-muted-foreground">{section.fields.length}</span>
                   </button>
                   <ul className="space-y-0.5 px-1 pb-1">
                     {section.fields.map((field) => (
                       <li key={field.id}>
-                        <button type="button" onClick={() => select(`field:${section.id}:${field.id}`, answerKey(field))} aria-current={selected === `field:${section.id}:${field.id}` ? "true" : undefined} className={cn("flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[13px]", selected === `field:${section.id}:${field.id}` ? "bg-brand-500/10 font-medium text-strong" : "text-muted-foreground hover:bg-muted hover:text-strong")}>
+                        <button type="button" onClick={() => select(`field:${section.id}:${field.id}`, answerKey(field))} aria-current={selected === `field:${section.id}:${field.id}` ? "true" : undefined} className={cn("flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs", selected === `field:${section.id}:${field.id}` ? "bg-brand-500/10 font-medium text-strong" : "text-muted-foreground hover:bg-muted hover:text-strong")}>
                           <span className="min-w-0 flex-1 truncate">
                             {field.label}
                             {field.required ? " *" : ""}
                           </span>
                           {field.knockout ? <Lightning aria-label="Ends the application on an answer" className="size-3.5 shrink-0 text-warning-foreground" /> : null}
-                          {field.showIf ? <span className="shrink-0 text-[10px] text-muted-foreground">if</span> : null}
+                          {field.showIf ? <span className="shrink-0 text-2xs text-muted-foreground">if</span> : null}
                           <span className="sr-only">{FIELD_KIND_LABELS[field.kind]}</span>
                         </button>
                       </li>
@@ -421,7 +421,7 @@ function BuilderSkeleton() {
 function RailGroup({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div>
-      <p className="mb-1.5 px-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{title}</p>
+      <p className="mb-1.5 px-2 text-xs font-semibold text-muted-foreground">{title}</p>
       <ul className="space-y-0.5">{children}</ul>
     </div>
   );
@@ -433,7 +433,7 @@ function RailItem({ active, onClick, icon, label, hint }: { active: boolean; onC
       <button type="button" onClick={onClick} aria-current={active ? "true" : undefined} className={cn("flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm transition-colors", active ? "bg-brand-500/10 font-medium text-strong" : "text-muted-foreground hover:bg-muted hover:text-strong")}>
         <span className="shrink-0 text-muted-foreground">{icon}</span>
         <span className="min-w-0 flex-1 truncate">{label}</span>
-        {hint ? <span className="shrink-0 text-[11px] text-muted-foreground">{hint}</span> : null}
+        {hint ? <span className="shrink-0 text-2xs text-muted-foreground">{hint}</span> : null}
       </button>
     </li>
   );

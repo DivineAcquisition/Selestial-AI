@@ -55,7 +55,7 @@ export function ThreeBalances({ plan, credits }: { plan: { name: string; monthly
 function Tile({ icon: Icon, title, value, body, href, link, tone }: { icon: typeof Zap; title: string; value: string; body: string; href?: string; link?: string; tone?: "danger" }) {
   return (
     <div className="rounded-2xl border border-border bg-card p-4">
-      <p className="flex items-center gap-2 text-xs font-semibold tracking-[0.12em] text-muted-foreground uppercase">
+      <p className="flex items-center gap-2 text-xs font-semibold text-muted-foreground">
         <Icon aria-hidden className="size-4 text-brand-600" />
         {title}
       </p>
@@ -118,7 +118,7 @@ function BalanceHero({ data, onIntent }: { data: Live; onIntent: (id: Id<"billin
       {!data.metering ? <p className="mb-4 rounded-xl border border-border bg-muted/60 px-3 py-2 text-sm text-strong">Messaging charges haven&apos;t started for your account. Texts and email send as they do today and nothing is taken from this balance until they start. You&apos;ll be told before they do.</p> : null}
       <div className="grid gap-6 md:grid-cols-[1fr_auto] md:items-end">
         <div className="min-w-0">
-          <p className="flex items-center gap-2 text-xs font-semibold tracking-[0.14em] text-brand-600 uppercase">
+          <p className="flex items-center gap-2 text-xs font-semibold text-brand-600">
             <span aria-hidden className={cn("size-2 rounded-full", available <= 0 ? "bg-destructive" : low ? "bg-warning" : "live-pulse bg-success")} />
             Messaging balance
           </p>
@@ -358,7 +358,7 @@ function ThisMonth({ data }: { data: Live }) {
               <Group label="Received" rows={inbound} />
               {data.month.fees || data.month.credits ? (
                 <tr className="border-t border-border">
-                  <td colSpan={3} className="pt-3 pb-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                  <td colSpan={3} className="pt-3 pb-1 text-xs font-semibold text-muted-foreground">
                     Other
                   </td>
                 </tr>
@@ -403,7 +403,7 @@ function Group({ label, rows }: { label: string; rows: Live["month"]["byKind"] }
   return (
     <>
       <tr className="border-t border-border">
-        <td colSpan={3} className="pt-3 pb-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+        <td colSpan={3} className="pt-3 pb-1 text-xs font-semibold text-muted-foreground">
           {label}
         </td>
       </tr>

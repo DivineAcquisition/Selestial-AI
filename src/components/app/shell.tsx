@@ -50,7 +50,8 @@ export function AppShell({
   // Sticky toolbars, inspectors and the Settings menu start below the header and any banner under it.
   useLayoutVariable("--app-chrome-height", chrome);
   return (
-    <div className="flex min-h-dvh bg-muted/50">
+    // data-app-text scopes the operator type, colour and edge tokens (globals.css, "The operator application").
+    <div data-app-text className="flex min-h-dvh bg-background">
       <aside aria-label="Navigation" className="sticky top-0 hidden h-dvh w-(--app-sidebar-width) shrink-0 border-r border-border bg-card lg:block">
         {sidebar()}
       </aside>

@@ -56,12 +56,12 @@ const BASIS: Record<"fact" | "customer_stated" | "hypothesis", { label: string; 
 /** What a statement rests on. A hypothesis is drawn differently on purpose: it is never read as a fact. */
 export function BasisTag({ basis }: { basis: "fact" | "customer_stated" | "hypothesis" }) {
   const look = BASIS[basis];
-  return <span className={cn("inline-flex h-5 shrink-0 items-center rounded-md border px-1.5 text-[11px] font-medium", look.tone)}>{look.label}</span>;
+  return <span className={cn("inline-flex h-5 shrink-0 items-center rounded-md border px-1.5 text-2xs font-medium", look.tone)}>{look.label}</span>;
 }
 
 export function Flag({ children, tone = "neutral" }: { children: React.ReactNode; tone?: "neutral" | "warn" | "danger" }) {
   return (
-    <span className={cn("inline-flex h-5 items-center gap-1 rounded-md border px-1.5 text-[11px] font-medium", tone === "danger" ? "border-destructive/30 bg-destructive/10 text-destructive-foreground" : tone === "warn" ? "border-warning/40 bg-warning/10 text-warning-foreground" : "border-border bg-muted text-muted-foreground")}>
+    <span className={cn("inline-flex h-5 items-center gap-1 rounded-md border px-1.5 text-2xs font-medium", tone === "danger" ? "border-destructive/30 bg-destructive/10 text-destructive-foreground" : tone === "warn" ? "border-warning/40 bg-warning/10 text-warning-foreground" : "border-border bg-muted text-muted-foreground")}>
       {children}
     </span>
   );
@@ -89,7 +89,7 @@ export function useCaseParam() {
 function Line({ label, children, strong }: { label: string; children: React.ReactNode; strong?: boolean }) {
   return (
     <span className="grid gap-0.5 sm:grid-cols-[7.5rem_1fr] sm:gap-3">
-      <span className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase sm:pt-0.5">{label}</span>
+      <span className="text-xs font-semibold text-muted-foreground sm:pt-0.5">{label}</span>
       <span className={cn("text-sm leading-snug", strong ? "font-medium text-strong" : "text-foreground")}>{children}</span>
     </span>
   );
@@ -225,9 +225,9 @@ export function RetentionStatusHeader({ overview, briefing, next, action }: { ov
 export function Stat({ label, value, hint, href, tone }: { label: string; value: string; hint?: string; href?: string; tone?: "warn" }) {
   const body = (
     <>
-      <span className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">{label}</span>
+      <span className="text-xs font-semibold text-muted-foreground">{label}</span>
       <span className={cn("font-heading text-2xl leading-none tracking-tight tabular-nums", tone === "warn" ? "text-warning-foreground" : "text-strong")}>{value}</span>
-      {hint ? <span className="text-[11px] leading-snug text-muted-foreground">{hint}</span> : null}
+      {hint ? <span className="text-2xs leading-snug text-muted-foreground">{hint}</span> : null}
     </>
   );
   const shell = "grid content-start gap-1.5 rounded-xl border border-border bg-background px-3.5 py-3";

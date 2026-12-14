@@ -51,7 +51,7 @@ const SOURCE_WORDS: Record<string, string> = { supplied: "Your answer", imported
 export function SourceChip({ state, note }: { state: string; note?: string | null }) {
   const Icon = state === "missing" ? TriangleAlert : state === "suggested" ? Lightbulb : state === "optional" ? CircleDashed : state === "imported" || state === "company" ? Info : Check;
   return (
-    <span className={cn("inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium", state === "missing" ? "border-warning/40 bg-warning/8 text-warning-foreground" : state === "suggested" ? "border-brand-500/30 bg-brand-950 text-brand-300" : "border-border bg-muted/60 text-muted-foreground")} title={note ?? undefined}>
+    <span className={cn("inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-2xs font-medium", state === "missing" ? "border-warning/40 bg-warning/8 text-warning-foreground" : state === "suggested" ? "border-brand-500/30 bg-brand-950 text-brand-300" : "border-border bg-muted/60 text-muted-foreground")} title={note ?? undefined}>
       <Icon className="size-3" aria-hidden />
       {state === "suggested" && note?.includes("accepted") ? "Suggestion, accepted" : (SOURCE_WORDS[state] ?? state)}
     </span>

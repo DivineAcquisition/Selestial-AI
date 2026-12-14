@@ -119,8 +119,8 @@ function Mark({ status }: { status: PlanStatus }) {
       </span>
     );
   if (status === "queued") return <span aria-hidden className="mt-0.5 size-4 shrink-0 rounded-full border-[1.5px] border-dashed border-[#6838ef]/60 bg-white" />;
-  if (status === "attention") return <span aria-hidden className="mt-0.5 grid size-4 shrink-0 place-items-center rounded-[5px] border-[1.5px] border-[#c48a1d] bg-[#fff6e5] text-[10px] leading-none font-bold text-[#8a5a00]">!</span>;
-  if (status === "failed") return <span aria-hidden className="mt-0.5 grid size-4 shrink-0 place-items-center rounded-[5px] border-[1.5px] border-[#d0453a] bg-[#fdeceb] text-[10px] leading-none font-bold text-[#a32a20]">×</span>;
+  if (status === "attention") return <span aria-hidden className="mt-0.5 grid size-4 shrink-0 place-items-center rounded-[5px] border-[1.5px] border-[#c48a1d] bg-[#fff6e5] text-2xs leading-none font-bold text-[#8a5a00]">!</span>;
+  if (status === "failed") return <span aria-hidden className="mt-0.5 grid size-4 shrink-0 place-items-center rounded-[5px] border-[1.5px] border-[#d0453a] bg-[#fdeceb] text-2xs leading-none font-bold text-[#a32a20]">×</span>;
   return <span aria-hidden className="mt-0.5 size-4 shrink-0 rounded-[5px] border-[1.5px] border-[#cfc8e8] bg-white" />;
 }
 
@@ -185,7 +185,7 @@ export function AgentPlan({ state, title = "Recruiter's plan", bare = false }: {
     <div className={bare ? "" : "rounded-xl border border-[#ece8f8] bg-[#fcfbff] p-3.5"}>
       <style>{`.plan-check{stroke-dashoffset:0}@media (prefers-reduced-motion:no-preference){html:not([data-calm="true"]) .plan-check{animation:plan-check-draw .24s cubic-bezier(.23,1,.32,1) both}}@keyframes plan-check-draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}`}</style>
       <div className="mb-1 flex items-baseline justify-between">
-        <p className="text-xs font-semibold tracking-[0.12em] text-[#5126c7] uppercase">{title}</p>
+        <p className="text-xs font-semibold text-[#5126c7]">{title}</p>
         <p className="text-xs text-muted-foreground tabular-nums" aria-label={`${done} of ${all.length} done`}>
           {done}/{all.length}
         </p>
@@ -253,7 +253,7 @@ export function AgentWorkspace({ state }: { state: Live }) {
         </div>
         <AgentPlan state={state} />
         <div className="grid gap-1 rounded-xl border border-dashed border-[#d9d2f3] bg-[#f8f9fc] px-3.5 py-3">
-          <p className="text-[11px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">Your application link</p>
+          <p className="text-xs font-semibold text-muted-foreground">Your application link</p>
           {url ? (
             <p className="truncate font-mono text-xs text-strong">{url.replace(/^https?:\/\//, "")}</p>
           ) : handle ? (
@@ -263,9 +263,9 @@ export function AgentWorkspace({ state }: { state: Live }) {
           ) : (
             <p className="text-xs text-muted-foreground">You choose the address in the last step.</p>
           )}
-          <p className="text-[11px] text-muted-foreground">{state.checklist.application.live ? "Live: applicants can apply now." : "Opens only when you publish."}</p>
+          <p className="text-2xs text-muted-foreground">{state.checklist.application.live ? "Live: applicants can apply now." : "Opens only when you publish."}</p>
         </div>
-        <p className="text-[11px] leading-relaxed text-muted-foreground">Preparing this uses no AI credits. Nothing is sent to anyone, and nothing is signed, until you choose.</p>
+        <p className="text-2xs leading-relaxed text-muted-foreground">Preparing this uses no AI credits. Nothing is sent to anyone, and nothing is signed, until you choose.</p>
       </div>
     </section>
   );
@@ -346,7 +346,7 @@ export function SetupStepper({ steps, current, reached, onPick }: { steps: reado
                     )}
                   </AnimatePresence>
                 </motion.span>
-                <span className={`text-center text-[11px] leading-tight font-medium sm:text-xs ${isCurrent ? "text-[#3b1d97]" : done ? "text-strong" : "text-[#9a94b3]"}`}>
+                <span className={`text-center text-2xs leading-tight font-medium sm:text-xs ${isCurrent ? "text-[#3b1d97]" : done ? "text-strong" : "text-[#9a94b3]"}`}>
                   {step.label}
                   <span className="sr-only">{done ? " (done)" : isCurrent ? " (current step)" : ""}</span>
                 </span>
