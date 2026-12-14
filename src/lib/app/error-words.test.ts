@@ -40,6 +40,7 @@ const READS_WITHOUT_SHOWING: Record<string, string> = {
   "src/app/api/address/route.ts": "server log line",
   "src/components/app/help/boundary.tsx": "matches 'not found' to choose fixed words",
   "src/components/app/recovery.tsx": "matches an argument-validation failure to choose fixed words",
+  "src/components/app/unhandled-failures.tsx": "matches browser noise to decide whether to report; renders nothing and sends no words",
   "src/components/staff/support-desk.tsx": "matches 'not found' to choose fixed words",
   "src/components/app/setup/autosave.ts": "detects a revision conflict by its code before formatting",
   "src/app/b/actions.ts": "server action; data.message is userError copy, already checked by publicMessage",

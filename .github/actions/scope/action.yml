@@ -5,7 +5,7 @@ name: Change scope for one job
 description: Decides whether a CI job runs its checks for this change.
 inputs:
   job:
-    description: The job's key in scripts/change-scope.mjs JOBS (lint, typecheck_app, typecheck_convex, tests, build, interactions, journeys).
+    description: The job's key in scripts/change-scope.mjs JOBS (lint, typecheck_app, typecheck_convex, tests, build, interactions).
     required: true
 outputs:
   run:

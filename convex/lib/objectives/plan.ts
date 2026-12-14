@@ -14,6 +14,11 @@ import { deadlineWords, resolveDeadline, type Deadline, DAY_MS } from "./dates";
 import { objectivesOff } from "./guard";
 import { DISPATCH_ACTIONS, DISPATCH_KIND, DISPATCH_METRIC, DISPATCH_WITH_YOU, openShortage, uncoveredSoon, weekAhead, WINDOW_DAYS } from "./dispatch";
 import { cleanerFacts, measure, normalizeZip, RECRUITER_ACTIONS, RECRUITER_KIND, RECRUITER_METRIC, RECRUITER_WITH_YOU } from "./recruiter";
+import { businessSettingsOf } from "../settings/business";
+import { CARE_ACTIONS, CARE_KIND, CARE_METRIC, CARE_WINDOW_DAYS, CARE_WITH_YOU, careRequestsSince, judgeRequest, minutesWords } from "./care";
+import { QUALITY_ACTIONS, QUALITY_KIND, QUALITY_METRIC, QUALITY_WINDOW_DAYS, QUALITY_WITH_YOU, qualityChecks } from "./quality";
+import { campaignBookings, MARKETING_ACTIONS, MARKETING_KIND, MARKETING_METRIC, MARKETING_WITH_YOU } from "./marketing";
+import { outreachGate, PROSPECTOR_ACTIONS, PROSPECTOR_KIND, PROSPECTOR_METRIC, PROSPECTOR_WITH_YOU, walkthroughsSince } from "./prospector";
 import { inactiveCohort, RETENTION_ACTIONS, RETENTION_KIND, RETENTION_METRIC, RETENTION_WITH_YOU } from "./retention";
 import { dollars, recurringValues, SALES_ACTIONS, SALES_DISCOUNT_ACTION, SALES_KIND, SALES_METRIC, SALES_WITH_YOU } from "./sales";
 
@@ -52,7 +57,27 @@ export type RetentionRequest = {
   discountCeiling?: number;
   request?: string;
 };
-export type ObjectiveRequest = RecruiterRequest | DispatchRequest | SalesRequest | RetentionRequest;
+export type CareRequest = {
+  kind: typeof CARE_KIND;
+  /** The percentage of routine requests answered in time. */
+  target: number;
+  /** Business minutes to a first reply. */
+  minutes?: number;
+  deadline?: Deadline;
+  request?: string;
+};
+export type QualityRequest = {
+  kind: typeof QUALITY_KIND;
+  /** The percentage of done visits reviewed in time with complete evidence. */
+  target: number;
+  /** Hours after the crew reports a visit done. */
+  hours?: number;
+  deadline?: Deadline;
+  request?: string;
+};
+export type MarketingRequest = { kind: typeof MARKETING_KIND; target: number; deadline: Deadline; request?: string };
+export type ProspectorRequest = { kind: typeof PROSPECTOR_KIND; target: number; deadline: Deadline; request?: string };
+export type ObjectiveRequest = RecruiterRequest | DispatchRequest | SalesRequest | RetentionRequest | CareRequest | QualityRequest | MarketingRequest | ProspectorRequest;
 
 export type Need =
   | { kind: "question"; key: string; words: string; choices?: { value: string; label: string }[] }
@@ -80,7 +105,11 @@ export type PlanCard = {
     | { kind: typeof RECRUITER_KIND; needId?: Id<"hiringNeeds">; zips: string[]; minWeekdays: number }
     | { kind: typeof DISPATCH_KIND; leadHours: number; windowDays: number }
     | { kind: typeof SALES_KIND; mode: "add" | "reach"; allowDiscounts: boolean }
-    | { kind: typeof RETENTION_KIND; inactiveDays: number; discountCeiling: number };
+    | { kind: typeof RETENTION_KIND; inactiveDays: number; discountCeiling: number }
+    | { kind: typeof CARE_KIND; minutes: number; windowDays: number }
+    | { kind: typeof QUALITY_KIND; hours: number; windowDays: number }
+    | { kind: typeof MARKETING_KIND }
+    | { kind: typeof PROSPECTOR_KIND };
   scopeWords: string[];
   steps: Step[];
   needs: Need[];
@@ -97,6 +126,10 @@ export async function planFor(ctx: Ctx, access: Access, request: ObjectiveReques
   if (request.kind === DISPATCH_KIND) return dispatchPlan(ctx, access, request, now);
   if (request.kind === SALES_KIND) return salesPlan(ctx, access, request, now);
   if (request.kind === RETENTION_KIND) return retentionPlan(ctx, access, request, now);
+  if (request.kind === CARE_KIND) return carePlan(ctx, access, request, now);
+  if (request.kind === QUALITY_KIND) return qualityPlan(ctx, access, request, now);
+  if (request.kind === MARKETING_KIND) return marketingPlan(ctx, access, request, now);
+  if (request.kind === PROSPECTOR_KIND) return prospectorPlan(ctx, access, request, now);
   return { ok: false, why: "That kind of objective isn't supported yet." };
 }
 
@@ -105,6 +138,9 @@ export function requestFromRevision(revision: Pick<Doc<"objectiveRevisions">, "s
   const scope = revision.scope;
   if (scope.kind === DISPATCH_KIND) return { kind: DISPATCH_KIND, target: revision.target, leadHours: scope.leadHours, ...(revision.deadlineAt ? { deadline: { kind: "at", at: revision.deadlineAt } } : {}) };
   if (scope.kind === SALES_KIND) return { kind: SALES_KIND, mode: scope.mode, amountCents: revision.target, deadline: { kind: "at", at: revision.deadlineAt ?? 0 }, allowDiscounts: scope.allowDiscounts };
+  if (scope.kind === MARKETING_KIND || scope.kind === PROSPECTOR_KIND) return { kind: scope.kind, target: revision.target, deadline: { kind: "at", at: revision.deadlineAt ?? 0 } };
+  if (scope.kind === CARE_KIND) return { kind: CARE_KIND, target: revision.target, minutes: scope.minutes, ...(revision.deadlineAt ? { deadline: { kind: "at", at: revision.deadlineAt } } : {}) };
+  if (scope.kind === QUALITY_KIND) return { kind: QUALITY_KIND, target: revision.target, hours: scope.hours, ...(revision.deadlineAt ? { deadline: { kind: "at", at: revision.deadlineAt } } : {}) };
   if (scope.kind === RETENTION_KIND) return { kind: RETENTION_KIND, amountCents: revision.target, deadline: { kind: "at", at: revision.deadlineAt ?? 0 }, inactiveDays: scope.inactiveDays, discountCeiling: scope.discountCeiling };
   return { kind: RECRUITER_KIND, target: revision.target, deadline: { kind: "at", at: revision.deadlineAt ?? 0 }, needId: scope.needId, zips: scope.zips, minWeekdays: scope.minWeekdays };
 }
@@ -441,6 +477,259 @@ async function retentionPlan(ctx: Ctx, access: Access, request: RetentionRequest
         "A cancelled booking stops counting. Replies are shown as progress, never as value.",
       ],
       steps: [{ key: "win_back", agent: "retention", words: `Reach out to customers inactive ${inactiveDays}+ days with a return offer within ${ceiling}%, and hand interested replies to Sales.`, allowedActions: [...RETENTION_ACTIONS], dependsOn: [], cadenceHours: 12, maxRuns }],
+      needs,
+      canStart: !needs.length,
+    },
+  };
+}
+
+/** The availability check's need, shared by the standards: a locked lane says why and what the person can still do. */
+function lockedNeed(state: { why: string; fix?: string }, still: string): Need {
+  return { kind: "locked", words: `${state.why} ${still}`, ...(state.fix === "plan" ? { href: "/app/settings/billing" } : state.fix === "settings" ? { href: "/app/settings/agents" } : {}) };
+}
+
+async function approvalsFor(ctx: Ctx, companyId: Id<"companies">, actions: readonly string[], now: number): Promise<PlanCard["approvals"]> {
+  const approvals: PlanCard["approvals"] = [];
+  for (const action of actions) {
+    const authority = await authorityFor(ctx, companyId, action, now);
+    if (authority.kind === "level" && authority.level === "propose") approvals.push({ action, label: actionDef(action)?.label ?? action });
+  }
+  return approvals;
+}
+
+async function carePlan(ctx: Ctx, access: Access, request: CareRequest, now: number): Promise<PlanResult> {
+  const company = access.company;
+  const target = Math.round(request.target * 10) / 10;
+  if (!Number.isFinite(target) || target < 50 || target > 100) return { ok: false, why: "Give a standard between 50% and 100% of requests." };
+  const minutes = Math.round(request.minutes ?? 30);
+  if (minutes < 5 || minutes > 480) return { ok: false, why: "Give a response time between 5 business minutes and 8 business hours." };
+  let due: number | null = null;
+  if (request.deadline) {
+    const at = resolveDeadline(request.deadline, now, company.timezone);
+    if (typeof at !== "number") return { ok: false, why: at.error };
+    due = at;
+  }
+  const needs: Need[] = [];
+  const off = await objectivesOff(ctx, company._id);
+  if (off) needs.push({ kind: "off", words: off });
+  const hours = businessSettingsOf(company).hours;
+  if (!hours.length) needs.push({ kind: "setup", words: "Set your booking hours first (Business settings): the response clock runs only during them, so a message at night isn't counted against you.", href: "/app/settings/business" });
+  const state = await availability(ctx, access, "customer-care");
+  if (!state.ok) needs.push(lockedNeed(state, "You can still answer client messages yourself in Conversations."));
+  // The last week as it stands, judged the same way the objective will judge it.
+  const { rows } = await careRequestsSince(ctx, company._id, now - CARE_WINDOW_DAYS * DAY_MS);
+  const judged = hours.length ? rows.filter((row) => row.excluded === null).map((row) => judgeRequest({ requestId: row.request._id, createdAt: row.request.createdAt, repliedAt: row.repliedAt, reopened: row.request.reopened.length }, minutes, hours, company.timezone, now)) : [];
+  const within = judged.filter((row) => row.state === "within").length;
+  const decided = judged.filter((row) => row.state !== "waiting").length;
+  const waiting = judged.filter((row) => row.state === "waiting").length;
+  const facts: PlanCard["facts"] = [
+    { label: "Routine requests in the last 7 days", value: judged.length, source: "Client requests" },
+    { label: `Answered within ${minutesWords(minutes)}`, value: within, source: "Messages sent" },
+    { label: "Left out: complaints, urgent or entered by your team", value: rows.length - judged.length, source: "Client requests" },
+    { label: "Waiting for a first reply now", value: waiting, source: "Client requests" },
+  ];
+  const approvals = await approvalsFor(ctx, company._id, CARE_ACTIONS, now);
+  const summary = [
+    decided ? `${within} of ${decided} routine requests in the last 7 days had a first reply within ${minutesWords(minutes)}.` : "No routine client requests in the last 7 days to compare with.",
+    "Complaints and urgent requests go to a person, as they do today, and aren't part of the percentage.",
+  ].join(" ");
+  const maxRuns = 60;
+  return {
+    ok: true,
+    card: {
+      kind: CARE_KIND,
+      type: "standard",
+      title: `Answer ${target}% of routine requests within ${minutesWords(minutes)}`,
+      metric: { ...CARE_METRIC },
+      target,
+      deadline: due ? { at: due, words: deadlineWords(due, company.timezone) } : null,
+      lead: "customer-care",
+      facts,
+      summary,
+      firstSteps: waiting ? `Answer the ${plural(waiting, "request")} waiting for a first reply, then keep each new one inside ${minutesWords(minutes)}.` : `Watch each new routine request and step in when one gets close to ${minutesWords(minutes)} without a reply.`,
+      withYou: [...CARE_WITH_YOU],
+      approvals,
+      usage: { maxRuns, words: `Customer Care is woken only when a request is halfway to ${minutesWords(minutes)} with nobody on it, at most every hour, up to ${maxRuns} runs before you're asked to renew. Measuring response times uses no credits.` },
+      scope: { kind: CARE_KIND, minutes, windowDays: CARE_WINDOW_DAYS },
+      scopeWords: [
+        `The clock starts when the client writes and runs only in your booking hours, on your own time zone. A message after hours starts at the next opening.`,
+        "It stops at the first reply that reached the client for that request. An automatic acknowledgment, a note to your team, a hand-off or a message that failed doesn't stop it.",
+        `The level is judged over the last ${CARE_WINDOW_DAYS} days, request by request. Reopened requests are shown, but don't change the first-response result.`,
+      ],
+      steps: [{ key: "answer", agent: "customer-care", words: "Answer routine client requests from the records, under Customer Care's own rules, and hand anything else to the right person.", allowedActions: [...CARE_ACTIONS], dependsOn: [], cadenceHours: 1, maxRuns }],
+      needs,
+      canStart: !needs.length,
+    },
+  };
+}
+
+async function qualityPlan(ctx: Ctx, access: Access, request: QualityRequest, now: number): Promise<PlanResult> {
+  const company = access.company;
+  const target = Math.round(request.target * 10) / 10;
+  if (!Number.isFinite(target) || target < 50 || target > 100) return { ok: false, why: "Give a standard between 50% and 100% of visits." };
+  const hours = Math.round(request.hours ?? 24);
+  if (hours < 1 || hours > 168) return { ok: false, why: "Give a review time between 1 hour and 7 days after a visit is done." };
+  let due: number | null = null;
+  if (request.deadline) {
+    const at = resolveDeadline(request.deadline, now, company.timezone);
+    if (typeof at !== "number") return { ok: false, why: at.error };
+    due = at;
+  }
+  const needs: Need[] = [];
+  const off = await objectivesOff(ctx, company._id);
+  if (off) needs.push({ kind: "off", words: off });
+  const state = await availability(ctx, access, "quality");
+  if (!state.ok) needs.push(lockedNeed(state, "You can still review completed visits yourself."));
+  const since = now - QUALITY_WINDOW_DAYS * DAY_MS;
+  const { checks } = await qualityChecks(ctx, company._id, hours, since, since, now);
+  const counted = checks.filter((check) => check.state !== "left_out");
+  const reviewed = counted.filter((check) => check.state === "reviewed").length;
+  const facts: PlanCard["facts"] = [
+    { label: `Visits done in the last 7 days, past ${hours} hours`, value: counted.length, source: "Visits" },
+    { label: `Reviewed within ${hours} hours, evidence complete`, value: reviewed, source: "Completion reviews" },
+    { label: "Exceptions: late, or a required photo or answer missing", value: counted.length - reviewed, source: "Completion reviews" },
+  ];
+  const approvals = await approvalsFor(ctx, company._id, QUALITY_ACTIONS, now);
+  const maxRuns = 60;
+  return {
+    ok: true,
+    card: {
+      kind: QUALITY_KIND,
+      type: "standard",
+      title: `Review ${target}% of completed visits within ${hours} hours`,
+      metric: { ...QUALITY_METRIC },
+      target,
+      deadline: due ? { at: due, words: deadlineWords(due, company.timezone) } : null,
+      lead: "quality",
+      facts,
+      summary: counted.length ? `${reviewed} of ${counted.length} visits done in the last 7 days were reviewed within ${hours} hours with the evidence your standard asks for.` : "No completed visits in the last 7 days to compare with.",
+      firstSteps: counted.length > reviewed ? `Review the ${plural(counted.length - reviewed, "visit")} still missing a complete review and ask cleaners for missing photos, then keep each new visit inside ${hours} hours.` : `Review each visit within ${hours} hours of the crew reporting it done, and ask for anything missing.`,
+      withYou: [...QUALITY_WITH_YOU],
+      approvals,
+      usage: { maxRuns, words: `Quality is woken only when a done visit has no complete review, at most every 6 hours, up to ${maxRuns} runs before you're asked to renew. Checking reviews uses no credits.` },
+      scope: { kind: QUALITY_KIND, hours, windowDays: QUALITY_WINDOW_DAYS },
+      scopeWords: [
+        `Each visit is checked ${hours} hours after the crew reports it done. It counts when its review has run and no required photo or answer is missing.`,
+        "A visit missing evidence at its check stays an exception, even if the photo arrives later. Imported visits are left out.",
+        `The level is judged over the last ${QUALITY_WINDOW_DAYS} days. Findings, corrections and refunds stay with you.`,
+      ],
+      steps: [{ key: "review", agent: "quality", words: "Review completed visits against the standard that applied and ask cleaners for missing photos or answers, under Quality's own rules.", allowedActions: [...QUALITY_ACTIONS], dependsOn: [], cadenceHours: 6, maxRuns }],
+      needs,
+      canStart: !needs.length,
+    },
+  };
+}
+
+/** A count target's amount and date, checked the same way for each acquisition kind. */
+function countAndDate(request: { target: number; deadline: Deadline }, max: number, noun: string, now: number, timezone: string): { target: number; at: number } | { why: string } {
+  const target = Math.round(request.target);
+  if (!Number.isFinite(target) || target < 1 || target > max) return { why: `Give a number of ${noun} between 1 and ${max}.` };
+  const at = resolveDeadline(request.deadline, now, timezone);
+  if (typeof at !== "number") return { why: at.error };
+  return { target, at };
+}
+
+async function marketingPlan(ctx: Ctx, access: Access, request: MarketingRequest, now: number): Promise<PlanResult> {
+  const company = access.company;
+  const checked = countAndDate(request, 500, "bookings", now, company.timezone);
+  if ("why" in checked) return { ok: false, why: checked.why };
+  const { target, at } = checked;
+  const needs: Need[] = [];
+  const off = await objectivesOff(ctx, company._id);
+  if (off) needs.push({ kind: "off", words: off });
+  const state = await availability(ctx, access, "marketing");
+  if (!state.ok) needs.push(lockedNeed(state, "You can still run your own campaigns; add utm_campaign to your links and bookings are matched."));
+  const recent = await campaignBookings(ctx, company._id, now - 30 * DAY_MS);
+  const booked = recent.booked.filter((row) => row.counted).length;
+  const approvals = await approvalsFor(ctx, company._id, MARKETING_ACTIONS, now);
+  const maxRuns = 30;
+  return {
+    ok: true,
+    card: {
+      kind: MARKETING_KIND,
+      type: "target",
+      title: `Get ${plural(target, "booking")} from your campaigns`,
+      metric: { ...MARKETING_METRIC },
+      target,
+      deadline: { at, words: deadlineWords(at, company.timezone) },
+      lead: "marketing",
+      facts: [
+        { label: "Campaigns ready for you to launch", value: recent.stages.ready, source: "Marketing" },
+        { label: "Campaigns live (launched by you)", value: recent.stages.live, source: "Marketing" },
+        { label: "Bookings from campaigns, last 30 days", value: booked, source: "Bookings and inquiries" },
+      ],
+      summary: [
+        "Marketing drafts campaigns for you to approve, then you launch them on Meta or Google. It never launches, pauses or spends.",
+        recent.stages.ready ? `${plural(recent.stages.ready, "campaign")} ${recent.stages.ready === 1 ? "is" : "are"} ready for you to launch now.` : "",
+        "Counts visits and confirmed bookings that came through a campaign's own link, each once. A launch or a click isn't a booking.",
+      ]
+        .filter(Boolean)
+        .join(" "),
+      firstSteps: recent.stages.ready ? "Remind you which campaigns are ready to launch, and draft another for the services and areas with room." : "Draft a campaign for the services and areas with room, for you to approve and launch.",
+      withYou: [...MARKETING_WITH_YOU],
+      approvals,
+      usage: { maxRuns, words: `Marketing is woken at most once a day, up to ${maxRuns} runs before you're asked to renew. Counting bookings uses no credits; ad spend is yours, on your own accounts.` },
+      scope: { kind: MARKETING_KIND },
+      scopeWords: [
+        "Ready, live and booked are kept apart: only a booking counts.",
+        "A booking counts when its own record carries a campaign's tracking code from a link clicked after the start. A cancelled one stops counting.",
+        "Booked through a campaign doesn't mean caused by it: the evidence names the campaign's link, nothing more.",
+      ],
+      steps: [{ key: "campaigns", agent: "marketing", words: "Draft campaigns for the services and areas with room, review launched ones each week, and hand capacity questions to Dispatch.", allowedActions: [...MARKETING_ACTIONS], dependsOn: [], cadenceHours: 24, maxRuns }],
+      needs,
+      canStart: !needs.length,
+    },
+  };
+}
+
+async function prospectorPlan(ctx: Ctx, access: Access, request: ProspectorRequest, now: number): Promise<PlanResult> {
+  const company = access.company;
+  const checked = countAndDate(request, 200, "walkthroughs", now, company.timezone);
+  if ("why" in checked) return { ok: false, why: checked.why };
+  const { target, at } = checked;
+  const needs: Need[] = [];
+  const off = await objectivesOff(ctx, company._id);
+  if (off) needs.push({ kind: "off", words: off });
+  const state = await availability(ctx, access, "prospector");
+  if (!state.ok) needs.push(lockedNeed(state, "You can still add commercial leads to Sales yourself."));
+  const settings = await ctx.db
+    .query("prospectorSettings")
+    .withIndex("by_company", (q) => q.eq("companyId", company._id))
+    .first();
+  const gate = outreachGate(settings, now);
+  if (gate) needs.push({ kind: "setup", words: gate, href: "/app/agents/prospector/strategy" });
+  const recent = await walkthroughsSince(ctx, company._id, now - 90 * DAY_MS);
+  const approvals = await approvalsFor(ctx, company._id, PROSPECTOR_ACTIONS, now);
+  const maxRuns = 30;
+  return {
+    ok: true,
+    card: {
+      kind: PROSPECTOR_KIND,
+      type: "target",
+      title: `Book ${plural(target, "walkthrough")} with new commercial accounts`,
+      metric: { ...PROSPECTOR_METRIC },
+      target,
+      deadline: { at, words: deadlineWords(at, company.timezone) },
+      lead: "prospector",
+      facts: [
+        { label: "Businesses handed to Sales so far", value: recent.handedOff, source: "Prospector" },
+        { label: "Walkthroughs booked, last 90 days", value: recent.rows.filter((row) => row.counted).length, source: "Calendar" },
+        { label: "Monthly credit limit (unchanged)", value: settings?.limits.monthlyCreditCap ?? 0, source: "Prospector setup" },
+      ],
+      summary: [
+        "Prospector finds and writes to commercial businesses under the strategy, limit and approval level you confirmed, and hands interest to Sales, who books the walkthrough.",
+        "Each business counts once, when its first walkthrough is on the calendar with a time. A reply or a request isn't a walkthrough.",
+      ].join(" "),
+      firstSteps: "Research suitable businesses in your area, write to the right person, and hand any interest to Sales the same day.",
+      withYou: [...PROSPECTOR_WITH_YOU],
+      approvals,
+      usage: { maxRuns, words: `Prospector is woken at most once a day, up to ${maxRuns} runs before you're asked to renew. Its research uses credits only within the monthly limit you set; the objective never raises it.` },
+      scope: { kind: PROSPECTOR_KIND },
+      scopeWords: [
+        "Outreach follows Prospector's own rules: your confirmed strategy, the first email you approved, opt-outs, sending hours and the monthly credit limit.",
+        "A walkthrough counts when it's saved on the calendar with a time, after the business was handed to Sales and after the start. A cancelled one stops counting.",
+      ],
+      steps: [{ key: "prospect", agent: "prospector", words: "Research suitable businesses, write to the person who buys cleaning, qualify replies and hand interest to Sales.", allowedActions: [...PROSPECTOR_ACTIONS], dependsOn: [], cadenceHours: 24, maxRuns }],
       needs,
       canStart: !needs.length,
     },

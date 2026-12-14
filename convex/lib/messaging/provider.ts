@@ -53,10 +53,17 @@ export const mockOutbox: (SendInput & { result: "accepted" | "failed" | "threw" 
  */
 const mockAccepted = new Map<string, { to: string; body: string; providerMessageId: string; parts: number }>();
 
+/** For tests: an outage at the mock, where every send answers "problem on our side, try later" (section 20). */
+const mockOutage = { on: false };
+export function setMockOutage(on: boolean) {
+  mockOutage.on = on;
+}
+
 /** For tests: forget what the mock accepted. */
 export function resetMockProvider() {
   mockAccepted.clear();
   mockOutbox.length = 0;
+  mockOutage.on = false;
 }
 
 /**
@@ -70,6 +77,10 @@ export const mockProvider: MessagingProvider = {
   name: "mock",
   async send(input) {
     const tail = input.to.slice(-4);
+    if (mockOutage.on) {
+      mockOutbox.push({ ...input, result: "failed" });
+      return { ok: false, retryable: true, problem: "The texting provider had a problem on its side." };
+    }
     const stored = mockAccepted.get(input.idempotencyKey);
     if (stored && stored.to === input.to && stored.body === input.body) {
       mockOutbox.push({ ...input, result: "replayed" });

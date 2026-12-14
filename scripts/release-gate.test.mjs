@@ -90,7 +90,7 @@ describe("release gate: deciding from a commit's check runs", () => {
 
   it("tells a check that will never come from one that has not started yet", () => {
     expect(missingChecks([{ app: { slug: "github-actions" }, status: "in_progress" }], [AGGREGATE_CHECK])).toBeNull();
-    expect(missingChecks([{ app: { slug: "github-actions" }, status: "completed" }], [AGGREGATE_CHECK])).toMatch(/CI finished without reporting Release checks passed/);
+    expect(missingChecks([{ app: { slug: "github-actions" }, status: "completed" }], [AGGREGATE_CHECK])).toMatch(/CI finished without reporting Release readiness/);
     expect(missingChecks([], [AGGREGATE_CHECK], { elapsedMs: 60_000 })).toBeNull();
     expect(missingChecks([], [AGGREGATE_CHECK], { elapsedMs: 11 * 60_000 })).toMatch(/has not started any run/);
     expect(missingChecks([{ app: { slug: "vercel" }, status: "completed" }], [AGGREGATE_CHECK], { elapsedMs: 60_000 })).toBeNull();
@@ -162,7 +162,7 @@ describe("release gate: waiting on GitHub", () => {
     const { fetchImpl } = github([CI_REQUIRED_JOBS.map((name) => run(name, "completed", "success"))], { routes: { [`/commits/${SHA}/check-suites`]: { check_suites: [{ app: { slug: "github-actions" }, status: "completed" }] } } });
     const result = await waitForChecks(settings(), { fetchImpl, ...clock(), log: quiet });
     expect(result).toMatchObject({ ok: false, outcome: "missing" });
-    expect(result.reason).toMatch(/missing.*Release checks passed/);
+    expect(result.reason).toMatch(/missing.*Release readiness/);
   });
 
   it("stops when CI never starts for the commit", async () => {
@@ -310,23 +310,24 @@ describe("release gate: superseded commits and concurrent production builds", ()
 
 describe("the CI workflow and the gate agree", () => {
   const workflow = readFileSync(".github/workflows/ci.yml", "utf8");
-  const jobNames = [...workflow.matchAll(/^ {4}name: (.+)$/gm)].map((match) => match[1].trim());
+  const jobNames = [...workflow.matchAll(/^ {4}name: (.+)$/gm)].map((match) => match[1].trim().replace(/^"(.*)"$/, "$1"));
 
   it("names every job the gate fails fast on, and the aggregate check", () => {
     for (const name of CI_REQUIRED_JOBS.filter((name) => !name.startsWith("Tests ("))) expect(jobNames, name).toContain(name);
     expect(jobNames).toContain("Tests (${{ matrix.shard }}/" + TEST_SHARDS + ")");
     expect(workflow).toMatch(new RegExp(`shard: \\[${Array.from({ length: TEST_SHARDS }, (_, i) => i + 1).join(", ")}\\]`));
     // Only a full run (push or manual) may carry the aggregate's name; a pull request's scoped run is named apart.
-    expect(jobNames).toContain(`\${{ github.event_name == 'pull_request' && 'Pull request checks passed' || '${AGGREGATE_CHECK}' }}`);
+    expect(jobNames).toContain(`\${{ github.event_name == 'pull_request' && 'Pull request readiness' || '${AGGREGATE_CHECK}' }}`);
     expect(jobNames).not.toContain(AGGREGATE_CHECK);
   });
 
   it("makes the aggregate depend on every required job and run even when one fails or is cancelled", () => {
-    const release = workflow.slice(workflow.indexOf("  release:"));
+    const release = workflow.slice(workflow.indexOf("\n  readiness:\n"), workflow.indexOf("\n  report:\n"));
     const needs = /needs: \[([^\]]+)\]/.exec(release)?.[1].split(",").map((job) => job.trim());
-    expect(needs).toEqual(expect.arrayContaining(["changes", "lint", "typecheck-app", "typecheck-convex", "tests", "build", "interactions"]));
-    expect(release).toMatch(/if: \$\{\{ always\(\) \}\}/);
+    expect(needs).toEqual(expect.arrayContaining(["changes", "lint", "typecheck-app", "typecheck-convex", "tests", "test-evidence", "build", "interactions", "journeys-config", "journeys"]));
+    expect(release).toMatch(/if: always\(\)/);
     // A skip only counts when the change-scope job planned it, and never on a push to main.
-    expect(release).toContain("node scripts/release-checks.mjs");
+    expect(release).toContain("node scripts/release-readiness.mjs");
+    expect(release).toContain("EVENT_NAME: ${{ github.event_name }}");
   });
 });

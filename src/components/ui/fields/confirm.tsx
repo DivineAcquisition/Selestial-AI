@@ -5,6 +5,7 @@ import { useCallback, useRef, useState } from "react";
 
 import { TriangleAlert } from "@/components/icons";
 import { Button } from "@/components/ui/button";
+import { useRecentSignIn } from "@/lib/app/recent-sign-in";
 import { messageOf } from "@/lib/app/request-error";
 import { cn } from "@/lib/utils";
 
@@ -46,6 +47,7 @@ export function useConfirm() {
   const [error, setError] = useState<string | null>(null);
   const running = useRef(false);
   const resolver = useRef<((value: boolean) => void) | null>(null);
+  const confirmingIfNeeded = useRecentSignIn();
 
   const finish = useCallback((value: boolean) => {
     resolver.current?.(value);
@@ -72,7 +74,8 @@ export function useConfirm() {
     setBusy(true);
     setError(null);
     try {
-      await options.action();
+      const action = options.action;
+      await confirmingIfNeeded(() => action());
       finish(true);
     } catch (caught) {
       setBusy(false);

@@ -59,6 +59,7 @@ export const CHECKS = [
   "client_failures",
   "plan_payments",
   "file_checks",
+  "scheduled_functions",
 ] as const;
 export type Check = (typeof CHECKS)[number];
 export const checkValidator = literals(CHECKS);
@@ -113,6 +114,8 @@ export const KINDS = [
   "telnyx_key_refused",
   "telnyx_unreachable",
   "telnyx_balance_low",
+  // A Selestial-wide sending provider paused by its circuit breaker (lib/providerBreaker.ts).
+  "provider_paused",
   // Selestial's own texts (convex/platformSms.ts).
   "verification_abuse",
   "platform_sms_failing",
@@ -121,6 +124,8 @@ export const KINDS = [
   // Uploads held because their check didn't finish (convex/fileChecks.ts).
   "file_check_held",
   "file_check_stuck",
+  // Background work (scheduled Convex functions) failing again and again (section 32).
+  "scheduled_function_failing",
   // Grouped: one provider failing for several companies at once.
   "provider_outage",
 ] as const;
@@ -166,6 +171,7 @@ export const KIND_LABELS: Record<Kind, string> = {
   billing_dispute: "Payment to Selestial disputed",
   telnyx_key_refused: "Telnyx refuses Selestial's API key",
   telnyx_unreachable: "Telnyx not answering",
+  provider_paused: "Sends paused: provider not answering",
   telnyx_balance_low: "Telnyx account balance low",
   verification_abuse: "Unusual sign-in code traffic",
   platform_sms_failing: "Selestial's own texts failing",
@@ -174,6 +180,7 @@ export const KIND_LABELS: Record<Kind, string> = {
   plan_payment_processing_long: "Plan bank payment still processing",
   file_check_held: "Upload held: its check didn't finish",
   file_check_stuck: "Upload check never ran",
+  scheduled_function_failing: "Background task failing repeatedly",
   provider_outage: "Provider failing for several companies",
 };
 

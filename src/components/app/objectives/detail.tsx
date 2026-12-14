@@ -11,6 +11,7 @@ import { PageHeader, Panel } from "@/components/app/shell";
 import { useNow } from "@/components/app/use-now";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -100,6 +101,16 @@ export function ObjectiveDetail({ objectiveId }: { objectiveId: Id<"objectives">
               </li>
             </ol>
           ) : null}
+          {data.stages ? (
+            <ol className={cn("mt-4 grid gap-2 text-center", data.stages.length === 3 ? "grid-cols-3" : "grid-cols-2")} aria-label="Where things stand">
+              {data.stages.map((stage, index) => (
+                <li key={stage.label} className={index === data.stages!.length - 1 ? "rounded-xl bg-brand-500/8 p-3" : "rounded-xl bg-muted/50 p-3"}>
+                  <p className="text-xl font-semibold tabular-nums text-strong">{stage.value}</p>
+                  <p className="text-xs text-muted-foreground">{stage.label}</p>
+                </li>
+              ))}
+            </ol>
+          ) : null}
           {data.unit === "cents" ? (
             <ol className="mt-4 grid grid-cols-2 gap-2 text-center" aria-label="Verified so far and still to go">
               <li className="rounded-xl bg-brand-500/8 p-3">
@@ -114,23 +125,23 @@ export function ObjectiveDetail({ objectiveId }: { objectiveId: Id<"objectives">
           ) : null}
           {data.standing ? (
             <>
-              <ol className="mt-4 grid grid-cols-3 gap-2 text-center" aria-label="Coverage at each visit's mark">
+              <ol className="mt-4 grid grid-cols-3 gap-2 text-center" aria-label={standingWords(data.kind).label}>
                 <li className="rounded-xl bg-brand-500/8 p-3">
                   <p className="text-xl font-semibold tabular-nums text-strong">
                     {data.standing.counted}/{data.standing.eligible}
                   </p>
-                  <p className="text-xs text-muted-foreground">Covered at the mark</p>
+                  <p className="text-xs text-muted-foreground">{standingWords(data.kind).counted}</p>
                 </li>
                 <li className="rounded-xl bg-muted/50 p-3">
                   <p className="text-xl font-semibold tabular-nums text-strong">{data.standing.excluded}</p>
-                  <p className="text-xs text-muted-foreground">Booked late</p>
+                  <p className="text-xs text-muted-foreground">{standingWords(data.kind).excluded}</p>
                 </li>
                 <li className={data.standing.exceptions ? "rounded-xl bg-warning/10 p-3" : "rounded-xl bg-muted/50 p-3"}>
                   <p className="text-xl font-semibold tabular-nums text-strong">{data.standing.exceptions}</p>
-                  <p className="text-xs text-muted-foreground">Not covered now, inside the window</p>
+                  <p className="text-xs text-muted-foreground">{standingWords(data.kind).exceptions}</p>
                 </li>
               </ol>
-              <CoverageStrip evidence={data.evidence} />
+              <CoverageStrip evidence={data.evidence} kind={data.kind} />
             </>
           ) : null}
           {data.state === "closed" ? <p className="mt-3 text-sm">{data.activity.find((row) => row.type === "closed")?.words}</p> : null}
@@ -216,7 +227,7 @@ export function ObjectiveDetail({ objectiveId }: { objectiveId: Id<"objectives">
 
       <Panel title="Evidence and usage">
         <ul className="grid gap-1 text-sm">
-          {data.evidence.length === 0 ? <li className="text-muted-foreground">{data.unit === "%" ? "No visit has reached its mark yet." : data.kind === "sales.net_recurring" ? "No recurring plan has changed since the start yet. New, grown, shrunk, paused and ended plans show here." : data.kind === "retention.recovered_bookings" ? "No booking from a past customer yet. Bookings that follow return outreach show here, counted or not, with the reason." : "Nothing counted yet. Only records that meet the objective count: a cleaner a person has marked ready, in your area and availability."}</li> : null}
+          {data.evidence.length === 0 ? <li className="text-muted-foreground">{data.unit === "%" ? standingWords(data.kind).empty : data.kind === "sales.net_recurring" ? "No recurring plan has changed since the start yet. New, grown, shrunk, paused and ended plans show here." : data.kind === "retention.recovered_bookings" ? "No booking from a past customer yet. Bookings that follow return outreach show here, counted or not, with the reason." : data.kind === "marketing.campaign_bookings" ? "No booking through a campaign yet. Bookings that came through a launched campaign's link show here, each once." : data.kind === "prospector.walkthroughs" ? "No walkthrough booked yet. Each business shows here once, when its first walkthrough after the handoff to Sales is on the calendar." : "Nothing counted yet. Only records that meet the objective count: a cleaner a person has marked ready, in your area and availability."}</li> : null}
           {data.evidence.map((row) => (
             <li key={row.id} className={row.active ? "" : "text-muted-foreground line-through"}>
               {row.words} {row.via ? <span className="text-xs text-muted-foreground">({row.via})</span> : null}
@@ -287,14 +298,22 @@ export function ObjectiveDetail({ objectiveId }: { objectiveId: Id<"objectives">
   );
 }
 
-/** Each visit checked at its mark, newest last: filled when covered, hollow when missed. Numbers are listed below it too. */
-function CoverageStrip({ evidence }: { evidence: { id: string; role: string; words: string; eventAt: number; active: boolean }[] }) {
+/** How each standard names its parts: what counts, what's left out, what's open now, and the empty state. */
+function standingWords(kind: string): { label: string; counted: string; excluded: string; exceptions: string; empty: string; strip: string } {
+  if (kind === "care.first_response") return { label: "First replies to routine requests", counted: "Answered in time", excluded: "Left out: complaints, urgent, entered by your team", exceptions: "Past the time with no reply now", empty: "No routine request has been judged yet. Each one is judged when it's answered, or when its time runs out.", strip: "Recent requests: answered in time or not" };
+  if (kind === "quality.review_coverage") return { label: "Visit reviews at each visit's check", counted: "Reviewed in time, evidence complete", excluded: "Left out: imported visits", exceptions: "Still missing a complete review", empty: "No done visit has reached its check yet.", strip: "Recent visits: reviewed in time or not" };
+  return { label: "Coverage at each visit's mark", counted: "Covered at the mark", excluded: "Booked late", exceptions: "Not covered now, inside the window", empty: "No visit has reached its mark yet.", strip: "Recent visits at their mark" };
+}
+
+/** Each check at its mark, newest last: filled when met, hollow when missed. Numbers are listed beside it too. */
+function CoverageStrip({ evidence, kind }: { evidence: { id: string; role: string; words: string; eventAt: number; active: boolean; met: boolean | null }[]; kind: string }) {
   const checks = evidence.filter((row) => row.role === "counted" && row.active).sort((a, b) => a.eventAt - b.eventAt).slice(-60);
-  if (!checks.length) return <p className="mt-3 text-xs text-muted-foreground">No visit has reached its mark yet.</p>;
+  const named = standingWords(kind);
+  if (!checks.length) return <p className="mt-3 text-xs text-muted-foreground">{named.empty}</p>;
   return (
-    <ul className="mt-3 flex flex-wrap gap-1" aria-label="Recent visits at their mark">
+    <ul className="mt-3 flex flex-wrap gap-1" aria-label={named.strip}>
       {checks.map((row) => {
-        const covered = !/not covered/.test(row.words);
+        const covered = row.met === true;
         return (
           <li key={row.id} title={row.words} className={covered ? "size-3 rounded-sm bg-brand-500" : "size-3 rounded-sm border-2 border-warning"}>
             <span className="sr-only">{row.words}</span>
@@ -310,10 +329,18 @@ type Scope =
   | { kind: "recruiter.ready_cleaners"; zips: string[]; minWeekdays: number }
   | { kind: "dispatch.coverage"; leadHours: number; windowDays: number }
   | { kind: "sales.net_recurring"; mode: "add" | "reach"; allowDiscounts: boolean }
-  | { kind: "retention.recovered_bookings"; inactiveDays: number; discountCeiling: number };
+  | { kind: "retention.recovered_bookings"; inactiveDays: number; discountCeiling: number }
+  | { kind: "care.first_response"; minutes: number; windowDays: number }
+  | { kind: "quality.review_coverage"; hours: number; windowDays: number }
+  | { kind: "marketing.campaign_bookings" }
+  | { kind: "prospector.walkthroughs" };
 
 function ChangePanel({ open, onOpen, objectiveId, revision, current }: { open: boolean; onOpen: (open: boolean) => void; objectiveId: Id<"objectives">; revision: number; current: { target: number; scope: Scope | null }; timezone: string }) {
   const coverage = current.scope?.kind === "dispatch.coverage";
+  const care = current.scope?.kind === "care.first_response";
+  const reviews = current.scope?.kind === "quality.review_coverage";
+  const standard = coverage || care || reviews;
+  const hiring = current.scope?.kind === "recruiter.ready_cleaners";
   const sales = current.scope?.kind === "sales.net_recurring";
   const winBack = current.scope?.kind === "retention.recovered_bookings";
   const money = sales || winBack;
@@ -322,6 +349,8 @@ function ChangePanel({ open, onOpen, objectiveId, revision, current }: { open: b
     leadHours: current.scope?.kind === "dispatch.coverage" ? current.scope.leadHours : 48,
     allowDiscounts: current.scope?.kind === "sales.net_recurring" ? current.scope.allowDiscounts : false,
     discountCeiling: current.scope?.kind === "retention.recovered_bookings" ? current.scope.discountCeiling : 0,
+    minutes: current.scope?.kind === "care.first_response" ? current.scope.minutes : 30,
+    hours: current.scope?.kind === "quality.review_coverage" ? current.scope.hours : 24,
   };
   const { companyId } = useCompany();
   const revise = useMutation(api.objectives.revise);
@@ -332,6 +361,8 @@ function ChangePanel({ open, onOpen, objectiveId, revision, current }: { open: b
   const [date, setDate] = useState("");
   const [minWeekdays, setMinWeekdays] = useState(String(was.minWeekdays));
   const [leadHours, setLeadHours] = useState(String(was.leadHours));
+  const [minutes, setMinutes] = useState(String(was.minutes));
+  const [hours, setHours] = useState(String(was.hours));
   const [reason, setReason] = useState("");
   const [preview, setPreview] = useState<{ changes: string[]; effects: string[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -340,10 +371,12 @@ function ChangePanel({ open, onOpen, objectiveId, revision, current }: { open: b
   const change = {
     ...((money ? Math.round(Number(target) * 100) : Number(target)) !== current.target ? { target: money ? Math.round(Number(target) * 100) : Number(target) } : {}),
     ...(date ? { deadline: { kind: "date" as const, date } } : {}),
-    ...(!coverage && !money && Number(minWeekdays) !== was.minWeekdays ? { minWeekdays: Number(minWeekdays) } : {}),
+    ...(hiring && Number(minWeekdays) !== was.minWeekdays ? { minWeekdays: Number(minWeekdays) } : {}),
     ...(sales && allowDiscounts !== was.allowDiscounts ? { allowDiscounts } : {}),
     ...(winBack && Number(discountCeiling) !== was.discountCeiling ? { discountCeiling: Number(discountCeiling) } : {}),
     ...(coverage && Number(leadHours) !== was.leadHours ? { leadHours: Number(leadHours) } : {}),
+    ...(care && Number(minutes) !== was.minutes ? { minutes: Number(minutes) } : {}),
+    ...(reviews && Number(hours) !== was.hours ? { hours: Number(hours) } : {}),
   };
   const go = async (confirm: boolean) => {
     setBusy(true);
@@ -371,11 +404,11 @@ function ChangePanel({ open, onOpen, objectiveId, revision, current }: { open: b
     >
       <div className="grid gap-3 sm:grid-cols-3">
         <label className="grid gap-1 text-sm">
-          {coverage ? "Standard (%)" : money ? "Amount ($)" : "Target"}
-          <input className={field} type="number" min={coverage ? 50 : 1} max={coverage ? 100 : money ? 1000000 : 200} step={coverage ? 0.5 : 1} value={target} onChange={(event) => setTarget(event.target.value)} />
+          {standard ? "Standard (%)" : money ? "Amount ($)" : "Target"}
+          <input className={field} type="number" min={standard ? 50 : 1} max={standard ? 100 : money ? 1000000 : 200} step={standard ? 0.5 : 1} value={target} onChange={(event) => setTarget(event.target.value)} />
         </label>
         <label className="grid gap-1 text-sm">
-          {coverage ? "End date (optional)" : "New date (optional)"}
+          {standard ? "End date (optional)" : "New date (optional)"}
           <input className={field} type="date" value={date} onChange={(event) => setDate(event.target.value)} />
         </label>
         {sales ? (
@@ -388,12 +421,22 @@ function ChangePanel({ open, onOpen, objectiveId, revision, current }: { open: b
             Discount ceiling (%)
             <input className={field} type="number" min={0} max={50} step={1} value={discountCeiling} onChange={(event) => setDiscountCeiling(event.target.value)} />
           </label>
+        ) : care ? (
+          <label className="grid gap-1 text-sm">
+            Business minutes to a first reply
+            <input className={field} type="number" min={5} max={480} value={minutes} onChange={(event) => setMinutes(event.target.value)} />
+          </label>
+        ) : reviews ? (
+          <label className="grid gap-1 text-sm">
+            Hours after a visit is done
+            <input className={field} type="number" min={1} max={168} value={hours} onChange={(event) => setHours(event.target.value)} />
+          </label>
         ) : coverage ? (
           <label className="grid gap-1 text-sm">
             Hours ahead
             <input className={field} type="number" min={1} max={168} value={leadHours} onChange={(event) => setLeadHours(event.target.value)} />
           </label>
-        ) : (
+        ) : hiring ? (
           <label className="grid gap-1 text-sm">
             Weekdays available
             <select className={field} value={minWeekdays} onChange={(event) => setMinWeekdays(event.target.value)}>
@@ -403,7 +446,7 @@ function ChangePanel({ open, onOpen, objectiveId, revision, current }: { open: b
               <option value="5">Monday to Friday</option>
             </select>
           </label>
-        )}
+        ) : null}
       </div>
       <label className="grid gap-1 text-sm">
         Why

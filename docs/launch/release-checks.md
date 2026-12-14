@@ -12,15 +12,42 @@ Every job runs in parallel (timings and caches: `docs/foundation/10-delivery-pip
 | Lint | `npx eslint --max-warnings 50` |
 | Type-check the app | `npm run typecheck` |
 | Type-check the Convex backend | `npx tsc --noEmit -p convex` (with saved incremental state) |
-| Tests (1/4) … Tests (4/4) | `npx vitest run --shard=N/4`, shards balanced by recorded file times (`scripts/test-shards.mjs`) |
-| Build (deploys nothing) and smoke | Fails if it holds `CONVEX_DEPLOY_KEY` or runs as a production build · `npm run build` with no backend and no keys (its type check is the job above) · starts the built site and runs `tests/e2e/smoke.mjs` |
-| Interactions in a browser | Real screens over fixtures; mutations recorded, not sent (`tests/interaction/run.mjs`) |
-| Release checks passed | The aggregate (`scripts/release-checks.mjs`): passes only if every job above succeeded and ran its checks, or, on a pull request only, skipped them as the Change scope job planned. A failed, cancelled, skipped or silent job fails it. On pull requests it is named **Pull request checks passed**. |
-| Backend journeys (real sign-in, throwaway backend) | Starts a self-hosted Convex backend inside the job, deploys the commit to it, and runs `tests/backend/journeys.mjs` with real development-instance tokens. Also runs `tests/backend/redesign-journeys.mjs`. Needs the `CLERK_SECRET_KEY` Actions secret (development key, `sk_test_…`). **Held back (December 13, 2026):** the secret is not set yet, so the job still warns and checks nothing without it and is not in the release gate's list; making it fail without the key and required by the gate would stop every production deploy. Once the secret is added, switch it to fail closed (the change is in #307 commit 701fa4ae and #313) and set `REQUIRE_JOURNEYS: "true"` on the `release` job in `ci.yml`, so the aggregate requires it. `scripts/journey-evidence.mjs verify` is ready for that step. |
+| Tests (1/4) … Tests (4/4) | `npx vitest run --shard=N/4` with its JSON report; shards balanced by recorded file times (`scripts/test-shards.mjs`) |
+| Every test file ran | `scripts/test-evidence.mjs` on all four shards' reports together: every test file in the repository ran and passed something, nothing is focused with `.only`, and the total is not far below the suite's size |
+| Build (deploys nothing) and smoke | Fails if it holds `CONVEX_DEPLOY_KEY` or runs as a production build · `npm run build` with no backend and no keys (its type check is the job above) · starts the built site and runs `tests/e2e/smoke.mjs`, which fails if fewer than its 55 checks ran or it found no script to scan for secrets |
+| Interactions in a browser | Real screens over fixtures; mutations recorded, not sent (`tests/interaction/run.mjs`). Fails if fewer checks ran than the file defines; the fixture probe is refused in CI |
+| Backend journeys: configuration | Decides whether the journeys can run: `ready` (the development key is offered to this run), `missing_configuration` (a trusted run without the `CLERK_SECRET_KEY` secret) or `untrusted` (a fork's pull request: development credentials are never offered to it). Reads whether the secret is set, never its value |
+| Backend journeys (real sign-in, throwaway backend) | Starts **only** when configuration says `ready`; otherwise GitHub shows it as skipped, never as passed. Once started it fails closed: `journey-evidence.mjs preflight` (a development key, never `sk_live_`), a self-hosted Convex backend inside the job, this commit deployed to it, `tests/backend/journeys.mjs` and `redesign-journeys.mjs` with real development-instance tokens, then `journey-evidence.mjs verify` (both reports exist, name this commit, are fresh, finished, and every check the scripts define passed) |
+| Release readiness | The one aggregate check, and the only one the release gate requires. Runs last, whatever the others did (`scripts/release-readiness.mjs`). Writes a table to the run's summary: each job passed, failed, did not run, was not needed for this change, or is missing configuration, plus what no machine can check (pending manual verification). Fails on a required job that failed, was cancelled, was skipped, or skipped its checks without a planned reason; on journeys that ran and failed; and on journeys missing their key once `REQUIRE_BACKEND_JOURNEYS` is `true`. On pull requests it is named **Pull request readiness** |
 
 On pull requests each job first asks `scripts/change-scope.mjs` whether the change can affect it: a docs-only
-change skips every check, a site-only change skips the backend's type check and journeys. Pushes to `main` and
-manual runs always run every check. Each skip is listed, with its reason, in the run's summary.
+change skips every check, a site-only change skips the backend's type check. Pushes to `main` and manual runs
+always run every check. Each skip is listed, with its reason, in Release readiness's table, and a skip that the
+Change scope job did not plan fails it.
+
+### Nothing passes without running (audit finding 04)
+
+Until December 12, 2026 the journeys job reported success in seven seconds when its key was missing: every
+step skipped itself. Now:
+
+- A job that cannot run does not start, so it shows as **skipped**, and Release readiness names the reason.
+  Skipped is never counted as passed by the release gate.
+- A job that starts has no step that skips itself (`scripts/release-readiness.test.mjs` reads the workflow).
+- Each runner fails if it checked less than it defines: Vitest's report against the repository's test files,
+  the smoke run's 55 checks, the interaction runner's `check(` calls, the journeys' reports against the checks
+  each script defines.
+
+### Switching the journeys on (owner action, in this order)
+
+1. Add the `CLERK_SECRET_KEY` Actions secret: the **development** instance's secret key (`sk_test_…`).
+   GitHub › Settings › Secrets and variables › Actions. Never the production key: preflight refuses it.
+2. Re-run CI on `main`. "Backend journeys: configuration" says `ready`, the journeys job runs, and Release
+   readiness shows it passed. From this point a journeys failure stops the release (Release readiness fails).
+3. When it has passed on a few commits, add the repository **variable** `REQUIRE_BACKEND_JOURNEYS` = `true`
+   (Settings › Secrets and variables › Actions › Variables). From then on a missing or removed key stops the
+   release too, instead of being reported.
+
+Until step 1, every run reports "Missing configuration" for the journeys and nothing is blocked by it.
 
 The build deploys the live backend only when `VERCEL_ENV=production` **and** `CONVEX_DEPLOY_KEY` is set
 (`scripts/build.mjs`). CI sets neither and holds no provider secret. Never add `CONVEX_DEPLOY_KEY` to the
@@ -64,7 +91,7 @@ first pilot company".
 GitHub › Settings › Branches › Add branch ruleset for `main`:
 
 - Require a pull request before merging.
-- Require status checks to pass: **Pull request checks passed** (the aggregate's name on pull requests). It
+- Require status checks to pass: **Pull request readiness** (the aggregate's name on pull requests). It
   stands for every job; requiring the individual jobs as well is unnecessary.
 - Require branches to be up to date before merging.
 - Block force pushes; do not allow deletion.
@@ -81,9 +108,9 @@ or published):
 
 - It asks GitHub for the check runs on the exact commit being built (`VERCEL_GIT_COMMIT_SHA`) while the site
   compiles beside it. The newest attempt of each check counts.
-- It proceeds only when **Release checks passed** has succeeded (`DEFAULT_REQUIRED_CHECKS`). Only a full run
-  (push to `main`, or a manual run) carries that name, so a pull request's scoped run can never vouch for a
-  production build.
+- It proceeds only when **Release readiness** has succeeded (`DEFAULT_REQUIRED_CHECKS`; it replaces the three
+  job names it used to list). Only a full run (push to `main`, or a manual run) carries that name, so a pull
+  request's scoped run can never vouch for a production build. Override with `RELEASE_GATE_CHECKS`.
 - It stops at once, without waiting for the aggregate, when any job the aggregate depends on fails, is
   cancelled or times out (`CI_REQUIRED_JOBS`).
 - **Missing checks** are named: if CI finished on the commit without the required check, or no CI run started
@@ -102,7 +129,9 @@ or published):
   requests it made, and why it stopped.
 - Because the gate proves the type checks passed on this commit, the production build does not repeat them
   (`scripts/build-plan.mjs`); under `RELEASE_GATE_BYPASS` it type-checks the site and backend itself.
-- **Backend journeys (real sign-in, throwaway backend)** is not required yet (see the table above).
+- **Backend journeys** are covered through Release readiness rather than by name: once they run, their failure
+  fails Release readiness (and stops the gate at once); while their key is missing they are reported, and they
+  stop a release only once `REQUIRE_BACKEND_JOURNEYS` is `true` (see "Switching the journeys on").
 
 Settings, all on Vercel's **Production** environment only:
 
@@ -110,7 +139,7 @@ Settings, all on Vercel's **Production** environment only:
 |---|---|
 | `RELEASE_GATE_GITHUB_TOKEN` | Needed for 5-second polling. A fine-grained token on this repository only, read-only **Checks**, **Contents** and **Metadata**. Without it the gate polls every 20 seconds, anonymously: 60 requests an hour per address, shared with other builds on the same machine. The first gate line in the build log says whether it is set; its value never appears. |
 | `RELEASE_GATE_TIMEOUT_MINUTES` | Optional, default 30, capped at 40 to stay inside Vercel's build limit. |
-| `RELEASE_GATE_CHECKS` | Optional list of required check names (default: **Release checks passed**). |
+| `RELEASE_GATE_CHECKS` | Optional list of required check names (default: **Release readiness**). If it is set to the old names (**Lint, types, tests** …), remove it: those checks no longer exist and the gate would stop every build as missing. |
 | `RELEASE_GATE_ALLOW_SUPERSEDED` | Optional: the exact SHA of an older commit to release even though its branch has moved on (a deliberate redeploy). Matches nothing else. |
 | `RELEASE_GATE_BYPASS` | Emergency only: the exact 40-character commit SHA to release without waiting. Matches nothing else. The build then runs both type checks itself. Remove it after use, and record the reason as an incident. Never a way to deploy faster. |
 
@@ -119,9 +148,14 @@ a failed test shard and a cancelled job stopping the gate before the aggregate; 
 without it, CI never started); reruns (the newest attempt wins); rate limits (wait for reset, or stop when the
 reset is past the deadline); an invalid token; outages and recovery; timeout; the bypass, which accepts only an
 exact SHA; superseded, diverged and still-current commits; and that `.github/workflows/ci.yml`'s job names match
-the gate's. `scripts/release-checks.test.mjs` covers the aggregate; `scripts/build-pipeline.test.mjs` runs the
+the gate's. `scripts/release-readiness.test.mjs` covers the aggregate (a failed, cancelled, skipped or silent job; a skip on
+main; a planned and an unplanned skip on a pull request; journeys that failed; missing configuration reported,
+then enforced; a fork's pull request) and reads the workflow; `scripts/build-pipeline.test.mjs` runs the
 production build scripts with a stand-in `npx`: a failed gate kills the site build, a failed Convex deploy fails
 the build, and a preview never deploys a backend.
+
+The gate has **not** run inside a real Vercel production build in this form yet. The first production build after
+merge is its first real run. Check that build's log for the lines `Release gate: …` and `Release report for …`.
 
 ## How a release reaches production
 

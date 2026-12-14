@@ -48,7 +48,7 @@ export function ciReport({ run, jobs, needs = {}, history = [] }) {
   const finished = jobs.filter((job) => job.started_at);
   const byName = (pattern) => finished.filter((job) => (typeof pattern === "string" ? job.name === pattern : pattern.test(job.name)));
   const jobSeconds = (job) => seconds(job.started_at, job.completed_at);
-  const release = jobs.find((job) => job.name === "Release checks passed" || job.name === "Pull request checks passed");
+  const release = jobs.find((job) => job.name === "Release readiness" || job.name === "Pull request readiness");
   const setupSteps = finished.flatMap((job) => (job.steps ?? []).filter((step) => SETUP_STEP.test(step.name) && step.conclusion === "success").map((step) => ({ job: job.name, value: seconds(step.started_at, step.completed_at) })));
   const stage = (name, rows, detail) => ({ stage: name, ...(longest(rows) ?? { value: null }), detail });
   const asRows = (list) => list.map((job) => ({ job: job.name, value: jobSeconds(job) }));
@@ -131,7 +131,7 @@ export function deployReport({ sha, commitDate, ciRun, releaseJob, vercelStatuse
   const aggregatePassedAt = releaseJob?.conclusion === "success" ? releaseJob.completed_at : null;
   const rows = [
     { stage: "Queue (merge → CI running)", value: seconds(commitDate, ciRun?.run_started_at ?? ciRun?.created_at) },
-    { stage: "CI (start → Release checks passed)", value: seconds(ciRun?.run_started_at ?? ciRun?.created_at, aggregatePassedAt) },
+    { stage: "CI (start → Release readiness)", value: seconds(ciRun?.run_started_at ?? ciRun?.created_at, aggregatePassedAt) },
     { stage: "Vercel pick-up (merge → build created)", value: seconds(commitDate, vercelStart) },
     { stage: "Vercel build (gate + site + backend + publish)", value: seconds(vercelStart, readyAt) },
     { stage: "After CI passed (gate detection + backend + publish)", value: aggregatePassedAt ? seconds(aggregatePassedAt, readyAt) : null },
@@ -152,7 +152,7 @@ export function deployMarkdown(report) {
     ...report.rows.map((row) => `| ${row.stage} | ${formatDuration(row.value)} |`),
     `| **Total (merge → live)** | **${formatDuration(report.total)}** |`,
     "",
-    ...(report.liveBeforeChecks ? ["**Warning: this deployment went live before \"Release checks passed\" succeeded. Check the release gate (docs/launch/release-checks.md).**", ""] : []),
+    ...(report.liveBeforeChecks ? ["**Warning: this deployment went live before \"Release readiness\" succeeded. Check the release gate (docs/launch/release-checks.md).**", ""] : []),
     "Stages overlap: the Vercel build compiles the site while CI runs, then waits at the release gate. The Vercel build log has the split (scripts/build.mjs).",
     "",
     h.count ? `Recent production deployments (n=${h.count}), merge to live: median ${formatDuration(h.median)}, P90 ${formatDuration(h.p90)}, fastest ${formatDuration(h.min)}, slowest ${formatDuration(h.max)}.` : "No production deployment history yet.",
@@ -211,7 +211,7 @@ async function main(mode) {
     const commit = await get(`commits/${sha}`);
     const runs = await get(`actions/runs?head_sha=${sha}&event=push&per_page=20`);
     const ciRun = runs.workflow_runs.filter((r) => r.name === "CI").sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0];
-    const releaseJob = ciRun ? (await get(`actions/runs/${ciRun.id}/jobs?per_page=100&filter=latest`)).jobs.find((job) => job.name === "Release checks passed") : null;
+    const releaseJob = ciRun ? (await get(`actions/runs/${ciRun.id}/jobs?per_page=100&filter=latest`)).jobs.find((job) => job.name === "Release readiness") : null;
     const vercelStatuses = await get(`commits/${sha}/statuses?per_page=100`);
     const deployments = await get(`deployments?environment=Production&per_page=20`);
     const history = [];

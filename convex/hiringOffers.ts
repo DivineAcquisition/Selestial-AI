@@ -162,8 +162,12 @@ export const sendEnvelope = internalAction({
 export const agreementCompleted = internalMutation({
   args: { provider: v.string(), envelopeId: v.string() },
   handler: async (ctx, args) => {
-    for await (const offer of ctx.db.query("hiringOffers")) {
-      if (offer.agreement.provider !== args.provider || offer.agreement.envelopeId !== args.envelopeId || offer.agreement.status !== "sent") continue;
+    const offers = await ctx.db
+      .query("hiringOffers")
+      .withIndex("by_envelope", (q) => q.eq("agreement.envelopeId", args.envelopeId))
+      .take(20);
+    for (const offer of offers) {
+      if (offer.agreement.provider !== args.provider || offer.agreement.status !== "sent") continue;
       await ctx.db.patch(offer._id, { agreement: { ...offer.agreement, status: "completed", completedAt: Date.now() } });
       await recordEvent(ctx, { companyId: offer.companyId, type: "agreement.completed", actor: { kind: "system" }, subject: { table: "hiringOffers", id: offer._id } });
       return "completed" as const;

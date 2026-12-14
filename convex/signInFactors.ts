@@ -41,7 +41,14 @@ export const confirm = signedInAction({
     let verified = await verifySessionToken(args.token, expect, await issuerKeys(ctx.identity.issuer, false), Date.now());
     // A key the cache hasn't seen yet: the sign-in service may have rotated its keys.
     if ("refused" in verified && verified.refused === "unknown signing key") verified = await verifySessionToken(args.token, expect, await issuerKeys(ctx.identity.issuer, true), Date.now());
-    if ("refused" in verified) return { recorded: false, reason: `The session token was refused: ${verified.refused}.` };
+    if ("refused" in verified) {
+      // A token that is old or early is ordinary. One that is not genuine, or is someone else's, is a security event:
+      // counted per account and hour, with the fixed reason only, never the token.
+      if (verified.refused !== "expired" && verified.refused !== "not valid yet") {
+        await ctx.runMutation(internal.securityEvents.note, { signal: "sign_in.confirmation_refused", account: ctx.identity.subject, detail: verified.refused, countBy: `${ctx.identity.subject}:${verified.refused}` }).catch(() => undefined);
+      }
+      return { recorded: false, reason: `The session token was refused: ${verified.refused}.` };
+    }
     await ctx.runMutation(internal.signInFactors.record, { tokenIdentifier: ctx.identity.tokenIdentifier, ...verified });
     return { recorded: true };
   },

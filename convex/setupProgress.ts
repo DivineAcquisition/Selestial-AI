@@ -18,6 +18,7 @@ import { setupOf } from "./setup";
 const DAY = 86_400_000;
 /** A setup is followed for this long after it starts; after that a missing milestone stays missing. */
 const FOLLOW_DAYS = 60;
+const CATCH_UP_READ = 2000;
 
 /** Hourly: fills the first decision, first action and first publish for setups that have them now, at their real times. */
 export const catchUp = internalMutation({
@@ -25,9 +26,14 @@ export const catchUp = internalMutation({
   handler: async (ctx) => {
     const now = Date.now();
     let updated = 0;
-    for (const setup of await ctx.db.query("companySetups").take(5000)) {
+    // Only setups started in the window it follows, by index; the oldest first, so a backlog past the bound is
+    // reached on the next run as those it finished stop changing (section 34: was every setup, up to 5,000).
+    const recent = await ctx.db
+      .query("companySetups")
+      .withIndex("by_started", (q) => q.gte("milestones.startedAt", now - FOLLOW_DAYS * DAY))
+      .take(CATCH_UP_READ);
+    for (const setup of recent) {
       const { milestones } = setup;
-      if (milestones.startedAt < now - FOLLOW_DAYS * DAY) continue;
       if (milestones.firstReviewedAt !== undefined && milestones.firstActionAt !== undefined && milestones.firstPublishedAt !== undefined) continue;
       const reviewedAt = milestones.firstReviewedAt ?? (await firstDecisionAt(ctx, setup.companyId, milestones.startedAt)) ?? undefined;
       const actedAt = milestones.firstActionAt ?? (await agentMessagesSince(ctx, setup.companyId, milestones.startedAt))[0]?.queuedAt;

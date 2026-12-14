@@ -36,12 +36,18 @@ const BACKEND_CRITICAL =
   /(?:^|[/._-])(?:auth\w*|clerk|sessions?|permissions?|roles?|access|tenants?|isolation|organi[sz]ations?|members?|invit\w*|billing|stripe|autumn|credits?|usage|meter\w*|payments?|invoices?|subscriptions?|checkout|wallet|ledger|sms|texting|telnyx|quo|messag\w*|emails?|resend|mailbox|gmail|notify|webhooks?|http|crons?|migrations?|schema|environment|secrets?|tokens?|security|trust|controls?|agents?|executions?|approvals?|builders?)(?=$|[/._-])/i;
 
 /**
- * Documentation that code reads, so it is not "docs" here. Kept complete by scripts/change-scope.test.mjs, which
- * fails when a file under src/, convex/, scripts/ or tests/ reads a docs path that is not listed.
+ * Documentation that code reads, so it is not "docs" here. A key ending in "/" covers everything under it. Kept
+ * complete by scripts/change-scope.test.mjs, which fails when a file under src/, convex/, scripts/ or tests/ reads a
+ * docs path that is not listed.
  */
 export const DOCS_READ_BY_CODE = new Map([
   ["docs/billing/07-plan-simulation.md", "the billing simulation report, checked by convex/lib/billing/simulator.test.ts"],
+  ["docs/operations/", "the runbooks, read and cross-checked by scripts/runbooks.test.mjs"],
 ]);
+const readByCode = (p) => {
+  for (const [key, why] of DOCS_READ_BY_CODE) if (key.endsWith("/") ? p.startsWith(key) : p === key) return why;
+  return null;
+};
 
 const DOCS = [
   { test: (p) => p.startsWith("docs/") && !CODE.test(p), why: "internal documentation" },
@@ -87,7 +93,8 @@ export const ORDER = ["docs", "frontend", "backend", "critical"];
 export function classifyPath(path) {
   const p = String(path ?? "").replace(/^\.\//, "");
   if (!p) return { path: p, category: "critical", why: "an empty path (unknown change)" };
-  if (DOCS_READ_BY_CODE.has(p)) return { path: p, category: "critical", why: DOCS_READ_BY_CODE.get(p) };
+  const read = readByCode(p);
+  if (read) return { path: p, category: "critical", why: read };
   for (const rule of DOCS) if (rule.test(p)) return { path: p, category: "docs", why: rule.why };
   if (CRITICAL_FILES.has(p)) return { path: p, category: "critical", why: CRITICAL_FILES.get(p) };
   if (/^next\.config\./.test(p)) return { path: p, category: "critical", why: "build configuration" };
@@ -154,7 +161,8 @@ export function classify(changes) {
 }
 
 /** Every validation job CI knows. The names are the `changes` job's outputs. */
-export const JOBS = ["lint", "typecheck_app", "typecheck_convex", "tests", "build", "interactions", "journeys"];
+// Backend journeys are not scoped: their own configuration job decides whether they run (scripts/journey-evidence.mjs).
+export const JOBS = ["lint", "typecheck_app", "typecheck_convex", "tests", "build", "interactions"];
 
 /**
  * Which CI jobs run for a classification. `mode` is "full" (push to main, manual runs, anything uncertain) or
@@ -166,7 +174,7 @@ export const JOBS = ["lint", "typecheck_app", "typecheck_convex", "tests", "buil
  *    "documentation that code reads is never docs").
  *  - frontend: the backend compiles nothing from src/ or public/ (what `tsc -p convex` compiles reaches only
  *    convex/, billing/ and backend harnesses; scripts/change-scope.test.mjs, "the backend's compiled code imports
- *    nothing from the site"), so its type check and the backend journeys cannot change outcome. Convex's own test
+ *    nothing from the site"), so its type check cannot change outcome. Convex's own test
  *    files may import site code; they are type-checked by the app's check and run by the tests, which still run.
  */
 export function planFor(classification, mode = "full") {
@@ -181,8 +189,6 @@ export function planFor(classification, mode = "full") {
   } else if (classification.category === "frontend") {
     run.typecheck_convex = false;
     skipped.typecheck_convex = "frontend only: the backend compiles nothing from src/ or public/";
-    run.journeys = false;
-    skipped.journeys = "frontend only: the backend is unchanged";
   }
   return { run, skipped };
 }

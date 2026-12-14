@@ -13,7 +13,9 @@
 const BASE = (process.env.SMOKE_BASE ?? "http://localhost:3210").replace(/\/+$/, "");
 
 let failed = 0;
+let checked = 0;
 const check = (name, ok, detail = "") => {
+  checked += 1;
   if (!ok) failed += 1;
   console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok || !detail ? "" : `: ${detail}`}`);
 };
@@ -98,7 +100,8 @@ for (const src of [...new Set(scripts)].slice(0, 80)) {
   const hit = /sk_(live|test)_[A-Za-z0-9]{10,}|rk_(live|test)_[A-Za-z0-9]{10,}|am_sk_[A-Za-z0-9_]{10,}|re_[A-Za-z0-9]{20,}|KEY[0-9A-F]{20,}_|whsec_[A-Za-z0-9]{10,}|-----BEGIN (RSA )?PRIVATE KEY-----/.exec(body);
   if (hit) leaked = `${src}: ${hit[0].slice(0, 8)}…`;
 }
-check("no provider secret in the browser bundle", !leaked, leaked);
+check("the browser bundle was read (a scan of nothing proves nothing)", scripts.length > 0, "no script found on /");
+check("no provider secret in the browser bundle", scripts.length > 0 && !leaked, leaked);
 
 // Expand's price is internal: not in any script a public pricing page loads (convex/lib/billing/publicCatalog.test.ts).
 const priced = [];
@@ -110,5 +113,10 @@ for (const page of ["/", "/pricing", "/waitlist/expand", "/waitlist/enterprise"]
 }
 check("Expand's price is in no script a public pricing page loads", priced.length === 0, [...new Set(priced)].join(", "));
 
-console.log(failed ? `\n${failed} check(s) failed.` : "\nAll smoke checks passed.");
+// Every check above ran: the public pages, the offer and waitlists, the closed workspace, the link pages and the bundles.
+if (checked < 55) {
+  failed += 1;
+  console.log(`FAIL only ${checked} smoke checks ran; at least 55 are defined.`);
+}
+console.log(failed ? `\n${failed} check(s) failed.` : `\nAll ${checked} smoke checks passed.`);
 process.exit(failed ? 1 : 0);

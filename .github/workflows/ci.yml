@@ -4,14 +4,15 @@
 # Nothing here can deploy. The build deploys the live backend only when VERCEL_ENV is "production" AND
 # CONVEX_DEPLOY_KEY is set (scripts/build.mjs); this workflow sets neither, holds no provider secret, and
 # the build job's first real step fails if either appears. Vercel's own production build remains the only thing
-# that deploys, and it waits for the one aggregate check at the end of this file: "Release checks passed".
+# that deploys, and it waits for the one aggregate check at the end of this file: "Release readiness".
 #
 # Every check runs as its own job, in parallel, and the tests run in four shards balanced by measured time
 # (scripts/test-shards.mjs). Each job first decides whether the change can affect what it checks
 # (.github/actions/scope → scripts/change-scope.mjs): on a pull request a docs-only change skips the checks and
 # a site-only change skips the backend's type check; on `main` and manual runs every job always runs everything.
-# The aggregate (scripts/release-checks.mjs) fails if any job failed, was cancelled, was skipped, or skipped its
-# checks without a planned reason, so a job that did not do its work can never look like it passed.
+# The aggregate, "Release readiness" (scripts/release-readiness.mjs), fails if any job failed, was cancelled, was
+# skipped, or skipped its checks without a planned reason, so a job that did not do its work can never look like it
+# passed.
 name: CI
 
 on:
@@ -176,13 +177,14 @@ jobs:
         uses: ./.github/actions/setup
       - name: Tests
         if: steps.scope.outputs.run == 'true'
-        run: npx vitest run --shard=${{ matrix.shard }}/4 --reporter=default --reporter=json --outputFile.json=test-timings-${{ matrix.shard }}.json
-      # Per-file durations, to rebalance the shards: node scripts/test-shards.mjs record test-timings-*.json
+        run: npx vitest run --shard=${{ matrix.shard }}/4 --reporter=default --reporter=json --outputFile=vitest-report-${{ matrix.shard }}.json
+      # The shard's report: "Every test file ran" checks all four together, and its per-file durations rebalance
+      # the shards (node scripts/test-shards.mjs record vitest-report-*.json).
       - if: always() && steps.scope.outputs.run == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: test-timings-${{ matrix.shard }}
-          path: test-timings-${{ matrix.shard }}.json
+          name: vitest-report-${{ matrix.shard }}
+          path: vitest-report-${{ matrix.shard }}.json
           if-no-files-found: ignore
           retention-days: 14
 
@@ -289,58 +291,96 @@ jobs:
           name: interaction-failures
           path: interaction-failures
 
+  # Vitest fails on no test file at all, not on a file left out or skipped: this fails unless every test file in the
+  # repository ran in one of the shards and passed something, nothing is focused with .only, and the total is not far
+  # short (scripts/test-evidence.mjs, on all four shards' reports together).
+  test-evidence:
+    name: Every test file ran
+    needs: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      ran: ${{ steps.scope.outputs.run }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - id: scope
+        uses: ./.github/actions/scope
+        with:
+          job: tests
+      - if: steps.scope.outputs.run == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          pattern: vitest-report-*
+          merge-multiple: true
+      - name: Every test file ran
+        if: steps.scope.outputs.run == 'true'
+        run: node scripts/test-evidence.mjs vitest-report-1.json vitest-report-2.json vitest-report-3.json vitest-report-4.json
+
+  journeys-config:
+    name: "Backend journeys: configuration"
+    # Decides, before the journeys job starts, whether it can: so a run without its key is a skipped job with the
+    # reason in Release readiness, never a green check that checked nothing (audit finding 04). Reads whether the
+    # secret is set, never its value; a fork's pull request is never offered development credentials.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      state: ${{ steps.state.outputs.state }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts
+      - id: state
+        env:
+          HAS_CLERK_SECRET_KEY: ${{ secrets.CLERK_SECRET_KEY != '' }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        run: node scripts/journey-evidence.mjs state
+
   journeys:
     name: Backend journeys (real sign-in, throwaway backend)
     # Real tokens from the development sign-in instance against a self-hosted Convex backend that lives only
     # inside this job (tests/backend/journeys.mjs). No provider key is set and the backend is not production
     # by name, so it sends to nobody. Needs the CLERK_SECRET_KEY Actions secret: the DEVELOPMENT instance's
-    # key (sk_test_…); the scripts refuse any other. Without it the job says so and checks nothing, so it is
-    # advisory in the aggregate (REQUIRE_JOURNEYS below) until the secret exists (docs/launch/release-checks.md).
+    # key (sk_test_…); preflight refuses any other. It starts only when "configuration" says ready; once started
+    # it fails closed: a wrong key, a report from another commit, or fewer checks than the scripts define.
+    needs: journeys-config
+    if: needs.journeys-config.outputs.state == 'ready'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    outputs:
-      ran: ${{ steps.key.outputs.run }}
     env:
       CLERK_SECRET_KEY: ${{ secrets.CLERK_SECRET_KEY }}
       CONVEX_SELF_HOSTED_URL: http://127.0.0.1:3210
       CONVEX_SELF_HOSTED_SITE_URL: http://127.0.0.1:3211
     steps:
-      - name: Skip without the development sign-in key
-        id: key
-        run: |
-          if [ -z "${CLERK_SECRET_KEY:-}" ]; then
-            echo "::warning::CLERK_SECRET_KEY (development instance) is not set: backend journeys did not run."
-            echo "run=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          fi
-      - if: steps.key.outputs.run == 'true'
-        name: This job must not be able to deploy anywhere but its own backend
+      - name: This job must not be able to deploy anywhere but its own backend
         run: |
           if [ -n "${CONVEX_DEPLOY_KEY:-}" ] || [ "${VERCEL_ENV:-}" = "production" ]; then
             echo "CI must not hold CONVEX_DEPLOY_KEY or run as a production build." >&2
             exit 1
           fi
-      - if: steps.key.outputs.run == 'true'
-        uses: actions/checkout@v4
-      - if: steps.key.outputs.run == 'true'
-        uses: ./.github/actions/setup
-      - if: steps.key.outputs.run == 'true'
-        name: Start a throwaway backend
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: A development sign-in key, never production
+        run: node scripts/journey-evidence.mjs preflight
+      - run: npm ci
+      - name: Start a throwaway backend
         run: |
           docker run -d --name convex -p 127.0.0.1:3210:3210 -p 127.0.0.1:3211:3211 ghcr.io/get-convex/convex-backend:latest
           for i in $(seq 1 60); do curl -sf http://127.0.0.1:3210/version > /dev/null && break; sleep 1; done
           echo "CONVEX_SELF_HOSTED_ADMIN_KEY=$(docker exec convex ./generate_admin_key.sh | tail -1)" >> "$GITHUB_ENV"
-      - if: steps.key.outputs.run == 'true'
-        name: Deploy this commit to it
+      - name: Deploy this commit to it
         run: npx convex deploy --yes
-      - if: steps.key.outputs.run == 'true'
-        name: Journeys
+      - name: Journeys
         run: BACKEND_JOURNEYS_REPORT=journeys.json node tests/backend/journeys.mjs --configure
-      - if: steps.key.outputs.run == 'true'
-        name: Redesign journeys (setup, Home, Recruiter)
+      - name: Redesign journeys (setup, Home, Recruiter)
         run: REDESIGN_JOURNEYS_REPORT=redesign-journeys.json node tests/backend/redesign-journeys.mjs
-      - if: always() && steps.key.outputs.run == 'true'
+      - name: The journeys ran on this commit and every check passed
+        run: node scripts/journey-evidence.mjs verify journeys.json redesign-journeys.json
+      - if: always()
         uses: actions/upload-artifact@v4
         with:
           name: backend-journeys
@@ -349,33 +389,34 @@ jobs:
             redesign-journeys.json
           if-no-files-found: ignore
 
-  # The one check production waits for (scripts/release-gate.mjs). `always()` makes it report even when a job it
-  # needs failed or was cancelled; scripts/release-checks.mjs then fails it, so it is never green by omission.
-  # On a pull request it is named "Pull request checks passed" instead: a pull request's run may skip checks its
-  # diff cannot affect, and check runs attach to the commit, so a pull request's run must never be able to stand in
-  # for the full run production requires when the same commit reaches main.
-  release:
-    name: ${{ github.event_name == 'pull_request' && 'Pull request checks passed' || 'Release checks passed' }}
-    needs: [changes, lint, typecheck-app, typecheck-convex, tests, build, interactions, journeys]
-    if: ${{ always() }}
+  # The one check production waits for (scripts/release-gate.mjs), and the run's readiness summary: what ran, what
+  # passed, what did not run and why, and what no machine can check (scripts/release-readiness.mjs). `always()`
+  # makes it report even when a job it needs failed or was cancelled; it then fails, so it is never green by
+  # omission. Journeys missing their key fail it once the repository variable REQUIRE_BACKEND_JOURNEYS is "true".
+  # On a pull request it is named "Pull request readiness" instead: a pull request's run may skip checks its diff
+  # cannot affect, and check runs attach to the commit, so a pull request's run must never be able to stand in for
+  # the full run production requires when the same commit reaches main.
+  readiness:
+    name: ${{ github.event_name == 'pull_request' && 'Pull request readiness' || 'Release readiness' }}
+    needs: [changes, lint, typecheck-app, typecheck-convex, tests, test-evidence, build, interactions, journeys-config, journeys]
+    if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
         with:
           sparse-checkout: scripts
-      - name: Every required job passed
-        env:
-          NEEDS_JSON: ${{ toJSON(needs) }}
+      - env:
+          NEEDS: ${{ toJSON(needs) }}
           EVENT_NAME: ${{ github.event_name }}
-          REQUIRE_JOURNEYS: "false"
-        run: node scripts/release-checks.mjs
+          REQUIRE_BACKEND_JOURNEYS: ${{ vars.REQUIRE_BACKEND_JOURNEYS }}
+        run: node scripts/release-readiness.mjs
 
   # Timing summary for this run: queue, each job, cache hits, skips, the slowest job. Informational; reads only
   # this run's own job list. Not part of the aggregate, and it runs after it, so it never delays a release.
   report:
     name: Pipeline timing
-    needs: [changes, lint, typecheck-app, typecheck-convex, tests, build, interactions, journeys, release]
+    needs: [changes, lint, typecheck-app, typecheck-convex, tests, test-evidence, build, interactions, journeys-config, journeys, readiness]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5

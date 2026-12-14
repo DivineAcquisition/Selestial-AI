@@ -18,6 +18,7 @@ import { gateOf, LEGACY_CHECKED, QUARANTINE_DAYS, QUARANTINED, SCAN_RETRY_DELAYS
 import { inspectNow } from "./lib/files/inspect";
 import { allow } from "./lib/rateLimit";
 import { scannerConfigured } from "./lib/recruiter/fileScan";
+import { noteSecuritySignal } from "./lib/security/record";
 
 const DAY = 24 * 60 * 60 * 1000;
 /** A legacy file is one stored before this long ago, so an upload in the middle of being kept is never taken for one. */
@@ -36,6 +37,11 @@ export const settle = internalMutation({
     if (!row || row.status !== "checking") return null;
     const now = Date.now();
     await ctx.db.patch(row._id, { status: args.status as FileStatus, detected: args.detected, scanner: args.scanner, reason: args.reason?.slice(0, 300), checkedAt: now, updatedAt: now });
+    // A virus found, or contents that are not what the file claimed to be: a security event, by kinds only (never a name).
+    if (args.status === "infected" || args.status === "rejected") {
+      const detail = args.status === "infected" ? `policy=${row.policy} · source=${row.source}` : `policy=${row.policy} · source=${row.source} · declared=${row.declaredType || "none"} · looks=${args.detected ?? "unknown"}`;
+      await noteSecuritySignal(ctx, { signal: args.status === "infected" ? "file.infected" : "file.type_mismatch", ...(row.companyId ? { companyId: row.companyId } : {}), subject: { table: "fileChecks", id: row._id }, detail });
+    }
     return null;
   },
 });

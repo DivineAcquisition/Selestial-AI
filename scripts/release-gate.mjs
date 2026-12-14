@@ -36,8 +36,12 @@
  * See docs/launch/release-checks.md and docs/foundation/10-delivery-pipeline.md.
  */
 
-/** The one check CI reports for the whole release: every applicable job passed (.github/workflows/ci.yml, `release`). */
-export const AGGREGATE_CHECK = "Release checks passed";
+/**
+ * The one check CI reports for the whole release (.github/workflows/ci.yml, job `readiness`;
+ * scripts/release-readiness.mjs): every job passed and ran its checks, backend journeys passed if they ran (and,
+ * once REQUIRE_BACKEND_JOURNEYS is "true", ran at all). Only a full run (push or manual) carries this name.
+ */
+export const AGGREGATE_CHECK = "Release readiness";
 
 /** The test suite runs in this many shards (.github/workflows/ci.yml, `tests` matrix). */
 export const TEST_SHARDS = 4;
@@ -52,8 +56,12 @@ export const CI_REQUIRED_JOBS = [
   "Type-check the app",
   "Type-check the Convex backend",
   ...Array.from({ length: TEST_SHARDS }, (_, i) => `Tests (${i + 1}/${TEST_SHARDS})`),
+  "Every test file ran",
   "Build (deploys nothing) and smoke",
   "Interactions in a browser",
+  "Backend journeys: configuration",
+  // Skipped (no key) is not a failure here; the aggregate decides whether that is allowed.
+  "Backend journeys (real sign-in, throwaway backend)",
 ];
 
 export const DEFAULT_REQUIRED_CHECKS = [AGGREGATE_CHECK];
@@ -66,7 +74,7 @@ const COVERAGE = {
 
 /**
  * Whether passing `required` proves `job` ran and passed on the exact commit. The aggregate check proves every
- * job on `main` (CI never scopes a push to main; ci.yml's `release` job, tested in release-gate.test.mjs).
+ * job on `main` (CI never scopes a push to main; ci.yml's `readiness` job, tested in release-gate.test.mjs).
  */
 export function covers(required, job) {
   return required.includes(AGGREGATE_CHECK) || required.some((name) => (COVERAGE[job] ?? []).includes(name));

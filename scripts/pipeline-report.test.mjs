@@ -31,7 +31,7 @@ describe("the CI timing summary", () => {
     job("Tests (2/4)", 0, 25, 140),
     job("Build (deploys nothing) and smoke", 0, 3, 110),
     job("Interactions in a browser", 0, 3, 130),
-    job("Release checks passed", 250, 255, 262),
+    job("Release readiness", 250, 255, 262),
     job("Pipeline timing", 262, 265, 270),
   ];
   const needs = {

@@ -13,6 +13,10 @@ import { amountOf, baselineFor, close, currentRevision, logEvent } from "./engin
 import { objectivesOff } from "./guard";
 import { mayMove } from "./lifecycle";
 import { planFor, requestFromRevision, type ObjectiveRequest, type PlanCard } from "./plan";
+import { CARE_KIND, minutesWords } from "./care";
+import { MARKETING_KIND } from "./marketing";
+import { PROSPECTOR_KIND } from "./prospector";
+import { QUALITY_KIND } from "./quality";
 import { RECRUITER_KIND } from "./recruiter";
 import { seesAmounts } from "./visibility";
 import { RETENTION_KIND } from "./retention";
@@ -111,7 +115,7 @@ export async function startObjective(ctx: MutationCtx, who: Access, args: { obje
     actual: 0,
     health: "insufficient_data",
     nextCheckAt: now,
-    ...(revision.scope.kind === "dispatch.coverage" ? { cursorAt: now } : {}),
+    ...(revision.scope.kind === "dispatch.coverage" || revision.scope.kind === "quality.review_coverage" ? { cursorAt: now } : {}),
     updatedAt: now,
   });
   await logEvent(ctx, objective, {
@@ -176,7 +180,13 @@ export async function reviseObjective(ctx: MutationCtx, who: Access, args: { obj
         ? { ...was, amountCents: args.change.target ?? was.amountCents, deadline: args.change.deadline ?? was.deadline, allowDiscounts: args.change.allowDiscounts ?? was.allowDiscounts }
         : was.kind === RETENTION_KIND
           ? { ...was, amountCents: args.change.target ?? was.amountCents, deadline: args.change.deadline ?? was.deadline, discountCeiling: args.change.discountCeiling ?? was.discountCeiling }
-          : { ...was, target: args.change.target ?? was.target, ...(args.change.deadline ? { deadline: args.change.deadline } : {}), leadHours: args.change.leadHours ?? was.leadHours };
+          : was.kind === CARE_KIND
+            ? { ...was, target: args.change.target ?? was.target, ...(args.change.deadline ? { deadline: args.change.deadline } : {}), minutes: args.change.minutes ?? was.minutes }
+            : was.kind === MARKETING_KIND || was.kind === PROSPECTOR_KIND
+              ? { ...was, target: args.change.target ?? was.target, deadline: args.change.deadline ?? was.deadline }
+            : was.kind === QUALITY_KIND
+              ? { ...was, target: args.change.target ?? was.target, ...(args.change.deadline ? { deadline: args.change.deadline } : {}), hours: args.change.hours ?? was.hours }
+              : { ...was, target: args.change.target ?? was.target, ...(args.change.deadline ? { deadline: args.change.deadline } : {}), leadHours: args.change.leadHours ?? was.leadHours };
   const plan = await planFor(ctx, who, changed, Date.now());
   if (!plan.ok) throw userError(plan.why);
   const card = plan.card;
@@ -188,6 +198,8 @@ export async function reviseObjective(ctx: MutationCtx, who: Access, args: { obj
     if (card.scope.minWeekdays !== current.scope.minWeekdays) changes.push(`Availability → at least ${card.scope.minWeekdays} weekdays`);
   }
   if (card.scope.kind === "dispatch.coverage" && current.scope.kind === "dispatch.coverage" && card.scope.leadHours !== current.scope.leadHours) changes.push(`Checked ${current.scope.leadHours} → ${card.scope.leadHours} hours ahead`);
+  if (card.scope.kind === CARE_KIND && current.scope.kind === CARE_KIND && card.scope.minutes !== current.scope.minutes) changes.push(`Response time ${minutesWords(current.scope.minutes)} → ${minutesWords(card.scope.minutes)}`);
+  if (card.scope.kind === QUALITY_KIND && current.scope.kind === QUALITY_KIND && card.scope.hours !== current.scope.hours) changes.push(`Reviewed within ${current.scope.hours} → ${card.scope.hours} hours`);
   if (card.scope.kind === SALES_KIND && current.scope.kind === SALES_KIND && card.scope.allowDiscounts !== current.scope.allowDiscounts) changes.push(card.scope.allowDiscounts ? "Discounts inside your rules allowed" : "No discounts from now on");
   if (card.scope.kind === RETENTION_KIND && current.scope.kind === RETENTION_KIND && card.scope.discountCeiling !== current.scope.discountCeiling) changes.push(`Discount ceiling ${current.scope.discountCeiling}% → ${card.scope.discountCeiling}%`);
   if (!changes.length) return { confirmed: false, changes, effects: ["Nothing would change."] };

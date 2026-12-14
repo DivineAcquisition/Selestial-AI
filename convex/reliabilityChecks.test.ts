@@ -16,7 +16,7 @@ const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
 const open = (t: T, check: string) => t.run(async (ctx) => (await ctx.db.query("incidents").collect()).filter((row) => row.check === check && !row.resolvedAt));
-const run = (t: T, check: "plan_payments" | "file_checks") => t.mutation(internal.operations.runCheck, { check });
+const run = (t: T, check: "plan_payments" | "file_checks" | "scheduled_functions") => t.mutation(internal.operations.runCheck, { check });
 
 describe("staff checks for reliability states", () => {
   beforeEach(() => {
@@ -78,5 +78,30 @@ describe("staff checks for reliability states", () => {
     await t.run((ctx) => ctx.db.patch(stuck, { status: "not_scanned", updatedAt: Date.now() }));
     await run(t, "file_checks");
     expect((await open(t, "file_checks")).map((row) => row.kind)).toEqual(["file_check_held"]);
+  });
+  it("opens one incident for background work that keeps failing, without copying its error, and closes an hour later", async () => {
+    const t = start();
+    // A task that fails each time it runs: its arguments are refused before it starts.
+    const fail = () => t.run((ctx) => ctx.scheduler.runAfter(0, internal.operations.runCheck, { check: "not_a_check" as never }));
+    await fail();
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    await run(t, "scheduled_functions");
+    // Once is noise.
+    expect(await open(t, "scheduled_functions")).toHaveLength(0);
+
+    await fail();
+    await fail();
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    await run(t, "scheduled_functions");
+    const [incident] = await open(t, "scheduled_functions");
+    expect(incident).toMatchObject({ kind: "scheduled_function_failing", area: "platform", state: "needs_staff", severity: "medium", occurrences: 1 });
+    expect(incident.title).toContain("operations:runCheck");
+    expect(incident.title).toContain("3 times");
+    expect(incident.diagnostics).toContain("Error text is not copied here");
+    expect(incident.diagnostics).not.toContain("not_a_check");
+
+    vi.setSystemTime(Date.now() + 61 * MINUTE);
+    await run(t, "scheduled_functions");
+    expect(await open(t, "scheduled_functions")).toHaveLength(0);
   });
 });

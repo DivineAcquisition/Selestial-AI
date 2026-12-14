@@ -6,11 +6,12 @@ import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { dispatchTestEnv, flush, PHONES, setup } from "../tests/dispatchHarness";
+import { accepted, dispatchTestEnv, flush, PHONES, setup } from "../tests/dispatchHarness";
 import { addMember, company, dispatchJob, HOUR, NOW, person, refusal, start } from "../tests/harness";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import type { Actor } from "./lib/events";
+import { liveLink } from "./lib/dispatch/links";
 import { queueMessage } from "./lib/messaging/outbox";
 import { POLICY_CODES, POLICY_WORDS } from "./lib/messaging/policy";
 import { mockOutbox } from "./lib/messaging/provider";
@@ -244,6 +245,26 @@ describe("Messaging consent and the sending policy", () => {
     expect(await message(s, second._id)).toMatchObject({ status: "not_sent", problem: "This number is on the do-not-contact list for work messages." });
     expect(mockOutbox).toEqual([]);
   });
+
+  it("never sends a held visit reminder once the visit is cancelled (section 35: cancelled appointment reminder)", async () => {
+    const s = await setup(["Lena"]);
+    const { jobId, assignmentId } = await accepted(s);
+    await s.as.mutation(api.compliance.updateMessaging, { companyId: s.companyId, quietHours: { start: "21:00", end: "08:00", appliesToOperational: true } });
+    // The reminder, planned the way Dispatch plans it (lib/dispatch/live.ts queueReminder), with its job link. It is
+    // 6:00 in Chicago, so it is held for quiet hours.
+    const reminder = await s.t.run(async (ctx) => {
+      const assignment = (await ctx.db.get(assignmentId))!;
+      const cleaner = (await ctx.db.get(s.cleaners.Lena))!;
+      return queueMessage(ctx, { companyId: s.companyId, purpose: "reminder", cleaner, jobId, assignmentId, link: await liveLink(ctx, assignment, "job"), body: "Alpha Cleaning: reminder for tomorrow's visit {link}", dedupeKey: `reminder:${assignmentId}`, actor: DISPATCH });
+    });
+    expect(reminder.status).toBe("held");
+    // The customer cancels before quiet hours end.
+    await s.as.mutation(api.jobs.cancel, { companyId: s.companyId, jobId, reason: "The customer is away." });
+    vi.advanceTimersByTime(2 * HOUR);
+    await flush(s.t);
+    expect(await message(s, reminder._id)).toMatchObject({ status: "not_sent", problem: "The link was closed before the text went out." });
+    expect(mockOutbox.filter((row) => row.body.includes("reminder for tomorrow"))).toEqual([]);
+  }, 30_000);
 
   it("sends a held text at the end of quiet hours", async () => {
     const s = await setup(["Lena"]);

@@ -10,21 +10,21 @@ what was changed for speed without weakening any of them (December 14, 2026).
 ```
 merge to main ──┬── GitHub Actions: CI (.github/workflows/ci.yml), every job in parallel
                 │     Change scope · Lint · Type-check the app · Type-check the Convex backend ·
-                │     Tests (1/4)…(4/4) · Build (deploys nothing) and smoke · Interactions in a browser ·
-                │     Backend journeys (advisory)
-                │     └─► Release checks passed  (the one aggregate check)
+                │     Tests (1/4)…(4/4) → Every test file ran · Build (deploys nothing) and smoke ·
+                │     Interactions in a browser · Backend journeys (once their key exists)
+                │     └─► Release readiness  (the one aggregate check)
                 │
                 └── Vercel production build (scripts/build.mjs)
                       Ignored Build Step (scripts/vercel-ignore-build.mjs): docs only? → no build at all
                       npx convex deploy --cmd "node scripts/next-build.mjs"
                         ├─ next build (no type check: CI proves it)      ┐ at the same time
-                        └─ release gate: waits for Release checks passed ┘ (scripts/release-gate.mjs)
+                        └─ release gate: waits for Release readiness     ┘ (scripts/release-gate.mjs)
                       both succeeded → Convex pushes functions and schema (no type check: CI proves it)
                       → Vercel publishes the site
 ```
 
 Nothing is pushed to the live backend and nothing is published until the release gate has seen
-**Release checks passed** succeed on the exact commit being built. The site compiles while CI runs, so when CI
+**Release readiness** succeed on the exact commit being built. The site compiles while CI runs, so when CI
 passes only the backend push and Vercel's publishing remain.
 
 ## What was measured before the change (December 14, 2026)
@@ -54,8 +54,8 @@ Causes, in order of size:
 | Change | Where | Effect |
 |---|---|---|
 | CI split into parallel jobs; tests in 4 shards balanced by measured time | `.github/workflows/ci.yml`, `scripts/test-shards.mjs`, `vitest.config.ts` | The run takes as long as its slowest job instead of the sum. Measured shard split: 215s ± 1s of test time each. |
-| One aggregate check, **Release checks passed** | `ci.yml` job `release`, `scripts/release-checks.mjs` | Fails on any failed, cancelled, skipped or unreported job, or a check that skipped itself without a planned reason. The gate needs only this one name. |
-| Pull requests skip what a change cannot affect | `scripts/change-scope.mjs`, `.github/actions/scope` | Docs only: every check skipped. Site only: the backend's type check and journeys skipped. Anything else, and anything unrecognised: everything runs. `main` always runs everything. |
+| One aggregate check, **Release readiness** | `ci.yml` job `readiness`, `scripts/release-readiness.mjs` | Fails on any failed, cancelled, skipped or unreported job, or a check that skipped itself without a planned reason, as well as on the journeys rules it already had. The gate needs only this one name. "Every test file ran" checks all four shards' reports together. |
+| Pull requests skip what a change cannot affect | `scripts/change-scope.mjs`, `.github/actions/scope` | Docs only: every check skipped. Site only: the backend's type check skipped. Backend journeys follow their own configuration job, not the scope. Anything else, and anything unrecognised: everything runs. `main` always runs everything. |
 | Production builds skip documentation-only changes | `vercel.json` `ignoreCommand`, `scripts/vercel-ignore-build.mjs` | Compared with the last successful production deployment, not the previous commit. Any doubt builds. |
 | Site build and release gate run at the same time | `scripts/next-build.mjs` | A failed gate stops the build at once. |
 | Production skips the type checks CI proved on the same commit | `scripts/build-plan.mjs`, `next.config.ts`, `scripts/build.mjs` | Only when the gate requires the aggregate (which includes both type checks), never under `RELEASE_GATE_BYPASS`. Previews skip the site type check (CI checks every pull request); `SELESTIAL_PREVIEW_TYPECHECK=on` turns it back on. |
@@ -121,10 +121,11 @@ Vercel's single build slot when previews are queued.
 
 **GitHub › Settings**
 
-- Branch protection or a ruleset on `main`: require **Release checks passed** (it replaces the three old check
-  names). Note that on pull requests the same job is named **Pull request checks passed**, so a ruleset should
-  require that name for pull requests; a run that skipped checks can never stand in for the full run production
-  requires.
+- Branch protection or a ruleset on `main`: require **Pull request readiness**, the aggregate's name on pull
+  requests (on `main` and manual runs it is **Release readiness**). A run that skipped checks can never stand in
+  for the full run production requires.
+- If Vercel's Production environment sets `RELEASE_GATE_CHECKS` to the old check names, remove it: the old names
+  no longer exist, and the gate would stop every build as missing (it could not be read from here).
 - Actions caches are limited to 10 GB per repository; the Next.js cache is about 300 MB per save and only saves
   from `main`. Older entries are evicted automatically.
 

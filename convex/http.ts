@@ -158,6 +158,8 @@ http.route({
       // Clerk's security notices (password changed, passkey added or removed) carry no code: they go from the
       // notice sender, kept as Selestial's own security notice. Only codes go from the code sender.
       if (!isClerkCode(event.slug, event.message)) {
+        // A password, passkey or factor change on an account: filed for the staff Security view by its kind only.
+        await ctx.runMutation(internal.securityEvents.note, { signal: "sign_in.account_notice", detail: event.slug.slice(0, 80), ...(event.userId ? { account: event.userId } : {}) }).catch(() => undefined);
         await ctx.runMutation(internal.platformSms.queueNotice, { kind: "security_notice", reason: event.slug, dedupeKey: `clerk:${request.headers.get("svix-id")!}`, to: event.to, body: event.message, ...(event.userId ? { userId: event.userId } : {}) });
         return;
       }

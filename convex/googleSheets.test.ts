@@ -152,7 +152,7 @@ describe("Google Sheets", () => {
 
     // The card on Settings › Integrations says the same.
     const live = (await as.query(api.integrations.overview, { companyId })).live as Record<string, { state: string; detail: string | null }>;
-    expect(live["google-sheets"]).toEqual({ state: "connected", detail: "owner@alpha.test" });
+    expect(live["google-sheets"]).toMatchObject({ state: "connected", detail: "owner@alpha.test", health: "healthy", notice: null });
   });
 
   it("adds the worksheet to the import as a reviewed file, finds duplicates and missing names, and creates nothing yet", async () => {
@@ -214,7 +214,7 @@ describe("Google Sheets", () => {
     expect(status.state).toBe("access_removed");
     expect(status.sources[0]).toMatchObject({ status: "access_removed", problem: expect.stringMatching(/choose it again/i) });
     let live = (await as.query(api.integrations.overview, { companyId })).live as Record<string, { state: string; detail: string | null }>;
-    expect(live["google-sheets"]).toEqual({ state: "in_progress", detail: "Access removed" });
+    expect(live["google-sheets"]).toMatchObject({ state: "in_progress", detail: "Access removed", health: "permission_required", notice: { title: "Google Sheets needs permission again" } });
 
     // Choosing it again in Google's chooser gives access back.
     fakeGoogle();
@@ -228,7 +228,7 @@ describe("Google Sheets", () => {
     status = await as.query(api.googleSheets.status, { companyId });
     expect(status.state).toBe("reconnect_required");
     live = (await as.query(api.integrations.overview, { companyId })).live as typeof live;
-    expect(live["google-sheets"]).toEqual({ state: "in_progress", detail: "Reconnect needed" });
+    expect(live["google-sheets"]).toMatchObject({ state: "in_progress", detail: "Reconnect needed", health: "reconnection_required" });
     expect(await refusal(as.mutation(api.googleSheets.selectWorksheet, { companyId, sourceId, sheetId: 0 }))).toBeTruthy();
   });
 

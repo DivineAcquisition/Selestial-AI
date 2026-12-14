@@ -15,6 +15,8 @@ import { KIND_LABELS, MAX_RELATED, OUTAGE_COMPANIES, OUTAGE_STARTED_WITHIN_MS, O
 import type { Detector, Finding, Related } from "./detectors";
 import { afterIncidentChange } from "./notify";
 import { startFanOut } from "../support/incidentUpdates";
+import { SECURITY_INCIDENT_KINDS } from "../security/catalog";
+import { noteSecuritySignal } from "../security/record";
 
 /** The more a state needs a person, the higher it ranks; a group of records takes its worst. */
 const STATE_RANK: Record<OpenState, number> = { needs_staff: 4, waiting_owner: 3, waiting_provider: 2, recovering: 1, investigating: 0 };
@@ -28,6 +30,42 @@ const STATE_WORDS: Record<OpenState, string> = {
 
 export function stateWords(state: OpenState | "resolved"): string {
   return state === "resolved" ? "Resolved" : STATE_WORDS[state];
+}
+
+/** The release this backend runs, when the deploy sets SELESTIAL_RELEASE (a commit or version): kept on an incident. */
+function releaseNow(): { release?: string } {
+  const release = process.env.SELESTIAL_RELEASE?.trim();
+  return release ? { release: release.slice(0, 40) } : {};
+}
+
+/**
+ * Section 29's phases, read from the incident: Detected (just found, nobody on it yet), Investigating, Recovering
+ * (automatic recovery running), Reopened (open again after it was resolved), Monitoring (resolved in the last day:
+ * found again, it reopens), Resolved. Who acts next stays in `state`.
+ */
+export const PHASES = ["detected", "investigating", "recovering", "reopened", "monitoring", "resolved"] as const;
+export type Phase = (typeof PHASES)[number];
+export const PHASE_WORDS: Record<Phase, string> = { detected: "Detected", investigating: "Investigating", recovering: "Recovering", reopened: "Reopened", monitoring: "Monitoring", resolved: "Resolved" };
+export const MONITOR_MS = 24 * 60 * 60_000;
+const DETECTED_MS = 30 * 60_000;
+
+/**
+ * Section 29: one company's matter (usually its own configuration: a disconnected inbox, an expired login) versus a
+ * failure several companies share (a provider outage grouping their incidents) versus something platform-wide.
+ */
+export type Scope = "company" | "widespread" | "platform";
+export const SCOPE_WORDS: Record<Scope, string> = { company: "One company", widespread: "Several companies (shared failure)", platform: "Platform-wide" };
+export function incidentScope(incident: Pick<Doc<"incidents">, "kind" | "companyId">): Scope {
+  if (incident.kind === "provider_outage") return "widespread";
+  return incident.companyId ? "company" : "platform";
+}
+
+export function incidentPhase(incident: Pick<Doc<"incidents">, "state" | "resolvedAt" | "reopens" | "openedAt" | "firstSeenAt" | "assignedTo">, now: number): Phase {
+  if (incident.resolvedAt > 0) return now - incident.resolvedAt < MONITOR_MS ? "monitoring" : "resolved";
+  if ((incident.reopens ?? 0) > 0) return "reopened";
+  if (incident.state === "recovering") return "recovering";
+  if (!incident.assignedTo && now - (incident.openedAt ?? incident.firstSeenAt) < DETECTED_MS) return "detected";
+  return "investigating";
 }
 
 type Summary = Pick<Doc<"incidents">, "kind" | "area" | "companyId" | "provider" | "severity" | "state" | "title" | "impact" | "nextAction" | "diagnostics" | "related" | "occurrences" | "recoveryAttempts" | "firstSeenAt">;
@@ -99,16 +137,24 @@ export async function upsertIncident(ctx: MutationCtx, check: Check, key: string
     return recent._id;
   }
   if (recent) {
+    await securityIncident(ctx, next.kind, recent.companyId, recent._id);
     // A new open period: who was told last time is forgotten, so this time is told once again.
-    await ctx.db.patch(recent._id, { ...next, firstSeenAt: Math.min(recent.firstSeenAt, next.firstSeenAt), lastSeenAt: now, lastCheckedAt: now, openedAt: now, notified: undefined, resolvedAt: 0, resolvedBy: undefined, resolution: undefined, evidence: undefined, updatedAt: now });
+    await ctx.db.patch(recent._id, { ...next, firstSeenAt: Math.min(recent.firstSeenAt, next.firstSeenAt), lastSeenAt: now, lastCheckedAt: now, openedAt: now, notified: undefined, resolvedAt: 0, resolvedBy: undefined, resolution: undefined, evidence: undefined, reopens: (recent.reopens ?? 0) + 1, ...releaseNow(), updatedAt: now });
     await note(ctx, recent._id, "reopened", `Found again after it was resolved. ${next.impact}`, "system", next.state);
     await afterIncidentChange(ctx, null, recent._id, now);
     return recent._id;
   }
-  const id = await ctx.db.insert("incidents", { key, check, ...next, lastSeenAt: now, lastCheckedAt: now, openedAt: now, resolvedAt: 0, updatedAt: now });
+  const id = await ctx.db.insert("incidents", { key, check, ...next, lastSeenAt: now, lastCheckedAt: now, openedAt: now, resolvedAt: 0, ...releaseNow(), updatedAt: now });
+  await securityIncident(ctx, next.kind, next.companyId, id);
   await note(ctx, id, "opened", `${KIND_LABELS[next.kind]}. ${next.impact}`, "system", next.state);
   await afterIncidentChange(ctx, null, id, now);
   return id;
+}
+
+/** An abuse, spike or dispute incident opening (or opening again) is also a security event (lib/security/catalog.ts). */
+async function securityIncident(ctx: MutationCtx, kind: string, companyId: Id<"companies"> | undefined, incidentId: Id<"incidents">) {
+  const signal = SECURITY_INCIDENT_KINDS[kind];
+  if (signal) await noteSecuritySignal(ctx, { signal, ...(companyId ? { companyId } : {}), subject: { table: "incidents", id: incidentId }, detail: `kind=${kind}` });
 }
 
 export async function resolveIncident(ctx: MutationCtx, incident: Doc<"incidents">, how: { by: "system" | Id<"staff">; resolution: string; evidence: string }, now: number) {

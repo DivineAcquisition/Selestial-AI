@@ -55,6 +55,7 @@ describe("one path", () => {
     "tutorials/scripts/lib.mjs",
     "tutorials/player.html",
     "docs/billing/07-plan-simulation.md",
+    "docs/operations/11-disaster-recovery.md",
     "Dockerfile",
     "some-new-top-level-folder/thing.ts",
     "",
@@ -121,10 +122,10 @@ describe("the CI plan", () => {
     expect(Object.values(plan.run).every((run) => run === false)).toBe(true);
     for (const job of JOBS) expect(plan.skipped[job]).toMatch(/documentation only/);
   });
-  it("skips only the backend's type check and journeys for a frontend-only pull request", () => {
+  it("skips only the backend's type check for a frontend-only pull request", () => {
     const plan = planFor(classify(["src/components/marketing/hero.tsx"]), "scoped");
-    expect(plan.run).toEqual({ ...everything, typecheck_convex: false, journeys: false });
-    expect(Object.keys(plan.skipped).sort()).toEqual(["journeys", "typecheck_convex"]);
+    expect(plan.run).toEqual({ ...everything, typecheck_convex: false });
+    expect(Object.keys(plan.skipped)).toEqual(["typecheck_convex"]);
   });
   it("runs everything for backend, mixed, critical and unknown pull requests", () => {
     for (const paths of [["convex/leads.ts"], ["src/x.tsx", "convex/leads.ts"], ["package.json"], ["mystery/file"]]) {
@@ -170,8 +171,12 @@ describe("what the skips rely on", () => {
     for (const file of readers) {
       const text = stripComments(readFileSync(file, "utf8"));
       if (!/readFileSync|readFile\(|createReadStream|readdirSync|import\.meta\.glob|\?raw/.test(text)) continue;
-      for (const match of text.matchAll(/["'`]((?:\.\.?\/)*)((?:docs|tutorials)\/[^"'`$]+)["'`]/g)) {
-        const resolved = match[1] ? relative(process.cwd(), normalize(join(dirname(file), match[1], match[2]))) : match[2];
+      // A path literal, or the fixed start of a template (`docs/operations/${name}` reads everything under it).
+      for (const match of text.matchAll(/["'`]((?:\.\.?\/)*)((?:docs|tutorials)\/[^"'`$\s]*)(?:["'`]|\$\{)/g)) {
+        // Only where something is read or looked up, not a path named in data or a message.
+        const line = text.slice(text.lastIndexOf("\n", match.index) + 1, text.indexOf("\n", match.index));
+        if (!/read|resolve|join|URL|exists|stat|glob|import/i.test(line)) continue;
+        const resolved = (match[1] ? relative(process.cwd(), normalize(join(dirname(file), match[1], match[2]))) : match[2]).replace(/\/?$/, match[2].endsWith("/") ? "/" : "");
         found.add(resolved);
       }
     }
@@ -179,9 +184,9 @@ describe("what the skips rely on", () => {
       // Writing generated docs (scripts that produce them) is fine; reading them is what matters, and anything
       // read must not be classified as docs.
       if (/^docs\/integrations\/jobber\/gallery/.test(path)) continue;
-      expect(classifyPath(path).category, `${path} is read by code`).not.toBe("docs");
+      expect(classifyPath(path.endsWith("/") ? `${path}any.md` : path).category, `${path} is read by code`).not.toBe("docs");
     }
-    for (const path of DOCS_READ_BY_CODE.keys()) expect(found.has(path), `${path} is listed but no longer read`).toBe(true);
+    for (const path of DOCS_READ_BY_CODE.keys()) expect([...found].some((read) => read === path || (path.endsWith("/") && read.startsWith(path))), `${path} is listed but no longer read`).toBe(true);
   });
 
   it("the backend's compiled code imports nothing from the site, directly or indirectly", () => {
