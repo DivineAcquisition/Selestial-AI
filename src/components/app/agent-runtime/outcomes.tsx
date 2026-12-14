@@ -6,6 +6,7 @@ import type { FunctionReturnType } from "convex/server";
 import { canManage, useCompany } from "@/components/app/company";
 import { AlertTriangle, CheckCircle2, CircleDashed, Hourglass, MinusCircle } from "@/components/icons";
 import { cn } from "@/lib/utils";
+import { useHighlights } from "@/components/motion/changes";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Agent } from "../../../../convex/lib/statuses";
@@ -33,17 +34,18 @@ const when = (at: number) => new Date(at).toLocaleDateString(undefined, { month:
 export function OutcomesCard({ agent, className }: { agent: Agent; className?: string }) {
   const { companyId, role } = useCompany();
   const rows = useQuery(api.agentOutcomes.recent, canManage(role) ? { companyId, agent, limit: 6 } : "skip");
+  const list = useHighlights(new Map((rows ?? []).map(row => [row.id, row.id + "/" + row.state])));
   if (!rows || rows.length === 0) return null;
   return (
     <section aria-label="What happened" className={cn("rounded-2xl border border-[#e7e3f5] bg-white p-4 sm:p-5", className)}>
       <h2 className="font-medium text-strong">What happened</h2>
       <p className="mt-0.5 text-xs text-muted-foreground">Each result is checked against your records. A booking after a message is shown as related, not as caused by it.</p>
-      <ul className="mt-3 grid gap-2.5">
+      <ol ref={list} className="mt-3 grid gap-2.5">
         {rows.map((row) => {
           const state = STATE[row.state];
           const Icon = state.icon;
           return (
-            <li key={row.id} className="flex gap-3 text-sm">
+            <li key={row.id} data-highlight={row.id + "/" + row.state} className="flex gap-3 text-sm">
               <Icon aria-hidden className={cn("mt-0.5 size-4 shrink-0", state.className)} />
               <div className="min-w-0 flex-1">
                 <p className="text-strong">{row.summary}</p>
@@ -56,7 +58,7 @@ export function OutcomesCard({ agent, className }: { agent: Agent; className?: s
             </li>
           );
         })}
-      </ul>
+      </ol>
     </section>
   );
 }

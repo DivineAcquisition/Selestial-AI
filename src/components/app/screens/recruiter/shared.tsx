@@ -5,6 +5,7 @@
  * journey, and how Recruiter read an application (each fact with where it came from). Every number and
  * state comes from the records; nothing here reassures or guesses.
  */
+import { useHighlights } from "@/components/motion/changes";
 import { useState } from "react";
 
 import { Check, ChevronDown, CircleDashed, Clock, Hand, Loader2, Sparkles, TriangleAlert, X } from "@/components/icons";
@@ -54,26 +55,19 @@ export function stepOf(stage: Stage): number {
 
 const n = (value: number) => value.toLocaleString("en-US");
 
-/**
- * The hiring pipeline as connected steps. A step with people in it is lit; a dot moves along the
- * connector into it while someone is there, so the eye sees where work is flowing. Each step opens the
- * applicants behind its count.
- */
-export function PipelineFlow({ counts, attention, selected, onSelect }: { counts: number[]; attention?: number[]; selected?: number | null; onSelect?: (index: number) => void }) {
+export function PipelineFlow({ rows, counts, attention, selected, onSelect }: { rows: ApplicationRow[]; counts: number[]; attention?: number[]; selected?: number | null; onSelect?: (index: number) => void }) {
+  const list = useHighlights(new Map(rows.map(row => [row.applicationId, String(stepOf(row.stage))])));
   return (
-    <ol className="flex w-full items-stretch overflow-x-auto pb-1" aria-label="Hiring pipeline">
+    <ol ref={list} className="flex w-full items-stretch overflow-x-auto pb-1" aria-label="Hiring pipeline">
       {STEPS.map((step, index) => {
         const count = counts[index] ?? 0;
         const needs = attention?.[index] ?? 0;
         const on = selected === index;
         return (
           <li key={step.id} className="flex min-w-[6.5rem] flex-1 items-center">
-            {index > 0 ? (
-              <span aria-hidden className="relative mx-1 h-px flex-1 bg-border" style={{ ["--flow-length" as string]: "40px" }}>
-                {count > 0 ? <span className="pipeline-flow-dot absolute -top-[3px] left-0 size-[7px] rounded-full bg-brand-500" style={{ animationDelay: `${index * 0.3}s` }} /> : null}
-              </span>
-            ) : null}
+            {index > 0 && <span aria-hidden className="mx-1 h-px flex-1 bg-border" />}
             <button
+              data-highlight={index}
               type="button"
               onClick={() => onSelect?.(index)}
               aria-pressed={on}

@@ -1,6 +1,7 @@
 "use client";
 
-import { motion, useReducedMotion } from "motion/react";
+import { motion } from "motion/react";
+import { useCalm } from "@/components/motion/preferences";
 import { useId, useState } from "react";
 
 import { StatusPill, type StatusTone } from "@/components/app/agentic/status";
@@ -87,7 +88,7 @@ function niceMax(value: number): number {
  * tooltip and in the table that follows the chart for screen readers.
  */
 export function TrendChart({ weeks }: { weeks: Week[] }) {
-  const reduced = useReducedMotion();
+  const reduced = useCalm();
   const [hover, setHover] = useState<number | null>(null);
   const titleId = useId();
   const max = niceMax(Math.max(...weeks.flatMap((w) => [w.collectedCents, w.invoicedCents])));

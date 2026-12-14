@@ -3,6 +3,7 @@
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { motion } from "motion/react";
+import { useCalm } from "@/components/motion/preferences";
 import Link from "next/link";
 import { Component, useEffect, useMemo, useRef, useState } from "react";
 
@@ -61,10 +62,11 @@ function Avatar({ live }: { live?: boolean }) {
 }
 
 export function Thinking() {
+  const calm = useCalm();
   return (
     <span className="inline-flex h-9 w-16 items-center justify-center gap-1 rounded-2xl rounded-tl-md bg-muted" role="status" aria-label="Thinking">
       {[0, 1, 2].map((index) => (
-        <motion.span key={index} className="size-1.5 rounded-full bg-muted-foreground" animate={{ opacity: [0.3, 1, 0.3], y: [0, -2, 0] }} transition={{ duration: 1, repeat: Infinity, delay: index * 0.15 }} />
+        <motion.span key={index} className="size-1.5 rounded-full bg-muted-foreground" animate={calm ? { opacity: 1, y: 0 } : { opacity: [0.3, 1, 0.3], y: [0, -2, 0] }} transition={calm ? { duration: 0 } : { duration: 1, repeat: Infinity, delay: index * 0.15 }} />
       ))}
     </span>
   );

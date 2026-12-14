@@ -2862,16 +2862,6 @@ html[data-calm="true"] .work-hero-halo-on {
   --viz-other: #9b9a94;
 }
 
-/* Recruiter's pipeline: a dot travels along a connector while work is moving through that step. */
-@keyframes pipeline-flow {
-  from { transform: translateX(-4px); opacity: 0; }
-  20% { opacity: 1; }
-  80% { opacity: 1; }
-  to { transform: translateX(calc(var(--flow-length, 48px) - 4px)); opacity: 0; }
-}
-.pipeline-flow-dot {
-  animation: pipeline-flow 2.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
-}
 @keyframes agent-shimmer {
   from { background-position: 200% 0; }
   to { background-position: -200% 0; }
@@ -2885,7 +2875,6 @@ html[data-calm="true"] .work-hero-halo-on {
   animation: agent-shimmer 3s linear infinite;
 }
 @media (prefers-reduced-motion: reduce) {
-  .pipeline-flow-dot { animation: none; opacity: 0; }
   .agent-shimmer { animation: none; color: inherit; background: none; }
 }
 

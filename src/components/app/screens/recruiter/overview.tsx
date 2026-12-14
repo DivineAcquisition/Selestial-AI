@@ -175,7 +175,7 @@ export function RecruiterOverviewScreen() {
 
         <HiringEmailCard />
 
-        <FindApplicant counts={counts} onStep={(index) => router.push(`/app/agents/recruiter/applicants?step=${index}`)} />
+        <FindApplicant live={live} counts={counts} onStep={(index) => router.push(`/app/agents/recruiter/applicants?step=${index}`)} />
 
         <QuestionHeading id="recruiter-needs" title="Needs you" lead="Decisions and prepared messages. Nothing here is sent until you say so." />
         <section aria-labelledby="findings-new" className="grid min-w-0 gap-3">
@@ -249,7 +249,7 @@ export function RecruiterOverviewScreen() {
  * The quickest way to an applicant: a name search that opens the Applicants list already searched, and
  * the pipeline counts, each of which opens that step. Kept near the top so a record is never under the work.
  */
-function FindApplicant({ counts, onStep }: { counts: number[]; onStep: (index: number) => void }) {
+function FindApplicant({ live, counts, onStep }: { live: ApplicationRow[]; counts: number[]; onStep: (index: number) => void }) {
   const router = useRouter();
   const [name, setName] = useState("");
   return (
@@ -268,7 +268,7 @@ function FindApplicant({ counts, onStep }: { counts: number[]; onStep: (index: n
           Find
         </Button>
       </form>
-      <PipelineFlow counts={counts} onSelect={onStep} />
+      <PipelineFlow rows={live} counts={counts} onSelect={onStep} />
     </Panel>
   );
 }

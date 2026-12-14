@@ -12,9 +12,10 @@
  */
 import { ArrowClockwise, Check } from "@phosphor-icons/react";
 import { useMutation } from "convex/react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
+import { useCalm } from "@/components/motion/preferences";
 import Image from "next/image";
-import { useState, useSyncExternalStore } from "react";
+import { useState } from "react";
 
 import { useCompany } from "@/components/app/company";
 import { messageOf } from "@/lib/app/request-error";
@@ -23,21 +24,6 @@ import { api } from "../../../../convex/_generated/api";
 import type { OnboardingState } from "./onboarding";
 
 type Live = Extract<OnboardingState, { exists: true }>;
-
-/** Reduced motion from the system, or the app's own calm setting (globals.css, html[data-calm]). */
-export function useCalm(): boolean {
-  const reduced = useReducedMotion();
-  const calm = useSyncExternalStore(
-    (change) => {
-      const observer = new MutationObserver(change);
-      observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-calm"] });
-      return () => observer.disconnect();
-    },
-    () => document.documentElement.dataset.calm === "true",
-    () => false,
-  );
-  return Boolean(reduced) || calm;
-}
 
 // ── The plan Recruiter works through ────────────────────────────────────────────────────────────
 

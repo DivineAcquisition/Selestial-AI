@@ -209,7 +209,7 @@ export function ApplicantsScreen() {
       {toolbar(layoutToggle)}
       {importing}
       <Panel className="mb-5">
-        <PipelineFlow counts={counts} selected={step} onSelect={(index) => setStep(step === index ? null : index)} />
+        <PipelineFlow rows={live} counts={counts} selected={step} onSelect={(index) => setStep(step === index ? null : index)} />
       </Panel>
       <div className={cn("grid grid-cols-[minmax(0,1fr)] items-start gap-5", openId && tab !== "documents" ? "@4xl/main:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]" : "")}>
         <Panel
