@@ -8,7 +8,8 @@ One documentation system with two audience views that share search, visuals and 
 | Developers | `/developers` | How do I connect to Selestial safely and reliably? |
 
 Also `/walkthroughs` (recorded and click-through walkthroughs), `/changelog` (shipped changes, marked by
-audience), a Markdown copy of every page at `<page>.md`, and `/llms.txt`. All of it is readable without
+audience), a Markdown copy of every page at `<page>.md`, `/llms.txt` (an index of the published pages) and
+`/llms-full.txt` (every published page as Markdown in one file). All of it is readable without
 signing in. In-app Help & Support (`/app/help`) stays where it is and shows the same approved pages.
 
 ## Hosts
@@ -32,7 +33,7 @@ the proxy sends the reader to `/login?next=...` and back to the same place after
   `guides.edit`); help and setup guides keep their own review rules in `/staff/tutorials`. Publishing a page
   whose check is older than 180 days is refused.
 - **One resolver.** `resolvePublished` decides what anyone may read. The public pages, the sidebar, the
-  search index, Markdown copies, `llms.txt`, the sitemap, in-app Help & Support and the support assistant
+  search index, Markdown copies, `llms.txt`, `llms-full.txt`, the sitemap, the pages' structured data, in-app Help & Support and the support assistant
   all go through it (or the same state), so withdrawing or retiring a page removes it from every one of
   them. Links to an unpublished page are dropped rather than left broken.
 - **Caches.** Docs routes regenerate every 60 seconds. `docs.publication` is the only thing they read; if

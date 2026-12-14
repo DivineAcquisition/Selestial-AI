@@ -12,7 +12,7 @@ read and write are checked elsewhere.
 | `app.selestial.io` | `APP_ORIGIN` | The signed-in workspace (`/app`), the sign-in pages (`/login`, `/signup`, `/auth/...`, `/forgot-password`, `/reset-password`) and invitations (`/invite/...`). Its root opens `/app`. |
 | `link.selestial.io` | `LINK_ORIGIN` | The link pages sent in texts (`/c`). Nothing else. |
 | `admin.selestial.io` | `ADMIN_ORIGIN` | The Selestial staff console (`/staff`): Operations, requests, trust records, companies, staff. Its root opens `/staff/operations`. |
-| `docs.selestial.io` | `DOCS_ORIGIN` | The documentation: `/using-selestial`, `/developers`, `/walkthroughs`, `/changelog`, the Markdown copies (`<page>.md`) and `/llms.txt`. Its root opens `/using-selestial`. Indexable. Until the setting exists the same paths are served on whichever host is asked (docs/docs-hub/00-architecture.md). |
+| `docs.selestial.io` | `DOCS_ORIGIN` | The documentation: `/using-selestial`, `/developers`, `/walkthroughs`, `/changelog`, the Markdown copies (`<page>.md`), its own `/llms.txt` (the docs index) and `/llms-full.txt`. Its root opens `/using-selestial`. Indexable. Until the setting exists the same paths are served on whichever host is asked (docs/docs-hub/00-architecture.md). |
 | `status.selestial.io` | `STATUS_ORIGIN` | Not built. Answers "Not available yet." |
 
 Each setting holds an origin, such as `https://app.selestial.io`. Host names are never written in the
@@ -35,9 +35,17 @@ code.
    still serve the docs themselves.
 4. **Only page loads are redirected.** A form post to the wrong host is refused, not replayed.
    Redirects are temporary (307) so a mistake in a setting is not remembered by browsers.
-5. **Search engines:** `robots.txt` allows the public host and the docs host and disallows every other
-   host. Other configured hosts also send `X-Robots-Tag: noindex`. The canonical link and `sitemap.xml`
-   use the public origin; the sitemap lists published guides at the docs origin.
+5. **Search engines and AI crawlers:** `robots.txt` (`src/lib/seo/crawlers.ts`) opens the public, docs,
+   access and partners hosts to search and AI search crawlers, keeps every crawler out of private paths
+   (the workspace, staff, sign-in, private links, the API, webhooks) whatever its name, and sets training
+   crawlers separately (`AI_TRAINING_CRAWLERS`, off by default). Every other host, every preview and the
+   presenter demo answer `Disallow: /`. Other configured hosts, hosts no setting names (once
+   `NEXT_PUBLIC_SITE_ORIGIN` is set) and every non-production deployment also send `X-Robots-Tag: noindex`.
+   The canonical link and `sitemap.xml` use the public origin; the sitemap lists published guides at the
+   docs origin and `/founding` at the access origin. robots.txt is a request, never the protection:
+   sign-in and signed links are. `/llms.txt` is served on the public host (a summary of the site) and on
+   the docs host (the docs index); other hosts redirect it to the public host. See
+   docs/website/02-search-visibility.md.
 6. **Served on every host:** `robots.txt`, the icon, `/.well-known`, Clerk's proxy path, and the tutorial
    videos under `/tutorials` (the workspace and the docs play the same files).
 

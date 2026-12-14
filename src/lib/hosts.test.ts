@@ -120,9 +120,9 @@ describe("with no host settings", () => {
 });
 
 describe("hosts no setting names", () => {
-  it("can reach every route", () => {
-    for (const host of ["localhost:3000", "project-git-branch-team.vercel.app"]) {
-      for (const path of ["/", "/app/approvals", "/sign-in", "/c/offer/abc", "/sitemap.xml"]) expect(get(host, path)).toEqual(serves(false));
+  it("can reach every route, never indexed once the public site is set", () => {
+    for (const host of ["localhost:3000", "project-git-branch-team.vercel.app", "beta.example.test"]) {
+      for (const path of ["/", "/app/approvals", "/sign-in", "/c/offer/abc", "/sitemap.xml"]) expect(get(host, path)).toEqual(serves(true));
     }
   });
 
@@ -132,16 +132,16 @@ describe("hosts no setting names", () => {
       expect(get(host, "/developers/openapi.json")).toEqual(goesTo("https://docs.example.test/developers/openapi.json"));
       expect(get(host, "/using-selestial/approvals.md")).toEqual(goesTo("https://docs.example.test/using-selestial/approvals.md"));
       expect(get(host, "/changelog", FULL, "?audience=developers")).toEqual(goesTo("https://docs.example.test/changelog?audience=developers"));
-      expect(get(host, "/llms.txt")).toEqual(goesTo("https://docs.example.test/llms.txt"));
+      expect(get(host, "/llms-full.txt")).toEqual(goesTo("https://docs.example.test/llms-full.txt"));
     }
     // A form post is left alone rather than replayed elsewhere.
-    expect(decide({ host: "beta.example.test", pathname: "/using-selestial/approvals", method: "POST" }, FULL)).toEqual(serves(false));
+    expect(decide({ host: "beta.example.test", pathname: "/using-selestial/approvals", method: "POST" }, FULL)).toEqual(serves(true));
   });
 
   it("serve the documentation themselves until the docs host is set", () => {
     const rest: HostMap = { ...FULL };
     delete rest.docs;
-    expect(get("project-git-branch-team.vercel.app", "/using-selestial", rest)).toEqual(serves(false));
+    expect(get("project-git-branch-team.vercel.app", "/using-selestial", rest)).toEqual(serves(true));
     expect(get("localhost:3000", "/developers", {})).toEqual(serves(false));
   });
 
@@ -151,6 +151,13 @@ describe("hosts no setting names", () => {
 });
 
 describe("the public site", () => {
+  it("serves its own llms.txt, and sends the full documentation file to the docs host", () => {
+    expect(get("www.example.test", "/llms.txt")).toEqual(serves(false));
+    expect(get("docs.example.test", "/llms.txt")).toEqual(serves(false));
+    expect(get("www.example.test", "/llms-full.txt")).toEqual(goesTo("https://docs.example.test/llms-full.txt"));
+    expect(get("app.example.test", "/llms.txt")).toEqual(goesTo("https://www.example.test/llms.txt"));
+  });
+
   it("serves public pages and is the only host indexed", () => {
     expect(get("www.example.test", "/")).toEqual(serves(false));
     expect(get("www.example.test", "/sitemap.xml")).toEqual(serves(false));
@@ -262,7 +269,7 @@ describe("hosts that are not built", () => {
 
 describe("the docs host", () => {
   it("serves the documentation, indexable", () => {
-    for (const path of ["/using-selestial", "/using-selestial/recruiter-agent", "/developers", "/developers/overview", "/walkthroughs", "/changelog", "/llms.txt", "/using-selestial/approvals.md", "/docs-export/product/approvals"]) {
+    for (const path of ["/using-selestial", "/using-selestial/recruiter-agent", "/developers", "/developers/overview", "/walkthroughs", "/changelog", "/llms.txt", "/llms-full.txt", "/using-selestial/approvals.md", "/docs-export/product/approvals"]) {
       expect(get("docs.example.test", path), path).toEqual(serves(false));
     }
     expect(indexable("docs.example.test", FULL)).toBe(true);
@@ -320,8 +327,8 @@ describe("partly set up", () => {
     const map = hostMap({ NEXT_PUBLIC_SITE_ORIGIN: "https://www.example.test" });
     expect(get("www.example.test", "/app", map)).toEqual(serves(false));
     expect(get("www.example.test", "/c/offer/abc", map)).toEqual(serves(false));
-    // A host with no setting is still unknown, so it is not restricted.
-    expect(get("app.example.test", "/", map)).toEqual(serves(false));
+    // A host with no setting is still unknown, so it is not restricted, only kept out of search results.
+    expect(get("app.example.test", "/", map)).toEqual(serves(true));
   });
 
   it("keeps the staff console on the workspace host until the staff host is set", () => {
@@ -407,7 +414,7 @@ describe("the founding host", () => {
 
   it("serves the page on previews and on the main site until the host is set", () => {
     expect(get("www.example.test", "/founding")).toEqual(serves(false));
-    expect(decide({ host: "selestial-git-branch.vercel.app", pathname: "/founding" }, WITH)).toEqual(serves(false));
+    expect(decide({ host: "selestial-git-branch.vercel.app", pathname: "/founding" }, WITH)).toEqual(serves(true));
   });
 });
 

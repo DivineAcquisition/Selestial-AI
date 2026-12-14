@@ -5,6 +5,8 @@ import { AFTER_SIGN_IN, AUTH, isAuthPath, NEXT_PARAM, safeNext, SIGNED_OUT_ONLY,
 import { protectPrivateLink } from "@/lib/auth/private-links";
 import { decide, hostMap } from "@/lib/hosts";
 import { presenterDemoBuild, presenterDemoServes } from "@/lib/app/presenter-demo";
+import { isProductionDeployment } from "@/lib/seo/crawlers";
+import { recordReferral, referralVisit } from "@/lib/seo/referrals";
 
 const under = (pathname: string, base: string) => pathname === base || pathname.startsWith(`${base}/`);
 
@@ -45,7 +47,14 @@ function privatePage(response: Response) {
 }
 
 export default async function proxy(request: NextRequest, event: NextFetchEvent) {
-  return protectPrivateLink(request.nextUrl, await route(request, event));
+  const response = protectPrivateLink(request.nextUrl, await route(request, event));
+  // A preview or development deployment is never indexed, whatever host it answers on (src/lib/seo/crawlers.ts).
+  if (!isProductionDeployment(process.env)) response.headers.set("x-robots-tag", NOINDEX);
+  // A page load from a search engine or an AI assistant is counted after the response is sent, without delaying it
+  // and without changing it (src/lib/seo/referrals.ts).
+  const visit = response.status < 300 ? referralVisit({ host: request.headers.get("host") ?? request.nextUrl.host, pathname: request.nextUrl.pathname, search: request.nextUrl.search, method: request.method, headers: request.headers, env: process.env }) : null;
+  if (visit) event.waitUntil(recordReferral(visit, request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || request.headers.get("x-real-ip")?.trim() || "unknown"));
+  return response;
 }
 
 async function route(request: NextRequest, event: NextFetchEvent) {

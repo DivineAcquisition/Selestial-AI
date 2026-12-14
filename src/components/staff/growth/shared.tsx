@@ -28,6 +28,7 @@ export const GROWTH_TABS = [
   { href: "/staff/growth/campaigns", label: "Campaigns" },
   { href: "/staff/growth/revenue", label: "Revenue" },
   { href: "/staff/growth/partners", label: "Partners" },
+  { href: "/staff/growth/search", label: "Search" },
 ] as const;
 
 function activeTab(path: string) {
