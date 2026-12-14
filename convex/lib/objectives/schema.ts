@@ -42,7 +42,21 @@ export const dispatchScopeValidator = v.object({
   /** The rolling period the level is judged over, in days (owner decision D12: 7). */
   windowDays: v.number(),
 });
-export const scopeValidator = v.union(recruiterScopeValidator, dispatchScopeValidator);
+export const salesScopeValidator = v.object({
+  kind: v.literal("sales.net_recurring"),
+  /** add: the net change against the start; reach: the total recurring value a month. Amounts are whole cents. */
+  mode: v.union(v.literal("add"), v.literal("reach")),
+  /** Whether Sales may offer discounts inside the company's own rules. */
+  allowDiscounts: v.boolean(),
+});
+export const retentionScopeValidator = v.object({
+  kind: v.literal("retention.recovered_bookings"),
+  /** A customer counts as inactive with no completed visit in this many days and nothing scheduled. */
+  inactiveDays: v.number(),
+  /** The largest discount a counted booking may carry, in percent. */
+  discountCeiling: v.number(),
+});
+export const scopeValidator = v.union(recruiterScopeValidator, dispatchScopeValidator, salesScopeValidator, retentionScopeValidator);
 
 /** One bounded, typed step of a plan. Never free-form model output: the server builds and validates these. */
 export const stepValidator = v.object({
