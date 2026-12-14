@@ -3,6 +3,7 @@
 import { AgentAvatar, STATE } from "@/components/app/agent";
 import { ChevronRight } from "@/components/icons";
 import { useHighlights } from "@/components/motion/changes";
+import { LiveStatus } from "@/components/motion/live";
 import { Skeleton } from "@/components/ui/skeleton";
 import { greeting } from "@/lib/app/format";
 import { cn } from "@/lib/utils";
@@ -40,14 +41,16 @@ function TaskList({ agents, now, timezone, onOpen }: Pick<Props, "agents" | "now
             <span className="min-w-0 flex-1">
               <span className="flex flex-wrap items-center gap-x-2 text-sm font-semibold text-strong">
                 {agent.name}
-                <span
-                  className={cn(
-                    "text-2xs font-medium",
-                    agent.state === "needs_you" ? "text-warning-foreground" : "text-muted-foreground",
-                  )}
-                >
-                  {agent.state === "working" ? "Open task" : STATE[agent.state].label}
-                </span>
+                <LiveStatus value={agent.state}>
+                  <span
+                    className={cn(
+                      "text-2xs font-medium",
+                      agent.state === "needs_you" ? "text-warning-foreground" : "text-muted-foreground",
+                    )}
+                  >
+                    {agent.state === "working" ? "Open task" : STATE[agent.state].label}
+                  </span>
+                </LiveStatus>
               </span>
               {task && (
                 <>

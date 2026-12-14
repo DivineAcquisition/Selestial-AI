@@ -8,6 +8,7 @@ import { ReviewAllDialog } from "@/components/app/approvals/review-all-dialog";
 import { StandingRules } from "@/components/app/approvals/standing-rules";
 import { canManage, useCompany } from "@/components/app/company";
 import { useDetail } from "@/components/app/detail-panel";
+import { LiveGroup, LiveRow, useArrivals } from "@/components/motion/live";
 import { DecisionCard, NoDecisions } from "@/components/app/overview/decision-card";
 import { useApprove } from "@/components/app/screens/overview";
 import { PageHeader } from "@/components/app/shell";
@@ -70,6 +71,9 @@ export function DecisionsScreen({ department }: { department?: string }) {
   const [focusedId, setFocusedId] = useState<string | null>(null);
   const [skipRequest, setSkipRequest] = useState<{ id: string; n: number } | null>(null);
   const shownIds = (decisions ?? []).map((decision) => decision.ref.id as string);
+  // Arrivals are read from the whole queue, so changing a filter never looks like news; a new filter also
+  // starts a fresh group, so rows it hides do not play a "decided" exit.
+  const arrivedIds = useArrivals((all ?? []).map((decision) => decision.ref.id as string));
   const selected = (decisions ?? []).filter((decision) => decision.ref.kind === "approval" && selectedIds.has(decision.ref.id));
   const focused = focusedId && shownIds.includes(focusedId) ? focusedId : null;
   const toggle = (id: string, on: boolean) =>
@@ -131,7 +135,9 @@ export function DecisionsScreen({ department }: { department?: string }) {
       )
     ) : (
       <div className="grid gap-3 xl:grid-cols-2">
+        <LiveGroup key={`${pickedDepartment ?? ""}|${urgency}`} initial={false} mode="popLayout">
         {decisions.map((decision) => (
+          <LiveRow as="div" key={decision.ref.id} arrived={arrivedIds.has(decision.ref.id)} className="min-w-0">
           <DecisionCard
             key={decision.ref.id}
             decision={decision}
@@ -151,7 +157,9 @@ export function DecisionsScreen({ department }: { department?: string }) {
                 }
               : {})}
           />
+          </LiveRow>
         ))}
+        </LiveGroup>
       </div>
     );
   if (department) return list;
