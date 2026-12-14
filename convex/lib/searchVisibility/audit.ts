@@ -111,8 +111,23 @@ export type PageFacts = {
 /** Below this many characters of text in the HTML, a page is likely a shell that needs scripts to show anything. */
 export const THIN_TEXT = 400;
 
-export function analyzePage(input: { url: string; status: number; location?: string | null; robotsHeader?: string | null; contentType?: string | null; html?: string | null }): PageFacts {
+/**
+ * A bot challenge served instead of the page: what a crawler (or a person) gets when an edge rule or a bot setting
+ * challenges it. Cloudflare marks its challenge responses with `cf-mitigated: challenge`, Vercel's with
+ * `x-vercel-mitigated`; the body markers catch one served without the header. Public pages must never be challenged.
+ */
+export function challengeOf(cloudflareMitigated: string | null | undefined, html: string | null | undefined): "cloudflare" | "vercel" | null {
+  if (/challenge/i.test(cloudflareMitigated ?? "")) return "cloudflare";
+  const body = html ?? "";
+  if (/<title>\s*Just a moment\.\.\.\s*<\/title>|\/cdn-cgi\/challenge-platform\/|cf-chl-/i.test(body)) return "cloudflare";
+  if (/Vercel Security Checkpoint/i.test(body)) return "vercel";
+  return null;
+}
+
+export function analyzePage(input: { url: string; status: number; location?: string | null; robotsHeader?: string | null; contentType?: string | null; html?: string | null; cloudflareMitigated?: string | null; vercelMitigated?: string | null }): PageFacts {
   const facts: PageFacts = { url: input.url, status: input.status, location: input.location ?? null, title: null, description: null, canonical: null, noindex: false, structuredData: 0, structuredDataInvalid: 0, headings: 0, textLength: 0, issues: [] };
+  const challenge = input.vercelMitigated && /challenge|deny/i.test(input.vercelMitigated) ? "vercel" : challengeOf(input.cloudflareMitigated, input.html);
+  if (challenge) facts.issues.push(`Served a ${challenge === "vercel" ? "Vercel" : "Cloudflare"} bot challenge instead of the page: crawlers and visitors can't read it.`);
   if (input.status >= 300 && input.status < 400) {
     facts.issues.push(`Redirects (${input.status}) to ${input.location ?? "an unknown address"}: list the final address in the sitemap instead.`);
     return facts;

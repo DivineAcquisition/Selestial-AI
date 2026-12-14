@@ -27,6 +27,8 @@ export const PUBLIC_ALIASES = [
   { name: "NEXT_PUBLIC_GOOGLE_ADS_ID", from: ["GOOGLE_ADS_ID"], shape: /^AW-[0-9]{6,15}$/ },
   { name: "NEXT_PUBLIC_VERCEL_ANALYTICS", from: ["VERCEL_ANALYTICS"], shape: /^1$/ },
   { name: "NEXT_PUBLIC_ATTRIBUTION_COOKIE", from: ["ATTRIBUTION_COOKIE"], shape: /^1$/ },
+  // Turnstile's site key. Site keys are short; a secret key (30 characters or more) is refused here.
+  { name: "NEXT_PUBLIC_TURNSTILE_SITE_KEY", from: ["TURNSTILE_SITE_KEY"], shape: /^[0-3]x[0-9A-Za-z_-]{18,26}$/ },
 ];
 
 /**
