@@ -6,7 +6,7 @@
 import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
 
-import { companyMutation, companyQuery, managerMutation } from "./lib/builders";
+import { entitledBuilders } from "./lib/builders";
 import { featureOn, isRealWork, ownedAsset, queueGeneration } from "./lib/ai/media";
 import { allowanceRow, mediaAllowance, monthKey } from "./lib/ai/usage";
 import { readableArtifact } from "./lib/chat/artifacts";
@@ -16,6 +16,8 @@ import { allow } from "./lib/rateLimit";
 import { text } from "./lib/text";
 import { freshUpload } from "./lib/uploads";
 import { requireAdmitted, fileUrl } from "./lib/files/intake";
+
+const { companyMutation, companyQuery, managerMutation } = entitledBuilders({ feature: "creative_studio" });
 
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const VIDEO_TYPES = ["video/mp4", "video/quicktime", "video/webm"];
@@ -215,6 +217,7 @@ export const regenerate = managerMutation({
 
 /** Stop a job. A queued job never starts; a running video stops being followed, and the provider may still bill it. */
 export const cancel = managerMutation({
+  windDown: true,
   args: { jobId: v.id("mediaJobs") },
   handler: async (ctx, args) => {
     const job = await ctx.db.get(args.jobId);
@@ -241,6 +244,7 @@ export const selectForCampaign = managerMutation({
 
 /** Archive hides an asset from the library. Its file is kept, because compositions and campaigns may point at it. */
 export const archive = managerMutation({
+  windDown: true,
   args: { assetId: v.string() },
   handler: async (ctx, args) => {
     const asset = await ownedAsset(ctx, ctx.companyId, args.assetId);

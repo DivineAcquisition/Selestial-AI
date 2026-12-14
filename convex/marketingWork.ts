@@ -15,7 +15,7 @@ import { pastLessons } from "./marketingReviews";
 import { usageMeter } from "./lib/ai/meter";
 import { finishExecution } from "./lib/billing/executions";
 import { reserveExecution } from "./lib/billing/reserve";
-import { companyQuery, managerMutation } from "./lib/builders";
+import { entitledBuilders } from "./lib/builders";
 import { postToConversation } from "./lib/chat/state";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
@@ -28,6 +28,8 @@ import { postingDays, startCampaignDraft, startContentPlan, stepped } from "./li
 import { CHANNEL_WORDS, CONTENT_CHANNELS, CONTENT_FORMATS, CONTENT_PILLARS, GOAL_WORDS, SERVICE_KIND_WORDS, STAGE_WORDS, STAGES, type Stage } from "./lib/marketing/spec";
 import { businessSettingsOf } from "./lib/settings/business";
 import { literals } from "./lib/statuses";
+
+const { companyQuery, managerMutation } = entitledBuilders({ agent: "marketing" });
 
 const money = (cents: number) => `$${(cents / 100).toFixed(cents % 100 === 0 ? 0 : 2)}`;
 
@@ -54,6 +56,7 @@ export const startPlan = managerMutation({
 
 /** A run that has not started yet can be stopped. Its hold is released; nothing is charged. */
 export const cancelRun = managerMutation({
+  windDown: true,
   args: { runId: v.id("marketingRuns") },
   handler: async (ctx, args) => {
     const run = await ctx.db.get(args.runId);

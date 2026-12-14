@@ -18,7 +18,7 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
-import { managerMutation, managerQuery, ownerMutation } from "./lib/builders";
+import { entitledBuilders } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { owned } from "./lib/access";
@@ -34,6 +34,8 @@ import { onConcern, reviewVisit } from "./lib/quality/workflow";
 import { addEntry } from "./lib/quality/cases";
 import { DAY, MINUTE, QUALITY, SYSTEM } from "./lib/quality/words";
 import { keyFor } from "./quo";
+
+const { managerMutation, managerQuery, ownerMutation } = entitledBuilders({ agent: "quality" });
 
 const UNKNOWN_CAPABILITIES = { readMessages: "unknown", readThreads: "not_used", readCallMetadata: "unknown", readTranscripts: "unknown", readSummaries: "unknown", recordings: "not_used", webhooks: "unknown", send: "not_used" } as const;
 
@@ -72,6 +74,7 @@ export const startQuoReading = ownerMutation({
 
 /** Stops Quality reading a platform. The Quo connection itself, and everything already read, stay. */
 export const stopReading = ownerMutation({
+  windDown: true,
   args: { connectionId: v.id("qualityConnections") },
   handler: async (ctx, args) => {
     const connection = await owned(ctx, args.connectionId);
@@ -476,8 +479,8 @@ async function decideLink(ctx: MutationCtx & { companyId: Id<"companies">; membe
 }
 
 export const link = managerMutation({ args: { associationId: v.id("qualityAssociations"), jobId: v.id("jobs"), note: v.optional(v.string()) }, handler: (ctx, args) => decideLink(ctx, args.associationId, "link", args.jobId, args.note?.slice(0, 300)) });
-export const unlink = managerMutation({ args: { associationId: v.id("qualityAssociations"), note: v.optional(v.string()) }, handler: (ctx, args) => decideLink(ctx, args.associationId, "unlink", undefined, args.note?.slice(0, 300)) });
-export const dismiss = managerMutation({ args: { associationId: v.id("qualityAssociations"), note: v.optional(v.string()) }, handler: (ctx, args) => decideLink(ctx, args.associationId, "dismiss", undefined, args.note?.slice(0, 300)) });
+export const unlink = managerMutation({ windDown: true, args: { associationId: v.id("qualityAssociations"), note: v.optional(v.string()) }, handler: (ctx, args) => decideLink(ctx, args.associationId, "unlink", undefined, args.note?.slice(0, 300)) });
+export const dismiss = managerMutation({ windDown: true, args: { associationId: v.id("qualityAssociations"), note: v.optional(v.string()) }, handler: (ctx, args) => decideLink(ctx, args.associationId, "dismiss", undefined, args.note?.slice(0, 300)) });
 
 /** A link a person corrects later: the comm's association is reopened for review with its history kept. */
 export const reopenAssociation = managerMutation({

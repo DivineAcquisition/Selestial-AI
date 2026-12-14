@@ -13,7 +13,7 @@ import { v } from "convex/values";
 
 import type { Doc } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
-import { companyQuery, managerMutation, ownerMutation } from "./lib/builders";
+import { entitledBuilders } from "./lib/builders";
 import { applyPolicy, LEVEL_WORDS, policyOf } from "./lib/controls/policy";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
@@ -40,6 +40,8 @@ import { walkthroughsBooked } from "./lib/prospector/outcomes";
 import { providerViews } from "./lib/prospector/providers/index";
 import { reviewState } from "./lib/prospector/gate";
 import { adjustStrategyAs, cleanStrategy, findMoreAs, OUTREACH_ACTIONS, serviceNames, strategyArgs } from "./lib/prospector/strategy";
+
+const { companyQuery, managerMutation, ownerMutation } = entitledBuilders({ agent: "prospector" });
 
 type Ctx = QueryCtx | MutationCtx;
 
@@ -335,6 +337,7 @@ export const reviseFirstEmail = ownerMutation({
 
 /** Pauses first emails for a number of days. Research, replies and the handoff to Sales continue. */
 export const pauseOutreach = managerMutation({
+  windDown: true,
   args: { days: v.number() },
   handler: async (ctx, args) => {
     const row = await settingsOf(ctx, ctx.companyId);

@@ -14,7 +14,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { owned } from "./lib/access";
 import { noticeInApp } from "./lib/activation/notices";
-import { managerMutation } from "./lib/builders";
+import { entitledBuilders } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { agentState, requireAgent, switchedOn } from "./lib/marketing/access";
@@ -27,6 +27,8 @@ import { weekOf, weeklyVerdict, type Verdict } from "./lib/marketing/review";
 import type { Step } from "./lib/marketing/schema";
 import { handOffFor } from "./lib/marketing/workspace";
 import { queueReads } from "./marketingResults";
+
+const { managerMutation } = entitledBuilders({ agent: "marketing" });
 
 const dayIn = (at: number, timezone: string) => new Intl.DateTimeFormat("en-CA", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(at));
 export const weekNow = (company: Doc<"companies">, now = Date.now()) => weekOf(dayIn(now, company.timezone));

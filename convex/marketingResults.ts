@@ -13,7 +13,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { owned } from "./lib/access";
-import { companyQuery, managerMutation } from "./lib/builders";
+import { entitledBuilders } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { activeConnection } from "./lib/google/connection";
@@ -28,6 +28,8 @@ import { CHANNEL_WORDS, PLATFORM_STATUS_WORDS, PLATFORM_STATUSES, type Channel }
 import { setupOf } from "./lib/marketing/records";
 import { isManager, isOwner } from "./lib/roles";
 import { literals } from "./lib/statuses";
+
+const { companyQuery, managerMutation } = entitledBuilders({ agent: "marketing" });
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -183,6 +185,7 @@ export const enterResults = managerMutation({
 
 /** Removes a row that was typed in or imported. What Google or Meta reported is replaced at the next read instead. */
 export const removeResult = managerMutation({
+  windDown: true,
   fullPlan: true,
   args: { resultId: v.id("marketingResults") },
   handler: async (ctx, args) => {

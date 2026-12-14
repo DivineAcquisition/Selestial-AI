@@ -11,7 +11,7 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
-import { companyQuery, managerMutation, ownerMutation } from "./lib/builders";
+import { entitledBuilders } from "./lib/builders";
 import { notFound, userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { AD_LIMITS, campaignProblem, distinct, draftCopy } from "./lib/google/adDrafts";
@@ -30,6 +30,8 @@ import { enqueueRun } from "./lib/sales/runs";
 import { text } from "./lib/text";
 import { phoneKeyOf } from "./lib/compliance/recipients";
 
+const { companyQuery, managerMutation, ownerMutation } = entitledBuilders({ agent: "marketing" });
+
 const DAY = 86_400_000;
 /** The most a draft may ask for per day, in cents. A larger budget is set in Google Ads by the Owner. */
 export const MAX_DAILY_BUDGET_CENTS = 50_000;
@@ -41,6 +43,7 @@ export const MAX_DAILY_BUDGET_CENTS = 50_000;
  * Making a new key retires the old one.
  */
 export const rotateLeadKey = ownerMutation({
+  windDown: true,
   fullPlan: true,
   args: {},
   handler: async (ctx) => {
