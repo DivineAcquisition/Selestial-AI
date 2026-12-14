@@ -30,6 +30,11 @@ type Row = { topic: string; them: string; selestial: string };
 export type Competitor = {
   id: CompareId;
   name: string;
+  /**
+   * The initials on its tile. Selestial shows no other company's logo: their logos are their trademarks, and a
+   * row of them would read like the integrations wall. The tile is neutral grey with the name written beside it.
+   */
+  monogram: string;
   /** The migration source it maps to (convex/lib/migration/sources.ts). */
   source: Extract<Source, "jobber" | "housecall_pro" | "bookingkoala">;
   /** One line: what kind of product it is. */
@@ -80,6 +85,7 @@ export const COMPETITORS: Record<CompareId, Competitor> = {
   jobber: {
     id: "jobber",
     name: "Jobber",
+    monogram: "J",
     source: "jobber",
     kind: "Field service management software",
     summary:
@@ -97,6 +103,7 @@ export const COMPETITORS: Record<CompareId, Competitor> = {
   "housecall-pro": {
     id: "housecall-pro",
     name: "Housecall Pro",
+    monogram: "HP",
     source: "housecall_pro",
     kind: "Field service software for home service businesses",
     summary: "Housecall Pro is software for home service businesses across many trades to run scheduling, dispatching, invoicing and payments.",
@@ -113,6 +120,7 @@ export const COMPETITORS: Record<CompareId, Competitor> = {
   bookingkoala: {
     id: "bookingkoala",
     name: "BookingKoala",
+    monogram: "BK",
     source: "bookingkoala",
     kind: "Online booking platform for service businesses",
     summary: "BookingKoala is an online booking platform for service businesses, cleaning companies among them: booking forms for your website, scheduling and online payments.",
@@ -128,6 +136,68 @@ for (const competitor of [COMPETITORS.jobber, COMPETITORS["housecall-pro"]]) com
 export function competitor(id: string): Competitor | null {
   return (COMPARE_IDS as readonly string[]).includes(id) ? COMPETITORS[id as CompareId] : null;
 }
+
+/**
+ * At a glance: Selestial and all three products in one short table, for /compare and the top of each page.
+ * Every cell restates a fact already on the full pages (the summaries, AI lines and sources above); a "yes" or
+ * "no" is only given where the maker's own pages say so. Where they say nothing, the cell says that.
+ */
+export type GlanceMark = "yes" | "no" | "not_described";
+export type GlanceCell = { mark: GlanceMark | null; text: string };
+export type GlanceColumn = "selestial" | CompareId;
+export const GLANCE_COLUMNS: readonly GlanceColumn[] = ["selestial", ...COMPARE_IDS];
+
+const NOT_DESCRIBED: GlanceCell = { mark: "not_described", text: "Not described on its pages" };
+
+export const AT_A_GLANCE: { topic: string; cells: Record<GlanceColumn, GlanceCell> }[] = [
+  {
+    topic: "Built for",
+    cells: {
+      selestial: { mark: null, text: "Cleaning companies only" },
+      jobber: { mark: null, text: "Many service trades, cleaning among them" },
+      "housecall-pro": { mark: null, text: "Many home service trades" },
+      bookingkoala: { mark: null, text: "Service businesses that take bookings online" },
+    },
+  },
+  {
+    topic: "Who does the daily work",
+    cells: {
+      selestial: { mark: null, text: `${released.length} AI agents, from your own records` },
+      jobber: { mark: null, text: "Your team, in Jobber" },
+      "housecall-pro": { mark: null, text: "Your team, in Housecall Pro" },
+      bookingkoala: { mark: null, text: "Customers book; your team does the rest" },
+    },
+  },
+  {
+    topic: "AI answers customer texts",
+    cells: {
+      selestial: { mark: "yes", text: "Sales and Care, by text and email" },
+      jobber: { mark: "yes", text: "AI Receptionist" },
+      "housecall-pro": { mark: "yes", text: "CSR AI, also chat" },
+      bookingkoala: NOT_DESCRIBED,
+    },
+  },
+  {
+    topic: "AI answers phone calls",
+    cells: {
+      selestial: { mark: "no", text: "Not today: text and email" },
+      jobber: { mark: "yes", text: "AI Receptionist" },
+      "housecall-pro": { mark: "yes", text: "CSR AI, an optional add-on" },
+      bookingkoala: NOT_DESCRIBED,
+    },
+  },
+  {
+    topic: "Scheduling and payments",
+    cells: {
+      selestial: { mark: "yes", text: "Payments into your own Stripe account" },
+      jobber: { mark: "yes", text: "Quotes, scheduling, invoicing, payments" },
+      "housecall-pro": { mark: "yes", text: "Scheduling, dispatch, invoicing, payments" },
+      bookingkoala: { mark: "yes", text: "Booking forms, scheduling, online payments" },
+    },
+  },
+];
+
+export const GLANCE_MOVING = "Moving from any of them is an export, not a connection: download your records as CSV files and Selestial's guided import reads them.";
 
 /** The kinds of records, in the order the migration offers them. */
 const ORDER: readonly Dataset[] = ["clients", "properties", "upcoming", "recurring", "cleaners", "invoices", "services", "quotes"];
