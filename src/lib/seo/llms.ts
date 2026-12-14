@@ -112,7 +112,7 @@ export function siteLlmsTxt(map: HostMap, fallbackOrigin: string): string {
     `- [The agents](${url("/agents")})`,
     `- [Pricing](${url(PRICING_PATH)})`,
     `- [Integrations](${url(INTEGRATIONS_PATH)})`,
-    `- [Compare](${url(COMPARE_PATH)}): Selestial beside Jobber, Housecall Pro, BookingKoala, Launch27 and ZenMaid.`,
+    `- [Compare](${url(COMPARE_PATH)}): Selestial beside Jobber, Housecall Pro and BookingKoala.`,
     `- [Book a call](${url(BOOK_CALL_PATH)}): talk with the team about the right setup.`,
     `- [Security](${url("/security")})`,
     `- [Privacy notice](${url("/privacy")})`,

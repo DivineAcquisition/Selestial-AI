@@ -7,7 +7,7 @@ import { SOURCE_CARDS } from "../../../convex/lib/migration/sources";
 import { PUBLIC_PAGES } from "../seo/public-pages";
 import { CHECKED_ON, COMPARE_IDS, COMPARE_PATH, COMPETITORS, SELESTIAL, compareFaq, comparePath, moving } from "./compare";
 
-const OWN_DOMAIN: Record<string, string> = { jobber: "getjobber.com", "housecall-pro": "housecallpro.com", bookingkoala: "bookingkoala.com", launch27: "launch27.com", zenmaid: "zenmaid.com" };
+const OWN_DOMAIN: Record<string, string> = { jobber: "getjobber.com", "housecall-pro": "housecallpro.com", bookingkoala: "bookingkoala.com" };
 
 describe("comparison pages", () => {
   it("describes each product only from its maker's own pages", () => {
@@ -52,7 +52,7 @@ describe("comparison pages", () => {
       expect(move.documented.length, id).toBe(verified);
     }
     expect(moving("jobber").noExport).toEqual(["cleaners"]);
-    expect(moving("launch27").documented).toEqual([]);
+    expect(moving("bookingkoala").documented).toEqual(["clients", "invoices"]);
   });
 
   it("states Selestial's price from the catalog", () => {

@@ -36,10 +36,12 @@ describe("the public site's llms.txt", () => {
     const end = text.indexOf("## ", start + 3);
     expect(start).toBeGreaterThan(0);
     const outside = text.slice(0, start) + text.slice(end).replace(/^- \[Compare\].*$/m, "");
-    for (const name of ["Jobber", "Housecall", "BookingKoala", "Launch27", "ZenMaid"]) {
+    for (const name of ["Jobber", "Housecall", "BookingKoala"]) {
       expect(outside.toLowerCase(), name).not.toContain(name.toLowerCase());
       expect(text.slice(start, end), name).toContain(name);
     }
+    // Migration sources without a comparison page are not named at all.
+    for (const name of ["Launch27", "ZenMaid"]) expect(text.toLowerCase(), name).not.toContain(name.toLowerCase());
     const connections = text.slice(text.indexOf("## Connections"), text.indexOf("## ", text.indexOf("## Connections") + 3));
     expect(connections).not.toMatch(/jobber|housecall|bookingkoala|launch27|zenmaid/i);
     // No percentages, star ratings or counts of customers.

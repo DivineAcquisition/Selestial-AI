@@ -97,7 +97,7 @@ there's no public video page, and the changelog isn't written as articles.
 
 ## Comparison pages
 
-`/compare` and `/compare/<product>` (Jobber, Housecall Pro, BookingKoala, Launch27, ZenMaid), from
+`/compare` and `/compare/<product>` (Jobber, Housecall Pro and BookingKoala), from
 `src/lib/marketing/compare.ts`. The Owner's decision of December 14, 2026: competitors may be named on these pages
 to compare products. Elsewhere they stay named only inside the signed-in migration, and they are never presented as
 integrations: each page says there is no live connection and moving over is an export and an import.

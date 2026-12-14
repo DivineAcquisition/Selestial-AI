@@ -20,7 +20,7 @@ export const COMPARE_PATH = "/compare";
 export const CHECKED_ON = "2026-12-14";
 export const CHECKED_ON_WORDS = "December 14, 2026";
 
-export const COMPARE_IDS = ["jobber", "housecall-pro", "bookingkoala", "launch27", "zenmaid"] as const;
+export const COMPARE_IDS = ["jobber", "housecall-pro", "bookingkoala"] as const;
 export type CompareId = (typeof COMPARE_IDS)[number];
 
 export const comparePath = (id: CompareId) => `${COMPARE_PATH}/${id}`;
@@ -31,7 +31,7 @@ export type Competitor = {
   id: CompareId;
   name: string;
   /** The migration source it maps to (convex/lib/migration/sources.ts). */
-  source: Extract<Source, "jobber" | "housecall_pro" | "bookingkoala" | "launch27" | "zenmaid">;
+  source: Extract<Source, "jobber" | "housecall_pro" | "bookingkoala">;
   /** One line: what kind of product it is. */
   kind: string;
   /** What it is, from its maker's own pages. */
@@ -121,31 +121,6 @@ export const COMPETITORS: Record<CompareId, Competitor> = {
     rows: bookingRows("BookingKoala", "Service businesses that take bookings online; cleaning is one of them."),
     fitsBetter: [BOOKING_ONLY, OPERATE],
   },
-  launch27: {
-    id: "launch27",
-    name: "Launch27",
-    source: "launch27",
-    kind: "Online booking software for maid services",
-    summary: "Launch27 is online booking software for maid and cleaning services: customers book from your website, with recurring automatic charging, a client login, text reminders and frequency discounts.",
-    ai: null,
-    sources: [
-      { label: "Launch27: features", url: "https://www.launch27.com/software-features/" },
-      { label: "Launch27: maid companies", url: "https://www.launch27.com/maid-companies/" },
-    ],
-    rows: bookingRows("Launch27", "Maid and cleaning services that take bookings on their website."),
-    fitsBetter: [BOOKING_ONLY, OPERATE],
-  },
-  zenmaid: {
-    id: "zenmaid",
-    name: "ZenMaid",
-    source: "zenmaid",
-    kind: "Scheduling software for maid services",
-    summary: "ZenMaid is scheduling software for maid services: recurring appointments, automated reminders, and a mobile app for owners and cleaners.",
-    ai: null,
-    sources: [{ label: "ZenMaid: home page", url: "https://www.zenmaid.com/" }],
-    rows: bookingRows("ZenMaid", "Maid services that schedule recurring cleans."),
-    fitsBetter: [BOOKING_ONLY, OPERATE],
-  },
 };
 
 for (const competitor of [COMPETITORS.jobber, COMPETITORS["housecall-pro"]]) competitor.rows = fieldServiceRows(competitor.name, competitor.ai!);
@@ -181,7 +156,7 @@ export const COMPARE_HUB = {
   title: "Selestial compared",
   headline: "Software you run, or agents that run the work.",
   lead: "Most cleaning companies run on scheduling, booking or field service software that their team operates every day. Selestial gives cleaning companies AI agents that carry that work forward from their own records, within the permissions the owner sets. Here's how it compares with the software owners ask us about most, including where the other product may suit you better.",
-  description: "How Selestial's AI agents for cleaning companies compare with Jobber, Housecall Pro, BookingKoala, Launch27 and ZenMaid: what each is built for, how the work gets done, AI, and moving your records over.",
+  description: "How Selestial's AI agents for cleaning companies compare with Jobber, Housecall Pro and BookingKoala: what each is built for, how the work gets done, AI, and moving your records over.",
 } as const;
 
 /** Questions each comparison page answers, from the facts above. */
