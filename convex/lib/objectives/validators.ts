@@ -2,6 +2,8 @@ import { v } from "convex/values";
 
 import { CARE_KIND } from "./care";
 import { DISPATCH_KIND } from "./dispatch";
+import { MARKETING_KIND } from "./marketing";
+import { PROSPECTOR_KIND } from "./prospector";
 import { QUALITY_KIND } from "./quality";
 import { RECRUITER_KIND } from "./recruiter";
 import { RETENTION_KIND } from "./retention";
@@ -63,6 +65,20 @@ export const requestValidator = v.union(
     target: v.number(),
     hours: v.optional(v.number()),
     deadline: v.optional(deadlineValidator),
+    request: v.optional(v.string()),
+  }),
+  v.object({
+    kind: v.literal(MARKETING_KIND),
+    /** Bookings through campaigns. */
+    target: v.number(),
+    deadline: deadlineValidator,
+    request: v.optional(v.string()),
+  }),
+  v.object({
+    kind: v.literal(PROSPECTOR_KIND),
+    /** Businesses with a first walkthrough booked. */
+    target: v.number(),
+    deadline: deadlineValidator,
     request: v.optional(v.string()),
   }),
 );

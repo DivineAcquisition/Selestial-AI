@@ -76,7 +76,11 @@ export const qualityScopeValidator = v.object({
   hours: v.number(),
   windowDays: v.number(),
 });
-export const scopeValidator = v.union(recruiterScopeValidator, dispatchScopeValidator, salesScopeValidator, retentionScopeValidator, careScopeValidator, qualityScopeValidator);
+/** Marketing: bookings through a launched campaign's own link. Nothing to set: campaigns are approved one by one. */
+export const marketingScopeValidator = v.object({ kind: v.literal("marketing.campaign_bookings") });
+/** Prospector: first walkthroughs after a handoff to Sales. Its targets, limit and outreach level stay in its own setup. */
+export const prospectorScopeValidator = v.object({ kind: v.literal("prospector.walkthroughs") });
+export const scopeValidator = v.union(recruiterScopeValidator, dispatchScopeValidator, salesScopeValidator, retentionScopeValidator, careScopeValidator, qualityScopeValidator, marketingScopeValidator, prospectorScopeValidator);
 
 /** One bounded, typed step of a plan. Never free-form model output: the server builds and validates these. */
 export const stepValidator = v.object({

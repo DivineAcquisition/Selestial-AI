@@ -11,6 +11,7 @@ import { PageHeader, Panel } from "@/components/app/shell";
 import { useNow } from "@/components/app/use-now";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -98,6 +99,16 @@ export function ObjectiveDetail({ objectiveId }: { objectiveId: Id<"objectives">
                 <p className="text-xl font-semibold tabular-nums text-strong">{Math.max(0, data.target - data.actual)}</p>
                 <p className="text-xs text-muted-foreground">Still to go</p>
               </li>
+            </ol>
+          ) : null}
+          {data.stages ? (
+            <ol className={cn("mt-4 grid gap-2 text-center", data.stages.length === 3 ? "grid-cols-3" : "grid-cols-2")} aria-label="Where things stand">
+              {data.stages.map((stage, index) => (
+                <li key={stage.label} className={index === data.stages!.length - 1 ? "rounded-xl bg-brand-500/8 p-3" : "rounded-xl bg-muted/50 p-3"}>
+                  <p className="text-xl font-semibold tabular-nums text-strong">{stage.value}</p>
+                  <p className="text-xs text-muted-foreground">{stage.label}</p>
+                </li>
+              ))}
             </ol>
           ) : null}
           {data.unit === "cents" ? (
@@ -216,7 +227,7 @@ export function ObjectiveDetail({ objectiveId }: { objectiveId: Id<"objectives">
 
       <Panel title="Evidence and usage">
         <ul className="grid gap-1 text-sm">
-          {data.evidence.length === 0 ? <li className="text-muted-foreground">{data.unit === "%" ? standingWords(data.kind).empty : data.kind === "sales.net_recurring" ? "No recurring plan has changed since the start yet. New, grown, shrunk, paused and ended plans show here." : data.kind === "retention.recovered_bookings" ? "No booking from a past customer yet. Bookings that follow return outreach show here, counted or not, with the reason." : "Nothing counted yet. Only records that meet the objective count: a cleaner a person has marked ready, in your area and availability."}</li> : null}
+          {data.evidence.length === 0 ? <li className="text-muted-foreground">{data.unit === "%" ? standingWords(data.kind).empty : data.kind === "sales.net_recurring" ? "No recurring plan has changed since the start yet. New, grown, shrunk, paused and ended plans show here." : data.kind === "retention.recovered_bookings" ? "No booking from a past customer yet. Bookings that follow return outreach show here, counted or not, with the reason." : data.kind === "marketing.campaign_bookings" ? "No booking through a campaign yet. Bookings that came through a launched campaign's link show here, each once." : data.kind === "prospector.walkthroughs" ? "No walkthrough booked yet. Each business shows here once, when its first walkthrough after the handoff to Sales is on the calendar." : "Nothing counted yet. Only records that meet the objective count: a cleaner a person has marked ready, in your area and availability."}</li> : null}
           {data.evidence.map((row) => (
             <li key={row.id} className={row.active ? "" : "text-muted-foreground line-through"}>
               {row.words} {row.via ? <span className="text-xs text-muted-foreground">({row.via})</span> : null}
@@ -320,13 +331,16 @@ type Scope =
   | { kind: "sales.net_recurring"; mode: "add" | "reach"; allowDiscounts: boolean }
   | { kind: "retention.recovered_bookings"; inactiveDays: number; discountCeiling: number }
   | { kind: "care.first_response"; minutes: number; windowDays: number }
-  | { kind: "quality.review_coverage"; hours: number; windowDays: number };
+  | { kind: "quality.review_coverage"; hours: number; windowDays: number }
+  | { kind: "marketing.campaign_bookings" }
+  | { kind: "prospector.walkthroughs" };
 
 function ChangePanel({ open, onOpen, objectiveId, revision, current }: { open: boolean; onOpen: (open: boolean) => void; objectiveId: Id<"objectives">; revision: number; current: { target: number; scope: Scope | null }; timezone: string }) {
   const coverage = current.scope?.kind === "dispatch.coverage";
   const care = current.scope?.kind === "care.first_response";
   const reviews = current.scope?.kind === "quality.review_coverage";
   const standard = coverage || care || reviews;
+  const hiring = current.scope?.kind === "recruiter.ready_cleaners";
   const sales = current.scope?.kind === "sales.net_recurring";
   const winBack = current.scope?.kind === "retention.recovered_bookings";
   const money = sales || winBack;
@@ -357,7 +371,7 @@ function ChangePanel({ open, onOpen, objectiveId, revision, current }: { open: b
   const change = {
     ...((money ? Math.round(Number(target) * 100) : Number(target)) !== current.target ? { target: money ? Math.round(Number(target) * 100) : Number(target) } : {}),
     ...(date ? { deadline: { kind: "date" as const, date } } : {}),
-    ...(!standard && !money && Number(minWeekdays) !== was.minWeekdays ? { minWeekdays: Number(minWeekdays) } : {}),
+    ...(hiring && Number(minWeekdays) !== was.minWeekdays ? { minWeekdays: Number(minWeekdays) } : {}),
     ...(sales && allowDiscounts !== was.allowDiscounts ? { allowDiscounts } : {}),
     ...(winBack && Number(discountCeiling) !== was.discountCeiling ? { discountCeiling: Number(discountCeiling) } : {}),
     ...(coverage && Number(leadHours) !== was.leadHours ? { leadHours: Number(leadHours) } : {}),
@@ -422,7 +436,7 @@ function ChangePanel({ open, onOpen, objectiveId, revision, current }: { open: b
             Hours ahead
             <input className={field} type="number" min={1} max={168} value={leadHours} onChange={(event) => setLeadHours(event.target.value)} />
           </label>
-        ) : (
+        ) : hiring ? (
           <label className="grid gap-1 text-sm">
             Weekdays available
             <select className={field} value={minWeekdays} onChange={(event) => setMinWeekdays(event.target.value)}>
@@ -432,7 +446,7 @@ function ChangePanel({ open, onOpen, objectiveId, revision, current }: { open: b
               <option value="5">Monday to Friday</option>
             </select>
           </label>
-        )}
+        ) : null}
       </div>
       <label className="grid gap-1 text-sm">
         Why
