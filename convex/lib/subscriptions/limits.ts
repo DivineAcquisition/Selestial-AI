@@ -146,23 +146,20 @@ export async function overLimits(ctx: Ctx, companyId: Id<"companies">, plan: Pla
  */
 export async function grantLaunchExemptions(ctx: MutationCtx, now: number): Promise<number> {
   let granted = 0;
-  // Neither companies nor billing accounts are indexed by plan, so companies are read in pages.
-  let cursor: string | null = null;
-  for (;;) {
-    const page: { page: Doc<"companies">[]; continueCursor: string; isDone: boolean } = await ctx.db.query("companies").paginate({ cursor, numItems: 200 });
-    for (const company of page.page) {
-      const plan = verifiedPlan(company);
-      if (!plan || !EXEMPT_PLANS.includes(plan) || company.deletedAt !== undefined) continue;
-      if (await exemptionOf(ctx, company._id)) continue;
-      const account = await ctx.db
-        .query("billingAccounts")
-        .withIndex("by_company_env", (q) => q.eq("companyId", company._id))
-        .first();
-      await ctx.db.insert("planLimitExemptions", { companyId: company._id, since: now, source: "pre_essentials_launch", plan, ...(account?.autumnPlanId ? { autumnPlanId: account.autumnPlanId } : {}) });
-      granted += 1;
-    }
-    if (page.isDone) break;
-    cursor = page.continueCursor;
+  // Neither companies nor billing accounts are indexed by plan, so every company is read, in one pass inside this one
+  // transaction: the exemption is granted at the launch moment, for exactly the companies on Operate or Expand then.
+  // Streamed, not paginated: Convex allows one paginated call per function, so a second page would throw. A company
+  // count past the transaction's read limits fails the release as a whole, and nothing is half-granted.
+  for await (const company of ctx.db.query("companies")) {
+    const plan = verifiedPlan(company);
+    if (!plan || !EXEMPT_PLANS.includes(plan) || company.deletedAt !== undefined) continue;
+    if (await exemptionOf(ctx, company._id)) continue;
+    const account = await ctx.db
+      .query("billingAccounts")
+      .withIndex("by_company_env", (q) => q.eq("companyId", company._id))
+      .first();
+    await ctx.db.insert("planLimitExemptions", { companyId: company._id, since: now, source: "pre_essentials_launch", plan, ...(account?.autumnPlanId ? { autumnPlanId: account.autumnPlanId } : {}) });
+    granted += 1;
   }
   return granted;
 }
