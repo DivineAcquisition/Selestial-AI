@@ -111,7 +111,8 @@ const failures = [];
 async function check(name, run, { viewport = { width: 1280, height: 900 }, reducedMotion = "no-preference" } = {}) {
   // INTERACTION_ONLY=<words> runs only the checks whose name contains them, while working on one screen.
   if (process.env.INTERACTION_ONLY && !name.includes(process.env.INTERACTION_ONLY)) return;
-  const context = await browser.newContext({ viewport, reducedMotion });
+  // Screenshots are for people to read, so they are taken at twice the pixel density.
+  const context = await browser.newContext({ viewport, reducedMotion, deviceScaleFactor: shots ? 2 : 1 });
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (error) => errors.push(String(error)));
@@ -1114,6 +1115,7 @@ await check("care Workflows canvas: a check-in added from the palette needs its 
   await open(page, "care", "#workflows");
   const panel = page.locator('[role="tabpanel"]:not([hidden])');
   await onCanvas(page, "Send check-in 3").waitFor();
+  if (shots) await page.getByRole("region", { name: "Complaint handling builder" }).screenshot({ path: path.join(shots, "builder-canvas-care-opening.png") });
   same(await page.getByRole("button", { name: "Add Straight to the Owner" }).getAttribute("aria-disabled"), "true", "a second Owner step");
   await page.getByRole("button", { name: "Add Send a check-in" }).click();
   await onCanvas(page, "Send check-in 4").waitFor();
@@ -1122,7 +1124,11 @@ await check("care Workflows canvas: a check-in added from the palette needs its 
   await page.getByRole("button", { name: "Add Wait" }).click();
   await onCanvas(page, "Wait before update 5").waitFor();
   same(await problems.count(), 0, "nothing is left that Care can't run");
-  await onCanvas(page, "Straight to the Owner").click();
+  // The view followed the new Wait down the canvas, so the Owner's step is reached from the keyboard, which brings it
+  // back into view.
+  await onCanvas(page, "Straight to the Owner").focus();
+  await page.keyboard.press("Enter");
+  truthy(await page.getByRole("complementary", { name: "Selected step" }).getByText("Straight to the Owner").isVisible(), "the Owner's step is selected");
   await page.keyboard.press("Delete");
   await page.waitForTimeout(200);
   same(await onCanvas(page, "Straight to the Owner").count(), 1, "the Owner's step after Delete");
