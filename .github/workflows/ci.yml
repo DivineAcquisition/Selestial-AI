@@ -24,12 +24,13 @@ on:
 permissions:
   contents: read
 
-# A newer commit on the same branch or pull request supersedes the older run. On main the older commit's
-# production build then stops at the release gate (its check reads "cancelled", and the commit is no longer the
-# branch head); the newer commit is built and released instead. CI never deploys, so cancelling it is always safe.
+# A pull request's newer push replaces its older run: only the latest push matters there. On main, every commit
+# gets its own group and its run always finishes: the release gate (scripts/release-gate.mjs) deploys a commit
+# only when its own checks passed, so a run cancelled by the next merge used to stop that commit's production
+# build (#325 and #323 on 14 Dec 2026). A per-commit group also never queues behind, or replaces, another run.
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.event_name == 'pull_request' && format('ci-pr-{0}', github.ref) || format('ci-main-{0}', github.sha) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   NEXT_TELEMETRY_DISABLED: "1"
