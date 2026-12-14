@@ -20,7 +20,7 @@ example Quality for early users) add to its plan. Nothing in this document chang
 | Marketing | | | Yes | Yes | |
 | Care (`customer-care`) | | | Yes | Yes | |
 | Quality | | | Bonus only | Yes | Early users keep it through `agentBonuses`. |
-| Prospector | | | Commitment only | Yes | Not released: refused on every plan until it is. Moved to Expand on December 14, 2026; see "Prospector". |
+| Prospector | | | | Yes | Not released: refused on every plan until it is. Moved to Expand on December 14, 2026; see "Prospector". |
 
 | Feature | Plans |
 |---|---|
@@ -105,20 +105,10 @@ address.
 
 ## Prospector
 
-Decided December 14, 2026 (Owner, "Expand only and honor existing"):
-
-- `AGENT_CATALOG.prospector.plans` is `["expand"]`. A new Operate subscription does not gain it.
-- Operate companies that subscribed before the change keep it as a recorded, versioned grant:
-  `PROSPECTOR_OPERATE_COMMITMENT` (`convex/lib/billing/catalog.ts`, version `2026-12-14.1`). The billing sync
-  writes `agentBonuses: { agent: "prospector", reason: "operate_commitment", since, version }` once for an
-  Operate subscription that started before `before`, and records `billing.commitment_recorded`. The grant
-  applies only on Operate or Expand (`bonusApplies`), and only once Prospector is released: until then it
-  opens nothing.
-- `PROSPECTOR_OPERATE_COMMITMENT.before` is the end of the ship day, December 14, 2026, Pacific time
-  (08:00 UTC on December 15): an Operate subscription that started before then holds the commitment.
-- **Not done:** the Autumn catalog still lists Prospector on Operate. Pushing the catalog change is a live
-  billing change and needs the Owner's approval. The public pricing page reads `publicCatalog.ts` and shows
-  Prospector with Expand after deploy.
+Decided December 14, 2026 (Owner): **Expand only.** `AGENT_CATALOG.prospector.plans` is `["expand"]`. No
+Operate company has it, including those that subscribed while Operate listed it as coming soon: no grant is
+recorded. Prospector was never released, so no company loses work it was doing. The Autumn catalog follows
+(see `docs/billing/09-catalog-process.md`).
 
 ## Tests
 
@@ -139,9 +129,10 @@ The full suite (5,059 tests), `tsc` for the backend and the web app, and ESLint 
 The plan-policy change adds:
 
 - `convex/planPolicy.test.ts`: an independent expected table (plan × agent), upgrade targets with Launch
-  public and not, no price for a waitlist plan, `needs_plan`, unknown plan ids, `operationVerdict`, the
-  Prospector commitment (unit and through the billing sync), `billing.entitlements` and `planScope` as
-  served, Staff › Effective access, and a queued agent message refused after a downgrade.
+  public and not, no price for a waitlist plan, `needs_plan`, unknown plan ids, `operationVerdict`,
+  `billing.entitlements` and `planScope` as
+  served, Staff › Effective access, a queued agent message refused after a downgrade, and Prospector on Expand
+  alone (no grant for earlier Operate subscriptions).
 - `convex/objectivesLimit.test.ts`: the objective limit on start and resume.
 - `convex/chatToolCoverage.test.ts`: every Chat write tool names its specialist or is on the reviewed list;
   Launch is offered no Retention, Care, Marketing, Quality or Prospector tools.
@@ -152,7 +143,6 @@ The plan-policy change adds:
 
 ## Open decisions
 
-- **Autumn catalog for Prospector** (see "Prospector"): pending the Owner's approval.
 - **Enterprise**: no contract terms are modelled; Enterprise stays on its waitlist.
 
 ## Not verified yet
@@ -169,12 +159,8 @@ The plan-policy change adds:
 
 - **Rollout:** ships with the normal deploy. It only refuses writes the plan never included. Check after
   deploy that no paying company holds records in an agent its plan leaves out (Staff console, by agent).
-- **Plan-policy rollout**, in this order: (1) the cutoff is set to the ship day; (2) deploy;
-  (3) after the next billing sync, check Staff › Effective access for each Operate company: a Prospector grant
-  where it subscribed before the change, none after; check that no company with live work reads `needs_plan`;
-  check objective counts against the new limits (none are stopped: only new starts and resumes are held);
-  (4) only then, with the Owner's approval, push the Autumn catalog change.
+- **Plan-policy rollout**, in this order: (1) deploy; (2) check Staff › Effective access: no company with live
+  work reads `needs_plan`, and objective counts sit within the new limits (none are stopped: only new starts and
+  resumes are held); (3) push the Autumn catalog change (Prospector off Operate) through the drift check.
 - **Rollback:** revert the commit. Never remove the agents' own runner checks while doing so: those predate
-  this change and stay in place either way. Reverting the plan-policy change leaves the recorded Prospector
-  grants in place (they are only read while Prospector is released, so they are harmless); do not delete them,
-  since they record a commitment.
+  this change and stay in place either way.

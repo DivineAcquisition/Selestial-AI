@@ -634,7 +634,7 @@ export const COMPANY_TOMBSTONE_KEEPS: Readonly<Record<string, string>> = {
   billingLockedAt: "Billing: set and cleared only by billing (convex/billingLock.ts).",
   billingStoppedAt: "Billing: set and cleared only by billing (convex/billingLock.ts).",
   plan: "Billing: the verified plan, written only by billing sync; Staff › Account Economics shows it.",
-  agentBonuses: "Billing: the early-user Quality grant and the Prospector commitment, written only by billing sync.",
+  agentBonuses: "Billing: the early-user Quality grant, written only by billing sync.",
   excludeFromCounts: "Keeps a test or demo company out of public counts. Not personal.",
   servicesMigratedAt: "Marks the one-time services migration done, so it never runs on the tombstone.",
   createdAt: "Required. When the company was created. Not personal.",

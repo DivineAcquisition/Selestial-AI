@@ -15,11 +15,10 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { accountFor, agentVerdict, billingState, BLOCK_WORDS, customerIdFor, featureVerdict, verifiedPlan } from "./lib/billing/access";
 import { attach, attachBody, finalizeLock, openPortal, previewAttach, setupPayment, updateSubscription, type RawInvoice } from "./lib/billing/autumn";
-import { AGENT_CATALOG, AGENT_IDS, agentReleased, APPROVED_INCLUDED_CREDITS, AUTUMN, BOTH_PLANS_INCLUDE, CREDIT_PACKS, type CreditPack, EARLY_OFFER, FREE_CAP_WORDS, FULL_PLANS, HOLIDAY_OFFER, isFreeAutumnPlan, isFullPlan, lostOnChange, PLAN_FEATURES, PLAN_IDS, planIncludesAgent, planIncludesFeature, PLANS, PROSPECTOR_OPERATE_COMMITMENT, RECRUITER_INTRO, RETIRED_AGENT_NAMES, type PlanFeature, type PlanId } from "./lib/billing/catalog";
+import { AGENT_CATALOG, AGENT_IDS, agentReleased, APPROVED_INCLUDED_CREDITS, AUTUMN, BOTH_PLANS_INCLUDE, CREDIT_PACKS, type CreditPack, EARLY_OFFER, FREE_CAP_WORDS, FULL_PLANS, HOLIDAY_OFFER, isFreeAutumnPlan, isFullPlan, lostOnChange, PLAN_FEATURES, PLAN_IDS, planIncludesAgent, planIncludesFeature, PLANS, RECRUITER_INTRO, RETIRED_AGENT_NAMES, type PlanFeature, type PlanId } from "./lib/billing/catalog";
 import { isUpgrade } from "./lib/subscriptions/plans";
 import { assertMaySubscribe, maySubscribe, releaseStates } from "./lib/subscriptions/release";
 import { afterPlanStored } from "./lib/subscriptions/sync";
-import { grantOperateCommitment } from "./lib/billing/commitments";
 import { offerFor, onAccountSynced, releasePlace, reservePlace } from "./lib/billing/earlyOffer";
 import { returnAllowance } from "./lib/billing/allowance";
 import { HOLD_MS, noteExecution } from "./lib/billing/executions";
@@ -313,10 +312,6 @@ export const storeAccount = internalMutation({
         const row = await offerFor(ctx, args.companyId, args.env);
         if (row) await notifyMembers(ctx, { companyId: args.companyId, event: "founding_claimed", ref: row._id, key: "claimed", now });
       }
-    }
-    // Prospector for Operate companies that subscribed while Operate listed it (lib/billing/commitments.ts): recorded once.
-    if (billingState().connected && (await grantOperateCommitment(ctx, args.companyId, projection))) {
-      await recordEvent(ctx, { companyId: args.companyId, type: "billing.commitment_recorded", actor: { kind: "system" }, subject: { table: "companies", id: args.companyId }, data: { agent: "prospector", version: PROSPECTOR_OPERATE_COMMITMENT.version, source: "autumn" } });
     }
     // The booked-demo introductory Recruiter month: claimed only here, once Autumn shows the $29 plan paid and active.
     if (billingState().connected) {

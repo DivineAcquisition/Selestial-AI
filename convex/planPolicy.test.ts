@@ -3,7 +3,7 @@
  *
  * The plan policy every screen and server check reads (docs/billing/plan-access-matrix.md): what each agent is on each plan,
  * where an excluded agent can be reached (the cheapest plan anyone can buy today, or a waitlist with no price), what a
- * company with no verified plan gets when a plan is required (nothing), Prospector's Operate commitment, and which
+ * company with no verified plan gets when a plan is required (nothing), Prospector on Expand alone, and which
  * operations a plan decides. The expected outcomes are written out by hand, not read from the catalog, so a catalog
  * mistake fails here.
  */
@@ -14,7 +14,7 @@ import { billing } from "../tests/setupBilling";
 import { api, internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { operationVerdict, OPERATIONS } from "./lib/billing/access";
-import { bonusApplies, companyIncludesAgent, PROSPECTOR_OPERATE_COMMITMENT, releaseAgentForTests, type AgentId, type PlanId } from "./lib/billing/catalog";
+import { companyIncludesAgent, releaseAgentForTests, type AgentId, type PlanId } from "./lib/billing/catalog";
 import { agentAccessFor, entitlementsOf, upgradeTargetFor, type AgentState, type Releases } from "./lib/billing/entitlements";
 import { planOutbound } from "./lib/messagingBilling/ledger";
 
@@ -96,60 +96,24 @@ describe("operations", () => {
   });
 });
 
-describe("Prospector's Operate commitment", () => {
-  const commitment = { agent: "prospector", reason: "operate_commitment" };
+describe("Prospector", () => {
   afterEach(() => releaseAgentForTests("prospector", false));
 
-  it("is Expand's alone for a new Operate company, and kept for an Operate company that holds the commitment", () => {
+  it("is Expand's alone, also for an Operate company that subscribed before the change (the Owner's decision of December 14, 2026)", async () => {
     releaseAgentForTests("prospector");
     expect(companyIncludesAgent("operate", [], "prospector")).toBe(false);
     expect(companyIncludesAgent("expand", [], "prospector")).toBe(true);
-    expect(companyIncludesAgent("operate", [commitment], "prospector")).toBe(true);
-    // Only on Operate or higher, and only Prospector.
-    expect(companyIncludesAgent("essentials", [commitment], "prospector")).toBe(false);
-    expect(companyIncludesAgent("recruiter", [commitment], "prospector")).toBe(false);
-    expect(companyIncludesAgent(null, [commitment], "prospector")).toBe(false);
-    expect(companyIncludesAgent("operate", [commitment], "quality")).toBe(false);
-    expect(bonusApplies("operate", { agent: "quality", reason: "early_user" }, "quality")).toBe(true);
-    expect(agentAccessFor({ plan: "operate", agentBonuses: [{ agent: "prospector", reason: "operate_commitment", since: 1 }] }, "prospector", true, { releases: LAUNCHED }).state).toBe("included");
+    expect(agentAccessFor({ plan: "operate" }, "prospector", true, { releases: LAUNCHED })).toMatchObject({ state: "waitlist", plan: { id: "expand", monthlyCents: null } });
+    // An Operate subscription from long before, synced: no grant is recorded.
+    const t = start();
+    const { companyId } = await company(t, "owner-a", "Alpha Cleaning");
+    billing.seed(companyId, { plan: "operate", grant: 1000, startedAt: 1 });
+    await t.action(internal.billing.syncCompany, { companyId });
+    expect((await t.run((ctx) => ctx.db.get(companyId)))?.agentBonuses ?? []).toEqual([]);
   });
 
-  it("opens nothing while Prospector is unreleased", () => {
-    expect(agentAccessFor({ plan: "operate", agentBonuses: [{ agent: "prospector", reason: "operate_commitment", since: 1 }] }, "prospector", true, { releases: LAUNCHED }).state).toBe("not_released");
-  });
-
-  describe("recorded by billing sync from Autumn's own start date", () => {
-    beforeEach(() => {
-      vi.useFakeTimers();
-      vi.setSystemTime(NOW);
-    });
-    afterEach(() => vi.useRealTimers());
-    const sync = (t: T, companyId: Id<"companies">) => t.action(internal.billing.syncCompany, { companyId });
-    const bonuses = async (t: T, companyId: Id<"companies">) => (await t.run((ctx) => ctx.db.get(companyId)))?.agentBonuses ?? [];
-
-    it("for an Operate subscription that started before the change, once however often sync runs", async () => {
-      const t = start();
-      const { companyId } = await company(t, "owner-a", "Alpha Cleaning");
-      const startedAt = PROSPECTOR_OPERATE_COMMITMENT.before - 30 * 86_400_000;
-      billing.seed(companyId, { plan: "operate", grant: 1000, startedAt });
-      await sync(t, companyId);
-      await sync(t, companyId);
-      expect(await bonuses(t, companyId)).toEqual([{ agent: "prospector", reason: "operate_commitment", since: startedAt, version: PROSPECTOR_OPERATE_COMMITMENT.version }]);
-      const events = await t.run((ctx) => ctx.db.query("events").withIndex("by_company_at", (q) => q.eq("companyId", companyId)).collect());
-      expect(events.filter((row) => row.type === "billing.commitment_recorded")).toHaveLength(1);
-    });
-
-    it("never for an Operate subscription that started after it, nor for another plan", async () => {
-      const t = start();
-      const late = await company(t, "owner-a", "Alpha Cleaning");
-      billing.seed(late.companyId, { plan: "operate", grant: 1000, startedAt: PROSPECTOR_OPERATE_COMMITMENT.before + 1 });
-      await sync(t, late.companyId);
-      expect(await bonuses(t, late.companyId)).toEqual([]);
-      const launch = await company(t, "owner-b", "Beta Cleaning");
-      billing.seed(launch.companyId, { plan: "essentials", grant: 1000, startedAt: 1 });
-      await sync(t, launch.companyId);
-      expect(await bonuses(t, launch.companyId)).toEqual([]);
-    });
+  it("opens nothing on any plan while unreleased", () => {
+    for (const plan of ["recruiter", "essentials", "operate", "expand"] as const) expect(agentAccessFor({ plan }, "prospector", true, { releases: LAUNCHED }).state).toBe("not_released");
   });
 });
 

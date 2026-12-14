@@ -231,10 +231,10 @@ export const effectiveAccess = {
   noPlanRule: "needs_plan",
   planRequired: true,
   sync: { at: NOW - 3 * HOUR, stale: false, problem: null },
-  bonuses: [{ agent: "prospector", reason: "operate_commitment", since: NOW - 40 * 24 * HOUR, version: "2026-12-14.1" }],
+  bonuses: [],
   agents: planScreens.operate.agents.map((row) =>
     row.agent === "prospector"
-      ? accessRow(row.agent, row.name, "not_released", "Prospector is not available yet. Opened by a grant (operate_commitment) once it is.")
+      ? accessRow(row.agent, row.name, "not_released", "Prospector is not available yet. No plan or purchase makes it available before then.")
       : accessRow(row.agent, row.name, row.state, row.state === "included" ? "On the plan" : `${row.name} isn't part of the Operate plan.`, row.plan?.name ?? null),
   ),
   features: [

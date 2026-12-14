@@ -64,7 +64,7 @@ export const effectiveAccess = staffQuery({
       noPlanRule: context.noPlan ?? null,
       planRequired: planRequired(),
       sync,
-      bonuses: (company.agentBonuses ?? []).map((bonus) => ({ agent: bonus.agent, reason: bonus.reason, since: bonus.since, version: bonus.version ?? null })),
+      bonuses: (company.agentBonuses ?? []).map((bonus) => ({ agent: bonus.agent, reason: bonus.reason, since: bonus.since, version: null as string | null })),
       agents,
       features,
       limits: {

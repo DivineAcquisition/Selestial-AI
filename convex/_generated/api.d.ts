@@ -313,7 +313,6 @@ import type * as lib_billing_autoTopUp from "../lib/billing/autoTopUp.js";
 import type * as lib_billing_autumn from "../lib/billing/autumn.js";
 import type * as lib_billing_card from "../lib/billing/card.js";
 import type * as lib_billing_catalog from "../lib/billing/catalog.js";
-import type * as lib_billing_commitments from "../lib/billing/commitments.js";
 import type * as lib_billing_earlyOffer from "../lib/billing/earlyOffer.js";
 import type * as lib_billing_entitlements from "../lib/billing/entitlements.js";
 import type * as lib_billing_executions from "../lib/billing/executions.js";
@@ -1514,7 +1513,6 @@ declare const fullApi: ApiFromModules<{
   "lib/billing/autumn": typeof lib_billing_autumn;
   "lib/billing/card": typeof lib_billing_card;
   "lib/billing/catalog": typeof lib_billing_catalog;
-  "lib/billing/commitments": typeof lib_billing_commitments;
   "lib/billing/earlyOffer": typeof lib_billing_earlyOffer;
   "lib/billing/entitlements": typeof lib_billing_entitlements;
   "lib/billing/executions": typeof lib_billing_executions;

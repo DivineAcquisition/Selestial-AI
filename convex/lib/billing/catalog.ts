@@ -173,31 +173,9 @@ export function planIncludesAgent(plan: PlanId | null, agent: AgentId): boolean 
   return plan !== null && AGENT_CATALOG[agent].plans.includes(plan);
 }
 
-/**
- * Prospector for Operate companies that subscribed while Operate listed it as coming soon (the Owner's decision of
- * December 14, 2026: "Expand only, and honor existing"). A versioned grant, written only by billing sync from Autumn's
- * own subscription start date (convex/lib/billing/commitments.ts), never from a price, an ad or a staff guess. It opens
- * Prospector once Prospector is released, only while the company is on Operate or higher, and nothing else.
- *
- * `before`: an Operate subscription that started before this moment holds the commitment. Set to the day the change
- * that moved Prospector to Expand ships; a later Operate subscription was never shown Prospector on Operate. It shipped
- * on December 14, 2026; the cutoff is the end of that day in Pacific time (08:00 UTC on December 15), so nobody who
- * bought Operate that day is left out.
- */
-export const PROSPECTOR_OPERATE_COMMITMENT = { agent: "prospector" as AgentId, version: "2026-12-14.1", before: Date.UTC(2026, 11, 15, 8), plans: ["operate", "expand"] as readonly PlanId[] } as const;
-
-type Bonus = { agent: string; reason?: string };
-
-/** Whether one grant applies on this plan. The early-user grant needs an active plan; the Operate commitment needs Operate or higher. */
-export function bonusApplies(plan: PlanId | null, bonus: Bonus, agent: AgentId): boolean {
-  if (plan === null || bonus.agent !== agent) return false;
-  if (bonus.reason === "operate_commitment") return PROSPECTOR_OPERATE_COMMITMENT.plans.includes(plan);
-  return true;
-}
-
-/** Whether a company with this plan and these grants has the agent. A grant needs an active plan too, and opens only its own agent. */
-export function companyIncludesAgent(plan: PlanId | null, bonuses: readonly Bonus[] | undefined, agent: AgentId): boolean {
-  return plan !== null && (planIncludesAgent(plan, agent) || (bonuses ?? []).some((bonus) => bonusApplies(plan, bonus, agent)));
+/** Whether a company with this plan and these bonuses has the agent. A bonus needs an active plan too. */
+export function companyIncludesAgent(plan: PlanId | null, bonuses: readonly { agent: string }[] | undefined, agent: AgentId): boolean {
+  return plan !== null && (planIncludesAgent(plan, agent) || (bonuses ?? []).some((bonus) => bonus.agent === agent));
 }
 
 export function planIncludesFeature(plan: PlanId | null, feature: PlanFeature): boolean {
