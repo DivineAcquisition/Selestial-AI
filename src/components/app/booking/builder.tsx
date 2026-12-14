@@ -31,6 +31,7 @@ import { STEP_LABELS, type Definition, type StepId } from "../../../../convex/li
 import { signBookingAgreement } from "../../../app/b/actions";
 import { Inspector, type BuilderData } from "./inspector";
 import { Checkbox, RadioButtonGroup, SegmentedControl } from "@/components/ui/selection";
+import { SaveIndicator } from "@/components/app/save-indicator";
 import { openInNewTab } from "@/lib/app/new-tab";
 
 const ROOT = "/app/agents/sales/booking-forms";
@@ -392,12 +393,8 @@ function RailItem({ active, onClick, icon, label, hint }: { active: boolean; onC
 }
 
 function SaveStatus({ save, savedBy, savedAt }: { save: SaveState; savedBy: string; savedAt: number }) {
-  const words = save.kind === "saving" ? "Saving…" : save.kind === "unsaved" ? "Unsaved changes" : save.kind === "conflict" ? "Not saved" : save.kind === "error" ? "Not saved" : `Saved ${new Date(savedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}${savedBy ? ` · ${savedBy}` : ""}`;
-  return (
-    <span role="status" aria-live="polite" className={cn("inline max-w-[9rem] truncate px-1 text-xs md:max-w-[220px]", save.kind === "conflict" || save.kind === "error" ? "text-destructive-foreground" : "text-muted-foreground")}>
-      {words}
-    </span>
-  );
+  const state = save.kind === "conflict" || save.kind === "error" ? "attention" : save.kind;
+  return <SaveIndicator state={state} saved={`Saved ${new Date(savedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}${savedBy ? ` · ${savedBy}` : ""}`} className="max-w-[9rem] px-1 md:max-w-[220px]" />;
 }
 
 function NameField({ experienceId, name, disabled }: { experienceId: Id<"bookingExperiences">; name: string; disabled: boolean }) {

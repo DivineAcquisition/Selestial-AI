@@ -196,7 +196,9 @@ export const chatTables = {
   })
     .index("by_company_conversation_started", ["companyId", "conversationId", "startedAt"])
     .index("by_status_heartbeat", ["status", "heartbeatAt"])
-    .index("by_company_started", ["companyId", "startedAt"]),
+    .index("by_company_started", ["companyId", "startedAt"])
+    // Staff › Operations › Agent health reads recent runs across companies.
+    .index("by_started", ["startedAt"]),
 
   /** Kept when a chat is deleted: this is the audit of what chat did to the business. */
   chatActionSteps: defineTable({

@@ -36,6 +36,7 @@ import {
   type InvitationState,
 } from "./lib/invitations";
 import { allow } from "./lib/rateLimit";
+import { requireRecentSignIn } from "./lib/recentSignIn";
 import { grantableRoleValidator } from "./lib/roles";
 import { email, text } from "./lib/text";
 import { assertRoom } from "./lib/subscriptions/limits";
@@ -75,6 +76,8 @@ export const create = ownerMutation({
   handler: async (ctx, args): Promise<{ invitationId: Id<"invitations">; delivery: Queued }> => {
     // Checked before anything is written: an invitation nobody can open is not made.
     if (!invitesConfigured()) throw userError(LINKS_NOT_SET_UP);
+    // A new Manager reaches operations and approvals from the day they join: the Owner confirms it's them first.
+    if (args.role === "manager") await requireRecentSignIn(ctx, "invite a Manager");
     const address = email(args.email);
     const name = text(args.name, "Name", 120);
     const now = Date.now();

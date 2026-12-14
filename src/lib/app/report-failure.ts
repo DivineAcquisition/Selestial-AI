@@ -11,13 +11,14 @@
  *
  * A failure the person needs to know about is still shown on the screen; this is not a substitute for that.
  */
-import { useMutation } from "convex/react";
+import { useConvex, useMutation, type ConvexReactClient } from "convex/react";
 import { useCallback } from "react";
 
 import { useOptionalCompany } from "@/components/app/company";
 import { codeOf, failureKind } from "@/lib/app/request-error";
 
 import { api } from "../../../convex/_generated/api";
+import type { Id } from "../../../convex/_generated/dataModel";
 import { cleanArea, fingerprintOf, routePattern, WATCHED_KINDS, type FailureKind } from "../../../convex/lib/failures";
 
 /** One report per failure per tab in this time, so a screen failing in a loop sends one, not hundreds. */
@@ -53,19 +54,33 @@ export function failureReport(error: unknown, area: string, path: string, now: n
   return { area: clean, kind, route, ...(code ? { code } : {}) };
 }
 
-export function useReportFailure() {
+type Send = (args: { companyId: Id<"companies"> } & NonNullable<ReturnType<typeof failureReport>>) => Promise<unknown>;
+
+function sendReport(send: Send | null, companyId: Id<"companies"> | null, error: unknown, area: string) {
   // Outside a workspace (a staff view of the same screen) there is no one to report as, so nothing is sent.
+  if (typeof window === "undefined" || companyId === null || send === null) return;
+  const report = failureReport(error, area, window.location.pathname, Date.now());
+  if (!report) return;
+  // The one failure that is dropped on purpose: reporting must never become a failure of its own.
+  void send({ companyId, ...report }).catch(() => undefined);
+}
+
+export function useReportFailure() {
   const companyId = useOptionalCompany()?.companyId ?? null;
   const send = useMutation(api.clientFailures.report);
+  return useCallback((error: unknown, area: string) => sendReport(send, companyId, error, area), [companyId, send]);
+}
+
+/**
+ * For a screen that must render even when the providers above it failed (the workspace error screen): reports
+ * through the Convex client when there is one, and sends nothing when there isn't, instead of failing itself.
+ */
+export function useReportFailureIfConnected() {
+  const companyId = useOptionalCompany()?.companyId ?? null;
+  const convex = useConvex() as ConvexReactClient | undefined;
   return useCallback(
-    (error: unknown, area: string) => {
-      if (typeof window === "undefined" || companyId === null) return;
-      const report = failureReport(error, area, window.location.pathname, Date.now());
-      if (!report) return;
-      // The one failure that is dropped on purpose: reporting must never become a failure of its own.
-      void send({ companyId, ...report }).catch(() => undefined);
-    },
-    [companyId, send],
+    (error: unknown, area: string) => sendReport(convex ? (args) => convex.mutation(api.clientFailures.report, args) : null, companyId, error, area),
+    [companyId, convex],
   );
 }
 

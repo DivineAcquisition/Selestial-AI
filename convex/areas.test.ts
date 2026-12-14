@@ -89,13 +89,13 @@ describe("handing the company to someone else", () => {
   it("needs a sign-in from the last ten minutes on both sides, and can't be accepted by anyone else or after it expires", async () => {
     const { t, owner, companyId, managerId } = await teamWithManager();
     const staleOwner = t.withIdentity(person("owner_a", { fva: [45, -1] }));
-    expect(await refusal(staleOwner.mutation(api.members.offerOwnership, { companyId, memberId: managerId }))).toMatch(/sign in again/);
+    expect(await refusal(staleOwner.mutation(api.members.offerOwnership, { companyId, memberId: managerId }))).toMatch(/confirm it's you/);
     await owner.mutation(api.members.offerOwnership, { companyId, memberId: managerId });
     await t.run(async (ctx) => {
       await ctx.db.insert("members", { companyId, userId: "office_a", userIssuer: "https://clerk.selestial.test", email: "office_a@example.com", name: "Ola", role: "office", status: "active", createdAt: Date.now() });
     });
     expect(await refusal(t.withIdentity(person("office_a")).mutation(api.members.acceptOwnership, { companyId }))).toMatch(/no offer/);
-    expect(await refusal(t.withIdentity(person("manager_a", { fva: [45, -1] })).mutation(api.members.acceptOwnership, { companyId }))).toMatch(/sign in again/);
+    expect(await refusal(t.withIdentity(person("manager_a", { fva: [45, -1] })).mutation(api.members.acceptOwnership, { companyId }))).toMatch(/confirm it's you/);
     await t.run(async (ctx) => {
       const row = await ctx.db.get(companyId);
       await ctx.db.patch(companyId, { ownershipOffer: { ...row!.ownershipOffer!, expiresAt: Date.now() - 1 } });

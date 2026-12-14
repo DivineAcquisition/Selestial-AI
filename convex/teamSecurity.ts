@@ -13,6 +13,7 @@ import { ownerQuery, ownerMutation, signedInQuery } from "./lib/builders";
 import { hasSecondFactor } from "./lib/access";
 import { withFactorEvidence } from "./lib/signInFactors";
 import { userError } from "./lib/errors";
+import { requireRecentSignIn } from "./lib/recentSignIn";
 import { byMember, recordEvent } from "./lib/events";
 
 /** What a member's own screens need to know: whether the rule is on, and whether their sign-in meets it. */
@@ -47,6 +48,8 @@ export const setRequireTwoStep = ownerMutation({
     // The Owner must already use two-step, so turning the rule on can't lock them out.
     if (args.required && !(identity && hasSecondFactor(await withFactorEvidence(ctx, identity)))) throw userError("Turn on two-step verification for your own account first, then sign in again.", "not_allowed");
     if ((ctx.company.security?.requireTwoStep === true) === args.required) return null;
+    // Turning the rule off weakens every member's sign-in: the Owner confirms it's them first. Turning it on never asks.
+    if (!args.required) await requireRecentSignIn(ctx, "turn off the two-step rule");
     const now = Date.now();
     await ctx.db.patch(ctx.companyId, { security: { requireTwoStep: args.required, changedAt: now, changedBy: ctx.member._id } });
     await recordEvent(ctx, { companyId: ctx.companyId, type: args.required ? "security.two_step_required" : "security.two_step_optional", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId } });

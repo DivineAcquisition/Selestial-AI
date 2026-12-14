@@ -23,7 +23,13 @@
  * See docs/launch/release-checks.md.
  */
 
-export const DEFAULT_REQUIRED_CHECKS = ["Lint, types, tests", "Build (deploys nothing) and smoke", "Interactions in a browser"];
+/**
+ * "Release readiness" is the CI job that reads every other job's result (scripts/release-readiness.mjs). It fails
+ * when backend journeys ran and failed, and, once REQUIRE_BACKEND_JOURNEYS is "true", when they could not run for
+ * want of their key. Backend journeys are not listed by name: without their key they do not start (skipped), and
+ * Release readiness reports that as missing configuration instead of stopping every deploy before the key exists.
+ */
+export const DEFAULT_REQUIRED_CHECKS = ["Lint, types, tests", "Build (deploys nothing) and smoke", "Interactions in a browser", "Release readiness"];
 
 /**
  * What the gate makes of a commit's check runs. Pure, so it is tested without GitHub

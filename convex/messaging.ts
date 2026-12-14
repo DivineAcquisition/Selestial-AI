@@ -60,9 +60,51 @@ import { applyPlatformReceipt } from "./platformSms";
 import { applyGrowthReceipt } from "./lib/growth/inbound";
 import { laneOf, throughputWait } from "./lib/messaging/throughput";
 import { reserveCharge } from "./messagingBilling";
+import { admit as admitToProvider, MAX_HOLD_MS, noteOutcome } from "./lib/providerBreaker";
 import { blocksExternal, DEMO_UNSAFE, isPresenterDemo } from "./lib/presenter/identity";
 
 const MAX_ATTEMPTS = 3;
+const SPREAD_MS = 30_000;
+
+/**
+ * Holds a send while its provider is paused for everyone (lib/providerBreaker.ts): content kept, the attempt not
+ * counted, back by itself at `until`, spread over half a minute so held sends don't all arrive at once.
+ */
+async function holdForOutage(ctx: MutationCtx, message: Doc<"messages">, until: number) {
+  const spread = [...message._id].reduce((sum, char) => (sum * 31 + char.charCodeAt(0)) % SPREAD_MS, 0);
+  const retryAt = until + spread;
+  await ctx.db.patch(message._id, {
+    status: "held",
+    holdReason: "provider_paused",
+    heldAt: message.heldAt ?? Date.now(),
+    problem: "The sending service isn't answering right now. This waits with its words kept and goes once it answers again.",
+    attempts: Math.max(0, message.attempts - (message.status === "sending" ? 1 : 0)),
+  });
+  await ctx.scheduler.runAt(retryAt, internal.messaging.deliver, { messageId: message._id });
+  await logStep(ctx, message, { type: "message.held", data: { purpose: message.purpose, policy: "provider_paused", retryAt } });
+}
+
+/** How long a send has been trying, for the outage hold's limit. */
+const tryingFor = (message: Doc<"messages">, now: number) => now - (message.firstAttemptedAt ?? message.attemptedAt ?? message.queuedAt ?? now);
+
+/**
+ * Before a send to one of Selestial's own providers: may it go now? While the provider is paused for everyone it
+ * waits instead (holdForOutage). A sign-in code is never held: a late code is no use, so it goes or fails now.
+ */
+export const admitSend = internalMutation({
+  args: { messageId: v.id("messages"), provider: v.string() },
+  handler: async (ctx, args): Promise<boolean> => {
+    const message = await ctx.db.get(args.messageId);
+    if (!message || message.status !== "sending") return false;
+    if (message.purpose === "verification_code" || message.reconcile) return true;
+    const now = Date.now();
+    if (tryingFor(message, now) > MAX_HOLD_MS) return true;
+    const admission = await admitToProvider(ctx, args.provider, now);
+    if (admission.admit) return true;
+    await holdForOutage(ctx, message, admission.until);
+    return false;
+  },
+});
 
 /**
  * The event for a message's step, except for Selestial's own notices to members, which stay out of the
@@ -97,6 +139,8 @@ export const claim = internalMutation({
   handler: async (ctx, args) => {
     const message = await ctx.db.get(args.messageId);
     if (!message || (message.status !== "queued" && message.status !== "held") || !message.to) return null;
+    // Back from waiting for a paused provider: that wait is over, whatever is decided now.
+    if (message.holdReason === "provider_paused") await ctx.db.patch(message._id, { holdReason: undefined });
     // A check with the provider (convex/lib/operations/reconcile.ts) goes only inside the provider's replay
     // window from the first attempt; past it, the same key could send a second copy.
     if (message.reconcile) {
@@ -521,13 +565,18 @@ const resultValidator = v.union(
 );
 
 export const settle = internalMutation({
-  args: { messageId: v.id("messages"), result: resultValidator },
+  /** `breaker`: the Selestial-wide provider this went to, whose answer counts toward pausing it (lib/providerBreaker.ts). */
+  args: { messageId: v.id("messages"), result: resultValidator, breaker: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const message = await ctx.db.get(args.messageId);
     // Only a send that is in flight can be settled, so a late or repeated answer changes nothing.
     if (!message || message.status !== "sending") return null;
     const now = Date.now();
     const result = args.result;
+    // Only "didn't answer, try later" says something about the provider; a refusal of this message does not.
+    const breaker = args.breaker
+      ? await noteOutcome(ctx, args.breaker, result.ok ? { ok: true } : { ok: false, retryable: result.retryable && !result.uncertain && !result.bounced && !result.providerBlock && !result.waitForInbox, problem: result.problem }, now)
+      : null;
     const charge = await ctx.db
       .query("messagingCharges")
       .withIndex("by_message", (q) => q.eq("messageId", message._id))
@@ -585,6 +634,11 @@ export const settle = internalMutation({
       await ctx.db.patch(message._id, { status: "unconfirmed", problem: result.problem, reconcile: undefined });
       if (charge) await markPending(ctx, charge._id);
       await logStep(ctx, message, { type: "message.unconfirmed", data: { purpose: message.purpose } });
+      return null;
+    }
+    // The provider is paused for everyone: this waits for it with the rest, and the attempt isn't counted against it.
+    if (breaker?.open && result.retryable && !message.reconcile && message.purpose !== "verification_code" && tryingFor(message, now) <= MAX_HOLD_MS) {
+      await holdForOutage(ctx, message, breaker.probeAt ?? now + 60_000);
       return null;
     }
     if (result.retryable && message.attempts < MAX_ATTEMPTS && message.purpose !== "verification_code") {
@@ -709,10 +763,12 @@ export const deliver = internalAction({
         await ctx.runMutation(internal.messaging.settle, { messageId: args.messageId, result: { ok: false, retryable: false, problem: "Email is not connected." } });
         return null;
       }
+      // Paused for everyone (lib/providerBreaker.ts): it waits, held, and comes back by itself.
+      if (!(await ctx.runMutation(internal.messaging.admitSend, { messageId: args.messageId, provider: email.name }))) return null;
       // As with a text: if this throws, the message stays "sending" and the sweep marks it unconfirmed. It is not sent again.
       const framed = claimed.email;
       const sent = await email.send({ to: claimed.to, fromName: claimed.fromName, replyTo: claimed.replyTo, subject: claimed.subject, text: framed?.text ?? claimed.body, idempotencyKey: args.messageId, attempt: claimed.attempt, ...(framed ? { from: framed.from, html: framed.html, headers: framed.headers, ...("verifiedCustomDomain" in framed && framed.verifiedCustomDomain ? { verifiedCustomDomain: framed.verifiedCustomDomain } : {}) } : {}) });
-      await ctx.runMutation(internal.messaging.settle, { messageId: args.messageId, result: sent });
+      await ctx.runMutation(internal.messaging.settle, { messageId: args.messageId, result: sent, breaker: email.name });
       return null;
     }
     if (claimed.quo) {
@@ -727,9 +783,10 @@ export const deliver = internalAction({
       await ctx.runMutation(internal.messaging.settle, { messageId: args.messageId, result: { ok: false, retryable: false, problem: "Text messaging is not connected." } });
       return null;
     }
+    if (!(await ctx.runMutation(internal.messaging.admitSend, { messageId: args.messageId, provider: provider.name }))) return null;
     // If this throws, nobody knows whether the text went. The message stays "sending" and the sweep marks it unconfirmed.
     const result = await provider.send({ to: claimed.to, from: claimed.from || undefined, ...(claimed.messagingProfileId ? { messagingProfileId: claimed.messagingProfileId } : {}), body: claimed.body, ...(claimed.mediaUrls.length ? { mediaUrls: claimed.mediaUrls } : {}), idempotencyKey: args.messageId, attempt: claimed.attempt });
-    await ctx.runMutation(internal.messaging.settle, { messageId: args.messageId, result });
+    await ctx.runMutation(internal.messaging.settle, { messageId: args.messageId, result, breaker: provider.name });
     return null;
   },
 });

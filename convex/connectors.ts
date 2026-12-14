@@ -52,6 +52,7 @@ import {
   type ConnectorSystem,
 } from "./lib/connectors/schema";
 import { notFound, userError } from "./lib/errors";
+import { requireRecentSignIn } from "./lib/recentSignIn";
 import { isInvited, NOT_INVITED } from "./lib/jobber/invites";
 import { byMember, recordEvent } from "./lib/events";
 import { appOrigin, returnOrigin } from "./lib/invitations";
@@ -502,6 +503,7 @@ export const connectHousecall = ownerMutation({
     if (!earlier) throw userError(NEW_HOUSECALL_REFUSED);
     const problem = keyProblem(args.apiKey);
     if (problem) throw userError(problem);
+    await requireRecentSignIn(ctx, "enter a Housecall Pro key");
     if (!(await secretsConfigured()))
       throw userError(
         "Connecting Housecall Pro isn’t available yet. Use a Housecall Pro export for now.",

@@ -200,11 +200,13 @@ describe("configuration from Recruiter's chat", () => {
     resetMockAgentLLM([{ toolCalls: [{ name: "save_role_draft", input: { kind: "residential", revision: 0 } }] }, { text: "Done." }, { toolCalls: [{ name: "save_role_draft", input: { kind: "residential", revision: 0 } }] }, { text: "Done." }]);
     const background = await w.t.run((ctx) => enqueueAgentRun(ctx as unknown as MutationCtx, { companyId: w.companyId, agent: "recruiter", trigger: { kind: "event", name: "application.received" }, entityKey: "applications:1", dedupKey: "bg-1", goal: "Set up hiring." }));
     await w.settle();
+    // Work "for" another company's member is never started at all (agents/runtime/person.ts).
     const crossed = await w.t.run((ctx) => enqueueAgentRun(ctx as unknown as MutationCtx, { companyId: w.companyId, agent: "recruiter", trigger: { kind: "manual", name: "chat" }, entityKey: "agentThreads:x", dedupKey: "cross-1", goal: "Set up hiring.", requestedBy: { memberId: outsider, via: "person" } }));
     await w.settle();
     const stepOf = async (runId: Id<"agentRuns">) => (await w.t.run((ctx) => ctx.db.query("agentRunSteps").withIndex("by_run_index", (q) => q.eq("runId", runId)).collect())).find((step) => step.tool === "save_role_draft")!;
     expect(await stepOf(background!.runId)).toMatchObject({ decision: "refused", why: expect.stringMatching(/needs a person's request/) });
-    expect(await stepOf(crossed!.runId)).toMatchObject({ decision: "refused", why: expect.stringMatching(/isn't part of this company/) });
+    expect(crossed).toBeNull();
+    expect(await w.t.run((ctx) => ctx.db.query("agentRuns").withIndex("by_company_dedup", (q) => q.eq("companyId", w.companyId).eq("dedupKey", "cross-1")).first())).toBeNull();
     expect(await w.t.run((ctx) => ctx.db.query("hiringNeeds").collect())).toHaveLength(0);
   });
 

@@ -13,6 +13,7 @@ import type { Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { feedThread, THREAD_PREFIX } from "./agents/chat/feed";
 import { availability, mayUse, readableThread, sentBefore, startAgentChat, type Access } from "./agents/chat/start";
+import { withdrawRunProposals } from "./agents/runtime/approvals";
 import { finish } from "./agents/runtime/loop";
 import { activeRun } from "./agents/runtime/runs";
 import { ACTIVE_RUN_STATUSES } from "./agents/runtime/schema";
@@ -292,7 +293,10 @@ export const stop = companyMutation({
     if (!thread || thread.kind !== "chat") notFound();
     const run = await activeRun(ctx, ctx.companyId, thread.agent, `${THREAD_PREFIX}${thread._id}`);
     if (!run || !ACTIVE_RUN_STATUSES.includes(run.status)) return null;
-    await finish(ctx, run, "stopped", `Stopped by ${ctx.member.name ?? "a team member"}.`);
+    const who = ctx.member.name || "a team member";
+    await finish(ctx, run, "stopped", `Stopped by ${who}.`, "cancelled");
+    // What it proposed and nobody has decided yet is withdrawn too: stopping means none of it happens.
+    await withdrawRunProposals(ctx, run, ctx.member, `Withdrawn: ${who} stopped this work before anyone decided.`);
     return null;
   },
 });
@@ -330,8 +334,16 @@ export const remove = companyMutation({
   handler: async (ctx, args) => {
     const thread = await readable(ctx, args.threadId);
     if (!thread || thread.kind !== "chat") notFound();
-    const run = await activeRun(ctx, ctx.companyId, thread.agent, `${THREAD_PREFIX}${thread._id}`);
-    if (run) await finish(ctx, run, "stopped", "The chat was deleted.");
+    const entityKey = `${THREAD_PREFIX}${thread._id}`;
+    const run = await activeRun(ctx, ctx.companyId, thread.agent, entityKey);
+    if (run) await finish(ctx, run, "stopped", "The chat was deleted.", "cancelled");
+    // Nothing this chat asked for and nobody has decided is left to be approved later.
+    const runs = await ctx.db
+      .query("agentRuns")
+      .withIndex("by_company_agent_entity", (q) => q.eq("companyId", ctx.companyId).eq("agent", thread.agent).eq("entityKey", entityKey))
+      .order("desc")
+      .take(50);
+    for (const row of runs) if (row.waitingOn?.length) await withdrawRunProposals(ctx, row, ctx.member, `Withdrawn: ${ctx.member.name || "a team member"} deleted the chat this came from.`);
     // The runs stay in the run log; only the conversation goes.
     const messages = await ctx.db
       .query("agentThreadMessages")

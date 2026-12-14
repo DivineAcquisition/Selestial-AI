@@ -55,6 +55,40 @@ export async function noticeInApp(
   return made;
 }
 
+/**
+ * One notice per problem, kept up to date (section 26): written the first time, and the same notice changed after
+ * that (worse, escalated, fixed), never a second one. `resurface` marks it unread again, for a change the person
+ * should see (they must act now; it's fixed). With `onlyExisting`, people who never had it are not given one now.
+ */
+export async function keepNoticeInApp(
+  ctx: MutationCtx,
+  input: { companyId: Id<"companies">; kind: NoticeKind; headline: string; summary: string; key: string; resurface?: boolean; onlyExisting?: boolean },
+): Promise<{ made: number; updated: number; found: number }> {
+  let made = 0;
+  let updated = 0;
+  let found = 0;
+  const now = Date.now();
+  for (const member of await audience(ctx, input.companyId)) {
+    const dedupeKey = `${input.key}:${member._id}`;
+    const existing = await ctx.db
+      .query("memberNotices")
+      .withIndex("by_company_dedupe", (q) => q.eq("companyId", input.companyId).eq("dedupeKey", dedupeKey))
+      .first();
+    const words = { kind: input.kind, headline: input.headline.slice(0, 160), summary: input.summary.slice(0, 400) };
+    if (existing) {
+      found += 1;
+      const same = existing.kind === words.kind && existing.headline === words.headline && existing.summary === words.summary;
+      if (same) continue;
+      await ctx.db.patch(existing._id, { ...words, updatedAt: now, ...(input.resurface ? { readAt: undefined } : {}) });
+      updated += 1;
+    } else if (!input.onlyExisting) {
+      await ctx.db.insert("memberNotices", { companyId: input.companyId, memberId: member._id, ...words, dedupeKey, createdAt: now });
+      made += 1;
+    }
+  }
+  return { made, updated, found };
+}
+
 /** The notice kind for a task that just reached this state with these outputs, or null when it isn't worth one. */
 export function kindFor(state: Doc<"activationTasks">["state"], outputs: Doc<"activationTasks">["outputs"], firstResult: boolean): NoticeKind | null {
   const decision = outputs.some((o) => ["follow_up_drafts", "retention_cases", "applicants"].includes(o.kind) || (o.kind === "coverage_plan" && (o.count ?? 0) > 0));

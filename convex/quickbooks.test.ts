@@ -295,7 +295,12 @@ describe("QuickBooks Online", () => {
     expect(await t.action(internal.quickbooks.check, { connectionId: row._id })).toMatchObject({ ok: false, kind: "needs_reconnect" });
     expect((await connections(t))[0]).toMatchObject({ status: "needs_reconnect" });
     expect(await credentials(t)).toEqual([]);
-    expect((await as.query(api.integrations.overview, { companyId })).live["quickbooks-online"]).toEqual({ state: "in_progress", detail: "Reconnect needed" });
+    expect((await as.query(api.integrations.overview, { companyId })).live["quickbooks-online"]).toMatchObject({
+      state: "in_progress",
+      detail: "Reconnect needed",
+      health: "reconnection_required",
+      notice: { title: "QuickBooks Online needs to be reconnected", body: "Invoicing and payments in Selestial carry on. Syncing with QuickBooks will resume once QuickBooks Online is connected." },
+    });
 
     // Reconnecting the same QuickBooks company brings the same connection back.
     fakeIntuit();

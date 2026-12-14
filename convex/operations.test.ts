@@ -78,14 +78,23 @@ describe("Operations incidents", () => {
     expect(resolved).toMatchObject({ state: "resolved", resolvedBy: "system" });
     expect(resolved.evidence).toContain("none still shows it");
 
-    // It comes back the same day: the same incident is reopened, not a second one.
+    // Resolved within the day it is being monitored: found again, it reopens.
+    expect((await staff.query(api.operations.incident, { id: resolved._id })).phase).toBe("monitoring");
+
+    // It comes back the same day: the same incident is reopened, not a second one, counted and marked Reopened,
+    // with the release that was running when it came back.
+    process.env.SELESTIAL_RELEASE = "abc1234";
     await t.run((ctx) => ctx.db.patch(boxId, { status: "expired" }));
     await run(t, "mailboxes");
+    delete process.env.SELESTIAL_RELEASE;
     const all = await t.run((ctx) => ctx.db.query("incidents").collect());
     expect(all).toHaveLength(1);
     expect(all[0].resolvedAt).toBe(0);
+    expect(all[0]).toMatchObject({ reopens: 1, release: "abc1234" });
     const detail = await staff.query(api.operations.incident, { id: all[0]._id });
     expect(detail.updates.map((u) => u.kind)).toEqual(["reopened", "resolved", "opened"]);
+    expect(detail).toMatchObject({ phase: "reopened", phaseWords: "Reopened", reopens: 1, release: "abc1234", scope: "company", affectedCompanies: 1 });
+    expect(detail.reference).toMatch(/^INC-[A-Z0-9]{6}$/);
   });
 
   test("an inbox whose reads keep failing is recovering at first and needs staff once retries pile up", async () => {
@@ -202,6 +211,9 @@ describe("Operations incidents", () => {
     expect(children.every((row) => row.parentId === parent._id)).toBe(true);
     const detail = await t.withIdentity(admin).query(api.operations.incident, { id: parent._id });
     expect(detail.children.map((c) => c.company?.name).sort()).toEqual(["Alpha", "Bravo", "Charlie"]);
+    // Staff can tell a shared failure from one company's own matter at a glance.
+    expect(detail).toMatchObject({ scope: "widespread", affectedCompanies: 3 });
+    expect(detail.children.every((child) => child.scope === "company")).toBe(true);
 
     // Staff cannot close the shared one while companies under it are still affected.
     expect(await refusal(t.withIdentity(admin).mutation(api.operations.resolve, { id: parent._id, reason: "Google says it is fixed now" }))).toContain("still have open incidents");

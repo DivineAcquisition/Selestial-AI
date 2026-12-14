@@ -823,7 +823,10 @@ export const recruiterTables = {
       recordedBy: v.optional(v.id("members")),
     }),
     createdAt: v.number(),
-  }).index("by_company_application", ["companyId", "applicationId"]),
+  })
+    .index("by_company_application", ["companyId", "applicationId"])
+    // A signing provider's callback names only its envelope (section 34: was a scan of every offer).
+    .index("by_envelope", ["agreement.envelopeId"]),
 
   /** What onboarding has to finish before a person may mark the new worker ready. */
   onboardingHandoffs: defineTable({
