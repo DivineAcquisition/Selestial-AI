@@ -95,7 +95,7 @@ export function CheckboxRow({
   const id = useId();
   return (
     <div className={cn("grid gap-1", bordered && cn("rounded-xl border px-3.5 py-3 transition-colors motion-reduce:transition-none", checked ? selectedSurface : restingSurface, focusWithin), className)}>
-      <label className={cn("flex items-start gap-2.5 text-sm", disabled ? "cursor-not-allowed opacity-70" : readOnly ? "cursor-default" : "cursor-pointer", density === "compact" && "gap-2 text-[13px]")}>
+      <label className={cn("flex items-start gap-2.5 text-sm", disabled ? "cursor-not-allowed opacity-70" : readOnly ? "cursor-default" : "cursor-pointer", density === "compact" && "gap-2 text-xs")}>
         <Checkbox
           checked={checked}
           indeterminate={indeterminate}

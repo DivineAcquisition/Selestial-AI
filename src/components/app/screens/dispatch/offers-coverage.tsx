@@ -119,7 +119,7 @@ function OfferRow({ offer, now, timezone, onOpen }: { offer: { assignmentId: Id<
           </Button>
         </div>
       )}
-      <p className="text-[11px] text-muted-foreground">Record an answer only if the cleaner gave it to you themselves. It is checked again against the open places and their other work, and the history says the office recorded it.</p>
+      <p className="text-2xs text-muted-foreground">Record an answer only if the cleaner gave it to you themselves. It is checked again against the open places and their other work, and the history says the office recorded it.</p>
     </li>
   );
 }

@@ -59,7 +59,7 @@ export function DispatchView({ jobId, now, canOffer }: { jobId: Id<"jobs">; now:
                 <li key={candidate.cleanerId} className={cn("rounded-xl border px-3 py-2.5", proposed ? "border-brand-500/50 bg-brand-500/5" : "border-border bg-background")}>
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="text-sm">
-                      <span className="mr-1.5 inline-flex size-5 items-center justify-center rounded-full bg-muted text-[11px] font-semibold text-muted-foreground tabular-nums">{candidate.rank}</span>
+                      <span className="mr-1.5 inline-flex size-5 items-center justify-center rounded-full bg-muted text-2xs font-semibold text-muted-foreground tabular-nums">{candidate.rank}</span>
                       <span className="font-medium text-strong">{candidate.name}</span>
                       {proposed ? <span className="ml-2 text-xs font-medium text-brand-200">proposed</span> : null}
                     </p>

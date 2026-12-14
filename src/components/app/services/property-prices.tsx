@@ -65,7 +65,7 @@ export function PropertyPrices({ serviceId, spec }: { serviceId: Id<"services">;
       ) : null}
       {data.waiting.length ? (
         <div className={cn(data.active.length && "mt-4")}>
-          <p className="mb-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">Waiting for the Owner</p>
+          <p className="mb-1.5 text-xs font-medium text-muted-foreground">Waiting for the Owner</p>
           <ul aria-label="Property prices waiting for the Owner" className="grid grid-cols-1 gap-1.5">
             {data.waiting.map((row) => (
               <li key={row.changeId}>
@@ -143,7 +143,7 @@ function ActiveRow({ row, per, canPropose, canEnd, onChange }: { row: Data["acti
         <div className="flex w-full items-center justify-between gap-3 pl-[2.625rem] sm:w-auto sm:justify-end sm:pl-0">
           <p className="sm:text-right">
             <span className="block font-heading text-lg leading-tight tabular-nums text-strong">{formatCents(row.baseCents)}</span>
-            <span className="block text-[11px] text-muted-foreground">base per {per}</span>
+            <span className="block text-2xs text-muted-foreground">base per {per}</span>
           </p>
           {canPropose || canEnd ? (
             <div className="flex gap-1 sm:flex-col">

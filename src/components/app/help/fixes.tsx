@@ -148,7 +148,7 @@ function FixBody({ companyId, target, via, requestId, preview, onApplied }: { co
           <label htmlFor={reasonId} className="text-xs font-medium text-strong">
             Why you&rsquo;re making this fix
           </label>
-          <textarea id={reasonId} value={reason} onChange={(event) => setReason(event.target.value.slice(0, 500))} rows={2} className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-strong focus-visible:outline-2 focus-visible:outline-brand-500" placeholder="For example: the booking page failed on a provider timeout." />
+          <textarea id={reasonId} value={reason} onChange={(event) => setReason(event.target.value.slice(0, 500))} rows={2} className="w-full rounded-lg border border-field bg-(--field-bg) px-3 py-2 text-base sm:text-sm text-strong focus-visible:outline-2 focus-visible:outline-brand-500 placeholder:text-placeholder" placeholder="For example: the booking page failed on a provider timeout." />
           <span className="text-xs text-muted-foreground">The company&rsquo;s Owner sees this with the fix, under Selestial Support.</span>
         </div>
       ) : null}

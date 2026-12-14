@@ -268,7 +268,7 @@ export function VisitMap({ maps, visits, selected, onSelect, layers, coverage, t
           onClick={() => fit(boundsOf(c.stacks.map((s) => s.point), 0.0005))}
         >
           {c.count}
-          {attention ? <span aria-hidden className="absolute -top-1 -right-1 grid size-4 place-items-center rounded-sm bg-[#d97706] text-[10px] font-bold text-white">!</span> : null}
+          {attention ? <span aria-hidden className="absolute -top-1 -right-1 grid size-4 place-items-center rounded-sm bg-[#d97706] text-2xs font-bold text-white">!</span> : null}
         </button>
       );
     }
@@ -305,7 +305,7 @@ export function VisitMap({ maps, visits, selected, onSelect, layers, coverage, t
           )}
         >
           <ShapeIcon shape={shape} selected={isSelected} />
-          {many ? <span aria-hidden className="absolute -bottom-1 -left-1 grid h-4 min-w-4 place-items-center rounded-full bg-brand-950 px-1 text-[10px] font-semibold text-white">{stack.visits.length}</span> : null}
+          {many ? <span aria-hidden className="absolute -bottom-1 -left-1 grid h-4 min-w-4 place-items-center rounded-full bg-brand-950 px-1 text-2xs font-semibold text-white">{stack.visits.length}</span> : null}
           {quality && quality.short !== "–" ? (
             <span aria-hidden className="absolute -top-1 -right-1 grid size-4 place-items-center rounded-full border border-white text-[9px] font-bold text-white" style={{ background: TONE_FILL[quality.tone] }}>
               {quality.short}
@@ -313,7 +313,7 @@ export function VisitMap({ maps, visits, selected, onSelect, layers, coverage, t
           ) : null}
         </button>
         {team ? (
-          <span aria-hidden className="absolute top-3.5 left-1/2 -translate-x-1/2 rounded px-1 text-[10px] font-semibold whitespace-nowrap text-white shadow" style={{ background: team.color }}>
+          <span aria-hidden className="absolute top-3.5 left-1/2 -translate-x-1/2 rounded px-1 text-2xs font-semibold whitespace-nowrap text-white shadow" style={{ background: team.color }}>
             {team.name}
           </span>
         ) : null}

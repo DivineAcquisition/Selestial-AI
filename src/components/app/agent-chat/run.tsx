@@ -79,8 +79,8 @@ function Facts({ heading, items }: { heading: string; items: { label: string; va
   if (!items.length) return null;
   return (
     <div>
-      <p className="text-[11px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">{heading}</p>
-      <dl className="mt-1 grid grid-cols-[minmax(0,7.5rem)_minmax(0,1fr)] gap-x-3 gap-y-1 text-[13px]">
+      <p className="text-xs font-semibold text-muted-foreground">{heading}</p>
+      <dl className="mt-1 grid grid-cols-[minmax(0,7.5rem)_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs">
         {items.map((item, index) => (
           <div key={`${item.label}${index}`} className="contents">
             <dt className="truncate text-muted-foreground">{item.label}</dt>
@@ -117,10 +117,10 @@ function StepRow({ step, last }: { step: Step; last: boolean }) {
           className={cn("flex w-full items-start gap-2 rounded-md text-left focus-visible:outline-2 focus-visible:outline-brand-500", hasMore ? "cursor-pointer" : "cursor-default")}
         >
           <span className="min-w-0 flex-1 pt-0.5">
-            <span className="block text-[13px] leading-snug font-medium text-strong">{words.title}</span>
+            <span className="block text-xs leading-snug font-medium text-strong">{words.title}</span>
             {words.detail ? <span className={cn("mt-0.5 block text-xs leading-snug", flagged ? TONE[decision.tone].split(" ")[0] : "text-muted-foreground")}>{words.detail}</span> : null}
           </span>
-          {flagged ? <span className={cn("mt-0.5 shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-medium", TONE[decision.tone])}>{decision.words}</span> : null}
+          {flagged ? <span className={cn("mt-0.5 shrink-0 rounded-full border px-2 py-0.5 text-2xs font-medium", TONE[decision.tone])}>{decision.words}</span> : null}
           {hasMore ? <ChevronDown className={cn("mt-1 size-3.5 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} aria-hidden /> : null}
         </button>
         {open ? (
@@ -129,14 +129,14 @@ function StepRow({ step, last }: { step: Step; last: boolean }) {
             <Facts heading="Result" items={words.resultFacts} />
             {input || output ? (
               <div>
-                <button type="button" onClick={() => setRaw((v) => !v)} aria-expanded={raw} className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground hover:text-strong">
+                <button type="button" onClick={() => setRaw((v) => !v)} aria-expanded={raw} className="inline-flex items-center gap-1 text-2xs font-medium text-muted-foreground hover:text-strong">
                   <Code className="size-3" aria-hidden /> {raw ? "Hide technical details" : "Show technical details"}
                 </button>
                 {raw ? (
                   <div className="mt-1.5 grid gap-1.5">
-                    {input ? <pre className="max-h-48 overflow-auto rounded-lg bg-background/60 p-2 font-mono text-[11px] leading-relaxed text-silver">{input}</pre> : null}
-                    {output ? <pre className="max-h-48 overflow-auto rounded-lg bg-background/60 p-2 font-mono text-[11px] leading-relaxed text-silver">{output}</pre> : null}
-                    <p className="text-[11px] text-muted-foreground">Names, emails and phone numbers are shortened in this log.</p>
+                    {input ? <pre className="max-h-48 overflow-auto rounded-lg bg-background/60 p-2 font-mono text-2xs leading-relaxed text-silver">{input}</pre> : null}
+                    {output ? <pre className="max-h-48 overflow-auto rounded-lg bg-background/60 p-2 font-mono text-2xs leading-relaxed text-silver">{output}</pre> : null}
+                    <p className="text-2xs text-muted-foreground">Names, emails and phone numbers are shortened in this log.</p>
                   </div>
                 ) : null}
               </div>
@@ -251,7 +251,7 @@ export function RunBlock({ run }: { run: RunView }) {
               {active ? (
                 <li className="relative flex items-center gap-2.5 pb-1">
                   <Marker tone="info" running icon={Wrench} />
-                  <span className="live-shimmer-text text-[13px] font-medium text-brand-300" role="status">
+                  <span className="live-shimmer-text text-xs font-medium text-brand-300" role="status">
                     {doing}
                   </span>
                 </li>

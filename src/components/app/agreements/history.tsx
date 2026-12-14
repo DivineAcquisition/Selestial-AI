@@ -53,7 +53,7 @@ export function Versions({ detail, onOpen }: { detail: Detail; onOpen: (version:
           ) : (
             <>
               <p className="mb-2 text-xs text-muted-foreground">{diff.added} line{diff.added === 1 ? "" : "s"} added, {diff.removed} removed.</p>
-              <pre className="max-h-[60vh] overflow-auto whitespace-pre-wrap rounded-xl border border-border bg-muted/30 p-3 text-[0.8125rem] leading-relaxed" aria-label="Changes between versions">
+              <pre className="max-h-[60vh] overflow-auto whitespace-pre-wrap rounded-xl border border-border bg-muted/30 p-3 text-xs leading-relaxed" aria-label="Changes between versions">
                 {diff.lines.filter((l) => l.kind !== "same" || diff.lines.length < 60).map((line, index) => (
                   <span key={index} className={cn("block px-1", line.kind === "added" && "bg-success/15 text-strong", line.kind === "removed" && "bg-destructive/10 text-strong line-through decoration-destructive/50")}>
                     <span aria-hidden className="select-none text-muted-foreground">{line.kind === "added" ? "+ " : line.kind === "removed" ? "- " : "  "}</span>

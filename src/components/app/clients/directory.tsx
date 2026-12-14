@@ -85,7 +85,7 @@ export function ClientsScreen() {
           <AskAbout prompt="Which clients need my attention this week, and why?" />
           <ActionMenu
             label="Create a booking or proposal"
-            className="h-9 rounded-lg border border-border bg-card px-3 text-sm font-medium text-strong hover:bg-muted"
+            className="h-control-md rounded-lg border border-control bg-card px-3.5 text-sm font-medium text-strong hover:bg-overlay/[0.03]"
             trigger={<span className="flex items-center gap-1.5">Create booking or proposal</span>}
             actions={[
               { label: "Book a visit now", onSelect: () => setBooking({}) },
@@ -136,7 +136,7 @@ export function ClientsScreen() {
                     </Button>
                     <label className="flex items-center gap-1.5 text-sm text-muted-foreground">
                       <span className="sr-only">Sort</span>
-                      <Select value={state.sort ?? "name"} onValueChange={(next) => update({ sort: (next ?? "") === "name" ? undefined : next ?? "" })} options={SORTS.map((s) => ({ value: s.id, label: s.label }))} className="min-h-9 w-auto py-1.5" disabled={Boolean(state.q)} aria-label="Sort" />
+                      <Select value={state.sort ?? "name"} onValueChange={(next) => update({ sort: (next ?? "") === "name" ? undefined : next ?? "" })} options={SORTS.map((s) => ({ value: s.id, label: s.label }))} density="compact" className="w-auto" disabled={Boolean(state.q)} aria-label="Sort" />
                     </label>
                   </>
                 }
@@ -203,7 +203,7 @@ function AttentionStrip({ overview, active, onPick }: { overview: Overview | und
   if (!items.length) return <p className="text-sm text-muted-foreground">Nothing in the directory needs attention right now.</p>;
   return (
     <div role="group" aria-label="Needs attention" className="flex flex-wrap items-center gap-2">
-      <span className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Needs attention</span>
+      <span className="text-xs font-medium text-muted-foreground">Needs attention</span>
       {items.map((item) => (
         <button key={item.kind} type="button" aria-pressed={active === item.kind} title={item.detail} onClick={() => onPick(item.kind as Attention)} className={cn("flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-brand-500/50", active === item.kind ? "border-warning bg-warning/15 text-strong" : "border-warning/40 bg-warning/[0.07] text-strong hover:bg-warning/15")}>
           <span className="font-semibold tabular-nums">{item.count}</span>
@@ -229,7 +229,7 @@ function SearchBox({ value, onChange }: { value: string; onChange: (value: strin
   return (
     <div className="relative w-full sm:w-auto sm:min-w-48 sm:max-w-80 sm:flex-1">
       <Search aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-      <input type="search" aria-label="Search clients" placeholder="Search name, contact, phone, email, address" value={text} onChange={(event) => setText(event.target.value)} className="block h-9 w-full rounded-lg border border-border bg-background py-2 pr-3 pl-9 text-sm text-strong placeholder:text-muted-foreground/70 focus-visible:border-brand-500/60 focus-visible:outline-2 focus-visible:outline-brand-500/30" />
+      <input type="search" aria-label="Search clients" placeholder="Search name, contact, phone, email, address" value={text} onChange={(event) => setText(event.target.value)} className="block h-9 w-full rounded-lg border border-field bg-(--field-bg) py-2 pr-3 pl-9 text-base sm:text-sm text-strong placeholder:text-placeholder focus-visible:border-brand-500/60 focus-visible:outline-2 focus-visible:outline-brand-500/30" />
     </div>
   );
 }
@@ -385,9 +385,10 @@ function DirectoryTable({ state, view, canManage, owners, onQuickView, openId, o
       {canManage && chosen.length ? <BulkBar rows={chosen} owners={owners} onDone={() => setSelected(new Set())} /> : null}
       {canManage && table.banner ? <div className="px-4 pt-2">{table.banner}</div> : null}
       {/* With a client open beside it, the directory uses its compact list, which fits the narrower column. */}
-      <table className={cn("hidden w-full text-left text-sm", openId ? "" : "md:table")}>
+      {/* The table needs the width of the page, not the screen: it appears once the page itself has room (container query). */}
+      <table className={cn("hidden w-full text-left text-sm", openId ? "" : "@4xl/main:table")}>
         <caption className="sr-only">Clients in this view</caption>
-        <thead className="border-b border-border text-xs text-muted-foreground">
+        <thead className="border-b border-border bg-muted/40 text-xs text-muted-foreground">
           <tr>
             {canManage ? (
               <th scope="col" className="w-10 py-2 pl-4">
@@ -398,21 +399,21 @@ function DirectoryTable({ state, view, canManage, owners, onQuickView, openId, o
               Client
             </th>
             <th scope="col" className="px-2 py-2 font-medium">
-              {view === "str" ? "Rentals" : view === "office" ? "Locations" : view === "commercial" ? "Sites" : "Properties"}
-            </th>
-            <th scope="col" className="px-2 py-2 font-medium">
-              {view === "residential_one_time" ? "Latest service" : view === "residential_recurring" ? "Plan" : "Services"}
-            </th>
-            <th scope="col" className="px-2 py-2 font-medium">
-              {view === "str" ? "Next turnover" : "Next service"}
+              Relationship
             </th>
             <th scope="col" className="px-2 py-2 font-medium">
               Attention
             </th>
             <th scope="col" className="px-2 py-2 font-medium">
-              Relationship
+              {view === "str" ? "Rentals" : view === "office" ? "Locations" : view === "commercial" ? "Sites" : "Properties"}
+            </th>
+            <th scope="col" className="hidden px-2 py-2 font-medium @5xl/main:table-cell">
+              {view === "residential_one_time" ? "Latest service" : view === "residential_recurring" ? "Plan" : "Services"}
             </th>
             <th scope="col" className="px-2 py-2 font-medium">
+              {view === "str" ? "Next turnover" : "Next service"}
+            </th>
+            <th scope="col" className="hidden px-2 py-2 font-medium @5xl/main:table-cell">
               Owner
             </th>
             <th scope="col" className="w-10 py-2 pr-3">
@@ -422,13 +423,13 @@ function DirectoryTable({ state, view, canManage, owners, onQuickView, openId, o
         </thead>
         <tbody className="divide-y divide-border">
           {rows.map((row) => (
-            <tr key={row.customerId} aria-current={openId === row.customerId || undefined} className={cn("group align-top transition-colors hover:bg-muted/30", openId === row.customerId && "bg-brand-500/5")}>
+            <tr key={row.customerId} aria-current={openId === row.customerId || undefined} className={cn("group align-top transition-colors hover:bg-overlay/[0.03]", openId === row.customerId && "bg-brand-500/[0.06]")}>
               {canManage ? (
-                <td className="py-3 pl-4">
+                <td className="py-2.5 pl-4">
                   <Checkbox aria-label={`Select ${row.name}`} checked={selected.has(row.customerId)} onCheckedChange={() => toggle(row.customerId)} className="mt-1" />
                 </td>
               ) : null}
-              <td className={cn("py-3", canManage ? "pl-2" : "pl-4")}>
+              <td className={cn("py-2.5", canManage ? "pl-2" : "pl-4")}>
                 <div className="flex items-start gap-3">
                   <ClientMark name={row.name} type={row.type} size="sm" />
                   <div className="min-w-0">
@@ -444,13 +445,17 @@ function DirectoryTable({ state, view, canManage, owners, onQuickView, openId, o
                   </div>
                 </div>
               </td>
-              <td className="px-2 py-3">
+              <td className="px-2 py-2.5">
+                <RelationshipBadge relationship={row.relationship} />
+              </td>
+              <td className="max-w-[14rem] px-2 py-2.5">{row.attention ? <span className="text-sm text-warning-foreground">{row.attention.text}</span> : <span className="text-xs text-muted-foreground">—</span>}</td>
+              <td className="px-2 py-2.5">
                 <PropertiesCell row={row} view={view} />
               </td>
-              <td className="px-2 py-3">
+              <td className="hidden px-2 py-2.5 @5xl/main:table-cell">
                 <ServicesCell row={row} view={view} timezone={timezone} />
               </td>
-              <td className="px-2 py-3">
+              <td className="px-2 py-2.5">
                 {row.nextVisit ? (
                   <div className="grid gap-0.5">
                     <span className="text-strong">{day(row.nextVisit.startsAt, timezone)}</span>
@@ -461,12 +466,8 @@ function DirectoryTable({ state, view, canManage, owners, onQuickView, openId, o
                   <span className="text-xs text-muted-foreground">Nothing booked</span>
                 )}
               </td>
-              <td className="max-w-[14rem] px-2 py-3">{row.attention ? <span className="text-sm text-warning-foreground">{row.attention.text}</span> : <span className="text-xs text-muted-foreground">—</span>}</td>
-              <td className="px-2 py-3">
-                <RelationshipBadge relationship={row.relationship} />
-              </td>
-              <td className="px-2 py-3 text-sm whitespace-nowrap">{row.owner ? row.owner.name : <span className="text-xs text-muted-foreground">Unassigned</span>}</td>
-              <td className="py-3 pr-3 text-right">
+              <td className="hidden px-2 py-2.5 text-sm whitespace-nowrap @5xl/main:table-cell">{row.owner ? row.owner.name : <span className="text-xs text-muted-foreground">Unassigned</span>}</td>
+              <td className="py-2.5 pr-3 text-right">
                 <ActionMenu
                   label={`More for ${row.name}`}
                   actions={[
@@ -481,7 +482,7 @@ function DirectoryTable({ state, view, canManage, owners, onQuickView, openId, o
           ))}
         </tbody>
       </table>
-      <ul className={cn("divide-y divide-border", openId ? "" : "md:hidden")} aria-label="Clients in this view">
+      <ul className={cn("divide-y divide-border", openId ? "" : "@4xl/main:hidden")} aria-label="Clients in this view">
         {rows.map((row) => (
           <li key={row.customerId} aria-current={openId === row.customerId || undefined} className={cn("flex items-start gap-3 px-4 py-3", openId === row.customerId && "bg-brand-500/5")}>
             {canManage ? <Checkbox aria-label={`Select ${row.name}`} checked={selected.has(row.customerId)} onCheckedChange={() => toggle(row.customerId)} className="mt-2.5" /> : null}
@@ -530,7 +531,7 @@ function PropertiesCell({ row, view }: { row: Row; view: DirectoryView }) {
   const facts = view === "str" && d ? [d.beds ? `${d.beds} beds` : null, d.laundry === "on_site" ? "laundry on site" : d.laundry === "off_site" ? "laundry off site" : null].filter(Boolean).join(" · ") : view.startsWith("residential") && d ? [d.bedrooms ? `${d.bedrooms} bd` : null, d.bathrooms ? `${d.bathrooms} ba` : null].filter(Boolean).join(" · ") : "";
   return (
     <div className="grid gap-0.5">
-      <span className="text-strong">{p.main.name}</span>
+      <span className="text-strong whitespace-nowrap">{p.main.name}</span>
       <span className="text-xs text-muted-foreground">
         {p.main.city}
         {count > 1 ? ` · ${count} ${noun === "property" ? "properties" : `${noun}s`}` : ""}

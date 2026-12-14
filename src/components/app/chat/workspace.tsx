@@ -160,11 +160,11 @@ export function DocumentWorkspace({ artifactId, onClose }: { artifactId: string;
           >
             <label className="grid gap-1 text-xs font-medium text-strong">
               Markdown
-              <textarea value={edit} onChange={(event) => setEdit(event.target.value)} rows={18} className="min-h-[18rem] rounded-xl border border-border bg-background p-3 font-mono text-[13px] leading-relaxed text-strong outline-none focus:border-brand-500/60" />
+              <textarea value={edit} onChange={(event) => setEdit(event.target.value)} rows={18} className="min-h-[18rem] rounded-xl border border-field bg-(--field-bg) p-3 font-mono text-xs leading-relaxed text-strong outline-none focus:border-brand-500/60 placeholder:text-placeholder" />
             </label>
             <label className="grid gap-1 text-xs font-medium text-strong">
               What changed (optional)
-              <input value={note} maxLength={300} onChange={(event) => setNote(event.target.value)} className="h-9 rounded-lg border border-border bg-background px-2.5 text-sm font-normal text-strong outline-none focus:border-brand-500/60" />
+              <input value={note} maxLength={300} onChange={(event) => setNote(event.target.value)} className="h-9 rounded-lg border border-field bg-(--field-bg) px-2.5 text-base sm:text-sm font-normal text-strong outline-none focus:border-brand-500/60 placeholder:text-placeholder" />
             </label>
             <div className="flex gap-2">
               <Button type="submit" variant="gradient" size="sm" loading={busy} disabled={edit === content}>
@@ -226,7 +226,7 @@ export function DocumentWorkspace({ artifactId, onClose }: { artifactId: string;
               <Hand className="size-3.5 text-brand-300" aria-hidden /> {NEXT_HELP[doc.state as keyof typeof NEXT_HELP]}
             </p>
             <div className="flex flex-wrap items-center gap-2">
-              <input value={stateNote} onChange={(event) => setStateNote(event.target.value)} maxLength={500} placeholder="Note (optional), for example who signed" aria-label="Note" className="h-8 min-w-0 flex-1 rounded-lg border border-border bg-card px-2.5 text-xs text-strong outline-none focus:border-brand-500/60" />
+              <input value={stateNote} onChange={(event) => setStateNote(event.target.value)} maxLength={500} placeholder="Note (optional), for example who signed" aria-label="Note" className="h-8 min-w-0 flex-1 rounded-lg border border-field bg-(--field-bg) px-2.5 text-xs text-strong outline-none focus:border-brand-500/60 placeholder:text-placeholder" />
               <Button
                 size="sm"
                 variant="secondary"
@@ -241,7 +241,7 @@ export function DocumentWorkspace({ artifactId, onClose }: { artifactId: string;
                 {NEXT_WORDS[doc.state as keyof typeof NEXT_WORDS]}
               </Button>
             </div>
-            {doc.state === "draft" && unresolved.length ? <p className="text-[11px] text-warning-foreground">Fields marked to confirm are still open.</p> : null}
+            {doc.state === "draft" && unresolved.length ? <p className="text-2xs text-warning-foreground">Fields marked to confirm are still open.</p> : null}
           </div>
         ) : null}
         <div className="flex flex-wrap items-center gap-1.5">

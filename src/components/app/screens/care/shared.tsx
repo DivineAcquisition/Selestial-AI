@@ -56,7 +56,7 @@ const BASIS: Record<string, { label: string; tone: string }> = {
 
 export function BasisTag({ basis }: { basis: string }) {
   const look = BASIS[basis] ?? BASIS.record;
-  return <span className={cn("inline-flex h-5 shrink-0 items-center rounded-md border px-1.5 text-[11px] font-medium", look.tone)}>{look.label}</span>;
+  return <span className={cn("inline-flex h-5 shrink-0 items-center rounded-md border px-1.5 text-2xs font-medium", look.tone)}>{look.label}</span>;
 }
 
 const MODE_LOOK: Record<CareFollowUp["mode"], { label: string; tone: string; icon: typeof Hand }> = {

@@ -314,7 +314,7 @@ export function Conversation({ data, setup, seed, preview }: { data: Workspace; 
               {left <= 0 ? "You've used this month's answers, so Recruiter can't answer until it resets. Your controls and previews still work." : `Only ${left} answer${left === 1 ? "" : "s"} left this month. Each one uses a credit.`}
             </p>
           ) : null}
-          <p className="px-1 text-[11px] text-muted-foreground">Each answer from Recruiter uses one credit under your plan. A retry of a failed answer isn&apos;t charged again.</p>
+          <p className="px-1 text-2xs text-muted-foreground">Each answer from Recruiter uses one credit under your plan. A retry of a failed answer isn&apos;t charged again.</p>
         </div>
       </div>
     </div>

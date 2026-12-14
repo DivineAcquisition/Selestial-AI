@@ -57,7 +57,7 @@ function Section({ title, children, aside }: { title: string; children: React.Re
   return (
     <section className="grid gap-3 border-t border-border px-5 py-5 first:border-t-0 sm:px-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-[11px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">{title}</h3>
+        <h3 className="text-xs font-semibold text-muted-foreground">{title}</h3>
         {aside}
       </div>
       {children}
@@ -86,7 +86,7 @@ function Timeline({ entries, now, timezone }: { entries: Entry[]; now: number; t
               <span className="min-w-0 flex-1">{entry.text}</span>
             </span>
             {entry.quote ? <Quote>{entry.quote}</Quote> : null}
-            <span className="text-[11px] text-muted-foreground">
+            <span className="text-2xs text-muted-foreground">
               {entry.by}
               {entry.source ? ` · source: ${entry.source.label}` : ""}
             </span>
@@ -120,7 +120,7 @@ function ActionCard({ action, detail, now, timezone }: { action: ActionRow; deta
     <li className={cn("grid gap-3 rounded-xl border bg-background p-4", action.status === "awaiting_approval" ? "border-warning/50" : "border-border")}>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <p className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">{action.kindWords}</p>
+          <p className="text-xs font-semibold text-muted-foreground">{action.kindWords}</p>
           <p className="text-sm font-semibold text-strong">{action.summary}</p>
         </div>
         <Flag tone={action.status === "awaiting_approval" ? "warn" : action.status === "failed" || action.status === "blocked" ? "danger" : "neutral"}>{ACTION_STATE[action.status]}</Flag>
@@ -255,7 +255,7 @@ function ActionCard({ action, detail, now, timezone }: { action: ActionRow; deta
       ) : null}
       {told ? <p className="text-xs font-medium text-strong" role="status">{told}</p> : null}
       <FormError message={error} />
-      <p className="text-[11px] text-muted-foreground">Prepared {whenLabel(action.createdAt, now, timezone)}</p>
+      <p className="text-2xs text-muted-foreground">Prepared {whenLabel(action.createdAt, now, timezone)}</p>
     </li>
   );
 }
@@ -455,7 +455,7 @@ function AskRetention({ detail, now, timezone }: { detail: Detail; now: number; 
             <li key={result.id} className="rounded-xl border border-border bg-background p-3.5">
               <p className="flex flex-wrap items-center justify-between gap-2 text-sm font-semibold text-strong">
                 {result.words}
-                <span className="text-[11px] font-normal text-muted-foreground">
+                <span className="text-2xs font-normal text-muted-foreground">
                   {result.outcome === "proposed" ? "Prepared, not carried out · " : result.outcome === "refused" ? "Not done · " : ""}
                   {whenLabel(result.at, now, timezone)}
                 </span>
@@ -517,15 +517,15 @@ function Body({ caseId }: { caseId: Id<"retentionCases"> }) {
         {detail.conversation ? <p className="rounded-xl border border-border bg-muted px-3.5 py-2.5 text-sm text-strong">{detail.conversation}</p> : null}
         <dl className="grid gap-3">
           <div>
-            <dt className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">What happened</dt>
+            <dt className="text-xs font-semibold text-muted-foreground">What happened</dt>
             <dd className="mt-0.5 text-sm leading-relaxed text-foreground">{card.happened}</dd>
           </div>
           <div>
-            <dt className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">What Selestial is doing</dt>
+            <dt className="text-xs font-semibold text-muted-foreground">What Selestial is doing</dt>
             <dd className="mt-0.5 text-sm leading-relaxed text-foreground">{card.doing}</dd>
           </div>
           <div className={cn("rounded-xl border px-3.5 py-3", card.needs ? "border-warning/50 bg-warning/10" : "border-border bg-background")}>
-            <dt className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">What needs you</dt>
+            <dt className="text-xs font-semibold text-muted-foreground">What needs you</dt>
             <dd className="mt-0.5 text-sm leading-relaxed font-medium text-strong">{card.needs ?? (card.outcome ? card.outcome.words : "Nothing right now.")}</dd>
           </div>
         </dl>
@@ -603,7 +603,7 @@ function Body({ caseId }: { caseId: Id<"retentionCases"> }) {
               ["Still open", detail.review.totals.openConcerns],
             ].map(([label, value]) => (
               <div key={label} className="rounded-xl border border-border bg-background px-3 py-2.5">
-                <p className="text-[11px] text-muted-foreground">{label}</p>
+                <p className="text-2xs text-muted-foreground">{label}</p>
                 <p className="font-heading text-xl text-strong tabular-nums">{value}</p>
               </div>
             ))}
@@ -654,7 +654,7 @@ function Body({ caseId }: { caseId: Id<"retentionCases"> }) {
       </Section>
 
       {diagnosis ? (
-        <Section title="Diagnosis and uncertainty" aside={<span className="text-[11px] text-muted-foreground">Read by {diagnosis.reader === "person" ? "a person" : diagnosis.reader === "rules" ? "the company's rules" : `${diagnosis.reader} (AI), checked by rules`}</span>}>
+        <Section title="Diagnosis and uncertainty" aside={<span className="text-2xs text-muted-foreground">Read by {diagnosis.reader === "person" ? "a person" : diagnosis.reader === "rules" ? "the company's rules" : `${diagnosis.reader} (AI), checked by rules`}</span>}>
           <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-strong">
             {diagnosis.words}
             <BasisTag basis={diagnosis.basis} />

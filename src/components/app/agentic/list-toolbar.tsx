@@ -71,7 +71,7 @@ export function ListSearch({ label, placeholder, value, onChange, className }: {
     <label className={cn("relative block w-full sm:w-auto sm:min-w-48 sm:max-w-72 sm:flex-1", className)}>
       <span className="sr-only">{label}</span>
       <Search aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-      <input type="search" value={value} maxLength={SEARCH_LIMIT} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} className="h-9 w-full rounded-lg border border-border bg-card pr-3 pl-9 text-sm text-strong placeholder:text-muted-foreground/70 focus-visible:border-brand-500/60 focus-visible:outline-2 focus-visible:outline-brand-500/30" />
+      <input type="search" value={value} maxLength={SEARCH_LIMIT} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} className="h-9 w-full rounded-lg border border-field bg-(--field-bg) pr-3 pl-9 text-base sm:text-sm text-strong placeholder:text-placeholder focus-visible:border-brand-500/60 focus-visible:outline-2 focus-visible:outline-brand-500/30" />
     </label>
   );
 }

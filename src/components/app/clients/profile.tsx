@@ -144,9 +144,9 @@ export function ProfileHeader({ profile, onDialog, compact }: { profile: Profile
         <ClientMark name={profile.name} type={profile.type} size="lg" />
         <div className="grid min-w-0 gap-1.5">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className={cn("font-heading tracking-tight text-strong", compact ? "text-lg" : "text-2xl")}>{profile.name}</h1>
+            <h1 className={cn("font-heading text-strong", compact ? "text-lg" : "text-[1.625rem] leading-8")}>{profile.name}</h1>
             <RelationshipBadge relationship={profile.relationship} />
-            {archived ? <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-strong">Archived</span> : null}
+            {archived ? <span className="rounded-full bg-muted px-2 py-0.5 text-2xs font-medium text-strong">Archived</span> : null}
           </div>
           <CategoryChips labels={profile.categories.map((c) => c.label)} />
           <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">

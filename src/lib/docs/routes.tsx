@@ -2,7 +2,11 @@ import type { Metadata } from "next";
 import { notFound, permanentRedirect, unstable_rethrow } from "next/navigation";
 
 import { AudienceHome, DevelopersHome, DocView, findPage } from "@/components/docs/views";
+import { JsonLd } from "@/components/seo/json-ld";
+import { SITE_ORIGIN } from "@/lib/constants";
 import { docsOrigin, loadDocs } from "@/lib/docs/load";
+import { hostMap } from "@/lib/hosts";
+import { docGraph } from "@/lib/seo/structured-data";
 
 import { pagePath } from "../../../convex/lib/docs/catalog";
 import { AUDIENCE_INFO, REDIRECTS, type DocAudience } from "../../../convex/lib/docs/model";
@@ -65,7 +69,12 @@ export function audienceRoutes(audience: DocAudience) {
     const pages = await loadDocs();
     const page = findPage(pages, audience, slug);
     if (!page) notFound();
-    return <DocView page={page} pages={pages} />;
+    return (
+      <>
+        <JsonLd graph={docGraph(page, docsOrigin(), hostMap(process.env).public ?? SITE_ORIGIN)} />
+        <DocView page={page} pages={pages} />
+      </>
+    );
   }
 
   return { generateStaticParams, homeMetadata, Home, pageMetadata, Page };

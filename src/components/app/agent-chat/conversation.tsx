@@ -118,11 +118,11 @@ function Composer({ agent, name, disabled, busy, working, onSend, onStop, contex
               ) : (
                 <span title={p.name} className={cn("flex size-14 flex-col items-center justify-center gap-0.5 rounded-lg border border-border bg-muted px-1 text-center", (!p.storageId || p.error) && "opacity-50")}>
                   <FileText className="size-4 text-muted-foreground" aria-hidden />
-                  <span className="w-full truncate text-[9px] text-muted-foreground">{p.name}</span>
+                  <span className="w-full truncate text-2xs text-muted-foreground">{p.name}</span>
                 </span>
               )}
               {!p.storageId && !p.error ? <Spinner className="absolute inset-0 m-auto size-4" /> : null}
-              {p.error ? <span className="absolute inset-x-0 bottom-0 truncate rounded-b-lg bg-destructive/90 px-1 text-[9px] text-white" title={p.error}>{p.error}</span> : null}
+              {p.error ? <span className="absolute inset-x-0 bottom-0 truncate rounded-b-lg bg-destructive/90 px-1 text-2xs text-white" title={p.error}>{p.error}</span> : null}
               <button type="button" onClick={() => setPictures((list) => list.filter((x) => x.key !== p.key))} aria-label={`Remove ${p.name}`} className="absolute -top-1.5 -right-1.5 inline-flex size-5 items-center justify-center rounded-full border border-border bg-card text-muted-foreground hover:text-strong">
                 <X className="size-3" aria-hidden />
               </button>
@@ -151,7 +151,7 @@ function Composer({ agent, name, disabled, busy, working, onSend, onStop, contex
           }
         }}
         placeholder={disabled ?? (working ? `Add to what ${name} is doing…` : `Ask ${name} anything…`)}
-        className="block max-h-[200px] w-full resize-none bg-transparent px-4 pt-3.5 pb-1 text-[15px] text-strong outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed"
+        className="block max-h-[200px] w-full resize-none bg-transparent px-4 pt-3.5 pb-1 text-[15px] text-strong outline-none placeholder:text-placeholder disabled:cursor-not-allowed"
       />
       <div className="flex items-center gap-1.5 px-2.5 pt-1 pb-2.5">
         <input ref={file} type="file" accept={ACCEPT} multiple className="hidden" onChange={(event) => event.target.files && void add(event.target.files)} />
@@ -159,13 +159,13 @@ function Composer({ agent, name, disabled, busy, working, onSend, onStop, contex
           <Paperclip className="size-4" aria-hidden />
         </button>
         {context ? (
-          <button type="button" onClick={() => setWithPage((v) => !v)} aria-pressed={withPage} title={withPage ? "The agent knows which page you're on. Select to leave it out." : "Select to tell the agent which page you're on."} className={cn("inline-flex h-7 max-w-[14rem] items-center gap-1 rounded-full border px-2.5 text-[11px] font-medium transition-colors", withPage ? "border-brand-500/40 bg-brand-500/10 text-brand-300" : "border-border text-muted-foreground line-through")}>
+          <button type="button" onClick={() => setWithPage((v) => !v)} aria-pressed={withPage} title={withPage ? "The agent knows which page you're on. Select to leave it out." : "Select to tell the agent which page you're on."} className={cn("inline-flex h-7 max-w-[14rem] items-center gap-1 rounded-full border px-2.5 text-2xs font-medium transition-colors", withPage ? "border-brand-500/40 bg-brand-500/10 text-brand-300" : "border-border text-muted-foreground line-through")}>
             <MapPin className="size-3 shrink-0" aria-hidden />
             <span className="truncate">{context.label ?? context.path}</span>
           </button>
         ) : null}
         {canDeep ? (
-          <button type="button" onClick={() => setDeep((v) => !v)} disabled={!!disabled || working} aria-pressed={deep} title={working ? `Ask for deeper analysis once ${name} has answered` : deep ? `${name} takes more time and care on this message. Uses the same 1 credit. Select to turn off.` : `Ask ${name} to think deeper about this message. Uses the same 1 credit. Owners only.`} className={cn("inline-flex h-7 items-center gap-1 rounded-full border px-2.5 text-[11px] font-medium transition-colors disabled:opacity-40", deep ? "border-brand-500/40 bg-brand-500/10 text-brand-300" : "border-border text-muted-foreground hover:text-strong")}>
+          <button type="button" onClick={() => setDeep((v) => !v)} disabled={!!disabled || working} aria-pressed={deep} title={working ? `Ask for deeper analysis once ${name} has answered` : deep ? `${name} takes more time and care on this message. Uses the same 1 credit. Select to turn off.` : `Ask ${name} to think deeper about this message. Uses the same 1 credit. Owners only.`} className={cn("inline-flex h-7 items-center gap-1 rounded-full border px-2.5 text-2xs font-medium transition-colors disabled:opacity-40", deep ? "border-brand-500/40 bg-brand-500/10 text-brand-300" : "border-border text-muted-foreground hover:text-strong")}>
             <Brain className="size-3 shrink-0" aria-hidden />
             Think deeper
           </button>
@@ -216,7 +216,7 @@ function UserBubble({ text, images, files, held, context }: { text: string; imag
       ) : null}
       {text ? <p className="rounded-[1.25rem] rounded-br-md bg-brand-500/15 px-4 py-2.5 text-[15px] leading-relaxed whitespace-pre-wrap text-strong">{text}</p> : null}
       {context ? (
-        <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+        <span className="inline-flex items-center gap-1 text-2xs text-muted-foreground">
           <MapPin className="size-3" aria-hidden /> {context.label ?? context.path}
         </span>
       ) : null}
@@ -354,7 +354,7 @@ export function Conversation({ agent, name, threadId, onThread, context, about, 
             ) : null}
             {waiting && !feed ? <p className="mb-2 text-center text-xs text-warning-foreground">Waiting on your decision above.</p> : null}
             <Composer agent={agent} name={name} disabled={unavailable ? "Not available right now" : null} busy={busy} working={working} onSend={onSend} onStop={() => threadId && void stop({ companyId, threadId })} context={context} autoFocus canDeep={role === "owner" && !feed} initialText={draft} />
-            <p className="mt-1.5 text-center text-[11px] text-muted-foreground">Agents act within the levels you set in Permissions. Anything that needs you waits for your approval.</p>
+            <p className="mt-1.5 text-center text-2xs text-muted-foreground">Agents act within the levels you set in Permissions. Anything that needs you waits for your approval.</p>
           </div>
         </div>
       </div>

@@ -31,7 +31,7 @@ function StepNode({ data, selected }: NodeProps<StepNodeType>) {
   return (
     <Node handles={{ target: step.kind !== "trigger", source: step.kind !== "end" }} className={cn("h-full w-full transition-shadow motion-reduce:transition-none", changed ? "border-brand-500/70 bg-brand-500/5" : "", selected ? "border-brand-500 ring-2 ring-brand-500/30" : "")}>
       <NodeHeader>
-        <span className="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
+        <span className="flex items-center gap-1.5 text-2xs font-medium text-muted-foreground">
           <Icon aria-hidden className={cn("size-3.5", step.kind === "person" ? "text-brand-300" : "")} />
           {KIND_WORDS[step.kind]}
           {changed ? <span className="ms-auto rounded-md border border-brand-500/40 bg-brand-500/10 px-1.5 text-brand-300">Changed</span> : null}
@@ -147,7 +147,7 @@ function StepDetails({ step, flow, extra, onClose }: { step: FlowStep; flow: Flo
     <>
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
-          <p className="text-[11px] font-medium text-muted-foreground">{KIND_WORDS[step.kind]}</p>
+          <p className="text-2xs font-medium text-muted-foreground">{KIND_WORDS[step.kind]}</p>
           <p className="font-semibold text-strong">{step.title}</p>
         </div>
         <button type="button" onClick={onClose} className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-strong focus-visible:outline-2 focus-visible:outline-brand-500" aria-label="Close this step">
@@ -164,7 +164,7 @@ function StepDetails({ step, flow, extra, onClose }: { step: FlowStep; flow: Flo
       {extra ? <div className="border-t border-border pt-2">{extra}</div> : null}
       {next.length > 0 ? (
         <div className="grid gap-1 border-t border-border pt-2">
-          <p className="text-[11px] font-medium text-muted-foreground">Next</p>
+          <p className="text-2xs font-medium text-muted-foreground">Next</p>
           <ul className="grid gap-1 text-xs text-strong">
             {next.map((entry) => (
               <li key={entry.step.id}>

@@ -53,7 +53,7 @@ function Steps({ at }: { at: number }) {
     <ol className="mb-5 flex flex-wrap gap-x-4 gap-y-2" aria-label="Setup steps">
       {STEPS.map((label, index) => (
         <li key={label} className={cn("flex items-center gap-2 text-xs font-medium", index === at ? "text-strong" : index < at ? "text-brand-500" : "text-muted-foreground")} aria-current={index === at ? "step" : undefined}>
-          <span className={cn("grid size-5 place-items-center rounded-full text-[10px]", index < at ? "bg-brand-500 text-white" : index === at ? "bg-[#eee8ff] text-[#5126c7] ring-1 ring-brand-500/40" : "bg-muted text-muted-foreground")}>{index < at ? <Check className="size-3" aria-hidden /> : index + 1}</span>
+          <span className={cn("grid size-5 place-items-center rounded-full text-2xs", index < at ? "bg-brand-500 text-white" : index === at ? "bg-[#eee8ff] text-[#5126c7] ring-1 ring-brand-500/40" : "bg-muted text-muted-foreground")}>{index < at ? <Check className="size-3" aria-hidden /> : index + 1}</span>
           <span className={cn(index !== at && "hidden sm:inline")}>{label}</span>
         </li>
       ))}
@@ -117,7 +117,7 @@ export function SetupFlow({ status }: { status: JobberStatus }) {
           <div className="flex items-center gap-3">
             <IntegrationMark id="jobber" size="md" />
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-[#5126c7]">Jobber</p>
+              <p className="text-xs font-semibold text-[#5126c7]">Jobber</p>
               <h2 className="font-heading text-xl tracking-tight text-strong sm:text-2xl">Connect Jobber. Give your AI team the context to get to work.</h2>
             </div>
           </div>
@@ -274,7 +274,7 @@ export function SetupFlow({ status }: { status: JobberStatus }) {
               ["Your calendar", "Jobber visits appear in Selestial's Calendar, and Dispatch won't book a linked cleaner where Jobber already has them."],
             ].map(([title, body]) => (
               <div key={title} className="rounded-xl border border-border p-3.5">
-                <dt className="text-xs font-semibold uppercase tracking-wider text-[#5126c7]">{title}</dt>
+                <dt className="text-xs font-semibold text-[#5126c7]">{title}</dt>
                 <dd className="mt-1 text-strong">{body}</dd>
               </div>
             ))}

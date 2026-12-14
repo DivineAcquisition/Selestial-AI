@@ -10,7 +10,7 @@ import { v } from "convex/values";
 
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
-import { companyQuery, managerMutation } from "./lib/builders";
+import { entitledBuilders } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { activeConnection } from "./lib/google/connection";
@@ -53,6 +53,8 @@ import { salesSettings } from "./lib/sales/settings";
 import { businessSettingsOf } from "./lib/settings/business";
 import { literals } from "./lib/statuses";
 import { queueReads } from "./marketingResults";
+
+const { companyQuery, managerMutation } = entitledBuilders({ agent: "marketing" });
 
 const DAY = 24 * 60 * 60 * 1000;
 type Ctx = QueryCtx | MutationCtx;
@@ -699,6 +701,7 @@ export const markLaunched = managerMutation({
 
 /** A person stopped the campaign in the ad platform and says so here. Selestial stops reading its results daily. */
 export const markEnded = managerMutation({
+  windDown: true,
   fullPlan: true,
   args: { campaignId: v.id("marketingCampaigns") },
   handler: async (ctx, args) => {
@@ -713,6 +716,7 @@ export const markEnded = managerMutation({
 });
 
 export const archive = managerMutation({
+  windDown: true,
   fullPlan: true,
   args: { campaignId: v.id("marketingCampaigns") },
   handler: async (ctx, args) => {

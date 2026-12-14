@@ -40,6 +40,7 @@ export const requestValidator = v.union(
     amountCents: v.number(),
     deadline: deadlineValidator,
     allowDiscounts: v.optional(v.boolean()),
+    team: v.optional(v.boolean()),
     request: v.optional(v.string()),
   }),
   v.object({

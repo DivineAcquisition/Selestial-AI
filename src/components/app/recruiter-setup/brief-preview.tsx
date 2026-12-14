@@ -16,7 +16,7 @@ const first = (text: string | null | undefined, fallback = "not set") => (text &
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="grid gap-1.5 border-b border-border/70 py-3 last:border-b-0">
-      <h3 className="text-[13px] font-semibold uppercase tracking-wide text-muted-foreground">{title}</h3>
+      <h3 className="text-xs font-semibold text-muted-foreground">{title}</h3>
       {children}
     </section>
   );

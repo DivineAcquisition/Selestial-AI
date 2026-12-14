@@ -51,7 +51,7 @@ function Header({ conversationId }: { conversationId: string | null }) {
         <div className="flex min-w-0 items-center gap-2">
           <h1 className="min-w-0 truncate font-heading text-xl tracking-tight text-strong">{row ? row.title : "Chat"}</h1>
           {row && row.state !== "idle" ? <StateBadge state={row.state} /> : null}
-          {row?.shelf === "archived" ? <span className="rounded-full border border-border px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground">Archived</span> : null}
+          {row?.shelf === "archived" ? <span className="rounded-full border border-border px-1.5 py-0.5 text-2xs font-semibold text-muted-foreground">Archived</span> : null}
         </div>
       </div>
       <div className="ml-auto flex w-full items-center gap-2 sm:w-auto">
@@ -88,7 +88,7 @@ export function ChatScreen({ conversationId }: { conversationId: string | null }
   return (
         // The conversation fills the page down to its bottom edge (cancelling the room the shell keeps there), so the composer sits at the bottom.
     <div className={cn("-mb-[calc(var(--app-dock-clearance)+var(--app-bottom-bar))] grid min-h-[calc(100dvh-var(--app-chrome-height)-1.5rem)] gap-0", side ? "@4xl/main:grid-cols-[minmax(0,1fr)_minmax(24rem,34rem)] @4xl/main:gap-5" : "")}>
-      <div className="mx-auto flex w-full max-w-3xl min-w-0 flex-col">
+      <div className="mx-auto flex w-full max-w-[47.5rem] min-w-0 flex-col">
         <Header conversationId={conversationId} />
         <ChatThread
           conversationId={conversationId}

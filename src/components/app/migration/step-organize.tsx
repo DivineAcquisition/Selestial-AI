@@ -104,7 +104,7 @@ function MappingEditor({ file }: { file: FileView }) {
                     <div className="grid gap-1">
                       <Select aria-label={`Column for ${field.label}`} value={index === undefined ? "" : String(index)} disabled={locked} onValueChange={(next) => choose(field.key, next ?? "")} emptyLabel="Not in my file" placeholder="Not in my file" options={file.header.map((h, i) => ({ value: String(i), label: h || `Column ${i + 1}` }))} />
                       {fromSuggestion && !file.mappingConfirmed ? (
-                        <span className="inline-flex items-center gap-1 text-[11px] text-brand-300">
+                        <span className="inline-flex items-center gap-1 text-2xs text-brand-300">
                           <Sparkles className="size-3" aria-hidden />
                           Suggested from the column name
                         </span>
@@ -120,7 +120,7 @@ function MappingEditor({ file }: { file: FileView }) {
       </div>
       {missingRequired.length ? <Note tone="warning">Choose a column for {missingRequired.map((f) => f.label.toLowerCase()).join(", ")}. If your file doesn&apos;t have it, add it to the file and upload again.</Note> : null}
       {oneOfMissing ? <Note tone="warning">Choose a column for the customer&apos;s name, first name, or company name.</Note> : null}
-      {unused.length ? <p className="text-[11px] text-muted-foreground">Not used: {unused.map((u) => u.h || `Column ${u.i + 1}`).join(", ")}. These stay in your original file, kept with the migration.</p> : null}
+      {unused.length ? <p className="text-2xs text-muted-foreground">Not used: {unused.map((u) => u.h || `Column ${u.i + 1}`).join(", ")}. These stay in your original file, kept with the migration.</p> : null}
     </Section>
   );
 }
@@ -146,7 +146,7 @@ function DatesAndTime() {
               { value: "dmy", label: "Day / month / year (03/04/2027 is April 3)" },
             ]}
           />
-          <p className="text-[11px] text-muted-foreground">
+          <p className="text-2xs text-muted-foreground">
             {view.migration.dateOrder
               ? "You chose this."
               : info?.proof
@@ -160,7 +160,7 @@ function DatesAndTime() {
           <legend className="px-1 text-xs font-semibold text-strong">Your business timezone</legend>
           <Select aria-label="Business timezone" value={view.migration.timezone} onValueChange={(next) => next && void save({ timezone: next, timezoneConfirmed: true })} options={zones.map((zone) => ({ value: zone, label: zone.replace("_", " ") }))} searchable="auto" />
           {view.migration.timezoneConfirmed ? (
-            <p className="flex items-center gap-1 text-[11px] text-success-foreground">
+            <p className="flex items-center gap-1 text-2xs text-success-foreground">
               <Check className="size-3" aria-hidden />
               Confirmed. A 9:00 AM visit in your file is booked at 9:00 AM {view.migration.timezone.split("/")[1]?.replace("_", " ")} time.
             </p>

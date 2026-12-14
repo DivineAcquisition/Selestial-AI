@@ -1,0 +1,62 @@
+/**
+ * Which modules are an agent's or a plan feature's own workspace (docs/billing/plan-access-matrix.md).
+ *
+ * Each module listed here registers its company functions through `entitledBuilders` (convex/lib/builders.ts) with the
+ * requirement named here, so every write it offers is refused to a company whose plan leaves the agent or feature out:
+ * a Launch (Essentials) company can't open a Retention case, run a Quality review, change Care's setup or prepare a
+ * Marketing campaign, from a screen, a script or a support session. Reads stay open, so records stay readable and
+ * exportable; a write that only winds work down is marked `windDown: true` where it is registered.
+ *
+ * convex/entitledModules.test.ts checks every module here uses entitledBuilders with this requirement, and that no
+ * module named for one of these agents registers company writes without being listed.
+ *
+ * What is NOT here, on purpose: the shared building blocks every full plan has (clients, properties, services, booking,
+ * scheduling, the core inbox, agreements, payments), Sales and Dispatch (in every full plan; held to the plan by
+ * `fullPlan`), and Recruiter (in every plan). An agent's background work is held to the plan by its own runner
+ * (agentMayAct, authorityFor, the agent's agentState).
+ */
+import type { AgentId, PlanFeature } from "./catalog";
+
+export type Requirement = { agent: AgentId } | { feature: PlanFeature };
+
+export const ENTITLED_MODULES: Readonly<Record<string, Requirement>> = {
+  retentionAgent: { agent: "retention" },
+  clientCare: { agent: "customer-care" },
+  quality: { agent: "quality" },
+  qualityComms: { agent: "quality" },
+  qualityHighLevel: { agent: "quality" },
+  marketing: { agent: "marketing" },
+  marketingContent: { agent: "marketing" },
+  marketingLeads: { agent: "marketing" },
+  marketingMeta: { agent: "marketing" },
+  marketingResearch: { agent: "marketing" },
+  marketingResults: { agent: "marketing" },
+  marketingReviews: { agent: "marketing" },
+  marketingWork: { agent: "marketing" },
+  googleAds: { agent: "marketing" },
+  prospector: { agent: "prospector" },
+  prospectorAccounts: { agent: "prospector" },
+  prospectorImports: { agent: "prospector" },
+  prospectorProviders: { agent: "prospector" },
+  creative: { feature: "creative_studio" },
+};
+
+/** Module name prefixes that belong to a gated agent: a new module with one of these names must be listed above. */
+export const ENTITLED_PREFIXES = ["retention", "clientCare", "quality", "marketing", "googleAds", "prospector", "creative"] as const;
+
+/** Modules with one of those prefixes that register no company write of the agent's own (links, background work, checks). */
+export const ENTITLED_PREFIX_EXCEPTIONS: Readonly<Record<string, string>> = {
+  retention: "Internal helpers only.",
+  retentionCare: "The customer's own return-offer link: its purpose, expiry and revocation checks (salesLink builders).",
+  retentionInbox: "Inbound routing; the agent's steps are held by agentMayAct.",
+  retentionWork: "Background work, held by agentMayAct.",
+  clientCareWork: "Background work, held by agentMayAct.",
+  qualityLinks: "The cleaner's or customer's own evidence link: its purpose, expiry and revocation checks (salesLink builders).",
+  qualityWork: "Background work, held by Quality's agentState.",
+  marketingSetupCheck: "Internal checks only.",
+  prospectorActivity: "Reads only.",
+  prospectorInbox: "Inbound routing; the agent's steps are held by its own state.",
+  prospectorOptOut: "A recipient's opt-out: always honored, whatever the plan.",
+  prospectorSend: "Background sending, held by Prospector's own state.",
+  prospectorWork: "Background work, held by Prospector's own state.",
+};

@@ -244,7 +244,7 @@ function TextConversations({ tabs }: { tabs: React.ReactNode }) {
             </div>
           </div>
           <div ref={list} className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-1.5">
-            {query ? <p className="px-2 pt-1 pb-2 text-[11px] text-muted-foreground">{rows.length === 0 ? "No conversation matches." : `${rows.length} match${rows.length === 1 ? "" : "es"} in every view`}</p> : null}
+            {query ? <p className="px-2 pt-1 pb-2 text-2xs text-muted-foreground">{rows.length === 0 ? "No conversation matches." : `${rows.length} match${rows.length === 1 ? "" : "es"} in every view`}</p> : null}
             {!query && rows.length === 0 ? <p className="px-3 py-8 text-center text-sm text-muted-foreground">{EMPTY_WORDS[view]}</p> : null}
             <ul className="grid gap-0.5">
               {rows.map((row) => (

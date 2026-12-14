@@ -33,6 +33,8 @@ Resume from here. Each entry is verified work only; anything not yet run says so
 | D19 | Care's response clock (14 Dec 2026, default chosen in phase 4; the Owner can change it) | Runs on the company's **booking hours** (Business settings), on its own time zone; with no hours set the plan asks for them instead of counting nights. It stops at the first reply that reached the client (a care step whose message was accepted); an automatic acknowledgment, a relay, a hand-off or a failed send never stops it, and a resolution with no message on record (a person called) stops it at the resolution. Each request's result stands once known. Complaints, urgent requests, staff-entered requests and messages that needed no reply are left out, with why. |
 | D20 | Quality's review standard (14 Dec 2026, default chosen in phase 4) | Each done visit is checked once, at the crew's done report + H hours (default 24), from its latest review round: counted only when the review ran and no required photo or answer is missing. Missing evidence at the mark stays an exception, as D13 does for coverage. Imported visits are left out. |
 | D21 | Acquisition counts (14 Dec 2026, defaults chosen in phase 5) | Marketing counts a visit or a confirmed booking whose own record carries a launched campaign's tracking code, first touched after the start, each record once; ready (approved, not launched) and live campaigns are shown, never counted, and Marketing never launches or spends. Prospector counts each business once, at its first walkthrough saved with a time after its handoff to Sales and after the start; it can't start while Prospector's own gate is closed (setup confirmed, first email approved, sender name and postal address set, outreach not paused) and never changes Prospector's limit or outreach level. |
+| D22 | Adaptation limits (14 Dec 2026, defaults chosen in phase 6) | Selestial suggests at most one change when an objective is behind: a later date that matches the pace so far, or, for Sales with nothing counted yet, discounts inside the company's own rules. It never applies a change, never adds an agent, action, budget or audience, and a suggestion is cleared by any new plan version. One active or paused objective per measure (hiring: per role or ZIP code); tensions with other work are noted, not blocked. A pause can carry a date and resumes at the start of that day on the company's clock. |
+| D23 | Daily run cap (14 Dec 2026, default chosen in phase 7) | A company's objectives start at most 48 agent runs in any 24 hours across every objective, on top of each step's budget; `OBJECTIVES_DAILY_RUN_CAP` (1 to 500) overrides it for the deployment. At the cap the objective logs it once a day and keeps measuring. |
 
 ## Audit (reference commit b0ddd269)
 
@@ -58,8 +60,8 @@ Remaining audit items are recorded per phase below as they are traced.
 - [x] 3. Sales + Retention
 - [x] 4. Care + Quality
 - [x] 5. Marketing + Prospector
-- [ ] 6. Shared objectives and adaptation
-- [ ] 7. Hardening and rollout
+- [x] 6. Shared objectives and adaptation
+- [x] 7. Hardening and rollout
 
 ## Phase 1 — Recruiter slice (done, verified by tests)
 
@@ -242,3 +244,56 @@ Remaining audit items are recorded per phase below as they are traced.
   business; a request without a time doesn't; outreach paused becomes the blocker).
 - **Not verified live**: real campaign launches on Meta or Google, real prospecting email and real agent runs
   (provider doubles; nothing published, sent or spent in tests).
+
+## Phase 6 — The team working together and adaptation (done, verified by tests; branch `claude/objectives-phase-6`)
+
+- **Team growth plans** (`plan.ts` `teamFor`): a Sales growth objective can ask for the team (`team: true`, chat
+  `plan_objective`). Retention joins to keep current recurring customers (case messages, feedback, hand-off to Sales;
+  never return offers or discounts) when there are any; Marketing joins to prepare demand only when open quotes and
+  inquiries are fewer than the customers the gap needs; Dispatch's capacity is read, not run, and Recruiter joins
+  only through Dispatch's existing handoff. An agent that isn't available is left out and the card says why. Each
+  step is its own run with its own instructions (`goalFor`). The objective is measured once, from the recurring
+  plans; the detail page shows what came in and what went out, never a per-agent claim.
+- **Conflicts** (`lib/objectives/conflicts.ts`): every plan card is checked against the company's other active and
+  paused objectives. A duplicate blocks (one per measure; hiring: same role or a shared ZIP code) and points at the
+  existing one; the objective being started or changed is left out of its own check. More demand while visit
+  coverage is under its standard, or while Dispatch sees a staffing shortage, is a note (new need kind `note`, shown
+  muted, never blocking). Revenue objectives are never named in these words.
+- **Constrained reassessment** (`lib/objectives/reassess.ts` `recommend`, D22): when a target is behind, the engine
+  stores one suggestion for the current plan version and logs it once a day; a suggestion with a change notifies
+  once per version, with no amount in the notice. The detail page shows it with "Review this change" (the normal
+  change preview) and "Confirm change"; nothing is applied by Selestial. A new version clears it.
+- **Explanations** (`explainWhy`): "Why is it here?" on the detail page and in `explain_objective`: pace against
+  time, the level against its line, what's waiting on a person, recent setbacks and the suggestion. Computed in a
+  query; reading it writes nothing (tested).
+- **Pause until a date**: `objectives.pause` and chat `change_objective` take `until` (YYYY-MM-DD, future, at most
+  90 days, before the end date). The sweep resumes it at the start of that day on the company's clock; if objectives
+  are switched off by then it stays paused and says why. A manual resume clears the date.
+- **Tests**: `convex/objectivesTeam.test.ts` (8): the pace suggestion and its limits; discounts only for Sales with
+  nothing counted; the explanation lines; duplicate rules; a team growth plan end to end (Retention and Marketing
+  brought in, their actions limited, one run each with team instructions, one measure, gained and lost); a tension
+  noted without blocking and duplicates refused (preview and start), a running objective not conflicting with
+  itself; a suggestion never applied until confirmed, reading writes nothing; pause until Thursday resumes Thursday.
+  `objectives.test.tsx` checks the "Why is it here?" panel.
+- **Not done / follow-ups**: per-step dependencies beyond independent steps (all team steps run alongside); a
+  measured subgoal per team step (each step's part is described, the parent is the only measure). **Not verified
+  live**: real agent runs (no model calls in tests).
+
+## Phase 7 — Hardening and rollout (done, verified by tests; branch `claude/objectives-phase-7`)
+
+- **Cost control** (D23): `dailyRunCap` and `runsToday` in `engine.ts`; `dispatchDue` checks the company's runs in the
+  last 24 hours (from the activity log) before starting any step's run.
+- **Telemetry**: `objectives.staffStatus` returns `health` (active by kind, paused, blocked, runs today against the
+  cap, checks running late by more than 30 minutes), shown in the staff console's Selestial Objectives section. One
+  JSON log line per ending (`objectives.closed`) and per cap hit (`objectives.daily_cap`), ids and outcomes only.
+- **Docs**: [README.md](README.md) (what can be asked, the rules, switches, cost controls, telemetry, deployment
+  checklist, rollback plan, accessibility, what isn't verified live) and [walkthrough.md](walkthrough.md) (a
+  20-minute founder walkthrough on a test company).
+- **Verified across surfaces**: the browser checks (`tests/objectives/run.mjs`, 16 checks at desktop and phone width,
+  keyboard, reduced motion) pass on the regenerated fixture; the objectives suites (Recruiter, Dispatch, revenue,
+  service standards, acquisition, team, rollout, screens) pass together.
+- **Tests**: `convex/objectivesRollout.test.ts` (3): the cap setting and its bounds; at the cap no run starts, it's
+  said once and progress is still read, and a day later the next round starts; staff health shows runs, kinds and a
+  late check.
+- **Still open for the owner**: the founder walkthrough on a test company is the first live check of real agent runs
+  (D17). The CLERK_SECRET_KEY Actions secret (development instance) would turn on CI's backend journeys.

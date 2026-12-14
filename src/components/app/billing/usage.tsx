@@ -201,7 +201,7 @@ export function CyclePace({ data }: { data: Pick<Usage, "pace" | "upcoming" | "c
         <div className="grid gap-4 border-t border-border pt-4 sm:grid-cols-2">
           {upcoming.length ? (
             <div>
-              <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Larger work in progress</h4>
+              <h4 className="text-xs font-semibold text-muted-foreground">Larger work in progress</h4>
               <ul className="mt-2 grid gap-1.5">
                 {upcoming.map((row) => (
                   <li key={row.id} className="flex items-baseline justify-between gap-3 text-sm">
@@ -216,7 +216,7 @@ export function CyclePace({ data }: { data: Pick<Usage, "pace" | "upcoming" | "c
           ) : null}
           {creative ? (
             <div>
-              <h4 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              <h4 className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
                 <Palette aria-hidden className="size-3.5" />
                 Creative Studio this month
               </h4>
@@ -600,7 +600,7 @@ function ExecutionDetail({ executionId, onClose }: { executionId: Id<"aiExecutio
       </dl>
       <p className="mt-2 text-xs text-muted-foreground">One unit: {row.unit}</p>
       {row.explanation ? <p className="mt-2 rounded-lg bg-muted px-3 py-2 text-strong">{row.explanation}</p> : null}
-      <h4 className="mt-3 text-xs font-semibold tracking-wide text-muted-foreground uppercase">Charge history</h4>
+      <h4 className="mt-3 text-xs font-semibold text-muted-foreground">Charge history</h4>
       <ol className="mt-1 grid gap-1">
         {row.history.map((step, i) => (
           <li key={i} className="flex flex-wrap gap-x-2">

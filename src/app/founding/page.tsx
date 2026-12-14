@@ -8,12 +8,16 @@ import { FoundingStatusProvider } from "@/components/founding/status-context";
 import { trackingTools } from "@/lib/consent/tools";
 import { META } from "@/lib/founding/content";
 import { loadFoundingView } from "@/lib/founding/status";
-import { hostMap } from "@/lib/hosts";
+import { FOUNDING_PATH, hostMap } from "@/lib/hosts";
 
-/** The founding host's root when it is set (src/lib/hosts.ts); otherwise this page's own path. */
+/**
+ * Its own address on the access host when that host is set (src/lib/hosts.ts); otherwise this page's own path. Not
+ * the access host's root: that shows the campaign page (/ai-team), which is kept out of search, and a canonical
+ * pointing there would take this page out of search with it.
+ */
 function canonical(): string {
   const origin = hostMap(process.env).founding;
-  return origin ? `${origin}/` : "/founding";
+  return origin ? `${origin}${FOUNDING_PATH}` : FOUNDING_PATH;
 }
 
 export function generateMetadata(): Metadata {

@@ -11,7 +11,7 @@ import { useSetup, type View } from "./context";
 export function StepHeading({ eyebrow, title, lead }: { eyebrow: string; title: string; lead?: React.ReactNode }) {
   return (
     <header className="grid gap-1.5">
-      <p className="text-xs font-semibold tracking-wide text-brand-300 uppercase">{eyebrow}</p>
+      <p className="text-xs font-semibold text-brand-300">{eyebrow}</p>
       <h2 className="font-display text-2xl font-semibold text-balance text-strong">{title}</h2>
       {lead ? <p className="text-sm text-muted-foreground">{lead}</p> : null}
     </header>
@@ -78,8 +78,8 @@ export function Needs({ items, ready = "Everything on this step is ready." }: { 
 export function Bubble({ from, children }: { from: string; children: React.ReactNode }) {
   return (
     <div className="grid gap-1">
-      <p className="text-[11px] font-medium text-muted-foreground">{from}</p>
-      <p className="max-w-[20rem] rounded-2xl rounded-tl-md bg-muted px-3.5 py-2.5 text-[13px] leading-5 whitespace-pre-wrap text-strong">{children}</p>
+      <p className="text-2xs font-medium text-muted-foreground">{from}</p>
+      <p className="max-w-[20rem] rounded-2xl rounded-tl-md bg-muted px-3.5 py-2.5 text-xs leading-5 whitespace-pre-wrap text-strong">{children}</p>
     </div>
   );
 }

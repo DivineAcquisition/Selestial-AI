@@ -42,7 +42,7 @@ function ControlCard({ control, owner }: { control: Control; owner: boolean }) {
   const name = `mode-${control.action}`;
   return (
     <fieldset className={cn("grid gap-2 rounded-xl border bg-card p-4", control.fixedRequirementDecline ? "border-warning/40" : "border-border")} disabled={!owner || busy || control.paused || !control.implemented}>
-      <legend className="-ml-1 px-1 text-[13px] font-semibold text-strong">{control.words}</legend>
+      <legend className="-ml-1 px-1 text-xs font-semibold text-strong">{control.words}</legend>
       {!control.implemented ? <p className="text-xs text-muted-foreground">{control.unavailable ?? "Recruiter can't do this yet."}</p> : null}
       {control.paused ? <p className="text-xs text-warning-foreground">Recruiter is paused for this company. Resume it in Recruiter to change this.</p> : null}
       <div role="radiogroup" aria-label={control.words} className="flex flex-wrap gap-1.5">
@@ -106,14 +106,14 @@ export function ControlsPreview({ setup, owner }: { setup: Setup; owner: boolean
       </p>
       {decline ? (
         <div className="grid gap-2">
-          <h3 className="text-[13px] font-semibold text-strong">Declining on a fixed requirement</h3>
+          <h3 className="text-xs font-semibold text-strong">Declining on a fixed requirement</h3>
           <p className="text-xs text-muted-foreground">Separate from everything above. It applies only to a yes/no or minimum you marked as a fixed requirement and published, and starts on Ask me first. Nothing decided on judgment is ever automatic.</p>
           <ControlCard control={decline} owner={owner} />
         </div>
       ) : null}
       {live ? (
         <div className="grid gap-2 rounded-xl border border-border bg-card p-4">
-          <h3 className="text-[13px] font-semibold text-strong">This role</h3>
+          <h3 className="text-xs font-semibold text-strong">This role</h3>
           <p className="text-xs text-muted-foreground">{role.status === "open" ? "Pausing stops Recruiter matching or inviting people for it. People already applying keep their links, and emails already sent aren't recalled." : "Paused. Resuming lets Recruiter pick the waiting applications back up."}</p>
           <Button size="sm" variant="outline" className="justify-self-start" loading={busy} disabled={!owner || role.status === "closed"} onClick={() => void run(async () => { await setStatus({ companyId, status: role.status === "open" ? "paused" : "open" }); return { ok: true }; })}>
             {role.status === "open" ? <Pause aria-hidden /> : <Play aria-hidden />} {role.status === "open" ? "Pause recruiting for this role" : "Resume recruiting"}

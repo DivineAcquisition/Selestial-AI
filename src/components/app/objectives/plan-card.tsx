@@ -73,11 +73,11 @@ export function ObjectivePlanCard({ objectiveId, compact = false }: { objectiveI
 
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         <div>
-          <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">What I&apos;ll do first</h4>
+          <h4 className="text-xs font-semibold text-muted-foreground">What I&apos;ll do first</h4>
           <p className="mt-1 text-sm">{card.firstSteps}</p>
         </div>
         <div>
-          <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">What stays with you</h4>
+          <h4 className="text-xs font-semibold text-muted-foreground">What stays with you</h4>
           <ul className="mt-1 grid gap-0.5 text-sm">
             {card.withYou.map((line) => (
               <li key={line}>{line}</li>
@@ -87,9 +87,9 @@ export function ObjectivePlanCard({ objectiveId, compact = false }: { objectiveI
       </div>
 
       {card.needs.length > 0 ? (
-        <ul className="mt-3 grid gap-1.5" aria-label="Before this can start">
+        <ul className="mt-3 grid gap-1.5" aria-label={card.needs.every((need) => need.kind === "note") ? "Worth knowing" : "Before this can start"}>
           {card.needs.map((need) => (
-            <li key={need.words} className="rounded-lg bg-warning/10 px-3 py-2 text-sm text-warning-foreground">
+            <li key={need.words} className={need.kind === "note" ? "rounded-lg bg-muted/50 px-3 py-2 text-sm" : "rounded-lg bg-warning/10 px-3 py-2 text-sm text-warning-foreground"}>
               {need.words}
               {"href" in need && need.href ? (
                 <>

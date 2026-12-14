@@ -206,7 +206,7 @@ export function ChangeReview({ changeId }: { changeId: string }) {
               <ul className="grid grid-cols-1 gap-1.5 text-sm">
                 {change.evidence.map((e, i) => (
                   <li key={i} className="rounded-lg border border-border px-3 py-2">
-                    <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{e.kind === "scenario" ? "Example job" : e.kind === "research" ? "Research" : e.kind === "import" ? "Imported from" : e.kind}</span>
+                    <span className="text-xs font-medium text-muted-foreground">{e.kind === "scenario" ? "Example job" : e.kind === "research" ? "Research" : e.kind === "import" ? "Imported from" : e.kind}</span>
                     <span className="block text-strong">{e.label}</span>
                     <span className="block text-muted-foreground">{e.detail}</span>
                     {e.kind === "research" && e.ref ? (
@@ -477,7 +477,7 @@ function ProposedPrice({ price }: { price: OwnPrice }) {
             <span className="sr-only">{price.current ? "proposed " : ""}</span>
             {formatCents(price.baseCents)}
           </span>
-          <span className="block text-[11px] text-muted-foreground">base per {per}</span>
+          <span className="block text-2xs text-muted-foreground">base per {per}</span>
         </p>
       </div>
       <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-3">

@@ -354,7 +354,7 @@ const KIND_WORDS: Record<string, string> = { customers: "Customer", properties: 
 function DeltaList({ title, rows }: { title: string; rows: DeltaEntry[] }) {
   return (
     <div className="grid content-start gap-1">
-      <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+      <p className="text-xs font-semibold text-muted-foreground">
         {title} · {rows.length}
       </p>
       {rows.length ? (

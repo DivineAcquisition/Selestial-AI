@@ -11,7 +11,7 @@ import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { isRealWork } from "./lib/ai/media";
-import { companyQuery, managerMutation } from "./lib/builders";
+import { entitledBuilders } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { agentState, requireWorkspace, workspaceState } from "./lib/marketing/access";
@@ -22,6 +22,8 @@ import { plannableMonths } from "./lib/marketing/runs";
 import { CONTENT_CHANNEL_WORDS, CONTENT_CHANNELS, CONTENT_FORMATS, CONTENT_PILLAR_WORDS, CONTENT_PILLARS } from "./lib/marketing/spec";
 import { isManager } from "./lib/roles";
 import { literals } from "./lib/statuses";
+
+const { companyQuery, managerMutation } = entitledBuilders({ agent: "marketing" });
 
 type Ctx = QueryCtx | MutationCtx;
 const line = (value: string | undefined, max: number) => (value ?? "").replace(/\s+/g, " ").trim().slice(0, max);

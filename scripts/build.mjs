@@ -97,6 +97,13 @@ if (demoBuild) {
     ["convex", "deploy", "--cmd", "node scripts/next-build.mjs", "--cmd-url-env-var-name", "NEXT_PUBLIC_CONVEX_URL", "--typecheck", plan.convexTypecheck ?? "enable", "--message", `Vercel production build of ${sha.slice(0, 12) || "an unknown commit"}`],
     { stdio: "inherit", env: process.env },
   );
+  const deployEndedAt = Date.now();
+  if (result.status === 0) {
+    // Launch's first public release (convex/subscriptions.ts launchEssentialsOnce). A no-op once Launch has ever been
+    // public; a failure here is reported and never fails a deploy that already went live.
+    const launched = spawnSync("npx", ["convex", "run", "subscriptions:launchEssentialsOnce", "{}"], { stdio: "inherit", env: process.env });
+    if (launched.status !== 0) console.warn("Launch's one-time release did not run; staff can release it in Staff › Subscriptions › Releases.");
+  }
   let timings = {};
   try {
     timings = JSON.parse(readFileSync(timingsFile, "utf8"));
@@ -104,7 +111,7 @@ if (demoBuild) {
   } catch {
     timings = {};
   }
-  console.log(releaseReport({ ...timings, scriptStartedAt, deployEndedAt: Date.now() }, { sha, typecheck: process.env.SELESTIAL_BUILD_TYPECHECK === "skip" ? "skip" : "run", convexTypecheck: plan.convexTypecheck }));
+  console.log(releaseReport({ ...timings, scriptStartedAt, deployEndedAt }, { sha, typecheck: process.env.SELESTIAL_BUILD_TYPECHECK === "skip" ? "skip" : "run", convexTypecheck: plan.convexTypecheck }));
   process.exit(result.status ?? 1);
 } else {
   if (production) console.log("Production build without CONVEX_DEPLOY_KEY: building the site only. The backend is not deployed.");

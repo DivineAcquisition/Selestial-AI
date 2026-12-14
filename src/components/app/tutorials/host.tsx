@@ -621,7 +621,7 @@ function ReportChange({ tutorial, placement }: { tutorial: PublishedTutorial; pl
       <label htmlFor={`report-${tutorial.id}`} className="text-strong">
         What looked different? <span className="text-muted-foreground">(optional, don&apos;t include client details)</span>
       </label>
-      <textarea id={`report-${tutorial.id}`} value={note} onChange={(event) => setNote(event.target.value)} maxLength={1000} rows={2} className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-strong focus-visible:outline-2 focus-visible:outline-brand-500" />
+      <textarea id={`report-${tutorial.id}`} value={note} onChange={(event) => setNote(event.target.value)} maxLength={1000} rows={2} className="w-full rounded-lg border border-field bg-(--field-bg) px-3 py-2 text-base sm:text-sm text-strong focus-visible:outline-2 focus-visible:outline-brand-500 placeholder:text-placeholder" />
       <div className="flex gap-2">
         <Button size="sm" type="submit" loading={state === "sending"}>
           Send report

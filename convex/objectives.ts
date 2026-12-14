@@ -16,14 +16,16 @@ import { entitlementsOf } from "./lib/billing/entitlements";
 import { AGENT_PROFILES } from "./lib/departments";
 import { notFound, userError } from "./lib/errors";
 import { recordEvent } from "./lib/events";
-import { cancelObjective, objectiveHref, pauseObjective, resumeObjective, reviseObjective, saveDraftObjective, startObjective } from "./lib/objectives/actions";
+import { cancelObjective, objectiveHref, pauseObjective, resumeObjective, resumeWhenDue, reviseObjective, saveDraftObjective, startObjective } from "./lib/objectives/actions";
 import { deadlineWords } from "./lib/objectives/dates";
-import { evaluate, readRecruiter } from "./lib/objectives/engine";
+import { amountOf, dailyRunCap, evaluate, readRecruiter, runsToday } from "./lib/objectives/engine";
 import { objectiveSettings, objectivesOff, objectivesPaused } from "./lib/objectives/guard";
 import { HEALTH_WORDS, RESULT_WORDS, STATE_WORDS } from "./lib/objectives/lifecycle";
 import { planFor, requestFromRevision, type ObjectiveRequest } from "./lib/objectives/plan";
 import { RECRUITER_KIND } from "./lib/objectives/recruiter";
 import { leadAgent } from "./lib/objectives/schema";
+import { explainWhy } from "./lib/objectives/reassess";
+import { SALES_KIND } from "./lib/objectives/sales";
 import { campaignBookings, MARKETING_KIND } from "./lib/objectives/marketing";
 import { PROSPECTOR_KIND, walkthroughsSince } from "./lib/objectives/prospector";
 import { HIDDEN_WORDS, maskMoney, seesAmounts, shareOf, SHARE_UNIT } from "./lib/objectives/visibility";
@@ -163,7 +165,7 @@ export const plan = managerQuery({
       .withIndex("by_objective_revision", (q) => q.eq("objectiveId", objective._id).eq("revision", objective.revision))
       .unique();
     if (!revision) notFound();
-    const result = await planFor(ctx, access(ctx), requestFromRevision(revision), Date.now());
+    const result = await planFor(ctx, access(ctx), requestFromRevision(revision), Date.now(), objective._id);
     // A money objective's plan card is the Owner's: it is built from the amounts.
     if (!seesAmounts(objective, ctx.role)) return { objective: rowOf(objective, ctx.role), revision: objective.revision, result: { ok: false as const, why: HIDDEN_WORDS } };
     return { objective: rowOf(objective, ctx.role), revision: objective.revision, result };
@@ -202,7 +204,7 @@ export const detail = managerQuery({
       runs.push({ step: step.key, agent: step.agent, words: step.words, last: recent[0] ? { id: recent[0]._id, status: recent[0].status, at: recent[0].finishedAt ?? recent[0].createdAt, result: said && !seesAmounts(objective, ctx.role) ? maskMoney(said) : said } : null });
     }
     const pipeline = current && objective.kind === RECRUITER_KIND && objective.state !== "closed" ? await pipelineOf(ctx, current) : null;
-    const stages = objective.state === "closed" ? null : await stagesOf(ctx, objective);
+    const stages = objective.state === "closed" ? null : await stagesOf(ctx, objective, evidence, seesAmounts(objective, ctx.role));
     const usage = [];
     for (const step of current?.steps ?? []) {
       const used = await ctx.db
@@ -221,6 +223,7 @@ export const detail = managerQuery({
       createdAt: objective.createdAt,
       closedAt: objective.closedAt ?? null,
       nextCheckAt: objective.nextCheckAt ?? null,
+      resumeAt: objective.state === "paused" ? (objective.resumeAt ?? null) : null,
       baseline: objective.baseline && sees ? { value: objective.baseline.value, at: objective.baseline.at } : null,
       activated: objective.activated ? { revision: objective.activated.revision, at: objective.activated.at } : null,
       revision: objective.revision,
@@ -229,6 +232,26 @@ export const detail = managerQuery({
       steps: runs,
       pipeline,
       stages,
+      // "Why is it here?": plain lines from the record (lib/objectives/reassess.ts). Reading it changes nothing.
+      why: explainWhy({
+        type: objective.type,
+        state: objective.state,
+        health: objective.health,
+        actual: objective.actual,
+        target: objective.target,
+        startedAt: objective.activated?.at,
+        deadlineAt: objective.deadlineAt,
+        now: Date.now(),
+        amount: (value) => amountOf(objective, value),
+        standing: objective.standing,
+        blocker: objective.blocker?.words,
+        recent: activity.slice(0, 20).map((row) => ({ type: row.type, words: row.words })),
+        recommendation: objective.recommendation?.revision === objective.revision ? objective.recommendation.words : undefined,
+      }).map(words),
+      recommendation:
+        objective.recommendation && objective.recommendation.revision === objective.revision && objective.state === "active"
+          ? { words: words(objective.recommendation.words), change: sees ? (objective.recommendation.change ?? null) : null }
+          : null,
       usage,
       evidence: evidence.map((row) => ({ id: row._id, role: row.role, words: words(row.words), active: row.active, met: objective.metric.unit === "%" ? row.value === 1 : null, source: row.source, via: row.via ?? null, eventAt: row.eventAt, correction: row.correction ? { at: row.correction.at, words: words(row.correction.words) } : null })),
       activity: activity.slice(0, 30).map((row) => ({ id: row._id, at: row.at, type: row.type, words: words(row.words), actor: row.actor.kind === "agent" ? row.actor.agent : row.actor.kind, ref: row.ref ?? null })),
@@ -238,8 +261,16 @@ export const detail = managerQuery({
 });
 
 /** Acquisition's stages, kept apart: Marketing's ready, live and booked; Prospector's handed off and booked. Counts only. */
-async function stagesOf(ctx: QueryCtx & MemberAccess, objective: Doc<"objectives">): Promise<{ label: string; value: number }[] | null> {
+async function stagesOf(ctx: QueryCtx & MemberAccess, objective: Doc<"objectives">, evidence: Doc<"objectiveEvidence">[], sees: boolean): Promise<{ label: string; value: number; unit?: string }[] | null> {
   const since = objective.activated?.at ?? Date.now();
+  // Sales: what came in and what went out, measured once from the plans; the net is the progress above. Owner only.
+  if (objective.kind === SALES_KIND && objective.activated && sees) {
+    const live = evidence.filter((row) => row.active && row.role === "counted");
+    return [
+      { label: "Gained a month", value: live.filter((row) => row.value > 0).reduce((sum, row) => sum + row.value, 0), unit: "cents" },
+      { label: "Lost a month", value: Math.abs(live.filter((row) => row.value < 0).reduce((sum, row) => sum + row.value, 0)), unit: "cents" },
+    ];
+  }
   if (objective.kind === MARKETING_KIND) {
     const { stages } = await campaignBookings(ctx, ctx.companyId, since);
     return [
@@ -302,7 +333,33 @@ export const staffStatus = staffQuery({
       .query("objectives")
       .withIndex("by_company_state_updated", (q) => q.eq("companyId", args.companyId).eq("state", "active"))
       .take(51);
-    return { enabled: row?.enabled ?? true, stopped: row?.stopped ?? false, paused: objectivesPaused(), changedAt: row?.changedAt ?? null, by: by?.name ?? null, note: row?.note ?? null, active: active.length };
+    // Health for staff (phase 7): what's running by kind, runs against the daily cap, and checks running late
+    // (an active objective whose check is more than 30 minutes overdue means the sweep isn't keeping up).
+    const now = Date.now();
+    const paused = await ctx.db
+      .query("objectives")
+      .withIndex("by_company_state_updated", (q) => q.eq("companyId", args.companyId).eq("state", "paused"))
+      .take(51);
+    const byKind: Record<string, number> = {};
+    for (const row of active) byKind[row.kind] = (byKind[row.kind] ?? 0) + 1;
+    const cap = dailyRunCap();
+    return {
+      enabled: row?.enabled ?? true,
+      stopped: row?.stopped ?? false,
+      paused: objectivesPaused(),
+      changedAt: row?.changedAt ?? null,
+      by: by?.name ?? null,
+      note: row?.note ?? null,
+      active: active.length,
+      health: {
+        byKind: Object.entries(byKind).map(([kind, count]) => ({ kind, count })),
+        pausedCount: paused.length,
+        runsToday: await runsToday(ctx, args.companyId, now, cap),
+        dailyCap: cap,
+        lateChecks: active.filter((row) => row.nextCheckAt !== undefined && row.nextCheckAt < now - 30 * 60 * 1000).length,
+        blocked: active.filter((row) => row.health === "blocked").length,
+      },
+    };
   },
 });
 
@@ -335,7 +392,7 @@ export const start = managerMutation({
 });
 
 export const pause = managerMutation({
-  args: { objectiveId: v.id("objectives"), note: v.optional(v.string()) },
+  args: { objectiveId: v.id("objectives"), note: v.optional(v.string()), until: v.optional(v.string()) },
   handler: async (ctx, args) => pauseObjective(ctx, access(ctx), args),
 });
 
@@ -383,6 +440,12 @@ export const sweep = internalMutation({
       .withIndex("by_state_next", (q) => q.eq("state", "active").gte("nextCheckAt", 0).lte("nextCheckAt", now))
       .take(100);
     for (const objective of due) await ctx.scheduler.runAfter(0, internal.objectives.evaluateNow, { objectiveId: objective._id, reason: "sweep" });
+    // Paused until a date: resumed when the date comes (lib/objectives/actions.ts resumeWhenDue).
+    const resuming = await ctx.db
+      .query("objectives")
+      .withIndex("by_state_next", (q) => q.eq("state", "paused").gte("nextCheckAt", 0).lte("nextCheckAt", now))
+      .take(100);
+    for (const objective of resuming) await resumeWhenDue(ctx, objective, now);
     return { scheduled: due.length };
   },
 });

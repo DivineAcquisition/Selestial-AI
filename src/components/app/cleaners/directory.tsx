@@ -74,7 +74,7 @@ function Overview({ overview, active, onFocus }: { overview: Directory["overview
             </span>
             <span className="mt-2 font-heading text-3xl leading-none tabular-nums text-strong">{tile.count}</span>
             <span className="mt-2 text-xs leading-relaxed text-muted-foreground">{tile.definition}</span>
-            {on ? <span className="absolute top-3 right-12 rounded-full bg-brand-500 px-1.5 py-px text-[10px] font-semibold text-white">Filtering</span> : null}
+            {on ? <span className="absolute top-3 right-12 rounded-full bg-brand-500 px-1.5 py-px text-2xs font-semibold text-white">Filtering</span> : null}
           </button>
         );
       })}
@@ -143,7 +143,7 @@ function AttentionPanel({ items, rows, onOpen }: { items: Attention[]; rows: Row
                       {item.evidence
                         .filter((row) => row.jobId)
                         .map((row) => (
-                          <button key={row.jobId} type="button" onClick={() => openJob({ kind: "job", id: row.jobId as Id<"jobs"> })} className="rounded-md border border-border bg-background px-2 py-0.5 text-[11px] font-medium text-strong hover:border-brand-500/50 focus-visible:outline-2 focus-visible:outline-brand-500">
+                          <button key={row.jobId} type="button" onClick={() => openJob({ kind: "job", id: row.jobId as Id<"jobs"> })} className="rounded-md border border-border bg-background px-2 py-0.5 text-2xs font-medium text-strong hover:border-brand-500/50 focus-visible:outline-2 focus-visible:outline-brand-500">
                             {row.label}
                           </button>
                         ))}
@@ -219,15 +219,15 @@ function AvailabilityPicker({ value, timezone, now, onApply }: { value: string |
     <div className="grid gap-3 rounded-xl border border-border bg-muted/30 p-3 sm:grid-cols-[1fr_auto_auto_auto] sm:items-end">
       <label className="grid gap-1 text-xs font-medium text-muted-foreground">
         Date
-        <input type="date" value={date} onChange={(event) => setDate(event.target.value)} className="h-9 rounded-lg border border-border bg-card px-2.5 text-sm text-strong focus-visible:outline-2 focus-visible:outline-brand-500/30" />
+        <input type="date" value={date} onChange={(event) => setDate(event.target.value)} className="h-9 rounded-lg border border-field bg-(--field-bg) px-2.5 text-base sm:text-sm text-strong focus-visible:outline-2 focus-visible:outline-brand-500/30 placeholder:text-placeholder" />
       </label>
       <label className="grid gap-1 text-xs font-medium text-muted-foreground">
         From
-        <input type="time" value={from} onChange={(event) => setFrom(event.target.value)} className="h-9 rounded-lg border border-border bg-card px-2.5 text-sm text-strong focus-visible:outline-2 focus-visible:outline-brand-500/30" />
+        <input type="time" value={from} onChange={(event) => setFrom(event.target.value)} className="h-9 rounded-lg border border-field bg-(--field-bg) px-2.5 text-base sm:text-sm text-strong focus-visible:outline-2 focus-visible:outline-brand-500/30 placeholder:text-placeholder" />
       </label>
       <label className="grid gap-1 text-xs font-medium text-muted-foreground">
         To
-        <input type="time" value={to} onChange={(event) => setTo(event.target.value)} className="h-9 rounded-lg border border-border bg-card px-2.5 text-sm text-strong focus-visible:outline-2 focus-visible:outline-brand-500/30" />
+        <input type="time" value={to} onChange={(event) => setTo(event.target.value)} className="h-9 rounded-lg border border-field bg-(--field-bg) px-2.5 text-base sm:text-sm text-strong focus-visible:outline-2 focus-visible:outline-brand-500/30 placeholder:text-placeholder" />
       </label>
       <div className="flex gap-2">
         <Button variant="primary" size="sm" disabled={!valid} onClick={() => onApply(`${date},${from},${to}`)}>
@@ -239,7 +239,7 @@ function AvailabilityPicker({ value, timezone, now, onApply }: { value: string |
           </Button>
         ) : null}
       </div>
-      <p className="text-[11px] text-muted-foreground sm:col-span-4">Times are on the company&apos;s clock. Free means active, with hours given for the whole window, no time away, no date exception and no other work then. Skills and areas are checked per job in Dispatch.</p>
+      <p className="text-2xs text-muted-foreground sm:col-span-4">Times are on the company&apos;s clock. Free means active, with hours given for the whole window, no time away, no date exception and no other work then. Skills and areas are checked per job in Dispatch.</p>
     </div>
   );
 }
@@ -302,13 +302,13 @@ function CleanerCard({ row, timezone, onOpen, freeReason, selected = false }: { 
           <NextLine row={row} timezone={timezone} />
           <span className="flex shrink-0 items-center gap-1.5">
             {row.crews.slice(0, 1).map((crew) => (
-              <span key={crew.crewId} className="inline-flex items-center gap-1 rounded-md bg-muted px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">
+              <span key={crew.crewId} className="inline-flex items-center gap-1 rounded-md bg-muted px-1.5 py-0.5 text-2xs font-medium text-muted-foreground">
                 <Users className="size-3" aria-hidden />
                 {crew.name}
               </span>
             ))}
             {row.attention > 0 ? (
-              <span className="inline-flex items-center gap-1 rounded-md bg-warning/12 px-1.5 py-0.5 text-[11px] font-semibold text-warning-foreground" aria-label={`${plural(row.attention, "item")} need attention`}>
+              <span className="inline-flex items-center gap-1 rounded-md bg-warning/12 px-1.5 py-0.5 text-2xs font-semibold text-warning-foreground" aria-label={`${plural(row.attention, "item")} need attention`}>
                 <TriangleAlert className="size-3" aria-hidden />
                 {row.attention}
               </span>
@@ -367,7 +367,7 @@ function CleanerTable({ rows, timezone, onOpen, openId = null }: { rows: Row[]; 
               <td className="px-3 py-2.5 text-xs whitespace-nowrap text-muted-foreground">{row.next ? `${dayName(row.next.startsAt, timezone)} ${clock(row.next.startsAt, timezone)}` : row.week}</td>
               <td className="px-3 py-2.5 text-right">
                 {row.attention > 0 ? (
-                  <span className="inline-flex items-center gap-1 rounded-md bg-warning/12 px-1.5 py-0.5 text-[11px] font-semibold text-warning-foreground" aria-label={`${plural(row.attention, "item")} need attention`}>
+                  <span className="inline-flex items-center gap-1 rounded-md bg-warning/12 px-1.5 py-0.5 text-2xs font-semibold text-warning-foreground" aria-label={`${plural(row.attention, "item")} need attention`}>
                     <TriangleAlert className="size-3" aria-hidden />
                     {row.attention}
                   </span>

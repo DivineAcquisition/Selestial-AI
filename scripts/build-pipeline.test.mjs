@@ -17,6 +17,7 @@ writeFileSync(
 const fs = require("node:fs");
 fs.appendFileSync(process.env.FAKE_LOG, JSON.stringify({ args: process.argv.slice(2), pid: process.pid }) + "\\n");
 if (process.env.FAKE_NPX === "hang") setTimeout(() => {}, 60000);
+else if (process.argv[3] === "run" && process.env.FAKE_NPX_RUN) process.exit(Number(process.env.FAKE_NPX_RUN));
 else process.exit(Number(process.env.FAKE_NPX ?? 0));
 `,
 );
@@ -47,6 +48,19 @@ describe("scripts/build.mjs on a production build", () => {
   it("fails the build when the Convex deploy fails, so Vercel publishes nothing and the previous release stays live", () => {
     const scenario = env({ ...production, FAKE_NPX: "1" });
     expect(node("scripts/build.mjs", scenario).status).toBe(1);
+    // Launch's one-time release runs only after a deploy that went live.
+    expect(calls(scenario.log).map((call) => call.args[1])).toEqual(["deploy"]);
+  });
+
+  it("runs Launch's one-time release after the backend deploys, and never fails a live deploy over it", () => {
+    const released = env({ ...production, FAKE_NPX: "0" });
+    expect(node("scripts/build.mjs", released).status).toBe(0);
+    expect(calls(released.log).map((call) => call.args)[1]).toEqual(["convex", "run", "subscriptions:launchEssentialsOnce", "{}"]);
+
+    const failed = env({ ...production, FAKE_NPX: "0", FAKE_NPX_RUN: "1" });
+    const result = node("scripts/build.mjs", failed);
+    expect(result.status).toBe(0);
+    expect(result.stderr).toContain("Launch's one-time release did not run");
   });
 
   it("checks the backend's types itself when the gate is bypassed", () => {

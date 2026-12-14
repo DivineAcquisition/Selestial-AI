@@ -76,7 +76,7 @@ export function Block({ left, width, row, className, title, onClick, children }:
   const style = { left: `${left}%`, width: `${Math.max(width, 1.5)}%`, ...(row === undefined ? {} : { top: `${0.375 + row * 3.25}rem`, height: "2.75rem", bottom: "auto" }) };
   if (!onClick) return <span aria-hidden title={title} style={style} className={cn("absolute inset-y-1 rounded-md", className)} />;
   return (
-    <button type="button" onClick={onClick} title={title} style={style} className={cn("absolute inset-y-1.5 overflow-hidden rounded-md border px-1.5 text-left text-[11px] leading-tight focus-visible:outline-2 focus-visible:outline-brand-500", className)}>
+    <button type="button" onClick={onClick} title={title} style={style} className={cn("absolute inset-y-1.5 overflow-hidden rounded-md border px-1.5 text-left text-2xs leading-tight focus-visible:outline-2 focus-visible:outline-brand-500", className)}>
       {children}
     </button>
   );
@@ -87,7 +87,7 @@ export function Lane({ name, note, lines, rows = 1, children }: { name: string; 
     <div className="grid grid-cols-[9rem_1fr] border-t border-border first:border-t-0 sm:grid-cols-[11rem_1fr]">
       <div className="min-w-0 border-r border-border px-3 py-2">
         <p className="truncate text-sm font-medium text-strong">{name}</p>
-        {note ? <div className="text-[11px] leading-snug text-muted-foreground">{note}</div> : null}
+        {note ? <div className="text-2xs leading-snug text-muted-foreground">{note}</div> : null}
       </div>
       <div className="relative min-h-14" style={rows > 1 ? { height: `${0.75 + rows * 3.25}rem` } : undefined}>
         {lines.map((left) => (
@@ -132,10 +132,10 @@ function DayLanes({ data, from, to, timezone, onOpen }: { data: Data; from: numb
     <div className="overflow-x-auto">
       <div className="min-w-[46rem]">
         <div className="grid grid-cols-[9rem_1fr] border-b border-border bg-muted sm:grid-cols-[11rem_1fr]">
-          <div className="border-r border-border px-3 py-1.5 text-[11px] font-semibold text-muted-foreground">{timezone}</div>
+          <div className="border-r border-border px-3 py-1.5 text-2xs font-semibold text-muted-foreground">{timezone}</div>
           <div className="relative h-7">
             {hours.slice(0, -1).map((hour) => (
-              <span key={hour} className="absolute top-1.5 pl-1 text-[11px] tabular-nums text-muted-foreground" style={{ left: `${pos(hour)}%` }}>
+              <span key={hour} className="absolute top-1.5 pl-1 text-2xs tabular-nums text-muted-foreground" style={{ left: `${pos(hour)}%` }}>
                 {hourLabel(hour)}
               </span>
             ))}
@@ -212,13 +212,13 @@ function WeekGrid({ data, days, timezone, onOpen }: { data: Data; days: number[]
   const jobs = data.jobs.filter((row) => row.status !== "cancelled");
   const jobById = new Map(jobs.map((row) => [row.jobId, row]));
   const within = (startsAt: number, index: number) => startsAt >= days[index] && startsAt < (days[index + 1] ?? Number.POSITIVE_INFINITY);
-  const chip = "block w-full truncate rounded-md border px-1.5 py-1 text-left text-[11px] leading-tight focus-visible:outline-2 focus-visible:outline-brand-500 hover:brightness-110";
+  const chip = "block w-full truncate rounded-md border px-1.5 py-1 text-left text-2xs leading-tight focus-visible:outline-2 focus-visible:outline-brand-500 hover:brightness-110";
   const columns = days.slice(0, 7);
   return (
     <div className="overflow-x-auto">
       <table className="w-full min-w-[56rem] table-fixed border-collapse text-sm">
         <thead>
-          <tr className="bg-muted text-left text-[11px] font-semibold text-muted-foreground">
+          <tr className="bg-muted text-left text-2xs font-semibold text-muted-foreground">
             <th className="w-40 border-b border-r border-border px-3 py-1.5">{timezone}</th>
             {columns.map((day) => (
               <th key={day} className="border-b border-border px-2 py-1.5">
@@ -275,7 +275,7 @@ function WeekGrid({ data, days, timezone, onOpen }: { data: Data; days: number[]
                           </button>
                         );
                       })}
-                      {mine.length === 0 ? <span className="px-1 text-[11px] text-muted-foreground">{off ? "Time off" : works ? "" : "No hours"}</span> : off ? <span className="px-1 text-[11px] text-muted-foreground">Time off this day</span> : null}
+                      {mine.length === 0 ? <span className="px-1 text-2xs text-muted-foreground">{off ? "Time off" : works ? "" : "No hours"}</span> : off ? <span className="px-1 text-2xs text-muted-foreground">Time off this day</span> : null}
                     </div>
                   </td>
                 );

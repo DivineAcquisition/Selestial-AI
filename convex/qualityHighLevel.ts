@@ -8,7 +8,9 @@
 import { v } from "convex/values";
 
 import { beginInstall } from "./highlevel";
-import { ownerMutation } from "./lib/builders";
+import { entitledBuilders } from "./lib/builders";
+
+const { ownerMutation } = entitledBuilders({ agent: "quality" });
 
 /** Starts the shared install; the Owner finishes setup (agents, history) in Settings › Integrations › HighLevel. */
 export const start = ownerMutation({

@@ -16,7 +16,7 @@ import { v } from "convex/values";
 
 import type { Id } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
-import { managerMutation } from "./lib/builders";
+import { entitledBuilders } from "./lib/builders";
 import { activeSuppressions, blockingSuppression } from "./lib/compliance/permissions";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
@@ -27,6 +27,8 @@ import { wakeBlocked } from "./lib/prospector/runs";
 import { stateCode } from "./lib/prospector/schedule";
 import { settingsOf } from "./lib/prospector/settings";
 import { isSegment } from "./lib/prospector/spec";
+
+const { managerMutation } = entitledBuilders({ agent: "prospector" });
 
 const MAX_ROWS = 2000;
 const EMAIL = /^[^\s@]{1,64}@[a-z0-9.-]{1,120}\.[a-z]{2,}$/;

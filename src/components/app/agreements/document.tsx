@@ -182,7 +182,7 @@ function PrefilledFacts({ detail, editable }: { detail: Detail; editable: boolea
                 <span className="min-w-0">
                   <span className="block text-xs text-muted-foreground">{q.label}</span>
                   <span className="block break-words text-strong">{shown(q) || "—"}</span>
-                  <span className="block text-[0.6875rem] text-muted-foreground">{detail.sources[key]}</span>
+                  <span className="block text-2xs text-muted-foreground">{detail.sources[key]}</span>
                 </span>
                 {editable ? (
                   <button type="button" className="shrink-0 text-xs font-medium text-brand-600 hover:underline" onClick={() => (setEditing(key), setValue(shown(q)))}>
@@ -223,7 +223,7 @@ function ReviewTopics({ detail }: { detail: Detail }) {
             <details className="group rounded-lg border border-border bg-muted/30 px-3 py-2 text-sm">
               <summary className="flex cursor-pointer list-none items-center justify-between gap-2 font-medium text-strong">
                 {note.title}
-                <span className={cn("rounded-full px-2 py-0.5 text-[0.6875rem]", note.severity === "specialist" ? "bg-warning/20 text-warning-foreground" : "bg-muted text-muted-foreground")}>{note.severity === "specialist" ? "Have a specialist review" : "Review"}</span>
+                <span className={cn("rounded-full px-2 py-0.5 text-2xs", note.severity === "specialist" ? "bg-warning/20 text-warning-foreground" : "bg-muted text-muted-foreground")}>{note.severity === "specialist" ? "Have a specialist review" : "Review"}</span>
               </summary>
               <p className="mt-2 text-xs leading-relaxed text-muted-foreground">{note.why}</p>
               <p className="mt-1 text-xs font-medium text-strong">{note.ask}</p>
@@ -231,7 +231,7 @@ function ReviewTopics({ detail }: { detail: Detail }) {
           </li>
         ))}
       </ul>
-      <p className="mt-2 text-[0.6875rem] text-muted-foreground">{detail.legalNotice}</p>
+      <p className="mt-2 text-2xs text-muted-foreground">{detail.legalNotice}</p>
     </section>
   );
 }
@@ -282,7 +282,7 @@ export function DocumentPane({ detail, editable }: { detail: Detail; editable: b
         {mode === "read" || !canEdit ? (
           <DocumentView markdown={detail.version.markdown} />
         ) : (
-          <TextArea aria-label="Document text" value={text} onChange={(event) => setText(event.target.value)} rows={24} className="min-h-[50vh] font-mono text-[0.8125rem] leading-relaxed" />
+          <TextArea aria-label="Document text" value={text} onChange={(event) => setText(event.target.value)} rows={24} className="min-h-[50vh] font-mono text-xs leading-relaxed" />
         )}
       </div>
       {mode === "edit" && canEdit ? (

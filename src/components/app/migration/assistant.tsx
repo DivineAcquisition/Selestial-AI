@@ -28,7 +28,7 @@ export function Assistant() {
   return (
     <div className="grid gap-5 text-sm">
       <section className="grid gap-2" aria-label="About this step">
-        <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{info.label}</h3>
+        <h3 className="text-xs font-semibold text-muted-foreground">{info.label}</h3>
         <p className="text-xs text-strong">{info.purpose}</p>
         <ul className="grid gap-1.5">
           {(GUIDE[step] ?? []).map((line) => (
@@ -42,7 +42,7 @@ export function Assistant() {
 
       {needs.length ? (
         <section className="grid gap-2" aria-label="Still needed">
-          <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Still needed</h3>
+          <h3 className="text-xs font-semibold text-muted-foreground">Still needed</h3>
           <ul className="grid gap-1.5">
             {needs.map((n) => (
               <li key={n} className="flex gap-2 text-xs text-strong">
@@ -56,7 +56,7 @@ export function Assistant() {
 
       {findings.length ? (
         <section className="grid gap-2" aria-label="What Selestial found">
-          <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">What I found</h3>
+          <h3 className="text-xs font-semibold text-muted-foreground">What I found</h3>
           <ul className="grid gap-2">
             {findings.map((note) => (
               <li key={note.key} className={cn("flex gap-2 rounded-lg px-3 py-2 text-xs", note.tone === "attention" ? "bg-warning/10 text-strong" : note.tone === "done" ? "bg-success/10 text-strong" : "bg-muted/50 text-strong")}>
@@ -68,7 +68,7 @@ export function Assistant() {
         </section>
       ) : null}
 
-      <p className="border-t border-border pt-3 text-[11px] text-muted-foreground">
+      <p className="border-t border-border pt-3 text-2xs text-muted-foreground">
         These checks are Selestial&apos;s own rules for dates, money, schedules and matching. No AI model reads your files here, and nothing is charged. Text in your files is treated as data, never as instructions.
       </p>
     </div>

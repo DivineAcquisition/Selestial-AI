@@ -121,7 +121,7 @@ function OutputCard({ card, canEdit }: { card: Card; canEdit: boolean }) {
 
       {card.missing.length ? (
         <div className="grid gap-1">
-          <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Still needed</h3>
+          <h3 className="text-xs font-semibold text-muted-foreground">Still needed</h3>
           <ul className="grid gap-1 text-sm">
             {card.missing.map((m) => (
               <li key={m.words} className="flex gap-2">
@@ -137,7 +137,7 @@ function OutputCard({ card, canEdit }: { card: Card; canEdit: boolean }) {
 
       {card.kept.length ? (
         <div className="grid gap-1">
-          <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Left as it was</h3>
+          <h3 className="text-xs font-semibold text-muted-foreground">Left as it was</h3>
           <ul className="grid gap-1 text-sm">
             {card.kept.map((k) => (
               <li key={k.label + k.why}>
@@ -249,7 +249,7 @@ export function BusinessSetup() {
   return (
     <div className="mx-auto grid w-full max-w-4xl gap-5 px-4 py-6 sm:px-6 sm:py-10">
       <header className="grid gap-2">
-        <p className="text-xs font-medium tracking-wide text-brand-300 uppercase">Your business setup</p>
+        <p className="text-xs font-medium text-brand-300">Your business setup</p>
         <h1 className="font-heading text-2xl tracking-tight text-strong sm:text-3xl">Review what Selestial prepared</h1>
         <p className="text-sm text-muted-foreground">Each card is read from the records it made, right now. Drafts become live only when you publish or approve them, and anything you change is never overwritten.</p>
       </header>

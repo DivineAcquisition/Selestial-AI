@@ -36,7 +36,7 @@ export function InfoTip({ label, children, className }: { label: string; childre
       <Popover.Portal>
         <Popover.Positioner side="top" align="start" sideOffset={6} collisionPadding={overlayCollisionPadding()} className="z-popover">
           <Popover.Popup className="max-w-[min(20rem,calc(100vw-1.5rem))] origin-[var(--transform-origin)] rounded-xl border border-border bg-popover px-3 py-2.5 text-xs leading-relaxed text-popover-foreground shadow-lg shadow-black/10 outline-none transition-[opacity,scale] duration-150 data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0">
-            <Popover.Title className="mb-0.5 text-[13px] font-semibold text-strong">{label}</Popover.Title>
+            <Popover.Title className="mb-0.5 text-xs font-semibold text-strong">{label}</Popover.Title>
             <Popover.Description render={<div />} className="grid gap-1 text-muted-foreground">
               {children}
             </Popover.Description>
@@ -247,7 +247,7 @@ export function SectionTitle({ title, children, tip, action }: { title: string; 
 /** Who sees a field, as a small tag instead of a sentence. */
 export function AudienceTag({ who }: { who: "customers" | "team" | "you" }) {
   const words = { customers: "Customers see this", team: "Team only", you: "Only you" } as const;
-  return <span className="rounded-full border border-border bg-muted/50 px-2 py-0.5 text-[11px] font-medium text-muted-foreground">{words[who]}</span>;
+  return <span className="rounded-full border border-border bg-muted/50 px-2 py-0.5 text-2xs font-medium text-muted-foreground">{words[who]}</span>;
 }
 
 export const when = (at: number) => new Date(at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });

@@ -5,6 +5,8 @@
  */
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
+import type { MemberAccess } from "./builders";
+import { qualityTaskHidden } from "./quality/cases";
 import { AGENT_PROFILES } from "./departments";
 import { actionDef } from "./permissionCatalog";
 import type { Agent } from "./statuses";
@@ -92,7 +94,7 @@ const PROSPECTOR_WORDS: Record<string, string> = {
   "prospector.referral_accepted": "asked Prospector to write to someone a business pointed to",
 };
 
-export async function describeEvents(ctx: QueryCtx, company: Doc<"companies">, events: Doc<"events">[], asOf: number): Promise<Described[]> {
+export async function describeEvents(ctx: QueryCtx & Partial<Pick<MemberAccess, "role" | "member">>, company: Doc<"companies">, events: Doc<"events">[], asOf: number): Promise<Described[]> {
   const tz = company.timezone;
   const cache = new Map<string, unknown>();
   const get = async <T>(id: string, read: () => Promise<T>): Promise<T> => {
@@ -174,6 +176,10 @@ export async function describeEvents(ctx: QueryCtx, company: Doc<"companies">, e
       }
     } else if (subject.table === "tasks") {
       const task = await doc(subject.id);
+      // Task titles may identify a restricted case. Omit the entire row, including its link.
+      if (task?.agent === "quality" && task.key?.startsWith("quality.case:")) {
+        if (!ctx.role || !ctx.member || await qualityTaskHidden(ctx, task, { role: ctx.role, memberId: ctx.member._id })) continue;
+      }
       ref = { kind: "task", id: subject.id };
       const title = task ? `"${task.title}"` : "a task";
       text =

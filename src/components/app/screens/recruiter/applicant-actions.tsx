@@ -174,7 +174,7 @@ export function MoreActions({ detail, doNotContact }: { detail: Detail; doNotCon
   const open = detail.stage !== "closed" && detail.stage !== "withdrawn";
   return (
     <details className="text-sm">
-      <summary className="cursor-pointer text-xs font-semibold tracking-wide text-muted-foreground uppercase">More</summary>
+      <summary className="cursor-pointer text-xs font-semibold text-muted-foreground">More</summary>
       <div className="mt-2 grid gap-2">
         <div className="flex flex-wrap gap-2">
           {link ? (

@@ -29,7 +29,7 @@ const TONE: Record<(typeof STATE_LOOK)[ConversationState]["tone"], string> = {
 export function StateBadge({ state, className }: { state: ConversationState; className?: string }) {
   const look = STATE_LOOK[state];
   return (
-    <span className={cn("inline-flex shrink-0 items-center gap-1 rounded-full border px-1.5 py-0.5 text-[10px] font-semibold leading-none whitespace-nowrap", TONE[look.tone], className)}>
+    <span className={cn("inline-flex shrink-0 items-center gap-1 rounded-full border px-1.5 py-0.5 text-2xs font-semibold leading-none whitespace-nowrap", TONE[look.tone], className)}>
       {state === "working" ? <span className="live-pulse size-1.5 rounded-full bg-brand-400" aria-hidden /> : null}
       {look.label}
     </span>
@@ -46,7 +46,7 @@ export function SessionLink({ row, active, onNavigate, dense }: { row: SessionRo
       href={chatHref(row.conversationId)}
       onClick={onNavigate}
       aria-current={active ? "page" : undefined}
-      className={cn("group flex min-w-0 items-center gap-2 rounded-lg focus-visible:outline-2 focus-visible:outline-brand-500", dense ? "min-h-8 px-2 py-1 text-[13px]" : "border border-border bg-card px-3.5 py-3 text-sm hover:border-brand-500/40", active ? "bg-brand-950 text-brand-300" : dense ? "text-muted-foreground hover:bg-muted hover:text-strong" : "text-strong")}
+      className={cn("group flex min-w-0 items-center gap-2 rounded-lg focus-visible:outline-2 focus-visible:outline-brand-500", dense ? "min-h-8 px-2 py-1 text-xs" : "border border-border bg-card px-3.5 py-3 text-sm hover:border-brand-500/40", active ? "bg-brand-950 text-brand-300" : dense ? "text-muted-foreground hover:bg-muted hover:text-strong" : "text-strong")}
     >
       <span className="min-w-0 flex-1">
         <span className="block truncate font-medium">{row.title}</span>
@@ -110,7 +110,7 @@ export function SessionActions({ row, onDeleted }: { row: SessionRow; onDeleted?
             >
               <label className="grid gap-1 text-xs font-medium text-strong">
                 Title
-                <input autoFocus value={title} maxLength={120} onChange={(event) => setTitle(event.target.value)} className="h-9 rounded-lg border border-border bg-background px-2.5 text-sm font-normal text-strong outline-none focus:border-brand-500/60" />
+                <input autoFocus value={title} maxLength={120} onChange={(event) => setTitle(event.target.value)} className="h-9 rounded-lg border border-field bg-(--field-bg) px-2.5 text-base sm:text-sm font-normal text-strong outline-none focus:border-brand-500/60 placeholder:text-placeholder" />
               </label>
               <div className="flex gap-1.5">
                 <Button size="sm" type="submit" variant="default">
@@ -203,7 +203,7 @@ export function SessionSwitcher({ current, onPick, onNew, compact, label }: { cu
   const section = (label: string, rows: SessionRow[]) =>
     rows.length ? (
       <li role="none">
-        <p className="px-2.5 pt-2 pb-1 text-[10px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">{label}</p>
+        <p className="px-2.5 pt-2 pb-1 text-2xs font-semibold text-muted-foreground">{label}</p>
         <ul className="grid gap-0.5">
           {rows.map((row) => (
             <li key={row.conversationId} role="none">
@@ -279,10 +279,10 @@ export function ChatHistory() {
   const source = term ? found : listed;
   const rows = source.results as SessionRow[];
   return (
-    <div className="mx-auto grid w-full max-w-3xl gap-4">
+    <div className="mx-auto grid w-full max-w-[47.5rem] gap-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="font-heading text-2xl tracking-tight text-strong">All chats</h1>
+          <h1 className="font-heading text-[1.625rem] leading-8 text-strong">All chats</h1>
           <p className="mt-1 text-sm text-muted-foreground">Every chat you started in this company. Only you can see them.</p>
         </div>
         <Button variant="gradient" onClick={() => router.push("/app/chat")}>
@@ -293,7 +293,7 @@ export function ChatHistory() {
         <label className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-border bg-card px-3 focus-within:border-brand-500/50">
           <Search className="size-4 text-muted-foreground" aria-hidden />
           <span className="sr-only">Search chats</span>
-          <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search by title or what you asked" className="h-10 w-full bg-transparent text-sm text-strong outline-none placeholder:text-muted-foreground" />
+          <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search by title or what you asked" className="h-10 w-full bg-transparent text-sm text-strong outline-none placeholder:text-placeholder" />
           {query ? (
             <button type="button" onClick={() => setQuery("")} aria-label="Clear search" className="text-muted-foreground hover:text-strong">
               <X className="size-4" aria-hidden />
@@ -337,8 +337,8 @@ export function SidebarChatList({ onNavigate }: { onNavigate?: () => void }) {
   const { companyId } = useCompany();
   const { conversationId } = useChat();
   const lists = useQuery(api.chat.recent, { companyId, limit: 6 });
-  const item = "flex min-h-8 items-center gap-2 rounded-md px-2 py-1 text-[13px] font-medium text-muted-foreground hover:bg-muted hover:text-strong focus-visible:outline-2 focus-visible:outline-brand-500";
-  const label = "px-2 pt-2 pb-0.5 text-[10px] font-semibold tracking-[0.14em] text-muted-foreground/80 uppercase";
+  const item = "flex min-h-8 items-center gap-2 rounded-md px-2 py-1 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-strong focus-visible:outline-2 focus-visible:outline-brand-500";
+  const label = "px-2 pt-2 pb-0.5 text-2xs font-semibold text-muted-foreground/80";
   return (
     <ul className="grid gap-0.5" aria-label="Chats">
       <li>
@@ -351,7 +351,7 @@ export function SidebarChatList({ onNavigate }: { onNavigate?: () => void }) {
           <Search className="size-3.5" aria-hidden /> Search chats
         </Link>
       </li>
-      {lists === undefined ? <li className="px-2 py-1 text-[11px] text-muted-foreground">Loading…</li> : null}
+      {lists === undefined ? <li className="px-2 py-1 text-2xs text-muted-foreground">Loading…</li> : null}
       {lists?.pinned.length ? (
         <li>
           <p className={label}>Pinned</p>
@@ -376,7 +376,7 @@ export function SidebarChatList({ onNavigate }: { onNavigate?: () => void }) {
           </ul>
         </li>
       ) : null}
-      {lists && !lists.pinned.length && !lists.recent.length ? <li className="px-2 py-1 text-[11px] text-muted-foreground">No chats yet.</li> : null}
+      {lists && !lists.pinned.length && !lists.recent.length ? <li className="px-2 py-1 text-2xs text-muted-foreground">No chats yet.</li> : null}
       <li>
         <Link href="/app/chats" onClick={onNavigate} className={cn(item, "text-brand-300")}>
           All chats

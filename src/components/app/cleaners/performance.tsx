@@ -259,7 +259,7 @@ function MeasureCard({ measure, onDispute }: { measure: Measure; onDispute: (row
               ))}
             </ul>
           ) : null}
-          {open ? <p className="mt-1 text-[11px] text-muted-foreground">Dates are on the company&apos;s clock ({timezone}).</p> : null}
+          {open ? <p className="mt-1 text-2xs text-muted-foreground">Dates are on the company&apos;s clock ({timezone}).</p> : null}
         </div>
       ) : null}
     </article>

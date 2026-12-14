@@ -294,7 +294,7 @@ function FindingCard({ finding, nav }: { finding: Finding; nav: Nav }) {
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <h3 className="text-sm font-semibold text-strong">{finding.title}</h3>
-            <span className="rounded border border-border px-1 text-[10px] font-medium tracking-wide text-muted-foreground uppercase">{finding.state === "needs_your_approval" ? "Needs your approval" : "Needs attention"}</span>
+            <span className="rounded border border-border px-1 text-2xs font-medium text-muted-foreground">{finding.state === "needs_your_approval" ? "Needs your approval" : "Needs attention"}</span>
           </div>
           <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{finding.noticed}</p>
           {finding.records.length ? (
@@ -379,7 +379,7 @@ function Upcoming({ rows, onOpen }: { rows: Overview["upcoming"]; onOpen: (id: I
             <li key={row.id}>
               <button type="button" onClick={() => onOpen(row.id)} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-muted/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500 sm:px-5">
                 <span className="w-12 shrink-0 text-center">
-                  <span className="block text-[11px] font-semibold text-muted-foreground uppercase">{new Intl.DateTimeFormat("en-US", { timeZone: timezone, month: "short" }).format(new Date(row.dueAt!))}</span>
+                  <span className="block text-xs font-semibold text-muted-foreground uppercase">{new Intl.DateTimeFormat("en-US", { timeZone: timezone, month: "short" }).format(new Date(row.dueAt!))}</span>
                   <span className="block font-heading text-lg leading-tight text-strong tabular-nums">{new Intl.DateTimeFormat("en-US", { timeZone: timezone, day: "numeric" }).format(new Date(row.dueAt!))}</span>
                 </span>
                 <span className="min-w-0 flex-1">
@@ -421,7 +421,7 @@ function Activity({ rows, onOpen }: { rows: Overview["activity"]; onOpen: (id: I
                 </span>
                 <span className="shrink-0 text-right">
                   {row.amountCents !== null ? <Amount cents={row.amountCents} className="block text-sm" muted /> : null}
-                  <span className="block text-[11px] text-muted-foreground">
+                  <span className="block text-2xs text-muted-foreground">
                     {row.by} · {moment(row.at, timezone)}
                   </span>
                 </span>

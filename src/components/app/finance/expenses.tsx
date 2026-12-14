@@ -331,7 +331,7 @@ function ExpenseRow({ row, onOpen }: { row: Row; onOpen: () => void }) {
               {row.category.by === "rule" ? <span className="text-muted-foreground"> · by your rule</span> : null}
             </span>
           ) : row.suggestion ? (
-            <span className="inline-flex items-center gap-1 rounded-md border border-dashed border-brand-500/45 px-1.5 py-0.5 text-[11px] text-info-foreground">
+            <span className="inline-flex items-center gap-1 rounded-md border border-dashed border-brand-500/45 px-1.5 py-0.5 text-2xs text-info-foreground">
               <Sparkles className="size-3" aria-hidden />
               Suggested: {row.suggestion.name}
             </span>

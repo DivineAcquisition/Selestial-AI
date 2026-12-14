@@ -16,7 +16,7 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { ActionCtx } from "./_generated/server";
 import { internalMutation } from "./_generated/server";
-import { ownerMutation } from "./lib/builders";
+import { entitledBuilders } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { appOrigin, returnOrigin } from "./lib/invitations";
@@ -26,6 +26,8 @@ import { connectionOf } from "./lib/prospector/providers/index";
 import { wakeBlocked } from "./lib/prospector/runs";
 import { hashToken, randomToken, seal, secretsConfigured } from "./lib/recruiter/secrets";
 import { apolloBound } from "./prospectorWork";
+
+const { ownerMutation } = entitledBuilders({ agent: "prospector" });
 
 const STATE_LIFE = 15 * 60 * 1000;
 const STRATEGY_PATH = "/app/agents/prospector/strategy";
@@ -137,6 +139,7 @@ export async function apolloCallback(ctx: ActionCtx, params: URLSearchParams): P
  * through Selestial's own account (decision 10), unless the Owner turns it off in the strategy.
  */
 export const disconnectApollo = ownerMutation({
+  windDown: true,
   args: {},
   handler: async (ctx) => {
     const row = await connectionOf(ctx, ctx.companyId, "apollo");

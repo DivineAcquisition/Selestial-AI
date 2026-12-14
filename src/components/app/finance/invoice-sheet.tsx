@@ -290,7 +290,7 @@ function Lines({ detail }: { detail: Detail }) {
               <tr key={line.id}>
                 <td className="px-3 py-2.5 text-strong">
                   {line.description}
-                  {line.taxable && detail.taxRateBps ? <span className="ml-1.5 text-[11px] text-muted-foreground">taxed</span> : null}
+                  {line.taxable && detail.taxRateBps ? <span className="ml-1.5 text-2xs text-muted-foreground">taxed</span> : null}
                   <span className="block text-xs text-muted-foreground sm:hidden">
                     {line.quantity} × {usd(line.unitCents)}
                   </span>
@@ -531,19 +531,19 @@ function DraftEditor({ detail }: { detail: Detail }) {
               <li key={line.id} className="grid gap-2 rounded-xl border border-border p-3 sm:grid-cols-[minmax(0,1fr)_4.5rem_6.5rem_6rem_auto] sm:items-center">
                 <label className="grid gap-1">
                   <span className="sr-only">Description</span>
-                  <input value={line.description} maxLength={200} onChange={(e) => update(line.id, { description: e.target.value })} placeholder={line.kind === "discount" ? "Discount" : "What was done"} className="h-9 w-full min-w-0 rounded-lg border border-border bg-card px-2.5 text-sm text-strong focus-visible:outline-2 focus-visible:outline-brand-500/40" />
+                  <input value={line.description} maxLength={200} onChange={(e) => update(line.id, { description: e.target.value })} placeholder={line.kind === "discount" ? "Discount" : "What was done"} className="h-9 w-full min-w-0 rounded-lg border border-field bg-(--field-bg) px-2.5 text-base sm:text-sm text-strong focus-visible:outline-2 focus-visible:outline-brand-500/40 placeholder:text-placeholder" />
                 </label>
                 <div className="grid grid-cols-3 gap-2 sm:contents">
                   <label className="grid gap-1">
-                    <span className="text-[11px] text-muted-foreground sm:sr-only">Qty</span>
+                    <span className="text-2xs text-muted-foreground sm:sr-only">Qty</span>
                     <NumberField value={line.qtyText} onChange={(text) => update(line.id, { qtyText: text })} className="h-9 w-full min-w-0 rounded-lg border border-border bg-card px-2.5 text-right text-sm tabular-nums focus-visible:outline-2 focus-visible:outline-brand-500/40" precision={2} />
                   </label>
                   <label className="grid gap-1">
-                    <span className="text-[11px] text-muted-foreground sm:sr-only">{line.kind === "discount" ? "Amount off" : "Price"}</span>
+                    <span className="text-2xs text-muted-foreground sm:sr-only">{line.kind === "discount" ? "Amount off" : "Price"}</span>
                     <NumberField value={line.priceText} placeholder="0.00" onChange={(text) => update(line.id, { priceText: text })} className="h-9 w-full min-w-0 rounded-lg border border-border bg-card px-2.5 text-right text-sm tabular-nums focus-visible:outline-2 focus-visible:outline-brand-500/40" precision={2} />
                   </label>
                   <span className="grid gap-1">
-                    <span className="text-[11px] text-muted-foreground sm:sr-only">Amount</span>
+                    <span className="text-2xs text-muted-foreground sm:sr-only">Amount</span>
                     <span className={cn("flex h-9 items-center justify-end text-sm font-medium tabular-nums", amount !== null ? "text-strong" : line.priceText.trim() ? "text-destructive-foreground" : "text-muted-foreground")}>{amount !== null ? usd(amount) : line.priceText.trim() ? "Check amount" : "—"}</span>
                   </span>
                 </div>
@@ -610,7 +610,7 @@ function DraftEditor({ detail }: { detail: Detail }) {
         ) : null}
         <label className="grid gap-1 text-sm">
           <span className="font-medium text-strong">Note on the invoice</span>
-          <textarea value={memo} maxLength={1000} rows={2} onChange={(e) => (setMemo(e.target.value), touch())} placeholder="Thank you! Checks payable to…" className="rounded-lg border border-border bg-card px-2.5 py-2 text-sm focus-visible:outline-2 focus-visible:outline-brand-500/40" />
+          <textarea value={memo} maxLength={1000} rows={2} onChange={(e) => (setMemo(e.target.value), touch())} placeholder="Thank you! Checks payable to…" className="rounded-lg border border-field bg-(--field-bg) px-2.5 py-2 text-base sm:text-sm focus-visible:outline-2 focus-visible:outline-brand-500/40 placeholder:text-placeholder" />
         </label>
       </section>
 

@@ -48,13 +48,19 @@ const UNBUILT_MESSAGE: Record<string, string> = {
 
 /**
  * The documentation (docs/docs-hub/00-architecture.md): Using Selestial, Developers, Walkthroughs, What's new,
- * the Markdown copies and llms.txt. Served on the docs host once DOCS_ORIGIN is set, and on any host before.
+ * the Markdown copies and llms-full.txt. Served on the docs host once DOCS_ORIGIN is set, and on any host before.
+ * /llms.txt is served on both the public site (about Selestial) and the docs host (its index of guides): see
+ * src/app/llms.txt/route.ts.
  */
 export const DOCS_PREFIXES = ["/using-selestial", "/developers", "/walkthroughs", "/changelog", "/docs-export"] as const;
 export const DOCS_HOME = "/using-selestial";
+/** Every published guide in one Markdown file, on the docs host. */
+export const LLMS_FULL_PATH = "/llms-full.txt";
+/** The llms.txt convention's file: the site's on the public site, the guides' index on the docs host. */
+export const LLMS_PATH = "/llms.txt";
 
 export function isDocsPath(pathname: string): boolean {
-  return pathname === "/llms.txt" || DOCS_PREFIXES.some((base) => under(pathname, base));
+  return pathname === LLMS_FULL_PATH || DOCS_PREFIXES.some((base) => under(pathname, base));
 }
 
 /** The page the founding host shows at its root (the address bar keeps "/"). */
@@ -208,8 +214,9 @@ export function decide(request: HostRequest, map: HostMap): Decision {
     if (map.docs && safe && isDocsPath(request.pathname)) return { kind: "redirect", to: `${map.docs}${request.pathname}${request.search ?? ""}` };
     // The same for Selestial Partners: its pages and referral links open only on the partners host once it is set.
     if (map.partners && safe && roleOfPath(request.pathname) === "partners") return { kind: "redirect", to: `${map.partners}${partnersAddress(request.pathname)}${request.search ?? ""}` };
-    // A host no setting names: local development, previews. Everything else stays reachable.
-    return { kind: "next", noindex: false };
+    // A host no setting names: local development, previews, beta.selestial.io, the production *.vercel.app address.
+    // Everything stays reachable. Once the public site is set, these are copies of it, so they are never indexed.
+    return { kind: "next", noindex: Boolean(map.public) };
   }
 
   const path = roleOfPath(request.pathname);
@@ -272,7 +279,7 @@ export function decide(request: HostRequest, map: HostMap): Decision {
   }
 
   if (role === "docs") {
-    if (path === "docs") return { kind: "next", noindex };
+    if (path === "docs" || request.pathname === LLMS_PATH) return { kind: "next", noindex };
     // The docs host's root opens Using Selestial.
     if (request.pathname === "/" || request.pathname === "") return safe ? { kind: "redirect", to: `${map.docs}${DOCS_HOME}` } : { kind: "not_found", message: "Not found." };
     // Sign-in, the workspace and the public site each go to their own host, keeping the path and query.

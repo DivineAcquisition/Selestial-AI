@@ -26,7 +26,7 @@ export function ChoiceChips<V extends string>({ options, value, onValueChange, d
             onClick={() => onValueChange(on ? value.filter((item) => item !== option.value) : [...value, option.value])}
             className={cn(
               "inline-flex items-center gap-1.5 rounded-full border text-sm font-medium transition-colors duration-150 motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-60",
-              density === "compact" ? "min-h-control-sm px-3 text-[13px]" : "min-h-10 px-3.5",
+              density === "compact" ? "min-h-control-sm px-3 text-xs" : "min-h-10 px-3.5",
               on ? cn(selectedSurface, "text-strong") : cn(restingSurface, "text-foreground"),
               focusRing,
             )}

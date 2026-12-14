@@ -553,7 +553,7 @@ function Note({ label, value, onChange }: { label: string; value: string; onChan
         maxLength={1000}
         rows={3}
         onChange={(event) => onChange(event.target.value)}
-        className="block w-full rounded-lg border border-border bg-card px-3 py-2 text-sm text-strong placeholder:text-muted-foreground/70 focus-visible:border-brand-500/60 focus-visible:outline-2 focus-visible:outline-brand-500/30"
+        className="block w-full rounded-lg border border-field bg-(--field-bg) px-3 py-2 text-base sm:text-sm text-strong placeholder:text-placeholder focus-visible:border-brand-500/60 focus-visible:outline-2 focus-visible:outline-brand-500/30"
       />
     </label>
   );
@@ -571,7 +571,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 function Fact({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="grid gap-0.5 border-l-2 border-brand-500/20 pl-3">
-      <dt className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{label}</dt>
+      <dt className="text-xs font-semibold text-muted-foreground">{label}</dt>
       <dd className="text-strong">{children}</dd>
     </div>
   );

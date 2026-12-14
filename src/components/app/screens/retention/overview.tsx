@@ -44,7 +44,7 @@ function MeasureTile({ measure }: { measure: Measure }) {
   const none = figure === "No figure yet";
   return (
     <li className="grid content-start gap-2 rounded-xl border border-border bg-background p-4">
-      <p className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">{measure.label}</p>
+      <p className="text-xs font-semibold text-muted-foreground">{measure.label}</p>
       <p className={cn("font-heading tracking-tight tabular-nums", none ? "text-base text-muted-foreground" : "text-2xl leading-none text-strong")}>{figure}</p>
       {measure.unit === "days" && measure.denominator ? <p className="text-xs text-muted-foreground">Across {plural(measure.denominator, "case")}</p> : null}
       {measure.breakdown.length ? (
@@ -58,7 +58,7 @@ function MeasureTile({ measure }: { measure: Measure }) {
         </ul>
       ) : null}
       <p className="text-xs leading-relaxed text-muted-foreground">{none ? measure.empty : measure.meaning}</p>
-      <p className="text-[11px] text-muted-foreground/80">{measure.period}</p>
+      <p className="text-2xs text-muted-foreground/80">{measure.period}</p>
     </li>
   );
 }

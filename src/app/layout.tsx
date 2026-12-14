@@ -18,7 +18,8 @@ export const metadata: Metadata = {
   formatDetection: { telephone: false },
   robots: { index: true, follow: true },
   openGraph: { siteName: APP_NAME, locale: "en_US", type: "website", title: `${APP_NAME} · ${TITLE}`, description: SITE_DESCRIPTION },
-  twitter: { card: "summary", title: `${APP_NAME} · ${TITLE}`, description: SITE_DESCRIPTION },
+  // The share image is src/app/opengraph-image.tsx; X shows it large.
+  twitter: { card: "summary_large_image", title: `${APP_NAME} · ${TITLE}`, description: SITE_DESCRIPTION },
 };
 
 export const viewport: Viewport = {

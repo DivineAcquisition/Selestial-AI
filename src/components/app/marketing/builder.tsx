@@ -133,12 +133,12 @@ function Workspace({ detail, campaignId, tab, setTab, chat, setChat }: { detail:
                       aria-current={tab === stage ? "step" : undefined}
                       className={cn("flex w-full items-start gap-2.5 rounded-xl px-2.5 py-2 text-left focus-visible:outline-2 focus-visible:outline-brand-500", tab === stage ? "bg-brand-500/10" : "hover:bg-muted/50")}
                     >
-                      <span className={cn("mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full border text-[11px] font-semibold", ok ? "border-success/40 bg-success/15 text-success-foreground" : stageBlocks ? "border-warning/40 bg-warning/10 text-warning-foreground" : "border-border text-muted-foreground")}>
+                      <span className={cn("mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full border text-2xs font-semibold", ok ? "border-success/40 bg-success/15 text-success-foreground" : stageBlocks ? "border-warning/40 bg-warning/10 text-warning-foreground" : "border-border text-muted-foreground")}>
                         {ok ? <Check className="size-3" aria-hidden /> : index + 1}
                       </span>
                       <span className="min-w-0">
                         <span className="block text-sm font-medium text-strong">{detail.stageWords[stage].label}</span>
-                        <span className="block text-[11px] text-muted-foreground">
+                        <span className="block text-2xs text-muted-foreground">
                           {stageBlocks ? `${plural(stageBlocks, "thing")} to fix` : ok && (mark?.state ?? "empty") === "empty" ? MARK_WORDS.complete : MARK_WORDS[mark?.state ?? "empty"]}
                         </span>
                       </span>
@@ -234,9 +234,9 @@ function DraftButton({ detail, campaignId }: { detail: CampaignDetail; campaignI
       <Button variant="outline" size="sm" disabled={live || Boolean(agentBlock) || !detail.drafterReady || detail.current?.state === "in_review"} onClick={() => setOpen(true)}>
         <Sparkles className="size-4" aria-hidden /> {live ? "Marketing is drafting…" : "Draft with Marketing"}
       </Button>
-      <p className="text-[11px] text-muted-foreground">{!detail.drafterReady ? "Marketing's writer isn't connected on this deployment. Fill in the stages yourself." : agentBlock ? agentBlock : detail.current?.state === "in_review" ? "Waiting for approval: approve it or send it back first." : `Fills the stages you haven't written. ${credits !== null ? `${plural(credits, "credit")} when it finishes; nothing if it fails.` : ""}`}</p>
+      <p className="text-2xs text-muted-foreground">{!detail.drafterReady ? "Marketing's writer isn't connected on this deployment. Fill in the stages yourself." : agentBlock ? agentBlock : detail.current?.state === "in_review" ? "Waiting for approval: approve it or send it back first." : `Fills the stages you haven't written. ${credits !== null ? `${plural(credits, "credit")} when it finishes; nothing if it fails.` : ""}`}</p>
       {message ? (
-        <p role="status" className="text-[11px] text-strong">
+        <p role="status" className="text-2xs text-strong">
           {message}
         </p>
       ) : null}

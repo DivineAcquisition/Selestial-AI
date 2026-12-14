@@ -25,6 +25,7 @@ import { businessSettingsOf } from "../settings/business";
 import { AGENT_PROFILES } from "../departments";
 import { candidates, inactiveCohort, judge, RETENTION_KIND } from "./retention";
 import { decodeBaseline, dollars, encodeBaseline, movements, recurringValues, SALES_KIND } from "./sales";
+import { recommend } from "./reassess";
 import { leadAgent, type Result } from "./schema";
 
 const HOUR = 60 * 60 * 1000;
@@ -169,7 +170,14 @@ function goalFor(objective: Doc<"objectives">, revision: Doc<"objectiveRevisions
     `Your part: ${step.words}`,
   ];
   if (need) lines.push(`Work only on applicants for the role "${need.title}" (hiring need ${need._id}).`);
-  if (revision.scope.kind === RECRUITER_KIND) {
+  if (revision.scope.kind === SALES_KIND && step.agent === "retention") {
+    // A team growth plan (phase 6): Retention's part is the baseline, never win-back offers.
+    lines.push("You're part of a team growth plan led by Sales. Your part is keeping the current recurring customers: answer anyone who asks to pause or cancel, ask how it's going, and hand anyone who wants more service to Sales. Make no return offers or discounts for this objective.");
+    lines.push(`These stay with people: ${revision.withYou.join(" ")} Propose anything that needs a person.`);
+  } else if (revision.scope.kind === SALES_KIND && step.agent === "marketing") {
+    lines.push("You're part of a team growth plan led by Sales. Your part is demand: draft campaigns for the services and areas with room, for the Owner to approve and launch. You never launch, pause or spend.");
+    lines.push(`These stay with people: ${revision.withYou.join(" ")} Propose anything that needs a person.`);
+  } else if (revision.scope.kind === RECRUITER_KIND) {
     if (revision.scope.zips.length) lines.push(`Only cleaners who work in these ZIP codes count: ${revision.scope.zips.slice(0, 30).join(", ")}.`);
     lines.push(`These stay with people: ${revision.withYou.join(" ")} Never decline an applicant or send an offer. Propose anything that needs a person.`);
   } else if (revision.scope.kind === SALES_KIND) {
@@ -205,9 +213,35 @@ function goalFor(objective: Doc<"objectives">, revision: Doc<"objectiveRevisions
   return lines.join("\n");
 }
 
+/**
+ * The most agent runs a company's objectives may start in any 24 hours, across every objective (phase 7 cost control),
+ * on top of each step's own run budget. `OBJECTIVES_DAILY_RUN_CAP` overrides it for the deployment (1 to 500).
+ */
+export const DAILY_RUN_CAP = 48;
+export function dailyRunCap(env: Record<string, string | undefined> = process.env): number {
+  const set = Number(env.OBJECTIVES_DAILY_RUN_CAP);
+  return Number.isInteger(set) && set >= 1 && set <= 500 ? set : DAILY_RUN_CAP;
+}
+
+/** Objective-started runs for the company in the last 24 hours, read from the activity log (bounded). */
+export async function runsToday(ctx: QueryCtx | MutationCtx, companyId: Id<"companies">, now: number, cap: number): Promise<number> {
+  const recent = await ctx.db
+    .query("objectiveEvents")
+    .withIndex("by_company_at", (q) => q.eq("companyId", companyId).gte("at", now - DAY_MS))
+    .take(5000);
+  return Math.min(cap + 1, recent.filter((row) => row.type === "dispatched").length);
+}
+
 /** Starts the step's run for this cycle, at most once per cycle and never past its run budget. */
 async function dispatchDue(ctx: MutationCtx, objective: Doc<"objectives">, revision: Doc<"objectiveRevisions">, now: number): Promise<void> {
   if (!objective.activated) return;
+  // The company's daily cap across every objective: said once a day, and the work picks up when there's room.
+  const cap = dailyRunCap();
+  if ((await runsToday(ctx, objective.companyId, now, cap)) >= cap) {
+    const fresh = await logEvent(ctx, objective, { type: "daily_cap", words: `Your objectives have started ${cap} agent runs in the last 24 hours, the daily limit, so the next round waits until there's room. Checking progress continues.`, dedupKey: `daily_cap:${Math.floor(now / DAY_MS)}` });
+    if (fresh) console.log(JSON.stringify({ event: "objectives.daily_cap", companyId: objective.companyId, objectiveId: objective._id, cap }));
+    return;
+  }
   const by = await ctx.db.get(objective.activated.by);
   // The person who started it must still be an active Owner or Manager of this company.
   const member = by && by.companyId === objective.companyId && by.status === "active" ? by : null;
@@ -252,7 +286,9 @@ async function dispatchDue(ctx: MutationCtx, objective: Doc<"objectives">, revis
 export async function close(ctx: MutationCtx, objective: Doc<"objectives">, result: Result, words: string, actor: Actor = SYSTEM): Promise<void> {
   const now = Date.now();
   await ctx.db.patch(objective._id, { state: "closed", result, health: result === "achieved" ? "achieved" : objective.health, closedAt: now, updatedAt: now, nextCheckAt: undefined, leaseUntil: undefined, blocker: undefined });
-  await logEvent(ctx, objective, { type: "closed", words, actor, dedupKey: "closed" });
+  const logged = await logEvent(ctx, objective, { type: "closed", words, actor, dedupKey: "closed" });
+  // One structured line per ending, for the deployment's logs: ids and outcome only, never names or amounts.
+  if (logged) console.log(JSON.stringify({ event: "objectives.closed", companyId: objective.companyId, objectiveId: objective._id, kind: objective.kind, result, days: objective.activated ? Math.round((now - objective.activated.at) / DAY_MS) : null }));
   if (actor.kind !== "member") await notify(ctx, objective, { kind: "task_completed", headline: result === "achieved" ? `Achieved: ${objective.title}` : `Ended: ${objective.title}`, summary: words, key: "closed" });
 }
 
@@ -813,6 +849,28 @@ export async function evaluate(ctx: MutationCtx, objectiveId: Id<"objectives">, 
     const first = await logEvent(ctx, objective, { type: "first_value", words: "First verified result.", dedupKey: "first_value" });
     if (first) await notify(ctx, objective, { kind: "first_result", headline: `First result: ${objective.title}`, summary: `${amountOf(objective, actual)} of ${amountOf(objective, objective.target)} verified so far.`, key: "first_value" });
   }
+  // Behind its pace: one concrete change is suggested for a person to review (lib/objectives/reassess.ts). It is
+  // never applied here; it goes through the normal change preview, which re-checks permissions and the plan.
+  const suggestion = recommend({
+    kind: objective.kind,
+    type: objective.type,
+    health,
+    actual,
+    target: objective.target,
+    startedAt: objective.activated?.at ?? objective.createdAt,
+    deadlineAt: objective.deadlineAt,
+    now,
+    timezone: objective.timezone,
+    allowDiscounts: revision.scope.kind === SALES_KIND ? revision.scope.allowDiscounts : undefined,
+    amount: (value) => amountOf(objective, value),
+  });
+  const same = suggestion && objective.recommendation?.words === suggestion.words && objective.recommendation.revision === revision.revision;
+  const recommendation = suggestion ? { words: suggestion.words, ...(suggestion.change ? { change: suggestion.change } : {}), revision: revision.revision, at: same ? objective.recommendation!.at : now } : undefined;
+  if (suggestion && !same) {
+    await logEvent(ctx, objective, { type: "suggestion", words: `Suggested: ${suggestion.words}`, dedupKey: `suggestion:${revision.revision}:${Math.floor(now / DAY_MS)}` });
+    // Once per plan version; the words stay on the page, so a notice never carries an amount.
+    if (suggestion.change) await notify(ctx, objective, { kind: "needs_information", headline: `A change is suggested: ${objective.kind.startsWith("sales.") || objective.kind.startsWith("retention.") ? "a revenue objective" : objective.title}`, summary: "It's behind its pace. Open the objective to review the suggested change; nothing changes until you confirm it.", key: `suggestion:${revision.revision}` });
+  }
   // A decision the run is waiting on already reaches the person as an approval notice; it is shown here as the blocker, not noticed twice.
   if (health !== objective.health && (health === "behind" || health === "at_risk")) {
     await logEvent(ctx, objective, { type: "health", words: health === "behind" ? "Behind pace for the deadline." : "Slightly behind pace for the deadline.", dedupKey: `health:${health}:${Math.floor(now / DAY_MS)}` });
@@ -822,6 +880,7 @@ export async function evaluate(ctx: MutationCtx, objectiveId: Id<"objectives">, 
     measuredAt: now,
     health,
     blocker,
+    recommendation,
     nextCheckAt: Math.min(now + CHECK_EVERY_MS, objective.deadlineAt ?? Number.MAX_SAFE_INTEGER),
     updatedAt: now,
   });

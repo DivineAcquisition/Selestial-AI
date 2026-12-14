@@ -2,8 +2,12 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { AgentPageView } from "@/components/marketing/agent-page";
+import { JsonLd } from "@/components/seo/json-ld";
 import { PublicPage } from "@/components/trust/public-page";
+import { SITE_ORIGIN } from "@/lib/constants";
+import { hostMap } from "@/lib/hosts";
 import { AGENT_PAGE_IDS, agentPage, agentPagePath } from "@/lib/marketing/agent-pages";
+import { agentPageGraph } from "@/lib/seo/structured-data";
 import { loadPublicTrust } from "@/lib/trust/public";
 
 type Props = { params: Promise<{ agent: string }> };
@@ -31,6 +35,7 @@ export default async function AgentPublicPage({ params }: Props) {
   const trust = await loadPublicTrust();
   return (
     <PublicPage trust={trust}>
+      <JsonLd graph={agentPageGraph(page, hostMap(process.env).public ?? SITE_ORIGIN)} />
       <AgentPageView agent={page} />
     </PublicPage>
   );

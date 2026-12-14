@@ -55,7 +55,7 @@ function RecordPicker({ onPick, onClose }: { onPick: (record: OfferedRecord & { 
       <label className="flex items-center gap-2 rounded-lg border border-border px-2.5">
         <Search className="size-3.5 text-muted-foreground" aria-hidden />
         <span className="sr-only">Find a customer, cleaner or draft</span>
-        <input ref={input} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Find a customer, cleaner or draft" className="h-9 w-full bg-transparent text-sm text-strong outline-none placeholder:text-muted-foreground" />
+        <input ref={input} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Find a customer, cleaner or draft" className="h-9 w-full bg-transparent text-sm text-strong outline-none placeholder:text-placeholder" />
       </label>
       <ul className="mt-1.5 grid max-h-64 gap-0.5 overflow-y-auto" role="listbox" aria-label="Records">
         {loading ? <li className="px-2.5 py-2 text-xs text-muted-foreground">Loading…</li> : null}
@@ -65,7 +65,7 @@ function RecordPicker({ onPick, onClose }: { onPick: (record: OfferedRecord & { 
             <button type="button" onClick={() => onPick(row)} className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-strong hover:bg-muted focus-visible:outline-2 focus-visible:outline-brand-500">
               {row.table === "customers" ? <HouseIcon className="size-3.5 text-muted-foreground" aria-hidden /> : row.table === "cleaners" ? <BroomIcon className="size-3.5 text-muted-foreground" aria-hidden /> : <FileText className="size-3.5 text-muted-foreground" aria-hidden />}
               <span className="min-w-0 flex-1 truncate">{row.label}</span>
-              <span className="text-[11px] text-muted-foreground">{row.kind}</span>
+              <span className="text-2xs text-muted-foreground">{row.kind}</span>
             </button>
           </li>
         ))}
@@ -99,7 +99,7 @@ function ModelPicker({ value, disabled, onPick }: { value: string | null; disabl
         <div role="listbox" aria-label="Choose a model" tabIndex={-1} onKeyDown={(event) => event.key === "Escape" && setOpen(false)} className="live-enter absolute bottom-full left-0 z-popover mb-2 max-h-[min(28rem,60vh)] w-[min(21rem,calc(100vw-2rem))] overflow-y-auto rounded-xl border border-border bg-card p-1 shadow-xl">
           {groups.map((group) => (
             <div key={group.maker} className="py-0.5">
-              <p className="px-2.5 pt-1.5 pb-1 text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">{group.name}</p>
+              <p className="px-2.5 pt-1.5 pb-1 text-xs font-semibold text-muted-foreground">{group.name}</p>
               {group.rows.map((row) => (
                 <button
                   key={row.key}
@@ -120,7 +120,7 @@ function ModelPicker({ value, disabled, onPick }: { value: string | null; disabl
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block text-sm text-strong">{row.label}</span>
-                    <span className="block text-[11px] leading-snug text-muted-foreground">{row.available ? `${row.cost} · ${row.bestFor}` : row.why}</span>
+                    <span className="block text-2xs leading-snug text-muted-foreground">{row.available ? `${row.cost} · ${row.bestFor}` : row.why}</span>
                   </span>
                   {row.key === current.key ? <Check className="mt-1 size-4 text-brand-300" aria-hidden /> : null}
                 </button>
@@ -254,7 +254,7 @@ export function Composer({
       >
         {contextChips ? (
           <div className="flex flex-wrap items-center gap-1.5 px-1.5 pt-1 pb-1.5">
-            <span className="text-[11px] text-muted-foreground">This chat will be told:</span>
+            <span className="text-2xs text-muted-foreground">This chat will be told:</span>
             {page && includePage ? (
               <span className="inline-flex items-center gap-1 rounded-lg border border-border px-2 py-1 text-xs text-strong">
                 <MapPin className="size-3 text-brand-300" aria-hidden /> You are on {page.label}
@@ -308,7 +308,7 @@ export function Composer({
             }
           }}
           placeholder={placeholder}
-          className="block w-full resize-none bg-transparent px-2 py-1.5 text-[15px] leading-relaxed text-strong outline-none placeholder:text-muted-foreground/80"
+          className="block w-full resize-none bg-transparent px-2 py-1.5 text-[15px] leading-relaxed text-strong outline-none placeholder:text-placeholder"
         />
         <div className="flex items-center gap-1.5 px-0.5 pt-1">
           <div className="relative">
@@ -330,7 +330,7 @@ export function Composer({
                   >
                     <Paperclip className="size-4 text-muted-foreground" aria-hidden />
                     <span className="flex-1">Attach a file</span>
-                    <span className="text-[11px] text-muted-foreground">PDF, Word, image, text</span>
+                    <span className="text-2xs text-muted-foreground">PDF, Word, image, text</span>
                   </button>
                 </li>
                 <li role="none">
@@ -377,7 +377,7 @@ export function Composer({
           {error}
         </p>
       ) : null}
-      <p className="mt-1.5 px-1 text-[11px] leading-relaxed text-muted-foreground">
+      <p className="mt-1.5 px-1 text-2xs leading-relaxed text-muted-foreground">
         Answers are written by AI and can be wrong. Actions show what really happened, with links to the records. Each answer uses Selestial Credits.{" "}
         <CreditIndicator />
         {usage?.cap ? ` ${usage.answers} of ${usage.cap} answers used this month.` : ""}

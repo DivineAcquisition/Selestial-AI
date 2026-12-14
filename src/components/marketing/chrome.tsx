@@ -43,6 +43,7 @@ export const FOOTER_COLUMNS: { id: string; title: string; links: { href: string;
       { href: `/#${HOME_SECTIONS.control}`, label: "You stay in control" },
       { href: `/#${HOME_SECTIONS.platform}`, label: "The workspace" },
       { href: "/integrations", label: "Integrations" },
+      { href: "/compare", label: "Compare" },
       { href: `/#${HOME_SECTIONS.setup}`, label: "Getting set up" },
       { href: `/#${HOME_SECTIONS.pricing}`, label: "Pricing" },
       { href: BOOK_CALL_PATH, label: "Book a call" },

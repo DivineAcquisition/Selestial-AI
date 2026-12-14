@@ -390,7 +390,7 @@ function Registration({ profile }: { profile: Profile }) {
       <ol className="grid gap-1.5 text-sm">
         {steps.map((step, index) => (
           <li key={index} className="flex items-start gap-2">
-            {step.done ? <CircleCheckIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-success-foreground" /> : <span aria-hidden className="mt-0.5 inline-flex size-4 shrink-0 items-center justify-center rounded-full border border-border text-[0.625rem] text-muted-foreground">{index + 1}</span>}
+            {step.done ? <CircleCheckIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-success-foreground" /> : <span aria-hidden className="mt-0.5 inline-flex size-4 shrink-0 items-center justify-center rounded-full border border-border text-2xs text-muted-foreground">{index + 1}</span>}
             <span className={step.done ? "text-muted-foreground" : "text-strong"}>
               <span className="sr-only">{step.done ? "Done: " : "To do: "}</span>
               {step.words}{" "}

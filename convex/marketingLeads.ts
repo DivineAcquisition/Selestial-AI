@@ -9,7 +9,7 @@ import { v } from "convex/values";
 
 import type { Doc } from "./_generated/dataModel";
 import { owned } from "./lib/access";
-import { managerMutation } from "./lib/builders";
+import { entitledBuilders } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { requireWorkspace } from "./lib/marketing/access";
@@ -18,6 +18,8 @@ import { campaignsLaunchedAs } from "./lib/marketing/records";
 import { SERVICE_KINDS } from "./lib/sales/agentSchema";
 import { fileInquiry } from "./lib/sales/intake";
 import { literals } from "./lib/statuses";
+
+const { managerMutation } = entitledBuilders({ agent: "marketing" });
 
 export const importLeads = managerMutation({
   fullPlan: true,
