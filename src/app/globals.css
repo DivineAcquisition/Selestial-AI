@@ -503,6 +503,49 @@
 /* These live in the components layer on purpose. Unlayered rules beat every
    Tailwind utility, which silently swallowed things like the brand top border
    on a KPI card; inside the layer, a utility on the element still wins. */
+/*
+ * The public sites' buttons. Outside the operator application (no [data-app-text] on the page: the main site,
+ * the cookie banner, partner, pricing and other public pages) and inside any [data-site-buttons] region, the
+ * filled button variants keep the brand's lit gradient and a soft highlight along the top edge. The operator
+ * application keeps the flat fills from button-variants.ts. In the components layer, so a caller's own
+ * utilities still win; the highlight sits on the button's ::before, so the variant's own shadow stays.
+ */
+@layer components {
+  :is(:root:not(:has([data-app-text])), [data-site-buttons]) {
+    & :is(.ui-btn-primary, .ui-btn-gradient) {
+      background-image: linear-gradient(to bottom, #8e6df6, #6838ef 55%, #5126c7);
+      &::before { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35); }
+      &:hover { background-image: linear-gradient(to bottom, #a08af8, #7a4ff2 55%, #5c2fdb); }
+      &:is(:active, [data-pressed]) { background-image: linear-gradient(to bottom, #6838ef, #5126c7 55%, #3f1d9e); }
+    }
+    & .ui-btn-gradient {
+      box-shadow: 0 10px 28px -12px rgba(104, 56, 239, 0.88);
+      &::before { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4); }
+    }
+    & .ui-btn-default::before { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18); }
+    & .ui-btn-destructive {
+      background-image: linear-gradient(to bottom, #f87171, #dc2626);
+      &::before { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35); }
+      &:hover { background-image: linear-gradient(to bottom, #fca5a5, #ef4444); }
+    }
+    & .ui-btn-destructive-outline {
+      background-image: linear-gradient(to bottom, var(--background), color-mix(in oklab, var(--destructive) 10%, transparent));
+      &::before { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5); }
+    }
+    & .ui-btn-outline {
+      background-image: linear-gradient(to bottom, var(--background), color-mix(in oklab, var(--overlay) 5%, transparent));
+      &::before { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65); }
+      &:hover { background-image: linear-gradient(to bottom, var(--background), color-mix(in oklab, var(--overlay) 9%, transparent)); }
+    }
+    & .ui-btn-secondary {
+      background-image: linear-gradient(to bottom, var(--secondary), color-mix(in oklab, var(--secondary), var(--primary) 16%));
+      &::before { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45); }
+      &:hover { background-image: linear-gradient(to bottom, var(--secondary), color-mix(in oklab, var(--secondary), var(--primary) 28%)); }
+    }
+    & :is(.ui-btn-default, .ui-btn-primary, .ui-btn-gradient, .ui-btn-destructive, .ui-btn-destructive-outline, .ui-btn-outline, .ui-btn-secondary):is(:disabled, :active, [data-pressed])::before { box-shadow: none; }
+  }
+}
+
 @layer components {
   /*
    * Three surface levels, and only three.
