@@ -27,6 +27,7 @@ import { cn } from "@/lib/utils";
 import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
 import { compose, numbered, type Voice } from "../../../../../convex/lib/clientCare/words";
+import { ComplaintWorkflow } from "./complaint-workflow";
 import type { CareSetupView } from "./shared";
 
 const LEVELS = [
@@ -315,6 +316,7 @@ export function CareSetupScreen() {
     { id: "permissions", label: "Permissions", group: "detailed", content: <Authority view={view} /> },
     { id: "escalation", label: "Escalation", group: "detailed", content: escalation },
     { id: "channels", label: "Channels & hours", group: "detailed", badge: !view.channels.sms.ready || !view.channels.email.ready ? "Needs setup" : undefined, content: channels },
+    { id: "workflows", label: "Workflows", group: "detailed", content: <ComplaintWorkflow /> },
     { id: "history", label: "Change history", group: "detailed", content: <Panel title="Change history"><PlaybookHistory agent="care" /></Panel> },
   ];
 

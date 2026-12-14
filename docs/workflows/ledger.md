@@ -2,6 +2,34 @@
 
 A short record so a later session can resume accurately. Newest entry first.
 
+## 14 December 2026, Phase 5 (part 4): Customer Care's complaint workflow on the canvas
+
+- **Owner's choice:** the palette has only real steps, with no "Coming soon" items. Care's complaint workflow comes
+  first, then Retention's.
+- **Done:** [12-complaint-handling.md](12-complaint-handling.md).
+  - "Handle a client's complaint" in Care Setup → Workflows, on the canvas. It compiles to
+    `companies.complaintRule` `{ waits, seriousHours }`.
+  - Each request is pinned to its revision (`careRequests.complaintRule`, `complaintCheckIns`). After the last
+    check-in's wait, the request comes to the Owner.
+  - Care's wording, the never-said list and permissions are unchanged. So are Retention's review and the hold on
+    return offers.
+  - Also added: a Test run with 7 fictional cases, the chat tool `draft_complaint_handling`, and All workflows rows
+    with Take over and Hand back.
+  - `complaintPinValidator` and `CARE_DEFAULTS` moved into their own modules so the screen doesn't load Care's
+    server schema.
+- **Off by default:** nothing is pinned until staff turn on Workflows and the Owner publishes.
+- **Tests:**
+  - New: `workflowsCare.test.ts` (4), `complaintSim.test.ts` (6), a catalog test, builder (2), complaint-flow (2),
+    and three harness checks.
+  - Updated, without weakening: the chat and quote follow-up lists, and the screens fixture, which was regenerated
+    and had been stale.
+  - Full vitest: 542 files passed, 2 skipped. 4,737 tests passed and 25 skipped.
+  - Two `companyDeletion.test.ts` tests hit the 5-second timeout under full-suite load. The file passes on its own
+    (10 of 10).
+  - Lint: 0 errors, 16 warnings. Typecheck and build pass. Harness: 59 of 59.
+- **Next:** Retention's return-offer workflow. Then, per record, editing an unsent message and skipping an optional
+  step. Then Phase 6.
+
 ## 14 December 2026, Phase 5 (part 3): the builder redone around a drag-and-drop canvas
 
 - **The owner's request:** the builder should act as drag and drop, with palette items (Actions, Comms and so on)

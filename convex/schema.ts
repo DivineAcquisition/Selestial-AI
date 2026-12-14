@@ -69,6 +69,7 @@ import { qualitySettingsValidator, qualityTables } from "./lib/quality/schema";
 import { fieldSettingsValidator, fieldTables, ISSUE_CATEGORIES, ISSUE_URGENCIES } from "./lib/field/schema";
 import { marketingTables } from "./lib/marketing/schema";
 import { prospectorTables } from "./lib/prospector/schema";
+import { complaintPinValidator } from "./lib/clientCare/complaintPin";
 import { careSettingsValidator, clientCareTables } from "./lib/clientCare/schema";
 import { servicesTables } from "./lib/services/schema";
 import { tutorialTables } from "./lib/tutorials/schema";
@@ -461,6 +462,11 @@ export default defineSchema({
      * (convex/lib/recruiter/reminderRule.ts). Read by Recruiter's reminder sweep only while `workflows.enabled`.
      */
     applicationReminderRule: v.optional(reminderPinValidator),
+    /**
+     * The owner's complaint update schedule, written only by publishing the "Handle a client's complaint" workflow
+     * (convex/lib/clientCare/complaintRule.ts). Read by Care's complaint path only while `workflows.enabled`.
+     */
+    complaintRule: v.optional(complaintPinValidator),
     /**
      * Selestial Workflows for this company (docs/workflows). Off unless Selestial staff switch it on for a demo or
      * pilot company; switching it off stops every behaviour a published workflow added, and the agents carry on as before.

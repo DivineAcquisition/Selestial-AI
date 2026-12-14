@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import { APPLICATION_SPEC } from "./applications";
 import { ACCEPTS, CALLOUT_SPEC, NOBODY } from "./callout";
+import { COMPLAINT_SPEC, ORDINARY, SERIOUS } from "./complaint";
 import { addNode, cannotAdd, connect, freshId, readingOrder, removeNode, sameGraph, updateConfig, type BuilderGraph, type BuilderSpec } from "./model";
 import { QUOTE_SPEC } from "./quote";
 
@@ -100,10 +101,46 @@ describe("the builder canvas compiles to the settings each agent runs", () => {
   });
 });
 
+describe("Care's complaint handling on the canvas", () => {
+  it("draws and reads back Care's schedule, and adds a check-in with its wait as one more update", () => {
+    for (const value of [{ waits: [24, 24, 24, 24], seriousHours: 4 }, { waits: [2], seriousHours: 1 }, { waits: [6, 12, 48], seriousHours: 24 }]) {
+      expect(COMPLAINT_SPEC.compile(COMPLAINT_SPEC.toGraph(value))).toEqual({ value, problems: [] });
+    }
+    let graph = COMPLAINT_SPEC.toGraph({ waits: [24], seriousHours: 4 });
+    graph = add(COMPLAINT_SPEC, graph, "check_in");
+    // A check-in with no wait after it can't say when the request comes to you.
+    expect(COMPLAINT_SPEC.compile(graph).problems).toEqual(["After the last check-in, add a Wait: how long Care waits before it comes to you."]);
+    graph = add(COMPLAINT_SPEC, graph, "wait", { wait: "12", unit: "hours" });
+    expect(COMPLAINT_SPEC.compile(graph).value).toEqual({ waits: [24, 12], seriousHours: 4 });
+    expect(readingOrder(graph, COMPLAINT_SPEC.palette).map((node) => COMPLAINT_SPEC.describe(graph, node).title)).toEqual([
+      "A client reports a problem",
+      "Acknowledge and open the review",
+      "Wait for the first update",
+      "Straight to the Owner",
+      "Send check-in 1",
+      "With the Owner",
+      "Wait before update 2",
+      "Comes to you",
+    ]);
+  });
+
+  it("keeps the Owner on the serious way, the acknowledgment first, and Care's limits", () => {
+    const graph = COMPLAINT_SPEC.toGraph({ waits: [24, 24], seriousHours: 4 });
+    expect(cannotAdd(graph, COMPLAINT_SPEC.palette, "owner_now")).toBe("This workflow has its “Straight to the Owner” already.");
+    let moved = connect(graph, COMPLAINT_SPEC.palette, "acknowledge-1", "owner_now-1", ORDINARY) as BuilderGraph;
+    moved = connect(moved, COMPLAINT_SPEC.palette, "acknowledge-1", "wait-1", SERIOUS) as BuilderGraph;
+    expect(COMPLAINT_SPEC.compile(moved).problems).toContain("“A serious concern” goes straight to the Owner and ends With the Owner.");
+    expect(COMPLAINT_SPEC.compile(removeNode(graph, "wait-1")).problems).toEqual(["Each check-in needs a Wait right before it, so Care knows when it is due."]);
+    expect(COMPLAINT_SPEC.compile(updateConfig(graph, "wait-2", { wait: "4", unit: "days" })).problems).toEqual(["The wait after check-in 1: from 1 hour to 3 days, in whole hours."]);
+    expect(COMPLAINT_SPEC.compile(updateConfig(graph, "owner_now-1", { hours: "30" })).problems[0]).toMatch(/serious concern: from 1 to 24 hours/);
+    for (const type of ["complaint", "acknowledge", "owner_now", "owner_end", "to_you"]) expect(COMPLAINT_SPEC.palette.find((item) => item.type === type)?.fixed, type).toBe(true);
+  });
+});
+
 describe("what the Playbook loads", () => {
   it("keeps React Flow and dagre out of the builder until its canvas opens", () => {
     const root = path.resolve(__dirname, "../../../..");
-    for (const file of ["src/lib/app/builder/model.ts", "src/lib/app/builder/quote.ts", "src/lib/app/builder/applications.ts", "src/lib/app/builder/callout.ts", "src/components/app/workflows/builder/workflow-builder.tsx"]) {
+    for (const file of ["src/lib/app/builder/model.ts", "src/lib/app/builder/quote.ts", "src/lib/app/builder/applications.ts", "src/lib/app/builder/callout.ts", "src/lib/app/builder/complaint.ts", "src/components/app/workflows/builder/workflow-builder.tsx"]) {
       const source = readFileSync(path.join(root, file), "utf8");
       expect(source, file).not.toMatch(/from "@dagrejs\/dagre"|from "@xyflow\/react"|from "[^"]*workflow-layout"|from "[^"]*builder-canvas"|ai-elements/);
     }

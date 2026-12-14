@@ -72,6 +72,7 @@ const overview = {
     { name: "callout_cover", title: "Callout cover", agent: "Dispatch", href: "/app/agents/dispatch/playbook#workflows", reaches: "Your cleaners, by text", liveRevision: 3, paused: false, draftVersion: null, inFlight: { count: 1, more: false, words: "1 visit is being covered under revision 3." }, running: [{ kind: "cover", id: "job-1", who: "Dana Lee", when: AT, revision: 3, withPerson: false, next: "Dispatch is finding cover for this visit." }] },
     { name: "quote_follow_up", title: "Quote follow-up", agent: "Sales", href: "/app/agents/sales/playbook#workflows", reaches: "Customers with an open quote, by text", liveRevision: 2, paused: true, draftVersion: 4, inFlight: { count: 1, more: false, words: "1 quote reminder is waiting under revision 2." }, running: [{ kind: "quote_reminder", id: "fu-1", record: "opp-1", who: "Sam Ortiz with a very long household name that wraps on a phone", when: AT + 86400000, revision: 2, withPerson: false, next: "Quote reminder 1 of 2." }] },
     { name: "application_reminders", title: "Application reminders", agent: "Recruiter", href: "/app/agents/recruiter/hiring-setup#workflows", reaches: "Applicants, by text", liveRevision: 0, paused: false, draftVersion: 1, inFlight: { count: 0, more: false, words: "Nothing is running." }, running: [] },
+    { name: "complaint_handling", title: "Handle a client's complaint", agent: "Customer Care", href: "/app/agents/customer-care/care-setup#workflows", reaches: "Clients who complained, by text or email", liveRevision: 1, paused: false, draftVersion: null, inFlight: { count: 1, more: false, words: "1 complaint under review is running under a published revision and will finish on it." }, running: [{ kind: "complaint", id: "req-1", who: "Dana Test (fictional)", when: AT, revision: 1, withPerson: false, next: "1 of 3 check-ins sent; Quality and Retention are reviewing." }] },
   ],
   playbookOnly: [{ agent: "retention", name: "Retention", href: "/app/agents/retention/playbook", words: "Recovery, renewals and return offers follow Retention's Playbook. No offer goes out over an open concern, Retention's or Care's." }],
 };
@@ -1059,6 +1060,83 @@ await check("recruiter Workflows: one reminder a day after the link in the owner
   truthy(await page.getByText("Saving this sends nothing to applicants.").isVisible(), "the review says publishing contacts no applicant");
   same((await calls(page)).length, 2, "nothing else was sent");
   if (shots) await page.screenshot({ path: path.join(shots, "recruiter-workflows.png"), fullPage: true });
+});
+
+await check("care Workflows: Care's Playbook timing on the Outline; one check-in fewer and a later first update are sent as the draft, once, and Publish waits for the switch", async (page) => {
+  await page.addInitScript(() => {
+    window.__afterCall = {
+      "workflowsCare:saveDraft": (answers, args) => {
+        const key = "workflowsCare:complaintHandling";
+        const version = (answers[key].draft?.version ?? 0) + 1;
+        answers[key] = {
+          ...answers[key],
+          draft: { settings: args.settings, version, origin: "edit", restoredFrom: null, updatedAt: Date.UTC(2026, 11, 14, 15), updatedBy: "Owner A", stale: false, fingerprint: "draft", changes: [{ field: "waits", label: "Updates to the client", before: "First update in 1 day, then 3 check-ins 1 day apart", after: "First update in 2 days, then 2 check-ins 1 day apart", steps: ["wait", "check_in", "you"] }] },
+        };
+        return { version };
+      },
+    };
+  });
+  await open(page, "care", "#workflows");
+  const panel = page.locator('[role="tabpanel"]:not([hidden])');
+  await panel.getByText("Not switched on yet").waitFor();
+  await panel.getByRole("radio", { name: "Outline" }).click();
+  const list = panel.getByRole("list", { name: "Complaint handling" });
+  same(await list.getByText("Changed", { exact: true }).count(), 0, "steps marked Changed before any edit");
+  same(await panel.getByRole("textbox", { name: "Wait for the first update" }).inputValue(), "1", "Care's Playbook interval as the first wait, in days");
+  same(await panel.getByRole("textbox", { name: "Hours for the Owner’s check" }).inputValue(), "4", "the Owner's check on a serious concern");
+  // The Owner's steps are always here: they have no Take off.
+  same(await panel.getByRole("button", { name: "Take “Straight to the Owner” off" }).count(), 0, "the Owner's step can't be taken off");
+
+  // One check-in fewer, and the first update two days after the acknowledgment.
+  await panel.getByRole("button", { name: "Take “Send check-in 3” off" }).click();
+  truthy(await panel.getByText("After each Wait comes a check-in or the ending. Join two waits into one.").isVisible(), "two waits in a row are refused in words");
+  same(await panel.getByRole("button", { name: "Start a draft" }).isDisabled(), true, "a drawing Care can't run can't be saved");
+  await panel.getByRole("button", { name: "Take “Wait before update 4” off" }).click();
+  await panel.getByRole("textbox", { name: "Wait for the first update" }).fill("2");
+  await settles(() => list.getByText("Changed", { exact: true }).count(), 3, "steps marked Changed after the edit");
+  truthy(await list.getByText("First update in 2 days, then 2 check-ins 1 day apart").isVisible(), "the wait says the new schedule");
+  same((await calls(page)).length, 0, "nothing is sent while editing");
+
+  await panel.getByRole("button", { name: "Start a draft" }).click();
+  await settles(async () => (await calls(page)).map((c) => c.name), ["workflowsCare:saveDraft"], "calls after starting the draft");
+  same((await calls(page))[0].args.settings, { waits: [48, 24, 24], seriousHours: 4 }, "the draft sent");
+  same((await calls(page))[0].args.expectedVersion, null, "a first draft names no earlier version");
+  await panel.getByText("Draft · version 1").waitFor();
+  const publish = page.getByRole("button", { name: "Publish" });
+  same(await publish.isDisabled(), true, "Publish before the test and the switch");
+  truthy(await page.getByText("Run the test on this draft first.").isVisible(), "Publish should say it needs a test");
+  truthy(await page.getByText("Saving this sends nothing to customers.").isVisible(), "the review says publishing contacts no client");
+  same((await calls(page)).length, 1, "nothing else was sent");
+  if (shots) await page.screenshot({ path: path.join(shots, "care-workflows.png"), fullPage: true });
+});
+
+await check("care Workflows canvas: a check-in added from the palette needs its Wait, and Delete leaves the Owner's steps", async (page) => {
+  await open(page, "care", "#workflows");
+  const panel = page.locator('[role="tabpanel"]:not([hidden])');
+  await onCanvas(page, "Send check-in 3").waitFor();
+  same(await page.getByRole("button", { name: "Add Straight to the Owner" }).getAttribute("aria-disabled"), "true", "a second Owner step");
+  await page.getByRole("button", { name: "Add Send a check-in" }).click();
+  await onCanvas(page, "Send check-in 4").waitFor();
+  const problems = panel.getByRole("list", { name: "What the agent can’t run yet" });
+  truthy(await problems.getByText("After the last check-in, add a Wait: how long Care waits before it comes to you.").isVisible(), "a check-in with no wait after it says so");
+  await page.getByRole("button", { name: "Add Wait" }).click();
+  await onCanvas(page, "Wait before update 5").waitFor();
+  same(await problems.count(), 0, "nothing is left that Care can't run");
+  await onCanvas(page, "Straight to the Owner").click();
+  await page.keyboard.press("Delete");
+  await page.waitForTimeout(200);
+  same(await onCanvas(page, "Straight to the Owner").count(), 1, "the Owner's step after Delete");
+  if (shots) await page.getByRole("region", { name: "Complaint handling builder" }).screenshot({ path: path.join(shots, "builder-canvas-care.png") });
+});
+
+await check("all workflows: a complaint under review offers Take over, sent as Care's own control", async (page) => {
+  await page.goto(`${base}?screen=all-workflows`);
+  await page.getByRole("heading", { name: "All workflows" }).waitFor();
+  const complaints = page.getByRole("list", { name: "Running under “Handle a client's complaint”" });
+  truthy(await complaints.getByText("1 of 3 check-ins sent; Quality and Retention are reviewing.").isVisible(), "where the complaint stands");
+  same(await complaints.getByRole("link", { name: "Dana Test (fictional)" }).getAttribute("href"), "/app/agents/customer-care/requests?open=req-1", "the link to the request");
+  await complaints.getByRole("button", { name: "Take over" }).click();
+  await settles(async () => await calls(page), [{ name: "clientCare:takeOver", args: { companyId: "c", requestId: "req-1" } }], "calls after Take over");
 });
 
 // Each Playbook's own save, driven from the first switch or checkbox in a section that is the Playbook's own

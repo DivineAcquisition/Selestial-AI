@@ -143,6 +143,10 @@ Client reply, reschedule, complaint acknowledgment: Existing (located). Service 
 Retention's `remedy_within_limit` and `refund_above_limit`: Partial. Care's draft for the callout: **New (traced)**,
 as a task for review.
 
+| Workflow in the brief | Status | Notes |
+| --- | --- | --- |
+| **Complaint handling** | **Existing + New (traced)** | The Owner's update schedule and serious-concern check, pinned per request, on the canvas in Care Setup. See [12-complaint-handling.md](12-complaint-handling.md) |
+
 ## Quality
 
 Triggers: completed visits, `qualityWork.sweep` (10 min), `qualityComms.sweep` (10 min). Handlers: `lib/quality/*`

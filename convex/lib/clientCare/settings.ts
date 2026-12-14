@@ -6,6 +6,7 @@
  */
 import type { Doc } from "../../_generated/dataModel";
 import { retentionSettings } from "../retention/settings";
+import { CARE_DEFAULTS } from "./defaults";
 import { CARE_CATEGORIES, type CareCategory } from "./schema";
 
 export type CareSettings = {
@@ -20,7 +21,7 @@ export type CareSettings = {
   revision: number;
 };
 
-export const CARE_DEFAULTS = { respondWithinMinutes: 30, updateEveryHours: 24, tone: "warm" as const };
+export { CARE_DEFAULTS } from "./defaults";
 
 export const CATEGORY_WORDS: Record<CareCategory, string> = {
   appointment: "Visit and service questions",
