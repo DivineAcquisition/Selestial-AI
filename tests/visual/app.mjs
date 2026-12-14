@@ -97,6 +97,14 @@ const SCREENS = [
   ["playbook-sales", "/app/agents/sales", "playbook-sales"],
   ["playbook-dispatch", "/app/agents/dispatch", "playbook-dispatch"],
   ["playbook-quality", "/app/agents/quality", "playbook-quality"],
+  ["locked-upgrade", "/app/agents/retention", "locked-upgrade"],
+  ["locked-upgrade-office", "/app/agents/retention", "locked-upgrade", "role=office"],
+  ["locked-waitlist", "/app/agents/quality", "locked-waitlist"],
+  ["locked-coming-soon", "/app/agents/prospector", "locked-coming-soon"],
+  ["locked-needs-plan", "/app/agents/sales", "locked-needs-plan"],
+  ["upgrade-dialog", "/app", "upgrade-dialog"],
+  ["read-only", "/app/agents/quality/playbook", "read-only"],
+  ["staff-access", "/staff/finance", "staff-access"],
 ].filter(([name]) => !only.length || only.some((pick) => name.startsWith(pick)));
 const SIZES = [
   ["1440", { width: 1440, height: 900 }],
@@ -145,6 +153,24 @@ for (const [name, address, screen, extra] of SCREENS) {
       await page.waitForTimeout(250);
       const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
       if (wide > 1) errors.push(`${wide}px wider than the screen`);
+      if (screen === "read-only") {
+        // Earlier records of a locked agent: every control inside the read-only view is disabled, so nothing can start work.
+        const live = await page.evaluate(() => {
+          const view = document.querySelector("[data-read-only-records]");
+          if (!view) return ["no read-only view"];
+          return [...view.querySelectorAll("button, input, select, textarea, [role='combobox'], [role='switch'], [role='checkbox']")]
+            .filter((element) => !element.matches(":disabled, [role='checkbox'], [role='switch']") && element.getAttribute("aria-disabled") !== "true" && !element.hasAttribute("data-disabled"))
+            .map((element) => element.outerHTML.slice(0, 200));
+        });
+        if (live.length) errors.push(`read-only view has ${live.length} live control(s): ${live.slice(0, 5).join(", ")}`);
+        // Controls drawn as ARIA widgets aren't disabled by the fieldset: a click on one must change nothing.
+        const widget = page.locator("[data-read-only-records] [role='checkbox'], [data-read-only-records] [role='switch']").first();
+        if (await widget.count()) {
+          const before = await widget.getAttribute("aria-checked");
+          await widget.evaluate((element) => element.click());
+          if ((await widget.getAttribute("aria-checked")) !== before) errors.push("a checkbox in the read-only view changed when clicked");
+        }
+      }
       if (screen === "controls" && !extra) {
         const rows = await page.evaluate(() =>
           [...document.querySelectorAll("[data-row]")].map((row) => ({

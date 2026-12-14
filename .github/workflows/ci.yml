@@ -86,8 +86,13 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      # The runner image ships a Microsoft package source this job never uses. On 14 Dec 2026 it answered 403, apt
+      # refused to refresh, the browser was never installed and main's 0006a81e missed production. Chromium's system
+      # packages all come from Ubuntu's own sources, so that one source is dropped before apt runs.
       - name: Install the browser
-        run: npx playwright install --with-deps chromium
+        run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
+          npx playwright install --with-deps chromium
       # Real screens over fixtures, mutations recorded instead of sent: no backend, no sign-in, no keys.
       - name: Keyboard, Back, dialogs, saving, phone width
         run: node tests/interaction/run.mjs interaction-failures

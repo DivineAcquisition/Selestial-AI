@@ -1,3 +1,6 @@
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
@@ -5,7 +8,7 @@ import { CompareDetailView, CompareHubView } from "@/components/marketing/compar
 
 import { SOURCE_CARDS } from "../../../convex/lib/migration/sources";
 import { PUBLIC_PAGES } from "../seo/public-pages";
-import { CHECKED_ON, COMPARE_IDS, COMPARE_PATH, COMPETITORS, SELESTIAL, compareFaq, comparePath, moving } from "./compare";
+import { AT_A_GLANCE, CHECKED_ON, COMPARE_DISCLOSURE, COMPARE_IDS, COMPARE_PATH, COMPETITORS, GLANCE_COLUMNS, GLANCE_MOVING, SELESTIAL, compareFaq, comparePath, moving } from "./compare";
 
 const OWN_DOMAIN: Record<string, string> = { jobber: "getjobber.com", "housecall-pro": "housecallpro.com", bookingkoala: "bookingkoala.com" };
 
@@ -69,5 +72,60 @@ describe("comparison pages", () => {
   it("renders the hub with a link to every comparison", () => {
     const html = renderToStaticMarkup(CompareHubView());
     for (const id of COMPARE_IDS) expect(html).toContain(`href="${comparePath(id)}"`);
+  });
+
+  describe("at a glance", () => {
+    it("has a cell for Selestial and every product on every row", () => {
+      expect(GLANCE_COLUMNS).toEqual(["selestial", ...COMPARE_IDS]);
+      for (const row of AT_A_GLANCE) for (const column of GLANCE_COLUMNS) expect(row.cells[column]?.text, `${row.topic} / ${column}`).toBeTruthy();
+    });
+
+    it("gives an AI mark only where the maker's pages describe that AI, and says so where they don't", () => {
+      for (const row of AT_A_GLANCE.filter((r) => r.topic.startsWith("AI "))) {
+        for (const id of COMPARE_IDS) {
+          const cell = row.cells[id];
+          if (COMPETITORS[id].ai === null) expect(cell.mark, `${row.topic} / ${id}`).toBe("not_described");
+          else expect(cell.mark, `${row.topic} / ${id}`).not.toBe("not_described");
+        }
+      }
+      // Selestial doesn't answer calls today; the table says so rather than leaving it out.
+      expect(AT_A_GLANCE.find((r) => r.topic === "AI answers phone calls")?.cells.selestial.mark).toBe("no");
+    });
+
+    it("states no price, rating, count, superiority or integration claim", () => {
+      const text = AT_A_GLANCE.flatMap((row) => Object.values(row.cells).map((cell) => cell.text)).join(" ");
+      expect(text).not.toMatch(/\$\s?\d|\d+(\.\d+)?\s?%|★|\brated\b|\breviews?\b|\b(best|better than|#1|leading|outperform)/i);
+      expect(`${text} ${GLANCE_MOVING}`).not.toMatch(/integrat|connects? (to|with)|sync/i);
+      expect(GLANCE_MOVING).toContain("not a connection");
+    });
+
+    it("shows each product's own icon from public/compare, and no other pictures but Selestial's agents", () => {
+      const html = [renderToStaticMarkup(CompareHubView()), ...COMPARE_IDS.map((id) => renderToStaticMarkup(CompareDetailView({ c: COMPETITORS[id] })))].join("");
+      const images = [...html.matchAll(/<img[^>]+src="([^"]+)"/g)].map((match) => decodeURIComponent(match[1]));
+      for (const src of images) expect(src, src).toMatch(/\/agents\/[a-z-]+\.webp|\/compare\/[a-z-]+\.png/);
+      for (const id of COMPARE_IDS) {
+        expect(COMPETITORS[id].icon.src, id).toBe(`/compare/${id}.png`);
+        expect(existsSync(join(process.cwd(), "public", COMPETITORS[id].icon.src)), id).toBe(true);
+        expect(images.some((src) => src.includes(COMPETITORS[id].icon.src)), id).toBe(true);
+      }
+      expect(COMPARE_DISCLOSURE).toMatch(/icons are trademarks of their owners/);
+    });
+
+    it("keeps their icons off the integrations pages", () => {
+      const integrations = readdirSync(join(process.cwd(), "src/components/marketing"))
+        .filter((file) => /integration/.test(file))
+        .map((file) => readFileSync(join(process.cwd(), "src/components/marketing", file), "utf8"))
+        .join("\n");
+      expect(integrations).not.toMatch(/\/compare\/|COMPETITORS/);
+    });
+
+    it("appears on the hub and on every comparison page, with that product's column highlighted", () => {
+      expect(renderToStaticMarkup(CompareHubView())).toContain("At a glance");
+      for (const id of COMPARE_IDS) {
+        const html = renderToStaticMarkup(CompareDetailView({ c: COMPETITORS[id] }));
+        expect(html, id).toContain("At a glance");
+        for (const other of COMPARE_IDS.filter((o) => o !== id)) expect(html, id).toContain(`href="${comparePath(other)}"`);
+      }
+    });
   });
 });

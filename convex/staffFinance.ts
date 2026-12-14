@@ -18,7 +18,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
 import { billingState } from "./lib/billing/access";
 import { listFeatures, listPlans } from "./lib/billing/autumn";
-import { APPROVED_INCLUDED_CREDITS, monthlyCentsOf } from "./lib/billing/catalog";
+import { APPROVED_INCLUDED_CREDITS, isComplimentaryAutumnPlan, monthlyCentsOf } from "./lib/billing/catalog";
 import { customerHintOfCustomer } from "./lib/billing/lock";
 import { categoryOf, invoiceRow, type InvoiceCategory } from "./lib/billing/workspace";
 import { staffMutation, staffQuery } from "./lib/builders";
@@ -49,10 +49,16 @@ export const overview = staffQuery({
     const plans = new Map<string, { plan: string; companies: number; monthlyCents: number }>();
     let mrrCents = 0;
     let trialing = 0;
+    let complimentary = 0;
     let pastDue = 0;
     let ending = 0;
     for (const account of accounts) {
       if (account.env !== env || !account.autumnPlanId) continue;
+      // Founding Partner grants are complimentary: kept out of paying subscriptions and recurring revenue entirely.
+      if (isComplimentaryAutumnPlan(account.autumnPlanId)) {
+        if (account.plan) complimentary += 1;
+        continue;
+      }
       const cents = monthlyCentsOf(account.autumnPlanId) ?? 0;
       const inTrial = typeof account.subscription.trialEndsAt === "number" && account.subscription.trialEndsAt > now;
       if (inTrial) trialing += 1;
@@ -94,6 +100,7 @@ export const overview = staffQuery({
         arrCents: mrrCents * 12,
         paying: [...plans.values()].reduce((sum, row) => sum + row.companies, 0) - trialing,
         trialing,
+        complimentary,
         pastDue,
         ending,
         byPlan: [...plans.values()].sort((a, b) => b.monthlyCents - a.monthlyCents),

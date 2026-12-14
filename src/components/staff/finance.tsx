@@ -12,6 +12,8 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { FormError, useRun } from "@/components/app/form";
+import { EffectiveAccess } from "@/components/staff/effective-access";
+import { EnterpriseContract } from "@/components/staff/enterprise-contract";
 import { PageHeader, Panel } from "@/components/app/shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -285,6 +287,8 @@ export function FinanceCompany({ companyId }: { companyId: Id<"companies"> }) {
             <Stat label="Messaging balance" value={"messagingCents" in data ? usd(data.messagingCents) : "—"} hint={data.workspaceReadAt ? `Stripe read ${day(data.workspaceReadAt)}` : "Invoices not read from Stripe yet"} />
           </dl>
         ) : null}
+        <EffectiveAccess companyId={companyId} />
+        <EnterpriseContract companyId={companyId} />
         <Panel title="Timeline">
           {data.entries.length === 0 ? (
             <p className="text-sm text-muted-foreground">Nothing financial on record yet.</p>

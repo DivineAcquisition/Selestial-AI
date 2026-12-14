@@ -235,6 +235,8 @@ export const subjectValidator = v.union(
   // Configuration plans from chat (convex/lib/plans).
   v.object({ table: v.literal("configurationPlans"), id: v.id("configurationPlans") }),
   v.object({ table: v.literal("agentMemories"), id: v.id("agentMemories") }),
+  // Founding Partner grants: complimentary Operate given by Selestial staff (convex/foundingPartners.ts).
+  v.object({ table: v.literal("foundingPartnerGrants"), id: v.id("foundingPartnerGrants") }),
 );
 export type Subject = typeof subjectValidator.type;
 

@@ -18,10 +18,12 @@
  * was already paying is a baseline, never "new". Movements exist only from the ledger's first entry onward; the
  * report says from when.
  */
-import { EARLY_OFFER, PLANS, planIdFromAutumn, RECRUITER_INTRO } from "../billing/catalog";
+import { EARLY_OFFER, isComplimentaryAutumnPlan, PLANS, planIdFromAutumn, RECRUITER_INTRO } from "../billing/catalog";
 
 export function recurringMonthlyCents(autumnPlanId: string | null | undefined): number | null {
   if (!autumnPlanId) return null;
+  // Complimentary (Founding Partner): no recurring revenue while it runs.
+  if (isComplimentaryAutumnPlan(autumnPlanId)) return 0;
   if (autumnPlanId === "operate_early") return EARLY_OFFER.monthlyCents;
   const plan = planIdFromAutumn(autumnPlanId);
   if (!plan) return null;

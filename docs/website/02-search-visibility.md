@@ -107,6 +107,14 @@ integrations: each page says there is no live connection and moving over is an e
 - What Selestial does comes from the site's own content (agents, plan price, the migration's `DATASET_INFO` and
   export guides), so a page can't say more than the rest of the site.
 - Every page says where the other product may suit a company better.
+- "At a glance" (`AT_A_GLANCE`) puts Selestial and all three in one short table, on `/compare` and at the top of
+  each page with that product's column highlighted. A yes/no is given only where the maker's pages say so; where
+  they say nothing the cell reads "Not described", and Selestial's own gaps (no phone answering today) are shown.
+- Each product is shown with its own site icon (`icon`, in `public/compare`, downloaded from its maker's website
+  on December 14, 2026), always with its name beside it, to identify the product. The icons are their
+  trademarks: the disclosure on every page says so and that Selestial isn't affiliated or endorsed. They appear
+  only on the comparison pages, never on the integrations pages (a test checks), because these products are not
+  integrations. If a company asks for its icon to be removed, delete the file and its `icon` entry.
 - Re-read the sources and update `CHECKED_ON` when a product changes; the sitemap dates the pages from it.
   `src/lib/marketing/compare.test.ts` holds these rules.
 

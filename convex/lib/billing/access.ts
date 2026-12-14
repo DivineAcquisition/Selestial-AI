@@ -114,6 +114,32 @@ export function featureVerdict(company: Pick<Doc<"companies">, "plan">, feature:
   return { ok: true };
 }
 
+/**
+ * What a person or a job is trying to do with a capability. Each caller asks for the least it needs, so viewing a
+ * record never needs what running an agent needs.
+ *
+ *   view, export       records already there: open on every plan, so a company that left a plan keeps its history
+ *   create, edit       new or changed records in the capability's own workspace
+ *   configure          the capability's settings and connections
+ *   execute, publish   starting work, or making something live
+ *   background         a scheduled or provider-driven step taken without a person in the loop
+ */
+export const OPERATIONS = ["view", "export", "create", "edit", "configure", "execute", "publish", "background"] as const;
+export type Operation = (typeof OPERATIONS)[number];
+
+/** A capability: an agent, or a platform feature that differs by plan (lib/billing/entitledModules.ts Requirement). */
+export type Capability = { agent: AgentId } | { feature: PlanFeature };
+
+/**
+ * Questions 1 and 2 for one operation on one capability. Reads and exports are never refused by plan; every other
+ * operation needs the agent or feature released and on the verified plan (or an explicit grant). Background work
+ * also answers to agentMayAct, which knows whether a plan has ended; callers that run in the background ask that too.
+ */
+export function operationVerdict(company: Pick<Doc<"companies">, "plan"> & Partial<Pick<Doc<"companies">, "agentBonuses">>, capability: Capability, operation: Operation): Verdict {
+  if (operation === "view" || operation === "export") return { ok: true };
+  return "agent" in capability ? agentVerdict(company, capability.agent) : featureVerdict(company, capability.feature);
+}
+
 /** Whether a task can be priced right now, and at what. */
 export function pricing(task: Task, units: number, variant: Variant = {}): { ok: true; card: RateCard; env: AutumnEnv; rate: number; credits: number } | { ok: false; block: Block; message: string } {
   const state = billingState();

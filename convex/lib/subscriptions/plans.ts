@@ -146,8 +146,9 @@ export const PLAN_LIMITS: Record<PlanId, Record<LimitedResource, number> | null>
 };
 
 /**
- * Concurrent business objectives (the Owner's decision of December 12, 2026): shown on cards and in the comparison as
- * coming soon, stored here, and not enforced. There is no Objective Engine yet, and this project doesn't build one.
+ * Concurrent business objectives (the Owner's decision of December 12, 2026): enforced when an objective starts or resumes
+ * (lib/subscriptions/limits.ts objectiveRoom), on the same terms as the team limits. Still shown on cards and in the
+ * comparison as coming soon (`built`) until Objectives is offered to every company.
  */
 export const OBJECTIVES = { built: false, limits: { essentials: 3, operate: 10, expand: 30 } satisfies Record<CorePlanId, number> } as const;
 
@@ -314,7 +315,7 @@ export function cardHighlights(plan: CorePlanId): Highlight[] {
   ];
 }
 
-/** Agents named on a card as coming soon (Prospector on Operate and Expand), by the Owner's decision of December 12, 2026. */
+/** Agents named on a card as coming soon (Prospector on Expand, the Owner's decision of December 14, 2026). */
 export function comingSoonAgents(plan: PlanId): { id: AgentId; name: string }[] {
   return planAgents(plan).filter((agent) => !agent.released).map(({ id, name }) => ({ id, name }));
 }
