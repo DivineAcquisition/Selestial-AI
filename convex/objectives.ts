@@ -18,7 +18,7 @@ import { notFound, userError } from "./lib/errors";
 import { recordEvent } from "./lib/events";
 import { cancelObjective, objectiveHref, pauseObjective, resumeObjective, resumeWhenDue, reviseObjective, saveDraftObjective, startObjective } from "./lib/objectives/actions";
 import { deadlineWords } from "./lib/objectives/dates";
-import { amountOf, evaluate, readRecruiter } from "./lib/objectives/engine";
+import { amountOf, dailyRunCap, evaluate, readRecruiter, runsToday } from "./lib/objectives/engine";
 import { objectiveSettings, objectivesOff, objectivesPaused } from "./lib/objectives/guard";
 import { HEALTH_WORDS, RESULT_WORDS, STATE_WORDS } from "./lib/objectives/lifecycle";
 import { planFor, requestFromRevision, type ObjectiveRequest } from "./lib/objectives/plan";
@@ -333,7 +333,33 @@ export const staffStatus = staffQuery({
       .query("objectives")
       .withIndex("by_company_state_updated", (q) => q.eq("companyId", args.companyId).eq("state", "active"))
       .take(51);
-    return { enabled: row?.enabled ?? true, stopped: row?.stopped ?? false, paused: objectivesPaused(), changedAt: row?.changedAt ?? null, by: by?.name ?? null, note: row?.note ?? null, active: active.length };
+    // Health for staff (phase 7): what's running by kind, runs against the daily cap, and checks running late
+    // (an active objective whose check is more than 30 minutes overdue means the sweep isn't keeping up).
+    const now = Date.now();
+    const paused = await ctx.db
+      .query("objectives")
+      .withIndex("by_company_state_updated", (q) => q.eq("companyId", args.companyId).eq("state", "paused"))
+      .take(51);
+    const byKind: Record<string, number> = {};
+    for (const row of active) byKind[row.kind] = (byKind[row.kind] ?? 0) + 1;
+    const cap = dailyRunCap();
+    return {
+      enabled: row?.enabled ?? true,
+      stopped: row?.stopped ?? false,
+      paused: objectivesPaused(),
+      changedAt: row?.changedAt ?? null,
+      by: by?.name ?? null,
+      note: row?.note ?? null,
+      active: active.length,
+      health: {
+        byKind: Object.entries(byKind).map(([kind, count]) => ({ kind, count })),
+        pausedCount: paused.length,
+        runsToday: await runsToday(ctx, args.companyId, now, cap),
+        dailyCap: cap,
+        lateChecks: active.filter((row) => row.nextCheckAt !== undefined && row.nextCheckAt < now - 30 * 60 * 1000).length,
+        blocked: active.filter((row) => row.health === "blocked").length,
+      },
+    };
   },
 });
 

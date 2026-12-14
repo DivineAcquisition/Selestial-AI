@@ -34,6 +34,7 @@ Resume from here. Each entry is verified work only; anything not yet run says so
 | D20 | Quality's review standard (14 Dec 2026, default chosen in phase 4) | Each done visit is checked once, at the crew's done report + H hours (default 24), from its latest review round: counted only when the review ran and no required photo or answer is missing. Missing evidence at the mark stays an exception, as D13 does for coverage. Imported visits are left out. |
 | D21 | Acquisition counts (14 Dec 2026, defaults chosen in phase 5) | Marketing counts a visit or a confirmed booking whose own record carries a launched campaign's tracking code, first touched after the start, each record once; ready (approved, not launched) and live campaigns are shown, never counted, and Marketing never launches or spends. Prospector counts each business once, at its first walkthrough saved with a time after its handoff to Sales and after the start; it can't start while Prospector's own gate is closed (setup confirmed, first email approved, sender name and postal address set, outreach not paused) and never changes Prospector's limit or outreach level. |
 | D22 | Adaptation limits (14 Dec 2026, defaults chosen in phase 6) | Selestial suggests at most one change when an objective is behind: a later date that matches the pace so far, or, for Sales with nothing counted yet, discounts inside the company's own rules. It never applies a change, never adds an agent, action, budget or audience, and a suggestion is cleared by any new plan version. One active or paused objective per measure (hiring: per role or ZIP code); tensions with other work are noted, not blocked. A pause can carry a date and resumes at the start of that day on the company's clock. |
+| D23 | Daily run cap (14 Dec 2026, default chosen in phase 7) | A company's objectives start at most 48 agent runs in any 24 hours across every objective, on top of each step's budget; `OBJECTIVES_DAILY_RUN_CAP` (1 to 500) overrides it for the deployment. At the cap the objective logs it once a day and keeps measuring. |
 
 ## Audit (reference commit b0ddd269)
 
@@ -60,7 +61,7 @@ Remaining audit items are recorded per phase below as they are traced.
 - [x] 4. Care + Quality
 - [x] 5. Marketing + Prospector
 - [x] 6. Shared objectives and adaptation
-- [ ] 7. Hardening and rollout
+- [x] 7. Hardening and rollout
 
 ## Phase 1 — Recruiter slice (done, verified by tests)
 
@@ -277,3 +278,22 @@ Remaining audit items are recorded per phase below as they are traced.
 - **Not done / follow-ups**: per-step dependencies beyond independent steps (all team steps run alongside); a
   measured subgoal per team step (each step's part is described, the parent is the only measure). **Not verified
   live**: real agent runs (no model calls in tests).
+
+## Phase 7 — Hardening and rollout (done, verified by tests; branch `claude/objectives-phase-7`)
+
+- **Cost control** (D23): `dailyRunCap` and `runsToday` in `engine.ts`; `dispatchDue` checks the company's runs in the
+  last 24 hours (from the activity log) before starting any step's run.
+- **Telemetry**: `objectives.staffStatus` returns `health` (active by kind, paused, blocked, runs today against the
+  cap, checks running late by more than 30 minutes), shown in the staff console's Selestial Objectives section. One
+  JSON log line per ending (`objectives.closed`) and per cap hit (`objectives.daily_cap`), ids and outcomes only.
+- **Docs**: [README.md](README.md) (what can be asked, the rules, switches, cost controls, telemetry, deployment
+  checklist, rollback plan, accessibility, what isn't verified live) and [walkthrough.md](walkthrough.md) (a
+  20-minute founder walkthrough on a test company).
+- **Verified across surfaces**: the browser checks (`tests/objectives/run.mjs`, 16 checks at desktop and phone width,
+  keyboard, reduced motion) pass on the regenerated fixture; the objectives suites (Recruiter, Dispatch, revenue,
+  service standards, acquisition, team, rollout, screens) pass together.
+- **Tests**: `convex/objectivesRollout.test.ts` (3): the cap setting and its bounds; at the cap no run starts, it's
+  said once and progress is still read, and a day later the next round starts; staff health shows runs, kinds and a
+  late check.
+- **Still open for the owner**: the founder walkthrough on a test company is the first live check of real agent runs
+  (D17). The CLERK_SECRET_KEY Actions secret (development instance) would turn on CI's backend journeys.
