@@ -22,7 +22,7 @@ import { companyKilled, companySpentToday, COMPANY_DAILY_CAP_MICROS, globallyPau
 import { RECRUITER_SETUP_ALLOWANCE } from "../lib/billing/allowance";
 import { accountFor, billingState } from "../lib/billing/access";
 import { AGENT_CATALOG, type AgentId } from "../lib/billing/catalog";
-import { agentAccessFor, type AgentState as PlanState } from "../lib/billing/entitlements";
+import { accessContextFor, agentAccessFor, type AgentState as PlanState } from "../lib/billing/entitlements";
 import { capabilityOf } from "../lib/controls/capabilities";
 import { policyOf } from "../lib/controls/policy";
 import { ACTIONS, rank } from "../lib/permissionCatalog";
@@ -105,7 +105,8 @@ export function summarize(facts: Facts): Readiness {
   // 1. Plan.
   const included = facts.plan === "included" || facts.plan === "awaiting_setup" || facts.plan === "open";
   if (facts.plan === "not_released") push("plan", "Included in your plan", "blocked", `${facts.name} is not released yet.`);
-  else if (!included) push("plan", "Included in your plan", "blocked", `${facts.name} isn't part of your plan. ${facts.planLabel}.`, { label: "See plans", href: PLAN_PAGE });
+  else if (facts.plan === "needs_plan") push("plan", "Included in your plan", "blocked", "No active plan is confirmed for this company, so agent work waits for one.", { label: "Choose a plan", href: PLAN_PAGE });
+  else if (!included) push("plan", "Included in your plan", "blocked", `${facts.name} isn't part of your plan. ${facts.planLabel}.`, { label: facts.plan === "waitlist" ? "Join the waitlist" : "See plans", href: PLAN_PAGE });
   else if (facts.plan === "open") push("plan", "Included in your plan", "unknown", "No plan is confirmed yet, so agent work waits for one.", { label: "Choose a plan", href: PLAN_PAGE });
   else push("plan", "Included in your plan", "ok", `${facts.name} is included in your plan.`);
 
@@ -214,7 +215,7 @@ export async function factsFor(ctx: QueryCtx, company: Doc<"companies">, agent: 
   const id = agent as AgentId;
   const onboarding = agent === "recruiter" ? await onboardingOf(ctx, company._id) : null;
   const setupDone = agent === "recruiter" ? (onboarding ? effectiveStatus(onboarding, company) === "complete" : true) : true;
-  const access = agentAccessFor(company, id, setupDone);
+  const access = agentAccessFor(company, id, setupDone, await accessContextFor(ctx, company));
   const policy = await policyOf(ctx, company);
   const actions = ACTIONS.filter((def) => def.agent === agent && capabilityOf(def.key).implemented).map((def) => ({
     label: def.label,

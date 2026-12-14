@@ -99,9 +99,11 @@ export const AGENT_CATALOG: Record<AgentId, { name: string; department: "growth"
   // docs/care/00-architecture.md). On Essentials that front door is client inbox triage (PLAN_FEATURES.client_triage,
   // the Owner's decision of December 12, 2026), not the Care agent: full Care stays on Operate and Expand.
   "customer-care": { name: "Care", department: "operations", plans: ["operate", "expand"] },
-  // Operate and Expand, charged in Selestial Credits under a monthly cap the Owner sets (the Owner's decision of
-  // December 7, 2026, docs/prospector/01-decisions.md).
-  prospector: { name: "Prospector", department: "growth", plans: ["operate", "expand"] },
+  // Expand only (the Owner's plan-access brief, December 14, 2026): a new Operate subscription never gains Prospector.
+  // Operate companies that subscribed while Operate listed it as coming soon keep it as an explicit, versioned grant
+  // (catalog.ts PROSPECTOR_OPERATE_COMMITMENT), never by plan. Charged in Selestial Credits under a monthly cap the
+  // Owner sets (docs/prospector/01-decisions.md).
+  prospector: { name: "Prospector", department: "growth", plans: ["expand"] },
 };
 
 /**

@@ -555,7 +555,18 @@ export default defineSchema({
      * early-user place: kept for good, also after its 12 months at $199 (the Owner's decision of November 23,
      * 2026). It still needs an active plan; written only by billing sync (lib/billing/earlyOffer.ts).
      */
-    agentBonuses: v.optional(v.array(v.object({ agent: v.literal("quality"), reason: v.literal("early_user"), since: v.number() }))),
+    agentBonuses: v.optional(
+      v.array(
+        v.object({
+          agent: v.union(v.literal("quality"), v.literal("prospector")),
+          /** early_user: the early-user Quality grant. operate_commitment: Prospector for Operate companies that subscribed while Operate listed it (lib/billing/catalog.ts PROSPECTOR_OPERATE_COMMITMENT). */
+          reason: v.union(v.literal("early_user"), v.literal("operate_commitment")),
+          since: v.number(),
+          /** The version of the terms the grant was made under, for a grant that has one. */
+          version: v.optional(v.string()),
+        }),
+      ),
+    ),
     /**
      * Set only by Selestial staff for a test, demo or staff company. It is left out of every public count
      * (the Founding Access "companies have joined" figure) whatever its billing record says.

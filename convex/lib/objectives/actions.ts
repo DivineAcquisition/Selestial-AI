@@ -9,6 +9,7 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import type { Access } from "../../agents/chat/start";
 import { notFound, userError } from "../errors";
+import { assertObjectiveRoom, objectiveRoom } from "../subscriptions/limits";
 import { amountOf, baselineFor, close, currentRevision, logEvent } from "./engine";
 import { objectivesOff } from "./guard";
 import { mayMove } from "./lifecycle";
@@ -108,6 +109,8 @@ export async function startObjective(ctx: MutationCtx, who: Access, args: { obje
   if (blocking.length) throw userError(blocking[0].words);
   const now = Date.now();
   if (revision.deadlineAt !== undefined && revision.deadlineAt <= now) throw userError("The deadline has passed. Change the date before starting.");
+  // The plan's concurrent objectives (lib/subscriptions/limits.ts objectiveRoom), checked last, inside this transaction.
+  await assertObjectiveRoom(ctx, who.company);
   const base = await baselineFor(ctx, who.company, revision.scope, now);
   await ctx.db.patch(objective._id, {
     state: "active",
@@ -158,9 +161,12 @@ export async function pauseObjective(ctx: MutationCtx, who: Access, args: { obje
 export async function resumeWhenDue(ctx: MutationCtx, objective: Doc<"objectives">, now: number): Promise<void> {
   if (objective.state !== "paused" || objective.resumeAt === undefined || objective.resumeAt > now) return;
   const off = await objectivesOff(ctx, objective.companyId);
-  if (off) {
+  const company = off ? null : await ctx.db.get(objective.companyId);
+  const room = company ? await objectiveRoom(ctx, company) : null;
+  const held = off ?? (room && !room.ok ? room.words : null);
+  if (held) {
     await ctx.db.patch(objective._id, { nextCheckAt: undefined, resumeAt: undefined, updatedAt: now });
-    await logEvent(ctx, objective, { type: "resume_held", words: `Didn't resume on its date: ${off}`, dedupKey: `resume_held:${objective.resumeAt}` });
+    await logEvent(ctx, objective, { type: "resume_held", words: `Didn't resume on its date: ${held}`, dedupKey: `resume_held:${objective.resumeAt}` });
     return;
   }
   await ctx.db.patch(objective._id, { state: "active", nextCheckAt: now, resumeAt: undefined, updatedAt: now });
@@ -174,6 +180,7 @@ export async function resumeObjective(ctx: MutationCtx, who: Access, args: { obj
   if (objective.state !== "paused") throw userError("Only a paused objective can be resumed.");
   const off = await objectivesOff(ctx, who.companyId);
   if (off) throw userError(off);
+  await assertObjectiveRoom(ctx, who.company);
   const now = Date.now();
   await ctx.db.patch(objective._id, { state: "active", nextCheckAt: now, resumeAt: undefined, updatedAt: now });
   await logEvent(ctx, objective, { type: "resumed", words: "Resumed.", actor: { kind: "member", memberId: who.member._id } });

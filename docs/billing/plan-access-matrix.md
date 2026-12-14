@@ -1,7 +1,9 @@
 # Plan access matrix
 
 What each plan opens, where that is enforced, and what is not enforced yet. Written December 14, 2026,
-with the change that holds every agent's own workspace to the plan (`entitledBuilders`).
+with the change that holds every agent's own workspace to the plan (`entitledBuilders`), and updated the same
+day with the plan-policy change (Prospector to Expand, upgrade and waitlist states, objective limits, the
+send-time agent check and Staff › Effective access).
 
 The catalog is the source of truth: `AGENT_CATALOG` in `convex/lib/billing/publicCatalog.ts` (agents) and
 `PLAN_FEATURES` in `convex/lib/billing/catalog.ts` (features). A company's own bonuses (`agentBonuses`, for
@@ -18,7 +20,7 @@ example Quality for early users) add to its plan. Nothing in this document chang
 | Marketing | | | Yes | Yes | |
 | Care (`customer-care`) | | | Yes | Yes | |
 | Quality | | | Bonus only | Yes | Early users keep it through `agentBonuses`. |
-| Prospector | | | Listed | Listed | Not released: refused on every plan until it is. See "Open decisions". |
+| Prospector | | | Commitment only | Yes | Not released: refused on every plan until it is. Moved to Expand on December 14, 2026; see "Prospector". |
 
 | Feature | Plans |
 |---|---|
@@ -37,8 +39,12 @@ example Quality for early users) add to its plan. Nothing in this document chang
 | **Manual writes in an agent's own workspace** (screens, scripts, support sessions) | `entitledBuilders(requirement)` in `convex/lib/builders.ts`, registry in `convex/lib/billing/entitledModules.ts` | **Enforced from this change.** |
 | Reads in those workspaces | Not refused | Intentional: records stay readable and exportable after a downgrade. |
 | Company Chat tools, workflows, queued outbox items | Each tool's own agent check | Partly: audited per agent, not yet one shared verdict. |
-| Upgrade prompts in the app (lowest eligible plan, Coming soon, waitlist) | Screens | Not built yet. |
-| Staff "Effective access" view | Staff console | Not built yet. |
+| Company Chat tools | `toolsFor` / `specialistBlock` in `convex/lib/chat/tools.ts`; handoffs by `agentVerdict` in `agents/chat/start.ts` | Enforced. `convex/chatToolCoverage.test.ts` fails when a write tool names no specialist and isn't on the reviewed list. |
+| Agent messages already queued when the plan changes | `planOutbound` in `convex/lib/messagingBilling/ledger.ts` | **Enforced from the plan-policy change**: an agent-written message is refused at send time when the plan no longer includes that agent (`agent_not_on_plan`), whatever the metering setting. A person's message is never refused by this. |
+| Running objectives | `assertObjectiveRoom` in `convex/lib/subscriptions/limits.ts`, called on start and resume | **Enforced from the plan-policy change** (Launch 3, Operate 10, Expand 30), with the same in-force date and exemptions as team limits. A scheduled resume over the limit is held and logged, not dropped. |
+| One verdict per operation | `operationVerdict(company, capability, operation)` in `convex/lib/billing/access.ts` | View and export are always allowed; create, edit, configure, execute, publish and background go through the agent or feature verdict. `entitledBuilders` asks for `edit`. |
+| Upgrade prompts in the app | `upgradeCopy`, `UpgradeDialog`, `LockedAgentPage` in `src/components/app/billing/entitlements.tsx` | **Built.** From the server's answer only (`billing.entitlements`). |
+| Staff › Finance › Effective access | `convex/staffAccess.ts`, `src/components/staff/effective-access.tsx` | **Built**, read only. No override or bypass. |
 
 ### The gap this change closes
 
@@ -71,8 +77,48 @@ Launch plan. Records already here stay readable and exportable."
 
 A company with no verified plan is **not** refused in local development and the sandbox (the behavior before
 this change). It **is** refused when a plan is required (`AGENT_PLAN_REQUIRED=on`, live billing) or when its
-plan has ended. The general "no plan" state in `entitlementsOf` still reads as open; making it fail closed is
-a follow-up.
+plan has ended. `entitlementsOf` now follows the same rule (`accessContextFor`): where the server would refuse,
+every agent reads `needs_plan` ("Choose a plan to start"), never "open". Only the sandbox still reads open.
+
+## What the app shows (the plan-policy change)
+
+Each state comes from `agentAccessFor` (`convex/lib/billing/entitlements.ts`), from the live release states
+(`releaseStates`), never from a fixed list. The upgrade target is the cheapest plan that includes the agent
+and is **public right now**; when none is, the cheapest on a waitlist or by invitation.
+
+| State | When | What the page says | Action |
+|---|---|---|---|
+| `included` / `awaiting_setup` | On the plan (or a grant) | The agent's own page | — |
+| `upgrade` | A public plan includes it | Agent pitch; "Retention is included with Operate, $299 a month. Your current agents, records and settings stay as they are." | Owner: "Explore Operate" (Plan tab; returns to the agent once billing confirms). Others: "Only the company Owner can change the plan." |
+| `waitlist` | Only a waitlist plan includes it | "Quality comes with Expand, which opens to new companies from its waitlist." No price is shown. | Owner or Manager: "Join the Expand waitlist" (`waitlist.joinFromApp`, source `agent:<id>`) |
+| `not_released` | The agent isn't released | "Prospector is coming soon … nothing to buy." | — |
+| `needs_plan` | No confirmed plan where one is required | "Choose a plan to start" | "Choose a plan" |
+| `unavailable` | No plan includes it | Not available | — |
+
+A locked agent's page also offers "View records from before (read only)": a labelled banner, every native
+control disabled by a disabled fieldset, and clicks and keys on ARIA widgets (checkboxes, switches, options)
+stopped before they reach the control. The server refuses changes either way.
+
+After an upgrade the Plan tab shows "Continue to {agent}" only once `billing.entitlements` says the agent is
+included (`continue-after-upgrade.tsx`): where the Owner came from is kept in session storage, never in the
+address.
+
+## Prospector
+
+Decided December 14, 2026 (Owner, "Expand only and honor existing"):
+
+- `AGENT_CATALOG.prospector.plans` is `["expand"]`. A new Operate subscription does not gain it.
+- Operate companies that subscribed before the change keep it as a recorded, versioned grant:
+  `PROSPECTOR_OPERATE_COMMITMENT` (`convex/lib/billing/catalog.ts`, version `2026-12-14.1`). The billing sync
+  writes `agentBonuses: { agent: "prospector", reason: "operate_commitment", since, version }` once for an
+  Operate subscription that started before `before`, and records `billing.commitment_recorded`. The grant
+  applies only on Operate or Expand (`bonusApplies`), and only once Prospector is released: until then it
+  opens nothing.
+- **Before deploying, set `PROSPECTOR_OPERATE_COMMITMENT.before` to the actual ship date.** It is
+  December 16, 2026 in this change.
+- **Not done:** the Autumn catalog still lists Prospector on Operate. Pushing the catalog change is a live
+  billing change and needs the Owner's approval. The public pricing page reads `publicCatalog.ts` and shows
+  Prospector with Expand after deploy.
 
 ## Tests
 
@@ -90,17 +136,32 @@ a follow-up.
 
 The full suite (5,059 tests), `tsc` for the backend and the web app, and ESLint pass on this change.
 
+The plan-policy change adds:
+
+- `convex/planPolicy.test.ts`: an independent expected table (plan × agent), upgrade targets with Launch
+  public and not, no price for a waitlist plan, `needs_plan`, unknown plan ids, `operationVerdict`, the
+  Prospector commitment (unit and through the billing sync), `billing.entitlements` and `planScope` as
+  served, Staff › Effective access, and a queued agent message refused after a downgrade.
+- `convex/objectivesLimit.test.ts`: the objective limit on start and resume.
+- `convex/chatToolCoverage.test.ts`: every Chat write tool names its specialist or is on the reviewed list;
+  Launch is offered no Retention, Care, Marketing, Quality or Prospector tools.
+- `tests/visual/app.mjs` screens `locked-upgrade`, `locked-upgrade-office`, `locked-waitlist`,
+  `locked-coming-soon`, `locked-needs-plan`, `upgrade-dialog`, `read-only` (fails if any control in the
+  read-only view is live, or a checkbox changes when clicked) and `staff-access`, in both themes from 1440 to
+  320 wide.
+
 ## Open decisions
 
-- **Prospector on Operate.** The catalog and Autumn list Prospector on Operate (Owner decision B1,
-  December 8). The plan-access brief says a new standard Operate subscription should not silently gain it.
-  Nothing changes today because Prospector is unreleased and refused on every plan. Decide before releasing
-  it: keep it on Operate, or move it to Expand (catalog, Autumn, and the pricing page together).
+- **Autumn catalog for Prospector** (see "Prospector"): pending the Owner's approval.
+- **Enterprise**: no contract terms are modelled; Enterprise stays on its waitlist.
 
 ## Not verified yet
 
-- Browser screenshots of the refusal in each workspace (the screens show the server's message; no new UI).
-- Company Chat tool calls and workflow steps against the same verdict (follow-up).
+- The screens were checked in the visual harness (made-up records, mocked Convex), not against a deployment.
+- Every background worker and queue was not re-audited one by one. Those listed under "Where it is enforced"
+  are; others rely on `agentMayAct` and each agent's own state, as before.
+- The downgrade preview names agents and features lost (`lostOnChange`) but not the people and records
+  affected per surface.
 - Live accounts: no account was migrated or changed. A company on a plan without an agent that already has
   records there keeps reading them and can wind them down; it can no longer start new work there.
 
@@ -108,5 +169,12 @@ The full suite (5,059 tests), `tsc` for the backend and the web app, and ESLint 
 
 - **Rollout:** ships with the normal deploy. It only refuses writes the plan never included. Check after
   deploy that no paying company holds records in an agent its plan leaves out (Staff console, by agent).
+- **Plan-policy rollout**, in this order: (1) set `PROSPECTOR_OPERATE_COMMITMENT.before`; (2) deploy;
+  (3) after the next billing sync, check Staff › Effective access for each Operate company: a Prospector grant
+  where it subscribed before the change, none after; check that no company with live work reads `needs_plan`;
+  check objective counts against the new limits (none are stopped: only new starts and resumes are held);
+  (4) only then, with the Owner's approval, push the Autumn catalog change.
 - **Rollback:** revert the commit. Never remove the agents' own runner checks while doing so: those predate
-  this change and stay in place either way.
+  this change and stay in place either way. Reverting the plan-policy change leaves the recorded Prospector
+  grants in place (they are only read while Prospector is released, so they are harmless); do not delete them,
+  since they record a commitment.

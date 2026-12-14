@@ -15,10 +15,11 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { accountFor, agentVerdict, billingState, BLOCK_WORDS, customerIdFor, featureVerdict, verifiedPlan } from "./lib/billing/access";
 import { attach, attachBody, finalizeLock, openPortal, previewAttach, setupPayment, updateSubscription, type RawInvoice } from "./lib/billing/autumn";
-import { AGENT_CATALOG, AGENT_IDS, agentReleased, APPROVED_INCLUDED_CREDITS, AUTUMN, BOTH_PLANS_INCLUDE, CREDIT_PACKS, type CreditPack, EARLY_OFFER, FREE_CAP_WORDS, HOLIDAY_OFFER, isFreeAutumnPlan, isFullPlan, lostOnChange, PLAN_FEATURES, PLAN_IDS, planIncludesAgent, planIncludesFeature, PLANS, RECRUITER_INTRO, RETIRED_AGENT_NAMES, type PlanFeature, type PlanId } from "./lib/billing/catalog";
+import { AGENT_CATALOG, AGENT_IDS, agentReleased, APPROVED_INCLUDED_CREDITS, AUTUMN, BOTH_PLANS_INCLUDE, CREDIT_PACKS, type CreditPack, EARLY_OFFER, FREE_CAP_WORDS, FULL_PLANS, HOLIDAY_OFFER, isFreeAutumnPlan, isFullPlan, lostOnChange, PLAN_FEATURES, PLAN_IDS, planIncludesAgent, planIncludesFeature, PLANS, PROSPECTOR_OPERATE_COMMITMENT, RECRUITER_INTRO, RETIRED_AGENT_NAMES, type PlanFeature, type PlanId } from "./lib/billing/catalog";
 import { isUpgrade } from "./lib/subscriptions/plans";
-import { assertMaySubscribe, maySubscribe } from "./lib/subscriptions/release";
+import { assertMaySubscribe, maySubscribe, releaseStates } from "./lib/subscriptions/release";
 import { afterPlanStored } from "./lib/subscriptions/sync";
+import { grantOperateCommitment } from "./lib/billing/commitments";
 import { offerFor, onAccountSynced, releasePlace, reservePlace } from "./lib/billing/earlyOffer";
 import { returnAllowance } from "./lib/billing/allowance";
 import { HOLD_MS, noteExecution } from "./lib/billing/executions";
@@ -27,7 +28,7 @@ import { latestCardCheck, openTrialCardCheck } from "./billingCardCheck";
 import { openTeamSetup } from "./teamSetup";
 import { remaining as remainingRenewals } from "./lib/billing/retention";
 import { introFor, onRecruiterSynced, recruiterCredits, releaseIntro, reserveIntro } from "./lib/demo/intro";
-import { entitlementsOf } from "./lib/billing/entitlements";
+import { accessContextFor, entitlementsOf } from "./lib/billing/entitlements";
 import { effectiveStatus, onboardingOf, onPlanSynced } from "./lib/recruiter/onboarding";
 import type { Projection } from "./lib/billing/projection";
 import { TASKS } from "./lib/billing/rateCards";
@@ -312,6 +313,10 @@ export const storeAccount = internalMutation({
         const row = await offerFor(ctx, args.companyId, args.env);
         if (row) await notifyMembers(ctx, { companyId: args.companyId, event: "founding_claimed", ref: row._id, key: "claimed", now });
       }
+    }
+    // Prospector for Operate companies that subscribed while Operate listed it (lib/billing/commitments.ts): recorded once.
+    if (billingState().connected && (await grantOperateCommitment(ctx, args.companyId, projection))) {
+      await recordEvent(ctx, { companyId: args.companyId, type: "billing.commitment_recorded", actor: { kind: "system" }, subject: { table: "companies", id: args.companyId }, data: { agent: "prospector", version: PROSPECTOR_OPERATE_COMMITMENT.version, source: "autumn" } });
     }
     // The booked-demo introductory Recruiter month: claimed only here, once Autumn shows the $29 plan paid and active.
     if (billingState().connected) {
@@ -1169,7 +1174,12 @@ export const planScope = companyQuery({
   whileLocked: true,
   handler: async (ctx) => {
     const plan = verifiedPlan(ctx.company);
-    return { recruiterOnly: plan !== null && !isFullPlan(plan) };
+    const recruiterOnly = plan !== null && !isFullPlan(plan);
+    if (!recruiterOnly) return { recruiterOnly, upgradeTo: null };
+    // The cheapest full plan anyone can buy today (Launch once it is public, otherwise Operate): the one checkout accepts.
+    const releases = await releaseStates(ctx);
+    const target = FULL_PLANS.filter((id) => releases[id] === "public").sort((a, b) => PLANS[a].monthlyCents - PLANS[b].monthlyCents)[0] ?? null;
+    return { recruiterOnly, upgradeTo: target ? PLANS[target].name : null };
   },
 });
 
@@ -1184,7 +1194,8 @@ export const entitlements = companyQuery({
   handler: async (ctx) => {
     const onboarding = await onboardingOf(ctx, ctx.companyId);
     const recruiterSetUp = onboarding ? onboarding.status === "complete" : (await ctx.db.query("hiringNeeds").withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", "open")).first()) !== null;
-    return { ...entitlementsOf(ctx.company, { recruiter: recruiterSetUp }), onboarding: onboarding ? { status: effectiveStatus(onboarding, ctx.company), stage: onboarding.stage } : null };
+    const context = await accessContextFor(ctx, ctx.company);
+    return { ...entitlementsOf(ctx.company, { recruiter: recruiterSetUp }, context), onboarding: onboarding ? { status: effectiveStatus(onboarding, ctx.company), stage: onboarding.stage } : null };
   },
 });
 

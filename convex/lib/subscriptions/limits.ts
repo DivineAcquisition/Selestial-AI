@@ -17,7 +17,7 @@ import { verifiedPlan } from "../billing/access";
 import type { PlanId } from "../billing/catalog";
 import { userError } from "../errors";
 import { PLAN_NAMES } from "./names";
-import { LIMITED_RESOURCES, numberWord, PLAN_LIMITS, releasedAgentCount, RESOURCE_WORDS, type LimitedResource } from "./plans";
+import { isCorePlan, LIMITED_RESOURCES, numberWord, OBJECTIVES, PLAN_LIMITS, releasedAgentCount, RESOURCE_WORDS, type LimitedResource } from "./plans";
 import { releaseRow, releaseStateOf } from "./release";
 
 type Ctx = QueryCtx | MutationCtx;
@@ -141,6 +141,36 @@ export async function roomFor(ctx: Ctx, company: Doc<"companies">, resource: Lim
 /** Throws the limit words when there is no room. Call it before writing anything. */
 export async function assertRoom(ctx: Ctx, company: Doc<"companies">, resource: LimitedResource, adding = 1): Promise<void> {
   const room = await roomFor(ctx, company, resource, adding);
+  if (!room.ok) throw userError(room.words, "plan");
+}
+
+/**
+ * Concurrent objectives (plans.ts OBJECTIVES.limits): Essentials 3, Operate 10, Expand 30. Only objectives running now
+ * count ("active"); drafts, paused and closed objectives don't, so pausing or stopping one always makes room. The same
+ * in-force rule as the team limits: from Essentials' launch, for companies without the launch exemption, and never on
+ * Recruiter. Read inside the starting mutation, so two starts racing for the last place can't both succeed: Convex
+ * retries the later one, which then sees the first.
+ */
+export async function objectiveRoom(ctx: Ctx, company: Doc<"companies">, adding = 1): Promise<{ ok: true } | { ok: false; used: number; limit: number; words: string }> {
+  const state = await limitStateOf(ctx, company);
+  if (!state.limits || !state.plan || !isCorePlan(state.plan)) return { ok: true };
+  const limit = OBJECTIVES.limits[state.plan];
+  const used = (
+    await ctx.db
+      .query("objectives")
+      .withIndex("by_company_state_updated", (q) => q.eq("companyId", company._id).eq("state", "active"))
+      .take(limit + adding + 1)
+  ).length;
+  if (used + adding <= limit) return { ok: true };
+  const next = NEXT_PLAN[state.plan];
+  const open = next ? (await releaseStateOf(ctx, next)) === "public" : false;
+  const words = `You have ${used} of ${limit} objectives running on ${PLAN_NAMES[state.plan]}. Pause or stop one to start another${open && next ? `, or move to ${PLAN_NAMES[next]} for up to ${OBJECTIVES.limits[next]}` : ""}.`;
+  return { ok: false, used, limit, words };
+}
+
+/** Throws the objective-limit words when no more can run. */
+export async function assertObjectiveRoom(ctx: Ctx, company: Doc<"companies">): Promise<void> {
+  const room = await objectiveRoom(ctx, company);
   if (!room.ok) throw userError(room.words, "plan");
 }
 
