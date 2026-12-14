@@ -108,15 +108,17 @@ try {
     await page.goto(`${BASE}/app`, { waitUntil: "networkidle" });
     const main = page.locator("main");
     await main.locator("#decisions-title").waitFor({ timeout: 30000 });
-    const titles = await main.locator("h2").allInnerTexts();
+    // Section titles are h2; the activity panel's two parts are h3 inside it.
+    const titles = await main.locator("h2, h3").allInnerTexts();
     const order = ["Agent activity", "Latest agent updates", "Needs you", "In progress", "Recent activity"];
     const at = order.map(label => titles.findIndex(title => title.trim().startsWith(label)));
     expect(at.every((value, index) => value >= 0 && (!index || at[index - 1] < value)), `Home sections out of order: ${at.join(",")}`);
     const text = await main.innerText();
     const guides = text.indexOf("Getting started");
     expect(guides === -1 || text.indexOf("Needs you") < guides, "Getting started comes before Needs you");
+    // The shortcut shows only when the decisions sit below the activity (a narrow page); beside it, it is hidden.
     const shortcut = main.locator('a[href="#decisions"]');
-    if (await shortcut.count()) {
+    if (await shortcut.isVisible()) {
       await shortcut.click();
       expect(await main.locator("#decisions").evaluate(node => node === document.activeElement), "Review shortcut missed the decision queue");
       await main.locator("#live-team-title").scrollIntoViewIfNeeded();
