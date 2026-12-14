@@ -141,16 +141,31 @@ export default function BuilderCanvas({
   notes: Readonly<Partial<Record<string, string>>>;
 }) {
   const flow = useRef<ReactFlowInstance<StepNode, JoinEdge> | null>(null);
+  const area = useRef<HTMLElement | null>(null);
   const [over, setOver] = useState(false);
   // The first layout is worked out once; after that, steps stay where they were put.
   const [first] = useState(() => positions ?? laidOut(spec, graph));
   const where = useMemo(() => placed(graph, positions ?? first), [graph, positions, first]);
-  // A step added or taken off: the whole workflow is brought back into view.
-  const count = graph.nodes.length;
+  // A step added or taken off: the whole workflow is brought back into view, unless that would make its steps too
+  // small to read. Then the first view starts at the trigger at a readable size, and later the view stays where the
+  // person is working. The rest is a scroll or a drag away.
+  // The canvas grows with the workflow, so a long one is read by scrolling the page rather than by shrinking it.
+  const height = useMemo(() => {
+    const ys = Object.values(where).map((point) => point.y);
+    const span = ys.length ? Math.max(...ys) - Math.min(...ys) + SIZE.height : 0;
+    return Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, Math.ceil(span * OPENING_ZOOM + 2 * OPENING_MARGIN + 48)));
+  }, [where]);
+  const ids = graph.nodes.map((node) => node.id).join(" ");
+  const shown = useRef<ReadonlySet<string> | null>(null);
   useEffect(() => {
-    const frame = requestAnimationFrame(() => void flow.current?.fitView({ padding: 0.15 }));
+    const before = shown.current;
+    const now = ids.split(" ");
+    shown.current = new Set(now);
+    // The step just added, if any, so the view can follow it.
+    const added = before ? (now.find((id) => !before.has(id)) ?? null) : null;
+    const frame = requestAnimationFrame(() => void showWorkflow(flow.current, area.current, before === null, added));
     return () => cancelAnimationFrame(frame);
-  }, [count]);
+  }, [ids]);
 
   const nodes = useMemo<StepNode[]>(
     () =>
@@ -259,6 +274,7 @@ export default function BuilderCanvas({
   return (
     <div className="grid gap-2">
       <section
+        ref={area}
         aria-label={`${spec.label}, as a canvas`}
         data-testid="builder-canvas"
         onDragOver={(event) => {
@@ -269,13 +285,17 @@ export default function BuilderCanvas({
         }}
         onDragLeave={() => setOver(false)}
         onDrop={onDrop}
-        className={cn("relative h-[34rem] overflow-hidden rounded-xl border", over ? "border-brand-500 ring-2 ring-brand-500/30" : "border-border")}
+        style={{ height, maxHeight: "calc(100dvh - 8rem)" }}
+        className={cn("relative overflow-hidden rounded-xl border", over ? "border-brand-500 ring-2 ring-brand-500/30" : "border-border")}
       >
         <Canvas<StepNode, JoinEdge>
           nodes={nodes}
           edges={edges}
           nodeTypes={nodeTypes}
-          onInit={(instance) => (flow.current = instance)}
+          onInit={(instance) => {
+            flow.current = instance;
+            void showWorkflow(instance, area.current, true, null);
+          }}
           onNodesChange={onNodesChange}
           onEdgesChange={onEdgesChange}
           onConnect={onConnect}
@@ -287,6 +307,7 @@ export default function BuilderCanvas({
           elementsSelectable
           deleteKeyCode={canEdit ? ["Delete", "Backspace"] : null}
           autoPanOnNodeFocus
+          fitView={false}
           fitViewOptions={{ padding: 0.15 }}
           minZoom={0.3}
           maxZoom={1.5}
@@ -304,3 +325,39 @@ export default function BuilderCanvas({
     </div>
   );
 }
+/** The smallest zoom at which a step's words can still be read. */
+const READABLE_ZOOM = 0.5;
+/** When the whole workflow won't fit readably, the zoom it opens at, and the room above the trigger. */
+const OPENING_ZOOM = 0.8;
+const OPENING_MARGIN = 24;
+/** The canvas's height in pixels: 34rem at least, and no taller than a large screen (and never taller than the window, so
+ * a step can always be dragged to any part of it). */
+const MIN_HEIGHT = 544;
+const MAX_HEIGHT = 1400;
+
+async function showWorkflow(instance: ReactFlowInstance<StepNode, JoinEdge> | null, area: HTMLElement | null, opening: boolean, added: string | null, tries = 30): Promise<void> {
+  if (!instance) return;
+  // Steps are sized after their first paint; until then there is nothing to fit.
+  if (instance.getNodes().some((node) => !instance.getInternalNode(node.id)?.measured.width)) {
+    if (tries > 0) requestAnimationFrame(() => void showWorkflow(instance, area, opening, added, tries - 1));
+    return;
+  }
+  const before = instance.getViewport();
+  await instance.fitView({ padding: 0.15 });
+  if (instance.getZoom() >= READABLE_ZOOM) return;
+  if (!opening) {
+    // Later edits keep the person's zoom; a step just added is brought to the middle of the view.
+    await instance.setViewport(before);
+    const step = added ? instance.getInternalNode(added) : undefined;
+    if (step) {
+      const { x, y } = step.internals.positionAbsolute;
+      await instance.setCenter(x + (step.measured.width ?? 0) / 2, y + (step.measured.height ?? 0) / 2, { zoom: before.zoom });
+    }
+    return;
+  }
+  // The opening view: the trigger at the top, the steps centred across, at a size that can be read.
+  const bounds = instance.getNodesBounds(instance.getNodes());
+  const height = area?.clientHeight ?? 0;
+  await instance.setCenter(bounds.x + bounds.width / 2, bounds.y - OPENING_MARGIN + height / 2 / OPENING_ZOOM, { zoom: OPENING_ZOOM });
+}
+

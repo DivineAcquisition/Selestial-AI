@@ -23,6 +23,10 @@ selection items like Action, Comms: essential actions relevant to the agent". Ea
     take it off; the steps either side close up.
   - Steps marked **Always here** (the trigger, the endings, Dispatch's offer) stay.
   - Tidy up lays the steps out again.
+  - The canvas grows with the workflow, up to the window's height, so its steps stay readable. If a long workflow
+    still won't fit at a readable size, it opens at the trigger. After an edit, the view stays where the person is
+    working and follows a newly added step. The rest of the workflow is a drag away, or the fit button shows all of
+    it.
 - **The selected step** (right): its own settings, where each way forward leads (a list to choose from, so nothing
   needs dragging), and Take off.
 - **The Outline**: the same steps as a list, each with its settings and the same controls. It is the only view on a
