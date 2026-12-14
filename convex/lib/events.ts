@@ -252,6 +252,10 @@ const OBJECTIVE_EVENTS: Record<string, string> = {
   "cleaner.requirement_accepted": "recruiter.ready_cleaners",
   "cleaner.availability_set": "recruiter.ready_cleaners",
   "onboarding.ready_approved": "recruiter.ready_cleaners",
+  "care_request.opened": "care.first_response",
+  "job.completion_reported": "quality.review_coverage",
+  "quality_review.created": "quality.review_coverage",
+  "quality_review.updated": "quality.review_coverage",
 };
 export async function recordEvent(
   ctx: MutationCtx,
