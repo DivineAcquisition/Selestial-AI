@@ -31,6 +31,8 @@ const subscribe = (listener: () => void) => {
   listeners.add(listener);
   return () => listeners.delete(listener);
 };
+/** window.__notify(): answer every query afresh, as Convex does when the record changes (a live update). */
+if (typeof window !== "undefined") (window as Window & { __notify?: () => void }).__notify = () => listeners.forEach((listener) => listener());
 
 const call = (ref: Ref) => async (args: unknown) => {
   const name = getFunctionName(ref);

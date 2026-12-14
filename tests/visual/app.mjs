@@ -92,6 +92,8 @@ const SCREENS = [
   ["controls", "/app/settings", "controls"],
   ["controls-dialog", "/app/settings", "controls", "dialog=1"],
   ["home-office", "/app", "home", "role=office"],
+  ["site-buttons", "/", "site-buttons"],
+  ["run", "/app/agents/runs/run_1", "run"],
   ["playbook-sales", "/app/agents/sales", "playbook-sales"],
   ["playbook-dispatch", "/app/agents/dispatch", "playbook-dispatch"],
   ["playbook-quality", "/app/agents/quality", "playbook-quality"],
@@ -200,6 +202,85 @@ for (const [name, address, screen, extra] of SCREENS) {
     }
   }
 }
+// Live updates (Stage 4): Home open, then the record changes. A Sales → Dispatch handoff arrives and the first
+// decision is decided. The new line must step in with its handoff, and the decision must leave the queue; nothing
+// may animate on first draw. Then the same with reduced motion: the change shows, with no movement.
+if (!only.length || only.includes("live")) {
+  for (const reducedMotion of ["no-preference", "reduce"]) {
+    const name = `live ${reducedMotion === "reduce" ? "(reduced motion)" : ""}`.trim();
+    const context = await browser.newContext({ viewport: { width: 1366, height: 768 }, deviceScaleFactor: 1, reducedMotion });
+    const page = await context.newPage();
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(String(error)));
+    await page.goto(`${base}/app?screen=home`, { waitUntil: "networkidle" });
+    await page.evaluate(() => document.fonts.ready);
+    await page.waitForTimeout(300);
+    const before = await page.evaluate(() => ({ arrived: document.querySelectorAll("[data-arrived]").length, decisions: document.querySelectorAll("#decisions [data-slot], #decisions article, #decisions h3").length }));
+    if (before.arrived) errors.push(`${before.arrived} rows animated on first draw`);
+    await page.evaluate(() => {
+      const w = window;
+      const answers = w.__answers;
+      const events = answers["details:activity"];
+      answers["details:activity"] = [{ ...events[0], id: "event_live", at: Date.now(), type: "opportunity.booked", text: "booked Dana Lee and handed the visit to Dispatch.", actor: { kind: "agent", label: "Sales", agent: "sales" }, ref: null }, ...events];
+      answers["overview:decisions"] = answers["overview:decisions"].slice(1);
+      w.__notify();
+    });
+    await page.waitForTimeout(60);
+    if (shots) await page.screenshot({ path: path.join(shots, `${name.replace(/[^a-z]+/g, "-")}-during.png`) });
+    await page.waitForTimeout(700);
+    const after = await page.evaluate(() => ({
+      arrived: [...document.querySelectorAll("[data-arrived]")].map((row) => row.getAttribute("data-highlight")),
+      handoff: document.querySelector('[data-highlight="event_live"] [data-handoff]')?.getAttribute("data-handoff") ?? null,
+      words: document.querySelector('[data-highlight="event_live"] [data-handoff] .sr-only')?.textContent ?? null,
+      opacity: getComputedStyle(document.querySelector('[data-highlight="event_live"]')).opacity,
+    }));
+    if (!after.arrived.includes("event_live")) errors.push("the new event did not arrive as new");
+    if (after.handoff !== "sales>dispatch") errors.push(`handoff chip: ${after.handoff}`);
+    if (after.words !== "From Sales to Dispatch") errors.push(`handoff words: ${after.words}`);
+    if (after.opacity !== "1") errors.push(`the new row settled at opacity ${after.opacity}`);
+    if (shots) await page.screenshot({ path: path.join(shots, `${name.replace(/[^a-z]+/g, "-")}-after.png`) });
+    if (errors.length) failures.push(`${name}: ${errors.join("; ")}`);
+    console.log(`${errors.length ? "FAIL" : "ok  "} ${name}`);
+    await context.close();
+  }
+}
+
+// A run followed live: a step is recorded and the run stops to wait for a decision. The step steps onto the
+// timeline, the badge changes in place, the "working" tail becomes the Approvals link, and the change is said once.
+if (!only.length || only.includes("live")) {
+  const context = await browser.newContext({ viewport: { width: 1366, height: 768 }, deviceScaleFactor: 1 });
+  const page = await context.newPage();
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(String(error)));
+  await page.goto(`${base}/app/agents/runs/run_1?screen=run`, { waitUntil: "networkidle" });
+  await page.waitForTimeout(300);
+  if (await page.locator("[data-arrived]").count()) errors.push("steps animated on first draw");
+  if ((await page.locator("[data-run-tail]").getAttribute("data-run-tail")) !== "running") errors.push("no working tail while running");
+  if (await page.locator("[data-run-outcome]").count()) errors.push("an outcome was said on first draw");
+  await page.evaluate(() => {
+    const run = window.__answers["agentRuntime:run"];
+    window.__answers["agentRuntime:run"] = { ...run, status: "waiting_approval", turns: 2, steps: [...run.steps, window.__nextRunStep] };
+    window.__notify();
+  });
+  await page.waitForTimeout(80);
+  if (shots) await page.screenshot({ path: path.join(shots, "live-run-during.png") });
+  await page.waitForTimeout(600);
+  const after = await page.evaluate(() => ({
+    arrived: [...document.querySelectorAll("[data-arrived]")].map((row) => row.getAttribute("data-step")),
+    tail: document.querySelector("[data-run-tail]")?.getAttribute("data-run-tail") ?? null,
+    outcome: document.querySelector("[data-run-outcome]")?.textContent ?? null,
+    badge: document.querySelector("h1")?.textContent ?? "",
+  }));
+  if (after.arrived.join() !== "2") errors.push(`arrived steps: ${after.arrived.join()}`);
+  if (after.tail !== "waiting_approval") errors.push(`tail: ${after.tail}`);
+  if (!/waiting for your decision/i.test(after.outcome ?? "")) errors.push(`outcome: ${after.outcome}`);
+  if (!/Waiting for you/.test(after.badge)) errors.push(`badge: ${after.badge}`);
+  if (shots) await page.screenshot({ path: path.join(shots, "live-run-after.png"), fullPage: true });
+  if (errors.length) failures.push(`live run: ${errors.join("; ")}`);
+  console.log(`${errors.length ? "FAIL" : "ok  "} live run`);
+  await context.close();
+}
+
 writeFileSync(path.join(shots, "metrics.json"), JSON.stringify(metrics, null, 2));
 await browser.close();
 server.close();

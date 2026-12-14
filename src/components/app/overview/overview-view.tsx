@@ -14,6 +14,7 @@ import type { PickedReason } from "@/components/app/reason-picker";
 import { WeekMeasures } from "@/components/app/overview/week-measures";
 import { Panel } from "@/components/app/shell";
 import { ArrowRight } from "@/components/icons";
+import { LiveGroup, LiveRow, useArrivals } from "@/components/motion/live";
 import { linkTo } from "@/lib/app/navigation-helpers";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -112,6 +113,8 @@ export function OverviewView({
   const included = (id: string) =>
     (!recruiterOnly || id === "recruiter") && (!access || access.some(row => row.agent === id && row.executable));
   const decisions = data.decisions?.filter(decision => included(decision.agent));
+  // A decision that comes in while Home is open steps in; one that is decided folds away as the queue answers.
+  const decisionArrivals = useArrivals((decisions ?? []).slice(0, MAX_DECISIONS).map((decision) => decision.ref.id as string));
   const team = (data.team ?? [])
     .map((department) => {
       const built = department.agents.filter(agent => agent.state !== "not_built");
@@ -156,7 +159,9 @@ export function OverviewView({
             <NoDecisions />
           ) : (
             <div className="grid gap-3 @3xl/main:@max-5xl/main:grid-cols-2">
+              <LiveGroup initial={false} mode="popLayout">
               {decisions.slice(0, MAX_DECISIONS).map((decision) => (
+                <LiveRow as="div" key={decision.ref.id} arrived={decisionArrivals.has(decision.ref.id)} className="min-w-0">
                 <DecisionCard
                   key={decision.ref.id}
                   decision={decision}
@@ -169,7 +174,9 @@ export function OverviewView({
                   onOpen={onOpen}
                   compact
                 />
+                </LiveRow>
               ))}
+              </LiveGroup>
             </div>
           )}
         </section>

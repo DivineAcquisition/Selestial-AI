@@ -6,6 +6,7 @@
 import { createRoot } from "react-dom/client";
 import { useEffect, useState } from "react";
 
+import { RunDetail } from "@/components/app/agent-runtime/runs";
 import { AgentLockGate, UpgradeProvider, useUpgrade } from "@/components/app/billing/entitlements";
 import { EffectiveAccess } from "@/components/staff/effective-access";
 import { ComingSoonAgentPage } from "@/components/app/coming-soon/agent-page";
@@ -36,7 +37,10 @@ import { SalesPlaybookScreen } from "@/components/app/screens/sales-agent/playbo
 
 import playbookAnswers from "../fixtures/playbookScreens.json";
 import qualityAnswers from "../fixtures/qualityScreens.json";
-import { answers, effectiveAccess, planScreens } from "./app-fixture";
+import { answers, effectiveAccess, nextRunStep, planScreens } from "./app-fixture";
+
+// The live run scenario (app.mjs) adds this step through the page.
+(window as Window & { __nextRunStep?: unknown }).__nextRunStep = nextRunStep;
 
 type HarnessWindow = Window & { __answers?: Record<string, unknown>; __calls?: unknown[] };
 // The agent Playbooks answer from the fixture their own screen tests use (written by their Convex tests); the
@@ -134,6 +138,7 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   approvals: () => <DecisionsScreen />,
   clients: () => <ClientsScreen />,
   controls: () => <Controls />,
+  run: () => <RunDetail runId={"run_1" as never} />,
   "playbook-sales": () => <SalesPlaybookScreen />,
   "playbook-dispatch": () => <DispatchPlaybookScreen />,
   "playbook-quality": () => <QualityPlaybookScreen />,
@@ -141,7 +146,24 @@ const SCREENS: Record<string, () => React.ReactNode> = {
 
 const company = { companyId: "company_visual" as never, name: "Harbor Clean Co.", timezone: "America/Chicago", role, userId: "user_visual" };
 
+/** The shared buttons as the public sites draw them: outside the operator application, so with their gradient. */
+function SiteButtons() {
+  return (
+    <main className="grid gap-4 p-8">
+      <h1 className="text-2xl font-semibold">Public site buttons</h1>
+      {(["primary", "gradient", "default", "secondary", "outline", "destructive", "destructive-outline", "ghost"] as const).map((variant) => (
+        <div key={variant} className="flex items-center gap-3" data-row="default">
+          <Button variant={variant}>{variant}</Button>
+          <Button variant={variant} size="lg">Book a demo</Button>
+          <Button variant={variant} disabled>Disabled</Button>
+        </div>
+      ))}
+    </main>
+  );
+}
+
 createRoot(document.getElementById("root")!).render(
+  screen === "site-buttons" ? <SiteButtons /> :
   <MotionPreferences>
     <CompanyProvider company={company}>
       <TutorialHost>
