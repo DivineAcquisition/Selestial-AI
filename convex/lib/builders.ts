@@ -15,7 +15,7 @@ import { action as rawAction, httpAction, mutation as rawMutation, query, type A
 import { requireIdentity, requireMember } from "./access";
 import { linkForToken, linkState, noteLinkAction, type LinkAction, type LinkState } from "./dispatch/links";
 import { notAllowed, notFound, userError } from "./errors";
-import { agentVerdict, featureVerdict, planEnded, planRequired, verifiedPlan } from "./billing/access";
+import { operationVerdict, planEnded, planRequired, verifiedPlan } from "./billing/access";
 import { isFullPlan } from "./billing/catalog";
 import type { Requirement } from "./billing/entitledModules";
 import { applicantLinkForToken, applicantLinkState, noteApplicantAction, type ApplicantAction, type ApplicantLinkPurpose } from "./recruiter/links";
@@ -137,7 +137,7 @@ function refuseOutsidePlan(company: Doc<"companies">, fullPlan: boolean | undefi
  */
 async function refuseOutsideEntitlement(ctx: MutationCtx, company: Doc<"companies">, requires: Requirement | undefined, windDown: boolean | undefined) {
   if (!requires || windDown) return;
-  const verdict = "agent" in requires ? agentVerdict(company, requires.agent) : featureVerdict(company, requires.feature);
+  const verdict = operationVerdict(company, requires, "edit");
   if (verdict.ok) return;
   // No verified plan yet, outside live billing: the sandbox and local development behave as before (lib/billing/access.ts agentMayAct).
   if (verdict.block === "plan" && !verifiedPlan(company) && !planRequired() && !(await planEnded(ctx, company))) return;

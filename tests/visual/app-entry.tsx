@@ -4,9 +4,12 @@
  * "convex/react" and "next/*". `?screen=` picks the screen, `?role=` the signed-in person's role.
  */
 import { createRoot } from "react-dom/client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
-import { UpgradeProvider } from "@/components/app/billing/entitlements";
+import { AgentLockGate, UpgradeProvider, useUpgrade } from "@/components/app/billing/entitlements";
+import { EffectiveAccess } from "@/components/staff/effective-access";
+import { ComingSoonAgentPage } from "@/components/app/coming-soon/agent-page";
+import { COMING_SOON } from "@/lib/app/coming-soon";
 import { ClientsScreen } from "@/components/app/clients/directory";
 import { CompanyProvider, type Role } from "@/components/app/company";
 import { DetailProvider } from "@/components/app/detail-panel";
@@ -33,7 +36,7 @@ import { SalesPlaybookScreen } from "@/components/app/screens/sales-agent/playbo
 
 import playbookAnswers from "../fixtures/playbookScreens.json";
 import qualityAnswers from "../fixtures/qualityScreens.json";
-import { answers } from "./app-fixture";
+import { answers, effectiveAccess, planScreens } from "./app-fixture";
 
 type HarnessWindow = Window & { __answers?: Record<string, unknown>; __calls?: unknown[] };
 // The agent Playbooks answer from the fixture their own screen tests use (written by their Convex tests); the
@@ -43,6 +46,11 @@ type HarnessWindow = Window & { __answers?: Record<string, unknown>; __calls?: u
 
 const params = new URLSearchParams(window.location.search);
 const screen = params.get("screen") ?? "home";
+// The plan screens answer as a Launch company (or one with no confirmed plan) would; Staff › Effective access as an Operate one.
+const PLAN_ANSWERS: Record<string, keyof typeof planScreens> = { "locked-upgrade": "launch", "locked-waitlist": "launch", "locked-coming-soon": "launch", "locked-needs-plan": "needsPlan", "upgrade-dialog": "launch", "read-only": "launch" };
+if (PLAN_ANSWERS[screen]) (window as HarnessWindow).__answers!["billing:entitlements"] = planScreens[PLAN_ANSWERS[screen]];
+(window as HarnessWindow).__answers!["staffAccess:effectiveAccess"] = effectiveAccess;
+(window as HarnessWindow).__answers!["waitlist:mine"] = [];
 const role = (params.get("role") ?? "owner") as Role;
 if (params.get("theme") === "dark") document.documentElement.classList.add("dark");
 
@@ -91,7 +99,37 @@ function Controls() {
   );
 }
 
+/** The upgrade dialog as an agent card opens it: for Retention, on Launch. */
+function UpgradeDialogScreen() {
+  const open = useUpgrade();
+  useEffect(() => {
+    const retention = planScreens.launch.agents.find((row) => row.agent === "retention");
+    if (retention) open(retention as never);
+  }, [open]);
+  return <OverviewScreen />;
+}
+
+/** A locked agent's earlier records, opened from its locked page the way a person would. */
+function ReadOnlyScreen() {
+  useEffect(() => {
+    const view = [...document.querySelectorAll("button")].find((button) => button.textContent?.startsWith("View records from before"));
+    view?.click();
+  }, []);
+  return (
+    <AgentLockGate>
+      <QualityPlaybookScreen />
+    </AgentLockGate>
+  );
+}
+
 const SCREENS: Record<string, () => React.ReactNode> = {
+  "locked-upgrade": () => <AgentLockGate><p>Retention</p></AgentLockGate>,
+  "locked-waitlist": () => <AgentLockGate><p>Quality</p></AgentLockGate>,
+  "locked-coming-soon": () => <AgentLockGate><ComingSoonAgentPage agent={COMING_SOON.prospector!} /></AgentLockGate>,
+  "locked-needs-plan": () => <AgentLockGate><p>Sales</p></AgentLockGate>,
+  "upgrade-dialog": () => <UpgradeDialogScreen />,
+  "read-only": () => <ReadOnlyScreen />,
+  "staff-access": () => <div className="grid max-w-3xl gap-4"><PageHeader title="Harbor Clean Co." lead="Staff › Finance" /><EffectiveAccess companyId={"company_visual" as never} /></div>,
   home: () => <OverviewScreen />,
   approvals: () => <DecisionsScreen />,
   clients: () => <ClientsScreen />,
@@ -125,7 +163,7 @@ createRoot(document.getElementById("root")!).render(
                   onSwitchBusiness={() => undefined}
                   role={role}
                   facts={answers["overview:sidebar"] as never}
-                  agentAccess={(answers["billing:entitlements"] as { agents: never }).agents}
+                  agentAccess={((window as HarnessWindow).__answers!["billing:entitlements"] as { agents: never }).agents}
                   onNavigate={close}
                 />
               )}

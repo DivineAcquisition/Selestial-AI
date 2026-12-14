@@ -1,5 +1,6 @@
 "use client";
 
+import { ContinueAfterUpgrade } from "@/components/app/billing/continue-after-upgrade";
 import { ReferEarnCard } from "@/components/partners/refer-earn";
 import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
@@ -78,6 +79,7 @@ function PlanUsageInner() {
   return (
     <Motion>
     <div className="grid min-w-0 gap-5 [&>*]:min-w-0">
+      {tabOf(params) === "plan" ? <ContinueAfterUpgrade /> : null}
       {!data.connected && tabOf(params) === "impact" ? (
         <>
           <p role="status" className="rounded-xl border border-warning/40 bg-warning/10 px-4 py-2 text-sm text-strong">Billing isn&apos;t available for your account right now, so what you paid can&apos;t be shown. Your agents&apos; completed work is still counted below.</p>

@@ -230,6 +230,8 @@ describe("Every company function is bound to the support session", () => {
     // Staff console: finance workspace, a company's billing timeline and its refresh. Staff only.
     outsideWorkspace.add("./staffFinance.ts:companyTimeline");
     outsideWorkspace.add("./staffFinance.ts:refreshCompany");
+    // Staff console: a company's effective access, read only (convex/staffAccess.ts). Staff only.
+    outsideWorkspace.add("./staffAccess.ts:effectiveAccess");
     // Staff console: Selestial Objectives for one company, its switch (admin only, recorded) and its status (staff only) (convex/objectives.ts).
     outsideWorkspace.add("./objectives.ts:setAvailability");
     outsideWorkspace.add("./objectives.ts:staffStatus");

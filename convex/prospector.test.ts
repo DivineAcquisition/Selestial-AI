@@ -26,7 +26,7 @@ const AREAS = ["78701", "78702", "78703"];
 
 async function setup(t: T, subject = "owner-p", name = "Juniper Commercial Cleaning") {
   const owner = await company(t, subject, name);
-  billing.seed(owner.companyId, { plan: "operate", grant: 1000 });
+  billing.seed(owner.companyId, { plan: "expand", grant: 1000 });
   await t.action(internal.billing.syncCompany, { companyId: owner.companyId });
   await t.run(async (ctx) => {
     const row = (await ctx.db.get(owner.companyId))!;
@@ -1577,7 +1577,7 @@ describe("Prospector · sending from the company's own mailbox", () => {
     expect(await refusal(s.as.mutation(api.prospector.findMore, { companyId: s.companyId }))).toMatch(/stay readable/);
 
     // Back on the plan, it goes at the next check, once.
-    billing.seed(s.companyId, { plan: "operate" });
+    billing.seed(s.companyId, { plan: "expand" });
     await t.action(internal.billing.syncCompany, { companyId: s.companyId });
     vi.setSystemTime(Date.now() + 61 * 60_000);
     await sendDue();

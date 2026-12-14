@@ -1164,6 +1164,7 @@ import type * as signInFactors from "../signInFactors.js";
 import type * as smsConversations from "../smsConversations.js";
 import type * as smsOps from "../smsOps.js";
 import type * as staff from "../staff.js";
+import type * as staffAccess from "../staffAccess.js";
 import type * as staffAlerts from "../staffAlerts.js";
 import type * as staffFinance from "../staffFinance.js";
 import type * as statement from "../statement.js";
@@ -2363,6 +2364,7 @@ declare const fullApi: ApiFromModules<{
   smsConversations: typeof smsConversations;
   smsOps: typeof smsOps;
   staff: typeof staff;
+  staffAccess: typeof staffAccess;
   staffAlerts: typeof staffAlerts;
   staffFinance: typeof staffFinance;
   statement: typeof statement;
