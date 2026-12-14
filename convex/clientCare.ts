@@ -14,7 +14,7 @@ import type { QueryCtx } from "./_generated/server";
 import { owned } from "./lib/access";
 import { authorityFor } from "./lib/authority";
 import { agentVerdict, planEnded } from "./lib/billing/access";
-import { companyMutation, companyQuery, ownerMutation, type MemberAccess } from "./lib/builders";
+import { type MemberAccess, entitledBuilders } from "./lib/builders";
 import { stopFollowUps } from "./lib/clients/conversations";
 import { careModel } from "./lib/clientCare/model";
 import { deliveryWords, heldBy } from "./lib/clientCare/outbox";
@@ -37,6 +37,8 @@ import { isManager } from "./lib/roles";
 import { optionalText, text } from "./lib/text";
 import { businessSettingsOf } from "./lib/settings/business";
 import { clock, dayName } from "./lib/time";
+
+const { companyMutation, companyQuery, ownerMutation } = entitledBuilders({ agent: "customer-care" });
 
 type Ctx = QueryCtx & MemberAccess;
 const HOUR = 3_600_000;
@@ -400,6 +402,7 @@ export const saveSetup = ownerMutation({
 
 /** A person takes the request, and with it the client's conversation: no agent writes to the client until it is handed back. */
 export const takeOver = companyMutation({
+  windDown: true,
   fullPlan: true,
   args: { requestId: v.id("careRequests") },
   handler: async (ctx, args) => {
@@ -452,6 +455,7 @@ export const handBack = companyMutation({
 });
 
 export const resolve = companyMutation({
+  windDown: true,
   fullPlan: true,
   args: { requestId: v.id("careRequests"), note: v.string() },
   handler: async (ctx, args) => {
@@ -463,6 +467,7 @@ export const resolve = companyMutation({
 });
 
 export const close = companyMutation({
+  windDown: true,
   fullPlan: true,
   args: { requestId: v.id("careRequests"), reason: v.string() },
   handler: async (ctx, args) => {

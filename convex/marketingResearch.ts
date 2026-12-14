@@ -13,7 +13,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { owned } from "./lib/access";
-import { companyQuery, managerMutation } from "./lib/builders";
+import { entitledBuilders } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { activeConnection } from "./lib/google/connection";
@@ -31,6 +31,8 @@ import { literals } from "./lib/statuses";
 import { freshUpload } from "./lib/uploads";
 import { sources } from "./marketingResults";
 import { admitFile, fileUrl } from "./lib/files/intake";
+
+const { companyQuery, managerMutation } = entitledBuilders({ agent: "marketing" });
 
 const DAY = 24 * 60 * 60 * 1000;
 export const RESEARCH_DAILY_CAP = 20;
@@ -324,6 +326,7 @@ export const addUpload = managerMutation({
 });
 
 export const remove = managerMutation({
+  windDown: true,
   fullPlan: true,
   args: { researchId: v.id("marketingResearch") },
   handler: async (ctx, args) => {

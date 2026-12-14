@@ -13,7 +13,7 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
-import { companyQuery, ownerMutation } from "./lib/builders";
+import { entitledBuilders } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { appOrigin, returnOrigin } from "./lib/invitations";
@@ -22,6 +22,8 @@ import { currentMeta, liveMeta } from "./lib/marketing/connections";
 import { adAccounts, campaignInsights, campaignStatuses, exchangeCode, META_SCOPES, metaApp, metaAuthUrl, MetaError, metaRedirectUri, whoAndScopes } from "./lib/marketing/meta";
 import { hashToken, randomToken, seal, secretsConfigured, unseal } from "./lib/recruiter/secrets";
 import { queueReads } from "./marketingResults";
+
+const { companyQuery, ownerMutation } = entitledBuilders({ agent: "marketing" });
 
 const STATE_LIFE = 10 * 60 * 1000;
 export const PENDING_LIFE = 15 * 60 * 1000;
@@ -164,6 +166,7 @@ export const confirmConnect = ownerMutation({
 });
 
 export const cancelConnect = ownerMutation({
+  windDown: true,
   args: { token: v.string() },
   handler: async (ctx, args) => {
     const row = await pendingFor(ctx, await hashToken(args.token));
@@ -185,6 +188,7 @@ export const chooseAccount = ownerMutation({
 
 /** Stops reading from Meta and throws the access away. Results already read stay, labelled as Meta's. */
 export const disconnect = ownerMutation({
+  windDown: true,
   args: {},
   handler: async (ctx) => {
     const now = Date.now();

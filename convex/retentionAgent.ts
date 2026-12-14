@@ -19,7 +19,7 @@ import { owned } from "./lib/access";
 import { localParts } from "./lib/availability";
 import { startOfDate } from "./lib/time";
 import { billingState } from "./lib/billing/access";
-import { companyMutation, companyQuery, managerMutation, ownerMutation, type MemberAccess } from "./lib/builders";
+import { type MemberAccess, entitledBuilders } from "./lib/builders";
 import { readProfile } from "./lib/compliance/profile";
 import { money } from "./lib/dispatch/pay";
 import { userError } from "./lib/errors";
@@ -48,6 +48,8 @@ import { isManager, isOwner } from "./lib/roles";
 import { literals } from "./lib/statuses";
 import { optionalText, text } from "./lib/text";
 import { enqueueRun } from "./lib/retention/runs";
+
+const { companyMutation, companyQuery, managerMutation, ownerMutation } = entitledBuilders({ agent: "retention" });
 
 type Ctx = QueryCtx & MemberAccess;
 type Case = Doc<"retentionCases">;
@@ -649,6 +651,7 @@ export const setCorrectionPay = ownerMutation({
 });
 
 export const discard = managerMutation({
+  windDown: true,
   fullPlan: true,
   args: { actionId: v.id("retentionActions"), reason: v.optional(v.string()) },
   handler: async (ctx, args) => {
@@ -723,6 +726,7 @@ export const recordAnswer = companyMutation({
 
 /** Closes a case with what actually happened. "Customer confirmed" needs the customer's answer on record. */
 export const close = managerMutation({
+  windDown: true,
   fullPlan: true,
   args: { caseId: v.id("retentionCases"), outcome: literals(OUTCOMES), note: v.optional(v.string()) },
   handler: async (ctx, args) => {
@@ -738,6 +742,7 @@ export const close = managerMutation({
 });
 
 export const dismissSignal = managerMutation({
+  windDown: true,
   fullPlan: true,
   args: { signalId: v.id("retentionSignals"), reason: v.string() },
   handler: async (ctx, args) => {
@@ -818,6 +823,7 @@ export const shareLink = managerMutation({
 });
 
 export const revokeLink = managerMutation({
+  windDown: true,
   args: { linkId: v.id("retentionLinks"), reason: v.string() },
   handler: async (ctx, args) => {
     await revokeCareLink(ctx, await owned(ctx, args.linkId), text(args.reason, "The reason", 200), byMember(ctx));

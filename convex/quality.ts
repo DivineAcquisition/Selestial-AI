@@ -18,7 +18,7 @@ import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { owned } from "./lib/access";
 import { dayName } from "./lib/time";
 import { authorityFor } from "./lib/authority";
-import { companyMutation, companyQuery, managerMutation, managerQuery, ownerMutation, ownerQuery, type MemberAccess } from "./lib/builders";
+import { type MemberAccess, entitledBuilders } from "./lib/builders";
 import { signedPhotoUrl, photoLinksReady, signingTime } from "./lib/dispatch/photoLinks";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent, type Actor } from "./lib/events";
@@ -43,6 +43,8 @@ import { reviewVisit } from "./lib/quality/workflow";
 import { CLOSURE_WORDS, CORRECTION_WORDS, CUSTOMER_WORDS, DAY, FINDING_WORDS, IMPROVEMENT_WORDS, LEVEL_WORDS, ORIGIN_WORDS, PURPOSE_WORDS, RECOMMENDATION_WORDS, REQUEST_WORDS, REVIEW_WORDS, STAGE_WORDS, TEMPLATE_WORDS } from "./lib/quality/words";
 import { literals } from "./lib/statuses";
 import { fileUrl } from "./lib/files/intake";
+
+const { companyMutation, companyQuery, managerMutation, managerQuery, ownerMutation, ownerQuery } = entitledBuilders({ agent: "quality" });
 
 type Ctx = (QueryCtx | MutationCtx) & MemberAccess;
 type Case = Doc<"qualityCases">;
@@ -332,6 +334,7 @@ export const askCustomer = managerMutation({
 });
 
 export const withdrawRequest = managerMutation({
+  windDown: true,
   fullPlan: true,
   args: { requestId: v.id("qualityRequests"), reason: v.optional(v.string()) },
   handler: async (ctx, args) => {
@@ -541,6 +544,7 @@ export const assign = managerMutation({
 });
 
 export const close = managerMutation({
+  windDown: true,
   fullPlan: true,
   args: { caseId: v.id("qualityCases"), code: literals(CASE_CLOSURES), note: v.optional(v.string()) },
   handler: async (ctx, args) => {
@@ -583,6 +587,7 @@ export const markSeriousByPerson = managerMutation({
 });
 
 export const preserve = managerMutation({
+  windDown: true,
   fullPlan: true,
   args: { caseId: v.id("qualityCases") },
   handler: async (ctx, args) => {
@@ -757,6 +762,7 @@ export const publish = ownerMutation({
 });
 
 export const discardDraft = managerMutation({
+  windDown: true,
   fullPlan: true,
   args: { standardId: v.id("qualityStandards") },
   handler: async (ctx, args) => {
@@ -768,6 +774,7 @@ export const discardDraft = managerMutation({
 });
 
 export const retire = ownerMutation({
+  windDown: true,
   fullPlan: true,
   args: { standardId: v.id("qualityStandards") },
   handler: async (ctx, args) => {
@@ -836,6 +843,7 @@ export const submitImprovementAction = managerMutation({
 });
 
 export const withdrawImprovement = managerMutation({
+  windDown: true,
   fullPlan: true,
   args: { improvementId: v.id("qualityImprovements") },
   handler: async (ctx, args) => {

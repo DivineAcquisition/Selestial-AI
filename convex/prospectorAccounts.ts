@@ -4,8 +4,10 @@
  */
 import { v } from "convex/values";
 
-import { companyQuery, managerMutation } from "./lib/builders";
+import { entitledBuilders } from "./lib/builders";
 import { accountRecord, excludeAccountAs, handToSalesAs, listAccounts, listConversations, pauseAccountAs, resumeAccountAs, VIEWS, writeToReferredAs, type View } from "./lib/prospector/workspace";
+
+const { companyQuery, managerMutation } = entitledBuilders({ agent: "prospector" });
 
 const organizationId = v.id("prospectorOrganizations");
 
@@ -27,12 +29,12 @@ export const conversations = companyQuery({
 });
 
 /** Pauses Prospector for this account alone: nothing is prepared or sent there until it is resumed. */
-export const pauseAccount = managerMutation({ args: { organizationId }, handler: (ctx, args) => pauseAccountAs(ctx, args) });
+export const pauseAccount = managerMutation({ windDown: true, args: { organizationId }, handler: (ctx, args) => pauseAccountAs(ctx, args) });
 
 export const resumeAccount = managerMutation({ args: { organizationId }, handler: (ctx, args) => resumeAccountAs(ctx, args) });
 
 /** Never contact this business: its thread ends, and its domain (or name) goes on Prospector's do-not-contact list. */
-export const excludeAccount = managerMutation({ args: { organizationId, reason: v.optional(v.string()) }, handler: (ctx, args) => excludeAccountAs(ctx, args) });
+export const excludeAccount = managerMutation({ windDown: true, args: { organizationId, reason: v.optional(v.string()) }, handler: (ctx, args) => excludeAccountAs(ctx, args) });
 
 /** A person hands a business that wrote back to Sales, with everything Prospector knows, whatever it would have done. */
 export const handToSales = managerMutation({ args: { organizationId }, handler: (ctx, args) => handToSalesAs(ctx, args) });

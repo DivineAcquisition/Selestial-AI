@@ -15,8 +15,9 @@ import { action as rawAction, httpAction, mutation as rawMutation, query, type A
 import { requireIdentity, requireMember } from "./access";
 import { linkForToken, linkState, noteLinkAction, type LinkAction, type LinkState } from "./dispatch/links";
 import { notAllowed, notFound, userError } from "./errors";
-import { verifiedPlan } from "./billing/access";
+import { agentVerdict, featureVerdict, planEnded, planRequired, verifiedPlan } from "./billing/access";
 import { isFullPlan } from "./billing/catalog";
+import type { Requirement } from "./billing/entitledModules";
 import { applicantLinkForToken, applicantLinkState, noteApplicantAction, type ApplicantAction, type ApplicantLinkPurpose } from "./recruiter/links";
 import { invitationForToken } from "./invitations";
 import { invoiceForToken } from "./finance/payLinks";
@@ -103,6 +104,17 @@ type MutationDef<V extends AnyValidators, R> = {
    * A company with no plan yet is not refused here (its agents' own plan checks still apply).
    */
   fullPlan?: boolean;
+  /**
+   * The agent or plan feature this write belongs to (convex/lib/billing/entitledModules.ts). Set by entitledBuilders for a
+   * whole module, not per function: the write is refused when the company's plan doesn't include it, whoever asks and
+   * however (a screen, a script, a support session). Reads are never refused here, so records stay readable and exportable.
+   */
+  requires?: Requirement;
+  /**
+   * A write that only winds the agent's work down (close, withdraw, revoke, disconnect, archive): open on every plan, so a
+   * company that no longer has the agent can still bring its records to rest.
+   */
+  windDown?: boolean;
   /** The functional area (convex/lib/areas.ts). Set by areaBuilders for a whole module, not per function. */
   area?: Area;
   handler: (ctx: MutationCtx & MemberAccess, args: ObjectType<V>) => R;
@@ -115,6 +127,21 @@ function refuseOutsidePlan(company: Doc<"companies">, fullPlan: boolean | undefi
   if (!fullPlan) return;
   const plan = verifiedPlan(company);
   if (plan && !isFullPlan(plan)) throw userError(RECRUITER_ONLY_WORDS, "plan");
+}
+
+/**
+ * A write to an agent's or a plan feature's own records, from a company whose plan leaves it out. The same answer as the
+ * agent's own work (lib/billing/access.ts agentVerdict, featureVerdict): a paid plan never opens an unreleased agent, and
+ * a company with no verified plan is refused wherever a plan is required (live billing) or its plan has ended. Selestial
+ * Support is held to the same plan.
+ */
+async function refuseOutsideEntitlement(ctx: MutationCtx, company: Doc<"companies">, requires: Requirement | undefined, windDown: boolean | undefined) {
+  if (!requires || windDown) return;
+  const verdict = "agent" in requires ? agentVerdict(company, requires.agent) : featureVerdict(company, requires.feature);
+  if (verdict.ok) return;
+  // No verified plan yet, outside live billing: the sandbox and local development behave as before (lib/billing/access.ts agentMayAct).
+  if (verdict.block === "plan" && !verifiedPlan(company) && !planRequired() && !(await planEnded(ctx, company))) return;
+  throw userError(`${verdict.message} Records already here stay readable and exportable.`, "plan");
 }
 
 /** Every company function also takes the support session it is called in, when it is. */
@@ -192,6 +219,7 @@ export function companyMutation<V extends AnyValidators, R>(def: MutationDef<V, 
         if (!support.capabilities.has(def.support.capability)) notAllowed();
         if (!(await manageBasisHolds(ctx, support.session, Date.now()))) throw userError("Manage access has ended: the owner's permission or the incident it was opened for is over. Switch back to View.", "not_allowed");
         refuseOutsidePlan(access.company, def.fullPlan);
+        await refuseOutsideEntitlement(ctx, access.company, def.requires, def.windDown);
         // Support works as a Manager, never as the Owner: owner-only changes stay closed unless opened by name.
         const result = await def.handler({ ...ctx, ...access, role: "manager", support }, rest as ObjectType<V>);
         await recordSupportChange(ctx, support, def.support, rest);
@@ -203,6 +231,7 @@ export function companyMutation<V extends AnyValidators, R>(def: MutationDef<V, 
       refuseWhileLocked(access.company, def.whileLocked);
       refuseOutsidePlan(access.company, def.fullPlan);
       refuseOutsideArea(access.member, roleOf(access.member.role), def.area);
+      await refuseOutsideEntitlement(ctx, access.company, def.requires, def.windDown);
       return def.handler({ ...ctx, ...access, role: roleOf(access.member.role), support: null }, rest as ObjectType<V>);
     },
   } as any) as RegisteredMutation<"public", CompanyArgs<V>, R>;
@@ -228,6 +257,8 @@ export function managerMutation<V extends AnyValidators, R>(def: MutationDef<V, 
     support: def.support,
     whileLocked: def.whileLocked,
     fullPlan: def.fullPlan,
+    requires: def.requires,
+    windDown: def.windDown,
     area: def.area,
     handler: async (ctx, args) => {
       if (!isManager(ctx.role)) notAllowed();
@@ -257,6 +288,8 @@ export function ownerMutation<V extends AnyValidators, R>(def: MutationDef<V, R>
     support: def.support,
     whileLocked: def.whileLocked,
     fullPlan: def.fullPlan,
+    requires: def.requires,
+    windDown: def.windDown,
     area: def.area,
     handler: async (ctx, args) => {
       // A support session reaches here only for a change opened to it by name (companyMutation checked it).
@@ -280,6 +313,24 @@ export function areaBuilders(area: Area) {
     managerMutation: <V extends AnyValidators, R>(def: MutationDef<V, R>) => managerMutation({ ...def, area }),
     ownerQuery: <V extends AnyValidators, R>(def: QueryDef<V, R>) => ownerQuery({ ...def, area }),
     ownerMutation: <V extends AnyValidators, R>(def: MutationDef<V, R>) => ownerMutation({ ...def, area }),
+  };
+}
+
+/**
+ * The company builders for a module that is one agent's or one plan feature's workspace (convex/lib/billing/entitledModules.ts).
+ * Every write it registers is held to the plan; a write that only winds the work down says so with `windDown: true`.
+ * Reads stay open, so a company that left the plan keeps its records readable and exportable.
+ *
+ *   const { companyQuery, managerMutation } = entitledBuilders({ agent: "retention" });
+ */
+export function entitledBuilders(requires: Requirement) {
+  return {
+    companyQuery: <V extends AnyValidators, R>(def: QueryDef<V, R>) => companyQuery(def),
+    companyMutation: <V extends AnyValidators, R>(def: MutationDef<V, R>) => companyMutation({ ...def, requires }),
+    managerQuery: <V extends AnyValidators, R>(def: QueryDef<V, R>) => managerQuery(def),
+    managerMutation: <V extends AnyValidators, R>(def: MutationDef<V, R>) => managerMutation({ ...def, requires }),
+    ownerQuery: <V extends AnyValidators, R>(def: QueryDef<V, R>) => ownerQuery(def),
+    ownerMutation: <V extends AnyValidators, R>(def: MutationDef<V, R>) => ownerMutation({ ...def, requires }),
   };
 }
 
