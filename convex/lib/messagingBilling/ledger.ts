@@ -12,8 +12,8 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { internal } from "../../_generated/api";
 import { localParts } from "../availability";
-import { accountFor, billingState, verifiedPlan } from "../billing/access";
-import { AGENT_CATALOG, isFullPlan } from "../billing/catalog";
+import { accountFor, agentVerdict, billingState, verifiedPlan } from "../billing/access";
+import { AGENT_CATALOG, AGENT_IDS, isFullPlan, type AgentId } from "../billing/catalog";
 import type { AutumnEnv } from "../billing/autumn";
 import { recordEvent } from "../events";
 import { localDay } from "../chat/localDay";
@@ -145,6 +145,15 @@ export async function planOutbound(ctx: Ctx, message: Message, input: { body: st
   // so it holds with metering off and for messages that go through the company's own Gmail or Quo.
   const planned = verifiedPlan((await ctx.db.get(message.companyId))!);
   if (planned && !isFullPlan(planned) && !RECRUITING_PURPOSES.has(message.purpose)) return { kind: "refuse", code: "no_plan", words: "This message isn't part of the Recruiter plan. Recruiting messages send as usual; Operate includes the rest." };
+  // An agent's own message goes only while the plan still includes that agent. Checked here, at the last moment the send
+  // can be stopped, so a downgrade after it was queued stops it (the plan-access brief, scenario 8). The agent is the one
+  // recorded on the message when it was written; a person's message (an author, or a manual or integration send) is a
+  // person's, whatever thread it is in. On the Recruiter plan the line above decides, by what the message is for.
+  const agentWritten = input.agent !== undefined && input.origin !== "manual" && input.origin !== "integration" && input.memberId === undefined;
+  if (planned && isFullPlan(planned) && agentWritten && (AGENT_IDS as readonly string[]).includes(input.agent!)) {
+    const verdict = agentVerdict((await ctx.db.get(message.companyId))!, input.agent as AgentId);
+    if (!verdict.ok) return { kind: "refuse", code: "agent_not_on_plan", words: `${verdict.message} The message wasn't sent, and nothing was charged.` };
+  }
   if (!meteringOn()) return { kind: "free" };
   // A text through the company's own Quo account is paid for in Quo, not from Selestial's messaging balance.
   if (input.viaQuo) return { kind: "free" };
