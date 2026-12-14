@@ -29,6 +29,8 @@ import { getPlatformTaxSettings, listPlatformBalanceTransactions, listPlatformPa
 const DAY = 86_400_000;
 /** Pages of 100 read from Stripe per month: past this, the month is marked partial. */
 const MAX_PAGES = 20;
+/** Billing accounts the overview reads at once; past this its subscription figures are marked as a floor. */
+const ACCOUNT_LIMIT = 4000;
 const CUSTOMER_ID = /^company_([a-z0-9]{10,64})$/;
 const OPEN_DISPUTES = ["warning_needs_response", "needs_response", "warning_under_review", "under_review"];
 
@@ -45,7 +47,14 @@ export const overview = staffQuery({
     const now = Date.now();
 
     // Subscriptions, from billing sync: what Autumn says each company is on.
-    const accounts = await ctx.db.query("billingAccounts").collect();
+    // This environment's accounts only, and at most ACCOUNT_LIMIT of them: past that one read would grow too large
+    // to answer, so the figures say they are a floor instead of failing the page.
+    const read = await ctx.db
+      .query("billingAccounts")
+      .withIndex("by_env_customer", (q) => q.eq("env", env))
+      .take(ACCOUNT_LIMIT + 1);
+    const accountsPartial = read.length > ACCOUNT_LIMIT;
+    const accounts = read.slice(0, ACCOUNT_LIMIT);
     const plans = new Map<string, { plan: string; companies: number; monthlyCents: number }>();
     let mrrCents = 0;
     let trialing = 0;
@@ -53,7 +62,7 @@ export const overview = staffQuery({
     let pastDue = 0;
     let ending = 0;
     for (const account of accounts) {
-      if (account.env !== env || !account.autumnPlanId) continue;
+      if (!account.autumnPlanId) continue;
       // Founding Partner grants are complimentary: kept out of paying subscriptions and recurring revenue entirely.
       if (isComplimentaryAutumnPlan(account.autumnPlanId)) {
         if (account.plan) complimentary += 1;
@@ -104,6 +113,7 @@ export const overview = staffQuery({
         pastDue,
         ending,
         byPlan: [...plans.values()].sort((a, b) => b.monthlyCents - a.monthlyCents),
+        partial: accountsPartial,
       },
       unpaid: {
         count: unpaid.length,

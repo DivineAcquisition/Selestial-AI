@@ -78,3 +78,20 @@ export function useConvexAuth() {
 export function ConvexProvider({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
+/**
+ * The connection the way Convex's client reports it, from the browser's own online state: Playwright's offline
+ * switch drops it. `window.__inflight` stands for a request still on its way.
+ */
+const onlineNow = () => navigator.onLine;
+const onlineChanges = (listener: () => void) => {
+  window.addEventListener("online", listener);
+  window.addEventListener("offline", listener);
+  return () => {
+    window.removeEventListener("online", listener);
+    window.removeEventListener("offline", listener);
+  };
+};
+export function useConvexConnectionState() {
+  const connected = useSyncExternalStore(onlineChanges, onlineNow);
+  return { isWebSocketConnected: connected, hasInflightRequests: Boolean((window as { __inflight?: boolean }).__inflight) };
+}

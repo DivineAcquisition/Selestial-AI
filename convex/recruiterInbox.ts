@@ -418,16 +418,22 @@ export const finishReading = internalMutation({
   },
 });
 
-/** Run on a schedule: starts a run for every connection that can be read. */
+/**
+ * Run on a schedule: starts a run for every connection that can be read (connected, then in error). A page at a
+ * time by status, so it reads only those and reaches all of them however many there are; later pages are their
+ * own steps.
+ */
 export const sweep = internalMutation({
-  args: {},
-  handler: async (ctx) => {
-    let started = 0;
-    for await (const connection of ctx.db.query("mailboxConnections")) {
-      if (connection.status === "disconnected" || connection.status === "expired") continue;
-      await ctx.scheduler.runAfter(0, internal.recruiterInbox.sync, { connectionId: connection._id });
-      started += 1;
-    }
-    return started;
+  args: { cursor: v.optional(v.union(v.string(), v.null())), status: v.optional(v.union(v.literal("connected"), v.literal("error"))) },
+  handler: async (ctx, args): Promise<number> => {
+    const status = args.status ?? "connected";
+    const page = await ctx.db
+      .query("mailboxConnections")
+      .withIndex("by_status", (q) => q.eq("status", status))
+      .paginate({ cursor: args.cursor ?? null, numItems: 200 });
+    for (const connection of page.page) await ctx.scheduler.runAfter(0, internal.recruiterInbox.sync, { connectionId: connection._id });
+    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.recruiterInbox.sweep, { cursor: page.continueCursor, status });
+    else if (status === "connected") await ctx.scheduler.runAfter(0, internal.recruiterInbox.sweep, { status: "error" });
+    return page.page.length;
   },
 });

@@ -17,6 +17,7 @@
  */
 import { v } from "convex/values";
 
+import { internal } from "./_generated/api";
 import { internalMutation } from "./_generated/server";
 import { companyMutation, companyQuery, publicQuery, serverMutation } from "./lib/builders";
 import { notFound, userError } from "./lib/errors";
@@ -180,12 +181,16 @@ const HOUR = 3_600_000;
  * twice in an hour sends nothing twice.
  */
 export const hourly = internalMutation({
-  args: {},
-  handler: async (ctx) => {
-    const now = Date.now();
+  // A page of companies at a time, every page judged at the run's first moment (`at`): every company is reached
+  // however many there are, and a page that runs a little later still decides Monday 7 AM the same way.
+  args: { cursor: v.optional(v.union(v.string(), v.null())), at: v.optional(v.number()) },
+  handler: async (ctx, args): Promise<{ digests: number; reminders: number }> => {
+    const now = args.at ?? Date.now();
     let digests = 0;
     let reminders = 0;
-    for await (const company of ctx.db.query("companies")) {
+    const page = await ctx.db.query("companies").paginate({ cursor: args.cursor ?? null, numItems: 50 });
+    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.notifications.hourly, { cursor: page.continueCursor, at: now });
+    for (const company of page.page) {
       if (company.suspendedAt !== undefined) continue;
       const local = localParts(now, company.timezone);
       // Monday, 7:00 to 7:59 company time.
