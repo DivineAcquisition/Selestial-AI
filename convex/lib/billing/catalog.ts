@@ -66,7 +66,7 @@ export const RECRUITER_FREE = { plan: "recruiter" as PlanId, credits: 150, offer
  * offer a plan checkout would refuse.
  */
 export function freeCapWords(essentialsOnSale: boolean): string {
-  const essentials = essentialsOnSale ? `, choose Essentials ($${PLANS.essentials.monthlyCents / 100} a month, ${APPROVED_INCLUDED_CREDITS.essentials.toLocaleString("en-US")} credits, with Sales and Dispatch too)` : "";
+  const essentials = essentialsOnSale ? `, choose Launch ($${PLANS.essentials.monthlyCents / 100} a month, ${APPROVED_INCLUDED_CREDITS.essentials.toLocaleString("en-US")} credits, with Sales and Dispatch too)` : "";
   return `Recruiter Free includes ${RECRUITER_FREE.credits} credits a month, and they’re used up. Upgrade to Recruiter ($${PLANS.recruiter.monthlyCents / 100} a month, ${APPROVED_INCLUDED_CREDITS.recruiter} credits)${essentials} or try Operate, and Recruiter carries on at once. Your free credits come back at the start of next month.`;
 }
 

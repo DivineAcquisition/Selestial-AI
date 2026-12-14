@@ -39,7 +39,7 @@ export type PublicPricedPlan = keyof typeof PUBLIC_MONTHLY_CENTS;
 /** Each plan's name and its one-line descriptions in the app. Its price is in PUBLIC_MONTHLY_CENTS when public. */
 export const PLAN_WORDS: Record<PlanId, { name: string; positioning: string; summary: string }> = {
   essentials: {
-    name: "Essentials",
+    name: "Launch",
     positioning: "Get established with three AI agents.",
     summary: "Generate bookings, hire cleaners and coordinate your schedule with Sales, Recruiter and Dispatch.",
   },
