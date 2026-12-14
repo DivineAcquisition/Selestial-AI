@@ -15,6 +15,7 @@ import { routeFor, type Reasoning } from "../../intelligence/router";
 import type { Agent } from "../../lib/statuses";
 import { untrusted as wrapUntrusted } from "./safety";
 import { ACTIVE_RUN_STATUSES } from "./schema";
+import { personStopReason } from "./person";
 import { bumpUsage, runtimeEnabled, settingsOf } from "./settings";
 import { whoWorks } from "./takeover";
 
@@ -85,6 +86,8 @@ export async function enqueueAgentRun(
   },
 ): Promise<Enqueued | null> {
   if (!(await runtimeEnabled(ctx, input.companyId, input.agent, input.requestedBy !== undefined))) return null;
+  // Work for a person who no longer has access to this agent's work is not started (person.ts).
+  if (input.requestedBy && (await personStopReason(ctx, { companyId: input.companyId, requestedBy: input.requestedBy }, [input.agent]))) return null;
   // Work nobody asked for, on an agent the Owner didn't switch on by hand: the runtime starts it only while it can
   // work (takeover.ts); otherwise the older workflow does it, as before, and no run is opened.
   if (input.requestedBy === undefined && (await settingsOf(ctx, input.companyId, input.agent))?.enabled !== true) {

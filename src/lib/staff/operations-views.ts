@@ -7,6 +7,7 @@ export const OPERATIONS_VIEWS = [
   { slug: "", label: "Overview" },
   { slug: "attention", label: "Needs attention" },
   { slug: "agents", label: "Agent work" },
+  { slug: "agent-health", label: "Agent health" },
   { slug: "communications", label: "Communications" },
   { slug: "connections", label: "Connections" },
   { slug: "billing", label: "Billing" },

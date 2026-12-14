@@ -9,16 +9,17 @@ import { v } from "convex/values";
 
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
-import { internalAction, internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
+import { internalAction, internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { managerMutation, managerQuery, staffMutation, staffQuery } from "./lib/builders";
 import { notFound, userError } from "./lib/errors";
 import { AREAS, CLOSE_BY_HAND, KIND_LABELS, SEVERITIES, areaValidator, checkValidator, nextActor, severityRank, stateValidator, type Area, type Severity, type State } from "./lib/operations/catalog";
 import { DETECTORS, detectorFor } from "./lib/operations/detectors";
-import { reevaluate, resolveIncident, runDetector, stateWords, verifyIncident } from "./lib/operations/incidents";
+import { incidentPhase, incidentScope, PHASE_WORDS, reevaluate, SCOPE_WORDS, resolveIncident, runDetector, stateWords, verifyIncident } from "./lib/operations/incidents";
 import { ALERT_CHANNELS, ALERT_PROBLEM_WORDS, combineOutcomes, type AlertLine, type AlertProblem } from "./lib/operations/alerts";
 import { environment, isNonProduction } from "./lib/environment";
 import { billingReadiness, messagingCharges, rateCardReadiness } from "./lib/operations/readiness";
 import { queueStaffAlert } from "./lib/operations/notify";
+import { alertRecipients, alertSettings } from "./lib/operations/alertSettings";
 import { incidentReference, ownerCard, ownerUpdate } from "./lib/operations/owner";
 import { AUTO_RECONCILE_MS, firstAttempt, reconcilable, startReconcile } from "./lib/operations/reconcile";
 import { recordEvent } from "./lib/events";
@@ -128,8 +129,13 @@ async function companyNames(ctx: { db: { get: (id: Id<"companies">) => Promise<D
 }
 
 function incidentRow(incident: Doc<"incidents">, names: Map<string, string>) {
+  const phase = incidentPhase(incident, Date.now());
+  const scope = incidentScope(incident);
   return {
     id: incident._id,
+    reference: incidentReference(incident._id),
+    scope,
+    scopeWords: SCOPE_WORDS[scope],
     kind: incident.kind,
     label: KIND_LABELS[incident.kind],
     area: incident.area,
@@ -138,6 +144,10 @@ function incidentRow(incident: Doc<"incidents">, names: Map<string, string>) {
     severity: incident.severity,
     state: incident.state,
     stateWords: stateWords(incident.state),
+    phase,
+    phaseWords: PHASE_WORDS[phase],
+    reopens: incident.reopens ?? 0,
+    release: incident.release ?? null,
     nextActor: nextActor(incident.state),
     title: incident.title,
     impact: incident.impact,
@@ -298,6 +308,8 @@ export const incident = staffQuery({
       updates: updates.map((update) => ({ id: update._id, kind: update.kind, words: update.words, at: update.at, by: update.by === "system" ? "Selestial" : staffNames.get(update.by) ?? "Former staff" })),
       parent: parent ? incidentRow(parent, names) : null,
       children: children.sort(bySeverityThenRecent).map((child) => incidentRow(child, names)),
+      // How many companies it reaches: its own, or every company grouped under a shared failure.
+      affectedCompanies: found.kind === "provider_outage" ? new Set(children.flatMap((child) => (child.companyId ? [child.companyId] : []))).size : found.companyId ? 1 : null,
     };
   },
 });
@@ -398,12 +410,14 @@ export const pendingAlerts = internalQuery({
       const company = incident.companyId ? await ctx.db.get(incident.companyId) : null;
       lines.push({ reason: row.reason, title: incident.title, company: company?.name ?? null, severity: incident.severity, reference: incidentReference(incident._id), at: row.at });
     }
-    const staff = (await ctx.db.query("staff").take(200)).filter((row) => row.status === "active" && (row.role === "admin" || row.role === "support"));
+    const settings = await alertSettings(ctx);
+    const staff = alertRecipients(await ctx.db.query("staff").take(200), settings);
     const origin = process.env.ADMIN_ORIGIN?.trim() || process.env.APP_ORIGIN?.trim() || null;
     return {
       ids: rows.map((row) => row._id),
       batch: { key: `${rows[0]._id}-${rows.length}`, lines, consoleUrl: origin ? `${origin.replace(/\/$/, "")}/staff/operations` : null },
       recipients: staff.map((row) => ({ email: row.email, name: row.name })),
+      textTo: settings.textCritical ? staff.map((row) => row._id) : [],
     };
   },
 });
@@ -451,7 +465,7 @@ export const sendStaffAlerts = internalAction({
     // Critical incidents also go by text to staff who confirmed a phone for alerts (convex/staffAlerts.ts). Email
     // stays the record of whether alerts were delivered; the text is a nudge to open Operations.
     const critical = pending.batch.lines.filter((line) => line.reason === "critical");
-    if (critical.length) await ctx.runMutation(internal.staffAlerts.textCritical, { key: pending.batch.key, lines: critical.map((line) => ({ title: line.title, reference: line.reference })) });
+    if (critical.length && pending.textTo.length) await ctx.runMutation(internal.staffAlerts.textCritical, { key: pending.batch.key, lines: critical.map((line) => ({ title: line.title, reference: line.reference })), to: pending.textTo });
     const outcome = combineOutcomes(outcomes);
     // A backend that is not production sends only to its test addresses; with none, its alerts are dropped
     // (said so in the record) rather than left to grow. Production never takes this path.
@@ -480,25 +494,27 @@ const CHECK_SLACK_MS = 10 * MINUTE;
  */
 export const health = internalQuery({
   args: {},
-  handler: async (ctx): Promise<{ ok: boolean; reasons: string[] }> => {
-    const now = Date.now();
-    const reasons = new Set<string>();
-    for (const detector of DETECTORS) {
-      const row = await ctx.db
-        .query("monitorChecks")
-        .withIndex("by_check", (q) => q.eq("check", detector.check))
-        .first();
-      if (!row?.lastFinishedAt) reasons.add("checks_not_run");
-      else if (now - row.lastFinishedAt > 3 * detector.everyMinutes * MINUTE + CHECK_SLACK_MS) reasons.add("checks_stale");
-    }
-    const waiting = await ctx.db
-      .query("staffAlerts")
-      .withIndex("by_sent_at", (q) => q.eq("sentAt", 0))
-      .first();
-    if (waiting && now - waiting.at > ALERT_UNDELIVERED_MS) reasons.add("alerts_undelivered");
-    return { ok: reasons.size === 0, reasons: [...reasons].sort() };
-  },
+  handler: async (ctx): Promise<{ ok: boolean; reasons: string[] }> => selfCheck(ctx, Date.now()),
 });
+
+/** The self-check behind GET /health, also shown on Staff › Operations (section 28's deployment health). */
+export async function selfCheck(ctx: QueryCtx, now: number): Promise<{ ok: boolean; reasons: string[] }> {
+  const reasons = new Set<string>();
+  for (const detector of DETECTORS) {
+    const row = await ctx.db
+      .query("monitorChecks")
+      .withIndex("by_check", (q) => q.eq("check", detector.check))
+      .first();
+    if (!row?.lastFinishedAt) reasons.add("checks_not_run");
+    else if (now - row.lastFinishedAt > 3 * detector.everyMinutes * MINUTE + CHECK_SLACK_MS) reasons.add("checks_stale");
+  }
+  const waiting = await ctx.db
+    .query("staffAlerts")
+    .withIndex("by_sent_at", (q) => q.eq("sentAt", 0))
+    .first();
+  if (waiting && now - waiting.at > ALERT_UNDELIVERED_MS) reasons.add("alerts_undelivered");
+  return { ok: reasons.size === 0, reasons: [...reasons].sort() };
+}
 
 // ── What the company sees ────────────────────────────────────────────────────────────────────────
 

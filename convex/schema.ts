@@ -51,6 +51,7 @@ import { configureTables } from "./lib/configure/schema";
 import { operationsTables } from "./lib/operations/schema";
 import { platformTables } from "./lib/platform/schema";
 import { supportTables } from "./lib/support/schema";
+import { securityTables } from "./lib/security/schema";
 import { assistantTables } from "./lib/support/assistantSchema";
 import { supportRequestTables } from "./lib/support/requestSchema";
 import { fixTables } from "./lib/support/fixSchema";
@@ -1199,7 +1200,7 @@ export default defineSchema({
     /** The route that actually carried it, written when it is handed over (the planned `provider` can change). */
     sentVia: v.optional(v.string()),
     /** Why a held message is waiting: quiet hours, or messaging funds and limits. Held for funds, it is checked again before it goes. */
-    holdReason: v.optional(v.union(v.literal("quiet_hours"), v.literal("messaging_balance"), v.literal("messaging_limit"), v.literal("billing_unavailable"), v.literal("messaging_paused"))),
+    holdReason: v.optional(v.union(v.literal("quiet_hours"), v.literal("messaging_balance"), v.literal("messaging_limit"), v.literal("billing_unavailable"), v.literal("messaging_paused"), v.literal("provider_paused"))),
     heldAt: v.optional(v.number()),
     /** A delivery report that arrived before the send was settled; applied when it is. */
     earlyReceipt: v.optional(v.object({ outcome: v.union(v.literal("delivered"), v.literal("failed"), v.literal("bounced"), v.literal("unconfirmed")), problem: v.optional(v.string()), at: v.number(), beforeCarrier: v.optional(v.boolean()), errorCode: v.optional(v.string()) })),
@@ -1561,6 +1562,7 @@ export default defineSchema({
   ...operationsTables,
   // ── Admin Support Sessions: staff inside a company, for a reason and a time (convex/lib/support) ─────
   ...supportTables,
+  ...securityTables,
   ...supportRequestTables,
   ...assistantTables,
   ...fixTables,

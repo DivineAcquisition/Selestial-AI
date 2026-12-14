@@ -22,6 +22,7 @@ import { normalAddress } from "./lib/compliance/recipients";
 import { CHECK_WORDS, checkCode, CODE_TTL_MS, codeHash, sixDigits } from "./lib/platform/phoneCheck";
 import { platformSender } from "./lib/platform/senders";
 import { allow } from "./lib/rateLimit";
+import { auditStaff } from "./lib/security/staffAudit";
 import { queueNoticeIn } from "./platformSms";
 
 const HOUR = 60 * 60_000;
@@ -65,7 +66,7 @@ export const confirmPhone = staffMutation({
     }
     if (answer !== "ok" || !check) throw userError(CHECK_WORDS[answer === "ok" ? "expired" : answer]);
     await ctx.db.patch(ctx.staff._id, { alertPhone: check.phone, alertPhoneVerifiedAt: now, alertPhoneCheck: undefined });
-    await ctx.db.insert("staffAudit", { by: ctx.staff._id, staffId: ctx.staff._id, kind: "alert_phone_set", at: now });
+    await auditStaff(ctx, { by: ctx.staff._id, staffId: ctx.staff._id, kind: "alert_phone_set", at: now });
     return { ok: true as const, last4: check.phone.slice(-4) };
   },
 });
@@ -75,17 +76,20 @@ export const removePhone = staffMutation({
   handler: async (ctx) => {
     if (!ctx.staff.alertPhone && !ctx.staff.alertPhoneCheck) return { changed: false };
     await ctx.db.patch(ctx.staff._id, { alertPhone: undefined, alertPhoneVerifiedAt: undefined, alertPhoneCheck: undefined });
-    await ctx.db.insert("staffAudit", { by: ctx.staff._id, staffId: ctx.staff._id, kind: "alert_phone_removed", at: Date.now() });
+    await auditStaff(ctx, { by: ctx.staff._id, staffId: ctx.staff._id, kind: "alert_phone_removed", at: Date.now() });
     return { changed: true };
   },
 });
 
 /** One text per alert batch per confirmed phone, for critical incidents only. */
 export const textCritical = internalMutation({
-  args: { key: v.string(), lines: v.array(v.object({ title: v.string(), reference: v.string() })) },
+  // `to`: the alert's recipients under the admin's settings (lib/operations/alertSettings.ts). Absent: every active
+  // admin and support member, as before settings existed.
+  args: { key: v.string(), lines: v.array(v.object({ title: v.string(), reference: v.string() })), to: v.optional(v.array(v.id("staff"))) },
   handler: async (ctx, args) => {
     if (args.lines.length === 0) return { queued: 0 };
-    const staff = (await ctx.db.query("staff").take(200)).filter((row) => row.status === "active" && (row.role === "admin" || row.role === "support") && row.alertPhone && row.alertPhoneVerifiedAt);
+    const chosen = args.to ? new Set<string>(args.to) : null;
+    const staff = (await ctx.db.query("staff").take(200)).filter((row) => row.status === "active" && (chosen ? chosen.has(row._id) : row.role === "admin" || row.role === "support") && row.alertPhone && row.alertPhoneVerifiedAt);
     const first = args.lines[0];
     const more = args.lines.length > 1 ? ` and ${args.lines.length - 1} more` : "";
     const body = `Selestial critical: ${first.title.slice(0, 80)} (${first.reference})${more}. Details in staff Operations.`;

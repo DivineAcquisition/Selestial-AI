@@ -14,6 +14,7 @@ import { internalMutation, type MutationCtx, type QueryCtx } from "./_generated/
 import { noticeInApp } from "./lib/activation/notices";
 import { ownerMutation, ownerQuery, staffMutation, staffQuery } from "./lib/builders";
 import { notAllowed, notFound, userError } from "./lib/errors";
+import { requireRecentSignIn } from "./lib/recentSignIn";
 import { requireIdentity } from "./lib/access";
 import { byMember, recordEvent } from "./lib/events";
 import { notifyMembers } from "./lib/notify/route";
@@ -22,6 +23,8 @@ import { activeGrant, ensureSupportMember, manageBasisHolds, openIncidentFor, re
 import { capabilitiesOf, GRANT_DEFAULT_HOURS, GRANT_MAX_HOURS, SESSION_MS } from "./lib/support/catalog";
 import { previewRoleValidator } from "./lib/support/schema";
 import { optionalText, text } from "./lib/text";
+import type { SecuritySignal } from "./lib/security/catalog";
+import { noteSecuritySignal } from "./lib/security/record";
 
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
@@ -42,8 +45,19 @@ async function mySession(ctx: MutationCtx & { staff: Doc<"staff"> }, sessionId: 
   return session;
 }
 
+const SESSION_SIGNALS: Partial<Record<Doc<"supportEvents">["kind"], SecuritySignal>> = {
+  started: "support.session_started",
+  manage: "support.session_manage",
+  extended: "support.session_extended",
+  revealed: "support.content_revealed",
+  ended: "support.session_ended",
+};
+
 async function log(ctx: MutationCtx, session: Doc<"supportSessions">, kind: Doc<"supportEvents">["kind"], summary: string) {
   await ctx.db.insert("supportEvents", { sessionId: session._id, companyId: session.companyId, staffId: session.staffId, kind, summary: summary.slice(0, 500), at: Date.now() });
+  // The session's turns are security events too; staff's typed reason stays in the session's own history.
+  const signal = SESSION_SIGNALS[kind];
+  if (signal) await noteSecuritySignal(ctx, { signal, companyId: session.companyId, actor: { kind: "staff", id: session.staffId }, subject: { table: "supportSessions", id: session._id }, detail: `mode=${session.mode}` });
 }
 
 /**
@@ -321,6 +335,8 @@ export const grantManage = ownerMutation({
   handler: async (ctx, args) => {
     const hours = args.hours ?? GRANT_DEFAULT_HOURS;
     if (!Number.isFinite(hours) || hours < 1 || hours > GRANT_MAX_HOURS) throw userError(`Choose between 1 and ${GRANT_MAX_HOURS} hours.`);
+    // Lets Selestial Support change the company's records: the Owner confirms it's them first.
+    await requireRecentSignIn(ctx, "give Selestial Support Manage access");
     const now = Date.now();
     const existing = await activeGrant(ctx, ctx.companyId, now);
     if (existing) await ctx.db.patch(existing._id, { revokedAt: now, revokedBy: ctx.member._id });

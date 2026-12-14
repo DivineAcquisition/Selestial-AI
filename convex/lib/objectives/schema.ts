@@ -10,7 +10,14 @@
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
 
-import { agentValidator, literals } from "../statuses";
+import { type Agent, AGENTS, agentValidator, literals } from "../statuses";
+
+/** The agent that leads a kind: its prefix, except Customer Care, whose kinds are "care.*". */
+export function leadAgent(kind: string): Agent | null {
+  const prefix = kind.split(".")[0];
+  const agent = prefix === "care" ? "customer-care" : prefix;
+  return (AGENTS as readonly string[]).includes(agent) ? (agent as Agent) : null;
+}
 
 export const OBJECTIVE_STATES = ["draft", "active", "paused", "closed"] as const;
 export type ObjectiveState = (typeof OBJECTIVE_STATES)[number];
@@ -48,6 +55,8 @@ export const salesScopeValidator = v.object({
   mode: v.union(v.literal("add"), v.literal("reach")),
   /** Whether Sales may offer discounts inside the company's own rules. */
   allowDiscounts: v.boolean(),
+  /** The whole team on it (phase 6): Retention protects current customers, Marketing prepares demand when needed. */
+  team: v.optional(v.boolean()),
 });
 export const retentionScopeValidator = v.object({
   kind: v.literal("retention.recovered_bookings"),
@@ -56,7 +65,24 @@ export const retentionScopeValidator = v.object({
   /** The largest discount a counted booking may carry, in percent. */
   discountCeiling: v.number(),
 });
-export const scopeValidator = v.union(recruiterScopeValidator, dispatchScopeValidator, salesScopeValidator, retentionScopeValidator);
+export const careScopeValidator = v.object({
+  kind: v.literal("care.first_response"),
+  /** Business minutes from the client's message to the first reply that reached them. */
+  minutes: v.number(),
+  /** The rolling period the level is judged over, in days. */
+  windowDays: v.number(),
+});
+export const qualityScopeValidator = v.object({
+  kind: v.literal("quality.review_coverage"),
+  /** Hours after the crew reports a visit done by which its review must have run, evidence complete. */
+  hours: v.number(),
+  windowDays: v.number(),
+});
+/** Marketing: bookings through a launched campaign's own link. Nothing to set: campaigns are approved one by one. */
+export const marketingScopeValidator = v.object({ kind: v.literal("marketing.campaign_bookings") });
+/** Prospector: first walkthroughs after a handoff to Sales. Its targets, limit and outreach level stay in its own setup. */
+export const prospectorScopeValidator = v.object({ kind: v.literal("prospector.walkthroughs") });
+export const scopeValidator = v.union(recruiterScopeValidator, dispatchScopeValidator, salesScopeValidator, retentionScopeValidator, careScopeValidator, qualityScopeValidator, marketingScopeValidator, prospectorScopeValidator);
 
 /** One bounded, typed step of a plan. Never free-form model output: the server builds and validates these. */
 export const stepValidator = v.object({
@@ -116,6 +142,20 @@ export const objectiveTables = {
     nextCheckAt: v.optional(v.number()),
     /** A worker holds this while it evaluates, so two never evaluate the same objective at once. */
     leaseUntil: v.optional(v.number()),
+    /** Paused until this moment, when a date was given; the sweep resumes it then. */
+    resumeAt: v.optional(v.number()),
+    /**
+     * A change suggested when it fell behind (lib/objectives/reassess.ts), for the revision it was made on. Never
+     * applied by Selestial: a person previews and confirms it through the normal change path.
+     */
+    recommendation: v.optional(
+      v.object({
+        words: v.string(),
+        change: v.optional(v.object({ deadline: v.optional(v.object({ kind: v.literal("date"), date: v.string() })), allowDiscounts: v.optional(v.boolean()) })),
+        revision: v.number(),
+        at: v.number(),
+      }),
+    ),
     /** The one thing that needs a person, when there is one. */
     blocker: v.optional(v.object({ words: v.string(), href: v.optional(v.string()), ref: v.optional(refValidator) })),
     /** The caller's key for the request that created it, so a double-click or a retried chat call saves one draft. */

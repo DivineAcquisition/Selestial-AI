@@ -195,3 +195,31 @@ condition ("page and waitlist verified"):
 - Screenshots of the production build before Essentials' launch (`docs/billing/screenshots/pricing-before-launch-*.jpg`):
   desktop 1440 and iPhone 14, no sideways scroll, no console errors.
 
+### Live (December 14, 00:32 UTC)
+
+- `main` fast-forwarded to `c1c6e3c` (the verified branch). CI on that commit: all five checks passed. Vercel's production
+  build waited at the release gate for them, then deployed the Convex backend (`stoic-gazelle-731`: additive only, new tables
+  and indexes, "No indexes are deleted by this push") and the site (`dpl_2HrNBzaXx4CsPhcGdgYFAt6wtxwZ`).
+- Checked on the production deployment: `/pricing`, `/` and `/waitlist/expand` answer 200; $299 and the full early-user
+  terms (the live backend reports places open and the holiday trial on); "Join the Expand Waitlist"; no `$499` and no `49900`
+  in the HTML; Essentials not named; Enterprise's consultation and waitlist.
+- No Autumn or Stripe change. Essentials stays in internal testing until its Autumn plan exists and checkout is verified.
+- No test waitlist entry was submitted in production (it would create a real record and send an email).
+
+### After go-live, on the branch only (not yet on `main`)
+
+- `e2dc158`: launch exemptions granted in one streamed pass (a second `.paginate()` in one function throws, so the first
+  public release of Essentials would have failed with more than 200 companies).
+- `3fa6752`: team limits enforced at every way of adding an active cleaner or an office seat (`subscriptionLimits.test.ts`).
+- Both must reach `main` before staff release Essentials. They change nothing before that release.
+
+### Launch on sale (December 14)
+
+- #322 merged both commits and the Launch naming to `main` (`f0a14b3`); all CI checks passed and production deployed
+  (`dpl_CVss4MFqFjhkADzzi9kgN7MUMYMK`).
+- The Owner directed going live without the sandbox step. Live Autumn: `essentials` created create-only
+  (`docs/billing/09-catalog-process.md`, Last run); a live checkout for it returned a Stripe Checkout session at $129.
+- Left for staff: Staff › Subscriptions › Releases, Launch to `public` with "checkout verified". That grants the launch
+  exemptions and puts Launch on `/pricing`.
+- Still not built: client inbox triage (shown "Coming soon"), the over-limit selection at checkout, the Phase 4 Plan tab.
+

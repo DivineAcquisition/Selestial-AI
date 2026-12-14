@@ -16,11 +16,17 @@ import { deadlineWords, DAY_MS } from "./dates";
 import { objectivesOff } from "./guard";
 import { healthOf, resultAtDeadline } from "./lifecycle";
 import { checksBetween, DISPATCH_KIND, levelOf, MIN_CHECKS, nextCheckpoint, openShortage, standardHealth, uncoveredSoon } from "./dispatch";
+import { CARE_KIND, careRequestsSince, dueAfter, judgeRequest, minutesWords } from "./care";
+import { campaignBookings, MARKETING_KIND } from "./marketing";
+import { outreachGate, PROSPECTOR_KIND, walkthroughsSince } from "./prospector";
+import { openExceptions, QUALITY_KIND, qualityChecks } from "./quality";
 import { cleanerFacts, measure, newlyReady, RECRUITER_KIND } from "./recruiter";
+import { businessSettingsOf } from "../settings/business";
 import { AGENT_PROFILES } from "../departments";
 import { candidates, inactiveCohort, judge, RETENTION_KIND } from "./retention";
 import { decodeBaseline, dollars, encodeBaseline, movements, recurringValues, SALES_KIND } from "./sales";
-import type { Result } from "./schema";
+import { recommend } from "./reassess";
+import { leadAgent, type Result } from "./schema";
 
 const HOUR = 60 * 60 * 1000;
 export const LEASE_MS = 2 * 60 * 1000;
@@ -61,7 +67,7 @@ export async function logEvent(
  * that is theirs, a blocker, and how it ended. Never an internal step. One notice per fact and person.
  */
 export async function notify(ctx: MutationCtx, objective: Pick<Doc<"objectives">, "_id" | "companyId" | "title" | "kind">, input: { kind: NoticeKind; headline: string; summary: string; key: string }): Promise<void> {
-  const agent = objective.kind.split(".")[0] as Doc<"agentRuns">["agent"];
+  const agent = leadAgent(objective.kind) ?? "recruiter";
   await noticeInApp(ctx, {
     companyId: objective.companyId,
     kind: input.kind,
@@ -164,7 +170,14 @@ function goalFor(objective: Doc<"objectives">, revision: Doc<"objectiveRevisions
     `Your part: ${step.words}`,
   ];
   if (need) lines.push(`Work only on applicants for the role "${need.title}" (hiring need ${need._id}).`);
-  if (revision.scope.kind === RECRUITER_KIND) {
+  if (revision.scope.kind === SALES_KIND && step.agent === "retention") {
+    // A team growth plan (phase 6): Retention's part is the baseline, never win-back offers.
+    lines.push("You're part of a team growth plan led by Sales. Your part is keeping the current recurring customers: answer anyone who asks to pause or cancel, ask how it's going, and hand anyone who wants more service to Sales. Make no return offers or discounts for this objective.");
+    lines.push(`These stay with people: ${revision.withYou.join(" ")} Propose anything that needs a person.`);
+  } else if (revision.scope.kind === SALES_KIND && step.agent === "marketing") {
+    lines.push("You're part of a team growth plan led by Sales. Your part is demand: draft campaigns for the services and areas with room, for the Owner to approve and launch. You never launch, pause or spend.");
+    lines.push(`These stay with people: ${revision.withYou.join(" ")} Propose anything that needs a person.`);
+  } else if (revision.scope.kind === RECRUITER_KIND) {
     if (revision.scope.zips.length) lines.push(`Only cleaners who work in these ZIP codes count: ${revision.scope.zips.slice(0, 30).join(", ")}.`);
     lines.push(`These stay with people: ${revision.withYou.join(" ")} Never decline an applicant or send an offer. Propose anything that needs a person.`);
   } else if (revision.scope.kind === SALES_KIND) {
@@ -176,6 +189,22 @@ function goalFor(objective: Doc<"objectives">, revision: Doc<"objectiveRevisions
     lines.push(revision.scope.discountCeiling > 0 ? `Any return offer stays at or below a ${revision.scope.discountCeiling}% discount.` : "Make return offers without a discount.");
     lines.push("Hand interested replies to Sales to book. Never claim a booking came from your message.");
     lines.push(`These stay with people: ${revision.withYou.join(" ")} Propose anything that needs a person.`);
+  } else if (revision.scope.kind === CARE_KIND) {
+    lines.push(`Work only on routine client requests that have no first reply yet: answer each from the records within ${minutesWords(revision.scope.minutes)} of the client writing, counting business hours only.`);
+    lines.push("An acknowledgment alone isn't an answer. Complaints, urgent and sensitive requests go to a person, as they always do; never answer them yourself to make the time.");
+    lines.push(`These stay with people: ${revision.withYou.join(" ")} Propose anything that needs a person.`);
+  } else if (revision.scope.kind === MARKETING_KIND) {
+    lines.push("Draft campaigns for the services and areas that have room, using only claims the company confirmed, and review launched campaigns each week. You never launch, pause or spend: the Owner does that on their own ad accounts.");
+    lines.push("A booking counts only when it came through a campaign's own link. Never claim a campaign caused a booking.");
+    lines.push(`These stay with people: ${revision.withYou.join(" ")} Propose anything that needs a person.`);
+  } else if (revision.scope.kind === PROSPECTOR_KIND) {
+    lines.push("Find suitable commercial businesses, write to the person who buys cleaning and qualify replies, under the strategy, monthly credit limit and outreach level the Owner confirmed. Hand any interest in a walkthrough, a price or a person to Sales the same day.");
+    lines.push("Follow every contact rule: opt-outs, sending hours and the cool-down. Never write to a business Sales now owns.");
+    lines.push(`These stay with people: ${revision.withYou.join(" ")} Propose anything that needs a person.`);
+  } else if (revision.scope.kind === QUALITY_KIND) {
+    lines.push(`Work only on visits the crew reported done that have no complete review yet: review each within ${revision.scope.hours} hours of it being done and ask the cleaner for any required photo or answer that's missing.`);
+    lines.push("Never mark a visit reviewed without the evidence, and never record a finding about a cleaner: findings stay with people.");
+    lines.push(`These stay with people: ${revision.withYou.join(" ")} Propose anything that needs a person.`);
   } else {
     lines.push(`Work only on scheduled visits starting within the next ${revision.scope.leadHours} hours that have no accepted cleaner. Follow Dispatch's usual eligibility, conflict and pay rules.`);
     lines.push(`These stay with people: ${revision.withYou.join(" ")} Propose anything that needs a person.`);
@@ -184,9 +213,35 @@ function goalFor(objective: Doc<"objectives">, revision: Doc<"objectiveRevisions
   return lines.join("\n");
 }
 
+/**
+ * The most agent runs a company's objectives may start in any 24 hours, across every objective (phase 7 cost control),
+ * on top of each step's own run budget. `OBJECTIVES_DAILY_RUN_CAP` overrides it for the deployment (1 to 500).
+ */
+export const DAILY_RUN_CAP = 48;
+export function dailyRunCap(env: Record<string, string | undefined> = process.env): number {
+  const set = Number(env.OBJECTIVES_DAILY_RUN_CAP);
+  return Number.isInteger(set) && set >= 1 && set <= 500 ? set : DAILY_RUN_CAP;
+}
+
+/** Objective-started runs for the company in the last 24 hours, read from the activity log (bounded). */
+export async function runsToday(ctx: QueryCtx | MutationCtx, companyId: Id<"companies">, now: number, cap: number): Promise<number> {
+  const recent = await ctx.db
+    .query("objectiveEvents")
+    .withIndex("by_company_at", (q) => q.eq("companyId", companyId).gte("at", now - DAY_MS))
+    .take(5000);
+  return Math.min(cap + 1, recent.filter((row) => row.type === "dispatched").length);
+}
+
 /** Starts the step's run for this cycle, at most once per cycle and never past its run budget. */
 async function dispatchDue(ctx: MutationCtx, objective: Doc<"objectives">, revision: Doc<"objectiveRevisions">, now: number): Promise<void> {
   if (!objective.activated) return;
+  // The company's daily cap across every objective: said once a day, and the work picks up when there's room.
+  const cap = dailyRunCap();
+  if ((await runsToday(ctx, objective.companyId, now, cap)) >= cap) {
+    const fresh = await logEvent(ctx, objective, { type: "daily_cap", words: `Your objectives have started ${cap} agent runs in the last 24 hours, the daily limit, so the next round waits until there's room. Checking progress continues.`, dedupKey: `daily_cap:${Math.floor(now / DAY_MS)}` });
+    if (fresh) console.log(JSON.stringify({ event: "objectives.daily_cap", companyId: objective.companyId, objectiveId: objective._id, cap }));
+    return;
+  }
   const by = await ctx.db.get(objective.activated.by);
   // The person who started it must still be an active Owner or Manager of this company.
   const member = by && by.companyId === objective.companyId && by.status === "active" ? by : null;
@@ -231,7 +286,9 @@ async function dispatchDue(ctx: MutationCtx, objective: Doc<"objectives">, revis
 export async function close(ctx: MutationCtx, objective: Doc<"objectives">, result: Result, words: string, actor: Actor = SYSTEM): Promise<void> {
   const now = Date.now();
   await ctx.db.patch(objective._id, { state: "closed", result, health: result === "achieved" ? "achieved" : objective.health, closedAt: now, updatedAt: now, nextCheckAt: undefined, leaseUntil: undefined, blocker: undefined });
-  await logEvent(ctx, objective, { type: "closed", words, actor, dedupKey: "closed" });
+  const logged = await logEvent(ctx, objective, { type: "closed", words, actor, dedupKey: "closed" });
+  // One structured line per ending, for the deployment's logs: ids and outcome only, never names or amounts.
+  if (logged) console.log(JSON.stringify({ event: "objectives.closed", companyId: objective.companyId, objectiveId: objective._id, kind: objective.kind, result, days: objective.activated ? Math.round((now - objective.activated.at) / DAY_MS) : null }));
   if (actor.kind !== "member") await notify(ctx, objective, { kind: "task_completed", headline: result === "achieved" ? `Achieved: ${objective.title}` : `Ended: ${objective.title}`, summary: words, key: "closed" });
 }
 
@@ -247,6 +304,33 @@ export async function baselineFor(ctx: MutationCtx, company: Doc<"companies">, s
       baseline: { value: level.level ?? 0, at: now, ids: [] },
       words: level.eligible ? `Starting point: ${level.level}% of ${level.eligible} visits in the last ${scope.windowDays} days, as they stand now.` : "No visits in the last week to compare with.",
     };
+  }
+  if (scope.kind === CARE_KIND) {
+    const hours = businessSettingsOf(company).hours;
+    const { rows } = await careRequestsSince(ctx, company._id, now - scope.windowDays * DAY_MS);
+    const judged = rows.filter((row) => row.excluded === null).map((row) => judgeRequest({ requestId: row.request._id, createdAt: row.request.createdAt, repliedAt: row.repliedAt, reopened: row.request.reopened.length }, scope.minutes, hours, company.timezone, now));
+    const level = levelOf(judged.filter((row) => row.state !== "waiting").map((row) => ({ covered: row.state === "within", late: false })));
+    return {
+      baseline: { value: level.level ?? 0, at: now, ids: [] },
+      words: level.eligible ? `Starting point: ${level.level}% of ${level.eligible} routine requests in the last ${scope.windowDays} days had a first reply within ${minutesWords(scope.minutes)}.` : "No routine client requests in the last week to compare with.",
+    };
+  }
+  if (scope.kind === QUALITY_KIND) {
+    const since = now - scope.windowDays * DAY_MS;
+    const { checks } = await qualityChecks(ctx, company._id, scope.hours, since, since, now);
+    const level = levelOf(checks.map((check) => ({ covered: check.state === "reviewed", late: check.state === "left_out" })));
+    return {
+      baseline: { value: level.level ?? 0, at: now, ids: [] },
+      words: level.eligible ? `Starting point: ${level.level}% of ${level.eligible} visits done in the last ${scope.windowDays} days were reviewed within ${scope.hours} hours with complete evidence.` : "No completed visits in the last week to compare with.",
+    };
+  }
+  if (scope.kind === MARKETING_KIND) {
+    const read = await campaignBookings(ctx, company._id, now);
+    return { baseline: { value: 0, at: now, ids: [] }, words: `Starting point: ${read.stages.live} ${read.stages.live === 1 ? "campaign" : "campaigns"} live, ${read.stages.ready} ready for you to launch. Bookings count from now.` };
+  }
+  if (scope.kind === PROSPECTOR_KIND) {
+    const read = await walkthroughsSince(ctx, company._id, now);
+    return { baseline: { value: 0, at: now, ids: [] }, words: `Starting point: ${read.handedOff} ${read.handedOff === 1 ? "business" : "businesses"} handed to Sales so far. Walkthroughs count from now.` };
   }
   if (scope.kind === SALES_KIND) {
     const read = await recurringValues(ctx, company, now);
@@ -382,6 +466,80 @@ async function reconcileRetention(ctx: MutationCtx, objective: Doc<"objectives">
   return { actual, partial };
 }
 
+/**
+ * Targets counted as items (a booking, a walkthrough): one evidence row per item, counted or shown with why. A row
+ * whose item changes is updated with the correction kept; one no longer found in a complete read is switched off.
+ */
+async function reconcileItems(ctx: MutationCtx, objective: Doc<"objectives">, items: { key: string; source: { table: string; id: string }; counted: boolean; words: string; at: number; via?: string }[], complete: boolean, now: number): Promise<number> {
+  const rows = await ctx.db
+    .query("objectiveEvidence")
+    .withIndex("by_objective_observed", (q) => q.eq("objectiveId", objective._id))
+    .take(5000);
+  const byKey = new Map(rows.map((row) => [row.dedupKey, row]));
+  const seen = new Set<string>();
+  for (const item of items) {
+    seen.add(item.key);
+    const row = byKey.get(item.key);
+    const role = item.counted ? "counted" : "excluded";
+    const value = item.counted ? 1 : 0;
+    if (!row) {
+      await ctx.db.insert("objectiveEvidence", { companyId: objective.companyId, objectiveId: objective._id, dedupKey: item.key, source: item.source, role, words: item.words, value, eventAt: item.at, observedAt: now, active: true, ...(item.via ? { via: item.via } : {}) });
+      if (item.counted) await logEvent(ctx, objective, { type: "milestone", words: item.words, ref: item.source, dedupKey: `${item.key}:counted` });
+    } else if (row.role !== role || !row.active) {
+      await ctx.db.patch(row._id, { role, value, words: item.words, active: true, observedAt: now, correction: { at: now, words: item.words } });
+      await logEvent(ctx, objective, { type: item.counted ? "milestone" : "correction", words: item.words, ref: item.source, dedupKey: `${item.key}:${role}:${now}` });
+    }
+  }
+  if (complete) {
+    for (const row of rows) {
+      if (!row.active || seen.has(row.dedupKey) || row.role === "milestone") continue;
+      await ctx.db.patch(row._id, { active: false, value: 0, observedAt: now, correction: { at: now, words: "No longer found in the records, so it no longer counts." } });
+    }
+  }
+  // A partial read keeps what earlier reads counted and this one didn't reach.
+  const kept = complete ? 0 : rows.filter((row) => row.active && row.role === "counted" && !seen.has(row.dedupKey)).length;
+  return items.filter((item) => item.counted).length + kept;
+}
+
+/**
+ * Marketing: bookings through a launched campaign's own link since the start, each once. Ready and live campaigns
+ * are never counted. With nothing live and something ready, the Owner's launch is what's needed: that's the blocker,
+ * and Marketing isn't woken to wait on it. The Owner approved the campaign themselves, so it isn't noticed again.
+ */
+async function reconcileMarketing(ctx: MutationCtx, objective: Doc<"objectives">, now: number): Promise<{ actual: number; partial: boolean; blocker?: NonNullable<Doc<"objectives">["blocker"]> }> {
+  const read = await campaignBookings(ctx, objective.companyId, objective.activated?.at ?? now);
+  const actual = await reconcileItems(
+    ctx,
+    objective,
+    read.booked.map((row) => ({ key: `booked:${row.key}`, source: row.source, counted: row.counted, words: row.words, at: row.at, via: `Campaign: ${row.campaign}` })),
+    !read.partial,
+    now,
+  );
+  const blocker =
+    read.stages.ready && !read.stages.live
+      ? { words: `${read.stages.ready} ${read.stages.ready === 1 ? "campaign is" : "campaigns are"} ready for you to launch on Meta or Google. Nothing can be booked through a campaign until one is live.`, href: "/app/agents/marketing" }
+      : undefined;
+  return { actual, partial: read.partial, blocker };
+}
+
+/** Prospector: each business's first walkthrough after its handoff, once. A closed outreach gate is the blocker. */
+async function reconcileProspector(ctx: MutationCtx, objective: Doc<"objectives">, now: number): Promise<{ actual: number; partial: boolean; blocker?: NonNullable<Doc<"objectives">["blocker"]> }> {
+  const read = await walkthroughsSince(ctx, objective.companyId, objective.activated?.at ?? now);
+  const actual = await reconcileItems(
+    ctx,
+    objective,
+    read.rows.map((row) => ({ key: `walkthrough:${row.organizationId}`, source: { table: "assessments", id: row.assessmentId }, counted: row.counted, words: row.words, at: row.at, via: "Prospector, then Sales" })),
+    !read.partial,
+    now,
+  );
+  const settings = await ctx.db
+    .query("prospectorSettings")
+    .withIndex("by_company", (q) => q.eq("companyId", objective.companyId))
+    .first();
+  const gate = outreachGate(settings, now);
+  return { actual, partial: read.partial, blocker: gate ? { words: gate, href: "/app/agents/prospector/strategy" } : undefined };
+}
+
 /** An amount on the objective's own unit, for people. */
 export function amountOf(objective: Pick<Doc<"objectives">, "metric">, value: number): string {
   return objective.metric.unit === "cents" ? dollars(value) : objective.metric.unit === "%" ? `${value}%` : String(value);
@@ -391,7 +549,236 @@ export function amountOf(objective: Pick<Doc<"objectives">, "metric">, value: nu
 function continuesWords(kind: Doc<"objectiveRevisions">["scope"]["kind"]): string {
   if (kind === SALES_KIND) return "Quotes and recurring service already under way carry on as they are; nothing is cancelled.";
   if (kind === RETENTION_KIND) return "Return conversations already open carry on as cases; nothing is cancelled.";
+  if (kind === MARKETING_KIND) return "Campaigns you launched keep running on your own ad accounts until you end them; nothing is paused or cancelled.";
+  if (kind === PROSPECTOR_KIND) return "Conversations already under way follow Prospector's and Sales' own rules; nothing is cancelled.";
   return "Anything still in progress, like onboarding already started, continues on its own; nothing is cancelled.";
+}
+
+/** What one check of a standard found, the same shape for every standard so they're judged and shown alike. */
+type StandardRead = {
+  level: ReturnType<typeof levelOf>;
+  /** Open exceptions now: shown apart from the level, never erasing a recorded result. */
+  exceptions: number;
+  blocker?: NonNullable<Doc<"objectives">["blocker"]>;
+  below: { words: string; headline: string; summary: string };
+  /** Exception alerts, each sent once (its key). */
+  alerts: { key: string; headline: string; summary: string }[];
+  endWords: string;
+  next: number | null;
+  truncated: boolean;
+  partialWords: string;
+  /** Standards that record checks up to a moment keep a cursor. */
+  usesCursor: boolean;
+  /** Whether the lead agent has work only it would pick up now. */
+  wake: boolean;
+};
+
+async function readDispatch(ctx: MutationCtx, objective: Doc<"objectives">, scope: Extract<Doc<"objectiveRevisions">["scope"], { kind: "dispatch.coverage" }>, now: number): Promise<StandardRead> {
+  const { level, soon, truncated } = await reconcileDispatch(ctx, objective, scope, now);
+  const shortage = await openShortage(ctx, objective.companyId);
+  return {
+    level,
+    exceptions: soon.uncovered.length,
+    blocker: soon.noOffer.length
+      ? { words: `${soon.noOffer.length} ${soon.noOffer.length === 1 ? "visit" : "visits"} inside ${scope.leadHours} hours ${soon.noOffer.length === 1 ? "has" : "have"} no cleaner and no offer out.`, href: "/app/agents/dispatch", ref: { table: "jobs", id: soon.noOffer[0]._id as string } }
+      : undefined,
+    below: {
+      words: `Coverage is ${level.level}% over the last ${scope.windowDays} days, under the ${objective.target}% standard.${shortage ? ` Dispatch sees a staffing shortage (${shortage.title}); any staffing request goes through Dispatch's usual handoff to Recruiter.` : ""}`,
+      headline: `Coverage below standard: ${level.level}%`,
+      summary: `${level.covered} of ${level.eligible} visits were covered ${scope.leadHours} hours ahead in the last ${scope.windowDays} days.`,
+    },
+    alerts: soon.noOffer.slice(0, 5).map((job) => ({ key: `nooffer:${job._id}:${job.startsAt}`, headline: "A visit soon has no cleaner", summary: `A visit inside ${scope.leadHours} hours has no accepted cleaner and no offer out.` })),
+    endWords: `The end date passed at ${level.level ?? "—"}% over the last ${scope.windowDays} days. Dispatch keeps covering visits as it always does.`,
+    next: await nextCheckpoint(ctx, objective.companyId, scope.leadHours, now),
+    truncated,
+    partialWords: "More than 500 visits reached their checkpoint at once; the rest are checked next time.",
+    usesCursor: true,
+    wake: soon.noOffer.length > 0,
+  };
+}
+
+/** The level over the window, from recorded evidence only, so a later change never rewrites an earlier result. */
+async function recordedLevel(ctx: MutationCtx, objectiveId: Id<"objectives">, windowDays: number, now: number) {
+  const windowStart = now - windowDays * DAY_MS;
+  const recent = await ctx.db
+    .query("objectiveEvidence")
+    .withIndex("by_objective_observed", (q) => q.eq("objectiveId", objectiveId).gte("observedAt", windowStart - 7 * DAY_MS))
+    .take(2000);
+  const inWindow = recent.filter((row) => row.eventAt > windowStart && row.active && row.role !== "milestone");
+  return levelOf(inWindow.map((row) => ({ covered: row.value === 1, late: row.role === "excluded" })));
+}
+
+async function seenEvidence(ctx: MutationCtx, objectiveId: Id<"objectives">, dedupKey: string): Promise<boolean> {
+  const row = await ctx.db
+    .query("objectiveEvidence")
+    .withIndex("by_objective_dedup", (q) => q.eq("objectiveId", objectiveId).eq("dedupKey", dedupKey))
+    .first();
+  return row !== null;
+}
+
+/**
+ * Care: each routine request is judged once its result is known (answered, or past its time with no reply) and the
+ * result stands. Requests still inside their time are watched, not judged. Complaints, urgent requests and requests
+ * your team entered are recorded as left out, with why.
+ */
+async function readCare(ctx: MutationCtx, objective: Doc<"objectives">, company: Doc<"companies">, scope: Extract<Doc<"objectiveRevisions">["scope"], { kind: "care.first_response" }>, now: number): Promise<StandardRead> {
+  const hours = businessSettingsOf(company).hours;
+  const tz = company.timezone;
+  const since = Math.max(objective.activated?.at ?? now, now - 14 * DAY_MS);
+  const { rows, truncated } = await careRequestsSince(ctx, objective.companyId, since);
+  const when = (at: number) => new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: tz }).format(new Date(at));
+  const overdue: Doc<"careRequests">[] = [];
+  const withPeople: Doc<"careRequests">[] = [];
+  let wake = false;
+  let next: number | null = null;
+  for (const row of rows) {
+    const key = `request:${row.request._id}`;
+    const words = `Request ${when(row.request.createdAt)}`;
+    if (row.excluded !== null) {
+      if (!(await seenEvidence(ctx, objective._id, key))) {
+        await ctx.db.insert("objectiveEvidence", { companyId: objective.companyId, objectiveId: objective._id, dedupKey: key, source: { table: "careRequests", id: row.request._id }, role: "excluded", words: `${words}: ${row.excluded}`, value: 0, eventAt: row.request.createdAt, observedAt: now, active: true });
+      }
+      continue;
+    }
+    const judged = judgeRequest({ requestId: row.request._id, createdAt: row.request.createdAt, repliedAt: row.repliedAt, reopened: row.request.reopened.length }, scope.minutes, hours, tz, now);
+    if (judged.state === "waiting") {
+      // Halfway with nobody on it: Customer Care is woken. Waiting on a person: that's the blocker.
+      const half = dueAfter(row.request.createdAt, Math.max(1, Math.floor(scope.minutes / 2)), hours, tz);
+      if (row.request.status === "waiting_owner" || row.request.status === "waiting_team") withPeople.push(row.request);
+      else if (row.request.status === "new" && half !== null && now >= half) wake = true;
+      const upcoming = half !== null && half > now ? half : judged.dueAt;
+      if (upcoming !== null) next = next === null ? upcoming : Math.min(next, upcoming);
+      continue;
+    }
+    if (judged.state === "missed" && row.repliedAt === null) overdue.push(row.request);
+    if (await seenEvidence(ctx, objective._id, key)) continue;
+    const reopened = row.request.reopened.length ? ` Reopened ${row.request.reopened.length === 1 ? "once" : `${row.request.reopened.length} times`} since.` : "";
+    const took = judged.minutes === null ? "" : ` (${minutesWords(judged.minutes)})`;
+    await ctx.db.insert("objectiveEvidence", {
+      companyId: objective.companyId,
+      objectiveId: objective._id,
+      dedupKey: key,
+      source: { table: "careRequests", id: row.request._id },
+      role: "counted",
+      words: judged.state === "within" ? `${words}: first reply in time${took}.${reopened}` : row.repliedAt === null ? `${words}: no reply within ${minutesWords(scope.minutes)}.` : `${words}: first reply late${took}.${reopened}`,
+      value: judged.state === "within" ? 1 : 0,
+      eventAt: row.request.createdAt,
+      observedAt: now,
+      active: true,
+    });
+    if (judged.state === "missed") await logEvent(ctx, objective, { type: "missed", words: `A client request from ${when(row.request.createdAt)} didn't get a first reply within ${minutesWords(scope.minutes)}.`, ref: { table: "careRequests", id: row.request._id }, dedupKey: `missed:${key}` });
+  }
+  const level = await recordedLevel(ctx, objective._id, scope.windowDays, now);
+  const needPeople = [...withPeople, ...overdue.filter((request) => request.status === "waiting_owner" || request.status === "waiting_team")];
+  return {
+    level,
+    exceptions: overdue.length,
+    blocker: needPeople.length
+      ? { words: `${needPeople.length} client ${needPeople.length === 1 ? "request is" : "requests are"} waiting on your team for a first reply.`, href: "/app/agents/customer-care", ref: { table: "careRequests", id: needPeople[0]._id as string } }
+      : undefined,
+    below: {
+      words: `${level.level}% of routine requests had a first reply within ${minutesWords(scope.minutes)} over the last ${scope.windowDays} days, under the ${objective.target}% standard.`,
+      headline: `Response times below standard: ${level.level}%`,
+      summary: `${level.covered} of ${level.eligible} routine client requests had a first reply within ${minutesWords(scope.minutes)} in the last ${scope.windowDays} days.`,
+    },
+    alerts: overdue.slice(0, 3).map((request) => ({ key: `overdue:${request._id}`, headline: "A client is waiting past your response time", summary: `A routine request from ${when(request.createdAt)} has had no reply for more than ${minutesWords(scope.minutes)}.` })),
+    endWords: `The end date passed at ${level.level ?? "—"}% over the last ${scope.windowDays} days. Customer Care keeps answering requests as it always does.`,
+    next,
+    truncated,
+    partialWords: "More than 1,000 client requests changed at once; the rest are read next time.",
+    usesCursor: false,
+    wake,
+  };
+}
+
+/**
+ * Quality: each done visit is judged once, at its checkpoint (done + the hours), from its latest review, and the
+ * result stands. Visits whose checkpoint passed without a complete review are the open exceptions.
+ */
+async function readQuality(ctx: MutationCtx, objective: Doc<"objectives">, scope: Extract<Doc<"objectiveRevisions">["scope"], { kind: "quality.review_coverage" }>, now: number): Promise<StandardRead> {
+  const since = objective.activated?.at ?? now;
+  const from = objective.cursorAt ?? since;
+  const { checks, next, truncated } = await qualityChecks(ctx, objective.companyId, scope.hours, since, from, now);
+  const when = (at: number) => new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: objective.timezone }).format(new Date(at));
+  for (const check of checks) {
+    const key = `visit:${check.jobId}:${check.doneAt}`;
+    if (await seenEvidence(ctx, objective._id, key)) continue;
+    await ctx.db.insert("objectiveEvidence", {
+      companyId: objective.companyId,
+      objectiveId: objective._id,
+      dedupKey: key,
+      source: { table: "jobs", id: check.jobId },
+      role: check.state === "left_out" ? "excluded" : "counted",
+      words: `Visit ${when(check.doneAt)}: ${check.words}`,
+      value: check.state === "reviewed" ? 1 : 0,
+      eventAt: check.checkpoint,
+      observedAt: now,
+      active: true,
+    });
+    if (check.state === "exception") await logEvent(ctx, objective, { type: "missed", words: `Visit ${when(check.doneAt)}: ${check.words}`, ref: { table: "jobs", id: check.jobId }, dedupKey: `missed:${key}` });
+  }
+  const level = await recordedLevel(ctx, objective._id, scope.windowDays, now);
+  const windowStart = now - scope.windowDays * DAY_MS;
+  const missedRows = (
+    await ctx.db
+      .query("objectiveEvidence")
+      .withIndex("by_objective_observed", (q) => q.eq("objectiveId", objective._id).gte("observedAt", windowStart - 7 * DAY_MS))
+      .take(2000)
+  ).filter((row) => row.eventAt > windowStart && row.active && row.role === "counted" && row.value === 0);
+  const open = await openExceptions(ctx, objective.companyId, missedRows.map((row) => row.source.id as Id<"jobs">), scope.hours);
+  return {
+    level,
+    exceptions: open.length,
+    below: {
+      words: `${level.level}% of done visits were reviewed within ${scope.hours} hours with complete evidence over the last ${scope.windowDays} days, under the ${objective.target}% standard.`,
+      headline: `Visit reviews below standard: ${level.level}%`,
+      summary: `${level.covered} of ${level.eligible} done visits were reviewed within ${scope.hours} hours with the evidence your standard asks for in the last ${scope.windowDays} days.`,
+    },
+    alerts: [],
+    endWords: `The end date passed at ${level.level ?? "—"}% over the last ${scope.windowDays} days. Quality keeps reviewing visits as it always does.`,
+    next,
+    truncated,
+    partialWords: "More than 1,000 visits were read at once; the rest are checked next time.",
+    usesCursor: true,
+    wake: open.length > 0,
+  };
+}
+
+/** Judges a standard from what one check found: health, the blocker, exception alerts, the next check, waking the lead. */
+async function settleStandard(ctx: MutationCtx, objective: Doc<"objectives">, revision: Doc<"objectiveRevisions">, read: StandardRead, now: number, off: string | null, approvalBlocker: Doc<"objectives">["blocker"], deadlinePassed: boolean): Promise<void> {
+  const { level } = read;
+  const actual = level.level ?? 0;
+  const standing = { counted: level.covered, eligible: level.eligible, excluded: level.late, exceptions: read.exceptions };
+  if (deadlinePassed) {
+    await ctx.db.patch(objective._id, { actual, measuredAt: now, ...(read.usesCursor ? { cursorAt: now } : {}), standing });
+    const result = level.level === null ? "unverified" : level.level >= objective.target ? "achieved" : "missed";
+    await close(ctx, { ...objective, actual }, result, read.endWords);
+    return;
+  }
+  const health = off ? "blocked" : approvalBlocker ? "blocked" : standardHealth(level.level, level.eligible, objective.target);
+  const blocker = off ? { words: off } : (approvalBlocker ?? read.blocker);
+  if (level.level !== null && level.eligible >= MIN_CHECKS && level.level < objective.target) {
+    const day = Math.floor(now / DAY_MS);
+    const fresh = await logEvent(ctx, objective, { type: "health", words: read.below.words, dedupKey: `below:${day}` });
+    if (fresh) await notify(ctx, objective, { kind: "needs_information", headline: read.below.headline, summary: read.below.summary, key: `below:${day}` });
+  }
+  for (const alert of read.alerts) await notify(ctx, objective, { kind: "needs_information", headline: alert.headline, summary: alert.summary, key: alert.key });
+  if (read.truncated) await logEvent(ctx, objective, { type: "partial", words: read.partialWords, dedupKey: `partial:${Math.floor(now / DAY_MS)}` });
+  const nextCheckAt = Math.min(read.next ?? Number.MAX_SAFE_INTEGER, now + CHECK_EVERY_MS, objective.deadlineAt ?? Number.MAX_SAFE_INTEGER);
+  await ctx.db.patch(objective._id, {
+    actual,
+    measuredAt: now,
+    ...(read.usesCursor ? { cursorAt: read.truncated ? objective.cursorAt : now } : {}),
+    standing,
+    health,
+    blocker,
+    nextCheckAt,
+    updatedAt: now,
+  });
+  // An exact wake-up at the next moment something is due, so each result is judged at its mark, not the next sweep.
+  if (nextCheckAt - now < CHECK_EVERY_MS) await ctx.scheduler.runAt(nextCheckAt, internal.objectives.evaluateNow, { objectiveId: objective._id, reason: "checkpoint", expectedAt: nextCheckAt });
+  if (!off && read.wake) await dispatchDue(ctx, (await ctx.db.get(objective._id))!, revision, now);
+  await ctx.db.patch(objective._id, { leaseUntil: undefined });
 }
 
 /**
@@ -414,55 +801,17 @@ export async function evaluate(ctx: MutationCtx, objectiveId: Id<"objectives">, 
   const approvalBlocker = approval ? { words: `Waiting for your decision: ${approval.summary}`, href: "/app/approvals", ref: { table: "approvals", id: approval._id as string } } : undefined;
   const deadlinePassed = objective.deadlineAt !== undefined && now >= objective.deadlineAt;
 
-  if (revision.scope.kind === DISPATCH_KIND) {
-    const scope = revision.scope;
-    const { level, soon, truncated } = await reconcileDispatch(ctx, objective, scope, now);
-    const actual = level.level ?? 0;
-    if (deadlinePassed) {
-      await ctx.db.patch(objective._id, { actual, measuredAt: now, cursorAt: now, standing: { counted: level.covered, eligible: level.eligible, excluded: level.late, exceptions: soon.uncovered.length } });
-      const result = level.level === null ? "unverified" : level.level >= objective.target ? "achieved" : "missed";
-      await close(ctx, { ...objective, actual }, result, `The end date passed at ${level.level ?? "—"}% over the last ${scope.windowDays} days. Dispatch keeps covering visits as it always does.`);
-      return;
-    }
-    const health = off ? "blocked" : approvalBlocker ? "blocked" : standardHealth(level.level, level.eligible, objective.target);
-    const shortage = await openShortage(ctx, objective.companyId);
-    const blocker = off
-      ? { words: off }
-      : (approvalBlocker ??
-        (soon.noOffer.length
-          ? { words: `${soon.noOffer.length} ${soon.noOffer.length === 1 ? "visit" : "visits"} inside ${scope.leadHours} hours ${soon.noOffer.length === 1 ? "has" : "have"} no cleaner and no offer out.`, href: "/app/agents/dispatch", ref: { table: "jobs", id: soon.noOffer[0]._id as string } }
-          : undefined));
-    if (level.level !== null && level.eligible >= MIN_CHECKS && level.level < objective.target) {
-      const day = Math.floor(now / DAY_MS);
-      const fresh = await logEvent(ctx, objective, { type: "health", words: `Coverage is ${level.level}% over the last ${scope.windowDays} days, under the ${objective.target}% standard.${shortage ? ` Dispatch sees a staffing shortage (${shortage.title}); any staffing request goes through Dispatch's usual handoff to Recruiter.` : ""}`, dedupKey: `below:${day}` });
-      if (fresh) await notify(ctx, objective, { kind: "needs_information", headline: `Coverage below standard: ${level.level}%`, summary: `${level.covered} of ${level.eligible} visits were covered ${scope.leadHours} hours ahead in the last ${scope.windowDays} days.`, key: `below:${day}` });
-    }
-    for (const job of soon.noOffer.slice(0, 5)) {
-      await notify(ctx, objective, { kind: "needs_information", headline: "A visit soon has no cleaner", summary: `A visit inside ${scope.leadHours} hours has no accepted cleaner and no offer out.`, key: `nooffer:${job._id}:${job.startsAt}` });
-    }
-    if (truncated) await logEvent(ctx, objective, { type: "partial", words: "More than 500 visits reached their checkpoint at once; the rest are checked next time.", dedupKey: `partial:${Math.floor(now / DAY_MS)}` });
-    const next = await nextCheckpoint(ctx, objective.companyId, scope.leadHours, now);
-    const nextCheckAt = Math.min(next ?? Number.MAX_SAFE_INTEGER, now + CHECK_EVERY_MS, objective.deadlineAt ?? Number.MAX_SAFE_INTEGER);
-    await ctx.db.patch(objective._id, {
-      actual,
-      measuredAt: now,
-      cursorAt: truncated ? objective.cursorAt : now,
-      standing: { counted: level.covered, eligible: level.eligible, excluded: level.late, exceptions: soon.uncovered.length },
-      health,
-      blocker,
-      nextCheckAt,
-      updatedAt: now,
-    });
-    // An exact wake-up at the next checkpoint, so each visit is judged at its mark rather than at the next sweep.
-    if (nextCheckAt - now < CHECK_EVERY_MS) await ctx.scheduler.runAt(nextCheckAt, internal.objectives.evaluateNow, { objectiveId: objective._id, reason: "checkpoint", expectedAt: nextCheckAt });
-    if (!off && soon.noOffer.length) await dispatchDue(ctx, (await ctx.db.get(objective._id))!, revision, now);
-    await ctx.db.patch(objective._id, { leaseUntil: undefined });
+  const scope = revision.scope;
+  if (scope.kind === DISPATCH_KIND || scope.kind === CARE_KIND || scope.kind === QUALITY_KIND) {
+    const read = scope.kind === DISPATCH_KIND ? await readDispatch(ctx, objective, scope, now) : scope.kind === CARE_KIND ? await readCare(ctx, objective, company, scope, now) : await readQuality(ctx, objective, scope, now);
+    await settleStandard(ctx, objective, revision, read, now, off, approvalBlocker, deadlinePassed);
     return;
   }
 
   let actual = objective.actual;
   let measured = objective.measuredAt !== undefined;
   let partial = false;
+  let kindBlocker: Doc<"objectives">["blocker"] = undefined;
   if (revision.scope.kind === RECRUITER_KIND) {
     actual = await reconcileRecruiter(ctx, objective, company, revision, now);
     measured = true;
@@ -471,6 +820,12 @@ export async function evaluate(ctx: MutationCtx, objectiveId: Id<"objectives">, 
     measured = true;
   } else if (revision.scope.kind === RETENTION_KIND) {
     ({ actual, partial } = await reconcileRetention(ctx, objective, revision.scope, now));
+    measured = true;
+  } else if (revision.scope.kind === MARKETING_KIND) {
+    ({ actual, partial, blocker: kindBlocker } = await reconcileMarketing(ctx, objective, now));
+    measured = true;
+  } else if (revision.scope.kind === PROSPECTOR_KIND) {
+    ({ actual, partial, blocker: kindBlocker } = await reconcileProspector(ctx, objective, now));
     measured = true;
   }
   if (partial) await logEvent(ctx, objective, { type: "partial", words: "The company has more records than one check reads, so this check read them in part.", dedupKey: `partial:${Math.floor(now / DAY_MS)}` });
@@ -488,11 +843,33 @@ export async function evaluate(ctx: MutationCtx, objectiveId: Id<"objectives">, 
     return;
   }
 
-  const blocker = off ? { words: off } : approvalBlocker;
+  const blocker = off ? { words: off } : (approvalBlocker ?? kindBlocker);
   const health = healthOf({ actual, target: objective.target, startedAt: objective.activated?.at ?? objective.createdAt, deadlineAt: objective.deadlineAt, now, blocked: Boolean(blocker) });
   if (actual > objective.actual && objective.actual === 0) {
     const first = await logEvent(ctx, objective, { type: "first_value", words: "First verified result.", dedupKey: "first_value" });
     if (first) await notify(ctx, objective, { kind: "first_result", headline: `First result: ${objective.title}`, summary: `${amountOf(objective, actual)} of ${amountOf(objective, objective.target)} verified so far.`, key: "first_value" });
+  }
+  // Behind its pace: one concrete change is suggested for a person to review (lib/objectives/reassess.ts). It is
+  // never applied here; it goes through the normal change preview, which re-checks permissions and the plan.
+  const suggestion = recommend({
+    kind: objective.kind,
+    type: objective.type,
+    health,
+    actual,
+    target: objective.target,
+    startedAt: objective.activated?.at ?? objective.createdAt,
+    deadlineAt: objective.deadlineAt,
+    now,
+    timezone: objective.timezone,
+    allowDiscounts: revision.scope.kind === SALES_KIND ? revision.scope.allowDiscounts : undefined,
+    amount: (value) => amountOf(objective, value),
+  });
+  const same = suggestion && objective.recommendation?.words === suggestion.words && objective.recommendation.revision === revision.revision;
+  const recommendation = suggestion ? { words: suggestion.words, ...(suggestion.change ? { change: suggestion.change } : {}), revision: revision.revision, at: same ? objective.recommendation!.at : now } : undefined;
+  if (suggestion && !same) {
+    await logEvent(ctx, objective, { type: "suggestion", words: `Suggested: ${suggestion.words}`, dedupKey: `suggestion:${revision.revision}:${Math.floor(now / DAY_MS)}` });
+    // Once per plan version; the words stay on the page, so a notice never carries an amount.
+    if (suggestion.change) await notify(ctx, objective, { kind: "needs_information", headline: `A change is suggested: ${objective.kind.startsWith("sales.") || objective.kind.startsWith("retention.") ? "a revenue objective" : objective.title}`, summary: "It's behind its pace. Open the objective to review the suggested change; nothing changes until you confirm it.", key: `suggestion:${revision.revision}` });
   }
   // A decision the run is waiting on already reaches the person as an approval notice; it is shown here as the blocker, not noticed twice.
   if (health !== objective.health && (health === "behind" || health === "at_risk")) {
@@ -503,10 +880,12 @@ export async function evaluate(ctx: MutationCtx, objectiveId: Id<"objectives">, 
     measuredAt: now,
     health,
     blocker,
+    recommendation,
     nextCheckAt: Math.min(now + CHECK_EVERY_MS, objective.deadlineAt ?? Number.MAX_SAFE_INTEGER),
     updatedAt: now,
   });
-  if (!off) {
+  // A lead held up by the Owner's own step (a launch, Prospector's setup) isn't woken to wait on it.
+  if (!off && !kindBlocker) {
     const current = (await ctx.db.get(objective._id))!;
     await dispatchDue(ctx, current, revision, now);
   }

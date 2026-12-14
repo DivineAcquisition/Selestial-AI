@@ -10,7 +10,12 @@ import { cancelObjective, objectiveHref, ownedObjective, pauseObjective, resumeO
 import { currentRevision } from "../objectives/engine";
 import { HEALTH_WORDS, RESULT_WORDS } from "../objectives/lifecycle";
 import { planFor, type ObjectiveRequest } from "../objectives/plan";
+import { CARE_KIND } from "../objectives/care";
 import { DISPATCH_KIND } from "../objectives/dispatch";
+import { explainWhy } from "../objectives/reassess";
+import { MARKETING_KIND } from "../objectives/marketing";
+import { PROSPECTOR_KIND } from "../objectives/prospector";
+import { QUALITY_KIND } from "../objectives/quality";
 import { RECRUITER_KIND } from "../objectives/recruiter";
 import { RETENTION_KIND } from "../objectives/retention";
 import { dollars, SALES_KIND } from "../objectives/sales";
@@ -30,6 +35,17 @@ function requestFrom(args: Record<string, unknown>): ObjectiveRequest | string {
     const deadline = typeof args.date === "string" && args.date ? { kind: "date" as const, date: args.date } : typeof args.days === "number" ? { kind: "days" as const, days: args.days } : undefined;
     return { kind: DISPATCH_KIND, target: Number(args.target), ...(typeof args.leadHours === "number" ? { leadHours: args.leadHours } : {}), ...(deadline ? { deadline } : {}), ...(typeof args.request === "string" ? { request: args.request } : {}) };
   }
+  if (args.kind === MARKETING_KIND || args.kind === PROSPECTOR_KIND) {
+    const deadline = typeof args.date === "string" && args.date ? { kind: "date" as const, date: args.date } : typeof args.days === "number" ? { kind: "days" as const, days: args.days } : null;
+    if (!deadline) return "Ask when this should be done by (a date or a number of days).";
+    return { kind: args.kind, target: Number(args.target), deadline, ...(typeof args.request === "string" ? { request: args.request } : {}) };
+  }
+  if (args.kind === CARE_KIND || args.kind === QUALITY_KIND) {
+    const deadline = typeof args.date === "string" && args.date ? { kind: "date" as const, date: args.date } : typeof args.days === "number" ? { kind: "days" as const, days: args.days } : undefined;
+    const rest = { ...(deadline ? { deadline } : {}), ...(typeof args.request === "string" ? { request: args.request } : {}) };
+    if (args.kind === CARE_KIND) return { kind: CARE_KIND, target: Number(args.target), ...(typeof args.minutes === "number" ? { minutes: args.minutes } : {}), ...rest };
+    return { kind: QUALITY_KIND, target: Number(args.target), ...(typeof args.hours === "number" ? { hours: args.hours } : {}), ...rest };
+  }
   if (args.kind === SALES_KIND || args.kind === RETENTION_KIND) {
     const deadline = typeof args.date === "string" && args.date ? { kind: "date" as const, date: args.date } : typeof args.days === "number" ? { kind: "days" as const, days: args.days } : null;
     if (!deadline) return "Ask when this should be done by (a date or a number of days).";
@@ -39,11 +55,11 @@ function requestFrom(args: Record<string, unknown>): ObjectiveRequest | string {
     const request = typeof args.request === "string" ? { request: args.request } : {};
     if (args.kind === SALES_KIND) {
       if (args.mode !== "add" && args.mode !== "reach") return 'Ask whether they mean adding that much ("add $5,000") or reaching that total ("reach $40,000").';
-      return { kind: SALES_KIND, mode: args.mode, amountCents, deadline, ...(typeof args.allowDiscounts === "boolean" ? { allowDiscounts: args.allowDiscounts } : {}), ...request };
+      return { kind: SALES_KIND, mode: args.mode, amountCents, deadline, ...(typeof args.allowDiscounts === "boolean" ? { allowDiscounts: args.allowDiscounts } : {}), ...(args.team === true ? { team: true } : {}), ...request };
     }
     return { kind: RETENTION_KIND, amountCents, deadline, ...(typeof args.inactiveDays === "number" ? { inactiveDays: args.inactiveDays } : {}), ...(typeof args.discountCeiling === "number" ? { discountCeiling: args.discountCeiling } : {}), ...request };
   }
-  if (args.kind !== RECRUITER_KIND) return "That kind of objective can't be planned here yet: hiring, visit coverage, recurring revenue and winning back past customers can.";
+  if (args.kind !== RECRUITER_KIND) return "That kind of objective can't be planned here yet: hiring, visit coverage, response times, visit reviews, recurring revenue, winning back past customers, bookings from campaigns and commercial walkthroughs can.";
   const target = Number(args.target);
   const deadline = typeof args.date === "string" && args.date ? { kind: "date" as const, date: args.date } : typeof args.days === "number" ? { kind: "days" as const, days: args.days } : null;
   if (!deadline) return "Ask when this should be done by (a date or a number of days).";
@@ -73,20 +89,23 @@ export const OBJECTIVE_TOOLS: ChatTool[] = [
     name: "plan_objective",
     label: "Planning the objective",
     description:
-      "Turn a measurable outcome the person asked the team to reach into a plan card, from the company's own records. Kinds: recruiter.ready_cleaners (get N new cleaners ready by a date: target = N, and days or date are required) and dispatch.coverage (keep P% of visits covered H hours ahead, ongoing: target = P, leadHours = H, default 48; days or date only if they gave an end), sales.net_recurring (recurring monthly service value: amount in dollars, mode 'add' for 'add $5,000' or 'reach' for 'reach $40,000 total'; ask which if unclear; days or date required) and retention.recovered_bookings (win back past customers: amount in dollars of bookings, inactiveDays default 60, discountCeiling in percent, default 0; days or date required). Revenue objectives are the Owner's. Call it only when the person asked for something to be accomplished, not for a question. Never invent a number or a date. If the answer comes back with a question, ask the person that one question with its choices, then call again with the answer. When the plan is complete it is saved as a draft that runs nothing; the card lets the person review and start it.",
+      "Turn a measurable outcome the person asked the team to reach into a plan card, from the company's own records. Kinds: recruiter.ready_cleaners (get N new cleaners ready by a date: target = N, and days or date are required) and dispatch.coverage (keep P% of visits covered H hours ahead, ongoing: target = P, leadHours = H, default 48; days or date only if they gave an end), sales.net_recurring (recurring monthly service value: amount in dollars, mode 'add' for 'add $5,000' or 'reach' for 'reach $40,000 total'; ask which if unclear; days or date required) and retention.recovered_bookings (win back past customers: amount in dollars of bookings, inactiveDays default 60, discountCeiling in percent, default 0; days or date required), care.first_response (answer P% of routine client requests within M business minutes, ongoing: target = P, minutes = M, default 30) and quality.review_coverage (review P% of completed visits within H hours with complete evidence, ongoing: target = P, hours = H, default 24), marketing.campaign_bookings (get N bookings through the company's own campaigns by a date: target = N; Marketing drafts, the Owner launches) and prospector.walkthroughs (book N first walkthroughs with new commercial accounts by a date: target = N). Revenue objectives are the Owner's. Call it only when the person asked for something to be accomplished, not for a question. Never invent a number or a date. If the answer comes back with a question, ask the person that one question with its choices, then call again with the answer. When the plan is complete it is saved as a draft that runs nothing; the card lets the person review and start it.",
     kind: "draft",
     minimumRole: "manager",
     input: {
       type: "object",
       properties: {
-        kind: { type: "string", enum: [RECRUITER_KIND, DISPATCH_KIND, SALES_KIND, RETENTION_KIND] },
-        target: { type: "number", min: 1, max: 200, optional: true, description: "Hiring: how many new cleaners. Coverage: the percentage (50 to 100)." },
+        kind: { type: "string", enum: [RECRUITER_KIND, DISPATCH_KIND, SALES_KIND, RETENTION_KIND, CARE_KIND, QUALITY_KIND, MARKETING_KIND, PROSPECTOR_KIND] },
+        target: { type: "number", min: 1, max: 200, optional: true, description: "Hiring: how many new cleaners. Campaign bookings or walkthroughs: how many. Coverage, response times and visit reviews: the percentage (50 to 100)." },
         amount: { type: "number", min: 1, max: 1000000, optional: true, description: "Sales and win-back: the amount in dollars, as the person said it." },
         mode: { type: "string", enum: ["add", "reach"], optional: true, description: "Sales only: add that much (net), or reach that total a month." },
         allowDiscounts: { type: "boolean", optional: true, description: "Sales only: whether discounts inside the company's rules are allowed. Default no." },
+        team: { type: "boolean", optional: true, description: "Sales only: the whole team on it (Retention keeps current customers, Marketing prepares demand when quotes are short, Dispatch's capacity is read). Only when the person asks for the team or for growth that needs it." },
         inactiveDays: { type: "number", integer: true, min: 14, max: 730, optional: true, description: "Win-back only: customers with no visit in this many days. Default 60." },
         discountCeiling: { type: "number", min: 0, max: 50, optional: true, description: "Win-back only: the largest discount a return offer may carry, in percent. Default 0." },
         leadHours: { type: "number", integer: true, min: 1, max: 168, optional: true, description: "Coverage only: how many hours ahead a visit must be covered." },
+        minutes: { type: "number", integer: true, min: 5, max: 480, optional: true, description: "Response times only: business minutes to a first reply." },
+        hours: { type: "number", integer: true, min: 1, max: 168, optional: true, description: "Visit reviews only: hours after a visit is done." },
         days: { type: "number", integer: true, min: 1, max: 366, optional: true, description: "Within this many days, on the company's clock." },
         date: { type: "string", optional: true, max: 10, description: "By this date, YYYY-MM-DD." },
         needId: { type: "string", optional: true, max: 64, description: "The hiring role, once the person chose one." },
@@ -178,6 +197,23 @@ export const OBJECTIVE_TOOLS: ChatTool[] = [
           ...(sees ? { verified: show(objective.actual), target: show(objective.target), startingPoint: objective.baseline ? show(objective.baseline.value) : null } : { progress: `${shareOf(objective.actual, objective.target)}% of the way`, amounts: "Shown to the Owner only." }),
           lastReadFromRecords: objective.measuredAt ?? null,
           needsYou: objective.blocker ? say(objective.blocker.words) : null,
+          // The plain answer to "why is it here?" (lib/objectives/reassess.ts). Reading it changes nothing.
+          why: explainWhy({
+            type: objective.type,
+            state: objective.state,
+            health: objective.health,
+            actual: objective.actual,
+            target: objective.target,
+            startedAt: objective.activated?.at,
+            deadlineAt: objective.deadlineAt,
+            now: Date.now(),
+            amount: (value) => String(show(value)),
+            standing: objective.standing,
+            blocker: objective.blocker?.words,
+            recent: events.map((row) => ({ type: row.type, words: row.words })),
+            recommendation: objective.recommendation?.revision === objective.revision ? objective.recommendation.words : undefined,
+          }).map(say),
+          suggestedChange: objective.recommendation?.revision === objective.revision && objective.recommendation.change && sees ? objective.recommendation.change : null,
           recent: events.map((row) => ({ at: row.at, what: say(row.words) })),
         },
         link: { href: objectiveHref(objective._id), label: "Open objective" },
@@ -222,7 +258,7 @@ export const OBJECTIVE_TOOLS: ChatTool[] = [
     name: "change_objective",
     label: "Changing the objective",
     description:
-      "Pause, resume, stop, or change the target, date, availability rule or discounts of an objective (revenue objectives: amount in dollars, allowDiscounts, discountCeiling; changing those is the Owner's). The person approves a preview of what stops, continues or changes first. Stopping an objective cancels nothing else (no applicant, cleaner, booking or message). Ask what they mean first if the scope is unclear.",
+      "Pause, resume, stop, or change the target, date, availability rule, response time, review hours or discounts of an objective (revenue objectives: amount in dollars, allowDiscounts, discountCeiling; changing those is the Owner's). The person approves a preview of what stops, continues or changes first. Stopping an objective cancels nothing else (no applicant, cleaner, booking or message). Ask what they mean first if the scope is unclear.",
     kind: "write",
     minimumRole: "manager",
     confirm: true,
@@ -239,6 +275,9 @@ export const OBJECTIVE_TOOLS: ChatTool[] = [
         date: { type: "string", optional: true, max: 10 },
         minWeekdays: { type: "number", optional: true },
         leadHours: { type: "number", optional: true },
+        minutes: { type: "number", optional: true, description: "Response times: business minutes to a first reply." },
+        hours: { type: "number", optional: true, description: "Visit reviews: hours after a visit is done." },
+        until: { type: "string", optional: true, max: 10, description: "Pause only: resume by itself on this date, YYYY-MM-DD (\"pause until Monday\")." },
         reason: { type: "string", optional: true, max: 300 },
       },
     },
@@ -247,7 +286,7 @@ export const OBJECTIVE_TOOLS: ChatTool[] = [
       if (!objective) return refused("There is no such objective in this company.");
       const bindsTo = stableHash({ objective: objective._id, revision: objective.revision, state: objective.state, args });
       const title = seesAmounts(objective, ctx.role) ? objective.title : maskMoney(objective.title);
-      if (args.action === "pause") return { status: "needs_approval", preview: { summary: `Pause "${title}"`, lines: ["Agent work for it stops at its next step.", "Anything already sent stays sent; other agent work carries on."], bindsTo } };
+      if (args.action === "pause") return { status: "needs_approval", preview: { summary: `Pause "${title}"${typeof args.until === "string" && args.until ? ` until ${args.until}` : ""}`, lines: ["Agent work for it stops at its next step.", ...(typeof args.until === "string" && args.until ? ["It resumes by itself at the start of that day, on the same plan."] : []), "Anything already sent stays sent; other agent work carries on."], bindsTo } };
       if (args.action === "resume") return { status: "needs_approval", preview: { summary: `Resume "${title}"`, lines: ["The team picks up from where it stopped, on the same plan."], bindsTo } };
       if (args.action === "stop") return { status: "needs_approval", preview: { summary: `Stop "${title}"`, lines: ["The objective ends. Nothing it touched is cancelled: bookings, recurring plans, applicants, cleaners and anything already sent stay as they are."], bindsTo } };
       try {
@@ -262,7 +301,7 @@ export const OBJECTIVE_TOOLS: ChatTool[] = [
       if (!objective) return refused("There is no such objective in this company.");
       const who = access(ctx);
       try {
-        if (args.action === "pause") await pauseObjective(ctx, who, { objectiveId: objective._id, note: typeof args.reason === "string" ? args.reason : undefined });
+        if (args.action === "pause") await pauseObjective(ctx, who, { objectiveId: objective._id, note: typeof args.reason === "string" ? args.reason : undefined, until: typeof args.until === "string" && args.until ? args.until : undefined });
         else if (args.action === "resume") await resumeObjective(ctx, who, { objectiveId: objective._id });
         else if (args.action === "stop") await cancelObjective(ctx, who, { objectiveId: objective._id, note: typeof args.reason === "string" ? args.reason : undefined });
         else await reviseObjective(ctx, who, { objectiveId: objective._id, revision: objective.revision, change: changeFrom(args), reason: String(args.reason ?? "Changed in chat"), confirm: true });
@@ -282,5 +321,7 @@ function changeFrom(args: Record<string, unknown>) {
     ...(typeof args.date === "string" && args.date ? { deadline: { kind: "date" as const, date: args.date } } : typeof args.days === "number" ? { deadline: { kind: "days" as const, days: args.days } } : {}),
     ...(typeof args.minWeekdays === "number" ? { minWeekdays: args.minWeekdays } : {}),
     ...(typeof args.leadHours === "number" ? { leadHours: args.leadHours } : {}),
+    ...(typeof args.minutes === "number" ? { minutes: args.minutes } : {}),
+    ...(typeof args.hours === "number" ? { hours: args.hours } : {}),
   };
 }

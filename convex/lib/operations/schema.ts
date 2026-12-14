@@ -68,6 +68,10 @@ export const operationsTables = {
       }),
     ),
     assignedTo: v.optional(v.id("staff")),
+    /** Times it was found again after being resolved (section 29: shown as Reopened while open). */
+    reopens: v.optional(v.number()),
+    /** The release running when it opened or last reopened (SELESTIAL_RELEASE on the backend), when one is set. */
+    release: v.optional(v.string()),
     /** 0 while open; when it was resolved. */
     resolvedAt: v.number(),
     resolvedBy: v.optional(v.union(v.literal("system"), v.id("staff"))),
@@ -113,7 +117,20 @@ export const operationsTables = {
     at: v.number(),
     /** 0 while waiting; when it went out. */
     sentAt: v.number(),
-  }).index("by_sent_at", ["sentAt", "at"]),
+  })
+    .index("by_sent_at", ["sentAt", "at"])
+    .index("by_incident_at", ["incidentId", "at"]),
+
+  /** One row: who staff alerts reach and when, set by a staff admin (lib/operations/alertSettings.ts). */
+  alertSettings: defineTable({
+    minSeverity: v.union(v.literal("critical"), v.literal("high"), v.literal("medium")),
+    /** Absent: every active admin and support member. */
+    recipients: v.optional(v.array(v.id("staff"))),
+    textCritical: v.boolean(),
+    cooldownMinutes: v.number(),
+    updatedBy: v.id("staff"),
+    updatedAt: v.number(),
+  }),
 
   /**
    * One row: whether staff alerts are reaching anyone (convex/operations.ts sendStaffAlerts). An alert is
@@ -162,6 +179,30 @@ export const operationsTables = {
   })
     .index("by_lockdown_company", ["lockdownId", "companyId"])
     .index("by_lockdown", ["lockdownId"]),
+
+  /**
+   * One circuit breaker per Selestial-wide sending provider (convex/lib/providerBreaker.ts): closed while it answers;
+   * open after repeated failures, when sends wait with their content kept and one test send is let through at
+   * `probeAt`; closed again by the first success. Holds no request or answer, only counts, times and one line.
+   */
+  providerBreakers: defineTable({
+    provider: v.string(),
+    state: v.union(v.literal("closed"), v.literal("open")),
+    /** Retryable failures in a row (reset by any success). */
+    failures: v.number(),
+    /** Times it has opened, or a probe has failed, in this outage: sets the wait before the next probe. */
+    opens: v.number(),
+    openedAt: v.optional(v.number()),
+    /** When the next test send may go. */
+    probeAt: v.optional(v.number()),
+    lastFailureAt: v.optional(v.number()),
+    lastSuccessAt: v.optional(v.number()),
+    /** The last failure's first line, without request contents. */
+    lastProblem: v.optional(v.string()),
+    updatedAt: v.number(),
+  })
+    .index("by_provider", ["provider"])
+    .index("by_state", ["state"]),
 
   opsSignals: defineTable({
     /**

@@ -13,6 +13,7 @@ import { cleanerStatusValidator } from "./lib/statuses";
 import { changeRoutineStatus } from "./lib/cleaners/status";
 import { optionalEmail, optionalText, tags, text } from "./lib/text";
 import { payValidator } from "./schema";
+import { assertRoom } from "./lib/subscriptions/limits";
 
 /** Pay is the Owner's. Everyone else sees the cleaner without it. */
 function withoutPay(cleaner: Doc<"cleaners">): Doc<"cleaners"> {
@@ -50,6 +51,8 @@ export const create = managerMutation({
     serviceAreas: v.optional(v.array(v.string())),
   },
   handler: async (ctx, args) => {
+    // A new cleaner starts onboarding, which counts toward the plan's active cleaners.
+    await assertRoom(ctx, ctx.company, "active_cleaners");
     const cleanerId = await ctx.db.insert("cleaners", {
       companyId: ctx.companyId,
       name: text(args.name, "Name", 160),
