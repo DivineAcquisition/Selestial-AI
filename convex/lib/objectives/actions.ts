@@ -12,7 +12,8 @@ import { notFound, userError } from "../errors";
 import { amountOf, baselineFor, close, currentRevision, logEvent } from "./engine";
 import { objectivesOff } from "./guard";
 import { mayMove } from "./lifecycle";
-import { planFor, requestFromRevision, type ObjectiveRequest, type PlanCard } from "./plan";
+import { blocking as blocks, planFor, requestFromRevision, type ObjectiveRequest, type PlanCard } from "./plan";
+import { localInstant } from "../sales/cadence";
 import { CARE_KIND, minutesWords } from "./care";
 import { MARKETING_KIND } from "./marketing";
 import { PROSPECTOR_KIND } from "./prospector";
@@ -101,9 +102,9 @@ export async function startObjective(ctx: MutationCtx, who: Access, args: { obje
   const revision = await currentRevision(ctx, objective);
   if (!revision) notFound();
   // Re-check everything the card said, against the records now.
-  const plan = await planFor(ctx, who, requestFromRevision(revision), Date.now());
+  const plan = await planFor(ctx, who, requestFromRevision(revision), Date.now(), objective._id);
   if (!plan.ok) throw userError(plan.why);
-  const blocking = plan.card.needs.filter((need) => need.kind !== "question");
+  const blocking = plan.card.needs.filter(blocks);
   if (blocking.length) throw userError(blocking[0].words);
   const now = Date.now();
   if (revision.deadlineAt !== undefined && revision.deadlineAt <= now) throw userError("The deadline has passed. Change the date before starting.");
@@ -128,13 +129,43 @@ export async function startObjective(ctx: MutationCtx, who: Access, args: { obje
   return { ok: true as const, already: false };
 }
 
-export async function pauseObjective(ctx: MutationCtx, who: Access, args: { objectiveId: Id<"objectives">; note?: string }) {
+/**
+ * Pauses the objective, until a date if one is given ("pause outreach until Monday"): it resumes by itself at the
+ * start of that day on the company's clock (the sweep, convex/objectives.ts). Pausing stops objective-owned work only;
+ * each agent's own routines carry on as they always do.
+ */
+export async function pauseObjective(ctx: MutationCtx, who: Access, args: { objectiveId: Id<"objectives">; note?: string; until?: string }) {
   const objective = await ownedObjective(ctx, who, args.objectiveId);
-  if (objective.state === "paused") return { ok: true };
-  if (!mayMove(objective.state, "paused")) throw userError("Only an active objective can be paused.");
-  await ctx.db.patch(objective._id, { state: "paused", nextCheckAt: undefined, updatedAt: Date.now() });
-  await logEvent(ctx, objective, { type: "paused", words: `Paused${args.note ? `: ${args.note.slice(0, 200)}` : ""}. Agent work for it stops at its next step; anything already sent stays sent.`, actor: { kind: "member", memberId: who.member._id } });
-  return { ok: true };
+  if (objective.state === "paused" && !args.until) return { ok: true };
+  if (objective.state !== "paused" && !mayMove(objective.state, "paused")) throw userError("Only an active objective can be paused.");
+  const now = Date.now();
+  let resumeAt: number | undefined;
+  if (args.until) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(args.until)) throw userError("Give the date to resume as YYYY-MM-DD.");
+    resumeAt = localInstant(args.until, 0, objective.timezone);
+    if (!(resumeAt > now)) throw userError("The date to resume must be in the future.");
+    if (resumeAt - now > 90 * 24 * 60 * 60 * 1000) throw userError("Pause for at most 90 days; stop it instead if it's no longer needed.");
+    if (objective.deadlineAt !== undefined && resumeAt >= objective.deadlineAt) throw userError("That's on or after the objective's end date. Stop it instead, or change the date first.");
+  }
+  // A paused objective with a resume date waits on the sweep by its next check, which is the resume moment.
+  await ctx.db.patch(objective._id, { state: "paused", nextCheckAt: resumeAt, resumeAt, updatedAt: now });
+  const until = resumeAt ? ` until ${new Intl.DateTimeFormat("en-US", { timeZone: objective.timezone, weekday: "long", month: "short", day: "numeric" }).format(new Date(resumeAt))}` : "";
+  await logEvent(ctx, objective, { type: "paused", words: `Paused${until}${args.note ? `: ${args.note.slice(0, 200)}` : ""}. Agent work for it stops at its next step; anything already sent stays sent.`, actor: { kind: "member", memberId: who.member._id } });
+  return { ok: true, resumeAt: resumeAt ?? null };
+}
+
+/** The sweep's resume of an objective paused until a date. Objectives switched off stay paused, and say why. */
+export async function resumeWhenDue(ctx: MutationCtx, objective: Doc<"objectives">, now: number): Promise<void> {
+  if (objective.state !== "paused" || objective.resumeAt === undefined || objective.resumeAt > now) return;
+  const off = await objectivesOff(ctx, objective.companyId);
+  if (off) {
+    await ctx.db.patch(objective._id, { nextCheckAt: undefined, resumeAt: undefined, updatedAt: now });
+    await logEvent(ctx, objective, { type: "resume_held", words: `Didn't resume on its date: ${off}`, dedupKey: `resume_held:${objective.resumeAt}` });
+    return;
+  }
+  await ctx.db.patch(objective._id, { state: "active", nextCheckAt: now, resumeAt: undefined, updatedAt: now });
+  await logEvent(ctx, objective, { type: "resumed", words: "Resumed on the date set when it was paused.", dedupKey: `resumed:${objective.resumeAt}` });
+  await ctx.scheduler.runAfter(0, internal.objectives.evaluateNow, { objectiveId: objective._id, reason: "resumed" });
 }
 
 export async function resumeObjective(ctx: MutationCtx, who: Access, args: { objectiveId: Id<"objectives"> }) {
@@ -144,7 +175,7 @@ export async function resumeObjective(ctx: MutationCtx, who: Access, args: { obj
   const off = await objectivesOff(ctx, who.companyId);
   if (off) throw userError(off);
   const now = Date.now();
-  await ctx.db.patch(objective._id, { state: "active", nextCheckAt: now, updatedAt: now });
+  await ctx.db.patch(objective._id, { state: "active", nextCheckAt: now, resumeAt: undefined, updatedAt: now });
   await logEvent(ctx, objective, { type: "resumed", words: "Resumed.", actor: { kind: "member", memberId: who.member._id } });
   await ctx.scheduler.runAfter(0, internal.objectives.evaluateNow, { objectiveId: objective._id, reason: "resumed" });
   return { ok: true };
@@ -187,7 +218,7 @@ export async function reviseObjective(ctx: MutationCtx, who: Access, args: { obj
             : was.kind === QUALITY_KIND
               ? { ...was, target: args.change.target ?? was.target, ...(args.change.deadline ? { deadline: args.change.deadline } : {}), hours: args.change.hours ?? was.hours }
               : { ...was, target: args.change.target ?? was.target, ...(args.change.deadline ? { deadline: args.change.deadline } : {}), leadHours: args.change.leadHours ?? was.leadHours };
-  const plan = await planFor(ctx, who, changed, Date.now());
+  const plan = await planFor(ctx, who, changed, Date.now(), objective._id);
   if (!plan.ok) throw userError(plan.why);
   const card = plan.card;
   const changes: string[] = [];
@@ -216,6 +247,8 @@ export async function reviseObjective(ctx: MutationCtx, who: Access, args: { obj
     target: card.target,
     deadlineAt: card.deadline?.at,
     title: card.title.slice(0, 160),
+    // A suggestion was for the plan that just changed.
+    recommendation: undefined,
     ...(objective.state !== "draft" ? { activated: { revision: next, by: who.member._id, at: objective.activated?.at ?? now } } : {}),
     updatedAt: now,
     nextCheckAt: objective.state === "active" ? now : objective.nextCheckAt,

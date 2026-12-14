@@ -12,6 +12,7 @@ import { HEALTH_WORDS, RESULT_WORDS } from "../objectives/lifecycle";
 import { planFor, type ObjectiveRequest } from "../objectives/plan";
 import { CARE_KIND } from "../objectives/care";
 import { DISPATCH_KIND } from "../objectives/dispatch";
+import { explainWhy } from "../objectives/reassess";
 import { MARKETING_KIND } from "../objectives/marketing";
 import { PROSPECTOR_KIND } from "../objectives/prospector";
 import { QUALITY_KIND } from "../objectives/quality";
@@ -54,7 +55,7 @@ function requestFrom(args: Record<string, unknown>): ObjectiveRequest | string {
     const request = typeof args.request === "string" ? { request: args.request } : {};
     if (args.kind === SALES_KIND) {
       if (args.mode !== "add" && args.mode !== "reach") return 'Ask whether they mean adding that much ("add $5,000") or reaching that total ("reach $40,000").';
-      return { kind: SALES_KIND, mode: args.mode, amountCents, deadline, ...(typeof args.allowDiscounts === "boolean" ? { allowDiscounts: args.allowDiscounts } : {}), ...request };
+      return { kind: SALES_KIND, mode: args.mode, amountCents, deadline, ...(typeof args.allowDiscounts === "boolean" ? { allowDiscounts: args.allowDiscounts } : {}), ...(args.team === true ? { team: true } : {}), ...request };
     }
     return { kind: RETENTION_KIND, amountCents, deadline, ...(typeof args.inactiveDays === "number" ? { inactiveDays: args.inactiveDays } : {}), ...(typeof args.discountCeiling === "number" ? { discountCeiling: args.discountCeiling } : {}), ...request };
   }
@@ -99,6 +100,7 @@ export const OBJECTIVE_TOOLS: ChatTool[] = [
         amount: { type: "number", min: 1, max: 1000000, optional: true, description: "Sales and win-back: the amount in dollars, as the person said it." },
         mode: { type: "string", enum: ["add", "reach"], optional: true, description: "Sales only: add that much (net), or reach that total a month." },
         allowDiscounts: { type: "boolean", optional: true, description: "Sales only: whether discounts inside the company's rules are allowed. Default no." },
+        team: { type: "boolean", optional: true, description: "Sales only: the whole team on it (Retention keeps current customers, Marketing prepares demand when quotes are short, Dispatch's capacity is read). Only when the person asks for the team or for growth that needs it." },
         inactiveDays: { type: "number", integer: true, min: 14, max: 730, optional: true, description: "Win-back only: customers with no visit in this many days. Default 60." },
         discountCeiling: { type: "number", min: 0, max: 50, optional: true, description: "Win-back only: the largest discount a return offer may carry, in percent. Default 0." },
         leadHours: { type: "number", integer: true, min: 1, max: 168, optional: true, description: "Coverage only: how many hours ahead a visit must be covered." },
@@ -195,6 +197,23 @@ export const OBJECTIVE_TOOLS: ChatTool[] = [
           ...(sees ? { verified: show(objective.actual), target: show(objective.target), startingPoint: objective.baseline ? show(objective.baseline.value) : null } : { progress: `${shareOf(objective.actual, objective.target)}% of the way`, amounts: "Shown to the Owner only." }),
           lastReadFromRecords: objective.measuredAt ?? null,
           needsYou: objective.blocker ? say(objective.blocker.words) : null,
+          // The plain answer to "why is it here?" (lib/objectives/reassess.ts). Reading it changes nothing.
+          why: explainWhy({
+            type: objective.type,
+            state: objective.state,
+            health: objective.health,
+            actual: objective.actual,
+            target: objective.target,
+            startedAt: objective.activated?.at,
+            deadlineAt: objective.deadlineAt,
+            now: Date.now(),
+            amount: (value) => String(show(value)),
+            standing: objective.standing,
+            blocker: objective.blocker?.words,
+            recent: events.map((row) => ({ type: row.type, words: row.words })),
+            recommendation: objective.recommendation?.revision === objective.revision ? objective.recommendation.words : undefined,
+          }).map(say),
+          suggestedChange: objective.recommendation?.revision === objective.revision && objective.recommendation.change && sees ? objective.recommendation.change : null,
           recent: events.map((row) => ({ at: row.at, what: say(row.words) })),
         },
         link: { href: objectiveHref(objective._id), label: "Open objective" },
@@ -258,6 +277,7 @@ export const OBJECTIVE_TOOLS: ChatTool[] = [
         leadHours: { type: "number", optional: true },
         minutes: { type: "number", optional: true, description: "Response times: business minutes to a first reply." },
         hours: { type: "number", optional: true, description: "Visit reviews: hours after a visit is done." },
+        until: { type: "string", optional: true, max: 10, description: "Pause only: resume by itself on this date, YYYY-MM-DD (\"pause until Monday\")." },
         reason: { type: "string", optional: true, max: 300 },
       },
     },
@@ -266,7 +286,7 @@ export const OBJECTIVE_TOOLS: ChatTool[] = [
       if (!objective) return refused("There is no such objective in this company.");
       const bindsTo = stableHash({ objective: objective._id, revision: objective.revision, state: objective.state, args });
       const title = seesAmounts(objective, ctx.role) ? objective.title : maskMoney(objective.title);
-      if (args.action === "pause") return { status: "needs_approval", preview: { summary: `Pause "${title}"`, lines: ["Agent work for it stops at its next step.", "Anything already sent stays sent; other agent work carries on."], bindsTo } };
+      if (args.action === "pause") return { status: "needs_approval", preview: { summary: `Pause "${title}"${typeof args.until === "string" && args.until ? ` until ${args.until}` : ""}`, lines: ["Agent work for it stops at its next step.", ...(typeof args.until === "string" && args.until ? ["It resumes by itself at the start of that day, on the same plan."] : []), "Anything already sent stays sent; other agent work carries on."], bindsTo } };
       if (args.action === "resume") return { status: "needs_approval", preview: { summary: `Resume "${title}"`, lines: ["The team picks up from where it stopped, on the same plan."], bindsTo } };
       if (args.action === "stop") return { status: "needs_approval", preview: { summary: `Stop "${title}"`, lines: ["The objective ends. Nothing it touched is cancelled: bookings, recurring plans, applicants, cleaners and anything already sent stay as they are."], bindsTo } };
       try {
@@ -281,7 +301,7 @@ export const OBJECTIVE_TOOLS: ChatTool[] = [
       if (!objective) return refused("There is no such objective in this company.");
       const who = access(ctx);
       try {
-        if (args.action === "pause") await pauseObjective(ctx, who, { objectiveId: objective._id, note: typeof args.reason === "string" ? args.reason : undefined });
+        if (args.action === "pause") await pauseObjective(ctx, who, { objectiveId: objective._id, note: typeof args.reason === "string" ? args.reason : undefined, until: typeof args.until === "string" && args.until ? args.until : undefined });
         else if (args.action === "resume") await resumeObjective(ctx, who, { objectiveId: objective._id });
         else if (args.action === "stop") await cancelObjective(ctx, who, { objectiveId: objective._id, note: typeof args.reason === "string" ? args.reason : undefined });
         else await reviseObjective(ctx, who, { objectiveId: objective._id, revision: objective.revision, change: changeFrom(args), reason: String(args.reason ?? "Changed in chat"), confirm: true });

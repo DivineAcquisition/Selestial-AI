@@ -10,6 +10,7 @@
     },
     "objectives:starters": {
       "available": true,
+      "firstRequest": null,
       "starters": [
         {
           "label": "Get 3 house cleaners ready",
@@ -25,6 +26,7 @@
         "agents": [
           "recruiter"
         ],
+        "amountsHidden": false,
         "blocker": null,
         "deadlineAt": 1805778000000,
         "deadlineWords": "Mar 22, 2027",
@@ -177,6 +179,7 @@
     },
     "objectives:starters": {
       "available": true,
+      "firstRequest": null,
       "starters": [
         {
           "label": "Get 3 house cleaners ready",
@@ -191,6 +194,7 @@
         "agents": [
           "recruiter"
         ],
+        "amountsHidden": false,
         "blocker": null,
         "deadlineAt": 1805778000000,
         "deadlineWords": "Mar 22, 2027",
@@ -216,6 +220,7 @@
         "agents": [
           "recruiter"
         ],
+        "amountsHidden": false,
         "blocker": null,
         "deadlineAt": 1805778000000,
         "deadlineWords": "Mar 22, 2027",
@@ -416,6 +421,7 @@
       "agents": [
         "recruiter"
       ],
+      "amountsHidden": false,
       "baseline": {
         "at": 1803902400001,
         "value": 1
@@ -431,6 +437,7 @@
           "correction": null,
           "eventAt": 1803906000000,
           "id": "000000000010030objectiveEvidence",
+          "met": null,
           "role": "counted",
           "source": {
             "id": "000000000000000000010017cleaners",
@@ -489,8 +496,10 @@
           "Marking a new cleaner ready for work."
         ]
       },
+      "recommendation": null,
       "request": "Get two weekday cleaners ready in Baltimore within 21 days",
       "result": null,
+      "resumeAt": null,
       "revision": 1,
       "revisions": [
         {
@@ -501,6 +510,7 @@
           "target": 2
         }
       ],
+      "stages": null,
       "standing": null,
       "state": "active",
       "stateWords": "Active",
@@ -530,6 +540,10 @@
           "runs": 1,
           "step": "recruit"
         }
+      ],
+      "why": [
+        "0% of the time has passed and 1 of 2 is verified (50%).",
+        "That's at or ahead of an even pace to the date."
       ]
     }
   }
