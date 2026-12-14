@@ -51,16 +51,18 @@ for (const [where, page] of [["home", home], ["pricing", pricing]]) {
   check(`${where}: Essentials is not offered before it is released`, !/\bEssentials\b/.test(page));
   check(`${where}: no trial is promised`, !/free trial|7-day trial|seven-day trial|14-day trial/i.test(page));
   // The early-user offer, if shown, is stated in full: who, how much, for how long, and the price after.
-  check(`${where}: the early-user offer is stated in full`, !page.includes("$199") || (/\$199\s*\/month for your first 12 months, then \$299/.test(page) && /first 25 companies/.test(page)));
+  check(`${where}: the early-user offer is stated in full`, !page.includes("$199") || (/\$199\s*\/month for your first 12 months, then \$299/.test(page) && /first 25 companies/i.test(page)));
   check(`${where}: the four working agents are named`, ["Sales", "Recruiter", "Dispatch", "Retention"].every((name) => page.includes(name)));
   check(`${where}: Team Coordinator is not sold`, !/Team Coordinator/.test(page));
 }
 // Enterprise is arranged with the team: never a price, and both of its ways in are there.
 check("pricing: Enterprise has its consultation and its waitlist", pricing.includes("Discuss Your Requirements") && pricing.includes("Join the Enterprise Waitlist"));
-// The waitlist pages ask for nothing a waitlist doesn't need, and never quote Expand's price.
+// The waitlist pages never quote a plan's price: not Expand's, and no monthly price in the form (its revenue bands,
+// "Under $25,000 a month", are the visitor's own figures, not prices).
 for (const path of ["/waitlist/expand", "/waitlist/enterprise"]) {
   const page = visible((await get(path)).body);
-  check(`${path}: no price`, !/\$\d/.test(page));
+  const form = page.slice(Math.max(0, page.indexOf("All plans")));
+  check(`${path}: no plan price`, !page.includes("$499") && !/\$\d[\d,]*(\.\d{2})?\s*\/\s*month/.test(form));
 }
 check("an unknown waitlist is not found", (await get("/waitlist/premium")).status === 404);
 

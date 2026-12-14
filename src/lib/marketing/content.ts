@@ -98,7 +98,8 @@ export const HERO = {
 export const ANNOUNCEMENT = {
   id: `early-offer-${PLAN_FACTS.early.price}-${PLAN_FACTS.early.months}`,
   label: "Early access",
-  text: `First ${PLAN_FACTS.early.places} companies: ${PLAN_FACTS.early.price}/month for your first ${PLAN_FACTS.early.months} months.`,
+  // Who, how much, for how long and the price after, on every public page (tests/e2e/smoke.mjs).
+  text: `First ${PLAN_FACTS.early.places} companies: ${PLAN_FACTS.early.price}/month for your first ${PLAN_FACTS.early.months} months, then ${PLAN_FACTS.price}.`,
   short: `${PLAN_FACTS.early.price}/month, first ${PLAN_FACTS.early.months} months.`,
   link: { href: "/#pricing", label: "See pricing" },
   dismiss: "Dismiss announcement",

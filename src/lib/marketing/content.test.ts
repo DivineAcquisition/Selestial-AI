@@ -130,7 +130,7 @@ describe("control", () => {
 describe("the announcement and the hero label", () => {
   it("state the approved early offer from the catalog, with no counter or deadline", () => {
     expect(ANNOUNCEMENT.text).toContain(dollars(EARLY_OFFER.monthlyCents));
-    expect(ANNOUNCEMENT.text).toContain(`first ${EARLY_OFFER.months} months`);
+    expect(ANNOUNCEMENT.text).toContain(`first ${EARLY_OFFER.months} months, then ${dollars(PLANS[EARLY_OFFER.plan].monthlyCents)}`);
     expect(ANNOUNCEMENT.text.toLowerCase()).toContain(`first ${EARLY_OFFER.places} companies`);
     expect(ANNOUNCEMENT.short).toContain(dollars(EARLY_OFFER.monthlyCents));
     expect(ANNOUNCEMENT.short).toContain(`first ${EARLY_OFFER.months} months`);
