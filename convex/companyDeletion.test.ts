@@ -181,7 +181,10 @@ describe("starting a deletion", () => {
   });
 });
 
-describe("the deletion run", () => {
+// Each run walks every company table across several batches: about 2.5 to 3 seconds on an idle CI runner, more than
+// half the 5-second default. On a busy runner (main's run on 14 Dec 2026 was 1.6× slower overall) two of these timed
+// out at 5.03 s and stopped a release. They get room to finish; nothing in them is skipped.
+describe("the deletion run", { timeout: 20_000 }, () => {
   it("deletes, anonymizes and keeps as classified across batches, deletes files, and leaves another company alone", async () => {
     const t = start();
     const a = await seeded(t, "owner-a", "Alpha Cleaning");
