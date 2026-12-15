@@ -54,6 +54,9 @@ and `access/recruiter` has no robots meta and is not in the sitemap.
 
 ## 3. DNS and the Cloudflare proxy: keep as it is
 
+Cloudflare account, as read (no change) on December 15, 2026 through the Developer Platform connector: no Workers,
+no KV namespaces, no D1 databases, and R2 not enabled. Nothing in this plan needs any of them.
+
 Vercel recommends pointing domains straight at Vercel, and treats a Cloudflare proxy in front as unsupported for
 most setups: two caches to purge, the visitor's address replaced by Cloudflare's, Vercel's bot protection rules not
 working behind it, and redirect loops under Flexible TLS. Nothing in this work needs the proxy:
@@ -249,7 +252,8 @@ so they are not written to `aiUsage`; the result carries the token counts.
 1. **(Owner)** Cloudflare dashboard › AI › AI Gateway › Create gateway `selestial-dev`. Turn on **Authenticated
    Gateway**; leave caching off; under logging, keep logs but turn payload storage off at the gateway too; no rate
    limiting, no guardrails, no DLP, no Bring-Your-Own-Keys (the provider key stays in Convex), no Unified Billing
-   (its requests are always logged).
+   (its requests are always logged). Leave the gateway's own **Retry Requests** default off; the pilot's
+   `cf-aig-max-attempts: 1` overrides it per request either way.
 2. **(Owner)** Create an API token with **AI Gateway: Run** only. AI Gateway permissions can't be limited to one
    gateway: the token can use every gateway in the account, so keep the account's other gateways (if any) free of
    stored provider keys, give the token a short expiry, and revoke it after the pilot. Never a Global API Key.
