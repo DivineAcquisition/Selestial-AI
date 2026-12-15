@@ -16,7 +16,7 @@ conversation, history, Recruiter's bound application draft and the preservation 
 | 04 | Interactive artifact system | **This branch:** frame, typed registry, lifecycle phase, resizable split |
 | 05 | Recruiter reference | #342 binds the draft; this branch frames it (phase, record link, progress strip) |
 | 06 | Execution visualization | **This branch:** progress plan in the preview, compact strip, single inline line |
-| 07 | Visual workflow modes (Build / Preview / Live) | Not started. Read-only map exists (`agentic/workflow-map.tsx`) |
+| 07 | Visual workflow modes (Build / Preview / Live) | **Preview: this branch** (below). Build stays the existing Playbook forms and draft review; Live not started |
 | 08 | Multi-agent handoff journeys | Not started. Inventory below |
 | 09 | Remaining agent workspaces | Owned by #342; every agent gets this branch's preview and progress. **Sales estimate: this branch** (below) |
 | 10 | Contextual record previews | Not started. `agentic/record-split.tsx` and `detail-panel` exist |
@@ -77,8 +77,8 @@ interaction guidelines, lemlist help centre, Attio changelog, OpenAI's Canvas la
 | [AI Elements](https://elements.ai-sdk.dev) Plan, Task, Tool, Confirmation | Steps as collapsible states; approval as its own component | Step states (done, working, next, needs approval, couldn't, skipped); approval stays a separate card | Preview progress, inline run |
 | [Linear agent interaction](https://linear.app/developers/agent-interaction) | Session record with typed activities; ephemeral activity replaced by the next | Only the current action shimmers; the plan is the record, never the model's words | Preview progress |
 | [Claude artifacts](https://support.claude.com/en/articles/17153992-what-are-artifacts-and-how-do-i-use-them) / [ChatGPT Canvas](https://openai.com/index/introducing-canvas/) | Output beside the conversation; chat continues while it changes | Preview opens once work is prepared, keeps the draft, widens, resizes, closes | Every agent thread |
-| [lemlist sequences](https://help.lemlist.com/en/articles/8290177-how-to-use-conditions-in-your-campaign-sequence) and [preview](https://help.lemlist.com/en/articles/10191432-preview-your-campaign-before-sending) | Ordered branches with an Else; per-recipient preview before launch | Planned for workflow Preview mode | Phase 07 |
-| [n8n executions](https://docs.n8n.io/workflows/executions/manual-partial-and-production-executions) | Test runs vs production runs, clearly separated | Planned: Preview never sends; Live reads recorded executions | Phase 07 |
+| [lemlist sequences](https://help.lemlist.com/en/articles/8290177-how-to-use-conditions-in-your-campaign-sequence) and [preview](https://help.lemlist.com/en/articles/10191432-preview-your-campaign-before-sending) | Ordered branches with an Else; per-recipient preview before launch | Preview walks one branch at a time, each outcome named; the message inspector (and its "Preview with a real customer") shows on the step | Workflow Preview |
+| [n8n executions](https://docs.n8n.io/workflows/executions/manual-partial-and-production-executions) | Test runs vs production runs, clearly separated | Preview is labelled and sends nothing; the Test run stays the engine check; Live (recorded executions) is next | Workflow Preview |
 | [Attio record overview](https://attio.com/changelog/record-overview-page) | Overview first, tabs second; stay in the list | Planned for record previews | Phase 10 |
 | Vercel deployments, Stripe | Status chip with one tone per state, numbers in tabular figures | Phase chip tones; tabular step counts | Preview header |
 
@@ -142,6 +142,23 @@ instead of replacing it from the opportunity's facts, and `send_quote` refuses a
 closed. Known limit: edits to the draft do not rewrite the opportunity's facts, so if the owner asks Sales to
 reprice from scratch it prices from those facts; the person's saved quote is kept either way.
 
+### Workflow Preview
+
+Every workflow drawn with `WorkflowView` (Dispatch's cover sequence and callout cover, Sales's quote follow-up,
+Recruiter's application reminders) now offers **List · Map · Preview**. Preview walks one path through the same
+definition the list and map draw (`lib/app/workflow-walk.ts`, pure and tested):
+
+- It starts at the workflow's start. A step with one way forward offers "Next: …"; a step that goes more than one
+  way offers each outcome by its own words ("Accepted", "Declined or no answer") and where it leads. Back and
+  Start over are always there. A loop can be followed again; a walk stops offering ways after 40 steps.
+- On the map the steps passed and the ways taken are drawn in the brand colour and the current step says
+  "You are here" (also in each step's accessible name). The panel beside it shows the step's words, what the
+  implementation fixes, the step's own inspector (for example the reminder a customer would read), and the
+  path so far. On a phone the panel shows without the map.
+- Nothing is invented: no timings, customers, outcomes or percentages that the definition does not hold. The
+  dashed "Preview" note says nothing is sent, saved or changed; no mutation is reachable from it. The workflow's
+  Test run, which runs the real rules over sample cases, is unchanged.
+
 ### Rules the preview keeps
 
 - A step is shown only from a recorded run step: a returned tool step, or a label the model's last turn asked
@@ -157,13 +174,14 @@ reprice from scratch it prices from those facts; the person's saved quote is kep
 
 | Check | Result |
 | --- | --- |
-| Unit (`execution.test.ts`, `artifact.test.ts`, `estimate-state.test.ts`) | 12 tests pass |
+| Unit (`execution.test.ts`, `artifact.test.ts`, `estimate-state.test.ts`, `workflow-walk.test.ts`) | 16 tests pass |
 | Backend (`convex/salesEstimateChat.test.ts`): binding, quote integrity, feeds unbound | 3 tests pass |
 | Related suites (agent-workspace, agent-chat, motion, agentic) | 53 tests pass |
-| Full Vitest suite | 623 files, 5,412 tests pass (2 files, 25 tests skipped as before) |
+| Full Vitest suite | 626 files, 5,422 tests pass (2 files, 25 tests skipped as before) |
 | Browser: new check, progress running → approval → done, keyboard resize, dark, 390px | Pass |
 | Browser: estimate quoted → edited → repriced → quote saved → ask, dark, 390px | Pass |
-| Browser: full interaction harness | 70 of 70 pass (68 existing + 2 new) |
+| Browser: workflow Preview walked to an end on the map, Back, Start over, phone without the map, nothing sent | Pass |
+| Browser: full interaction harness | 72 of 72 pass (68 existing + 4 new) |
 | Type check (`tsc --noEmit`), ESLint on changed files | Pass |
 | Local production build (`npm run build`, no deploy key, no Vercel env) | Pass |
 
