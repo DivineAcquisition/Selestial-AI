@@ -59,7 +59,8 @@ describe("billing", () => {
   });
 
   describe("who may see and change billing", () => {
-    it("keeps billing to the Owner of the company, and derives the customer on the server", async () => {
+    // Four members and every billing function on convex-test: about 4 seconds here, more on a busy CI runner.
+    it("keeps billing to the Owner of the company, and derives the customer on the server", { timeout: 30_000 }, async () => {
       const s = await setup();
       const manager = await addMember(s.t, s.as, s.companyId, "mgr", "manager");
       const office = await addMember(s.t, s.as, s.companyId, "office", "office");
