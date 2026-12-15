@@ -273,6 +273,7 @@ export const thread = companyQuery({
       kind: thread.kind,
       title: thread.title,
       recruiting: thread.agent === "recruiter" && ctx.role !== "office" ? thread.recruiting ?? null : null,
+      selling: thread.agent === "sales" ? thread.selling ?? null : null,
       available: state.ok,
       why: state.ok ? null : state.why,
       messages,

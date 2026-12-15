@@ -13,3 +13,10 @@ no backend or sign-in). `before-*` is `codex/agent-workspaces` (#342) as it stoo
   conversation's hold-to-approve card.
 - `after-progress-done-1440`, `after-progress-dark-1440`: the run finished, in light and dark.
 - `after-progress-phone-390`: the progress on a phone.
+- `after-estimate-quoted-1440`: Sales's estimate beside the conversation: the quote the agent saved, not sent,
+  and the draft it priced.
+- `after-estimate-changed-1440`: the owner added a cleaner. The live price moved to $300; the quote still reads
+  $240 until a new one is saved.
+- `after-estimate-dark-1440`: after "Save quote at $300" and "Ask Sales to send it" (the composer holds the
+  request; nothing was sent), in dark.
+- `after-estimate-phone-390`: the estimate on a phone.

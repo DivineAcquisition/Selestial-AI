@@ -16,6 +16,6 @@ describe("work preview", () => {
   });
 
   it("names every kind of output it can frame", () => {
-    expect(Object.keys(ARTIFACTS).sort()).toEqual(["application", "execution", "records", "results"]);
+    expect(Object.keys(ARTIFACTS).sort()).toEqual(["application", "estimate", "execution", "records", "results"]);
   });
 });

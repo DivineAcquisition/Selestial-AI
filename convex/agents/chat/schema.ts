@@ -19,6 +19,8 @@ export const agentChatTables = {
     memberId: v.optional(v.id("members")),
     /** The real role and private form this thread prepared, retained when setup switches roles. */
     recruiting: v.optional(v.object({ needId: v.id("hiringNeeds"), formId: v.optional(v.id("applicationForms")) })),
+    /** The opportunity this Sales thread worked on, and its booking draft once there is one: the estimate beside the chat. */
+    selling: v.optional(v.object({ opportunityId: v.id("salesOpportunities"), draftId: v.optional(v.id("salesDrafts")) })),
     title: v.string(),
     lastAt: v.number(),
     /** What the last message said, for the list. */

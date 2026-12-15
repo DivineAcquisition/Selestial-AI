@@ -648,9 +648,50 @@ export const saveQuoteFromDraft = companyMutation({
       createdAt: now,
     });
     await ctx.db.patch(draft._id, { quoteId, status: draft.status === "open" ? "quoted" : draft.status, updatedAt: now });
+    // The opportunity's quote is this one now: Sales sends, follows up on and checks prices against what was saved here,
+    // never the quote it superseded.
+    if (draft.opportunityId) {
+      const opportunity = await ctx.db.get(draft.opportunityId);
+      if (opportunity && opportunity.companyId === ctx.companyId) await ctx.db.patch(opportunity._id, { quoteId, estimateCents: first?.totalCents ?? visit.totalCents });
+    }
     await setMilestone(ctx, draft.opportunityId, "quote_saved", "Send the quote or book the service");
     await recordEvent(ctx, { companyId: ctx.companyId, type: "sales_quote.saved", actor: byMember(ctx), subject: { table: "salesQuotes", id: quoteId }, data: { totalCents: visit.totalCents, firstCents: first?.totalCents ?? null } });
     return { quoteId, expiresAt: now + days * DAY };
+  },
+});
+
+/**
+ * The draft's current quote, as the estimate beside a Sales conversation shows it: what was quoted and where it
+ * stands, apart from the draft's live price. Quoted, booked and paid are different facts; this is only the quote.
+ */
+export const draftQuote = companyQuery({
+  args: { draftId: v.id("salesDrafts") },
+  handler: async (ctx, args) => {
+    const draft = await ownedDraft(ctx, args.draftId);
+    const quote = draft.quoteId ? await ctx.db.get(draft.quoteId) : null;
+    // Booked is the booking's own state, never the quote's: a requested booking is not yet a confirmed one.
+    const booking = draft.status === "confirmed" ? ("confirmed" as const) : draft.status === "requested" || draft.bookingId ? ("requested" as const) : null;
+    if (!quote || quote.companyId !== ctx.companyId) return { quote: null, booking };
+    const now = Date.now();
+    const status = (quote.status === "saved" || quote.status === "sent") && quote.expiresAt < now ? ("expired" as const) : quote.status;
+    return {
+      booking,
+      quote: {
+        _id: quote._id,
+        status,
+        kind: quote.kind,
+        firstCents: quote.first?.totalCents ?? null,
+        visitCents: quote.visit.totalCents,
+        depositCents: quote.depositCents ?? null,
+        service: (quote.snapshot as { service?: string } | null)?.service ?? quote.visit.serviceKey,
+        cadence: (quote.snapshot as { cadence?: string | null } | null)?.cadence ?? null,
+        sentAt: quote.sentAt ?? null,
+        expiresAt: quote.expiresAt,
+        acceptedBy: quote.acceptance?.name ?? null,
+        approval: quote.approval?.state ?? null,
+        savedBy: quote.createdBy ? "person" as const : "agent" as const,
+      },
+    };
   },
 });
 

@@ -8,6 +8,7 @@ import { workspaceFixture, setupFixture } from "@/components/app/recruiter-setup
 import { AppShell } from "@/components/app/shell";
 import { Sidebar, SidebarStateProvider } from "@/components/app/sidebar";
 import { agentById } from "@/lib/app/navigation-helpers";
+import { blankSpec } from "../../convex/lib/services/spec";
 
 const subscribe = (fn: () => void) => {
   window.addEventListener("popstate", fn);
@@ -149,8 +150,67 @@ export function prepareWorkspace() {
     "recruiter:staffingRequests": [],
     "hiringNeeds:list": [],
     "recruiterSetup:workspace": workspaceFixture(setup),
+    ...estimateFixture(now),
   });
-  Object.assign(window, { __afterCall: { "agentChat:send": () => ({ threadId: "thread1" }) } });
+  const estimate = (window as unknown as { __estimate: Record<string, (answers: Record<string, unknown>, args: never) => unknown> }).__estimate;
+  Object.assign(window, { __afterCall: { "agentChat:send": () => ({ threadId: "thread1" }), "sales:saveDraft": estimate.onSave, "sales:saveQuoteFromDraft": estimate.onQuote } });
+}
+
+/**
+ * Sales's estimate for Dana Reed: a one-time deep clean at $60 a cleaner, quoted by the agent at $240 for four
+ * cleaners. A save of the draft reprices it from the cleaners chosen; a saved quote becomes the person's.
+ */
+function estimateFixture(now: number) {
+  const spec = { ...blankSpec("residential"), name: "Deep clean", summary: "Top to bottom.", pricing: { method: "fixed" as const, amountCents: 6000, laborMinutes: 120 } };
+  const price = (crew: number) => {
+    const cents = 6000 * crew;
+    const visit = {
+      name: "Deep clean",
+      outcome: "price",
+      totalCents: cents,
+      lines: [
+        { key: "base", kind: "base", label: "Deep clean", amountCents: 6000 },
+        { key: "crew", kind: "modifier", label: `${crew} cleaners`, amountCents: cents - 6000 },
+      ],
+      warnings: [],
+      time: { elapsedMinutes: 120, laborMinutes: 120 * crew, crewSize: crew },
+    };
+    return { mode: "booking", visit, first: null, firstCents: cents, ongoingCents: null, dueNowCents: cents, dueLaterCents: 0, cadence: null, needs: [], details: null, firstNote: null, recurringNote: null };
+  };
+  const draft = (crew: number, revision: number) => ({
+    draft: {
+      _id: "draft1",
+      mode: "booking",
+      segment: "residential",
+      bookingKind: "one_time",
+      customerId: "customer1",
+      propertyId: "property1",
+      body: { service: { key: "deep", input: { crewSize: crew } } },
+      revision,
+      updatedAt: now,
+    },
+    customer: { _id: "customer1", name: "Dana Reed" },
+    properties: [{ _id: "property1", status: "active", kind: "house", address: { line1: "14 Elm Street", city: "Baltimore", postalCode: "21201" } }],
+    opportunity: { _id: "opp1", title: "Dana Reed · deep clean", milestone: null, stage: "quoting" },
+    catalog: [{ key: "deep", name: "Deep clean", category: "residential", spec, version: 1 }],
+  });
+  const quote = (cents: number, status: string, savedBy: "agent" | "person") => ({ _id: "quote-" + cents, status, kind: "one_time", firstCents: null, visitCents: cents, depositCents: 0, service: "Deep clean", cadence: null, sentAt: null, expiresAt: now + 14 * 86400000, acceptedBy: null, approval: null, savedBy });
+  Object.assign(window, {
+    __estimate: {
+      onSave: (answers: Record<string, unknown>, args: { body: { service?: { input: { crewSize?: number } } }; revision: number }) => {
+        const crew = args.body.service?.input.crewSize ?? 1;
+        answers["sales:draft"] = draft(crew, args.revision + 1);
+        answers["sales:price"] = price(crew);
+        return { revision: args.revision + 1 };
+      },
+      onQuote: (answers: Record<string, unknown>) => {
+        const cents = (answers["sales:price"] as { firstCents: number }).firstCents;
+        answers["sales:draftQuote"] = { booking: null, quote: quote(cents, "saved", "person") };
+        return { quoteId: "quote-" + cents };
+      },
+    },
+  });
+  return { "sales:draft": draft(4, 3), "sales:price": price(4), "sales:draftQuote": { booking: null, quote: quote(24000, "saved", "agent") } };
 }
 
 export function WorkspaceDemo() {

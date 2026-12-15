@@ -18,7 +18,7 @@ conversation, history, Recruiter's bound application draft and the preservation 
 | 06 | Execution visualization | **This branch:** progress plan in the preview, compact strip, single inline line |
 | 07 | Visual workflow modes (Build / Preview / Live) | Not started. Read-only map exists (`agentic/workflow-map.tsx`) |
 | 08 | Multi-agent handoff journeys | Not started. Inventory below |
-| 09 | Remaining agent workspaces | Owned by #342; every agent gets this branch's preview and progress |
+| 09 | Remaining agent workspaces | Owned by #342; every agent gets this branch's preview and progress. **Sales estimate: this branch** (below) |
 | 10 | Contextual record previews | Not started. `agentic/record-split.tsx` and `detail-panel` exist |
 | 11 | Commercial refinements | Partly: status and decision tones, preview toggle words |
 | 12 | Motion | Partly: phase and status changes, step arrival (existing `motion/live`) |
@@ -115,6 +115,33 @@ steps), `briefing.tsx` (decision tone by urgency).
 **Reused.** `LiveList`, `LiveRow`, `LiveStatus`, Calm and Reduced preferences, the run view from
 `api.agentChat.thread`, `Button`, icons, #342's container queries and drafts.
 
+### Sales estimate beside the conversation
+
+Sales's thread binds the opportunity it is working on, the way #342 binds Recruiter's draft:
+`agentThreads.selling {opportunityId, draftId}`, patched by `read_opportunity`, `price_quote` and `prepare_quote`
+on the run's own chat thread only (never a feed, never another company's or agent's thread). `agentChat.thread`
+returns it for Sales threads, and the preview shows `estimate.tsx`:
+
+- **The draft**, the same `salesDrafts` row the full booking workspace opens, through the same `useDraft`
+  (revision-guarded autosave, "Load latest" on a conflict). Editable here: one-time or recurring, how often,
+  the service and its inputs. Time, crew schedule, payment and proposals stay in the full booking.
+- **The live price** from `api.sales.price`, the server's pricing engine; nothing is priced in the browser.
+- **The quote** from `api.sales.draftQuote`, compared with the live price (`estimate-state.ts`, tested). Quoted,
+  booked and paid stay separate: a booked draft says changes do not change the booking; an accepted quote says
+  changes do not change what was accepted; a live price that moved never shows as the quote, and the card says
+  the customer still sees the quoted amount until a new quote is saved and sent. While an edit is being saved
+  and repriced the card dims and its actions wait.
+- **Actions.** "Save quote at $X" calls the existing `saveQuoteFromDraft` with the draft's revision.
+  "Ask Sales to send it" only fills the composer; sending stays an agent tool behind the owner's approval
+  rules.
+
+Two quote-integrity gaps this exposed are fixed in `convex/sales.ts` and `convex/agents/tools/sales.ts`
+(`convex/salesEstimateChat.test.ts`): a quote a person saved from the draft now becomes the opportunity's quote
+(before, Sales could still send the superseded agent quote), `prepare_quote` keeps a live quote a person saved
+instead of replacing it from the opportunity's facts, and `send_quote` refuses a quote that was replaced or
+closed. Known limit: edits to the draft do not rewrite the opportunity's facts, so if the owner asks Sales to
+reprice from scratch it prices from those facts; the person's saved quote is kept either way.
+
 ### Rules the preview keeps
 
 - A step is shown only from a recorded run step: a returned tool step, or a label the model's last turn asked
@@ -130,11 +157,13 @@ steps), `briefing.tsx` (decision tone by urgency).
 
 | Check | Result |
 | --- | --- |
-| Unit (`execution.test.ts`, `artifact.test.ts`) | 9 tests pass |
+| Unit (`execution.test.ts`, `artifact.test.ts`, `estimate-state.test.ts`) | 12 tests pass |
+| Backend (`convex/salesEstimateChat.test.ts`): binding, quote integrity, feeds unbound | 3 tests pass |
 | Related suites (agent-workspace, agent-chat, motion, agentic) | 53 tests pass |
 | Full Vitest suite | 623 files, 5,412 tests pass (2 files, 25 tests skipped as before) |
 | Browser: new check, progress running → approval → done, keyboard resize, dark, 390px | Pass |
-| Browser: full interaction harness | 69 of 69 pass (68 existing + 1 new) |
+| Browser: estimate quoted → edited → repriced → quote saved → ask, dark, 390px | Pass |
+| Browser: full interaction harness | 70 of 70 pass (68 existing + 2 new) |
 | Type check (`tsc --noEmit`), ESLint on changed files | Pass |
 | Local production build (`npm run build`, no deploy key, no Vercel env) | Pass |
 
@@ -149,5 +178,7 @@ returns; nothing new is fetched or subscribed. The width is one localStorage key
 
 ## Release
 
-Ships with or after #342; no migration, no backend change, no flag needed. Roll back by reverting the branch:
-the preview returns to #342's fixed 54% layout and runs show only inline.
+Ships with or after #342. The only schema change is one optional field on `agentThreads` (`selling`): no
+migration, no backfill, nothing removed. No flag needed. Roll back by reverting the branch: the preview returns
+to #342's fixed 54% layout, runs show only inline, and existing `selling` values are ignored (remove the field
+from the schema only after clearing it).

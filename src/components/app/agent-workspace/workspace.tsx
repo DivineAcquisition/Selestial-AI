@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useOnline } from "@/lib/app/use-online";
 import { whenLabel } from "@/lib/app/format";
+import { workspaceHref } from "@/lib/app/sales-workspace";
 import { agentById, linkTo } from "@/lib/app/navigation-helpers";
 import { cn } from "@/lib/utils";
 import { api } from "../../../../convex/_generated/api";
@@ -31,6 +32,7 @@ import { ACTIVE, phaseOf, preparesWork, requestWords } from "./execution";
 import { ExecutionPlan, ExecutionStrip } from "./execution-view";
 
 const Application = lazy(() => import("./application"));
+const Estimate = lazy(() => import("./estimate"));
 const ChooseApplication = lazy(() => import("./application").then((m) => ({ default: m.ChooseApplication })));
 type Released = Exclude<Agent, "prospector">;
 type Thread = Id<"agentThreads">;
@@ -173,6 +175,9 @@ function Desk({ agent, id, root, records }: { records: boolean; agent: Released;
   };
   const Domain = agent === "recruiter" ? null : domains[agent];
   const reference = role !== "office" && agent === "recruiter" ? view?.recruiting : null;
+  // The opportunity's booking draft this Sales conversation is about, bound by the tools that read, priced or quoted it.
+  const selling = agent === "sales" ? view?.selling : null;
+  const estimate = selling?.draftId ?? null;
   const latestMessage = view?.messages.findLast((m) => m.run);
   const latestRun = latestMessage?.run;
   // Plans use PlanAnswerContext, which belongs to the inline conversation.
@@ -181,7 +186,7 @@ function Desk({ agent, id, root, records }: { records: boolean; agent: Released;
   const approval = latestRun?.status === "waiting_approval";
   // A run that changed or prepared something earns the preview even before it has an output to show.
   const preparing = view?.kind !== "feed" && preparesWork(latestRun);
-  const kind: ArtifactKind = reference ? "application" : items.length ? "results" : records ? "records" : "execution";
+  const kind: ArtifactKind = reference ? "application" : estimate ? "estimate" : items.length ? "results" : records ? "records" : "execution";
   const phase = kind === "records" && !latestRun ? null : phaseOf(latestRun, kind !== "execution");
   const working = !!latestRun && (ACTIVE.has(latestRun.status) || latestRun.status === "waiting_approval" || latestRun.status === "failed");
   const composer = (
@@ -197,7 +202,7 @@ function Desk({ agent, id, root, records }: { records: boolean; agent: Released;
       workspace={{
         ask,
         resting: !id && !records,
-        hideResults: !reference && items.length ? latestRun?.id : undefined,
+        hideResults: kind === "results" ? latestRun?.id : undefined,
         hideWork: kind === "execution" && !closed ? latestRun?.id : undefined,
         offline: !online,
         seed,
@@ -210,7 +215,7 @@ function Desk({ agent, id, root, records }: { records: boolean; agent: Released;
       }}
     />
   );
-  const hasPreview = records || !!reference || items.length > 0 || preparing;
+  const hasPreview = records || !!reference || !!estimate || items.length > 0 || preparing;
   const split = hasPreview && !closed;
   const closePreview = () => {
     setClosed(true);
@@ -318,7 +323,7 @@ function Desk({ agent, id, root, records }: { records: boolean; agent: Released;
                 <ArtifactFrame
                   kind={kind}
                   phase={phase}
-                  href={kind === "application" && reference?.formId ? "/app/agents/recruiter/forms/" + reference.formId : null}
+                  href={kind === "application" && reference?.formId ? "/app/agents/recruiter/forms/" + reference.formId : kind === "estimate" && estimate ? workspaceHref(estimate) : null}
                   wide={wide}
                   onWide={() => setWide(!wide)}
                   onClose={closePreview}
@@ -329,6 +334,8 @@ function Desk({ agent, id, root, records }: { records: boolean; agent: Released;
                     <Suspense fallback={<Skeleton className="h-32" />}>
                       {kind === "application" && reference ? (
                         <Application reference={reference} ask={ask} />
+                      ) : kind === "estimate" && estimate ? (
+                        <Estimate key={estimate} draftId={estimate} ask={ask} />
                       ) : kind === "results" ? (
                         <Shown items={items} />
                       ) : kind === "records" && Domain ? (
