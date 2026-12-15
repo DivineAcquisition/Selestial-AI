@@ -449,10 +449,10 @@ function DirectoryTable({ state, view, canManage, owners, onQuickView, openId, o
                 <RelationshipBadge relationship={row.relationship} />
               </td>
               <td className="max-w-[14rem] px-2 py-2.5">{row.attention ? <span className="text-sm text-warning-foreground">{row.attention.text}</span> : <span className="text-xs text-muted-foreground">—</span>}</td>
-              <td className="px-2 py-2.5">
+              <td className="min-w-[8.5rem] px-2 py-2.5">
                 <PropertiesCell row={row} view={view} />
               </td>
-              <td className="hidden px-2 py-2.5 @5xl/main:table-cell">
+              <td className="hidden min-w-[8rem] px-2 py-2.5 @5xl/main:table-cell">
                 <ServicesCell row={row} view={view} timezone={timezone} />
               </td>
               <td className="px-2 py-2.5">
@@ -531,7 +531,8 @@ function PropertiesCell({ row, view }: { row: Row; view: DirectoryView }) {
   const facts = view === "str" && d ? [d.beds ? `${d.beds} beds` : null, d.laundry === "on_site" ? "laundry on site" : d.laundry === "off_site" ? "laundry off site" : null].filter(Boolean).join(" · ") : view.startsWith("residential") && d ? [d.bedrooms ? `${d.bedrooms} bd` : null, d.bathrooms ? `${d.bathrooms} ba` : null].filter(Boolean).join(" · ") : "";
   return (
     <div className="grid gap-0.5">
-      <span className="text-strong whitespace-nowrap">{p.main.name}</span>
+      {/* A long street name wraps inside its column rather than running into the next one. */}
+      <span className="text-strong break-words">{p.main.name}</span>
       <span className="text-xs text-muted-foreground">
         {p.main.city}
         {count > 1 ? ` · ${count} ${noun === "property" ? "properties" : `${noun}s`}` : ""}
