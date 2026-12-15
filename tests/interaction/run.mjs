@@ -63,7 +63,18 @@ const agents = { "quality:playbook": quality.playbook, "qualityComms:association
 // The sample company has no paid plan, so Marketing's Playbook answers read-only; the checks that save use it with
 // a plan, and ?answers=no-plan gives the sample company's own answer.
 const marketing = answers["marketing:setup"];
-const variants = { "no-plan": { "marketing:setup": marketing } };
+// ?answers=results: a workflow's Results panel over two revisions with enough finished starts to compare, shaped as
+// workflowsResults.results returns it. Synthetic counts only.
+const resultsSample = {
+  ...answers["workflowsResults:results"],
+  revisions: [
+    { revision: 2, starts: 46, open: 4, finished: 30, stopped: 6, unresolved: 6, outcome: { count: 14, of: 36, rate: 14 / 36 }, replies: { count: 19, of: 42, rate: 19 / 42 }, messages: 58, costCents: 87, approval: { medianHours: 5.5, decisions: 52 } },
+    { revision: 1, starts: 51, open: 0, finished: 33, stopped: 8, unresolved: 10, outcome: { count: 7, of: 43, rate: 7 / 43 }, replies: { count: 15, of: 51, rate: 15 / 51 }, messages: 61, costCents: 92, approval: { medianHours: 30, decisions: 55 } },
+  ],
+  comparison: { newer: 2, older: 1, differencePoints: 22.6, low: 3.2, high: 42, clear: true, words: "Came back: 22.6 points higher under revision 2 than under 1 (14 of 36 against 7 of 43). This is what happened while each ran, not proof that the change caused it." },
+  thin: null,
+};
+const variants = { "no-plan": { "marketing:setup": marketing }, results: { "workflowsResults:results": resultsSample } };
 // All workflows (docs/workflows/10-all-workflows.md), shaped as workflowsActivity.overview returns it: synthetic records only.
 const AT = Date.UTC(2027, 2, 4, 15);
 const overview = {
@@ -1279,6 +1290,26 @@ await check("retention Workflows canvas: one follow-up at most, and Delete leave
   await page.getByRole("button", { name: "Tidy up" }).click();
   await page.waitForTimeout(300);
   if (shots) await page.getByRole("region", { name: "Return offers builder" }).screenshot({ path: path.join(shots, "builder-canvas-retention.png") });
+});
+
+await check("workflow Results: counts by revision, a rate only past the sample size, and a comparison that claims no cause", async (page) => {
+  await open(page, "retention", "#workflows");
+  const panel = page.getByRole("region", { name: "Results" }).or(page.locator("section", { has: page.getByRole("heading", { name: "Results", exact: true }) })).first();
+  truthy(await panel.getByText("Nothing has started under a published revision in this window yet.").isVisible(), "an empty workflow says nothing has started");
+  same(await panel.getByRole("list", { name: "Results by revision" }).count(), 0, "no revision rows before anything started");
+
+  await page.goto(`${base}?screen=retention&answers=results#workflows`);
+  const rows = page.getByRole("list", { name: "Results by revision" });
+  await rows.waitFor();
+  same(await rows.getByRole("listitem").count(), 2, "one row per revision");
+  truthy(await rows.getByRole("listitem").first().getByText("39% (14 of 36)").isVisible(), "the newer revision's rate with its counts");
+  truthy(await rows.getByRole("listitem").first().getByText("6 hours, the middle of 52 decisions").isVisible(), "the time to approve");
+  const verdict = page.getByRole("status").filter({ hasText: "Revision 2 against 1" });
+  truthy(await verdict.getByText("Clear difference").isVisible(), "the comparison says it is clear");
+  truthy(await verdict.getByText(/not proof that the change caused it/).isVisible(), "the comparison claims no cause");
+  truthy(await verdict.getByText("The difference could be anywhere from 3.2 to 42 points (95% interval).").isVisible(), "the uncertainty is shown");
+  same((await calls(page)).length, 0, "reading results sends nothing");
+  if (shots) await page.locator("section", { has: page.getByRole("heading", { name: "Results", exact: true }) }).screenshot({ path: path.join(shots, "workflow-results.png") });
 });
 
 await check("all workflows: a return offer offers Take over, sent as Retention's own control", async (page) => {

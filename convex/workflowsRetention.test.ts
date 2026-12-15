@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { careSetup } from "../tests/careHarness";
 import { dispatchTestEnv, flush } from "../tests/dispatchHarness";
-import { person, staffWith } from "../tests/harness";
+import { addMember, person, staffWith } from "../tests/harness";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import type { ReturnOfferSettings } from "./lib/retention/returnOfferRule";
@@ -74,6 +74,11 @@ describe("Invite former customers back", () => {
     const view = await s.view();
     expect(view.live).toMatchObject({ revision: 0, settings: { afterDays: 60, perWeek: 5, followUpDays: null } });
     expect(view.notes[0]).toMatch(/waits for your approval/);
+    const empty = await s.as.query(api.workflowsResults.results, { companyId: s.companyId, workflow: "return_offers" });
+    expect(empty).toMatchObject({ title: "Invite former customers back", revisions: [], comparison: null, thin: "Nothing has started under a published revision in this window yet.", partial: false });
+    await expect(s.as.query(api.workflowsResults.results, { companyId: s.companyId, workflow: "made_up" })).rejects.toThrow(/no workflow by that name/);
+    const office = await addMember(s.t, s.as, s.companyId, "office-results", "office");
+    await expect(office.query(api.workflowsResults.results, { companyId: s.companyId, workflow: "return_offers" })).rejects.toThrow();
     const version = await s.draft(RULE);
     await expect(s.as.mutation(api.workflowsRetention.publish, { companyId: s.companyId, draftVersion: version })).rejects.toThrow(/aren't switched on/);
     await expect(s.as.mutation(api.workflowsRetention.saveDraft, { companyId: s.companyId, settings: { afterDays: 10, perWeek: 5, followUpDays: null }, expectedVersion: version })).rejects.toThrow(/Time since their last service/);
@@ -127,6 +132,14 @@ describe("Invite former customers back", () => {
     expect(closed).toMatchObject({ status: "closed", outcome: { code: "no_response" } });
     expect(await s.pending()).toEqual([]);
     expect(s.offers()).toHaveLength(2);
+
+    // Results by revision count the case once, with both messages and both decisions; one start is too few for a rate.
+    const results = await s.as.query(api.workflowsResults.results, { companyId: s.companyId, workflow: "return_offers" });
+    if (!results) throw new Error("the Owner should see results");
+    expect(results.revisions).toEqual([expect.objectContaining({ revision: 1, starts: 1, open: 0, finished: 1, stopped: 0, unresolved: 0, outcome: { count: 0, of: 1, rate: null }, messages: 2, approval: expect.objectContaining({ decisions: 2 }) })]);
+    expect(results.revisions[0].costCents).toBeGreaterThan(0);
+    expect(results.thin).toMatch(/^Too little to judge yet: 1 of the 20/);
+    expect(results.comparison).toBeNull();
   }, 30_000);
 
   it("sends no follow-up after the customer writes back; the case goes to a person", async () => {

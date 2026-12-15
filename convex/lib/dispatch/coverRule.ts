@@ -56,8 +56,19 @@ export function coverRuleOf(company: Pick<Doc<"companies">, "coverRule" | "workf
  */
 export type PinnedRule = CoverRule & { revision: number; offerMinutes?: number };
 
+/**
+ * The platform stop (docs/workflows/14-results-and-rollout.md): the deployment setting WORKFLOWS_STOPPED=on halts every
+ * published workflow for every company at its next step, the same as switching each company off, without touching a
+ * company's own switch, drafts or revisions. Unset it and each company is as its own switch says.
+ */
+export function workflowsStopped(env: Record<string, string | undefined> = typeof process === "undefined" ? {} : process.env): boolean {
+  const value = env.WORKFLOWS_STOPPED?.trim().toLowerCase();
+  return value === "1" || value === "true" || value === "on";
+}
+
+/** Whether a company's published workflows run: Selestial switched them on for it and the platform stop is off. */
 export function workflowsOn(company: Pick<Doc<"companies">, "workflows">): boolean {
-  return company.workflows?.enabled === true;
+  return company.workflows?.enabled === true && !workflowsStopped();
 }
 
 /**

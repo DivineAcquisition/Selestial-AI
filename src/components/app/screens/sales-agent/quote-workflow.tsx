@@ -20,6 +20,7 @@ import { useNow } from "@/components/app/use-now";
 import { WorkflowBuilder } from "@/components/app/workflows/builder/workflow-builder";
 import { MessageDesigner, MessageInspector, type MessageFacts } from "@/components/app/workflows/message-designer";
 import { RevisionList, RunResults, RunningControls, type Outcomes } from "@/components/app/workflows/parts";
+import { WorkflowResults } from "@/components/app/workflows/results";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { NumberField } from "@/components/ui/fields";
@@ -490,6 +491,8 @@ function Workflow({ data, published, onPublished }: { data: Data; published: num
         onResume={() => void running.run(() => resumeWorkflow({ companyId, expectedRevision: data.live.revision }))}
         onDelete={() => void running.run(() => removeWorkflow({ companyId, expectedRevision: data.live.revision }))}
       />
+
+      <WorkflowResults workflow="quote_follow_up" liveRevision={data.live.revision} show={data.canEdit} />
 
       <Panel title="Revisions">
         <RevisionList
