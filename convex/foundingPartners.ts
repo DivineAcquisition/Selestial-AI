@@ -14,7 +14,7 @@
  * Staff › Subscriptions › Founding partners lists every grant with its delivery, activation and end dates. The plan is $0,
  * so it is never recurring revenue (convex/subscriptionsOverview.ts, convex/staffFinance.ts, convex/lib/growth/revenue.ts).
  */
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 
 import { internal } from "./_generated/api";
 import { internalAction, internalMutation, internalQuery } from "./_generated/server";
@@ -95,14 +95,21 @@ export const previewEmail = staffQuery({
   capability: "billing.adjust",
   args: inviteArgs,
   handler: async (ctx, args) => {
-    const input = checkedInvite(args);
+    // A mistake in the form is answered here, not thrown: a query that throws replaces the whole staff page.
+    let input: ReturnType<typeof checkedInvite>;
+    try {
+      input = checkedInvite(args);
+    } catch (error) {
+      if (error instanceof ConvexError) return { problem: (error.data as { message?: string }).message ?? "Check the details." } as const;
+      throw error;
+    }
     const mail = foundingPartnerInvitationEmail({ origin: appOrigin(), ...input, months: FOUNDING_PARTNER.months, monthlyCredits: monthlyCredits(), url: `${appOrigin() ?? "https://app.selestial.io"}/invite/partner/PREVIEW-LINK`, senderName: input.senderName ?? ctx.staff.name });
     const existing = await ctx.db
       .query("foundingPartnerGrants")
       .withIndex("by_email", (q) => q.eq("email", input.email))
       .take(20);
     const live = existing.find((row) => LIVE_STATES.includes(row.state));
-    return { subject: mail.subject, preheader: mail.preheader, html: mail.html, text: mail.text, blocked: sendingProblem(), duplicate: live ? { state: live.state, invitedAt: live.invitedAt } : null, terms: { months: FOUNDING_PARTNER.months, credits: monthlyCredits(), version: FOUNDING_PARTNER.version } };
+    return { problem: null, subject: mail.subject, preheader: mail.preheader, html: mail.html, text: mail.text, blocked: sendingProblem(), duplicate: live ? { state: live.state, invitedAt: live.invitedAt } : null, terms: { months: FOUNDING_PARTNER.months, credits: monthlyCredits(), version: FOUNDING_PARTNER.version } };
   },
 });
 

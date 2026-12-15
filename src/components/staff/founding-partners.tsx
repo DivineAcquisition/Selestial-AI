@@ -34,7 +34,24 @@ const DELIVERY: Record<string, { words: string; variant: "success" | "warning" |
   not_sent: { words: "Not sent", variant: "error" },
 };
 
+/** Founding Partner grants are plans given at no charge, so the tab needs the per-person "Billing adjustments" capability. */
 export function FoundingPartners() {
+  const me = useQuery(api.staff.me, {});
+  if (me === undefined) return <Skeleton className="h-64 rounded-2xl" />;
+  if (!me?.capabilities.includes("billing.adjust")) {
+    return (
+      <Panel title="Founding partners">
+        <p className="text-sm text-muted-foreground">
+          Sending and seeing Founding Partner invitations needs the <strong className="text-strong">Billing adjustments</strong> capability, which is granted to each
+          person rather than to a role. A staff admin grants it in Staff › People (Grant a capability). It takes effect straight away.
+        </p>
+      </Panel>
+    );
+  }
+  return <Grants />;
+}
+
+function Grants() {
   const data = useQuery(api.foundingPartners.list, {});
   if (data === undefined) return <Skeleton className="h-64 rounded-2xl" />;
   return (
@@ -162,7 +179,8 @@ function Invite({ blocked, terms }: { blocked: string | null; terms: { months: n
   const [sent, setSent] = useState<string | null>(null);
   const args = { email: form.email, contactName: form.contactName, companyName: form.companyName, cc: form.cc.split(/[,\s]+/).filter(Boolean), ...(form.replyTo.trim() ? { replyTo: form.replyTo } : {}), ...(form.senderName.trim() ? { senderName: form.senderName } : {}) };
   const complete = form.email.trim() && form.contactName.trim() && form.companyName.trim();
-  const preview = useQuery(api.foundingPartners.previewEmail, previewing && complete ? args : "skip");
+  const answer = useQuery(api.foundingPartners.previewEmail, previewing && complete ? args : "skip");
+  const preview = answer && !answer.problem ? answer : null;
   const set = (key: keyof typeof form) => (event: React.ChangeEvent<HTMLInputElement>) => {
     setForm({ ...form, [key]: event.target.value });
     setSent(null);
@@ -222,6 +240,7 @@ function Invite({ blocked, terms }: { blocked: string | null; terms: { months: n
         ) : null}
       </div>
       {sent ? <p className="mt-3 text-sm text-success-foreground">Invitation queued for {sent}. Its delivery shows on the grant below.</p> : null}
+      {answer?.problem ? <p role="alert" className="mt-3 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive-foreground">{answer.problem}</p> : null}
       {preview?.duplicate ? <p className="mt-3 text-sm text-warning-foreground">This address already has an invitation ({preview.duplicate.state}, {day(preview.duplicate.invitedAt)}). It won&apos;t be sent twice.</p> : null}
       <FormError message={error} />
       {preview ? (
