@@ -107,7 +107,7 @@ export function AgentChatScreen({ initialAgent, initialThread, initialDraft }: {
       <main className="relative flex min-w-0 flex-1 flex-col">
         <div className="pointer-events-none absolute inset-x-0 top-0 h-64 bg-[radial-gradient(ellipse_at_top,rgba(104,56,239,0.14),transparent_70%)]" aria-hidden />
         <header className="relative flex items-center gap-3 border-b border-border px-4 py-3 md:hidden">
-          <select value={agent ?? ""} onChange={(event) => (setAgent(event.target.value as Agent), setThreadId(null))} aria-label="Agent" className="h-9 rounded-lg border border-border bg-card px-2 text-sm text-strong">
+          <select value={agent ?? ""} onChange={(event) => (setAgent(event.target.value as Agent), setThreadId(null))} aria-label="Agent" className="h-9 rounded-lg border border-field bg-card px-2 text-sm text-strong">
             {(agents ?? []).map((a) => (
               <option key={a.agent} value={a.agent}>
                 {a.name}

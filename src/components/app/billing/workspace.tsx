@@ -337,7 +337,7 @@ function BillingInformation({ details, taxStatus, hasCustomer }: { details: Deta
               </label>
             ))}
             <div className="flex flex-wrap gap-2">
-              <select aria-label="Tax ID type" className="h-9 rounded-lg border border-border bg-card px-2 text-sm" value={form.taxType} onChange={(event) => setForm({ ...form, taxType: event.target.value })}>
+              <select aria-label="Tax ID type" className="h-9 rounded-lg border border-field bg-card px-2 text-sm" value={form.taxType} onChange={(event) => setForm({ ...form, taxType: event.target.value })}>
                 {TAX_TYPES.map((row) => (
                   <option key={row.id} value={row.id}>
                     {row.label}
@@ -351,7 +351,7 @@ function BillingInformation({ details, taxStatus, hasCustomer }: { details: Deta
             <p className="text-xs font-medium text-strong sm:col-span-2">Receipts</p>
             <label className="grid gap-1 text-sm">
               <span className="text-xs text-muted-foreground">Language of invoices and receipts</span>
-              <select className="h-9 rounded-lg border border-border bg-card px-2 text-sm" value={form.language} onChange={(event) => setForm({ ...form, language: event.target.value })}>
+              <select className="h-9 rounded-lg border border-field bg-card px-2 text-sm" value={form.language} onChange={(event) => setForm({ ...form, language: event.target.value })}>
                 {LANGUAGES.map((row) => (
                   <option key={row.id} value={row.id}>
                     {row.label}

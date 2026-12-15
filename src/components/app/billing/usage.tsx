@@ -726,7 +726,7 @@ function CreditAutoTopUp() {
             <div className="grid gap-2 sm:grid-cols-3">
               <label className="grid gap-1 text-xs font-medium text-strong">
                 Pack
-                <select value={pack?.credits ?? ""} onChange={(event) => (setCredits(Number(event.target.value)), setAgreed(false))} className="h-9 rounded-lg border border-border bg-background px-2 text-sm">
+                <select value={pack?.credits ?? ""} onChange={(event) => (setCredits(Number(event.target.value)), setAgreed(false))} className="h-9 rounded-lg border border-field bg-background px-2 text-sm">
                   {data.packs.map((row) => (
                     <option key={row.credits} value={row.credits}>
                       {row.credits.toLocaleString("en-US")} credits · {usd(row.priceCents)}

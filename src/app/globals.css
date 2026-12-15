@@ -2041,10 +2041,13 @@ html[data-motion="reduced"] {
   --raised-border: var(--line-default);
   --raised-shadow: var(--elevation-lg);
   --field-bg: #ffffff;
-  --field-border: var(--line-field);
-  --field-border-hover: #5d6478;
+  /* Text fields, selects and search boxes share one light rim, darker on hover and violet on focus. Checkbox and
+     radio marks keep the stronger --line-field through --mark-border, so an empty box is still easy to see. */
+  --field-border: var(--line-strong);
+  --field-border-hover: #a3a9b6;
+  --mark-border: var(--line-field);
   --control-border: var(--line-strong);
-  --input: var(--line-field);
+  --input: var(--line-strong);
   --destructive: var(--status-danger);
   --destructive-foreground: var(--status-danger);
   --success: var(--status-success);
@@ -2074,10 +2077,11 @@ html[data-motion="reduced"] {
   --panel-sheen-soft: transparent;
   --panel-shadow: none;
   --field-bg: #100f18;
-  --field-border: #6b6a78;
-  --field-border-hover: #8d8c99;
+  --field-border: rgba(255, 255, 255, 0.16);
+  --field-border-hover: rgba(255, 255, 255, 0.28);
+  --mark-border: #6b6a78;
   --control-border: rgba(255, 255, 255, 0.18);
-  --input: #6b6a78;
+  --input: rgba(255, 255, 255, 0.16);
   --info: var(--status-info);
   --info-foreground: var(--status-info);
   --option-highlight: rgba(255, 255, 255, 0.08);

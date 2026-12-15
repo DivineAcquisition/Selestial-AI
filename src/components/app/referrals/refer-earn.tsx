@@ -199,7 +199,7 @@ function Activation({ me, rules, termsHref, onCancel }: { me: Me; rules: Rules; 
       <div className="mt-5 grid gap-4 sm:grid-cols-[minmax(0,16rem)_1fr] sm:items-end">
         <label className="grid gap-1.5 text-sm">
           <span className="font-medium text-strong">Where you&rsquo;ll be paid</span>
-          <select value={country} onChange={(e) => setCountry(e.target.value)} className="min-h-10 rounded-lg border border-border bg-card px-3 text-sm text-strong focus-visible:outline-2 focus-visible:outline-brand-500/30">
+          <select value={country} onChange={(e) => setCountry(e.target.value)} className="min-h-10 rounded-lg border border-field bg-card px-3 text-sm text-strong focus-visible:outline-2 focus-visible:outline-brand-500/30">
             <option value="US">United States</option>
             <option value="CA">Canada</option>
             <option value="GB">United Kingdom</option>

@@ -50,7 +50,8 @@ export const optionRow =
 
 /** The square or round mark for checkboxes, radios and selection cards. */
 export const markBase = "grid size-[1.125rem] shrink-0 place-items-center border transition-colors duration-100 motion-reduce:transition-none";
-export const markOff = "border-field bg-(--field-bg)";
+/** An empty mark keeps a stronger edge than a text field (--mark-border in the workspace), so it never fades out. */
+export const markOff = "border-[var(--mark-border,var(--field-border))] bg-(--field-bg)";
 export const markOn = "border-[var(--sel-accent,var(--brand))] bg-[var(--sel-accent,var(--brand))] text-white";
 
 /** Space between fields in a form, and between a label and its control. */

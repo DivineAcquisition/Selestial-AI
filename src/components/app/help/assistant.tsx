@@ -729,7 +729,7 @@ function EscalationForm({ companyId, conversation, draft, escalate, onCancel, on
     }
   }
 
-  const field = "w-full rounded-xl border border-border bg-card px-3 py-2 text-sm text-strong placeholder:text-placeholder focus-visible:outline-2 focus-visible:outline-brand-500";
+  const field = "w-full rounded-xl border border-field bg-card px-3 py-2 text-sm text-strong placeholder:text-placeholder focus-visible:outline-2 focus-visible:outline-brand-500";
   return (
     <form
       className="grid gap-3 rounded-2xl border border-brand-500/25 bg-brand-500/[0.03] p-4"

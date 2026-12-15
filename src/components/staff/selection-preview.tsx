@@ -170,7 +170,7 @@ export function SelectionPreview() {
 
       <section className="grid gap-2">
         <Field label="Areas you serve" aside={<FieldSource source={{ kind: "onboarding" }} onConfirm={() => undefined} />}>
-          <input className="min-h-10 rounded-lg border border-border bg-card px-3 text-sm" value={area} onChange={(event) => setArea(event.target.value)} />
+          <input className="min-h-10 rounded-lg border border-field bg-card px-3 text-sm" value={area} onChange={(event) => setArea(event.target.value)} />
         </Field>
         {suggestion.offer ? <FieldSuggestion value="Austin, Round Rock, Cedar Park" source={{ kind: "agent", agent: "Sales" }} reason="Your last 30 bookings came from these three cities." why="Counted from booking addresses only. Nothing is changed until you apply it and save." onApply={suggestion.apply} onDismiss={suggestion.dismiss} stale={suggestion.stale} /> : null}
         <button type="button" className="justify-self-start text-xs text-muted-foreground underline" onClick={() => setInputs(inputs === "v1" ? "v2" : "v1")}>

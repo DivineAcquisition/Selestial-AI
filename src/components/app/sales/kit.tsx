@@ -116,7 +116,7 @@ export function Chip({ tone = "neutral", children }: { tone?: "neutral" | "brand
 }
 
 export function fieldClass(extra?: string) {
-  return cn("min-h-10 w-full rounded-lg border border-border bg-card px-3 text-sm text-strong placeholder:text-placeholder focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-500 disabled:opacity-60", extra);
+  return cn("min-h-10 w-full rounded-lg border border-field bg-card px-3 text-sm text-strong placeholder:text-placeholder focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-500 disabled:opacity-60", extra);
 }
 
 export const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;

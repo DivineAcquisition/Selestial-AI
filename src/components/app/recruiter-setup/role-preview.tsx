@@ -12,7 +12,7 @@ import { ChoiceChips } from "@/components/ui/selection";
 import { api } from "../../../../convex/_generated/api";
 import { Problem, savedWords, SourceChip, StatusBadge, useSaving, type Part, type Setup } from "./shared";
 
-export const control = "block w-full min-h-10 rounded-lg border border-border bg-card px-3 py-2 text-sm text-strong placeholder:text-placeholder focus-visible:border-brand-500/60 focus-visible:outline-2 focus-visible:outline-brand-500/30";
+export const control = "block w-full min-h-10 rounded-lg border border-field bg-card px-3 py-2 text-sm text-strong placeholder:text-placeholder focus-visible:border-brand-500/60 focus-visible:outline-2 focus-visible:outline-brand-500/30";
 export const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"] as const;
 
 /** "Weekends only", "Weekdays", or the days named, from the days a person ticked. */

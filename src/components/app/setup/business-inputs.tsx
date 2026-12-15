@@ -301,9 +301,9 @@ export function Availability({ inputs }: { inputs: Inputs }) {
                 </label>
                 {window ? (
                   <span className="flex items-center gap-1.5">
-                    <input aria-label={`${day.label} opens`} type="time" className="h-9 rounded-md border border-input bg-background px-2 focus-visible:outline-2 focus-visible:outline-brand-500" value={clock(window.startMinute)} disabled={disabled} onChange={(e) => { const m = minutes(e.target.value); if (m !== null) setDay(day.weekday, { ...window, startMinute: m }, false); }} onBlur={() => commit(hours)} />
+                    <input aria-label={`${day.label} opens`} type="time" className="h-9 rounded-md border border-field bg-background px-2 focus-visible:outline-2 focus-visible:outline-brand-500" value={clock(window.startMinute)} disabled={disabled} onChange={(e) => { const m = minutes(e.target.value); if (m !== null) setDay(day.weekday, { ...window, startMinute: m }, false); }} onBlur={() => commit(hours)} />
                     <span className="text-muted-foreground">to</span>
-                    <input aria-label={`${day.label} closes`} type="time" className="h-9 rounded-md border border-input bg-background px-2 focus-visible:outline-2 focus-visible:outline-brand-500" value={clock(window.endMinute)} disabled={disabled} onChange={(e) => { const m = minutes(e.target.value); if (m !== null) setDay(day.weekday, { ...window, endMinute: m }, false); }} onBlur={() => commit(hours)} />
+                    <input aria-label={`${day.label} closes`} type="time" className="h-9 rounded-md border border-field bg-background px-2 focus-visible:outline-2 focus-visible:outline-brand-500" value={clock(window.endMinute)} disabled={disabled} onChange={(e) => { const m = minutes(e.target.value); if (m !== null) setDay(day.weekday, { ...window, endMinute: m }, false); }} onBlur={() => commit(hours)} />
                   </span>
                 ) : (
                   <span className="text-muted-foreground">Closed</span>
