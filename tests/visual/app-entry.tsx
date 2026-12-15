@@ -26,6 +26,7 @@ import { OverviewScreen } from "@/components/app/screens/overview";
 import { IntegrationsScreen } from "@/components/app/screens/integrations";
 import { ScheduleBoard } from "@/components/app/screens/schedule";
 import { ChatScreen } from "@/components/app/chat/chat-screen";
+import { PipelineScreen } from "@/components/app/sales/pipeline-screen";
 import { AppShell } from "@/components/app/shell";
 import { Sidebar, SidebarStateProvider } from "@/components/app/sidebar";
 import { MotionPreferences } from "@/components/motion/preferences";
@@ -177,6 +178,7 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   "schedule-board": () => <ScheduleBoard initial="tomorrow" />,
   integrations: () => <IntegrationsScreen />,
   chat: () => <ChatScreen conversationId={null} />,
+  pipeline: () => <PipelineScreen />,
   "quality-reviews": () => <QualityReviewsScreen />,
   "quality-cases": () => <QualityCasesScreen />,
   "quality-corrections": () => <QualityCorrectionsScreen />,

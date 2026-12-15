@@ -178,7 +178,27 @@ const integrationsOverview = {
   requested: [{ integrationId: "xero", requestedAt: NOW - 3 * 24 * HOUR }],
 };
 
+// Sales › Pipeline (convex/pipeline.ts list): invented deals across every stage. Estimates are in cents.
+const deal = (n: number, title: string, segment: string, stage: string, extra: Record<string, unknown> = {}) => ({
+  _id: id("opp", n), title, segment, stage, milestone: null, milestoneWords: null, customer: title.split(",")[0], owner: "Rae Owner",
+  nextAction: null, nextActionAt: null, estimateCents: null, followUps: "on", source: "Website", draftId: null, agent: true, nextBy: null, updatedAt: NOW - n * HOUR, ...extra,
+});
+const pipelineList = {
+  opportunities: [
+    deal(1, "Priya Shah, biweekly home clean", "residential", "quoting", { milestone: "quote_sent", milestoneWords: "Quote sent", estimateCents: 16400, nextAction: "Follow up if no reply", nextActionAt: NOW + 20 * HOUR, nextBy: "Sales" }),
+    deal(2, "Northwind Offices, 3 floors", "office", "quoting", { milestone: "proposal_sent", milestoneWords: "Proposal sent", estimateCents: 420000, nextAction: "Call if no answer by Friday", nextActionAt: NOW + 4 * 24 * HOUR, agent: false, owner: "Jo Park" }),
+    deal(3, "Dana Reed, move-out clean", "residential", "qualifying", { nextAction: "Ask for square footage", nextActionAt: NOW + 2 * HOUR, nextBy: "Sales" }),
+    deal(4, "Lakeview Dental Group, weekly", "commercial", "new", { source: "Phone", nextAction: "Call to qualify", nextActionAt: NOW - 3 * HOUR, agent: false }),
+    deal(5, "Harbor Lofts unit 4B, turnovers", "str", "new", { source: "Referral", nextAction: "Reply with turnover checklist", nextActionAt: NOW + 6 * HOUR }),
+    deal(6, "Marcus Reed, standard clean", "residential", "won", { milestoneWords: "Booked", estimateCents: 14000 }),
+    deal(7, "Okafor household, deep clean", "residential", "won", { milestoneWords: "Booked", estimateCents: 26000 }),
+    deal(8, "Elm Street duplex", "residential", "lost", { estimateCents: 18000, followUps: "paused" }),
+  ],
+  last30: { quotes: 12, proposalsSent: 4, proposalsAccepted: 2, bookingsConfirmed: 9, bookingsWaiting: 3 },
+};
+
 export const answers: Record<string, unknown> = {
+  "pipeline:list": pipelineList,
   // Chat (convex/chat.ts): a new chat with no history. Every listed model is shown as available.
   "chat:recent": { pinned: [], recent: [] },
   "chat:models": { defaultKey: DEFAULT_CHAT_MODEL, options: CHAT_MODELS.map((option) => ({ key: option.key, label: option.label, maker: option.maker, makerName: MAKER_NAMES[option.maker], cost: option.cost, bestFor: option.bestFor, available: true, why: null })) },

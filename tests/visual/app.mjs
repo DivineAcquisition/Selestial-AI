@@ -91,6 +91,7 @@ const SCREENS = [
   ["schedule-board", "/app/departments/operations", "schedule-board"],
   ["integrations", "/app/settings/integrations", "integrations"],
   ["chat", "/app/chat", "chat"],
+  ["pipeline", "/app/agents/sales/pipeline", "pipeline"],
   // Quality and Care from the test backend's own answers (tests/fixtures/qualityScreens.json, careScreens.json).
   ["quality-reviews", "/app/agents/quality/reviews", "quality-reviews"],
   ["quality-cases", "/app/agents/quality/cases", "quality-cases"],

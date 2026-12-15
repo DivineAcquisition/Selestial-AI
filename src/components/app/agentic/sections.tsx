@@ -108,7 +108,7 @@ export function PlaybookSections({ sections, label = "Playbook sections", initia
         tabs at 1366px). On a phone, wrapping made four ragged rows, so there they are one row that scrolls sideways,
         and the chosen tab is brought into view. The detailed tabs stay together behind their label.
       */}
-      <div role="tablist" aria-label={label} aria-orientation="horizontal" className="flex min-w-0 items-center gap-x-1 gap-y-1.5 overflow-x-auto overscroll-x-contain [scrollbar-width:none] sm:flex-wrap sm:overflow-visible [&::-webkit-scrollbar]:hidden">
+      <div role="tablist" aria-label={label} aria-orientation="horizontal" className="flex min-w-0 items-center gap-x-1 gap-y-1.5 overflow-x-auto overscroll-x-contain [scrollbar-width:none] max-sm:[mask-image:linear-gradient(to_right,black_88%,transparent)] sm:flex-wrap sm:overflow-visible [&::-webkit-scrollbar]:hidden">
         {everyday.map(tab)}
         {detailed.length ? (
           <span className="flex shrink-0 items-center gap-1 sm:min-w-0 sm:shrink sm:flex-wrap">
