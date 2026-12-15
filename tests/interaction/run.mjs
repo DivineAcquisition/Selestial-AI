@@ -423,7 +423,13 @@ await check("save: a failed save says so, keeps the edits, and a second press se
   await page.getByText("Your edits are still here.").waitFor();
   truthy(await page.getByText("Not saved. Your changes are still here.").isVisible(), "the status line should say nothing was saved");
   same((await calls(page)).length, 1, "calls after the failure");
-  await page.getByRole("button", { name: "Save the Playbook" }).dblclick();
+  // Two presses on Save itself, in one task, so both arrive before React paints the disabled button: the case the
+  // double-submit guard is for. A real double-click can land its second press elsewhere once the page has repainted
+  // (the save in this harness answers at once), which made this check depend on the runner's speed.
+  await page.getByRole("button", { name: "Save the Playbook" }).evaluate((button) => {
+    button.click();
+    button.click();
+  });
   await page.getByText("Saved. Sales uses it from its next step.").waitFor();
   same((await calls(page)).length, 2, "calls after a double-click on Save");
 });
