@@ -57,6 +57,24 @@ and `access/recruiter` has no robots meta and is not in the sitemap.
 Cloudflare account, as read (no change) on December 15, 2026 through the Developer Platform connector: no Workers,
 no KV namespaces, no D1 databases, and R2 not enabled. Nothing in this plan needs any of them.
 
+Created on December 15, 2026 at the Owner's request, in the **Selestial** account (`e302bf25…`) through the API with a
+scoped token (nothing else in the account was changed):
+
+| What | Settings | Public identifier |
+|---|---|---|
+| Turnstile widget "Selestial public forms" | Managed, `www.selestial.io` only, region world, pre-clearance off, no clearance cookie | site key `0x4AAAAAAGwAxQuPnGMbQjjk` |
+| AI Gateway `selestial-dev` | Authentication required, cache TTL 0, logs kept (100,000, oldest deleted), no rate limit, no Logpush, no retries set | — |
+
+The widget's secret key was never printed, stored or committed: copy it from the dashboard (Turnstile › the widget ›
+Settings) straight into Vercel. The gateway's `wholesale` (Unified Billing) flag could not be turned off by API, so
+every pilot request sends `cf-aig-no-wholesale: true`.
+
+Vercel, Preview, **branch `feat/cloudflare-infrastructure` only**: `TURNSTILE_MODE=observe`, `TURNSTILE_FORMS=waitlist`
+and Cloudflare's published always-pass test keys. Production settings were not changed. (Seen while doing this, not
+changed: `NEXT_PUBLIC_CONVEX_URL` is the same for Production and Preview, so previews read the live backend; their form
+submissions can't write to it because `PUBLIC_FORM_SECRET` is Production-only. `BLOB_READ_WRITE_TOKEN` is readable in
+every environment, previews included.)
+
 Vercel recommends pointing domains straight at Vercel, and treats a Cloudflare proxy in front as unsupported for
 most setups: two caches to purge, the visitor's address replaced by Cloudflare's, Vercel's bot protection rules not
 working behind it, and redirect loops under Flexible TLS. Nothing in this work needs the proxy:
@@ -225,6 +243,7 @@ stand-in and everything else pass through untouched. Each moved request carries:
 | `cf-aig-skip-cache` | `true` | No answer is read from or written to the gateway cache |
 | `cf-aig-collect-log-payload` | `false` | The gateway keeps metadata (model, tokens, status, duration), never prompts or answers |
 | `cf-aig-max-attempts` | `1` | The SDK is the one owner of retries |
+| `cf-aig-no-wholesale` | `true` | Never Cloudflare's Unified Billing; the gateway's `wholesale` setting stayed on when turned off by API |
 
 Nothing that names a company, person or case is added (no `cf-aig-metadata`, no cache key), any `Authorization`
 header and any `cf-aig-*` header from the caller are dropped, and `redirect: "error"` stops both keys from following
