@@ -283,7 +283,49 @@ const proposals = [
   { _id: "pr2", title: "Turnover cleaning, 6 units", customer: "Harbor Stays", template: "str", sites: 6, version: 1, status: "changes_requested", statusWords: "Changes requested", setupId: null, draftId: "dp2" },
 ];
 
+// Cleaners directory. Invented people, for layout only.
+const cleaner = (id: string, name: string, status: string, state: string, extra: Record<string, unknown> = {}) => ({
+  cleanerId: id,
+  name,
+  initials: name.split(" ").map((part) => part[0]).slice(0, 2).join(""),
+  photoUrl: null,
+  engagement: "employee",
+  engagementWords: "Employee",
+  subcontractor: null,
+  status,
+  statusWords: { onboarding: "Onboarding", ready: "Active", paused: "Paused" }[status] ?? status,
+  readiness: { state, summary: state === "ready" ? "Ready for assignments" : "Not ready yet", nextStep: state === "onboarding" ? "Upload a photo ID" : null, blockers: state === "blocked" ? ["Background check", "Signed agreement", "Payout account"] : [], progress: { met: state === "ready" ? 6 : 3, total: 6 }, payoutReady: state === "ready" },
+  stage: state === "onboarding" ? { key: "id", label: "Photo ID" } : null,
+  serviceAreas: ["21201", "21211"],
+  skills: ["Deep clean", "Move-out"],
+  crews: [],
+  week: "Mon–Fri",
+  next: state === "ready" ? { jobId: `j${id}`, startsAt: NOW + 20 * HOUR, label: "Dana Reed · Standard clean" } : null,
+  offersWaiting: 0,
+  workingToday: state === "ready",
+  attention: state === "blocked" ? 1 : 0,
+  hasPhone: true,
+  createdAt: NOW - 90 * 24 * HOUR,
+  ...extra,
+});
+const cleanerRows = [
+  cleaner("k1", "Ana Ruiz", "ready", "ready", { crews: [{ crewId: "cr1", name: "North team", role: "lead", kind: "permanent" }] }),
+  cleaner("k2", "Bea Thompson-Okafor", "ready", "ready", { offersWaiting: 2, week: "Mon, Wed, Fri" }),
+  cleaner("k3", "Chris Lee", "onboarding", "onboarding", { week: "No weekly hours yet" }),
+  cleaner("k4", "Dee Morgan", "ready", "blocked", { engagement: "contractor", engagementWords: "Independent contractor" }),
+  cleaner("k5", "Eli Park", "paused", "not_active"),
+];
+const tile = (count: number, definition: string) => ({ count, definition });
+const cleanerDirectory = {
+  overview: { total: 5, ready: tile(2, "Ready for assignments today."), onboarding: tile(1, "Still finishing onboarding."), attention: tile(1, "Something needs you."), working: tile(2, "Have a visit today.") },
+  attention: [{ id: "at1", cleanerId: "k4", cleanerName: "Dee Morgan", kind: "missing_requirements", severity: "decide", title: "Dee Morgan can't take visits yet", detail: "Background check, signed agreement and payout account are missing.", section: "onboarding", evidence: [{ label: "Background check", requirementKey: "background" }] }],
+  rows: cleanerRows,
+  filters: { stages: [{ key: "id", label: "Photo ID" }], crews: [{ id: "cr1", name: "North team" }], areas: ["21201", "21211"], skills: ["Deep clean", "Move-out"], subcontractors: [] },
+  capped: false,
+};
+
 export const answers: Record<string, unknown> = {
+  "workforce:directory": cleanerDirectory,
   "sales:quotes": quotes,
   "sales:drafts": [],
   "proposals:list": proposals,

@@ -30,6 +30,7 @@ import { PipelineScreen } from "@/components/app/sales/pipeline-screen";
 import { DispatchBoardScreen } from "@/components/app/screens/dispatch/board";
 import { ApplicantsScreen } from "@/components/app/screens/recruiter/applicants";
 import { QuotesProposalsScreen } from "@/components/app/sales/quotes-screen";
+import { CleanersScreen } from "@/components/app/cleaners/directory";
 import { SettingsLayout } from "@/components/app/settings/layout";
 import { SectionPage } from "@/components/app/settings/section-page";
 import { NotificationPreferences } from "@/components/app/settings/notification-preferences";
@@ -189,6 +190,7 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   "dispatch-board": () => <DispatchBoardScreen />,
   "recruiter-applicants": () => <ApplicantsScreen />,
   "sales-quotes": () => <QuotesProposalsScreen />,
+  cleaners: () => <CleanersScreen />,
   "settings-notifications": () => (
     <SettingsLayout>
       <SectionPage id="notifications">

@@ -50,8 +50,10 @@ const TILES = [
 ] as const;
 
 function Overview({ overview, active, onFocus }: { overview: Directory["overview"]; active?: string; onFocus: (focus: string | undefined) => void }) {
+  // One ruled strip rather than four tall cards: each cell still filters the directory, and its definition
+  // stays one hover (or one screen-reader phrase) away.
   return (
-    <section aria-label="Workforce overview" className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+    <section aria-label="Workforce overview" className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-line-subtle bg-line-subtle shadow-(--elevation-xs) @3xl/main:grid-cols-4">
       {TILES.map(({ key, label, focus, tone, Icon }) => {
         const tile = overview[key];
         const on = active === focus;
@@ -60,21 +62,22 @@ function Overview({ overview, active, onFocus }: { overview: Directory["overview
             key={key}
             type="button"
             aria-pressed={on}
+            title={tile.definition}
             onClick={() => onFocus(on ? undefined : focus)}
             className={cn(
-              "group relative flex min-h-32 flex-col rounded-2xl border bg-card p-4 text-left transition-[border-color,box-shadow] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 sm:p-5",
-              on ? "border-brand-500 shadow-[0_0_0_3px_rgba(104,56,239,0.12)]" : "border-border hover:border-brand-500/40",
+              "grid min-w-0 content-start gap-2 bg-card px-4 py-3 text-left transition-colors duration-(--duration-fast) ease-standard focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500",
+              on ? "bg-brand-soft shadow-[inset_0_-2px_0_var(--color-brand-500)]" : "hover:bg-state-hover",
             )}
           >
-            <span className="flex items-center justify-between gap-2">
-              <span className="text-sm font-medium text-strong">{label}</span>
-              <span className={cn("grid size-8 shrink-0 place-items-center rounded-lg", tone)}>
-                <Icon className="size-4" aria-hidden />
+            <span className="flex min-w-0 items-center gap-2">
+              <span className={cn("grid size-6 shrink-0 place-items-center rounded-md", tone)}>
+                <Icon className="size-3.5" aria-hidden />
               </span>
+              <span className="min-w-0 text-xs font-medium text-fg-secondary">{label}</span>
+              {on ? <span className="ms-auto shrink-0 rounded-full bg-brand-500 px-1.5 py-px text-2xs font-semibold text-white">Filtering</span> : null}
             </span>
-            <span className="mt-2 font-heading text-3xl leading-none tabular-nums text-strong">{tile.count}</span>
-            <span className="mt-2 text-xs leading-relaxed text-muted-foreground">{tile.definition}</span>
-            {on ? <span className="absolute top-3 right-12 rounded-full bg-brand-500 px-1.5 py-px text-2xs font-semibold text-white">Filtering</span> : null}
+            <span className="text-2xl leading-none font-semibold tabular-nums text-strong">{tile.count}</span>
+            <span className="sr-only">{tile.definition}</span>
           </button>
         );
       })}
