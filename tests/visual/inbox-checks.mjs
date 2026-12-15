@@ -13,7 +13,7 @@ import { writeFileSync } from "node:fs";
 import path from "node:path";
 
 const NOW = Date.UTC(2026, 11, 14, 15, 0);
-const SIDEBAR = 272; // --app-sidebar-width at 16px, shown from 1024px
+const SIDEBAR = 256; // --app-sidebar-width (16rem) at 16px, shown from 1024px
 const GUTTERS = 48; // --app-gutter on both sides from 640px
 const key = (fn, args) => `${fn}#${JSON.stringify({ companyId: "company_visual", ...args })}`;
 const THREAD = (id) => key("inbox:thread", { conversationId: id });

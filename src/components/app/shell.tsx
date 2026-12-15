@@ -52,7 +52,7 @@ export function AppShell({
   return (
     // data-app-text scopes the operator type, colour and edge tokens (globals.css, "The operator application").
     <div data-app-text className="flex min-h-dvh bg-background">
-      <aside aria-label="Navigation" className="sticky top-0 hidden h-dvh w-(--app-sidebar-width) shrink-0 border-r border-border bg-card lg:block">
+      <aside aria-label="Navigation" className="sticky top-0 hidden h-dvh w-(--app-sidebar-width) shrink-0 border-r border-line-subtle bg-card lg:block">
         {sidebar()}
       </aside>
 
@@ -66,7 +66,7 @@ export function AppShell({
       {/* With the chat panel open beside the page on a wide screen, the page makes room for it instead of sitting under it. */}
       <div className="flex min-w-0 flex-1 flex-col xl:pr-(--app-panel-width)">
         <div ref={chrome} className="sticky top-0 z-header">
-          <header className="flex h-(--app-header-height) items-center gap-2 border-b border-border bg-background/90 px-app-gutter backdrop-blur">
+          <header className="flex h-(--app-header-height) items-center gap-2 border-b border-line-subtle bg-background/90 px-app-gutter backdrop-blur">
             <button type="button" onClick={() => setMenu(true)} aria-label="Open menu" className="-ml-1 inline-flex size-10 shrink-0 items-center justify-center rounded-lg text-strong hover:bg-muted focus-visible:outline-2 focus-visible:outline-brand-500 lg:hidden">
               <Menu className="size-5" aria-hidden />
             </button>
@@ -77,7 +77,7 @@ export function AppShell({
               {assistant}
               {notices}
               {schedule ? (
-                <Link href={schedule} aria-label="Calendar" className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 text-sm font-medium text-strong hover:border-brand-500/50 focus-visible:outline-2 focus-visible:outline-brand-500">
+                <Link href={schedule} aria-label="Calendar" className={HEADER_LINK}>
                   <ScheduleIcon className="size-4" aria-hidden />
                   <span className="hidden sm:inline">Calendar</span>
                 </Link>
@@ -86,14 +86,17 @@ export function AppShell({
                 <Link
                   href={approvals}
                   aria-label={`Approvals, ${decisionCount ?? 0} waiting`}
-                  className={cn(
-                    "inline-flex h-9 items-center gap-1.5 rounded-lg border px-2.5 text-sm font-medium focus-visible:outline-2 focus-visible:outline-brand-500",
-                    decisionCount ? "border-warning/60 bg-warning/10 text-warning-foreground" : "border-border bg-card text-strong hover:border-brand-500/50",
-                  )}
+                  className={HEADER_LINK}
                 >
                   <Hand className="size-4" aria-hidden />
                   <span className="hidden sm:inline">Approvals</span>
-                  <span className="tabular-nums" aria-hidden>
+                  <span
+                    className={cn(
+                      "inline-flex h-5 min-w-5 items-center justify-center rounded-md px-1.5 type-meta",
+                      decisionCount ? "bg-brand-soft text-brand-pressed dark:text-brand-200" : "bg-surface-secondary text-fg-tertiary",
+                    )}
+                    aria-hidden
+                  >
                     {decisionCount ?? 0}
                   </span>
                 </Link>
@@ -115,6 +118,13 @@ export function AppShell({
     </div>
   );
 }
+
+/*
+ * The header's links (Calendar, Approvals) are quiet outlined controls, the same as an outline button: waiting
+ * decisions are a lavender count beside the word rather than an orange button, so the header never shouts.
+ */
+const HEADER_LINK =
+  "inline-flex h-9 items-center gap-1.5 rounded-lg border border-control bg-card px-2.5 type-button text-strong shadow-(--elevation-xs) transition-colors duration-(--duration-fast) ease-standard hover:bg-state-hover focus-visible:outline-2 focus-visible:outline-brand-500 dark:shadow-none";
 
 /** A page's title, purpose and actions. The shared header (layout.tsx) with the space every page puts under it. */
 export function PageHeader({ title, lead, actions, eyebrow, crumbs }: { title: string; lead?: string; actions?: React.ReactNode; eyebrow?: React.ReactNode; crumbs?: readonly { label: string; href?: string | null }[] }) {

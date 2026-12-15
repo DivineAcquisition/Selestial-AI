@@ -1963,7 +1963,7 @@
 }
 
 html[data-density="compact"] {
-  --density-nav: 2.125rem;
+  --density-nav: 2rem;
   --density-row: 2.5rem;
   --density-pad: 1rem;
   --density-control: 2.125rem;
@@ -3449,7 +3449,7 @@ textarea.bk-input {
  *   --app-panel-width    the chat panel's width while it is open beside the page (0 when closed).
  */
 :root {
-  --app-sidebar-width: 17rem;
+  --app-sidebar-width: 16rem; /* 256px: within the 240-264px enterprise range (was 272px) */
   --app-header-height: 3.5rem;
   --app-chrome-height: var(--app-header-height);
   --app-gutter: 0.75rem;
