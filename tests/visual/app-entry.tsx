@@ -26,6 +26,7 @@ import { OverviewScreen } from "@/components/app/screens/overview";
 import { AppShell } from "@/components/app/shell";
 import { Sidebar, SidebarStateProvider } from "@/components/app/sidebar";
 import { MotionPreferences } from "@/components/motion/preferences";
+import { DensityPreferences } from "@/components/density/preferences";
 import { Button } from "@/components/ui/button";
 import { Input, SearchInput } from "@/components/ui/input";
 import { Select } from "@/components/ui/selection";
@@ -170,6 +171,7 @@ function SiteButtons() {
 createRoot(document.getElementById("root")!).render(
   screen === "site-buttons" ? <SiteButtons /> :
   <MotionPreferences>
+    <DensityPreferences />
     <CompanyProvider company={company}>
       <TutorialHost>
       <UpgradeProvider>
