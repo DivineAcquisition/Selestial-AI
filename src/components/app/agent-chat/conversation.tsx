@@ -46,6 +46,8 @@ type WorkspaceComposer = {
   ask: (text: string) => void;
   offline: boolean;
   hideResults?: string;
+  /** The run whose steps the work preview is showing: the conversation keeps one line for it. */
+  hideWork?: string;
   seed?: { text: string };
   drafts: Map<string, string>;
   draftKey: string;
@@ -355,7 +357,7 @@ export function Conversation({ workspace, agent, name, threadId, onThread, conte
                       <UserBubble text={message.text} images={message.images} files={message.files} held={message.held} context={message.context} />
                       {message.run ? (
                         <AgentTurn agent={agent} activity={message.run.status === "running" || message.run.status === "queued" ? "working" : message.run.status === "waiting_approval" ? "waiting" : "idle"}>
-                          <RunBlock run={message.run} hideResults={workspace?.hideResults === message.run.id} />
+                          <RunBlock run={message.run} hideResults={workspace?.hideResults === message.run.id} compactWork={workspace?.hideWork === message.run.id} />
                         </AgentTurn>
                       ) : null}
                     </div>
