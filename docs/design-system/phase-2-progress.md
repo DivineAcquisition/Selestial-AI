@@ -37,8 +37,42 @@ and are not independent. "Before" is the Phase 1 render of the same fixture; "af
 | Calendar | At 1366 the "Needs attention" rail took 18rem beside the week, which left a day about 90px wide and overlapping visits unreadable. The rail now appears only when the main column is at least 80rem wide (about 1536px with the sidebar open); below that it is the same line that opens, used on phones. Each day is about a third wider at 1366. Overlapping visits on one day still share the day's width in lanes; that layout was not changed. | visual: `calendar` (new) at 12 sizes | 5.5 | 7 |
 | Revenue (Finance) overview | Rendered for the first time (new fixture). Three phone defects fixed. (1) The eight-week chart was a fixed 640-unit drawing scaled down to the column, so on a phone its axis labels were about 5px tall; it is now drawn at the width it is shown at, labels stay their real size, and every other week is labelled where eight would touch (always the latest). (2) At 320 the page was 12px wider than the screen: the chart's screen-reader table used `sr-only`, which a table ignores; it is now hidden inside a div. The same fix was applied to the agent chat's chart table. (3) The money strip's two dollar amounts side by side did not fit under 380px; it is one column there. The section tabs, which scroll sideways on a phone, now fade at the edge. The overview layout itself (money strip, chart, coming up, activity, side column) was inspected and kept. | visual: `finance` (new) at 12 sizes | 6 | 7 |
 
+### Foundation pass: shared components (fourth pass)
+
+The aim of this pass was to fix things once in shared code rather than page by page. Research: Vercel's Geist
+system was read (vercel.com/geist: materials, type, colour steps). linear.app and docs.stripe.com could not be
+reached from this sandbox (blocked by its network policy), so nothing here is taken from them beyond general
+knowledge.
+
+| Change | Where it lands | Before | After |
+|---|---|---|---|
+| Radius: the operator scale steps down (`--radius` 0.5rem to 0.4rem: controls about 6px, cards 9px, panels 11.5px), closer to Geist's 6px surfaces. | every operator screen | - | - |
+| One view switcher. `SegmentedControl`, the list toolbar's `ViewTabs` and `LayoutToggle`, Home's Today/Tomorrow/Week, the applicant views and the Approvals filters were five different looks (separate bordered chips, round pills, lavender-filled pills). They are now one tray with the chosen option raised on it (`trayGroup`/`trayItem` in `selection/tokens.ts`). Every option keeps the same weight, so choosing one does not shift the others. Native radios, `role="tab"` and `aria-pressed` semantics are unchanged. | 22 segmented controls, 8 list toolbars, Home, Applicants, Approvals, Quality Insights | 6 | 7.5 |
+| Sales status chips now use the shared Badge, like every other status in the workspace. | Sales | - | - |
+| No box in a box. 84 panels had content that padded itself inside a panel that already padded it, so their content sat about 36px in. They were found by a script and are now `flush`, and their content padding matches the panel header from 640px up. The 17 the script could not decide were left unless fixed by hand below. Empty states inside a panel drop their own dashed frame (`data-surface="panel"`). A new `PageSection` puts a heading, count and lead above a set of cards instead of wrapping them in another box. | Quality, Marketing, Integrations sub-panels, Settings team, Care overview, staff console | 6 | 7 |
+| Approvals: one soonest-first column (max 48rem) instead of two uneven columns, so the order on screen is the order j and k move through. Filters are two trays. | visual: `approvals` | 7 | 7.5 |
+| Home: decision-card facts read as one line, the action footer is ruled, and agent work state is one quiet line that leaves out zero counts. | visual: `home` | 7.5 | 8 |
+| Quality › Standards: the explainer is a short note, your standards are ruled rows, templates are cards under a section heading, and a disabled "Use as the company default" now says why (a company draft is open). | visual: `quality-standards` | 5.5 | 7.5 |
+| Quality › Insights: period switch on the tray, double padding removed, proposals as ruled rows. | visual: `quality-insights` | 6 | 7 |
+| Integrations: each category is a heading over its tiles, not a panel around them. | visual: `integrations` | 7 | 7.5 |
+| Recruiter › Interviews (new fixture): the step columns are quiet lanes with white cards; an empty step says "No one at this step" instead of a centred "None"; open times in the agenda are plain rows, not dashed boxes. | visual: `recruiter-interviews` (new) | 6 | 7 |
+| Revenue: the empty "Ready for you" rail no longer draws a divider under its header with nothing below; two gradient icon tiles are flat brand tiles like the rest. | visual: `finance` | 7 | 7 |
+| Care › Requests: urgent and waiting requests keep a thin coloured edge; the full amber outline is gone. The status and urgency words are unchanged. | visual: `care-requests` | 7 | 7.5 |
+| Clients: headers stay on one line, the client column is capped so Attention is not squeezed to one word per line. The table still fits at 1366. | visual: `clients` | 7 | 7.5 |
+
+Checks after the fourth pass: typecheck clean; lint 0 errors and 4 warnings, none in files this pass changed; unit
+tests 5480 passed, 25 skipped; interaction harness 86/86; visual harness on all 63 screens, 371 captures in light and
+dark, exit 0 (no page wider than the screen); production build succeeded with deploy variables unset. Chromium only.
+Nothing was deployed and no live provider was called.
+
+Honest position against the brief's 9/10 target: no screen here is at 9 by this reviewer's judgment. The changed
+screens sit around 7 to 8. What still separates them from 9: many other one-off toggles and tab styles (87
+`aria-pressed`/`aria-selected` uses across 40 files; the underline tabs and multi-select chips among them are a
+different control and were left), about 80 inset boxes (`rounded-xl border bg-background`) inside panels, long
+page leads, and the screens below that have never been rendered.
+
 Not done in this pass, each still "Awaiting inspection" below: Sales follow-ups and booking; Recruiter
-interviews and forms; the Dispatch schedule lanes, offers and live jobs; Retention and Marketing
+forms; the Dispatch schedule lanes, offers and live jobs; Retention and Marketing
 sub-screens; Prospector; customer and cleaner records; the other Revenue tabs (invoices, expenses, team pay) and Usage; Settings sections other than
 Integrations, My notifications and Activity history; the Services builders; the workflow canvas (only rendered by the interaction harness, not
 redesigned); onboarding. Most have no harness fixture yet, so they cannot be rendered deterministically without
@@ -74,7 +108,7 @@ changed so far, not a measured comparison.
 | `/app/agents/customer-care` | Agent: customer-care | CareOverviewScreen | interaction | Visually verified (brief centred in one column; interaction harness) |
 | `/app/agents/customer-care/care-setup` | Agent: customer-care | CareSetupScreen | interaction | Inspected at 1366 and 390 (phone tabs scroll) |
 | `/app/agents/customer-care/follow-ups` | Agent: customer-care | CareFollowUpsScreen | visual | Visually verified (columns aligned; reason wraps) |
-| `/app/agents/customer-care/requests` | Agent: customer-care | CareRequestsScreen | visual | Inspected (no change needed) |
+| `/app/agents/customer-care/requests` | Agent: customer-care | CareRequestsScreen | visual | Visually verified (fourth pass: tray views, quieter attention edge) |
 | `/app/agents/dispatch` | Agent: dispatch | DispatchOverviewScreen | interaction | Visually verified (brief centred in one column; interaction harness) |
 | `/app/agents/dispatch/action-links` | Agent: dispatch | ActionLinksScreen | - | Awaiting inspection |
 | `/app/agents/dispatch/dispatch-board` | Agent: dispatch | DispatchBoardScreen | visual | Visually verified (empty columns narrower) |
@@ -100,17 +134,17 @@ changed so far, not a measured comparison.
 | `/app/agents/quality` | Agent: quality | QualityOverviewScreen | interaction | Visually verified (brief centred in one column; interaction harness) |
 | `/app/agents/quality/cases` | Agent: quality | QualityCasesScreen | visual | Inspected (no change needed) |
 | `/app/agents/quality/corrections` | Agent: quality | QualityCorrectionsScreen | visual | Inspected (no change needed) |
-| `/app/agents/quality/insights` | Agent: quality | QualityInsightsScreen | visual | Inspected (no change needed) |
+| `/app/agents/quality/insights` | Agent: quality | QualityInsightsScreen | visual | Visually verified (fourth pass: flush panels, tray period, ruled proposals) |
 | `/app/agents/quality/playbook` | Agent: quality | QualityPlaybookScreen | interaction | Inspected at 1366 and 390 (phone tabs scroll) |
 | `/app/agents/quality/reviews` | Agent: quality | QualityReviewsScreen | visual | Inspected (no change needed) |
-| `/app/agents/quality/standards` | Agent: quality | QualityStandardsScreen | visual | Inspected (no change needed) |
+| `/app/agents/quality/standards` | Agent: quality | QualityStandardsScreen | visual | Visually verified (fourth pass: rebuilt as note, ruled rows, template section) |
 | `/app/agents/recruiter` | Agent: recruiter | RecruiterOverviewScreen | interaction | Visually verified (brief centred in one column; interaction harness) |
 | `/app/agents/recruiter/applicants` | Agent: recruiter | ApplicantsScreen | visual | Visually verified (stage strip, compact filters, record rows) |
 | `/app/agents/recruiter/forms` | Agent: recruiter | FormsHome | - | Awaiting inspection |
 | `/app/agents/recruiter/forms/[id]` | Agent: recruiter | FormBuilder | - | Awaiting inspection |
 | `/app/agents/recruiter/hiring-needs` | Agent: recruiter | redirect | - | Redirect (no screen) |
 | `/app/agents/recruiter/hiring-setup` | Agent: recruiter | HiringSetupScreen | interaction | Inspected at 1366 and 390 (phone tabs scroll) |
-| `/app/agents/recruiter/interviews` | Agent: recruiter | InterviewsScreen | - | Awaiting inspection |
+| `/app/agents/recruiter/interviews` | Agent: recruiter | InterviewsScreen | visual | Visually verified (fourth pass: lanes, plain open-time rows) |
 | `/app/agents/recruiter/offers-agreements` | Agent: recruiter | redirect | - | Redirect (no screen) |
 | `/app/agents/recruiter/onboarding-readiness` | Agent: recruiter | redirect | - | Redirect (no screen) |
 | `/app/agents/recruiter/playbook` | Agent: recruiter | redirect | - | Redirect (no screen) |
@@ -149,7 +183,7 @@ changed so far, not a measured comparison.
 | `/app/agreements/renewals` | Agreements | Library | - | Awaiting inspection |
 | `/app/agreements/templates` | Agreements | Templates | - | Awaiting inspection |
 | `/app/agreements/templates/[id]` | Agreements | AgreementGuard | - | Awaiting inspection |
-| `/app/approvals` | Approvals | DecisionsScreen | visual | Inspected; no changes necessary (Phase 1 cards read clearly at every harness size) |
+| `/app/approvals` | Approvals | DecisionsScreen | visual | Visually verified (fourth pass: one column, tray filters, inline facts) |
 | `/app/calendar` | Calendar | Skeleton | visual | Visually verified (attention rail only where the week stays readable) |
 | `/app/chat` | Chat | ChatBoundary | visual | Visually verified (centred empty state like a chat app) |
 | `/app/chat/[id]` | Chat | ChatBoundary | - | Awaiting inspection |
