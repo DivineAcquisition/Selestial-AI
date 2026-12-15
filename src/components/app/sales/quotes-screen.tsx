@@ -21,6 +21,7 @@ import { INTERNAL_BOOKING_PATH, workspaceHref } from "@/lib/app/sales-workspace"
 
 import { api } from "../../../../convex/_generated/api";
 import { Chip } from "./kit";
+import { ClientMark } from "@/components/app/clients/bits";
 
 const QUOTE_TONE: Record<string, "neutral" | "brand" | "success" | "warning" | "danger"> = { saved: "brand", sent: "brand", accepted: "success", expired: "warning", superseded: "neutral", withdrawn: "neutral", declined: "danger", awaiting_approval: "warning" };
 const QUOTE_WORDS: Record<string, string> = { sent: "Sent", accepted: "Accepted", expired: "Expired", superseded: "Replaced", withdrawn: "Withdrawn", declined: "Declined", awaiting_approval: "Waiting for approval" };
@@ -88,7 +89,7 @@ export function QuotesProposalsScreen() {
           </Link>
         </p>
       </div>
-      {view === "quotes" && quotes && quotes.length > 0 ? <SegmentedControl label="Quote status" hideLabel value={quoteShow} options={QUOTE_SHOWS} onChange={setQuoteShow} density="compact" className="mb-3" /> : null}
+      {view === "quotes" && quotes && quotes.length > 0 ? <SegmentedControl label="Quote status" hideLabel value={quoteShow} options={QUOTE_SHOWS.map((entry) => ({ ...entry, label: `${entry.label} · ${entry.id === "all" ? quotes.length : quotes.filter((q) => QUOTE_GROUP[q.status] === entry.id).length}` }))} onChange={setQuoteShow} density="compact" className="mb-3" /> : null}
       {view === "quotes" ? (
         <Panel flush>
           {quotes === undefined || shownQuotes === undefined ? (
@@ -104,27 +105,43 @@ export function QuotesProposalsScreen() {
           ) : shownQuotes.length === 0 ? (
             <p className="p-6 text-sm text-muted-foreground">{quoteShow === "all" ? "" : QUOTE_EMPTY[quoteShow]}</p>
           ) : (
-            <ul className="divide-y divide-border">
-              {shownQuotes.map((q) => (
-                <li key={q._id}>
-                  <Link href={workspaceHref(q.draftId, "saved-quote")} className="group flex flex-wrap items-center gap-3 px-4 py-3 hover:bg-muted/40 focus-visible:bg-muted/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500">
-                    <div className="min-w-0 flex-1 basis-56">
-                      <p className="truncate text-sm font-medium text-strong">{q.customer}</p>
-                      <p className="truncate text-xs text-muted-foreground">
-                        {q.service}
-                        {q.cadence ? ` · ${q.cadence}` : ""} · by {q.by ?? "a team member"} {shortDay(q.createdAt)}
-                      </p>
-                    </div>
-                    <span className="text-sm font-semibold text-strong tabular-nums">{money(q.firstCents ?? q.totalCents)}</span>
-                    <Chip tone={QUOTE_TONE[q.status] ?? "neutral"}>{q.status === "saved" ? `Held until ${shortDay(q.expiresAt)}` : (QUOTE_WORDS[q.status] ?? q.status)}</Chip>
-                    <span className="inline-flex items-center gap-1 text-sm font-medium text-brand-300 group-hover:underline">
-                      {q.status === "saved" || q.status === "sent" ? "Continue to booking" : "Open"}
-                      <ArrowRight aria-hidden className="size-4" />
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
+            <>
+              {/* Column names for the aligned rows; a phone reads each row on its own. */}
+              <div aria-hidden className="hidden grid-cols-[2rem_minmax(0,1fr)_8rem_11rem_10rem] gap-x-3 border-b border-line-subtle px-4 py-2 text-2xs font-medium text-fg-tertiary @3xl/main:grid">
+                <span />
+                <span>Customer</span>
+                <span className="text-right">First visit</span>
+                <span>Status</span>
+                <span />
+              </div>
+              <ul className="divide-y divide-border">
+                {shownQuotes.map((q) => (
+                  <li key={q._id}>
+                    <Link href={workspaceHref(q.draftId, "saved-quote")} className="group grid grid-cols-[2rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-4 py-3 transition-colors duration-(--duration-fast) ease-standard hover:bg-state-hover focus-visible:bg-state-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500 @3xl/main:grid-cols-[2rem_minmax(0,1fr)_8rem_11rem_10rem]">
+                      <ClientMark name={q.customer} type="person" size="sm" />
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium break-words text-strong">{q.customer}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {q.service}
+                          {q.cadence ? ` · ${q.cadence}` : ""} · by {q.by ?? "a team member"} {shortDay(q.createdAt)}
+                        </p>
+                      </div>
+                      <div className="text-right">
+                        <p className="text-sm font-semibold text-strong tabular-nums">{money(q.firstCents ?? q.totalCents)}</p>
+                        {q.firstCents != null && q.firstCents !== q.totalCents ? <p className="text-2xs text-muted-foreground tabular-nums">then {money(q.totalCents)} a visit</p> : null}
+                      </div>
+                      <span className="col-start-2 justify-self-start @3xl/main:col-start-auto">
+                        <Chip tone={QUOTE_TONE[q.status] ?? "neutral"}>{q.status === "saved" ? `Held until ${shortDay(q.expiresAt)}` : (QUOTE_WORDS[q.status] ?? q.status)}</Chip>
+                      </span>
+                      <span className="inline-flex items-center gap-1 justify-self-end text-sm font-medium text-brand-300 group-hover:underline">
+                        {q.status === "saved" || q.status === "sent" ? "Continue to booking" : "Open"}
+                        <ArrowRight aria-hidden className="size-4" />
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </>
           )}
         </Panel>
       ) : null}
@@ -138,15 +155,16 @@ export function QuotesProposalsScreen() {
             <ul className="divide-y divide-border">
               {proposals.map((p) => (
                 <li key={p._id}>
-                  <Link href={p.setupId ? `/app/agents/sales/setups/${p.setupId}` : p.draftId ? workspaceHref(p.draftId, "quotes") : "/app/agents/sales/quotes-proposals"} className="flex flex-wrap items-center gap-3 px-4 py-3 hover:bg-muted/40 focus-visible:bg-muted/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500">
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium text-strong">{p.title}</p>
-                      <p className="truncate text-xs text-muted-foreground">
+                  <Link href={p.setupId ? `/app/agents/sales/setups/${p.setupId}` : p.draftId ? workspaceHref(p.draftId, "quotes") : "/app/agents/sales/quotes-proposals"} className="grid grid-cols-[2rem_minmax(0,1fr)] items-center gap-x-3 gap-y-2 px-4 py-3 transition-colors duration-(--duration-fast) ease-standard hover:bg-state-hover focus-visible:bg-state-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500 sm:grid-cols-[2rem_minmax(0,1fr)_auto]">
+                    <ClientMark name={p.customer} type="business" size="sm" />
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium break-words text-strong">{p.title}</p>
+                      <p className="text-xs text-muted-foreground">
                         {p.customer} · {SEGMENT_WORD[p.template] ?? p.template} · {p.sites} site{p.sites === 1 ? "" : "s"}
                         {p.version ? ` · v${p.version}` : ""}
                       </p>
                     </div>
-                    <Chip tone={p.status === "accepted" ? "success" : p.status === "changes_requested" || p.status === "expired" ? "warning" : p.status === "declined" ? "danger" : "brand"}>{p.statusWords}</Chip>
+                    <span className="col-start-2 justify-self-start sm:col-start-auto"><Chip tone={p.status === "accepted" ? "success" : p.status === "changes_requested" || p.status === "expired" ? "warning" : p.status === "declined" ? "danger" : "brand"}>{p.statusWords}</Chip></span>
                   </Link>
                 </li>
               ))}
@@ -164,10 +182,10 @@ export function QuotesProposalsScreen() {
             <ul className="divide-y divide-border">
               {proposalDrafts.map((d) => (
                 <li key={d._id}>
-                  <Link href={workspaceHref(d._id, "quotes")} className="group flex flex-wrap items-center gap-3 px-4 py-3 hover:bg-muted/40 focus-visible:bg-muted/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500">
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium text-strong">{d.customer ?? "Customer not chosen"}</p>
-                      <p className="truncate text-xs text-muted-foreground">
+                  <Link href={workspaceHref(d._id, "quotes")} className="group flex flex-wrap items-center gap-3 px-4 py-3 transition-colors duration-(--duration-fast) ease-standard hover:bg-state-hover focus-visible:bg-state-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500">
+                    <div className="min-w-0 flex-1 basis-56">
+                      <p className="text-sm font-medium break-words text-strong">{d.customer ?? "Customer not chosen"}</p>
+                      <p className="text-xs text-muted-foreground">
                         {SEGMENT_WORD[d.segment] ?? d.segment} proposal · edited by {d.by ?? "a team member"} {shortDay(d.updatedAt)}
                       </p>
                     </div>

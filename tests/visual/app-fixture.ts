@@ -268,7 +268,25 @@ const applicantRows = [
   applicant("a6", "Noah Kim", "onboarding_handoff"),
 ];
 
+// Sales quotes and proposals. Invented customers and amounts, for layout only.
+const quote = (id: string, customer: string, status: string, cents: number, service: string, cadence: string | null, daysAgo: number) => ({ _id: id, draftId: `d${id}`, customer, kind: cadence ? "recurring" : "one_time", status, totalCents: cents, firstCents: cadence ? cents + 9000 : null, service, cadence, expiresAt: NOW + (7 - daysAgo) * 24 * HOUR, createdAt: NOW - daysAgo * 24 * HOUR, by: "Jordan" });
+const quotes = [
+  quote("q1", "Dana Whitfield", "saved", 14000, "Standard clean", "Every 2 weeks", 1),
+  quote("q2", "Marcus and Priya Okonkwo-Hernandez", "sent", 32000, "Deep clean", null, 2),
+  quote("q3", "Lena Brooks", "awaiting_approval", 21000, "Move-out clean", null, 3),
+  quote("q4", "Theo Grant", "accepted", 12000, "Standard clean", "Every week", 6),
+  quote("q5", "Rosa Diaz", "expired", 18000, "Deep clean", null, 12),
+  quote("q6", "Ivy Chen", "declined", 9500, "Standard clean", null, 15),
+];
+const proposals = [
+  { _id: "pr1", title: "Nightly janitorial, two floors", customer: "Acme Offices", template: "office", sites: 1, version: 2, status: "sent", statusWords: "Sent", setupId: null, draftId: "dp1" },
+  { _id: "pr2", title: "Turnover cleaning, 6 units", customer: "Harbor Stays", template: "str", sites: 6, version: 1, status: "changes_requested", statusWords: "Changes requested", setupId: null, draftId: "dp2" },
+];
+
 export const answers: Record<string, unknown> = {
+  "sales:quotes": quotes,
+  "sales:drafts": [],
+  "proposals:list": proposals,
   "applications:list": applicantRows,
   "notifications:mine": myNotifications,
   "settings:activity": activityRows,
