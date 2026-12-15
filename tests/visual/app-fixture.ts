@@ -182,6 +182,9 @@ export const answers: Record<string, unknown> = {
     ],
   },
   "billing:planScope": { recruiterOnly: false },
+  // Home's "agents working" section: no batch of first tasks has run, so an Owner sees the card that starts one.
+  // Without an answer the section stayed on its loading skeleton in every Home capture.
+  "activation:current": { activation: null, focus: null },
   "billing:entitlements": entitlementsOf(company),
   "overview:sidebar": {
     decisions: decisions.length,

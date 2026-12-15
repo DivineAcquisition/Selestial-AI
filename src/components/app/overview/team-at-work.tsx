@@ -35,16 +35,16 @@ export function presenceLine(agent: TeamAgent, now: number, timezone: string): s
 /** Where an agent's open work sits: in its own hands, with someone outside, or with you. */
 function Flow({ counts }: { counts: TeamAgent["counts"] }) {
   const stages = [
-    { label: "In progress", count: counts.open, on: "border-success/40 bg-success/10 text-success-foreground" },
-    { label: "Waiting on a response", count: counts.waiting, on: "border-info/40 bg-info/10 text-info-foreground" },
-    { label: "With you", count: counts.needsDecision, on: "border-warning/50 bg-warning/15 text-warning-foreground" },
+    { label: "In progress", count: counts.open, on: "bg-status-success-soft text-status-success" },
+    { label: "Waiting on a response", count: counts.waiting, on: "bg-status-info-soft text-status-info" },
+    { label: "With you", count: counts.needsDecision, on: "bg-status-warning-soft text-status-warning" },
   ];
   return (
     <ol className="mt-1.5 flex flex-wrap items-center gap-1" aria-label="Where this agent's work stands">
       {stages.map((stage, index) => (
         <li key={stage.label} className="flex items-center gap-1">
           {index > 0 ? <span className="h-px w-2 bg-border" aria-hidden /> : null}
-          <span className={cn("inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-2xs font-medium", stage.count > 0 ? stage.on : "border-border text-muted-foreground")}>
+          <span className={cn("inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-2xs font-medium", stage.count > 0 ? stage.on : "bg-surface-secondary text-fg-tertiary")}>
             <span className="tabular-nums">{stage.count}</span>
             {stage.label}
           </span>

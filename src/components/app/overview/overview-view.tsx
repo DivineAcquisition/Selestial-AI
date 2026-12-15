@@ -40,9 +40,9 @@ function SectionHeading({ id, title, count, action, detail }: { id: string; titl
   return (
     <div className="mb-3 flex flex-wrap items-end justify-between gap-x-3 gap-y-1">
       <div className="min-w-0">
-        <h2 id={id} className="flex items-center gap-2 font-heading text-lg text-strong">
+        <h2 id={id} className="flex items-center gap-2 font-heading type-section text-strong">
           {title}
-          {count ? <span className="rounded-full bg-warning px-2 py-0.5 text-2xs font-semibold text-black tabular-nums">{count}</span> : null}
+          {count ? <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-md bg-brand-soft px-1.5 type-meta font-semibold text-brand-pressed dark:text-brand-200">{count}</span> : null}
         </h2>
         {detail ? <p className="mt-0.5 text-sm text-muted-foreground">{detail}</p> : null}
       </div>

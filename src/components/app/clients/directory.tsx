@@ -146,7 +146,7 @@ export function ClientsScreen() {
                   {RESIDENTIAL_VIEWS.map((v) => {
                     const count = overview?.counts[v.id as keyof Overview["counts"]];
                     return (
-                      <button key={v.id} type="button" aria-pressed={view === v.id} title={"detail" in v ? v.detail : undefined} onClick={() => update({ view: v.id })} className={cn("rounded-full border px-3 py-1 text-xs font-medium transition-colors", view === v.id ? "border-brand-500 bg-brand-500/[0.08] text-strong" : "border-border text-muted-foreground hover:border-brand-500/40")}>
+                      <button key={v.id} type="button" aria-pressed={view === v.id} title={"detail" in v ? v.detail : undefined} onClick={() => update({ view: v.id })} className={cn("rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors duration-(--duration-fast)", view === v.id ? "border-brand-500 bg-brand-subtle text-strong" : "border-border text-muted-foreground hover:bg-state-hover hover:text-strong")}>
                         {v.label}
                         {count !== undefined ? <span className="ml-1 tabular-nums opacity-70">{count}</span> : null}
                       </button>
@@ -205,8 +205,8 @@ function AttentionStrip({ overview, active, onPick }: { overview: Overview | und
     <div role="group" aria-label="Needs attention" className="flex flex-wrap items-center gap-2">
       <span className="text-xs font-medium text-muted-foreground">Needs attention</span>
       {items.map((item) => (
-        <button key={item.kind} type="button" aria-pressed={active === item.kind} title={item.detail} onClick={() => onPick(item.kind as Attention)} className={cn("flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-brand-500/50", active === item.kind ? "border-warning bg-warning/15 text-strong" : "border-warning/40 bg-warning/[0.07] text-strong hover:bg-warning/15")}>
-          <span className="font-semibold tabular-nums">{item.count}</span>
+        <button key={item.kind} type="button" aria-pressed={active === item.kind} title={item.detail} onClick={() => onPick(item.kind as Attention)} className={cn("flex h-8 items-center gap-2 rounded-lg border px-3 type-ui text-strong transition-colors duration-(--duration-fast) focus-visible:outline-2 focus-visible:outline-brand-500/50", active === item.kind ? "border-brand-500 bg-brand-subtle" : "border-control bg-card hover:bg-state-hover")}>
+          <span className="font-semibold text-status-warning tabular-nums">{item.count}</span>
           {item.label}
         </button>
       ))}
