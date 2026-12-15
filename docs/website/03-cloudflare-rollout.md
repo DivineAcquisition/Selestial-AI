@@ -161,8 +161,8 @@ week before. Cloudflare's own Turnstile analytics show solve and challenge rates
 - `secret_rejected` or `misconfigured` in enforce refuses every submission: roll back first, then fix the keys.
 
 In enforce, a Cloudflare outage refuses submissions ("couldn't verify, try again"); the answers stay in the form.
-Observe never refuses. Whether enforce should instead let submissions through when Cloudflare does not answer is the
-Owner's decision before step 5.
+Observe never refuses. The Owner chose this on December 15, 2026: in enforce, a submission Cloudflare could not
+verify is refused, never let through, and the visitor keeps their answers to try again.
 
 ### 4.6 The other public forms (second rollout, not done here)
 
