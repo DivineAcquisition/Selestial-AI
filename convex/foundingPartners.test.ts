@@ -91,7 +91,10 @@ describe("Founding Partners", () => {
     expect(await refusal(ops.mutation(api.foundingPartners.invite, { ...INVITE, confirmVersion: "old" }))).toMatch(/Confirm the offer version/);
     expect(await refusal(ops.mutation(api.foundingPartners.invite, { ...INVITE, cc: [INVITE.email], confirmVersion: FOUNDING_PARTNER.version }))).toMatch(/already the recipient/);
 
+    // A mistake in the form comes back as words, not as an error that would replace the staff page.
+    expect(await ops.query(api.foundingPartners.previewEmail, { ...INVITE, email: "not-an-address" })).toEqual({ problem: "Enter the invited person's email address." });
     const preview = await ops.query(api.foundingPartners.previewEmail, INVITE);
+    if (preview.problem !== null) throw new Error(preview.problem);
     expect(preview.blocked).toBeNull();
     expect(preview.duplicate).toBeNull();
     expect(preview.subject).toBe("Pat, you're invited to be a Selestial Founding Partner");
@@ -119,7 +122,7 @@ describe("Founding Partners", () => {
     const t = start();
     const { ops, grantId } = await invited(t);
     expect(await refusal(ops.mutation(api.foundingPartners.invite, { ...INVITE, email: INVITE.email.toUpperCase(), confirmVersion: FOUNDING_PARTNER.version }))).toMatch(/already has a Founding Partner invitation/);
-    expect((await ops.query(api.foundingPartners.previewEmail, INVITE)).duplicate).toMatchObject({ state: "invited" });
+    expect(await ops.query(api.foundingPartners.previewEmail, INVITE)).toMatchObject({ problem: null, duplicate: { state: "invited" } });
     expect(await refusal(ops.mutation(api.foundingPartners.retryDelivery, { grantId }))).toMatch(/already went/);
     await settle(t);
     expect(mockEmailOutbox).toHaveLength(1);
