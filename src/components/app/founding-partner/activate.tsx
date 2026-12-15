@@ -130,6 +130,9 @@ export function FoundingPartnerActivation() {
             <Button variant="outline" render={<Link href="/app/settings/billing" />}>
               Plan & Usage
             </Button>
+            <Button variant="outline" render={<Link href="/app/referrals" />}>
+              Your referral link (25%)
+            </Button>
           </div>
         </Card>
         <p className="text-sm text-muted-foreground">Your feedback shapes what we build next. Reply to your invitation email any time: it reaches the team directly.</p>
@@ -171,6 +174,13 @@ export function FoundingPartnerActivation() {
         <section className="grid gap-3 rounded-2xl border border-border bg-card p-6">
           <h2 className="font-heading text-xl tracking-tight text-strong">Activate for {name}</h2>
           <p className="text-[15px] leading-relaxed text-muted-foreground">Your {preview.months} months start now, when you activate. There&apos;s nothing to pay and no card to add.</p>
+          <p className="text-sm leading-relaxed text-muted-foreground">
+            Activating also sets up your Selestial Partners referral account straight away: you earn 25% on the subscriptions of cleaning companies you refer. By activating you agree to the{" "}
+            <a href="/partners/terms" target="_blank" rel="noreferrer" className="text-brand-300 underline">
+              partner terms
+            </a>
+            .
+          </p>
           <div>
             <Button
               variant="primary"
