@@ -1,16 +1,19 @@
 "use client";
 
 /**
- * One workflow, shown as a list or a map. The list is the default and the only view on narrow screens; the map
- * (AI Elements on React Flow) is loaded the first time someone opens it. Both read the same definition.
+ * One workflow, shown as a list, a map or a Preview. The list is the default; the map (AI Elements on React Flow) is
+ * loaded the first time someone opens it and is never shown on narrow screens. Preview walks one path through the
+ * workflow, on the map where there is room and as a panel where there is not. All three read the same definition.
  */
 import { lazy, Suspense, useState } from "react";
 
 import { Skeleton } from "@/components/ui/skeleton";
 import { flowOrder, nextSteps, type FlowDefinition } from "@/lib/app/workflow-graph";
+import { startWalk, trailOf, type Walk } from "@/lib/app/workflow-walk";
 import { cn } from "@/lib/utils";
 
 import { LayoutToggle } from "./list-toolbar";
+import { PreviewNote, WalkPanel } from "./workflow-preview";
 import { StepFact, WorkflowSteps, type WorkflowStep } from "./workflow";
 
 const WorkflowMap = lazy(() => import("./workflow-map"));
@@ -56,25 +59,47 @@ export function flowSteps(flow: FlowDefinition, changed: readonly string[] = [],
 /** What opens with a step, by its id: a message's inspector (components/app/workflows/message-designer.tsx). */
 export type Inspect = Readonly<Partial<Record<string, React.ReactNode>>>;
 
-type View = "list" | "map";
+type View = "list" | "map" | "preview";
+
+const WAYS: readonly { id: View; label: string }[] = [
+  { id: "list", label: "List" },
+  { id: "map", label: "Map" },
+  { id: "preview", label: "Preview" },
+];
 
 export function WorkflowView({ flow, label, changed, inspect, className }: { flow: FlowDefinition; label: string; /** Step ids a draft changes: marked "Changed" in both views. */ changed?: readonly string[]; /** What opens with a step, in both views. */ inspect?: Inspect; className?: string }) {
   const [view, setView] = useState<View>("list");
+  // A walk belongs to the definition it walked: a changed draft starts it again.
+  const [walked, setWalked] = useState<{ flow: FlowDefinition; walk: Walk } | null>(null);
+  const walk = walked?.flow === flow ? walked.walk : startWalk(flow);
+  const onWalk = (next: Walk) => setWalked({ flow, walk: next });
+  const trail = trailOf(walk);
+  const restart = () => setWalked(null);
+  const toggle = (narrow: boolean) => (
+    <LayoutToggle
+      label={`Show ${label.toLowerCase()} as`}
+      value={narrow && view === "map" ? "list" : view}
+      onChange={setView}
+      options={narrow ? WAYS.filter((way) => way.id !== "map") : WAYS}
+    />
+  );
   return (
     <div className={cn("@container grid gap-3", className)}>
-      <div className="hidden justify-end @2xl:flex">
-        <LayoutToggle
-          label={`Show ${label.toLowerCase()} as`}
-          value={view}
-          onChange={setView}
-          options={[
-            { id: "list", label: "List" },
-            { id: "map", label: "Map" },
-          ]}
-        />
-      </div>
+      <div className="flex justify-end @2xl:hidden">{toggle(true)}</div>
+      <div className="hidden justify-end @2xl:flex">{toggle(false)}</div>
+      {view === "preview" ? (
+        <>
+          <PreviewNote onRestart={restart} canRestart={walk.length > 1} />
+          <WalkPanel flow={flow} walk={walk} onWalk={onWalk} inspect={inspect} className="@2xl:hidden" />
+          <div className="hidden @2xl:block">
+            <Suspense fallback={<Skeleton className="h-[min(36rem,75vh)] rounded-xl" />}>
+              <WorkflowMap flow={flow} label={`${label}, preview`} changed={changed} trail={trail} side={<WalkPanel flow={flow} walk={walk} onWalk={onWalk} inspect={inspect} />} />
+            </Suspense>
+          </div>
+        </>
+      ) : null}
       {/* A narrow screen always gets the list: a map is no help at phone width. */}
-      <div className={view === "map" ? "@2xl:hidden" : undefined}>
+      <div className={view === "map" ? "@2xl:hidden" : view === "preview" ? "hidden" : undefined}>
         <WorkflowSteps steps={flowSteps(flow, changed, inspect)} label={label} />
       </div>
       {view === "map" ? (

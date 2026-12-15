@@ -20,3 +20,7 @@ no backend or sign-in). `before-*` is `codex/agent-workspaces` (#342) as it stoo
 - `after-estimate-dark-1440`: after "Save quote at $300" and "Ask Sales to send it" (the composer holds the
   request; nothing was sent), in dark.
 - `after-estimate-phone-390`: the estimate on a phone.
+- `after-workflow-preview-1280`: Dispatch's cover sequence in Preview, walked to "Covered": the steps passed and
+  the ways taken are marked on the map, the step the walk is on says "You are here", and the panel lists the path.
+  Drawn from the harness's Playbook screen (`tests/interaction/run.mjs`).
+- `after-workflow-preview-phone-390`: the same Preview on a phone, without the map.

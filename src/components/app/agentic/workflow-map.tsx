@@ -5,7 +5,8 @@
  * the second view of the same definition the list shows (`WorkflowSteps`), loaded only when someone opens it.
  *
  * Read-only for now: steps cannot be dragged, joined or deleted. Tab moves through the steps in reading order;
- * Enter (or a click) opens the step beside the map. Nothing here sends or changes anything.
+ * Enter (or a click) opens the step beside the map. Nothing here sends or changes anything. In Preview a trail
+ * (lib/app/workflow-walk.ts) marks the path walked so far, and the walk's own panel sits beside the map.
  */
 import { MarkerType, type Edge as FlowEdge, type Node as FlowNode, type NodeProps, type OnNodesChange } from "@xyflow/react";
 import { useCallback, useMemo, useState } from "react";
@@ -17,23 +18,35 @@ import { Node, NodeDescription, NodeHeader, NodeTitle } from "@/components/ai-el
 import { Lock, X } from "@/components/icons";
 import { flowOrder, nextSteps, STEP_SIZE, type FlowDefinition, type FlowStep } from "@/lib/app/workflow-graph";
 import { layoutFlow } from "@/lib/app/workflow-layout";
+import type { Trail } from "@/lib/app/workflow-walk";
 import { cn } from "@/lib/utils";
 
 import { KIND_ICON, KIND_WORDS } from "./workflow";
 
-type StepData = { step: FlowStep; changed?: boolean };
+type StepData = { step: FlowStep; changed?: boolean; walked?: "here" | "passed" };
 type StepNodeType = FlowNode<StepData, "step">;
 type OutcomeEdgeType = FlowEdge<OutcomeEdgeData, "outcome">;
 
 function StepNode({ data, selected }: NodeProps<StepNodeType>) {
-  const { step, changed } = data;
+  const { step, changed, walked } = data;
   const Icon = KIND_ICON[step.kind];
   return (
-    <Node handles={{ target: step.kind !== "trigger", source: step.kind !== "end" }} className={cn("h-full w-full transition-shadow motion-reduce:transition-none", changed ? "border-brand-500/70 bg-brand-500/5" : "", selected ? "border-brand-500 ring-2 ring-brand-500/30" : "")}>
+    <Node
+      handles={{ target: step.kind !== "trigger", source: step.kind !== "end" }}
+      data-walked={walked}
+      className={cn(
+        "h-full w-full transition-[box-shadow,border-color,background-color] motion-reduce:transition-none",
+        changed ? "border-brand-500/70 bg-brand-500/5" : "",
+        walked === "passed" ? "border-brand-500/50" : "",
+        walked === "here" ? "border-brand-500 bg-brand-500/8 ring-2 ring-brand-500/30" : "",
+        selected ? "border-brand-500 ring-2 ring-brand-500/30" : "",
+      )}
+    >
       <NodeHeader>
         <span className="flex items-center gap-1.5 text-2xs font-medium text-muted-foreground">
           <Icon aria-hidden className={cn("size-3.5", step.kind === "person" ? "text-brand-300" : "")} />
           {KIND_WORDS[step.kind]}
+          {walked === "here" ? <span className="ms-auto rounded-md bg-brand-500 px-1.5 text-white">You are here</span> : null}
           {changed ? <span className="ms-auto rounded-md border border-brand-500/40 bg-brand-500/10 px-1.5 text-brand-300">Changed</span> : null}
           {step.fixed ? (
             <span className={cn("inline-flex items-center gap-1 rounded-md border border-border px-1.5", changed ? "" : "ms-auto")}>
@@ -49,6 +62,8 @@ function StepNode({ data, selected }: NodeProps<StepNodeType>) {
 }
 
 const nodeTypes = { step: StepNode };
+const WALKED_WORDS = { here: "You are here. ", passed: "On this path. ", none: "" } as const;
+const walkedOf = (trail: Trail | undefined, id: string): StepData["walked"] => (!trail ? undefined : trail.current === id ? "here" : trail.visited.includes(id) ? "passed" : undefined);
 const NONE: readonly string[] = [];
 const edgeTypes = { outcome: Edge.Outcome };
 
@@ -61,7 +76,25 @@ const ARIA = {
   "controls.fitView.ariaLabel": "Show the whole workflow",
 };
 
-export default function WorkflowMap({ flow, label, changed = NONE, inspect }: { flow: FlowDefinition; label: string; /** Steps a draft changes, marked "Changed" in words as well as colour. */ changed?: readonly string[]; /** What opens with a step beside the map, by its id. */ inspect?: Readonly<Partial<Record<string, React.ReactNode>>> }) {
+export default function WorkflowMap({
+  flow,
+  label,
+  changed = NONE,
+  inspect,
+  trail,
+  side,
+}: {
+  flow: FlowDefinition;
+  label: string;
+  /** Steps a draft changes, marked "Changed" in words as well as colour. */
+  changed?: readonly string[];
+  /** What opens with a step beside the map, by its id. */
+  inspect?: Readonly<Partial<Record<string, React.ReactNode>>>;
+  /** Preview: the path walked so far. Steps are then read, not opened. */
+  trail?: Trail;
+  /** Preview: what sits beside the map in place of the open step. */
+  side?: React.ReactNode;
+}) {
   const [selected, setSelected] = useState<string | null>(null);
   const layout = useMemo(() => layoutFlow(flow), [flow]);
   const ordered = useMemo(() => flowOrder(flow), [flow]);
@@ -76,28 +109,31 @@ export default function WorkflowMap({ flow, label, changed = NONE, inspect }: { 
         position: layout.steps[entry.id] ?? { x: 0, y: 0 },
         width: STEP_SIZE.width,
         height: STEP_SIZE.height,
-        data: { step: entry, changed: changed.includes(entry.id) },
-        selected: entry.id === selected,
+        data: { step: entry, changed: changed.includes(entry.id), walked: walkedOf(trail, entry.id) },
+        selected: !trail && entry.id === selected,
         draggable: false,
         connectable: false,
         deletable: false,
-        ariaLabel: `${changed.includes(entry.id) ? "Changed. " : ""}${KIND_WORDS[entry.kind]}: ${entry.title}.${entry.summary ? ` ${entry.summary}` : ""}`,
+        ariaLabel: `${WALKED_WORDS[walkedOf(trail, entry.id) ?? "none"]}${changed.includes(entry.id) ? "Changed. " : ""}${KIND_WORDS[entry.kind]}: ${entry.title}.${entry.summary ? ` ${entry.summary}` : ""}`,
       })),
-    [ordered, layout, selected, changed],
+    [ordered, layout, selected, changed, trail],
   );
   const edges = useMemo<OutcomeEdgeType[]>(
     () =>
-      layout.links.map((link, index) => ({
-        id: `${link.from}-${link.to}-${index}`,
-        type: "outcome",
-        source: link.from,
-        target: link.to,
-        focusable: false,
-        deletable: false,
-        markerEnd: { type: MarkerType.ArrowClosed, width: 16, height: 16, color: link.from === selected ? "var(--brand)" : "var(--muted-foreground)" },
-        data: { points: link.points, label: link.label, lit: link.from === selected },
-      })),
-    [layout, selected],
+      layout.links.map((link, index) => {
+        const lit = trail ? trail.links.includes(`${link.from}->${link.to}`) : link.from === selected;
+        return {
+          id: `${link.from}-${link.to}-${index}`,
+          type: "outcome",
+          source: link.from,
+          target: link.to,
+          focusable: false,
+          deletable: false,
+          markerEnd: { type: MarkerType.ArrowClosed, width: 16, height: 16, color: lit ? "var(--brand)" : "var(--muted-foreground)" },
+          data: { points: link.points, label: link.label, lit },
+        };
+      }),
+    [layout, selected, trail],
   );
 
   // React Flow 13 hands over a changeset, not an array. Only selection matters here: nothing can move or go.
@@ -123,7 +159,7 @@ export default function WorkflowMap({ flow, label, changed = NONE, inspect }: { 
           nodesFocusable
           edgesFocusable={false}
           autoPanOnNodeFocus
-          elementsSelectable
+          elementsSelectable={!trail}
           fitView
           fitViewOptions={{ padding: 0.12 }}
           minZoom={0.35}
@@ -134,9 +170,13 @@ export default function WorkflowMap({ flow, label, changed = NONE, inspect }: { 
         </Canvas>
       </section>
       {/* The open step sits beside the map, never over it, so no step is hidden behind it. */}
-      <aside aria-label="Selected step" aria-live="polite" className="grid content-start gap-2 rounded-xl border border-border bg-card p-3 text-sm">
-        {step ? <StepDetails step={step} flow={flow} extra={inspect?.[step.id]} onClose={() => setSelected(null)} /> : <p className="text-xs text-muted-foreground">Select a step to see what it does and where it goes next. The list view reads the same steps in order.</p>}
-      </aside>
+      {side ? (
+        <div className="grid content-start">{side}</div>
+      ) : (
+        <aside aria-label="Selected step" aria-live="polite" className="grid content-start gap-2 rounded-xl border border-border bg-card p-3 text-sm">
+          {step ? <StepDetails step={step} flow={flow} extra={inspect?.[step.id]} onClose={() => setSelected(null)} /> : <p className="text-xs text-muted-foreground">Select a step to see what it does and where it goes next. The list view reads the same steps in order.</p>}
+        </aside>
+      )}
     </div>
   );
 }
