@@ -230,6 +230,19 @@ describe("attribution and commission", () => {
     await settle(t);
   });
 
+  it("a partner with a rate of their own (a Founding Partner's) earns at it, not at the program's", async () => {
+    const t = start();
+    const b = await activePartner(t, "bob");
+    await t.run((ctx) => ctx.db.patch(b.partnerId, { rateBps: 4000 }));
+    const click = await t.mutation(api.partners.recordClick, { secret: SECRET, code: b.code });
+    const owner = t.withIdentity(person("ownrate"));
+    const companyId = await owner.mutation(api.companies.create, { acceptTerms: TERMS, name: "Rate Maids", timezone: "America/Chicago", referral: { tokens: [click.token!] } });
+    expect(await paidEvent(t, companyId, "in_r1", 29900, "first_payment")).toBe("earned");
+    const rows = await t.run((ctx) => ctx.db.query("partnerCommissions").collect());
+    expect(rows.map((r) => [r.rateBps, r.cents])).toEqual([[4000, 11960]]);
+    await settle(t);
+  });
+
   it("a self-referral and an existing customer are ineligible; an unknown code is ignored", async () => {
     const t = start();
     const a = await activePartner(t, "alice");

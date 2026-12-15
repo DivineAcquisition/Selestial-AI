@@ -284,6 +284,54 @@ async function createPartner(ctx: MutationCtx & { userId: string; issuer: string
   return partnerId;
 }
 
+/**
+ * A Founding Partner's referral account, set up when they activate their grant (convex/foundingPartners.ts activate):
+ * active at once, no application review, at the Founding Partner rate. Activating is where they accept the partner
+ * terms. Someone who already has a partner account keeps it, code and history included: it is made active (unless staff
+ * rejected or suspended it, which only staff undo) and given the rate. Calling it twice changes nothing.
+ */
+export async function setUpFoundingPartnerAccount(
+  ctx: MutationCtx,
+  who: { userId: string; issuer: string; email: string; name: string; grantId: Id<"foundingPartnerGrants">; rateBps: number },
+): Promise<{ partnerId: Id<"partners">; created: boolean; active: boolean }> {
+  const now = Date.now();
+  const existing = await partnerOf(ctx, who.userId);
+  if (existing) {
+    const blocked = existing.status === "rejected" || existing.status === "suspended";
+    const patch: Partial<Doc<"partners">> = { rateBps: who.rateBps, foundingGrantId: who.grantId, updatedAt: now };
+    if (!blocked && existing.status !== "active") Object.assign(patch, { status: "active" as const, statusNote: undefined, source: "customer" as const });
+    if (existing.rateBps === who.rateBps && existing.foundingGrantId === who.grantId && (blocked || existing.status === "active")) return { partnerId: existing._id, created: false, active: existing.status === "active" };
+    await ctx.db.patch(existing._id, patch);
+    const auditId = await audit(ctx, { by: { kind: "system" }, partnerId: existing._id, kind: "founding_partner", reason: `Founding Partner activation: commission rate ${who.rateBps / 100}%${blocked ? `; the account stays ${existing.status} until staff review it` : existing.status === "active" ? "" : "; active at once, no review"}. Terms version ${PARTNER_TERMS_VERSION} accepted on activation.` });
+    if (!blocked && existing.status !== "active") await ctx.scheduler.runAfter(0, internal.partnerNotices.send, { partnerId: existing._id, kind: "welcome_active", occurrence: auditId });
+    return { partnerId: existing._id, created: false, active: !blocked };
+  }
+  const name = who.name.trim().slice(0, 120) || who.email.split("@")[0];
+  const partnerId = await ctx.db.insert("partners", {
+    userId: who.userId,
+    issuer: who.issuer,
+    email: who.email,
+    name,
+    kind: "individual",
+    channels: ["other"],
+    country: "US",
+    code: await uniqueCode(ctx, name),
+    source: "customer",
+    status: "active",
+    approvedForPayout: false,
+    termsVersion: PARTNER_TERMS_VERSION,
+    payoutsEnabled: false,
+    payoutDetailsSubmitted: false,
+    rateBps: who.rateBps,
+    foundingGrantId: who.grantId,
+    createdAt: now,
+    updatedAt: now,
+  });
+  const auditId = await audit(ctx, { by: { kind: "system" }, partnerId, kind: "founding_partner", reason: `Founding Partner activation: active at once at ${who.rateBps / 100}%, no review. Terms version ${PARTNER_TERMS_VERSION} accepted on activation.` });
+  await ctx.scheduler.runAfter(0, internal.partnerNotices.send, { partnerId, kind: "welcome_active", occurrence: auditId });
+  return { partnerId, created: true, active: true };
+}
+
 /** Update the profile, or resubmit an application staff asked to change. */
 export const updateProfile = signedInMutation({
   args: { ...profileArgs, emailOptOut: v.optional(v.boolean()) },
@@ -501,7 +549,10 @@ export async function onRevenueEvent(ctx: MutationCtx, revenueEventId: Id<"reven
     .withIndex("by_env_invoice", (q) => q.eq("env", event.env).eq("invoiceRef", event.ref))
     .first();
   if (seen) return "duplicate";
-  const rules = RULES_BY_VERSION[referral.rulesVersion] ?? RULES_V1;
+  const base = RULES_BY_VERSION[referral.rulesVersion] ?? RULES_V1;
+  // A partner with a rate of their own (a Founding Partner's 25%) earns at it; everyone else at the program's.
+  const partner = await ctx.db.get(referral.partnerId);
+  const rules = partner?.rateBps !== undefined ? { ...base, rateBps: partner.rateBps } : base;
   const earlier = await ctx.db
     .query("partnerCommissions")
     .withIndex("by_referral", (q) => q.eq("referralId", referral._id))
@@ -523,7 +574,6 @@ export async function onRevenueEvent(ctx: MutationCtx, revenueEventId: Id<"reven
   // Only an active partner earns. A suspended (or otherwise not active) partner books nothing on this invoice, and
   // reinstating them resumes earning from the next one: nothing is back-filled. What they already earned is kept,
   // and refunds and lost disputes still reverse it.
-  const partner = await ctx.db.get(referral.partnerId);
   if (partner?.status !== "active") {
     await audit(ctx, { by: { kind: "system" }, partnerId: referral.partnerId, kind: "commission_withheld", reason: `No commission on invoice ${event.ref}: the partner is ${partner ? partner.status.replace("_", " ") : "missing"}.`, refs: [revenueEventId, referral._id, event.ref] });
     return "partner_not_active";
