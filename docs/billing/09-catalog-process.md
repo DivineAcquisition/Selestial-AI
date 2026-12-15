@@ -48,6 +48,34 @@ staff move Essentials to `public` in Staff › Subscriptions › Releases (it ne
 
 ## Last run
 
+December 15, 2026, against live Autumn, approved by the Owner. No catalog change; one migration run and one subscription
+corrected.
+
+- **Migration `operate-update-7zx`** (from the Prospector push below): a dry run (`migrations.run` with `dry_run`)
+  matched 0 customers, then the live run matched 0 and changed nobody. Autumn now lists it as run. The "one customer"
+  in the push preview was the count on the plan, not a customer the migration's filter (`operate` version 1, not
+  custom) selects.
+- **The one live Operate subscription** (`company_kx72rbwxp32esrg80gj0hav15d8jg3t5`) carried an older copy of Operate's
+  items: Sales, Recruiter, Dispatch and Retention only. `billing.update` added `agent_customer_care`, `agent_marketing`,
+  `feature_creative_studio` and `feature_client_triage` with `customize.add_items`, `no_billing_changes: true` and
+  `proration_behavior: "none"`. `billing.preview_update` showed $0, no invoice and no usage reset before it was applied;
+  `billing.update` returned no invoice and no payment link. Its flags now match the `operate` plan exactly. Credits were
+  untouched (5,000 a month, same reset date). Nothing changed in the app: it already read the company's plan as Operate.
+- **Customised subscriptions:** that subscription now carries its own item changes, and migrations whose filter says
+  "not custom" may skip it. After any later change to Operate's items, check it by hand (`customers.get` with
+  `expand: ["subscriptions.plan"]`) against the plan.
+- The older draft migration `operate-update-jg3` (from the Launch push) is still a draft and matches 0 customers.
+
+How to run a migration Autumn drafted after a push (`migrations:write` scope):
+
+1. `POST /v1/migrations.list` to see each draft and how many customers its filter matches now.
+2. `POST /v1/migrations.run` with `{"id": "<migration>", "dry_run": true}`, then `POST /v1/migrations.runs.list` and
+   `POST /v1/migrations.item_events.list` (`{"migration_id": "<migration>"}`) to read what it would change.
+3. `POST /v1/migrations.run` with `{"id": "<migration>"}` (add `only` or `limit` to try a few customers first), and
+   read the same two lists for the result.
+
+### December 14, 2026 (Founding Partner)
+
 December 14, 2026, against live Autumn (catalog `2026-12-14.1`), with the Owner's go-ahead. The drift check listed one
 addition, `operate_founding_partner`, and no changes, deletions or price edits. `atmn push --safe --yes` created it:
 "Operate (Founding Partner)", no price, Operate's agents and features, 5,000 `selestial_credits` a month
@@ -59,9 +87,9 @@ Earlier the same day, against live Autumn (recorded as catalog `2026-12-14.2`), 
 listed five changes and nothing blocking: `agent_prospector` leaving `operate` and `operate_early` (Prospector is on
 Expand only), and `feature_client_triage` joining `operate`, `operate_early` and `expand`. `atmn push --yes` applied
 them. Autumn made a **draft** migration (`operate-update-7zx`, one Operate customer) to move existing subscriptions to
-the new plan items; it was left as a draft, so no live subscription was changed. The app decides access, not Autumn's
-flags: Prospector is refused on Operate in the app either way. Run or discard that draft in Autumn's dashboard. A
-second drift check reported no differences.
+the new plan items; it was left as a draft at the time, so no live subscription was changed. The app decides access, not
+Autumn's flags: Prospector is refused on Operate in the app either way. A second drift check reported no differences.
+The draft was run on December 15 and matched no one (above).
 
 Enterprise plans (`enterprise_*`, one per company, made by the app when staff offer a contract) are not in this file.
 The drift check skips them and warns that a full push would delete them: once any exists, push with `--safe` for
