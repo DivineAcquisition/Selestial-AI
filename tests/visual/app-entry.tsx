@@ -21,6 +21,7 @@ import { NavOwnerProvider } from "@/components/app/nav-owner";
 import { TutorialHost } from "@/components/app/tutorials/host";
 import { PageHeader } from "@/components/app/layout";
 import { DecisionsScreen } from "@/components/app/screens/decisions";
+import { ConversationsScreen } from "@/components/app/screens/inbox";
 import { OverviewScreen } from "@/components/app/screens/overview";
 import { AppShell } from "@/components/app/shell";
 import { Sidebar, SidebarStateProvider } from "@/components/app/sidebar";
@@ -38,6 +39,7 @@ import { SalesPlaybookScreen } from "@/components/app/screens/sales-agent/playbo
 import playbookAnswers from "../fixtures/playbookScreens.json";
 import qualityAnswers from "../fixtures/qualityScreens.json";
 import { answers, effectiveAccess, nextRunStep, planScreens } from "./app-fixture";
+import { inboxAnswers } from "./inbox-fixture";
 
 // The live run scenario (app.mjs) adds this step through the page.
 (window as Window & { __nextRunStep?: unknown }).__nextRunStep = nextRunStep;
@@ -55,6 +57,8 @@ const PLAN_ANSWERS: Record<string, keyof typeof planScreens> = { "locked-upgrade
 if (PLAN_ANSWERS[screen]) (window as HarnessWindow).__answers!["billing:entitlements"] = planScreens[PLAN_ANSWERS[screen]];
 (window as HarnessWindow).__answers!["staffAccess:effectiveAccess"] = effectiveAccess;
 (window as HarnessWindow).__answers!["waitlist:mine"] = [];
+// The Inbox answers from its own made-up records (./inbox-fixture.ts).
+Object.assign((window as HarnessWindow).__answers!, inboxAnswers());
 const role = (params.get("role") ?? "owner") as Role;
 if (params.get("theme") === "dark") document.documentElement.classList.add("dark");
 
@@ -136,6 +140,7 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   "staff-access": () => <div className="grid max-w-3xl gap-4"><PageHeader title="Harbor Clean Co." lead="Staff › Finance" /><EffectiveAccess companyId={"company_visual" as never} /></div>,
   home: () => <OverviewScreen />,
   approvals: () => <DecisionsScreen />,
+  inbox: () => <ConversationsScreen />,
   clients: () => <ClientsScreen />,
   controls: () => <Controls />,
   run: () => <RunDetail runId={"run_1" as never} />,

@@ -9,7 +9,8 @@ vi.mock("convex/react", () => ({
   useQuery: (ref: Parameters<typeof getFunctionName>[0], args: unknown) => (args === "skip" ? undefined : data[getFunctionName(ref)]),
   useMutation: () => async () => undefined,
 }));
-vi.mock("next/navigation", () => ({ usePathname: () => "/app", useRouter: () => ({ replace: () => undefined, push: () => undefined }), useSearchParams: () => new URLSearchParams("") }));
+let search = "";
+vi.mock("next/navigation", () => ({ usePathname: () => "/app", useRouter: () => ({ replace: () => undefined, push: () => undefined }), useSearchParams: () => new URLSearchParams(search) }));
 
 const { BusinessEmail } = await import("./business-email");
 const { EmailInbox } = await import("@/components/app/screens/email-inbox");
@@ -86,9 +87,14 @@ describe("Business email screens", () => {
         { kind: "received", id: "r1", at: T, from: "Jane Doe <jane@example.com>", subject: "Re: Your application", text: "I can start Monday.", html: null, status: "filed", problem: null, byAgent: null, byPerson: false, attachments: [{ name: "resume.pdf", type: "application/pdf", state: "stored", why: null, index: 0 }], automatic: false, verified: false, handledBy: "a person" },
       ],
     };
-    const page = html(<EmailInbox initialThread="t1" />);
-    for (const text of ["Jane Doe", "Your application", "Thanks for applying.", "I can start Monday.", "resume.pdf", "Take over"]) expect(page, text).toContain(text);
+    // The open conversation is the one in the address (?tab=email&thread=), as the "An email needs a person" notice links it.
+    search = "tab=email&thread=t1";
+    const page = html(<EmailInbox header={<h1>Inbox</h1>} />);
+    search = "";
+    for (const text of ["Jane Doe", "Your application", "Thanks for applying.", "I can start Monday.", "resume.pdf", "Take over", "Check the sender", "Sent from", "Hiring decisions are yours", "Pause agent emails", "Reply by email"]) expect(page, text).toContain(text);
     expect(page).toContain("/app/agents/recruiter/applicants?open=a1");
+    // On a phone the open conversation takes the screen in place of the list.
+    expect(page).toMatch(/aria-label="Email conversations" class="[^"]*\bhidden\b/);
   });
 
   it("the staff page shows domain requests, stuck inbound and each company's health without message content", () => {

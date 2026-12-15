@@ -8,7 +8,7 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "re
 
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
-import { BookOpen, NotebookPenIcon, Paperclip, SendIcon, SparklesIcon, Trash, X } from "@/components/icons";
+import { BookOpen, Lock, Paperclip, SendIcon, SparklesIcon, Trash, X } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { overlayCollisionPadding } from "@/components/ui/selection/tokens";
 import { cn } from "@/lib/utils";
@@ -19,10 +19,20 @@ import { formatUnits } from "../../../../../convex/lib/messagingBilling/money";
 import { countSegments } from "../../../../../convex/lib/messagingBilling/segments";
 import { shrinkPhoto, type Shrunk } from "./photo";
 import type { Draft, Overview, Thread } from "./shared";
+import type { Settled } from "./thread";
 
 export type ComposerHandle = { focus: (mode?: "reply" | "note") => void; fill: (text: string) => void; edit: (draft: Draft) => void };
 
 const MAX = 1500;
+
+type Mode = "reply" | "note";
+/**
+ * What a person had written and not sent, per conversation and per mode, while the Inbox is open in this tab: moving
+ * to another conversation and back keeps it, and a reply and a note never share words, so a note can't become a text
+ * by switching modes. Kept in memory only (nothing a customer wrote is put in the browser's storage).
+ */
+const unsent = new Map<string, { body: string; editing?: Draft | null }>();
+const unsentKey = (conversationId: string, mode: Mode) => `texts:${conversationId}:${mode}`;
 const AI_KINDS = [
   { kind: "suggest", label: "Suggest a reply", hint: "From the conversation so far", needsText: false },
   { kind: "shorter", label: "Make it shorter", hint: "Rewrites what you wrote", needsText: true },
@@ -35,7 +45,10 @@ const AI_KINDS = [
  * Where a person writes: a reply to the customer, or a note only the team sees. A reply goes through the same sending
  * policy as every business text and takes the conversation for the person who sends it.
  */
-export const Composer = forwardRef<ComposerHandle, { thread: Thread; overview: Overview; onTyping: (typing: boolean) => void }>(function Composer({ thread, overview, onTyping }, ref) {
+export const Composer = forwardRef<
+  ComposerHandle,
+  { thread: Thread; overview: Overview; settled: Settled; onTyping: (typing: boolean) => void; onSettled: (approvalId: string, how: "replaced") => void; onEditing: (approvalId: string | null) => void }
+>(function Composer({ thread, overview, settled, onTyping, onSettled, onEditing }, ref) {
   const { companyId } = useCompany();
   const convex = useConvex();
   const send = useMutation(api.inbox.send);
@@ -45,13 +58,15 @@ export const Composer = forwardRef<ComposerHandle, { thread: Thread; overview: O
   const assist = useMutation(api.inbox.assist);
   const saveReply = useMutation(api.inbox.saveReply);
   const archiveReply = useMutation(api.inbox.archiveReply);
-  // A new conversation mounts a new composer (ThreadPane is keyed by conversation), so it starts empty.
+  // A new conversation mounts a new composer (ThreadPane is keyed by conversation); it picks up what was left unsent there.
   const { busy, error, run, setError } = useRun();
   const conversationId = thread.conversationId;
 
-  const [mode, setMode] = useState<"reply" | "note">("reply");
-  const [body, setBody] = useState("");
-  const [editing, setEditing] = useState<Draft | null>(null);
+  const [mode, setMode] = useState<Mode>("reply");
+  const [bodies, setBodies] = useState<Record<Mode, string>>(() => ({ reply: unsent.get(unsentKey(conversationId, "reply"))?.body ?? "", note: unsent.get(unsentKey(conversationId, "note"))?.body ?? "" }));
+  const [editing, setEditing] = useState<Draft | null>(() => unsent.get(unsentKey(conversationId, "reply"))?.editing ?? null);
+  const body = bodies[mode];
+  const setBody = (next: string | ((current: string) => string), into: Mode = mode) => setBodies((before) => ({ ...before, [into]: typeof next === "function" ? next(before[into]) : next }));
   const [photo, setPhoto] = useState<(Shrunk & { preview: string }) | null>(null);
   const [key, setKey] = useState(() => crypto.randomUUID());
   const [note, setNote] = useState<string | null>(null);
@@ -69,16 +84,35 @@ export const Composer = forwardRef<ComposerHandle, { thread: Thread; overview: O
     },
     fill: (text) => {
       setMode("reply");
-      setBody(text.slice(0, MAX));
+      setBody(text.slice(0, MAX), "reply");
       requestAnimationFrame(() => box.current?.focus());
     },
     edit: (draft) => {
       setMode("reply");
       setEditing(draft);
-      setBody(draft.body);
+      setBody(draft.body, "reply");
       requestAnimationFrame(() => box.current?.focus());
     },
   }));
+
+  // Keep what is unsent for this conversation, each mode on its own.
+  useEffect(() => {
+    for (const m of ["reply", "note"] as const) {
+      const key = unsentKey(conversationId, m);
+      if (bodies[m] || (m === "reply" && editing)) unsent.set(key, { body: bodies[m], editing: m === "reply" ? editing : null });
+      else unsent.delete(key);
+    }
+  }, [bodies, editing, conversationId]);
+
+  // The draft being edited is shown as such on its card, which can't be approved meanwhile.
+  useEffect(() => {
+    onEditing(editing?.approvalId ?? null);
+  }, [editing, onEditing]);
+
+  // The draft being edited was decided elsewhere (on its card, on Approvals, by a teammate) or is gone: sending "my
+  // version" would be refused, so say so and let the person choose to send their words as a new text instead.
+  const decision = editing ? settled.get(editing.approvalId) : undefined;
+  const stale = editing !== null && (decision === "approved" || decision === "skipped" || !thread.drafts.some((d) => d.approvalId === editing.approvalId));
 
   // Grow with the text, up to a third of the screen.
   useEffect(() => {
@@ -133,18 +167,27 @@ export const Composer = forwardRef<ComposerHandle, { thread: Thread; overview: O
 
   function submit() {
     if (busy) return;
-    const text = body.trim();
-    if (!text && !photo) return;
-    void run(async () => {
-      if (isNote) {
+    // The mode and words at the moment of sending: a note only ever goes to addNote, a reply only to send.
+    const sending: Mode = mode;
+    const text = bodies[sending].trim();
+    if (sending === "note") {
+      if (!text) return;
+      void run(async () => {
         const added = await addNote({ companyId, conversationId, body: text });
         setNote(added.mentioned ? `Note added. ${added.mentioned === 1 ? "The person you named was" : `The ${added.mentioned} people you named were`} told.` : "Note added.");
-        setBody("");
-        return;
-      }
+        setBody("", "note");
+      });
+      return;
+    }
+    if (!text && !photo) return;
+    if (stale) return;
+    const replacing = editing;
+    void run(async () => {
       let sent: { status: string; problem: string | null };
-      if (editing) {
-        sent = await sendInstead({ companyId, conversationId, approvalId: editing.approvalId as Id<"approvals">, body: text, clientKey: key });
+      if (replacing) {
+        // One step on the server: the draft is skipped and these words sent, or neither happens.
+        sent = await sendInstead({ companyId, conversationId, approvalId: replacing.approvalId as Id<"approvals">, body: text, clientKey: key });
+        onSettled(replacing.approvalId, "replaced");
       } else {
         let storageId: Id<"_storage"> | undefined;
         if (photo) {
@@ -155,7 +198,7 @@ export const Composer = forwardRef<ComposerHandle, { thread: Thread; overview: O
         }
         sent = await send({ companyId, conversationId, body: text, clientKey: key, ...(storageId ? { photo: storageId } : {}) });
       }
-      setBody("");
+      setBody("", "reply");
       setEditing(null);
       if (photo) URL.revokeObjectURL(photo.preview);
       setPhoto(null);
@@ -168,7 +211,8 @@ export const Composer = forwardRef<ComposerHandle, { thread: Thread; overview: O
   const canSend = (body.trim().length > 0 || photo !== null) && body.length <= MAX;
   return (
     <form
-      className={cn("border-t border-border px-3 pt-2 pb-3 sm:px-4", isNote && "bg-amber-500/[0.04]")}
+      data-mode={mode}
+      className={cn("shrink-0 border-t border-[var(--panel-border)] px-3 pt-2 pb-3 transition-colors duration-150 motion-reduce:transition-none sm:px-4", isNote && "bg-amber-500/[0.06]")}
       onSubmit={(event) => {
         event.preventDefault();
         submit();
@@ -190,32 +234,54 @@ export const Composer = forwardRef<ComposerHandle, { thread: Thread; overview: O
               mode === m ? (m === "note" ? "bg-amber-500/15 text-amber-800 dark:text-amber-200" : "bg-brand-500/10 text-strong") : "text-muted-foreground hover:text-strong",
             )}
           >
-            {m === "note" ? <NotebookPenIcon aria-hidden className="size-3.5" /> : <SendIcon aria-hidden className="size-3.5" />}
-            {m === "reply" ? "Reply" : "Note"}
+            {m === "note" ? <Lock aria-hidden className="size-3.5" /> : <SendIcon aria-hidden className="size-3.5" />}
+            {m === "reply" ? "Reply" : "Internal note"}
             <kbd className="ms-1 hidden rounded border border-border px-1 text-2xs font-normal text-muted-foreground sm:inline">{m === "reply" ? "R" : "N"}</kbd>
           </button>
         ))}
         <span className="ms-auto text-2xs text-muted-foreground">{isNote ? "Only your team sees notes. Type @ to tell someone." : thread.channel === "rcs" ? "RCS" : "SMS"}</span>
       </div>
 
-      {editing ? (
-        <p className="mb-2 flex items-center justify-between gap-2 rounded-lg bg-brand-500/10 px-2.5 py-1.5 text-xs text-strong">
-          <span>Editing the {editing.agent} agent&apos;s draft. Sending skips the draft and sends your words instead.</span>
-          <button
-            type="button"
-            className="rounded p-0.5 text-muted-foreground hover:text-strong"
-            aria-label="Stop editing the draft"
-            onClick={() => {
-              setEditing(null);
-              setBody("");
-            }}
-          >
-            <X className="size-3.5" aria-hidden />
-          </button>
-        </p>
+      {editing && !isNote ? (
+        stale ? (
+          <div role="status" className="mb-2 grid gap-1.5 rounded-lg bg-warning/10 px-2.5 py-1.5 text-xs text-warning-foreground">
+            <span>The {editing.agent} agent&apos;s draft was already decided, so “Send my version” can&apos;t replace it. Nothing was sent from here.</span>
+            <span className="flex flex-wrap gap-1.5">
+              <Button type="button" size="xs" variant="outline" onClick={() => setEditing(null)}>
+                Keep my words as a new reply
+              </Button>
+              <Button
+                type="button"
+                size="xs"
+                variant="ghost"
+                onClick={() => {
+                  setEditing(null);
+                  setBody("", "reply");
+                }}
+              >
+                Discard
+              </Button>
+            </span>
+          </div>
+        ) : (
+          <p className="mb-2 flex items-center justify-between gap-2 rounded-lg bg-brand-500/10 px-2.5 py-1.5 text-xs text-strong">
+            <span>Editing the {editing.agent} agent&apos;s draft. Sending skips the draft and sends your words instead, once.</span>
+            <button
+              type="button"
+              className="rounded p-0.5 text-muted-foreground hover:text-strong"
+              aria-label="Stop editing the draft"
+              onClick={() => {
+                setEditing(null);
+                setBody("", "reply");
+              }}
+            >
+              <X className="size-3.5" aria-hidden />
+            </button>
+          </p>
+        )
       ) : null}
 
-      <div className={cn("relative rounded-xl border bg-card transition-colors focus-within:border-brand-500/60 focus-within:ring-2 focus-within:ring-brand-500/20", isNote ? "border-amber-500/40" : "border-border")}>
+      <div className={cn("relative rounded-xl border bg-(--field-bg) transition-[border-color,box-shadow] duration-150 focus-within:ring-2 motion-reduce:transition-none", isNote ? "border-amber-600/60 focus-within:border-amber-600 focus-within:ring-amber-500/25" : "border-field focus-within:border-brand-500 focus-within:ring-brand-500/25")}>
         {photo ? (
           <div className="flex items-center gap-2 border-b border-border p-2">
             {/* eslint-disable-next-line @next/next/no-img-element -- a local preview of the attached photo */}
@@ -270,7 +336,7 @@ export const Composer = forwardRef<ComposerHandle, { thread: Thread; overview: O
           }}
           placeholder={isNote ? "Write a note. @name tells a teammate." : thread.optedOut ? "They opted out. Texts to this number are not sent." : `Text ${thread.firstName ?? thread.name}…`}
           maxLength={MAX + 200}
-          className="block max-h-[40vh] min-h-16 w-full resize-none bg-transparent px-3 py-2.5 text-[15px] text-strong outline-none placeholder:text-placeholder sm:text-sm"
+          className="block max-h-[40vh] min-h-16 w-full [@media(max-height:32rem)]:min-h-11 resize-none bg-transparent px-3 py-2.5 text-base leading-[22px] font-normal text-strong outline-none placeholder:text-placeholder sm:text-[15px]"
           aria-describedby={`compose-help-${conversationId}`}
         />
         {matches.length > 0 ? (
@@ -293,7 +359,7 @@ export const Composer = forwardRef<ComposerHandle, { thread: Thread; overview: O
                   void run(async () => {
                     const filled = await convex.query(api.inbox.fillSavedReply, { companyId, replyId: id as Id<"inboxSavedReplies">, conversationId });
                     if (filled !== null) {
-                      setBody((current) => (current.trim() ? `${current.trimEnd()} ${filled}` : filled).slice(0, MAX));
+                      setBody((current) => (current.trim() ? `${current.trimEnd()} ${filled}` : filled).slice(0, MAX), "reply");
                       box.current?.focus();
                     }
                   })
@@ -328,7 +394,7 @@ export const Composer = forwardRef<ComposerHandle, { thread: Thread; overview: O
             {count ? `${count.segments} segment${count.segments === 1 ? "" : "s"}${count.encoding === "ucs2" ? " · emoji make segments shorter" : ""}${cost !== null ? ` · about ${formatUnits(cost)}` : ""}` : ""}
             {body.length > MAX - 200 ? ` · ${MAX - body.length} characters left` : ""}
           </span>
-          <Button type="submit" size="sm" variant={isNote ? "secondary" : "primary"} loading={busy} disabled={!canSend || (thread.optedOut && !isNote)} title={isNote ? "Add note (⌘/Ctrl + Enter)" : "Send (⌘/Ctrl + Enter)"}>
+          <Button type="submit" size="sm" variant={isNote ? "secondary" : "primary"} loading={busy} disabled={!canSend || (thread.optedOut && !isNote) || (!isNote && stale)} title={isNote ? "Add note (⌘/Ctrl + Enter)" : "Send (⌘/Ctrl + Enter)"}>
             {isNote ? "Add note" : editing ? "Send my version" : "Send"}
             {!isNote ? <SendIcon aria-hidden /> : null}
           </Button>
@@ -369,7 +435,8 @@ export const Composer = forwardRef<ComposerHandle, { thread: Thread; overview: O
         </div>
       ) : null}
 
-      <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+      {/* On a short screen (a phone on its side, a keyboard open) the messages keep the room these hints would take. */}
+      <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 [@media(max-height:32rem)]:hidden">
         <p className="text-2xs text-muted-foreground">{isNote ? "Notes are never sent." : thread.owner.kind === "member" && thread.owner.memberId === overview.me ? "This conversation is yours. Agents won't write in it until you return it." : "Sending takes this conversation for you. Agents stop writing in it until it's returned."}</p>
         <p className="hidden text-2xs text-muted-foreground sm:block">
           <kbd className="rounded border border-border px-1">⌘</kbd> <kbd className="rounded border border-border px-1">Enter</kbd> to {isNote ? "add" : "send"}

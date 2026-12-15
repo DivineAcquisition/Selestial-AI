@@ -105,6 +105,15 @@ const SCREENS = [
   ["upgrade-dialog", "/app", "upgrade-dialog"],
   ["read-only", "/app/agents/quality/playbook", "read-only"],
   ["staff-access", "/staff/finance", "staff-access"],
+  // The Inbox (made-up records in ./inbox-fixture.ts): the list on its own, a text conversation with a draft to OK,
+  // one with a failed send, an unknown number, a blocked provider, and business email.
+  ["inbox-list", "/app/inbox", "inbox"],
+  ["inbox-thread", "/app/inbox", "inbox", "c=conv_hannah"],
+  ["inbox-failed", "/app/inbox", "inbox", "c=conv_rosa"],
+  ["inbox-unknown", "/app/inbox", "inbox", "c=conv_unknown&view=all"],
+  ["inbox-blocked", "/app/inbox", "inbox", "c=conv_long&view=all"],
+  ["inbox-email", "/app/inbox", "inbox", "tab=email&thread=email_kim"],
+  ["inbox-email-list", "/app/inbox", "inbox", "tab=email"],
 ].filter(([name]) => !only.length || only.some((pick) => name.startsWith(pick)));
 const SIZES = [
   ["1440", { width: 1440, height: 900 }],
@@ -136,7 +145,8 @@ for (const [name, address, screen, extra] of SCREENS) {
   for (const theme of THEMES) {
     for (const [size, viewport] of SIZES) {
       if (theme === "dark" && (size === "1024" || size === "320")) continue;
-      const context = await browser.newContext({ viewport, deviceScaleFactor: 1 });
+      // The Inbox's records are in the company's own time zone (Chicago), as an operator there sees them.
+      const context = await browser.newContext({ viewport, deviceScaleFactor: 1, ...(screen === "inbox" ? { timezoneId: "America/Chicago" } : {}) });
       await context.clock.install({ time: NOW });
       const page = await context.newPage();
       const errors = [];
@@ -202,6 +212,12 @@ for (const [name, address, screen, extra] of SCREENS) {
     }
   }
 }
+// The Inbox's interactions (./inbox-checks.mjs): only when asked for by name, `inbox-checks`.
+if (only.includes("inbox-checks")) {
+  const { run } = await import("./inbox-checks.mjs");
+  await run({ browser, base, shots, failures });
+}
+
 // Live updates (Stage 4): Home open, then the record changes. A Sales → Dispatch handoff arrives and the first
 // decision is decided. The new line must step in with its handoff, and the decision must leave the queue; nothing
 // may animate on first draw. Then the same with reduced motion: the change shows, with no movement.

@@ -9,86 +9,135 @@ import { CareOnRecord } from "@/components/app/screens/care/related";
 import { BotIcon, CalendarIcon, ExternalLink, HistoryIcon, Mail, Phone, ReceiptIcon, User } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/selection";
+import { cn } from "@/lib/utils";
 
 import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
 import { Avatar, Chip } from "./list";
-import { fullTime, KIND_WORDS, money, phone, PROVIDER_WORDS, type Overview, type Thread } from "./shared";
+import { fullTime, KIND_WORDS, money, phone, PROVIDER_WORDS, type ContextRecord, type Overview, type Thread } from "./shared";
 
-/** The third pane: who this is, what they have with the company, and who answers them. */
+const RULE = "border-t border-[var(--panel-border)] px-4 py-4 first:border-t-0";
+
+/**
+ * The third pane: who this is, what they have with the company, and who answers them. A quiet profile, then sections
+ * split by thin rules; only facts the thread query returned, with their own links. A number on no record, or on more
+ * than one, says so and lists the actual records: nothing is guessed.
+ */
 export function Details({ thread, overview }: { thread: Thread; overview: Overview }) {
+  const known = thread.people.length > 0;
+  const kinds = [...new Set(thread.people.map((p) => KIND_WORDS[p.kind] ?? p.kind))];
+  const several = thread.context.length > 1;
   return (
-    <div className="grid content-start gap-4 p-4">
-      <section className="grid justify-items-center gap-1.5 text-center">
-        <Avatar name={thread.people.length ? thread.name : ""} seed={thread.address} size="lg" />
-        <h3 className="font-heading text-base text-strong">{thread.people.length ? thread.name : phone(thread.address)}</h3>
-        <p className="flex items-center gap-1 text-xs text-muted-foreground">
-          <Phone aria-hidden className="size-3" />
-          {phone(thread.address)}
-        </p>
-        <div className="flex flex-wrap justify-center gap-1">
-          {thread.people.length === 0 ? <Chip tone="neutral">Not on any record</Chip> : null}
-          {[...new Set(thread.people.map((p) => KIND_WORDS[p.kind] ?? p.kind))].map((k) => (
-            <Chip key={k} tone="brand">
-              {k}
-            </Chip>
-          ))}
-          {thread.optedOut ? <Chip tone="bad">Opted out</Chip> : null}
+    <div className="grid content-start">
+      <section className={cn(RULE, "flex items-center gap-3")} aria-label="Who this is">
+        <Avatar name={known ? thread.name : ""} seed={thread.address} size="lg" />
+        <div className="min-w-0">
+          <h3 className="text-base leading-5 font-semibold text-strong [overflow-wrap:anywhere]">{known ? thread.name : phone(thread.address)}</h3>
+          <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground tabular-nums">
+            <Phone aria-hidden className="size-3 shrink-0" />
+            {phone(thread.address)}
+          </p>
+          <p className="mt-1 flex flex-wrap gap-1">
+            {known ? kinds.map((k) => <Chip key={k} tone="neutral">{k}</Chip>) : <Chip tone="neutral">Not on any record</Chip>}
+            {thread.optedOut ? <Chip tone="bad">Opted out</Chip> : null}
+          </p>
         </div>
       </section>
 
-      {thread.context.map((record) => (
-        <section key={record.id} className="grid gap-2 rounded-xl border border-border p-3 text-sm">
-          <div className="flex items-center justify-between gap-2">
-            <span className="flex min-w-0 items-center gap-1.5 font-medium text-strong">
-              <User aria-hidden className="size-3.5 shrink-0" />
-              <span className="truncate">{record.name}</span>
-            </span>
-            {record.open ? (
-              <Link href={record.open} className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-brand-300 underline-offset-2 hover:underline">
-                Open
-                <ExternalLink aria-hidden className="size-3" />
-              </Link>
-            ) : null}
-          </div>
-          {record.email ? (
-            <p className="flex items-center gap-1.5 truncate text-xs text-muted-foreground">
-              <Mail aria-hidden className="size-3 shrink-0" />
-              {record.email}
-            </p>
-          ) : null}
-          {record.kind === "customer" ? (
-            <dl className="grid gap-1.5 text-xs">
-              <Fact icon={<CalendarIcon aria-hidden className="size-3" />} label="Next visit" value={record.upcoming ? `${fullTime(record.upcoming.at)} · ${record.upcoming.title}` : "None booked"} />
-              <Fact icon={<HistoryIcon aria-hidden className="size-3" />} label="Last visit" value={record.last ? `${fullTime(record.last.at)} · ${record.last.title}` : "None yet"} />
-              <Fact icon={<ReceiptIcon aria-hidden className="size-3" />} label="Owed" value={record.owedCents > 0 ? money(record.owedCents) : "Nothing owed"} strong={record.owedCents > 0} />
-            </dl>
-          ) : null}
+      {!known ? (
+        <section className={RULE} aria-label="Records">
+          <SectionTitle>Records</SectionTitle>
+          <p className="text-xs text-muted-foreground">No client, cleaner, lead or applicant has {phone(thread.address)}. Nothing is matched by name.</p>
         </section>
+      ) : null}
+
+      {several ? (
+        <section className={cn(RULE, "pb-1")} aria-label="Records">
+          <SectionTitle>On {thread.context.length} records</SectionTitle>
+          <p className="text-xs text-muted-foreground">This number is on more than one record. Open the one this conversation is about.</p>
+        </section>
+      ) : null}
+
+      {thread.context.map((record) => (
+        <RecordSection key={`${record.kind}:${record.id}`} record={record} several={several} />
       ))}
 
       <Ownership thread={thread} overview={overview} />
 
-      <CareOnRecord target={{ conversationId: thread.conversationId }} quietWhenEmpty />
+      <CareOnRecord target={{ conversationId: thread.conversationId }} quietWhenEmpty className={cn(RULE, "rounded-none border-x-0 border-b-0 bg-transparent")} />
 
-      <section className="grid gap-1 text-xs text-muted-foreground">
+      <section className={cn(RULE, "grid gap-1 text-xs text-muted-foreground")} aria-label="Sending">
         <p>
           Texts go {thread.channel === "rcs" ? "by RCS" : "by SMS"} from {phone(thread.sender)} ({PROVIDER_WORDS[thread.provider]}).
         </p>
         {thread.channel === "sms" ? <p>RCS (rich messages with read receipts) will be used here once it is turned on for your number; until then every text goes by SMS.</p> : null}
       </section>
 
-      <Shortcuts />
+      <div className={RULE}>
+        <Shortcuts />
+      </div>
     </div>
+  );
+}
+
+function SectionTitle({ children, action }: { children: React.ReactNode; action?: React.ReactNode }) {
+  return (
+    <div className="mb-2 flex items-center justify-between gap-2">
+      <h4 className="text-sm font-semibold text-strong">{children}</h4>
+      {action}
+    </div>
+  );
+}
+
+/** One record the number is on, with what that kind of record has to show. */
+function RecordSection({ record, several }: { record: ContextRecord; several: boolean }) {
+  const kind = KIND_WORDS[record.kind] ?? record.kind;
+  return (
+    <section className={cn(RULE, several && "border-t-0 pt-2")} aria-label={`${kind}: ${record.name}`}>
+      <SectionTitle
+        action={
+          record.open ? (
+            <Link href={record.open} className="inline-flex shrink-0 items-center gap-1 rounded text-xs font-medium text-brand-300 underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500">
+              {record.kind === "customer" ? "Open client" : record.kind === "cleaner" ? "Open cleaner" : record.kind === "applicant" ? "Open in Recruiter" : "Open"}
+              <ExternalLink aria-hidden className="size-3" />
+            </Link>
+          ) : null
+        }
+      >
+        <span className="flex min-w-0 items-center gap-1.5">
+          <User aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+          <span className="truncate">{several ? `${kind}: ${record.name}` : kind}</span>
+        </span>
+      </SectionTitle>
+      {record.email ? (
+        <p className="mb-2 flex items-center gap-1.5 truncate text-xs text-muted-foreground">
+          <Mail aria-hidden className="size-3 shrink-0" />
+          {record.email}
+        </p>
+      ) : null}
+      {record.kind === "customer" ? (
+        <dl className="grid gap-2 text-xs">
+          <Fact icon={<CalendarIcon aria-hidden className="size-3" />} label="Next visit" value={record.upcoming ? `${fullTime(record.upcoming.at)} · ${record.upcoming.title}` : "None booked"} />
+          <Fact icon={<HistoryIcon aria-hidden className="size-3" />} label="Last visit" value={record.last ? `${fullTime(record.last.at)} · ${record.last.title}` : "None yet"} />
+          <Fact icon={<ReceiptIcon aria-hidden className="size-3" />} label="Balance due" value={record.owedCents > 0 ? money(record.owedCents) : "Nothing owed"} strong={record.owedCents > 0} />
+        </dl>
+      ) : record.kind === "applicant" ? (
+        <p className="text-xs text-muted-foreground">Hiring steps stay in Recruiter: nothing said here moves the application.</p>
+      ) : record.kind === "cleaner" ? (
+        <p className="text-xs text-muted-foreground">On your team as a cleaner. Offers and visits are on their record.</p>
+      ) : (
+        <p className="text-xs text-muted-foreground">{kind}{record.open ? "" : ". No page to open for this record yet."}</p>
+      )}
+    </section>
   );
 }
 
 function Fact({ icon, label, value, strong }: { icon: React.ReactNode; label: string; value: string; strong?: boolean }) {
   return (
-    <div className="grid grid-cols-[auto_5rem_1fr] items-start gap-1.5">
+    <div className="grid grid-cols-[auto_5.5rem_minmax(0,1fr)] items-start gap-1.5">
       <span className="mt-0.5 text-muted-foreground">{icon}</span>
       <dt className="text-muted-foreground">{label}</dt>
-      <dd className={strong ? "font-medium text-warning-foreground" : "text-strong"}>{value}</dd>
+      <dd className={cn("tabular-nums", strong ? "font-medium text-warning-foreground" : "text-strong")}>{value}</dd>
     </div>
   );
 }
@@ -105,8 +154,8 @@ function Ownership({ thread, overview }: { thread: Thread; overview: Overview })
   const mine = thread.owner.kind === "member" && thread.owner.memberId === overview.me;
   const assignedTo = thread.owner.kind === "member" ? (thread.owner.memberId as string) : "";
   return (
-    <section className="grid gap-2 rounded-xl bg-muted/60 p-3 text-sm" aria-label="Who answers">
-      <p className="flex items-center gap-1.5 font-medium text-strong">
+    <section className={cn(RULE, "grid gap-2 text-sm")} aria-label="Who answers">
+      <p className="flex items-center gap-1.5 font-semibold text-strong">
         <BotIcon aria-hidden className="size-3.5" />
         Answered by: {thread.ownerWords}
       </p>
@@ -157,7 +206,7 @@ const KEYS: [string, string][] = [
 
 export function Shortcuts() {
   return (
-    <details className="hidden rounded-xl border border-border p-3 text-xs @3xl/main:block">
+    <details className="hidden text-xs @3xl/main:block">
       <summary className="cursor-pointer font-medium text-strong">Keyboard shortcuts</summary>
       <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
         {KEYS.map(([k, v]) => (

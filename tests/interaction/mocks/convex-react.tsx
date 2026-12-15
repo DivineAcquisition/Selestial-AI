@@ -15,10 +15,16 @@ type Call = { name: string; args: unknown };
 type HarnessWindow = Window & { __answers?: Record<string, unknown>; __calls?: Call[]; __failNext?: string | null; __unanswered?: string[]; __afterCall?: Record<string, (answers: Record<string, unknown>, args: unknown) => unknown>; __holdNext?: string | null; __release?: () => void };
 
 const harness = () => window as HarnessWindow;
-/** A query the fixture has no answer for is noted in window.__unanswered: its screen part stays loading. */
-const answer = (ref: Ref) => {
+/**
+ * A query the fixture has no answer for is noted in window.__unanswered: its screen part stays loading. A query that
+ * answers per record can be answered for one set of arguments under "name#" + JSON of the arguments; the plain name
+ * answers every other call.
+ */
+const answer = (ref: Ref, args?: unknown) => {
   const name = getFunctionName(ref);
   const w = harness();
+  const keyed = args !== undefined && w.__answers ? `${name}#${JSON.stringify(args)}` : null;
+  if (keyed && keyed in w.__answers!) return w.__answers![keyed];
   if (!w.__answers || !(name in w.__answers)) {
     const asked = (w.__unanswered ??= []);
     if (!asked.includes(name)) asked.push(name);
@@ -57,7 +63,7 @@ const call = (ref: Ref) => async (args: unknown) => {
 
 export function useQuery(ref: Ref, args?: unknown) {
   const skip = args === "skip";
-  return useSyncExternalStore(subscribe, () => (skip ? undefined : answer(ref)));
+  return useSyncExternalStore(subscribe, () => (skip ? undefined : answer(ref, args)));
 }
 // Convex's own hooks return the same function on every render; effects that depend on it rely on that.
 const stable = new Map<string, (args: unknown) => Promise<unknown>>();

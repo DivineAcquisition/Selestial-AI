@@ -8,7 +8,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AskAbout } from "@/components/app/agentic";
 import { useCompany } from "@/components/app/company";
 import { EmailInbox } from "@/components/app/screens/email-inbox";
-import { PageHeader, Panel } from "@/components/app/shell";
+import { PageHeader as SharedPageHeader } from "@/components/app/layout";
+import { Panel } from "@/components/app/shell";
 import { useNow } from "@/components/app/use-now";
 import { MessagesSquare } from "@/components/icons";
 import { Button } from "@/components/ui/button";
@@ -16,15 +17,15 @@ import { Sheet, SheetPopup, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { messageOf } from "@/lib/app/request-error";
 import { useQuietly } from "@/lib/app/report-failure";
-import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { Composer, type ComposerHandle } from "./inbox/composer";
 import { Details } from "./inbox/details";
-import { ConversationRow, EMPTY_WORDS, SearchBox, ViewRail, visibleRows } from "./inbox/list";
+import { InboxFrame, useShown } from "./inbox/frame";
+import { ConversationRow, EMPTY_WORDS, QueueMenu, SearchBox, visibleRows } from "./inbox/list";
 import { snoozeChoices, typingIn, type Overview, type View } from "./inbox/shared";
-import { Banners, ThreadHeader, Timeline } from "./inbox/thread";
+import { Banners, ThreadHeader, Timeline, type Settled } from "./inbox/thread";
 
 const ASK = "Which conversations are waiting on us, and what should I reply first?";
 const VIEW_IDS = new Set<string>(["needs_you", "mine", "agents", "review", "external", "snoozed", "done", "opted_out", "all"]);
@@ -51,29 +52,33 @@ function InboxTabs({ tab }: { tab: Tab }) {
   );
 }
 
+/** The Inbox's heading: compact, so the conversation keeps the room. `count` is a figure the query returned, or nothing. */
+function InboxHeader({ count, actions }: { count?: string | null; actions: React.ReactNode }) {
+  return <SharedPageHeader title="Inbox" lead={count ?? undefined} actions={actions} className="mb-3 items-center" />;
+}
+
 /**
  * The Inbox: text conversations, and business email conversations (?tab=email; ?thread= opens one, which is where
- * the "An email needs a person" notice links).
+ * the "An email needs a person" notice links). Both are drawn in the same frame (./inbox/frame.tsx); each keeps its
+ * own records, actions and composer.
  */
 export function ConversationsScreen() {
   const params = useSearchParams();
   const tab: Tab = params.get("tab") === "email" ? "email" : "texts";
   if (tab === "email") {
-    const thread = params.get("thread");
     return (
-      <>
-        <PageHeader
-          title="Inbox"
-          lead="Every business email conversation: what your agents sent, what came back, and who answers each one. Take over whenever you want; agents stop writing the moment you do."
-          actions={
-            <>
-              <InboxTabs tab="email" />
-              <AskAbout prompt="Which email conversations are waiting on us, and what should I reply first?" />
-            </>
-          }
-        />
-        <EmailInbox key={thread ?? "all"} initialThread={thread} />
-      </>
+      <EmailInbox
+        header={
+          <InboxHeader
+            actions={
+              <>
+                <InboxTabs tab="email" />
+                <AskAbout prompt="Which email conversations are waiting on us, and what should I reply first?" />
+              </>
+            }
+          />
+        }
+      />
     );
   }
   return <TextConversations tabs={<InboxTabs tab="texts" />} />;
@@ -97,7 +102,6 @@ function TextConversations({ tabs }: { tabs: React.ReactNode }) {
   const [shortcutProblem, setShortcutProblem] = useState<string | null>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const composer = useRef<ComposerHandle>(null);
-  const list = useRef<HTMLDivElement>(null);
 
   // Until a person picks a view, open on the one that has something in it: "Needs you" when anything waits.
   const view: View = chosen ?? (overview && overview.counts.needs_you === 0 ? "all" : "needs_you");
@@ -117,7 +121,19 @@ function TextConversations({ tabs }: { tabs: React.ReactNode }) {
     },
     [],
   );
-  const open = useCallback((id: string) => go({ c: id }, !explicit), [go, explicit]);
+  // Opening from the list pushes the address (?c=), so the phone's Back returns to the list; moving between
+  // conversations afterwards replaces it. The thread's own Back pops that entry when this page pushed it.
+  const explicitPushed = useRef(false);
+  const open = useCallback(
+    (id: string) => {
+      if (!explicit) explicitPushed.current = true;
+      go({ c: id }, !explicit);
+    },
+    [go, explicit],
+  );
+  useEffect(() => {
+    if (!explicit) explicitPushed.current = false;
+  }, [explicit]);
   const chooseView = useCallback(
     (next: View) => {
       setView(next);
@@ -149,7 +165,7 @@ function TextConversations({ tabs }: { tabs: React.ReactNode }) {
         if (next) {
           event.preventDefault();
           go({ c: next.conversationId });
-          list.current?.querySelector<HTMLElement>(`[data-conversation="${next.conversationId}"]`)?.scrollIntoView({ block: "nearest" });
+          document.querySelector<HTMLElement>(`[data-conversation="${next.conversationId}"]`)?.scrollIntoView({ block: "nearest" });
         }
       } else if (key === "r" || key === "n") {
         event.preventDefault();
@@ -169,10 +185,10 @@ function TextConversations({ tabs }: { tabs: React.ReactNode }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [rows, current, go, companyId, markDone, snooze]);
 
+  const needYou = overview?.counts.needs_you ?? 0;
   const header = (
-    <PageHeader
-      title="Inbox"
-      lead="Every text conversation, from your Selestial number or a connected Quo number. Agents answer until you take over."
+    <InboxHeader
+      count={overview && overview.rows.length > 0 ? (needYou ? `${needYou} ${needYou === 1 ? "conversation needs" : "conversations need"} you` : "Nothing needs you right now") : null}
       actions={
         <>
           {tabs}
@@ -186,7 +202,7 @@ function TextConversations({ tabs }: { tabs: React.ReactNode }) {
     return (
       <>
         {header}
-        <div className="grid h-[var(--inbox-h)] gap-3 [--inbox-h:calc(100dvh-var(--app-chrome-height)-var(--app-dock-clearance)-9rem)] @3xl/main:grid-cols-[20rem_1fr]">
+        <div className="grid h-[calc(100dvh-var(--app-chrome-height)-var(--app-bottom-bar)-var(--app-dock-clearance)-6rem)] min-h-[20rem] gap-3 @3xl/main:grid-cols-[19rem_minmax(0,1fr)]">
           <Skeleton className="rounded-2xl" />
           <Skeleton className="hidden rounded-2xl @3xl/main:block" />
         </div>
@@ -212,10 +228,9 @@ function TextConversations({ tabs }: { tabs: React.ReactNode }) {
   }
 
   const showThread = Boolean(explicit);
+  const searching = query.trim().length > 0;
   return (
     <>
-      {/* On a phone an open conversation gets the whole screen; the list's Back brings the heading back. */}
-      <div className={cn(showThread && "hidden @3xl/main:block")}>{header}</div>
       {shortcutProblem ? (
         <p role="status" className="mb-2 flex items-center justify-between gap-3 rounded-lg border border-[#e2d9ff] bg-[#f8f9fc] px-3 py-2 text-xs text-strong">
           <span>{shortcutProblem}</span>
@@ -224,50 +239,39 @@ function TextConversations({ tabs }: { tabs: React.ReactNode }) {
           </button>
         </p>
       ) : null}
-      <div
-        className={cn(
-          "grid h-[var(--inbox-h)] min-h-[28rem] overflow-hidden rounded-2xl border border-border bg-card shadow-xs",
-          showThread ? "[--inbox-h:calc(100dvh-var(--app-chrome-height)-var(--app-bottom-bar)-var(--app-dock-clearance)-2.5rem)]" : "[--inbox-h:calc(100dvh-var(--app-chrome-height)-var(--app-bottom-bar)-var(--app-dock-clearance)-8.5rem)]",
-          " @3xl/main:[--inbox-h:calc(100dvh-var(--app-chrome-height)-var(--app-dock-clearance)-10rem)]",
-          "@3xl/main:grid-cols-[19rem_minmax(0,1fr)] @[68rem]/main:grid-cols-[19rem_minmax(0,1fr)_17rem] @[84rem]/main:grid-cols-[11rem_20rem_minmax(0,1fr)_18rem]",
-        )}
-      >
-        <aside className="hidden border-e border-border p-2 @[84rem]/main:block" aria-label="Views">
-          <ViewRail views={overview.views} counts={overview.counts} view={query ? "all" : view} onView={chooseView} layout="rail" />
-        </aside>
-
-        <section className={cn("flex min-h-0 flex-col border-border @3xl/main:flex @3xl/main:border-e", showThread ? "hidden" : "flex")} aria-label="Conversations">
-          <div className="grid gap-2 border-b border-border p-2.5">
+      <InboxFrame
+        header={header}
+        showThread={showThread}
+        listLabel="Conversations"
+        listHeader={
+          <div className="grid gap-2">
+            <QueueMenu views={overview.views} counts={overview.counts} view={view} onView={chooseView} searching={searching} />
             <SearchBox value={query} onChange={setQuery} />
-            <div className="@[84rem]/main:hidden">
-              <ViewRail views={overview.views} counts={overview.counts} view={view} onView={chooseView} layout="chips" />
-            </div>
           </div>
-          <div ref={list} className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-1.5">
-            {query ? <p className="px-2 pt-1 pb-2 text-2xs text-muted-foreground">{rows.length === 0 ? "No conversation matches." : `${rows.length} match${rows.length === 1 ? "" : "es"} in every view`}</p> : null}
-            {!query && rows.length === 0 ? <p className="px-3 py-8 text-center text-sm text-muted-foreground">{EMPTY_WORDS[view]}</p> : null}
+        }
+        list={
+          <>
+            {searching ? <p className="px-2 pt-1 pb-2 text-2xs text-muted-foreground" aria-live="polite">{rows.length === 0 ? "No conversation matches, in any view." : `${rows.length} match${rows.length === 1 ? "" : "es"} across every view`}</p> : null}
+            {!searching && rows.length === 0 ? <p className="px-3 py-8 text-center text-sm text-muted-foreground">{EMPTY_WORDS[view]}</p> : null}
             <ul className="grid gap-0.5">
               {rows.map((row) => (
                 <li key={row.conversationId}>
-                  <ConversationRow row={row} now={now} selected={row.conversationId === current} onOpen={() => open(row.conversationId)} />
+                  <ConversationRow row={row} now={now} selected={row.conversationId === current} implicit={!explicit} onOpen={() => open(row.conversationId)} />
                 </li>
               ))}
             </ul>
-          </div>
-        </section>
-
-        <section className={cn("min-h-0 flex-col @3xl/main:flex", showThread ? "flex" : "hidden")} aria-label="Conversation">
-          {current ? (
-            <ThreadPane key={current} conversationId={current} overview={overview} now={now} composer={composer} onBack={() => go({ c: null })} detailsOpen={detailsOpen} onDetails={() => setDetailsOpen((o) => !o)} />
+          </>
+        }
+        threadLabel="Conversation"
+        thread={
+          current ? (
+            <ThreadPane key={current} conversationId={current} overview={overview} now={now} composer={composer} onBack={() => (explicitPushed.current ? window.history.back() : go({ c: null }))} detailsOpen={detailsOpen} onDetails={() => setDetailsOpen((o) => !o)} />
           ) : (
             <p className="m-auto p-8 text-center text-sm text-muted-foreground">Choose a conversation.</p>
-          )}
-        </section>
-
-        <aside className="hidden min-h-0 overflow-y-auto border-s border-border @[68rem]/main:block" aria-label="Details">
-          {current ? <DetailsLoader conversationId={current} overview={overview} /> : null}
-        </aside>
-      </div>
+          )
+        }
+        details={current ? <DetailsLoader conversationId={current} overview={overview} /> : null}
+      />
 
       <Sheet open={detailsOpen} onOpenChange={setDetailsOpen}>
         <SheetPopup side="right" className="overflow-y-auto">
@@ -288,8 +292,9 @@ function DetailsLoader({ conversationId, overview }: { conversationId: Id<"smsCo
 }
 
 /**
- * One open conversation. While it is open (and on screen) it is marked read as texts arrive, and the team sees who has
- * it open and who is writing, refreshed every 20 seconds.
+ * One open conversation. While it is open and actually on screen (not behind the list on a phone, not in a background
+ * tab) it is marked read as texts arrive, and the team sees who has it open and who is writing, refreshed every 20
+ * seconds. A conversation that is mounted but hidden does neither.
  */
 function ThreadPane({ conversationId, overview, now, composer, onBack, onDetails, detailsOpen }: { conversationId: Id<"smsConversations">; overview: Overview; now: number; composer: React.RefObject<ComposerHandle | null>; onBack: () => void; onDetails: () => void; detailsOpen: boolean }) {
   const quietly = useQuietly();
@@ -299,18 +304,25 @@ function ThreadPane({ conversationId, overview, now, composer, onBack, onDetails
   const heartbeat = useMutation(api.inbox.heartbeat);
   const leave = useMutation(api.inbox.leave);
   const pane = useRef<HTMLDivElement>(null);
+  const shown = useShown(pane);
   const typing = useRef(false);
+  // Drafts this person has just decided (approved, skipped, or replaced by their own words): gone from the thread at
+  // once, before the query catches up, so nothing offers to send them a second time.
+  const [settled, setSettled] = useState<Settled>(() => new Map());
+  const settle = useCallback((approvalId: string, how: "approved" | "skipped" | "replaced") => setSettled((before) => new Map(before).set(approvalId, how)), []);
+  // The draft being edited in the composer, if any: its card can't be approved meanwhile.
+  const [editing, setEditing] = useState<string | null>(null);
 
   const lastIn = thread?.items.reduce((at, i) => (i.kind === "text" && i.direction === "in" ? Math.max(at, i.at) : at), 0) ?? 0;
   useEffect(() => {
-    // Only a conversation a person can see is read: on a phone the list can be showing instead.
-    if (!thread || pane.current?.offsetParent === null || document.visibilityState !== "visible") return;
+    if (!thread || !shown) return;
     if (lastIn > thread.readAt || thread.readAt === 0) quietly(markRead({ companyId, conversationId }), "inbox.read");
-  }, [thread, lastIn, companyId, conversationId, markRead, quietly]);
+  }, [thread, shown, lastIn, companyId, conversationId, markRead, quietly]);
 
   useEffect(() => {
+    if (!shown) return;
     const beat = () => {
-      if (pane.current?.offsetParent === null || document.visibilityState !== "visible") return;
+      if (document.visibilityState !== "visible") return;
       quietly(heartbeat({ companyId, conversationId, typing: typing.current }), "inbox.presence");
     };
     beat();
@@ -319,39 +331,35 @@ function ThreadPane({ conversationId, overview, now, composer, onBack, onDetails
       clearInterval(timer);
       quietly(leave({ companyId, conversationId }), "inbox.presence");
     };
-  }, [companyId, conversationId, heartbeat, leave, quietly]);
+  }, [shown, companyId, conversationId, heartbeat, leave, quietly]);
 
   const onTyping = useCallback(
     (next: boolean) => {
       if (typing.current === next) return;
       typing.current = next;
-      quietly(heartbeat({ companyId, conversationId, typing: next }), "inbox.presence");
+      if (shown) quietly(heartbeat({ companyId, conversationId, typing: next }), "inbox.presence");
     },
-    [heartbeat, companyId, conversationId, quietly],
+    [heartbeat, companyId, conversationId, quietly, shown],
   );
 
-  if (thread === undefined) {
-    return (
-      <div ref={pane} className="grid flex-1 content-start gap-3 p-4">
-        <Skeleton className="h-10 w-1/2 rounded-lg" />
-        <Skeleton className="h-16 w-2/3 rounded-2xl" />
-        <Skeleton className="ms-auto h-12 w-1/2 rounded-2xl" />
-      </div>
-    );
-  }
-  if (thread === null) {
-    return (
-      <div ref={pane} className="m-auto p-8 text-center text-sm text-muted-foreground">
-        This conversation isn’t available.
-      </div>
-    );
-  }
   return (
-    <div ref={pane} className="flex min-h-0 flex-1 flex-col">
-      <ThreadHeader thread={thread} now={now} onBack={onBack} onDetails={onDetails} detailsOpen={detailsOpen} />
-      <Timeline thread={thread} now={now} onEditDraft={(draft) => composer.current?.edit(draft)} onUse={(text) => composer.current?.fill(text)} />
-      <Banners thread={thread} />
-      <Composer ref={composer} thread={thread} overview={overview} onTyping={onTyping} />
+    <div ref={pane} className="flex min-h-0 min-w-0 flex-1 flex-col">
+      {thread === undefined ? (
+        <div className="grid flex-1 content-start gap-3 p-4">
+          <Skeleton className="h-10 w-1/2 rounded-lg" />
+          <Skeleton className="h-16 w-2/3 rounded-2xl" />
+          <Skeleton className="ms-auto h-12 w-1/2 rounded-2xl" />
+        </div>
+      ) : thread === null ? (
+        <p className="m-auto p-8 text-center text-sm text-muted-foreground">This conversation isn’t available. It may have been removed, or you no longer have access to it.</p>
+      ) : (
+        <>
+          <ThreadHeader thread={thread} now={now} onBack={onBack} onDetails={onDetails} detailsOpen={detailsOpen} />
+          <Timeline thread={thread} now={now} settled={settled} editing={editing} onSettled={settle} onEditDraft={(draft) => composer.current?.edit(draft)} onUse={(text) => composer.current?.fill(text)} />
+          <Banners thread={thread} />
+          <Composer ref={composer} thread={thread} overview={overview} settled={settled} onTyping={onTyping} onSettled={settle} onEditing={setEditing} />
+        </>
+      )}
     </div>
   );
 }
