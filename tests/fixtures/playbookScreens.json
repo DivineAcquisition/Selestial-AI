@@ -3783,7 +3783,7 @@
    ],
    "retired": false,
    "serviceType": "Move-out clean",
-   "templateId": "00000000010030checklistTemplates",
+   "templateId": "00000000010032checklistTemplates",
    "version": 1
   },
   {
@@ -3798,7 +3798,7 @@
    ],
    "retired": false,
    "serviceType": "Standard clean",
-   "templateId": "00000000010019checklistTemplates",
+   "templateId": "00000000010021checklistTemplates",
    "version": 1
   }
  ],
@@ -4085,17 +4085,10 @@
     "state": "attention"
    },
    {
-    "blockers": [
-     {
-      "href": "/app/settings/agreements",
-      "key": "terms",
-      "next": "The Owner reads and accepts the current version.",
-      "words": "The Owner has not accepted the Terms of Service."
-     }
-    ],
+    "blockers": [],
     "key": "agreements",
-    "label": "Terms need acceptance",
-    "state": "attention"
+    "label": "Terms accepted",
+    "state": "ready"
    },
    {
     "blockers": [
@@ -4142,7 +4135,7 @@
      "label": "Ask for feedback after a first service"
     }
    ],
-   "id": "0000000000010034playbookVersions",
+   "id": "0000000000010036playbookVersions",
    "more": 0,
    "proposal": null,
    "revision": null,
@@ -4726,7 +4719,7 @@
     "current": null,
     "draft": {
      "changeNote": null,
-     "id": "0000000000010032qualityStandards",
+     "id": "0000000000010034qualityStandards",
      "updatedAt": 1803902400001,
      "version": 1
     },
@@ -4734,7 +4727,7 @@
      {
       "changeNote": null,
       "endedAt": null,
-      "id": "0000000000010032qualityStandards",
+      "id": "0000000000010034qualityStandards",
       "publishedAt": null,
       "status": "draft",
       "version": 1
@@ -5033,7 +5026,7 @@
   "agreement": null,
   "changeNote": null,
   "endedAt": null,
-  "id": "0000000000010032qualityStandards",
+  "id": "0000000000010034qualityStandards",
   "key": "company",
   "level": "company",
   "levelWords": "Company default",
