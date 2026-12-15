@@ -23,6 +23,8 @@ import { PageHeader } from "@/components/app/layout";
 import { DecisionsScreen } from "@/components/app/screens/decisions";
 import { ConversationsScreen } from "@/components/app/screens/inbox";
 import { OverviewScreen } from "@/components/app/screens/overview";
+import { IntegrationsScreen } from "@/components/app/screens/integrations";
+import { ScheduleScreen } from "@/components/app/screens/schedule";
 import { AppShell } from "@/components/app/shell";
 import { Sidebar, SidebarStateProvider } from "@/components/app/sidebar";
 import { MotionPreferences } from "@/components/motion/preferences";
@@ -141,6 +143,8 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   "staff-access": () => <div className="grid max-w-3xl gap-4"><PageHeader title="Harbor Clean Co." lead="Staff › Finance" /><EffectiveAccess companyId={"company_visual" as never} /></div>,
   home: () => <OverviewScreen />,
   approvals: () => <DecisionsScreen />,
+  schedule: () => <ScheduleScreen />,
+  integrations: () => <IntegrationsScreen />,
   inbox: () => <ConversationsScreen />,
   clients: () => <ClientsScreen />,
   controls: () => <Controls />,

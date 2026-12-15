@@ -33,8 +33,8 @@ export type OverviewData = {
   week?: Measure[];
 };
 
-/** Beside the activity, three decisions keep the column about as tall as the activity; the rest are one link away. */
-const MAX_DECISIONS = 3;
+/** Two rows of two in the leading column; the rest are one link away on Approvals. */
+const MAX_DECISIONS = 4;
 
 function SectionHeading({ id, title, count, action, detail }: { id: string; title: string; count?: number; action?: React.ReactNode; detail?: string }) {
   return (
@@ -63,7 +63,7 @@ function NavLink({ to, children }: { to: Parameters<typeof linkTo>[0]; children:
   );
 }
 
-/** Activity first, then decisions. Keep the full team and event history available below. */
+/** Decisions and today first, the briefing and agent activity beside them; the team, the week and the full history below. */
 export function OverviewView({
   data,
   agentsWorking,
@@ -137,60 +137,90 @@ export function OverviewView({
     <div className="grid gap-6">
       <HomeHeader firstName={data.firstName} now={now} timezone={timezone} connected={connected} decisions={decisions?.length} />
 
+      {/* Problems affecting the company's work come before everything else. */}
+      {attention}
+
       {/*
-        The owner's order: live agent work first, decisions beside it from the same top line, business measures
-        below. On a narrower page the decisions follow a short activity preview, before everything else.
+        The owner's order: what needs them, then today's work, in the leading column; the briefing and the agents'
+        live work beside it. On a narrower page the side column follows, in the same order.
       */}
-      <div className="grid gap-6 @5xl/main:grid-cols-12 @5xl/main:items-start @5xl/main:gap-5">
-        <div className="min-w-0 @5xl/main:col-span-7">
-          <AgentActivity now={now} timezone={timezone} agents={data.team ? agents : undefined} events={events} onOpen={onOpen} />
+      <div className="grid gap-6 @5xl/main:grid-cols-12 @5xl/main:items-start @5xl/main:gap-6">
+        <div className="grid min-w-0 gap-6 @5xl/main:col-span-8">
+          <section id="decisions" tabIndex={-1} className="min-w-0 scroll-mt-20" aria-labelledby="decisions-title">
+            <SectionHeading
+              id="decisions-title"
+              title="Needs you"
+              count={decisions?.length}
+              action={decisions && decisions.length > MAX_DECISIONS ? <NavLink to="approvals">See all {decisions.length}</NavLink> : decisions?.length ? <NavLink to="approvals">Approvals</NavLink> : null}
+            />
+            {decisions === undefined ? (
+              <Skeleton className="h-32 rounded-2xl" />
+            ) : decisions.length === 0 ? (
+              <NoDecisions />
+            ) : (
+              <div className="grid items-start gap-3 @3xl/main:grid-cols-2">
+                <LiveGroup initial={false} mode="popLayout">
+                {decisions.slice(0, MAX_DECISIONS).map((decision) => (
+                  <LiveRow as="div" key={decision.ref.id} arrived={decisionArrivals.has(decision.ref.id)} className="min-w-0">
+                  <DecisionCard
+                    key={decision.ref.id}
+                    decision={decision}
+                    now={now}
+                    timezone={timezone}
+                    busy={approving === decision.ref.id}
+                    error={approveError?.id === decision.ref.id ? approveError.message : null}
+                    onApprove={onApprove}
+                    onSkip={onSkip}
+                    onOpen={onOpen}
+                    compact
+                  />
+                  </LiveRow>
+                ))}
+                </LiveGroup>
+              </div>
+            )}
+          </section>
+
+          {recruiterOnly ? null : (
+            <section id="schedule" className="min-w-0 scroll-mt-20" aria-labelledby="schedule-title">
+              <SectionHeading id="schedule-title" title="Up next" action={<ViewSwitch view={view} onChange={onView} />} />
+              <div className="grid gap-3">
+                {today ? <IndicatorRow indicators={today.indicators} onSchedule={() => onLink({ kind: "view", view: "schedule_today" })} /> : <Skeleton className="h-24 rounded-2xl" />}
+                <Panel flush>
+                  {schedule ? (
+                    <ScheduleTable
+                      visits={schedule.visits}
+                      dayStarts={schedule.dayStarts}
+                      now={now}
+                      timezone={timezone}
+                      onOpen={onOpen}
+                      emptyHint={<NavLink to="dispatch.schedule">Add a visit on the Schedule page</NavLink>}
+                    />
+                  ) : (
+                    <div className="grid gap-2 p-5">
+                      <Skeleton className="h-10" />
+                      <Skeleton className="h-10" />
+                      <Skeleton className="h-10" />
+                    </div>
+                  )}
+                </Panel>
+              </div>
+            </section>
+          )}
         </div>
 
-        <section id="decisions" tabIndex={-1} className="min-w-0 scroll-mt-20 @5xl/main:col-span-5" aria-labelledby="decisions-title">
-          <SectionHeading
-            id="decisions-title"
-            title="Needs you"
-            count={decisions?.length}
-            action={decisions && decisions.length > MAX_DECISIONS ? <NavLink to="approvals">See all {decisions.length}</NavLink> : decisions?.length ? <NavLink to="approvals">Approvals</NavLink> : null}
-          />
-          {decisions === undefined ? (
-            <Skeleton className="h-32 rounded-2xl" />
-          ) : decisions.length === 0 ? (
-            <NoDecisions />
-          ) : (
-            <div className="grid gap-3 @3xl/main:@max-5xl/main:grid-cols-2">
-              <LiveGroup initial={false} mode="popLayout">
-              {decisions.slice(0, MAX_DECISIONS).map((decision) => (
-                <LiveRow as="div" key={decision.ref.id} arrived={decisionArrivals.has(decision.ref.id)} className="min-w-0">
-                <DecisionCard
-                  key={decision.ref.id}
-                  decision={decision}
-                  now={now}
-                  timezone={timezone}
-                  busy={approving === decision.ref.id}
-                  error={approveError?.id === decision.ref.id ? approveError.message : null}
-                  onApprove={onApprove}
-                  onSkip={onSkip}
-                  onOpen={onOpen}
-                  compact
-                />
-                </LiveRow>
-              ))}
-              </LiveGroup>
-            </div>
+        <div className="grid min-w-0 gap-6 @5xl/main:col-span-4">
+          {!recruiterOnly && !today && <Skeleton className="h-32 rounded-2xl" />}
+          {!recruiterOnly && today && today.briefing.length > 0 && (
+            <Briefing now={now} timezone={timezone} lastChangeAt={today.lastChangeAt} statements={today.briefing} onOpen={onLink} />
           )}
-        </section>
+          <AgentActivity now={now} timezone={timezone} agents={data.team ? agents : undefined} events={events} onOpen={onOpen} />
+        </div>
       </div>
-
-      {attention}
-      {!recruiterOnly && !today && <Skeleton className="h-32 rounded-2xl" />}
-      {!recruiterOnly && today && today.briefing.length > 0 && (
-        <Briefing now={now} timezone={timezone} lastChangeAt={today.lastChangeAt} statements={today.briefing} onOpen={onLink} />
-      )}
 
       {objectives}
 
-      {/* Setup's leftovers and guides come after the decisions: keep the owner’s queue near the top. */}
+      {/* Setup's leftovers and guides come after the decisions and the day: keep the owner’s queue near the top. */}
       {checklist}
 
       {agentsWorking}
@@ -204,38 +234,6 @@ export function OverviewView({
         )}
         {locked.length > 0 ? <LockedTeam locked={locked} /> : null}
       </section>
-
-      <section id="activity" tabIndex={-1} className="scroll-mt-20" aria-labelledby="activity-title">
-        <SectionHeading id="activity-title" title="Recent activity" detail="Everything that happened recently, by people and agents." />
-        <Panel>{events ? <ActivityFeed events={events} now={now} timezone={timezone} onOpen={onOpen} /> : <Skeleton className="h-40" />}</Panel>
-      </section>
-
-      {recruiterOnly ? null : (
-        <section id="schedule" className="scroll-mt-20" aria-labelledby="schedule-title">
-          <SectionHeading id="schedule-title" title="Up next" action={<ViewSwitch view={view} onChange={onView} />} />
-          <div className="grid gap-3">
-            {today ? <IndicatorRow indicators={today.indicators} onSchedule={() => onLink({ kind: "view", view: "schedule_today" })} /> : <Skeleton className="h-24 rounded-2xl" />}
-            <Panel flush>
-              {schedule ? (
-                <ScheduleTable
-                  visits={schedule.visits}
-                  dayStarts={schedule.dayStarts}
-                  now={now}
-                  timezone={timezone}
-                  onOpen={onOpen}
-                  emptyHint={<NavLink to="dispatch.schedule">Add a visit on the Schedule page</NavLink>}
-                />
-              ) : (
-                <div className="grid gap-2 p-5">
-                  <Skeleton className="h-10" />
-                  <Skeleton className="h-10" />
-                  <Skeleton className="h-10" />
-                </div>
-              )}
-            </Panel>
-          </div>
-        </section>
-      )}
 
       {recruiterOnly ? null : (
         <section aria-labelledby="week-title">
@@ -252,6 +250,12 @@ export function OverviewView({
           )}
         </section>
       )}
+
+      {/* The full history, people included; the side column's preview links here. */}
+      <section id="activity" tabIndex={-1} className="scroll-mt-20" aria-labelledby="activity-title">
+        <SectionHeading id="activity-title" title="Recent activity" detail="Everything that happened recently, by people and agents." />
+        <Panel>{events ? <ActivityFeed events={events} now={now} timezone={timezone} onOpen={onOpen} /> : <Skeleton className="h-40" />}</Panel>
+      </section>
 
       {footer}
     </div>

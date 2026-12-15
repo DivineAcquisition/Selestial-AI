@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
-import { AgentAvatar, eyebrow } from "@/components/app/agent";
+import { AgentAvatar } from "@/components/app/agent";
 import { AskAbout } from "@/components/app/agentic";
 import { useCompany } from "@/components/app/company";
 import { IntegrationMark } from "@/components/app/integration-mark";
@@ -349,7 +349,6 @@ export function IntegrationDetail({ integration, overview, onManage }: { integra
 /** One agent as a button: its face, how many tools it works with, and their logos. Picking it filters the page. */
 function AgentTools({ agent, selected, onSelect }: { agent: AgentId; selected: boolean; onSelect: () => void }) {
   const tools = integrationsFor(agent);
-  const shown = tools.slice(0, 5);
   return (
     <li>
       <button
@@ -357,25 +356,45 @@ function AgentTools({ agent, selected, onSelect }: { agent: AgentId; selected: b
         aria-pressed={selected}
         onClick={onSelect}
         className={cn(
-          "flex h-full w-full flex-col gap-3 rounded-xl border p-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500",
-          selected ? "border-brand-500/60 bg-brand-500/10" : "border-border bg-card/80 hover:border-brand-500/40 hover:bg-card",
+          "inline-flex min-h-control-sm items-center gap-2 rounded-full border py-1 pr-3 pl-1 text-left type-ui transition-colors duration-(--duration-fast) ease-standard focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500",
+          selected ? "border-brand-500/50 bg-brand-soft text-brand-pressed dark:text-brand-200" : "border-line-subtle bg-card text-strong hover:bg-state-hover",
         )}
       >
-        <span className="flex items-center gap-2.5">
-          <AgentAvatar agent={agent} size="md" />
-          <span className="min-w-0">
-            <span className="block text-sm leading-tight font-medium text-strong">{AGENT_LABEL[agent]}</span>
-            <span className="block text-xs text-muted-foreground">{tools.length === 1 ? "1 tool" : `${tools.length} tools`}</span>
-          </span>
-        </span>
-        <span className="flex items-center -space-x-1.5" aria-hidden>
-          {shown.map((tool) => (
-            <IntegrationMark key={tool.id} id={tool.id} size="sm" className="ring-2 ring-card" />
-          ))}
-          {tools.length > shown.length ? <span className="z-10 flex size-6 items-center justify-center rounded-md border border-border bg-muted text-2xs font-semibold text-muted-foreground ring-2 ring-card">+{tools.length - shown.length}</span> : null}
-        </span>
+        <AgentAvatar agent={agent} size="xs" />
+        <span className="font-medium">{AGENT_LABEL[agent]}</span>
+        <span className="type-meta text-fg-tertiary">{tools.length === 1 ? "1 tool" : `${tools.length} tools`}</span>
       </button>
     </li>
+  );
+}
+
+/**
+ * Where the company's connections stand, counted from the overview query's cards: connected, waiting on someone
+ * (a notice from the health vocabulary), and being set up. Nothing is shown until the query answers.
+ */
+function ConnectionSummary({ overview }: { overview: Overview | undefined }) {
+  if (!overview) return <div className="mb-5 h-[4.5rem] animate-pulse rounded-xl bg-muted/60" aria-hidden />;
+  const cards = Object.values(overview.live) as Live[];
+  const connected = cards.filter((card) => card.state === "connected").length;
+  const needYou = cards.filter((card) => card.notice).length;
+  const settingUp = cards.filter((card) => card.state === "in_progress" && !card.notice).length;
+  const figures = [
+    { label: "Connected", value: connected, tone: "bg-success" },
+    { label: "Need you", value: needYou, tone: needYou ? "bg-destructive" : "bg-muted-foreground/40" },
+    { label: "Being set up", value: settingUp, tone: settingUp ? "bg-warning" : "bg-muted-foreground/40" },
+  ];
+  return (
+    <dl className="mb-5 grid grid-cols-3 divide-x divide-line-subtle rounded-xl border border-line-subtle bg-card shadow-(--elevation-xs)">
+      {figures.map((figure) => (
+        <div key={figure.label} className="min-w-0 px-4 py-3">
+          <dt className="flex items-center gap-1.5 type-meta text-fg-secondary">
+            <span className={cn("size-2 shrink-0 rounded-full", figure.tone)} aria-hidden />
+            <span className="truncate">{figure.label}</span>
+          </dt>
+          <dd className="mt-0.5 font-heading text-xl font-semibold tabular-nums text-strong">{figure.value}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 
@@ -412,56 +431,57 @@ export function IntegrationsScreen({ embedded = false }: { embedded?: boolean })
     <>
       {embedded ? null : <PageHeader title="Integrations" lead="The accounts and services Selestial works with on your behalf, what each one lets your agents do, and which agents use it." actions={<AskAbout prompt="Which of my connections need attention, and what does each one affect?" />} />}
 
-      <section className="relative mb-5 overflow-hidden rounded-2xl border border-brand-500/30 bg-[radial-gradient(120%_140%_at_0%_0%,color-mix(in_srgb,var(--color-brand-500)_9%,transparent),transparent_55%),var(--card)] p-5 sm:p-6">
-        <p className={eyebrow}>Your team&rsquo;s tools</p>
-        <h2 className="mt-1 font-heading text-xl tracking-tight text-strong sm:text-2xl">Give your team the tools to do the work.</h2>
-        <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-muted-foreground">
-          Every connection is a tool an agent can use for you. Pick an agent to see what it works with. What each agent may do with a tool is set action by action in{" "}
-          <Link href="/app/settings/agents" className="font-medium text-brand-300 underline-offset-4 hover:underline">
-            Agent permissions
-          </Link>
-          , and anything that moves money starts on review.
-        </p>
-        <ul className="mt-4 grid grid-cols-2 gap-2.5 xl:grid-cols-4" aria-label="Filter by agent">
+      {/*
+        A working page, not a landing page: where the connections stand (from the overview query only), then the
+        filters, then the catalogue. The agent chips are the same filter the larger cards were.
+      */}
+      <ConnectionSummary overview={overview} />
+
+      <div className="mb-4 grid gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <label className="relative block w-full sm:max-w-xs">
+            <span className="sr-only">Find an integration</span>
+            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+            <input
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Find a tool, like Drive or reviews"
+              className="block min-h-control w-full rounded-lg border border-field bg-(--field-bg) py-2 pl-9 pr-3 text-base sm:text-sm text-strong placeholder:text-placeholder focus-visible:border-brand-500/60 focus-visible:outline-2 focus-visible:outline-brand-500/30"
+            />
+          </label>
+          <p className="flex items-center gap-2 type-support text-fg-secondary" aria-live="polite">
+            {summary}
+            {filtered ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setAgent(null);
+                  setQuery("");
+                }}
+                className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-1 text-xs font-medium text-strong hover:bg-state-hover focus-visible:outline-2 focus-visible:outline-brand-500"
+              >
+                <X className="size-3" aria-hidden />
+                Show all
+              </button>
+            ) : null}
+          </p>
+        </div>
+        <ul className="flex flex-wrap gap-1.5" aria-label="Filter by agent">
           {AGENTS.map((item) => (
             <AgentTools key={item.id} agent={item.id} selected={agent === item.id} onSelect={() => setAgent((current) => (current === item.id ? null : item.id))} />
           ))}
         </ul>
-        <p className="mt-4 flex items-start gap-2 text-xs text-muted-foreground">
+        <p className="flex items-start gap-2 type-meta text-fg-tertiary">
           <Lock className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-          {role === "owner" ? "Only you, as the Owner, can connect, disconnect or request an integration. Everyone in your company can see what is connected." : "Only the Owner can connect, disconnect or request an integration. You can see what is connected."}
-        </p>
-      </section>
-
-      {overview?.publicApi ? <SelestialAddress origin={overview.publicApi} /> : null}
-
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <label className="relative block w-full sm:max-w-xs">
-          <span className="sr-only">Find an integration</span>
-          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-          <input
-            type="search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Find a tool, like Drive or reviews"
-            className="block min-h-10 w-full rounded-lg border border-field bg-(--field-bg) py-2 pl-9 pr-3 text-base sm:text-sm text-strong placeholder:text-placeholder focus-visible:border-brand-500/60 focus-visible:outline-2 focus-visible:outline-brand-500/30"
-          />
-        </label>
-        <p className="flex items-center gap-2 text-sm text-muted-foreground" aria-live="polite">
-          {summary}
-          {filtered ? (
-            <button
-              type="button"
-              onClick={() => {
-                setAgent(null);
-                setQuery("");
-              }}
-              className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-1 text-xs font-medium text-strong hover:bg-muted focus-visible:outline-2 focus-visible:outline-brand-500"
-            >
-              <X className="size-3" aria-hidden />
-              Show all
-            </button>
-          ) : null}
+          <span>
+            {role === "owner" ? "Only you, as the Owner, can connect, disconnect or request an integration. Everyone in your company can see what is connected." : "Only the Owner can connect, disconnect or request an integration. You can see what is connected."}{" "}
+            What each agent may do with a tool is set action by action in{" "}
+            <Link href="/app/settings/agents" className="font-medium text-brand-300 underline-offset-4 hover:underline">
+              Agent permissions
+            </Link>
+            , and anything that moves money starts on review.
+          </span>
         </p>
       </div>
 
@@ -487,6 +507,7 @@ export function IntegrationsScreen({ embedded = false }: { embedded?: boolean })
           })}
         </div>
       )}
+      {overview?.publicApi ? <SelestialAddress origin={overview.publicApi} /> : null}
       <Sheet open={opened !== null} onOpenChange={(next) => (next ? undefined : setOpenCard(null))}>
         <SheetPopup side="right" className="max-w-xl bg-card">
           <SheetHeader>
@@ -517,7 +538,7 @@ export function IntegrationsScreen({ embedded = false }: { embedded?: boolean })
 function SelestialAddress({ origin }: { origin: string }) {
   const { state, copy } = useCopy();
   return (
-    <Panel className="mb-5">
+    <Panel className="mt-5">
       <div className="flex flex-wrap items-start justify-between gap-3 text-sm">
         <div className="grid min-w-0 gap-1">
           <p className="font-semibold text-strong">Your Selestial address for connections</p>

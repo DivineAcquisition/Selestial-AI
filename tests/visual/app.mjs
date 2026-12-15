@@ -88,6 +88,8 @@ const base = `http://127.0.0.1:${server.address().port}`;
 const SCREENS = [
   ["home", "/app", "home"],
   ["approvals", "/app/approvals", "approvals"],
+  ["schedule", "/app/agents/dispatch/schedule", "schedule"],
+  ["integrations", "/app/settings/integrations", "integrations"],
   ["clients", "/app/clients", "clients"],
   ["controls", "/app/settings", "controls"],
   ["controls-dialog", "/app/settings", "controls", "dialog=1"],

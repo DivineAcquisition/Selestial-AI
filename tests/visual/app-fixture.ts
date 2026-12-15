@@ -5,6 +5,8 @@
  * screens draw them as they would draw live answers.
  */
 import { entitlementsOf } from "../../convex/lib/billing/entitlements";
+import { healthOf, noticeOf } from "../../convex/lib/integrationHealth";
+import type { IntegrationId } from "../../convex/lib/integrations";
 
 export const NOW = Date.UTC(2026, 11, 14, 15, 0); // Monday 9:00 in Chicago
 const MIN = 60_000;
@@ -147,7 +149,36 @@ const clients = [
 
 const company = { plan: undefined } as unknown as Parameters<typeof entitlementsOf>[0];
 
+// Settings › Integrations (convex/integrations.ts overview): a mix of every card state, with health and notices worked
+// out by the same helpers the query uses. Invented accounts only.
+const cards: Record<string, { state: "connected" | "in_progress" | "ready" | "not_set_up"; detail: string | null }> = {
+  stripe: { state: "connected", detail: "Harbor Clean Co." },
+  square: { state: "ready", detail: null },
+  gmail: { state: "connected", detail: "office@harborclean.example.com" },
+  "google-drive": { state: "ready", detail: null },
+  "google-calendar": { state: "in_progress", detail: "owner@harborclean.example.com · choose what Selestial may use" },
+  "google-business-profile": { state: "ready", detail: null },
+  "google-ads": { state: "not_set_up", detail: null },
+  "google-local-services-ads": { state: "not_set_up", detail: null },
+  "google-sheets": { state: "ready", detail: null },
+  "texting-number": { state: "connected", detail: "(312) 555-0142" },
+  quo: { state: "ready", detail: null },
+  highlevel: { state: "not_set_up", detail: null },
+  "quickbooks-online": { state: "in_progress", detail: "Reconnect needed" },
+};
+const integrationsOverview = {
+  publicApi: "https://api.example.com",
+  live: Object.fromEntries(
+    Object.entries(cards).map(([key, card]) => {
+      const health = healthOf(card, key === "gmail" ? { failures: 0, lastSuccessAt: NOW - 4 * MIN } : undefined);
+      return [key, { ...card, health, notice: noticeOf(key as IntegrationId, health), lastSuccessAt: key === "gmail" ? NOW - 4 * MIN : null }];
+    }),
+  ),
+  requested: [{ integrationId: "xero", requestedAt: NOW - 3 * 24 * HOUR }],
+};
+
 export const answers: Record<string, unknown> = {
+  "integrations:overview": integrationsOverview,
   "overview:team": { departments },
   "overview:today": {
     lastChangeAt: NOW - 8 * MIN,

@@ -134,7 +134,7 @@ function render(recruiterOnly: boolean, connected = true, access?: AgentAccess[]
 }
 
 describe("Home", () => {
-  it("leads with live agent work and updates, then decisions before the day’s details", () => {
+  it("leads with decisions and today's work, then the briefing and agent activity, then the team, the week and history", () => {
     const page = render(false);
     if (process.env.VISUAL_OUT) {
       writeFileSync(`${process.env.VISUAL_OUT}/home.html`, page);
@@ -142,14 +142,14 @@ describe("Home", () => {
     }
     expect(page.indexOf("Needs you")).toBeLessThan(page.indexOf("Getting started checklist"));
     const order = [
+      "Needs you",
+      "Up next",
+      "Daily briefing",
       "Agent activity",
       "Latest agent updates",
-      "Needs you",
-      "Daily briefing",
       "In progress",
-      "Recent activity",
-      "Up next",
       "This week",
+      "Recent activity",
     ].map((text) => page.indexOf(text));
     expect(order.every((at) => at >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
@@ -181,9 +181,11 @@ describe("Home", () => {
   it("connects real tasks, updates and the review shortcut to the owner's current work", () => {
     const page = render(false);
     const first = page.split('id="decisions"')[0];
-    expect(first).toContain("Open task");
-    expect(first).toContain("Cover Thursday");
-    expect(first).toContain("offered Friday");
+    // The agents' open tasks and updates sit in the side column, after the decisions and the day, before the team.
+    const side = page.slice(page.indexOf("Agent activity"), page.indexOf("In progress"));
+    expect(side).toContain("Open task");
+    expect(side).toContain("Cover Thursday");
+    expect(side).toContain("offered Friday");
     expect(first).toContain('href="#decisions"');
     expect(first).toContain("Review 1 decision");
     expect(first).toContain("Live updates");
