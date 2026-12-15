@@ -24,7 +24,7 @@ import { DecisionsScreen } from "@/components/app/screens/decisions";
 import { ConversationsScreen } from "@/components/app/screens/inbox";
 import { OverviewScreen } from "@/components/app/screens/overview";
 import { IntegrationsScreen } from "@/components/app/screens/integrations";
-import { ScheduleScreen } from "@/components/app/screens/schedule";
+import { ScheduleBoard } from "@/components/app/screens/schedule";
 import { AppShell } from "@/components/app/shell";
 import { Sidebar, SidebarStateProvider } from "@/components/app/sidebar";
 import { MotionPreferences } from "@/components/motion/preferences";
@@ -143,7 +143,9 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   "staff-access": () => <div className="grid max-w-3xl gap-4"><PageHeader title="Harbor Clean Co." lead="Staff › Finance" /><EffectiveAccess companyId={"company_visual" as never} /></div>,
   home: () => <OverviewScreen />,
   approvals: () => <DecisionsScreen />,
-  schedule: () => <ScheduleScreen />,
+  // The visits table and its switch as the Operations department's schedule tool draws it (screens/department.tsx).
+  // Dispatch › Schedule (the cleaner lanes, DispatchScheduleScreen) needs a dispatchViews fixture and is not here yet.
+  "schedule-board": () => <ScheduleBoard initial="tomorrow" />,
   integrations: () => <IntegrationsScreen />,
   inbox: () => <ConversationsScreen />,
   clients: () => <ClientsScreen />,
