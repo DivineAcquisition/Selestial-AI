@@ -2054,6 +2054,8 @@ html[data-motion="reduced"] {
   --color-flag-good: var(--status-success);
   --color-flag-warning: var(--status-warning);
   --color-flag-critical: var(--status-danger);
+  --overlay-shadow: var(--elevation-xl);
+  --option-highlight: var(--state-active);
 }
 
 :root.dark:has([data-app-text]) {
@@ -2074,6 +2076,7 @@ html[data-motion="reduced"] {
   --input: #6b6a78;
   --info: var(--status-info);
   --info-foreground: var(--status-info);
+  --option-highlight: rgba(255, 255, 255, 0.08);
 }
 
 @layer base {

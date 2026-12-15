@@ -40,9 +40,13 @@ export const restingSurface = "border-border bg-card hover:border-[color-mix(in_
 export const popupSurface =
   "max-h-[min(22rem,var(--available-height))] min-w-[var(--anchor-width)] max-w-[min(32rem,calc(100vw-1.5rem))] overflow-y-auto overscroll-contain rounded-xl border border-(--raised-border) bg-popover p-1 text-popover-foreground shadow-[var(--raised-shadow)] outline-none origin-[var(--transform-origin)] transition-[opacity,scale] duration-150 motion-reduce:transition-none data-[ending-style]:scale-[0.98] data-[ending-style]:opacity-0 data-[starting-style]:scale-[0.98] data-[starting-style]:opacity-0";
 
-/** One option in a popup list. The check sits on the left so long labels never push it out of view. */
+/**
+ * One option in a popup list. The check sits on the left so long labels never push it out of view. The highlighted
+ * option is tinted with the accent on public pages; inside the workspace --option-highlight makes it a neutral grey,
+ * so lavender is kept for what is selected.
+ */
 export const optionRow =
-  "relative grid cursor-default grid-cols-[1rem_minmax(0,1fr)] items-start gap-x-2 rounded-lg px-2 py-2 text-sm text-strong outline-none select-none data-[highlighted]:bg-[color-mix(in_srgb,var(--sel-accent,var(--brand))_9%,transparent)] data-[disabled]:cursor-not-allowed data-[disabled]:text-muted-foreground";
+  "relative grid cursor-default grid-cols-[1rem_minmax(0,1fr)] items-start gap-x-2 rounded-lg px-2 py-2 text-sm text-strong outline-none select-none data-[highlighted]:bg-[var(--option-highlight,color-mix(in_srgb,var(--sel-accent,var(--brand))_9%,transparent))] data-[disabled]:cursor-not-allowed data-[disabled]:text-muted-foreground";
 
 /** The square or round mark for checkboxes, radios and selection cards. */
 export const markBase = "grid size-[1.125rem] shrink-0 place-items-center border transition-colors duration-100 motion-reduce:transition-none";

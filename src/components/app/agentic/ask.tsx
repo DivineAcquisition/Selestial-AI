@@ -4,12 +4,14 @@ import { useContext } from "react";
 
 import { ChatContextValue } from "@/components/app/chat/chat-context";
 import { Sparkles } from "@/components/icons";
+import { buttonVariants } from "@/components/ui/button-variants";
 import { cn } from "@/lib/utils";
 
 /**
  * "Ask Selestial" beside a business object. It opens a new chat in the side panel, with the page and any
  * records the page offers as context, and `prompt` waiting in the composer for the person to edit and send.
- * Nothing is sent by clicking it. Outside the workspace (a test, a public page) it renders nothing.
+ * Nothing is sent by clicking it. Outside the workspace (a test, a public page) it renders nothing. As a button it
+ * is the design system's ai variant: the height of the page's other actions, never competing with the primary.
  */
 export function AskAbout({ prompt, label = "Ask Selestial AI", className, variant = "button" }: { prompt: string; label?: string; className?: string; variant?: "button" | "link" }) {
   const chat = useContext(ChatContextValue);
@@ -21,7 +23,7 @@ export function AskAbout({ prompt, label = "Ask Selestial AI", className, varian
       className={cn(
         variant === "link"
           ? "inline-flex items-center gap-1 text-xs font-medium text-brand-300 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500"
-          : "inline-flex h-9 items-center gap-1.5 rounded-lg border border-brand-500/30 bg-gradient-to-b from-brand-500/10 to-transparent px-3 text-sm font-medium text-strong hover:border-brand-500/60 focus-visible:outline-2 focus-visible:outline-brand-500",
+          : buttonVariants({ variant: "ai" }),
         className,
       )}
     >
