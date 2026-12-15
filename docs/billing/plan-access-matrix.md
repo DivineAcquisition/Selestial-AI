@@ -205,6 +205,7 @@ in Autumn (nothing is subscribed to it).
 - **Plan-policy rollout**, in this order: (1) deploy; (2) check Staff › Effective access: no company with live
   work reads `needs_plan`, and objective counts sit within the new limits (none are stopped: only new starts and
   resumes are held); (3) push the Autumn catalog change (Prospector off Operate) through the drift check. Done December 14, 2026;
-  Autumn's draft migration for the one Operate customer was left unrun.
+  Autumn's draft migration was run on December 15 and matched no one; the one Operate subscription was given Operate's
+  full items in Autumn by hand, at no charge (`docs/billing/09-catalog-process.md`).
 - **Rollback:** revert the commit. Never remove the agents' own runner checks while doing so: those predate
   this change and stay in place either way.
