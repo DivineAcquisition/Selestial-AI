@@ -82,6 +82,54 @@ export function prepareWorkspace() {
   const available = mode !== "error";
   const answers = (window as unknown as { __answers: Record<string, unknown> }).__answers;
   Object.assign(answers, {
+    "salesInquiries:overview": {
+      counts: { followUpsDue: 1, quotesWithCustomer: 2 },
+      attention: [{ customer: "Dana Reed", opportunityId: "record123", nextAction: { what: "Review estimate", dueAt: now } }],
+      recentBookings: [],
+    },
+    "dispatchViews:board": {
+      jobs: [
+        {
+          jobId: "record123",
+          customer: "Dana Reed",
+          startsAt: now + 86400000,
+          serviceType: "Deep clean",
+          status: "scheduled",
+          openPlaces: 1,
+          acceptedCrew: 1,
+          requiredCrew: 2,
+          crew: [],
+          offersOut: 1,
+        },
+      ],
+    },
+    "retentionAgent:overview": {
+      counts: { working: 1, renewals: 0 },
+      overdue: [],
+      needsOwner: [{ customer: "Dana Reed", caseId: "record123", needs: "Review remedy", dueAt: now }],
+      working: [],
+      outcomes: [],
+    },
+    "clientCare:overview": {
+      counts: { dueUpdates: 1 },
+      agent: { available: true },
+      urgent: [{ id: "record123", customer: { name: "Dana Reed" }, urgency: "urgent", summary: "Confirm new arrival time", promisedBy: now }],
+      decisions: [],
+      dueUpdates: [],
+      troubled: [],
+      activity: [],
+    },
+    "quality:overview": {
+      counts: { serious: 0 },
+      reviews: [{ id: "record123", job: { customer: { name: "Dana Reed" }, service: "Office clean", day: "Friday" }, words: "After photos missing" }],
+      needsAttention: [],
+      outcomes: [],
+    },
+    "marketing:overview": {
+      counts: { draft: 1, approved: 0 },
+      campaigns: [{ id: "record123", name: "Move-out clean", state: "in_review", stateWords: "In review", updatedAt: now, channelWords: "Search ads" }],
+      reviews: [],
+    },
     "billing:entitlements": { agents: [{ agent, name, state: mode === "locked" ? "upgrade" : "included", plan: { name: "Operate", monthlyCents: 9900 } }] },
     "agentChat:agents": [{ agent, name, available, activity: "idle", why: available ? null : "The owner switched this agent off." }],
     "agentChat:history": [thread],
@@ -113,7 +161,9 @@ export function WorkspaceDemo() {
         <SidebarStateProvider userId="u" companyId="c">
           <AppShell
             company="Alpha Cleaning"
-            sidebar={(close) => <Sidebar company="Alpha Cleaning" companyId="c" businesses={[]} role="owner" onNavigate={close} />}
+            sidebar={(close) => (
+              <Sidebar company="Alpha Cleaning" companyId="c" businesses={[]} onSwitchBusiness={() => undefined} role="owner" onNavigate={close} />
+            )}
             dock={<AgentChatLauncher />}
           >
             <AgentLockGate>{location.pathname.endsWith("/setup") ? <RecruiterSetupScreen /> : <RecruiterOverviewScreen />}</AgentLockGate>

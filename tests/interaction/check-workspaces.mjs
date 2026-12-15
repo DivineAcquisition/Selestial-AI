@@ -9,6 +9,34 @@ export async function checkWorkspaces({ check, base, shots }) {
     if (shots) await page.screenshot({ path: path.join(shots, name + ".png") });
   }
   const root = base + "?screen=workspace";
+  const destinations = [
+    ["sales", "pipeline?open="],
+    ["dispatch", "dispatch-board?open="],
+    ["retention", "recovery?case="],
+    ["customer-care", "requests?open="],
+    ["quality", "reviews?review="],
+    ["marketing", "campaigns/"],
+  ];
+  for (const [agent, destination] of destinations) {
+    await check(agent + " shows its record and hands off without executing", async (page) => {
+      page.setDefaultTimeout(12000);
+      await page.goto(root + "&agent=" + agent);
+      const href = "/app/agents/" + agent + "/" + destination + "record123";
+      await page
+        .locator('main a[href="' + href + '"]')
+        .first()
+        .waitFor();
+      await capture(page, agent + "-brief");
+      await page.locator('main a[href$="?work=records"]').click();
+      const panel = page.getByRole("complementary", { name: "Work preview" });
+      await panel.locator('a[href="' + href + '"]').waitFor();
+      if (agent === "dispatch") assert.match(await panel.innerText(), /1 of 2 accepted · Offer pending/);
+      await capture(page, agent + "-work");
+      await panel.getByRole("button", { name: /Ask / }).click();
+      await page.waitForFunction(() => document.querySelector("textarea")?.value.length > 0);
+      assert.equal(await page.evaluate(() => window.__calls.length), 0);
+    });
+  }
   await check(
     "Recruiter briefing, draft, split, keyboard, history and return",
     async (page) => {

@@ -23,7 +23,7 @@ import { roleOf, type Role } from "../../lib/roles";
 import { AGENTS, type Agent } from "../../lib/statuses";
 import { enqueueAgentRun } from "../runtime/runs";
 import { startRoutine } from "../runtime/routines";
-import { defineTool, MAX_TOOL_IMAGES, type AgentTool, type Executed, type Review, type ToolCtx } from "../runtime/tool";
+import { defineTool, MAX_TOOL_IMAGES, type AgentTool, type Executed, type ToolCtx } from "../runtime/tool";
 
 const HOUR = 60 * 60_000;
 const DAY = 24 * HOUR;
@@ -220,7 +220,19 @@ function executed(outcome: Outcome): Executed {
 async function runChatTool(ctx: ToolCtx, tools: readonly ChatTool[], input: Record<string, unknown>): Promise<Executed> {
   const prepared = await prepare(ctx, tools, input);
   if (!prepared.ok) return prepared;
-  return executed(await attempt(prepared.tool.run, prepared.chatCtx, prepared.args));
+  const outcome = await attempt(prepared.tool.run, prepared.chatCtx, prepared.args);
+  const result = executed(outcome);
+  if (ctx.run.agent === "dispatch" && prepared.tool.name === "list_jobs" && result.ok && outcome.status === "done") {
+    const visits = outcome.data?.visits;
+    if (Array.isArray(visits) && visits.length) {
+      const rows = visits.filter(row=>row.uncovered);
+      result.display = [{kind:"records",title:rows.length ? "Visits needing coverage" : "Scheduled visits", items:(rows.length ? rows : visits).slice(0,20).map(row=>({
+        title:row.customer+" · "+row.service, subtitle:row.when+" · "+row.accepted+" of "+row.required+" accepted · "+row.offersOut+" offers out",
+        href:"/app/agents/dispatch/dispatch-board?open="+row.jobId,
+      }))}];
+    }
+  }
+  return result;
 }
 
 const toolInput = (tools: readonly ChatTool[], example: string) => ({

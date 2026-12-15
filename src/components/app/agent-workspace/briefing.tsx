@@ -39,7 +39,11 @@ function Rows({ entries, recent, operations }: { entries: Entry[]; recent?: bool
   const [expanded, setExpanded] = useState(false);
   const limit = recent ? 3 : 2;
   if (!entries.length) return null;
-  const rows = expanded ? entries : entries.filter((row, i) => i < limit || row.urgent).slice(0, recent ? 3 : undefined);
+  const ordered = recent
+    ? entries.filter((row, i) => entries.findIndex((other) => other.href === row.href && other.detail === row.detail) === i)
+    : [...entries].sort((a, b) => Number(!!b.urgent) - Number(!!a.urgent));
+  const rows = expanded ? ordered : ordered.slice(0, limit);
+  const moreUrgent = ordered.slice(limit).filter((row) => row.urgent).length;
   return (
     <section className="mt-6">
       <div className="mb-1 flex items-center justify-between gap-3">
@@ -53,7 +57,7 @@ function Rows({ entries, recent, operations }: { entries: Entry[]; recent?: bool
           ) : (
             entries.length > limit && (
               <button className="text-brand-300 hover:underline" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-                {expanded ? "Show less" : "View all"}
+                {expanded ? "Show less" : moreUrgent ? "View all · " + moreUrgent + " more urgent" : "View all"}
               </button>
             )
           )}

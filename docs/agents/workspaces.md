@@ -1,14 +1,14 @@
 # Agent workspaces · implementation and preservation
 
-Base `24bd2750` (main, #341). No matching overlapping open PR in the GitHub agent search. The registry, sidebar, lock gate and real route files take precedence over the old foundation diagram. No route changes. The named agent link already navigates and its sibling disclosure only toggles. SidebarStateProvider stores expansion per user and business. Shared Home, Chat, Inbox, help, contextual panels, badge facts and upgrade prompts stay in the shell.
+Discovery base `24bd2750` (main, #341), refreshed to `8eab61e4` (#340 and #328) before final verification. No matching overlapping open PR in the GitHub agent search. The registry, sidebar, lock gate and real route files take precedence over the old foundation diagram. No route changes. The named agent link already navigates and its sibling disclosure only toggles. SidebarStateProvider stores expansion per user and business. Shared Home, Chat, Inbox, help, contextual panels, badge facts and upgrade prompts stay in the shell.
 
 ## Checklist
 
 - [x] Inspect registry, shell, overviews, guided setup, application builder, approvals, chat, runtime and permissions. Compare both references and read Next client/navigation guides.
-- [x] Start clean baseline tests. Three failures first observed in convex/billing.test.ts, including a 5s timeout.
+- [x] Start clean baseline tests. First run had 33 failing files including loopback denials and 5s timeouts. All 278 tests in those files passed in isolation with local sockets and a 30s timeout.
 - [x] Reference briefing, embedded conversation, history, operations and Recruiter application
 - [x] Recruiter journey and responsive visual review
-- [ ] Six remaining live agents, gate and feature regression
+- [x] Six remaining live agents, gate and feature regression
 - [ ] Type check, lint, tests, browser evidence and isolated production build
 - [ ] Rollout notes and draft PR
 

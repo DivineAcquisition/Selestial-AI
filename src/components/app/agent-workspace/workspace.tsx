@@ -3,7 +3,7 @@
 import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { ArrowLeft, HistoryIcon, ListChecks, Maximize, Minimize, Settings2, X } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -23,6 +23,7 @@ import { useCompany } from "../company";
 import { Modal } from "../modal";
 import { useNow } from "../use-now";
 import { FormError, useRun } from "../form";
+import { domains } from "./domains";
 import { RecruiterBrief } from "./briefing";
 
 const Application = lazy(() => import("./application"));
@@ -68,18 +69,27 @@ function History({ agent, feedId, root, close }: { agent: Released; feedId: Thre
   );
 }
 
+function watchAnchor(notify: () => void) {
+  window.addEventListener("hashchange", notify);
+  window.addEventListener("popstate", notify);
+  return () => {
+    window.removeEventListener("hashchange", notify);
+    window.removeEventListener("popstate", notify);
+  };
+}
+
 export default function AgentWorkspace({ agent, children }: { agent: Released; children: ReactNode }) {
   const params = useSearchParams();
   const id = params.get("thread") as Thread | null;
   const root = linkTo(agent)!;
+  const records = params.get("work") === "records" && agent !== "recruiter";
   // Existing bookmarks with a filter or an overview anchor still land on the operational screen.
-  const [anchor, setAnchor] = useState(() => typeof window !== "undefined" && !!window.location.hash);
-  useEffect(() => {
-    const change = () => setAnchor(!!window.location.hash);
-    window.addEventListener("hashchange", change);
-    return () => window.removeEventListener("hashchange", change);
-  }, []);
-  if (params.get("view") === "operations" || (!id && (anchor || [...params.keys()].some((key) => key !== "thread"))))
+  const anchor = useSyncExternalStore(
+    watchAnchor,
+    () => !!window.location.hash,
+    () => false,
+  );
+  if (params.get("view") === "operations" || (!records && !id && (anchor || [...params.keys()].some((key) => key !== "thread"))))
     return (
       <>
         <Button size="sm" variant="ghost" render={<Link href={root} />}>
@@ -90,13 +100,13 @@ export default function AgentWorkspace({ agent, children }: { agent: Released; c
       </>
     );
   return (
-    <ChatBoundary key={id || "brief"}>
-      <Desk agent={agent} id={id} root={root} />
+    <ChatBoundary key={id || (records ? "records" : "brief")}>
+      <Desk records={records} agent={agent} id={id} root={root} />
     </ChatBoundary>
   );
 }
 
-function Desk({ agent, id, root }: { agent: Released; id: Thread | null; root: string }) {
+function Desk({ agent, id, root, records }: { records: boolean; agent: Released; id: Thread | null; root: string }) {
   const { companyId, role } = useCompany();
   const online = useOnline();
   const { register, close, drafts } = useAgentChat();
@@ -155,6 +165,13 @@ function Desk({ agent, id, root }: { agent: Released; id: Thread | null; root: s
     setSeed({ text });
     focus();
   };
+  const Domain = agent === "recruiter" ? null : domains[agent];
+  const reference = role !== "office" && agent === "recruiter" ? view?.recruiting : null;
+  const latestRun = view?.messages.findLast((m) => m.run)?.run;
+  // Plans use PlanAnswerContext, which belongs to the inline conversation.
+  const shown = latestRun?.steps.flatMap((step) => step.display) ?? [];
+  const items = shown.some((item) => item.kind === "plan") || view?.kind === "feed" ? [] : shown;
+  const approval = latestRun?.status === "waiting_approval";
   const composer = (
     <Conversation
       key={id}
@@ -165,16 +182,22 @@ function Desk({ agent, id, root }: { agent: Released; id: Thread | null; root: s
       threadId={id}
       compact
       context={{ path: root, label: info.name }}
-      workspace={{ resting: !id, offline: !online, seed, drafts, draftKey: agent + ":" + (id ?? "new") }}
+      workspace={{
+        ask,
+        resting: !id && !records,
+        hideResults: !reference && items.length ? latestRun?.id : undefined,
+        offline: !online,
+        seed,
+        drafts,
+        draftKey: agent + ":" + (id ?? "new"),
+      }}
       onThread={(next) => {
         if (window.location.pathname === root && new URLSearchParams(window.location.search).get("thread") === id)
-          window.history.pushState(null, "", root + "?thread=" + next);
+          window.history.pushState(null, "", root + "?thread=" + next + (records ? "&work=records" : ""));
       }}
     />
   );
-  const reference = role !== "office" && agent === "recruiter" ? view?.recruiting : null;
-  const items = view?.messages.findLast((m) => m.run)?.run?.steps.flatMap((step) => step.display) ?? [];
-  const hasPreview = !!reference || items.length > 0;
+  const hasPreview = records || !!reference || items.length > 0;
   const split = hasPreview && !closed;
   const closePreview = () => {
     setClosed(true);
@@ -186,7 +209,7 @@ function Desk({ agent, id, root }: { agent: Released; id: Thread | null; root: s
     <div className="@container/desk min-w-0">
       <header className="flex flex-wrap items-center gap-2 border-b border-border pb-3">
         <Link className="flex items-center gap-2 font-semibold tracking-tight text-strong" href={root} aria-label={info.name + " briefing"}>
-          {id && <ArrowLeft aria-hidden className="size-4" />}
+          {(id || records) && <ArrowLeft aria-hidden className="size-4" />}
           <AgentOrb agent={agent} activity={info.activity} size="sm" />
           {info.name}
         </Link>
@@ -227,15 +250,19 @@ function Desk({ agent, id, root }: { agent: Released; id: Thread | null; root: s
           </Link>
         </p>
       ) : null}
-      {!id ? (
-        <RecruiterBrief {...props} />
+      {!id && !records ? (
+        Domain ? (
+          <Domain {...props} preview={false} />
+        ) : (
+          <RecruiterBrief {...props} />
+        )
       ) : (
         <div className="flex h-[calc(100dvh-14rem-var(--app-bottom-bar,0px))] min-h-80 flex-col gap-3 pt-3">
           <div className="flex items-center gap-2">
             <h1 className="min-w-0 flex-1 truncate text-base font-semibold text-strong">{view?.title ?? info.name}</h1>
             {hasPreview && (
               <Button ref={toggle} size="sm" variant="outline" aria-expanded={split} onClick={() => (split ? closePreview() : setClosed(false))}>
-                {split ? "Conversation" : "Preview"}
+                {split ? (approval ? "Review approval" : "Conversation") : "Preview"}
               </Button>
             )}
           </div>
@@ -272,7 +299,13 @@ function Desk({ agent, id, root }: { agent: Released; id: Thread | null; root: s
                 <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 [overflow-wrap:anywhere]">
                   <ChatBoundary compact>
                     <Suspense fallback={<Skeleton className="h-32" />}>
-                      {reference ? <Application reference={reference} ask={ask} /> : <Shown items={items} />}
+                      {reference ? (
+                        <Application reference={reference} ask={ask} />
+                      ) : items.length ? (
+                        <Shown items={items} />
+                      ) : (
+                        Domain && <Domain {...props} preview />
+                      )}
                     </Suspense>
                   </ChatBoundary>
                 </div>

@@ -43,7 +43,9 @@ const ACCEPT = [...PICTURE_TYPES, ...DOCUMENT_TYPES].join(",");
 
 type WorkspaceComposer = {
   resting: boolean;
+  ask: (text: string) => void;
   offline: boolean;
+  hideResults?: string;
   seed?: { text: string };
   drafts: Map<string, string>;
   draftKey: string;
@@ -110,7 +112,7 @@ function Composer({ workspace, agent, name, disabled, busy, working, onSend, onS
     if (!canSend) return;
     const sent = await onSend(text, ready, withPage, canDeep && deep && !working);
     if (sent) {
-      workspace?.drafts.delete(workspace.draftKey);
+      if (workspace?.drafts.get(workspace.draftKey) === text) workspace.drafts.delete(workspace.draftKey);
       setText(current => current === text ? "" : current);
       setDeep(false);
       for (const p of pictures) if (p.preview) URL.revokeObjectURL(p.preview);
@@ -288,7 +290,7 @@ export function Conversation({ workspace, agent, name, threadId, onThread, conte
   const stop = useMutation(api.agentChat.stop);
   const read = useMutation(api.agentChat.read);
   // Trying the same message again after an error reuses its key, so the server records it once (audit finding 06).
-  const sendKey = useRetryKey("agent-chat");
+  const sendKey = useRetryKey("agent-chat", workspace);
   const sending = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -343,7 +345,7 @@ export function Conversation({ workspace, agent, name, threadId, onThread, conte
                 <Spinner className="size-5" />
               </div>
             ) : empty ? (
-              <Welcome agent={agent} name={name} about={about} why={unavailable} onPick={(text) => void onSend(text, [], true, false)} />
+              <Welcome agent={agent} name={name} about={about} why={unavailable} onPick={workspace?.ask ?? ((text) => void onSend(text, [], true, false))} />
             ) : (
               <div className="grid gap-6 py-6">
                 {feed ? <p className="rounded-xl border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">What {name} did or asked on its own. Write below to start a chat about it.</p> : null}
@@ -353,7 +355,7 @@ export function Conversation({ workspace, agent, name, threadId, onThread, conte
                       <UserBubble text={message.text} images={message.images} files={message.files} held={message.held} context={message.context} />
                       {message.run ? (
                         <AgentTurn agent={agent} activity={message.run.status === "running" || message.run.status === "queued" ? "working" : message.run.status === "waiting_approval" ? "waiting" : "idle"}>
-                          <RunBlock run={message.run} />
+                          <RunBlock run={message.run} hideResults={workspace?.hideResults === message.run.id} />
                         </AgentTurn>
                       ) : null}
                     </div>

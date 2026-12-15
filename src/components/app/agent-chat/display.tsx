@@ -21,24 +21,25 @@ function Records({ item }: { item: Extract<ShownItem, { kind: "records" }> }) {
   return (
     <div>
       {item.title ? <p className={caption}>{item.title}</p> : null}
-      <ul className="grid gap-1.5 sm:grid-cols-2">
+      <ul className="grid gap-1.5 @min-[640px]:grid-cols-2">
         {item.items.map((row, index) => {
+          const href = row.href?.startsWith("/app/") && !row.href.includes("\\") ? row.href : undefined;
           const body = (
             <>
               <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-brand-500/15 text-xs font-semibold text-brand-300">{row.title.trim().charAt(0).toUpperCase() || "•"}</span>
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-medium text-strong">{row.title}</span>
-                {row.subtitle ? <span className="block truncate text-xs text-muted-foreground">{row.subtitle}</span> : null}
+                <span className="block wrap-anywhere text-sm font-medium text-strong">{row.title}</span>
+                {row.subtitle ? <span className="block whitespace-pre-line wrap-anywhere text-xs text-muted-foreground">{row.subtitle}</span> : null}
               </span>
               {row.badge ? <span className="shrink-0 rounded-full border border-border px-2 py-0.5 text-2xs text-muted-foreground">{row.badge}</span> : null}
-              {row.href ? <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden /> : null}
+              {href ? <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden /> : null}
             </>
           );
           const look = "flex items-center gap-2.5 rounded-xl border border-border bg-background/40 px-2.5 py-2";
           return (
             <li key={index} className="live-enter" style={{ animationDelay: `${index * 40}ms` }}>
-              {row.href ? (
-                <Link href={row.href} className={cn(look, "transition-colors hover:border-brand-500/50 hover:bg-brand-500/5 focus-visible:outline-2 focus-visible:outline-brand-500")}>
+              {href ? (
+                <Link href={href} className={cn(look, "transition-colors hover:border-brand-500/50 hover:bg-brand-500/5 focus-visible:outline-2 focus-visible:outline-brand-500")}>
                   {body}
                 </Link>
               ) : (
@@ -192,7 +193,7 @@ export function Shown({ items }: { items: ShownItem[] }) {
         if (item.kind === "stats") return <Stats key={index} item={item} />;
         if (item.kind === "chart") return <Chart key={index} item={item} />;
         if (item.kind === "plan") return <PlanItem key={index} planId={item.planId} />;
-        return <Images key={index} item={item} />;
+        return item.kind === "images" ? <Images key={index} item={item} /> : null;
       })}
     </div>
   );

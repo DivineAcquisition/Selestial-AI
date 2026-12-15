@@ -86,7 +86,7 @@ export const RETENTION_TOOLS: AgentTool[] = [
         result: { customers: found },
         display: found.length
           ? [
-              { kind: "records", title: "Quiet customers", items: found.slice(0, 8).map((c) => ({ title: c.name, subtitle: `${c.daysSinceLast} days since the last visit · usually every ${c.usualGapDays}`, badge: `${c.visits} visits`, href: `/app/clients/${c.customerId}` })) },
+              { kind: "records", title: "Quiet customers", items: found.slice(0, 8).map((c) => ({ title: c.name, subtitle: `${c.daysSinceLast} days since the last visit · usually every ${c.usualGapDays}`, badge: `${c.visits} visits`, href: `/app/clients?open=${c.customerId}` })) },
               { kind: "chart", title: "Days since last visit", unit: "days", points: found.slice(0, 10).map((c) => ({ label: c.name.split(" ")[0] ?? c.name, value: c.daysSinceLast })) },
             ]
           : undefined,

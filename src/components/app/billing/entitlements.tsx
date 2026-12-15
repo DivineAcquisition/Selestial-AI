@@ -260,7 +260,7 @@ export function AgentLockGate({ children }: { children: React.ReactNode }) {
         </>
       );
       const entry = agentById(agent);
-      if (support || entry?.workflow !== "built" || entry.id !== "recruiter") return operations;
+      if (support || entry?.workflow !== "built" || entry.id === "prospector") return operations;
       return <AgentWorkspace key={companyId + agent} agent={entry.id}>{operations}</AgentWorkspace>;
     }
     return <>{children}</>;

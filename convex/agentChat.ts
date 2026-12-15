@@ -150,7 +150,7 @@ type Step = {
   why: string | null;
   input: string | null;
   output: string | null;
-  display: (Display | { kind: "images"; title?: string; urls: string[] })[];
+  display: (Exclude<Display, { kind: "images" }> | { kind: "images"; title?: string; urls: string[] })[];
   approval: { id: Id<"approvals">; status: string; summary: string } | null;
   at: number;
   /** A tool step in plain words (stepWords.ts); null for a model turn or a note. */
@@ -168,9 +168,10 @@ async function displayOf(ctx: QueryCtx, json: string | undefined): Promise<Step[
     return [];
   }
   const out: Step["display"] = [];
+  if (!Array.isArray(parsed)) return [];
   for (const item of parsed) {
     if (item.kind !== "images") {
-      out.push(item);
+      if (["records", "stats", "chart", "plan"].includes(item.kind)) out.push(item);
       continue;
     }
     const urls: string[] = [];

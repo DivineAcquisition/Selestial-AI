@@ -211,7 +211,7 @@ export function nowDoing(run: RunView): string {
  * showed and any approval it asked for in the open, then the agent's answer. The model's interim words are not
  * shown: they read as the answer before the work is done, and "I can't" right before it does is a contradiction.
  */
-export function RunBlock({ run }: { run: RunView }) {
+export function RunBlock({ run, hideResults }: { run: RunView; hideResults?: boolean }) {
   const active = run.status === "queued" || run.status === "running";
   // Open while it waits on you, so you see what it did before you decide.
   const [expanded, setExpanded] = useState(run.status === "waiting_approval");
@@ -260,7 +260,7 @@ export function RunBlock({ run }: { run: RunView }) {
           ) : null}
         </div>
       ) : null}
-      {shown.length ? <Shown items={shown} /> : null}
+      {!hideResults && shown.length ? <Shown items={shown} /> : null}
       {approvals.map((approval) => (
         <InlineApproval key={approval.id} approval={approval} />
       ))}

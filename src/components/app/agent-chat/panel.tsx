@@ -91,8 +91,8 @@ export function AgentChatLauncher() {
   const { companyId, role } = useCompany();
   const { openChat, embedded } = useAgentChat();
   const pathname = usePathname();
-  const unread = useQuery(api.agentChat.unread, role ? { companyId } : "skip");
-  const agents = useQuery(api.agentChat.agents, role ? { companyId } : "skip");
+  const unread = useQuery(api.agentChat.unread, role && !embedded ? { companyId } : "skip");
+  const agents = useQuery(api.agentChat.agents, role && !embedded ? { companyId } : "skip");
   if (!role || embedded) return null;
   const working = agents?.some((a) => a.activity === "working");
   const here = agentForPath(pathname ?? "");
