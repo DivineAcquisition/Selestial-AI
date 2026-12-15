@@ -68,6 +68,8 @@ describe("the Playbooks' sample company", () => {
       "workflowsRecruiter:applicationReminders": await as.query(api.workflowsRecruiter.applicationReminders, { companyId }),
       // Care's Workflows section: complaint handling on Care's Playbook interval, Workflows not switched on.
       "workflowsCare:complaintHandling": await as.query(api.workflowsCare.complaintHandling, { companyId }),
+      // Retention's Workflows section: return offers at the starting rule, nothing published, Workflows not switched on.
+      "workflowsRetention:returnOffers": await as.query(api.workflowsRetention.returnOffers, { companyId }),
       "marketingResearch:list": await as.query(api.marketingResearch.list, { companyId }),
       // Services' pricing setup.
       "services:profile": await as.query(api.services.profile, { companyId }),

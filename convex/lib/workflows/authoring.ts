@@ -48,7 +48,7 @@ export type WorkflowAuthoring<S> = {
   /** The screen's Publish: the reviewed draft version, a passing Test run of exactly it, Workflows switched on. */
   publish: (ctx: MutationCtx & MemberAccess, draftVersion: number, note?: string) => Promise<{ revision: number }>;
   /** The company field the published rule is stored in, removed when the workflow is deleted. */
-  rule: "coverRule" | "quoteRule" | "applicationReminderRule" | "complaintRule";
+  rule: "coverRule" | "quoteRule" | "applicationReminderRule" | "complaintRule" | "returnOfferRule";
 };
 
 /** A Test run's cases in the words chat reports, from any workflow's runs. */

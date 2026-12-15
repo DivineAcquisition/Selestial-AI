@@ -4466,6 +4466,41 @@
   "recent": [],
   "revisions": []
  },
+ "workflowsRetention:returnOffers": {
+  "canEdit": true,
+  "canPublish": true,
+  "draft": null,
+  "enabled": false,
+  "facts": {
+   "cancelledNow": 0,
+   "eligibleNow": 0
+  },
+  "inFlight": {
+   "count": 0,
+   "more": false,
+   "words": "No return offers in progress are running under a published revision now."
+  },
+  "key": "retention.return_offers",
+  "lastRun": null,
+  "live": {
+   "fingerprint": "return_offers:v1|after=60|week=5|follow=none",
+   "revision": 0,
+   "settings": {
+    "afterDays": 60,
+    "followUpDays": null,
+    "perWeek": 5
+   }
+  },
+  "notes": [
+   "Every offer, and the follow-up, waits for your approval in Approvals before it is sent. Publishing this doesn't approve the messages.",
+   "Retention only invites former customers it may contact for marketing, with no open concern or complaint, a completed service on record, and no offer in the last 90 days.",
+   "The offer names no price, discount or anything free. Offers follow your approved pricing."
+  ],
+  "paused": null,
+  "quietDays": 7,
+  "recent": [],
+  "revisions": []
+ },
  "marketingResearch:list": {
   "agent": {
    "code": "plan",

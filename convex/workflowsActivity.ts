@@ -19,6 +19,7 @@ import { CALLOUT_AUTHORING } from "./workflows";
 import { QUOTE_AUTHORING } from "./workflowsSales";
 import { APPLICATION_AUTHORING } from "./workflowsRecruiter";
 import { COMPLAINT_AUTHORING } from "./workflowsCare";
+import { RETURN_OFFER_AUTHORING } from "./workflowsRetention";
 import { OPEN_STATUSES } from "./lib/clientCare/schema";
 import type { WorkflowAuthoring } from "./lib/workflows/authoring";
 
@@ -26,11 +27,10 @@ import type { WorkflowAuthoring } from "./lib/workflows/authoring";
 const SHOWN = 50;
 
 type Entry = WorkflowAuthoring<unknown>;
-const ENTRIES = [CALLOUT_AUTHORING, QUOTE_AUTHORING, APPLICATION_AUTHORING, COMPLAINT_AUTHORING] as unknown as readonly Entry[];
+const ENTRIES = [CALLOUT_AUTHORING, QUOTE_AUTHORING, APPLICATION_AUTHORING, COMPLAINT_AUTHORING, RETURN_OFFER_AUTHORING] as unknown as readonly Entry[];
 
 /** The agents whose work is not a workflow yet, and what they follow instead. */
 const PLAYBOOK_AGENTS = [
-  { agent: "retention", name: "Retention", href: "/app/agents/retention/playbook", words: "Recovery, renewals and return offers follow Retention's Playbook. No offer goes out over an open concern, Retention's or Care's." },
   { agent: "quality", name: "Quality", href: "/app/agents/quality/playbook", words: "Reviews, evidence requests and corrections follow Quality's Playbook." },
   { agent: "marketing", name: "Marketing", href: "/app/agents/marketing/setup", words: "Campaigns and content plans are drafts a person reviews. Ads are set up by a person." },
 ] as const;
@@ -39,7 +39,8 @@ type Running =
   | { kind: "cover"; id: Id<"jobs">; who: string; when: number; revision: number; withPerson: boolean; next: string }
   | { kind: "quote_reminder"; id: Id<"salesFollowUps">; record: Id<"salesOpportunities">; who: string; when: number; revision: number; withPerson: boolean; next: string }
   | { kind: "applicant"; id: Id<"applications">; who: string; when: number; revision: number; withPerson: boolean; next: string }
-  | { kind: "complaint"; id: Id<"careRequests">; who: string; when: number; revision: number; withPerson: boolean; next: string };
+  | { kind: "complaint"; id: Id<"careRequests">; who: string; when: number; revision: number; withPerson: boolean; next: string }
+  | { kind: "return_offer"; id: Id<"retentionCases">; who: string; when: number; revision: number; withPerson: boolean; next: string };
 
 async function nameOf(ctx: QueryCtx, customerId: Id<"customers"> | undefined): Promise<string> {
   const customer = customerId ? await ctx.db.get(customerId) : null;
@@ -128,11 +129,26 @@ async function complaints(ctx: QueryCtx, companyId: Id<"companies">): Promise<Ru
   return out;
 }
 
+async function returnOffers(ctx: QueryCtx, companyId: Id<"companies">): Promise<Running[]> {
+  const rows = await ctx.db
+    .query("retentionCases")
+    .withIndex("by_company_kind", (q) => q.eq("companyId", companyId).eq("kind", "reactivation"))
+    .order("desc")
+    .take(IN_FLIGHT_LIMIT + 1);
+  const out: Running[] = [];
+  for (const row of rows.filter((one) => one.status !== "closed" && one.returnOfferRule).slice(0, SHOWN)) {
+    const withPerson = row.heldBy !== undefined;
+    out.push({ kind: "return_offer", id: row._id, who: await nameOf(ctx, row.customerId), when: row.createdAt, revision: row.returnOfferRule!.revision, withPerson, next: withPerson ? "You have this case. Retention sends nothing until you hand it back." : row.needs ?? row.doing });
+  }
+  return out;
+}
+
 const RUNNING: Record<string, (ctx: QueryCtx, companyId: Id<"companies">) => Promise<Running[]>> = {
   callout_cover: covers,
   quote_follow_up: quoteReminders,
   application_reminders: applicants,
   complaint_handling: complaints,
+  return_offers: returnOffers,
 };
 
 function included(company: Doc<"companies">, agent: string): boolean {

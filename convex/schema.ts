@@ -70,6 +70,7 @@ import { fieldSettingsValidator, fieldTables, ISSUE_CATEGORIES, ISSUE_URGENCIES 
 import { marketingTables } from "./lib/marketing/schema";
 import { prospectorTables } from "./lib/prospector/schema";
 import { complaintPinValidator } from "./lib/clientCare/complaintPin";
+import { returnOfferPinValidator } from "./lib/retention/returnOfferPin";
 import { careSettingsValidator, clientCareTables } from "./lib/clientCare/schema";
 import { servicesTables } from "./lib/services/schema";
 import { tutorialTables } from "./lib/tutorials/schema";
@@ -467,6 +468,12 @@ export default defineSchema({
      * (convex/lib/clientCare/complaintRule.ts). Read by Care's complaint path only while `workflows.enabled`.
      */
     complaintRule: v.optional(complaintPinValidator),
+    /**
+     * The owner's rule for inviting former customers back, written only by publishing the "Invite former customers
+     * back" workflow (convex/lib/retention/returnOfferRule.ts). Read by Retention's daily offers run only while
+     * `workflows.enabled`. Every offer it prepares still waits for a person's approval.
+     */
+    returnOfferRule: v.optional(returnOfferPinValidator),
     /**
      * Selestial Workflows for this company (docs/workflows). Off unless Selestial staff switch it on for a demo or
      * pilot company; switching it off stops every behaviour a published workflow added, and the agents carry on as before.

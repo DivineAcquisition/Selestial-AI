@@ -164,7 +164,7 @@ describe("Workflows from chat", () => {
   it("shows All workflows to Owners and Managers, only for the agents the plan includes", async () => {
     const full = await setup();
     const office = await addMember(full.t, full.as, full.companyId, "office-a", "office");
-    expect((await full.manager.query(api.workflowsActivity.overview, { companyId: full.companyId })).workflows.map((row) => row.name)).toEqual(["callout_cover", "quote_follow_up", "application_reminders", "complaint_handling"]);
+    expect((await full.manager.query(api.workflowsActivity.overview, { companyId: full.companyId })).workflows.map((row) => row.name)).toEqual(["callout_cover", "quote_follow_up", "application_reminders", "complaint_handling", "return_offers"]);
     await expect(office.query(api.workflowsActivity.overview, { companyId: full.companyId })).rejects.toThrow();
     // Nothing published yet: no work runs under a revision, and each agent follows its Playbook.
     const view = await full.as.query(api.workflowsActivity.overview, { companyId: full.companyId });
@@ -187,11 +187,12 @@ describe("Workflows from chat", () => {
       ["quote_follow_up", ["customers"]],
       ["application_reminders", ["applicants"]],
       ["complaint_handling", ["customers"]],
+      ["return_offers", ["customers"]],
     ]);
     expect(rows[3].reaches).toMatch(/holds any return offer until the complaint is resolved/);
     expect(rows[1].reaches).toMatch(/a complaint included, stops the next reminder/);
     expect(rows[0].reaches).toMatch(/never messages the customer itself/);
-    expect(String(overview.data.notWorkflowsYet)).toMatch(/^Retention, Quality, Marketing and Prospector aren't Workflows yet/);
+    expect(String(overview.data.notWorkflowsYet)).toMatch(/^Quality, Marketing and Prospector aren't Workflows yet/);
     // "Hold win-back messages while a complaint is open": already Retention's rule, held again at sending
     // (retentionAgent.test.ts, "holds a return offer waiting for approval when a concern opens before it goes").
     expect(String(overview.data.winBackAndComplaints)).toMatch(/already waits while a complaint is open.*nothing to change or publish/);

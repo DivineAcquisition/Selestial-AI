@@ -12,14 +12,15 @@ import { defineTable } from "convex/server";
 import { v } from "convex/values";
 
 import { complaintSettingsValidator } from "../clientCare/complaintRule";
+import { returnOfferSettingsValidator } from "../retention/returnOfferRule";
 import { applicationReminderSettingsValidator } from "./applicationReminders";
 import { calloutSettingsValidator } from "./callout";
 import { quoteFollowUpSettingsValidator } from "./quoteFollowUp";
 
 /** Every workflow Selestial offers. Each has its own settings; a row's key says which shape its settings have. */
-export const workflowKeyValidator = v.union(v.literal("dispatch.callout_cover"), v.literal("sales.quote_follow_up"), v.literal("recruiter.application_reminders"), v.literal("care.complaint_handling"));
+export const workflowKeyValidator = v.union(v.literal("dispatch.callout_cover"), v.literal("sales.quote_follow_up"), v.literal("recruiter.application_reminders"), v.literal("care.complaint_handling"), v.literal("retention.return_offers"));
 export type WorkflowKey = typeof workflowKeyValidator.type;
-const settingsValidator = v.union(calloutSettingsValidator, quoteFollowUpSettingsValidator, applicationReminderSettingsValidator, complaintSettingsValidator);
+const settingsValidator = v.union(calloutSettingsValidator, quoteFollowUpSettingsValidator, applicationReminderSettingsValidator, complaintSettingsValidator, returnOfferSettingsValidator);
 
 const runCaseValidator = v.object({
   scenario: v.string(),

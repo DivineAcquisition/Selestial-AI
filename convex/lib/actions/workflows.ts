@@ -16,6 +16,7 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import { CALLOUT_AUTHORING } from "../../workflows";
 import { COMPLAINT_AUTHORING } from "../../workflowsCare";
+import { RETURN_OFFER_AUTHORING } from "../../workflowsRetention";
 import { APPLICATION_AUTHORING } from "../../workflowsRecruiter";
 import { QUOTE_AUTHORING } from "../../workflowsSales";
 import { memberMayUse, outsideAreaWords } from "../areas";
@@ -35,7 +36,7 @@ import { asMemberAccess, defineAction, errorWords, type ActionCtx, type ActionPr
 type AnyAuthoring = WorkflowAuthoring<any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 /** Every workflow chat can read and draft, in the order the overview lists them. */
-export const AUTHORING: readonly AnyAuthoring[] = [CALLOUT_AUTHORING, QUOTE_AUTHORING, APPLICATION_AUTHORING, COMPLAINT_AUTHORING];
+export const AUTHORING: readonly AnyAuthoring[] = [CALLOUT_AUTHORING, QUOTE_AUTHORING, APPLICATION_AUTHORING, COMPLAINT_AUTHORING, RETURN_OFFER_AUTHORING];
 
 const BY_NAME: ReadonlyMap<string, AnyAuthoring> = new Map(AUTHORING.map((entry) => [entry.name, entry]));
 
@@ -127,11 +128,11 @@ export const READ_WORKFLOW = defineAction({
   domain: "workflows",
   label: "Reading Workflows",
   description:
-    "Selestial Workflows: the operating rules owners publish for their agents (Dispatch › Cover a cleaner callout, Sales › Follow up a sent quote, Recruiter › Remind applicants to finish, Customer Care › Handle a client's complaint). Without a workflow: every workflow, who each can message, whether it has a draft, and what always stops it, for questions like which workflows can contact a customer (and how Retention's win-back waits on an open complaint). With a workflow: what is live and the draft, setting by setting, what the draft changes, its last Test run, what to know before publishing, and the draft version to pass to an edit. Read before you explain or change a workflow.",
-  input: { type: "object", properties: { workflow: { type: "string", optional: true, enum: WORKFLOW_NAMES, description: "callout_cover, quote_follow_up, application_reminders or complaint_handling. Leave out for the overview." } } },
+    "Selestial Workflows: the operating rules owners publish for their agents (Dispatch › Cover a cleaner callout, Sales › Follow up a sent quote, Recruiter › Remind applicants to finish, Customer Care › Handle a client's complaint, Retention › Invite former customers back). Without a workflow: every workflow, who each can message, whether it has a draft, and what always stops it, for questions like which workflows can contact a customer (and how Retention's win-back waits on an open complaint). With a workflow: what is live and the draft, setting by setting, what the draft changes, its last Test run, what to know before publishing, and the draft version to pass to an edit. Read before you explain or change a workflow.",
+  input: { type: "object", properties: { workflow: { type: "string", optional: true, enum: WORKFLOW_NAMES, description: "callout_cover, quote_follow_up, application_reminders, complaint_handling or return_offers. Leave out for the overview." } } },
   minimumRole: "office",
   entitlement: null,
-  agents: ["dispatch", "sales", "recruiter", "customer-care"],
+  agents: ["dispatch", "sales", "recruiter", "customer-care", "retention"],
   companyChat: true,
   connections: [],
   risk: "read",
@@ -176,7 +177,7 @@ export const READ_WORKFLOW = defineAction({
         switchedOn: workflowsOn(company),
         workflows,
         notWorkflowsYet:
-          "Retention, Quality, Marketing and Prospector aren't Workflows yet: their messages follow each agent's own Playbook and permissions, not a workflow here. Customer Care's complaint updates are a workflow (complaint_handling); Care's other answers follow Care Setup.",
+          "Quality, Marketing and Prospector aren't Workflows yet: their messages follow each agent's own Playbook and permissions, not a workflow here. Customer Care's complaint updates are a workflow (complaint_handling); Care's other answers follow Care Setup. Retention's return offers are a workflow (return_offers); its other work follows Retention's Playbook.",
         winBackAndComplaints:
           "Retention's win-back message (a return offer) already waits while a complaint is open, for every company: it can't be prepared for a customer with an open concern, and one waiting for approval is held, not sent, if a concern opens before it goes. That hold is built in, not a setting, so there is nothing to change or publish for it. A held offer goes back to prepared and can be submitted again once the complaint is resolved.",
       },
@@ -455,6 +456,7 @@ export const DRAFT_CALLOUT_COVER = editAction(CALLOUT_AUTHORING, "dispatch.confi
 export const DRAFT_QUOTE_FOLLOW_UP = editAction(QUOTE_AUTHORING, "sales.configure");
 export const DRAFT_APPLICATION_REMINDERS = editAction(APPLICATION_AUTHORING, "recruiter.prepare_setup");
 export const DRAFT_COMPLAINT_HANDLING = editAction(COMPLAINT_AUTHORING, "care.configure");
+export const DRAFT_RETURN_OFFERS = editAction(RETURN_OFFER_AUTHORING, "retention.app_action");
 
 const PURPOSE_WORDS: Record<FollowUpPurpose, string> = {
   quote: "quote reminder",
@@ -533,6 +535,6 @@ export const EXPLAIN_FOLLOW_UP = defineAction({
   },
 });
 
-export const WORKFLOW_CONTROLS: readonly AppAction[] = [...controlsOf(CALLOUT_AUTHORING, "dispatch.configure"), ...controlsOf(QUOTE_AUTHORING, "sales.configure"), ...controlsOf(APPLICATION_AUTHORING, "recruiter.prepare_setup"), ...controlsOf(COMPLAINT_AUTHORING, "care.configure")];
+export const WORKFLOW_CONTROLS: readonly AppAction[] = [...controlsOf(CALLOUT_AUTHORING, "dispatch.configure"), ...controlsOf(QUOTE_AUTHORING, "sales.configure"), ...controlsOf(APPLICATION_AUTHORING, "recruiter.prepare_setup"), ...controlsOf(COMPLAINT_AUTHORING, "care.configure"), ...controlsOf(RETURN_OFFER_AUTHORING, "retention.app_action")];
 
-export const WORKFLOW_ACTIONS: readonly AppAction[] = [READ_WORKFLOW, DRAFT_CALLOUT_COVER, DRAFT_QUOTE_FOLLOW_UP, DRAFT_APPLICATION_REMINDERS, DRAFT_COMPLAINT_HANDLING, ...WORKFLOW_CONTROLS, EXPLAIN_FOLLOW_UP];
+export const WORKFLOW_ACTIONS: readonly AppAction[] = [READ_WORKFLOW, DRAFT_CALLOUT_COVER, DRAFT_QUOTE_FOLLOW_UP, DRAFT_APPLICATION_REMINDERS, DRAFT_COMPLAINT_HANDLING, DRAFT_RETURN_OFFERS, ...WORKFLOW_CONTROLS, EXPLAIN_FOLLOW_UP];

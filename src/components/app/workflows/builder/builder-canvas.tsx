@@ -27,7 +27,7 @@ import { cn } from "@/lib/utils";
 const SIZE = { width: 248, height: 112 } as const;
 const GAP = 156;
 
-type StepData = { title: string; summary: string; category: string; kind: keyof typeof KIND_ICON; fixed: boolean; outcomes: readonly string[]; end: boolean; start: boolean; note?: string; canEdit: boolean };
+type StepData = { title: string; summary: string; category: string; kind: keyof typeof KIND_ICON; fixed: boolean; outcomes: readonly string[]; /** The outcomes left to right, by where each leads, so the joins don't cross. */ order: readonly number[]; end: boolean; start: boolean; note?: string; canEdit: boolean };
 type StepNode = FlowNode<StepData, "step">;
 type JoinEdge = FlowEdge<Record<string, never>>;
 
@@ -53,9 +53,9 @@ function Step({ data, selected }: NodeProps<StepNode>) {
       </div>
       {data.end ? null : data.outcomes.length ? (
         <div className="mt-auto flex justify-between px-3 pb-1 text-[10px] font-medium text-muted-foreground">
-          {data.outcomes.map((outcome, index) => (
-            <span key={outcome} className={index ? "text-right" : ""}>
-              {outcome}
+          {data.order.map((index, slot) => (
+            <span key={data.outcomes[index]} className={slot ? "text-right" : ""}>
+              {data.outcomes[index]}
             </span>
           ))}
         </div>
@@ -63,7 +63,7 @@ function Step({ data, selected }: NodeProps<StepNode>) {
       {data.end
         ? null
         : data.outcomes.length
-          ? data.outcomes.map((outcome, index) => <Handle key={outcome} id={`out-${index}`} type="source" position={Position.Bottom} isConnectable={data.canEdit} className={HANDLE} style={{ left: `${((index + 1) * 100) / (data.outcomes.length + 1)}%` }} />)
+          ? data.order.map((index, slot) => <Handle key={data.outcomes[index]} id={`out-${index}`} type="source" position={Position.Bottom} isConnectable={data.canEdit} className={HANDLE} style={{ left: `${((slot + 1) * 100) / (data.outcomes.length + 1)}%` }} />)
           : <Handle id="out-0" type="source" position={Position.Bottom} isConnectable={data.canEdit} className={HANDLE} />}
     </div>
   );
@@ -172,6 +172,15 @@ export default function BuilderCanvas({
       readingOrder(graph, spec.palette).map((node) => {
         const item = itemOf(spec.palette, node.type);
         const words = spec.describe(graph, node);
+        const outcomes = item?.outcomes ?? [];
+        const at = where[node.id] ?? { x: 0, y: 0 };
+        // Each way forward sits over the side its step is on; one not joined yet keeps its own place.
+        const across = (index: number) => {
+          const next = graph.edges.find((edge) => edge.from === node.id && edge.outcome === outcomes[index]);
+          const there = next ? where[next.to] : undefined;
+          return there ? there.x : at.x + (index - (outcomes.length - 1) / 2) * SIZE.width;
+        };
+        const order = outcomes.map((_, index) => index).sort((a, b) => across(a) - across(b) || a - b);
         return {
           id: node.id,
           type: "step",
@@ -183,7 +192,7 @@ export default function BuilderCanvas({
           connectable: canEdit,
           deletable: canEdit && !item?.fixed,
           ariaLabel: `${item ? CATEGORY_WORDS[item.category].one : "Step"}: ${words.title}. ${words.summary}`,
-          data: { title: words.title, summary: words.summary, category: item?.category ?? "action", kind: item?.kind ?? "agent", fixed: Boolean(item?.fixed), outcomes: item?.outcomes ?? [], end: item?.category === "end", start: item?.category === "trigger", note: notes[node.type], canEdit },
+          data: { title: words.title, summary: words.summary, category: item?.category ?? "action", kind: item?.kind ?? "agent", fixed: Boolean(item?.fixed), outcomes, order, end: item?.category === "end", start: item?.category === "trigger", note: notes[node.type], canEdit },
         };
       }),
     [graph, spec, where, selected, canEdit, notes],
