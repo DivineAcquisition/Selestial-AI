@@ -398,10 +398,10 @@ function DirectoryTable({ state, view, canManage, owners, onQuickView, openId, o
             <th scope="col" className={cn("py-2 font-medium", canManage ? "pl-2" : "pl-4")}>
               Client
             </th>
-            <th scope="col" className="px-2 py-2 font-medium">
+            <th scope="col" className="px-2 py-2 font-medium whitespace-nowrap">
               Relationship
             </th>
-            <th scope="col" className="px-2 py-2 font-medium">
+            <th scope="col" className="px-2 py-2 font-medium whitespace-nowrap">
               Attention
             </th>
             <th scope="col" className="px-2 py-2 font-medium">
@@ -410,7 +410,7 @@ function DirectoryTable({ state, view, canManage, owners, onQuickView, openId, o
             <th scope="col" className="hidden px-2 py-2 font-medium @5xl/main:table-cell">
               {view === "residential_one_time" ? "Latest service" : view === "residential_recurring" ? "Plan" : "Services"}
             </th>
-            <th scope="col" className="px-2 py-2 font-medium">
+            <th scope="col" className="px-2 py-2 font-medium whitespace-nowrap">
               {view === "str" ? "Next turnover" : "Next service"}
             </th>
             <th scope="col" className="hidden px-2 py-2 font-medium @5xl/main:table-cell">
@@ -430,7 +430,7 @@ function DirectoryTable({ state, view, canManage, owners, onQuickView, openId, o
                 </td>
               ) : null}
               <td className={cn("py-2.5", canManage ? "pl-2" : "pl-4")}>
-                <div className="flex items-start gap-3">
+                <div className="flex max-w-[17rem] items-start gap-3">
                   <ClientMark name={row.name} type={row.type} size="sm" />
                   <div className="min-w-0">
                     <Link href={clientPath(row.customerId)} onClick={open} className="font-medium text-strong underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500/50">
@@ -448,7 +448,7 @@ function DirectoryTable({ state, view, canManage, owners, onQuickView, openId, o
               <td className="px-2 py-2.5">
                 <RelationshipBadge relationship={row.relationship} />
               </td>
-              <td className="max-w-[14rem] px-2 py-2.5">{row.attention ? <span className="text-sm text-warning-foreground">{row.attention.text}</span> : <span className="text-xs text-muted-foreground">—</span>}</td>
+              <td className="min-w-[8.5rem] max-w-[14rem] px-2 py-2.5">{row.attention ? <span className="text-sm text-warning-foreground">{row.attention.text}</span> : <span className="text-xs text-muted-foreground">—</span>}</td>
               <td className="min-w-[8.5rem] px-2 py-2.5">
                 <PropertiesCell row={row} view={view} />
               </td>
