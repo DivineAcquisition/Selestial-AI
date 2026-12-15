@@ -44,13 +44,12 @@ Integrations, My notifications and Activity history; the Services builders; the 
 redesigned); onboarding. Most have no harness fixture yet, so they cannot be rendered deterministically without
 writing one first.
 
-Checks run on this branch after the second pass (chat centring, Care, pipeline, board, Settings): typecheck clean;
-lint 0 errors and 4 warnings, none in files this pass changed; unit tests 5480 passed, 25 skipped; interaction
-harness 86/86, including the new check that opens twelve setup and playbook screens at 1366 and 390; visual harness
-on the thirteen new screens (chat, pipeline, Dispatch board, five Quality screens, two Care screens, two Settings
-screens) at 5 sizes in light and dark, exit 0; production build succeeded with deploy variables unset. The
-12-viewport sweep was run after the first pass only, not repeated for the new screens. Nothing was deployed, and no
-live provider was called. Every fixture name, address and event is invented.
+Checks run on this branch after the third pass (Applicants, Quotes, Cleaners, Calendar, Revenue): typecheck clean;
+lint 0 errors and 4 warnings, none in files this pass changed; unit tests 5480 passed, 25 skipped (run before the
+Revenue changes; the Revenue and agent-chat tests were re-run after them and passed); interaction harness 86/86;
+visual harness on all seventeen screens added in Phase 2, at 5 sizes in light and dark, 136 captures, exit 0, with
+Calendar and Revenue also at all 12 sizes; production build succeeded with deploy variables unset. Nothing was
+deployed, and no live provider was called. Every fixture name, address, amount and event is invented.
 
 The visual harness now names the elements that stick out when a page is wider than the screen (it skips anything clipped by a scrolling ancestor).
 
