@@ -68,7 +68,7 @@ export function DecisionCard({
       data-decision={decision.ref.id}
       aria-current={focused || undefined}
       className={cn(
-        "live-enter relative overflow-hidden rounded-2xl border bg-card shadow-(--elevation-xs)",
+        "live-enter relative overflow-hidden rounded-xl border bg-card shadow-(--elevation-xs)",
         compact ? "p-4" : "p-4 sm:p-5",
         // Urgency is the deadline badge's words. Only a missed deadline repeats it on the edge; a coming one is the badge
         // alone, so a page of decisions isn't a page of orange frames.
@@ -106,27 +106,26 @@ export function DecisionCard({
       ) : null}
 
       {decision.context.length > 0 ? (
-        <ul className="mt-2 flex flex-wrap gap-1.5">
+        // The facts read as one line of label and value, not a row of boxes; a fact that opens its record is a link.
+        <dl className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-xs">
           {decision.context.map((fact) => {
             const ref = fact.ref;
-            const chip = (
-              <>
-                <span className="text-muted-foreground">{fact.label}</span> <span className="font-medium text-strong">{fact.value}</span>
-              </>
-            );
             return (
-              <li key={`${fact.label}:${fact.value}`}>
-                {ref ? (
-                  <button type="button" onClick={() => onOpen(ref)} className="rounded-md border border-border bg-background px-2 py-1 text-xs hover:border-brand-500/50 focus-visible:outline-2 focus-visible:outline-brand-500">
-                    {chip}
-                  </button>
-                ) : (
-                  <span className="inline-block rounded-md border border-border bg-background px-2 py-1 text-xs">{chip}</span>
-                )}
-              </li>
+              <div key={`${fact.label}:${fact.value}`} className="inline-flex min-w-0 items-baseline gap-1">
+                <dt className="text-muted-foreground">{fact.label}</dt>
+                <dd className="min-w-0 font-medium text-strong">
+                  {ref ? (
+                    <button type="button" onClick={() => onOpen(ref)} className="rounded-sm text-left underline decoration-line-default underline-offset-2 transition-colors duration-(--duration-fast) ease-standard hover:text-brand-pressed hover:decoration-brand-500 focus-visible:outline-2 focus-visible:outline-brand-500">
+                      {fact.value}
+                    </button>
+                  ) : (
+                    fact.value
+                  )}
+                </dd>
+              </div>
             );
           })}
-        </ul>
+        </dl>
       ) : null}
 
       <div className={compact ? "mt-2.5" : "mt-3"}>
@@ -153,7 +152,7 @@ export function DecisionCard({
 
       {proposal ? (
         <dl className="mt-3 grid gap-2 text-sm">
-          <div className={cn("rounded-xl bg-brand-subtle px-3", compact ? "py-2" : "py-2.5")}>
+          <div className={cn("rounded-lg bg-brand-subtle px-3", compact ? "py-2" : "py-2.5")}>
             <dt className="flex items-center gap-1.5 text-xs font-semibold text-brand-pressed dark:text-brand-200">
               <ShieldCheck className="size-3.5" aria-hidden />
               Approving authorizes
@@ -173,7 +172,7 @@ export function DecisionCard({
         </p>
       ) : null}
 
-      <footer className={cn("flex flex-wrap items-center gap-2", compact ? "mt-3" : "mt-4")}>
+      <footer className={cn("-mx-4 flex flex-wrap items-center gap-2 border-t border-line-subtle px-4 pt-3", compact ? "mt-3" : "mt-4 sm:-mx-5 sm:px-5")}>
         {proposal ? (
           <>
             <HoldButton label="Hold to approve" holdingLabel="Keep holding" busy={busy} onConfirm={() => onApprove(decision)} />
@@ -190,7 +189,7 @@ export function DecisionCard({
                 onSubmit={(picked) => onSkip(decision, picked)}
               />
             ) : null}
-            <Button variant="ghost" size="sm" onClick={() => onOpen(decision.ref)}>
+            <Button variant="ghost" size="sm" className="ms-auto" onClick={() => onOpen(decision.ref)}>
               Alternatives or handle myself
             </Button>
           </>

@@ -2008,12 +2008,14 @@ html[data-motion="reduced"] {
  *               #087653, warning #995800, danger #c52b36, info #245cbe); info is blue, so purple means brand only.
  *   Edges       dividers #eceef2 (line-subtle); panel and card edges #dfe2e8 (line-default); button edges #c8cdd7
  *               (line-strong); fields #898f9e (3.2:1 on white: an input is found without relying on its fill).
- *   Radius      8px controls (rounded-lg), 11px rows and cards (rounded-xl), 14px panels and dialogs (rounded-2xl).
+ *   Radius      (December 15, Phase 2) 6.4px controls (rounded-lg), 9px rows and cards (rounded-xl), 11.5px panels
+ *               and dialogs (rounded-2xl). Tightened from 8/11/14 toward Vercel Geist's materials (6px for surfaces on
+ *               the page, 12px for menus and dialogs): the rounder scale made dense operational screens read soft.
  *
  * The dark theme is tuned separately below. Brand colours are unchanged in both.
  */
 :root:has([data-app-text]) {
-  --radius: 0.5rem;
+  --radius: 0.4rem;
   --text-xs: 0.8125rem;
   --text-xs--line-height: 1.125rem;
   --font-weight-normal: 450;

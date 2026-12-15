@@ -98,6 +98,7 @@ const SCREENS = [
   ["cleaners", "/app/cleaners", "cleaners"],
   ["calendar", "/app/calendar", "calendar"],
   ["finance", "/app/finance", "finance"],
+  ["recruiter-interviews", "/app/agents/recruiter/interviews", "recruiter-interviews"],
   ["settings-notifications", "/app/settings/notifications", "settings-notifications"],
   ["settings-activity", "/app/settings/activity", "settings-activity"],
   // Quality and Care from the test backend's own answers (tests/fixtures/qualityScreens.json, careScreens.json).

@@ -411,7 +411,27 @@ const financeOverview = {
   hasInvoices: true,
 };
 
+// Recruiter interviews: invented applicants, for layout only.
+const interview = (id: string, applicant: string, status: string, startsAt: number | null, extra: Record<string, unknown> = {}) => ({ interviewId: id, applicationId: `a-${id}`, applicant, status, startsAt, endsAt: startsAt === null ? null : startsAt + 30 * 60_000, interviewer: startsAt === null ? null : "Avery Lane", how: startsAt === null ? null : "Phone", reschedules: 0, reminderQueuedAt: null, feedback: null, inCalendar: false, ...extra });
+const interviewBoard = {
+  interviews: [
+    interview("i1", "Lee Wong", "confirmed", NOW + 3 * HOUR),
+    interview("i2", "Maria Lopez", "confirmed", NOW + 27 * HOUR, { how: "Video call", inCalendar: true }),
+    interview("i3", "Dana Cole", "awaiting_slots", null),
+    interview("i4", "Sam Ortiz with a much longer name than usual", "proposed", NOW + 50 * HOUR, { reschedules: 1 }),
+  ],
+  slots: [
+    { slotId: "sl1", interviewerId: "m1", startsAt: NOW + 48 * HOUR, endsAt: NOW + 48 * HOUR + 30 * 60_000, status: "open" },
+    { slotId: "sl2", interviewerId: "m1", startsAt: NOW + 49 * HOUR, endsAt: NOW + 49 * HOUR + 30 * 60_000, status: "open" },
+  ],
+  offerable: 2,
+  calendar: null,
+  timezone: "America/Chicago",
+};
+
 export const answers: Record<string, unknown> = {
+  "interviews:board": interviewBoard,
+  "members:list": [{ id: "m1", name: "Avery Lane", email: "avery@harbor.example", role: "owner", status: "active" }],
   "finance:overview": financeOverview,
   "financeMessages:queue": { waiting: [], recent: [], remindersOn: true, checkedAt: NOW },
   "calendar:range": calendarRange,

@@ -33,6 +33,7 @@ import { QuotesProposalsScreen } from "@/components/app/sales/quotes-screen";
 import { CleanersScreen } from "@/components/app/cleaners/directory";
 import { CalendarScreen } from "@/components/app/calendar/screen";
 import { FinanceScreen } from "@/components/app/finance/finance-screen";
+import { InterviewsScreen } from "@/components/app/screens/recruiter/interviews";
 import { SettingsLayout } from "@/components/app/settings/layout";
 import { SectionPage } from "@/components/app/settings/section-page";
 import { NotificationPreferences } from "@/components/app/settings/notification-preferences";
@@ -195,6 +196,7 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   cleaners: () => <CleanersScreen />,
   calendar: () => <CalendarScreen />,
   finance: () => <FinanceScreen />,
+  "recruiter-interviews": () => <InterviewsScreen />,
   "settings-notifications": () => (
     <SettingsLayout>
       <SectionPage id="notifications">
