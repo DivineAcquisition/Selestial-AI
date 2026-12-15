@@ -50,7 +50,7 @@ export function RecordsPanel() {
     <div className="grid gap-3">
       <div className="flex flex-wrap gap-1.5" role="group" aria-label="Record type">
         {tabs.map((t) => (
-          <button key={t.id} type="button" aria-pressed={kind === t.id} onClick={() => setKind(t.id)} className={cn("rounded-full border px-3 py-1 text-xs font-medium transition-colors", kind === t.id ? "border-brand-500 bg-brand-500 text-white" : "border-border bg-card text-strong hover:bg-muted")}>
+          <button key={t.id} type="button" aria-pressed={kind === t.id} onClick={() => setKind(t.id)} className={cn("rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors", kind === t.id ? "border-brand-500 bg-brand-500 text-white" : "border-border bg-card text-strong hover:bg-muted")}>
             {t.label}
           </button>
         ))}

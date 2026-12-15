@@ -134,10 +134,10 @@ function useSidebarStore(): SidebarStore {
 // ── Badges ──────────────────────────────────────────────────────────────────────────────────────────
 
 const BADGE: Record<Badge["kind"], { icon: LucideIcon; tone: string; word: string }> = {
-  urgent: { icon: SirenIcon, tone: "border-destructive/40 bg-destructive/10 text-destructive-foreground", word: "Urgent" },
-  decision: { icon: Hand, tone: "border-warning/50 bg-warning/15 text-warning-foreground", word: "Needs your decision" },
-  attention: { icon: CircleDashed, tone: "border-info/40 bg-info/10 text-info-foreground", word: "To look at" },
-  working: { icon: LightningIcon, tone: "border-border bg-muted text-muted-foreground", word: "In progress" },
+  urgent: { icon: SirenIcon, tone: "bg-status-danger-soft text-status-danger", word: "Urgent" },
+  decision: { icon: Hand, tone: "bg-status-warning-soft text-status-warning", word: "Needs your decision" },
+  attention: { icon: CircleDashed, tone: "bg-status-info-soft text-status-info", word: "To look at" },
+  working: { icon: LightningIcon, tone: "bg-surface-secondary text-fg-secondary", word: "In progress" },
 };
 
 /**
@@ -149,7 +149,7 @@ function NavBadge({ badge }: { badge: Badge }) {
   const look = BADGE[badge.kind];
   const Icon = look.icon;
   return (
-    <span title={badge.label} className={cn("inline-flex max-w-full min-w-0 items-center gap-1 rounded-full border px-1.5 py-0.5 text-2xs leading-none font-semibold", look.tone)}>
+    <span title={badge.label} className={cn("inline-flex max-w-full min-w-0 items-center gap-1 rounded-md px-1.5 py-1 text-2xs leading-none font-medium", look.tone)}>
       <Icon className="size-3 shrink-0" aria-hidden />
       <span className="sr-only">{look.word}: </span>
       <span className="min-w-0 truncate">{badge.label}</span>

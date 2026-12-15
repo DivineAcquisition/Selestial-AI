@@ -36,8 +36,8 @@ function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; chi
       aria-pressed={on}
       onClick={onClick}
       className={cn(
-        "rounded-full border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-brand-500/50",
-        on ? "border-brand-500 bg-brand-500/[0.08] text-strong" : "border-border text-muted-foreground hover:border-brand-500/40 hover:text-strong",
+        "rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-brand-500/50",
+        on ? "border-brand-500 bg-brand-subtle text-strong" : "border-border text-muted-foreground hover:border-brand-500/40 hover:text-strong",
       )}
     >
       {children}
