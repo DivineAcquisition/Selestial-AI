@@ -40,8 +40,8 @@ function Sender({ data }: { data: Data }) {
   const [signature, setSignature] = useState(data.signature);
   const s = data.senders;
   return (
-    <Panel title="Acquisition sender">
-      <div className="grid gap-4 p-4 text-sm">
+    <Panel flush title="Acquisition sender">
+      <div className="grid gap-4 p-4 text-sm sm:p-5">
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="rounded-xl border border-border p-3">
             <Kicker>Email</Kicker>
@@ -187,8 +187,8 @@ function Mode({ data }: { data: Data }) {
   const [confirm, setConfirm] = useState("");
   const [pending, setPending] = useState(false);
   return (
-    <Panel title="Automation">
-      <div className="grid gap-3 p-4 text-sm">
+    <Panel flush title="Automation">
+      <div className="grid gap-3 p-4 text-sm sm:p-5">
         <FilterTabs
           label="Automation mode"
           value={data.automation}
@@ -252,8 +252,8 @@ function Knowledge({ data }: { data: Data }) {
     setForm(k ? { kind: k.kind, title: k.title, body: k.body, url: k.url ?? "" } : { kind: "fact", title: "", body: "", url: "" });
   };
   return (
-    <Panel title="Approved knowledge" action={data.can.edit ? <Button size="xs" variant="outline" onClick={() => open()}>Add</Button> : null}>
-      <div className="grid gap-3 p-4 text-sm">
+    <Panel flush title="Approved knowledge" action={data.can.edit ? <Button size="xs" variant="outline" onClick={() => open()}>Add</Button> : null}>
+      <div className="grid gap-3 p-4 text-sm sm:p-5">
         <p className="text-xs text-muted-foreground">The only facts, offers, answers and links AI may use, and the only links staff may share as checkout. Editing an entry withdraws its approval until it is approved again.</p>
         {editing ? (
           <form
@@ -332,8 +332,8 @@ function Ghl({ data }: { data: Data }) {
   const { run, busy, error } = useRun();
   const [confirm, setConfirm] = useState("");
   return (
-    <Panel title="Bookings and GoHighLevel">
-      <div className="grid gap-3 p-4 text-sm">
+    <Panel flush title="Bookings and GoHighLevel">
+      <div className="grid gap-3 p-4 text-sm sm:p-5">
         <p>
           iClosed is the booking calendar and sends confirmations and reminders. Selestial is the system of record for Selestial&apos;s own acquisition.{" "}
           <Link href="/staff/growth/settings/booking" className="underline underline-offset-4">

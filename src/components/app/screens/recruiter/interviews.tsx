@@ -81,12 +81,13 @@ export function InterviewsScreen() {
           {COLUMNS.map((column) => {
             const rows = board.interviews.filter((row) => column.statuses.includes(row.status));
             return (
-              <div key={column.id} className="rounded-2xl border border-border bg-card p-3">
-                <p className="mb-2 flex items-center justify-between text-sm font-medium text-strong">
+              // A lane is a quiet fill with white cards on it, so a card never sits as a box inside a box.
+              <div key={column.id} className="rounded-xl bg-muted/70 p-2">
+                <p className="mb-2 flex items-center gap-2 px-1 pt-0.5 text-sm font-medium text-strong">
                   {column.label} <span className="text-xs tabular-nums text-muted-foreground">{rows.length}</span>
                 </p>
                 {rows.length === 0 ? (
-                  <p className="py-4 text-center text-xs text-muted-foreground">None</p>
+                  <p className="px-1 pb-1 text-xs text-muted-foreground">No one at this step</p>
                 ) : (
                   <ul className="grid gap-2">
                     {rows.slice(0, 12).map((row) => (
@@ -115,7 +116,7 @@ export function InterviewsScreen() {
                         .map((item, index) => (
                           <li key={index} className="relative">
                             <span aria-hidden className={cn("absolute top-2 -left-[21px] size-2.5 rounded-full border-2", item.kind === "interview" ? "border-brand-500 bg-brand-500" : "border-border bg-card")} />
-                            <div className={cn("rounded-xl px-3 py-2 text-sm", item.kind === "interview" ? "bg-brand-500/10" : "border border-dashed border-border")}>
+                            <div className={cn("rounded-lg px-3 py-2 text-sm", item.kind === "interview" && "bg-brand-soft")}>
                               <span className="font-medium tabular-nums text-strong">{clock(item.at, timezone)}</span> <span className="text-strong">{item.label}</span>
                               <span className="block text-xs text-muted-foreground">{item.sub}</span>
                               {item.slotId && canRemove ? (
@@ -148,7 +149,7 @@ function InterviewCard({ row, now, timezone }: { row: Interview; now: number; ti
   const [recommendation, setRecommendation] = useState<"advance" | "hold" | "do_not_advance">("advance");
   const needsFeedback = row.status === "confirmed" && row.startsAt !== null && row.startsAt < now && !row.feedback;
   return (
-    <li className="rounded-xl border border-border bg-background p-2.5 text-sm">
+    <li className="rounded-lg border border-border bg-card p-2.5 text-sm shadow-(--elevation-xs)">
       <Link href={`/app/agents/recruiter/applicants?open=${row.applicationId}`} className="font-medium text-strong hover:underline">
         {row.applicant ?? "Applicant"}
       </Link>

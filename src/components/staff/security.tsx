@@ -71,12 +71,12 @@ export function SecurityPage() {
       {data === undefined ? (
         <Skeleton className="h-64" />
       ) : data === null ? (
-        <Panel>
+        <Panel flush>
           <p className="px-4 py-4 text-sm text-muted-foreground sm:px-5">Only staff admins can see security events, because they span every company. Ask an admin if you need one looked at.</p>
         </Panel>
       ) : (
         <div className="grid gap-4">
-          <Panel title="Last 7 days">
+          <Panel flush title="Last 7 days">
             <div className="grid gap-2 p-3 sm:grid-cols-2 sm:p-4 lg:grid-cols-4">
               {data.counts.map((row) => {
                 const active = category === row.category;

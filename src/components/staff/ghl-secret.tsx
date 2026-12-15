@@ -56,7 +56,7 @@ export function GhlSecretPanel() {
   };
 
   return (
-    <Panel title="GoHighLevel booking webhook">
+    <Panel flush title="GoHighLevel booking webhook">
       <div className="grid gap-4 px-4 py-4 text-sm sm:px-5">
         <p className="text-muted-foreground">
           GHL&apos;s workflow sends each demo booking here with this secret in the <code className="font-mono text-xs">{HEADER}</code> header. Selestial keeps only a scrambled copy, so the secret is shown once, when it&apos;s made.

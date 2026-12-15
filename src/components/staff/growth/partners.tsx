@@ -73,8 +73,8 @@ function PartnerDetail({ partnerId, onClose }: { partnerId: Id<"partners">; onCl
   if (!data) return <ListSkeleton rows={4} />;
   const p = data.partner;
   return (
-    <Panel title={`${p.name} · ${p.code}`} action={<Button size="xs" variant="ghost" onClick={onClose}>Close</Button>}>
-      <div className="grid gap-4 p-4 text-sm">
+    <Panel flush title={`${p.name} · ${p.code}`} action={<Button size="xs" variant="ghost" onClick={onClose}>Close</Button>}>
+      <div className="grid gap-4 p-4 text-sm sm:p-5">
         <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
           <StatTile label="Pending" value={money(data.totals.pendingCents)} />
           <StatTile label="Available" value={money(data.totals.availableCents)} tone={data.totals.availableCents < 0 ? "warning" : "neutral"} />
@@ -139,8 +139,8 @@ function Batches() {
   const [period, setPeriod] = useState(() => new Date().toISOString().slice(0, 7));
   const [result, setResult] = useState<{ batchId: Id<"partnerPayoutBatches">; payouts: number; skipped: { partnerId: string; reason: string }[] } | null>(null);
   return (
-    <Panel title="Monthly payout batch">
-      <div className="grid gap-3 p-4 text-sm">
+    <Panel flush title="Monthly payout batch">
+      <div className="grid gap-3 p-4 text-sm sm:p-5">
         <p className="text-muted-foreground">Preparing reserves each eligible partner&rsquo;s available balance. Nothing is sent until the batch is released.</p>
         <div className="flex flex-wrap items-center gap-2">
           <Input aria-label="Month" type="month" value={period} onChange={(e) => setPeriod(e.target.value)} className="h-8 w-40" />
@@ -193,8 +193,8 @@ export function GrowthPartners() {
         </div>
       ) : null}
       {queue && (queue.negative.length > 0 || queue.firstPayout.length > 0) ? (
-        <Panel title="Needs review">
-          <ul className="grid gap-1 p-4 text-sm">
+        <Panel flush title="Needs review">
+          <ul className="grid gap-1 p-4 text-sm sm:p-5">
             {queue.firstPayout.map((q) => (
               <li key={q.partnerId}>
                 <button type="button" className="text-left underline" onClick={() => setOpen(q.partnerId)}>

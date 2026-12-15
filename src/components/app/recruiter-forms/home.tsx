@@ -128,7 +128,7 @@ export function FormsHome() {
           ))}
         </div>
 
-        <Panel title="Roles and how applicants reach them">
+        <Panel flush title="Roles and how applicants reach them">
           <div className="space-y-3 p-4 sm:p-5">
             {data.careersUrl ? (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-muted/40 px-3.5 py-3 text-sm">

@@ -54,8 +54,8 @@ export function GrowthJourneys() {
             </p>
           ) : null}
           {data.templatesAvailable.length ? (
-            <Panel title="Starting templates">
-              <div className="grid gap-3 p-4">
+            <Panel flush title="Starting templates">
+              <div className="grid gap-3 p-4 sm:p-5">
                 <p className="text-sm text-muted-foreground">
                   {data.templatesAvailable.length} of Selestial&apos;s journey templates aren&apos;t added yet: {data.templatesAvailable.map((t) => t.name).join(", ")}. They arrive switched off and unpublished, for you to read and edit first.
                 </p>
@@ -343,8 +343,8 @@ function Editor({ detail }: { detail: Detail }) {
       />
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="grid content-start gap-4">
-          <Panel title="Steps" action={<Button size="xs" disabled={busy || !dirty} onClick={() => void saveDraft()}>Save draft</Button>}>
-            <div className="grid gap-3 p-4">
+          <Panel flush title="Steps" action={<Button size="xs" disabled={busy || !dirty} onClick={() => void saveDraft()}>Save draft</Button>}>
+            <div className="grid gap-3 p-4 sm:p-5">
               <div className="grid gap-3 sm:grid-cols-2">
                 <Field label="Name">
                   <Input value={name} onChange={(e) => setName(e.target.value)} />
@@ -411,8 +411,8 @@ function Editor({ detail }: { detail: Detail }) {
               </p>
             </div>
           </Panel>
-          <Panel title="People in this journey">
-            <div className="grid gap-3 p-4">
+          <Panel flush title="People in this journey">
+            <div className="grid gap-3 p-4 sm:p-5">
               <FilterTabs
                 label="Enrollments"
                 value={people}
@@ -473,8 +473,8 @@ function Editor({ detail }: { detail: Detail }) {
           </Panel>
         </div>
         <div className="grid content-start gap-4">
-          <Panel title="Publish">
-            <div className="grid gap-3 p-4 text-sm">
+          <Panel flush title="Publish">
+            <div className="grid gap-3 p-4 text-sm sm:p-5">
               <Field label="People already in it when you publish">
                 <select className={selectClass} value={onPublish} onChange={(e) => setOnPublish(e.target.value as "exit")}>
                   <option value="finish_on_old">Finish on the version they started</option>
@@ -513,8 +513,8 @@ function Editor({ detail }: { detail: Detail }) {
               ) : null}
             </div>
           </Panel>
-          <Panel title="Mode">
-            <div className="grid gap-3 p-4 text-sm">
+          <Panel flush title="Mode">
+            <div className="grid gap-3 p-4 text-sm sm:p-5">
               <FilterTabs
                 label="Mode"
                 value={detail.mode}
@@ -544,8 +544,8 @@ function Editor({ detail }: { detail: Detail }) {
               <p className="text-xs text-muted-foreground">Turning a journey off ends it for everyone in it.</p>
             </div>
           </Panel>
-          <Panel title="Dry run for one contact">
-            <div className="p-4">
+          <Panel flush title="Dry run for one contact">
+            <div className="p-4 sm:p-5">
               <DryRun detail={detail} />
             </div>
           </Panel>

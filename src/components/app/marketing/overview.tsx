@@ -162,12 +162,12 @@ export function MarketingOverviewScreen() {
 
         <OverviewPart id="marketing-needs" title="Needs you" lead="Campaigns waiting for your approval, weekly reviews to read, and what your records say is worth marketing. Nothing launches until you do it.">
           <div className="grid items-start gap-5 lg:grid-cols-2">
-          <Panel title={`Campaigns waiting for approval · ${waitingCampaigns.length}`} action={<OpenLink href={`${MARKETING_PATH}/campaigns`}>All campaigns</OpenLink>}>
+          <Panel flush title={`Campaigns waiting for approval · ${waitingCampaigns.length}`} action={<OpenLink href={`${MARKETING_PATH}/campaigns`}>All campaigns</OpenLink>}>
             {waitingCampaigns.length ? (
               <ul className="divide-y divide-border">
                 {waitingCampaigns.map((c) => (
                   <li key={c.id}>
-                    <a href={campaignPath(c.id)} className="grid gap-1.5 px-4 py-3 hover:bg-muted/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+                    <a href={campaignPath(c.id)} className="grid gap-1.5 px-4 py-3 hover:bg-muted/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:px-5">
                       <span className="min-w-0">
                         <span className="block truncate text-sm font-semibold text-strong">{c.name}</span>
                         <span className="block truncate text-xs text-muted-foreground">
@@ -185,16 +185,16 @@ export function MarketingOverviewScreen() {
                 ))}
               </ul>
             ) : (
-              <p className="px-4 py-6 text-sm text-muted-foreground">No campaign is waiting for approval.</p>
+              <p className="px-4 py-6 text-sm text-muted-foreground sm:px-5">No campaign is waiting for approval.</p>
             )}
           </Panel>
 
-          <Panel title="Weekly reviews waiting for you">
+          <Panel flush title="Weekly reviews waiting for you">
             {overview.reviews.length ? (
               <ul className="divide-y divide-border">
                 {overview.reviews.map((r) => (
                   <li key={r.id}>
-                    <a href={campaignPath(r.campaignId)} className="grid gap-0.5 px-4 py-3 hover:bg-muted/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500">
+                    <a href={campaignPath(r.campaignId)} className="grid gap-0.5 px-4 py-3 hover:bg-muted/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500 sm:px-5">
                       <span className="text-sm font-semibold text-strong">
                         {r.campaign}: {VERDICT_WORDS[r.verdict] ?? r.verdict}
                       </span>
@@ -206,12 +206,12 @@ export function MarketingOverviewScreen() {
                 ))}
               </ul>
             ) : (
-              <p className="px-4 py-6 text-sm text-muted-foreground">No review is open. Each launched campaign gets one every Monday once it has a week of results.</p>
+              <p className="px-4 py-6 text-sm text-muted-foreground sm:px-5">No review is open. Each launched campaign gets one every Monday once it has a week of results.</p>
             )}
           </Panel>
           </div>
-        <Panel title="What your records say is worth marketing now">
-          <div className="grid gap-3 p-4">
+        <Panel flush title="What your records say is worth marketing now">
+          <div className="grid gap-3 p-4 sm:p-5">
             {overview.opportunities.length ? (
               <ul className="grid gap-3 lg:grid-cols-2">
                 {overview.opportunities.map((card) => (
@@ -290,12 +290,12 @@ export function MarketingOverviewScreen() {
         </div>
 
           <div className="grid items-start gap-5 lg:grid-cols-2">
-          <Panel title={`Campaigns · ${otherCampaigns.length}`} action={<OpenLink href={`${MARKETING_PATH}/campaigns`}>All campaigns</OpenLink>}>
+          <Panel flush title={`Campaigns · ${otherCampaigns.length}`} action={<OpenLink href={`${MARKETING_PATH}/campaigns`}>All campaigns</OpenLink>}>
             {otherCampaigns.length ? (
               <ul className="divide-y divide-border">
                 {otherCampaigns.map((c) => (
                   <li key={c.id}>
-                    <a href={campaignPath(c.id)} className="grid gap-1.5 px-4 py-3 hover:bg-muted/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+                    <a href={campaignPath(c.id)} className="grid gap-1.5 px-4 py-3 hover:bg-muted/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:px-5">
                       <span className="min-w-0">
                         <span className="block truncate text-sm font-semibold text-strong">{c.name}</span>
                         <span className="block truncate text-xs text-muted-foreground">
@@ -317,8 +317,8 @@ export function MarketingOverviewScreen() {
             )}
           </Panel>
 
-          <Panel title="Posts this month" action={<OpenLink href={`${MARKETING_PATH}/content-creative?view=plan&month=${overview.content.month}`}>Content plan</OpenLink>}>
-            <div className="grid grid-cols-3 gap-3 p-4">
+          <Panel flush title="Posts this month" action={<OpenLink href={`${MARKETING_PATH}/content-creative?view=plan&month=${overview.content.month}`}>Content plan</OpenLink>}>
+            <div className="grid grid-cols-3 gap-3 p-4 sm:p-5">
               <Figure label="Planned" value={String(overview.content.planned)} />
               <Figure label="Approved" value={String(overview.content.approved)} />
               <Figure label="Posted by you" value={String(overview.content.posted)} />

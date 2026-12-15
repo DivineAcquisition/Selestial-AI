@@ -207,8 +207,8 @@ export function GrowthCampaigns() {
               )}
             </ul>
           </Panel>
-          <Panel title="Connections">
-            <dl className="grid gap-3 p-4 text-sm sm:grid-cols-3">
+          <Panel flush title="Connections">
+            <dl className="grid gap-3 p-4 text-sm sm:grid-cols-3 sm:p-5">
               <div>
                 <dt className="text-xs font-medium text-muted-foreground">Meta Conversions API</dt>
                 <dd className="text-strong">{data.meta.conversionsApi}</dd>
@@ -222,7 +222,7 @@ export function GrowthCampaigns() {
                 <dd className="text-strong">{data.meta.spend}</dd>
               </div>
             </dl>
-            <p className="border-t border-border px-4 py-2.5 text-xs text-muted-foreground">Facebook groups and referrals are recorded by hand when someone reaches out. Nothing here reads, scrapes or posts to Facebook.</p>
+            <p className="border-t border-border px-4 py-2.5 text-xs text-muted-foreground sm:px-5">Facebook groups and referrals are recorded by hand when someone reaches out. Nothing here reads, scrapes or posts to Facebook.</p>
           </Panel>
         </>
       )}

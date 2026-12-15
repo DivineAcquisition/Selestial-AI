@@ -35,8 +35,8 @@ export function QualityCorrectionsScreen() {
           {rows.map((c) => {
             const reached = STEPS.indexOf(c.state as (typeof STEPS)[number]);
             return (
-              <Panel key={c.id}>
-                <div className="grid gap-3 p-4">
+              <Panel flush key={c.id}>
+                <div className="grid gap-3 p-4 sm:p-5">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <button type="button" className="text-left text-base font-semibold text-strong hover:underline" onClick={() => open(c.caseId)}>{c.caseTitle}</button>
                     <span className="flex flex-wrap gap-1.5">

@@ -11,7 +11,7 @@ import { useState } from "react";
 
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextInput, useRun } from "@/components/app/form";
-import { PageHeader, Panel } from "@/components/app/shell";
+import { PageHeader, PageSection, Panel } from "@/components/app/shell";
 import { useNow } from "@/components/app/use-now";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -206,6 +206,7 @@ export function QualityStandardsScreen() {
   const [editing, setEditing] = useState<Id<"qualityStandards"> | null>(null);
   const [service, setService] = useState("");
   const manage = role !== "office";
+  const companyDraft = Boolean(data?.groups.some((g) => g.key === "company" && g.draft));
   return (
     <>
       <PageHeader title="Standards" lead="What successful service means for your company. Templates are starting points you edit; nothing here is presented as an industry rule." />
@@ -213,13 +214,13 @@ export function QualityStandardsScreen() {
         <Skeleton className="h-48 rounded-2xl" aria-busy="true" />
       ) : (
         <div className="grid gap-5">
-          <Panel title="How standards combine">
-            <p className="p-4 text-sm text-foreground">From least to most specific: {data.precedence.join(" → ")}. A more specific standard uses the company default as it is, unless you customize a requirement, waive it with a reason, or add one. Each review shows which standard every requirement came from, as of the visit&rsquo;s start.</p>
-          </Panel>
-          <Panel title="Your standards">
-            <div className="grid gap-3 p-4">
+          <p className="rounded-lg bg-muted/70 px-4 py-3 text-sm text-pretty text-foreground">
+            <span className="font-medium text-strong">How standards combine. </span>From least to most specific: {data.precedence.join(" → ")}. A more specific standard uses the company default as it is, unless you customize a requirement, waive it with a reason, or add one. Each review shows which standard every requirement came from, as of the visit&rsquo;s start.
+          </p>
+          <Panel flush title="Your standards">
+            <div className="divide-y divide-border">
               {data.groups.length ? data.groups.map((g) => (
-                <div key={g.key} className="grid gap-2 rounded-xl border border-border bg-background p-3.5">
+                <div key={g.key} className="grid gap-2 px-4 py-3.5 sm:px-5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span>
                       <span className="block text-sm font-semibold text-strong">{g.name}</span>
@@ -237,31 +238,31 @@ export function QualityStandardsScreen() {
                   </details>
                   {editing && g.history.some((h) => h.id === editing) ? <StandardEditor standardId={editing} parentId={data.groups.find((x) => x.key === "company")?.current?.id ?? null} onDone={() => setEditing(null)} /> : null}
                 </div>
-              )) : <EmptyState title="No standard yet" detail="Until a company standard is published, visits are reviewed against what is already on record: the checklist, and Dispatch's photo counts. Start from a template below." />}
+              )) : <div className="p-4 sm:p-5"><EmptyState title="No standard yet" detail="Until a company standard is published, visits are reviewed against what is already on record: the checklist, and Dispatch's photo counts. Start from a template below." /></div>}
             </div>
           </Panel>
           {manage ? (
-            <Panel title="Start from a template">
-              <div className="grid gap-3 p-4 md:grid-cols-2">
+            <PageSection title="Start from a template" lead={companyDraft ? "A company draft is open above. Publish or finish it before starting from another template." : "Each one is a starting point you edit before anything is published."}>
+              <div className="grid gap-3 md:grid-cols-2">
                 {data.templates.map((t) => (
-                  <div key={t.id} className="grid content-start gap-2 rounded-xl border border-border bg-background p-3.5">
+                  <div key={t.id} className="grid content-start gap-2 rounded-xl border border-border bg-card p-4">
                     <p className="text-sm font-semibold text-strong">{t.name}</p>
                     <p className="text-xs text-muted-foreground">{t.lead}</p>
                     <ul className="list-disc pl-4 text-xs text-foreground">{t.requirements.map((r) => <li key={r.id}>{r.label} <span className="text-muted-foreground">({r.level})</span></li>)}</ul>
                     <div className="flex flex-wrap gap-2">
-                      <Button size="sm" variant="outline" loading={busy} disabled={data.groups.some((g) => g.key === "company" && g.draft)} onClick={() => run(async () => { const r = await create({ companyId, level: "company", template: t.id, name: t.name }); setEditing(r.standardId); })}>Use as the company default</Button>
+                      <Button size="sm" variant="outline" loading={busy} disabled={companyDraft} onClick={() => run(async () => { const r = await create({ companyId, level: "company", template: t.id, name: t.name }); setEditing(r.standardId); })}>Use as the company default</Button>
                     </div>
                   </div>
                 ))}
               </div>
-              <div className="flex flex-wrap items-end gap-2 border-t border-border p-4">
-                <Field label="A service-specific standard" hint="The service's name as it appears on visits">
+              <div className="mt-4 flex flex-wrap items-end gap-2">
+                <Field label="A service-specific standard">
                   <TextInput value={service} onChange={(e) => setService(e.target.value)} placeholder="Deep clean" />
                 </Field>
                 <Button size="sm" variant="outline" loading={busy} disabled={!service.trim()} onClick={() => run(async () => { const r = await create({ companyId, level: "service", ref: service.trim(), name: `${service.trim()} standard` }); setEditing(r.standardId); setService(""); })}>Create</Button>
               </div>
-              <p className="px-4 pb-4 text-xs text-muted-foreground">Property and client standards are created from the property&rsquo;s or client&rsquo;s page; a visit exception from the visit.</p>
-            </Panel>
+              <p className="mt-2 text-xs text-muted-foreground">Use the service&rsquo;s name as it appears on visits. Property and client standards are created from the property&rsquo;s or client&rsquo;s page; a visit exception from the visit.</p>
+            </PageSection>
           ) : null}
           <FormError message={error} />
         </div>

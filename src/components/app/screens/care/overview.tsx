@@ -124,8 +124,8 @@ export function CareOverviewScreen() {
 
         <OverviewPart id="care-needs" title="Needs you" lead="Urgent requests first, then decisions, approvals and requests a person has to step into." action={<OpenLink href={`${CARE_PATH}/requests?status=waiting_owner`}>All waiting for you</OpenLink>}>
           {overview.urgent.length ? (
-            <Panel title={`Urgent · ${overview.urgent.length}`}>
-              <div className="grid gap-3 p-4">
+            <Panel flush title={`Urgent · ${overview.urgent.length}`}>
+              <div className="grid gap-3 p-4 sm:p-5">
                 {overview.urgent.map((card) => (
                   <RequestCard key={card.id} card={card} now={now} timezone={timezone} onOpen={open} />
                 ))}

@@ -23,7 +23,7 @@ export function IntakeReview() {
   const [values, setValues] = useState<Record<string, string>>({});
   if (!data || data.state === "confirmed") return null;
   return (
-    <Panel title="Review what you told us before your call">
+    <Panel flush title="Review what you told us before your call">
       <div className="grid gap-4 p-5">
         <p className="text-sm text-muted-foreground">We’ve filled this in from your booking answers. Correct anything that has changed. It only helps order your setup; nothing is switched on from it.</p>
         <div className="grid gap-3 sm:grid-cols-3">

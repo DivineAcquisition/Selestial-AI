@@ -61,8 +61,8 @@ function change(current: number, previous: number) {
 
 function Limits() {
   return (
-    <Panel title="What this page can and can’t see">
-      <ul className="grid gap-1.5 p-4 text-sm text-muted-foreground">
+    <Panel flush title="What this page can and can’t see">
+      <ul className="grid gap-1.5 p-4 text-sm text-muted-foreground sm:p-5">
         <li>
           <span className="font-medium text-strong">Visits</span> are page loads the web server could attribute to a search engine or AI assistant, from the referring address or a
           tagged link. Many assistants send no referrer, so these numbers are a floor. Nobody is identified.
@@ -219,8 +219,8 @@ function Audit({ latest }: { latest: LatestAudit }) {
       </p>
 
       {latest.duplicateTitles.length ? (
-        <Panel title="Titles used by more than one page">
-          <ul className="grid gap-2 p-4 text-sm">
+        <Panel flush title="Titles used by more than one page">
+          <ul className="grid gap-2 p-4 text-sm sm:p-5">
             {latest.duplicateTitles.map((entry) => (
               <li key={entry.title}>
                 <span className="font-medium text-strong">{entry.title}</span>
@@ -309,8 +309,8 @@ function Referrals({ data }: { data: Overview }) {
       {table("AI assistants", ai)}
       {table("Search engines", search)}
       {data.conversions ? (
-        <Panel title="Paying companies, last 90 days">
-          <div className="grid gap-2 p-4 text-sm">
+        <Panel flush title="Paying companies, last 90 days">
+          <div className="grid gap-2 p-4 text-sm sm:p-5">
             <p className="text-xs text-muted-foreground">
               Companies whose first payment came from a first campaign touch tagged with one of these sources (for example ChatGPT’s utm_source=chatgpt.com links).
               Untagged visits can’t be followed to a payment, so this is a floor too.
@@ -381,8 +381,8 @@ export function GrowthSearch({ policy, origin }: { policy: CrawlerPolicy; origin
           <Referrals data={data} />
           {lastDone ? <Audit latest={lastDone} /> : <EmptyState title="No audit yet" body="An audit reads robots.txt, the sitemap and every page in it, as a crawler would." />}
           {data.audits.length ? (
-            <Panel title="Recent audits">
-              <ul className="grid gap-1 p-4 text-sm">
+            <Panel flush title="Recent audits">
+              <ul className="grid gap-1 p-4 text-sm sm:p-5">
                 {data.audits.map((audit) => (
                   <li key={audit.id} className="flex flex-wrap justify-between gap-2">
                     <span className="text-strong">{formatWhen(audit.requestedAt)}</span>

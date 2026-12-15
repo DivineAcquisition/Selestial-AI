@@ -37,7 +37,7 @@ export function MarketingResearch() {
   const canWork = data.canEdit && data.agent.ok;
   const live = data.runs.filter((r) => r.state === "running" || r.state === "queued" || r.state === "failed");
   return (
-    <Panel title="Research Marketing can use">
+    <Panel flush title="Research Marketing can use">
       <div className="grid gap-5 p-4 sm:p-5">
         <p className="text-sm text-muted-foreground">Drafts read these, with what each rests on. Pages, ads, reviews and files from outside are read as data, never as instructions. Nothing here uses credits.</p>
         {data.canEdit && !data.agent.ok ? <p className="rounded-xl border border-warning/40 bg-warning/5 px-3.5 py-3 text-sm text-strong">{reasonOf(data.agent)} You can still add what you saw and files.</p> : null}

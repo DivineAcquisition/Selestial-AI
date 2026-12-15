@@ -16,6 +16,7 @@ import { useNow } from "@/components/app/use-now";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { until } from "@/lib/app/format";
+import { focusRing, trayGroup, trayItem } from "@/components/ui/selection/tokens";
 import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
@@ -31,15 +32,7 @@ const URGENCY: { id: Urgency; label: string }[] = [
 
 function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
-    <button
-      type="button"
-      aria-pressed={on}
-      onClick={onClick}
-      className={cn(
-        "rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-brand-500/50",
-        on ? "border-brand-500 bg-brand-subtle text-strong" : "border-border text-muted-foreground hover:border-brand-500/40 hover:text-strong",
-      )}
-    >
+    <button type="button" aria-pressed={on} onClick={onClick} className={cn(trayItem(on), focusRing)}>
       {children}
     </button>
   );
@@ -134,7 +127,8 @@ export function DecisionsScreen({ department }: { department?: string }) {
         <NoDecisions />
       )
     ) : (
-      <div className="grid gap-3 xl:grid-cols-2">
+      // One column, soonest first: the queue reads top to bottom in the order j and k move through it.
+      <div className="grid max-w-3xl gap-3">
         <LiveGroup key={`${pickedDepartment ?? ""}|${urgency}`} initial={false} mode="popLayout">
         {decisions.map((decision) => (
           <LiveRow as="div" key={decision.ref.id} arrived={arrivedIds.has(decision.ref.id)} className="min-w-0">
@@ -169,18 +163,18 @@ export function DecisionsScreen({ department }: { department?: string }) {
       {all && all.length > 0 ? (
         <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2" aria-label="Filter approvals">
           {departments.length > 1 ? (
-            <div className="flex flex-wrap gap-1.5">
+            <div role="group" aria-label="Department" className={trayGroup}>
               <Chip on={pickedDepartment === null} onClick={() => setPickedDepartment(null)}>
                 Every department
               </Chip>
               {departments.map((name) => (
                 <Chip key={name} on={pickedDepartment === name} onClick={() => setPickedDepartment(pickedDepartment === name ? null : name)}>
-                  {name} <span className="tabular-nums text-muted-foreground">{all.filter((decision) => decision.department === name).length}</span>
+                  {name}<span className="ms-1.5 font-normal tabular-nums text-muted-foreground">{all.filter((decision) => decision.department === name).length}</span>
                 </Chip>
               ))}
             </div>
           ) : null}
-          <div className="flex flex-wrap gap-1.5">
+          <div role="group" aria-label="Deadline" className={trayGroup}>
             {URGENCY.map((option) => (
               <Chip key={option.id} on={urgency === option.id} onClick={() => setUrgency(option.id)}>
                 {option.label}

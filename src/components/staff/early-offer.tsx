@@ -49,7 +49,7 @@ export function EarlyOfferPanel() {
   const canRelease = me?.capabilities.includes("billing.adjust") ?? false;
   const shown = data.rows.filter((row) => row.state !== "released");
   return (
-    <Panel title="Early-user offer">
+    <Panel flush title="Early-user offer">
       <div className="grid gap-4 px-4 py-4 sm:px-5">
         <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1">
           <p className="text-2xl font-semibold tabular-nums text-strong">
@@ -145,7 +145,7 @@ export function TeamSetupPanel() {
   const waiting = data.rows.filter((row) => row.state === "waiting");
   const finished = data.rows.filter((row) => row.state !== "waiting").slice(0, 10);
   return (
-    <Panel title="Team setup">
+    <Panel flush title="Team setup">
       <div className="grid gap-3 px-4 py-4 sm:px-5">
         <p className="text-xs text-muted-foreground">Holiday trial companies get their setup done by Selestial&apos;s team. Reach out to the Owner, set the company up with them, then mark it done.</p>
         {waiting.length === 0 ? <p className="text-sm text-muted-foreground">No company is waiting for a setup.</p> : null}

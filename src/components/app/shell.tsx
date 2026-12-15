@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 
 import { Hand, Menu, ScheduleIcon } from "@/components/icons";
 import { PageHeader as SharedPageHeader, useLayoutVariable } from "@/components/app/layout";
@@ -133,7 +133,8 @@ export function PageHeader({ title, lead, actions, eyebrow, crumbs }: { title: s
 
 export function Panel({ title, action, children, className, flush }: { title?: string; action?: React.ReactNode; children: React.ReactNode; className?: string; flush?: boolean }) {
   return (
-    <section className={cn("min-w-0 rounded-2xl border border-border bg-card", className)}>
+    // data-surface lets content inside drop a frame of its own (an empty state), so a box never sits in a box.
+    <section data-surface="panel" className={cn("min-w-0 rounded-2xl border border-border bg-card", className)}>
       {title || action ? (
         <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3 sm:px-5">
           {title ? <h2 className="font-heading text-base tracking-tight text-strong">{title}</h2> : <span />}
@@ -141,6 +142,29 @@ export function Panel({ title, action, children, className, flush }: { title?: s
         </header>
       ) : null}
       <div className={cn("min-w-0 [overflow-wrap:anywhere]", flush ? "" : "p-4 sm:p-5")}>{children}</div>
+    </section>
+  );
+}
+
+/**
+ * A section whose content is already cards or tiles: a heading on the page, not another box around them, so a
+ * card never sits inside a card. Use Panel when the content is rows or a form that needs a surface of its own.
+ */
+export function PageSection({ title, meta, lead, action, children, className }: { title: string; meta?: React.ReactNode; lead?: React.ReactNode; action?: React.ReactNode; children: React.ReactNode; className?: string }) {
+  const id = useId();
+  return (
+    <section aria-labelledby={id} className={cn("min-w-0", className)}>
+      <header className="mb-3 flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
+        <div className="min-w-0">
+          <h2 id={id} className="flex items-baseline gap-2 font-heading type-section text-strong">
+            {title}
+            {meta ? <span className="font-sans type-meta font-normal text-muted-foreground tabular-nums">{meta}</span> : null}
+          </h2>
+          {lead ? <p className="mt-0.5 max-w-3xl text-sm text-pretty text-muted-foreground">{lead}</p> : null}
+        </div>
+        {action}
+      </header>
+      {children}
     </section>
   );
 }

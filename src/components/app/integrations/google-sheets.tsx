@@ -72,7 +72,7 @@ export function GoogleSheetsScreen() {
 function Body({ status, companyId }: { status: Status; companyId: Id<"companies"> }) {
   if (!status.available)
     return (
-      <Panel title="Not available yet">
+      <Panel flush title="Not available yet">
         <p className="p-4 text-sm text-muted-foreground sm:p-5">Selestial&apos;s team is finishing Google setup for your account. You can still upload a CSV exported from your sheet in Company › Move to Selestial.</p>
       </Panel>
     );
@@ -107,7 +107,7 @@ function Connection({ status }: { status: Status }) {
   };
 
   return (
-    <Panel title="Connection" action={<Badge variant={words.variant}>{words.label}</Badge>}>
+    <Panel flush title="Connection" action={<Badge variant={words.variant}>{words.label}</Badge>}>
       <div className="grid gap-3 p-4 text-sm sm:p-5">
         {status.account ? (
           <p className="text-strong">
@@ -362,7 +362,7 @@ function ReviewAndImport({ companyId }: { companyId: Id<"companies"> }) {
   const leave = (step: string) => router.push(`/app/migration?step=${step}`);
   return (
     <MigrationProvider view={view} companyId={companyId} initialStep="review" leave={leave}>
-      <Panel title="Review and import">
+      <Panel flush title="Review and import">
         <div className="grid gap-6 p-4 sm:p-5">
           <details className="group rounded-xl border border-border [&_summary::-webkit-details-marker]:hidden">
             <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 px-4 text-sm font-medium text-strong focus-visible:outline-2 focus-visible:outline-brand-500">

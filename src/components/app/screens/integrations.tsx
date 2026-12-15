@@ -12,7 +12,7 @@ import { useCompany } from "@/components/app/company";
 import { IntegrationMark } from "@/components/app/integration-mark";
 import { GoogleToolPanel, useConnectGoogle, type Feature } from "@/components/app/integrations/google-tool";
 import { InboxesPanel } from "@/components/app/integrations/inboxes";
-import { PageHeader, Panel } from "@/components/app/shell";
+import { PageHeader, PageSection, Panel } from "@/components/app/shell";
 import { Sheet, SheetHeader, SheetPanel, SheetPopup, SheetTitle } from "@/components/ui/sheet";
 import { messageOf } from "@/components/app/form";
 import { ArrowLeft, ArrowRight, CheckCircle2, ChevronRight, Lock, Plug, Search, Sparkles, X } from "@/components/icons";
@@ -490,19 +490,18 @@ export function IntegrationsScreen({ embedded = false }: { embedded?: boolean })
           <p className="py-6 text-center text-sm text-muted-foreground">No tool matches that. Try another word, or show all.</p>
         </Panel>
       ) : (
-        <div className="grid grid-cols-1 gap-5">
+        <div className="grid grid-cols-1 gap-8">
           {CATEGORIES.map((category) => {
             const inGroup = visible.filter((integration) => integration.category === category.id);
             if (inGroup.length === 0) return null;
             return (
-              <Panel key={category.id} title={category.label} action={<span className="text-xs text-muted-foreground">{inGroup.length === 1 ? "1 tool" : `${inGroup.length} tools`}</span>}>
-                <p className="mb-4 text-sm text-muted-foreground">{category.lead}</p>
+              <PageSection key={category.id} title={category.label} meta={inGroup.length === 1 ? "1 tool" : `${inGroup.length} tools`} lead={category.lead}>
                 <ul className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
                   {inGroup.map((integration) => (
                     <IntegrationCard key={integration.id} integration={integration} highlight={agent} overview={overview} onOpen={() => { setResult(null); setManaging(false); setOpenCard(integration.id); }} />
                   ))}
                 </ul>
-              </Panel>
+              </PageSection>
             );
           })}
         </div>

@@ -767,8 +767,8 @@ function Actions({ data }: { data: Data }) {
           else setTab(t);
         }}
       />
-      <Panel title="Act">
-        <div className="grid gap-3 p-4">
+      <Panel flush title="Act">
+        <div className="grid gap-3 p-4 sm:p-5">
           <FilterTabs label="Action" value={tab === "message" ? "call" : tab} onChange={setTab} options={tabs} className="flex-wrap" />
           {tab === "call" ? <LogCall data={data} /> : null}
           {tab === "next" ? <NextStep data={data} /> : null}
@@ -778,8 +778,8 @@ function Actions({ data }: { data: Data }) {
           {tab === "stage" ? <StageControl data={data} /> : null}
         </div>
       </Panel>
-      <Panel title="Setup and migration">
-        <div className="grid gap-2 p-4 text-sm">
+      <Panel flush title="Setup and migration">
+        <div className="grid gap-2 p-4 text-sm sm:p-5">
           <p>
             Implementation: <span className="font-medium text-strong">{IMPLEMENTATION_WORDS[data.implementation]}</span>
           </p>
@@ -795,8 +795,8 @@ function Actions({ data }: { data: Data }) {
           </Button>
         </div>
       </Panel>
-      <Panel title="Automation">
-        <div className="grid gap-3 p-4 text-sm">
+      <Panel flush title="Automation">
+        <div className="grid gap-3 p-4 text-sm sm:p-5">
           {data.automation.stopped ? <p className="text-destructive-foreground">Every Growth message is stopped (emergency stop).</p> : null}
           {data.automation.takeover ? <p>{data.automation.takeover.mine ? "You have" : `${data.automation.takeover.by ?? "Staff"} has`} taken over this conversation: nothing automated goes until it is released.</p> : null}
           <div className="flex flex-wrap items-center justify-between gap-2">
