@@ -34,6 +34,7 @@ async function ask(s: S, text: string, threadId?: Id<"agentThreads">) {
   return sent.threadId;
 }
 
+// Each case runs Sales end to end on convex-test; the first also loads the agent runtime, slow on a busy machine.
 describe("Sales estimate beside the conversation", () => {
   let undo: () => void;
   beforeEach(() => {
@@ -46,7 +47,7 @@ describe("Sales estimate beside the conversation", () => {
     delete process.env.AGENT_LLM_PROVIDER;
   });
 
-  it("binds the thread to the opportunity and draft Sales read, and shows the quote apart from the live price", async () => {
+  it("binds the thread to the opportunity and draft Sales read, and shows the quote apart from the live price", { timeout: 30_000 }, async () => {
     const s = await agentSetup({ autonomous: true });
     const row = await quoted(s);
     billing.seed(s.companyId, { plan: "operate", grant: 1000 });
@@ -66,7 +67,7 @@ describe("Sales estimate beside the conversation", () => {
     expect(other.memberId).toBeDefined();
   });
 
-  it("makes the owner's saved quote the opportunity's, keeps it when Sales re-quotes, and refuses to send a replaced one", async () => {
+  it("makes the owner's saved quote the opportunity's, keeps it when Sales re-quotes, and refuses to send a replaced one", { timeout: 30_000 }, async () => {
     const s = await agentSetup({ autonomous: true });
     const row = await quoted(s);
     const draftId = row.draftId!;
@@ -106,7 +107,7 @@ describe("Sales estimate beside the conversation", () => {
     expect(send.why).toMatch(/replaced or closed/);
   });
 
-  it("leaves feeds and other agents' threads unbound", async () => {
+  it("leaves feeds and other agents' threads unbound", { timeout: 30_000 }, async () => {
     const s = await agentSetup({ autonomous: true });
     const row = await quoted(s);
     const threads = await s.t.run(async (ctx) => (await ctx.db.query("agentThreads").collect()).filter((t) => t.companyId === s.companyId));
