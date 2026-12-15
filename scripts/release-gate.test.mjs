@@ -288,6 +288,16 @@ describe("release gate: superseded commits and concurrent production builds", ()
     expect(await waitForChecks(settings({ branch: "main" }), { fetchImpl, ...clock(), log: quiet })).toMatchObject({ ok: false, outcome: "superseded" });
   });
 
+  it("goes on when GitHub still shows main's previous head just after the push (a stale read, not a newer commit)", async () => {
+    // 15 Dec 2026: 38701e9 was built four seconds after it reached main, GitHub still answered main = 466a39f (its
+    // parent, so "behind"), and the gate stopped the newest commit as superseded. Main's head being behind this commit
+    // means this build is the newer one; only "ahead" (main moved on) or "diverged" (this commit left main) supersede it.
+    const { fetchImpl } = github([allPassed()], { routes: routes(NEWER, "behind") });
+    expect(await waitForChecks(settings({ branch: "main" }), { fetchImpl, ...clock(), log: quiet })).toMatchObject({ ok: true });
+    const reader = githubReader({ owner: "o", repo: "r" }, { fetchImpl: github([], { routes: routes(NEWER, "behind") }).fetchImpl });
+    expect(await supersession(reader, SHA, "main")).toMatchObject({ current: true });
+  });
+
   it("lets one named older commit through on purpose, still requiring its checks", async () => {
     const { fetchImpl } = github([allPassed()], { routes: routes(NEWER) });
     expect(await waitForChecks(settings({ branch: "main", allowSuperseded: SHA }), { fetchImpl, ...clock(), log: quiet })).toMatchObject({ ok: true });
