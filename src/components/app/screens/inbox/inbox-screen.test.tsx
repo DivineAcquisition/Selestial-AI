@@ -140,8 +140,10 @@ describe("Inbox screen", () => {
       "Open client",
       "Balance due",
       // record facts, already in words on the company's clock
-      "Tue, Nov 24 · 9:00 AM – 11:00 AM · Standard clean",
-      "$180 a visit, first visit $320 · Sent · good until Tue, Dec 1",
+      // the visit's day and time on their own lines in the narrow column
+      "Tue, Nov 24\n9:00 AM – 11:00 AM",
+      "$180 a visit, first visit $320",
+      "Sent · good until Tue, Dec 1",
       // the next visit's time can go into a reply in one click
       "Put the next visit&#x27;s time in the reply: Tuesday, November 24, between 9:00 AM and 11:00 AM",
       "Take over conversation",
@@ -160,9 +162,12 @@ describe("Inbox screen", () => {
     // The row's single reason: the draft to OK, not "Waiting" and "@ you" as well.
     expect(page).not.toContain(">Waiting 40 min<");
     expect(page).not.toContain(">@ you<");
-    // Message text is 15/22 at every width: no viewport switch back to 14px.
-    expect(page).toMatch(/text-\[15px\] leading-\[22px\] font-normal/);
+    // Message text is 14/20 at every width, as a messaging app sets it, with the time inside the bubble.
+    expect(page).toMatch(/data-bubble="in"[^>]*>[\s\S]*?text-sm leading-5 font-normal/);
     expect(page).not.toMatch(/leading-snug[^"]*sm:text-sm/);
+    expect(page).not.toContain("text-[15px]");
+    // The heading sits in the list pane: the name, Texts or Email, the verified count.
+    expect(page).toMatch(/aria-label="Conversations"[\s\S]*<h1[^>]*>Inbox<\/h1>[\s\S]*role="tablist"/);
     // A person's reply, an automated one and a note are drawn apart; notes are marked private.
     expect(page).toContain('data-bubble="human"');
     expect(page).toContain('data-bubble="automated"');

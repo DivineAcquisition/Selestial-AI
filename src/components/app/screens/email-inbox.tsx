@@ -124,7 +124,7 @@ export function EmailInbox({ header }: { header: React.ReactNode }) {
   if (rows === undefined) {
     return (
       <>
-        {header}
+        <div className="mb-3 max-w-[19rem]">{header}</div>
         <div className="grid h-[calc(100dvh-var(--app-chrome-height)-var(--app-bottom-bar)-var(--app-dock-clearance)-6rem)] min-h-[20rem] gap-3 @3xl/main:grid-cols-[19rem_minmax(0,1fr)]">
           <Skeleton className="rounded-2xl" />
           <Skeleton className="hidden rounded-2xl @3xl/main:block" />
@@ -327,7 +327,7 @@ function EmailMessage({ item, threadSubject, companyId, timezone }: { item: Item
           <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden /> This didn&apos;t come from the person this conversation is with, or failed the sender checks. No agent acted on it.
         </p>
       ) : null}
-      <p className="max-w-[68ch] text-[15px] leading-[22px] font-normal whitespace-pre-wrap text-strong [overflow-wrap:anywhere]">{item.text}</p>
+      <p className="max-w-[68ch] text-sm leading-[22px] font-normal whitespace-pre-wrap text-strong [overflow-wrap:anywhere]">{item.text}</p>
       {item.problem ? <p className="text-xs text-warning-foreground">{item.problem}</p> : null}
       {item.handledBy ? <p className="text-xs text-muted-foreground">Handled by {item.handledBy}.</p> : null}
       {item.attachments.length ? (
@@ -433,7 +433,7 @@ function EmailComposer({ threadId, recipients }: { threadId: Id<"emailThreads">;
           rows={3}
           maxLength={10_000}
           placeholder="Write your reply…"
-          className="block max-h-[40vh] min-h-16 w-full resize-y bg-transparent px-3 py-2.5 text-base leading-[22px] font-normal text-strong outline-none placeholder:text-placeholder sm:text-[15px]"
+          className="block max-h-[40vh] min-h-16 w-full resize-y bg-transparent px-3 py-2.5 text-base leading-[22px] font-normal text-strong outline-none placeholder:text-muted-foreground sm:text-sm sm:leading-5"
         />
         <div className="flex items-center gap-3 px-2 pb-2">
           <span className="min-w-0 flex-1 text-2xs text-muted-foreground">Charged like any business email, from your messaging funds.</span>
@@ -539,7 +539,7 @@ function EmailDetails({ view, threadId }: { view: View; threadId: Id<"emailThrea
         <p className="text-xs text-muted-foreground">Why: {view.ownerReason}</p>
         <div className="flex flex-wrap gap-1.5">
           {view.owner !== "member" || !view.mine ? (
-            <Button size="xs" variant="primary" loading={busy} onClick={() => void run(() => takeOver({ companyId, threadId }))}>
+            <Button size="xs" variant="outline" loading={busy} onClick={() => void run(() => takeOver({ companyId, threadId }))}>
               Take over
             </Button>
           ) : null}

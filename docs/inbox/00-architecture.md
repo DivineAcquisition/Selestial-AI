@@ -32,6 +32,11 @@ actions and composer.
 | 48rem to 68rem | The list (19rem) and the conversation; details open in a sheet from the header |
 | 68rem and up | The list (19rem), the conversation, and details (17rem). The side tracks stay the same past 84rem, so the conversation grows smoothly instead of losing width at a breakpoint |
 
+- **The heading** sits at the top of the list pane, not above the frame: "Inbox", the Texts and Email switch, the
+  verified count and Ask AI. The frame is the page, as in a messaging app.
+- **Quieter reading** (`[data-inbox-frame]` in `globals.css`): inside the frame only, weights are 400, 500 and 600,
+  panel and control edges are lighter, supporting text is #646b7a (AA on white and on the incoming bubble), and
+  fields are found by their fill. The rest of the app keeps the operator tokens.
 - **The queue**: the view being read and its count sit above the search, and every view is one keyboard-operable
   menu away (`QueueMenu`). There is no column of views. A search is labelled as looking across every view.
 - **Rows** lead with one reason, in a fixed order (`rowReason`): opted out, can't send, not delivered, a draft to
@@ -74,11 +79,12 @@ last look. Opening a conversation marks it read only while it is on screen and t
 ## 3. The conversation
 
 Texts and notes in time order, with a day heading where the day changes and a "New" line at the first text you
-haven't read. Texts from the same side within five minutes are grouped, so the time and status show once.
+haven't read. Texts from the same side within five minutes are grouped under one sender label.
 
-- **Bubbles** (15px/22px at every width): theirs on the left on a pale neutral; a person's reply on the right in
-  solid Deep Plum with white text; an agent's or Selestial's own automatic text on the right in a subdued lavender
-  with the sender named above it. Notes carry a lock and a warm tint.
+- **Bubbles** (14px/20px at every width): theirs on the left on a pale neutral; a person's reply on the right in
+  the brand colour with white text; an agent's or Selestial's own automatic text on the right in a pale tint of it,
+  with the sender named above. Each bubble carries its time, and its delivery once known, inside at its foot; a
+  delivery that failed says so outside, with the reason and Send again. Notes carry a lock and a warm tint.
 - **Following**: the thread opens at the newest text and follows new ones, late-loading photos and a growing
   composer only while the reader is within 80px of the bottom. Scrolled up, their place is kept and "Jump to latest"
   says how many texts arrived.

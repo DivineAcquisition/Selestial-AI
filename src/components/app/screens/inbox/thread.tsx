@@ -211,10 +211,10 @@ export function Timeline({ thread, now, settled, editing, onSettled, onEditDraft
                   </li>
                 ) : null}
                 {item.id === firstUnread ? (
-                  <li className="my-2 flex items-center gap-2 text-2xs font-medium text-brand-300" aria-label="New since you last looked">
-                    <span className="h-px flex-1 bg-brand-500/30" />
+                  <li className="my-2 flex items-center gap-2 text-2xs font-medium text-muted-foreground" aria-label="New since you last looked">
+                    <span className="h-px flex-1 bg-[var(--panel-border)]" />
                     New
-                    <span className="h-px flex-1 bg-brand-500/30" />
+                    <span className="h-px flex-1 bg-[var(--panel-border)]" />
                   </li>
                 ) : null}
                 {item.kind === "note" ? <Note note={item} canRemove={item.mine || thread.canDecide} /> : <Bubble item={item} conversationId={thread.conversationId} startsRun={startsRun} endsRun={endsRun} />}
@@ -284,11 +284,11 @@ function Bubble({ item, conversationId, startsRun, endsRun }: { item: TextItem; 
       {hasBody ? (
         <div
           className={cn(
-            "rounded-2xl px-3.5 py-2 text-[15px] leading-[22px] font-normal tracking-normal [overflow-wrap:anywhere]",
-            incoming && "bg-muted text-strong",
-            // A person's reply: solid Deep Plum, white text; a lighter plum on the dark page so it stands off it.
-            human && "bg-[#211a35] text-white dark:bg-[#3f1d9e]",
-            !incoming && !human && "bg-[#eee8ff] text-[#211a35] dark:bg-[#6838ef]/[0.18] dark:text-strong",
+            "rounded-2xl px-3.5 pt-2 pb-1.5 text-sm leading-5 font-normal tracking-normal [overflow-wrap:anywhere]",
+            incoming && "bg-(--inbox-fill) text-strong",
+            // A person's reply: the one accent, white text. An agent's or Selestial's own: a pale tint of it, named above.
+            human && "bg-brand-500 text-white",
+            !incoming && !human && "bg-[#eee8ff] text-[#211a35] dark:bg-brand-500/[0.18] dark:text-strong",
             failed && "ring-2 ring-destructive/50",
             incoming ? (endsRun ? "rounded-bl-md" : "") : endsRun ? "rounded-br-md" : "",
           )}
@@ -297,15 +297,24 @@ function Bubble({ item, conversationId, startsRun, endsRun }: { item: TextItem; 
             <span className="sr-only">{incoming ? "They wrote: " : `${agent ? `${item.by} agent` : item.by} sent: `}</span>
             {item.body}
           </p>
+          {/* The time sits inside the bubble, at its foot, as a messaging app shows it; a delivery that went wrong says so outside. */}
+          <span className={cn("mt-0.5 flex justify-end gap-1 text-2xs tabular-nums", incoming ? "text-muted-foreground" : human ? "text-[#ece7ff]" : "text-[#5c5378] dark:text-muted-foreground")}>
+            <time dateTime={new Date(item.at).toISOString()} title={fullTime(item.at)}>
+              {clock(item.at)}
+            </time>
+            {item.status && !failed ? <span>· {item.status.label}</span> : null}
+          </span>
         </div>
       ) : null}
       {item.card ? <RecordCard card={item.card} /> : null}
-      {endsRun || failed || item.problem ? (
+      {!hasBody || failed ? (
         <span className={cn("flex flex-wrap items-center gap-x-1.5 px-1 text-2xs tabular-nums", incoming ? "" : "justify-end")}>
-          <time dateTime={new Date(item.at).toISOString()} title={fullTime(item.at)} className="text-muted-foreground">
-            {clock(item.at)}
-          </time>
-          {item.status ? <span className={cn(STATUS_TONE[item.status.tone] ?? "text-muted-foreground", failed && "font-medium")}>· {item.status.label}</span> : null}
+          {!hasBody ? (
+            <time dateTime={new Date(item.at).toISOString()} title={fullTime(item.at)} className="text-muted-foreground">
+              {clock(item.at)}
+            </time>
+          ) : null}
+          {item.status && (failed || !hasBody) ? <span className={cn(STATUS_TONE[item.status.tone] ?? "text-muted-foreground", failed && "font-medium")}>{!hasBody ? "· " : ""}{item.status.label}</span> : null}
         </span>
       ) : null}
       {item.problem ? <span className="max-w-full px-1 text-2xs text-warning-foreground">{item.problem}</span> : null}
@@ -350,7 +359,7 @@ function RecordCard({ card }: { card: NonNullable<TextItem["card"]> }) {
         </span>
         <div className="min-w-0 flex-1">
           <p className="text-2xs font-medium text-muted-foreground">{card.label}</p>
-          <p className="mt-0.5 text-[15px] leading-5 font-semibold text-strong tabular-nums [overflow-wrap:anywhere]">{card.title}</p>
+          <p className="mt-0.5 text-sm leading-5 font-semibold text-strong tabular-nums [overflow-wrap:anywhere]">{card.title}</p>
           <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
             <Chip tone={CARD_TONE[card.tone] ?? "neutral"}>{card.state}</Chip>
             {card.detail ? <span className="text-xs text-muted-foreground">{card.detail}</span> : null}
@@ -411,7 +420,7 @@ function Note({ note, canRemove }: { note: NoteItem; canRemove: boolean }) {
           ) : null}
         </span>
       </div>
-      <p className="text-[15px] leading-[22px] font-normal whitespace-pre-wrap text-strong [overflow-wrap:anywhere]">
+      <p className="text-sm leading-5 font-normal whitespace-pre-wrap text-strong [overflow-wrap:anywhere]">
         {parts.map((part, i) =>
           part.startsWith("@") && firsts.includes(part.slice(1).toLowerCase()) ? (
             <mark key={i} className="rounded bg-brand-500/15 px-0.5 font-medium text-brand-300">
@@ -439,7 +448,7 @@ function DraftCard({ draft, thread, editing, onSettled, onEdit }: { draft: Draft
   const [done, setDone] = useState<string | null>(null);
   const cost = thread.pricePerSegment !== null ? draft.segments * thread.pricePerSegment : null;
   return (
-    <li data-draft={draft.approvalId} className="mt-4 w-full max-w-[min(92%,34rem)] justify-self-end rounded-2xl border border-dashed border-brand-500/50 bg-card p-3" aria-label={`Draft from the ${draft.agent} agent`}>
+    <li data-draft={draft.approvalId} className="mt-4 w-full max-w-[min(92%,34rem)] justify-self-end rounded-2xl border border-[var(--panel-border)] bg-card p-3 shadow-[0_1px_3px_rgba(33,26,53,0.06)]" aria-label={`Draft from the ${draft.agent} agent`}>
       <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-2xs">
         <span className="inline-flex items-center gap-1 font-medium text-brand-300">
           <SparklesIcon aria-hidden className="size-3" />
@@ -448,7 +457,7 @@ function DraftCard({ draft, thread, editing, onSettled, onEdit }: { draft: Draft
         <span className={cn("rounded-full px-2 py-px font-medium", done ? "bg-muted text-muted-foreground" : "bg-warning/10 text-warning-foreground")}>{done ? "Decided" : editing ? "Editing below" : "Waiting for OK"}</span>
       </div>
       {draft.summary ? <p className="mb-1.5 text-xs text-muted-foreground">{draft.summary}</p> : null}
-      <p className="rounded-xl bg-muted/60 px-3 py-2 text-[15px] leading-[22px] font-normal whitespace-pre-wrap text-strong [overflow-wrap:anywhere]">{draft.body}</p>
+      <p className="rounded-xl bg-[#eee8ff] px-3 py-2 text-sm leading-5 font-normal whitespace-pre-wrap text-[#211a35] [overflow-wrap:anywhere] dark:bg-brand-500/[0.18] dark:text-strong">{draft.body}</p>
       <p className="mt-1.5 text-2xs text-muted-foreground tabular-nums">
         {draft.segments} segment{draft.segments === 1 ? "" : "s"}
         {cost !== null ? ` · about ${formatUnits(cost)} to send` : ""} · not sent

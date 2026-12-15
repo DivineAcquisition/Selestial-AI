@@ -233,7 +233,7 @@ export const Composer = forwardRef<
             }}
             className={cn(
               "inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
-              mode === m ? (m === "note" ? "bg-amber-500/15 text-amber-800 dark:text-amber-200" : "bg-brand-500/10 text-strong") : "text-muted-foreground hover:text-strong",
+              mode === m ? (m === "note" ? "bg-amber-500/15 text-amber-800 dark:text-amber-200" : "bg-(--inbox-fill) text-strong") : "text-muted-foreground hover:text-strong",
             )}
           >
             {m === "note" ? <Lock aria-hidden className="size-3.5" /> : <SendIcon aria-hidden className="size-3.5" />}
@@ -283,7 +283,7 @@ export const Composer = forwardRef<
         )
       ) : null}
 
-      <div className={cn("relative rounded-xl border bg-(--field-bg) transition-[border-color,box-shadow] duration-150 focus-within:ring-2 motion-reduce:transition-none", isNote ? "border-amber-600/60 focus-within:border-amber-600 focus-within:ring-amber-500/25" : "border-field focus-within:border-brand-500 focus-within:ring-brand-500/25")}>
+      <div className={cn("relative rounded-xl border bg-(--field-bg) shadow-[0_1px_2px_rgba(33,26,53,0.05)] transition-[border-color,box-shadow] duration-150 focus-within:ring-2 motion-reduce:transition-none", isNote ? "border-amber-600/60 focus-within:border-amber-600 focus-within:ring-amber-500/25" : "border-field focus-within:border-brand-500 focus-within:ring-brand-500/25")}>
         {photo ? (
           <div className="flex items-center gap-2 border-b border-border p-2">
             {/* eslint-disable-next-line @next/next/no-img-element -- a local preview of the attached photo */}
@@ -338,7 +338,7 @@ export const Composer = forwardRef<
           }}
           placeholder={isNote ? "Write a note. @name tells a teammate." : thread.optedOut ? "They opted out. Texts to this number are not sent." : `Text ${thread.firstName ?? thread.name}…`}
           maxLength={MAX + 200}
-          className="block max-h-[40vh] min-h-16 w-full [@media(max-height:32rem)]:min-h-11 resize-none bg-transparent px-3 py-2.5 text-base leading-[22px] font-normal text-strong outline-none placeholder:text-placeholder sm:text-[15px]"
+          className="block max-h-[40vh] min-h-16 w-full [@media(max-height:32rem)]:min-h-11 resize-none bg-transparent px-3 py-2.5 text-base leading-[22px] font-normal text-strong outline-none placeholder:text-muted-foreground sm:text-sm sm:leading-5"
           aria-describedby={`compose-help-${conversationId}`}
         />
         {matches.length > 0 ? (

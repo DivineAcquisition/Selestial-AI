@@ -449,6 +449,9 @@ export async function run({ browser, base, shots, failures }) {
           bubbleIn: read("[data-bubble='in'] p", "bubble"),
           bubbleAutomated: read("[data-bubble='automated'] p", "bubble"),
           messageTime: read("[data-bubble] time"),
+          // The time inside each kind of bubble is 12px text on the bubble's own fill: it needs 4.5:1 too.
+          timeIn: (() => { const t = document.querySelector("[data-bubble='in'] time"); return t ? ratio(getComputedStyle(t).color, blend(t.closest("div"))) : null; })(),
+          timeAutomated: (() => { const t = document.querySelector("[data-bubble='automated'] time"); return t ? ratio(getComputedStyle(t).color, blend(t.closest("div"))) : null; })(),
           detailsHeading: read("aside[aria-label='Details'] h4"),
           composer: read("#compose-conv_hannah"),
           interLoaded: document.fonts.check('15px "Inter Variable"'),
@@ -471,29 +474,32 @@ export async function run({ browser, base, shots, failures }) {
         if (!el) return null;
         const s = getComputedStyle(el);
         const bg = getComputedStyle(el.closest("div")).backgroundColor;
-        return { size: s.fontSize, line: s.lineHeight, weight: s.fontWeight, color: s.color, background: bg, contrast: ratio(s.color, bg) };
+        const t = el.closest("div").querySelector("time");
+        return { size: s.fontSize, line: s.lineHeight, weight: s.fontWeight, color: s.color, background: bg, contrast: ratio(s.color, bg), timeContrast: t ? ratio(getComputedStyle(t).color, bg) : null };
       }, contrast);
       metrics[`type-${theme}-${size}`] = m;
       const px = (v) => parseFloat(v ?? "0");
       const check = (label, ok, value) => { if (!ok) fail(`type ${theme} ${size}: ${label} is ${JSON.stringify(value)}`); };
       if (size === "1440") {
-        check("the title size", px(m.title?.size) >= 26 && px(m.title?.size) <= 30, m.title?.size);
-        check("the title weight", Number(m.title?.weight) >= 600 && Number(m.title?.weight) <= 620, m.title?.weight);
-        check("the title tracking", px(m.title?.tracking) < 0, m.title?.tracking);
-        check("the thread name", px(m.threadName?.size) >= 14 && px(m.threadName?.size) <= 16 && Number(m.threadName?.weight) >= 540 && Number(m.threadName?.weight) <= 620, m.threadName);
+        // The heading sits in the list pane, at a messaging app's size: 18px semibold.
+        check("the title size", px(m.title?.size) === 18, m.title?.size);
+        check("the title weight", Number(m.title?.weight) === 600, m.title?.weight);
+        check("the thread name", px(m.threadName?.size) >= 14 && px(m.threadName?.size) <= 16 && Number(m.threadName?.weight) === 600, m.threadName);
         check("the row name", px(m.rowName?.size) === 14, m.rowName);
         check("the preview", px(m.preview?.size) === 13 && px(m.preview?.line) === 18, m.preview);
         check("the row time", px(m.rowTime?.size) === 12 && /tabular-nums/.test(m.rowTime?.numeric ?? ""), m.rowTime);
         check("the details heading", px(m.detailsHeading?.size) >= 14 && px(m.detailsHeading?.size) <= 16, m.detailsHeading);
-        check("the composer on a desk", px(m.composer?.size) === 15, m.composer?.size);
+        check("the composer on a desk", px(m.composer?.size) === 14, m.composer?.size);
+        check("the row name's weight", [500, 600].includes(Number(m.rowName?.weight)), m.rowName?.weight);
       } else {
         check("the composer on a phone", px(m.composer?.size) === 16, m.composer?.size);
       }
       for (const [label, b] of [["incoming text", m.bubbleIn], ["automated text", m.bubbleAutomated], ["a person's reply", m.bubbleHuman]]) {
-        check(`${label} size`, px(b?.size) === 15 && px(b?.line) === 22 && Number(b?.weight) === 440, b);
+        check(`${label} size`, px(b?.size) === 14 && px(b?.line) === 20 && Number(b?.weight) === 400, b);
         check(`${label} contrast`, (b?.contrast ?? 0) >= 4.5, b?.contrast);
       }
       check("the focused reply field's edge", m.composerFocusBorder !== m.composerBorder && /104, 56, 239/.test(m.composerFocusBorder ?? ""), [m.composerBorder, m.composerFocusBorder]);
+      for (const [label, value] of [["incoming", m.timeIn], ["automated", m.timeAutomated], ["a person's reply", m.bubbleHuman?.timeContrast]]) check(`the time inside ${label} bubbles`, (value ?? 0) >= 4.5, value);
       check("the message time", px(m.messageTime?.size) === 12 && /tabular-nums/.test(m.messageTime?.numeric ?? ""), m.messageTime);
       check("the font", m.interLoaded && /Inter Variable/.test(m.bubbleIn?.family ?? ""), { loaded: m.interLoaded, family: m.bubbleIn?.family });
       await page.evaluate(() => { window.history.replaceState(null, "", "/app/inbox?screen=inbox&c=conv_hannah"); });

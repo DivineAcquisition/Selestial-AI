@@ -11,8 +11,8 @@ data doesn't supply yet. The backend, the messaging providers and stored records
 | `src/components/app/screens/inbox/frame.tsx` (new) | `InboxFrame`, the frame Texts and Email share: list, conversation, details, sized from `@container/main` (one pane below 48rem, two to 68rem, three from 68rem; tracks fixed after that). Owns the list's scroller so Back returns to the same place. `useShown`: whether a pane is really on screen. |
 | `src/components/app/screens/inbox.tsx` | Texts on the frame; compact heading with the verified "N conversations need you"; queue and search above the list; opening pushes `?c=` once so Back pops it; read marking and presence only while the conversation is on screen; drafts settled on this screen leave the thread at once. |
 | `src/components/app/screens/inbox/list.tsx` | `QueueMenu` (all nine views, counts, keyboard menu) replaces the views rail and chips; rows with 38px avatars, 14px name, 12px time, 13px preview and one leading reason (`rowReason`), with the rest in the row's spoken description. |
-| `src/components/app/screens/inbox/thread.tsx` | Compact header (who answers, channel and provider, record kind); bubbles at 15/22 with distinct human, automated, incoming and note treatments; record cards led by day/time or amount with state beside it and a mark per kind; the draft card's pending state, cost and edit lock; one scroll controller with "Jump to latest". |
-| `src/components/app/screens/inbox/composer.tsx` | Reply and Internal note keep separate unsent words per conversation; a note can only be added as a note; a draft being edited that is decided elsewhere holds "Send my version"; 16px field on phones, 15px on a desk; stronger field edge and focus ring. |
+| `src/components/app/screens/inbox/thread.tsx` | Compact header (who answers, channel and provider, record kind); bubbles at 14/20 (third pass; 15/22 before) with distinct human, automated, incoming and note treatments; record cards led by day/time or amount with state beside it and a mark per kind; the draft card's pending state, cost and edit lock; one scroll controller with "Jump to latest". |
+| `src/components/app/screens/inbox/composer.tsx` | Reply and Internal note keep separate unsent words per conversation; a note can only be added as a note; a draft being edited that is decided elsewhere holds "Send my version"; 16px field on phones, 14px on a desk; stronger field edge and focus ring. |
 | `src/components/app/screens/inbox/details.tsx` | Quiet profile and thin-rule sections; per-kind record sections; unknown numbers and numbers on several records say so and list the actual records. |
 | `src/components/app/screens/email-inbox.tsx` | Email on the same frame: `?thread=` drives the open conversation (pushed on a phone, so Back returns), subject-led message stack, details pane (addresses, links, owner reason, files with their checks), reply composer at the bottom, read only when on screen. |
 | `src/components/app/settings/managed-email-ui.test.tsx`, `src/components/app/screens/inbox/inbox-screen.test.tsx` | Updated and extended for the above. |
@@ -46,6 +46,30 @@ bottom, and "Jump to latest" while scrolled up; failed send and Send again; a bl
 a photo still being fetched; lost access; empty, filtered-empty and no-match states; computed type sizes, weights,
 tracking, tabular numerals, the loaded Inter Variable face, text contrast on every bubble kind, and the focused
 field edge in both themes; 200% zoom; reduced motion.
+
+## The look, third pass: closer to a messaging app
+
+Made to match two messaging-app references the user supplied. Every change is scoped to the Inbox frame:
+
+- **Heading.** Moved into the list pane: "Inbox", a Texts / Email switch, the verified count and Ask AI. The page-title band is gone, so the frame is the page.
+- **Type.**
+  - Weights are 400 / 500 / 600 instead of the app's 440 / 540 / 620. They're set by re-defining the weight variables on `[data-inbox-frame]`; nothing global changes.
+  - Messages, drafts and notes are 14/20 (previously 15/22). The composer is 14px on a desk and 16px on a phone.
+  - The heading is 18px semibold.
+- **Edges and fills.**
+  - Panel edges are `#e8eaf0` and control edges `#e1e4eb`.
+  - Supporting text is `#646b7a`.
+  - The search box is a filled field with no outline at rest.
+  - The selected row is a quiet grey, with no purple bar.
+- **One accent.**
+  - Your replies are the solid brand colour with white text, and agent texts a pale tint of it.
+  - The draft card has a plain edge, with its body in the agent tint.
+  - The "New" line is grey.
+  - "Take over" is an outline button. Approve and Send stay the only filled buttons.
+- **Time inside the bubble.** Each bubble shows its time and delivery inside. A failed delivery says so outside the bubble, with its reason.
+- **Details.** A record's day and time sit on separate lines, with the service or state beneath.
+
+Checks: text and time contrast inside every bubble kind is at least 4.5:1 in both themes (time inside your reply: 5.1:1; incoming: 4.9:1). The browser checks assert the new sizes and weights.
 
 ## Record data added in the second pass
 

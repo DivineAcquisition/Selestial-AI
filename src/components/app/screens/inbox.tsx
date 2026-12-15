@@ -8,15 +8,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AskAbout } from "@/components/app/agentic";
 import { useCompany } from "@/components/app/company";
 import { EmailInbox } from "@/components/app/screens/email-inbox";
-import { PageHeader as SharedPageHeader } from "@/components/app/layout";
 import { Panel } from "@/components/app/shell";
 import { useNow } from "@/components/app/use-now";
 import { MessagesSquare } from "@/components/icons";
-import { Button } from "@/components/ui/button";
 import { Sheet, SheetPopup, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { messageOf } from "@/lib/app/request-error";
 import { useQuietly } from "@/lib/app/report-failure";
+import { cn } from "@/lib/utils";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -32,7 +31,7 @@ const VIEW_IDS = new Set<string>(["needs_you", "mine", "agents", "review", "exte
 
 type Tab = "texts" | "email";
 
-/** Texts or Email, kept in the address (?tab=email) like the rest of the Inbox's place. */
+/** Texts or Email, kept in the address (?tab=email) like the rest of the Inbox's place. A two-part switch. */
 function InboxTabs({ tab }: { tab: Tab }) {
   const choose = (next: Tab) => {
     const url = new URL(window.location.href);
@@ -42,19 +41,43 @@ function InboxTabs({ tab }: { tab: Tab }) {
     window.history.replaceState(null, "", url.toString());
   };
   return (
-    <div role="tablist" aria-label="Conversations" className="flex gap-1">
+    <div role="tablist" aria-label="Conversations" className="inline-flex shrink-0 rounded-lg bg-(--inbox-fill) p-0.5">
       {(["texts", "email"] as const).map((value) => (
-        <Button key={value} role="tab" size="sm" variant={tab === value ? "secondary" : "ghost"} aria-selected={tab === value} onClick={() => choose(value)}>
+        <button
+          key={value}
+          type="button"
+          role="tab"
+          aria-selected={tab === value}
+          onClick={() => choose(value)}
+          className={cn(
+            "h-7 rounded-md px-2.5 text-xs font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-brand-500/60 motion-reduce:transition-none",
+            tab === value ? "bg-card text-strong shadow-[0_1px_2px_rgba(33,26,53,0.08)]" : "text-muted-foreground hover:text-strong",
+          )}
+        >
           {value === "texts" ? "Texts" : "Email"}
-        </Button>
+        </button>
       ))}
     </div>
   );
 }
 
-/** The Inbox's heading: compact, so the conversation keeps the room. `count` is a figure the query returned, or nothing. */
-function InboxHeader({ count, actions }: { count?: string | null; actions: React.ReactNode }) {
-  return <SharedPageHeader title="Inbox" lead={count ?? undefined} actions={actions} className="mb-3 items-center" />;
+/**
+ * The Inbox's heading, at the top of the list pane: the name, Texts or Email, and the verified count with the way to
+ * ask Selestial AI. The frame takes the whole page, so the conversations keep the room a page title used to take.
+ */
+function InboxHeader({ count, tab, ask }: { count?: string | null; tab: Tab; ask: string }) {
+  return (
+    <div className="grid gap-1">
+      <div className="flex items-center justify-between gap-2">
+        <h1 className="text-lg leading-6 font-semibold tracking-[-0.01em] text-strong">Inbox</h1>
+        <InboxTabs tab={tab} />
+      </div>
+      <div className="flex min-h-5 items-center justify-between gap-2 text-xs text-muted-foreground">
+        <span className="min-w-0 truncate">{count ?? ""}</span>
+        <AskAbout prompt={ask} label="Ask AI" variant="link" className="shrink-0" />
+      </div>
+    </div>
+  );
 }
 
 /**
@@ -68,20 +91,11 @@ export function ConversationsScreen() {
   if (tab === "email") {
     return (
       <EmailInbox
-        header={
-          <InboxHeader
-            actions={
-              <>
-                <InboxTabs tab="email" />
-                <AskAbout prompt="Which email conversations are waiting on us, and what should I reply first?" />
-              </>
-            }
-          />
-        }
+        header={<InboxHeader tab="email" ask="Which email conversations are waiting on us, and what should I reply first?" />}
       />
     );
   }
-  return <TextConversations tabs={<InboxTabs tab="texts" />} />;
+  return <TextConversations />;
 }
 
 /**
@@ -89,7 +103,7 @@ export function ConversationsScreen() {
  * conversation, and who the person is), one at a time on a phone. The open conversation and the view are in the
  * address (?c=, ?view=), so a link opens the same place and the phone's Back returns to the list.
  */
-function TextConversations({ tabs }: { tabs: React.ReactNode }) {
+function TextConversations() {
   const { companyId } = useCompany();
   const overview = useQuery(api.inbox.overview, { companyId });
   const params = useSearchParams();
@@ -189,19 +203,15 @@ function TextConversations({ tabs }: { tabs: React.ReactNode }) {
   const header = (
     <InboxHeader
       count={overview && overview.rows.length > 0 ? (needYou ? `${needYou} ${needYou === 1 ? "conversation needs" : "conversations need"} you` : "Nothing needs you right now") : null}
-      actions={
-        <>
-          {tabs}
-          <AskAbout prompt={ASK} />
-        </>
-      }
+      tab="texts"
+      ask={ASK}
     />
   );
 
   if (overview === undefined) {
     return (
       <>
-        {header}
+        <div className="mb-3 max-w-[19rem]">{header}</div>
         <div className="grid h-[calc(100dvh-var(--app-chrome-height)-var(--app-bottom-bar)-var(--app-dock-clearance)-6rem)] min-h-[20rem] gap-3 @3xl/main:grid-cols-[19rem_minmax(0,1fr)]">
           <Skeleton className="rounded-2xl" />
           <Skeleton className="hidden rounded-2xl @3xl/main:block" />
@@ -213,7 +223,7 @@ function TextConversations({ tabs }: { tabs: React.ReactNode }) {
   if (overview.rows.length === 0) {
     return (
       <>
-        {header}
+        <div className="mb-3 max-w-[19rem]">{header}</div>
         <Panel>
           <div className="grid justify-items-center gap-2 py-10 text-center">
             <MessagesSquare aria-hidden className="size-8 text-brand-500" />

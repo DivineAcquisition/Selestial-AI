@@ -117,18 +117,19 @@ function RecordSection({ record, several }: { record: ContextRecord; several: bo
       ) : null}
       {record.kind === "customer" ? (
         <dl className="grid gap-2 text-xs">
-          <Fact icon={<CalendarIcon aria-hidden className="size-3" />} label="Next visit" value={record.upcoming ? `${record.upcoming.when} · ${record.upcoming.title}` : "None booked"} />
-          <Fact icon={<HistoryIcon aria-hidden className="size-3" />} label="Last visit" value={record.last ? `${record.last.when} · ${record.last.title}` : "None yet"} />
+          <Fact icon={<CalendarIcon aria-hidden className="size-3" />} label="Next visit" value={record.upcoming ? stacked(record.upcoming.when) : "None booked"} sub={record.upcoming?.title} />
+          <Fact icon={<HistoryIcon aria-hidden className="size-3" />} label="Last visit" value={record.last ? stacked(record.last.when) : "None yet"} sub={record.last?.title} />
           <Fact icon={<ReceiptIcon aria-hidden className="size-3" />} label="Balance due" value={record.owedCents > 0 ? money(record.owedCents) : "Nothing owed"} strong={record.owedCents > 0} />
           {record.quote ? (
             <Fact
               icon={<FileText aria-hidden className="size-3" />}
               label="Quote"
-              value={`${record.quote.total}${record.quote.first ? ` a visit, first visit ${record.quote.first}` : ""} · ${record.quote.state}${record.quote.expires ? ` · good until ${record.quote.expires}` : ""}`}
+              value={`${record.quote.total} a visit${record.quote.first ? `, first visit ${record.quote.first}` : ""}`}
+              sub={`${record.quote.state}${record.quote.expires ? ` · good until ${record.quote.expires}` : ""}`}
               strong={record.quote.tone === "warning" || record.quote.tone === "bad"}
             />
           ) : null}
-          {record.booking ? <Fact icon={<CheckCircle2 aria-hidden className="size-3" />} label="Booking" value={`${record.booking.when} · ${record.booking.state}`} strong={record.booking.tone === "warning"} /> : null}
+          {record.booking ? <Fact icon={<CheckCircle2 aria-hidden className="size-3" />} label="Booking" value={stacked(record.booking.when)} sub={record.booking.state} strong={record.booking.tone === "warning"} /> : null}
         </dl>
       ) : record.kind === "applicant" ? (
         <dl className="grid gap-2 text-xs">
@@ -138,7 +139,7 @@ function RecordSection({ record, several }: { record: ContextRecord; several: bo
         </dl>
       ) : record.kind === "cleaner" ? (
         <dl className="grid gap-2 text-xs">
-          <Fact icon={<CalendarIcon aria-hidden className="size-3" />} label="Next visit" value={record.upcoming ? `${record.upcoming.when} · ${record.upcoming.title}` : "None accepted"} />
+          <Fact icon={<CalendarIcon aria-hidden className="size-3" />} label="Next visit" value={record.upcoming ? stacked(record.upcoming.when) : "None accepted"} sub={record.upcoming?.title} />
           <Fact
             icon={<BriefcaseBusiness aria-hidden className="size-3" />}
             label="Open offers"
@@ -153,12 +154,18 @@ function RecordSection({ record, several }: { record: ContextRecord; several: bo
   );
 }
 
-function Fact({ icon, label, value, strong }: { icon: React.ReactNode; label: string; value: string; strong?: boolean }) {
+/** "Fri, Dec 18 · 9:00 AM – 11:00 AM" as two lines in the narrow column: the server's words, broken at their own separator. */
+const stacked = (when: string) => when.replace(" · ", "\n");
+
+function Fact({ icon, label, value, sub, strong }: { icon: React.ReactNode; label: string; value: string; sub?: string | null; strong?: boolean }) {
   return (
-    <div className="grid grid-cols-[auto_5.5rem_minmax(0,1fr)] items-start gap-1.5">
+    <div className="grid grid-cols-[auto_4.75rem_minmax(0,1fr)] items-start gap-1.5">
       <span className="mt-0.5 text-muted-foreground">{icon}</span>
       <dt className="text-muted-foreground">{label}</dt>
-      <dd className={cn("tabular-nums", strong ? "font-medium text-warning-foreground" : "text-strong")}>{value}</dd>
+      <dd className="min-w-0">
+        <span className={cn("block whitespace-pre-line tabular-nums", strong ? "font-medium text-warning-foreground" : "text-strong")}>{value}</span>
+        {sub ? <span className="block text-muted-foreground">{sub}</span> : null}
+      </dd>
     </div>
   );
 }
@@ -184,7 +191,7 @@ function Ownership({ thread, overview }: { thread: Thread; overview: Overview })
       <p className="text-xs text-muted-foreground">Why: {thread.ownerReason}</p>
       <div className="flex flex-wrap gap-1.5">
         {!mine ? (
-          <Button size="xs" variant="primary" loading={busy} onClick={() => void run(() => takeOver({ companyId, conversationId }))}>
+          <Button size="xs" variant="outline" loading={busy} onClick={() => void run(() => takeOver({ companyId, conversationId }))}>
             Take over conversation
           </Button>
         ) : null}

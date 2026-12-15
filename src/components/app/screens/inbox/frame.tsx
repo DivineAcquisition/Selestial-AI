@@ -27,9 +27,9 @@ export function InboxFrame({
   showThread,
   className,
 }: {
-  /** The page heading. On a phone it gives way to an open conversation. */
+  /** The page heading, at the top of the list pane: the frame is the whole page, as in a messaging app. */
   header: React.ReactNode;
-  /** Above the list: the queue and search. Doesn't scroll. */
+  /** Under the heading: the queue and search. Doesn't scroll. */
   listHeader: React.ReactNode;
   list: React.ReactNode;
   listLabel: string;
@@ -59,24 +59,26 @@ export function InboxFrame({
         className,
       )}
     >
-      <div className={cn("shrink-0", showThread && "hidden @3xl/main:block")}>{header}</div>
       <div
         className={cn(
           "grid min-h-0 min-w-0 flex-1 grid-rows-[minmax(0,1fr)] overflow-hidden",
-          "rounded-2xl border border-[var(--panel-border)] bg-card",
+          "rounded-2xl border border-[var(--panel-border)] bg-card shadow-[0_1px_2px_rgba(33,26,53,0.04)]",
           "grid-cols-[minmax(0,1fr)] @3xl/main:grid-cols-[19rem_minmax(0,1fr)]",
           "@[68rem]/main:grid-cols-[19rem_minmax(0,1fr)_17rem]",
         )}
       >
         <section aria-label={listLabel} className={cn("min-h-0 min-w-0 flex-col border-[var(--panel-border)] @3xl/main:flex @3xl/main:border-e", showThread ? "hidden" : "flex")}>
-          <div className="shrink-0 border-b border-[var(--panel-border)] p-2.5">{listHeader}</div>
+          <div className="grid shrink-0 gap-2.5 px-3 pt-3 pb-2.5">
+            {header}
+            {listHeader}
+          </div>
           <div
             ref={scroller}
             onScroll={(event) => {
               // Read while the list is on screen: once hidden its position reads 0.
               if (event.currentTarget.offsetParent !== null) kept.current = event.currentTarget.scrollTop;
             }}
-            className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-1.5"
+            className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-2"
           >
             {list}
           </div>

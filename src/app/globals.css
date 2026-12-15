@@ -1891,6 +1891,41 @@
   }
 }
 
+/*
+ * ---------- The Inbox's quieter reading ----------
+ *
+ * The Inbox is read for hours at a stretch, three panes side by side. Inside its frame only (data-inbox-frame, from
+ * src/components/app/screens/inbox/frame.tsx) the operator tokens above step back to the weights and edges a
+ * messaging app uses: regular 400 / medium 500 / semibold 600, quieter panel and control edges, and a softer grey for
+ * supporting text that still passes AA on white and on the incoming bubble (#646b7a: 5.4:1 and 4.9:1). Fields are
+ * found by their fill rather than a dark outline. Nothing outside the frame changes; the dark theme keeps its own
+ * colours and takes the same weights.
+ */
+[data-inbox-frame] {
+  --font-weight-normal: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  font-weight: 400;
+  --inbox-fill: #f3f4f7;
+  --inbox-hover: #f6f7f9;
+  --inbox-selected: #eef0f4;
+}
+
+:root:not(.dark) [data-inbox-frame] {
+  --muted-foreground: #646b7a;
+  --panel-border: #e8eaf0;
+  --control-border: #e1e4eb;
+  --field-border: #d9dde5;
+  --field-border-hover: #b9bfcc;
+  --border: #e8eaf0;
+}
+
+:root.dark [data-inbox-frame] {
+  --inbox-fill: rgba(255, 255, 255, 0.06);
+  --inbox-hover: rgba(255, 255, 255, 0.04);
+  --inbox-selected: rgba(255, 255, 255, 0.08);
+}
+
 /* ---------- Workflow canvas (AI Elements on React Flow) ----------
    React Flow reads these variables before its own defaults, so the canvas
    follows the theme with no colorMode prop. Nothing here animates. */

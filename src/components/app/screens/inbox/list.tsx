@@ -77,9 +77,9 @@ export function SearchBox({ value, onChange }: { value: string; onChange: (value
         value={value}
         onChange={(event) => onChange(event.target.value)}
         placeholder="Search names, numbers, words"
-        className="h-9 w-full rounded-lg border border-field bg-(--field-bg) ps-8 pe-8 text-base sm:text-sm text-strong placeholder:text-placeholder focus-visible:border-brand-500/60 focus-visible:outline-2 focus-visible:outline-brand-500/30"
+        className="h-9 w-full rounded-lg border border-transparent bg-(--inbox-fill) ps-8 pe-8 text-base text-strong transition-colors duration-150 placeholder:text-muted-foreground hover:border-field focus-visible:border-brand-500/60 focus-visible:bg-card focus-visible:outline-2 focus-visible:outline-brand-500/25 motion-reduce:transition-none sm:text-[13px]"
       />
-      <kbd className="pointer-events-none absolute end-2 top-1/2 hidden -translate-y-1/2 rounded border border-border px-1 text-2xs text-muted-foreground sm:block">/</kbd>
+      <kbd className="pointer-events-none absolute end-2 top-1/2 hidden -translate-y-1/2 rounded border border-border bg-card px-1 text-2xs text-muted-foreground sm:block">/</kbd>
     </label>
   );
 }
@@ -143,11 +143,11 @@ export const ConversationRow = forwardRef<HTMLButtonElement, { row: Row; selecte
       data-conversation={row.conversationId}
       data-unread={row.unread || undefined}
       className={cn(
-        "group relative grid w-full grid-cols-[auto_minmax(0,1fr)] gap-x-3 rounded-xl py-2.5 ps-3.5 pe-3 text-left outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-brand-500/60 motion-reduce:transition-none",
-        selected ? (implicit ? "hover:bg-muted/70 @3xl/main:bg-brand-500/[0.09]" : "bg-brand-500/[0.09]") : "hover:bg-muted/70",
+        "group relative grid w-full grid-cols-[auto_minmax(0,1fr)] gap-x-3 rounded-lg px-2.5 py-2.5 text-left outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-brand-500/60 motion-reduce:transition-none",
+        // Chosen: a quiet grey, as a messaging app marks the open conversation. On a phone with none open, none is.
+        selected ? (implicit ? "hover:bg-(--inbox-hover) @3xl/main:bg-(--inbox-selected)" : "bg-(--inbox-selected)") : "hover:bg-(--inbox-hover)",
       )}
     >
-      {selected ? <span aria-hidden className={cn("absolute inset-y-2 start-0 w-[3px] rounded-full bg-brand-500", implicit && "hidden @3xl/main:block")} /> : null}
       <Avatar name={row.known ? row.name : ""} seed={row.address} here={row.here.length > 0} />
       <span className="min-w-0">
         <span className="flex items-baseline justify-between gap-2">
@@ -157,7 +157,7 @@ export const ConversationRow = forwardRef<HTMLButtonElement, { row: Row; selecte
           </span>
           <span className={cn("shrink-0 text-2xs tabular-nums", row.unread ? "font-medium text-strong" : "text-muted-foreground")}>{shortAgo(row.lastAt, now)}</span>
         </span>
-        <span className="mt-0.5 block truncate text-xs text-muted-foreground">
+        <span className={cn("mt-0.5 block truncate text-xs", row.unread ? "text-strong/80" : "text-muted-foreground")}>
           {typing ? (
             <span className="italic text-brand-300">{typing.name} is typing…</span>
           ) : row.preview ? (
@@ -170,7 +170,7 @@ export const ConversationRow = forwardRef<HTMLButtonElement, { row: Row; selecte
           )}
         </span>
         {reason ? (
-          <span className="mt-1.5 flex items-center gap-1.5" aria-hidden>
+          <span className="mt-1 flex items-center gap-1.5" aria-hidden>
             <Chip tone={reason.tone}>
               {reason.icon === "clock" ? <Clock aria-hidden className="size-3" /> : reason.icon === "alert" ? <TriangleAlert aria-hidden className="size-3" /> : reason.icon === "draft" ? <SparklesIcon aria-hidden className="size-3" /> : null}
               {reason.label}
