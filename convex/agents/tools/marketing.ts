@@ -91,7 +91,11 @@ export const MARKETING_TOOLS: AgentTool[] = [
         createdAt: ctx.now,
         updatedAt: ctx.now,
       });
-      return { ok: true, summary: problems.length ? `Saved a draft post. ${problems.length} unconfirmed claim${problems.length === 1 ? "" : "s"} must be fixed before it can be approved.` : "Saved a draft post for the Owner to approve.", result: { contentItemId: id, unconfirmedClaims: problems.map((p) => p.phrase) } };
+      const display = [{ kind: "records" as const, title: "Post for review", items: [{
+        title, subtitle: caption, badge: problems.length ? "Check claims" : "Draft",
+        href: `/app/agents/marketing/content-creative?view=plan&month=${day.slice(0,7)}`,
+      }] }];
+      return { ok: true, display, summary: problems.length ? `Saved a draft post. ${problems.length} unconfirmed claim${problems.length === 1 ? "" : "s"} must be fixed before it can be approved.` : "Saved a draft post for the Owner to approve.", result: { contentItemId: id, unconfirmedClaims: problems.map((p) => p.phrase) } };
     },
   }),
 ];

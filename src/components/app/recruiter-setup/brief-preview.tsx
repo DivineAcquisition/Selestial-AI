@@ -45,7 +45,7 @@ function BasedOn({ setup }: { setup: Setup }) {
   );
 }
 
-function ShareLink({ setup }: { setup: Setup }) {
+export function ShareLink({ setup }: { setup: Setup }) {
   const [copied, setCopied] = useState<boolean | null>(null);
   const url = setup.link.url;
   const applicants = setup.role?.applicants ?? 0;
@@ -89,7 +89,8 @@ export function BriefPreview({ setup, owner, goTab, ask }: { setup: Setup; owner
   const { companyId } = useCompany();
   const publish = useMutation(api.recruiterSetup.publish);
   const { busy, problem, run } = useSaving();
-  const [confirming, setConfirming] = useState(false);
+  const [reviewed, setReviewed] = useState<number | null>(null);
+  const confirming = reviewed === setup.revision;
   const [published, setPublished] = useState<number | null>(null);
   const role = setup.role;
   const part = (key: string) => role?.parts.find((row) => row.key === key);
@@ -183,7 +184,7 @@ export function BriefPreview({ setup, owner, goTab, ask }: { setup: Setup; owner
             <Button size="sm" variant="outline" disabled={!setup.application} onClick={() => goTab("application")}>
               <Eye aria-hidden /> Preview application
             </Button>
-            <Button size="sm" variant="primary" disabled={!canActivate || busy} onClick={() => setConfirming(true)}>
+            <Button size="sm" variant="primary" disabled={!canActivate || busy} onClick={() => setReviewed(setup.revision)}>
               <Rocket aria-hidden /> Publish application
             </Button>
             <Button size="sm" variant="outline" render={<Link href="/app/agents/recruiter/hiring-setup#inbox" />}>
@@ -211,14 +212,14 @@ export function BriefPreview({ setup, owner, goTab, ask }: { setup: Setup; owner
                   onClick={async () => {
                     const result = await run(() => publish({ companyId, expectedRevision: setup.revision }));
                     if (result?.ok) {
-                      setConfirming(false);
+                      setReviewed(null);
                       setPublished((result as { version: number }).version);
                     }
                   }}
                 >
                   Publish now
                 </Button>
-                <Button size="sm" variant="ghost" onClick={() => setConfirming(false)}>
+                <Button size="sm" variant="ghost" onClick={() => setReviewed(null)}>
                   Not yet
                 </Button>
               </div>

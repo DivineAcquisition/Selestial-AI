@@ -75,7 +75,7 @@ export function ApplicationPreview({ setup, ask, goTab }: { setup: Setup; ask: (
   const apply = async (ops: Parameters<typeof edit>[0]["ops"]) => {
     setNote(null);
     setRefused([]);
-    const result = await run(() => edit({ companyId, ops, expectedRevision: app.draftRevision }));
+    const result = await run(() => edit({ companyId, formId: app.formId, ops, expectedRevision: app.draftRevision }));
     if (result?.ok) {
       setNote((result as { done: string[] }).done.join("; ") || null);
       setRefused((result as { refused: string[] }).refused);
@@ -124,6 +124,7 @@ export function ApplicationPreview({ setup, ask, goTab }: { setup: Setup; ask: (
       <div className={cn("mx-auto w-full rounded-2xl border border-border bg-background p-4 shadow-sm", mode === "mobile" ? "max-w-[22rem]" : "max-w-none")}>
         <p className="text-center text-xs text-muted-foreground">What an applicant sees. Preview only.</p>
         <h3 className="mt-2 text-base font-semibold text-strong">{app.title.replace(/\{role\}/g, setup.role?.title ?? "this role").replace(/\{company\}/g, companyName)}</h3>
+        <p className="mt-1 text-sm text-muted-foreground">{setup.role?.parts.find(part => part.key === "location")?.value}</p>
         {app.sections.map((section) => (
           <div key={section.id} className="mt-4 grid gap-3">
             <h4 className="text-xs font-semibold text-muted-foreground">{section.title}</h4>
@@ -136,7 +137,7 @@ export function ApplicationPreview({ setup, ask, goTab }: { setup: Setup; ask: (
                       <input type="checkbox" checked={field.required} onChange={(event) => void apply([{ op: "set_required", match: idOf(field.key), required: event.target.checked }])} />
                       Required
                     </label>
-                    <RenameField field={field} onRename={(label) => apply([{ op: "rename_question", match: idOf(field.key), label }])} />
+                    <RenameField key={field.label} field={field} onRename={(label) => apply([{ op: "rename_question", match: idOf(field.key), label }])} />
                     <Button size="icon-xs" variant="ghost" aria-label={`Move "${field.label}" up`} disabled={index === 0 || busy} onClick={() => void apply([{ op: "move_question", match: idOf(field.key), direction: "up" }])}>
                       <ArrowUp aria-hidden />
                     </Button>

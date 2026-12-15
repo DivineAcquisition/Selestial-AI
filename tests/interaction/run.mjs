@@ -51,6 +51,7 @@ await build({
   build: { outDir: out, emptyOutDir: false, minify: false, sourcemap: false, rollupOptions: { input: path.join(here, "entry.tsx"), output: { entryFileNames: "app.js", format: "es" } } },
 });
 
+writeFileSync(path.join(out, "InterVariable.woff2"), readFileSync(path.join(root,"src/fonts/InterVariable.woff2")));
 const css = path.join(root, "src/app/globals.css");
 writeFileSync(path.join(out, "app.css"), (await postcss([tailwind({ base: root })]).process(readFileSync(css, "utf8"), { from: css })).css);
 const answers = JSON.parse(readFileSync(path.join(root, "tests/fixtures/playbookScreens.json"), "utf8"));
@@ -67,13 +68,14 @@ const own = { ...agents, "marketing:setup": { ...marketing, access: { ok: true }
 writeFileSync(
   path.join(out, "index.html"),
   `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<style>@font-face{font-family:Inter;src:url("/InterVariable.woff2")}html{--font-sans:Inter,sans-serif}</style>
 <link rel="icon" href="data:,"><link rel="stylesheet" href="/app.css"><script>window.__answers = Object.assign(${JSON.stringify(answers)}, ${JSON.stringify(own)}, ${JSON.stringify(variants)}[new URLSearchParams(location.search).get("answers")]); window.__calls = [];</script></head>
 <body class="min-h-screen bg-background font-sans text-foreground antialiased"><div data-app-text class="flex min-h-screen flex-col">
 <main class="@container/main mx-auto w-full max-w-(--app-width-wide) flex-1 px-app-gutter pt-6 pb-10"><div id="root"></div></main></div>
 <script type="module" src="/app.js"></script></body></html>`,
 );
 
-const TYPES = { ".js": "text/javascript", ".css": "text/css", ".html": "text/html", ".svg": "image/svg+xml", ".png": "image/png" };
+const TYPES = { ".woff2":"font/woff2", ".webp":"image/webp", ".js": "text/javascript", ".css": "text/css", ".html": "text/html", ".svg": "image/svg+xml", ".png": "image/png" };
 const server = createServer((request, response) => {
   const name = new URL(request.url ?? "/", "http://x").pathname;
   const file = name === "/" ? "index.html" : name.slice(1);
@@ -109,7 +111,7 @@ async function check(name, run, { viewport = { width: 1280, height: 900 }, reduc
     results.push(`ok   ${name}`);
   } catch (error) {
     results.push(`FAIL ${name}`);
-    failures.push(`${name}\n  ${String(error?.message ?? error).split("\n").join("\n  ")}`);
+    failures.push(`${name}\n${errors.join("\n")}\n  ${String(error?.message ?? error).split("\n").join("\n  ")}`);
     if (shots) await page.screenshot({ path: path.join(shots, `${name.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}.png`), fullPage: true }).catch(() => undefined);
   }
   await context.close();
@@ -1304,6 +1306,8 @@ await check("leaving: closing the tab with unsaved edits asks the browser to con
   await settles(() => seen, ["beforeunload"], "the browser's own confirmation");
 });
 
+const { checkWorkspaces } = await import("./check-workspaces.mjs");
+await checkWorkspaces({check,base,shots});
 await browser.close();
 server.close();
 console.log(results.join("\n"));

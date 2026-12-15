@@ -138,16 +138,41 @@ export const attachmentUrl = managerQuery({
 });
 
 /** Screening: submitted applications with their criteria, evidence, gaps and recommendation. */
+/** The same queue for the briefing, without loading every screening and contact. */
+export const waitingForReview = companyQuery({
+  args: {},
+  handler: async (ctx) => {
+    const waiting = await submittedApplications(ctx);
+    return Promise.all(waiting.map(async application => {
+      const person = await ctx.db.get(application.applicantId);
+      const role = application.needId && await ctx.db.get(application.needId);
+      return {
+        applicationId: application._id,
+        name: person?.companyId === ctx.companyId && !person.redactedAt ? person.name : null,
+        role: role?.companyId === ctx.companyId ? role.title : application.roleSeen,
+        at: application.submittedAt ?? application.appliedAt,
+      };
+    }));
+  },
+});
+
+async function submittedApplications(ctx: Ctx) {
+  const applications = [];
+  for (const stage of ["application_submitted", "screening"] as const) {
+    const rows = await ctx.db.query("applications")
+      .withIndex("by_company_stage", q => q.eq("companyId", ctx.companyId).eq("stage", stage))
+      .take(200);
+    applications.push(...rows);
+  }
+  return applications;
+}
+
 export const screeningQueue = companyQuery({
   args: {},
   handler: async (ctx) => {
     const out = [];
-    for (const stage of ["application_submitted", "screening"] as const) {
-      const rows = await ctx.db
-        .query("applications")
-        .withIndex("by_company_stage", (q) => q.eq("companyId", ctx.companyId).eq("stage", stage))
-        .take(200);
-      for (const application of rows) out.push({ ...(await row(ctx, application)), screening: await latestScreening(ctx, application) });
+    for (const application of await submittedApplications(ctx)) {
+      out.push({ ...(await row(ctx, application)), screening: await latestScreening(ctx, application) });
     }
     return out;
   },

@@ -107,7 +107,7 @@ export const SALES_TOOLS: AgentTool[] = [
         ok: true,
         summary: `Found ${found.length} waiting opportunit${found.length === 1 ? "y" : "ies"}.`,
         result: { opportunities: sorted },
-        display: sorted.length ? [{ kind: "records", title: "Waiting opportunities", items: sorted.slice(0, 8).map((o) => ({ title: o.title, subtitle: `Quiet for ${o.quietDays} day${o.quietDays === 1 ? "" : "s"}`, badge: o.stage, href: "/app/agents/sales/pipeline" })) }] : undefined,
+        display: sorted.length ? [{ kind: "records", title: "Waiting opportunities", items: sorted.slice(0, 8).map((o) => ({ title: o.title, subtitle: `Quiet for ${o.quietDays} day${o.quietDays === 1 ? "" : "s"}`, badge: o.stage, href: `/app/agents/sales/pipeline?open=${o.opportunityId}` })) }] : undefined,
       };
     },
   }),
@@ -129,6 +129,12 @@ export const SALES_TOOLS: AgentTool[] = [
       return {
         ok: true,
         summary: "Read the opportunity.",
+        display: [{ kind: "records", title: "Opportunity", items: [{
+          title: opportunity.title,
+          subtitle: quote ? `${quoteService(quote)} · quoted ${formatCents(quoteTotal(quote))}` : "No quote attached",
+          badge: opportunity.agent.stage,
+          href: `/app/agents/sales/pipeline?open=${opportunity._id}`,
+        }] }],
         result: {
           stage: opportunity.agent.stage,
           channel: opportunity.agent.channel,

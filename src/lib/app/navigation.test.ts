@@ -76,6 +76,32 @@ const KEBAB = /^[a-z]+(-[a-z]+)*$/;
 const duplicates = (values: string[]) => values.filter((value, index) => values.indexOf(value) !== index);
 
 describe("the navigation definition", () => {
+  const tabs = {
+    marketing: "campaigns content-creative results setup",
+    prospector: "accounts conversations activity strategy",
+    sales: "pipeline internal-booking quotes-proposals follow-ups calls-messages booking-forms playbook",
+    retention: "needs-attention recovery continuity-renewals re-engagement playbook",
+    dispatch: "dispatch-board schedule offers-coverage live-jobs action-links playbook",
+    quality: "reviews cases corrections standards insights playbook",
+    "customer-care": "requests follow-ups care-setup",
+    recruiter: "applicants interviews forms hiring-setup",
+  };
+  it.each(AGENTS)("keeps $label links, active ownership, role visibility and release gates", agent => {
+    const root = "/app/agents/" + agent.id;
+    const released = agent.id !== "prospector";
+    expect(linkTo(agent.id)).toBe(released ? root : null);
+    expect(activeFor(root)).toMatchObject({agent:agent.id,tab:null});
+    expect(agent.tabs.map(tab => tab.id)).toEqual(tabs[agent.id].split(" "));
+    for (const tab of agent.tabs) {
+      const address = root + "/" + tab.id;
+      expect(tab.path).toBe(address);
+      expect(linkTo(agent.id + "." + tab.id)).toBe(released ? address : null);
+      expect(tab.availability.status).toBe(released ? "live" : "planned");
+      for (const role of ["owner", "manager", "office"] as const) expect(mayShow(tab, role)).toBe(true);
+      expect(activeFor(address + "?open=demo")).toMatchObject({ agent:agent.id, tab:tab.id });
+      expect(breadcrumbsFor(address).at(-1)).toEqual({label:tab.label, href:released ? address : null});
+    }
+  });
   it("has the departments, agents and work tabs the owner set, in that order", () => {
     const built: Record<string, Record<string, string[]>> = {};
     for (const department of DEPARTMENTS) {

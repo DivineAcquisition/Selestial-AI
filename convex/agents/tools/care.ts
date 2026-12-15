@@ -66,6 +66,12 @@ export const CARE_TOOLS: AgentTool[] = [
       return {
         ok: true,
         summary: "Read the request.",
+        display: [{ kind: "records", title: "Client request", items: [{
+          title: customer?.name ?? "Client",
+          subtitle: request.blocker ?? request.summary,
+          badge: request.status.replaceAll("_", " "),
+          href: `/app/agents/customer-care/requests?open=${request._id}`,
+        }] }],
         result: {
           status: request.status,
           category: request.category,

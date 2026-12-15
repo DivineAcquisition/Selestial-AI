@@ -2,6 +2,7 @@
  * The interaction harness's page: real screens and dialogs, mounted in a real browser over fixtures, with
  * "convex/react" and "next/*" replaced by the stand-ins in ./mocks (see run.mjs). `?screen=` picks one.
  */
+import { prepareWorkspace, WorkspaceDemo } from "./workspaces";
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -121,6 +122,7 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   payment: () => <FinanceDemo kind="payment" />,
   refund: () => <FinanceDemo kind="refund" />,
   fields: () => <FieldsDemo />,
+  workspace: () => <WorkspaceDemo/>,
   sales: () => <SalesPlaybookScreen />,
   retention: () => <RetentionPlaybookScreen />,
   dispatch: () => <DispatchPlaybookScreen />,
@@ -143,4 +145,8 @@ const role = (new URLSearchParams(window.location.search).get("role") ?? "owner"
 const render = SCREENS[screen];
 const host = document.getElementById("root");
 if (!host || !render) throw new Error(`No screen called ${screen}`);
+if (screen === "workspace") {
+  document.body.replaceChildren(host);
+  prepareWorkspace();
+}
 createRoot(host).render(<CompanyProvider company={{ companyId: "c" as never, name: "Alpha Cleaning", timezone: "America/Chicago", role }}>{render()}</CompanyProvider>);

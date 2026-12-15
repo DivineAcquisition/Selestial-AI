@@ -7,6 +7,7 @@
  * Each agent also has a feed thread, where it posts what it did or wants approved on its own (agents/chat/feed.ts).
  * Chat threads are private to the person; a feed is read by every manager who may use that agent.
  */
+import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
 
 import type { Id } from "./_generated/dataModel";
@@ -45,10 +46,10 @@ async function readAt(ctx: QueryCtx & Access, threadId: Id<"agentThreads">): Pro
 
 /** Every agent, with whether this person can talk to it now, its feed and whether anything is unread. */
 export const agents = companyQuery({
-  args: {},
-  handler: async (ctx) => {
+  args: { agent: v.optional(agentValidator) },
+  handler: async (ctx, { agent: selected }) => {
     const out = [];
-    for (const agent of AGENTS) {
+    for (const agent of selected ? [selected] : AGENTS) {
       if (!mayUse(ctx, agent)) continue;
       const state = await availability(ctx, ctx, agent);
       // Office staff chat with agents for their own requests; what an agent did on its own (its feed) stays with managers.
@@ -99,6 +100,21 @@ export const threads = companyQuery({
   },
 });
 
+/** Workspace history is scoped before pagination, so a busy agent cannot crowd out another. */
+export const history = companyQuery({
+  args: { agent: agentValidator, paginationOpts: paginationOptsValidator },
+  handler: async (ctx, { agent, paginationOpts }) => {
+    if (!mayUse(ctx, agent)) notFound();
+    const result = await ctx.db.query("agentThreads")
+      .withIndex("by_member_agent_last", q => q.eq("companyId", ctx.companyId).eq("memberId", ctx.member._id).eq("agent", agent))
+      .order("desc").paginate({ ...paginationOpts, numItems: Math.min(40, paginationOpts.numItems) });
+    const page = await Promise.all(result.page.map(async row => ({
+      id: row._id, title: row.title, lastAt: row.lastAt, unread: row.lastAt > await readAt(ctx, row._id),
+    })));
+    return { ...result, page };
+  },
+});
+
 /** How many threads have something this person hasn't read: the launcher's dot. */
 export const unread = companyQuery({
   args: {},
@@ -134,7 +150,7 @@ type Step = {
   why: string | null;
   input: string | null;
   output: string | null;
-  display: (Display | { kind: "images"; title?: string; urls: string[] })[];
+  display: (Exclude<Display, { kind: "images" }> | { kind: "images"; title?: string; urls: string[] })[];
   approval: { id: Id<"approvals">; status: string; summary: string } | null;
   at: number;
   /** A tool step in plain words (stepWords.ts); null for a model turn or a note. */
@@ -152,9 +168,10 @@ async function displayOf(ctx: QueryCtx, json: string | undefined): Promise<Step[
     return [];
   }
   const out: Step["display"] = [];
+  if (!Array.isArray(parsed)) return [];
   for (const item of parsed) {
     if (item.kind !== "images") {
-      out.push(item);
+      if (["records", "stats", "chart", "plan"].includes(item.kind)) out.push(item);
       continue;
     }
     const urls: string[] = [];
@@ -210,10 +227,11 @@ async function runView(ctx: QueryCtx, companyId: Id<"companies">, runId: Id<"age
 }
 
 export const thread = companyQuery({
-  args: { threadId: v.id("agentThreads") },
+  args: { threadId: v.string(), agent: v.optional(agentValidator) },
   handler: async (ctx, args) => {
-    const thread = await readable(ctx, args.threadId);
-    if (!thread) return null;
+    const id = ctx.db.normalizeId("agentThreads", args.threadId);
+    const thread = id && await readable(ctx, id);
+    if (!thread || (args.agent && args.agent !== thread.agent)) return null;
     const rows = await ctx.db
       .query("agentThreadMessages")
       .withIndex("by_thread_created", (q) => q.eq("threadId", thread._id))
@@ -254,6 +272,7 @@ export const thread = companyQuery({
       name: AGENT_PROFILES[thread.agent].name,
       kind: thread.kind,
       title: thread.title,
+      recruiting: thread.agent === "recruiter" && ctx.role !== "office" ? thread.recruiting ?? null : null,
       available: state.ok,
       why: state.ok ? null : state.why,
       messages,

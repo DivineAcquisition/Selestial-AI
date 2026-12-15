@@ -409,7 +409,7 @@ function WorkspaceInner({ companyId, role, userId, businesses, onSwitch, support
       <ChatProvider userId={userId} companyId={companyId}>
         <HelpProvider enabled={!support}>
         <DetailProvider>
-        <AgentChatProvider>
+        <AgentChatProvider key={userId + ":" + companyId} support={!!support}>
           <SidebarStateProvider userId={userId} companyId={companyId}>
             <AppShell
               company={company.name}

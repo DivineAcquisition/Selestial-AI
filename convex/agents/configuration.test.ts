@@ -97,6 +97,62 @@ describe("configuration from Recruiter's chat", () => {
     expect(() => defineAction({ ...RECRUITER_SETUP_ACTIONS[1], id: "x", risk: "live", approval: "none" })).toThrow(/exact preview/);
   });
 
+  it("keeps one reviewed weekend application across chat, controls, publication and a role switch", async () => {
+    const w = await world();
+    const { companyId, as } = w;
+    const { revision } = await workspace(w);
+    resetMockAgentLLM([
+      { toolCalls: [{ name: "save_role_draft", input: { revision, kind: "residential", title: "Weekend cleaner", location: "Baltimore", openings: 2, engagement: "employee", requiredAvailability: "Saturday", responsibilities: "Clean homes." } }] },
+      { toolCalls: [{ name: "edit_application", input: { revision, ops: [
+        { op: "shorten" },
+        { op: "add_question", kind: "number", label: "Years of cleaning experience?" },
+        { op: "add_question", kind: "yes_no", label: "Available on Sunday?", required: true },
+      ] } }] },
+      { text: "Draft ready for review." },
+    ]);
+    const request = { companyId, agent: "recruiter" as const, text: "Create a short application for weekend cleaners in Baltimore. Ask about experience and availability.", clientKey: "weekend-application-01" };
+    const { threadId } = await as.mutation(api.agentChat.send, request);
+    await w.settle();
+    expect(await as.mutation(api.agentChat.send, request)).toMatchObject({ threadId, duplicate: true });
+    const first = await workspace(w);
+    const formId = first.application!.formId;
+    const needId = first.role!.needId;
+    expect(first.link.url).toBeNull();
+    expect(await as.query(api.agentChat.thread, {companyId, threadId, agent:"sales"})).toBeNull();
+    expect(await as.query(api.agentChat.thread, {companyId, threadId})).toMatchObject({recruiting:{formId,needId}});
+    expect((await as.query(api.agentChat.history, {companyId,agent:"recruiter",paginationOpts:{cursor:null,numItems:10}})).page.map(r=>r.id)).toEqual([threadId]);
+    await as.mutation(api.recruiterSetup.editApplication, {companyId,formId,expectedRevision:first.application!.draftRevision,ops:[{op:"add_question",kind:"text",label:"Preferred start date?"}]});
+    const direct = await workspace(w);
+    resetMockAgentLLM([
+      { toolCalls: [{ name: "edit_application", input: { revision:direct.revision, ops: [
+        { op:"set_required",match:"Available on Sunday?",required:false },
+        { op:"add_question",label:"Do you have reliable transportation?",kind:"yes_no" },
+      ] } }] },
+      { text:"Updated." },
+    ]);
+    await as.mutation(api.agentChat.send,{companyId,threadId,agent:"recruiter",text:"Make Sunday optional and add a question about reliable transportation."});
+    await w.settle();
+    const changed = await workspace(w);
+    expect(changed.application!.sections.flatMap(s=>s.fields)).toEqual(expect.arrayContaining([
+      expect.objectContaining({label:"Available on Sunday?",required:false}),
+      expect.objectContaining({label:"Preferred start date?"}),
+      expect.objectContaining({label:"Years of cleaning experience?"}),
+      expect.objectContaining({label:"Do you have reliable transportation?"}),
+    ]));
+    const publish = (expectedRevision:number)=>as.mutation(api.recruiterSetup.publish,{companyId,expectedRevision});
+    expect(await publish(direct.revision)).toMatchObject({ok:false,conflict:true});
+    expect(await publish(changed.revision)).toMatchObject({ok:true,version:1});
+    expect(await publish(changed.revision)).toMatchObject({ok:false});
+    expect(await as.query(api.applicationForms.get,{companyId,formId})).toMatchObject({form:{publishedVersion:1}});
+    const published=await workspace(w);
+    await as.mutation(api.recruiterSetup.open,{companyId,freshFrom:needId,expectedRevision:published.revision});
+    expect((await workspace(w)).role).toBeNull();
+    expect(await as.mutation(api.recruiterSetup.editApplication,{companyId,formId,ops:[]})).toMatchObject({ok:false,conflict:true});
+    await as.mutation(api.recruiterSetup.open,{companyId,needId});
+    expect((await workspace(w)).application).toMatchObject({formId,publishedVersion:1});
+    expect(await w.t.run(ctx=>ctx.db.query("sendIntents").collect())).toHaveLength(0);
+  });
+
   it("prepares the role draft the workspace shows, as the person who asked", async () => {
     const w = await world();
     const before = await workspace(w);

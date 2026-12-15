@@ -49,7 +49,14 @@ export const QUALITY_TOOLS: AgentTool[] = [
         ok: true,
         summary: photos.length ? `Read the visit's evidence and looked at ${Math.min(photos.length, MAX_TOOL_IMAGES)} photo${photos.length === 1 ? "" : "s"}.` : "Read the visit's evidence.",
         images: photos.slice(0, MAX_TOOL_IMAGES).map((p) => p.storageId),
-        display: photos.length ? [{ kind: "images", title: `Visit photos (${photos.length})`, storageIds: photos.slice(0, 12).map((p) => p.storageId) }] : undefined,
+        display: [
+          { kind: "records", title: "Visit evidence", items: assembled.sections.map(section => ({
+            title: section.title,
+            subtitle: section.gaps.map(gap => gap.what).join(" · ") || section.items.length+" recorded items",
+            href: `/app/agents/dispatch/dispatch-board?open=${job._id}`,
+          })) },
+          ...(photos.length ? [{ kind: "images" as const, title: `Visit photos (${photos.length})`, storageIds: photos.slice(0, 12).map((p) => p.storageId) }] : []),
+        ],
         result: {
           status: job.status,
           sections: assembled.sections.map((s) => ({

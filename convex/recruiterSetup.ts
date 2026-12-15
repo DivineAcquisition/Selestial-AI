@@ -132,13 +132,22 @@ export const workspace = companyQuery({
 
 /** Opens this member's workspace, or finds it. Opening it twice makes one. */
 export const open = managerMutation({
-  args: { needId: v.optional(v.id("hiringNeeds")) },
+  args: { needId: v.optional(v.id("hiringNeeds")), freshFrom: v.optional(v.id("hiringNeeds")), expectedRevision: v.optional(v.number()) },
   handler: async (ctx, args) => {
     assertRecruiter(ctx.company);
     const setup = await ensureSetup(asSetup(ctx));
-    if (args.needId) {
-      const need = await owned(ctx, args.needId);
-      await ctx.db.patch(setup._id, { needId: need._id, formId: need.formId, updatedAt: Date.now() });
+    if (args.freshFrom || args.needId) {
+      const { need, form } = await activeOf(ctx, setup);
+      const revision = workspaceRevision(setup, need, form);
+      if ((args.freshFrom && args.freshFrom !== need?._id) || (args.expectedRevision !== undefined && args.expectedRevision !== revision)) {
+        throw userError("The selected role changed. Review the current application first.");
+      }
+      // A draft form is normally attached at publish time. Keep it with the old draft across a switch.
+      if (need?.status === "draft" && form && !need.formId) await ctx.db.patch(need._id, { formId: form._id });
+      const next = args.needId ? await owned(ctx, args.needId) : null;
+      if (next?._id !== setup.needId) {
+        await ctx.db.patch(setup._id, { needId: next?._id, formId: next?.formId, sourceNote: undefined, rev: revision + 1, updatedAt: Date.now() });
+      }
     }
     return { setupId: setup._id };
   },
@@ -199,6 +208,7 @@ export const setPay = ownerMutation({
 
 export const editApplication = managerMutation({
   args: {
+    formId: v.optional(v.id("applicationForms")),
     expectedRevision: v.optional(v.number()),
     ops: v.array(
       v.union(
@@ -214,6 +224,9 @@ export const editApplication = managerMutation({
   handler: async (ctx, args) => {
     assertRecruiter(ctx.company);
     const setup = await ensureSetup(asSetup(ctx));
+    if (args.formId && (await activeOf(ctx, setup)).form?._id !== args.formId) {
+      return { ok: false as const, conflict: true, why: "The selected application changed. Reopen it before editing." };
+    }
     const result = await saveApplication(asSetup(ctx), setup, args.ops, VIA, { expectedRevision: args.expectedRevision });
     if (!result.ok) return { ok: false as const, why: result.why, conflict: result.conflict === true };
     return { ok: true as const, done: result.done, refused: result.refused, conflicts: result.conflicts, revision: result.revision };

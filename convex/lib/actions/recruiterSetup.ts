@@ -12,6 +12,7 @@
  * screen when the message was sent (staleChat); from an agent's chat it is the revision the agent read
  * (`revision`, required there). If someone changed the setup since, nothing is changed and the answer says so.
  */
+import { threadOfRun } from "../../agents/chat/feed";
 import type { Doc } from "../../_generated/dataModel";
 import { stableHash, type Field } from "../chat/fields";
 import { availabilityImpact, conflictWords, criteriaConflicts, ROLE_KIND_KEYS } from "../recruiter/setup";
@@ -73,6 +74,15 @@ export async function currentRevision(ctx: ActionCtx, setup: Doc<"recruiterSetup
 /** Why this request is too late to apply, or null. Its own earlier changes in the same request never make it late. */
 export async function stale(ctx: ActionCtx, setup: Doc<"recruiterSetups">, asked: unknown): Promise<string | null> {
   const origin = ctx.origin;
+  if (origin.kind === "agent_chat") {
+    const run = await ctx.db.get(origin.agentRunId);
+    const threadId = run && threadOfRun(run);
+    const thread = threadId && await ctx.db.get(threadId);
+    if (thread?.recruiting) {
+      const { need, form } = await activeOf(ctx, setup);
+      if (need?._id !== thread.recruiting.needId || (thread.recruiting.formId && form?._id !== thread.recruiting.formId)) return STALE_SETUP;
+    }
+  }
   // A plan's executor compares the setup's revision with the plan's own before every step (lib/plans/engine.ts).
   if (origin.kind === "plan") return null;
   if (origin.kind === "company_chat" && asked === undefined) return staleChat(ctx as never, setup);

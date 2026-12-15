@@ -7,6 +7,7 @@
  * function here sends anything, sets pay, or raises what Recruiter may do on its own.
  */
 import { emailStatus } from "../email/managed";
+import { threadOfRun } from "../../agents/chat/feed";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { insertForm, publishDefinition, writeDraft } from "../../applicationForms";
@@ -89,6 +90,14 @@ async function record(ctx: SetupCtx, setup: Doc<"recruiterSetups">, via: Via, in
   const fresh = (await ctx.db.get(setup._id))!;
   const { need, form } = await activeOf(ctx, fresh);
   const toRev = workspaceRevision(fresh, need, form);
+  if (via.agentRunId && need && (input.kind === "role" || input.kind === "application" || input.kind === "publish")) {
+    const run = await ctx.db.get(via.agentRunId);
+    const id = run && threadOfRun(run);
+    const thread = id && await ctx.db.get(id);
+    if (thread && thread.companyId === setup.companyId && thread.memberId === setup.createdBy && thread.agent === "recruiter") {
+      await ctx.db.patch(thread._id, { recruiting: { needId: need._id, formId: form?._id } });
+    }
+  }
   return ctx.db.insert("recruiterSetupChanges", { companyId: ctx.company._id, setupId: setup._id, kind: input.kind, via: via.via, actor: ctx.member._id, needId: input.needId, formId: input.formId, summary: input.summary, impact: input.impact ?? [], before: input.before, fromRev: input.fromRev, toRev, conversationId: via.conversationId, runId: via.runId, ...(via.agentRunId ? { agentRunId: via.agentRunId } : {}), ...(via.planId ? { planId: via.planId } : {}), at: Date.now() });
 }
 
