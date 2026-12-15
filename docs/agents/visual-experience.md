@@ -136,6 +136,7 @@ steps), `briefing.tsx` (decision tone by urgency).
 | Browser: new check, progress running → approval → done, keyboard resize, dark, 390px | Pass |
 | Browser: full interaction harness | 69 of 69 pass (68 existing + 1 new) |
 | Type check (`tsc --noEmit`), ESLint on changed files | Pass |
+| Local production build (`npm run build`, no deploy key, no Vercel env) | Pass |
 
 Screenshots: [`docs/screenshots/agentic-visual/`](../screenshots/agentic-visual/README.md).
 
