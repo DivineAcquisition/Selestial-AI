@@ -242,7 +242,7 @@ function ItemRow({ item, active, badge, onNavigate, onOpen, expanded, launcher }
 
 /** A work tab, or any link listed inside a group. Same height, same inset, everywhere. */
 function ChildRow({ href, label, on, onNavigate, trailing, ariaLabel, muted }: { href: string | null; label: string; on?: boolean; onNavigate?: () => void; trailing?: React.ReactNode; ariaLabel?: string; muted?: boolean }) {
-  const classes = cn("relative flex min-h-8 min-w-0 items-center gap-2 rounded-md py-1 pr-2 text-xs", INSET);
+  const classes = cn("relative flex min-h-8 min-w-0 items-center gap-2 rounded-md py-1.5 pr-2 text-xs", INSET);
   if (href === null) {
     return (
       <span className={cn(classes, "text-muted-foreground/70")} aria-disabled="true">
@@ -264,7 +264,8 @@ function ChildRow({ href, label, on, onNavigate, trailing, ariaLabel, muted }: {
         on ? cn(current, "before:absolute before:inset-y-1.5 before:-left-px before:w-0.5 before:rounded-full before:bg-brand-500") : muted ? cn(linked, "text-muted-foreground/80") : linked,
       )}
     >
-      <span className="min-w-0 flex-1 truncate">{label}</span>
+      {/* A long name wraps to a second line beside its badge instead of being cut; past two lines the tooltip has it. */}
+      <span title={label} className="line-clamp-2 min-w-0 flex-1 leading-[1.125rem] break-words">{label}</span>
       {trailing}
     </Link>
   );

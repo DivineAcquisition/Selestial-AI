@@ -87,8 +87,8 @@ export function PlaybookSections({ sections, label = "Playbook sections", initia
         onClick={() => choose(section.id)}
         onKeyDown={(event) => onKey(event, section.id)}
         className={cn(
-          "inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg px-3 text-sm whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-brand-500 motion-reduce:transition-none",
-          selected ? "bg-brand-500/10 font-semibold text-strong" : "text-muted-foreground hover:bg-muted hover:text-strong",
+          "inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg px-3 type-nav whitespace-nowrap transition-colors duration-(--duration-fast) ease-standard focus-visible:outline-2 focus-visible:outline-brand-500 motion-reduce:transition-none",
+          selected ? "bg-brand-soft font-semibold text-brand-pressed dark:text-brand-200" : "text-muted-foreground hover:bg-state-hover hover:text-strong",
         )}
       >
         {section.label}
@@ -99,16 +99,20 @@ export function PlaybookSections({ sections, label = "Playbook sections", initia
 
   return (
     <div className={cn("grid min-w-0 gap-4", className)}>
-      <div role="tablist" aria-label={label} aria-orientation="horizontal" className="-mx-1 flex min-w-0 items-center gap-1 overflow-x-auto px-1 pb-1 [scrollbar-width:thin]">
+      {/*
+        The tabs wrap rather than scroll: every section stays in view at any width (a sideways strip hid the last
+        tabs at 1366px). The detailed tabs stay together behind their label, on the same line when there is room.
+      */}
+      <div role="tablist" aria-label={label} aria-orientation="horizontal" className="flex min-w-0 flex-wrap items-center gap-x-1 gap-y-1.5">
         {everyday.map(tab)}
         {detailed.length ? (
-          <>
-            <span aria-hidden className="mx-1 h-5 w-px shrink-0 bg-border" />
-            <span className="inline-flex shrink-0 items-center gap-1 px-1 text-xs font-medium text-muted-foreground">
+          <span className="flex min-w-0 flex-wrap items-center gap-1">
+            <span aria-hidden className="mx-1 hidden h-5 w-px shrink-0 bg-border sm:block" />
+            <span className="inline-flex shrink-0 items-center gap-1 px-1 type-meta font-medium text-fg-tertiary">
               <SlidersHorizontal aria-hidden className="size-3.5" /> Detailed controls
             </span>
             {detailed.map(tab)}
-          </>
+          </span>
         ) : null}
       </div>
       {sections.map((section) => (
