@@ -27,6 +27,7 @@ import { IntegrationsScreen } from "@/components/app/screens/integrations";
 import { ScheduleBoard } from "@/components/app/screens/schedule";
 import { ChatScreen } from "@/components/app/chat/chat-screen";
 import { PipelineScreen } from "@/components/app/sales/pipeline-screen";
+import { DispatchBoardScreen } from "@/components/app/screens/dispatch/board";
 import { AppShell } from "@/components/app/shell";
 import { Sidebar, SidebarStateProvider } from "@/components/app/sidebar";
 import { MotionPreferences } from "@/components/motion/preferences";
@@ -179,6 +180,7 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   integrations: () => <IntegrationsScreen />,
   chat: () => <ChatScreen conversationId={null} />,
   pipeline: () => <PipelineScreen />,
+  "dispatch-board": () => <DispatchBoardScreen />,
   "quality-reviews": () => <QualityReviewsScreen />,
   "quality-cases": () => <QualityCasesScreen />,
   "quality-corrections": () => <QualityCorrectionsScreen />,

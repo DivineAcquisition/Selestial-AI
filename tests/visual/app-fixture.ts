@@ -197,7 +197,31 @@ const pipelineList = {
   last30: { quotes: 12, proposalsSent: 4, proposalsAccepted: 2, bookingsConfirmed: 9, bookingsWaiting: 3 },
 };
 
+// Dispatch › Board (convex/dispatchViews.ts jobRow): invented visits today, one in each state a dispatcher meets.
+const job = (n: number, customer: string, serviceType: string, city: string, startHour: number, hours: number, group: string, crew: { name: string; role?: string; checkedIn?: boolean }[], extra: Record<string, unknown> = {}) => {
+  const startsAt = NOW + (startHour - 9) * HOUR;
+  const required = (extra.requiredCrew as number | undefined) ?? Math.max(crew.length, 1);
+  return {
+    jobId: id("job", n), customer, serviceType, postalCode: "60614", city, status: group === "in_progress" ? "in_progress" : group === "closed" ? "completed" : "scheduled",
+    startsAt, endsAt: startsAt + hours * HOUR, arrivalEndsAt: startsAt + 30 * MIN, hardDeadlineAt: null, place: ["3 beds, 2 baths", "1,800 sq ft"],
+    requiredCrew: required, acceptedCrew: crew.length, openPlaces: required - crew.length, offersOut: 0, hasLead: crew.some((row) => row.role === "lead"), group,
+    pendingApprovalIds: [], coverage: [], completionReportedAt: null, task: null,
+    crew: crew.map((row, k) => ({ assignmentId: id("asg", `${n}_${k}`), cleanerId: id("cleaner", row.name.split(" ")[0].toLowerCase()), name: row.name, role: row.role ?? null, payCents: 9000, checkedInAt: row.checkedIn ? startsAt + 5 * MIN : null, checkInHasPosition: row.checkedIn ? true : null, late: null, contactStage: null, completion: null })),
+    offers: [], ended: [], ...extra,
+  };
+};
+const boardJobs = [
+  job(1, "Grace Chen", "Standard clean", "Chicago", 8, 2, "closed", [{ name: "Maria Lopez", role: "lead", checkedIn: true }], { status: "completed" }),
+  job(2, "Lakeview Dental Group", "Office clean", "Chicago", 9, 3, "in_progress", [{ name: "Ana Silva", role: "lead", checkedIn: true }, { name: "Jo Park", checkedIn: true }]),
+  job(3, "Hannah Morales", "Deep clean", "Evanston", 11, 4, "offers_out", [], { requiredCrew: 1, openPlaces: 1, offersOut: 1, offers: [{ assignmentId: "asg_3_o", cleanerId: "cleaner_grace", name: "Grace Kim", role: null, kind: "initial", offeredAt: NOW - 40 * MIN, respondBy: NOW + 2 * HOUR, payCents: 14000, text: { status: "delivered" } }] }),
+  job(4, "Marcus Reed", "Standard clean", "Chicago", 13, 2, "fully_staffed", [{ name: "Jo Park", role: "lead" }]),
+  job(5, "Northshore Rentals, Unit 4B", "Turnover clean", "Wilmette", 14, 2, "needs_staffing", [], { requiredCrew: 1, openPlaces: 1 }),
+  job(6, "Okafor household", "Deep clean", "Skokie", 15, 3, "awaiting_approval", [{ name: "Ana Silva", role: "lead" }], { requiredCrew: 2, openPlaces: 1, pendingApprovalIds: ["appr_6"] }),
+];
+
 export const answers: Record<string, unknown> = {
+  "dispatchViews:boardPage": boardJobs,
+  "dispatchViews:rangeTotal": { total: boardJobs.length, atLeast: false },
   "pipeline:list": pipelineList,
   // Chat (convex/chat.ts): a new chat with no history. Every listed model is shown as available.
   "chat:recent": { pinned: [], recent: [] },

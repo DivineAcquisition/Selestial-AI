@@ -234,13 +234,14 @@ export function DispatchBoardScreen() {
                   {GROUPS.filter((group) => filters.group === "all" || group.id === filters.group).map((group) => {
                     const rows = shown.filter((row) => row.group === group.id);
                     return (
-                      <section key={group.id} aria-label={group.label} className="flex w-[19rem] shrink-0 flex-col rounded-2xl border border-border bg-muted/60">
+                      // An empty column keeps its place and words but takes less room, so the columns with visits stay in view.
+                      <section key={group.id} aria-label={group.label} className={cn("flex shrink-0 flex-col rounded-2xl border border-border bg-muted/60", rows.length ? "w-[19rem]" : "w-[12.5rem]")}>
                         <header className="border-b border-border px-3.5 py-2.5">
                           <h2 className="flex items-center justify-between gap-2 text-sm font-semibold text-strong">
                             {group.label}
                             <span className="tabular-nums text-muted-foreground">{rows.length}</span>
                           </h2>
-                          <p className="mt-0.5 text-2xs leading-snug text-muted-foreground">{group.hint}</p>
+                          <p className={cn("mt-0.5 text-2xs leading-snug text-muted-foreground", !rows.length && "line-clamp-3")} title={rows.length ? undefined : group.hint}>{group.hint}</p>
                         </header>
                         <div className="grid gap-2 p-2.5">
                           {rows.length === 0 ? <p className="px-1 py-3 text-xs text-muted-foreground">None{filtered ? " match the filters" : ""}.</p> : rows.map((row) => <Card key={row.jobId} row={row} now={now} timezone={timezone} onOpen={() => openJob(row.jobId)} selected={row.jobId === openId} compact />)}
