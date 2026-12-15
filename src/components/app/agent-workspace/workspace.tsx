@@ -4,11 +4,13 @@ import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { ArrowLeft, HistoryIcon, ListChecks, Maximize, Minimize, Settings2, X } from "@/components/icons";
+import { ArrowLeft, HistoryIcon, ListChecks, Settings2 } from "@/components/icons";
+import { LiveStatus } from "@/components/motion/live";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useOnline } from "@/lib/app/use-online";
 import { whenLabel } from "@/lib/app/format";
+import { workspaceHref } from "@/lib/app/sales-workspace";
 import { agentById, linkTo } from "@/lib/app/navigation-helpers";
 import { cn } from "@/lib/utils";
 import { api } from "../../../../convex/_generated/api";
@@ -25,8 +27,12 @@ import { useNow } from "../use-now";
 import { FormError, useRun } from "../form";
 import { domains } from "./domains";
 import { RecruiterBrief } from "./briefing";
+import { ArtifactFrame, SplitHandle, useSplit, type ArtifactKind } from "./artifact";
+import { ACTIVE, phaseOf, preparesWork, requestWords } from "./execution";
+import { ExecutionPlan, ExecutionStrip } from "./execution-view";
 
 const Application = lazy(() => import("./application"));
+const Estimate = lazy(() => import("./estimate"));
 const ChooseApplication = lazy(() => import("./application").then((m) => ({ default: m.ChooseApplication })));
 type Released = Exclude<Agent, "prospector">;
 type Thread = Id<"agentThreads">;
@@ -125,6 +131,8 @@ function Desk({ agent, id, root, records }: { records: boolean; agent: Released;
   const resume = useMutation(api.companies.resumeAgent);
   const { busy, error, run } = useRun();
   const toggle = useRef<HTMLButtonElement>(null);
+  const desk = useRef<HTMLDivElement>(null);
+  const [share, setShare] = useSplit();
   const focus = useCallback(
     (thread?: Thread | null) => {
       if (thread && thread !== id) window.history.pushState(null, "", root + "?thread=" + thread);
@@ -167,11 +175,20 @@ function Desk({ agent, id, root, records }: { records: boolean; agent: Released;
   };
   const Domain = agent === "recruiter" ? null : domains[agent];
   const reference = role !== "office" && agent === "recruiter" ? view?.recruiting : null;
-  const latestRun = view?.messages.findLast((m) => m.run)?.run;
+  // The opportunity's booking draft this Sales conversation is about, bound by the tools that read, priced or quoted it.
+  const selling = agent === "sales" ? view?.selling : null;
+  const estimate = selling?.draftId ?? null;
+  const latestMessage = view?.messages.findLast((m) => m.run);
+  const latestRun = latestMessage?.run;
   // Plans use PlanAnswerContext, which belongs to the inline conversation.
   const shown = latestRun?.steps.flatMap((step) => step.display) ?? [];
   const items = shown.some((item) => item.kind === "plan") || view?.kind === "feed" ? [] : shown;
   const approval = latestRun?.status === "waiting_approval";
+  // A run that changed or prepared something earns the preview even before it has an output to show.
+  const preparing = view?.kind !== "feed" && preparesWork(latestRun);
+  const kind: ArtifactKind = reference ? "application" : estimate ? "estimate" : items.length ? "results" : records ? "records" : "execution";
+  const phase = kind === "records" && !latestRun ? null : phaseOf(latestRun, kind !== "execution");
+  const working = !!latestRun && (ACTIVE.has(latestRun.status) || latestRun.status === "waiting_approval" || latestRun.status === "failed");
   const composer = (
     <Conversation
       key={id}
@@ -185,7 +202,8 @@ function Desk({ agent, id, root, records }: { records: boolean; agent: Released;
       workspace={{
         ask,
         resting: !id && !records,
-        hideResults: !reference && items.length ? latestRun?.id : undefined,
+        hideResults: kind === "results" ? latestRun?.id : undefined,
+        hideWork: kind === "execution" && !closed ? latestRun?.id : undefined,
         offline: !online,
         seed,
         drafts,
@@ -197,7 +215,7 @@ function Desk({ agent, id, root, records }: { records: boolean; agent: Released;
       }}
     />
   );
-  const hasPreview = records || !!reference || items.length > 0;
+  const hasPreview = records || !!reference || !!estimate || items.length > 0 || preparing;
   const split = hasPreview && !closed;
   const closePreview = () => {
     setClosed(true);
@@ -213,14 +231,23 @@ function Desk({ agent, id, root, records }: { records: boolean; agent: Released;
           <AgentOrb agent={agent} activity={info.activity} size="sm" />
           {info.name}
         </Link>
-        <span
-          role="status"
-          className={cn(
-            "rounded-full px-2 py-1 text-xs font-medium",
-            status === "Chat available" ? "bg-success/10 text-success-foreground" : "bg-muted text-muted-foreground",
-          )}
-        >
-          {status}
+        <span role="status">
+          <LiveStatus value={status}>
+            <span
+              className={cn(
+                "rounded-full px-2 py-1 text-xs font-medium whitespace-nowrap",
+                status === "Chat available"
+                  ? "bg-success/10 text-success-foreground"
+                  : info.activity === "working" && online && !paused
+                    ? "bg-brand-500/10 text-brand-300"
+                    : info.activity === "waiting" && online && !paused
+                      ? "bg-warning/10 text-warning-foreground"
+                      : "bg-muted text-muted-foreground",
+              )}
+            >
+              {status}
+            </span>
+          </LiveStatus>
         </span>
         <div className="ml-auto flex items-center gap-1">
           <Button size="sm" variant="ghost" aria-label="Operations" title="Operations" render={<Link href={operations} />}>
@@ -262,50 +289,60 @@ function Desk({ agent, id, root, records }: { records: boolean; agent: Released;
             <h1 className="min-w-0 flex-1 truncate text-base font-semibold text-strong">{view?.title ?? info.name}</h1>
             {hasPreview && (
               <Button ref={toggle} size="sm" variant="outline" aria-expanded={split} onClick={() => (split ? closePreview() : setClosed(false))}>
-                {split ? (approval ? "Review approval" : "Conversation") : "Preview"}
+                {split ? (
+                  approval ? (
+                    "Review approval"
+                  ) : (
+                    <>
+                      <span className="@min-[860px]/desk:hidden">Show conversation</span>
+                      <span className="hidden @min-[860px]/desk:inline">Hide preview</span>
+                    </>
+                  )
+                ) : (
+                  "Show preview"
+                )}
               </Button>
             )}
           </div>
-          <div className="flex min-h-0 flex-1 gap-4">
+          <div ref={desk} className="flex min-h-0 flex-1 gap-4" style={{ "--split": share + "%" } as React.CSSProperties}>
             <div
               className={cn("mx-auto flex min-w-0 flex-1 flex-col", split ? "hidden @min-[860px]/desk:flex" : "max-w-3xl", wide && "@min-[860px]/desk:hidden")}
             >
               {composer}
             </div>
+            {split && !wide && <SplitHandle value={share} onChange={setShare} container={desk} />}
             {hasPreview && (
               <aside
                 aria-label="Work preview"
                 className={cn(
-                  "flex min-w-0 flex-1 flex-col rounded-2xl border border-border bg-muted/40",
-                  !wide && "@min-[860px]/desk:flex-[0_0_54%]",
+                  "flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border bg-muted/40",
+                  !wide && "@min-[860px]/desk:flex-[0_0_var(--split)]",
                   closed && "hidden",
                 )}
               >
-                <div className="flex items-center gap-2 px-4 pt-2">
-                  <h2 className="flex-1 text-sm font-semibold">{reference ? "Application preview" : "Work preview"}</h2>
-                  <Button
-                    size="icon-sm"
-                    variant="ghost"
-                    className="hidden @min-[860px]/desk:flex"
-                    aria-label={wide ? "Restore split" : "Expand preview"}
-                    onClick={() => setWide(!wide)}
-                  >
-                    {wide ? <Minimize /> : <Maximize />}
-                  </Button>
-                  <Button size="icon-sm" variant="ghost" aria-label="Close preview" onClick={closePreview}>
-                    <X />
-                  </Button>
-                </div>
+                <ArtifactFrame
+                  kind={kind}
+                  phase={phase}
+                  href={kind === "application" && reference?.formId ? "/app/agents/recruiter/forms/" + reference.formId : kind === "estimate" && estimate ? workspaceHref(estimate) : null}
+                  wide={wide}
+                  onWide={() => setWide(!wide)}
+                  onClose={closePreview}
+                  strip={kind !== "execution" && working && latestRun && phase ? <ExecutionStrip key={latestRun.id} run={latestRun} phase={phase} agentName={info.name} /> : null}
+                />
                 <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 [overflow-wrap:anywhere]">
                   <ChatBoundary compact>
                     <Suspense fallback={<Skeleton className="h-32" />}>
-                      {reference ? (
+                      {kind === "application" && reference ? (
                         <Application reference={reference} ask={ask} />
-                      ) : items.length ? (
+                      ) : kind === "estimate" && estimate ? (
+                        <Estimate key={estimate} draftId={estimate} ask={ask} />
+                      ) : kind === "results" ? (
                         <Shown items={items} />
-                      ) : (
-                        Domain && <Domain {...props} preview />
-                      )}
+                      ) : kind === "records" && Domain ? (
+                        <Domain {...props} preview />
+                      ) : latestRun && phase ? (
+                        <ExecutionPlan run={latestRun} phase={phase} request={requestWords(latestMessage?.text)} agentName={info.name} />
+                      ) : null}
                     </Suspense>
                   </ChatBoundary>
                 </div>

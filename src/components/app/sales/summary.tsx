@@ -15,7 +15,7 @@ type Summary = FunctionReturnType<typeof api.sales.price>;
 type Booking = Extract<Summary, { mode: "booking" }>;
 type Need = Booking["needs"][number];
 
-function Lines({ visit, title }: { visit: NonNullable<Booking["visit"]>; title: string }) {
+export function Lines({ visit, title }: { visit: NonNullable<Booking["visit"]>; title: string }) {
   return (
     <div className="grid gap-1.5">
       <p className="text-xs font-semibold text-muted-foreground">{title}</p>

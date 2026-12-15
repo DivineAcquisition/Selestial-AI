@@ -59,11 +59,19 @@ export function useQuery(ref: Ref, args?: unknown) {
   const skip = args === "skip";
   return useSyncExternalStore(subscribe, () => (skip ? undefined : answer(ref)));
 }
+// Convex's own hooks return the same function on every render; effects that depend on it rely on that.
+const stable = new Map<string, (args: unknown) => Promise<unknown>>();
+const callFor = (ref: Ref) => {
+  const name = getFunctionName(ref);
+  let fn = stable.get(name);
+  if (!fn) stable.set(name, (fn = call(ref)));
+  return fn;
+};
 export function useMutation(ref: Ref) {
-  return call(ref);
+  return callFor(ref);
 }
 export function useAction(ref: Ref) {
-  return call(ref);
+  return callFor(ref);
 }
 export function usePaginatedQuery(ref: Ref, args?: unknown) {
   const results = args === "skip" ? [] : ((answer(ref) as unknown[] | undefined) ?? []);

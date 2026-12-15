@@ -98,6 +98,8 @@ const results = [];
 const failures = [];
 
 async function check(name, run, { viewport = { width: 1280, height: 900 }, reducedMotion = "no-preference" } = {}) {
+  // INTERACTION_ONLY=<pattern> runs only the checks whose names match: for working on one screen. Refused in CI below.
+  if (process.env.INTERACTION_ONLY && !new RegExp(process.env.INTERACTION_ONLY, "i").test(name)) return;
   const context = await browser.newContext({ viewport, reducedMotion });
   const page = await context.newPage();
   const errors = [];
@@ -149,6 +151,10 @@ const hash = (page) => page.evaluate(() => window.location.hash);
 
 // INTERACTION_PROBE=<screen> opens that screen, visits each section and lists the queries the fixture has no
 // answer for, then stops: what a new screen's fixture needs.
+if (process.env.INTERACTION_ONLY && process.env.CI) {
+  console.error("INTERACTION_ONLY skips checks: it is refused in CI.");
+  process.exit(1);
+}
 if (process.env.INTERACTION_PROBE && process.env.CI) {
   console.error("INTERACTION_PROBE lists a fixture's gaps and checks nothing: it is refused in CI.");
   process.exit(1);
@@ -307,6 +313,63 @@ await check(
     await open(page, "dispatch", "#coverage");
     await page.getByRole("list", { name: "Cover sequence" }).waitFor();
     same(await page.getByRole("radio", { name: "Map" }).isVisible(), false, "the Map choice on a phone");
+  },
+  { viewport: { width: 390, height: 844 } },
+);
+
+await check("workflow preview: walk Dispatch's cover sequence one path at a time on the map; Back and Start over; nothing is sent", async (page) => {
+  await open(page, "dispatch", "#coverage");
+  await page.getByRole("list", { name: "Cover sequence" }).waitFor();
+  await page.getByRole("radio", { name: "Preview" }).click();
+  await page.getByText("Nothing is sent, saved or changed.").waitFor();
+  const map = page.getByRole("region", { name: "Cover sequence, preview" });
+  await map.locator(".react-flow__node").first().waitFor();
+  const panel = page.getByRole("region", { name: "Preview step" });
+  same(await map.locator('[data-walked="here"]').count(), 1, "one step is where the walk is");
+  truthy((await panel.innerText()).includes("A confirmed cleaner drops out"), "the walk starts at the start");
+  await panel.getByRole("button", { name: "Next: Find who can take it" }).click();
+  await panel.getByRole("button", { name: /^Someone can take it/ }).click();
+  for (let i = 0; i < 6 && !(await panel.getByRole("button", { name: /^Accepted/ }).isVisible()); i++) {
+    if (await panel.getByRole("button", { name: /^You approve/ }).isVisible()) await panel.getByRole("button", { name: /^You approve/ }).click();
+    else await panel.getByRole("button", { name: /^Next:/ }).click();
+  }
+  // A loop is offered as a way forward, labelled with its outcome.
+  truthy(await panel.getByRole("button", { name: /^Declined or no answer/ }).isVisible(), "the loop back is a choice");
+  await panel.getByRole("button", { name: /^Accepted/ }).click();
+  for (let i = 0; i < 3 && (await panel.getByRole("button", { name: /^Next:/ }).isVisible()); i++) await panel.getByRole("button", { name: /^Next:/ }).click();
+  await panel.getByText("The workflow ends here on this path.").waitFor();
+  const walked = panel.getByRole("list", { name: "The path so far" });
+  const stops = await walked.locator(":scope > li").count();
+  truthy(stops >= 5, `the path should list every stop, listed ${stops}`);
+  truthy((await walked.innerText()).includes("Accepted →"), "the path says which way it went");
+  same(await map.locator('[data-walked="passed"]').count(), stops - 1, "the map marks every step passed");
+  if (shots) await map.locator("xpath=../..").screenshot({ path: path.join(shots, "workflow-preview-dispatch-cover.png") });
+  await panel.getByRole("button", { name: "Back" }).click();
+  // The last stop folds away (LiveRow), then leaves.
+  await walked.locator(":scope > li").nth(stops - 1).waitFor({ state: "detached" });
+  same(await walked.locator(":scope > li").count(), stops - 1, "Back takes one step off the path");
+  await page.getByRole("button", { name: "Start over" }).click();
+  await walked.locator(":scope > li").nth(1).waitFor({ state: "detached" });
+  same(await walked.locator(":scope > li").count(), 1, "Start over returns to the start");
+  same(await page.getByRole("button", { name: "Start over" }).isDisabled(), true, "nothing to start over at the start");
+  same((await calls(page)).length, 0, "nothing is sent from a preview");
+});
+
+await check(
+  "workflow preview: a phone walks the same path without the map",
+  async (page) => {
+    await open(page, "dispatch", "#coverage");
+    await page.getByRole("list", { name: "Cover sequence" }).waitFor();
+    await page.getByRole("radio", { name: "Preview" }).click();
+    const panel = page.getByRole("region", { name: "Preview step" });
+    await panel.getByRole("button", { name: "Next: Find who can take it" }).click();
+    await panel.getByRole("button", { name: /^Nobody left to ask/ }).click();
+    same(await page.locator(".react-flow__node:visible").count(), 0, "no map on a phone");
+    truthy(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "the preview fits the phone");
+    await panel.getByText("Comes to you", { exact: true }).first().waitFor();
+    await page.waitForTimeout(400);
+    if (shots) await panel.screenshot({ path: path.join(shots, "workflow-preview-phone.png") });
+    same((await calls(page)).length, 0, "nothing is sent from a preview");
   },
   { viewport: { width: 390, height: 844 } },
 );
@@ -1313,7 +1376,7 @@ server.close();
 console.log(results.join("\n"));
 // Every place this file calls check() ran at least once: a run that silently checked less proves less.
 const defined = (readFileSync(fileURLToPath(import.meta.url), "utf8").match(/^\s*await check\(/gm) ?? []).length;
-if (results.length < defined) {
+if (results.length < defined && !process.env.INTERACTION_ONLY) {
   console.error(`\nOnly ${results.length} checks ran; this file defines at least ${defined}. A run that checked less does not pass.`);
   process.exit(1);
 }

@@ -211,7 +211,7 @@ export function nowDoing(run: RunView): string {
  * showed and any approval it asked for in the open, then the agent's answer. The model's interim words are not
  * shown: they read as the answer before the work is done, and "I can't" right before it does is a contradiction.
  */
-export function RunBlock({ run, hideResults }: { run: RunView; hideResults?: boolean }) {
+export function RunBlock({ run, hideResults, compactWork }: { run: RunView; hideResults?: boolean; compactWork?: boolean }) {
   const active = run.status === "queued" || run.status === "running";
   // Open while it waits on you, so you see what it did before you decide.
   const [expanded, setExpanded] = useState(run.status === "waiting_approval");
@@ -219,7 +219,8 @@ export function RunBlock({ run, hideResults }: { run: RunView; hideResults?: boo
   const shown = run.steps.flatMap((step) => step.display as ShownItem[]);
   const approvals = run.steps.flatMap((step) => (step.approval ? [step.approval] : []));
   const answer = run.result;
-  const showWork = active || expanded;
+  // Beside a work preview that already shows each step, the conversation keeps only what is running now.
+  const showWork = (active && !compactWork) || expanded;
   // How long it worked: to its end, or to its last step while it waits on you (never counting the wait).
   const lastAt = run.finishedAt ?? run.steps.at(-1)?.at ?? null;
   const worked = lastAt && lastAt >= run.startedAt ? seconds(run.startedAt, lastAt) : null;
@@ -243,6 +244,14 @@ export function RunBlock({ run, hideResults }: { run: RunView; hideResults?: boo
               <ChevronDown className={cn("size-3.5 shrink-0 transition-transform", expanded && "rotate-180")} aria-hidden />
             </button>
           )}
+          {active && compactWork ? (
+            <p className="flex items-center gap-2.5">
+              <Marker tone="info" running icon={Wrench} />
+              <span className="live-shimmer-text text-xs font-medium text-brand-300" role="status">
+                {doing} · {tools.length} step{tools.length === 1 ? "" : "s"} so far, shown in the preview
+              </span>
+            </p>
+          ) : null}
           {showWork ? (
             <ol className={cn("grid", active ? "" : "mt-2")} aria-label="What the agent did">
               {tools.map((step, index) => (
