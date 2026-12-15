@@ -71,3 +71,17 @@ export function overlayCollisionPadding(): { top: number; right: number; bottom:
   return { top: 12 + chrome, right: 12, bottom: 12, left: 12 };
 }
 
+
+/**
+ * A view switch: one tray with the chosen option raised on it. The segmented radio group uses it, and so do the
+ * few tab lists that switch a view in place (Home's days, the applicant views), so every switcher looks the same.
+ * Every option keeps the same weight, so choosing one never shifts the others.
+ */
+export const trayGroup = "inline-flex max-w-full flex-wrap gap-0.5 justify-self-start rounded-lg border border-border bg-muted p-0.5";
+export function trayItem(on: boolean, density: Density = "compact"): string {
+  return [
+    "inline-flex cursor-pointer items-center rounded-md font-medium transition-[background-color,color,box-shadow] duration-150 motion-reduce:transition-none",
+    density === "compact" ? "min-h-[max(1.5rem,calc(var(--spacing-control-sm)-6px))] px-2.5 text-xs" : "min-h-[max(1.75rem,calc(var(--spacing-control-md)-6px))] px-3 py-1 text-sm",
+    on ? "bg-card text-strong shadow-(--elevation-xs) ring-1 ring-border" : "text-muted-foreground hover:bg-card/60 hover:text-strong",
+  ].join(" ");
+}

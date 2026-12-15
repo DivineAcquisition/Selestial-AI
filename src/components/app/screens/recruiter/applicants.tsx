@@ -8,6 +8,7 @@ import { useState, type ReactNode } from "react";
 import { useCompany } from "@/components/app/company";
 import { FormError, TextInput, useRun } from "@/components/app/form";
 import { Select } from "@/components/ui/selection";
+import { focusRing, trayGroup, trayItem } from "@/components/ui/selection/tokens";
 import { PageHeader, Panel } from "@/components/app/shell";
 import { useNow } from "@/components/app/use-now";
 import { Mail, MessageSquareText, Paperclip, Plus, X } from "@/components/icons";
@@ -130,9 +131,9 @@ export function ApplicantsScreen() {
 
   const searchBox = <TextInput type="search" aria-label="Search applicants by name or role" placeholder="Search by name or role" value={search} onChange={(event) => setSearch(event.target.value)} className="h-9 w-full sm:w-56" />;
   const viewTabs = (
-    <div role="tablist" aria-label="Applicant views" className="flex flex-wrap gap-1.5">
+    <div role="tablist" aria-label="Applicant views" className={trayGroup}>
       {VIEWS.map((entry) => (
-        <button key={entry.id} type="button" role="tab" aria-selected={view === entry.id} onClick={() => setView(entry.id)} className={cn("rounded-full border px-3 py-1 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-brand-500", view === entry.id ? "border-brand-500 bg-brand-500/10 font-medium text-strong" : "border-border text-muted-foreground hover:text-strong")}>
+        <button key={entry.id} type="button" role="tab" aria-selected={view === entry.id} onClick={() => setView(entry.id)} className={cn(trayItem(view === entry.id, "default"), focusRing)}>
           {entry.label}
         </button>
       ))}

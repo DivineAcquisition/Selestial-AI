@@ -7,7 +7,7 @@ import { useEffect, useId, useRef } from "react";
 import { cn } from "@/lib/utils";
 
 import { joinIds, markComposite, useFieldControl } from "./field-context";
-import { focusRing, focusWithin, markBase, markOff, markOn, restingSurface, selectedSurface, type Density } from "./tokens";
+import { focusRing, focusWithin, markBase, markOff, markOn, trayGroup, trayItem, type Density } from "./tokens";
 import type { Option } from "./types";
 
 type RadioGroupProps<V extends string> = {
@@ -115,23 +115,23 @@ export function SegmentedControl<V extends string>({
         {label}
         {tip}
       </legend>
-      <div className={cn("flex flex-wrap gap-1.5", density === "compact" && "gap-1")}>
+      {/* One tray with the chosen option raised on it; long lists wrap inside the tray. Each option is still a
+          native radio, so arrow keys and forms behave as before. */}
+      <div className={trayGroup}>
         {options.map((option) => {
           const on = value === option.id;
           return (
             <label
               key={option.id}
               className={cn(
-                "inline-flex cursor-pointer items-center rounded-lg border px-3 text-sm transition-colors motion-reduce:transition-none",
-                density === "compact" ? "min-h-control-sm px-2.5 text-xs" : "min-h-9 py-1.5",
-                on ? cn(selectedSurface, "font-medium text-strong") : cn(restingSurface, "text-muted-foreground"),
+                trayItem(on, density),
                 focusWithin,
                 disabled && "cursor-not-allowed opacity-60",
               )}
             >
               <input type="radio" className="sr-only" name={name} value={option.id} checked={on} onChange={() => onChange(option.id)} />
               {option.label}
-              {option.hint ? <span className="ml-1 text-xs text-muted-foreground">{option.hint}</span> : null}
+              {option.hint ? <span className="ml-1 text-xs font-normal text-muted-foreground">{option.hint}</span> : null}
             </label>
           );
         })}

@@ -1,6 +1,7 @@
 import { CheckCircle2, CircleDashed, SirenIcon, UserCheckIcon } from "@/components/icons";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { clock, longDay, whenLabel } from "@/lib/app/format";
+import { focusRing, trayGroup, trayItem } from "@/components/ui/selection/tokens";
 import { cn } from "@/lib/utils";
 
 import type { RecordRef, Visit, VisitState } from "../../../../convex/overview";
@@ -150,7 +151,7 @@ export function ViewSwitch({ view, onChange }: { view: ScheduleView; onChange: (
     { id: "week", label: "Week" },
   ];
   return (
-    <div role="tablist" aria-label="Which days to show" className="inline-flex rounded-lg border border-border bg-muted p-0.5">
+    <div role="tablist" aria-label="Which days to show" className={trayGroup}>
       {options.map((option) => (
         <button
           key={option.id}
@@ -158,7 +159,7 @@ export function ViewSwitch({ view, onChange }: { view: ScheduleView; onChange: (
           role="tab"
           aria-selected={view === option.id}
           onClick={() => onChange(option.id)}
-          className={cn("rounded-md px-3 py-1 text-xs font-medium focus-visible:outline-2 focus-visible:outline-brand-500", view === option.id ? "bg-card text-strong shadow-sm" : "text-muted-foreground hover:text-strong")}
+          className={cn(trayItem(view === option.id), "px-3", focusRing)}
         >
           {option.label}
         </button>
