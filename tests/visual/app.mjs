@@ -97,6 +97,7 @@ const SCREENS = [
   ["sales-quotes", "/app/agents/sales/quotes-proposals", "sales-quotes"],
   ["cleaners", "/app/cleaners", "cleaners"],
   ["calendar", "/app/calendar", "calendar"],
+  ["finance", "/app/finance", "finance"],
   ["settings-notifications", "/app/settings/notifications", "settings-notifications"],
   ["settings-activity", "/app/settings/activity", "settings-activity"],
   // Quality and Care from the test backend's own answers (tests/fixtures/qualityScreens.json, careScreens.json).
@@ -196,7 +197,30 @@ for (const [name, address, screen, extra] of SCREENS) {
       await page.evaluate(() => document.fonts.ready);
       await page.waitForTimeout(250);
       const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-      if (wide > 1) errors.push(`${wide}px wider than the screen`);
+      if (wide > 1) {
+        // Name the narrowest-nested elements that reach past the screen, so the failure says where to look.
+        const culprits = await page.evaluate(() => {
+          const out = [];
+          for (const node of document.querySelectorAll("body *")) {
+            const box = node.getBoundingClientRect();
+            if (box.width === 0 || box.right <= window.innerWidth + 1) continue;
+            if ([...node.children].some((child) => child.getBoundingClientRect().right > window.innerWidth + 1)) continue;
+            let clipped = false;
+            for (let up = node.parentElement; up && up !== document.body; up = up.parentElement) {
+              if (getComputedStyle(up).overflowX !== "visible" && up.getBoundingClientRect().right <= window.innerWidth + 1) {
+                clipped = true;
+                break;
+              }
+            }
+            if (clipped) continue;
+            const label = node.getAttribute("aria-label") || (node.textContent || "").trim().slice(0, 40);
+            out.push(`${node.tagName.toLowerCase()}${node.className && typeof node.className === "string" ? "." + node.className.split(/\s+/).slice(0, 3).join(".") : ""} "${label}" (right ${Math.round(box.right)})`);
+            if (out.length >= 3) break;
+          }
+          return out;
+        });
+        errors.push(`${wide}px wider than the screen${culprits.length ? `: ${culprits.join("; ")}` : ""}`);
+      }
       if (screen === "read-only") {
         // Earlier records of a locked agent: every control inside the read-only view is disabled, so nothing can start work.
         const live = await page.evaluate(() => {

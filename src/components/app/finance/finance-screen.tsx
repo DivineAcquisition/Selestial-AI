@@ -138,7 +138,7 @@ function Finance() {
 /** Sections are buttons that say which one is open; sections still being built say "Soon" and do nothing. */
 function Tabs({ active, onPick }: { active: FinanceTab; onPick: (tab: FinanceTab) => void }) {
   return (
-    <nav aria-label="Revenue sections" className="-mx-3 overflow-x-auto px-3 sm:mx-0 sm:px-0">
+    <nav aria-label="Revenue sections" className="overflow-x-auto overscroll-x-contain [scrollbar-width:none] max-sm:[mask-image:linear-gradient(to_right,black_85%,transparent)] [&::-webkit-scrollbar]:hidden">
       <div className="inline-flex min-w-full gap-1 rounded-xl border border-border bg-muted/60 p-1 sm:min-w-0">
         {FINANCE_TABS.map((tab) =>
           tab.built ? (

@@ -31,11 +31,16 @@ and are not independent. "Before" is the Phase 1 render of the same fixture; "af
 | Setup and playbook screens (Sales, Retention, Dispatch, Quality, Care, Marketing, Recruiter, pricing, coverage, payments setup, standards, All workflows) | Rendered at 1366 and 390 by a new interaction check and inspected. No change beyond the phone tab strip above. | interaction: "setup and playbook screens open at desk and phone widths" | - | - |
 | Recruiter workspace with application preview | Inspected at 1660 wide: thread and composer on the left, preview with Publish on the right. Left unchanged. | interaction: `recruiter-wide` | 7 | 7 |
 | Settings › My notifications, Activity history | Rendered for the first time (new fixtures). At 390 the subjects of recent notices were cut off mid-name; they now wrap to two lines with the full subject as a tooltip. Otherwise left unchanged: the switches, "Always on" locks and delivery chips read clearly at every size. While these two pages rendered, the browser asked for Stripe's script, which this sandbox's network blocks; both pages rendered complete without it. | visual: `settings-notifications`, `settings-activity` (new) | 6.5 | 7 |
+| Recruiter › Applicants | The stage strip of eight separate rounded boxes (dashed when empty, cut off sideways on a phone) becomes one ruled strip: label above count, the chosen step tinted with an underline, four across on a phone so every step shows. The three full-width filter menus become compact ones on one line. Each row now has the applicant's initials, the name with its stage as a chip, role, source and the date they applied, the next step, and who acts next aligned at the right. Same query, same filters, same detail panel. The strip is shared with the Recruiter brief's pipeline. | visual: `recruiter-applicants` (new) | 6 | 7.5 |
+| Sales › Quotes & Proposals | Quote rows were a wrap of name, amount, chip and link at a different place on every row. They are now an aligned table with column names (Customer, First visit, Status), initials, and for a recurring quote the price of each visit after the first ("then $140 a visit", from the quote's own visit total). The status filters show how many quotes each holds. Proposal and draft rows wrap long names instead of cutting them off. | visual: `sales-quotes` (new) | 5.5 | 7.5 |
+| Cleaners directory | The four tall overview cards, each repeating its title as a sentence, become one ruled strip that still filters the directory (the definition is the cell's tooltip and is read to screen readers). The directory now starts above the fold at 1366. Cards, attention list and filters are unchanged. | visual: `cleaners` (new) | 6 | 7 |
+| Calendar | At 1366 the "Needs attention" rail took 18rem beside the week, which left a day about 90px wide and overlapping visits unreadable. The rail now appears only when the main column is at least 80rem wide (about 1536px with the sidebar open); below that it is the same line that opens, used on phones. Each day is about a third wider at 1366. Overlapping visits on one day still share the day's width in lanes; that layout was not changed. | visual: `calendar` (new) at 12 sizes | 5.5 | 7 |
+| Revenue (Finance) overview | Rendered for the first time (new fixture). Three phone defects fixed. (1) The eight-week chart was a fixed 640-unit drawing scaled down to the column, so on a phone its axis labels were about 5px tall; it is now drawn at the width it is shown at, labels stay their real size, and every other week is labelled where eight would touch (always the latest). (2) At 320 the page was 12px wider than the screen: the chart's screen-reader table used `sr-only`, which a table ignores; it is now hidden inside a div. The same fix was applied to the agent chat's chart table. (3) The money strip's two dollar amounts side by side did not fit under 380px; it is one column there. The section tabs, which scroll sideways on a phone, now fade at the edge. The overview layout itself (money strip, chart, coming up, activity, side column) was inspected and kept. | visual: `finance` (new) at 12 sizes | 6 | 7 |
 
-Not done in this pass, each still "Awaiting inspection" below: Sales quotes, follow-ups and booking; Recruiter
-applicants, interviews and forms; the Dispatch schedule lanes, offers and live jobs; Retention and Marketing
-sub-screens; Prospector; Calendar; customer and cleaner records; Finance and Usage; Settings sections other than
-Integrations; the Services builders; the workflow canvas (only rendered by the interaction harness, not
+Not done in this pass, each still "Awaiting inspection" below: Sales follow-ups and booking; Recruiter
+interviews and forms; the Dispatch schedule lanes, offers and live jobs; Retention and Marketing
+sub-screens; Prospector; customer and cleaner records; the other Revenue tabs (invoices, expenses, team pay) and Usage; Settings sections other than
+Integrations, My notifications and Activity history; the Services builders; the workflow canvas (only rendered by the interaction harness, not
 redesigned); onboarding. Most have no harness fixture yet, so they cannot be rendered deterministically without
 writing one first.
 
@@ -47,8 +52,19 @@ screens) at 5 sizes in light and dark, exit 0; production build succeeded with d
 12-viewport sweep was run after the first pass only, not repeated for the new screens. Nothing was deployed, and no
 live provider was called. Every fixture name, address and event is invented.
 
+The visual harness now names the elements that stick out when a page is wider than the screen (it skips anything clipped by a scrolling ancestor).
+
 Browsers: Chromium only. WebKit and Firefox are not installed in this environment, and installing Playwright
 browsers is not permitted here. Nothing in this pass is verified in Safari or Firefox.
+
+## Dependencies
+
+No package was added in Phase 2. Every change uses what the app already ships: Base UI primitives through
+`src/components/ui`, `motion` for movement, `@xyflow/react` for the workflow canvas, and the Phosphor icon adapter.
+The brief's list (TanStack Table and Virtual, Recharts, Tremor, Magic UI, Aceternity, React Bits, Assistant UI) was
+not adopted: none of the screens changed here needed a capability those packages add over the existing primitives,
+and each would add bundle weight and a second way to draw the same thing. This is a judgment from the screens
+changed so far, not a measured comparison.
 
 ## Inventory
 
@@ -90,7 +106,7 @@ browsers is not permitted here. Nothing in this pass is verified in Safari or Fi
 | `/app/agents/quality/reviews` | Agent: quality | QualityReviewsScreen | visual | Inspected (no change needed) |
 | `/app/agents/quality/standards` | Agent: quality | QualityStandardsScreen | visual | Inspected (no change needed) |
 | `/app/agents/recruiter` | Agent: recruiter | RecruiterOverviewScreen | interaction | Visually verified (brief centred in one column; interaction harness) |
-| `/app/agents/recruiter/applicants` | Agent: recruiter | ApplicantsScreen | - | Awaiting inspection |
+| `/app/agents/recruiter/applicants` | Agent: recruiter | ApplicantsScreen | visual | Visually verified (stage strip, compact filters, record rows) |
 | `/app/agents/recruiter/forms` | Agent: recruiter | FormsHome | - | Awaiting inspection |
 | `/app/agents/recruiter/forms/[id]` | Agent: recruiter | FormBuilder | - | Awaiting inspection |
 | `/app/agents/recruiter/hiring-needs` | Agent: recruiter | redirect | - | Redirect (no screen) |
@@ -120,7 +136,7 @@ browsers is not permitted here. Nothing in this pass is verified in Safari or Fi
 | `/app/agents/sales/pipeline` | Agent: sales | PipelineScreen | visual | Visually verified (one metrics strip; five stages in view) |
 | `/app/agents/sales/plans/[planId]` | Agent: sales | PlanDetail | - | Awaiting inspection |
 | `/app/agents/sales/playbook` | Agent: sales | SalesPlaybookScreen | visual | Visually verified (tab strip wraps; 12 viewports for Dispatch) |
-| `/app/agents/sales/quotes-proposals` | Agent: sales | QuotesProposalsScreen | - | Awaiting inspection |
+| `/app/agents/sales/quotes-proposals` | Agent: sales | QuotesProposalsScreen | visual | Visually verified (aligned quote table) |
 | `/app/agents/sales/setups/[setupId]` | Agent: sales | SetupDetail | - | Awaiting inspection |
 | `/app/agents/team-coordinator` | Agent: team-coordinator | PageHeader | - | Awaiting inspection |
 | `/app/agents/team-coordinator/[tab]` | Agent: team-coordinator | redirect | - | Redirect (no screen) |
@@ -135,11 +151,11 @@ browsers is not permitted here. Nothing in this pass is verified in Safari or Fi
 | `/app/agreements/templates` | Agreements | Templates | - | Awaiting inspection |
 | `/app/agreements/templates/[id]` | Agreements | AgreementGuard | - | Awaiting inspection |
 | `/app/approvals` | Approvals | DecisionsScreen | visual | Inspected; no changes necessary (Phase 1 cards read clearly at every harness size) |
-| `/app/calendar` | Calendar | Skeleton | - | Awaiting inspection |
+| `/app/calendar` | Calendar | Skeleton | visual | Visually verified (attention rail only where the week stays readable) |
 | `/app/chat` | Chat | ChatBoundary | visual | Visually verified (centred empty state like a chat app) |
 | `/app/chat/[id]` | Chat | ChatBoundary | - | Awaiting inspection |
 | `/app/chats` | Chats | ChatBoundary | - | Awaiting inspection |
-| `/app/cleaners` | Cleaners | CleanersScreen | - | Awaiting inspection |
+| `/app/cleaners` | Cleaners | CleanersScreen | visual | Visually verified (overview strip) |
 | `/app/cleaners/[id]/[[...section]]` | Cleaners | CleanerProfileScreen | - | Awaiting inspection |
 | `/app/cleaners/crews` | Cleaners | CrewsScreen | - | Awaiting inspection |
 | `/app/cleaners/import` | Cleaners | ImportScreen | - | Awaiting inspection |
@@ -151,7 +167,7 @@ browsers is not permitted here. Nothing in this pass is verified in Safari or Fi
 | `/app/customers` | Customers | redirect | - | Redirect (no screen) |
 | `/app/decisions` | Decisions | redirect | - | Redirect (no screen) |
 | `/app/departments/[department]` | Departments | DepartmentScreen | visual (schedule tool) | Inspected (Operations schedule tool only); no changes necessary |
-| `/app/finance` | Finance | FinanceScreen | - | Awaiting inspection |
+| `/app/finance` | Finance | FinanceScreen | visual | Visually verified (phone chart, 320 overflow, money strip) |
 | `/app/finance/setup` | Finance | PaymentsSetup | - | Awaiting inspection |
 | `/app/first-work` | First-work | IssueCards | - | Awaiting inspection |
 | `/app/founding` | Founding | FoundingClaim | - | Awaiting inspection |

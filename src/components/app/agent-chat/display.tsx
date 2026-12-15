@@ -96,7 +96,8 @@ function Chart({ item }: { item: Extract<ShownItem, { kind: "chart" }> }) {
           ))}
         </div>
       </div>
-      <table className="sr-only">
+      <div className="sr-only">
+        <table>
         <tbody>
           {item.points.map((point, index) => (
             <tr key={index}>
@@ -109,6 +110,7 @@ function Chart({ item }: { item: Extract<ShownItem, { kind: "chart" }> }) {
           ))}
         </tbody>
       </table>
+      </div>
     </figure>
   );
 }

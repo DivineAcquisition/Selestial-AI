@@ -383,7 +383,37 @@ const calendarRange = {
   asOf: NOW,
 };
 
+// Finance overview: invented invoices and payments for layout only. No provider was called.
+const WEEK = 7 * 24 * HOUR;
+const financeOverview = {
+  period: { id: "this_month", label: "December 2026", from: NOW - 13 * 24 * HOUR, to: NOW },
+  metrics: {
+    collected: { cents: 1_284_000, count: 41, feesCents: 37_600, feesMissing: 0 },
+    refunded: { cents: 12_000, count: 1 },
+    invoiced: { cents: 1_452_000, count: 47 },
+    outstanding: { cents: 318_500, count: 9, processingCents: 24_000 },
+    overdue: { cents: 96_000, count: 3 },
+  },
+  trend: [8, 7, 6, 5, 4, 3, 2, 1].map((back, index) => ({ from: NOW - back * WEEK, label: new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" }).format(new Date(NOW - back * WEEK)), collectedCents: [210000, 248000, 196000, 272000, 301000, 288000, 254000, 319000][index], invoicedCents: [236000, 251000, 228000, 290000, 312000, 296000, 281000, 334000][index] })),
+  upcoming: [
+    { id: "iv1", invoiceId: "iv1", number: "INV-1042", invoiceNumber: "INV-1042", customer: "Dana Reed", requestedCents: 14000, amountCents: 14000, dueAt: NOW + 2 * 24 * HOUR, stateWords: "Sent" },
+    { id: "iv2", invoiceId: "iv2", number: "INV-1043", invoiceNumber: "INV-1043", customer: "Acme Offices", requestedCents: 186000, amountCents: 186000, dueAt: NOW + 6 * 24 * HOUR, stateWords: "Sent" },
+  ],
+  teamPay: { reviewCents: 84_000, reviewCount: 12, reviewMissing: 0, approvedUnpaidCents: 126_000, approvedCount: 18, startedCents: 0, paidInPeriodCents: 412_000, paidInPeriodCount: 9 },
+  expenses: { spentCents: 64_300, spentCount: 14, reviewCount: 2, owedBackCents: 8_900 },
+  findings: [],
+  activity: [
+    { id: "ac1", invoiceId: "iv3", title: "Payment received", customer: "Theo Grant", amountCents: 12000, at: NOW - 2 * HOUR, by: "Card" },
+    { id: "ac2", invoiceId: "iv4", title: "Invoice sent", customer: "Lena Brooks", amountCents: 21000, at: NOW - 5 * HOUR, by: "Jordan" },
+  ],
+  stripe: { testMode: false },
+  checkedAt: NOW,
+  hasInvoices: true,
+};
+
 export const answers: Record<string, unknown> = {
+  "finance:overview": financeOverview,
+  "financeMessages:queue": { waiting: [], recent: [], remindersOn: true, checkedAt: NOW },
   "calendar:range": calendarRange,
   "workforce:directory": cleanerDirectory,
   "sales:quotes": quotes,

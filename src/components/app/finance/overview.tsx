@@ -114,7 +114,8 @@ function MoneyStrip({ data, onOverdue, onOutstanding }: { data: Overview; onOver
   ];
   return (
     <section aria-label="Money summary" className="overflow-hidden rounded-2xl border border-border bg-card">
-      <div className="grid grid-cols-2 lg:grid-cols-4">
+      {/* One column on the narrowest phones, where two full dollar amounts side by side would not fit. */}
+      <div className="grid grid-cols-1 min-[380px]:grid-cols-2 lg:grid-cols-4">
         {cells.map((cell, i) => {
           const body = (
             <>
@@ -134,7 +135,7 @@ function MoneyStrip({ data, onOverdue, onOutstanding }: { data: Overview; onOver
               <span className="sr-only">{cell.define}</span>
             </>
           );
-          const frame = cn("relative block px-4 py-4 text-left sm:px-5 sm:py-5", i % 2 === 1 && "border-l border-border", i >= 2 && "border-t border-border lg:border-t-0", i === 2 && "lg:border-l", cell.tone === "brand" && "bg-[radial-gradient(120%_120%_at_0%_0%,color-mix(in_oklab,var(--color-brand-500)_9%,transparent),transparent_60%)]");
+          const frame = cn("relative block px-4 py-4 text-left sm:px-5 sm:py-5", i % 2 === 1 && "border-border min-[380px]:border-l", i === 1 && "border-t border-border min-[380px]:border-t-0", i >= 2 && "border-t border-border lg:border-t-0", i === 2 && "lg:border-l", cell.tone === "brand" && "bg-[radial-gradient(120%_120%_at_0%_0%,color-mix(in_oklab,var(--color-brand-500)_9%,transparent),transparent_60%)]");
           return (
             <div key={cell.key} className={cn(frame, cell.onClick && "group transition-colors hover:bg-muted/40")}>
               {cell.onClick ? <button type="button" onClick={cell.onClick} aria-label={`Show ${cell.label.toLowerCase()} invoices`} className="absolute inset-0 z-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500" /> : null}
