@@ -108,6 +108,85 @@ export async function checkWorkspaces({ check, base, shots }) {
     },
     { viewport: { width: 1366, height: 820 } },
   );
+  await check(
+    "Agent progress opens beside the conversation, follows the run record and resizes from the keyboard",
+    async (page) => {
+      page.setDefaultTimeout(8000);
+      await page.goto(root + "&agent=sales&mode=thread");
+      await page.getByText("Weekend hiring", { exact: true }).waitFor();
+      assert.equal(await page.getByRole("complementary", { name: "Work preview" }).count(), 0, "a finished run with no work opens no preview");
+      const step = (id, kind, extra) => ({ id, kind, text: null, tool: null, decision: null, why: null, input: null, output: null, display: [], approval: null, at: Date.now(), words: null, asked: [], ...extra });
+      const words = (title, detail = null) => ({ title, detail, inputFacts: [], resultFacts: [] });
+      await page.evaluate(
+        ({ steps }) => {
+          const thread = window.__answers["agentChat:thread"];
+          const message = { ...thread.messages[0], text: "Prepare an estimate for Dana Reed's deep clean and send it once I approve." };
+          message.run = { ...message.run, status: "running", result: null, finishedAt: null, steps };
+          window.__answers["agentChat:thread"] = { ...thread, messages: [message] };
+          window.__answers["agentChat:agents"] = window.__answers["agentChat:agents"].map((a) => ({ ...a, activity: "working" }));
+          window.__notify();
+        },
+        {
+          steps: [
+            step("m1", "model", { asked: ["Looking up the customer"] }),
+            step("t1", "tool", { tool: "find_customer", decision: "read", words: words("Looked up the customer", "Dana Reed · 3 bedrooms") }),
+            step("m2", "model", { asked: ["Working out the price", "Preparing the estimate", "Sending the estimate"] }),
+            step("t2", "tool", { tool: "price", decision: "executed", words: words("Worked out the price", "Deep clean · $240") }),
+          ],
+        },
+      );
+      const panel = page.getByRole("complementary", { name: "Work preview" });
+      await panel.getByText("Sending the estimate").waitFor();
+      assert.match(await panel.innerText(), /Preparing[\s\S]*You asked[\s\S]*2 of 4 done/);
+      assert.equal(await panel.locator('[data-state="working"]').count(), 1);
+      // The conversation keeps one line for the work the preview shows.
+      await page.getByText(/shown in the preview/).waitFor();
+      const handle = page.getByRole("separator", { name: "Resize preview" });
+      assert.equal(await handle.getAttribute("aria-valuenow"), "58");
+      await capture(page, "progress-running");
+      await handle.focus();
+      await page.keyboard.press("ArrowLeft");
+      await page.keyboard.press("ArrowLeft");
+      assert.equal(await handle.getAttribute("aria-valuenow"), "62");
+      await page.keyboard.press("End");
+      assert.equal(await handle.getAttribute("aria-valuenow"), "40");
+      await handle.dblclick();
+      assert.equal(await handle.getAttribute("aria-valuenow"), "58");
+      await page.evaluate(() => {
+        const thread = window.__answers["agentChat:thread"];
+        const message = thread.messages[0];
+        const steps = [
+          ...message.run.steps,
+          { ...message.run.steps[3], id: "t3", tool: "prepare_estimate", words: { title: "Prepared the estimate", detail: null, inputFacts: [], resultFacts: [] } },
+          { ...message.run.steps[3], id: "t4", tool: "send_estimate", decision: "proposed", approval: { id: "ap1", status: "pending", summary: "Send the $240 estimate to Dana Reed" }, words: { title: "Send the estimate", detail: "Waits for your approval", inputFacts: [], resultFacts: [] } },
+        ];
+        window.__answers["agentChat:thread"] = { ...thread, messages: [{ ...message, run: { ...message.run, status: "waiting_approval", steps } }] };
+        window.__notify();
+      });
+      await panel.getByText("Needs your approval").first().waitFor();
+      await panel.getByText(/waiting for your decision in the conversation/).waitFor();
+      await capture(page, "progress-approval");
+      await page.evaluate(() => {
+        const thread = window.__answers["agentChat:thread"];
+        const message = thread.messages[0];
+        const steps = message.run.steps.map((s) => (s.approval ? { ...s, approval: { ...s.approval, status: "approved" } } : s));
+        window.__answers["agentChat:thread"] = { ...thread, messages: [{ ...message, run: { ...message.run, status: "done", result: "I sent the estimate to Dana Reed.", finishedAt: Date.now(), steps } }] };
+        window.__answers["agentChat:agents"] = window.__answers["agentChat:agents"].map((a) => ({ ...a, activity: "idle" }));
+        window.__notify();
+      });
+      await panel.getByText("Finished.", { exact: false }).waitFor();
+      assert.match(await panel.innerText(), /4 steps done/);
+      await capture(page, "progress-done");
+      await page.evaluate(() => document.documentElement.classList.add("dark"));
+      await capture(page, "progress-dark");
+      await page.evaluate(() => document.documentElement.classList.remove("dark"));
+      await page.setViewportSize({ width: 390, height: 844 });
+      await capture(page, "progress-phone");
+      // Opening the thread marks it read; watching the run itself sends nothing.
+      assert.deepEqual(await page.evaluate(() => [...new Set(window.__calls.map((c) => c.name))].filter((name) => name !== "agentChat:read")), [], "watching the run sends nothing");
+    },
+    { viewport: { width: 1440, height: 900 } },
+  );
   for (const [mode, selector] of [
     ["before", "Recruiter finds"],
     ["error", "The owner switched this agent off."],

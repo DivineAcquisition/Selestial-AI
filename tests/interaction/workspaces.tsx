@@ -19,7 +19,7 @@ export function prepareWorkspace() {
   const mode = params.get("mode");
   const name = agentById(agent)!.label;
   const root = "/app/agents/" + agent;
-  history.replaceState(null, "", root + (mode === "before" ? "?view=operations" : mode === "setup" ? "/setup" : ""));
+  history.replaceState(null, "", root + (mode === "before" ? "?view=operations" : mode === "setup" ? "/setup" : mode === "thread" ? "?thread=thread1" : ""));
   const push = history.pushState.bind(history);
   history.pushState = (...args) => {
     push(...args);

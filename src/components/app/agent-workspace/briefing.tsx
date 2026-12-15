@@ -74,7 +74,8 @@ function Rows({ entries, recent, operations }: { entries: Entry[]; recent?: bool
                   aria-hidden
                   className={cn(
                     "grid size-9 shrink-0 place-items-center rounded-full text-xs font-medium",
-                    i % 2 ? "bg-emerald-50 text-emerald-800" : "bg-orange-50 text-orange-800",
+                    // One tone for people, amber only when the decision is urgent: colour carries meaning, not order.
+                    urgent ? "bg-warning/10 text-warning-foreground" : "bg-brand-500/10 text-brand-300",
                   )}
                 >
                   {title

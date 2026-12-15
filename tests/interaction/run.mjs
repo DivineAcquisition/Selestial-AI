@@ -98,6 +98,8 @@ const results = [];
 const failures = [];
 
 async function check(name, run, { viewport = { width: 1280, height: 900 }, reducedMotion = "no-preference" } = {}) {
+  // INTERACTION_ONLY=<pattern> runs only the checks whose names match: for working on one screen. Refused in CI below.
+  if (process.env.INTERACTION_ONLY && !new RegExp(process.env.INTERACTION_ONLY, "i").test(name)) return;
   const context = await browser.newContext({ viewport, reducedMotion });
   const page = await context.newPage();
   const errors = [];
@@ -149,6 +151,10 @@ const hash = (page) => page.evaluate(() => window.location.hash);
 
 // INTERACTION_PROBE=<screen> opens that screen, visits each section and lists the queries the fixture has no
 // answer for, then stops: what a new screen's fixture needs.
+if (process.env.INTERACTION_ONLY && process.env.CI) {
+  console.error("INTERACTION_ONLY skips checks: it is refused in CI.");
+  process.exit(1);
+}
 if (process.env.INTERACTION_PROBE && process.env.CI) {
   console.error("INTERACTION_PROBE lists a fixture's gaps and checks nothing: it is refused in CI.");
   process.exit(1);
@@ -1313,7 +1319,7 @@ server.close();
 console.log(results.join("\n"));
 // Every place this file calls check() ran at least once: a run that silently checked less proves less.
 const defined = (readFileSync(fileURLToPath(import.meta.url), "utf8").match(/^\s*await check\(/gm) ?? []).length;
-if (results.length < defined) {
+if (results.length < defined && !process.env.INTERACTION_ONLY) {
   console.error(`\nOnly ${results.length} checks ran; this file defines at least ${defined}. A run that checked less does not pass.`);
   process.exit(1);
 }
