@@ -239,7 +239,37 @@ const activityRows = [
   { id: "a4", at: NOW - 50 * HOUR, type: "member.invited", actor: "Avery Lane", actorKind: "member", text: "invited Jordan Kim as a Manager.", described: true },
 ];
 
+// Recruiter applicants: the same invented people as the Recruiter unit tests.
+const applicant = (id: string, name: string, stage: string, extra: Record<string, unknown> = {}) => ({
+  applicationId: id,
+  applicantId: `p${id}`,
+  name,
+  role: "House Cleaner",
+  roleSeen: "House Cleaner",
+  roleStatus: "open",
+  source: "indeed",
+  stage,
+  appliedAt: NOW - 2 * 24 * HOUR,
+  contact: { status: "direct", words: "Email address given in the application.", address: `${name.split(" ")[0].toLowerCase()}@example.test`, bounced: false },
+  completion: { invitedAt: NOW - 2 * 24 * HOUR, startedAt: NOW - 24 * HOUR, submittedAt: stage === "invited" ? null : NOW - 12 * HOUR },
+  nextAction: { by: "recruiter", what: "Send a reminder if the form is not finished", dueAt: NOW + 24 * HOUR },
+  withPerson: false,
+  waitingOnReply: false,
+  closure: null,
+  detailsRemoved: false,
+  ...extra,
+});
+const applicantRows = [
+  applicant("a1", "Maria Lopez", "invited", { nextAction: { by: "applicant", what: "Finish the application form", dueAt: NOW + 24 * HOUR }, waitingOnReply: true }),
+  applicant("a2", "Dana Cole", "screening", { withPerson: true, nextAction: { by: "owner", what: "Decide whether to interview", dueAt: NOW + 24 * HOUR } }),
+  applicant("a3", "Lee Wong", "interview", { nextAction: { by: "recruiter", what: "Confirm the interview time" } }),
+  applicant("a4", "Sam Ortiz with a much longer name than usual", "received", { contact: { status: "relay", words: "Only a job-board relay address so far.", address: "x@indeedemail.com", bounced: false } }),
+  applicant("a5", "Ava Chen", "offer_sent"),
+  applicant("a6", "Noah Kim", "onboarding_handoff"),
+];
+
 export const answers: Record<string, unknown> = {
+  "applications:list": applicantRows,
   "notifications:mine": myNotifications,
   "settings:activity": activityRows,
   "dispatchViews:boardPage": boardJobs,

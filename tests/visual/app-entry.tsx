@@ -28,6 +28,7 @@ import { ScheduleBoard } from "@/components/app/screens/schedule";
 import { ChatScreen } from "@/components/app/chat/chat-screen";
 import { PipelineScreen } from "@/components/app/sales/pipeline-screen";
 import { DispatchBoardScreen } from "@/components/app/screens/dispatch/board";
+import { ApplicantsScreen } from "@/components/app/screens/recruiter/applicants";
 import { SettingsLayout } from "@/components/app/settings/layout";
 import { SectionPage } from "@/components/app/settings/section-page";
 import { NotificationPreferences } from "@/components/app/settings/notification-preferences";
@@ -185,6 +186,7 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   chat: () => <ChatScreen conversationId={null} />,
   pipeline: () => <PipelineScreen />,
   "dispatch-board": () => <DispatchBoardScreen />,
+  "recruiter-applicants": () => <ApplicantsScreen />,
   "settings-notifications": () => (
     <SettingsLayout>
       <SectionPage id="notifications">

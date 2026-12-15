@@ -57,15 +57,16 @@ const n = (value: number) => value.toLocaleString("en-US");
 
 export function PipelineFlow({ rows, counts, attention, selected, onSelect }: { rows: ApplicationRow[]; counts: number[]; attention?: number[]; selected?: number | null; onSelect?: (index: number) => void }) {
   const list = useHighlights(new Map(rows.map(row => [row.applicationId, String(stepOf(row.stage))])));
+  // One ruled strip, left to right in hiring order. Four across on a phone (two rows, nothing hidden
+  // off to the side), every step in one row from a medium main column.
   return (
-    <ol ref={list} className="flex w-full items-stretch overflow-x-auto pb-1" aria-label="Hiring pipeline">
+    <ol ref={list} className="grid w-full grid-cols-4 gap-px overflow-hidden rounded-xl border border-line-subtle bg-line-subtle @3xl/main:grid-cols-8" aria-label="Hiring pipeline">
       {STEPS.map((step, index) => {
         const count = counts[index] ?? 0;
         const needs = attention?.[index] ?? 0;
         const on = selected === index;
         return (
-          <li key={step.id} className="flex min-w-[6.5rem] flex-1 items-center">
-            {index > 0 && <span aria-hidden className="mx-1 h-px flex-1 bg-border" />}
+          <li key={step.id} className="flex min-w-0 bg-card">
             <button
               data-highlight={index}
               type="button"
@@ -73,13 +74,15 @@ export function PipelineFlow({ rows, counts, attention, selected, onSelect }: { 
               aria-pressed={on}
               aria-label={`${step.label}: ${count}${needs ? `, ${needs} need you` : ""}`}
               className={cn(
-                "relative grid min-w-[5.5rem] place-items-center gap-0.5 rounded-2xl border px-3 py-2.5 text-center transition-colors focus-visible:outline-2 focus-visible:outline-brand-500",
-                on ? "border-brand-500 bg-brand-500/10" : count > 0 ? "border-brand-500/40 bg-card hover:border-brand-500" : "border-dashed border-border bg-transparent",
+                "grid w-full min-w-0 content-start gap-1.5 px-3 py-2.5 text-left transition-colors duration-(--duration-fast) ease-standard focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500",
+                on ? "bg-brand-soft shadow-[inset_0_-2px_0_var(--color-brand-500)]" : "hover:bg-state-hover",
               )}
             >
-              {needs > 0 ? <span className="absolute -top-1.5 -right-1.5 grid size-5 place-items-center rounded-full bg-warning text-2xs font-semibold text-strong">{needs}</span> : null}
-              <span className={cn("font-heading text-2xl leading-none tabular-nums", count > 0 ? "text-strong" : "text-muted-foreground")}>{n(count)}</span>
-              <span className="text-2xs font-medium text-muted-foreground">{step.label}</span>
+              <span className="flex min-w-0 items-center gap-1.5">
+                <span className={cn("truncate text-2xs font-medium", on ? "text-brand-pressed" : "text-fg-tertiary")}>{step.label}</span>
+                {needs > 0 ? <span className="shrink-0 rounded-full bg-status-warning-soft px-1.5 text-2xs font-semibold text-warning-foreground tabular-nums">{needs}</span> : null}
+              </span>
+              <span className={cn("text-xl leading-none font-semibold tabular-nums", count > 0 ? "text-strong" : "text-fg-tertiary")}>{n(count)}</span>
             </button>
           </li>
         );
