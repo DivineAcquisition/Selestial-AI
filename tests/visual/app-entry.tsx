@@ -28,6 +28,10 @@ import { ScheduleBoard } from "@/components/app/screens/schedule";
 import { ChatScreen } from "@/components/app/chat/chat-screen";
 import { PipelineScreen } from "@/components/app/sales/pipeline-screen";
 import { DispatchBoardScreen } from "@/components/app/screens/dispatch/board";
+import { SettingsLayout } from "@/components/app/settings/layout";
+import { SectionPage } from "@/components/app/settings/section-page";
+import { NotificationPreferences } from "@/components/app/settings/notification-preferences";
+import { ActivityLog } from "@/components/app/settings/activity";
 import { AppShell } from "@/components/app/shell";
 import { Sidebar, SidebarStateProvider } from "@/components/app/sidebar";
 import { MotionPreferences } from "@/components/motion/preferences";
@@ -181,6 +185,20 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   chat: () => <ChatScreen conversationId={null} />,
   pipeline: () => <PipelineScreen />,
   "dispatch-board": () => <DispatchBoardScreen />,
+  "settings-notifications": () => (
+    <SettingsLayout>
+      <SectionPage id="notifications">
+        <NotificationPreferences />
+      </SectionPage>
+    </SettingsLayout>
+  ),
+  "settings-activity": () => (
+    <SettingsLayout>
+      <SectionPage id="activity">
+        <ActivityLog />
+      </SectionPage>
+    </SettingsLayout>
+  ),
   "quality-reviews": () => <QualityReviewsScreen />,
   "quality-cases": () => <QualityCasesScreen />,
   "quality-corrections": () => <QualityCorrectionsScreen />,

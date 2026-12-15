@@ -4,6 +4,7 @@
  * what the Convex functions return (convex/overview.ts, convex/clients.ts, convex/lib/eventWords.ts) so the real
  * screens draw them as they would draw live answers.
  */
+import { DEFAULT_SMS_QUIET, SMS_CATEGORIES, preferenceView, smsOn } from "../../convex/lib/notify/preferences";
 import { entitlementsOf } from "../../convex/lib/billing/entitlements";
 import { CHAT_MODELS, DEFAULT_CHAT_MODEL, MAKER_NAMES } from "../../convex/lib/ai/chatModels";
 import { healthOf, noticeOf } from "../../convex/lib/integrationHealth";
@@ -219,7 +220,28 @@ const boardJobs = [
   job(6, "Okafor household", "Deep clean", "Skokie", 15, 3, "awaiting_approval", [{ name: "Ana Silva", role: "lead" }], { requiredCrew: 2, openPlaces: 1, pendingApprovalIds: ["appr_6"] }),
 ];
 
+// My notifications and Activity history. Invented people and events, for layout only.
+const myNotifications = {
+  email: "owner@harbor.example",
+  blocked: null,
+  categories: preferenceView(null, "owner").map((category) => ({ ...category, text: smsOn(null, category.category), textable: SMS_CATEGORIES.includes(category.category) })),
+  textQuiet: DEFAULT_SMS_QUIET,
+  recent: [
+    { id: "n1", event: "approval_needed", category: "approvals", subject: "Sales wants to send a quote to Dana Reed", status: "delivered", problem: null, complained: false, at: NOW - 2 * HOUR },
+    { id: "n2", event: "dispatch_escalation", category: "escalations", subject: "Nobody has taken Thursday's 9:00 AM visit yet", status: "sent", problem: null, complained: false, at: NOW - 9 * HOUR },
+    { id: "n3", event: "agent_acted", category: "activity", subject: "Retention sent a check-in to Sam Ortiz", status: "failed", problem: "The mailbox is full", complained: false, at: NOW - 30 * HOUR },
+  ],
+};
+const activityRows = [
+  { id: "a1", at: NOW - 1 * HOUR, type: "company.business_settings_changed", actor: "Avery Lane", actorKind: "member", text: "changed the service area to add Towson and Parkville.", described: true },
+  { id: "a2", at: NOW - 3 * HOUR, type: "notifications.changed", actor: "Avery Lane", actorKind: "member", text: "turned off activity emails.", described: true },
+  { id: "a3", at: NOW - 26 * HOUR, type: "agent.settings_changed", actor: "Dispatch", actorKind: "agent", text: "", described: false },
+  { id: "a4", at: NOW - 50 * HOUR, type: "member.invited", actor: "Avery Lane", actorKind: "member", text: "invited Jordan Kim as a Manager.", described: true },
+];
+
 export const answers: Record<string, unknown> = {
+  "notifications:mine": myNotifications,
+  "settings:activity": activityRows,
   "dispatchViews:boardPage": boardJobs,
   "dispatchViews:rangeTotal": { total: boardJobs.length, atLeast: false },
   "pipeline:list": pipelineList,
