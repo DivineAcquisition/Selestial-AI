@@ -45,11 +45,10 @@ What the panel never claims:
 - **Influenced revenue is not shown.** A won quote or a returning customer is counted as an outcome, not as
   revenue the workflow earned.
 
-### Not built: controlled tests
+### Controlled tests
 
-The brief asks for opt-in tests: stable assignment, one variation per record, guardrails, a stop control, and the
-Owner's approval to promote. These are **not implemented**. Today a revision is compared only with the one before it,
-which the panel says is not proof. Building tests needs a decision on scope; see the ledger.
+Revisions run one after the other, so comparing them is never proof. To test one change fairly, the Owner can run
+it on half of new records against live: [15-one-setting-tests.md](15-one-setting-tests.md).
 
 ## Switches and stops
 

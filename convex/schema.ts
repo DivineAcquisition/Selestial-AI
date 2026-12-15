@@ -65,6 +65,7 @@ import { planTables } from "./lib/plans/schema";
 import { objectiveTables } from "./lib/objectives/schema";
 import { subscriptionTables } from "./lib/subscriptions/schema";
 import { workflowKeyValidator, workflowTables } from "./lib/workflows/schema";
+import { testTagValidator } from "./lib/workflows/testTag";
 import { intelligenceTables } from "./intelligence/schema";
 import { highlevelTables } from "./lib/highlevel/schema";
 import { migrationMarkValidator, migrationTables } from "./lib/migration/schema";
@@ -249,6 +250,8 @@ export const coverRuleValidator = v.object({
    * place was lost, so the whole cover keeps the version it started under. Never set on the company's rule.
    */
   offerMinutes: v.optional(v.number()),
+  /** On a coverage request only: the one-setting test it was assigned to and which side. */
+  test: v.optional(testTagValidator),
 });
 
 export const dispatchPolicyValidator = v.object({
@@ -513,6 +516,12 @@ export default defineSchema({
      * revision it started under. Resuming brings the published revision back for new work.
      */
     pausedWorkflows: v.optional(v.array(v.object({ key: workflowKeyValidator, revision: v.number(), at: v.number(), by: v.id("members") }))),
+    /**
+     * One-setting tests running now (docs/workflows/15-one-setting-tests.md), at most one per workflow: the test, the
+     * revision it runs against, and the rule its "b" side follows, as JSON in the shape of that workflow's company rule.
+     * Written only by convex/workflowsTests.ts. Ignored once a new revision is published.
+     */
+    workflowTests: v.optional(v.array(v.object({ key: workflowKeyValidator, testId: v.id("workflowTests"), revision: v.number(), rule: v.string() }))),
     recruiter: v.optional(recruiterSettingsValidator),
     /** How the Cleaners workspace works for this company: follow-up rules and who decides personnel requests. */
     cleaners: v.optional(cleanersSettingsValidator),

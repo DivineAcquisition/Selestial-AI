@@ -2,6 +2,31 @@
 
 A short record so a later session can resume accurately. Newest entry first.
 
+## 15 December 2026, Phase 6 (part 2): one-setting tests
+
+- **Owner's choice:** one setting at a time, records split half and half, each record keeps its side, a guardrail,
+  and the Owner promotes the winner as a draft.
+- **Done:** [15-one-setting-tests.md](15-one-setting-tests.md).
+  - `workflowsTests.ts`: `start` (Owner only), `stop`, `promote` and `state`, plus a daily `guard` cron.
+  - `lib/workflows/tests.ts`: stable assignment. All five pin sites now carry `test: { id, arm }`.
+  - `measureTest`: results per side and the guardrail.
+  - A "Test one change" panel on all five workflow screens. The staff diagnostics show a running test.
+- **Fixed along the way:**
+  - The return offers reader counted a case waiting on its own offer's approval as "came to a person". It is now
+    "still running".
+  - The first assignment hash (plain FNV-1a) split every test the same way. The new test caught it before commit;
+    the hash now uses MurmurHash3's finalizer.
+- **Not done:** starting, stopping or promoting a test from chat. Also, per record, editing an unsent message and
+  skipping an optional step.
+- **Off by default:** a test needs Workflows switched on, a published revision, and the Owner's start.
+- **Tests:**
+  - New: `tests.test.ts` (2), `measure.test.ts` (+2), the one-setting test in `workflowsRetention.test.ts`, and two
+    harness checks.
+  - Updated: the export, deletion and tombstone classifications now cover `workflowTests`. The screens fixture was
+    regenerated.
+  - Full vitest: 5,475 tests passed, 25 skipped. Lint: 0 errors, 14 warnings. Both typechecks and the build pass.
+    Harness: 88 of 88.
+
 ## 15 December 2026, Phase 6 (part 1): results by revision, platform stop, diagnostics, rollback rehearsal
 
 - **Base:** `38701e9` on main. Branch `claude/gracious-lovelace-69pl73`.

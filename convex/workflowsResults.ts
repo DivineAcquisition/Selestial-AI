@@ -59,6 +59,7 @@ const callout: Reader = {
         const job = status === "filled" ? await ctx.db.get(row.jobId) : null;
         rows.push({
           revision: row.rule.revision,
+          test: row.rule.test,
           startedAt: row.openedAt,
           state: status === "open" ? "open" : status === "filled" ? "finished" : status === "unresolved" ? "unresolved" : "stopped",
           outcome: status === "filled" && row.resolvedAt !== undefined && job !== null && row.resolvedAt <= job.startsAt,
@@ -102,6 +103,7 @@ const quote: Reader = {
       const decided = deal?.stage === "won" || deal?.stage === "lost";
       rows.push({
         revision: first.rule!.revision,
+        test: first.rule!.test,
         startedAt: first.createdAt,
         state: open ? "open" : decided ? "finished" : reminders.some((row) => row.status === "cancelled") ? "stopped" : "unresolved",
         outcome: deal?.stage === "won",
@@ -141,6 +143,7 @@ const applications: Reader = {
         const waiting = stage === "invited" || stage === "application_started";
         rows.push({
           revision: row.reminderRule.revision,
+          test: row.reminderRule.test,
           startedAt: row.invitedAt,
           state: submitted ? "finished" : waiting ? (row.withPersonSince !== undefined ? "unresolved" : "open") : "stopped",
           outcome: submitted,
@@ -175,6 +178,7 @@ const complaints: Reader = {
       if (row.category !== "complaint" || !row.complaintRule || row.createdAt < since) continue;
       rows.push({
         revision: row.complaintRule.revision,
+        test: row.complaintRule.test,
         startedAt: row.createdAt,
         state: row.status === "resolved" ? "finished" : row.status === "closed_no_action" ? "stopped" : row.status === "waiting_owner" ? "unresolved" : "open",
         outcome: row.status === "resolved",
@@ -233,8 +237,11 @@ const returnOffers: Reader = {
       const declined = offers.length > 0 && offers.every((action) => action.status === "declined" || action.status === "cancelled");
       rows.push({
         revision: row.returnOfferRule.revision,
+        test: row.returnOfferRule.test,
         startedAt: row.createdAt,
-        state: row.status === "closed" ? (declined || code === "declined_contact" ? "stopped" : "finished") : replied || row.status === "needs_attention" ? "unresolved" : "open",
+        // A case waiting on the approval of its own offer is still running; one that needs a person for anything else
+        // came to a person.
+        state: row.status === "closed" ? (declined || code === "declined_contact" ? "stopped" : "finished") : replied || (row.status === "needs_attention" && !offers.some((action) => action.status === "awaiting_approval")) ? "unresolved" : "open",
         outcome: code !== undefined && CAME_BACK.has(code),
         replied,
         messages: offers.filter((action) => action.status === "done").length,
@@ -247,6 +254,13 @@ const returnOffers: Reader = {
 
 const READERS: Record<string, Reader> = { callout_cover: callout, quote_follow_up: quote, application_reminders: applications, complaint_handling: complaints, return_offers: returnOffers };
 const ENTRIES = [CALLOUT_AUTHORING, QUOTE_AUTHORING, APPLICATION_AUTHORING, COMPLAINT_AUTHORING, RETURN_OFFER_AUTHORING] as unknown as readonly WorkflowAuthoring<unknown>[];
+
+/** What a workflow's reader needs to count its starts, for one-setting tests (convex/workflowsTests.ts) as well. */
+export function readerFor(workflow: string): { outcomeWords: string; textCents: (now: number) => number | null; rows: Reader["rows"] } | null {
+  const reader = READERS[workflow];
+  if (!reader) return null;
+  return { outcomeWords: reader.outcomeWords, textCents: (now) => (reader.priced ? rateCardAt(now).rates.sms_out / 100 : null), rows: reader.rows };
+}
 
 /** One workflow's results by revision, for the last WINDOW_DAYS; null when the plan or role doesn't reach it. */
 export const results = managerQuery({

@@ -56,9 +56,9 @@ export async function openFollowUps(ctx: Ctx, opportunity: Pick<Doc<"salesOpport
  * rule it started under (`pinned`, from the reminder before; null when that one followed the Playbook), and a new
  * sequence takes the rule for this kind of work. With Workflows switched off, no rule applies at all.
  */
-export function quoteRuleUsed(company: Doc<"companies">, opportunity: Pick<Opp, "agent">, pinned: QuotePin | null | undefined): QuotePin | null {
+export function quoteRuleUsed(company: Doc<"companies">, opportunity: Pick<Opp, "agent"> & { _id?: string }, pinned: QuotePin | null | undefined): QuotePin | null {
   if (!workflowsOn(company)) return null;
-  return pinned !== undefined ? pinned : quoteRuleFor(company, opportunity.agent.kind);
+  return pinned !== undefined ? pinned : quoteRuleFor(company, opportunity.agent.kind, opportunity._id);
 }
 
 /**

@@ -5,4 +5,7 @@
  */
 import { v } from "convex/values";
 
-export const complaintPinValidator = v.object({ revision: v.number(), waits: v.array(v.number()), seriousHours: v.number() });
+import { testTagValidator } from "../workflows/testTag";
+
+/** `test`: on a request only, the one-setting test it was assigned to and which side. */
+export const complaintPinValidator = v.object({ revision: v.number(), waits: v.array(v.number()), seriousHours: v.number(), test: v.optional(testTagValidator) });

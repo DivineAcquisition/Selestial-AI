@@ -1145,7 +1145,8 @@ function WorkflowsDiagnostics({ companyId }: { companyId: Id<"companies"> }) {
           <p className="mt-1 text-xs text-muted-foreground">
             {row.liveRevision > 0 ? `Revision ${row.liveRevision} live${row.publishedAt ? `, published ${ago(row.publishedAt, now)}` : ""}` : "Nothing published"}
             {row.draft ? `; draft version ${row.draft.version}${row.draft.stale ? " (live changed since it started)" : ""}` : ""}
-            {row.lastRun ? `; last Test run ${row.lastRun.passed ? "passed" : "failed"} ${ago(row.lastRun.at, now)}` : "; never tested"}. {row.inFlight.words}
+            {row.lastRun ? `; last Test run ${row.lastRun.passed ? "passed" : "failed"} ${ago(row.lastRun.at, now)}` : "; never tested"}
+            {row.testing ? "; a one-setting test is running" : ""}. {row.inFlight.words}
           </p>
         </li>
       ))}

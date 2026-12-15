@@ -35,6 +35,8 @@ export type MeasuredRow = {
   messages: number;
   /** Hours a person took to approve or decline, for each approval it waited on. */
   approvalHours?: readonly number[];
+  /** The one-setting test it was assigned to, and which side (docs/workflows/15-one-setting-tests.md). */
+  test?: { id: string; arm: "a" | "b" };
 };
 
 export type Rate = { count: number; of: number; rate: number | null };
@@ -140,4 +142,62 @@ export function measure(rows: readonly MeasuredRow[], input: { since: number; de
         ? `Revision ${revisions[1].revision} has too few finished starts to compare with.`
         : null;
   return { windowDays: WINDOW_DAYS, since: input.since, definitions: input.definitions, revisions, comparison, thin };
+}
+
+// ── One-setting tests ────────────────────────────────────────────────────────────────────────────────
+
+export type TestResults = {
+  a: RevisionResult;
+  b: RevisionResult;
+  /** The change's side against live, on the outcome, once both sides have MIN_SAMPLE judged starts. */
+  comparison: Comparison | null;
+  /** Set when the change does clearly worse: on the outcome, or more of its starts stopped early. */
+  guard: string | null;
+  thin: string | null;
+};
+
+/** The difference of two shares with its 95% interval, in percentage points; null under MIN_SAMPLE on either side. */
+function interval(a: Rate, b: Rate): { difference: number; low: number; high: number } | null {
+  if (a.rate === null || b.rate === null) return null;
+  const difference = b.rate - a.rate;
+  const se = Math.sqrt((a.rate * (1 - a.rate)) / a.of + (b.rate * (1 - b.rate)) / b.of);
+  return { difference, low: difference - 1.96 * se, high: difference + 1.96 * se };
+}
+
+const points = (n: number) => Math.round(n * 1000) / 10;
+
+/**
+ * A test's two sides, counted like revisions. Records were assigned at random while both sides ran, so unlike two
+ * revisions the difference can be put down to the change, within its interval; it is still only called clear when the
+ * interval excludes zero, and nothing is said under MIN_SAMPLE judged starts a side.
+ */
+export function measureTest(rows: readonly MeasuredRow[], input: { testId: string; revision: number; textCents: number | null; outcomeWords: string }): TestResults {
+  const mine = rows.filter((row) => row.test?.id === input.testId);
+  const a = summarize(input.revision, mine.filter((row) => row.test!.arm === "a"), input.textCents);
+  const b = summarize(input.revision, mine.filter((row) => row.test!.arm === "b"), input.textCents);
+  const outcome = interval(a.outcome, b.outcome);
+  let comparison: Comparison | null = null;
+  if (outcome) {
+    const clear = outcome.low > 0 || outcome.high < 0;
+    const words = clear
+      ? `${input.outcomeWords}: ${points(Math.abs(outcome.difference))} points ${outcome.difference > 0 ? "higher" : "lower"} with the change than without it (${b.outcome.count} of ${b.outcome.of} against ${a.outcome.count} of ${a.outcome.of}). Records were split at random while both ran, so the change is the likely reason, within the range shown.`
+      : `${input.outcomeWords}: no clear difference between the change and what is live yet (${b.outcome.count} of ${b.outcome.of} against ${a.outcome.count} of ${a.outcome.of}).`;
+    comparison = { newer: input.revision, older: input.revision, differencePoints: points(outcome.difference), low: points(outcome.low), high: points(outcome.high), clear, words };
+  }
+  // Stopped early, out of the starts that ended: opt-outs, declines and cancellations.
+  const ended = (side: RevisionResult) => rate(side.stopped, side.starts - side.open);
+  const stops = interval(ended(a), ended(b));
+  const guard =
+    outcome && outcome.high < 0
+      ? `The change did clearly worse on “${input.outcomeWords.toLowerCase()}” (${b.outcome.count} of ${b.outcome.of} against ${a.outcome.count} of ${a.outcome.of}).`
+      : stops && stops.low > 0
+        ? `More stopped early with the change (${b.stopped} of ${b.starts - b.open} against ${a.stopped} of ${a.starts - a.open}).`
+        : null;
+  const fewest = Math.min(a.outcome.of, b.outcome.of);
+  const thin = !mine.length
+    ? "Nothing has started under the test yet."
+    : fewest < MIN_SAMPLE
+      ? `Too little to judge yet: each side needs ${MIN_SAMPLE} finished starts, and the smaller has ${fewest}. The counts are shown; rates and comparisons wait.`
+      : null;
+  return { a, b, comparison, guard, thin };
 }

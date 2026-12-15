@@ -44,6 +44,8 @@ export const diagnostics = staffQuery({
         draft: state.draft ? { version: state.draft.version, origin: state.draft.origin, stale: state.draft.stale, updatedAt: state.draft.updatedAt } : null,
         lastRun: state.lastRun ? { at: state.lastRun.at, passed: state.lastRun.passed, matchesLive: state.lastRun.matchesLive, matchesDraft: state.lastRun.matchesDraft } : null,
         inFlight: state.inFlight,
+        /** A one-setting test running against the live revision (docs/workflows/15-one-setting-tests.md). */
+        testing: (company.workflowTests ?? []).some((row) => row.key === entry.def.key && row.revision === state.live.revision),
       });
     }
     return { platformStopped, companyOn, workflows };

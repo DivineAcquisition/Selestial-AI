@@ -4511,6 +4511,18 @@
   "title": "Invite former customers back",
   "windowDays": 90
  },
+ "workflowsTests:state": {
+  "blocked": "Workflows aren’t switched on for your company yet, so nothing can be tested on real work.",
+  "canOwn": true,
+  "candidate": null,
+  "draftVersion": null,
+  "liveRevision": 0,
+  "maxDays": 60,
+  "outcomeWords": "Came back",
+  "past": [],
+  "running": null,
+  "unit": "former customers"
+ },
  "marketingResearch:list": {
   "agent": {
    "code": "plan",

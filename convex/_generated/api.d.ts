@@ -1227,6 +1227,7 @@ import type * as workflowsResults from "../workflowsResults.js";
 import type * as workflowsRetention from "../workflowsRetention.js";
 import type * as workflowsSales from "../workflowsSales.js";
 import type * as workflowsStaff from "../workflowsStaff.js";
+import type * as workflowsTests from "../workflowsTests.js";
 import type * as workforce from "../workforce.js";
 
 import type {
@@ -2455,6 +2456,7 @@ declare const fullApi: ApiFromModules<{
   workflowsRetention: typeof workflowsRetention;
   workflowsSales: typeof workflowsSales;
   workflowsStaff: typeof workflowsStaff;
+  workflowsTests: typeof workflowsTests;
   workforce: typeof workforce;
 }>;
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { compare, measure, MIN_SAMPLE, summarize, type MeasuredRow } from "./measure";
+import { compare, measure, measureTest, MIN_SAMPLE, summarize, type MeasuredRow } from "./measure";
 
 const DEFS = { starts: "s", outcome: "o", window: "w", dedupe: "d", cost: "c" };
 const rows = (revision: number, won: number, lost: number, extra: Partial<MeasuredRow> = {}): MeasuredRow[] => [
@@ -47,5 +47,38 @@ describe("results by revision", () => {
     const both = measure([...rows(1, 30, 30), ...rows(2, 30, 10)], { since: 0, definitions: DEFS, textCents: null, outcomeWords: "x" });
     expect(both.thin).toBeNull();
     expect(both.comparison).toMatchObject({ newer: 2, older: 1 });
+  });
+});
+
+describe("one-setting tests", () => {
+  const side = (arm: "a" | "b", won: number, lost: number, stopped = 0): MeasuredRow[] => [
+    ...rows(1, won, lost, { test: { id: "t1", arm } }),
+    ...Array.from({ length: stopped }, () => ({ revision: 1, startedAt: 1, state: "stopped" as const, outcome: false, messages: 1, test: { id: "t1", arm } })),
+  ];
+  const input = { testId: "t1", revision: 1, textCents: null, outcomeWords: "Came back" };
+
+  it("counts only the test's own records, per side, and says nothing under the sample size", () => {
+    const result = measureTest([...side("a", 3, 2), ...side("b", 1, 1), ...rows(1, 9, 9), ...rows(1, 4, 4, { test: { id: "other", arm: "b" } })], input);
+    expect(result.a).toMatchObject({ starts: 5, outcome: { count: 3, of: 5, rate: null } });
+    expect(result.b).toMatchObject({ starts: 2, outcome: { count: 1, of: 2, rate: null } });
+    expect(result.comparison).toBeNull();
+    expect(result.guard).toBeNull();
+    expect(result.thin).toBe(`Too little to judge yet: each side needs ${MIN_SAMPLE} finished starts, and the smaller has 2. The counts are shown; rates and comparisons wait.`);
+    expect(measureTest([], input).thin).toBe("Nothing has started under the test yet.");
+  });
+
+  it("puts a clear difference down to the change, and its guardrail trips when the change does clearly worse", () => {
+    const better = measureTest([...side("a", 10, 30), ...side("b", 30, 10)], input);
+    expect(better.comparison).toMatchObject({ clear: true, differencePoints: 50 });
+    expect(better.comparison?.words).toMatch(/^Came back: 50 points higher with the change than without it \(30 of 40 against 10 of 40\)\. Records were split at random/);
+    expect(better.guard).toBeNull();
+    const worse = measureTest([...side("a", 30, 10), ...side("b", 10, 30)], input);
+    expect(worse.guard).toBe("The change did clearly worse on “came back” (10 of 40 against 30 of 40).");
+    const noisy = measureTest([...side("a", 20, 20), ...side("b", 22, 18)], input);
+    expect(noisy.comparison).toMatchObject({ clear: false });
+    expect(noisy.guard).toBeNull();
+    // As many come back, but far more stop early with the change: the guardrail trips on that.
+    const stops = measureTest([...side("a", 10, 10, 2), ...side("b", 10, 10, 20)], input);
+    expect(stops.guard).toBe("More stopped early with the change (20 of 40 against 2 of 22).");
   });
 });
