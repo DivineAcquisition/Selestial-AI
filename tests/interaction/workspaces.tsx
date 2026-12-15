@@ -82,7 +82,56 @@ export function prepareWorkspace() {
   const available = mode !== "error";
   const answers = (window as unknown as { __answers: Record<string, unknown> }).__answers;
   Object.assign(answers, {
+    "salesInquiries:opportunity": {
+      quote: { service: "Deep clean", totalCents: 19500 },
+      reach: { ok: false, words: "Email consent missing" },
+      followUps: [{ followUpId: "follow01", purposeWords: "Check in", status: "stopped", preview: "Would you like to review your estimate?" }],
+    },
+    "dispatch:candidates": {
+      candidates: [{ cleanerId: "cleaner1", name: "Jo Park", otherVisitsThatDay: 1 }],
+      excluded: [{ cleanerId: "cleaner2", name: "Sam Hill", reason: "Schedule conflict" }],
+    },
+    "retentionAgent:caseDetail": {
+      diagnosis: { words: "Service frequency changed" },
+      evidenceGaps: [],
+      service: { service: "Residential", when: "Last Tuesday" },
+    },
+    "retentionAgent:reengagement": {
+      candidates: [
+        {
+          customerId: "customer1",
+          name: "Lee Smith",
+          lastService: "Weekly clean",
+          basis: "Plan ended",
+          eligible: false,
+          why: "No consent",
+          contact: { words: "Contact paused" },
+        },
+      ],
+    },
+    "clientCare:detail": {
+      conversation: { held: null },
+      thread: [
+        { id: "msg1", at: now, by: "Dana", body: "Please confirm your ETA." },
+        { id: "msg2", at: now, by: "Dana", withheld: true, body: "private text" },
+      ],
+      steps: [{ id: "step1", retry: true, summary: "Send update", statusWords: "Failed", message: "Your team is on the way." }],
+    },
+    "quality:review": { summary: "Evidence incomplete", results: [{}], photos: [], evidence: [{ title: "Kitchen", gaps: [{ what: "Sink photo missing" }] }] },
+    "marketing:campaign": {
+      current: {
+        stages: {
+          goal: { why: "Reach renters" },
+          audience: { who: "Moving tenants" },
+          offer: { headline: "Book a move-out clean" },
+          creative: { headlines: ["Make moving day easier"], primaryTexts: ["Book a clean for your empty home."] },
+        },
+      },
+      assets: [],
+      problems: [],
+    },
     "salesInquiries:overview": {
+      openQuotes: [],
       counts: { followUpsDue: 1, quotesWithCustomer: 2 },
       attention: [{ customer: "Dana Reed", opportunityId: "record123", nextAction: { what: "Review estimate", dueAt: now } }],
       recentBookings: [],
@@ -116,10 +165,12 @@ export function prepareWorkspace() {
       urgent: [{ id: "record123", customer: { name: "Dana Reed" }, urgency: "urgent", summary: "Confirm new arrival time", promisedBy: now }],
       decisions: [],
       dueUpdates: [],
+      blocked: [],
       troubled: [],
       activity: [],
     },
     "quality:overview": {
+      problems: [],
       counts: { serious: 0 },
       reviews: [{ id: "record123", job: { customer: { name: "Dana Reed" }, service: "Office clean", day: "Friday" }, words: "After photos missing" }],
       needsAttention: [],
