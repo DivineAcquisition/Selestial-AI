@@ -171,7 +171,25 @@ conversation is refused with words, and the screen shows the channel and says RC
 the number. When Telnyx RCS is set up for a company, the provider sets `channel: "rcs"` and the composer, delivery
 states and read receipts already have a place to show it.
 
-## 8. Records and rights
+## 8. The details column
+
+`inbox.thread` returns one entry per record the number is on (`contextOf`, using `lib/inbox/records.ts`). Every time in it is already words on the company's clock, so readers in different places see the same times:
+
+- **Client:** next and last visit, balance due, latest quote, latest booking. A client whose relationship is `prospect` reads as a Lead.
+- **Cleaner:** next accepted visit and open job offers.
+- **Applicant:** the latest application's stage and when they applied.
+
+The next visit also carries `words`. The composer's calendar button puts them into a reply. They are made from the job's start and end, never from a message.
+
+For email, `managedEmail.thread` gives:
+
+- `ownerName`;
+- the company `timezone`;
+- the addresses a reply may go to: the one they wrote from, and the one on the linked record when it differs.
+
+`reply` sends to one of those addresses, checked on the server, through the same send policy.
+
+## 9. Records and rights
 
 | Table | Holds | Export | Erasure | Support session |
 |---|---|---|---|---|

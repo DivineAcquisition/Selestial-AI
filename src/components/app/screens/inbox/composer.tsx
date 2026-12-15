@@ -8,7 +8,7 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "re
 
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
-import { BookOpen, Lock, Paperclip, SendIcon, SparklesIcon, Trash, X } from "@/components/icons";
+import { BookOpen, CalendarIcon, Lock, Paperclip, SendIcon, SparklesIcon, Trash, X } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { overlayCollisionPadding } from "@/components/ui/selection/tokens";
 import { cn } from "@/lib/utils";
@@ -72,6 +72,8 @@ export const Composer = forwardRef<
   const [note, setNote] = useState<string | null>(null);
   const [saving, setSaving] = useState<string | null>(null);
   const [caret, setCaret] = useState(0);
+  /** The client's next visit, when the number is on a client with one: its time can go into a reply in one click. */
+  const visit = thread.context.find((record) => record.kind === "customer" && record.upcoming)?.upcoming ?? null;
   const [pick, setPick] = useState(0);
   const box = useRef<HTMLTextAreaElement>(null);
   const file = useRef<HTMLInputElement>(null);
@@ -375,6 +377,35 @@ export const Composer = forwardRef<
                 hasText={body.trim().length > 0}
                 onPick={(kind) => void run(() => assist({ companyId, conversationId, kind, ...(body.trim() ? { draft: body } : {}) }))}
               />
+              {visit ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={`Put the next visit's time in the reply: ${visit.words}`}
+                  title={`Next visit: ${visit.words}`}
+                  data-insert-visit
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => {
+                    // The words come from the visit's own start and end, on the company's clock; nothing is read from the text.
+                    const at = Math.min(caret, body.length);
+                    const before = body.slice(0, at);
+                    const after = body.slice(at);
+                    const lead = before && !/\s$/.test(before) ? " " : "";
+                    const tail = after && !/^\s/.test(after) ? " " : "";
+                    const next = `${before}${lead}${visit.words}${tail}${after}`.slice(0, MAX);
+                    const end = Math.min(next.length, before.length + lead.length + visit.words.length);
+                    setBody(next, "reply");
+                    setCaret(end);
+                    requestAnimationFrame(() => {
+                      box.current?.focus();
+                      box.current?.setSelectionRange(end, end);
+                    });
+                  }}
+                >
+                  <CalendarIcon />
+                </Button>
+              ) : null}
               <Button type="button" variant="ghost" size="icon-sm" aria-label={thread.photos.allowed ? "Attach a photo" : thread.photos.words} title={thread.photos.allowed ? `Attach a photo (${thread.photos.words})` : thread.photos.words} disabled={!thread.photos.allowed || Boolean(editing)} onClick={() => file.current?.click()}>
                 <Paperclip />
               </Button>

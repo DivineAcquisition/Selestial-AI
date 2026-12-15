@@ -108,9 +108,11 @@ export async function recordManagedOutcome(ctx: MutationCtx, message: Doc<"messa
  */
 export async function queueThreadEmail(
   ctx: MutationCtx,
-  input: { thread: Doc<"emailThreads">; purpose: "conversation_reply" | "email_test"; subject: string; body: string; memberId: Id<"members">; dedupeKey: string },
+  input: { thread: Doc<"emailThreads">; purpose: "conversation_reply" | "email_test"; subject: string; body: string; memberId: Id<"members">; dedupeKey: string; to?: string },
 ): Promise<Doc<"messages">> {
   const { thread } = input;
+  // One address per email: the conversation's own unless the caller chose another it already checked is known here.
+  const to = input.to ?? thread.counterpart;
   const existing = await messageByKey(ctx, thread.companyId, input.dedupeKey);
   if (existing) return existing;
   const provider = emailProvider();
@@ -122,7 +124,7 @@ export async function queueThreadEmail(
   let code: PolicyCode | null = null;
   let retryAt: number | undefined;
   if (!problem) {
-    const answer = await checkSend(ctx, { companyId: thread.companyId, channel: "email", to: thread.counterpart, now, ...intent, ...(test ? { requestedCode: true } : {}) });
+    const answer = await checkSend(ctx, { companyId: thread.companyId, channel: "email", to, now, ...intent, ...(test ? { requestedCode: true } : {}) });
     if (!answer.ok) {
       problem = answer.words;
       code = answer.code;
@@ -142,7 +144,7 @@ export async function queueThreadEmail(
     ...(thread.applicantId ? { applicantId: thread.applicantId } : {}),
     ...(thread.customerId ? { customerId: thread.customerId } : {}),
     ...(thread.cleanerId ? { cleanerId: thread.cleanerId } : {}),
-    to: start.status === "not_sent" ? undefined : thread.counterpart,
+    to: start.status === "not_sent" ? undefined : to,
     body: input.body,
     dedupeKey: input.dedupeKey,
     authorId: input.memberId,
@@ -154,7 +156,7 @@ export async function queueThreadEmail(
     ...start.fields,
     queuedAt: now,
   });
-  if (start.status !== "not_sent") await ctx.db.insert("sendIntents", { companyId: thread.companyId, messageId, channel: "email", address: thread.counterpart, at: now, ...intent });
+  if (start.status !== "not_sent") await ctx.db.insert("sendIntents", { companyId: thread.companyId, messageId, channel: "email", address: to, at: now, ...intent });
   await recordEvent(ctx, { companyId: thread.companyId, type: `message.${start.status}`, actor: { kind: "member", memberId: input.memberId }, subject: { table: "messages", id: messageId }, data: { purpose, channel: "email", ...(code ? { policy: code } : {}) } });
   if (start.status === "queued") await ctx.scheduler.runAfter(0, internal.messaging.deliver, { messageId });
   if (start.status === "held") await ctx.scheduler.runAt(retryAt!, internal.messaging.deliver, { messageId });

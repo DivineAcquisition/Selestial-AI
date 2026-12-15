@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
 import { CareOnRecord } from "@/components/app/screens/care/related";
-import { BotIcon, CalendarIcon, ExternalLink, HistoryIcon, Mail, Phone, ReceiptIcon, User } from "@/components/icons";
+import { BotIcon, BriefcaseBusiness, CalendarIcon, CheckCircle2, ExternalLink, FileText, HistoryIcon, Mail, Phone, ReceiptIcon, User } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/selection";
 import { cn } from "@/lib/utils";
@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils";
 import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
 import { Avatar, Chip } from "./list";
-import { fullTime, KIND_WORDS, money, phone, PROVIDER_WORDS, type ContextRecord, type Overview, type Thread } from "./shared";
+import { KIND_WORDS, money, phone, PROVIDER_WORDS, type ContextRecord, type Overview, type Thread } from "./shared";
 
 const RULE = "border-t border-[var(--panel-border)] px-4 py-4 first:border-t-0";
 
@@ -91,14 +91,14 @@ function SectionTitle({ children, action }: { children: React.ReactNode; action?
 
 /** One record the number is on, with what that kind of record has to show. */
 function RecordSection({ record, several }: { record: ContextRecord; several: boolean }) {
-  const kind = KIND_WORDS[record.kind] ?? record.kind;
+  const kind = record.kind === "customer" && record.relationship === "prospect" ? "Lead" : (KIND_WORDS[record.kind] ?? record.kind);
   return (
     <section className={cn(RULE, several && "border-t-0 pt-2")} aria-label={`${kind}: ${record.name}`}>
       <SectionTitle
         action={
           record.open ? (
             <Link href={record.open} className="inline-flex shrink-0 items-center gap-1 rounded text-xs font-medium text-brand-300 underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500">
-              {record.kind === "customer" ? "Open client" : record.kind === "cleaner" ? "Open cleaner" : record.kind === "applicant" ? "Open in Recruiter" : "Open"}
+              {record.kind === "customer" ? (record.relationship === "prospect" ? "Open lead" : "Open client") : record.kind === "cleaner" ? "Open cleaner" : record.kind === "applicant" ? "Open in Recruiter" : "Open"}
               <ExternalLink aria-hidden className="size-3" />
             </Link>
           ) : null
@@ -117,14 +117,35 @@ function RecordSection({ record, several }: { record: ContextRecord; several: bo
       ) : null}
       {record.kind === "customer" ? (
         <dl className="grid gap-2 text-xs">
-          <Fact icon={<CalendarIcon aria-hidden className="size-3" />} label="Next visit" value={record.upcoming ? `${fullTime(record.upcoming.at)} · ${record.upcoming.title}` : "None booked"} />
-          <Fact icon={<HistoryIcon aria-hidden className="size-3" />} label="Last visit" value={record.last ? `${fullTime(record.last.at)} · ${record.last.title}` : "None yet"} />
+          <Fact icon={<CalendarIcon aria-hidden className="size-3" />} label="Next visit" value={record.upcoming ? `${record.upcoming.when} · ${record.upcoming.title}` : "None booked"} />
+          <Fact icon={<HistoryIcon aria-hidden className="size-3" />} label="Last visit" value={record.last ? `${record.last.when} · ${record.last.title}` : "None yet"} />
           <Fact icon={<ReceiptIcon aria-hidden className="size-3" />} label="Balance due" value={record.owedCents > 0 ? money(record.owedCents) : "Nothing owed"} strong={record.owedCents > 0} />
+          {record.quote ? (
+            <Fact
+              icon={<FileText aria-hidden className="size-3" />}
+              label="Quote"
+              value={`${record.quote.total}${record.quote.first ? ` a visit, first visit ${record.quote.first}` : ""} · ${record.quote.state}${record.quote.expires ? ` · good until ${record.quote.expires}` : ""}`}
+              strong={record.quote.tone === "warning" || record.quote.tone === "bad"}
+            />
+          ) : null}
+          {record.booking ? <Fact icon={<CheckCircle2 aria-hidden className="size-3" />} label="Booking" value={`${record.booking.when} · ${record.booking.state}`} strong={record.booking.tone === "warning"} /> : null}
         </dl>
       ) : record.kind === "applicant" ? (
-        <p className="text-xs text-muted-foreground">Hiring steps stay in Recruiter: nothing said here moves the application.</p>
+        <dl className="grid gap-2 text-xs">
+          <Fact icon={<BriefcaseBusiness aria-hidden className="size-3" />} label="Stage" value={record.stage ? record.stage.words : "No application on file"} />
+          {record.stage ? <Fact icon={<HistoryIcon aria-hidden className="size-3" />} label="Applied" value={record.stage.applied} /> : null}
+          <p className="text-muted-foreground">Hiring steps stay in Recruiter: nothing said here moves the application.</p>
+        </dl>
       ) : record.kind === "cleaner" ? (
-        <p className="text-xs text-muted-foreground">On your team as a cleaner. Offers and visits are on their record.</p>
+        <dl className="grid gap-2 text-xs">
+          <Fact icon={<CalendarIcon aria-hidden className="size-3" />} label="Next visit" value={record.upcoming ? `${record.upcoming.when} · ${record.upcoming.title}` : "None accepted"} />
+          <Fact
+            icon={<BriefcaseBusiness aria-hidden className="size-3" />}
+            label="Open offers"
+            value={record.offers?.next ? `${record.offers.count === 1 ? "1 offer" : `${record.offers.count} offers`} · next ${record.offers.next.when}, answer by ${record.offers.next.respondBy}` : "None waiting"}
+            strong={Boolean(record.offers?.count)}
+          />
+        </dl>
       ) : (
         <p className="text-xs text-muted-foreground">{kind}{record.open ? "" : ". No page to open for this record yet."}</p>
       )}

@@ -23,8 +23,8 @@ export async function run({ browser, base, shots, failures }) {
   const problems = [];
   const fail = (what) => problems.push(what);
 
-  async function open(address, { width = 1440, height = 900, theme = "light", reducedMotion = "no-preference", panel = null } = {}) {
-    const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, timezoneId: "America/Chicago", reducedMotion });
+  async function open(address, { width = 1440, height = 900, theme = "light", reducedMotion = "no-preference", panel = null, timezoneId = "America/Chicago" } = {}) {
+    const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, timezoneId, reducedMotion });
     await context.clock.install({ time: NOW });
     const page = await context.newPage();
     const errors = [];
@@ -512,6 +512,57 @@ export async function run({ browser, base, shots, failures }) {
     metrics.reducedMotionTransitions = moving;
     await page.screenshot({ path: path.join(shots, "inbox-zoom-200.png") });
     await done(context, page, errors, "zoom");
+  }
+
+  // ── 10. Record data: a visit's time into a reply, the reply's address, and times on the company's clock ─
+  {
+    // The visit's own time goes in where the caret is, in words, and nothing is sent.
+    const { context, page, errors } = await open("/app/inbox?c=conv_hannah");
+    const field = page.locator("#compose-conv_hannah");
+    await field.click();
+    await field.fill("Ana arrives");
+    await page.locator("[data-insert-visit]").click();
+    await page.waitForTimeout(100);
+    const value = await field.inputValue();
+    metrics.insertVisit = value;
+    if (value !== "Ana arrives Friday, December 18, between 9:00 AM and 11:00 AM") fail(`the visit's time went in as "${value}"`);
+    if ((await calls(page, "inbox:send")).length) fail("putting the visit's time in sent something");
+    // A note can't carry it: the shortcut is a reply's.
+    await page.getByRole("tab", { name: /Internal note/ }).click();
+    if (await shown(page, "[data-insert-visit]")) fail("the visit-time shortcut shows in a note");
+    // A conversation with no client visit (Rosa is a cleaner) doesn't offer it.
+    await page.locator("[data-conversation='conv_rosa']").click();
+    await page.waitForTimeout(150);
+    await page.getByRole("tab", { name: /Reply/ }).click();
+    if (await shown(page, "[data-insert-visit]")) fail("the visit-time shortcut shows for a conversation with no client visit");
+    await done(context, page, errors, "insert visit time");
+  }
+  {
+    // A reply goes to the one address chosen from those the conversation knows.
+    const { context, page, errors } = await open("/app/inbox?tab=email&thread=email_kim");
+    await page.evaluate(() => {
+      window.__afterCall = { ...(window.__afterCall ?? {}), "managedEmail:reply": () => ({ messageId: "message_reply", status: "queued", problem: null }) };
+    });
+    const pick = page.getByRole("combobox", { name: "Send the reply to" });
+    if (!(await pick.isVisible())) fail("the reply's address can't be chosen when the conversation knows two");
+    await pick.click();
+    await page.getByRole("option", { name: /kim\.lee\.applies@example\.test/ }).click();
+    await page.locator("#reply-email_kim").fill("Thursday at 2 works. Supplies are provided.");
+    await page.getByRole("button", { name: /Send reply/ }).click();
+    await page.waitForTimeout(200);
+    const replies = await calls(page, "managedEmail:reply");
+    metrics.replyTo = replies.map((c) => c.args.to);
+    if (replies.length !== 1 || replies[0].args.to !== "kim.lee.applies@example.test") fail(`the reply went to ${JSON.stringify(metrics.replyTo)}`);
+    await page.screenshot({ path: path.join(shots, "inbox-email-reply-to.png") });
+    await done(context, page, errors, "email reply address");
+  }
+  {
+    // Someone reading from Tokyo sees the company's clock: Kim's email came in at 8:25 AM in Chicago.
+    const { context, page, errors } = await open("/app/inbox?tab=email&thread=email_kim", { timezoneId: "Asia/Tokyo" });
+    const times = await page.locator("[data-inbox-frame] time").allInnerTexts();
+    metrics.emailTimesFromTokyo = times;
+    if (!times.some((t) => t.includes("Dec 14, 8:25 AM"))) fail(`email times aren't on the company's clock: ${JSON.stringify(times)}`);
+    await done(context, page, errors, "company clock");
   }
 
   writeFileSync(path.join(shots, "inbox-metrics.json"), JSON.stringify(metrics, null, 2));

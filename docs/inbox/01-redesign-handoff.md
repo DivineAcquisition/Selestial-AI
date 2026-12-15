@@ -19,6 +19,9 @@ data doesn't supply yet. The backend, the messaging providers and stored records
 | `tests/visual/inbox-fixture.ts` (new), `tests/visual/inbox-checks.mjs` (new), `tests/visual/app.mjs`, `tests/visual/app-entry.tsx` | The Inbox in the operator visual harness, with made-up records, and its browser checks (`inbox-checks`). |
 | `tests/interaction/mocks/convex-react.tsx`, `tests/interaction/mocks/next-navigation.ts` | The harness stand-ins: a query can answer per arguments (one thread per conversation), and the address re-renders on pushState, replaceState and Back, as Next.js does. |
 | `docs/inbox/00-architecture.md` | Layout, rows, bubbles, drafts and composer as they now are. |
+| `convex/lib/inbox/records.ts` (new), `convex/lib/inbox/records.test.ts` (new) | Record facts for the details column and the composer, in words on the company's clock: visit, quote, booking, offers, applicant stage. |
+| `convex/inbox.ts`, `convex/inbox.test.ts` | `thread` returns those facts per record (`contextOf`) and the company's `timezone`. |
+| `convex/managedEmail.ts`, `convex/lib/email/managedSend.ts`, `convex/managedEmail.test.ts` | Email thread returns `ownerName`, `timezone` and `recipients`. `reply` takes an optional `to`, checked against `recipients` on the server. |
 
 ## Checks
 
@@ -44,21 +47,26 @@ a photo still being fetched; lost access; empty, filtered-empty and no-match sta
 tracking, tabular numerals, the loaded Inter Variable face, text contrast on every bubble kind, and the focused
 field edge in both themes; 200% zoom; reduced motion.
 
-## What the design asks for that the data doesn't supply
+## Record data added in the second pass
 
-- **Insert a visit time into a reply**: the record card has the visit's words (`card.title`) but not a structured
-  time, time zone and linked visit id, so no shortcut was added. It would need `cardFor` to return them.
-- **Cleaner details**: the thread query returns a cleaner's name, email and link only; their open offers and
-  assignments aren't in it, so the details pane links to the record instead of listing them.
-- **Lead details**: no quote, booking or Sales reply state is returned for a lead; only the kind (and no page link).
-- **Applicant stage on texts**: only email returns an application stage; a text conversation with an applicant
-  links to Recruiter by name.
-- **Who owns an email conversation by name**: the email thread query has no owner name; the screen uses the name
-  from the list when the conversation is in it, else "a teammate".
-- **Times in the details pane** (next and last visit) are shown in the browser's time zone, while card titles come
-  from the server in the company's. This was already so; an operator travelling would see the two differ.
-- **Recipients**: neither Texts nor Email lets a person choose recipients today, so "selected recipients survive
-  navigation" has nothing to keep; unsent words per conversation are kept instead.
+Each item the first pass listed as missing is now supplied by the backend. Every time comes from a record's own fields, in words on the company's clock (`companies.timezone`). Nothing is read out of a text or an email to make a price, a time or a route.
+
+| What | How |
+|---|---|
+| **Insert a visit's time into a reply** | `inbox.thread` returns each client's next visit with `words` ("Friday, December 18, between 9:00 AM and 11:00 AM"), made from the job's `startsAt` and `endsAt` (`convex/lib/inbox/records.ts`, `visitWords`). The composer's calendar button puts those words in at the caret. It appears only when replying, and only on a conversation with a client who has a visit booked. It sends nothing. |
+| **Cleaner details** | Next accepted visit, plus open job offers: how many, the soonest, and when to answer it by. Read from `assignments` by cleaner, status and start. |
+| **Lead details** | A client whose `relationship` is `prospect` reads as a Lead, with "Open lead". Every client shows their latest Sales quote (price, a different first-visit price, state, and the good-until date while it can still be accepted) and their latest booking (slot and state). |
+| **Applicant stage on texts** | The latest application's stage, in the Applicants page's words (`STAGE_WORDS`), and the date they applied. A redacted application shows no stage. |
+| **Who owns an email conversation** | `managedEmail.thread` returns `ownerName`: the teammate's name, "Agents" or "Needs you". |
+| **Times in the details column** | Visits, quotes, bookings and offers come back as words on the company's clock. Email message times use `managedEmail.thread`'s `timezone`. Someone reading from Tokyo sees the same times as the office (a browser check covers this). |
+| **Choosing who a reply goes to** | `managedEmail.thread` returns `recipients`: the address they wrote from and, when different, the address on the linked application, client or cleaner. `managedEmail.reply` takes an optional `to`. It must be one of those, or it is refused before anything is queued. The email goes to that one address through the same `checkSend` policy, billing and `sendIntents` record as before. With no `to`, the reply goes to the conversation's address, exactly as before. |
+
+### Still not supplied
+
+- **Cc and several recipients.** The send path (`queueThreadEmail` → `messages.to` → `messaging.deliver`) carries one address per email, and inbound email doesn't keep Cc addresses. A reply goes to exactly one known address; adding Cc would change the send policy, billing and provider call.
+- **Lead or applicant in the list row.** The overview's row still reads "Client" for a prospect. Only the thread query reads `relationship`.
+- **Texts.** A text goes to the conversation's number only. A number is one person, so there is nothing to choose.
+- **Snooze and message times** in a text thread stay in the reader's own clock. They are about when *you* will see it again, not about a visit.
 
 ## Not verified against live services
 

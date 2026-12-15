@@ -15,6 +15,7 @@ import { companyMutation, companyQuery, managerQuery, ownerMutation, type Member
 import { cleanLabel, DEFAULT_DAILY_LIMIT, emailStatus, fromNameFor, prepareManagedEmail, randomKey, settingsOf, TEAM_DEFAULT_LABEL } from "./lib/email/managed";
 import { EMAIL_TEAMS, type EmailTeam } from "./lib/email/managedSchema";
 import { healthOf, MANAGED_WAITING, queueThreadEmail, resumeManagedWaiting } from "./lib/email/managedSend";
+import { recipientRecord } from "./lib/compliance/recipients";
 import { addressOf } from "./lib/email/senders";
 import { companyLetter } from "./lib/email/templates/company";
 import { notAllowed, notFound, userError } from "./lib/errors";
@@ -291,6 +292,30 @@ async function threadOf(ctx: Ctx, threadId: Id<"emailThreads">): Promise<Doc<"em
 
 const OWNER_WORDS = { agents: "Agents", member: "A person", review: "Needs you" } as const;
 
+/** Who answers the conversation, in words: "Agents", "Needs you", or the teammate's name. */
+async function ownerNameOf(ctx: Ctx, row: Doc<"emailThreads">): Promise<string> {
+  if (row.owner.kind !== "member") return OWNER_WORDS[row.owner.kind];
+  return (await ctx.db.get(row.owner.memberId))?.name ?? OWNER_WORDS.member;
+}
+
+export type ReplyRecipient = { address: string; label: string };
+
+/**
+ * The addresses a person may reply to: the one the conversation is with, and the address on the linked record when
+ * it differs (someone who wrote from a work address). Nothing typed: an address is only ever one already known here,
+ * and the reply goes to exactly one of them, through the same sending policy.
+ */
+async function replyRecipients(ctx: Ctx, row: Doc<"emailThreads">): Promise<ReplyRecipient[]> {
+  const out: ReplyRecipient[] = [];
+  const counterpart = addressOf(row.counterpart);
+  if (counterpart) out.push({ address: counterpart, label: "The address they wrote from" });
+  const recipient = row.applicantId ? ({ kind: "applicant", id: row.applicantId } as const) : row.customerId ? ({ kind: "customer", id: row.customerId } as const) : row.cleanerId ? ({ kind: "cleaner", id: row.cleanerId } as const) : null;
+  const record = recipient ? await recipientRecord(ctx, ctx.companyId, recipient) : null;
+  const onRecord = addressOf(record?.email);
+  if (onRecord && onRecord !== counterpart) out.push({ address: onRecord, label: `On ${record!.kind === "applicant" ? "the application" : record!.kind === "customer" ? "the client record" : "the cleaner record"}` });
+  return out;
+}
+
 /** The company's email conversations, newest first. "needs_you": waiting for a person, or unread. */
 export const threads = companyQuery({
   args: { filter: v.optional(v.union(v.literal("all"), v.literal("needs_you"))) },
@@ -321,6 +346,8 @@ export const thread = companyQuery({
   args: { threadId: v.id("emailThreads") },
   handler: async (ctx, args) => {
     const row = await threadOf(ctx, args.threadId);
+    const ownerName = await ownerNameOf(ctx, row);
+    const recipients = await replyRecipients(ctx, row);
     const sent = await ctx.db
       .query("messages")
       .withIndex("by_email_thread", (q) => q.eq("emailThreadId", row._id))
@@ -346,7 +373,11 @@ export const thread = companyQuery({
       subject: row.subject ?? null,
       workflow: row.workflow,
       owner: row.owner.kind,
+      ownerName,
       ownerReason: row.ownerReason,
+      /** Times in this conversation are read on the company's clock, wherever the person reading is. */
+      timezone: ctx.company.timezone,
+      recipients,
       mine: row.owner.kind === "member" && row.owner.memberId === ctx.member._id,
       agentsPaused: row.agentsPausedAt !== undefined,
       unread: row.unread ?? false,
@@ -419,19 +450,23 @@ export const returnToAgents = companyMutation({
  * the same sending policy and billing as every business email; anything that stops it is said on the message.
  */
 export const reply = companyMutation({
-  args: { threadId: v.id("emailThreads"), body: v.string(), clientKey: v.string() },
+  args: { threadId: v.id("emailThreads"), body: v.string(), clientKey: v.string(), to: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const row = await threadOf(ctx, args.threadId);
+    // The reply goes to one address this conversation already knows; one typed or from elsewhere is refused.
+    const recipients = await replyRecipients(ctx, row);
+    const to = args.to === undefined ? recipients[0]?.address : recipients.find((r) => r.address === addressOf(args.to))?.address;
+    if (args.to !== undefined && !to) throw userError("That address isn't one this conversation can reply to. Choose one from the list.");
     const body = args.body.replace(/\r/g, "").trim();
     if (!body) throw userError("Write a message first.");
     if (body.length > 10_000) throw userError("That email is too long. Keep it under 10,000 characters.");
     if (!/^[A-Za-z0-9_-]{8,64}$/.test(args.clientKey)) throw userError("Something went wrong preparing that email. Reload and try again.");
-    if (!addressOf(row.counterpart)) throw userError("This conversation has no address to write to.");
+    if (!to) throw userError("This conversation has no address to write to.");
     if (row.owner.kind !== "member" || row.owner.memberId !== ctx.member._id) {
       await ctx.db.patch(row._id, { owner: { kind: "member", memberId: ctx.member._id }, ownerReason: `${ctx.member.name} replied from the Inbox.`, ownerChangedAt: Date.now(), ownerChangedBy: ctx.member._id });
     }
     const subject = row.subject ? (/^re:/i.test(row.subject) ? row.subject : `Re: ${row.subject}`) : `A message from ${ctx.company.name}`;
-    const message = await queueThreadEmail(ctx, { thread: row, purpose: "conversation_reply", subject, body, memberId: ctx.member._id, dedupeKey: `email-inbox:${row._id}:${args.clientKey}` });
+    const message = await queueThreadEmail(ctx, { thread: row, purpose: "conversation_reply", subject, body, memberId: ctx.member._id, dedupeKey: `email-inbox:${row._id}:${args.clientKey}`, ...(to === addressOf(row.counterpart) ? {} : { to }) });
     if (row.unread) await ctx.db.patch(row._id, { unread: false });
     return { messageId: message._id, status: message.status, problem: message.problem ?? null };
   },

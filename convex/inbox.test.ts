@@ -7,7 +7,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { dispatchTestEnv, flush, setup } from "../tests/dispatchHarness";
+import { accepted, dispatchTestEnv, flush, setup } from "../tests/dispatchHarness";
 import { addMember, refusal } from "../tests/harness";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
@@ -202,5 +202,23 @@ describe("Inbox", () => {
     expect((await s.as.query(api.inbox.thread, { companyId: s.companyId, conversationId: id }))!.here).toEqual([{ name: "dana", typing: true }]);
     vi.advanceTimersByTime(2 * 60_000);
     expect((await s.as.query(api.inbox.thread, { companyId: s.companyId, conversationId: id }))!.here).toEqual([]);
+  });
+
+  // Last: the accepted visit leaves reminders scheduled on the shared fake clock, which would text Lena in later tests.
+  it("the details say a cleaner's next visit in words on the company's clock, ready to put into a reply", async () => {
+    const s = await setup(["Lena"]);
+    await accepted(s);
+    await text(s, s.phone.Lena, "What time do I start?");
+    await flush(s.t);
+    const id = await conversationAt(s, s.phone.Lena);
+    const thread = (await s.as.query(api.inbox.thread, { companyId: s.companyId, conversationId: id }))!;
+    const company = await s.t.run(async (ctx) => ctx.db.get(s.companyId));
+    expect(thread.timezone).toBe(company!.timezone);
+    const record = thread.context.find((r) => r.kind === "cleaner")!;
+    expect(record.upcoming).not.toBeNull();
+    expect(record.upcoming!.words).toMatch(/^[A-Z][a-z]+day, [A-Z][a-z]+ \d{1,2}, between \d{1,2}:\d{2} [AP]M and \d{1,2}:\d{2} [AP]M$/);
+    expect(record.upcoming!.when).toContain(" · ");
+    // Nothing that belongs to another kind of record.
+    expect(record).toMatchObject({ quote: null, booking: null, stage: null, offers: null, open: `/app/cleaners/${s.cleaners.Lena}` });
   });
 });

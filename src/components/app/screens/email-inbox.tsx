@@ -21,6 +21,7 @@ import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
 import { AlertTriangle, ArrowLeft, BotIcon, ExternalLink, Mail, PanelLeftIcon, Paperclip, SendIcon, User } from "@/components/icons";
 import { Button } from "@/components/ui/button";
+import { Select } from "@/components/ui/selection";
 import { Sheet, SheetPopup, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useNow } from "@/components/app/use-now";
@@ -74,15 +75,16 @@ function AttachmentRetry({ companyId, storageId }: { companyId: Id<"companies">;
   );
 }
 
-function when(at: number | null): string {
-  return at ? new Date(at).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
+/** A time in words. In a conversation it is on the company's clock, the same for everyone reading it. */
+function when(at: number | null, timeZone?: string): string {
+  return at ? new Date(at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", ...(timeZone ? { timeZone } : {}) }) : "";
 }
 
 function clientKey(): string {
   return Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-/** Who answers an email conversation, in a phrase: the agents, you, a named teammate when the list gave the name, or nobody yet. */
+/** Who answers an email conversation, in a phrase: the agents, you, the named teammate, or nobody yet. */
 function answeredBy(owner: Row["owner"], mine: boolean, ownerName?: string | null): string {
   if (owner === "review") return "Waiting for a person to answer";
   if (owner === "agents") return "Answered by agents";
@@ -172,17 +174,17 @@ export function EmailInbox({ header }: { header: React.ReactNode }) {
         threadLabel="Email conversation"
         thread={
           current ? (
-            <EmailThread key={current} threadId={current} ownerName={rows.find((r) => r.id === current)?.ownerName ?? null} onBack={() => (pushed.current ? window.history.back() : choose(null))} detailsOpen={detailsOpen} onDetails={() => setDetailsOpen((o) => !o)} />
+            <EmailThread key={current} threadId={current} onBack={() => (pushed.current ? window.history.back() : choose(null))} detailsOpen={detailsOpen} onDetails={() => setDetailsOpen((o) => !o)} />
           ) : (
             <p className="m-auto p-8 text-center text-sm text-muted-foreground">Choose a conversation.</p>
           )
         }
-        details={current ? <EmailDetailsLoader threadId={current} ownerName={rows.find((r) => r.id === current)?.ownerName ?? null} /> : null}
+        details={current ? <EmailDetailsLoader threadId={current} /> : null}
       />
       <Sheet open={detailsOpen} onOpenChange={setDetailsOpen}>
         <SheetPopup side="right" className="overflow-y-auto">
           <SheetTitle className="sr-only">Details</SheetTitle>
-          {current ? <EmailDetailsLoader threadId={current} ownerName={rows.find((r) => r.id === current)?.ownerName ?? null} /> : null}
+          {current ? <EmailDetailsLoader threadId={current} /> : null}
         </SheetPopup>
       </Sheet>
     </>
@@ -230,7 +232,7 @@ function EmailRow({ row, now, selected, implicit, onOpen }: { row: Row; now: num
 /** What was written and not sent, per email conversation, while the Inbox is open in this tab (memory only). */
 const unsent = new Map<string, string>();
 
-function EmailThread({ threadId, ownerName, onBack, onDetails, detailsOpen }: { threadId: Id<"emailThreads">; ownerName: string | null; onBack: () => void; onDetails: () => void; detailsOpen: boolean }) {
+function EmailThread({ threadId, onBack, onDetails, detailsOpen }: { threadId: Id<"emailThreads">; onBack: () => void; onDetails: () => void; detailsOpen: boolean }) {
   const quietly = useQuietly();
   const { companyId } = useCompany();
   const view = useQuery(api.managedEmail.thread, { companyId, threadId });
@@ -266,7 +268,7 @@ function EmailThread({ threadId, ownerName, onBack, onDetails, detailsOpen }: { 
                   <span aria-hidden> · </span>
                   {WORKFLOW[view.workflow]}
                   <span aria-hidden> · </span>
-                  <span className="text-strong">{answeredBy(view.owner, view.mine, ownerName)}</span>
+                  <span className="text-strong">{answeredBy(view.owner, view.mine, view.ownerName)}</span>
                 </p>
               </div>
               <div className="flex shrink-0 items-center gap-1" role="group" aria-label="Conversation actions">
@@ -286,12 +288,12 @@ function EmailThread({ threadId, ownerName, onBack, onDetails, detailsOpen }: { 
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-4 sm:px-5">
             <ol className="mx-auto grid max-w-3xl gap-3" aria-label="Emails">
               {view.items.map((item) => (
-                <EmailMessage key={item.id} item={item} threadSubject={view.subject} companyId={companyId} />
+                <EmailMessage key={item.id} item={item} threadSubject={view.subject} companyId={companyId} timezone={view.timezone} />
               ))}
             </ol>
           </div>
 
-          <EmailComposer threadId={threadId} />
+          <EmailComposer threadId={threadId} recipients={view.recipients} />
         </>
       )}
     </div>
@@ -299,7 +301,7 @@ function EmailThread({ threadId, ownerName, onBack, onDetails, detailsOpen }: { 
 }
 
 /** One email: who and when, the subject when it differs from the thread's, the words, and its files. */
-function EmailMessage({ item, threadSubject, companyId }: { item: Item; threadSubject: string | null; companyId: Id<"companies"> }) {
+function EmailMessage({ item, threadSubject, companyId, timezone }: { item: Item; threadSubject: string | null; companyId: Id<"companies">; timezone: string }) {
   const openFile = useMutation(api.managedEmail.openAttachment);
   const { busy, error, run } = useRun();
   const sent = item.kind === "sent";
@@ -313,7 +315,7 @@ function EmailMessage({ item, threadSubject, companyId }: { item: Item; threadSu
           <span className="truncate">{sent ? (item.byPerson ? "Your team" : item.byAgent ? `${item.byAgent[0]!.toUpperCase()}${item.byAgent.slice(1)} agent` : "Sent") : item.from}</span>
         </span>
         <span className="flex flex-wrap items-center gap-1.5 text-2xs text-muted-foreground tabular-nums">
-          <time dateTime={new Date(item.at).toISOString()}>{when(item.at)}</time>
+          <time dateTime={new Date(item.at).toISOString()}>{when(item.at, timezone)}</time>
           {sent ? <Chip tone={item.status === "delivered" || item.status === "sent" ? "good" : item.status === "not_sent" || item.status === "failed" ? "bad" : "neutral"}>{item.status.replace(/_/g, " ")}</Chip> : null}
           {item.kind === "received" && item.automatic ? <Chip tone="neutral">Automatic reply</Chip> : null}
           {unchecked ? <Chip tone="warning">Check the sender</Chip> : null}
@@ -359,23 +361,28 @@ function AttachmentChip({ file, busy, companyId, onOpen }: { file: Attachment; b
   );
 }
 
-function EmailComposer({ threadId }: { threadId: Id<"emailThreads"> }) {
+type Recipient = { address: string; label: string };
+
+function EmailComposer({ threadId, recipients }: { threadId: Id<"emailThreads">; recipients: Recipient[] }) {
   const { companyId } = useCompany();
   const reply = useMutation(api.managedEmail.reply);
   const { busy, error, run } = useRun();
   const [body, setBodyState] = useState(() => unsent.get(threadId) ?? "");
   const [said, setSaid] = useState<string | null>(null);
+  // One address per reply, chosen from those the conversation already knows. The server checks the choice again.
+  const [picked, setPicked] = useState<string | null>(null);
+  const to = recipients.find((r) => r.address === picked)?.address ?? recipients[0]?.address ?? null;
   const setBody = (next: string) => {
     setBodyState(next);
     if (next) unsent.set(threadId, next);
     else unsent.delete(threadId);
   };
   const submit = () => {
-    if (busy || !body.trim()) return;
+    if (busy || !body.trim() || !to) return;
     void run(async () => {
-      const sent = await reply({ companyId, threadId, body, clientKey: clientKey() });
+      const sent = await reply({ companyId, threadId, body, clientKey: clientKey(), to });
       setBody("");
-      setSaid(sent.problem ?? "Sending from this conversation's address. You've taken it over; agents won't write here until you return it.");
+      setSaid(sent.problem ?? `Sending to ${to} from this conversation's address. You've taken it over; agents won't write here until you return it.`);
     });
   };
   return (
@@ -386,10 +393,31 @@ function EmailComposer({ threadId }: { threadId: Id<"emailThreads"> }) {
         submit();
       }}
     >
-      <label className="mb-1.5 flex items-center gap-1 text-xs font-medium text-strong" htmlFor={`reply-${threadId}`}>
-        <SendIcon aria-hidden className="size-3.5" />
-        Reply by email
-      </label>
+      <div className="mb-1.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+        <label className="flex items-center gap-1 text-xs font-medium text-strong" htmlFor={`reply-${threadId}`}>
+          <SendIcon aria-hidden className="size-3.5" />
+          Reply by email
+        </label>
+        {recipients.length > 1 ? (
+          <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground" data-reply-to>
+            <span aria-hidden>To</span>
+            <Select
+              aria-label="Send the reply to"
+              density="compact"
+              className="min-w-0"
+              value={to}
+              onValueChange={(value) => {
+                if (value) setPicked(value);
+              }}
+              options={recipients.map((r) => ({ value: r.address, label: `${r.address} · ${r.label}` }))}
+            />
+          </div>
+        ) : to ? (
+          <span className="min-w-0 truncate text-xs text-muted-foreground" data-reply-to>
+            To {to}
+          </span>
+        ) : null}
+      </div>
       <div className="rounded-xl border border-field bg-(--field-bg) transition-[border-color,box-shadow] duration-150 focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-500/25 motion-reduce:transition-none">
         <textarea
           id={`reply-${threadId}`}
@@ -409,7 +437,7 @@ function EmailComposer({ threadId }: { threadId: Id<"emailThreads"> }) {
         />
         <div className="flex items-center gap-3 px-2 pb-2">
           <span className="min-w-0 flex-1 text-2xs text-muted-foreground">Charged like any business email, from your messaging funds.</span>
-          <Button size="sm" type="submit" loading={busy} disabled={!body.trim()} title="Send reply (⌘/Ctrl + Enter)">
+          <Button size="sm" type="submit" loading={busy} disabled={!body.trim() || !to} title="Send reply (⌘/Ctrl + Enter)">
             Send reply
             <SendIcon aria-hidden />
           </Button>
@@ -425,11 +453,11 @@ function EmailComposer({ threadId }: { threadId: Id<"emailThreads"> }) {
   );
 }
 
-function EmailDetailsLoader({ threadId, ownerName }: { threadId: Id<"emailThreads">; ownerName: string | null }) {
+function EmailDetailsLoader({ threadId }: { threadId: Id<"emailThreads"> }) {
   const { companyId } = useCompany();
   const view = useQuery(api.managedEmail.thread, { companyId, threadId });
   if (view === undefined) return <Skeleton className="m-4 h-64 rounded-xl" />;
-  return <EmailDetails view={view} threadId={threadId} ownerName={ownerName} />;
+  return <EmailDetails view={view} threadId={threadId} />;
 }
 
 const RULE = "border-t border-[var(--panel-border)] px-4 py-4 first:border-t-0";
@@ -439,7 +467,7 @@ const RULE = "border-t border-[var(--panel-border)] px-4 py-4 first:border-t-0";
  * reason it is owned the way it is, the application or record it is linked to on the server, and its files. A matching
  * display name never links a person to a client or their invoices.
  */
-function EmailDetails({ view, threadId, ownerName }: { view: View; threadId: Id<"emailThreads">; ownerName: string | null }) {
+function EmailDetails({ view, threadId }: { view: View; threadId: Id<"emailThreads"> }) {
   const { companyId } = useCompany();
   const takeOver = useMutation(api.managedEmail.takeOver);
   const pause = useMutation(api.managedEmail.pauseAgents);
@@ -505,7 +533,7 @@ function EmailDetails({ view, threadId, ownerName }: { view: View; threadId: Id<
       <section className={cn(RULE, "grid gap-2 text-sm")} aria-label="Who answers">
         <p className="flex items-center gap-1.5 font-semibold text-strong">
           <BotIcon aria-hidden className="size-3.5" />
-          {answeredBy(view.owner, view.mine, ownerName)}
+          {answeredBy(view.owner, view.mine, view.ownerName)}
         </p>
         {view.agentsPaused ? <p className="text-xs text-warning-foreground">Agent emails are paused here.</p> : null}
         <p className="text-xs text-muted-foreground">Why: {view.ownerReason}</p>

@@ -48,9 +48,9 @@ function row(over: Record<string, unknown>) {
 const rows = [
   row({ conversationId: "conv_hannah", address: "+13125550142", name: "Hannah Morales", unread: true, waitingSince: NOW - 19 * MIN, drafts: 1, views: ["needs_you", "agents", "all"], preview: { direction: "in", text: "Hi! What time is the team coming Friday?", at: NOW - 19 * MIN }, lastAt: NOW - 19 * MIN, here: [{ name: "Dana Cruz", typing: false }] }),
   row({ conversationId: "conv_rosa", address: "+13125550187", name: "Rosa Diaz", kinds: ["cleaner"], owner: "member", ownerWords: "You", ownerIsMe: true, views: ["needs_you", "mine", "all"], preview: { direction: "out", text: "Can you take Thursday’s 1 PM at Lakeview?", at: NOW - 42 * MIN, failed: true }, lastAt: NOW - 42 * MIN }),
-  row({ conversationId: "conv_owen", address: "+13125550163", name: "Owen Park", kinds: ["lead"], mentionsMe: true, waitingSince: NOW - 2 * HOUR, views: ["needs_you", "agents", "all"], preview: { direction: "in", text: "Is the deep clean quote still good for next month?", at: NOW - 2 * HOUR }, lastAt: NOW - 2 * HOUR }),
+  row({ conversationId: "conv_owen", address: "+13125550163", name: "Owen Park", kinds: ["customer"], mentionsMe: true, waitingSince: NOW - 2 * HOUR, views: ["needs_you", "agents", "all"], preview: { direction: "in", text: "Is the deep clean quote still good for next month?", at: NOW - 2 * HOUR }, lastAt: NOW - 2 * HOUR }),
   row({ conversationId: "conv_unknown", address: "+13125550111", name: "+13125550111", known: false, kinds: [], waitingSince: NOW - 3 * HOUR, views: ["needs_you", "review", "all"], owner: "review", ownerWords: "Needs review", preview: { direction: "in", text: "Do you clean offices on weekends? Found you at https://example.com/a/very/long/link/that/keeps/going/and/going/without/a/break", at: NOW - 3 * HOUR }, lastAt: NOW - 3 * HOUR }),
-  row({ conversationId: "conv_long", address: "+13125550175", name: "Maximiliana Alexandra Featherstonehaugh-Worthington", kinds: ["customer", "lead"], provider: "quo", owner: "external", ownerWords: "Someone in the Quo app", views: ["external", "all"], blocked: "The Quo connection needs attention, so texts can’t be sent from this number.", preview: { direction: "out", text: "Thanks, see you then!", at: NOW - DAY }, lastAt: NOW - DAY }),
+  row({ conversationId: "conv_long", address: "+13125550175", name: "Maximiliana Alexandra Featherstonehaugh-Worthington", kinds: ["customer", "applicant"], provider: "quo", owner: "external", ownerWords: "Someone in the Quo app", views: ["external", "all"], blocked: "The Quo connection needs attention, so texts can’t be sent from this number.", preview: { direction: "out", text: "Thanks, see you then!", at: NOW - DAY }, lastAt: NOW - DAY }),
   row({ conversationId: "conv_stop", address: "+13125550198", name: "Jordan Blake", optedOut: true, views: ["opted_out"], preview: { direction: "in", text: "STOP", at: NOW - 2 * DAY }, lastAt: NOW - 2 * DAY }),
 ];
 
@@ -89,6 +89,7 @@ const base = {
   here: [],
   assists: [],
   context: [],
+  timezone: "America/Chicago",
   readAt: NOW - DAY,
   me: "member_owner",
   canDecide: true,
@@ -117,7 +118,7 @@ export const hannahThread = {
   ],
   drafts: [{ approvalId: "approval_care", agent: "Care", summary: "Confirm Friday’s arrival window", body: "Hi Hannah! Ana arrives Friday between 9:00 and 11:00 AM. We’ll text you 30 minutes before she gets there.", at: NOW - 17 * MIN, segments: 1 }],
   here: [{ name: "Dana Cruz", typing: false }],
-  context: [{ kind: "customer", id: "customer_hannah", name: "Hannah Morales", email: "hannah@example.test", address: null, upcoming: { id: "job_hannah", at: Date.UTC(2026, 11, 18, 15, 0), title: "Standard clean" }, last: { id: "job_prev", at: Date.UTC(2026, 11, 4, 15, 0), title: "Standard clean" }, owedCents: 0, since: NOW - 200 * DAY, open: "/app/clients/customer_hannah" }],
+  context: [{ kind: "customer", id: "customer_hannah", name: "Hannah Morales", email: "hannah@example.test", address: null, upcoming: { id: "job_hannah", at: Date.UTC(2026, 11, 18, 15, 0), when: "Fri, Dec 18 · 9:00 AM – 11:00 AM", words: "Friday, December 18, between 9:00 AM and 11:00 AM", title: "Standard clean" }, last: { id: "job_prev", at: Date.UTC(2026, 11, 4, 15, 0), when: "Fri, Dec 4 · 9:00 AM – 11:00 AM", words: "Friday, December 4, between 9:00 AM and 11:00 AM", title: "Standard clean" }, owedCents: 0, since: "May 29, 2026", open: "/app/clients/customer_hannah", relationship: "active", quote: null, booking: null, offers: null, stage: null }],
   readAt: NOW - DAY,
 };
 
@@ -136,7 +137,7 @@ export const rosaThread = {
     text({ id: "r2", direction: "in", at: NOW - 2 * DAY + 30 * MIN, body: "Maybe, what's the address?" }),
     text({ id: "r3", at: NOW - 42 * MIN, body: "Can you take Thursday’s 1 PM at Lakeview?", by: "You", byKind: "member", mine: true, status: { key: "failed", label: "Not delivered", tone: "bad" }, problem: "The carrier refused the text. Check the number or try again.", retry: true }),
   ],
-  context: [{ kind: "cleaner", id: "cleaner_rosa", name: "Rosa Diaz", email: "rosa@example.test", address: null, upcoming: null, last: null, owedCents: 0, since: null, open: "/app/cleaners/cleaner_rosa" }],
+  context: [{ kind: "cleaner", id: "cleaner_rosa", name: "Rosa Diaz", email: "rosa@example.test", address: null, upcoming: { id: "job_rosa", at: Date.UTC(2026, 11, 16, 14, 0), when: "Wed, Dec 16 · 8:00 AM – 10:30 AM", words: "Wednesday, December 16, between 8:00 AM and 10:30 AM", title: "Standard clean" }, last: null, owedCents: 0, since: null, open: "/app/cleaners/cleaner_rosa", relationship: null, quote: null, booking: null, offers: { count: 2, next: { when: "Thu, Dec 17 · 1:00 PM – 3:00 PM", respondBy: "Wed 6:00 PM" } }, stage: null }],
 };
 
 export const owenThread = {
@@ -145,7 +146,7 @@ export const owenThread = {
   address: "+13125550163",
   name: "Owen Park",
   firstName: "Owen",
-  people: [{ kind: "lead", id: "lead_owen", name: "Owen Park" }],
+  people: [{ kind: "customer", id: "customer_owen", name: "Owen Park" }],
   ownerReason: "Sales follows up with new leads.",
   items: [
     text({ id: "o1", at: NOW - 6 * DAY, body: "Here’s your deep clean quote. Open it to see the details.", by: "Sales", byKind: "agent", status: { key: "delivered", label: "Delivered", tone: "good" }, card: { kind: "quote", label: "Quote", title: "Quote sent", detail: null, state: "Link sent", tone: "info", open: null, fallback: "Here’s your quote." } }),
@@ -153,7 +154,7 @@ export const owenThread = {
     { kind: "note", id: "o3", at: NOW - 3 * HOUR, body: "@Avery can you check the price before Sales replies?", by: "Luis Romero", mine: false, mentions: ["Avery Stone"] },
     text({ id: "o4", direction: "in", at: NOW - 2 * HOUR, body: "Is the deep clean quote still good for next month?" }),
   ],
-  context: [{ kind: "lead", id: "lead_owen", name: "Owen Park", email: "owen@example.test", address: null, upcoming: null, last: null, owedCents: 0, since: null, open: null }],
+  context: [{ kind: "customer", id: "customer_owen", name: "Owen Park", email: "owen@example.test", address: null, upcoming: null, last: null, owedCents: 0, since: "Dec 12, 2026", open: "/app/clients/customer_owen", relationship: "prospect", quote: { id: "quote_owen", state: "Sent", tone: "info", total: "$180", first: "$320", expires: "Tue, Dec 22" }, booking: { id: "booking_owen", state: "Waiting on the client", tone: "warning", when: "Mon, Jan 11 · 9:00 AM – 1:00 PM" }, offers: null, stage: null }],
 };
 
 export const unknownThread = {
@@ -177,7 +178,7 @@ export const longThread = {
   firstName: "Maximiliana",
   people: [
     { kind: "customer", id: "customer_max", name: "Maximiliana Alexandra Featherstonehaugh-Worthington" },
-    { kind: "lead", id: "lead_max", name: "Max Worthington" },
+    { kind: "applicant", id: "applicant_max", name: "Max Worthington" },
   ],
   provider: "quo",
   owner: { kind: "external" },
@@ -192,8 +193,8 @@ export const longThread = {
     text({ id: "l2", at: NOW - DAY, body: "Thanks, see you then!", by: "Luis Romero", byKind: "member", status: { key: "delivered", label: "Delivered", tone: "good" }, card: { kind: "booking", label: "Booking", title: "Tue, Dec 22 · 10:00 AM – 1:00 PM", detail: null, state: "Scheduled", tone: "good", open: { label: "Open visit", path: "/app/calendar?view=day&date=2026-12-22&item=jobs%3Ajob_max" }, fallback: "Booked." } }),
   ],
   context: [
-    { kind: "customer", id: "customer_max", name: "Maximiliana Alexandra Featherstonehaugh-Worthington", email: "max@example.test", address: null, upcoming: { id: "job_max", at: Date.UTC(2026, 11, 22, 16, 0), title: "Move-out clean" }, last: null, owedCents: 12_500, since: NOW - 30 * DAY, open: "/app/clients/customer_max" },
-    { kind: "lead", id: "lead_max", name: "Max Worthington", email: null, address: null, upcoming: null, last: null, owedCents: 0, since: null, open: null },
+    { kind: "customer", id: "customer_max", name: "Maximiliana Alexandra Featherstonehaugh-Worthington", email: "max@example.test", address: null, upcoming: { id: "job_max", at: Date.UTC(2026, 11, 22, 16, 0), when: "Tue, Dec 22 · 10:00 AM – 2:00 PM", words: "Tuesday, December 22, between 10:00 AM and 2:00 PM", title: "Move-out clean" }, last: null, owedCents: 12_500, since: "Nov 15, 2026", open: "/app/clients/customer_max", relationship: "active", quote: null, booking: null, offers: null, stage: null },
+    { kind: "applicant", id: "applicant_max", name: "Max Worthington", email: null, address: null, upcoming: null, last: null, owedCents: 0, since: null, open: "/app/agents/recruiter/applicants?q=Max%20Worthington", relationship: null, quote: null, booking: null, offers: null, stage: { words: "Interview", closed: false, applied: "Dec 2, 2026" } },
   ],
 };
 
@@ -237,6 +238,9 @@ export const emailThreads: Record<string, unknown> = {
     subject: "Interview times for house cleaner role",
     workflow: "hiring",
     owner: "review",
+    ownerName: "Needs you",
+    timezone: "America/Chicago",
+    recipients: [{ address: "kim.lee@example.test", label: "The address they wrote from" }, { address: "kim.lee.applies@example.test", label: "On the application" }],
     ownerReason: "The applicant asked a question the Recruiter agent can’t answer.",
     mine: false,
     agentsPaused: false,
@@ -255,6 +259,9 @@ export const emailThreads: Record<string, unknown> = {
     subject: "Invoice question",
     workflow: "finance",
     owner: "member",
+    ownerName: "Dana Cruz",
+    timezone: "America/Chicago",
+    recipients: [{ address: "ben@example.test", label: "The address they wrote from" }],
     ownerReason: "Dana Cruz took over the conversation.",
     mine: false,
     agentsPaused: false,
@@ -270,6 +277,9 @@ export const emailThreads: Record<string, unknown> = {
     subject: null,
     workflow: "sales",
     owner: "agents",
+    ownerName: "Agents",
+    timezone: "America/Chicago",
+    recipients: [{ address: "facilities-team-with-a-very-long-address@offices.example.com", label: "The address they wrote from" }],
     ownerReason: "Sales answers new enquiries.",
     mine: false,
     agentsPaused: true,

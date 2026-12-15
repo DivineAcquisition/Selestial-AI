@@ -77,6 +77,9 @@ describe("Business email screens", () => {
       workflow: "hiring",
       owner: "agents",
       ownerReason: "Recruiter answers applicants",
+      ownerName: "Agents",
+      timezone: "America/Chicago",
+      recipients: [{ address: "jane@example.com", label: "The address they wrote from" }, { address: "jane.doe@example.org", label: "On the application" }],
       mine: false,
       agentsPaused: false,
       unread: true,
@@ -91,7 +94,7 @@ describe("Business email screens", () => {
     search = "tab=email&thread=t1";
     const page = html(<EmailInbox header={<h1>Inbox</h1>} />);
     search = "";
-    for (const text of ["Jane Doe", "Your application", "Thanks for applying.", "I can start Monday.", "resume.pdf", "Take over", "Check the sender", "Sent from", "Hiring decisions are yours", "Pause agent emails", "Reply by email"]) expect(page, text).toContain(text);
+    for (const text of ["Jane Doe", "Your application", "Thanks for applying.", "I can start Monday.", "resume.pdf", "Take over", "Check the sender", "Sent from", "Hiring decisions are yours", "Pause agent emails", "Reply by email", "Send the reply to", "jane@example.com · The address they wrote from"]) expect(page, text).toContain(text);
     expect(page).toContain("/app/agents/recruiter/applicants?open=a1");
     // On a phone the open conversation takes the screen in place of the list.
     expect(page).toMatch(/aria-label="Email conversations" class="[^"]*\bhidden\b/);

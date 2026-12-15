@@ -80,7 +80,8 @@ const thread = {
   drafts: [{ approvalId: "a1", agent: "Dispatch", summary: "Move the visit to 10:00 AM", body: "Yes! Ana can be there at 10:00 AM Tuesday.", at: T - 30 * 60_000, segments: 1 }],
   here: [{ name: "Dana Cruz", typing: true }],
   assists: [{ id: "x1", kind: "summary", label: "Summarize the conversation", state: "done", text: "Maria asked to move Tuesday's visit to 10:00 AM.", problem: null, at: T - 60_000 }],
-  context: [{ kind: "customer", id: "k1", name: "Maria Lopez", email: "maria@example.test", address: null, upcoming: { id: "j1", at: T + 2 * 86400_000, title: "Standard clean" }, last: null, owedCents: 12_500, since: T - 90 * 86400_000, open: "/app/clients/k1" }],
+  context: [{ kind: "customer", id: "k1", name: "Maria Lopez", email: "maria@example.test", address: null, upcoming: { id: "j1", at: T + 2 * 86400_000, when: "Tue, Nov 24 · 9:00 AM – 11:00 AM", words: "Tuesday, November 24, between 9:00 AM and 11:00 AM", title: "Standard clean" }, last: null, owedCents: 12_500, since: "Aug 26, 2026", open: "/app/clients/k1", relationship: "active", quote: { id: "q1", state: "Sent", tone: "info", total: "$180", first: "$320", expires: "Tue, Dec 1" }, booking: null, offers: null, stage: null }],
+  timezone: "America/Chicago",
   readAt: T - 2 * 3600_000,
   me: "m1",
   canDecide: true,
@@ -138,6 +139,11 @@ describe("Inbox screen", () => {
       "Answered by: Agents",
       "Open client",
       "Balance due",
+      // record facts, already in words on the company's clock
+      "Tue, Nov 24 · 9:00 AM – 11:00 AM · Standard clean",
+      "$180 a visit, first visit $320 · Sent · good until Tue, Dec 1",
+      // the next visit's time can go into a reply in one click
+      "Put the next visit&#x27;s time in the reply: Tuesday, November 24, between 9:00 AM and 11:00 AM",
       "Take over conversation",
       "Pause agent replies",
       "Assign to",
