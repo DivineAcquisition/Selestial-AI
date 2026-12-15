@@ -479,7 +479,7 @@ export function CalendarScreen() {
             Filters
             {activeFilters > 0 ? <span className="rounded-full bg-brand-500 px-1.5 text-2xs font-semibold text-white tabular-nums">{activeFilters}</span> : null}
           </Button>
-          <Button variant="ghost" size="icon-sm" className="hidden xl:inline-flex" aria-label={railOpen ? "Hide Needs attention" : "Show Needs attention"} aria-pressed={railOpen} onClick={() => setRailOpen((before) => !before)}>
+          <Button variant="ghost" size="icon-sm" className="hidden @7xl/main:inline-flex" aria-label={railOpen ? "Hide Needs attention" : "Show Needs attention"} aria-pressed={railOpen} onClick={() => setRailOpen((before) => !before)}>
             <PanelLeftIcon className="rotate-180" aria-hidden />
           </Button>
           <Button variant="outline" size="sm" onClick={() => chat.openPanel()} title="Opens Company Chat, told which dates you are looking at. It answers from the Calendar with your permissions.">
@@ -543,9 +543,10 @@ export function CalendarScreen() {
         </p>
       ) : null}
 
-      {/* On a narrow screen Needs attention is a line that opens; on a wide one, a rail beside the calendar. */}
+      {/* Needs attention is a line that opens until the main column has room for a rail beside a readable week
+          (80rem of content, from about 1536px with the sidebar open); then it is the rail. */}
       {attentionCount > 0 ? (
-        <details className="rounded-xl border border-destructive/30 bg-destructive/5 xl:hidden">
+        <details className="rounded-xl border border-destructive/30 bg-destructive/5 @7xl/main:hidden">
           <summary className="flex cursor-pointer items-center gap-2 px-3 py-2 text-sm font-medium text-destructive-foreground">
             <TriangleAlert className="size-4" aria-hidden />
             {attentionCount} {attentionCount === 1 ? "thing needs" : "things need"} attention
@@ -556,7 +557,7 @@ export function CalendarScreen() {
         </details>
       ) : null}
 
-      <div className={cn("grid items-start gap-3", railOpen && "xl:grid-cols-[minmax(0,1fr)_18rem]")}>
+      <div className={cn("grid items-start gap-3", railOpen && "@7xl/main:grid-cols-[minmax(0,1fr)_18rem]")}>
         <section ref={viewRegion} id={`${tabsId}-panel`} role="tabpanel" tabIndex={-1} aria-label={`${VIEW_LABEL[state.view]} view, ${range?.label ?? ""}`} className="min-w-0 overflow-hidden rounded-2xl border border-border bg-card focus-visible:outline-2 focus-visible:outline-brand-500">
           {data === undefined || !range ? (
             <div className="grid gap-2 p-5" aria-busy="true">
@@ -582,7 +583,7 @@ export function CalendarScreen() {
           ) : null}
         </section>
         {railOpen ? (
-          <aside className="hidden xl:block" aria-label="Needs attention">
+          <aside className="hidden @7xl/main:block" aria-label="Needs attention">
             <Attention items={attention} waiting={data?.waiting ?? null} manager={manager} timezone={timezone} now={now} onOpen={onOpen} onMove={(item, to) => setMoving({ item, to })} onBookInterview={() => setCreating("interview")} onClose={() => setRailOpen(false)} />
           </aside>
         ) : null}

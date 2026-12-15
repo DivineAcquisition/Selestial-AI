@@ -324,7 +324,67 @@ const cleanerDirectory = {
   capped: false,
 };
 
+// Calendar: one Monday in Chicago. Invented visits, interviews and a deadline, for layout only.
+const at = (hour: number, minute = 0) => NOW + (hour - 9) * HOUR + minute * 60_000;
+const calVisit = (key: string, title: string, detail: string, start: number, hours: number, status: string, statusLabel: string, people: { id: string; name: string; state: "accepted" | "offered" | "assigned" | "away" }[], extra: Record<string, unknown> = {}) => ({
+  key,
+  source: { table: "jobs", id: key },
+  kind: "visit",
+  layer: "jobs",
+  timing: "appointment",
+  title,
+  detail,
+  startsAt: start,
+  endsAt: start + hours * HOUR,
+  allDay: null,
+  arrivalEndsAt: null,
+  timezone: "America/Chicago",
+  status,
+  statusLabel,
+  resources: people.map((person) => ({ kind: "cleaner", ...person })),
+  customerId: `c-${key}`,
+  customerName: title,
+  propertyId: `p-${key}`,
+  agent: null,
+  problems: [],
+  href: null,
+  googleChange: null,
+  version: 1,
+  ...extra,
+});
+const ana = { id: "k1", name: "Ana Ruiz", state: "accepted" as const };
+const bea = { id: "k2", name: "Bea Thompson-Okafor", state: "accepted" as const };
+const calendarItems = [
+  calVisit("v1", "Dana Reed", "Standard clean · Roland Park", at(8), 2.5, "in_progress", "In progress", [ana]),
+  calVisit("v2", "Marcus and Priya Okonkwo-Hernandez", "Deep clean · Hampden", at(9, 30), 3, "fully_staffed", "Fully staffed", [bea, { id: "k6", name: "Cam Diaz", state: "accepted" }]),
+  calVisit("v3", "Theo Grant", "Recurring visit · Mount Vernon", at(11), 2, "offer_sent", "Offer sent", [{ id: "k3", name: "Chris Lee", state: "offered" }], { agent: "dispatch" }),
+  calVisit("v4", "Harbor Stays unit 4B", "Turnover · Fells Point", at(13), 1.5, "booked", "Booked · nobody assigned", [], { problems: ["Nobody is assigned and the visit starts in 4 hours."] }),
+  calVisit("v5", "Lena Brooks", "Move-out clean · Canton", at(14), 3, "fully_staffed", "Fully staffed", [ana]),
+  calVisit("v6", "Rosa Diaz", "Standard clean · Federal Hill", at(10) + 24 * HOUR, 2, "fully_staffed", "Fully staffed", [bea]),
+  calVisit("v7", "Ivy Chen", "Deep clean · Remington", at(13) + 2 * 24 * HOUR, 3, "partly_staffed", "Partly staffed", [ana]),
+  { ...calVisit("i1", "Interview: Maria Lopez", "House Cleaner · video call", at(15, 30), 0.5, "scheduled", "Scheduled", []), source: { table: "interviews", id: "i1" }, kind: "interview", layer: "hiring", resources: [], customerId: null, customerName: null, propertyId: null, agent: "recruiter" },
+];
+const calendarRange = {
+  timezone: "America/Chicago",
+  role: "owner",
+  layers: ["jobs", "hiring", "sales", "quality", "availability", "business", "deadlines", "external"],
+  shown: ["jobs", "hiring", "sales", "quality", "availability", "business", "deadlines"],
+  items: calendarItems,
+  resources: {
+    cleaners: [ana, bea, { id: "k3", name: "Chris Lee" }, { id: "k6", name: "Cam Diaz" }].map((person) => ({ id: person.id, name: person.name, windows: [1, 2, 3, 4, 5].map((weekday) => ({ weekday, startMinute: 8 * 60, endMinute: 17 * 60 })) })),
+    cleanersLimited: false,
+    crews: [],
+    members: [],
+  },
+  limits: [],
+  external: null,
+  waiting: { googleChanges: [], interviews: [], corrections: [] },
+  bufferMinutes: 30,
+  asOf: NOW,
+};
+
 export const answers: Record<string, unknown> = {
+  "calendar:range": calendarRange,
   "workforce:directory": cleanerDirectory,
   "sales:quotes": quotes,
   "sales:drafts": [],
