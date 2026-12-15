@@ -64,7 +64,10 @@ corrected.
 - **Customised subscriptions:** that subscription now carries its own item changes, and migrations whose filter says
   "not custom" may skip it. After any later change to Operate's items, check it by hand (`customers.get` with
   `expand: ["subscriptions.plan"]`) against the plan.
-- The older draft migration `operate-update-jg3` (from the Launch push) is still a draft and matches 0 customers.
+- **Migration `operate-update-jg3`** (drafted by an earlier Operate push, before Prospector left Operate): a dry run
+  matched 0 customers, then the live run matched 0 and changed nobody. Autumn now lists it as run. It would have
+  *added* `agent_prospector` (with `agent_customer_care`, `agent_marketing` and `feature_creative_studio`) to
+  non-custom Operate subscriptions, which no longer fits the plan: never re-run it. No drafted migration is left.
 
 How to run a migration Autumn drafted after a push (`migrations:write` scope):
 
