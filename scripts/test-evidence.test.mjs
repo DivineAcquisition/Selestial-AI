@@ -2,7 +2,7 @@ import { existsSync, readFileSync as read } from "node:fs";
 
 import { describe, expect, it } from "vitest";
 
-import { expectedFiles, focusedFiles, INCLUDED, MIN_TESTS, OUTSIDE_CI, verifyTests } from "./test-evidence.mjs";
+import { combineReports, expectedFiles, focusedFiles, INCLUDED, MIN_TESTS, OUTSIDE_CI, verifyTests } from "./test-evidence.mjs";
 
 const ROOT = "/repo";
 const files = ["convex/a.test.ts", "src/b.test.tsx", "scripts/c.test.mjs"];
@@ -21,6 +21,18 @@ const verify = (value, list = files) => verifyTests(value, list, { root: ROOT })
 describe("test evidence", () => {
   it("passes when every test file ran and the total is not short", () => {
     expect(verify(report())).toMatchObject({ ok: true, files: 3, passed: MIN_TESTS });
+  });
+
+  it("combines the shards' reports, so the proof covers the whole suite", () => {
+    const shard = (names, passed) => ({ ...report({ numPassedTests: passed }), testResults: report().testResults.filter((row) => names.some((name) => row.name.endsWith(name))) });
+    const combined = combineReports([shard(["a.test.ts"], MIN_TESTS / 2), shard(["b.test.tsx", "c.test.mjs"], MIN_TESTS / 2)]);
+    expect(verify(combined)).toMatchObject({ ok: true, files: 3, passed: MIN_TESTS });
+    // One shard's report alone proves less than the suite: files missing, total short.
+    expect(verify(shard(["a.test.ts"], MIN_TESTS / 2)).ok).toBe(false);
+    // A missing or unreadable shard report is no report at all, never "the other shards were enough".
+    expect(combineReports([shard(["a.test.ts"], 1), undefined])).toBeUndefined();
+    expect(combineReports([])).toBeUndefined();
+    expect(combineReports([shard(["a.test.ts"], 1), { ...shard(["b.test.tsx"], 1), success: false, numFailedTests: 2 }])).toMatchObject({ success: false, numFailedTests: 2 });
   });
 
   it("fails without a report", () => {

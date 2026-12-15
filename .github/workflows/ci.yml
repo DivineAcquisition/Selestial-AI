@@ -1,14 +1,25 @@
-# Checks every pull request and every push to main (docs/launch/release-checks.md).
+# Checks every pull request and every push to main (docs/launch/release-checks.md,
+# docs/foundation/10-delivery-pipeline.md).
 #
 # Nothing here can deploy. The build deploys the live backend only when VERCEL_ENV is "production" AND
 # CONVEX_DEPLOY_KEY is set (scripts/build.mjs); this workflow sets neither, holds no provider secret, and
-# its first step fails if either appears. Vercel's own production build remains the only thing that deploys.
+# the build job's first real step fails if either appears. Vercel's own production build remains the only thing
+# that deploys, and it waits for the one aggregate check at the end of this file: "Release readiness".
+#
+# Every check runs as its own job, in parallel, and the tests run in four shards balanced by measured time
+# (scripts/test-shards.mjs). Each job first decides whether the change can affect what it checks
+# (.github/actions/scope → scripts/change-scope.mjs): on a pull request a docs-only change skips the checks and
+# a site-only change skips the backend's type check; on `main` and manual runs every job always runs everything.
+# The aggregate, "Release readiness" (scripts/release-readiness.mjs), fails if any job failed, was cancelled, was
+# skipped, or skipped its checks without a planned reason, so a job that did not do its work can never look like it
+# passed.
 name: CI
 
 on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -25,50 +36,208 @@ env:
   NEXT_TELEMETRY_DISABLED: "1"
 
 jobs:
-  checks:
-    name: Lint, types, tests
+  changes:
+    name: Change scope
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 5
+    outputs:
+      category: ${{ steps.plan.outputs.category }}
+      mode: ${{ steps.plan.outputs.mode }}
+      skipped: ${{ steps.plan.outputs.skipped }}
+      lint: ${{ steps.plan.outputs.lint }}
+      typecheck_app: ${{ steps.plan.outputs.typecheck_app }}
+      typecheck_convex: ${{ steps.plan.outputs.typecheck_convex }}
+      tests: ${{ steps.plan.outputs.tests }}
+      build: ${{ steps.plan.outputs.build }}
+      interactions: ${{ steps.plan.outputs.interactions }}
+      journeys: ${{ steps.plan.outputs.journeys }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
         with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
+          fetch-depth: 2
+      - id: plan
+        run: node scripts/change-scope.mjs ci
+
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      ran: ${{ steps.scope.outputs.run }}
+      modules-cache: ${{ steps.setup.outputs.cache-hit }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - id: scope
+        uses: ./.github/actions/scope
+        with:
+          job: lint
+      - id: setup
+        if: steps.scope.outputs.run == 'true'
+        uses: ./.github/actions/setup
       - name: Lint
+        if: steps.scope.outputs.run == 'true'
         run: npx eslint --max-warnings 50
+
+  typecheck-app:
+    name: Type-check the app
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      ran: ${{ steps.scope.outputs.run }}
+      modules-cache: ${{ steps.setup.outputs.cache-hit }}
+      compiler-cache: ${{ steps.tsc-cache.outputs.cache-matched-key != '' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - id: scope
+        uses: ./.github/actions/scope
+        with:
+          job: typecheck_app
+      - id: setup
+        if: steps.scope.outputs.run == 'true'
+        uses: ./.github/actions/setup
+      # The compiler's own incremental state (file content hashes and results), never source or secrets. tsc
+      # re-checks every file whose content, or whose dependencies' content, differs from the saved state, so an
+      # older state can only make the check faster, never skip a file that changed. Saved from main only.
+      - id: tsc-cache
+        if: steps.scope.outputs.run == 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: tsconfig.tsbuildinfo
+          key: tsc-app-${{ runner.os }}-${{ hashFiles('package-lock.json', 'tsconfig.json') }}-${{ github.sha }}
+          restore-keys: tsc-app-${{ runner.os }}-${{ hashFiles('package-lock.json', 'tsconfig.json') }}-
       - name: Type-check the app
+        if: steps.scope.outputs.run == 'true'
         run: npm run typecheck
+      - if: steps.scope.outputs.run == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@v4
+        with:
+          path: tsconfig.tsbuildinfo
+          key: tsc-app-${{ runner.os }}-${{ hashFiles('package-lock.json', 'tsconfig.json') }}-${{ github.sha }}
+
+  typecheck-convex:
+    name: Type-check the Convex backend
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      ran: ${{ steps.scope.outputs.run }}
+      modules-cache: ${{ steps.setup.outputs.cache-hit }}
+      compiler-cache: ${{ steps.tsc-cache.outputs.cache-matched-key != '' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - id: scope
+        uses: ./.github/actions/scope
+        with:
+          job: typecheck_convex
+      - id: setup
+        if: steps.scope.outputs.run == 'true'
+        uses: ./.github/actions/setup
+      - id: tsc-cache
+        if: steps.scope.outputs.run == 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: .cache/convex.tsbuildinfo
+          key: tsc-convex-${{ runner.os }}-${{ hashFiles('package-lock.json', 'convex/tsconfig.json') }}-${{ github.sha }}
+          restore-keys: tsc-convex-${{ runner.os }}-${{ hashFiles('package-lock.json', 'convex/tsconfig.json') }}-
       - name: Type-check the Convex backend
-        run: npx tsc --noEmit -p convex
+        if: steps.scope.outputs.run == 'true'
+        run: npx tsc --noEmit -p convex --incremental --tsBuildInfoFile .cache/convex.tsbuildinfo
+      - if: steps.scope.outputs.run == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@v4
+        with:
+          path: .cache/convex.tsbuildinfo
+          key: tsc-convex-${{ runner.os }}-${{ hashFiles('package-lock.json', 'convex/tsconfig.json') }}-${{ github.sha }}
+
+  tests:
+    name: Tests (${{ matrix.shard }}/4)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      # Every shard reports, so one failure shows all failures; the aggregate still fails on any of them.
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    outputs:
+      ran: ${{ steps.scope.outputs.run }}
+      modules-cache: ${{ steps.setup.outputs.cache-hit }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - id: scope
+        uses: ./.github/actions/scope
+        with:
+          job: tests
+      - id: setup
+        if: steps.scope.outputs.run == 'true'
+        uses: ./.github/actions/setup
       - name: Tests
-        run: npx vitest run --reporter=default --reporter=json --outputFile=vitest-report.json
-      # Vitest fails on no test file at all, not on a file left out or skipped: this fails unless every test file
-      # in the repository ran and passed something, nothing is focused with .only, and the total is not far short.
-      - name: Every test file ran
-        run: node scripts/test-evidence.mjs vitest-report.json
+        if: steps.scope.outputs.run == 'true'
+        run: npx vitest run --shard=${{ matrix.shard }}/4 --reporter=default --reporter=json --outputFile=vitest-report-${{ matrix.shard }}.json
+      # The shard's report: "Every test file ran" checks all four together, and its per-file durations rebalance
+      # the shards (node scripts/test-shards.mjs record vitest-report-*.json).
+      - if: always() && steps.scope.outputs.run == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: vitest-report-${{ matrix.shard }}
+          path: vitest-report-${{ matrix.shard }}.json
+          if-no-files-found: ignore
+          retention-days: 14
 
   build:
     name: Build (deploys nothing) and smoke
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    outputs:
+      ran: ${{ steps.scope.outputs.run }}
+      modules-cache: ${{ steps.setup.outputs.cache-hit }}
+      build-cache: ${{ steps.next-cache.outputs.cache-matched-key != '' }}
+    env:
+      # Types are checked by "Type-check the app" in this same run, and the aggregate requires both jobs.
+      SELESTIAL_BUILD_TYPECHECK: skip
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
         with:
-          node-version: 24
-          cache: npm
+          fetch-depth: 2
+      - id: scope
+        uses: ./.github/actions/scope
+        with:
+          job: build
       - name: This job must not be able to deploy
+        if: steps.scope.outputs.run == 'true'
         run: |
           if [ -n "${CONVEX_DEPLOY_KEY:-}" ] || [ "${VERCEL_ENV:-}" = "production" ]; then
             echo "CI must not hold CONVEX_DEPLOY_KEY or run as a production build." >&2
             exit 1
           fi
-      - run: npm ci
+      - id: setup
+        if: steps.scope.outputs.run == 'true'
+        uses: ./.github/actions/setup
+      # Next.js's own compiler cache. It is keyed by content inside, so an older cache only makes the build
+      # faster; the key also covers the lockfile (framework versions) and the build configuration. This job builds
+      # with no keys and no backend, so nothing secret can be in it. Saved from main only.
+      - id: next-cache
+        if: steps.scope.outputs.run == 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: .next/cache
+          key: next-${{ runner.os }}-${{ hashFiles('package-lock.json', 'next.config.ts', 'tsconfig.json') }}-${{ github.sha }}
+          restore-keys: next-${{ runner.os }}-${{ hashFiles('package-lock.json', 'next.config.ts', 'tsconfig.json') }}-
       - name: Build the site with no backend and no keys
+        if: steps.scope.outputs.run == 'true'
         run: npm run build
+      - if: steps.scope.outputs.run == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@v4
+        with:
+          path: .next/cache
+          key: next-${{ runner.os }}-${{ hashFiles('package-lock.json', 'next.config.ts', 'tsconfig.json') }}-${{ github.sha }}
       - name: Smoke the built site in isolation
+        if: steps.scope.outputs.run == 'true'
         run: |
           npx next start -p 3210 > next.log 2>&1 &
           for i in $(seq 1 30); do curl -sf http://localhost:3210/ > /dev/null && break; sleep 1; done
@@ -79,32 +248,77 @@ jobs:
     # Playwright 1.56 has no browser build for the newer ubuntu-latest image (26.04); 24.04 is supported.
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    outputs:
+      ran: ${{ steps.scope.outputs.run }}
+      modules-cache: ${{ steps.setup.outputs.cache-hit }}
+      browser-cache: ${{ steps.browser-cache.outputs.cache-hit }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
         with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
+          fetch-depth: 2
+      - id: scope
+        uses: ./.github/actions/scope
+        with:
+          job: interactions
+      - id: setup
+        if: steps.scope.outputs.run == 'true'
+        uses: ./.github/actions/setup
+      # The browser download only (public, versioned by the lockfile's Playwright); system packages still install.
+      - id: browser-cache
+        if: steps.scope.outputs.run == 'true'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
       # The runner image ships a Microsoft package source this job never uses. On 14 Dec 2026 it answered 403, apt
       # refused to refresh, the browser was never installed and main's 0006a81e missed production. Chromium's system
-      # packages all come from Ubuntu's own sources, so that one source is dropped before apt runs.
+      # packages all come from Ubuntu's own sources, so that one source is dropped before apt runs. With the browser
+      # restored from the cache, Playwright skips the download and installs only the system packages.
       - name: Install the browser
         run: |
           sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
           npx playwright install --with-deps chromium
+        if: steps.scope.outputs.run == 'true'
       # Real screens over fixtures, mutations recorded instead of sent: no backend, no sign-in, no keys.
       - name: Keyboard, Back, dialogs, saving, phone width
+        if: steps.scope.outputs.run == 'true'
         run: node tests/interaction/run.mjs interaction-failures
       # Objectives' Today section, plan card, list and detail page over answers the real backend wrote.
       - name: Objectives screens
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.scope.outputs.run == 'true' }}
         run: node tests/objectives/run.mjs interaction-failures/objectives
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: interaction-failures
           path: interaction-failures
+
+  # Vitest fails on no test file at all, not on a file left out or skipped: this fails unless every test file in the
+  # repository ran in one of the shards and passed something, nothing is focused with .only, and the total is not far
+  # short (scripts/test-evidence.mjs, on all four shards' reports together).
+  test-evidence:
+    name: Every test file ran
+    needs: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      ran: ${{ steps.scope.outputs.run }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - id: scope
+        uses: ./.github/actions/scope
+        with:
+          job: tests
+      - if: steps.scope.outputs.run == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          pattern: vitest-report-*
+          merge-multiple: true
+      - name: Every test file ran
+        if: steps.scope.outputs.run == 'true'
+        run: node scripts/test-evidence.mjs vitest-report-1.json vitest-report-2.json vitest-report-3.json vitest-report-4.json
 
   journeys-config:
     name: "Backend journeys: configuration"
@@ -177,12 +391,16 @@ jobs:
             redesign-journeys.json
           if-no-files-found: ignore
 
+  # The one check production waits for (scripts/release-gate.mjs), and the run's readiness summary: what ran, what
+  # passed, what did not run and why, and what no machine can check (scripts/release-readiness.mjs). `always()`
+  # makes it report even when a job it needs failed or was cancelled; it then fails, so it is never green by
+  # omission. Journeys missing their key fail it once the repository variable REQUIRE_BACKEND_JOURNEYS is "true".
+  # On a pull request it is named "Pull request readiness" instead: a pull request's run may skip checks its diff
+  # cannot affect, and check runs attach to the commit, so a pull request's run must never be able to stand in for
+  # the full run production requires when the same commit reaches main.
   readiness:
-    name: Release readiness
-    # What ran, what passed, what did not run and why, and what no machine can check, in the run's summary. Fails
-    # on a real failure only; journeys missing their key fail it once the repository variable
-    # REQUIRE_BACKEND_JOURNEYS is "true". The release gate (scripts/release-gate.mjs) requires this check.
-    needs: [checks, build, interactions, journeys-config, journeys]
+    name: ${{ github.event_name == 'pull_request' && 'Pull request readiness' || 'Release readiness' }}
+    needs: [changes, lint, typecheck-app, typecheck-convex, tests, test-evidence, build, interactions, journeys-config, journeys]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -192,5 +410,28 @@ jobs:
           sparse-checkout: scripts
       - env:
           NEEDS: ${{ toJSON(needs) }}
+          EVENT_NAME: ${{ github.event_name }}
           REQUIRE_BACKEND_JOURNEYS: ${{ vars.REQUIRE_BACKEND_JOURNEYS }}
         run: node scripts/release-readiness.mjs
+
+  # Timing summary for this run: queue, each job, cache hits, skips, the slowest job. Informational; reads only
+  # this run's own job list. Not part of the aggregate, and it runs after it, so it never delays a release.
+  report:
+    name: Pipeline timing
+    needs: [changes, lint, typecheck-app, typecheck-convex, tests, test-evidence, build, interactions, journeys-config, journeys, readiness]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts
+      - name: Summarise this run
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          NEEDS_JSON: ${{ toJSON(needs) }}
+        run: node scripts/pipeline-report.mjs ci

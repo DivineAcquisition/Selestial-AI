@@ -1,20 +1,42 @@
+import { readFileSync } from "node:fs";
+
 import { describe, expect, it } from "vitest";
 
-import { decide, DEFAULT_REQUIRED_CHECKS, gateSettings, waitForChecks } from "./release-gate.mjs";
+import { AGGREGATE_CHECK, CI_REQUIRED_JOBS, covers, decide, DEFAULT_REQUIRED_CHECKS, gateSettings, missingChecks, supersession, githubReader, TEST_SHARDS, waitForChecks } from "./release-gate.mjs";
 
 const SHA = "03fb6f935d98350b0ddf5af63f30c329b8146031";
+const NEWER = "b".repeat(40);
 const run = (name, status, conclusion, started = "2026-12-06T14:00:00Z", id = 1) => ({ name, status, conclusion, started_at: started, id });
-const allPassed = () => DEFAULT_REQUIRED_CHECKS.map((name) => run(name, "completed", "success"));
+const allPassed = () => [...DEFAULT_REQUIRED_CHECKS, ...CI_REQUIRED_JOBS].map((name) => run(name, "completed", "success"));
 const settings = (extra = {}) => ({ ...gateSettings({ VERCEL_GIT_COMMIT_SHA: SHA, VERCEL_GIT_REPO_OWNER: "o", VERCEL_GIT_REPO_SLUG: "r" }), ...extra });
+const quiet = () => {};
 
-function github(sequence) {
+/**
+ * A fake GitHub. `checks` is a sequence of answers for the check-runs endpoint: an array of runs, a status code,
+ * { status, headers } or a thrown Error. Other endpoints answer from `routes` (path suffix → body or function).
+ */
+function github(checks, { routes = {}, headers = {} } = {}) {
   const calls = [];
   let i = 0;
+  const respond = (body, status = 200, extra = {}) => new Response(typeof body === "string" ? body : JSON.stringify(body), { status, headers: { ...headers, ...extra } });
   const fetchImpl = async (url, init) => {
     calls.push({ url, init });
-    const next = sequence[Math.min(i++, sequence.length - 1)];
-    if (typeof next === "number") return new Response("{}", { status: next });
-    return new Response(JSON.stringify({ check_runs: next }), { status: 200 });
+    const path = url.replace("https://api.github.com/repos/o/r", "");
+    if (path.startsWith(`/commits/${SHA}/check-runs`)) {
+      const next = checks[Math.min(i++, checks.length - 1)];
+      if (next instanceof Error) throw next;
+      if (typeof next === "number") return respond("{}", next);
+      if (next && !Array.isArray(next) && next.status) return respond(next.body ?? "{}", next.status, next.headers);
+      return respond({ check_runs: next });
+    }
+    for (const [suffix, answer] of Object.entries(routes)) {
+      if (path.startsWith(suffix)) {
+        const value = typeof answer === "function" ? answer(path) : answer;
+        if (typeof value === "number") return respond("{}", value);
+        return respond(value);
+      }
+    }
+    return respond("{}", 404);
   };
   return { fetchImpl, calls };
 }
@@ -27,31 +49,63 @@ function clock() {
 describe("release gate: deciding from a commit's check runs", () => {
   it("passes only when every required check succeeded", () => {
     expect(decide(allPassed()).verdict).toBe("pass");
+    expect(DEFAULT_REQUIRED_CHECKS).toEqual([AGGREGATE_CHECK]);
   });
 
-  it("waits for a required check that has not started or not finished", () => {
-    const runs = allPassed().slice(1);
-    expect(decide(runs)).toMatchObject({ verdict: "wait", waiting: [`${DEFAULT_REQUIRED_CHECKS[0]} (not started)`] });
-    expect(decide([...runs, run(DEFAULT_REQUIRED_CHECKS[0], "in_progress", null)]).verdict).toBe("wait");
+  it("waits for a required check that has not started or not finished, and names it as not started", () => {
+    const runs = allPassed().filter((row) => row.name !== AGGREGATE_CHECK);
+    expect(decide(runs)).toMatchObject({ verdict: "wait", waiting: [`${AGGREGATE_CHECK} (not started)`], notStarted: [AGGREGATE_CHECK] });
+    expect(decide([...runs, run(AGGREGATE_CHECK, "in_progress", null)])).toMatchObject({ verdict: "wait", notStarted: [] });
   });
 
   it("stops on a failed, cancelled, timed-out, skipped or neutral required check", () => {
     for (const conclusion of ["failure", "cancelled", "timed_out", "skipped", "neutral", "action_required"]) {
-      const runs = allPassed();
-      runs[1] = run(runs[1].name, "completed", conclusion);
+      const runs = allPassed().map((row) => (row.name === AGGREGATE_CHECK ? run(AGGREGATE_CHECK, "completed", conclusion) : row));
       expect(decide(runs).verdict, conclusion).toBe("fail");
     }
   });
 
+  it("stops at once when a job the release depends on fails, before the aggregate reports", () => {
+    const runs = [run(`Tests (2/${TEST_SHARDS})`, "completed", "failure"), run("Lint", "in_progress", null)];
+    expect(decide(runs)).toMatchObject({ verdict: "fail", failed: [`Tests (2/${TEST_SHARDS}) (failure)`] });
+    for (const conclusion of ["cancelled", "timed_out", "startup_failure"]) expect(decide([run("Lint", "completed", conclusion)]).verdict, conclusion).toBe("fail");
+  });
+
+  it("does not stop for a job CI skipped on purpose: the aggregate decides whether a skip was allowed", () => {
+    expect(decide([run("Type-check the Convex backend", "completed", "skipped")]).verdict).toBe("wait");
+  });
+
   it("lets the newest attempt of a re-run decide, either way", () => {
-    const name = DEFAULT_REQUIRED_CHECKS[0];
-    const rest = allPassed().slice(1);
-    expect(decide([...rest, run(name, "completed", "failure", "2026-12-06T14:00:00Z", 1), run(name, "completed", "success", "2026-12-06T14:10:00Z", 2)]).verdict).toBe("pass");
-    expect(decide([...rest, run(name, "completed", "success", "2026-12-06T14:00:00Z", 1), run(name, "completed", "failure", "2026-12-06T14:10:00Z", 2)]).verdict).toBe("fail");
+    const rest = allPassed().filter((row) => row.name !== AGGREGATE_CHECK);
+    expect(decide([...rest, run(AGGREGATE_CHECK, "completed", "failure", "2026-12-06T14:00:00Z", 1), run(AGGREGATE_CHECK, "completed", "success", "2026-12-06T14:10:00Z", 2)]).verdict).toBe("pass");
+    expect(decide([...rest, run(AGGREGATE_CHECK, "completed", "success", "2026-12-06T14:00:00Z", 1), run(AGGREGATE_CHECK, "completed", "failure", "2026-12-06T14:10:00Z", 2)]).verdict).toBe("fail");
+    // A failed shard that was re-run and passed no longer stops anything.
+    const shard = "Tests (1/4)";
+    expect(decide([run(shard, "completed", "failure", "2026-12-06T14:00:00Z", 1), run(shard, "completed", "success", "2026-12-06T14:05:00Z", 2), run(AGGREGATE_CHECK, "completed", "success", "2026-12-06T14:06:00Z", 3)]).verdict).toBe("pass");
   });
 
   it("ignores checks that are not required (a preview comment app cannot pass the gate)", () => {
-    expect(decide([run("Vercel Preview Comments", "completed", "success")]).verdict).toBe("wait");
+    expect(decide([run("Vercel Preview Comments", "completed", "success"), run("probe", "completed", "failure")]).verdict).toBe("wait");
+  });
+
+  it("tells a check that will never come from one that has not started yet", () => {
+    expect(missingChecks([{ app: { slug: "github-actions" }, status: "in_progress" }], [AGGREGATE_CHECK])).toBeNull();
+    expect(missingChecks([{ app: { slug: "github-actions" }, status: "completed" }], [AGGREGATE_CHECK])).toMatch(/CI finished without reporting Release readiness/);
+    expect(missingChecks([], [AGGREGATE_CHECK], { elapsedMs: 60_000 })).toBeNull();
+    expect(missingChecks([], [AGGREGATE_CHECK], { elapsedMs: 11 * 60_000 })).toMatch(/has not started any run/);
+    expect(missingChecks([{ app: { slug: "vercel" }, status: "completed" }], [AGGREGATE_CHECK], { elapsedMs: 60_000 })).toBeNull();
+    // A fast-forward merge: the pull request's finished run is on the same commit, main's run has not started yet.
+    const pullRequestRun = { app: { slug: "github-actions" }, status: "completed", head_branch: "feature" };
+    expect(missingChecks([pullRequestRun], [AGGREGATE_CHECK], { elapsedMs: 60_000, branch: "main" })).toBeNull();
+    expect(missingChecks([pullRequestRun, { app: { slug: "github-actions" }, status: "completed", head_branch: "main" }], [AGGREGATE_CHECK], { branch: "main" })).toMatch(/CI finished without reporting/);
+    expect(missingChecks([pullRequestRun], [AGGREGATE_CHECK], { elapsedMs: 11 * 60_000, branch: "main" })).toMatch(/has not started any run/);
+  });
+
+  it("knows which checks prove the types were checked", () => {
+    expect(covers([AGGREGATE_CHECK], "typecheck_app")).toBe(true);
+    expect(covers(["Type-check the Convex backend"], "typecheck_convex")).toBe(true);
+    expect(covers(["Lint"], "typecheck_app")).toBe(false);
+    expect(covers(["Lint"], "typecheck_convex")).toBe(false);
   });
 });
 
@@ -66,43 +120,214 @@ describe("release gate: settings", () => {
     expect(s.required).toEqual(["A", "B"]);
     expect(s.timeoutMs).toBe(40 * 60_000);
   });
+
+  it("polls every 5 seconds with a token and every 20 without", () => {
+    expect(settings({}).intervalMs).toBe(20_000);
+    expect(gateSettings({ VERCEL_GIT_COMMIT_SHA: SHA, VERCEL_GIT_REPO_OWNER: "o", VERCEL_GIT_REPO_SLUG: "r", RELEASE_GATE_GITHUB_TOKEN: "t" }).intervalMs).toBe(5_000);
+  });
 });
 
 describe("release gate: waiting on GitHub", () => {
-  it("goes on once the checks pass, sending the token when there is one", async () => {
-    const { fetchImpl, calls } = github([[], allPassed()]);
+  it("goes on once the checks pass, sending the token, and reports how long it waited", async () => {
+    const { fetchImpl, calls } = github([[], [], allPassed()], { routes: { [`/commits/${SHA}/check-suites`]: { check_suites: [{ app: { slug: "github-actions" }, status: "in_progress" }] } } });
     const c = clock();
-    const result = await waitForChecks(settings({ token: "t" }), { fetchImpl, ...c, log: () => {} });
-    expect(result).toEqual({ ok: true });
+    const result = await waitForChecks(settings({ token: "t", intervalMs: 5_000 }), { fetchImpl, ...c, log: quiet });
+    expect(result).toMatchObject({ ok: true, outcome: "passed", polls: 3, waitedMs: 10_000 });
+    expect(result.requests).toBe(5);
     expect(calls[0].url).toContain(`/repos/o/r/commits/${SHA}/check-runs`);
     expect(calls[0].init.headers.authorization).toBe("Bearer t");
   });
 
-  it("stops at once when a required check fails", async () => {
-    const runs = allPassed();
-    runs[0] = run(runs[0].name, "completed", "failure");
-    const result = await waitForChecks(settings(), { fetchImpl: github([runs]).fetchImpl, ...clock(), log: () => {} });
-    expect(result.ok).toBe(false);
-    expect(result.reason).toMatch(/did not pass/);
+  it("detects a pass within one poll interval (5 seconds with a token)", async () => {
+    const { fetchImpl } = github([[run(AGGREGATE_CHECK, "in_progress", null)], allPassed()]);
+    const c = clock();
+    const result = await waitForChecks(settings({ token: "t", intervalMs: 5_000 }), { fetchImpl, ...c, log: quiet });
+    expect(result.ok).toBe(true);
+    expect(result.waitedMs).toBeLessThanOrEqual(5_000);
   });
 
-  it("fails closed when GitHub keeps refusing or the checks never finish", async () => {
-    const limited = await waitForChecks(settings({ timeoutMs: 60_000 }), { fetchImpl: github([403]).fetchImpl, ...clock(), log: () => {} });
-    expect(limited).toMatchObject({ ok: false });
-    expect(limited.reason).toMatch(/timed out.*rate limited/);
-    const stuck = await waitForChecks(settings({ timeoutMs: 60_000 }), { fetchImpl: github([[run(DEFAULT_REQUIRED_CHECKS[0], "queued", null)]]).fetchImpl, ...clock(), log: () => {} });
-    expect(stuck).toMatchObject({ ok: false });
+  it("stops at once when a required check fails (a failed security or unit test job)", async () => {
+    const { fetchImpl } = github([[run("Tests (3/4)", "completed", "failure"), run("Lint", "in_progress", null)]]);
+    const result = await waitForChecks(settings(), { fetchImpl, ...clock(), log: quiet });
+    expect(result).toMatchObject({ ok: false, outcome: "failed", polls: 1, waitedMs: 0 });
+    expect(result.reason).toMatch(/Tests \(3\/4\) \(failure\)/);
+  });
+
+  it("stops when the CI run was cancelled", async () => {
+    const { fetchImpl } = github([[run("Build (deploys nothing) and smoke", "completed", "cancelled")]]);
+    expect(await waitForChecks(settings(), { fetchImpl, ...clock(), log: quiet })).toMatchObject({ ok: false, outcome: "failed" });
+  });
+
+  it("stops when a required check is missing from a finished CI run, instead of waiting out the timeout", async () => {
+    const { fetchImpl } = github([CI_REQUIRED_JOBS.map((name) => run(name, "completed", "success"))], { routes: { [`/commits/${SHA}/check-suites`]: { check_suites: [{ app: { slug: "github-actions" }, status: "completed" }] } } });
+    const result = await waitForChecks(settings(), { fetchImpl, ...clock(), log: quiet });
+    expect(result).toMatchObject({ ok: false, outcome: "missing" });
+    expect(result.reason).toMatch(/missing.*Release readiness/);
+  });
+
+  it("stops when CI never starts for the commit", async () => {
+    const { fetchImpl } = github([[]], { routes: { [`/commits/${SHA}/check-suites`]: { check_suites: [] } } });
+    const result = await waitForChecks(settings(), { fetchImpl, ...clock(), log: quiet });
+    expect(result).toMatchObject({ ok: false, outcome: "missing" });
+    expect(result.waitedMs).toBeGreaterThanOrEqual(10 * 60_000);
+    expect(result.waitedMs).toBeLessThan(12 * 60_000);
+  });
+
+  it("waits for a rate limit to reset instead of failing, then goes on", async () => {
+    const c = clock();
+    const limited = { status: 403, headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(120) } };
+    const { fetchImpl } = github([limited, allPassed()]);
+    const logs = [];
+    const result = await waitForChecks(settings(), { fetchImpl, ...c, log: (line) => logs.push(line) });
+    expect(result).toMatchObject({ ok: true });
+    expect(result.waitedMs).toBeGreaterThanOrEqual(120_000);
+    expect(logs.join("\n")).toMatch(/rate limit is spent \(anonymous: set RELEASE_GATE_GITHUB_TOKEN\)/);
+  });
+
+  it("fails closed when the rate limit only resets after the deadline", async () => {
+    const limited = { status: 429, headers: { "retry-after": String(3_600) } };
+    const result = await waitForChecks(settings({ timeoutMs: 60_000 }), { fetchImpl: github([limited]).fetchImpl, ...clock(), log: quiet });
+    expect(result).toMatchObject({ ok: false, outcome: "rate_limited" });
+  });
+
+  it("slows down to stay inside the rate limit", async () => {
+    const c = clock();
+    const nearlySpent = { "x-ratelimit-remaining": "3", "x-ratelimit-reset": String(600) };
+    const { fetchImpl } = github([[run(AGGREGATE_CHECK, "in_progress", null)], allPassed()], { headers: nearlySpent });
+    const result = await waitForChecks(settings({ token: "t", intervalMs: 5_000 }), { fetchImpl, ...c, log: quiet });
+    expect(result.ok).toBe(true);
+    expect(result.waitedMs).toBeGreaterThan(5_000);
+  });
+
+  it("tells an invalid token apart and stops at once (invalid deployment credentials)", async () => {
+    const result = await waitForChecks(settings({ token: "bad" }), { fetchImpl: github([401]).fetchImpl, ...clock(), log: quiet });
+    expect(result).toMatchObject({ ok: false, outcome: "credentials", polls: 1 });
+    expect(result.reason).toMatch(/invalid, expired or revoked/);
+  });
+
+  it("keeps retrying through a GitHub outage, says the state is unknown, and fails closed at the deadline", async () => {
+    const logs = [];
+    const result = await waitForChecks(settings({ timeoutMs: 5 * 60_000 }), { fetchImpl: github([503]).fetchImpl, ...clock(), log: (line) => logs.push(line) });
+    expect(result).toMatchObject({ ok: false, outcome: "timeout" });
+    expect(result.reason).toMatch(/timed out after 5 minutes.*unavailable/);
+    expect(logs.some((line) => /state is unknown, retrying/.test(line))).toBe(true);
+    const network = await waitForChecks(settings({ timeoutMs: 60_000 }), { fetchImpl: github([new TypeError("fetch failed")]).fetchImpl, ...clock(), log: quiet });
+    expect(network).toMatchObject({ ok: false, outcome: "timeout" });
+    expect(network.reason).toMatch(/could not be reached/);
+  });
+
+  it("recovers from a brief outage", async () => {
+    const result = await waitForChecks(settings(), { fetchImpl: github([502, allPassed()]).fetchImpl, ...clock(), log: quiet });
+    expect(result).toMatchObject({ ok: true, polls: 2 });
+  });
+
+  it("times out when the checks never finish", async () => {
+    const stuck = await waitForChecks(settings({ timeoutMs: 60_000 }), { fetchImpl: github([[run(AGGREGATE_CHECK, "queued", null)]]).fetchImpl, ...clock(), log: quiet });
+    expect(stuck).toMatchObject({ ok: false, outcome: "timeout" });
   });
 
   it("refuses to run with missing settings", async () => {
-    expect(await waitForChecks({ error: "no commit" }, { fetchImpl: github([]).fetchImpl, log: () => {} })).toEqual({ ok: false, reason: "no commit" });
+    expect(await waitForChecks({ error: "no commit" }, { fetchImpl: github([]).fetchImpl, log: quiet })).toMatchObject({ ok: false, outcome: "settings", reason: "no commit" });
   });
 
   it("honours a bypass only for the exact commit it names", async () => {
     const logs = [];
-    expect(await waitForChecks(settings({ bypass: SHA }), { fetchImpl: github([403]).fetchImpl, ...clock(), log: (line) => logs.push(line) })).toEqual({ ok: true, bypassed: true });
+    expect(await waitForChecks(settings({ bypass: SHA }), { fetchImpl: github([403]).fetchImpl, ...clock(), log: (line) => logs.push(line) })).toMatchObject({ ok: true, bypassed: true, outcome: "bypassed" });
     expect(logs[0]).toMatch(/BYPASSED/);
-    const other = await waitForChecks(settings({ bypass: "a".repeat(40), timeoutMs: 20_000 }), { fetchImpl: github([[]]).fetchImpl, ...clock(), log: () => {} });
+    const other = await waitForChecks(settings({ bypass: "a".repeat(40), timeoutMs: 20_000 }), { fetchImpl: github([[]], { routes: { [`/commits/${SHA}/check-suites`]: { check_suites: [] } } }).fetchImpl, ...clock(), log: quiet });
     expect(other.ok).toBe(false);
+  });
+
+  it("uses conditional requests, so an unchanged answer costs nothing", async () => {
+    const calls = [];
+    let n = 0;
+    const fetchImpl = async (url, init) => {
+      calls.push(init.headers);
+      n += 1;
+      if (n === 1) return new Response(JSON.stringify({ check_runs: [run(AGGREGATE_CHECK, "in_progress", null)] }), { status: 200, headers: { etag: '"v1"' } });
+      if (n === 2) return new Response(null, { status: 304 });
+      return new Response(JSON.stringify({ check_runs: allPassed() }), { status: 200, headers: { etag: '"v2"' } });
+    };
+    const result = await waitForChecks(settings({ token: "t", intervalMs: 5_000 }), { fetchImpl, ...clock(), log: quiet });
+    expect(result.ok).toBe(true);
+    expect(calls[1]["if-none-match"]).toBe('"v1"');
+  });
+});
+
+describe("release gate: superseded commits and concurrent production builds", () => {
+  const routes = (head, status = "ahead") => ({
+    "/commits/main": head,
+    [`/compare/${SHA}...${NEWER}`]: { status, ahead_by: 2 },
+  });
+
+  it("releases the commit that is still the head of main", async () => {
+    const { fetchImpl } = github([allPassed()], { routes: routes(SHA) });
+    expect(await waitForChecks(settings({ branch: "main" }), { fetchImpl, ...clock(), log: quiet })).toMatchObject({ ok: true, outcome: "passed" });
+  });
+
+  it("stops an older build once main has moved on, so it can never replace the newer release", async () => {
+    const { fetchImpl } = github([allPassed()], { routes: routes(NEWER) });
+    const result = await waitForChecks(settings({ branch: "main" }), { fetchImpl, ...clock(), log: quiet });
+    expect(result).toMatchObject({ ok: false, outcome: "superseded" });
+    expect(result.reason).toMatch(/main has moved on to bbbbbbb \(2 newer commit/);
+  });
+
+  it("stops early while waiting, freeing the build machine, when a newer commit lands", async () => {
+    let head = SHA;
+    const { fetchImpl } = github([[run(AGGREGATE_CHECK, "in_progress", null)]], { routes: { "/commits/main": () => head, [`/compare/${SHA}...${NEWER}`]: { status: "ahead", ahead_by: 1 } } });
+    const c = clock();
+    const pending = waitForChecks(settings({ branch: "main", intervalMs: 5_000 }), { fetchImpl, ...c, log: quiet, supersededEveryMs: 30_000 });
+    head = NEWER;
+    const result = await pending;
+    expect(result).toMatchObject({ ok: false, outcome: "superseded" });
+    expect(result.waitedMs).toBeLessThanOrEqual(35_000);
+  });
+
+  it("refuses a commit that is no longer on main (a rewritten branch, or a Redeploy of an old commit)", async () => {
+    const { fetchImpl } = github([allPassed()], { routes: routes(NEWER, "diverged") });
+    expect(await waitForChecks(settings({ branch: "main" }), { fetchImpl, ...clock(), log: quiet })).toMatchObject({ ok: false, outcome: "superseded" });
+  });
+
+  it("lets one named older commit through on purpose, still requiring its checks", async () => {
+    const { fetchImpl } = github([allPassed()], { routes: routes(NEWER) });
+    expect(await waitForChecks(settings({ branch: "main", allowSuperseded: SHA }), { fetchImpl, ...clock(), log: quiet })).toMatchObject({ ok: true });
+    const failing = github([[run(AGGREGATE_CHECK, "completed", "failure")]], { routes: routes(NEWER) });
+    expect(await waitForChecks(settings({ branch: "main", allowSuperseded: SHA }), { fetchImpl: failing.fetchImpl, ...clock(), log: quiet })).toMatchObject({ ok: false, outcome: "failed" });
+  });
+
+  it("goes on with a warning when the branch head cannot be read: the checks are what protect", async () => {
+    const logs = [];
+    const { fetchImpl } = github([allPassed()], { routes: { "/commits/main": 503 } });
+    expect(await waitForChecks(settings({ branch: "main" }), { fetchImpl, ...clock(), log: (line) => logs.push(line) })).toMatchObject({ ok: true });
+    expect(logs.join("\n")).toMatch(/could not tell whether 03fb6f9 is still the head of main/);
+  });
+
+  it("reads the head as a bare SHA", async () => {
+    const reader = githubReader({ owner: "o", repo: "r" }, { fetchImpl: github([], { routes: { "/commits/main": `${SHA}\n` } }).fetchImpl });
+    expect(await supersession(reader, SHA, "main")).toMatchObject({ current: true });
+  });
+});
+
+describe("the CI workflow and the gate agree", () => {
+  const workflow = readFileSync(".github/workflows/ci.yml", "utf8");
+  const jobNames = [...workflow.matchAll(/^ {4}name: (.+)$/gm)].map((match) => match[1].trim().replace(/^"(.*)"$/, "$1"));
+
+  it("names every job the gate fails fast on, and the aggregate check", () => {
+    for (const name of CI_REQUIRED_JOBS.filter((name) => !name.startsWith("Tests ("))) expect(jobNames, name).toContain(name);
+    expect(jobNames).toContain("Tests (${{ matrix.shard }}/" + TEST_SHARDS + ")");
+    expect(workflow).toMatch(new RegExp(`shard: \\[${Array.from({ length: TEST_SHARDS }, (_, i) => i + 1).join(", ")}\\]`));
+    // Only a full run (push or manual) may carry the aggregate's name; a pull request's scoped run is named apart.
+    expect(jobNames).toContain(`\${{ github.event_name == 'pull_request' && 'Pull request readiness' || '${AGGREGATE_CHECK}' }}`);
+    expect(jobNames).not.toContain(AGGREGATE_CHECK);
+  });
+
+  it("makes the aggregate depend on every required job and run even when one fails or is cancelled", () => {
+    const release = workflow.slice(workflow.indexOf("\n  readiness:\n"), workflow.indexOf("\n  report:\n"));
+    const needs = /needs: \[([^\]]+)\]/.exec(release)?.[1].split(",").map((job) => job.trim());
+    expect(needs).toEqual(expect.arrayContaining(["changes", "lint", "typecheck-app", "typecheck-convex", "tests", "test-evidence", "build", "interactions", "journeys-config", "journeys"]));
+    expect(release).toMatch(/if: always\(\)/);
+    // A skip only counts when the change-scope job planned it, and never on a push to main.
+    expect(release).toContain("node scripts/release-readiness.mjs");
+    expect(release).toContain("EVENT_NAME: ${{ github.event_name }}");
   });
 });

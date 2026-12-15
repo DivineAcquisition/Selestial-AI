@@ -1,27 +1,49 @@
 #!/usr/bin/env node
 /**
- * Release readiness: one check that says, for this commit, what ran, what passed, what did not run and why, and
- * what no machine can check (docs/launch/release-checks.md).
+ * Release readiness: the one aggregate CI check (docs/launch/release-checks.md). For this commit it says what ran,
+ * what passed, what did not run and why, and what no machine can check, and it is the check the production release
+ * gate waits for (scripts/release-gate.mjs, AGGREGATE_CHECK).
  *
  * It runs last in CI with `if: always()` and reads the other jobs' results (`toJSON(needs)`). It writes a table to
- * the run's summary and fails only on a real failure:
+ * the run's summary and fails on any of:
  *
- *   - a required job that failed, was cancelled or did not run;
+ *   - a required job that failed, was cancelled, was skipped or did not report;
+ *   - a required job that succeeded without running its checks, unless this is a pull request and the change-scope
+ *     job planned that skip, with a reason (scripts/change-scope.mjs). On a push to `main` or a manual run every
+ *     job must run its checks;
  *   - backend journeys that ran and failed;
  *   - backend journeys that did not run for want of their key, once the repository variable
  *     REQUIRE_BACKEND_JOURNEYS is "true" (enforcement is switched on there, after the key exists, so a missing
  *     setting is reported for as long as needed before it blocks a production deploy).
  *
- * The release gate (scripts/release-gate.mjs) requires this check, so a production build waits for it.
+ * On pull requests the job is named "Pull request readiness": a pull request's run may skip checks, and check runs
+ * attach to the commit, so it must never be able to stand in for the full run production requires.
  */
 import { appendFileSync } from "node:fs";
 
 /** The jobs every release needs, by their `needs` id, with the name GitHub shows. */
 export const REQUIRED_JOBS = {
-  checks: "Lint, types, tests",
+  changes: "Change scope",
+  lint: "Lint",
+  "typecheck-app": "Type-check the app",
+  "typecheck-convex": "Type-check the Convex backend",
+  tests: "Tests (all shards)",
+  "test-evidence": "Every test file ran",
   build: "Build (deploys nothing) and smoke",
   interactions: "Interactions in a browser",
 };
+
+/** Job id → the change-scope plan key that may skip it on a pull request (scripts/change-scope.mjs JOBS). */
+export const PLAN_KEYS = {
+  lint: "lint",
+  "typecheck-app": "typecheck_app",
+  "typecheck-convex": "typecheck_convex",
+  tests: "tests",
+  "test-evidence": "tests",
+  build: "build",
+  interactions: "interactions",
+};
+
 export const JOURNEYS = { id: "journeys", name: "Backend journeys (real sign-in, throwaway backend)" };
 
 /** What no CI job can check. Listed on every run so nobody reads a green run as covering them. */
@@ -38,22 +60,48 @@ const LABEL = {
   failure: "Failed",
   cancelled: "Cancelled",
   skipped: "Did not run",
+  not_needed: "Not needed for this change",
   missing_configuration: "Missing configuration",
   untrusted: "Not run (fork pull request)",
   manual: "Pending manual verification",
 };
 
 /**
- * The verdict. `needs` is the workflow's `needs` context; `require` whether journeys are enforced. Pure, for tests.
- * Returns { ok, rows: [{ name, status, note }], failures: [string] }.
+ * The verdict. `needs` is the workflow's `needs` context; `event` the GitHub event; `requireJourneys` whether the
+ * journeys are enforced. Pure, for tests. Returns { ok, rows: [{ name, status, note }], failures: [string] }.
  */
-export function readiness(needs, { requireJourneys = false } = {}) {
+export function readiness(needs, { requireJourneys = false, event } = {}) {
   const rows = [];
   const failures = [];
+  const changes = needs?.changes;
+  const scoped = event === "pull_request" && changes?.result === "success" && changes?.outputs?.mode === "scoped";
+  let planned = {};
+  try {
+    planned = JSON.parse(changes?.outputs?.skipped || "{}");
+  } catch {
+    planned = {};
+  }
+  const fail = (name, status, note, why) => {
+    rows.push({ name, status, note });
+    failures.push(`${name}: ${why ?? LABEL[status] ?? status}`);
+  };
+
   for (const [id, name] of Object.entries(REQUIRED_JOBS)) {
     const result = needs?.[id]?.result ?? "skipped";
-    rows.push({ name, status: result, note: result === "success" ? "" : result === "skipped" ? "A required job that did not run proves nothing." : "" });
-    if (result !== "success") failures.push(`${name}: ${LABEL[result] ?? result}`);
+    if (result !== "success") {
+      fail(name, result, result === "skipped" ? "A required job that did not run proves nothing." : "");
+      continue;
+    }
+    if (id === "changes") {
+      rows.push({ name, status: "success", note: `${changes.outputs?.category ?? "unknown"} change, ${scoped ? "pull request (scoped)" : "full validation"}` });
+      continue;
+    }
+    const ran = needs[id].outputs?.ran;
+    const key = PLAN_KEYS[id];
+    if (ran === "true") rows.push({ name, status: "success", note: "" });
+    else if (ran === "false" && scoped && changes.outputs?.[key] === "false" && planned[key]) rows.push({ name, status: "not_needed", note: planned[key] });
+    else if (ran === "false") fail(name, "skipped", scoped ? "It skipped its checks without a planned reason." : "Every job runs its checks on main and manual runs.", "skipped its checks");
+    else fail(name, "failure", "It did not say whether it ran its checks.", "did not say whether it ran its checks");
   }
 
   const state = needs?.["journeys-config"]?.outputs?.state;
@@ -82,11 +130,11 @@ export function readiness(needs, { requireJourneys = false } = {}) {
 
 /** The summary table, in GitHub's Markdown. */
 export function summary(result) {
-  const icon = { success: "✅", failure: "❌", cancelled: "❌", skipped: "⚪", missing_configuration: "⚠️", untrusted: "⚪", manual: "📝" };
+  const icon = { success: "✅", failure: "❌", cancelled: "❌", skipped: "⚪", not_needed: "➖", missing_configuration: "⚠️", untrusted: "⚪", manual: "📝" };
   const lines = [
     `## Release readiness: ${result.ok ? "no automated check failed" : "the release is stopped"}`,
     "",
-    `${result.rows.filter((row) => row.status === "success").length} passed · ${result.rows.filter((row) => ["skipped", "missing_configuration", "untrusted"].includes(row.status)).length} not run · ${result.rows.filter((row) => row.status === "manual").length} pending manual verification. A green run is not readiness on its own: rows not run or pending were not checked here.`,
+    `${result.rows.filter((row) => row.status === "success").length} passed · ${result.rows.filter((row) => ["skipped", "not_needed", "missing_configuration", "untrusted"].includes(row.status)).length} not run · ${result.rows.filter((row) => row.status === "manual").length} pending manual verification. A green run is not readiness on its own: rows not run or pending were not checked here.`,
     "",
     "| Check | Result | Note |",
     "|---|---|---|",
@@ -105,7 +153,7 @@ if (isMain) {
     console.error("::error::Release readiness was not given the other jobs' results (NEEDS).");
     process.exit(1);
   }
-  const result = readiness(needs, { requireJourneys: (process.env.REQUIRE_BACKEND_JOURNEYS ?? "").trim().toLowerCase() === "true" });
+  const result = readiness(needs, { event: process.env.EVENT_NAME, requireJourneys: (process.env.REQUIRE_BACKEND_JOURNEYS ?? "").trim().toLowerCase() === "true" });
   const text = summary(result);
   console.log(text);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, text);

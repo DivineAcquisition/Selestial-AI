@@ -10,6 +10,9 @@
  *   npx vitest run --reporter=default --reporter=json --outputFile=vitest-report.json
  *   node scripts/test-evidence.mjs vitest-report.json
  *
+ * CI runs the suite in shards (.github/workflows/ci.yml, `tests`); the "Every test file ran" job passes every
+ * shard's report, and they are combined first (`combineReports`), so the proof covers the whole suite.
+ *
  * It fails unless every test file the configuration includes was run, at least one test passed in each, the
  * total is not below the floor, and no test was focused with `.only`.
  */
@@ -60,6 +63,23 @@ export function verifyTests(report, files, { root = process.cwd(), minTests = MI
   return reasons.length ? { ok: false, reasons } : { ok: true, files: ran.size, passed: total, skipped: report.numPendingTests ?? 0 };
 }
 
+/**
+ * Combines Vitest JSON reports from several shards into one. A missing or unreadable shard report stays missing
+ * (undefined), so verifyTests fails rather than proving less than the whole suite.
+ */
+export function combineReports(reports) {
+  if (!reports.length || reports.some((report) => !report || typeof report !== "object" || !Array.isArray(report.testResults))) return undefined;
+  const sum = (key) => reports.reduce((total, report) => total + (Number(report[key]) || 0), 0);
+  return {
+    numPassedTests: sum("numPassedTests"),
+    numFailedTests: sum("numFailedTests"),
+    numPendingTests: sum("numPendingTests"),
+    numTodoTests: sum("numTodoTests"),
+    success: reports.every((report) => report.success !== false),
+    testResults: reports.flatMap((report) => report.testResults),
+  };
+}
+
 /** Whether a test file in the repository focuses a test with `.only`, which silently skips every other test in that file. */
 export function focusedFiles(sources) {
   return sources.filter(({ text }) => /\b(it|test|describe)\.only\s*\(/.test(text)).map(({ file }) => file);
@@ -67,13 +87,15 @@ export function focusedFiles(sources) {
 
 const isMain = import.meta.url === `file://${process.argv[1]}`;
 if (isMain) {
-  const reportPath = process.argv[2] ?? "vitest-report.json";
-  let report;
-  try {
-    report = JSON.parse(readFileSync(reportPath, "utf8"));
-  } catch {
-    report = undefined;
-  }
+  const reportPaths = process.argv.length > 2 ? process.argv.slice(2) : ["vitest-report.json"];
+  const read = (file) => {
+    try {
+      return JSON.parse(readFileSync(file, "utf8"));
+    } catch {
+      return undefined;
+    }
+  };
+  const report = reportPaths.length === 1 ? read(reportPaths[0]) : combineReports(reportPaths.map(read));
   const tracked = execFileSync("git", ["ls-files"], { encoding: "utf8" }).split("\n").filter(Boolean);
   const files = expectedFiles(tracked);
   const result = verifyTests(report, files);

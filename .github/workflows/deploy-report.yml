@@ -1,0 +1,46 @@
+# After each production deployment goes live: a health check of production and the merge-to-live timings
+# (docs/foundation/10-delivery-pipeline.md). Vercel reports the deployment to GitHub when it is ready; this reads
+# public addresses and GitHub's own records only, holds no provider secret, and changes nothing. A failed health
+# check turns this run red so it is seen; rolling back stays a person's decision (docs/foundation/06-deployments.md).
+name: Deploy report
+
+on:
+  deployment_status:
+
+permissions:
+  contents: read
+  actions: read
+  deployments: read
+  statuses: read
+
+jobs:
+  report:
+    name: Production health and timing
+    if: ${{ github.event.deployment_status.state == 'success' && github.event.deployment.environment == 'Production' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts
+      - name: Timings
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          DEPLOY_SHA: ${{ github.event.deployment.sha }}
+          DEPLOY_READY_AT: ${{ github.event.deployment_status.created_at }}
+        run: node scripts/pipeline-report.mjs deploy
+      - name: Production answers
+        id: probe
+        run: node scripts/uptime-probe.mjs | tee -a "$GITHUB_OUTPUT"
+      - name: Health result
+        env:
+          PROBE_OK: ${{ steps.probe.outputs.ok }}
+          PROBE_SUMMARY: ${{ steps.probe.outputs.summary }}
+        run: |
+          echo "### Production health after deployment: ${PROBE_OK:-unknown}" >> "$GITHUB_STEP_SUMMARY"
+          echo "${PROBE_SUMMARY:-no probe output}" >> "$GITHUB_STEP_SUMMARY"
+          if [ "${PROBE_OK}" != "true" ]; then
+            echo "::error::Production did not answer correctly after this deployment: ${PROBE_SUMMARY}"
+            exit 1
+          fi

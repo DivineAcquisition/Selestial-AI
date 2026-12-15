@@ -2,11 +2,13 @@
 /**
  * The build. On Vercel's production build (a merge to main), when the project holds the live backend's
  * deploy key, the Convex backend is deployed in the same step as the site. The order is Convex's, not ours
- * (`npx convex deploy --cmd`): it runs the site build FIRST, with the live backend's address, and only if
- * that succeeds type-checks and pushes the functions and schema. Vercel publishes the site after this
- * script exits. So:
+ * (`npx convex deploy --cmd`): it runs the command FIRST, with the live backend's address, and only if
+ * that succeeds bundles, checks and pushes the functions and schema. The command (scripts/next-build.mjs)
+ * builds the site while the release gate waits for CI on this exact commit, and succeeds only when both have.
+ * Vercel publishes the site after this script exits. So:
  *
- *  - a site that does not build pushes nothing; a backend that fails its type or schema check fails the
+ *  - nothing is pushed or published until CI has passed on this commit (scripts/release-gate.mjs);
+ *  - a site that does not build pushes nothing; a backend that fails its schema check fails the
  *    build, and the site that was just built is not published;
  *  - the new backend is live BEFORE the new site: for a minute or two, and for every tab already open, the
  *    previous site calls the new backend. Every release must keep its functions compatible with the previous
@@ -18,9 +20,12 @@
  * because only `main` may change what the live site runs on. See docs/foundation/06-deployments.md.
  */
 import { spawnSync } from "node:child_process";
+import { readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
+import { buildPlan, releaseReport } from "./build-plan.mjs";
 import { presenterDemoProblem } from "./presenter-demo-build.mjs";
-import { gateSettings, waitForChecks } from "./release-gate.mjs";
 
 /** The live backend. Keep convex/lib/environment.ts's copy the same (convex/environment.test.ts checks). */
 const PRODUCTION_DEPLOYMENTS = ["stoic-gazelle-731"];
@@ -51,10 +56,17 @@ if (demoProblem) {
 }
 const demoBuild = (process.env.NEXT_PUBLIC_PRESENTER_DEMO ?? "").trim().toLowerCase() === "on";
 
+const scriptStartedAt = Date.now();
 const run = (command, args) => {
   const result = spawnSync(command, args, { stdio: "inherit", env: process.env });
   process.exit(result.status ?? 1);
 };
+
+// Whether `next build` and Convex check types here, or rely on CI's checks of this exact commit (scripts/build-plan.mjs).
+const plan = buildPlan(process.env);
+if (plan.typecheck === "skip") process.env.SELESTIAL_BUILD_TYPECHECK = "skip";
+else if (plan.typecheck === "run") delete process.env.SELESTIAL_BUILD_TYPECHECK;
+console.log(`Build: ${plan.kind}. Site type check ${process.env.SELESTIAL_BUILD_TYPECHECK === "skip" ? "skipped" : "runs here"}${plan.convexTypecheck ? `, backend type check ${plan.convexTypecheck === "disable" ? "skipped" : "runs here"}` : ""} (${plan.why}).`);
 
 /**
  * A preview must never read or write the live record. Vercel gives previews the production backend address
@@ -72,23 +84,35 @@ if (demoBuild) {
   console.log("Presenter demo build: building the site only, against the demo's own backend. The backend is deployed separately.");
   run("npx", ["next", "build"]);
 } else if (production && key) {
-  // Nothing goes live until this exact commit's required CI checks have passed (scripts/release-gate.mjs).
-  const gate = await waitForChecks(gateSettings());
-  if (!gate.ok) {
-    console.error(`Production build stopped by the release gate: ${gate.reason} Nothing was deployed; the previous site and backend stay live.`);
-    process.exit(1);
-  }
-  console.log("Production build: building the site, then deploying the Convex backend it was built for.");
+  console.log("Production build: building the site while the release gate waits for CI, then deploying the Convex backend it was built for.");
   // The app's own connection always uses the deployment's own address, never a custom domain (scripts/convex-address.mjs).
   process.env.SELESTIAL_PRODUCTION_DEPLOYMENT = PRODUCTION_DEPLOYMENTS[0];
-  const deployed = spawnSync("npx", ["convex", "deploy", "--cmd", "node scripts/next-build.mjs", "--cmd-url-env-var-name", "NEXT_PUBLIC_CONVEX_URL"], { stdio: "inherit", env: process.env });
-  if (deployed.status === 0) {
+  const sha = process.env.VERCEL_GIT_COMMIT_SHA ?? "";
+  const timingsFile = join(tmpdir(), `selestial-release-${process.pid}.json`);
+  process.env.SELESTIAL_TIMINGS_FILE = timingsFile;
+  // Nothing goes live until this exact commit's required CI checks have passed: scripts/next-build.mjs runs the
+  // release gate inside --cmd, which Convex runs before it pushes anything.
+  const result = spawnSync(
+    "npx",
+    ["convex", "deploy", "--cmd", "node scripts/next-build.mjs", "--cmd-url-env-var-name", "NEXT_PUBLIC_CONVEX_URL", "--typecheck", plan.convexTypecheck ?? "enable", "--message", `Vercel production build of ${sha.slice(0, 12) || "an unknown commit"}`],
+    { stdio: "inherit", env: process.env },
+  );
+  const deployEndedAt = Date.now();
+  if (result.status === 0) {
     // Launch's first public release (convex/subscriptions.ts launchEssentialsOnce). A no-op once Launch has ever been
     // public; a failure here is reported and never fails a deploy that already went live.
     const launched = spawnSync("npx", ["convex", "run", "subscriptions:launchEssentialsOnce", "{}"], { stdio: "inherit", env: process.env });
     if (launched.status !== 0) console.warn("Launch's one-time release did not run; staff can release it in Staff › Subscriptions › Releases.");
   }
-  process.exit(deployed.status ?? 1);
+  let timings = {};
+  try {
+    timings = JSON.parse(readFileSync(timingsFile, "utf8"));
+    rmSync(timingsFile, { force: true });
+  } catch {
+    timings = {};
+  }
+  console.log(releaseReport({ ...timings, scriptStartedAt, deployEndedAt }, { sha, typecheck: process.env.SELESTIAL_BUILD_TYPECHECK === "skip" ? "skip" : "run", convexTypecheck: plan.convexTypecheck }));
+  process.exit(result.status ?? 1);
 } else {
   if (production) console.log("Production build without CONVEX_DEPLOY_KEY: building the site only. The backend is not deployed.");
   else if (key) console.log(`Not a production build (${process.env.VERCEL_ENV ?? "local"}): the backend is not deployed.`);
