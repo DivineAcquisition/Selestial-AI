@@ -1717,6 +1717,19 @@ await check("leaving: closing the tab with unsaved edits asks the browser to con
   await settles(() => seen, ["beforeunload"], "the browser's own confirmation");
 });
 
+// Every setup and playbook screen this harness can draw opens without a page error at a desk and a phone width; with a
+// screenshots folder, each is saved, so a layout review can see all of them, not only the ones a check walks through.
+await check("setup and playbook screens open at desk and phone widths", async (page) => {
+  for (const screen of ["sales", "retention", "dispatch", "quality", "care", "marketing", "recruiter", "pricing", "coverage", "payments-setup", "standards", "all-workflows"]) {
+    for (const width of [1366, 390]) {
+      await page.setViewportSize({ width, height: width > 500 ? 900 : 844 });
+      await open(page, screen);
+      await page.waitForTimeout(150);
+      if (shots) await page.screenshot({ path: path.join(shots, `gallery-${screen}-${width}.png`), fullPage: true });
+    }
+  }
+});
+
 const { checkWorkspaces } = await import("./check-workspaces.mjs");
 await checkWorkspaces({check,base,shots});
 await browser.close();

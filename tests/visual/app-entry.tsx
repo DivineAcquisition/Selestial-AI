@@ -25,6 +25,7 @@ import { ConversationsScreen } from "@/components/app/screens/inbox";
 import { OverviewScreen } from "@/components/app/screens/overview";
 import { IntegrationsScreen } from "@/components/app/screens/integrations";
 import { ScheduleBoard } from "@/components/app/screens/schedule";
+import { ChatScreen } from "@/components/app/chat/chat-screen";
 import { AppShell } from "@/components/app/shell";
 import { Sidebar, SidebarStateProvider } from "@/components/app/sidebar";
 import { MotionPreferences } from "@/components/motion/preferences";
@@ -41,6 +42,14 @@ import { SalesPlaybookScreen } from "@/components/app/screens/sales-agent/playbo
 
 import playbookAnswers from "../fixtures/playbookScreens.json";
 import qualityAnswers from "../fixtures/qualityScreens.json";
+import careAnswers from "../fixtures/careScreens.json";
+import { QualityReviewsScreen } from "@/components/app/screens/quality/reviews";
+import { QualityCasesScreen } from "@/components/app/screens/quality/cases";
+import { QualityCorrectionsScreen } from "@/components/app/screens/quality/corrections";
+import { QualityStandardsScreen } from "@/components/app/screens/quality/standards";
+import { QualityInsightsScreen } from "@/components/app/screens/quality/insights";
+import { CareRequestsScreen } from "@/components/app/screens/care/requests";
+import { CareFollowUpsScreen } from "@/components/app/screens/care/follow-ups";
 import { answers, effectiveAccess, nextRunStep, planScreens } from "./app-fixture";
 import { inboxAnswers } from "./inbox-fixture";
 
@@ -50,7 +59,27 @@ import { inboxAnswers } from "./inbox-fixture";
 type HarnessWindow = Window & { __answers?: Record<string, unknown>; __calls?: unknown[] };
 // The agent Playbooks answer from the fixture their own screen tests use (written by their Convex tests); the
 // operator fixture wins where both answer.
-(window as HarnessWindow).__answers = { ...playbookAnswers, "quality:playbook": qualityAnswers.playbook, "qualityComms:associations": qualityAnswers.associations, ...answers };
+// The Quality and Care fixtures are what the test backend answered (src/components/app/screens/quality/quality.test.tsx,
+// care/care.test.tsx map them the same way).
+const qualityQueries = {
+  "quality:overview": qualityAnswers.overview,
+  "quality:reviews": qualityAnswers.reviews,
+  "quality:review": qualityAnswers.review,
+  "quality:cases": qualityAnswers.cases,
+  "quality:caseDetail": qualityAnswers.caseDetail,
+  "quality:corrections": qualityAnswers.corrections,
+  "quality:insights": qualityAnswers.insights,
+  "quality:forJob": qualityAnswers.forJob,
+  "quality:cleanerRates": qualityAnswers.cleanerRates,
+};
+const careQueries = {
+  "clientCare:overview": careAnswers.overview,
+  "clientCare:list": careAnswers.list,
+  "clientCare:followUps": careAnswers.followUps,
+  "clientCare:setup": careAnswers.setup,
+  "clientCare:detail": careAnswers.details.reschedule,
+};
+(window as HarnessWindow).__answers = { ...playbookAnswers, ...qualityQueries, ...careQueries, "quality:playbook": qualityAnswers.playbook, "qualityComms:associations": qualityAnswers.associations, ...answers };
 (window as HarnessWindow).__calls = [];
 
 const params = new URLSearchParams(window.location.search);
@@ -147,6 +176,14 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   // Dispatch › Schedule (the cleaner lanes, DispatchScheduleScreen) needs a dispatchViews fixture and is not here yet.
   "schedule-board": () => <ScheduleBoard initial="tomorrow" />,
   integrations: () => <IntegrationsScreen />,
+  chat: () => <ChatScreen conversationId={null} />,
+  "quality-reviews": () => <QualityReviewsScreen />,
+  "quality-cases": () => <QualityCasesScreen />,
+  "quality-corrections": () => <QualityCorrectionsScreen />,
+  "quality-standards": () => <QualityStandardsScreen />,
+  "quality-insights": () => <QualityInsightsScreen />,
+  "care-requests": () => <CareRequestsScreen />,
+  "care-follow-ups": () => <CareFollowUpsScreen />,
   inbox: () => <ConversationsScreen />,
   clients: () => <ClientsScreen />,
   controls: () => <Controls />,

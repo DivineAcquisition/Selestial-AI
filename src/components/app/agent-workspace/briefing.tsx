@@ -151,62 +151,57 @@ function Recent({ entries, operations }: { entries: Entry[]; operations: string 
 }
 
 /**
- * An agent's home (Pattern B in docs/design-system/02-components-and-layout.md): what the agent is on about in one
- * line, the composer to hand it work, what waits on the owner, and what it finished lately. On a wide page the
- * activity sits in a column beside the decisions; on a narrow one it follows them. Every row is a real record.
+ * An agent's home (Pattern B in docs/design-system/02-components-and-layout.md), laid out like a chat start page:
+ * one centred column with what the agent is on about, the composer to hand it work and a few shortcuts under it,
+ * then what waits on the owner and what the agent finished lately. Every row is a real record.
  */
 export function Briefing({ data, composer, ask, create, operations }: BriefProps & { data?: Brief }) {
   return (
-    <div className="mx-auto w-full max-w-6xl pt-5">
-      {/* The workspace header above already names the agent with its portrait and state; the brief opens on the work. */}
-      <div className="mb-4 flex items-start">
+    <div className="mx-auto grid w-full max-w-3xl gap-10 pt-8 pb-6 sm:pt-14">
+      <div className="grid gap-5">
+        {/* The workspace header above already names the agent with its portrait and state; the brief opens on the work. */}
         {data ? (
-          <div className="min-w-0">
-            <h1 className="type-section text-strong sm:text-[1.375rem] sm:leading-7">{data.title}</h1>
-            <p className="mt-0.5 type-ui text-muted-foreground">{data.summary}</p>
+          <div className="text-center">
+            <h1 className="font-heading type-page text-balance text-strong">{data.title}</h1>
+            <p className="mt-1.5 type-body text-balance text-muted-foreground">{data.summary}</p>
           </div>
         ) : (
-          <div className="grid min-w-0 flex-1 gap-2">
-            <Skeleton className="h-6 w-2/3" />
+          <div className="grid justify-items-center gap-2">
+            <Skeleton className="h-8 w-2/3" />
             <Skeleton className="h-4 w-1/2" />
           </div>
         )}
-      </div>
-      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-x-8 gap-y-6 @5xl/main:grid-cols-[minmax(0,1fr)_20rem]">
-        <div className="grid min-w-0 gap-5">
-          <div className="min-w-0">
-            {composer}
-            {data && (
-              <div className="mt-2.5 flex flex-wrap gap-2">
-                {data.shortcuts.slice(0, 3).map(({ label, icon: Icon, href, prompt, create: starts }) => (
-                  <Button
-                    key={label}
-                    size="sm"
-                    variant="outline"
-                    render={href ? <Link href={href} /> : undefined}
-                    onClick={starts ? create : prompt ? () => ask(prompt) : undefined}
-                  >
-                    <Icon aria-hidden className="text-brand-300" />
-                    {label}
-                  </Button>
-                ))}
-              </div>
-            )}
-          </div>
-          {data?.warning && (
-            <p role="status" className="flex flex-wrap items-center gap-x-2 rounded-xl bg-status-warning-soft px-4 py-3 type-support text-status-warning">
-              {data.warning}
-              <Link className="font-semibold underline underline-offset-2" href={data.fix ?? operations}>
-                Review setup
-              </Link>
-            </p>
-          )}
-          {data ? <Decisions entries={data.decisions} operations={operations} /> : <Skeleton className="h-40 rounded-xl" />}
+        <div className="min-w-0">
+          {composer}
+          {data && data.shortcuts.length ? (
+            <div className="mt-3 flex flex-wrap justify-center gap-2">
+              {data.shortcuts.slice(0, 3).map(({ label, icon: Icon, href, prompt, create: starts }) => (
+                <Button
+                  key={label}
+                  size="sm"
+                  variant="outline"
+                  className="rounded-full"
+                  render={href ? <Link href={href} /> : undefined}
+                  onClick={starts ? create : prompt ? () => ask(prompt) : undefined}
+                >
+                  <Icon aria-hidden className="text-brand-300" />
+                  {label}
+                </Button>
+              ))}
+            </div>
+          ) : null}
         </div>
-        <aside aria-label="Recent activity" className="min-w-0 @5xl/main:border-s @5xl/main:border-line-subtle @5xl/main:ps-6">
-          {data ? <Recent entries={data.recent} operations={operations} /> : <Skeleton className="h-48 rounded-xl" />}
-        </aside>
+        {data?.warning && (
+          <p role="status" className="flex flex-wrap items-center justify-center gap-x-2 rounded-xl bg-status-warning-soft px-4 py-3 text-center type-support text-status-warning">
+            {data.warning}
+            <Link className="font-semibold underline underline-offset-2" href={data.fix ?? operations}>
+              Review setup
+            </Link>
+          </p>
+        )}
       </div>
+      {data ? <Decisions entries={data.decisions} operations={operations} /> : <Skeleton className="h-40 rounded-xl" />}
+      {data ? <Recent entries={data.recent} operations={operations} /> : <Skeleton className="h-48 rounded-xl" />}
     </div>
   );
 }

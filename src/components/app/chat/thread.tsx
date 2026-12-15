@@ -563,8 +563,31 @@ function CorrectionForm({ messageId, onDone }: { messageId: string; onDone: () =
 
 // ── The thread ───────────────────────────────────────────────────────────────────────────────────
 
-export function EmptyChat({ compact, onPick, pageStarters }: { compact?: boolean; onPick: (text: string) => void; pageStarters?: PageStarters | null }) {
+export function EmptyChat({ compact, onPick, pageStarters, composer }: { compact?: boolean; onPick: (text: string) => void; pageStarters?: PageStarters | null; /** On the full page: the composer, centred under the greeting like a chat start page. */ composer?: React.ReactNode }) {
   const general = STARTERS.filter((starter) => !pageStarters?.starters.includes(starter)).slice(0, pageStarters ? 3 : STARTERS.length);
+  if (composer) {
+    return (
+      <div className="mx-auto flex w-full flex-col items-center gap-6 py-8 text-center">
+        <SelestialOrb size="lg" />
+        <div>
+          <h2 className="font-heading type-page text-balance text-strong sm:text-[1.875rem] sm:leading-[2.375rem]">What would you like to work on?</h2>
+          <p className="mt-1.5 type-body text-muted-foreground">Ask about your business, get work done, or tell your agents what to do.</p>
+        </div>
+        <div className="w-full text-left">{composer}</div>
+        {pageStarters ? (
+          <div className="grid w-full gap-2">
+            <h3 className="type-meta font-semibold text-muted-foreground">For {pageStarters.label}</h3>
+            <StarterChips starters={pageStarters.starters} onPick={onPick} highlight />
+          </div>
+        ) : null}
+        <div className="grid w-full gap-2">
+          {pageStarters ? <h3 className="type-meta font-semibold text-muted-foreground">Anything else</h3> : null}
+          <StarterChips starters={general} onPick={onPick} />
+        </div>
+        <p className="type-meta text-fg-tertiary">A starter fills in the message box. You can edit it before sending.</p>
+      </div>
+    );
+  }
   return (
     <div className={cn("flex flex-col", compact ? "gap-4 py-4" : "gap-6 py-6 sm:py-10")}>
       <div className="flex items-center gap-3">
@@ -586,6 +609,22 @@ export function EmptyChat({ compact, onPick, pageStarters }: { compact?: boolean
       </div>
       <p className="text-xs text-muted-foreground">A starter fills in the message box. You can edit it before sending.</p>
     </div>
+  );
+}
+
+/** Starters as pills under a centred composer, the way a chat start page offers them. */
+function StarterChips({ starters, onPick, highlight }: { starters: readonly string[]; onPick: (text: string) => void; highlight?: boolean }) {
+  return (
+    <ul className="flex flex-wrap justify-center gap-2">
+      {starters.map((starter) => (
+        <li key={starter} className="max-w-full">
+          <button type="button" onClick={() => onPick(starter)} className={cn("inline-flex max-w-full items-center gap-2 rounded-full border bg-card px-3.5 py-2 text-left type-support text-strong transition-colors duration-(--duration-fast) ease-standard hover:bg-state-hover focus-visible:outline-2 focus-visible:outline-brand-500", highlight ? "border-brand-500/40" : "border-line")}>
+            <Sparkles className="size-3.5 shrink-0 text-brand-300" aria-hidden />
+            <span className="min-w-0">{starter}</span>
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -710,6 +749,35 @@ export function ChatThread({ conversationId, compact, onStarted, autoFocus }: { 
     void submit({ text, clientKey: newClientKey(), includePage: false, records: [], files: [] }).catch((caught: unknown) => setChoiceProblem(messageOf(caught)));
   };
 
+  const composer = (
+    <Composer
+      key={conversationId ?? "new"}
+      compact={compact}
+      working={live}
+      stopping={Boolean(thread?.run?.stopping)}
+      seed={draft}
+      autoFocus={autoFocus}
+      placeholder={conversationId ? (thread?.conversation.state === "needs_input" ? "Answer, or tap a choice…" : "Reply, ask a follow-up, or ask for something new…") : "Ask anything about your business…"}
+      onSend={submit}
+      model={model}
+      onModel={async (key) => {
+        if (conversationId) await setModel({ companyId, conversationId, model: key });
+        else setPicked(key);
+      }}
+      onStop={() => (conversationId ? stop({ companyId, conversationId }).then(() => undefined) : Promise.resolve())}
+    />
+  );
+
+  // A new chat on the full page starts in the middle: greeting, composer, starters. Once it has messages the
+  // composer moves to the bottom of the conversation.
+  if (!conversationId && !compact) {
+    return (
+      <div className="flex flex-1 flex-col justify-center">
+        <EmptyChat onPick={(starter) => setDraft(starter)} pageStarters={startersFor(page?.path)} composer={composer} />
+      </div>
+    );
+  }
+
   return (
     // Not allowed to shrink below its content, so the composer sticks to the bottom of whatever scrolls.
     <div className="flex flex-1 flex-col">
@@ -723,24 +791,7 @@ export function ChatThread({ conversationId, compact, onStarted, autoFocus }: { 
           <EmptyChat compact={compact} onPick={(starter) => setDraft(starter)} pageStarters={startersFor(page?.path)} />
         )}
       </div>
-      <StickyComposer compact={compact}>
-        <Composer
-          key={conversationId ?? "new"}
-          compact={compact}
-          working={live}
-          stopping={Boolean(thread?.run?.stopping)}
-          seed={draft}
-          autoFocus={autoFocus}
-          placeholder={conversationId ? (thread?.conversation.state === "needs_input" ? "Answer, or tap a choice…" : "Reply, ask a follow-up, or ask for something new…") : "Ask anything about your business…"}
-          onSend={submit}
-          model={model}
-          onModel={async (key) => {
-            if (conversationId) await setModel({ companyId, conversationId, model: key });
-            else setPicked(key);
-          }}
-          onStop={() => (conversationId ? stop({ companyId, conversationId }).then(() => undefined) : Promise.resolve())}
-        />
-      </StickyComposer>
+      <StickyComposer compact={compact}>{composer}</StickyComposer>
     </div>
   );
 }

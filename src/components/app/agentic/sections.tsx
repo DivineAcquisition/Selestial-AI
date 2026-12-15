@@ -52,7 +52,11 @@ export function PlaybookSections({ sections, label = "Playbook sections", initia
     setActive(id);
     // pushState keeps Back working between sections without scrolling to an anchor.
     if (typeof window !== "undefined" && window.location.hash !== `#${id}`) window.history.pushState(null, "", `#${id}`);
-    if (focus) tabs.current[ids.indexOf(id)]?.focus();
+    const node = tabs.current[ids.indexOf(id)];
+    if (focus) node?.focus();
+    // On a phone the strip scrolls sideways: keep the chosen tab in view. Nothing moves where the tabs wrap.
+    const strip = node?.closest('[role="tablist"]');
+    if (node && strip && strip.scrollWidth > strip.clientWidth) node.scrollIntoView({ block: "nearest", inline: "nearest" });
   };
 
   const everyday = sections.filter((section) => section.group !== "detailed");
@@ -100,13 +104,14 @@ export function PlaybookSections({ sections, label = "Playbook sections", initia
   return (
     <div className={cn("grid min-w-0 gap-4", className)}>
       {/*
-        The tabs wrap rather than scroll: every section stays in view at any width (a sideways strip hid the last
-        tabs at 1366px). The detailed tabs stay together behind their label, on the same line when there is room.
+        From a tablet up the tabs wrap rather than scroll: every section stays in view (a sideways strip hid the last
+        tabs at 1366px). On a phone, wrapping made four ragged rows, so there they are one row that scrolls sideways,
+        and the chosen tab is brought into view. The detailed tabs stay together behind their label.
       */}
-      <div role="tablist" aria-label={label} aria-orientation="horizontal" className="flex min-w-0 flex-wrap items-center gap-x-1 gap-y-1.5">
+      <div role="tablist" aria-label={label} aria-orientation="horizontal" className="flex min-w-0 items-center gap-x-1 gap-y-1.5 overflow-x-auto overscroll-x-contain [scrollbar-width:none] sm:flex-wrap sm:overflow-visible [&::-webkit-scrollbar]:hidden">
         {everyday.map(tab)}
         {detailed.length ? (
-          <span className="flex min-w-0 flex-wrap items-center gap-1">
+          <span className="flex shrink-0 items-center gap-1 sm:min-w-0 sm:shrink sm:flex-wrap">
             <span aria-hidden className="mx-1 hidden h-5 w-px shrink-0 bg-border sm:block" />
             <span className="inline-flex shrink-0 items-center gap-1 px-1 type-meta font-medium text-fg-tertiary">
               <SlidersHorizontal aria-hidden className="size-3.5" /> Detailed controls
