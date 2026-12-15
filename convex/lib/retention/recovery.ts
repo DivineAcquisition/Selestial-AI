@@ -28,6 +28,7 @@ import { gatherEvidence, statements, type Evidence } from "./evidence";
 import { enqueueRun } from "./runs";
 import { enqueueQualityRun } from "../quality/runs";
 import { raiseSignal, attachSignal } from "./signals";
+import { followUpFor, followUpWords } from "./returnOfferRule";
 import { retentionSettings } from "./settings";
 import type { Diagnosis } from "./schema";
 
@@ -487,6 +488,51 @@ export async function noteNextService(ctx: MutationCtx, company: Doc<"companies"
 }
 
 /** Cases whose question to the customer passed its last day with no answer are closed as exactly that. */
+/**
+ * A return offer Retention prepared under "Invite former customers back", when its wait is over. If the customer wrote
+ * after it went, the case goes to a person to read their answer. Otherwise, with a follow-up in the rule, Retention
+ * prepares the one follow-up, in its standard words, for a person's approval; never a second. True when the case stays
+ * open; false, and it closes as no response.
+ */
+export async function followUpOffer(ctx: MutationCtx, company: Doc<"companies">, row: Doc<"retentionCases">): Promise<boolean> {
+  if (row.status !== "waiting_on_customer" || !row.returnOfferRule) return false;
+  const actions = await actionsOf(ctx, row);
+  const sentOffers = actions.filter((a) => a.kind === "return_offer" && a.messageId);
+  const latest = sentOffers.at(-1);
+  if (!latest?.messageId) return false;
+  // They wrote after the last offer went: nothing more is sent. Their answer is a person's to read and reply to.
+  const sent = await ctx.db.get(latest.messageId);
+  const last = await ctx.db
+    .query("inboundMessages")
+    .withIndex("by_company_customer", (q) => q.eq("companyId", row.companyId).eq("customerId", row.customerId))
+    .order("desc")
+    .first();
+  if (last && last.receivedAt > (sent?._creationTime ?? 0)) {
+    await moveCase(ctx, row, { status: "needs_attention", needs: "They wrote after the return offer. Read their answer in the conversation and reply; Retention sends no follow-up.", doing: "The customer answered the return offer." }, SYSTEM);
+    return true;
+  }
+  // A visit booked since: no follow-up. The case closes as returned when it is completed.
+  const booked = await ctx.db
+    .query("jobs")
+    .withIndex("by_company_customer_start", (q) => q.eq("companyId", row.companyId).eq("customerId", row.customerId).gt("startsAt", Date.now()))
+    .take(20);
+  const next = booked.find((job) => job.status === "scheduled");
+  if (next) {
+    await moveCase(ctx, row, { doing: "They have a visit booked. The case closes as returned when it is completed.", dueAt: next.endsAt + DAY }, SYSTEM);
+    return true;
+  }
+  const first = actions.find((a) => a.key.endsWith(":offer-1"));
+  if (followUpFor(company, row) === null || !first?.message || actions.some((a) => a.key.endsWith(":offer-2"))) return false;
+  const customer = await ctx.db.get(row.customerId);
+  if (!customer) return false;
+  const body = followUpWords({ name: customer.name, company: company.name });
+  const action = await prepareAction(ctx, row, { kind: "return_offer", key: "offer-2", summary: `Send ${customer.name} one follow-up to the return offer`, reason: `No answer to the return offer. “Invite former customers back” (revision ${row.returnOfferRule?.revision ?? "?"}) sends one follow-up.`, permission: "retention.reactivation_offer", message: { channel: first.message.channel, subject: first.message.subject, body }, actor: RETENTION });
+  await moveCase(ctx, row, { status: "action_underway", doing: "A follow-up to the return offer is prepared." }, SYSTEM);
+  const routed = await submitAction(ctx, company, action._id, RETENTION);
+  if (routed.status === "awaiting_approval") await moveCase(ctx, (await ctx.db.get(row._id))!, { status: "needs_attention", needs: "Approve the follow-up to send it.", doing: "A follow-up to the return offer is waiting for approval." }, SYSTEM);
+  return true;
+}
+
 export async function closeQuiet(ctx: MutationCtx, company: Doc<"companies">, now: number): Promise<number> {
   let closed = 0;
   for (const status of ["monitoring", "waiting_on_customer"] as const) {
@@ -506,6 +552,8 @@ export async function closeQuiet(ctx: MutationCtx, company: Doc<"companies">, no
           // A concern the customer has not clarified is not dropped: a person decides what to do with it.
           await moveCase(ctx, row, { status: "needs_attention", needs: "The customer has not answered the question about their concern. Decide the next step: call them, offer a correction anyway, or close it as unknown." }, SYSTEM);
         }
+      } else if (row.kind === "reactivation" && (await followUpOffer(ctx, company, row))) {
+        continue;
       } else if (row.kind === "follow_through" || row.kind === "reactivation") {
         await closeCase(ctx, row, "no_response", SYSTEM);
         closed += 1;

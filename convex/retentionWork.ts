@@ -26,7 +26,9 @@ import { checkedReading, retentionModel } from "./lib/retention/diagnose";
 import { assess, closeQuiet, correctionCompleted, followThrough, noteNextService, planRecovery } from "./lib/retention/recovery";
 import { recurringOfferUpkeep } from "./lib/retention/growth";
 import { reconcile } from "./lib/retention/reconcile";
-import { prepareRenewal } from "./lib/retention/relationships";
+import { prepareRenewal, prepareWorkflowOffers } from "./lib/retention/relationships";
+import { returnOfferPinFor } from "./lib/retention/returnOfferRule";
+import { localParts } from "./lib/availability";
 import { enqueueRun } from "./lib/retention/runs";
 import { liveTaskByKey, openTask, setTaskState } from "./lib/taskState";
 import { recordMeter } from "./agentUsage";
@@ -126,6 +128,13 @@ export const run = internalMutation({
       return finish(ctx, row, "done", result.did);
     }
     if (row.kind === "reconcile") return finish(ctx, row, "done", await upkeep(ctx, company));
+    if (row.kind === "return_offers") {
+      // Read again now: the rule may have been paused, deleted or switched off since the run was queued.
+      const pin = returnOfferPinFor(company);
+      if (!pin) return finish(ctx, row, "skipped", "“Invite former customers back” is not running.");
+      const result = await prepareWorkflowOffers(ctx, company, pin);
+      return finish(ctx, row, "done", `${result.prepared} return offers prepared for approval${result.skipped ? `, ${result.skipped} not eligible after all` : ""}`);
+    }
     return finish(ctx, row, "skipped", "Not a run this worker carries out.");
   },
 });
@@ -147,6 +156,8 @@ export const sweep = internalMutation({
     for (const company of page.page) {
       if (company.suspendedAt || company.pausedAgents.includes("retention")) continue;
       if (await enqueueRun(ctx, { companyId: company._id, kind: "reconcile", key: `reconcile:${window}` })) queued += 1;
+      // "Invite former customers back", once a day in the company's own time, while it is published and on.
+      if (returnOfferPinFor(company) && (await enqueueRun(ctx, { companyId: company._id, kind: "return_offers", key: `return-offers:${localParts(now, company.timezone).day}` }))) queued += 1;
     }
     if (!page.isDone) await ctx.scheduler.runAfter(0, internal.retentionWork.sweep, { cursor: page.continueCursor, window });
     // Stuck work is retried once per sweep, on its first page.

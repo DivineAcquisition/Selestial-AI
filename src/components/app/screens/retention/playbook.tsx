@@ -19,6 +19,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "../../../../../convex/_generated/api";
 import { firstFeedbackMessage } from "../../../../../convex/lib/retention/messages";
 import type { FunctionReturnType } from "convex/server";
+import { ReturnOffersWorkflow } from "./return-offers-workflow";
 import { NotConnected } from "./shared";
 import { Checkbox, CheckboxRow } from "@/components/ui/selection";
 import { NumberField } from "@/components/ui/fields";
@@ -202,6 +203,7 @@ export function RetentionPlaybookScreen() {
     { id: "policies", label: "Policies", content: data && f ? <Policies data={data} rules={rules} /> : loading, badge: data && !data.set.guarantee ? "Guarantee not set" : undefined },
     { id: "authority", label: "What Retention may do", content: authority },
     { id: "timing", label: "Timing", group: "detailed", content: data && f ? <Timing data={data} rules={rules} /> : loading },
+    { id: "workflows", label: "Workflows", group: "detailed", content: <ReturnOffersWorkflow /> },
     { id: "connections", label: "Connections", group: "detailed", badge: gaps ? `${gaps} to set up` : undefined, content: data && f ? <Connections data={data} rules={rules} /> : loading },
     { id: "history", label: "Change history", group: "detailed", content: <Panel title="Change history"><PlaybookHistory agent="retention" /></Panel> },
   ];

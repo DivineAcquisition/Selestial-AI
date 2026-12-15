@@ -8,6 +8,7 @@ import { ACCEPTS, CALLOUT_SPEC, NOBODY } from "./callout";
 import { COMPLAINT_SPEC, ORDINARY, SERIOUS } from "./complaint";
 import { addNode, cannotAdd, connect, freshId, readingOrder, removeNode, sameGraph, updateConfig, type BuilderGraph, type BuilderSpec } from "./model";
 import { QUOTE_SPEC } from "./quote";
+import { ANSWERED, NO_ANSWER, RETURN_OFFER_SPEC } from "./returnOffers";
 
 /** Adds a step where the palette's Add would put it. */
 function add<V>(spec: BuilderSpec<V>, graph: BuilderGraph, type: string, config: Record<string, string> = {}): BuilderGraph {
@@ -137,10 +138,55 @@ describe("Care's complaint handling on the canvas", () => {
   });
 });
 
+describe("Retention's return offers on the canvas", () => {
+  it("draws and reads back the rule, and a Wait with the follow-up adds the one follow-up", () => {
+    for (const value of [{ afterDays: 60, perWeek: 5, followUpDays: null }, { afterDays: 120, perWeek: 25, followUpDays: 7 }, { afterDays: 30, perWeek: 1, followUpDays: 3 }]) {
+      expect(RETURN_OFFER_SPEC.compile(RETURN_OFFER_SPEC.toGraph(value))).toEqual({ value, problems: [] });
+    }
+    let graph = RETURN_OFFER_SPEC.toGraph({ afterDays: 60, perWeek: 5, followUpDays: null });
+    graph = add(RETURN_OFFER_SPEC, graph, "follow_up");
+    // A follow-up with no wait before it can't say when it is due.
+    expect(RETURN_OFFER_SPEC.compile(graph).problems).toEqual(["Add a Wait before the follow-up: how many days with no answer before it is due."]);
+    graph = removeNode(graph, "follow_up-1");
+    graph = add(RETURN_OFFER_SPEC, graph, "wait", { days: "10" });
+    expect(RETURN_OFFER_SPEC.compile(graph).problems).toEqual(["After the Wait comes the follow-up. Take the Wait off for no follow-up."]);
+    graph = add(RETURN_OFFER_SPEC, graph, "follow_up");
+    expect(RETURN_OFFER_SPEC.compile(graph).value).toEqual({ afterDays: 60, perWeek: 5, followUpDays: 10 });
+    // Added the other way round, the Wait still goes before the follow-up.
+    let reversed = add(RETURN_OFFER_SPEC, RETURN_OFFER_SPEC.toGraph({ afterDays: 60, perWeek: 5, followUpDays: null }), "follow_up");
+    reversed = add(RETURN_OFFER_SPEC, reversed, "wait");
+    expect(RETURN_OFFER_SPEC.compile(reversed).value).toEqual({ afterDays: 60, perWeek: 5, followUpDays: 7 });
+    expect(readingOrder(graph, RETURN_OFFER_SPEC.palette).map((node) => RETURN_OFFER_SPEC.describe(graph, node).title)).toEqual([
+      "Retention looks daily",
+      "Prepare the return offer",
+      "You approve it",
+      "With you",
+      "Wait for an answer",
+      "Send one follow-up",
+      "No answer",
+    ]);
+  });
+
+  it("keeps every offer behind your approval, one follow-up at most, and Retention's limits", () => {
+    const graph = RETURN_OFFER_SPEC.toGraph({ afterDays: 60, perWeek: 5, followUpDays: 7 });
+    expect(cannotAdd(graph, RETURN_OFFER_SPEC.palette, "follow_up")).toBe("This workflow has its “Send one follow-up” already.");
+    expect(cannotAdd(graph, RETURN_OFFER_SPEC.palette, "approve")).toBe("This workflow has its “You approve it” already.");
+    let skipped = connect(graph, RETURN_OFFER_SPEC.palette, "offer-1", "wait-1") as BuilderGraph;
+    expect(RETURN_OFFER_SPEC.compile(skipped).problems.join(" ")).toMatch(/every offer waits for a person|You approve it/);
+    skipped = connect(graph, RETURN_OFFER_SPEC.palette, "approve-1", "wait-1", ANSWERED) as BuilderGraph;
+    skipped = connect(skipped, RETURN_OFFER_SPEC.palette, "approve-1", "with_you-1", NO_ANSWER) as BuilderGraph;
+    expect(RETURN_OFFER_SPEC.compile(skipped).problems).toContain("“They answer or book” goes straight to With you: Retention never writes again after an answer.");
+    expect(RETURN_OFFER_SPEC.compile(updateConfig(graph, "daily-1", { afterDays: "10" })).problems).toEqual(["Time since their last service: from 30 to 365 days, in whole days."]);
+    expect(RETURN_OFFER_SPEC.compile(updateConfig(graph, "daily-1", { perWeek: "40" })).problems[0]).toMatch(/^Offers a week: from 1 to 25/);
+    expect(RETURN_OFFER_SPEC.compile(updateConfig(graph, "wait-1", { days: "1" })).problems[0]).toMatch(/^The follow-up: from 3 to 30 days/);
+    for (const type of ["daily", "offer", "approve", "with_you", "no_answer"]) expect(RETURN_OFFER_SPEC.palette.find((item) => item.type === type)?.fixed, type).toBe(true);
+  });
+});
+
 describe("what the Playbook loads", () => {
   it("keeps React Flow and dagre out of the builder until its canvas opens", () => {
     const root = path.resolve(__dirname, "../../../..");
-    for (const file of ["src/lib/app/builder/model.ts", "src/lib/app/builder/quote.ts", "src/lib/app/builder/applications.ts", "src/lib/app/builder/callout.ts", "src/lib/app/builder/complaint.ts", "src/components/app/workflows/builder/workflow-builder.tsx"]) {
+    for (const file of ["src/lib/app/builder/model.ts", "src/lib/app/builder/quote.ts", "src/lib/app/builder/applications.ts", "src/lib/app/builder/callout.ts", "src/lib/app/builder/complaint.ts", "src/lib/app/builder/returnOffers.ts", "src/components/app/workflows/builder/workflow-builder.tsx"]) {
       const source = readFileSync(path.join(root, file), "utf8");
       expect(source, file).not.toMatch(/from "@dagrejs\/dagre"|from "@xyflow\/react"|from "[^"]*workflow-layout"|from "[^"]*builder-canvas"|ai-elements/);
     }

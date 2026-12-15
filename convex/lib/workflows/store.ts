@@ -306,7 +306,7 @@ export async function resumeWorkflow<S>(ctx: MutationCtx & MemberAccess, def: Wo
  * Work already started keeps the revision it started under. Every published revision stays in the history, so one
  * can be restored as a draft, tested and published again; revision numbers carry on from the last one.
  */
-export async function deleteWorkflow<S>(ctx: MutationCtx & MemberAccess, def: WorkflowDef<S>, expectedRevision: number, clear: Partial<Pick<Doc<"companies">, "coverRule" | "quoteRule" | "applicationReminderRule" | "complaintRule">>): Promise<{ revision: number }> {
+export async function deleteWorkflow<S>(ctx: MutationCtx & MemberAccess, def: WorkflowDef<S>, expectedRevision: number, clear: Partial<Pick<Doc<"companies">, "coverRule" | "quoteRule" | "applicationReminderRule" | "complaintRule" | "returnOfferRule">>): Promise<{ revision: number }> {
   const revision = publishedRevision(ctx, def, expectedRevision);
   const draft = await draftOf(ctx, ctx.companyId, def.key);
   await ctx.db.patch(ctx.companyId, { ...clear, pausedWorkflows: (ctx.company.pausedWorkflows ?? []).filter((row) => row.key !== def.key) });

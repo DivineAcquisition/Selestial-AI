@@ -162,6 +162,10 @@ Triggers: `retentionWork.sweep` (10 min), signals and cases, `cancellation.sweep
 approved win-back: Existing (located). Holding an offer while a concern is open: **Done (traced)** across Retention
 and Care, at preparing, submitting and sending (`openConcernsFor`; [09](09-cross-agent.md)). Inactive check-in and declining frequency: Not located.
 
+| Workflow in the brief | Status | Notes |
+| --- | --- | --- |
+| **Return offers (win-back)** | **Existing + New (traced)** | Retention prepares each offer daily under the Owner's rule; every offer and the one follow-up wait for approval; pinned per case, on the canvas in Retention's Playbook. See [13-return-offers.md](13-return-offers.md) |
+
 ## Marketing
 
 Triggers: setup, research, `marketingReviews.readSweep` (6 h). Handlers: `lib/marketing/*`. Authority: 7 actions.

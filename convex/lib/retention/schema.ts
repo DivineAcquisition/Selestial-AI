@@ -19,6 +19,8 @@
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
 
+import { returnOfferPinValidator } from "./returnOfferPin";
+
 import { actorValidator } from "../events";
 import { literals } from "../statuses";
 
@@ -226,6 +228,8 @@ export const retentionTables = {
     plan: v.optional(planRefValidator),
     agreementId: v.optional(v.id("agreements")),
     segment: segmentValidator,
+    /** A return offer Retention prepared under "Invite former customers back": the revision it was opened under. */
+    returnOfferRule: v.optional(returnOfferPinValidator),
     title: v.string(),
     /** One sentence each: what happened, what Selestial is doing, what needs a person. Rewritten as the case moves. */
     happened: v.string(),
@@ -422,7 +426,7 @@ export const retentionTables = {
 
   retentionRuns: defineTable({
     companyId: v.id("companies"),
-    kind: v.union(v.literal("service_completed"), v.literal("reconcile"), v.literal("customer_text"), v.literal("customer_email"), v.literal("diagnose")),
+    kind: v.union(v.literal("service_completed"), v.literal("reconcile"), v.literal("customer_text"), v.literal("customer_email"), v.literal("diagnose"), v.literal("return_offers")),
     /** Names this one piece of work. A repeated event or webhook finds it and does nothing. */
     key: v.string(),
     status: v.union(v.literal("queued"), v.literal("running"), v.literal("done"), v.literal("failed"), v.literal("skipped")),

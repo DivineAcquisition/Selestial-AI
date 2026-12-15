@@ -20,6 +20,7 @@ import { careChannel, prepareAction, submitAction } from "./actions";
 import { addEntry, concernWords, DAY, KIND_WORDS, moveCase, NO_KNOWN_ISSUES, openCase, openCasesFor, openConcernsFor, propertyName, recurringPlansAt, RETENTION, segmentFor, SEGMENT_WORDS, STATUS_WORDS, SYSTEM } from "./cases";
 import { canReach } from "./outbox";
 import { agreementCustomer } from "./reconcile";
+import { NEVER_OFFERED, offerWords, type ReturnOfferPin } from "./returnOfferRule";
 import { retentionSettings } from "./settings";
 import type { CaseStatus, PlanRef, Segment } from "./schema";
 
@@ -259,6 +260,8 @@ export type Candidate = {
   contact: { channel: "sms" | "email" | null; ok: boolean; words: string };
   openIssues: number;
   caseId: Id<"retentionCases"> | null;
+  /** They chose to cancel: an offer should answer why they left, so a person writes it. */
+  cancelled: boolean;
 };
 
 /**
@@ -327,7 +330,7 @@ export async function reactivationCandidates(ctx: Ctx, company: Doc<"companies">
     else if (cancelled) why = "They chose to cancel. Contact them only with a reason that answers why they left.";
     const property = last ? await ctx.db.get(last.propertyId) : null;
     const segment = await segmentFor(ctx, companyId, customer, property);
-    out.push({ customerId: customer._id, name: customer.name, segment, segmentWords: SEGMENT_WORDS[segment], basis, lastServiceAt: last?.startsAt ?? null, lastService: last ? (last.serviceSnapshot?.name ?? last.serviceType) : null, completedVisits: completed.length, statedReason, eligible, why, contact, openIssues: concerns.count, caseId: existing?._id ?? null });
+    out.push({ customerId: customer._id, name: customer.name, segment, segmentWords: SEGMENT_WORDS[segment], basis, lastServiceAt: last?.startsAt ?? null, lastService: last ? (last.serviceSnapshot?.name ?? last.serviceType) : null, completedVisits: completed.length, statedReason, eligible, why, contact, openIssues: concerns.count, caseId: existing?._id ?? null, cancelled: Boolean(cancelled) });
     if (out.length >= 200) break;
   }
   return out.sort((a, b) => Number(b.eligible) - Number(a.eligible) || (b.lastServiceAt ?? 0) - (a.lastServiceAt ?? 0));
@@ -338,13 +341,24 @@ export async function reactivationCandidates(ctx: Ctx, company: Doc<"companies">
  * anyone who is not eligible right now. It names no price and no discount: those follow the company's
  * approved pricing, which Retention does not set.
  */
-export async function prepareReturn(ctx: MutationCtx, company: Doc<"companies">, customer: Doc<"customers">, input: { body: string; reason: string; actor: Actor }): Promise<{ ok: true; caseId: Id<"retentionCases">; status: string; words: string } | { ok: false; words: string }> {
+export async function prepareReturn(ctx: MutationCtx, company: Doc<"companies">, customer: Doc<"customers">, input: { body: string; reason: string; actor: Actor }): Promise<Prepared> {
   const candidate = (await reactivationCandidates(ctx, company)).find((row) => row.customerId === customer._id);
   if (!candidate) return { ok: false, words: "This customer is not a former customer on record, or has a service booked." };
+  return prepareReturnFor(ctx, company, customer, candidate, input);
+}
+
+type Prepared = { ok: true; caseId: Id<"retentionCases">; status: string; words: string } | { ok: false; words: string };
+
+/**
+ * Prepares a return offer for a candidate already read. `pin`: Retention prepared it under "Invite former customers
+ * back" (lib/retention/returnOfferRule.ts); the case keeps the revision, and the offer waits for a person's approval
+ * whatever the permission says (lib/retention/actions.ts#submitAction).
+ */
+export async function prepareReturnFor(ctx: MutationCtx, company: Doc<"companies">, customer: Doc<"customers">, candidate: Candidate, input: { body: string; reason: string; actor: Actor; pin?: ReturnOfferPin }): Promise<Prepared> {
   if (!candidate.eligible) return { ok: false, words: candidate.why };
   const body = input.body.trim();
   if (body.length < 20) return { ok: false, words: "Write the message: a specific reason for this customer to come back." };
-  if (/\b\d{1,3}\s?%|\$\s?\d|\bdiscount|\bfree\b|\boff\b/i.test(body)) return { ok: false, words: "The message names a price, a discount or something free. Offers follow the company's approved pricing: take it out, or have the Owner set the offer in Services first." };
+  if (NEVER_OFFERED.test(body)) return { ok: false, words: "The message names a price, a discount or something free. Offers follow the company's approved pricing: take it out, or have the Owner set the offer in Services first." };
   const channel = candidate.contact.channel!;
   const opened = await openCase(ctx, {
     companyId: company._id,
@@ -355,10 +369,11 @@ export async function prepareReturn(ctx: MutationCtx, company: Doc<"companies">,
     title: `${customer.name}: return offer`,
     happened: `${candidate.basis} Last service: ${candidate.lastService ?? "none"}${candidate.lastServiceAt ? ` on ${localParts(candidate.lastServiceAt, company.timezone).day}` : ""}.${candidate.statedReason ? ` ${candidate.statedReason.source}: "${candidate.statedReason.words}"` : " Why they left is not on record."}`,
     doing: "A return offer is prepared.",
-    origin: "staff",
+    origin: input.pin ? "signal" : "staff",
     dueAt: Date.now() + retentionSettings(company).quietDays * DAY,
     actor: input.actor,
   });
+  if (input.pin && opened.created) await ctx.db.patch(opened.row._id, { returnOfferRule: input.pin });
   const action = await prepareAction(ctx, opened.row, { kind: "return_offer", key: "offer-1", summary: `Send ${customer.name} a return offer by ${channel === "sms" ? "text" : "email"}`, reason: input.reason.trim().slice(0, 600) || candidate.why, permission: "retention.reactivation_offer", message: { channel, subject: channel === "email" ? `From ${company.name}` : undefined, body: body.slice(0, 1200) }, actor: input.actor });
   const routed = await submitAction(ctx, company, action._id, input.actor.kind === "member" ? RETENTION : input.actor);
   const fresh = (await ctx.db.get(opened.row._id))!;
@@ -367,3 +382,37 @@ export async function prepareReturn(ctx: MutationCtx, company: Doc<"companies">,
 }
 
 export { KIND_WORDS };
+
+/**
+ * Once a day under "Invite former customers back" (lib/retention/returnOfferRule.ts): the eligible former customers
+ * whose last service was at least `afterDays` ago, oldest service first, up to what is left of `perWeek`. Each offer is
+ * in Retention's standard words and goes to Approvals; nothing is sent until a person approves it. Customers who chose
+ * to cancel are left to a person, who can answer why they left.
+ */
+export async function prepareWorkflowOffers(ctx: MutationCtx, company: Doc<"companies">, pin: ReturnOfferPin, now = Date.now()): Promise<{ prepared: number; skipped: number }> {
+  // What this rule prepared in the last seven days, whatever happened to it since (a case touched since is read here).
+  const recent = await ctx.db
+    .query("retentionCases")
+    .withIndex("by_company_kind", (q) => q.eq("companyId", company._id).eq("kind", "reactivation").gt("updatedAt", now - 7 * DAY))
+    .take(500);
+  const used = recent.filter((row) => row.returnOfferRule && row.createdAt > now - 7 * DAY).length;
+  let room = Math.max(0, pin.perWeek - used);
+  if (!room) return { prepared: 0, skipped: 0 };
+  const due = (await reactivationCandidates(ctx, company))
+    .filter((row) => row.eligible && !row.cancelled && row.lastServiceAt !== null && row.lastServiceAt <= now - pin.afterDays * DAY)
+    .sort((a, b) => (a.lastServiceAt ?? 0) - (b.lastServiceAt ?? 0));
+  let prepared = 0;
+  let skipped = 0;
+  for (const candidate of due) {
+    if (!room) break;
+    const customer = await ctx.db.get(candidate.customerId);
+    if (!customer) continue;
+    const body = offerWords({ name: customer.name, company: company.name, lastService: candidate.lastService });
+    const result = await prepareReturnFor(ctx, company, customer, candidate, { body, reason: `${candidate.why} Prepared under “Invite former customers back” (revision ${pin.revision}): their last service was ${pin.afterDays} or more days ago.`, actor: RETENTION, pin });
+    if (result.ok) {
+      prepared += 1;
+      room -= 1;
+    } else skipped += 1;
+  }
+  return { prepared, skipped };
+}

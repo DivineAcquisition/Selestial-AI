@@ -74,8 +74,9 @@ const overview = {
     { name: "quote_follow_up", title: "Quote follow-up", agent: "Sales", href: "/app/agents/sales/playbook#workflows", reaches: "Customers with an open quote, by text", liveRevision: 2, paused: true, draftVersion: 4, inFlight: { count: 1, more: false, words: "1 quote reminder is waiting under revision 2." }, running: [{ kind: "quote_reminder", id: "fu-1", record: "opp-1", who: "Sam Ortiz with a very long household name that wraps on a phone", when: AT + 86400000, revision: 2, withPerson: false, next: "Quote reminder 1 of 2." }] },
     { name: "application_reminders", title: "Application reminders", agent: "Recruiter", href: "/app/agents/recruiter/hiring-setup#workflows", reaches: "Applicants, by text", liveRevision: 0, paused: false, draftVersion: 1, inFlight: { count: 0, more: false, words: "Nothing is running." }, running: [] },
     { name: "complaint_handling", title: "Handle a client's complaint", agent: "Customer Care", href: "/app/agents/customer-care/care-setup#workflows", reaches: "Clients who complained, by text or email", liveRevision: 1, paused: false, draftVersion: null, inFlight: { count: 1, more: false, words: "1 complaint under review is running under a published revision and will finish on it." }, running: [{ kind: "complaint", id: "req-1", who: "Dana Test (fictional)", when: AT, revision: 1, withPerson: false, next: "1 of 3 check-ins sent; Quality and Retention are reviewing." }] },
+    { name: "return_offers", title: "Invite former customers back", agent: "Retention", href: "/app/agents/retention/playbook#workflows", reaches: "Former customers, after you approve each message", liveRevision: 1, paused: false, draftVersion: null, inFlight: { count: 1, more: false, words: "1 return offer in progress is running under a published revision and will finish on it." }, running: [{ kind: "return_offer", id: "case-1", who: "Sam Rivers (fictional)", when: AT, revision: 1, withPerson: false, next: "Waiting for your approval in Approvals." }] },
   ],
-  playbookOnly: [{ agent: "retention", name: "Retention", href: "/app/agents/retention/playbook", words: "Recovery, renewals and return offers follow Retention's Playbook. No offer goes out over an open concern, Retention's or Care's." }],
+  playbookOnly: [],
 };
 const own = { ...agents, "workflowsActivity:overview": overview, "marketing:setup": { ...marketing, access: { ok: true } }, "finance:refundPreview": { blocked: null, source: "stripe", bindsTo: "preview-1", lines: ["Stripe returns $180.00 to Dana Lee's Visa. It usually reaches them in 5 to 10 business days.", "The invoice is credited $180.00."] } };
 writeFileSync(
@@ -1210,6 +1211,84 @@ await check("all workflows: a complaint under review offers Take over, sent as C
   same(await complaints.getByRole("link", { name: "Dana Test (fictional)" }).getAttribute("href"), "/app/agents/customer-care/requests?open=req-1", "the link to the request");
   await complaints.getByRole("button", { name: "Take over" }).click();
   await settles(async () => await calls(page), [{ name: "clientCare:takeOver", args: { companyId: "c", requestId: "req-1" } }], "calls after Take over");
+});
+
+await check("retention Workflows: the starting rule on the Outline; a later invitation and a follow-up are sent as the draft, once, and Publish waits for the test and the switch", async (page) => {
+  await page.addInitScript(() => {
+    window.__afterCall = {
+      "workflowsRetention:saveDraft": (answers, args) => {
+        const key = "workflowsRetention:returnOffers";
+        const version = (answers[key].draft?.version ?? 0) + 1;
+        answers[key] = {
+          ...answers[key],
+          draft: { settings: args.settings, version, origin: "edit", restoredFrom: null, updatedAt: Date.UTC(2026, 11, 15, 15), updatedBy: "Owner A", stale: false, fingerprint: "draft", changes: [{ field: "followUpDays", label: "Follow-up", before: "No follow-up", after: "One follow-up after 7 days with no answer", steps: ["wait", "follow_up"] }] },
+        };
+        return { version };
+      },
+    };
+  });
+  await open(page, "retention", "#workflows");
+  const panel = page.locator('[role="tabpanel"]:not([hidden])');
+  await panel.getByText("Not switched on yet").waitFor();
+  await panel.getByRole("radio", { name: "Outline" }).click();
+  same(await panel.getByRole("textbox", { name: "Days after their last service" }).inputValue(), "60", "the starting rule's wait since the last service");
+  same(await panel.getByRole("textbox", { name: "Offers a week" }).inputValue(), "5", "the starting rule's weekly limit");
+  same(await panel.getByRole("button", { name: "Take “You approve it” off" }).count(), 0, "the approval can't be taken off");
+  const list = panel.getByRole("list", { name: "Return offers" });
+  same(await list.getByText("Changed", { exact: true }).count(), 0, "steps marked Changed before any edit");
+
+  await panel.getByRole("textbox", { name: "Days after their last service" }).fill("10");
+  truthy(await panel.getByText("Time since their last service: from 30 to 365 days, in whole days.").isVisible(), "Retention's limit in words");
+  same(await panel.getByRole("button", { name: "Start a draft" }).isDisabled(), true, "a rule Retention can't run can't be saved");
+  await panel.getByRole("textbox", { name: "Days after their last service" }).fill("90");
+  await panel.getByRole("radio", { name: "Canvas" }).click();
+  await page.getByRole("button", { name: "Add Send one follow-up" }).click();
+  truthy(await panel.getByText("Add a Wait before the follow-up: how many days with no answer before it is due.").isVisible(), "a follow-up with no wait says so");
+  await page.getByRole("button", { name: "Add Wait" }).click();
+  await panel.getByRole("radio", { name: "Outline" }).click();
+  await settles(() => list.getByText("Changed", { exact: true }).count(), 3, "steps marked Changed after the edit");
+  same((await calls(page)).length, 0, "nothing is sent while editing");
+
+  await panel.getByRole("button", { name: "Start a draft" }).click();
+  await settles(async () => (await calls(page)).map((c) => c.name), ["workflowsRetention:saveDraft"], "calls after starting the draft");
+  same((await calls(page))[0].args.settings, { afterDays: 90, perWeek: 5, followUpDays: 7 }, "the draft sent");
+  await panel.getByText("Draft · version 1").waitFor();
+  same(await page.getByRole("button", { name: "Publish" }).isDisabled(), true, "Publish before the test and the switch");
+  truthy(await page.getByText("Run the test on this draft first.").isVisible(), "Publish should say it needs a test");
+  truthy(await page.getByText(/Every return offer, and the follow-up, waits for your approval in Approvals/).first().isVisible(), "the review says publishing approves no message");
+  same((await calls(page)).length, 1, "nothing else was sent");
+  if (shots) await page.screenshot({ path: path.join(shots, "retention-workflows.png"), fullPage: true });
+});
+
+await check("retention Workflows canvas: one follow-up at most, and Delete leaves the approval", async (page) => {
+  await open(page, "retention", "#workflows");
+  await onCanvas(page, "You approve it").waitFor();
+  await page.getByRole("button", { name: "Add Send one follow-up" }).click();
+  await onCanvas(page, "Send one follow-up").waitFor();
+  same(await page.getByRole("button", { name: "Add Send one follow-up" }).getAttribute("aria-disabled"), "true", "a second follow-up");
+  await page.getByRole("button", { name: "Add Wait" }).click();
+  await onCanvas(page, "Wait for an answer").waitFor();
+  same(await page.locator('[role="tabpanel"]:not([hidden])').getByRole("list", { name: "What the agent can’t run yet" }).count(), 0, "nothing is left that Retention can't run");
+  await onCanvas(page, "You approve it").focus();
+  await page.keyboard.press("Enter");
+  truthy(await page.getByRole("complementary", { name: "Selected step" }).getByText("You approve it").isVisible(), "the approval is selected");
+  await page.keyboard.press("Delete");
+  await page.waitForTimeout(200);
+  same(await onCanvas(page, "You approve it").count(), 1, "the approval after Delete");
+  // Tidy up lays the added Wait and follow-up out under the approval's “No answer” way.
+  await page.getByRole("button", { name: "Tidy up" }).click();
+  await page.waitForTimeout(300);
+  if (shots) await page.getByRole("region", { name: "Return offers builder" }).screenshot({ path: path.join(shots, "builder-canvas-retention.png") });
+});
+
+await check("all workflows: a return offer offers Take over, sent as Retention's own control", async (page) => {
+  await page.goto(`${base}?screen=all-workflows`);
+  await page.getByRole("heading", { name: "All workflows" }).waitFor();
+  const offers = page.getByRole("list", { name: "Running under “Invite former customers back”" });
+  truthy(await offers.getByText("Waiting for your approval in Approvals.").isVisible(), "where the offer stands");
+  same(await offers.getByRole("link", { name: "Sam Rivers (fictional)" }).getAttribute("href"), "/app/agents/retention/re-engagement?case=case-1", "the link to the case");
+  await offers.getByRole("button", { name: "Take over" }).click();
+  await settles(async () => await calls(page), [{ name: "retentionAgent:takeOver", args: { companyId: "c", caseId: "case-1" } }], "calls after Take over");
 });
 
 // Each Playbook's own save, driven from the first switch or checkbox in a section that is the Playbook's own

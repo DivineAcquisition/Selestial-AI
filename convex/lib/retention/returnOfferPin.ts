@@ -1,0 +1,13 @@
+/**
+ * The return-offer rule a case was opened under (lib/retention/returnOfferRule.ts): the revision of "Invite former
+ * customers back", how long since the last service, how many offers a week, and the follow-up wait. On its own so the
+ * companies and retentionCases tables and the screen can share it without loading Retention's schema.
+ */
+import { v } from "convex/values";
+
+export const returnOfferPinValidator = v.object({
+  revision: v.number(),
+  afterDays: v.number(),
+  perWeek: v.number(),
+  followUpDays: v.optional(v.number()),
+});

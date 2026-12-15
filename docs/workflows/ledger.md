@@ -2,6 +2,31 @@
 
 A short record so a later session can resume accurately. Newest entry first.
 
+## 15 December 2026, Phase 5 (part 5): Retention's return offers on the canvas
+
+- **Owner's choice:** Retention drafts each return offer for approval, with an optional single follow-up.
+- **Done:** [13-return-offers.md](13-return-offers.md).
+  - "Invite former customers back" in Retention's Playbook → Workflows, on the canvas. It compiles to
+    `companies.returnOfferRule` `{ afterDays, perWeek, followUpDays }`.
+  - A daily `return_offers` run prepares offers for eligible former customers, oldest first, within the weekly
+    limit. Each case is pinned (`retentionCases.returnOfferRule`).
+  - Every offer and the follow-up go to Approvals whatever the permission says. A reply stops the follow-up and
+    brings the case to a person.
+  - Eligibility, the never-offered check and the hold over an open concern are unchanged.
+  - Also added: a Test run with 7 fictional cases, the chat tool `draft_return_offers`, and All workflows rows
+    with Take over and Hand back. Retention is no longer listed as Playbook-only.
+  - Builder canvas: the canvas grows with long workflows and opens at a readable zoom (`a834ad1`). A step with two
+    ways forward now puts each way over the side its next step is on, so the joins don't cross.
+- **Off by default:** nothing is prepared until staff turn on Workflows and the Owner publishes.
+- **Tests:**
+  - New: `workflowsRetention.test.ts` (5), a catalog contract, builder (2), return-offer-flow (2), and three harness
+    checks.
+  - Updated, without weakening: the chat and quote follow-up workflow lists, the notWorkflowsYet wording, and the
+    screens fixture (Retention's answer added).
+  - Full vitest: 545 files passed, 2 skipped; 4,748 tests passed, 25 skipped. Lint: 0 errors, 16 warnings.
+    Typecheck and build pass. Harness: 62 of 62.
+- **Next:** per record, editing an unsent message and skipping an optional step. Then Phase 6.
+
 ## 14 December 2026, Phase 5 (part 4): Customer Care's complaint workflow on the canvas
 
 - **Owner's choice:** the palette has only real steps, with no "Coming soon" items. Care's complaint workflow comes

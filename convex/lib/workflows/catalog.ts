@@ -12,6 +12,7 @@ import type { Agent } from "../statuses";
 import { APPLICATION_REMINDERS } from "./applicationReminders";
 import { CALLOUT } from "./callout";
 import { COMPLAINT_HANDLING } from "./complaint";
+import { RETURN_OFFERS } from "./returnOffers";
 import { QUOTE_FOLLOW_UP } from "./quoteFollowUp";
 
 /** Who performs an effect: an agent through its own domain functions, a person, or Selestial itself (events, notices). */
@@ -165,4 +166,32 @@ export const COMPLAINT_CONTRACT: WorkflowContract = {
   reaches: { people: ["customers"], words: "Texts or emails a client who complained, on the channel they used: the acknowledgment and the promised updates. It never states findings, fault or refunds, and holds any return offer until the complaint is resolved." },
 };
 
-export const CONTRACTS: readonly WorkflowContract[] = [CALLOUT_CONTRACT, QUOTE_CONTRACT, APPLICATION_CONTRACT, COMPLAINT_CONTRACT];
+/** "Invite former customers back": Retention's daily return offers under the owner's rule (docs/workflows/13-return-offers.md). */
+export const RETURN_OFFER_CONTRACT: WorkflowContract = {
+  key: RETURN_OFFERS,
+  agent: "retention",
+  title: "Invite former customers back",
+  trigger: { event: "retention.daily", handler: "retentionWork.ts#sweep" },
+  entitlement: "Retention on the company's plan; Selestial Workflows switched on by Selestial staff (companies.workflows) to publish or run the rule.",
+  settings: {
+    afterDays: "companies.returnOfferRule.afterDays",
+    perWeek: "companies.returnOfferRule.perWeek",
+    followUpDays: "companies.returnOfferRule.followUpDays",
+  },
+  steps: [
+    { id: "daily", kind: "trigger", owner: "retention", handler: "retentionWork.ts#sweep", evidence: "One return_offers run per company per local day (retentionRuns, its key)", recovery: "A second sweep the same day finds the run already queued; a run that stops is retried", cost: "none" },
+    { id: "eligible", kind: "agent", owner: "retention", handler: "lib/retention/relationships.ts#prepareWorkflowOffers", evidence: "The former customers read with why each is eligible or not, oldest last service first, within the week's allowance", recovery: "Read again every day; nothing is cached", cost: "none" },
+    { id: "offer", kind: "message", owner: "retention", authority: "retention.reactivation_offer", handler: "lib/retention/relationships.ts#prepareReturnFor", evidence: "A Re-engagement case pinned to the revision, with the offer in Retention's standard words", recovery: "One case per customer per day (its key); a customer already asked in 90 days is not asked again", cost: "sms" },
+    { id: "approve", kind: "person", owner: "person", authority: "retention.reactivation_offer", handler: "lib/retention/actions.ts#submitAction", evidence: "The offer in Approvals, whatever the permission says, with its exact words", recovery: "Undecided, nothing is sent and the case stays open for a person", cost: "none" },
+    { id: "held", kind: "agent", owner: "retention", handler: "lib/retention/cases.ts#openConcernsFor", evidence: "The offer back to prepared, with the open concern or complaint named", recovery: "The same offer can be submitted again once the concern is resolved", cost: "none" },
+    { id: "wait", kind: "wait", owner: "retention", handler: "lib/retention/recovery.ts#closeQuiet", evidence: "The case waiting on the customer until its due time", recovery: "Retention's upkeep reads the case again every ten minutes", cost: "none" },
+    { id: "follow_up", kind: "message", owner: "retention", authority: "retention.reactivation_offer", handler: "lib/retention/recovery.ts#followUpOffer", evidence: "One follow-up on the same case, in Approvals", recovery: "Never a second follow-up (its key)", cost: "sms" },
+    { id: "returned", kind: "end", owner: "retention", handler: "lib/retention/cases.ts#closeCase", evidence: "The case closed as reactivated when a service is completed after the offer", recovery: "A person can reopen the conversation", cost: "none" },
+    { id: "replied", kind: "end", owner: "person", handler: "lib/retention/recovery.ts#followUpOffer", evidence: "The case waiting on a person: the customer wrote after the offer", recovery: "Retention sends nothing more on this offer; a person reads their answer and replies", cost: "none" },
+    { id: "no_answer", kind: "end", owner: "retention", handler: "lib/retention/recovery.ts#closeQuiet", evidence: "The case closed as no response", recovery: "They are not asked again for 90 days", cost: "none" },
+  ],
+  stops: ["The customer answers", "A service is completed for them", "The customer asks not to be contacted", "A person declines the offer in Approvals", "Nobody answers after the last message: the case closes as no response", "Selestial staff switch Workflows off: Retention prepares no offer by itself"],
+  reaches: { people: ["customers"], words: "Texts or emails former customers Retention may contact for marketing, after a person approves each message: one return offer in Retention's standard words, and at most one follow-up. It names no price or discount and is held while a concern or complaint is open." },
+};
+
+export const CONTRACTS: readonly WorkflowContract[] = [CALLOUT_CONTRACT, QUOTE_CONTRACT, APPLICATION_CONTRACT, COMPLAINT_CONTRACT, RETURN_OFFER_CONTRACT];

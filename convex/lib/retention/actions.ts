@@ -26,6 +26,7 @@ import { checkCapacity } from "../sales/capacity";
 import { businessSettingsOf } from "../settings/business";
 import { liveTaskByKey, openTask, setTaskState } from "../taskState";
 import { addLocalDays, clock, dayName, startOfLocalDay } from "../time";
+import { followUpFor } from "./returnOfferRule";
 import { addEntry, closeCase, concernWords, DAY, HOUR, moveCase, openConcernsFor, permitFor, propertyName, RETENTION, SYSTEM } from "./cases";
 import { issueCareLink } from "./links";
 import { careChannel, queueCareMessage, type CarePurpose } from "./outbox";
@@ -266,7 +267,11 @@ export async function submitAction(ctx: MutationCtx, company: Doc<"companies">, 
     await addEntry(ctx, row, { kind: "action", text: `Not carried out: ${action.summary}. ${permit.why}`, actor: SYSTEM });
     return { status: action.status, detail: permit.why };
   }
-  if (permit.mode === "ask") {
+  // A return offer Retention prepared under "Invite former customers back" always waits for a person: publishing the
+  // rule approved when Retention looks, not each message it writes (lib/retention/returnOfferRule.ts).
+  const workflowOffer = action.kind === "return_offer" && row.returnOfferRule !== undefined;
+  if (permit.mode === "ask" || workflowOffer) {
+    const asked = permit.mode === "ask" ? permit.why : WORKFLOW_OFFER_ASKS;
     const settings = retentionSettings(company);
     const decideBy = Math.max(Date.now() + HOUR, Math.min(action.dueAt ?? Date.now() + settings.recoveryDueHours * HOUR, Date.now() + 3 * DAY));
     const approvalId = await requestApproval(ctx, {
@@ -281,9 +286,9 @@ export async function submitAction(ctx: MutationCtx, company: Doc<"companies">, 
       about: { table: "retentionCases", id: row._id },
       taskId: row.taskId,
     });
-    action = await setAction(ctx, action, { status: "awaiting_approval", approvalId, authorization: permit.label, result: permit.why });
-    await addEntry(ctx, row, { kind: "action", text: `Waiting for approval: ${action.summary}. ${permit.why}`, actor: SYSTEM });
-    return { status: action.status, detail: permit.why };
+    action = await setAction(ctx, action, { status: "awaiting_approval", approvalId, authorization: permit.label, result: asked });
+    await addEntry(ctx, row, { kind: "action", text: `Waiting for approval: ${action.summary}. ${asked}`, actor: SYSTEM });
+    return { status: action.status, detail: asked };
   }
   action = await setAction(ctx, action, { authorization: permit.label });
   const result = await carryOut(ctx, company, action, actor);
@@ -343,6 +348,9 @@ async function openHandoff(ctx: MutationCtx, row: Case, action: Action, input: {
   return taskId;
 }
 
+/** Why an offer Retention prepared by itself is in Approvals, whatever the permission says. */
+export const WORKFLOW_OFFER_ASKS = "Retention prepared this under “Invite former customers back”, so it waits for a person's approval before it is sent.";
+
 /** What happens to a return offer held over an unresolved concern. */
 export const HELD_OFFER = "The offer is kept: once the concern is resolved, submit it again and it goes back to Approvals.";
 
@@ -394,10 +402,12 @@ export async function carryOut(ctx: MutationCtx, company: Doc<"companies">, acti
     }
     await addEntry(ctx, row, { kind: "action", text: `${message.status === "held" ? "Held for later" : "Sent"}: ${action.summary}`, source: { table: "messages", id: message._id, label: "Message" }, actor: decidedBy });
     const waiting = action.kind !== "message" && action.kind !== "scope_clarification";
+    // The first offer under "Invite former customers back" with a follow-up: the case comes due when the follow-up does.
+    const followUpWait = action.kind === "return_offer" && action.key.endsWith(":offer-1") ? followUpFor(company, row) : null;
     if (waiting || action.message.linkPurpose === "remedy") {
       const fresh = (await ctx.db.get(row._id))!;
       const asked = action.kind === "confirm_correction" && linkId ? { verification: { ...(fresh.verification ?? { criteria: "The customer confirms the problem was addressed." }), customerAsked: { at: Date.now(), linkId } } } : {};
-      await moveCase(ctx, fresh, { status: action.kind === "confirm_correction" ? "monitoring" : "waiting_on_customer", doing: action.kind === "confirm_correction" ? "Asked the customer whether the correction addressed the problem." : "Waiting for the customer's answer.", clearNeeds: true, dueAt: Date.now() + settings.quietDays * DAY, ...asked }, SYSTEM);
+      await moveCase(ctx, fresh, { status: action.kind === "confirm_correction" ? "monitoring" : "waiting_on_customer", doing: action.kind === "confirm_correction" ? "Asked the customer whether the correction addressed the problem." : "Waiting for the customer's answer.", clearNeeds: true, dueAt: Date.now() + (followUpWait ?? settings.quietDays) * DAY, ...asked }, SYSTEM);
     }
     return { ok: true, detail: message.status === "held" ? `Planned. ${message.problem ?? "It goes when quiet hours end."}` : "Handed to the sender. Delivery is shown on the case." };
   }
