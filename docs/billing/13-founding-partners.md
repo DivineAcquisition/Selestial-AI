@@ -18,6 +18,23 @@ Tests: `convex/foundingPartners.test.ts`.
 | Revenue | $0. Excluded from MRR in Staff › Subscriptions, Staff › Finance and Growth revenue |
 | Limits | One live invitation per email address; one grant per company; a company already on a paid plan is refused |
 
+## Length
+
+Staff choose the length per invitation, 1 to 24 whole months (default 6), and the email states it. **Change length** on a
+grant's card (Staff › Subscriptions › Founding partners) works while it is invited, activating or active, with a reason
+kept in its history. Once active, the end moves to the same day that many months after activation; a length that has
+already passed is refused. A later end clears a sent reminder so a new one goes 30 days before the new end. A grant
+that is already ending can't change.
+
+## Referral account (Selestial Partners)
+
+Activating also sets up the person's Selestial Partners account (`setUpFoundingPartnerAccount`, `convex/partners.ts`):
+**active at once, no application review**, at `FOUNDING_PARTNER.partnerRateBps` (2500 = 25%), stored on the partner as
+`rateBps` and used for their commissions in place of the program's rate. The activation page says so and links the
+partner terms; activating is where they accept them. Someone who already has a partner account keeps it and its code:
+an applicant is made active and given the rate; a rejected or suspended one only gets the rate and stays as staff left it.
+They receive the usual partner welcome email, and the grant card shows the referral code, status and rate.
+
 ## Flow
 
 1. Staff › Subscriptions › **Founding partners** (`billing.adjust`): fill in email, name, company, CC, reply-to; **Preview

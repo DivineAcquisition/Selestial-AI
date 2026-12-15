@@ -69,7 +69,7 @@ function Grants() {
         ) : (
           <div className="grid gap-3">
             {data.grants.map((grant) => (
-              <Grant key={grant._id} grant={grant} />
+              <Grant key={grant._id} grant={grant} limits={data.terms} />
             ))}
           </div>
         )}
@@ -83,8 +83,15 @@ function Grants() {
 
 type GrantRow = NonNullable<ReturnType<typeof useQuery<typeof api.foundingPartners.list>>>["grants"][number];
 
-function Grant({ grant }: { grant: GrantRow }) {
+type Limits = { minMonths: number; maxMonths: number };
+
+function Grant({ grant, limits }: { grant: GrantRow; limits: Limits }) {
   const revoke = useMutation(api.foundingPartners.revoke);
+  const changeLength = useMutation(api.foundingPartners.changeLength);
+  const [editing, setEditing] = useState(false);
+  const [months, setMonths] = useState(String(grant.months));
+  const [reason, setReason] = useState("");
+  const running = grant.state === "invited" || grant.state === "activating" || grant.state === "active";
   const retry = useMutation(api.foundingPartners.retryDelivery);
   const { busy, error, run } = useRun();
   const [showLog, setShowLog] = useState(false);
@@ -111,6 +118,7 @@ function Grant({ grant }: { grant: GrantRow }) {
       }
     >
       <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-4">
+        <Fact label="Length" value={`${grant.months} month${grant.months === 1 ? "" : "s"}`} />
         <Fact label="Activated" value={day(grant.activatedAt)} />
         <Fact label="Ends" value={grant.endsAt ? `${day(grant.endsAt)}${grant.daysLeft !== null ? ` (${grant.daysLeft} days)` : ""}` : "—"} />
         <Fact label="Workspace" value={grant.workspaceName ?? "—"} />
@@ -119,6 +127,7 @@ function Grant({ grant }: { grant: GrantRow }) {
         <Fact label="Reminder" value={grant.reminderSentAt ? day(grant.reminderSentAt) : "—"} />
         <Fact label="Recurring revenue" value="$0 (complimentary)" />
         <Fact label="Offer version" value={grant.offerVersion} />
+        <Fact label="Referral account" value={grant.partner ? `${grant.partner.code} · ${grant.partner.status}${grant.partner.rateBps !== null ? ` · ${grant.partner.rateBps / 100}%` : ""}` : grant.state === "invited" ? "Set up on activation" : "—"} />
       </dl>
       {grant.delivery.problem ? <p className="text-sm text-warning-foreground">Email: {grant.delivery.problem}</p> : null}
       {grant.endProblem ? <p className="text-sm text-warning-foreground">Ending: {grant.endProblem}</p> : null}
@@ -142,10 +151,40 @@ function Grant({ grant }: { grant: GrantRow }) {
             Revoke
           </Button>
         ) : null}
+        {running ? (
+          <Button size="sm" variant="outline" onClick={() => setEditing((open) => !open)}>
+            Change length
+          </Button>
+        ) : null}
         <Button size="sm" variant="ghost" onClick={() => setShowLog((open) => !open)}>
           {showLog ? "Hide history" : "History"}
         </Button>
       </div>
+      {editing ? (
+        <div className="flex flex-wrap items-end gap-3 border-t border-border pt-3">
+          <Field label="Months" hint={`${limits.minMonths} to ${limits.maxMonths}. ${grant.state === "active" ? "Counted from activation." : "Counted from when they activate."}`}>
+            <TextInput type="number" inputMode="numeric" min={limits.minMonths} max={limits.maxMonths} value={months} onChange={(event) => setMonths(event.target.value)} className="w-24" />
+          </Field>
+          <Field label="Reason" hint="Kept in the history.">
+            <TextInput value={reason} onChange={(event) => setReason(event.target.value)} />
+          </Field>
+          <Button
+            size="sm"
+            variant="primary"
+            loading={busy}
+            disabled={!reason.trim() || !months.trim()}
+            onClick={() =>
+              void run(async () => {
+                await changeLength({ grantId: grant._id as Id<"foundingPartnerGrants">, months: Number(months), reason });
+                setEditing(false);
+                setReason("");
+              })
+            }
+          >
+            Save length
+          </Button>
+        </div>
+      ) : null}
       {showLog ? (
         <ol className="grid gap-1 border-t border-border pt-3 text-xs text-muted-foreground">
           {grant.log.map((row, index) => (
@@ -170,15 +209,15 @@ function Fact({ label, value }: { label: string; value: string }) {
   );
 }
 
-function Invite({ blocked, terms }: { blocked: string | null; terms: { months: number; credits: number; version: string } }) {
+function Invite({ blocked, terms }: { blocked: string | null; terms: { months: number; minMonths: number; maxMonths: number; credits: number; version: string; partnerRateBps: number } }) {
   const invite = useMutation(api.foundingPartners.invite);
   const { busy, error, run } = useRun();
-  const [form, setForm] = useState({ email: "", contactName: "", companyName: "", cc: "", replyTo: "", senderName: "" });
+  const [form, setForm] = useState({ email: "", contactName: "", companyName: "", cc: "", replyTo: "", senderName: "", months: String(terms.months) });
   const [confirm, setConfirm] = useState("");
   const [previewing, setPreviewing] = useState(false);
   const [sent, setSent] = useState<string | null>(null);
-  const args = { email: form.email, contactName: form.contactName, companyName: form.companyName, cc: form.cc.split(/[,\s]+/).filter(Boolean), ...(form.replyTo.trim() ? { replyTo: form.replyTo } : {}), ...(form.senderName.trim() ? { senderName: form.senderName } : {}) };
-  const complete = form.email.trim() && form.contactName.trim() && form.companyName.trim();
+  const args = { email: form.email, contactName: form.contactName, companyName: form.companyName, cc: form.cc.split(/[,\s]+/).filter(Boolean), ...(form.replyTo.trim() ? { replyTo: form.replyTo } : {}), ...(form.senderName.trim() ? { senderName: form.senderName } : {}), months: Number(form.months) };
+  const complete = form.email.trim() && form.contactName.trim() && form.companyName.trim() && form.months.trim();
   const answer = useQuery(api.foundingPartners.previewEmail, previewing && complete ? args : "skip");
   const preview = answer && !answer.problem ? answer : null;
   const set = (key: keyof typeof form) => (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -188,7 +227,7 @@ function Invite({ blocked, terms }: { blocked: string | null; terms: { months: n
   return (
     <Panel title="Invite a Founding Partner">
       <p className="mb-4 text-sm text-muted-foreground">
-        {terms.months} months of Operate at no charge, {terms.credits.toLocaleString("en-US")} credits a month, no card. One invitation per email address. Only the invited address can activate it.
+        Operate at no charge for the months you choose ({terms.minMonths} to {terms.maxMonths}), {terms.credits.toLocaleString("en-US")} credits a month, no card. On activation they also get a Selestial Partners referral account, active at once, earning {terms.partnerRateBps / 100}% on companies they refer. One invitation per email address. Only the invited address can activate it.
       </p>
       {blocked ? <p className="mb-4 rounded-xl border border-warning/50 bg-warning/10 px-3 py-2 text-sm">{blocked}</p> : null}
       <div className="grid gap-3 md:grid-cols-3">
@@ -200,6 +239,9 @@ function Invite({ blocked, terms }: { blocked: string | null; terms: { months: n
         </Field>
         <Field label="Company" required>
           <TextInput value={form.companyName} onChange={set("companyName")} />
+        </Field>
+        <Field label="Months of Operate" required hint={`${terms.minMonths} to ${terms.maxMonths}. Changeable later.`}>
+          <TextInput type="number" inputMode="numeric" min={terms.minMonths} max={terms.maxMonths} value={form.months} onChange={set("months")} />
         </Field>
         <Field label="CC" hint="Up to 3 addresses, separated by commas.">
           <TextInput value={form.cc} onChange={set("cc")} />
@@ -228,7 +270,7 @@ function Invite({ blocked, terms }: { blocked: string | null; terms: { months: n
                 void run(async () => {
                   await invite({ ...args, confirmVersion: confirm });
                   setSent(form.email);
-                  setForm({ email: "", contactName: "", companyName: "", cc: "", replyTo: "", senderName: "" });
+                  setForm({ email: "", contactName: "", companyName: "", cc: "", replyTo: "", senderName: "", months: String(terms.months) });
                   setConfirm("");
                   setPreviewing(false);
                 })

@@ -89,7 +89,11 @@ export function isFreeAutumnPlan(autumnPlanId: string | null | undefined): boole
  * Autumn shows the plan active on the company (activation), not when the invitation is sent. When they end the plan is
  * cancelled; nothing renews or charges unless the Owner chooses a plan themselves. One grant per email and per company.
  */
-export const FOUNDING_PARTNER = { plan: "operate" as PlanId, months: 6, offerId: "founding-partner", version: "2026-12-14.1", reminderDays: 30 } as const;
+/**
+ * Founding Partner terms. `months` is the default length; staff choose 1 to 24 per invitation and can change it later.
+ * Each Founding Partner gets a Selestial Partners referral account at activation, active at once, at `partnerRateBps`.
+ */
+export const FOUNDING_PARTNER = { plan: "operate" as PlanId, months: 6, minMonths: 1, maxMonths: 24, offerId: "founding-partner", version: "2026-12-14.1", reminderDays: 30, partnerRateBps: 2500 } as const;
 
 /** Whether Autumn's plan id is the complimentary Founding Partner plan. */
 export function isComplimentaryAutumnPlan(autumnPlanId: string | null | undefined): boolean {
