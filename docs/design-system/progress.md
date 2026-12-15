@@ -7,15 +7,15 @@ and `tests/visual/`.
 
 ## Stages
 
-| Stage | State | Notes |
-|---|---|---|
-| 1 Audit | done | Baseline captures of all 211 harness screens taken at commit dbfe0d4. Findings below. |
-| 2 Tokens | done | Roles, type scale, elevation, motion, density in `src/app/globals.css`; density preference. |
-| 3 Components | in progress | |
-| 4 Shell and navigation | pending | |
-| 5 Inbox | pending | |
-| 6-9 Screens, motion, states | pending | |
-| 10-12 Verify, test, document | pending | |
+| Stage | State | Commit | Notes |
+|---|---|---|---|
+| 1 Audit | done | - | Baseline captures of all 211 harness screens at dbfe0d4. Findings below. |
+| 2 Tokens | done | d3b57b7 | Roles, type scale, elevation, motion, density; density preference. |
+| 3 Components | done | cddfcd7 | Button variants (subtle, ai), fields, menus, dialogs, badges. |
+| 4 Shell and navigation | done | e95d431 | 256px sidebar, density rows, quiet header links. |
+| 5 Inbox | done | 14687ea | Fluid columns, lavender selection, Deep Plum replies, 15/22 messages. |
+| 6-9 Screens, motion, states | done | later commits | Home, Approvals, Clients, sidebar badges, filter chips; motion tokens on controls. |
+| 10-12 Verify, test, document | done | final commit | Checks below; docs in this folder. |
 
 ## Audit findings (Stage 1)
 
@@ -47,15 +47,29 @@ and `tests/visual/`.
 
 ## Modified files
 
-Stage 2: `src/app/globals.css`, `src/components/app/layout.tsx` (PageHeader on `type-page`, `size="compact"`),
-`src/components/density/preferences.tsx` (+ test), `src/app/(product)/layout.tsx`,
-`src/components/app/settings/overview.tsx`, `tests/visual/app-entry.tsx`.
+Tokens and scope: `src/app/globals.css`. Components: `src/components/ui/button-variants.ts`, `input.tsx`, `badge.tsx`,
+`dialog.tsx`, `sheet.tsx`, `selection/tokens.ts`. App: `layout.tsx` (PageHeader), `shell.tsx`, `sidebar.tsx`,
+`agentic/ask.tsx`, `overview/{decision-card,overview-view,live-team,team-at-work}.tsx`, `clients/directory.tsx`,
+`screens/decisions.tsx`, `jobber/{records,findings}.tsx`, `reason-picker.tsx`, `settings/overview.tsx`,
+`screens/inbox/{frame,list,thread,composer}.tsx`, `screens/email-inbox.tsx`. New: `src/components/density/` (+ test).
+Tests and harness: `tests/visual/{app.mjs,app-entry.tsx,app-fixture.ts,inbox-checks.mjs}`,
+`screens/inbox/inbox-screen.test.tsx`. Docs: `docs/design-system/`, `docs/inbox/01-redesign-handoff.md`.
 
-## Checks run
+## Checks run (final)
 
-- Stage 2: typecheck clean, eslint clean on changed files, density and motion unit tests pass (21), full visual
-  harness 211/211 rendered (`/tmp/.../scratchpad/stage2`).
+- `tsc --noEmit`: clean. `eslint .`: 0 errors, 14 warnings, all in files this work did not touch.
+- `vitest run`: 638 files passed, 2 skipped; 5,476 tests passed, 25 skipped.
+- Interaction harness: 85/85.
+- Visual harness: 211/211 screens (5 sizes, both themes); twelve-viewport sweep (`VISUAL_SIZES=all`) on Home,
+  Approvals, Clients, Controls, the Inbox and the Dispatch playbook: 220/220 with no overflow or misaligned controls.
+- Inbox checks (pane boundaries at 48/68/84rem, type, contrast, 200% zoom, phone flows): 0 problems.
+- Public buttons (`site-buttons`): pixel-identical to the baseline in every size and theme.
+- `npm run build` without deploy settings: exit 0.
 
-## Open issues and blockers
+All of it against development fixtures; nothing was deployed and no live provider was contacted.
 
-- None blocking.
+## Open issues and limits
+
+- macOS font smoothing and Safari/Firefox rendering were not checked (Chromium on Linux only).
+- Screens outside the harness's 211 were not rendered; they take the tokens but were not looked at one by one.
+- Playbook tabs and long sidebar work-tab names truncate at 1366px, as before; both scroll or carry a tooltip.

@@ -115,7 +115,22 @@ const SCREENS = [
   ["inbox-email", "/app/inbox", "inbox", "tab=email&thread=email_kim"],
   ["inbox-email-list", "/app/inbox", "inbox", "tab=email"],
 ].filter(([name]) => !only.length || only.some((pick) => name.startsWith(pick)));
-const SIZES = [
+// The usual run: the sizes operators use. VISUAL_SIZES=all adds the design system's twelve-viewport sweep (phones,
+// tablets, laptops and a wide desk), each checked for overflow and control alignment like the usual five.
+const SIZES = process.env.VISUAL_SIZES === "all" ? [
+  ["2560", { width: 2560, height: 1440 }],
+  ["1920", { width: 1920, height: 1080 }],
+  ["1440", { width: 1440, height: 900 }],
+  ["1366", { width: 1366, height: 768 }],
+  ["1280", { width: 1280, height: 800 }],
+  ["1024", { width: 1024, height: 768 }],
+  ["834", { width: 834, height: 1194 }],
+  ["768", { width: 768, height: 1024 }],
+  ["430", { width: 430, height: 932 }],
+  ["390", { width: 390, height: 844 }],
+  ["360", { width: 360, height: 780 }],
+  ["320", { width: 320, height: 640 }],
+] : [
   ["1440", { width: 1440, height: 900 }],
   ["1366", { width: 1366, height: 768 }],
   ["1024", { width: 1024, height: 768 }],

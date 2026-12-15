@@ -1,0 +1,12 @@
+# Selestial design system
+
+The signed-in workspace's look, written down once. It is implemented in `src/app/globals.css` (tokens, the operator
+scope, the type utilities) and the shared components in `src/components/ui/`. Public pages (the main site, booking
+pages, forms and portals) never carry the `data-app-text` mark and don't use the new role names, so they are unchanged.
+
+| File | What it covers |
+|---|---|
+| [01-foundations.md](01-foundations.md) | Principles, colour roles, typography, spacing and density, radius, elevation, motion |
+| [02-components-and-layout.md](02-components-and-layout.md) | Buttons, fields, menus, chips and badges, cards and panels, page headers, the shell, the Inbox |
+| [03-agentic-accessibility-qa.md](03-agentic-accessibility-qa.md) | How agent work is shown, accessibility rules and measurements, the QA checklist |
+| [progress.md](progress.md) | The working record of the December 15 transformation: stages, decisions, checks |

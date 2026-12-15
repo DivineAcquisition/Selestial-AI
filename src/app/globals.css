@@ -2055,6 +2055,8 @@ html[data-motion="reduced"] {
   --color-flag-warning: var(--status-warning);
   --color-flag-critical: var(--status-danger);
   --overlay-shadow: var(--elevation-xl);
+  --outline-shadow: var(--elevation-xs);
+  --button-hover: var(--brand-hover);
   --option-highlight: var(--state-active);
 }
 

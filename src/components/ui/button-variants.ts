@@ -16,7 +16,8 @@ import { cn } from "@/lib/utils";
  * Variants (December 15): default / primary (the one filled action), secondary (lavender), outline (a quiet edge,
  * the usual second action), ghost (no edge, toolbars), subtle (a neutral fill, for a dense row of actions), ai (an
  * action that asks the agent: pale lavender with a lavender edge, so it never competes with the primary),
- * destructive and destructive-outline, link. Hover #582bd9, pressed #5126c7.
+ * destructive and destructive-outline, link. In the workspace hover is #582bd9 (--button-hover) and pressed #5126c7;
+ * public pages keep their #5126c7 hover.
  */
 export const buttonVariants = cva(
   "relative inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-lg border font-medium text-sm outline-none transition-[box-shadow,transform,background-color,border-color,color] duration-(--duration-fast) ease-standard before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-lg)-1px)] pointer-coarse:after:absolute pointer-coarse:after:size-full pointer-coarse:after:min-h-11 pointer-coarse:after:min-w-11 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-55 data-loading:select-none data-loading:text-transparent active:not-disabled:scale-[0.98] motion-reduce:active:not-disabled:scale-100 [&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:-mx-0.5 [&_svg]:shrink-0",
@@ -43,9 +44,9 @@ export const buttonVariants = cva(
       },
       variant: {
         default:
-          "ui-btn-default border-transparent bg-[#6838ef] text-white hover:bg-[#582bd9] active:bg-[#5126c7] data-pressed:bg-[#5126c7] *:data-[slot=button-loading-indicator]:text-white",
+          "ui-btn-default border-transparent bg-[#6838ef] text-white hover:bg-[var(--button-hover,#5126c7)] active:bg-[#5126c7] data-pressed:bg-[#5126c7] *:data-[slot=button-loading-indicator]:text-white",
         primary:
-          "ui-btn-primary border-transparent bg-[#6838ef] text-white shadow-[0_1px_2px_rgba(33,26,53,0.12)] hover:bg-[#582bd9] active:bg-[#5126c7] data-pressed:bg-[#5126c7] *:data-[slot=button-loading-indicator]:text-white [:disabled,:active,[data-pressed]]:shadow-none",
+          "ui-btn-primary border-transparent bg-[#6838ef] text-white shadow-[0_1px_2px_rgba(33,26,53,0.12)] hover:bg-[var(--button-hover,#5126c7)] active:bg-[#5126c7] data-pressed:bg-[#5126c7] *:data-[slot=button-loading-indicator]:text-white [:disabled,:active,[data-pressed]]:shadow-none",
         gradient:
           "ui-btn-gradient border-transparent bg-[#6838ef] text-white shadow-[0_6px_18px_-10px_rgba(104,56,239,0.8)] hover:bg-[#5126c7] data-pressed:bg-[#5126c7] *:data-[slot=button-loading-indicator]:text-white [:disabled,:active,[data-pressed]]:shadow-none",
         destructive:
@@ -56,7 +57,7 @@ export const buttonVariants = cva(
           "border-transparent text-strong hover:bg-state-hover data-pressed:bg-state-active *:data-[slot=button-loading-indicator]:text-foreground",
         link: "border-transparent text-brand-300 underline-offset-4 hover:underline data-pressed:underline *:data-[slot=button-loading-indicator]:text-foreground",
         outline:
-          "ui-btn-outline border-control bg-card text-strong shadow-(--elevation-xs) hover:border-field-hover/60 hover:bg-state-hover data-pressed:bg-state-active *:data-[slot=button-loading-indicator]:text-foreground [:disabled,:active,[data-pressed]]:shadow-none dark:shadow-none",
+          "ui-btn-outline border-control bg-card text-strong shadow-[var(--outline-shadow,0_1px_1px_rgba(33,26,53,0.04))] hover:border-field-hover/60 hover:bg-state-hover data-pressed:bg-state-active *:data-[slot=button-loading-indicator]:text-foreground [:disabled,:active,[data-pressed]]:shadow-none dark:shadow-none",
         subtle:
           "border-transparent bg-surface-secondary text-strong hover:bg-state-active data-pressed:bg-state-active *:data-[slot=button-loading-indicator]:text-foreground",
         ai: "ui-btn-ai border-brand-soft bg-brand-subtle text-brand-pressed hover:border-[#d9ccff] hover:bg-brand-soft data-pressed:bg-brand-soft dark:text-brand-200 *:data-[slot=button-loading-indicator]:text-brand-pressed",
