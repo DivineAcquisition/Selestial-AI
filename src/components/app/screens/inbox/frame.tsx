@@ -11,7 +11,10 @@ import { cn } from "@/lib/utils";
  *
  *   below 48rem   one pane: the list, or the open conversation (?c= / ?thread= in the address)
  *   48 to 68rem   the list and the conversation; details open in a sheet
- *   68rem and up  all three. The side tracks stay fixed from here on, so the conversation grows smoothly.
+ *   68rem and up  all three.
+ *
+ * The side tracks follow the page's width within fixed bounds (list 280-336px at a quarter of the page, details
+ * 260-320px at 23%), so the conversation keeps most of the room and nothing jumps at a breakpoint.
  *
  * Only the list, the messages and the details scroll; each channel keeps its own queries, mutations and composer.
  * The frame owns the list's scroller so a phone's Back returns to the list where it was left.
@@ -62,9 +65,9 @@ export function InboxFrame({
       <div
         className={cn(
           "grid min-h-0 min-w-0 flex-1 grid-rows-[minmax(0,1fr)] overflow-hidden",
-          "rounded-2xl border border-[var(--panel-border)] bg-card shadow-[0_1px_2px_rgba(33,26,53,0.04)]",
-          "grid-cols-[minmax(0,1fr)] @3xl/main:grid-cols-[19rem_minmax(0,1fr)]",
-          "@[68rem]/main:grid-cols-[19rem_minmax(0,1fr)_17rem]",
+          "rounded-2xl border border-[var(--panel-border)] bg-card shadow-(--elevation-xs)",
+          "grid-cols-[minmax(0,1fr)] @3xl/main:grid-cols-[clamp(17.5rem,25cqi,21rem)_minmax(0,1fr)]",
+          "@[68rem]/main:grid-cols-[clamp(17.5rem,25cqi,21rem)_minmax(0,1fr)_clamp(16.25rem,23cqi,20rem)]",
         )}
       >
         <section aria-label={listLabel} className={cn("min-h-0 min-w-0 flex-col border-[var(--panel-border)] @3xl/main:flex @3xl/main:border-e", showThread ? "hidden" : "flex")}>

@@ -162,8 +162,8 @@ describe("Inbox screen", () => {
     // The row's single reason: the draft to OK, not "Waiting" and "@ you" as well.
     expect(page).not.toContain(">Waiting 40 min<");
     expect(page).not.toContain(">@ you<");
-    // Message text is 14/20 at every width, as a messaging app sets it, with the time inside the bubble.
-    expect(page).toMatch(/data-bubble="in"[^>]*>[\s\S]*?text-sm leading-5 font-normal/);
+    // Message text is the body size (type-body, 15/22) at every width, with the time inside the bubble.
+    expect(page).toMatch(/data-bubble="in"[^>]*>[\s\S]*?type-body/);
     expect(page).not.toMatch(/leading-snug[^"]*sm:text-sm/);
     expect(page).not.toContain("text-[15px]");
     // The heading sits in the list pane: the name, Texts or Email, the verified count.
@@ -177,7 +177,7 @@ describe("Inbox screen", () => {
     expect(page).toMatch(/data-card-kind="visit"[\s\S]*Tue, Nov 24 · 9:00 AM[\s\S]*Confirmed[\s\S]*Open the visit/);
     // No column of views takes width from the conversation; the frame's tracks are fixed from 68rem on.
     expect(page).not.toContain("@[84rem]/main:grid-cols");
-    expect(page).toContain("@[68rem]/main:grid-cols-[19rem_minmax(0,1fr)_17rem]");
+    expect(page).toContain("@[68rem]/main:grid-cols-[clamp(17.5rem,25cqi,21rem)_minmax(0,1fr)_clamp(16.25rem,23cqi,20rem)]");
   });
 
   it("on a phone with no conversation chosen, the list shows and the thread waits", () => {

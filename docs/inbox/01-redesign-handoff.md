@@ -100,3 +100,20 @@ Each item the first pass listed as missing is now supplied by the backend. Every
   device should be tried.
 - The design's standalone prototype (`Selestial-Inbox.html`) wasn't in this workspace; the layout follows the
   written brief.
+
+## Fourth pass: the design system (December 15)
+
+The workspace-wide design system (docs/design-system/) replaced the third pass's Inbox-only token overrides. What
+changed in the Inbox, and why:
+
+- **Type.** The Inbox takes the workspace weights (450 / 550 / 620) instead of its own 400 / 500 / 600. Messages,
+  notes, drafts and email bodies are the body size, `type-body` 15/22 at 440, because they are read rather than
+  scanned; the desk composer matches at 15/22 (16px on a phone, so iOS doesn't zoom).
+- **Bubbles.** A person's reply is solid Deep Plum (#211a35) with white text (16.6:1; its time #c9c4d6, 9.8:1). An
+  agent's or Selestial's own text stays Soft Lavender with the sender named above it. Incoming is Surface secondary.
+- **Rows.** The open conversation is Soft Lavender (the one selected colour); hover is neutral. A row is at least the
+  density's Inbox row (72px comfortable, 64px compact).
+- **Columns.** `clamp(17.5rem, 25cqi, 21rem)` for the list and `clamp(16.25rem, 23cqi, 20rem)` for details, measured
+  on the page's own container, so the side tracks follow the room within bounds and nothing jumps at 48 or 68rem.
+- **Checks.** `tests/visual/inbox-checks.mjs` now expects 15/22 at 440 in every bubble, the 18px list heading at
+  620, a 15px desk composer and a 256px sidebar. Measured: 0 problems (development fixtures only; no live provider).

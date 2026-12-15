@@ -338,7 +338,7 @@ export const Composer = forwardRef<
           }}
           placeholder={isNote ? "Write a note. @name tells a teammate." : thread.optedOut ? "They opted out. Texts to this number are not sent." : `Text ${thread.firstName ?? thread.name}…`}
           maxLength={MAX + 200}
-          className="block max-h-[40vh] min-h-16 w-full [@media(max-height:32rem)]:min-h-11 resize-none bg-transparent px-3 py-2.5 text-base leading-[22px] font-normal text-strong outline-none placeholder:text-muted-foreground sm:text-sm sm:leading-5"
+          className="block max-h-[40vh] min-h-16 w-full [@media(max-height:32rem)]:min-h-11 resize-none bg-transparent px-3 py-2.5 text-base leading-[22px] font-normal text-strong outline-none placeholder:text-muted-foreground sm:text-[0.9375rem]"
           aria-describedby={`compose-help-${conversationId}`}
         />
         {matches.length > 0 ? (

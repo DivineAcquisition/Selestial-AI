@@ -327,7 +327,7 @@ function EmailMessage({ item, threadSubject, companyId, timezone }: { item: Item
           <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden /> This didn&apos;t come from the person this conversation is with, or failed the sender checks. No agent acted on it.
         </p>
       ) : null}
-      <p className="max-w-[68ch] text-sm leading-[22px] font-normal whitespace-pre-wrap text-strong [overflow-wrap:anywhere]">{item.text}</p>
+      <p className="max-w-[68ch] type-body whitespace-pre-wrap text-strong [overflow-wrap:anywhere]">{item.text}</p>
       {item.problem ? <p className="text-xs text-warning-foreground">{item.problem}</p> : null}
       {item.handledBy ? <p className="text-xs text-muted-foreground">Handled by {item.handledBy}.</p> : null}
       {item.attachments.length ? (
@@ -433,7 +433,7 @@ function EmailComposer({ threadId, recipients }: { threadId: Id<"emailThreads">;
           rows={3}
           maxLength={10_000}
           placeholder="Write your reply…"
-          className="block max-h-[40vh] min-h-16 w-full resize-y bg-transparent px-3 py-2.5 text-base leading-[22px] font-normal text-strong outline-none placeholder:text-muted-foreground sm:text-sm sm:leading-5"
+          className="block max-h-[40vh] min-h-16 w-full resize-y bg-transparent px-3 py-2.5 text-base leading-[22px] font-normal text-strong outline-none placeholder:text-muted-foreground sm:text-[0.9375rem]"
         />
         <div className="flex items-center gap-3 px-2 pb-2">
           <span className="min-w-0 flex-1 text-2xs text-muted-foreground">Charged like any business email, from your messaging funds.</span>

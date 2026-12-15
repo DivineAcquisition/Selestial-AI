@@ -143,8 +143,8 @@ export const ConversationRow = forwardRef<HTMLButtonElement, { row: Row; selecte
       data-conversation={row.conversationId}
       data-unread={row.unread || undefined}
       className={cn(
-        "group relative grid w-full grid-cols-[auto_minmax(0,1fr)] gap-x-3 rounded-lg px-2.5 py-2.5 text-left outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-brand-500/60 motion-reduce:transition-none",
-        // Chosen: a quiet grey, as a messaging app marks the open conversation. On a phone with none open, none is.
+        "group relative grid min-h-(--density-inbox-row) w-full grid-cols-[auto_minmax(0,1fr)] content-center gap-x-3 rounded-lg px-2.5 py-2.5 text-left outline-none transition-colors duration-(--duration-fast) ease-standard focus-visible:ring-2 focus-visible:ring-brand-500/60 motion-reduce:transition-none",
+        // Chosen: Soft Lavender, the one selected colour; hover is neutral. On a phone with none open, none is.
         selected ? (implicit ? "hover:bg-(--inbox-hover) @3xl/main:bg-(--inbox-selected)" : "bg-(--inbox-selected)") : "hover:bg-(--inbox-hover)",
       )}
     >
@@ -155,7 +155,7 @@ export const ConversationRow = forwardRef<HTMLButtonElement, { row: Row; selecte
             {row.unread ? <span aria-hidden className="size-2 shrink-0 rounded-full bg-brand-500" /> : null}
             <span className="truncate">{row.known ? row.name : phone(row.address)}</span>
           </span>
-          <span className={cn("shrink-0 text-2xs tabular-nums", row.unread ? "font-medium text-strong" : "text-muted-foreground")}>{shortAgo(row.lastAt, now)}</span>
+          <span data-row-time className={cn("shrink-0 type-meta", row.unread ? "font-semibold text-strong" : "text-fg-tertiary")}>{shortAgo(row.lastAt, now)}</span>
         </span>
         <span className={cn("mt-0.5 block truncate text-xs", row.unread ? "text-strong/80" : "text-muted-foreground")}>
           {typing ? (
