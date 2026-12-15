@@ -1,10 +1,8 @@
 # Agentic visual experience · progress
 
-Branch `feat/agentic-visual-experience-commercial-ui`, stacked on `codex/agent-workspaces` (draft PR #342,
-conversational workspaces for the seven released agents). That PR owns the agent roots, briefings, embedded
-conversation, history, Recruiter's bound application draft and the preservation ledger
-([workspaces.md](workspaces.md)). This branch adds what sits around it and does not reimplement any of it. When
-#342 moves, rebase this branch onto it; when #342 merges, retarget this PR to `main`.
+Built on `main` after #342 (conversational workspaces for the seven released agents) merged. #342 owns the agent
+roots, briefings, embedded conversation, history, Recruiter's bound application draft and the preservation ledger
+([workspaces.md](workspaces.md)). This work adds what sits around it and does not reimplement any of it.
 
 ## Status
 
@@ -196,7 +194,7 @@ returns; nothing new is fetched or subscribed. The width is one localStorage key
 
 ## Release
 
-Ships with or after #342. The only schema change is one optional field on `agentThreads` (`selling`): no
+Ships on its own (#342 is on `main`). The only schema change is one optional field on `agentThreads` (`selling`): no
 migration, no backfill, nothing removed. No flag needed. Roll back by reverting the branch: the preview returns
 to #342's fixed 54% layout, runs show only inline, and existing `selling` values are ignored (remove the field
 from the schema only after clearing it).
