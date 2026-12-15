@@ -21,19 +21,31 @@ and are not independent. "Before" is the Phase 1 render of the same fixture; "af
 | Clients directory | At 1366 the street name was held on one line and ran into the Services column. It now wraps, and both columns keep a minimum width. | visual: `clients` | 6 | 7 |
 | Approvals | Inspected and left unchanged. | visual: `approvals` | 7 | 7 |
 | Operations › schedule tool (`ScheduleBoard`) | Inspected and left unchanged: one table, a Today/Tomorrow/Week switch and status chips. | visual: `schedule-board` (new) | 7 | 7 |
+| Selestial AI chat, empty state (`/app/chat`) | A new chat now opens like a chat app: the mark, a heading ("What would you like to work on?"), the composer in the middle of the page, and the starter prompts as pills under it. Once a conversation exists, the thread reads top to bottom and the composer sticks to the foot, as before. Same composer, models and permissions; company chat and department chat stay separate. | visual: `chat` (new) at 5 sizes | 5.5 | 7.5 |
+| Agent brief, all seven agents (second pass) | The brief is now one centred column (max 48rem) like a chat app: title and summary centred, the composer, shortcut pills centred under it, then "Needs your decision" and "Recent activity" below in the same column. This replaces the two-column layout of the first pass. | interaction harness: `*-brief`, `phone-*` | 7 | 7.5 |
+| Customer Care › Follow-ups | The four columns use one shared grid, so the client, reason, visit and status columns line up row to row. The reason wraps to three lines instead of one, and the visit line is no longer cut off. | visual: `care-follow-ups` (new) | 6 | 7 |
+| Playbook tab strip on a phone | Under 640px the tabs scroll sideways in one row with a fade at the right edge, and the chosen tab scrolls into view. From 640px they wrap as before. | interaction: gallery check, `gallery-*-390` | 6 | 7 |
+| Sales › Pipeline | Five separate metric cards become one "Last 30 days" strip. All five stages fit across at 1366 (columns were 16rem minimum and the last stage was off screen). Card actions are smaller and sit on one ruled line. | visual: `pipeline` (new) | 5.5 | 7 |
+| Dispatch › Board | An empty column keeps its title and hint but is narrower (12.5rem instead of 19rem), so the columns that hold visits stay in view. The board still scrolls sideways. | visual: `dispatch-board` (new) | 6 | 7 |
+| Quality (reviews, cases, corrections, standards, insights), Care requests | Rendered and inspected; no layout defect found, left unchanged. | visual: `quality-*`, `care-requests` (new) | 7 | 7 |
+| Setup and playbook screens (Sales, Retention, Dispatch, Quality, Care, Marketing, Recruiter, pricing, coverage, payments setup, standards, All workflows) | Rendered at 1366 and 390 by a new interaction check and inspected. No change beyond the phone tab strip above. | interaction: "setup and playbook screens open at desk and phone widths" | - | - |
+| Recruiter workspace with application preview | Inspected at 1660 wide: thread and composer on the left, preview with Publish on the right. Left unchanged. | interaction: `recruiter-wide` | 7 | 7 |
+| Settings › My notifications, Activity history | Rendered for the first time (new fixtures). At 390 the subjects of recent notices were cut off mid-name; they now wrap to two lines with the full subject as a tooltip. Otherwise left unchanged: the switches, "Always on" locks and delivery chips read clearly at every size. While these two pages rendered, the browser asked for Stripe's script, which this sandbox's network blocks; both pages rendered complete without it. | visual: `settings-notifications`, `settings-activity` (new) | 6.5 | 7 |
 
-Not done in this pass, each still "Awaiting inspection" below: Selestial AI chat; the Sales pipeline and quotes;
-Recruiter applicants and forms; the Dispatch board, schedule lanes and offers; Retention, Quality, Care and
-Marketing sub-screens; Calendar; customer and cleaner records; Finance and Usage; Settings sections other than
+Not done in this pass, each still "Awaiting inspection" below: Sales quotes, follow-ups and booking; Recruiter
+applicants, interviews and forms; the Dispatch schedule lanes, offers and live jobs; Retention and Marketing
+sub-screens; Prospector; Calendar; customer and cleaner records; Finance and Usage; Settings sections other than
 Integrations; the Services builders; the workflow canvas (only rendered by the interaction harness, not
-redesigned); onboarding and setup. Most have no harness fixture yet, so they cannot be rendered deterministically
-without writing one first.
+redesigned); onboarding. Most have no harness fixture yet, so they cannot be rendered deterministically without
+writing one first.
 
-Checks run on this branch after the changes: typecheck clean; lint 0 errors (the same 14 warnings as before, in
-files this pass did not touch); unit tests 5480 passed, 25 skipped; interaction harness 85/85; visual harness
-12-viewport sweep of home, home-office, approvals, clients, integrations, the schedule table and the Dispatch
-playbook (168 captures in light and dark, no overflow or alignment failure); production build succeeded with
-deploy variables unset. Nothing was deployed, and no live provider was called.
+Checks run on this branch after the second pass (chat centring, Care, pipeline, board, Settings): typecheck clean;
+lint 0 errors and 4 warnings, none in files this pass changed; unit tests 5480 passed, 25 skipped; interaction
+harness 86/86, including the new check that opens twelve setup and playbook screens at 1366 and 390; visual harness
+on the thirteen new screens (chat, pipeline, Dispatch board, five Quality screens, two Care screens, two Settings
+screens) at 5 sizes in light and dark, exit 0; production build succeeded with deploy variables unset. The
+12-viewport sweep was run after the first pass only, not repeated for the new screens. Nothing was deployed, and no
+live provider was called. Every fixture name, address and event is invented.
 
 Browsers: Chromium only. WebKit and Firefox are not installed in this environment, and installing Playwright
 browsers is not permitted here. Nothing in this pass is verified in Safari or Firefox.
@@ -44,18 +56,18 @@ browsers is not permitted here. Nothing in this pass is verified in Safari or Fi
 |---|---|---|---|---|
 | `/app` | Home | OverviewScreen | visual | Visually verified (redesigned: decisions and today lead; briefing and agent activity beside) |
 | `/app/agents/chat` | Agent: chat | AgentChatScreen | - | Awaiting inspection |
-| `/app/agents/customer-care` | Agent: customer-care | CareOverviewScreen | interaction | Visually verified (shared brief redesigned; interaction harness) |
-| `/app/agents/customer-care/care-setup` | Agent: customer-care | CareSetupScreen | - | Awaiting inspection |
-| `/app/agents/customer-care/follow-ups` | Agent: customer-care | CareFollowUpsScreen | - | Awaiting inspection |
-| `/app/agents/customer-care/requests` | Agent: customer-care | CareRequestsScreen | - | Awaiting inspection |
-| `/app/agents/dispatch` | Agent: dispatch | DispatchOverviewScreen | interaction | Visually verified (shared brief redesigned; interaction harness) |
+| `/app/agents/customer-care` | Agent: customer-care | CareOverviewScreen | interaction | Visually verified (brief centred in one column; interaction harness) |
+| `/app/agents/customer-care/care-setup` | Agent: customer-care | CareSetupScreen | interaction | Inspected at 1366 and 390 (phone tabs scroll) |
+| `/app/agents/customer-care/follow-ups` | Agent: customer-care | CareFollowUpsScreen | visual | Visually verified (columns aligned; reason wraps) |
+| `/app/agents/customer-care/requests` | Agent: customer-care | CareRequestsScreen | visual | Inspected (no change needed) |
+| `/app/agents/dispatch` | Agent: dispatch | DispatchOverviewScreen | interaction | Visually verified (brief centred in one column; interaction harness) |
 | `/app/agents/dispatch/action-links` | Agent: dispatch | ActionLinksScreen | - | Awaiting inspection |
-| `/app/agents/dispatch/dispatch-board` | Agent: dispatch | DispatchBoardScreen | - | Awaiting inspection |
+| `/app/agents/dispatch/dispatch-board` | Agent: dispatch | DispatchBoardScreen | visual | Visually verified (empty columns narrower) |
 | `/app/agents/dispatch/live-jobs` | Agent: dispatch | LiveJobsScreen | - | Awaiting inspection |
 | `/app/agents/dispatch/offers-coverage` | Agent: dispatch | OffersCoverageScreen | - | Awaiting inspection |
 | `/app/agents/dispatch/playbook` | Agent: dispatch | PlaybookScreen | visual | Visually verified (tab strip wraps; 12 viewports for Dispatch) |
 | `/app/agents/dispatch/schedule` | Agent: dispatch | DispatchScheduleScreen | - | Awaiting inspection: needs a dispatchViews:schedule fixture to render |
-| `/app/agents/marketing` | Agent: marketing | MarketingOverviewScreen | interaction | Visually verified (shared brief redesigned; interaction harness) |
+| `/app/agents/marketing` | Agent: marketing | MarketingOverviewScreen | interaction | Visually verified (brief centred in one column; interaction harness) |
 | `/app/agents/marketing/campaigns` | Agent: marketing | CampaignsScreen | - | Awaiting inspection |
 | `/app/agents/marketing/campaigns/[campaignId]` | Agent: marketing | CampaignBuilder | - | Awaiting inspection |
 | `/app/agents/marketing/content-creative` | Agent: marketing | CreativeStudio | - | Awaiting inspection |
@@ -64,40 +76,40 @@ browsers is not permitted here. Nothing in this pass is verified in Safari or Fi
 | `/app/agents/marketing/playbook` | Agent: marketing | redirect | - | Redirect (no screen) |
 | `/app/agents/marketing/promotions` | Agent: marketing | redirect | - | Redirect (no screen) |
 | `/app/agents/marketing/results` | Agent: marketing | ResultsScreen | - | Awaiting inspection |
-| `/app/agents/marketing/setup` | Agent: marketing | MarketingSetupScreen | - | Awaiting inspection |
+| `/app/agents/marketing/setup` | Agent: marketing | MarketingSetupScreen | interaction | Inspected at 1366 and 390 |
 | `/app/agents/prospector` | Agent: prospector | ProspectorOverviewScreen | - | Awaiting inspection |
 | `/app/agents/prospector/accounts` | Agent: prospector | ProspectorAccountsScreen | - | Awaiting inspection |
 | `/app/agents/prospector/activity` | Agent: prospector | ProspectorActivityScreen | - | Awaiting inspection |
 | `/app/agents/prospector/conversations` | Agent: prospector | ProspectorConversationsScreen | - | Awaiting inspection |
 | `/app/agents/prospector/strategy` | Agent: prospector | ProspectorStrategyScreen | - | Awaiting inspection |
-| `/app/agents/quality` | Agent: quality | QualityOverviewScreen | interaction | Visually verified (shared brief redesigned; interaction harness) |
-| `/app/agents/quality/cases` | Agent: quality | QualityCasesScreen | - | Awaiting inspection |
-| `/app/agents/quality/corrections` | Agent: quality | QualityCorrectionsScreen | - | Awaiting inspection |
-| `/app/agents/quality/insights` | Agent: quality | QualityInsightsScreen | - | Awaiting inspection |
-| `/app/agents/quality/playbook` | Agent: quality | QualityPlaybookScreen | visual | Implemented (shared tab strip wraps); not rendered at every size |
-| `/app/agents/quality/reviews` | Agent: quality | QualityReviewsScreen | - | Awaiting inspection |
-| `/app/agents/quality/standards` | Agent: quality | QualityStandardsScreen | - | Awaiting inspection |
-| `/app/agents/recruiter` | Agent: recruiter | RecruiterOverviewScreen | interaction | Visually verified (shared brief redesigned; interaction harness) |
+| `/app/agents/quality` | Agent: quality | QualityOverviewScreen | interaction | Visually verified (brief centred in one column; interaction harness) |
+| `/app/agents/quality/cases` | Agent: quality | QualityCasesScreen | visual | Inspected (no change needed) |
+| `/app/agents/quality/corrections` | Agent: quality | QualityCorrectionsScreen | visual | Inspected (no change needed) |
+| `/app/agents/quality/insights` | Agent: quality | QualityInsightsScreen | visual | Inspected (no change needed) |
+| `/app/agents/quality/playbook` | Agent: quality | QualityPlaybookScreen | interaction | Inspected at 1366 and 390 (phone tabs scroll) |
+| `/app/agents/quality/reviews` | Agent: quality | QualityReviewsScreen | visual | Inspected (no change needed) |
+| `/app/agents/quality/standards` | Agent: quality | QualityStandardsScreen | visual | Inspected (no change needed) |
+| `/app/agents/recruiter` | Agent: recruiter | RecruiterOverviewScreen | interaction | Visually verified (brief centred in one column; interaction harness) |
 | `/app/agents/recruiter/applicants` | Agent: recruiter | ApplicantsScreen | - | Awaiting inspection |
 | `/app/agents/recruiter/forms` | Agent: recruiter | FormsHome | - | Awaiting inspection |
 | `/app/agents/recruiter/forms/[id]` | Agent: recruiter | FormBuilder | - | Awaiting inspection |
 | `/app/agents/recruiter/hiring-needs` | Agent: recruiter | redirect | - | Redirect (no screen) |
-| `/app/agents/recruiter/hiring-setup` | Agent: recruiter | HiringSetupScreen | - | Implemented (shared tab strip wraps); not rendered at every size |
+| `/app/agents/recruiter/hiring-setup` | Agent: recruiter | HiringSetupScreen | interaction | Inspected at 1366 and 390 (phone tabs scroll) |
 | `/app/agents/recruiter/interviews` | Agent: recruiter | InterviewsScreen | - | Awaiting inspection |
 | `/app/agents/recruiter/offers-agreements` | Agent: recruiter | redirect | - | Redirect (no screen) |
 | `/app/agents/recruiter/onboarding-readiness` | Agent: recruiter | redirect | - | Redirect (no screen) |
 | `/app/agents/recruiter/playbook` | Agent: recruiter | redirect | - | Redirect (no screen) |
 | `/app/agents/recruiter/screening` | Agent: recruiter | redirect | - | Redirect (no screen) |
 | `/app/agents/recruiter/setup` | Agent: recruiter | RecruiterSetupScreen | interaction | Awaiting inspection |
-| `/app/agents/retention` | Agent: retention | RetentionOverviewScreen | interaction | Visually verified (shared brief redesigned; interaction harness) |
+| `/app/agents/retention` | Agent: retention | RetentionOverviewScreen | interaction | Visually verified (brief centred in one column; interaction harness) |
 | `/app/agents/retention/continuity-renewals` | Agent: retention | RetentionContinuityScreen | - | Awaiting inspection |
 | `/app/agents/retention/needs-attention` | Agent: retention | RetentionAttentionScreen | - | Awaiting inspection |
-| `/app/agents/retention/playbook` | Agent: retention | RetentionPlaybookScreen | - | Implemented (shared tab strip wraps); not rendered at every size |
+| `/app/agents/retention/playbook` | Agent: retention | RetentionPlaybookScreen | interaction | Inspected at 1366 and 390 (phone tabs scroll) |
 | `/app/agents/retention/re-engagement` | Agent: retention | RetentionReengagementScreen | - | Awaiting inspection |
 | `/app/agents/retention/recovery` | Agent: retention | RetentionRecoveryScreen | - | Awaiting inspection |
 | `/app/agents/runs` | Agent: runs | RunList | - | Awaiting inspection |
 | `/app/agents/runs/[runId]` | Agent: runs | RunDetail | visual | Awaiting inspection |
-| `/app/agents/sales` | Agent: sales | SalesOverviewScreen | interaction | Visually verified (shared brief redesigned; interaction harness) |
+| `/app/agents/sales` | Agent: sales | SalesOverviewScreen | interaction | Visually verified (brief centred in one column; interaction harness) |
 | `/app/agents/sales/book/[draftId]` | Agent: sales | SalesWorkspace | - | Awaiting inspection |
 | `/app/agents/sales/booking-forms` | Agent: sales | BookingFormsHome | - | Awaiting inspection |
 | `/app/agents/sales/booking-forms/[id]` | Agent: sales | ExperienceBuilder | - | Awaiting inspection |
@@ -105,14 +117,14 @@ browsers is not permitted here. Nothing in this pass is verified in Safari or Fi
 | `/app/agents/sales/follow-ups` | Agent: sales | SalesFollowUpsScreen | - | Awaiting inspection |
 | `/app/agents/sales/internal-booking` | Agent: sales | InternalBookingScreen | - | Awaiting inspection |
 | `/app/agents/sales/new` | Agent: sales | StartDraft | - | Awaiting inspection |
-| `/app/agents/sales/pipeline` | Agent: sales | PipelineScreen | - | Awaiting inspection |
+| `/app/agents/sales/pipeline` | Agent: sales | PipelineScreen | visual | Visually verified (one metrics strip; five stages in view) |
 | `/app/agents/sales/plans/[planId]` | Agent: sales | PlanDetail | - | Awaiting inspection |
 | `/app/agents/sales/playbook` | Agent: sales | SalesPlaybookScreen | visual | Visually verified (tab strip wraps; 12 viewports for Dispatch) |
 | `/app/agents/sales/quotes-proposals` | Agent: sales | QuotesProposalsScreen | - | Awaiting inspection |
 | `/app/agents/sales/setups/[setupId]` | Agent: sales | SetupDetail | - | Awaiting inspection |
 | `/app/agents/team-coordinator` | Agent: team-coordinator | PageHeader | - | Awaiting inspection |
 | `/app/agents/team-coordinator/[tab]` | Agent: team-coordinator | redirect | - | Redirect (no screen) |
-| `/app/agents/workflows` | Agent: workflows | AllWorkflows | interaction | Awaiting inspection |
+| `/app/agents/workflows` | Agent: workflows | AllWorkflows | interaction | Inspected at 1366 and 390 (no change needed) |
 | `/app/agreements` | Agreements | AgreementsOverview | - | Awaiting inspection |
 | `/app/agreements/[id]` | Agreements | AgreementGuard | - | Awaiting inspection |
 | `/app/agreements/all` | Agreements | Library | - | Awaiting inspection |
@@ -124,7 +136,7 @@ browsers is not permitted here. Nothing in this pass is verified in Safari or Fi
 | `/app/agreements/templates/[id]` | Agreements | AgreementGuard | - | Awaiting inspection |
 | `/app/approvals` | Approvals | DecisionsScreen | visual | Inspected; no changes necessary (Phase 1 cards read clearly at every harness size) |
 | `/app/calendar` | Calendar | Skeleton | - | Awaiting inspection |
-| `/app/chat` | Chat | ChatBoundary | - | Awaiting inspection |
+| `/app/chat` | Chat | ChatBoundary | visual | Visually verified (centred empty state like a chat app) |
 | `/app/chat/[id]` | Chat | ChatBoundary | - | Awaiting inspection |
 | `/app/chats` | Chats | ChatBoundary | - | Awaiting inspection |
 | `/app/cleaners` | Cleaners | CleanersScreen | - | Awaiting inspection |
@@ -176,7 +188,7 @@ browsers is not permitted here. Nothing in this pass is verified in Safari or Fi
 | `/app/services/setup` | Services | PricingSetup | - | Awaiting inspection |
 | `/app/services/studio` | Services | PricingStudio | - | Awaiting inspection |
 | `/app/settings` | Settings | SettingsOverview | - | Awaiting inspection |
-| `/app/settings/activity` | Settings | SectionPage | - | Awaiting inspection |
+| `/app/settings/activity` | Settings | SectionPage | visual | Inspected (no change needed) |
 | `/app/settings/agents` | Settings | SectionPage | - | Awaiting inspection |
 | `/app/settings/agreements` | Settings | SectionPage | - | Awaiting inspection |
 | `/app/settings/ai` | Settings | redirect | - | Redirect (no screen) |
@@ -197,7 +209,7 @@ browsers is not permitted here. Nothing in this pass is verified in Safari or Fi
 | `/app/settings/integrations/quo` | Settings | QuoSetupScreen | - | Awaiting inspection |
 | `/app/settings/jobber` | Settings | SectionPage | - | Awaiting inspection |
 | `/app/settings/messaging` | Settings | SectionPage | - | Awaiting inspection |
-| `/app/settings/notifications` | Settings | SectionPage | - | Awaiting inspection |
+| `/app/settings/notifications` | Settings | SectionPage | visual | Visually verified (notice subjects wrap on phones) |
 | `/app/settings/people` | Settings | SectionPage | - | Awaiting inspection |
 | `/app/settings/recruiting` | Settings | redirect | - | Redirect (no screen) |
 | `/app/settings/security` | Settings | SectionPage | - | Awaiting inspection |
