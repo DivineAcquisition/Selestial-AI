@@ -6,11 +6,12 @@
  * company's channels; bookings are made by the booking engine, which checks capacity in the same step.
  */
 import type { Doc } from "../../_generated/dataModel";
+import { threadOfRun } from "../chat/feed";
 import { CONFIRM_BOOKING, FOLLOW_UP, prepareAction, REPLY_AND_QUOTE, sendAction } from "../../lib/sales/actions";
 import { bookingReadiness, whenWords } from "../../lib/sales/agentBooking";
 import { planFollowUp } from "../../lib/sales/agentFollowUps";
 import { load, SALES, view, type Opp } from "../../lib/sales/agentOpportunity";
-import { openTimes, priceOpportunity, quoteService, quoteTotal, reviewReason, saveAgentQuote } from "../../lib/sales/agentQuotes";
+import { LIVE_QUOTES, openTimes, priceOpportunity, quoteService, quoteTotal, reviewReason, saveAgentQuote } from "../../lib/sales/agentQuotes";
 import { FOLLOW_UP_PURPOSES, type ActionKind, type FollowUpPurpose } from "../../lib/sales/agentSchema";
 import { salesSettings } from "../../lib/sales/settings";
 import { formatCents } from "../../lib/services/words";
@@ -22,6 +23,23 @@ const opportunityInput = { type: "object" as const, properties: { opportunityId:
 async function opportunityOf(ctx: ToolCtx, id: unknown): Promise<Opp | null> {
   const row = await own(ctx, "salesOpportunities", id);
   return row ? view(row) : null;
+}
+
+/**
+ * A Sales chat thread remembers the opportunity it worked on and that opportunity's booking draft, so the person
+ * who asked sees the estimate beside the conversation (agentChat.thread `selling`). Only the asking person's own
+ * chat thread, in the run's company, is marked; a feed, a background run or another agent's thread is not.
+ */
+export async function bindSalesThread(ctx: ToolCtx, opportunityId: Doc<"salesOpportunities">["_id"]) {
+  const threadId = threadOfRun(ctx.run);
+  if (!threadId) return;
+  const thread = await ctx.db.get(threadId);
+  if (!thread || thread.companyId !== ctx.run.companyId || thread.agent !== "sales" || thread.kind !== "chat") return;
+  const row = await ctx.db.get(opportunityId);
+  if (!row || row.companyId !== ctx.run.companyId) return;
+  const selling = { opportunityId, ...(row.draftId ? { draftId: row.draftId } : {}) };
+  if (thread.selling?.opportunityId === selling.opportunityId && thread.selling?.draftId === selling.draftId) return;
+  await ctx.db.patch(threadId, { selling });
 }
 
 const NUMBER = String.raw`(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{2}))?`;
@@ -120,6 +138,7 @@ export const SALES_TOOLS: AgentTool[] = [
     async execute(ctx, input) {
       const opportunity = await opportunityOf(ctx, input.opportunityId);
       if (!opportunity) return { ok: false, why: "There is no such opportunity." };
+      await bindSalesThread(ctx, opportunity._id);
       const quote = opportunity.quoteId ? await ctx.db.get(opportunity.quoteId) : null;
       const messages = await ctx.db
         .query("salesMessages")
@@ -157,6 +176,7 @@ export const SALES_TOOLS: AgentTool[] = [
     async execute(ctx, input) {
       const opportunity = await opportunityOf(ctx, input.opportunityId);
       if (!opportunity) return { ok: false, why: "There is no such opportunity." };
+      await bindSalesThread(ctx, opportunity._id);
       const priced = await priceOpportunity(ctx, ctx.company, opportunity);
       if (priced.kind !== "priced") return { ok: true, summary: `Not priced: ${priced.kind}.`, result: priced };
       return { ok: true, summary: `${priced.serviceName}: ${formatCents(priced.pricing.firstCents)}.`, result: { service: priced.serviceName, firstVisitCents: priced.pricing.firstCents, ongoingCents: priced.pricing.ongoingCents ?? null, estimate: priced.outcome === "estimate", bookingKind: priced.bookingKind } };
@@ -172,9 +192,16 @@ export const SALES_TOOLS: AgentTool[] = [
     async execute(ctx, input) {
       const opportunity = await opportunityOf(ctx, input.opportunityId);
       if (!opportunity) return { ok: false, why: "There is no such opportunity." };
+      // A live quote a person saved from the estimate stays: their edits are not re-priced away behind them.
+      const current = opportunity.quoteId ? await ctx.db.get(opportunity.quoteId) : null;
+      if (current?.createdBy && LIVE_QUOTES.includes(current.status)) {
+        await bindSalesThread(ctx, opportunity._id);
+        return { ok: true, summary: `Kept the quote a person saved at ${formatCents(quoteTotal(current))}.`, result: { quoteId: current._id, totalCents: quoteTotal(current), savedByPerson: true } };
+      }
       const priced = await priceOpportunity(ctx, ctx.company, opportunity);
       if (priced.kind !== "priced") return { ok: false, why: priced.kind === "incomplete" ? `Still missing: ${priced.missing.join(", ")}.` : priced.kind === "walkthrough" ? `Needs a walkthrough: ${priced.reasons.join(" ")}` : "No published service prices this request." };
       const saved = await saveAgentQuote(ctx, ctx.company, opportunity, priced, SALES);
+      await bindSalesThread(ctx, opportunity._id);
       const why = reviewReason(ctx.company, await load(ctx, opportunity._id), saved.quote);
       return { ok: true, summary: `Quote saved at ${formatCents(quoteTotal(saved.quote))}.`, result: { quoteId: saved.quote._id, totalCents: quoteTotal(saved.quote), needsOwnerReview: why } };
     },
@@ -207,6 +234,7 @@ export const SALES_TOOLS: AgentTool[] = [
       const opportunity = await opportunityOf(ctx, input.opportunityId);
       const quote = opportunity?.quoteId ? await ctx.db.get(opportunity.quoteId) : null;
       if (!opportunity || !quote) return refuse("Quote", "Prepare a quote first.");
+      if (!LIVE_QUOTES.includes(quote.status)) return refuse("Quote", "This quote was replaced or closed. Prepare a quote first.");
       if (!String(input.body).includes("{link}")) return refuse("Quote", "Put {link} in the message where the quote page goes.");
       const review = await customerSend(ctx, opportunity, [String(input.subject ?? ""), String(input.body)], (first) => `Send ${first} the quote: ${formatCents(quoteTotal(quote))} for ${quoteService(quote)}`);
       const why = quote.approval?.state === "approved" ? null : reviewReason(ctx.company, opportunity, quote);

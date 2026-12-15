@@ -23,6 +23,8 @@ import { PhaseChip } from "./execution-view";
 export const ARTIFACTS = {
   /** Recruiter's private application draft, bound to the thread (api.agentChat.thread recruiting). */
   application: { title: "Hiring application", record: "Open in Application forms" },
+  /** Sales's estimate: the opportunity's booking draft, priced live, against the quote (api.agentChat.thread selling). */
+  estimate: { title: "Estimate", record: "Open full booking" },
   /** What the run's tools showed: records, figures, a chart, pictures (convex/agents/runtime/tool.ts Display). */
   results: { title: "Results", record: null },
   /** The agent's own records that need the owner, from its domain briefing. */

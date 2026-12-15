@@ -187,6 +187,43 @@ export async function checkWorkspaces({ check, base, shots }) {
     },
     { viewport: { width: 1440, height: 900 } },
   );
+  await check(
+    "Sales estimate opens beside the conversation, reprices from an edit and keeps the quote apart until saved",
+    async (page) => {
+      page.setDefaultTimeout(8000);
+      await page.goto(root + "&agent=sales&mode=thread");
+      await page.getByText("Weekend hiring", { exact: true }).waitFor();
+      await page.evaluate(() => {
+        window.__answers["agentChat:thread"] = { ...window.__answers["agentChat:thread"], selling: { opportunityId: "opp1", draftId: "draft1" } };
+        window.__notify();
+      });
+      const panel = page.getByRole("complementary", { name: "Work preview" });
+      const quote = panel.getByRole("region", { name: "Quote", exact: true });
+      await quote.getByText("Saved, not sent").waitFor();
+      assert.match(await quote.innerText(), /Quoted\s*\$240/);
+      assert.equal(await panel.getByRole("link", { name: /Open full booking/ }).getAttribute("href"), "/app/agents/sales/book/draft1");
+      await capture(page, "estimate-quoted");
+      await panel.getByRole("button", { name: "More: Cleaners" }).click();
+      await panel.locator('[data-standing="changed"]').waitFor();
+      assert.match(await quote.innerText(), /Quoted\s*\$240[\s\S]*With your changes\s*\$300[\s\S]*still shows \$240/);
+      const saved = await page.evaluate(() => window.__calls.filter((c) => c.name === "sales:saveDraft").map((c) => [c.args.revision, c.args.body.service.input.crewSize]));
+      assert.deepEqual(saved, [[3, 5]], "one autosave with its revision");
+      await capture(page, "estimate-changed");
+      await quote.getByRole("button", { name: "Save quote at $300" }).click();
+      await panel.locator('[data-standing="matches"]').waitFor();
+      assert.match(await quote.innerText(), /Quoted\s*\$300/);
+      assert.deepEqual(await page.evaluate(() => window.__calls.filter((c) => c.name === "sales:saveQuoteFromDraft").map((c) => c.args)), [{ companyId: "c", draftId: "draft1", revision: 4 }]);
+      await quote.getByRole("button", { name: "Ask Sales to send it" }).click();
+      await page.waitForFunction(() => document.querySelector("textarea")?.value.includes("Send the saved quote"));
+      assert.equal(await page.evaluate(() => window.__calls.filter((c) => c.name === "agentChat:send").length), 0, "asking only fills the composer");
+      await page.evaluate(() => document.documentElement.classList.add("dark"));
+      await capture(page, "estimate-dark");
+      await page.evaluate(() => document.documentElement.classList.remove("dark"));
+      await page.setViewportSize({ width: 390, height: 844 });
+      await capture(page, "estimate-phone");
+    },
+    { viewport: { width: 1440, height: 900 } },
+  );
   for (const [mode, selector] of [
     ["before", "Recruiter finds"],
     ["error", "The owner switched this agent off."],
