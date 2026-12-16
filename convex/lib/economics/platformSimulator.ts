@@ -186,6 +186,17 @@ export function month(input: MonthInput): Month {
   };
 }
 
+/**
+ * A credit pack's margin when its credits are spent on a plan's own work mix: the pack's price against card fees and the
+ * provider cost of that many credits of the mix (all included credits used, so the mix is the plan's at full use).
+ */
+export function packMarginBps(packPlanId: string, b: Basis, mixOfferId = "operate"): number | null {
+  const pack = CREDIT_PACKS.find((row) => row.planId === packPlanId)!;
+  const full = month({ offerId: mixOfferId, basis: b, utilization: 1 });
+  const costPerCredit = full.creditsUsed > 0 ? full.aiCents / full.creditsUsed : 0;
+  return marginBps(pack.priceCents, feeCents(pack.priceCents, PAYMENT_FEES) + Math.round(pack.credits * costPerCredit));
+}
+
 /** The lowest price meeting a target with a month's costs (all included credits used, delivery without support). */
 export function priceForTarget(offerId: string, targetBps: number, b: Basis): number | null {
   const m = month({ offerId, basis: b, utilization: 1 });
@@ -204,7 +215,7 @@ export function creditsForTarget(offerId: string, targetBps: number, b: Basis): 
 
 // ---------------------------------------------------------------- report
 
-const PAID = ["recruiter", "launch", "operate", "operate_early", "expand"] as const;
+const PAID = ["recruiter", "recruiter_intro", "launch", "operate", "operate_early", "expand"] as const;
 const n = (value: number) => Math.round(value).toLocaleString("en-US");
 const table = (head: string[], rows: (string | number)[][]) => [`| ${head.join(" | ")} |`, `| ${head.map(() => "---").join(" | ")} |`, ...rows.map((row) => `| ${row.join(" | ")} |`)].join("\n");
 const TARGET_LIST = [7_000, 7_500, 8_000, 8_500] as const;
@@ -221,7 +232,7 @@ export function renderPlatformReport(): string {
   out.push("");
   out.push("**Every margin below is SIMULATED** from ASSUMED task shapes and volumes priced at verified model rates. None is a measured result, and none shows that a margin has been reached. Real margins come from Staff › Platform Economics once the cost record holds real months.");
   out.push("");
-  out.push("Definitions (docs/economics/03-formulas.md):");
+  out.push("Definitions (docs/economics/05-credit-economics.md):");
   out.push("");
   out.push("- **Gross margin** = (revenue − AI provider cost − payment fees − variable infrastructure) ÷ revenue. Support is excluded, as the owner decided.");
   out.push("- **Incl. support** adds the support allocation. **Fully allocated** adds a share of fixed infrastructure at " + ALLOCATION_COMPANIES + " companies. **After referral** takes the partner commission (" + bpsText(REFERRAL.rateBps) + " of the first " + REFERRAL.paidInvoices + " paid invoices) from gross profit.");
@@ -329,6 +340,10 @@ export function renderPlatformReport(): string {
     const usd = (value: number | null | undefined) => (value === null || value === undefined ? "unknown" : `$${value.toFixed(4)}`);
     return [TASKS[task].label, usd(a.usd?.p50), usd(a.usd?.p90), usd(c.meanUsd), usd(c.usd?.p90), advA.current ?? "unpriced", advA.floor ?? "unknown", advC.floor ?? "unknown", advC.groupOf && advC.groupOf > 1 ? `1 per ${advC.groupOf}` : "", c.label];
   })));
+  out.push("");
+  out.push("Credit packs: gross margin when the credits are spent on Operate's work mix, and on Expand's:");
+  out.push("");
+  out.push(table(["Pack", "Operate mix today", "Operate mix, every lever", "Operate mix, every lever + proposed card", "Expand mix today", "Expand mix, every lever + proposed card"], CREDIT_PACKS.map((pack) => [`$${pack.priceCents / 100} (${n(pack.credits)})`, bpsText(packMarginBps(pack.planId, today)), bpsText(packMarginBps(pack.planId, optimized)), bpsText(packMarginBps(pack.planId, proposed)), bpsText(packMarginBps(pack.planId, today, "expand")), bpsText(packMarginBps(pack.planId, proposed, "expand"))])));
   out.push("");
   const worstToday = worstTaskMarginBps(rateCard(BASELINE_CARD)!, "legacy");
   const worstProposed = worstTaskMarginBps(PROPOSED_RATE_CARDS[0], "routed", levers.costs);

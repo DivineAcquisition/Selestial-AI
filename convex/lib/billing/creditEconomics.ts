@@ -1,5 +1,5 @@
 /**
- * What a credit earns and what each task costs, per credit (docs/economics/07-credit-economics.md). Pure: it reads the
+ * What a credit earns and what each task costs, per credit (docs/economics/08-pricing-recommendations.md). Pure: it reads the
  * live catalog, the in-force card, the simulator's cost assumptions and the registry's verified token rates, and calls
  * nothing. Every number is SIMULATED or ASSUMED until real runs are measured (aiUsage, agentRuns.costMicros).
  *

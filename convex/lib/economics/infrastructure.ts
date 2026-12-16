@@ -1,5 +1,5 @@
 /**
- * How shared infrastructure cost grows with the number of companies (docs/economics/05-infrastructure.md). Fixed bills
+ * How shared infrastructure cost grows with the number of companies (docs/economics/02-provider-cost-registry.md). Fixed bills
  * come from lib/economics/providerPrices.ts; what one company uses of each is ASSUMED until Convex usage can be read
  * (its access token was rejected), and says so. Clerk is UNKNOWN, so every total here is incomplete and marked.
  */

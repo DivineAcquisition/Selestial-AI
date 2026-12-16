@@ -1,6 +1,6 @@
 /**
  * Every way a company can pay Selestial (or not pay), as a financial profile the economics layer can evaluate on its own
- * (docs/economics/04-plan-profiles.md). Read from the live catalog so the two can't drift; nothing here sells, grants or
+ * (docs/economics/08-pricing-recommendations.md). Read from the live catalog so the two can't drift; nothing here sells, grants or
  * changes anything. A row with no revenue is an acquisition cost, never a margin.
  */
 import { APPROVED_INCLUDED_CREDITS, CREDIT_PACKS, EARLY_OFFER, FOUNDING_PARTNER, HOLIDAY_OFFER, OPERATE_TRIAL, PLANS, PLANS_ON_SALE, RECRUITER_FREE, RECRUITER_INTRO, type PlanId } from "../billing/catalog";

@@ -50,7 +50,7 @@ const LEVEL_TIER: Record<Level, Exclude<Tier, "deterministic" | "requested">> = 
 
 /**
  * AGENT_LEVEL2_ECONOMICAL=on runs level 2 (routine sweeps and standard follow-ups) on the economical model, as level 1
- * already runs (docs/economics/07-optimizations.md). Off by default; turn it on only after its quality evaluation passes.
+ * already runs (docs/economics/04-agent-cost-analysis.md). Off by default; turn it on only after its quality evaluation passes.
  * Turning it off is the rollback. It changes the model only: the level's limits, tools and gate stay the same.
  */
 export function levelTier(level: Level, env: Record<string, string | undefined> = process.env): Exclude<Tier, "deterministic" | "requested"> {

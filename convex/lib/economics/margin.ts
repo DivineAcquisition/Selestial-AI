@@ -1,5 +1,5 @@
 /**
- * Platform economics formulas (docs/economics/03-formulas.md). Pure and integer: money is whole cents, rates are basis
+ * Platform economics formulas (docs/economics/05-credit-economics.md). Pure and integer: money is whole cents, rates are basis
  * points (1% = 100 bps). Nothing here rounds a loss away or computes a percentage on zero revenue.
  *
  * Every figure the economics layer shows carries one of five labels, so a simulated saving is never read as a result:

@@ -1,5 +1,5 @@
 /**
- * The cost governor (docs/economics/06-cost-governor.md): watches each company's AI provider cost against the budget its
+ * The cost governor (docs/economics/07-cost-governor.md): watches each company's AI provider cost against the budget its
  * plan leaves at the target margin, and says what it would do. Pure: the decision is here, the record keeping in
  * governorStore.ts.
  *

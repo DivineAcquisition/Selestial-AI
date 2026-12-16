@@ -1,5 +1,5 @@
 /**
- * Staff › Platform Economics (docs/economics/05-staff-workspace.md): one admin-only read of Selestial's own economics.
+ * Staff › Platform Economics (docs/economics/07-cost-governor.md): one admin-only read of Selestial's own economics.
  *
  *  - Plans: every offer's SIMULATED margin today and with every lever on (lib/economics/platformSimulator.ts), its status,
  *    and how many companies are on it now.

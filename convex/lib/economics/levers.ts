@@ -1,7 +1,7 @@
 /**
  * Optimization levers beyond the billing simulator's own (lib/billing/simulatorAssumptions.ts LEVERS), as changes to the
  * simulator's cost assumptions. Each is SIMULATED under ASSUMED shapes, sits behind a flag that is off, and needs its
- * quality evaluation (docs/economics/08-quality-evals.md) to pass before anyone turns it on. A lever is never a result.
+ * quality evaluation (docs/economics/03-model-routing.md) to pass before anyone turns it on. A lever is never a result.
  */
 import { allLevers, type Adjust } from "../billing/simulator";
 import { TASK_COSTS, type CallShape } from "../billing/simulatorAssumptions";

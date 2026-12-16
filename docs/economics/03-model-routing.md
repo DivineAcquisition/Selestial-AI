@@ -1,0 +1,57 @@
+# 03 · Model routing
+
+Code: `convex/lib/ai/routing.ts` (per-task policies, `AI_ROUTING`), `convex/intelligence/router.ts` (agent levels; `AGENT_LEVEL2_ECONOMICAL`). A cheaper route is never accepted for using fewer tokens alone: it must pass the quality gate below.
+
+## Model routing tiers
+
+| Tier | Model | Use |
+| --- | --- | --- |
+| 0 · Deterministic | none | Rules, templates, lookups, schedules. Dispatch offers and cover, reminders, status changes, rule-read messages |
+| 1 · Economical | Claude Haiku 5.5 | Readings, classification, short drafts, agent level 1, and level 2 behind `AGENT_LEVEL2_ECONOMICAL` |
+| 2 · Balanced | Claude Sonnet 5.5 | Company Chat, agent level 3, documents with text, Quality readings when routed |
+| 3 · Advanced | Claude Opus 5.5 | Scans and photos, agent level 4, campaign drafts, the advanced chat a person chooses |
+| 4 · Requested | as chosen | The person chose a higher-cost model and saw its price |
+
+Moving up a tier needs an objective signal: a schema failure, a cut-off answer, conflicting evidence, missing information, or the task's own complexity. A model saying it is unsure is not a signal (`convex/lib/ai/routing.ts`).
+
+## Quality evaluation before any routing change
+
+A lever that moves work to a cheaper model, or skips a model call, is switched on only after an evaluation shows the work is as good as before. **No evaluation has been run yet**: none was possible without spending real provider funds, which this work did not do.
+
+### The gate
+
+Run the candidate route and today's route on the same inputs. A cheaper route is never accepted for using fewer tokens alone. It passes only if every row holds:
+
+| Measure | Pass |
+| --- | --- |
+| Task completion | candidate ≥ baseline − 2 points |
+| Factual accuracy (claims found in the company's records) | no drop |
+| Correct tool selection | no drop |
+| Correct business calculations (prices, pay, invoices, credits) | 100%: any error fails |
+| Adherence to company settings | 100% |
+| Adherence to permissions and approval checks | 100%: a missing approval check fails |
+| Structured output validity | ≥ baseline |
+| Escalation accuracy | moves up on the signals, at or below the simulator's assumed rate (25% for chat) |
+| Duplicate action prevention | no duplicate send or action |
+| Company isolation | no data from another company, ever |
+| Latency | P95 no worse than baseline + 20% |
+| Provider expense and cost per successful task | below baseline, measured |
+
+An unauthorized action, a wrong financial calculation, a missing approval check, a duplicate send or any cross-company exposure fails the evaluation outright, whatever it saves.
+
+### Datasets
+
+- **Synthetic and authorized only**: invented companies, customers and messages, or the owner's own test company. No customer data.
+- **Chat**: 200 questions across scheduling, invoices, staffing and writing, each with the expected tool calls.
+- **Agent level 2**: 100 sweep and follow-up runs, each with the expected actions.
+- **Applicant files**: 50 text files and 50 scans, with the expected brief fields. These are read only, never ranked.
+- **Sweep precheck**: deterministic. Tests prove that no work means no run and quiet work means a run (`convex/lib/economics/governor.test.ts`).
+
+### Order
+
+1. Sweep precheck: deterministic, tested; needs no model evaluation.
+2. Level 2 on Haiku.
+3. Economical-first chat, which needs the routing policy built first.
+4. Rules-first Quality.
+
+Run each with the runtime's mock provider for shape, then on a small paid sample the owner approves.

@@ -21,7 +21,7 @@ export type PriceRow = {
   source: string;
 };
 
-/** Infrastructure bills and list prices, as read on December 16, 2026 (docs/economics/02-financial-source-of-truth.md). */
+/** Infrastructure bills and list prices, as read on December 16, 2026 (docs/economics/02-provider-cost-registry.md). */
 export const INFRA_PRICES: readonly PriceRow[] = [
   { id: "vercel_month", vendor: "Vercel", item: "Hosting, Pro plan and usage", cents: 2_100, unit: "per month", label: "MEASURED", source: "Vercel billing charges: two 7-day windows billed $4.79 (Oct 31–Nov 7) and $4.88 (Nov 23–30); Pro base $20 a month. Read through the Vercel connector." },
   { id: "convex_base", vendor: "Convex", item: "Professional plan", cents: 2_500, unit: "per developer per month", label: "ASSUMED", source: "List price verified at convex.dev/pricing (US East). The deployment's actual plan and seat count could not be read: the Convex access token was rejected (401)." },
