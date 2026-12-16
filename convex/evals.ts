@@ -7,6 +7,8 @@
 import { v } from "convex/values";
 
 import { internalAction } from "./_generated/server";
+// Installs the presenter demo's network firewall: on a demo deployment no evaluation reaches a model provider.
+import "./lib/presenter/identity";
 import { agentProvider } from "./agents/runtime/providers";
 import { envWith } from "./lib/ai/claudeRoute";
 import { tierModel } from "./lib/ai/routing";
