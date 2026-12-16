@@ -330,9 +330,10 @@ async function recordRuntimeUsage(
     // The estimate comes from the provider's rates, worked out where the reply arrived; recordUsage only files it.
     model: { provider: via as ModelEntry["provider"], model, rates: { inputPerMTok: null, outputPerMTok: null } },
     units: usage,
+    estimatedMicros: turn.estimatedMicros ?? null,
     outcome: "ok",
   });
-  await ctx.db.patch(id, { estimatedMicros: turn.estimatedMicros ?? null, agent: run.agent, task: "agent_run", rateVersion: turn.estimatedMicros == null ? undefined : RATES_VERSION });
+  await ctx.db.patch(id, { agent: run.agent, task: "agent_run", rateVersion: turn.estimatedMicros == null ? undefined : RATES_VERSION });
 }
 
 /** One tool call through the gate. */

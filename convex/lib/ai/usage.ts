@@ -3,6 +3,7 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { userError } from "../errors";
 import { estimateMicros, type Capability, type ModelEntry } from "./registry";
+import { observeCost } from "../economics/governorStore";
 import type { Feature } from "./schema";
 
 export type UsageInput = {
@@ -16,6 +17,8 @@ export type UsageInput = {
   units: { inputTokens?: number; outputTokens?: number; cacheReadTokens?: number; cacheWriteTokens?: number; images?: number; videoSeconds?: number; audioSeconds?: number; resolution?: string };
   raw?: unknown;
   reconciledMicros?: number;
+  /** An estimate the caller already worked out (the agent runtime prices with its provider's rates). Null: unknown. */
+  estimatedMicros?: number | null;
   outcome: "ok" | "error" | "uncertain";
   errorKind?: string;
 };
@@ -38,7 +41,8 @@ export async function recordUsage(ctx: MutationCtx, input: UsageInput): Promise<
           ? null
           : Math.round((input.units.audioSeconds / 3600) * perAudioHour * 1e6)
         : null;
-  return ctx.db.insert("aiUsage", {
+  const estimatedMicros = input.estimatedMicros !== undefined ? input.estimatedMicros : (tokenEstimate ?? mediaEstimate);
+  const id = await ctx.db.insert("aiUsage", {
     companyId: input.companyId,
     memberId: input.memberId,
     feature: input.feature,
@@ -48,13 +52,16 @@ export async function recordUsage(ctx: MutationCtx, input: UsageInput): Promise<
     runId: input.runId,
     jobId: input.jobId,
     units: input.units,
-    estimatedMicros: tokenEstimate ?? mediaEstimate,
+    estimatedMicros,
     reconciledMicros: input.reconciledMicros,
     raw: input.raw === undefined ? undefined : JSON.stringify(input.raw).slice(0, 4000),
     outcome: input.outcome,
     errorKind: input.errorKind,
     at: Date.now(),
   });
+  // The cost governor's running month (off by default: COST_GOVERNOR). A row the caller re-prices later is counted as first estimated.
+  await observeCost(ctx, input.companyId, estimatedMicros);
+  return id;
 }
 
 /**

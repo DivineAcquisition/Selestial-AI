@@ -48,6 +48,16 @@ export const LEVEL_LIMITS: Record<Level, { maxSteps: number; maxCostMicros: numb
 
 const LEVEL_TIER: Record<Level, Exclude<Tier, "deterministic" | "requested">> = { 1: "economical", 2: "balanced", 3: "balanced", 4: "advanced" };
 
+/**
+ * AGENT_LEVEL2_ECONOMICAL=on runs level 2 (routine sweeps and standard follow-ups) on the economical model, as level 1
+ * already runs (docs/economics/07-optimizations.md). Off by default; turn it on only after its quality evaluation passes.
+ * Turning it off is the rollback. It changes the model only: the level's limits, tools and gate stay the same.
+ */
+export function levelTier(level: Level, env: Record<string, string | undefined> = process.env): Exclude<Tier, "deterministic" | "requested"> {
+  if (level === 2 && env.AGENT_LEVEL2_ECONOMICAL?.trim().toLowerCase() === "on") return "economical";
+  return LEVEL_TIER[level];
+}
+
 /** Events whose consequences reach a customer relationship or the schedule: they start at Strategic. */
 const STRATEGIC_EVENTS = new Set(["care_request.opened", "care_request.needs_attention", "retention_case.opened", "retention_signal.raised", "assignment.declined", "assignment.no_show_suspected"]);
 /** Events that only need a read and a short answer. */
@@ -107,7 +117,7 @@ export function levelFor(input: RouteInput): { level: Level; why: string } {
  */
 export function routeRun(input: RouteInput, env: Record<string, string | undefined> = process.env): Route {
   const { level, why } = levelFor(input);
-  const tier = LEVEL_TIER[level];
+  const tier = levelTier(level, env);
   const entry = tierModel(tier);
   const provider = agentProviderName(env);
   const pinned = Boolean(env.AGENT_LLM_MODEL?.trim() || (provider === "openrouter" && env.OPENROUTER_AGENT_MODEL?.trim()));

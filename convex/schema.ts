@@ -11,6 +11,7 @@ import { calendarTables } from "./lib/calendar/schema";
 import { cleanersSettingsValidator, cleanersTables, engagementValidator } from "./lib/cleaners/schema";
 import { googleTables } from "./lib/google/schema";
 import { aiTables } from "./lib/ai/schema";
+import { governorTables } from "./lib/economics/schema";
 import { knowledgeTables } from "./lib/knowledge/schema";
 import { billingTables, cancellationTables } from "./lib/billing/schema";
 import { demoTables } from "./lib/demo/schema";
@@ -368,6 +369,8 @@ export default defineSchema({
   ...complianceTables,
   // ── Business texting setup (convex/lib/texting/schema.ts) ────────────────────────────────────────
   ...textingTables,
+  // ── The cost governor (convex/lib/economics/governor.ts): internal margin control, never an entitlement ──
+  ...governorTables,
   /** Key health runs (convex/keyHealth.ts): whether each provider key works. Verdicts and short words only, never a key. */
   keyChecks: defineTable({
     startedAt: v.number(),

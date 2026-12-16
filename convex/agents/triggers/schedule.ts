@@ -10,6 +10,7 @@ import { internalMutation } from "../../_generated/server";
 import type { Agent } from "../../lib/statuses";
 import { enqueueAgentRun } from "../runtime/runs";
 import { dayOf, eventsOnByDefault } from "../runtime/settings";
+import { sweepMayStart } from "./sweepGate";
 
 export const DAILY_SWEEPS: Partial<Record<Agent, string>> = {
   sales: "Daily follow-up check. List the opportunities waiting on the company (list_waiting_opportunities), read each, and follow up where it fits. Leave the rest.",
@@ -26,6 +27,7 @@ export const daily = internalMutation({
     for (const row of rows) {
       const goal = row.enabled ? DAILY_SWEEPS[row.agent] : undefined;
       if (!goal) continue;
+      if (!(await sweepMayStart(ctx, row.companyId, row.agent, now))) continue;
       const queued = await enqueueAgentRun(ctx, { companyId: row.companyId, agent: row.agent, trigger: { kind: "schedule", name: `daily:${row.agent}` }, entityKey: `sweep:${row.agent}`, dedupKey: `sweep:${row.agent}:${day}`, goal });
       if (queued && queued.outcome === "started") started += 1;
     }
@@ -46,6 +48,7 @@ export const sweepBatch = internalMutation({
     for (const company of page.page) {
       if (company.deletedAt !== undefined || company.closingAt !== undefined) continue;
       for (const [agent, goal] of Object.entries(DAILY_SWEEPS) as [Agent, string][]) {
+        if (!(await sweepMayStart(ctx, company._id, agent, Date.now()))) continue;
         const queued = await enqueueAgentRun(ctx, { companyId: company._id, agent, trigger: { kind: "schedule", name: `daily:${agent}` }, entityKey: `sweep:${agent}`, dedupKey: `sweep:${agent}:${args.day}`, goal });
         if (queued && queued.outcome === "started") started += 1;
       }
