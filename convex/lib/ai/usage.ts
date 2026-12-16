@@ -13,7 +13,7 @@ export type UsageInput = {
   model: Pick<ModelEntry, "provider" | "model" | "rates">;
   runId?: Id<"chatRuns">;
   jobId?: Id<"mediaJobs">;
-  units: { inputTokens?: number; outputTokens?: number; cacheReadTokens?: number; images?: number; videoSeconds?: number; audioSeconds?: number; resolution?: string };
+  units: { inputTokens?: number; outputTokens?: number; cacheReadTokens?: number; cacheWriteTokens?: number; images?: number; videoSeconds?: number; audioSeconds?: number; resolution?: string };
   raw?: unknown;
   reconciledMicros?: number;
   outcome: "ok" | "error" | "uncertain";
@@ -21,7 +21,7 @@ export type UsageInput = {
 };
 
 export async function recordUsage(ctx: MutationCtx, input: UsageInput): Promise<Id<"aiUsage">> {
-  const tokenEstimate = input.units.inputTokens !== undefined || input.units.outputTokens !== undefined ? estimateMicros(input.model as ModelEntry, input.units) : null;
+  const tokenEstimate = input.units.inputTokens !== undefined || input.units.outputTokens !== undefined || input.units.cacheReadTokens !== undefined || input.units.cacheWriteTokens !== undefined ? estimateMicros(input.model as ModelEntry, input.units) : null;
   const perImage = input.model.rates.perImage;
   const perSecond = input.model.rates.perVideoSecond;
   const perAudioHour = input.model.rates.perAudioHour;

@@ -10,6 +10,7 @@
  *
  * A new provider is one adapter file plus a case in providers/index.ts.
  */
+import { estimateMicros, type ModelEntry, type Rates } from "../../lib/ai/registry";
 
 export type ToolCall = { id: string; name: string; input: unknown };
 
@@ -42,7 +43,12 @@ export type LLMReply = {
   stop: "end" | "tool_use" | "max_tokens" | "refusal";
   text: string;
   toolCalls: ToolCall[];
-  usage: { inputTokens: number; outputTokens: number };
+  /**
+   * `inputTokens` is the whole prompt, cached parts included. `cacheReadTokens` and `cacheWriteTokens` say how much
+   * of it was read from or written to the provider's prompt cache, which are priced differently; unset when the
+   * provider does not say.
+   */
+  usage: { inputTokens: number; outputTokens: number; cacheReadTokens?: number; cacheWriteTokens?: number };
   model: string;
 };
 
@@ -51,7 +57,7 @@ export interface LLMProvider {
   readonly name: string;
   readonly model: string;
   /** USD per million tokens, for the cost estimate and budgets. Null: unknown, counted as zero and shown as unknown. */
-  readonly rates: { inputPerMTok: number | null; outputPerMTok: number | null };
+  readonly rates: Rates;
   chat(request: LLMRequest): Promise<LLMReply>;
 }
 
@@ -65,8 +71,30 @@ export class ProviderError extends Error {
   }
 }
 
-/** Estimated cost of one reply in millionths of a dollar. */
-export function costMicros(rates: LLMProvider["rates"], usage: LLMReply["usage"]): number {
+/** The reply's usage split the way the provider prices it: uncached input, cache reads, cache writes, output. */
+export function pricedUsage(usage: LLMReply["usage"]) {
+  const cacheReadTokens = Math.max(0, usage.cacheReadTokens ?? 0);
+  const cacheWriteTokens = Math.max(0, usage.cacheWriteTokens ?? 0);
+  return { inputTokens: Math.max(0, usage.inputTokens - cacheReadTokens - cacheWriteTokens), outputTokens: usage.outputTokens, cacheReadTokens, cacheWriteTokens };
+}
+
+/**
+ * Estimated cost of one reply in millionths of a dollar, or null when a rate it needs is unknown. The cost record
+ * (aiUsage) keeps the null; it is never written down as zero.
+ */
+export function estimatedCostMicros(rates: Rates, usage: LLMReply["usage"]): number | null {
+  if (rates.inputPerMTok == null) return null;
+  return estimateMicros({ rates } as ModelEntry, pricedUsage(usage));
+}
+
+/**
+ * Cost of one reply for the run's own budget, in millionths of a dollar. Cache-aware when the rates are known.
+ * When a rate is unknown the known parts still count and the unknown part counts as zero (the run's budget can
+ * only use what is known); the cost record keeps the unknown as unknown (`estimatedCostMicros`).
+ */
+export function costMicros(rates: Rates, usage: LLMReply["usage"]): number {
+  const estimate = estimatedCostMicros(rates, usage);
+  if (estimate !== null) return estimate;
   const input = (rates.inputPerMTok ?? 0) * usage.inputTokens;
   const output = (rates.outputPerMTok ?? 0) * usage.outputTokens;
   // rate is $ per 1e6 tokens, so rate * tokens is already micro-dollars.

@@ -15,7 +15,7 @@ export { agentProviderName };
 function ratesFor(model: string): LLMProvider["rates"] {
   const entry = REGISTRY.chat.primary;
   const known = model === entry.model || openRouterModelId(entry.model) === model ? entry : (knownModel("anthropic", model) ?? knownModel("openrouter", model) ?? anthropicEntryFor(model));
-  return known ? { inputPerMTok: known.rates.inputPerMTok, outputPerMTok: known.rates.outputPerMTok } : { inputPerMTok: null, outputPerMTok: null };
+  return known ? { ...known.rates } : { inputPerMTok: null, outputPerMTok: null };
 }
 
 /** The registry's Anthropic model behind an OpenRouter id ("anthropic/claude-haiku-5.5"): OpenRouter passes its price through. */

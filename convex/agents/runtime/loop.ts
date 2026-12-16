@@ -21,7 +21,9 @@ import { relatedMemory } from "../memory/embed";
 import { MEMORY_RULE, memoryLine, recentMemory } from "../memory/store";
 import { logStep, REPEATS_TO_STOP, runToolCall } from "./gate";
 import { actionLabel, innerCall, pastTense } from "./stepWords";
-import { costMicros, ProviderError, type ImageRef, type LLMMessage } from "./provider";
+import { costMicros, estimatedCostMicros, pricedUsage, ProviderError, type ImageRef, type LLMMessage } from "./provider";
+import { recordUsage } from "../../lib/ai/usage";
+import { RATES_VERSION, type ModelEntry } from "../../lib/ai/registry";
 import { agentContext } from "../../intelligence/context";
 import { chargeLapsed, openRunCharge, reserveRunCharge, settleRunCharge } from "../../intelligence/charging";
 import { isSetupRun } from "../tools/configuration";
@@ -266,13 +268,19 @@ export const recordTurn = internalMutation({
     toolCalls: v.array(v.object({ id: v.string(), name: v.string() })),
     inputTokens: v.number(),
     outputTokens: v.number(),
+    /** How much of inputTokens was read from or written to the prompt cache. */
+    cacheReadTokens: v.optional(v.number()),
+    cacheWriteTokens: v.optional(v.number()),
     costMicros: v.number(),
+    /** The cost record's estimate: null when a rate it needs is unknown (costMicros counts that part as zero). */
+    estimatedMicros: v.optional(v.union(v.number(), v.null())),
     provider: v.string(),
     model: v.string(),
   },
   handler: async (ctx, args) => {
     const run = await ctx.db.get(args.runId);
     if (!run) return;
+    await recordRuntimeUsage(ctx, run, args);
     const index = run.steps;
     await ctx.db.insert("agentRunSteps", {
       companyId: run.companyId,
@@ -301,6 +309,31 @@ export const recordTurn = internalMutation({
     await bumpUsage(ctx, run.companyId, run.agent, Date.now(), { costMicros: args.costMicros });
   },
 });
+
+/**
+ * The turn's row in Selestial's cost record (aiUsage), so staff economics sees runtime agent work beside chat and
+ * metered agent calls. The stand-in model (mock) costs nothing real and is not recorded. Unknown stays unknown.
+ */
+async function recordRuntimeUsage(
+  ctx: MutationCtx,
+  run: Doc<"agentRuns">,
+  turn: { inputTokens: number; outputTokens: number; cacheReadTokens?: number; cacheWriteTokens?: number; estimatedMicros?: number | null; provider: string; model: string },
+) {
+  if (turn.provider === "mock") return;
+  const usage = pricedUsage(turn);
+  const via = turn.model.startsWith("openrouter:") ? "openrouter" : turn.provider;
+  const model = turn.model.replace(/^openrouter:/, "");
+  const id = await recordUsage(ctx, {
+    companyId: run.companyId,
+    feature: "agent_work",
+    capability: "chat",
+    // The estimate comes from the provider's rates, worked out where the reply arrived; recordUsage only files it.
+    model: { provider: via as ModelEntry["provider"], model, rates: { inputPerMTok: null, outputPerMTok: null } },
+    units: usage,
+    outcome: "ok",
+  });
+  await ctx.db.patch(id, { estimatedMicros: turn.estimatedMicros ?? null, agent: run.agent, task: "agent_run", rateVersion: turn.estimatedMicros == null ? undefined : RATES_VERSION });
+}
 
 /** One tool call through the gate. */
 export const callTool = internalMutation({
@@ -398,7 +431,10 @@ export const run = internalAction({
         toolCalls: reply.toolCalls.map((call) => ({ id: call.id, name: innerCall(call.name, call.input).name })),
         inputTokens: reply.usage.inputTokens,
         outputTokens: reply.usage.outputTokens,
+        cacheReadTokens: reply.usage.cacheReadTokens,
+        cacheWriteTokens: reply.usage.cacheWriteTokens,
         costMicros: costMicros(provider.rates, reply.usage),
+        estimatedMicros: estimatedCostMicros(provider.rates, reply.usage),
         provider: provider.name,
         model: reply.model,
       });

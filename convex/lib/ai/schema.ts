@@ -40,6 +40,8 @@ export const aiTables = {
       inputTokens: v.optional(v.number()),
       outputTokens: v.optional(v.number()),
       cacheReadTokens: v.optional(v.number()),
+      /** Tokens written to the prompt cache, priced above plain input. Absent on rows recorded before December 16, 2026. */
+      cacheWriteTokens: v.optional(v.number()),
       images: v.optional(v.number()),
       videoSeconds: v.optional(v.number()),
       audioSeconds: v.optional(v.number()),

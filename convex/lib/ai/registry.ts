@@ -54,7 +54,21 @@ export const CAPABILITIES = [
 ] as const;
 export type Capability = (typeof CAPABILITIES)[number];
 
-export type Rates = { inputPerMTok: number | null; outputPerMTok: number | null; cacheReadPerMTok?: number | null; perImage?: number | null; perVideoSecond?: number | null; perAudioHour?: number | null };
+export type Rates = {
+  inputPerMTok: number | null;
+  outputPerMTok: number | null;
+  cacheReadPerMTok?: number | null;
+  /** Writing a prefix to the 5-minute prompt cache. Unset: unknown, so a call that wrote to the cache has an unknown cost. */
+  cacheWritePerMTok?: number | null;
+  /**
+   * Higher prices for a request whose whole prompt (uncached input, cache reads and cache writes) is above `aboveInputTokens`
+   * (Claude Haiku 5.5 above 100,000 tokens). The whole request is priced at these rates, as the provider bills it.
+   */
+  longContext?: { aboveInputTokens: number; inputPerMTok: number; outputPerMTok: number; cacheReadPerMTok: number; cacheWritePerMTok: number };
+  perImage?: number | null;
+  perVideoSecond?: number | null;
+  perAudioHour?: number | null;
+};
 
 export type ModelEntry = {
   provider: Provider;
@@ -92,11 +106,14 @@ export type CapabilityEntry = {
 };
 
 const VERIFIED_ON = "2026-11-16";
+/** Anthropic's prices were read again on this date, with cache writes and Haiku's long-context prices (docs/economics/02-provider-cost-registry.md). */
+const ANTHROPIC_PRICES_ON = "2026-12-16";
+const anthropicPrices = (how: string): ModelEntry["verification"] => ({ state: "verified", on: ANTHROPIC_PRICES_ON, how: `${how}; prices from platform.claude.com/docs/en/about-claude/pricing` });
 const docs = (how: string): ModelEntry["verification"] => ({ state: "verified", on: VERIFIED_ON, how });
 const unverified = (how: string): ModelEntry["verification"] => ({ state: "unverified", on: null, how });
 
 /** Names the published rates below. Change it whenever a rate changes, so a cost estimated earlier says which rates it used. */
-export const RATES_VERSION = "rates-2026-11-16";
+export const RATES_VERSION = "rates-2026-12-16";
 
 /** The model entry Selestial knows for a provider's model ID, for its published rates. Null when it isn't one. */
 export function knownModel(provider: string, model: string): ModelEntry | null {
@@ -116,9 +133,15 @@ export function capabilityOf(provider: string, model: string): Capability | null
   return null;
 }
 
-const SONNET: ModelEntry = { provider: "anthropic", model: "claude-sonnet-5-5", verification: docs("Anthropic model overview and SDK reference"), rates: { inputPerMTok: 2, outputPerMTok: 10, cacheReadPerMTok: 0.1 }, timeoutMs: 120_000 };
-const HAIKU: ModelEntry = { provider: "anthropic", model: "claude-haiku-5-5", verification: docs("Anthropic model overview"), rates: { inputPerMTok: 0.1, outputPerMTok: 0.5 }, timeoutMs: 60_000 };
-const OPUS: ModelEntry = { provider: "anthropic", model: "claude-opus-5-5", verification: docs("Anthropic model overview"), rates: { inputPerMTok: 4, outputPerMTok: 20, cacheReadPerMTok: 0.2 }, timeoutMs: 180_000 };
+const SONNET: ModelEntry = { provider: "anthropic", model: "claude-sonnet-5-5", verification: anthropicPrices("Anthropic model overview and SDK reference"), rates: { inputPerMTok: 2, outputPerMTok: 10, cacheReadPerMTok: 0.1, cacheWritePerMTok: 2.5 }, timeoutMs: 120_000 };
+const HAIKU: ModelEntry = {
+  provider: "anthropic",
+  model: "claude-haiku-5-5",
+  verification: anthropicPrices("Anthropic model overview"),
+  rates: { inputPerMTok: 0.1, outputPerMTok: 0.5, cacheReadPerMTok: 0.01, cacheWritePerMTok: 0.125, longContext: { aboveInputTokens: 100_000, inputPerMTok: 0.5, outputPerMTok: 2.5, cacheReadPerMTok: 0.05, cacheWritePerMTok: 0.625 } },
+  timeoutMs: 60_000,
+};
+const OPUS: ModelEntry = { provider: "anthropic", model: "claude-opus-5-5", verification: anthropicPrices("Anthropic model overview"), rates: { inputPerMTok: 4, outputPerMTok: 20, cacheReadPerMTok: 0.2, cacheWritePerMTok: 5 }, timeoutMs: 180_000 };
 
 /**
  * OpenRouter answers chat when the chosen model's own provider is down or rate limited (never after a
@@ -334,10 +357,26 @@ export function resolve(capability: Capability, override?: Override | null): Res
   return { ready: true, entry, model: entry.primary, fallbacks };
 }
 
-/** An estimate in micro-dollars from published token rates. Null when a rate is unknown. */
-export function estimateMicros(model: ModelEntry, usage: { inputTokens?: number; outputTokens?: number; cacheReadTokens?: number }): number | null {
-  const { inputPerMTok, outputPerMTok, cacheReadPerMTok } = model.rates;
-  if (inputPerMTok === null || (usage.outputTokens && outputPerMTok === null)) return null;
-  const micros = (usage.inputTokens ?? 0) * inputPerMTok + (usage.outputTokens ?? 0) * (outputPerMTok ?? 0) + (usage.cacheReadTokens ?? 0) * (cacheReadPerMTok ?? inputPerMTok);
+/**
+ * An estimate in micro-dollars from published token rates. Null when a rate is unknown.
+ *
+ * `inputTokens` is the uncached input (the provider's own `input_tokens`); cache reads and cache writes are separate. A
+ * cache read without its own rate is priced at the input rate (an over-estimate, never an under-estimate); a cache write
+ * without a known write rate makes the whole estimate unknown, because a write costs more than plain input.
+ */
+export function estimateMicros(model: ModelEntry, usage: { inputTokens?: number; outputTokens?: number; cacheReadTokens?: number; cacheWriteTokens?: number }): number | null {
+  const input = usage.inputTokens ?? 0;
+  const output = usage.outputTokens ?? 0;
+  const read = usage.cacheReadTokens ?? 0;
+  const write = usage.cacheWriteTokens ?? 0;
+  const long = model.rates.longContext && input + read + write > model.rates.longContext.aboveInputTokens ? model.rates.longContext : null;
+  const inputPerMTok = long ? long.inputPerMTok : model.rates.inputPerMTok;
+  const outputPerMTok = long ? long.outputPerMTok : model.rates.outputPerMTok;
+  const cacheReadPerMTok = long ? long.cacheReadPerMTok : model.rates.cacheReadPerMTok;
+  const cacheWritePerMTok = long ? long.cacheWritePerMTok : model.rates.cacheWritePerMTok;
+  if (inputPerMTok === null || (output && outputPerMTok === null)) return null;
+  if (write && (cacheWritePerMTok === null || cacheWritePerMTok === undefined)) return null;
+  // Rates are dollars per million tokens, so rate × tokens is already micro-dollars.
+  const micros = input * inputPerMTok + output * (outputPerMTok ?? 0) + read * (cacheReadPerMTok ?? inputPerMTok) + write * (cacheWritePerMTok ?? 0);
   return Math.round(micros);
 }
