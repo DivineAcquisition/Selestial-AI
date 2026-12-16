@@ -42,6 +42,7 @@ const BACKEND_CRITICAL =
  */
 export const DOCS_READ_BY_CODE = new Map([
   ["docs/billing/07-plan-simulation.md", "the billing simulation report, checked by convex/lib/billing/simulator.test.ts"],
+  ["docs/economics/06-plan-margin-simulation.md", "the platform margin simulation report, checked by convex/lib/economics/platformSimulator.test.ts"],
   ["docs/operations/", "the runbooks, read and cross-checked by scripts/runbooks.test.mjs"],
 ]);
 const readByCode = (p) => {
