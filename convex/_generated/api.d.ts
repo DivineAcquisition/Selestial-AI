@@ -159,6 +159,7 @@ import type * as emailAdmin from "../emailAdmin.js";
 import type * as emailDomains from "../emailDomains.js";
 import type * as emailInbound from "../emailInbound.js";
 import type * as enterprise from "../enterprise.js";
+import type * as evals from "../evals.js";
 import type * as events from "../events.js";
 import type * as expenseReading from "../expenseReading.js";
 import type * as expenses from "../expenses.js";
@@ -547,6 +548,7 @@ import type * as lib_email_templates_shared from "../lib/email/templates/shared.
 import type * as lib_email_trustRequest from "../lib/email/trustRequest.js";
 import type * as lib_environment from "../lib/environment.js";
 import type * as lib_errors from "../lib/errors.js";
+import type * as lib_evals_level2 from "../lib/evals/level2.js";
 import type * as lib_eventWords from "../lib/eventWords.js";
 import type * as lib_events from "../lib/events.js";
 import type * as lib_executionLifecycle from "../lib/executionLifecycle.js";
@@ -1406,6 +1408,7 @@ declare const fullApi: ApiFromModules<{
   emailDomains: typeof emailDomains;
   emailInbound: typeof emailInbound;
   enterprise: typeof enterprise;
+  evals: typeof evals;
   events: typeof events;
   expenseReading: typeof expenseReading;
   expenses: typeof expenses;
@@ -1794,6 +1797,7 @@ declare const fullApi: ApiFromModules<{
   "lib/email/trustRequest": typeof lib_email_trustRequest;
   "lib/environment": typeof lib_environment;
   "lib/errors": typeof lib_errors;
+  "lib/evals/level2": typeof lib_evals_level2;
   "lib/eventWords": typeof lib_eventWords;
   "lib/events": typeof lib_events;
   "lib/executionLifecycle": typeof lib_executionLifecycle;
