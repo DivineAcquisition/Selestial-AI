@@ -18,6 +18,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { addMember, company, NOW, start, type T } from "../tests/harness";
 import { api, internal } from "./_generated/api";
+import type { Doc } from "./_generated/dataModel";
 import { SCOPE } from "./lib/google/features";
 import { retrieve, type Reader } from "./lib/knowledge/retrieve";
 
@@ -132,8 +133,8 @@ describe("Google Sheets as data agents look up", () => {
     const s = await setup(true);
     // Read with Google Sheets' own connection: Drive was never connected.
     expect(s.jobs).toHaveLength(1);
-    const connection = await s.t.run((ctx) => ctx.db.get(s.jobs[0].connectionId));
-    expect(connection?.feature).toBe("sheets");
+    const connection = await s.t.run((ctx) => ctx.db.get(s.jobs[0].connectionId!));
+    expect((connection as Doc<"googleConnections"> | null)?.feature).toBe("sheets");
     expect(calls.some((u) => u.includes(`/files/${SPREADSHEET}/export`))).toBe(true);
 
     // Trusted: drafted by sheet, as a reference entry, and approved in the Owner's name without a review.
