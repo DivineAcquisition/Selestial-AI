@@ -60,6 +60,7 @@ export const CHECKS = [
   "plan_payments",
   "file_checks",
   "scheduled_functions",
+  "usage_cost",
 ] as const;
 export type Check = (typeof CHECKS)[number];
 export const checkValidator = literals(CHECKS);
@@ -102,6 +103,8 @@ export const KINDS = [
   "messaging_unmetered",
   "early_offer_switch",
   "billing_dispute",
+  // A company's AI cost this month near or past its margin budget (lib/economics/governor.ts). Staff only.
+  "usage_cost_high",
   // Paying Selestial's own invoices from the billing workspace (convex/billingWorkspace.ts).
   "plan_payment_unconfirmed",
   "plan_payment_processing_long",
@@ -169,6 +172,7 @@ export const KIND_LABELS: Record<Kind, string> = {
   knowledge_erasure_stalled: "Erasure from Company Knowledge keeps failing",
   early_offer_switch: "Early-user price not moved to $299",
   billing_dispute: "Payment to Selestial disputed",
+  usage_cost_high: "Company's AI cost near or past its budget",
   telnyx_key_refused: "Telnyx refuses Selestial's API key",
   telnyx_unreachable: "Telnyx not answering",
   provider_paused: "Sends paused: provider not answering",
@@ -187,9 +191,11 @@ export const KIND_LABELS: Record<Kind, string> = {
 /**
  * Kinds whose source record ends in a final state (a failed Google job stays failed). The condition can
  * never "go away" by itself, so a staff member may close one with a written reason once it is handled.
- * Every other kind closes only when its check finds the condition gone.
+ * Every other kind closes only when its check finds the condition gone. A company's AI cost stays high until the
+ * month ends, so staff may close that one too once they have reviewed the account; it opens again if the cost
+ * crosses a higher threshold.
  */
-export const CLOSE_BY_HAND: ReadonlySet<Kind> = new Set<Kind>(["agent_task_failed", "google_job_failed", "texting_failed"]);
+export const CLOSE_BY_HAND: ReadonlySet<Kind> = new Set<Kind>(["agent_task_failed", "google_job_failed", "texting_failed", "usage_cost_high"]);
 
 /** A resolved incident whose condition returns within this time is reopened, not opened again. */
 export const REOPEN_WITHIN_MS = 24 * 60 * 60 * 1000;

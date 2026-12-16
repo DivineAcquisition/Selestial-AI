@@ -172,6 +172,8 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("growthEvents", "Selestial's own lifecycle milestones for the company as a Selestial customer (activated, first useful result): growth analytics about Selestial's customer, rebuilt from the records they point to."),
   keep("growthMrrChanges", "Selestial's subscription revenue ledger (plan, cents and the kind of change): accounting, like revenueEvents. No personal data."),
   del("economicsMonthly", "Selestial's monthly economics rollup for the company, rebuilt from the billing ledger, which is kept."),
+  del("costGovernorMonths", "Selestial's internal running total of its own AI provider cost for the company, rebuilt from aiUsage."),
+  del("costGovernorEvents", "Selestial's internal cost governor thresholds and deferrals for the company: margin control, no personal data."),
   del("impactAssumptions", "The Owner's minutes and hourly rates for the Impact report's estimates."),
   keep("messagingTopUps", "Messaging balance purchases and refunds: Selestial's billing ledger.", { personal: ["invoiceUrl", "problem"] }),
   keep("messagingCharges", "What each message cost and how it was settled: Selestial's billing ledger.", { personal: ["reason", "settleProblem"] }),

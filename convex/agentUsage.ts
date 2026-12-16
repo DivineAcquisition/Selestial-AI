@@ -54,12 +54,10 @@ export const record = internalMutation({
         // The capability the answering model serves, so an advanced reading is never filed as classification.
         capability: capabilityOf(call.provider, call.model) ?? ("classify" as Capability),
         model: { provider: call.provider, model: call.model, rates },
-        units: call.ok ? { inputTokens: call.inputTokens, outputTokens: call.outputTokens, cacheReadTokens: call.cacheReadTokens } : {},
+        units: call.ok ? { inputTokens: call.inputTokens, outputTokens: call.outputTokens, cacheReadTokens: call.cacheReadTokens, cacheWriteTokens: call.cacheWriteTokens } : {},
         outcome: call.ok ? "ok" : "error",
         errorKind: call.ok ? undefined : `http_${call.status}`,
       });
-      // Cache writes are billed above the input rate; with no published write rate the estimate can't include them.
-      const estimate = call.cacheWriteTokens > 0 ? null : undefined;
       await ctx.db.patch(id, {
         agent: args.agent,
         task: args.task,
@@ -68,7 +66,6 @@ export const record = internalMutation({
         requestId: call.requestId,
         rateVersion: entry ? RATES_VERSION : undefined,
         route: args.route?.slice(0, 120),
-        ...(estimate === null ? { estimatedMicros: null } : {}),
       });
     }
   },
