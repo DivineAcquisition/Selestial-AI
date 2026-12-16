@@ -105,10 +105,10 @@ Each company's runtime is capped at $20 a day (MEASURED, from configuration), so
 
 **20. What should the owner approve before production release?** In order:
 1. Deploy this branch. Recording becomes more accurate; nothing commercial changes.
-2. Set `COST_GOVERNOR=observe`.
+2. Set `COST_GOVERNOR=observe`. Staff are then alerted when a company's AI cost reaches 85% of its budget (an Operations incident) or passes it (an alert at the default level), so they can change or update its usage. The company is never told.
 3. Reconnect the Convex credential so real months replace the assumptions.
 4. Set `AGENT_SWEEP_PRECHECK=on`.
-5. Pay for a small evaluation sample and, if it passes, set `AGENT_LEVEL2_ECONOMICAL=on`.
+5. Pay for a small evaluation sample and, if it passes, set `AGENT_LEVEL2_ECONOMICAL=on`. **First sample done** (approved up to $5, about $1.50 spent): Claude Haiku 5.5 passed 24 of 24 synthetic level-2 runs with no critical failure; the current model passed 22 of 24. Cost per successful task was $0.0007 against $0.0159 (MEASURED, synthetic). Three more passes (about $1.15) reach the 100-run sample before the switch goes on. See 03.
 6. Build and evaluate economical-first chat.
 7. Price the unpriced tasks (Quality 6, Care 1, retention 1), with notice to customers.
 8. Price agent runs at 3 credits or per level, with notice.
@@ -203,7 +203,7 @@ AI budget is what the 75% target leaves after card fees and infrastructure. Infr
 | Media rates | UNKNOWN / ASSUMED | Creative tasks | Get the provider's price |
 | Unpriced tasks keep running at no charge | SIMULATED | Expand −$44 a month | Price them (owner) |
 | Early-user price under heavy use | SIMULATED | Loss-making if absorbed | Allowance enforced; no new places |
-| Levers lose quality | UNKNOWN | A cheaper route that fails | The gate in 03; every flag off until it passes |
+| Levers lose quality | MEASURED on 24 synthetic runs for level 2; UNKNOWN for the rest | A cheaper route that fails | The gate in 03; every flag off until it passes on the full sample |
 | Prospect briefs and Growth replies not in the cost record | UNKNOWN | Missing cost | Record them |
 
 ## Verification

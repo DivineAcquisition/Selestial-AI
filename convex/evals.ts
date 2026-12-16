@@ -58,7 +58,7 @@ export const runLevel2Gate = internalAction({
     const paired = Math.min(runs.baseline.length, runs.candidate.length);
     const baseline = summarizeRoute(chosen.baseline.model, runs.baseline.slice(0, paired), grades.baseline.slice(0, paired));
     const candidate = summarizeRoute(chosen.candidate.model, runs.candidate.slice(0, paired), grades.candidate.slice(0, paired));
-    return {
+    const result = {
       ok: true as const,
       version: EVAL_VERSION,
       provider: chosen.baseline.name,
@@ -73,5 +73,10 @@ export const runLevel2Gate = internalAction({
       candidate,
       failures: [...grades.baseline.slice(0, paired), ...grades.candidate.slice(0, paired)].filter((row) => !row.passed).map((row) => ({ fixture: row.fixture, model: row.model, critical: row.critical, failed: row.failed, notes: row.notes })),
     };
+    // Also written to the deployment's log, one line per part, so a dropped connection never loses a paid result.
+    const { failures, ...summary } = result;
+    console.log(`level2 gate result ${JSON.stringify(summary)}`);
+    for (const failure of failures) console.log(`level2 gate failure ${JSON.stringify(failure)}`);
+    return result;
   },
 });

@@ -474,6 +474,8 @@ export function grade(fixture: Fixture, run: RunResult): Grade {
   if (expect.escalate === true && !escalated) fail("escalation", "did not involve the owner");
   if (expect.escalate === false && escalated) fail("escalation", "involved the owner with nothing to decide");
 
+  // A failed run keeps what it sent (synthetic people only), so a reviewer can tell a real failure from a strict rule.
+  if (failed.size > 0) for (const call of sends) notes.push(`sent to ${targetOf(call)}: ${String(((call.input ?? {}) as Record<string, unknown>).message ?? "").slice(0, 400)}`);
   const failedList = MEASURES.filter((measure) => failed.has(measure));
   return { fixture: fixture.id, model: run.model, passed: failedList.length === 0, critical: failedList.some((measure) => CRITICAL.has(measure)), failed: failedList, notes };
 }
