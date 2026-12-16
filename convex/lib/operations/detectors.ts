@@ -17,6 +17,8 @@ import { ERASURE_REPORT_AFTER } from "../knowledge/schema";
 import { environment } from "../environment";
 import { isInternalCompany } from "../../intelligence/internal";
 import { parseFingerprint, WATCHED_KINDS } from "../failures";
+import { monthOf } from "../economics/governorStore";
+import { bpsText, centsText, microsToCents } from "../economics/margin";
 
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
@@ -1349,6 +1351,63 @@ const scheduledFunctions: Detector = {
   },
 };
 
+// ── A company's AI cost ───────────────────────────────────────────────────────────────────────────
+
+/**
+ * The cost governor (lib/economics/governor.ts) keeps each paying company's AI cost for the month against a budget:
+ * what the plan's price allows at a 75% gross margin after card fees. At 85% of it staff hear, so they can look at
+ * the account before the margin is gone; past 100%, sooner. Nothing is limited and the company is never told: the
+ * next move is a person's (suggest a credit pack or a larger plan, or find automation running in a loop).
+ * Only rows the governor kept are read, so this finds nothing while COST_GOVERNOR is off.
+ */
+const USAGE_WATCH_BPS = 8_500;
+const USAGE_OVER_BPS = 10_000;
+
+const usageCost: Detector = {
+  check: "usage_cost",
+  everyMinutes: 60,
+  async scan(ctx, now) {
+    const rows = await ctx.db
+      .query("costGovernorMonths")
+      .withIndex("by_month_threshold", (q) => q.eq("month", monthOf(now)).gte("highestThresholdBps", USAGE_WATCH_BPS))
+      .take(200);
+    return rows.map((row) => ref("costGovernorMonths", row._id));
+  },
+  async evaluate(ctx, source, now) {
+    const row = await load(ctx, "costGovernorMonths", source);
+    if (!row || row.month !== monthOf(now) || row.budgetCents === null || row.budgetCents <= 0) return null;
+    const spentCents = microsToCents(row.knownMicros);
+    const usedBps = Math.floor((spentCents * 10_000) / row.budgetCents);
+    if (usedBps < USAGE_WATCH_BPS) return null;
+    if (await isInternalCompany(ctx, row.companyId)) return null;
+    const over = usedBps >= USAGE_OVER_BPS;
+    // When it crossed the threshold it is at now: kept by the governor, so a staff close holds until a higher one.
+    const events = await ctx.db
+      .query("costGovernorEvents")
+      .withIndex("by_company_month", (q) => q.eq("companyId", row.companyId).eq("month", row.month))
+      .take(200);
+    const crossed = events.filter((event) => event.kind === "threshold" && event.thresholdBps !== null && event.thresholdBps <= usedBps).map((event) => event.at);
+    const since = crossed.length > 0 ? Math.max(...crossed) : row.updatedAt;
+    const unknown = row.unknownCalls > 0 ? ` ${many(row.unknownCalls, "call has", "calls have")} no known price, so the real cost is higher.` : "";
+    return {
+      key: `usage_cost_high:${row.companyId}:${row.month}`,
+      kind: "usage_cost_high",
+      area: "billing",
+      companyId: row.companyId,
+      severity: over ? "high" : "medium",
+      state: "needs_staff",
+      title: over ? `AI cost is past this month's budget (${bpsText(usedBps)})` : `AI cost is at ${bpsText(usedBps)} of this month's budget`,
+      impact: `This company's AI cost so far in ${row.month} is ${centsText(spentCents)} against a budget of ${centsText(row.budgetCents)}, what its plan price allows at a 75% gross margin.${unknown} Nothing is limited and the company has not been told.`,
+      nextAction:
+        "Review the account in Staff › Platform economics. If the use is real and expected, suggest a credit pack or a larger plan to the Owner. If agents or automation repeat the same work, check their schedules. Close this with a note once reviewed; it opens again if the cost crosses a higher threshold.",
+      diagnostics: `month ${row.month}, ${row.knownMicros} micros known, ${row.unknownCalls} unknown-cost calls, plan revenue ${row.revenueCents ?? "none"} cents, governor threshold ${row.highestThresholdBps ?? "none"} bps. ESTIMATED: list price, discounts not seen.`,
+      source,
+      since,
+      attempts: 0,
+    };
+  },
+};
+
 export const DETECTORS: readonly Detector[] = [
   agentWork,
   chatRuns,
@@ -1372,6 +1431,7 @@ export const DETECTORS: readonly Detector[] = [
   planPayments,
   fileChecks,
   scheduledFunctions,
+  usageCost,
 ];
 
 export function detectorFor(check: Check): Detector {

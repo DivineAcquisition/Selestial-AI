@@ -17,7 +17,10 @@ export const governorTables = {
     budgetCents: v.union(v.number(), v.null()),
     highestThresholdBps: v.union(v.number(), v.null()),
     updatedAt: v.number(),
-  }).index("by_company_month", ["companyId", "month"]),
+  })
+    .index("by_company_month", ["companyId", "month"])
+    // The staff usage check (lib/operations/detectors.ts): this month's companies at or past a threshold.
+    .index("by_month_threshold", ["month", "highestThresholdBps"]),
   /** A threshold crossed, or discretionary work deferred: one row per company, month and threshold (deduplicated). */
   costGovernorEvents: defineTable({
     companyId: v.id("companies"),

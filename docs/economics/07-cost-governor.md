@@ -17,6 +17,7 @@
   - 100%: budget reached; staff review.
 - **Never**: the governor never refuses, slows or downgrades work a person asked for or paid credits for, in any mode (tested at every spend level). Credits and plan limits are the customer's entitlement, and they stay in `lib/billing`. The governor is an internal margin control, kept separate.
 - **Records**: `costGovernorMonths` (one row per company per month) and `costGovernorEvents` (one row per threshold crossed and per deferral, deduplicated). Both are internal, deleted with the company, and not exported, because they are not the company's data.
+- **Staff alerts** (`usage_cost` check, `convex/lib/operations/detectors.ts`): every hour, a paying company at 85% of its budget opens a staff incident in Operations (medium); past 100% it turns high, and staff are alerted at the default alert level (Staff › Operations alert settings decide who and at what severity). The incident says the month's cost, the budget, and what to do: suggest a credit pack or a larger plan, or check agents and automation repeating work. Staff can then change or update the company's usage. The company is never told and nothing is limited. Staff close it with a note once reviewed; it opens again only at a higher threshold, and the month's end closes it. It needs `COST_GOVERNOR` at `observe` or `enforce`.
 - **Hook**: every `recordUsage` call (chat, media, metered agent calls, runtime turns) adds its estimate. Unknown costs are counted separately as `unknownCalls`.
 
 ## Flags (all off by default; turning one off is its rollback)
