@@ -250,7 +250,7 @@ async function writeMonth(ctx: MutationCtx, companyId: Id<"companies">, month: s
 
 // ── Reading ───────────────────────────────────────────────────────────────────────────────────────────
 
-function requireAdmin(ctx: { staff: { role: string } }) {
+export function requireAdmin(ctx: { staff: { role: string } }) {
   if (ctx.staff.role !== "admin") notAllowed();
 }
 
@@ -286,7 +286,7 @@ function summarize(row: Doc<"economicsMonthly">, allocated: number) {
 }
 
 const BASIS = "Cash month: money collected from the company in the UTC calendar month (paid invoices less refunds), against provider costs incurred in that month. Disputes are shown, not subtracted. Attributed cost is shown for reference and is not used in any margin.";
-const NOT_RECORDED = ["Payment processing fees (Stripe, Autumn)", "Hosting and database (Vercel, Convex)", "Web search fees on services research", "Email delivery costs, where the provider doesn't report a per-message cost", "Prompt-cache write charges, which have no published rate here"];
+const NOT_RECORDED = ["Payment processing fees (Stripe, Autumn)", "Hosting and database (Vercel, Convex)", "Web search fees on services research", "Email delivery costs, where the provider doesn't report a per-message cost"];
 
 /** All companies for one month: totals, per-company margins, allocations, and how fresh and complete it is. */
 export const overview = staffQuery({
