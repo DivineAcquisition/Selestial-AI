@@ -22,6 +22,8 @@ Progress and resumption notes: [`PROGRESS.md`](PROGRESS.md).
 | Scheduled re-reading (December 6, 2026) | **Daily, free work automatic, paid work waits.** Drive files, web pages and calls are read again once a day. Unchanged text changes nothing; changed text that drafts for free is redrafted; changed text that needs paid reading or AI drafting waits in Needs review ("A source changed: go-ahead needed") with its cost until an Owner or Manager agrees. Not for a company locked for an unpaid plan, or one without a full plan. |
 | Recordings (December 6, 2026) | **ElevenLabs Scribe, 1 credit per started 10 minutes** (`knowledge_transcription`, rate card `2026-12k`). The go-ahead shows the cost of the length the browser read (3 hours held when it couldn't tell); the charge is for the length ElevenLabs measured, never more than agreed. Calls HighLevel or Quo already transcribed are free. |
 | Google Drive permission | **`drive.file` only** (non-sensitive, per file). The broader `drive.readonly` is restricted and needs Google's security assessment; folder monitoring is therefore not offered. |
+| Trusted Google sources (December 16, 2026) | **The Owner may trust a Drive or Sheets choice.** What is read from it is approved in that Owner's name, now and on every change, without a review. It holds only while that member is an active Owner. It never spends credits (paid reading and drafting still wait for a go-ahead), never approves `[FILL IN]` or empty text, and conflicts are still raised. Rows or sections that leave a trusted source are archived. |
+| Spreadsheets as data (December 16, 2026) | **Sheets are reference entries agents look rows up in.** A spreadsheet chosen under Integrations › Google Sheets can be sent to Company Knowledge in one step; every worksheet becomes a `reference` entry, read again daily. Each agent sees it only if the entry lists that agent, as for any entry. |
 
 ## 2. Concepts, kept apart
 
@@ -167,6 +169,28 @@ settings, and a rule in a Playbook or a signed agreement still governs over a kn
    Stopping runs in scheduled steps of 20 sources (`stopMore`), the first one too, so disconnecting a
    large Drive reaches every file and the person's disconnect never carries the work. Sources keep
    serving for the seconds until their step runs.
+
+8. **Google Sheets** (`googleSheets.useAsKnowledge`): a spreadsheet chosen under Integrations › Google
+   Sheets is added as a knowledge choice (`googleResources` `drive_source`) on the **Sheets** connection and
+   read with that connection's token. From there it is the same lifecycle as a Drive pick: checked, read,
+   synced, re-read daily, stopped when Google Sheets is disconnected (`stopDriveConnection` covers any
+   connection). The same file picked in Drive too is one choice, not two. Imports to records are unaffected.
+9. **Trusted** (`knowledgeDrive.setTrusted`, `convex/lib/knowledge/trust.ts`): `trustedBy` and `trustedAt` on
+   the choice. Turning it on drafts any never-drafted file by headings (free) and approves what waits, one file
+   per scheduled step (`applyTrust`). After that, every read of a changed file (`fileRead`) splits it by
+   headings when it was split that way or never drafted, archives entries whose section or sheet left it
+   (`retireMissing`), and approves the newest version of each entry made from the current reading
+   (`approveTrusted`). Drafts Selestial organized after a person's go-ahead are approved when they arrive.
+   Trust is read again each time: a demoted or removed Owner's trust stops at once.
+
+### Sheets as data (`convex/lib/knowledge/table.ts`)
+
+A sheet is read one line per row with each cell named by its column (`rowsToText`). Split by headings, each
+worksheet is one `reference` entry; one longer than 40,000 characters is split between rows into
+`(part N)` entries, each keeping its columns line (numbered without a total, so a part keeps its entry as the
+sheet grows). Its passages are cut between rows only (`tableChunks`), each headed by the entry's title, the
+sheet and its columns, so a lookup such as "deep clean 3 bedrooms" finds the whole row. Retrieval returns up to
+4 passages from one `reference` entry (2 from others).
 
 The legacy `googleDriveTexts` copies are no longer written or read; `googleDrive.purgeLegacyTexts`
 deletes what remains. The Chat tool that read them directly (`read_drive_knowledge`) is removed.

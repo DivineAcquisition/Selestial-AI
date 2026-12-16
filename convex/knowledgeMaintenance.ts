@@ -15,9 +15,9 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx } from "./_generated/server";
 import { verifiedPlan } from "./lib/billing/access";
 import { isFullPlan } from "./lib/billing/catalog";
-import { activeConnection } from "./lib/google/connection";
 import { enqueue } from "./lib/google/jobs";
 import { openReview, removePassages } from "./lib/knowledge/store";
+import { knowledgeChoices, knowledgeConnections } from "./knowledgeDrive";
 import { endRead } from "./knowledgeSources";
 
 const DAY = 86_400_000;
@@ -47,11 +47,12 @@ export async function rereadSources(ctx: MutationCtx, companyId: Doc<"companies"
   const company = await ctx.db.get(companyId);
   if (!mayReadOnItsOwn(company)) return { drive: 0, web: 0, calls: 0 };
   let drive = 0;
-  const connection = await activeConnection(ctx, companyId, "drive");
-  if (connection?.status === "connected") {
-    const choices = (await ctx.db.query("googleResources").withIndex("by_company_kind", (q) => q.eq("companyId", companyId).eq("kind", "drive_source")).take(100)).filter((r) => r.connectionId === connection._id && r.access !== "lost");
+  // Drive picks and spreadsheets sent to knowledge from Google Sheets, each read with its own connection.
+  const connections = (await knowledgeConnections(ctx, companyId)).filter((c) => c.status === "connected");
+  if (connections.length) {
+    const choices = (await knowledgeChoices(ctx, companyId, connections)).filter((r) => r.access !== "lost");
     for (const [i, resource] of choices.entries()) {
-      const queued = await enqueue(ctx, { companyId, connectionId: connection._id, kind: "knowledge_import", key: dailySyncKey(resource._id, now), payload: { resourceId: resource._id, scheduled: true }, at: now + ((i * 7 * 60_000) % SPREAD_MS) });
+      const queued = await enqueue(ctx, { companyId, connectionId: resource.connectionId, kind: "knowledge_import", key: dailySyncKey(resource._id, now), payload: { resourceId: resource._id, scheduled: true }, at: now + ((i * 7 * 60_000) % SPREAD_MS) });
       if (!queued.repeated) drive += 1;
     }
   }

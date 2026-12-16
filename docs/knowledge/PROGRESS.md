@@ -192,6 +192,22 @@ Verified by tests: `knowledgeVoice.test.ts` (44 calls behind 2,100 other sources
 the scheduler, a stalled job resumed, a stuck transcription released, a stuck call back to ready),
 `extract.test.ts` (indirect `/Length`), `retrieve.test.ts` (scope escaped), `knowledgeDrive.test.ts`.
 
+## Google Sheets as a source, trusted sources and sheet lookups (December 16, 2026)
+
+- Sheets → Knowledge: `googleSheets.useAsKnowledge` (Owner) adds a chosen spreadsheet as a knowledge choice on
+  the Sheets connection; the Integrations › Google Sheets card shows its knowledge status with "Use as
+  knowledge", "Use without review" and "Stop using as knowledge". Sync now, the overview and the daily re-read
+  cover Drive and Sheets choices (`knowledgeConnections`, `knowledgeChoices`).
+- Trusted sources: `knowledgeDrive.setTrusted` (Owner, never support), `lib/knowledge/trust.ts`. The Company
+  Knowledge Drive panel lists both kinds with a "Use without review" switch for the Owner.
+- Sheet lookups: `lib/knowledge/table.ts` (row-aware passages, large sheets in parts); sheets become
+  `reference` entries; up to 4 passages per reference entry in retrieval. `archiveEntry` may run as the system.
+
+Verified by tests: `knowledgeSheets.test.ts` (sent from Sheets and read with its token, trusted rows live and
+kept current, a daily re-read, parts archived when a sheet shrinks, untrusted and demoted-Owner changes wait,
+disconnect stops it), `knowledgeDrive.test.ts` (a trusted folder: free drafts live, the PDF still waits,
+`[FILL IN]` never approved), `lib/knowledge/table.test.ts`.
+
 ## How to resume
 
 1. `npm ci`, then `npx vitest run convex/knowledge*.test.ts src/components/app/knowledge`.

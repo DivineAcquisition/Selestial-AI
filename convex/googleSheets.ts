@@ -29,8 +29,10 @@ import { notFound, userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { admitFile } from "./lib/files/intake";
 import { activeConnection, requireFeature } from "./lib/google/connection";
+import { GOOGLE_SHEET } from "./lib/google/drive";
 import { enabledFeatures } from "./lib/google/features";
 import { googleApp } from "./lib/google/oauth";
+import { trustHolds } from "./lib/knowledge/trust";
 import { isSpreadsheetId, SHEET_LIMITS, sheetProblem, spreadsheetMeta, tableToCsv, toTable, worksheetValues } from "./lib/google/sheets";
 import { allow } from "./lib/rateLimit";
 import { secretsConfigured } from "./lib/recruiter/secrets";
@@ -57,6 +59,13 @@ export async function sheetsState(ctx: QueryCtx, companyId: Id<"companies">): Pr
   return { state: "connected", connection, sources };
 }
 
+/** Where a spreadsheet stands as Company Knowledge: not sent, being read, ready (with its status), or unreachable. */
+function knowledgeOf(resource: Doc<"googleResources"> | undefined, read: Doc<"knowledgeSources">[], trusted: Set<string>) {
+  if (!resource) return null;
+  const source = read.find((k) => k.drive?.resourceId === resource._id && k.status !== "removed");
+  return { resourceId: resource._id, access: resource.access, note: resource.accessNote ?? null, trusted: trusted.has(resource._id), status: source?.status ?? null, sourceId: source?._id ?? null, syncedAt: source?.syncedAt ?? null };
+}
+
 async function ownSource(ctx: QueryCtx & { companyId: Id<"companies"> }, id: Id<"googleSheetSources">): Promise<Doc<"googleSheetSources">> {
   const source = await ctx.db.get(id);
   if (!source || source.companyId !== ctx.companyId) notFound();
@@ -72,6 +81,14 @@ export const status = companyQuery({
     const canImport = !ctx.support && (role === "owner" || role === "manager");
     const { state, connection, sources } = await sheetsState(ctx, ctx.companyId);
     const migration = await ctx.db.query("migrations").withIndex("by_company", (q) => q.eq("companyId", ctx.companyId)).first();
+    // Which chosen spreadsheets are also Company Knowledge, and how far that got.
+    const knowledge = new Map<string, Doc<"googleResources">>();
+    const trusted = new Set<string>();
+    for (const r of await ctx.db.query("googleResources").withIndex("by_company_kind", (q) => q.eq("companyId", ctx.companyId).eq("kind", "drive_source")).take(200)) {
+      knowledge.set(r.externalId, r);
+      if (await trustHolds(ctx, r)) trusted.add(r._id);
+    }
+    const read = (await ctx.db.query("knowledgeSources").withIndex("by_company_updated", (q) => q.eq("companyId", ctx.companyId)).take(1000)).filter((k) => k.kind === "drive");
     const files = migration ? (await ctx.db.query("migrationFiles").withIndex("by_migration", (q) => q.eq("migrationId", migration._id)).take(LIMITS.files + 20)).filter((f) => f.origin?.kind === "google_sheets") : [];
     return {
       available: googleApp() !== null && (await secretsConfigured()),
@@ -95,6 +112,7 @@ export const status = companyQuery({
           staging: s.staging && Date.now() - s.staging.startedAt < STAGING_STALE_MS ? { sheetId: s.staging.sheetId } : null,
           lastFileId: s.lastFileId ?? null,
           checkedAt: s.checkedAt ?? null,
+          knowledge: knowledgeOf(knowledge.get(s.spreadsheetId), read, trusted),
         })),
       // The import history: every worksheet added to the company's migration, newest first.
       imports: files
@@ -129,6 +147,35 @@ export const choose = ownerMutation({
     await ctx.scheduler.runAfter(0, internal.googleSheets.inspect, { sourceId: id });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "google.sheet_chosen", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId } });
     return id;
+  },
+});
+
+/**
+ * Sends a chosen spreadsheet to Company Knowledge as well (docs/knowledge/00-architecture.md › Sheets as data). It
+ * becomes a knowledge choice read with this Google Sheets connection: every worksheet is read, each becomes a
+ * reference entry whose rows agents can look up once it is approved, and it is read again every day. Trusted, its
+ * entries are approved without review now and each time it changes. Imports to records are not affected.
+ */
+export const useAsKnowledge = ownerMutation({
+  args: { sourceId: v.id("googleSheetSources"), trusted: v.optional(v.boolean()) },
+  handler: async (ctx, args) => {
+    if (ctx.support) throw userError("The company's Owner sends a spreadsheet to Company Knowledge.", "not_allowed");
+    const source = await ownSource(ctx, args.sourceId);
+    const connection = await requireFeature(ctx, ctx.companyId, "sheets");
+    if (source.connectionId !== connection._id) notFound();
+    if (source.status === "access_removed") throw userError("Selestial can't open this spreadsheet right now. Choose it again in Google's chooser first.");
+    const trust = args.trusted ? { trustedBy: ctx.member._id, trustedAt: Date.now() } : {};
+    // Already a knowledge source, from here or picked in Drive: it is the same file, read once.
+    const existing = (await ctx.db.query("googleResources").withIndex("by_company_kind", (q) => q.eq("companyId", ctx.companyId).eq("kind", "drive_source")).take(200)).find((r) => r.externalId === source.spreadsheetId);
+    if (existing) {
+      if (args.trusted && !existing.trustedBy) await ctx.db.patch(existing._id, trust);
+      return { resourceId: existing._id, added: false };
+    }
+    const resourceId = await ctx.db.insert("googleResources", { companyId: ctx.companyId, connectionId: connection._id, kind: "drive_source", externalId: source.spreadsheetId, label: source.name, detail: GOOGLE_SHEET, access: "unverified", addedBy: ctx.member._id, createdAt: Date.now(), ...trust });
+    // Checked against Google with this connection's token, then read (convex/googleWork.ts › verifyResource).
+    await ctx.scheduler.runAfter(0, internal.googleWork.verifyResource, { resourceId });
+    await recordEvent(ctx, { companyId: ctx.companyId, type: "google.sheet_to_knowledge", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId }, data: { trusted: Boolean(args.trusted) } });
+    return { resourceId, added: true };
   },
 });
 

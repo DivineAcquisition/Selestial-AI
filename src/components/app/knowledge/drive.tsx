@@ -9,6 +9,7 @@ import { useMutation, useQuery } from "convex/react";
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
 import { Notice, Section, ToneBadge } from "@/components/app/knowledge/shared";
+import { ShieldCheck } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -19,11 +20,16 @@ import { api } from "../../../../convex/_generated/api";
 
 
 export const DRIVE_SETTINGS = "/app/settings/integrations?tool=drive";
+export const SHEETS_SETTINGS = "/app/settings/integrations/google-sheets";
+
+type Overview = NonNullable<ReturnType<typeof useQuery<typeof api.knowledgeDrive.overview>>>;
+type Choice = Overview["choices"][number];
 
 /**
- * Google Drive as a source: connect (the Owner, in Settings), pick files in Google's chooser (the Owner: the
- * drive.file permission only covers what is picked), then read, review and approve. Sync now reads again;
- * unchanged files are skipped.
+ * Google Drive and Sheets as sources: connect (the Owner, in Settings), pick files in Google's chooser (the Owner: the
+ * drive.file permission only covers what is picked) or send a spreadsheet from Google Sheets, then read, review and
+ * approve. Sync now reads again; unchanged files are skipped. An Owner may trust a choice, so its changes go live
+ * without review.
  */
 export function DrivePanel({ compact = false }: { compact?: boolean }) {
   const { companyId } = useCompany();
@@ -35,7 +41,7 @@ export function DrivePanel({ compact = false }: { compact?: boolean }) {
   if (data === undefined) return <Skeleton className="h-32 rounded-2xl" />;
   if (data === null) return null;
 
-  if (!data.connected) {
+  if (!data.connected && !data.sheetsConnected && !data.choices.length) {
     if (compact) return null;
     return (
       <Notice tone={data.status === "expired" ? "warning" : "info"}>
@@ -64,7 +70,7 @@ export function DrivePanel({ compact = false }: { compact?: boolean }) {
 
   return (
     <Section
-      title="Google Drive"
+      title={data.connected ? "Google Drive and Sheets" : "Google Sheets"}
       aside={
         data.choices.length ? (
           <Button size="sm" variant="secondary" disabled={busy} onClick={() => run(async () => { const r = await sync({ companyId }); setNote(r.queued ? "Syncing now. Unchanged files are skipped." : "A sync is already under way."); })}>
@@ -74,41 +80,38 @@ export function DrivePanel({ compact = false }: { compact?: boolean }) {
       }
     >
       <p className="text-muted-foreground">
-        Connected as {data.email}. Selestial reads only what is picked in Google&apos;s chooser. Changes become new versions for review; approved words keep working until you approve them. If a file is deleted or unshared, Selestial stops using it and deletes what it read.
+        {data.connected ? `Drive is connected as ${data.email}. ` : ""}Selestial reads only what is picked in Google&apos;s chooser or sent from Google Sheets, and reads it again every day. Changes become new versions for review; approved words keep working until you approve them. Spreadsheets become reference entries whose rows agents can look up. If a file is deleted or unshared, Selestial stops using it and deletes what it read.
       </p>
       {data.choices.length ? (
         <ul className="grid gap-1.5">
           {data.choices.map((c) => (
-            <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border px-3 py-2">
-              <span className="min-w-0">
-                <span className="block truncate font-medium text-strong">
-                  {c.folder ? "Folder: " : ""}
-                  {c.label}
-                </span>
-                <span className="block text-xs text-muted-foreground">{c.reading ? "Being read…" : (c.note ?? `${c.files} file${c.files === 1 ? "" : "s"}`)}</span>
-              </span>
-              {c.access === "lost" ? <ToneBadge tone="error">Can&apos;t be reached</ToneBadge> : c.reading ? <ToneBadge tone="info">Reading</ToneBadge> : null}
-            </li>
+            <ChoiceRow key={c.id} choice={c} canTrust={data.canTrust} />
           ))}
         </ul>
       ) : (
         <p className="text-muted-foreground">Nothing picked yet.</p>
       )}
       {data.canChoose ? (
-        picker ? (
-          <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2">
+          {data.connected && picker ? (
             <Button size="sm" disabled={busy} onClick={pick}>
               Pick from Google Drive
             </Button>
+          ) : null}
+          {data.connected ? (
             <Link href={DRIVE_SETTINGS} className={buttonVariants({ variant: "ghost", size: "sm" })}>
-              Manage in Settings
+              Manage Drive in Settings
             </Link>
-          </div>
-        ) : (
-          <p className="text-xs text-muted-foreground">Google&apos;s file chooser is still being set up by Selestial&apos;s team. Google only lets Selestial read files picked in its own chooser.</p>
-        )
+          ) : null}
+          {data.sheetsConnected ? (
+            <Link href={SHEETS_SETTINGS} className={buttonVariants({ variant: "ghost", size: "sm" })}>
+              Send a spreadsheet from Google Sheets
+            </Link>
+          ) : null}
+          {data.connected && !picker ? <p className="text-xs text-muted-foreground">Google&apos;s file chooser is still being set up by Selestial&apos;s team. Google only lets Selestial read files picked in its own chooser.</p> : null}
+        </div>
       ) : (
-        <p className="text-xs text-muted-foreground">The Owner picks Drive files. You can sync, review and approve what is read.</p>
+        <p className="text-xs text-muted-foreground">The Owner picks Drive files and spreadsheets. You can sync, review and approve what is read.</p>
       )}
       {note ? (
         <p role="status" className="text-strong">
@@ -117,6 +120,45 @@ export function DrivePanel({ compact = false }: { compact?: boolean }) {
       ) : null}
       <FormError message={error} />
     </Section>
+  );
+}
+
+/** One Drive pick or spreadsheet: what it is, how far reading got, and (for the Owner) whether it is trusted. */
+function ChoiceRow({ choice: c, canTrust }: { choice: Choice; canTrust: boolean }) {
+  const { companyId } = useCompany();
+  const trust = useMutation(api.knowledgeDrive.setTrusted);
+  const { busy, error, run } = useRun();
+  const kind = c.folder ? "Folder: " : c.spreadsheet ? "Spreadsheet: " : "";
+  return (
+    <li className="grid gap-1.5 rounded-xl border border-border px-3 py-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="min-w-0">
+          <span className="block truncate font-medium text-strong">
+            {kind}
+            {c.label}
+          </span>
+          <span className="block text-xs text-muted-foreground">
+            {c.from === "sheets" ? "From Google Sheets · " : ""}
+            {c.reading ? "Being read…" : (c.note ?? `${c.files} file${c.files === 1 ? "" : "s"}`)}
+          </span>
+        </span>
+        <span className="flex flex-wrap items-center gap-1.5">
+          {c.trusted ? (
+            <ToneBadge tone="success" icon={ShieldCheck} title={`Trusted by ${c.trustedByName ?? "the Owner"}: what is read from it is approved without review.`}>
+              Trusted
+            </ToneBadge>
+          ) : null}
+          {c.access === "lost" ? <ToneBadge tone="error">Can&apos;t be reached</ToneBadge> : c.reading ? <ToneBadge tone="info">Reading</ToneBadge> : null}
+          {canTrust && c.access !== "lost" ? (
+            <Button size="xs" variant="ghost" disabled={busy} onClick={() => void run(() => trust({ companyId, resourceId: c.id, trusted: !c.trusted }))}>
+              {c.trusted ? "Review changes again" : "Use without review"}
+            </Button>
+          ) : null}
+        </span>
+      </div>
+      {c.trusted ? <p className="text-xs text-muted-foreground">Changes go live for agents as soon as they are read, approved in {c.trustedByName ?? "the Owner"}&apos;s name. Unfinished [FILL IN] text and conflicts still wait for a person.</p> : null}
+      <FormError message={error} />
+    </li>
   );
 }
 
