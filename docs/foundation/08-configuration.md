@@ -244,6 +244,7 @@ the code has a safe default.
 | `MOVED_TO` | A retired backend forwards its old addresses here | Config | Test backend only |
 | `TEST_RECIPIENTS` | The only addresses a non-production backend may email or text | Config | **Preview/test backend only** (required there) |
 | `STAFF_BOOTSTRAP_EMAIL` | Names the first staff admin | Config | Once, on a new backend |
+| `SIGNUP_ALERT_EMAILS` | Comma-separated addresses emailed each time someone creates a Selestial account (`convex/signupAlerts.ts`) | Config | Prod, optional; unset sends nothing |
 | `SUPPORT_ACCESS`, `SUPPORT_ASSISTANT`, `SUPPORT_ASSISTANT_MONTHLY_USD`, `SUPPORT_EMAILS`, `SUPPORT_REPLY_DOMAIN` | Help & Support switches, budget, receiving domain | Config | Optional |
 | `CONVEX_CLOUD_URL`, `CONVEX_SITE_URL` | Set by Convex; production detection and webhook addresses | Config | Automatic |
 

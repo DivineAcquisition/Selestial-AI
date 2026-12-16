@@ -22,6 +22,7 @@ import { startSetup } from "./setup";
 import { currentVersion } from "./lib/trust/documents";
 import { reconnectAfterSignInMove } from "./lib/reconnect";
 import { presenterEnvironment } from "./lib/presenter/identity";
+import { queueSignupAlert } from "./signupAlerts";
 
 function timezone(value: string): string {
   const zone = value.trim();
@@ -100,6 +101,8 @@ export const create = signedInMutation({
     // A new company gets its own business email identity now, so agents can write without a connected inbox
     // (docs/email/06-managed-email.md). Nothing is sent by this. Companies made before it keep their sender until the Owner chooses.
     await prepareManagedEmail(ctx, (await ctx.db.get(companyId))!, memberId);
+    // Selestial's own people hear about the new account by email, if SIGNUP_ALERT_EMAILS is set (convex/signupAlerts.ts).
+    await queueSignupAlert(ctx, companyId);
     return companyId;
   },
 });
