@@ -107,7 +107,7 @@ export type CapabilityEntry = {
 
 const VERIFIED_ON = "2026-11-16";
 /** Anthropic's prices were read again on this date, with cache writes and Haiku's long-context prices (docs/economics/02-provider-cost-registry.md). */
-const ANTHROPIC_PRICES_ON = "2026-12-16";
+export const ANTHROPIC_PRICES_ON = "2026-12-16";
 const anthropicPrices = (how: string): ModelEntry["verification"] => ({ state: "verified", on: ANTHROPIC_PRICES_ON, how: `${how}; prices from platform.claude.com/docs/en/about-claude/pricing` });
 const docs = (how: string): ModelEntry["verification"] => ({ state: "verified", on: VERIFIED_ON, how });
 const unverified = (how: string): ModelEntry["verification"] => ({ state: "unverified", on: null, how });
