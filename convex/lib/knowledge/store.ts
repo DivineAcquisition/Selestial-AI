@@ -11,6 +11,7 @@ import { notFound, userError } from "../errors";
 import { recordEvent, type Actor } from "../events";
 import { isManager, isOwner, type Role } from "../roles";
 import { defaultsFor, STARTERS } from "./collections";
+import { isTable, tableChunks } from "./table";
 import type { AccessLevel, AppliesTo, EntryKind, HoldReason, KnowledgeReader, Origin, ReviewDetail, ReviewKind } from "./schema";
 
 const DAY = 86_400_000;
@@ -324,12 +325,13 @@ export async function rejectVersion(ctx: MutationCtx, entry: Doc<"knowledgeEntri
   await recordEvent(ctx, { companyId: entry.companyId, type: "knowledge.entry_rejected", actor: { kind: "member", memberId: by.memberId }, subject: { table: "knowledgeEntries", id: entry._id }, data: { version } });
 }
 
-export async function archiveEntry(ctx: MutationCtx, entry: Doc<"knowledgeEntries">, by: { memberId: Id<"members"> }): Promise<void> {
+/** Archives an entry: it leaves the index in this same write. With no member, Selestial archived it for a trusted source. */
+export async function archiveEntry(ctx: MutationCtx, entry: Doc<"knowledgeEntries">, by: { memberId?: Id<"members">; resolution?: string }): Promise<void> {
   const now = Date.now();
   await ctx.db.patch(entry._id, { status: "archived", updatedAt: now });
   await removePassages(ctx, entry);
-  await closeReviews(ctx, entry._id, ["proposal", "revision", "conflict", "duplicate", "review_due", "source_lost", "correction", "suggestion"], { by: by.memberId, resolution: "Entry archived.", dismissed: true });
-  await recordEvent(ctx, { companyId: entry.companyId, type: "knowledge.entry_archived", actor: { kind: "member", memberId: by.memberId }, subject: { table: "knowledgeEntries", id: entry._id } });
+  await closeReviews(ctx, entry._id, ["proposal", "revision", "conflict", "duplicate", "review_due", "source_lost", "correction", "suggestion"], { by: by.memberId, resolution: by.resolution ?? "Entry archived.", dismissed: true });
+  await recordEvent(ctx, { companyId: entry.companyId, type: "knowledge.entry_archived", actor: by.memberId ? { kind: "member", memberId: by.memberId } : { kind: "system" }, subject: { table: "knowledgeEntries", id: entry._id } });
 }
 
 export async function restoreEntry(ctx: MutationCtx, entry: Doc<"knowledgeEntries">, by: { memberId: Id<"members"> }): Promise<void> {
@@ -410,7 +412,9 @@ export async function rebuildPassages(ctx: MutationCtx, entry: Doc<"knowledgeEnt
   // The summary only when it adds something: a summary taken from the body's first lines would repeat them.
   const summary = live.summary && !live.body.trim().startsWith(live.summary.replace(/…$/, "").trim()) ? `${live.summary}\n\n` : "";
   const text = `${live.title}\n\n${summary}${live.body}`;
-  for (const [position, passage] of chunks(text).entries()) {
+  // Rows from a spreadsheet are cut between rows, each passage carrying its sheet and columns, so one row is found whole.
+  const passages = isTable(live.body) ? tableChunks(live.title, live.body) : chunks(text);
+  for (const [position, passage] of passages.entries()) {
     await ctx.db.insert("knowledgePassages", { companyId: entry.companyId, entryId: entry._id, version: live.version, position, text: passage, access: entry.access });
   }
 }

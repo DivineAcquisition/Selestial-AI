@@ -91,6 +91,12 @@ export const googleTables = {
     cursor: v.optional(v.string()),
     /** For a Business Profile location: Google's page where a customer leaves a review (metadata.newReviewUri). */
     reviewUri: v.optional(v.string()),
+    /**
+     * For a knowledge source (drive_source): the Owner who trusts it, so what is read from it is approved without a
+     * review each time it changes. Honoured only while that member is still an active Owner (convex/lib/knowledge/trust.ts).
+     */
+    trustedBy: v.optional(v.id("members")),
+    trustedAt: v.optional(v.number()),
     addedBy: v.id("members"),
     createdAt: v.number(),
   })
