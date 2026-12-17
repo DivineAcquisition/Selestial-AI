@@ -15,6 +15,13 @@
 
 Defined on `:root` and `.dark`; utilities via `@theme inline` (`bg-surface-secondary`, `text-fg-tertiary`...).
 
+**Choosing the theme.** The workspace is light unless the person picks Dark or "Match this device", from the header's
+sun/moon button, the account menu's Dark theme switch, or Settings (beside Motion and Density). The choice is kept per
+browser (`selestial.theme.v1`, src/components/theme). A script in the root `<head>` puts `.dark` on `<html>` before the
+first paint, on `/app` pages only; `ThemePreferences` in the `/app` layout keeps it in step and removes only a class it
+set (`data-theme-set`). Every new screen must read correctly in both themes: the visual harness captures each in light
+and dark.
+
 | Role | Light | Use |
 |---|---|---|
 | `surface-canvas` | #f8f9fc | The page behind panels |

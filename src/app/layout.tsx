@@ -4,6 +4,7 @@ import { APP_NAME, SITE_ORIGIN } from "@/lib/constants";
 import { geistMono, interDisplay } from "@/lib/fonts";
 import { SITE_DESCRIPTION, TAGLINE } from "@/lib/marketing/content";
 import { cn } from "@/lib/utils";
+import { THEME_SCRIPT } from "@/components/theme/script";
 
 import "./globals.css";
 
@@ -31,7 +32,11 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={cn(interDisplay.variable, geistMono.variable)}>
+    // The workspace's theme script may add `dark` to <html> before React hydrates (src/components/theme/script.ts).
+    <html lang="en" className={cn(interDisplay.variable, geistMono.variable)} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
       <body className="min-h-screen bg-background font-sans text-foreground antialiased">{children}</body>
     </html>
   );

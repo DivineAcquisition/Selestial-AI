@@ -6,6 +6,7 @@ import { useId, useRef, useState } from "react";
 import { Hand, Menu, ScheduleIcon } from "@/components/icons";
 import { PageHeader as SharedPageHeader, useLayoutVariable } from "@/components/app/layout";
 import { Sheet, SheetPopup, SheetTitle } from "@/components/ui/sheet";
+import { ThemeToggle } from "@/components/theme/preferences";
 import { linkTo } from "@/lib/app/navigation-helpers";
 import { cn } from "@/lib/utils";
 
@@ -101,6 +102,7 @@ export function AppShell({
                   </span>
                 </Link>
               ) : null}
+              <ThemeToggle className="max-sm:hidden" />
               {userSlot}
             </div>
           </header>

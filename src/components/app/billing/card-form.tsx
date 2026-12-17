@@ -7,6 +7,7 @@ import { useMutation, useQuery } from "convex/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { FormError, useRun } from "@/components/app/form";
+import { useDarkTheme } from "@/components/theme/preferences";
 import { Button } from "@/components/ui/button";
 
 import { api } from "../../../../convex/_generated/api";
@@ -21,7 +22,10 @@ function stripeFor(publishableKey: string) {
   return stripes.get(publishableKey)!;
 }
 
-const appearance = { theme: "stripe" as const, variables: { colorPrimary: "#6838ef", borderRadius: "10px", fontFamily: "Inter, system-ui, sans-serif" } };
+const variables = { colorPrimary: "#6838ef", borderRadius: "10px", fontFamily: "Inter, system-ui, sans-serif" };
+/* Stripe's card fields follow the workspace theme: its night theme in dark, so they don't sit as a white box. */
+const appearance = { theme: "stripe" as const, variables };
+const darkAppearance = { theme: "night" as const, variables };
 
 /**
  * Changes the card on file inside Selestial (convex/billingCardUpdate.ts). Stripe's Payment Element collects the card
@@ -33,6 +37,7 @@ export function CardForm({ companyId, resume, onClose, onFallback, makeDefault =
   const start = useMutation(api.billingCardUpdate.start);
   const confirmed = useMutation(api.billingCardUpdate.confirmed);
   const { error, run } = useRun();
+  const dark = useDarkTheme();
   const [setupId, setSetupId] = useState<Id<"billingCardSetups"> | null>(resume ?? null);
   const asked = useRef(false);
   useEffect(() => {
@@ -74,7 +79,7 @@ export function CardForm({ companyId, resume, onClose, onFallback, makeDefault =
         ) : !setup || setup.status === "creating" || setup.status === "fallback" ? (
           <div className="h-40 animate-pulse rounded-xl bg-muted" aria-label="Opening the card form" />
         ) : setup.status === "ready" && stripe && setup.clientSecret ? (
-          <Elements stripe={stripe} options={{ clientSecret: setup.clientSecret, appearance }}>
+          <Elements stripe={stripe} options={{ clientSecret: setup.clientSecret, appearance: dark ? darkAppearance : appearance }}>
             <SaveCard key={setupId} companyId={companyId} setupId={setupId!} locked={setup.locked} />
           </Elements>
         ) : setup.status === "saving" ? (
