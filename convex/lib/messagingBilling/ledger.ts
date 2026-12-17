@@ -23,6 +23,7 @@ import { KIND_WORDS, priceOf, rateCardAt, type MessagingKind } from "./rates";
 import { smsRoute } from "./routes";
 import { countSegments, plainPunctuation } from "./segments";
 import { blocksExternal } from "../presenter/identity";
+import { onTriage } from "../clientCare/triage";
 
 type Ctx = MutationCtx;
 type Message = Doc<"messages">;
@@ -151,8 +152,12 @@ export async function planOutbound(ctx: Ctx, message: Message, input: { body: st
   // person's, whatever thread it is in. On the Recruiter plan the line above decides, by what the message is for.
   const agentWritten = input.agent !== undefined && input.origin !== "manual" && input.origin !== "integration" && input.memberId === undefined;
   if (planned && isFullPlan(planned) && agentWritten && (AGENT_IDS as readonly string[]).includes(input.agent!)) {
-    const verdict = agentVerdict((await ctx.db.get(message.companyId))!, input.agent as AgentId);
-    if (!verdict.ok) return { kind: "refuse", code: "agent_not_on_plan", words: `${verdict.message} The message wasn't sent, and nothing was charged.` };
+    const sender = (await ctx.db.get(message.companyId))!;
+    const verdict = agentVerdict(sender, input.agent as AgentId);
+    // Launch's client inbox triage replies through Care's outbox (lib/clientCare/triage.ts). Its only replies are an answer
+    // from the record or a note of where the request went: every other Care action is refused before a message exists.
+    const triageReply = input.agent === "customer-care" && message.purpose === "client_care_reply" && onTriage(sender);
+    if (!verdict.ok && !triageReply) return { kind: "refuse", code: "agent_not_on_plan", words: `${verdict.message} The message wasn't sent, and nothing was charged.` };
   }
   if (!meteringOn()) return { kind: "free" };
   // A text through the company's own Quo account is paid for in Quo, not from Selestial's messaging balance.

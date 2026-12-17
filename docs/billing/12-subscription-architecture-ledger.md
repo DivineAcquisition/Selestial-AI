@@ -232,4 +232,8 @@ condition ("page and waitlist verified"):
 - **Over a plan's limits:** the Owner kept the rule live since #338: nobody is set inactive, and no one can be added
   until the company is under the limit. The earlier "Owner picks who stays active" flow is not built and won't be.
   `planHolds` and `limitSelections` stay unused.
+- **Client inbox triage built** (B4): Launch answers visit questions from the record, passes reschedules and single
+  skipped visits to Dispatch, and brings the rest to the office, telling the client each time. Only `care.answer_question`,
+  `care.acknowledge` and `care.hand_off` open (`lib/clientCare/triage.ts`, `lib/authority.ts`, the send check in
+  `lib/messagingBilling/ledger.ts`). `client_triage.built` is now true. Tests: `convex/clientTriage.test.ts`.
 

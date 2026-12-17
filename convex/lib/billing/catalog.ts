@@ -130,7 +130,7 @@ export const PLAN_FEATURES = {
    * and held to the same five checks as agent work (lib/billing/access.ts). On Operate and Expand, Care does this and more.
    * Not built until its workflow and tests exist (convex/lib/subscriptions/triage.ts).
    */
-  client_triage: { name: "Client inbox triage", plans: ["essentials", "operate", "expand"], built: false },
+  client_triage: { name: "Client inbox triage", plans: ["essentials", "operate", "expand"], built: true },
   customer_portal: { name: "Customer portal", plans: ["expand"], built: false },
   /** The company's own domain (for example book.theircompany.com) for booking pages, instead of link.selestial.io. */
   custom_domain: { name: "Your own domain for booking pages", plans: ["expand"], built: false },
