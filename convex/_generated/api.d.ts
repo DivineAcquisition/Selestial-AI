@@ -789,6 +789,7 @@ import type * as lib_presenter_scenarios_quality from "../lib/presenter/scenario
 import type * as lib_presenter_scenarios_recruiter from "../lib/presenter/scenarios/recruiter.js";
 import type * as lib_presenter_scenarios_retention from "../lib/presenter/scenarios/retention.js";
 import type * as lib_presenter_scenarios_sales from "../lib/presenter/scenarios/sales.js";
+import type * as lib_presenter_scenes from "../lib/presenter/scenes.js";
 import type * as lib_presenter_seed from "../lib/presenter/seed.js";
 import type * as lib_properties_details from "../lib/properties/details.js";
 import type * as lib_properties_requirements from "../lib/properties/requirements.js";
@@ -2047,6 +2048,7 @@ declare const fullApi: ApiFromModules<{
   "lib/presenter/scenarios/recruiter": typeof lib_presenter_scenarios_recruiter;
   "lib/presenter/scenarios/retention": typeof lib_presenter_scenarios_retention;
   "lib/presenter/scenarios/sales": typeof lib_presenter_scenarios_sales;
+  "lib/presenter/scenes": typeof lib_presenter_scenes;
   "lib/presenter/seed": typeof lib_presenter_seed;
   "lib/properties/details": typeof lib_properties_details;
   "lib/properties/requirements": typeof lib_properties_requirements;

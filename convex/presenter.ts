@@ -35,6 +35,7 @@ import { SCENARIO_LIST, scenarioById } from "./lib/presenter/scenarios";
 import { scenarioValidator, type ScenarioId } from "./lib/presenter/schema";
 import { readinessChecks } from "./lib/presenter/readiness";
 import { CAPABILITIES, hasCapability } from "./lib/presenter/roles";
+import { SCENES, STORIES } from "./lib/presenter/scenes";
 import { childTables, type ChildTable, type SchemaTable } from "./lib/presenter/purgePlan";
 
 /** A reset still running after this long is treated as failed, so the presenter can start again. */
@@ -97,10 +98,13 @@ export const session = presenterQuery({
           title: scenario.title,
           summary: scenario.summary,
           agents: scenario.agents,
+          scene: SCENES[scenario.id],
+          decisions: scenario.steps.filter((step) => step.who === "presenter").map((step) => step.title),
           steps: scenario.steps.map((step) => describeStep(step, refs)),
           state: state ? { step: state.step, status: state.status, log: state.log.slice(-30), startedAt: state.startedAt, updatedAt: state.updatedAt } : null,
         };
       }),
+      stories: STORIES.map((story) => ({ ...story, chain: [...story.chain], minutes: story.chain.reduce((sum, id) => sum + SCENES[id].minutes, 0) })),
     };
   },
 });
@@ -569,6 +573,78 @@ export const lookup = internalQuery({
       .withIndex("by_company_customer", (q) => q.eq("companyId", args.companyId).eq("customerId", customer._id))
       .first();
     return property ? { customerId: customer._id, propertyId: property._id } : null;
+  },
+});
+
+// ── Simulated participants ──────────────────────────────────────────────────────────────────────
+
+const MAX_PARTICIPANTS = 60;
+
+type Participant = { kind: "customer" | "cleaner" | "applicant"; name: string; phone: string };
+
+/** The fictional people of a run's company who can text it: clients, cleaners and applicants with a number. */
+export const participantsOf = internalQuery({
+  args: { companyId: v.id("companies") },
+  handler: async (ctx, args): Promise<Participant[]> => {
+    const [customers, cleaners, applicants] = await Promise.all([
+      ctx.db
+        .query("customers")
+        .withIndex("by_company_status", (q) => q.eq("companyId", args.companyId))
+        .take(MAX_PARTICIPANTS),
+      ctx.db
+        .query("cleaners")
+        .withIndex("by_company_status", (q) => q.eq("companyId", args.companyId))
+        .take(MAX_PARTICIPANTS),
+      ctx.db
+        .query("applicants")
+        .withIndex("by_company_created", (q) => q.eq("companyId", args.companyId))
+        .order("desc")
+        .take(MAX_PARTICIPANTS),
+    ]);
+    const people: Participant[] = [];
+    for (const row of customers) if (row.phone) people.push({ kind: "customer", name: row.name, phone: row.phone });
+    for (const row of cleaners) if (row.phone) people.push({ kind: "cleaner", name: row.name, phone: row.phone });
+    for (const row of applicants) if (row.phone) people.push({ kind: "applicant", name: row.name ?? "Applicant", phone: row.phone });
+    return people;
+  },
+});
+
+/** Who the presenter may text as (Outbox › Reply as). */
+export const participants = presenterQuery({
+  args: {},
+  capability: "simulate",
+  handler: async (ctx): Promise<Participant[]> => {
+    const run = await latestRun(ctx, ctx.userId);
+    if (!run?.companyId || run.status !== "ready") return [];
+    const companyId = run.companyId;
+    return ctx.runQuery(internal.presenter.participantsOf, { companyId });
+  },
+});
+
+/**
+ * The presenter texts the demo company as one of its fictional people ("Hi, could tomorrow's visit move to Friday
+ * afternoon?"). It arrives through the same door a real text uses (the texting webhook), so Care, Dispatch, Sales or
+ * Recruiter handle it exactly as they would a real one, and both sides show in the outbox. Only a person of the
+ * presenter's own current company may be spoken for; nothing reaches a phone.
+ */
+export const simulateReply = presenterAction({
+  args: { phone: v.string(), body: v.string() },
+  capability: "simulate",
+  handler: async (ctx, args): Promise<{ words: string }> => {
+    const body = args.body.trim();
+    if (!body) throw userError("Write the message first.");
+    if (body.length > 640) throw userError("Keep it to one text (640 characters or fewer).");
+    const found = await ctx.runQuery(internal.presenter.scenarioState, { presenter: ctx.userId, scenario: "care" });
+    if (!found) throw userError("Reset the demo first: there is no ready demo company.");
+    const people = await ctx.runQuery(internal.presenter.participantsOf, { companyId: found.run.companyId });
+    const digits = (value: string) => value.replace(/\D/g, "").slice(-10);
+    const person = people.find((row) => digits(row.phone) === digits(args.phone));
+    if (!person) throw userError("That number is not one of this demo company's people.");
+    // The same two writes a scenario's own text makes (makeKit's text), with no scenario: it is the presenter's own.
+    const { run } = found;
+    await ctx.runMutation(internal.presenter.recordInbound, { companyId: run.companyId, channel: "sms", address: person.phone, name: person.name, body });
+    await ctx.runMutation(internal.inbound.telnyx, { eventId: `presenter-reply-${run.runId}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`, to: run.smsNumber, from: person.phone, body, receivedAt: Date.now() });
+    return { words: `Sent as ${person.name} (${person.kind}). Watch it arrive in the product; the reply will appear in the Outbox.` };
   },
 });
 
