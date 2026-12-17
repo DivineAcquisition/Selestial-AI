@@ -7,7 +7,7 @@
  *   - who may see an offer, and why not, decided only from Selestial's copy of Autumn's record and Stripe's
  *     own subscription read back by the server (never from anything the browser sends);
  *   - the payment schedule an offer produces, in whole cents, renewal by renewal, from the base price each
- *     renewal will actually have (an early-user year that ends inside the offer is priced at $299 from then).
+ *     renewal will actually have (an early-user year that ends inside the offer is priced at $349 from then).
  *
  * Where the discount lives: on Stripe's subscription underneath Autumn (Autumn's API applies discounts only
  * when a plan is attached, and its customer record does not report them). One Stripe coupon per accepted
@@ -311,7 +311,7 @@ export function offerVerdict(offerId: OfferId, input: EligibilityInput): OfferVe
   if (account.autumnPlanId === AUTUMN.earlyPlan && early === null) return { eligible: false, reason: "unsupported_plan" };
   const preview = schedule(offerId, { planCents: facts.baseCents, periodEnd: facts.periodEnd, anchorAt: facts.anchorAt, earlyEndsAt: early, currency: facts.currency, subscriptionId: facts.subscriptionId, fetchedAt: facts.fetchedAt });
   const crosses = preview.renewals.some((row) => row.baseCents !== facts.baseCents);
-  // The move to $299 happens through Autumn, which swaps the subscription's product; a coupon limited to the
+  // The move to $349 happens through Autumn, which swaps the subscription's product; a coupon limited to the
   // $199 product would not follow it. Until that is verified in the sandbox the offer is not made then.
   if (crosses && !input.acrossPriceChange) return { eligible: false, reason: "crosses_price_change" };
   // Stripe's own schedule on the subscription (the early-user move, once requested) could replace its discounts.

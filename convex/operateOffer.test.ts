@@ -58,7 +58,7 @@ describe("the Operate offer: shown, previewed, sent", () => {
     const { usage, intent, sent } = await shownPreviewedSent(t, a);
     // The card used to say "Start your 14-day free trial" while the purchase was $199 today with no trial.
     expect(usage.operateTrialDays).toBeNull();
-    expect(usage.operateOffer).toMatchObject({ offer: "early", trialDays: null, firstMonthlyCents: EARLY_OFFER.monthlyCents, discountMonths: 12, regularMonthlyCents: 299_00, teamSetup: false });
+    expect(usage.operateOffer).toMatchObject({ offer: "early", trialDays: null, firstMonthlyCents: EARLY_OFFER.monthlyCents, discountMonths: 12, regularMonthlyCents: 349_00, teamSetup: false });
     expect(usage.operateOffer?.eligibility).toMatchObject({ early: true, trialDays: 14 });
     expect(intent).toMatchObject({ offer: "early", trialDays: null, promo: null });
     expect(intent.terms).toMatchObject({ firstMonthlyCents: EARLY_OFFER.monthlyCents, discountMonths: 12, trialDays: null });
@@ -99,7 +99,7 @@ describe("the Operate offer: shown, previewed, sent", () => {
     });
     const a = await fresh(t, "owner-full");
     const { usage, intent, sent } = await shownPreviewedSent(t, a);
-    expect(usage).toMatchObject({ operateTrialDays: 14, operateOffer: { offer: null, trialDays: 14, firstMonthlyCents: 299_00, discountMonths: null } });
+    expect(usage).toMatchObject({ operateTrialDays: 14, operateOffer: { offer: null, trialDays: 14, firstMonthlyCents: 349_00, discountMonths: null } });
     expect(usage.operateOffer?.eligibility).toMatchObject({ early: false, earlyReason: "full" });
     expect(intent).toMatchObject({ offer: null, trialDays: 14 });
     expect(sent).toMatchObject({ plan_id: "operate", free_trial: { duration_length: 14 } });
@@ -120,7 +120,7 @@ describe("the Operate offer: shown, previewed, sent", () => {
     const t = start();
     const a = await fresh(t, "owner-paid-essentials", { invoices: [{ id: "in_ess", plan_ids: ["essentials"], status: "paid", total: 129, currency: "usd", created_at: 1, hosted_invoice_url: null }] });
     const { usage, intent, sent } = await shownPreviewedSent(t, a);
-    expect(usage).toMatchObject({ operateTrialDays: null, operateOffer: { offer: null, trialDays: null, firstMonthlyCents: 299_00 } });
+    expect(usage).toMatchObject({ operateTrialDays: null, operateOffer: { offer: null, trialDays: null, firstMonthlyCents: 349_00 } });
     expect(intent).toMatchObject({ offer: null, trialDays: null });
     expect(sent).toMatchObject({ plan_id: "operate" });
     expect(sent).not.toHaveProperty("free_trial");
@@ -128,9 +128,9 @@ describe("the Operate offer: shown, previewed, sent", () => {
 
   it("a company that paid for Operate before gets neither the early price nor a trial", async () => {
     const t = start();
-    const a = await fresh(t, "owner-paid-before", { invoices: [{ id: "in_old", plan_ids: ["operate"], status: "paid", total: 299, currency: "usd", created_at: 1, hosted_invoice_url: null }] });
+    const a = await fresh(t, "owner-paid-before", { invoices: [{ id: "in_old", plan_ids: ["operate"], status: "paid", total: 349, currency: "usd", created_at: 1, hosted_invoice_url: null }] });
     const { usage, intent, sent } = await shownPreviewedSent(t, a);
-    expect(usage).toMatchObject({ operateTrialDays: null, operateOffer: { offer: null, trialDays: null, firstMonthlyCents: 299_00 } });
+    expect(usage).toMatchObject({ operateTrialDays: null, operateOffer: { offer: null, trialDays: null, firstMonthlyCents: 349_00 } });
     expect(intent).toMatchObject({ offer: null, trialDays: null });
     expect(sent).toMatchObject({ plan_id: "operate" });
     expect(sent).not.toHaveProperty("free_trial");

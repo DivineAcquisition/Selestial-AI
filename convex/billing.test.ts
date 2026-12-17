@@ -302,7 +302,7 @@ describe("billing", () => {
       expect(featureVerdict({ plan: "recruiter" }, "creative_studio")).toMatchObject({ ok: false, block: "plan" });
     });
 
-    it("sells $299 to everyone while the early-user offer is switched off, so no purchase names a plan Autumn may not have", async () => {
+    it("sells $349 to everyone while the early-user offer is switched off, so no purchase names a plan Autumn may not have", async () => {
       delete process.env.EARLY_OFFER;
       const s = await setup();
       billing.seed(s.companyId, { plan: null });
@@ -909,7 +909,7 @@ describe("billing", () => {
     it("gives the first paid purchase $199 and claims its place only once the payment is confirmed, with Operate's entitlements", async () => {
       const t = start();
       const a = await fresh(t, "owner-a", "Alpha Cleaning");
-      expect(await a.as.query(api.earlyOffer.mine, { companyId: a.companyId })).toMatchObject({ kind: "available", placesLeft: 25, places: 25, monthlyCents: 199_00, fullCents: 299_00 });
+      expect(await a.as.query(api.earlyOffer.mine, { companyId: a.companyId })).toMatchObject({ kind: "available", placesLeft: 25, places: 25, monthlyCents: 199_00, fullCents: 349_00 });
       const { intentId, intent } = await preview(t, a);
       expect(intent).toMatchObject({ offer: "early", stage: "awaiting_confirmation", preview: { dueNowCents: 199_00 } });
       // Previewing reserves nothing.
@@ -936,10 +936,10 @@ describe("billing", () => {
       expect(featureVerdict(company, "creative_studio")).toEqual({ ok: true });
       const view = await a.as.query(api.billing.planAndUsage, { companyId: a.companyId });
       expect(view.connected && view.account).toMatchObject({ plan: "operate" });
-      expect(await a.as.query(api.earlyOffer.mine, { companyId: a.companyId })).toMatchObject({ kind: "active", endsAt: row.offerEndsAt, monthlyCents: 199_00, fullCents: 299_00 });
+      expect(await a.as.query(api.earlyOffer.mine, { companyId: a.companyId })).toMatchObject({ kind: "active", endsAt: row.offerEndsAt, monthlyCents: 199_00, fullCents: 349_00 });
     });
 
-    it("offers $299 to the 26th company, and never offers $199 again once the 25 places are used", async () => {
+    it("offers $349 to the 26th company, and never offers $199 again once the 25 places are used", async () => {
       const t = start();
       await fillPlaces(t, EARLY_OFFER.places - 5, "claimed");
       await fillPlaces(t, 5, "ended");
@@ -947,7 +947,7 @@ describe("billing", () => {
       expect(await p.as.query(api.earlyOffer.mine, { companyId: p.companyId })).toEqual({ kind: "none" });
       const { intent } = await preview(t, p);
       expect(intent.offer).toBeNull();
-      expect(intent.preview).toMatchObject({ dueNowCents: 299_00 });
+      expect(intent.preview).toMatchObject({ dueNowCents: 349_00 });
       await p.as.mutation(api.billing.confirmIntent, { companyId: p.companyId, intentId: intent.id });
       await settle(t);
       expect(attaches().map((call) => call.body.plan_id)).toEqual(["operate"]);
@@ -981,7 +981,7 @@ describe("billing", () => {
       expect(await offerOf(t, a.companyId)).toMatchObject({ state: "claimed" });
     });
 
-    it("gives the last place to exactly one of two companies paying at the same moment; the other is shown $299 before anything is charged", async () => {
+    it("gives the last place to exactly one of two companies paying at the same moment; the other is shown $349 before anything is charged", async () => {
       const t = start();
       await fillPlaces(t, EARLY_OFFER.places - 1);
       const a = await fresh(t, "owner-a", "Alpha Cleaning");
@@ -997,7 +997,7 @@ describe("billing", () => {
       const loser = 1 - winner;
       expect(winner).toBeGreaterThanOrEqual(0);
       expect(intents[winner]).toMatchObject({ stage: "done" });
-      expect(intents[loser]).toMatchObject({ offer: null, stage: "awaiting_confirmation", preview: { dueNowCents: 299_00 } });
+      expect(intents[loser]).toMatchObject({ offer: null, stage: "awaiting_confirmation", preview: { dueNowCents: 349_00 } });
       expect(intents[loser]!.problem).toMatch(/last early-user place was just taken/);
       // Only the winner was sent at $199; the other was sent nothing.
       expect(attaches().map((call) => call.body.plan_id)).toEqual(["operate_early"]);
@@ -1009,7 +1009,7 @@ describe("billing", () => {
       expect(await offerOf(t, [a, b][winner].companyId)).toMatchObject({ state: "claimed" });
     });
 
-    it("charges a company that held a place and cancelled $299 when it returns, and keeps its place used", async () => {
+    it("charges a company that held a place and cancelled $349 when it returns, and keeps its place used", async () => {
       const t = start();
       const a = await fresh(t, "owner-a", "Alpha Cleaning");
       await buy(t, a);
@@ -1023,19 +1023,19 @@ describe("billing", () => {
       expect(await a.as.query(api.earlyOffer.mine, { companyId: a.companyId })).toEqual({ kind: "none" });
       const { intent } = await preview(t, a);
       expect(intent.offer).toBeNull();
-      expect(intent.preview).toMatchObject({ dueNowCents: 299_00 });
+      expect(intent.preview).toMatchObject({ dueNowCents: 349_00 });
       // Its place is not handed to anyone else.
       const b = await fresh(t, "owner-b", "Beta Cleaning");
       expect(await b.as.query(api.earlyOffer.mine, { companyId: b.companyId })).toMatchObject({ kind: "available", placesLeft: EARLY_OFFER.places - 1 });
     });
 
-    it("moves the company to $299 at the end of month 12: scheduled once, in the 12th period, and confirmed from Autumn's record", async () => {
+    it("moves the company to $349 at the end of month 12: scheduled once, in the 12th period, and confirmed from Autumn's record", async () => {
       const t = start();
       const a = await fresh(t, "owner-a", "Alpha Cleaning");
       await buy(t, a);
       const endsAt = (await offerOf(t, a.companyId))!.offerEndsAt!;
       const customer = billing.customerFor(`company_${a.companyId}`);
-      // Month 11: nothing is asked of Autumn, so $299 is never charged early.
+      // Month 11: nothing is asked of Autumn, so $349 is never charged early.
       vi.setSystemTime(endsAt - 45 * DAY);
       customer.periodEnd = endsAt - 30 * DAY;
       await sync(t, a.companyId);
@@ -1056,12 +1056,12 @@ describe("billing", () => {
       vi.setSystemTime(endsAt - 10 * DAY);
       await sweep(t);
       expect(attaches()).toHaveLength(2);
-      // Month 13 is invoiced at $299, and the offer has ended; the place stays used.
+      // Month 13 is invoiced at $349, and the offer has ended; the place stays used.
       vi.setSystemTime(endsAt + 1000);
       billing.renew(a.companyId);
       await sync(t, a.companyId);
-      expect(customer.invoices.at(-1)).toMatchObject({ plan_ids: ["operate"], total: 299 });
-      expect(customer.invoices.filter((row) => row.total === 299)).toHaveLength(1);
+      expect(customer.invoices.at(-1)).toMatchObject({ plan_ids: ["operate"], total: 349 });
+      expect(customer.invoices.filter((row) => row.total === 349)).toHaveLength(1);
       expect(await offerOf(t, a.companyId)).toMatchObject({ state: "ended", endReason: "moved_to_full_price" });
       const after = (await t.run(async (ctx) => ctx.db.get(a.companyId)))!;
       expect(after.plan).toBe("operate");
@@ -1111,14 +1111,14 @@ describe("billing", () => {
       const view = await a.as.query(api.billing.planAndUsage, { companyId: a.companyId });
       const inApp = (view.connected && view.account?.notices.filter((n) => n.kind === "price_change")) || [];
       expect(inApp).toHaveLength(1);
-      expect(inApp[0].text).toBe("Your early-user price of $199 a month ends on March 1, 2028. From then, Operate is $299 a month. Nothing else changes, and you don't need to do anything.");
+      expect(inApp[0].text).toBe("Your early-user price of $199 a month ends on March 1, 2028. From then, Operate is $349 a month. Nothing else changes, and you don't need to do anything.");
       // The email itself, as it is written when it goes: the date and the new price, no messaging balance used.
       const composed = await t.run(async (ctx) => {
         const { composeNotice } = await import("./lib/notify/compose");
         return composeNotice(ctx, sent[0], Date.now());
       });
       if (composed.ok) {
-        expect(composed.email.subject).toBe("Your Selestial price changes to $299.00 a month on March 1, 2028");
+        expect(composed.email.subject).toBe("Your Selestial price changes to $349.00 a month on March 1, 2028");
         expect(composed.email.text).toMatch(/\$199\.00 a month/);
       } else expect(composed.problem).toMatch(/Email|morning|sender/i);
     });

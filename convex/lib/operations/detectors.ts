@@ -601,7 +601,7 @@ const UNMATCHED_PLAN_FAILURE = "stripe.invoice.payment_failed.unmatched";
 const EARLY_SWITCH_DUE = 7 * DAY;
 
 /**
- * An early-user company whose move from $199 to $299 is failing, not yet on Autumn's record a week before
+ * An early-user company whose move from $199 to $349 is failing, not yet on Autumn's record a week before
  * month 12 ends, or past month 12 and still on $199. Never silent: the company would otherwise keep paying
  * a price the offer does not give.
  */
@@ -626,8 +626,8 @@ async function earlyOfferSwitch(ctx: QueryCtx, source: Related, now: number): Pr
     provider: "autumn",
     severity: late ? "critical" : "high",
     state: row.switchProblem || late ? "needs_staff" : "recovering",
-    title: late ? "Early-user company is still on $199 after month 12" : "Early-user price is not yet set to move to $299",
-    impact: late ? `The 12 months at $199 ended on ${endsOn}, and Autumn still bills $199. The Owner was told the price would be $299 from that date.` : `The 12 months at $199 end on ${endsOn}. The move to $299 at the end of that billing period is not on Autumn's record yet.`,
+    title: late ? "Early-user company is still on $199 after month 12" : "Early-user price is not yet set to move to $349",
+    impact: late ? `The 12 months at $199 ended on ${endsOn}, and Autumn still bills $199. The Owner was told the price would be $349 from that date.` : `The 12 months at $199 end on ${endsOn}. The move to $349 at the end of that billing period is not on Autumn's record yet.`,
     nextAction: row.switchProblem ? "Read the problem, then check the customer in Autumn: the plan should show Operate scheduled for the end of the 12th period. The hourly sweep asks again." : "Check that the “early-user offer” job is running, and the customer in Autumn.",
     diagnostics: [row.switchProblem, `attempts ${row.switchAttempts ?? 0}`, row.switchRequestedAt ? `asked ${new Date(row.switchRequestedAt).toISOString()}` : "not asked yet"].filter(Boolean).join(" · "),
     source,
@@ -718,7 +718,7 @@ const aiBilling: Detector = {
         out.push(...open.map((row) => ref("billingDisputes", row._id)));
       }
     }
-    // Early-user companies whose move to $299 is failing or late (convex/earlyOffer.ts).
+    // Early-user companies whose move to $349 is failing or late (convex/earlyOffer.ts).
     for (const env of ["sandbox", "production"] as const) {
       const claimed = await ctx.db
         .query("earlyOffers")

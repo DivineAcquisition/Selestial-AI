@@ -23,8 +23,10 @@ import { AGENT_CATALOG, AGENT_IDS, APPROVED_INCLUDED_CREDITS, AUTUMN, CREDIT_PAC
  * 2026-12-14.2: records that Prospector left Operate (Expand only, docs/billing/plan-access-matrix.md) and client triage
  * joined Operate and Expand. Pushed to live Autumn on December 14, 2026 with the Owner's approval, before the
  * Founding Partner addition above was pushed; the planned plans are unchanged from 2026-12-14.1.
+ * 2026-12-17.1: new prices from December 17, 2026: "essentials" (Launch) $149 (was $129), "operate" $349 (was $299). Made
+ *   with plans.update, which versions each plan: a subscription on the earlier version keeps it until a migration moves it.
  */
-export const CATALOG_VERSION = "2026-12-14.2";
+export const CATALOG_VERSION = "2026-12-17.1";
 
 export type PlannedFeature = { id: string; name: string; type: "boolean" | "metered" };
 export type PlannedItem = { featureId: string; included?: number; reset?: "month"; price?: { amount: number; billingUnits: number; interval: "one_off"; billingMethod: "prepaid" } };

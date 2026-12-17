@@ -137,7 +137,7 @@ describe("Growth's screens", () => {
     expect(scope!.current).toMatchObject({ state: "agreed" });
     expect(revenue.spend.cents).toBe(42_000);
     // MRR comes from the subscription on billing's record, cash from its invoices: they are not the same number.
-    expect(revenue.mrr.cents).toBe(29_900);
+    expect(revenue.mrr.cents).toBe(34_900);
     expect(revenue.cash).toMatchObject({ subscription: { USD: 29_900 }, variable: { USD: 2_500 }, collected: { USD: 32_400 } });
     expect(revenue.spend.cac).toEqual({ cents: 42_000, why: null });
     expect(status).toMatchObject({ automation: "dry_run", stopped: null });
