@@ -2,7 +2,8 @@
  * The Objectives browser checks' page: the real Today section, Recruiter page section, plan card, list and detail
  * page, mounted over the answers convex/objectivesScreens.test.ts wrote through the real backend, with
  * "convex/react" and "next/*" replaced by the interaction harness's stand-ins (tests/interaction/mocks). The chat
- * is a stand-in that records what would be put in its composer: nothing is sent. `?screen=` picks one.
+ * is a stand-in that records what would be put in its composer: nothing is sent. `?screen=` picks one. The Care
+ * request answers from tests/fixtures/careScreens.json (convex/careScreens.test.ts).
  */
 import { createRoot } from "react-dom/client";
 
@@ -12,6 +13,7 @@ import { ObjectiveDetail } from "@/components/app/objectives/detail";
 import { ObjectivesList } from "@/components/app/objectives/list";
 import { ObjectivePlanCard } from "@/components/app/objectives/plan-card";
 import { TodayObjectives } from "@/components/app/objectives/today";
+import { RequestWorkspaceBody } from "@/components/app/screens/care/request-workspace";
 
 type HarnessWindow = Window & { __asked?: string[]; __objectiveId?: string };
 const w = window as HarnessWindow;
@@ -24,6 +26,8 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   "plan-compact": () => <ObjectivePlanCard objectiveId={id} compact />,
   list: () => <ObjectivesList />,
   detail: () => <ObjectiveDetail objectiveId={id} />,
+  // A Care request, where a person logs a call that Care's first-response objective counts.
+  "care-request": () => <RequestWorkspaceBody requestId={"r" as never} />,
 };
 
 const params = new URLSearchParams(location.search);
