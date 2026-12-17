@@ -17,6 +17,7 @@ import { headers } from "next/headers";
 import { internalBuild } from "@/lib/app/internal-build";
 import { serverBackendUrl } from "@/lib/app/server-backend";
 import { recordToken } from "@/lib/auth/record-token";
+import { messageOf } from "@/lib/app/request-error";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -40,10 +41,7 @@ async function asFounder(): Promise<{ client: ConvexHttpClient; origin: string }
 }
 
 function words(error: unknown): string {
-  const data = (error as { data?: unknown })?.data;
-  if (typeof data === "string") return data;
-  if (data && typeof data === "object" && typeof (data as { message?: unknown }).message === "string") return (data as { message: string }).message;
-  return error instanceof Error ? error.message.replace(/^\[CONVEX[^\]]*\]\s*/, "").split("\n")[0] : "Something went wrong.";
+  return messageOf(error);
 }
 
 /** Sends (or sends again) the sign-in service's invitation for one invited person. */
