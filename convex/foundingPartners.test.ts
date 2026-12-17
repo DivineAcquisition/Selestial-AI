@@ -197,7 +197,7 @@ describe("Founding Partners", () => {
     // Tracked for staff, and never revenue.
     const list = await ops.query(api.foundingPartners.list, {});
     expect(list.grants[0]).toMatchObject({ state: "active", workspaceName: "Partner Luxe Cleaning", billingPlan: AUTUMN.foundingPartnerPlan, mrrCents: 0, activatedAt: grant.activatedAt, endsAt: grant.endsAt });
-    expect(list.summary).toMatchObject({ active: 1, complimentaryValueCents: 299_00 });
+    expect(list.summary).toMatchObject({ active: 1, complimentaryValueCents: 349_00 });
     const finance = await ops.query(api.staffFinance.overview, {});
     expect(finance).toMatchObject({ connected: true, subscriptions: { mrrCents: 0, paying: 0, complimentary: 1 } });
 

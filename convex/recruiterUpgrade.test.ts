@@ -75,12 +75,12 @@ describe("a Recruiter-only company moving to Operate", () => {
     const s = await recruiterCompany({ periodEnd: NOW + 10 * DAY });
     expect(agentVerdict((await s.t.run((ctx) => ctx.db.get(s.companyId)))!, "sales").ok).toBe(false);
     const { intentId, shown } = await upgrade(s);
-    // The amount is the provider's, read from its preview: about $86.67 for ten days left (a minute has passed).
-    expect(shown.preview).toMatchObject({ nextCycleCents: 299_00, lostAgents: [] });
-    expect(shown.preview!.dueNowCents).toBeGreaterThanOrEqual(86_00);
-    expect(shown.preview!.dueNowCents).toBeLessThanOrEqual(86_67);
+    // The amount is the provider's, read from its preview: about $103.33 for ten days left (a minute has passed).
+    expect(shown.preview).toMatchObject({ nextCycleCents: 349_00, lostAgents: [] });
+    expect(shown.preview!.dueNowCents).toBeGreaterThanOrEqual(103_00);
+    expect(shown.preview!.dueNowCents).toBeLessThanOrEqual(103_34);
     expect(shown.preview!.lines.reduce((sum, line) => sum + line.cents, 0)).toBe(shown.preview!.dueNowCents);
-    expect(shown.preview!.dueNowCents).not.toBe(299_00 - 39_00);
+    expect(shown.preview!.dueNowCents).not.toBe(349_00 - 39_00);
     expect(shown.offer).toBeNull();
     expect(attaches()).toHaveLength(1);
     expect(attaches()[0]).toMatchObject({ key: `intent:${intentId}`, body: { plan_id: "operate", customer_id: `company_${s.companyId}` } });
@@ -101,7 +101,7 @@ describe("a Recruiter-only company moving to Operate", () => {
     expect(await s.as.query(api.earlyOffer.mine, { companyId: s.companyId })).toMatchObject({ kind: "available", monthlyCents: 199_00 });
     const { intentId, shown } = await upgrade(s);
     expect(shown).toMatchObject({ offer: "early", preview: { nextCycleCents: 199_00 } });
-    // Prorated by the provider against $199, not $299: about $53.33 for ten days left.
+    // Prorated by the provider against $199, not $349: about $53.33 for ten days left.
     expect(shown.preview!.dueNowCents).toBeGreaterThanOrEqual(53_00);
     expect(shown.preview!.dueNowCents).toBeLessThanOrEqual(53_34);
     expect(attaches()).toHaveLength(1);

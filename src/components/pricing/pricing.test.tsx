@@ -12,13 +12,13 @@ const plan = (id: PublicPlan["id"], fields: Partial<PublicPlan>): PublicPlan => 
 
 /** The backend's answer before Essentials launches: Operate sold, Expand and Enterprise on waitlists. */
 const beforeLaunch: PublicPricing = {
-  plans: [plan("essentials", { shown: false, cta: "none", monthlyCredits: 1500 }), plan("operate", { monthlyCents: 29900, monthlyCredits: 5000 }), plan("expand", { cta: "waitlist", monthlyCredits: 10000 }), plan("enterprise", { cta: "waitlist" })],
+  plans: [plan("essentials", { shown: false, cta: "none", monthlyCredits: 1500 }), plan("operate", { monthlyCents: 34900, monthlyCredits: 5000 }), plan("expand", { cta: "waitlist", monthlyCredits: 10000 }), plan("enterprise", { cta: "waitlist" })],
   billingConnected: true,
   operateTrialDays: 14,
 };
-const launched: PublicPricing = { ...beforeLaunch, plans: [plan("essentials", { monthlyCents: 12900, monthlyCredits: 1500 }), ...beforeLaunch.plans.slice(1)] };
+const launched: PublicPricing = { ...beforeLaunch, plans: [plan("essentials", { monthlyCents: 14900, monthlyCredits: 1500 }), ...beforeLaunch.plans.slice(1)] };
 
-const status = (fields: Partial<PublicFoundingStatus>): PublicFoundingStatus => ({ offer: { id: "founding", version: "1", capacity: 25, foundingMonthlyCents: 19900, foundingMonths: 12, renewalMonthlyCents: 29900 }, campaign: null, checkoutOn: true, joined: 3, placesUsed: 4, holiday: null, ...fields }) as PublicFoundingStatus;
+const status = (fields: Partial<PublicFoundingStatus>): PublicFoundingStatus => ({ offer: { id: "founding", version: "1", capacity: 25, foundingMonthlyCents: 19900, foundingMonths: 12, renewalMonthlyCents: 34900 }, campaign: null, checkoutOn: true, joined: 3, placesUsed: 4, holiday: null, ...fields }) as PublicFoundingStatus;
 
 const html = (pricing: PublicPricing | null, founding: PublicFoundingStatus | null = null, compact = false) => renderToStaticMarkup(<PricingExperience view={pricingView(pricing, founding, NOW)} compact={compact} />);
 
@@ -35,8 +35,8 @@ describe("the pricing page", () => {
   it("shows the three cards once Essentials is public, with their prices and calls to action", () => {
     const view = pricingView(launched, null, NOW);
     expect(view.cards.map((card) => [card.id, card.price?.text ?? null, card.cta.label, card.cta.href])).toEqual([
-      ["essentials", "$129", "Get Started with Launch", signupPath("essentials")],
-      ["operate", "$299", "Get Started with Operate", signupPath("operate")],
+      ["essentials", "$149", "Get Started with Launch", signupPath("essentials")],
+      ["operate", "$349", "Get Started with Operate", signupPath("operate")],
       ["expand", null, "Join the Expand Waitlist", "/waitlist/expand"],
     ]);
     const page = html(launched);
@@ -64,7 +64,7 @@ describe("the pricing page", () => {
 
   it("shows Operate's early-user price inside the card while a place is open, without a counter", () => {
     const page = html(launched, status({ placesUsed: 24 }));
-    expect(page).toContain("for your first 12 months, then $299/month.");
+    expect(page).toContain("for your first 12 months, then $349/month.");
     expect(page).toContain("Early-user pricing for the first 25 companies. While places last.");
     expect(page).toMatch(/\$199/);
     expect(page).not.toMatch(/\d+ (of \d+ )?(places|spots|seats) left|countdown|ends in \d|hurry|only \d+ left/i);
@@ -84,7 +84,7 @@ describe("the pricing page", () => {
   it("works without the backend: the code defaults, Operate at its public price, no offer", () => {
     const view = pricingView(null, null, NOW);
     expect(view.cards.map((card) => card.id)).toEqual(["operate", "expand"]);
-    expect(view.cards[0]).toMatchObject({ price: { text: "$299" }, offer: { kind: "none" } });
+    expect(view.cards[0]).toMatchObject({ price: { text: "$349" }, offer: { kind: "none" } });
   });
 
   it("compares plans in collapsible groups with the Owner's decided rows", () => {
