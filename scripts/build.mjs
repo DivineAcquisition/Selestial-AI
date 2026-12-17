@@ -25,7 +25,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { buildPlan, releaseReport } from "./build-plan.mjs";
-import { presenterDemoProblem } from "./presenter-demo-build.mjs";
+import { presenterDemoProblem, sandboxBuildProblem } from "./presenter-demo-build.mjs";
 
 /** The live backend. Keep convex/lib/environment.ts's copy the same (convex/environment.test.ts checks). */
 const PRODUCTION_DEPLOYMENTS = ["stoic-gazelle-731"];
@@ -54,7 +54,14 @@ if (demoProblem) {
   console.error(`Presenter demo build refused: ${demoProblem}`);
   process.exit(1);
 }
+// So does a sandbox build, on the sandbox's own backend (docs/environments/02-sandbox.md).
+const sandboxProblem = sandboxBuildProblem(process.env, isLiveBackend);
+if (sandboxProblem) {
+  console.error(`Sandbox build refused: ${sandboxProblem}`);
+  process.exit(1);
+}
 const demoBuild = (process.env.NEXT_PUBLIC_PRESENTER_DEMO ?? "").trim().toLowerCase() === "on";
+const sandboxSite = (process.env.NEXT_PUBLIC_SANDBOX ?? "").trim().toLowerCase() === "on";
 
 const scriptStartedAt = Date.now();
 const run = (command, args) => {
@@ -80,8 +87,8 @@ if (process.env.VERCEL_ENV === "preview" && isLiveBackend(process.env.NEXT_PUBLI
   delete process.env.NEXT_PUBLIC_CONVEX_SITE_URL;
 }
 
-if (demoBuild) {
-  console.log("Presenter demo build: building the site only, against the demo's own backend. The backend is deployed separately.");
+if (demoBuild || sandboxSite) {
+  console.log(`${demoBuild ? "Presenter demo" : "Sandbox"} build: building the site only, against its own backend. The backend is deployed separately.`);
   run("npx", ["next", "build"]);
 } else if (production && key) {
   console.log("Production build: building the site while the release gate waits for CI, then deploying the Convex backend it was built for.");

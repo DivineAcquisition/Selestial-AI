@@ -101,22 +101,20 @@ export const presenterTables = {
   }).index("by_at", ["at"]),
 
   /**
-   * The sandbox's live-AI switch and limits (docs/environments/04-live-ai.md). One row. Live AI is off until a
-   * Founder turns it on; the emergency pause stops every live call at once.
+   * The sandbox's live-AI switch and limits (docs/environments/04-live-ai.md). One row; none means off. Enforced at
+   * the backend's network boundary (lib/presenter/sandboxAi.ts), so no code path calls a model around them.
    */
   sandboxAiSettings: defineTable({
     key: v.literal("settings"),
     enabled: v.boolean(),
+    /** The emergency pause: every live call is refused while set, whatever else says. */
     paused: v.boolean(),
     pauseReason: v.optional(v.string()),
     monthlyCents: v.number(),
     dailyCents: v.number(),
-    perUserMonthlyCents: v.number(),
-    maxSteps: v.number(),
-    maxTaskSeconds: v.number(),
-    maxRetries: v.number(),
-    maxTokensPerTask: v.number(),
-    /** The models a live call may use, by id. Empty: the product's own routing decides. */
+    /** The most a single call may ask the model to write (max_tokens). */
+    maxOutputTokensPerCall: v.number(),
+    /** The models a live call may name. Empty: any model the product routes to. */
     models: v.array(v.string()),
     updatedBy: v.string(),
     updatedAt: v.number(),
@@ -129,17 +127,17 @@ export const presenterTables = {
     day: v.string(),
     /** YYYY-MM (UTC). */
     month: v.string(),
-    /** Who started it: an email, or "system" for scheduled agent work. */
-    actor: v.string(),
+    /** The provider host it went to. */
+    host: v.string(),
     model: v.string(),
-    purpose: v.string(),
+    /** The provider reported usage (false: a stream or an error, charged at the conservative per-call estimate). */
+    measured: v.boolean(),
     inputTokens: v.number(),
     outputTokens: v.number(),
     cents: v.number(),
   })
     .index("by_month", ["month", "at"])
-    .index("by_day", ["day", "at"])
-    .index("by_actor_month", ["actor", "month", "at"]),
+    .index("by_day", ["day", "at"]),
 
   /**
    * The simulated outbox: every text and email the demo would have sent, exactly as it would have read (links

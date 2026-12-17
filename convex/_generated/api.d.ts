@@ -780,6 +780,7 @@ import type * as lib_presenter_preparedChat from "../lib/presenter/preparedChat.
 import type * as lib_presenter_purgePlan from "../lib/presenter/purgePlan.js";
 import type * as lib_presenter_readiness from "../lib/presenter/readiness.js";
 import type * as lib_presenter_roles from "../lib/presenter/roles.js";
+import type * as lib_presenter_sandboxAi from "../lib/presenter/sandboxAi.js";
 import type * as lib_presenter_scenarios_care from "../lib/presenter/scenarios/care.js";
 import type * as lib_presenter_scenarios_dispatch from "../lib/presenter/scenarios/dispatch.js";
 import type * as lib_presenter_scenarios_index from "../lib/presenter/scenarios/index.js";
@@ -1200,6 +1201,7 @@ import type * as salesInbound from "../salesInbound.js";
 import type * as salesInquiries from "../salesInquiries.js";
 import type * as salesIntake from "../salesIntake.js";
 import type * as salesTimes from "../salesTimes.js";
+import type * as sandboxAi from "../sandboxAi.js";
 import type * as searchVisibility from "../searchVisibility.js";
 import type * as securityEvents from "../securityEvents.js";
 import type * as servicePlans from "../servicePlans.js";
@@ -2036,6 +2038,7 @@ declare const fullApi: ApiFromModules<{
   "lib/presenter/purgePlan": typeof lib_presenter_purgePlan;
   "lib/presenter/readiness": typeof lib_presenter_readiness;
   "lib/presenter/roles": typeof lib_presenter_roles;
+  "lib/presenter/sandboxAi": typeof lib_presenter_sandboxAi;
   "lib/presenter/scenarios/care": typeof lib_presenter_scenarios_care;
   "lib/presenter/scenarios/dispatch": typeof lib_presenter_scenarios_dispatch;
   "lib/presenter/scenarios/index": typeof lib_presenter_scenarios_index;
@@ -2456,6 +2459,7 @@ declare const fullApi: ApiFromModules<{
   salesInquiries: typeof salesInquiries;
   salesIntake: typeof salesIntake;
   salesTimes: typeof salesTimes;
+  sandboxAi: typeof sandboxAi;
   searchVisibility: typeof searchVisibility;
   securityEvents: typeof securityEvents;
   servicePlans: typeof servicePlans;

@@ -79,8 +79,14 @@ import { parseInvoiceEvent } from "./lib/billing/lock";
 import { verifySignature } from "./lib/quo/api";
 import { fileRequestValid as supportFileRequestValid, opensInline } from "./lib/support/attachments";
 import { fileResponse } from "./lib/files/intake";
+import { checkRoute as checkSandboxAi, recordRoute as recordSandboxAi } from "./sandboxAi";
 
 const http = httpRouter();
+
+// The sandbox's live-AI budget, asked by the backend's own network door (lib/presenter/sandboxAi.ts). 404 on every
+// other backend and without SANDBOX_AI_SECRET.
+http.route({ path: "/sandbox/ai/check", method: "POST", handler: checkSandboxAi });
+http.route({ path: "/sandbox/ai/record", method: "POST", handler: recordSandboxAi });
 
 http.route({
   path: "/webhooks/resend",

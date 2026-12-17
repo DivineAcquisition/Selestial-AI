@@ -14,6 +14,7 @@
  * functions stay closed there.
  */
 import { deploymentName, environment } from "../environment";
+import { liveAiSwitch, modelHostOf, sandboxModelFetch } from "./sandboxAi";
 
 type Env = Record<string, string | undefined>;
 
@@ -196,6 +197,8 @@ export function installFirewall(target: { fetch?: typeof fetch } = globalThis): 
   if (!current || current[FIREWALL]) return;
   const guarded = ((input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
     if (blocksExternal()) return Promise.reject(new Error(DEMO_NO_NETWORK));
+    // The sandbox: every model call passes its live-AI switch and budget first (lib/presenter/sandboxAi.ts).
+    if (modelHostOf(input) && sandboxEnvironment().state === "sandbox") return sandboxModelFetch(current, input, init);
     return current(input, init);
   }) as Guarded;
   guarded[FIREWALL] = true;
@@ -228,5 +231,7 @@ if (!inNextServer()) installFirewall();
  */
 export function modelChoice(name: string): string | undefined {
   if (blocksExternal()) return "mock";
+  // The sandbox uses prepared responses too until live AI is switched on there (docs/environments/04-live-ai.md).
+  if (sandboxEnvironment().state === "sandbox" && !liveAiSwitch()) return "mock";
   return process.env[name];
 }

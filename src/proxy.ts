@@ -4,7 +4,8 @@ import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server
 import { AFTER_SIGN_IN, AUTH, isAuthPath, NEXT_PARAM, safeNext, SIGNED_OUT_ONLY, withNext } from "@/lib/auth/routes";
 import { protectPrivateLink } from "@/lib/auth/private-links";
 import { decide, hostMap } from "@/lib/hosts";
-import { presenterDemoBuild, presenterDemoServes } from "@/lib/app/presenter-demo";
+import { presenterDemoServes } from "@/lib/app/presenter-demo";
+import { internalBuild } from "@/lib/app/internal-build";
 import { isProductionDeployment } from "@/lib/seo/crawlers";
 import { recordReferral, referralVisit } from "@/lib/seo/referrals";
 
@@ -64,7 +65,8 @@ async function route(request: NextRequest, event: NextFetchEvent) {
   // A presenter demo build (src/lib/app/presenter-demo.ts) serves the private workspace and its link pages only,
   // never the public site, and nothing it serves is for search engines. Sign-in is still required for the
   // workspace below, and the backend admits presenters only: this is not the access control, only tidiness.
-  const demoBuild = presenterDemoBuild();
+  // The sandbox build (src/lib/app/internal-build.ts) is served the same way: private pages only, never indexed.
+  const demoBuild = internalBuild() !== null;
   if (demoBuild && !presenterDemoServes(pathname)) {
     const redirect = NextResponse.redirect(new URL("/app", request.url), 307);
     redirect.headers.set("x-robots-tag", NOINDEX);
