@@ -155,7 +155,11 @@ describe("Founding Partners", () => {
     const { token } = await invited(t);
     expect(await t.query(api.foundingPartners.preview, { token })).toMatchObject({ state: "invited", firstName: "Pat", companyName: "Partner Luxe Cleaning", months: 6, monthlyCredits: 5000, emailHint: "p•••@example.com" });
     const [id, signature] = token.split(".");
-    expect(await t.query(api.foundingPartners.preview, { token: `${id}.${signature.slice(0, -1)}A` })).toEqual({ state: "not_found" });
+    // Change the last character to one it is not: always swapping in "A" left the token unchanged whenever the real
+    // signature already ended in "A" (about one run in 16), and the test failed for that reason alone.
+    const tampered = `${signature.slice(0, -1)}${signature.endsWith("A") ? "B" : "A"}`;
+    expect(tampered).not.toBe(signature);
+    expect(await t.query(api.foundingPartners.preview, { token: `${id}.${tampered}` })).toEqual({ state: "not_found" });
     expect(await t.query(api.foundingPartners.preview, { token: "nonsense" })).toEqual({ state: "not_found" });
   });
 
