@@ -83,7 +83,7 @@ Remaining audit items are recorded per phase below as they are traced.
 
 **Known gaps carried forward**
 - Not run: `npm run build`, Playwright interaction suite, backend journeys (need Clerk dev key, D4), visual screenshots against a live backend.
-- `list_objectives`/`explain_objective` are read tools, so agent chats don't get them (only write/draft tools are lent to agents).
+- ~~`list_objectives`/`explain_objective` are read tools, so agent chats don't get them~~ — resolved: agents reach chat read tools through `look_up`; pinned by a test (17 Dec 2026).
 - No email notice type yet; objective notices are in-app (`memberNotices`). Approval notices come from the approval itself.
 - Usage is shown as runs against the cap; credit amounts per run come from the existing rate card and aren't projected here.
 
@@ -177,9 +177,8 @@ Remaining audit items are recorded per phase below as they are traced.
   counted, an ended plan subtracted, Manager sees only the share and can't change it but can pause, discounts change
   previewed); Retention end to end (a return case then a confirmed booking counts; cancelling its visit drops it;
   the agent's instructions carry the ceiling and the complaint rule); a serious concern keeps a customer out.
-- **Not done / follow-ups**: a hard per-objective cap on the discount inside Retention's own offer action (today the
-  ceiling is in the agent's instructions and in counting, and offers above the Owner's Retention limits already need
-  approval); collected cash and partial refunds as separate metrics; capacity check with Dispatch on the Sales plan
+- **Not done / follow-ups**: ~~a hard per-objective cap on the discount inside Retention's own offer action~~ —
+  closed 17 Dec 2026 (see "Build-out, 17 Dec 2026" below); collected cash and partial refunds as separate metrics; capacity check with Dispatch on the Sales plan
   card (phase 6). **Not verified live**: real agent runs (no model calls in tests).
 
 ## Phase 4 — Service standards: Care and Quality (done, verified by tests; branch `claude/objectives-phase-4`)
@@ -214,7 +213,8 @@ Remaining audit items are recorded per phase below as they are traced.
   actions); Quality end to end (reviewed, missing a photo, unreviewed, imported, not yet due; a photo arriving later
   closes the exception but the result stands; Quality woken once); a response-time change previewed then saved.
 - **Not done / follow-ups**: a per-request first-response view on Customer Care's own screens; counting a phone call
-  a person logs as a reply (today only a resolution stops the clock without a message). **Not verified live**: real
+  a person logs as a reply (today only a resolution stops the clock without a message) — open for the owner: Care
+  has no way to log a call yet (see "Build-out, 17 Dec 2026"). **Not verified live**: real
   agent runs and real message delivery (provider doubles; no model calls in tests).
 
 ## Phase 5 — Acquisition: Marketing and Prospector (done, verified by tests; branch `claude/objectives-phase-5`)
@@ -297,3 +297,23 @@ Remaining audit items are recorded per phase below as they are traced.
   late check.
 - **Still open for the owner**: the founder walkthrough on a test company is the first live check of real agent runs
   (D17). The CLERK_SECRET_KEY Actions secret (development instance) would turn on CI's backend journeys.
+
+## Build-out, 17 Dec 2026 (branch `claude/objectives-buildout-17975217443658`)
+
+- **Retention can't name a price for an objective.** The return offer already refused prices, discounts and "free"
+  (`NEVER_OFFERED`); a case message (`send_check_in`) didn't. Now, for a run working for an objective, a case message
+  that names a price, a discount or something free is refused in the tool's `review`, which runs again when an
+  approval is carried out, so an approved draft can't slip past it either. The refusal names the objective's discount
+  ceiling, which only Sales or a person applies when booking. The agent's instructions and the plan card say the same.
+  Runs not working for an objective are unchanged.
+- **Agents' read tools.** Confirmed that agents reach `list_objectives` and `explain_objective` through `look_up`;
+  a test now pins it. A rules test pins that no objective kind lends `.app_action` and that none of their actions
+  touch prices, discounts, refunds or credits.
+- **Open for the owner (D3): a phone call on a Care request.** Care records sent messages, resolutions and free-text
+  notes; nothing records "a person called this customer". Counting a call toward first response needs that record
+  first (who called, when, the outcome), which is a product decision: should it be its own Care step a person logs,
+  and should a note be able to count? Until then only a sent reply or a resolution stops the clock.
+- **Tests**: `convex/objectivesRevenue.test.ts` (pricing refusals: "20% off" refused with the ceiling, "free"
+  refused, a plain message allowed, a run without an objective unaffected), `convex/agents/workspaceTools.test.ts`,
+  `convex/lib/objectives/rules.test.ts`. Full vitest suite: 651 files, 5562 tests pass; `tsc -p convex` clean;
+  eslint clean on the changed files.

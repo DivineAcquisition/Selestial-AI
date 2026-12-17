@@ -186,7 +186,8 @@ function goalFor(objective: Doc<"objectives">, revision: Doc<"objectiveRevisions
     lines.push(`These stay with people: ${revision.withYou.join(" ")} Propose anything that needs a person.`);
   } else if (revision.scope.kind === RETENTION_KIND) {
     lines.push(`Reach out only to customers with no completed visit in ${revision.scope.inactiveDays} days and nothing scheduled. Leave out anyone with an open complaint or a serious concern, and follow every contact rule (consent, opt-outs, quiet hours).`);
-    lines.push(revision.scope.discountCeiling > 0 ? `Any return offer stays at or below a ${revision.scope.discountCeiling}% discount.` : "Make return offers without a discount.");
+    lines.push("Your messages name no price, no discount and nothing free: offers follow the company's approved pricing, and a message that names one is refused.");
+    lines.push(revision.scope.discountCeiling > 0 ? `A booking Sales or a person makes counts only at a discount of ${revision.scope.discountCeiling}% or less.` : "A discounted booking doesn't count toward this objective.");
     lines.push("Hand interested replies to Sales to book. Never claim a booking came from your message.");
     lines.push(`These stay with people: ${revision.withYou.join(" ")} Propose anything that needs a person.`);
   } else if (revision.scope.kind === CARE_KIND) {
