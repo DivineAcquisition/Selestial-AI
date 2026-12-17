@@ -25,7 +25,7 @@ import { userError } from "./lib/errors";
 import { AGENTS } from "./lib/statuses";
 import { revisionOf } from "./lib/settings/business";
 import { addLocalDays, atLocalMinute, startOfLocalDay } from "./lib/time";
-import { deleteFile, storageIds } from "./lib/trust/companyDeletion";
+import { DELETION_PLAN, deleteFile, storageIds } from "./lib/trust/companyDeletion";
 import { coverJob } from "./lib/dispatch/workflow";
 import { COMPANY, SEED_VERSION } from "./lib/presenter/dataset";
 import { seedBase } from "./lib/presenter/seed";
@@ -34,6 +34,7 @@ import { describeStep } from "./lib/presenter/kit";
 import { SCENARIO_LIST, scenarioById } from "./lib/presenter/scenarios";
 import { scenarioValidator, type ScenarioId } from "./lib/presenter/schema";
 import { readinessChecks } from "./lib/presenter/readiness";
+import { childTables, type ChildTable, type SchemaTable } from "./lib/presenter/purgePlan";
 
 /** A reset still running after this long is treated as failed, so the presenter can start again. */
 const SEEDING_TIMEOUT_MS = 10 * 60_000;
@@ -334,13 +335,59 @@ export const failRun = internalMutation({
 
 // ── Emptying a retired run ──────────────────────────────────────────────────────────────────────
 
-type Loose = { query(table: string): { withIndex(name: string, range: (q: { eq(field: string, value: unknown): unknown }) => unknown): { take(n: number): Promise<(Record<string, unknown> & { _id: string })[]> } }; delete(id: string): Promise<void> };
+type LooseRow = Record<string, unknown> & { _id: string };
+type Loose = { query(table: string): { withIndex(name: string, range: (q: { eq(field: string, value: unknown): unknown }) => unknown): { take(n: number): Promise<LooseRow[]>; first(): Promise<LooseRow | null> } }; delete(id: string): Promise<void> };
 type TableDef = { validator: Parameters<typeof storageIds>[1] };
 const TABLES = schema.tables as unknown as Record<string, TableDef>;
 /** Every table that holds a company's rows, except the record of the runs themselves. Companies go last. */
-const COMPANY_TABLES = Object.keys(TABLES)
+export const COMPANY_TABLES = Object.keys(TABLES)
   .filter((table) => table !== "presenterRuns" && companyIndex(table) !== null)
   .sort();
+/**
+ * Rows with no companyId index that hang off a company's rows (a portal link's codes, a connection's credentials,
+ * a migration's rows): removed with their parent, so a reset leaves no orphan behind (lib/presenter/purgePlan.ts).
+ */
+export const CHILD_TABLES: Record<string, ChildTable[]> = childTables(
+  schema.tables as unknown as Record<string, SchemaTable>,
+  COMPANY_TABLES,
+  DELETION_PLAN.flatMap((plan) => (plan.children ?? []).map((child) => ({ ...child, parent: plan.table }))),
+);
+
+/**
+ * Removes up to `limit` rows hanging off one parent row. `done` is true only when none is left, so the parent is
+ * deleted only after its last child, and a large parent (a migration's thousands of rows) takes several steps.
+ */
+async function removeChildren(ctx: MutationCtx, db: Loose, table: string, parentId: string, limit: number): Promise<{ removed: number; done: boolean }> {
+  let removed = 0;
+  for (const child of CHILD_TABLES[table] ?? []) {
+    const room = limit - removed;
+    if (room <= 0) {
+      const left = await db
+        .query(child.table)
+        .withIndex(child.index, (q) => q.eq(child.field, parentId))
+        .first();
+      if (left) return { removed, done: false };
+      continue;
+    }
+    const rows = await db
+      .query(child.table)
+      .withIndex(child.index, (q) => q.eq(child.field, parentId))
+      .take(room);
+    for (const row of rows) {
+      for (const file of storageIds(row, TABLES[child.table].validator)) await deleteFile(ctx, file);
+      await db.delete(row._id);
+    }
+    removed += rows.length;
+    if (rows.length === room) {
+      const left = await db
+        .query(child.table)
+        .withIndex(child.index, (q) => q.eq(child.field, parentId))
+        .first();
+      if (left) return { removed, done: false };
+    }
+  }
+  return { removed, done: true };
+}
 
 /**
  * Removes a retired run's company, a step at a time: first any work still scheduled for it is cancelled, then its
@@ -382,17 +429,28 @@ export const purge = internalMutation({
     let removed = 0;
     while (budget > 0 && tableIndex < COMPANY_TABLES.length) {
       const table = COMPANY_TABLES[tableIndex];
+      const want = budget;
       const rows = await db
         .query(table)
         .withIndex(companyIndex(table)!, (q) => q.eq("companyId", companyId))
-        .take(budget);
+        .take(want);
+      let processed = 0;
       for (const row of rows) {
+        // Its children first (one place is kept for the row itself); the row goes only once they are all gone.
+        const children = await removeChildren(ctx, db, table, row._id, budget - 1);
+        removed += children.removed;
+        budget -= children.removed;
+        if (!children.done) break;
         for (const file of storageIds(row, TABLES[table].validator)) await deleteFile(ctx, file);
         await db.delete(row._id);
+        removed += 1;
+        budget -= 1;
+        processed += 1;
+        if (budget <= 0) break;
       }
-      removed += rows.length;
-      budget -= rows.length;
-      if (budget > 0) tableIndex += 1;
+      // Fewer rows than asked for, all removed: this table is empty for the company.
+      if (processed === rows.length && rows.length < want) tableIndex += 1;
+      else break;
     }
     if (tableIndex >= COMPANY_TABLES.length) {
       if (company) await ctx.db.delete(company._id);
