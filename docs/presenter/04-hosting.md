@@ -15,7 +15,7 @@ backend (`terrific-avocet-835`). The backend refuses to act as the demo when its
    | --- | --- |
    | `PRESENTER_DEMO` | `on` |
    | `DEMO_DEPLOYMENT` | the deployment's name, exactly |
-   | `DEMO_PRESENTERS` | the presenters' sign-in emails, comma-separated |
+   | `DEMO_PRESENTERS` | the bootstrap Founders' sign-in emails, comma-separated. Everyone else is invited in Content Studio › Access (`../environments/03-access.md`) |
    | `ACTION_LINK_SECRET` | a new random value, 32+ characters, used nowhere else |
    | `PUBLIC_FORM_SECRET` | a new random value, used nowhere else |
    | `LINK_ORIGIN` and `SITE_ORIGIN` | `https://demo.selestial.io` |
@@ -40,8 +40,8 @@ backend (`terrific-avocet-835`). The backend refuses to act as the demo when its
 
 ## 3. The site: a separate Vercel project
 
-1. Create a Vercel project from this repository (for example `selestial-demo`), production branch = the
-   release branch you present from.
+1. The Vercel project `selestial-demo` exists (December 17, 2026). Connect it to this repository with production
+   branch `release/demo` (`../environments/01-demo.md`, `../environments/05-release.md`).
 2. Environment variables:
 
    | Variable | Value |
