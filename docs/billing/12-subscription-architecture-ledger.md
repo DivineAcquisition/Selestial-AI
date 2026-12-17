@@ -223,3 +223,13 @@ condition ("page and waitlist verified"):
   exemptions and puts Launch on `/pricing`.
 - Still not built: client inbox triage (shown "Coming soon"), the over-limit selection at checkout, the Phase 4 Plan tab.
 
+### December 17: new prices and the over-limit rule
+
+- **Prices:** Launch $149 and Operate $349 for new subscriptions (were $129 and $299); credits unchanged; early-user
+  $199 for 12 months then $349. In code (`8cf68e3`, catalog `2026-12-17.1`) and in live Autumn (`plans.update`; Operate
+  version 2). The Owner chose "move everyone at renewal": the only Operate subscription was granted without billing and
+  has no renewal, and Launch had none, so nobody's bill changed and no notice was needed.
+- **Over a plan's limits:** the Owner kept the rule live since #338: nobody is set inactive, and no one can be added
+  until the company is under the limit. The earlier "Owner picks who stays active" flow is not built and won't be.
+  `planHolds` and `limitSelections` stay unused.
+

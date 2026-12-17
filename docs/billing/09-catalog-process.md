@@ -48,6 +48,15 @@ staff move Essentials to `public` in Staff › Subscriptions › Releases (it ne
 
 ## Last run
 
+December 17, 2026, against live Autumn (catalog `2026-12-17.1`), with the Owner's decision: Launch (`essentials`) $149
+(was $129) and Operate $349 (was $299); credits unchanged; the early-user price stays $199 for 12 months, then $349.
+The site changed first (deployed 16:17 UTC); then `plans.update` set each price. Operate had one subscription (granted
+without billing, nothing charged), so Autumn made Operate version 2 and left it on version 1; Launch had none and was
+updated in place. The drift check then reported no changes, and `billing.preview_attach` showed $149 and $349 for a
+company with no plan. A price change is a `plans.update`, never a push: the drift check still refuses an in-place edit.
+
+### Before
+
 December 15, 2026, against live Autumn, approved by the Owner. No catalog change; one migration run and one subscription
 corrected.
 
