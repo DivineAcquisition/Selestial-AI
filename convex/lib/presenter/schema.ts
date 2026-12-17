@@ -5,6 +5,8 @@
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
 
+import { internalRoleValidator } from "./roles";
+
 export const SCENARIOS = ["sales", "recruiter", "dispatch", "care", "quality", "retention", "marketing"] as const;
 export type ScenarioId = (typeof SCENARIOS)[number];
 export const scenarioValidator = v.union(...SCENARIOS.map((id) => v.literal(id)));
@@ -61,6 +63,83 @@ export const presenterTables = {
   })
     .index("by_company_scenario", ["companyId", "scenario"])
     .index("by_run", ["runId"]),
+
+  /**
+   * Who may use this internal backend (the demo or the sandbox), beyond the bootstrap Founders its settings name
+   * (DEMO_PRESENTERS on the demo, SANDBOX_FOUNDERS on the sandbox). One row per email. Production never writes or
+   * reads it. See convex/internalAccess.ts and docs/environments/03-access.md.
+   */
+  internalAccess: defineTable({
+    /** Lower-cased sign-in email. Access needs this address, confirmed, in the environment's own sign-in service. */
+    email: v.string(),
+    name: v.optional(v.string()),
+    role: internalRoleValidator,
+    /** invited: may sign in, has not yet. active: has signed in. suspended: paused, may be restored. revoked: gone for good. */
+    status: v.union(v.literal("invited"), v.literal("active"), v.literal("suspended"), v.literal("revoked")),
+    invitedBy: v.string(),
+    invitedAt: v.number(),
+    /** The sign-in service's invitation, once one was sent from the site (src/app/app/internal-access-actions.ts). */
+    invitation: v.optional(v.object({ id: v.string(), sentAt: v.number(), sends: v.number() })),
+    userId: v.optional(v.string()),
+    firstSignInAt: v.optional(v.number()),
+    lastActiveAt: v.optional(v.number()),
+    suspendedAt: v.optional(v.number()),
+    revokedAt: v.optional(v.number()),
+    updatedAt: v.number(),
+  })
+    .index("by_email", ["email"])
+    .index("by_status", ["status", "updatedAt"]),
+
+  /** Every change to access and every reset on an internal backend, newest last. Never holds a secret. */
+  internalAudit: defineTable({
+    at: v.number(),
+    /** The email of whoever did it, or "system". */
+    actor: v.string(),
+    action: v.string(),
+    target: v.optional(v.string()),
+    detail: v.optional(v.string()),
+  }).index("by_at", ["at"]),
+
+  /**
+   * The sandbox's live-AI switch and limits (docs/environments/04-live-ai.md). One row. Live AI is off until a
+   * Founder turns it on; the emergency pause stops every live call at once.
+   */
+  sandboxAiSettings: defineTable({
+    key: v.literal("settings"),
+    enabled: v.boolean(),
+    paused: v.boolean(),
+    pauseReason: v.optional(v.string()),
+    monthlyCents: v.number(),
+    dailyCents: v.number(),
+    perUserMonthlyCents: v.number(),
+    maxSteps: v.number(),
+    maxTaskSeconds: v.number(),
+    maxRetries: v.number(),
+    maxTokensPerTask: v.number(),
+    /** The models a live call may use, by id. Empty: the product's own routing decides. */
+    models: v.array(v.string()),
+    updatedBy: v.string(),
+    updatedAt: v.number(),
+  }).index("by_key", ["key"]),
+
+  /** What each live model call in the sandbox cost, for the caps and the cost report. */
+  sandboxAiSpend: defineTable({
+    at: v.number(),
+    /** YYYY-MM-DD (UTC). */
+    day: v.string(),
+    /** YYYY-MM (UTC). */
+    month: v.string(),
+    /** Who started it: an email, or "system" for scheduled agent work. */
+    actor: v.string(),
+    model: v.string(),
+    purpose: v.string(),
+    inputTokens: v.number(),
+    outputTokens: v.number(),
+    cents: v.number(),
+  })
+    .index("by_month", ["month", "at"])
+    .index("by_day", ["day", "at"])
+    .index("by_actor_month", ["actor", "month", "at"]),
 
   /**
    * The simulated outbox: every text and email the demo would have sent, exactly as it would have read (links

@@ -37,6 +37,8 @@ export function presenterEnvironment(env: Env = process.env): PresenterEnvironme
   if (!flag && !named) return { state: "off" };
   // Production is never the demo. Its people and messages keep working; only the presenter tools stay shut.
   if (environment(env) === "production") return { state: "off", ignored: "This is the production backend: demo settings are ignored here and the presenter tools are closed." };
+  // One backend is the demo or the sandbox, never both: the demo sends nothing, the sandbox may call real test providers.
+  if (env.SANDBOX?.trim() || env.SANDBOX_DEPLOYMENT?.trim()) return { state: "unsafe", reason: "Both demo and sandbox settings are set. A backend is one or the other; remove the settings of the one it is not." };
   if (flag !== "on") return { state: "unsafe", reason: flag ? `PRESENTER_DEMO is "${flag}"; the only value it takes is "on".` : "DEMO_DEPLOYMENT is set but PRESENTER_DEMO is not, so it is not clear this backend is meant to be the demo." };
   if (!named) return { state: "unsafe", reason: "PRESENTER_DEMO is on but DEMO_DEPLOYMENT does not name this deployment." };
   const actual = deploymentName(env);
@@ -49,6 +51,58 @@ export function presenterEnvironment(env: Env = process.env): PresenterEnvironme
   return { state: "demo", deployment: name };
 }
 
+// ── The sandbox (docs/environments/02-sandbox.md) ───────────────────────────────────────────────
+
+/**
+ * The internal sandbox: a backend of its own where Selestial's own people test unreleased work, with real test-mode
+ * providers and a capped live model. Decided like the demo, from the deployment's own name:
+ *   SANDBOX=on                          says it is meant to be the sandbox;
+ *   SANDBOX_DEPLOYMENT=<its own name>   names the one deployment it may be.
+ * Off: neither is set. Production ignores them. Unsafe: set but inconsistent, the shared work-in-progress backend,
+ * or demo settings too. An unsafe sandbox answers nobody and reaches no outside service.
+ * Everything that holds for a backend that is not production holds here too (lib/environment.ts): texts and email
+ * only to TEST_RECIPIENTS, no Google writes, no live Stripe or Autumn key.
+ */
+export type SandboxEnvironment = { state: "off"; ignored?: string } | { state: "sandbox"; deployment: string } | { state: "unsafe"; reason: string };
+
+export function sandboxEnvironment(env: Env = process.env): SandboxEnvironment {
+  const flag = env.SANDBOX?.trim().toLowerCase() ?? "";
+  const named = env.SANDBOX_DEPLOYMENT?.trim().toLowerCase() ?? "";
+  if (!flag && !named) return { state: "off" };
+  if (environment(env) === "production") return { state: "off", ignored: "This is the production backend: sandbox settings are ignored here." };
+  if (env.PRESENTER_DEMO?.trim() || env.DEMO_DEPLOYMENT?.trim()) return { state: "unsafe", reason: "Both sandbox and demo settings are set. A backend is one or the other; remove the settings of the one it is not." };
+  if (flag !== "on") return { state: "unsafe", reason: flag ? `SANDBOX is "${flag}"; the only value it takes is "on".` : "SANDBOX_DEPLOYMENT is set but SANDBOX is not." };
+  if (!named) return { state: "unsafe", reason: "SANDBOX is on but SANDBOX_DEPLOYMENT does not name this deployment." };
+  const actual = deploymentName(env);
+  if (actual === null) return { state: "unsafe", reason: "This backend does not know its own deployment name (CONVEX_CLOUD_URL is not set)." };
+  const name = actual.toLowerCase();
+  if (SHARED_WORK_DEPLOYMENTS.includes(name)) return { state: "unsafe", reason: `${name} is the shared work-in-progress backend. The sandbox needs its own deployment.` };
+  if (LOCAL.test(actual)) return named === "local" ? { state: "sandbox", deployment: "local" } : { state: "unsafe", reason: `This is a local backend; SANDBOX_DEPLOYMENT must be "local", not "${named}".` };
+  if (named !== name) return { state: "unsafe", reason: `SANDBOX_DEPLOYMENT names ${named}, but this deployment is ${name}.` };
+  return { state: "sandbox", deployment: name };
+}
+
+/** Which internal environment this backend is: neither (production, the test backend), the demo, the sandbox, or unsafe. */
+export type InternalEnvironment = { kind: "off" } | { kind: "demo"; deployment: string } | { kind: "sandbox"; deployment: string } | { kind: "unsafe"; reason: string };
+
+export function internalEnvironment(env: Env = process.env): InternalEnvironment {
+  const demo = presenterEnvironment(env);
+  if (demo.state === "unsafe") return { kind: "unsafe", reason: demo.reason };
+  const sandbox = sandboxEnvironment(env);
+  if (sandbox.state === "unsafe") return { kind: "unsafe", reason: sandbox.reason };
+  if (demo.state === "demo") return { kind: "demo", deployment: demo.deployment };
+  if (sandbox.state === "sandbox") return { kind: "sandbox", deployment: sandbox.deployment };
+  return { kind: "off" };
+}
+
+/** The sandbox's bootstrap Founders: SANDBOX_FOUNDERS, comma-separated confirmed sign-in emails. */
+export function sandboxFounderEmails(env: Env = process.env): string[] {
+  return (env.SANDBOX_FOUNDERS ?? "")
+    .split(",")
+    .map((item) => item.trim().toLowerCase())
+    .filter((item) => item.includes("@"));
+}
+
 /** True only on a backend that is the presenter demo and nothing else. */
 export function isPresenterDemo(env: Env = process.env): boolean {
   return presenterEnvironment(env).state === "demo";
@@ -59,7 +113,8 @@ export function isPresenterDemo(env: Env = process.env): boolean {
  * settings are inconsistent. Every provider door checks this before it reaches the network.
  */
 export function blocksExternal(env: Env = process.env): boolean {
-  return presenterEnvironment(env).state !== "off";
+  // An inconsistent sandbox fails closed as an inconsistent demo does.
+  return presenterEnvironment(env).state !== "off" || sandboxEnvironment(env).state === "unsafe";
 }
 
 export const DEMO_NOT_SENT = "Not sent: this is the presenter demo. Nothing leaves it for a real provider; see the demo outbox.";

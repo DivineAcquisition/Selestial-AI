@@ -20,7 +20,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import schema from "./schema";
 import { companyIndex } from "./companyDeletion";
-import { presenterAction, presenterProbe, presenterQuery } from "./lib/builders";
+import { presenterAction, presenterMutation, presenterProbe, presenterQuery } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { AGENTS } from "./lib/statuses";
 import { revisionOf } from "./lib/settings/business";
@@ -34,6 +34,7 @@ import { describeStep } from "./lib/presenter/kit";
 import { SCENARIO_LIST, scenarioById } from "./lib/presenter/scenarios";
 import { scenarioValidator, type ScenarioId } from "./lib/presenter/schema";
 import { readinessChecks } from "./lib/presenter/readiness";
+import { CAPABILITIES, hasCapability } from "./lib/presenter/roles";
 import { childTables, type ChildTable, type SchemaTable } from "./lib/presenter/purgePlan";
 
 /** A reset still running after this long is treated as failed, so the presenter can start again. */
@@ -55,6 +56,8 @@ export const status = presenterProbe({
     return {
       state: environment.state,
       presenter: true as const,
+      role: presenter.role,
+      capabilities: CAPABILITIES.filter((capability) => hasCapability(presenter.role, capability)),
       deployment: environment.state === "demo" ? environment.deployment : null,
       reason: environment.state === "unsafe" ? environment.reason : null,
       run: run ? { runId: run._id, companyId: run.companyId ?? null, status: run.status, seedVersion: run.seedVersion, current: run.seedVersion === SEED_VERSION, createdAt: run.createdAt, readyAt: run.readyAt ?? null, problem: run.problem ?? null } : null,
@@ -123,7 +126,7 @@ export const readiness = presenterQuery({
   args: {},
   handler: async (ctx) => {
     const run = await latestRun(ctx, ctx.userId);
-    return readinessChecks(ctx, { presenter: { email: ctx.email, emailVerified: ctx.emailVerified }, run });
+    return readinessChecks(ctx, { presenter: { email: ctx.email, emailVerified: ctx.emailVerified, role: ctx.role }, run });
   },
 });
 
@@ -135,8 +138,10 @@ export const readiness = presenterQuery({
  */
 export const reset = presenterAction({
   args: { confirm: v.literal("RESET") },
+  capability: "reset_own",
   handler: async (ctx): Promise<{ runId: Id<"presenterRuns">; companyId: Id<"companies">; counts: Record<string, number> }> => {
     const begun = await ctx.runMutation(internal.presenter.beginRun, { presenter: ctx.userId, presenterEmail: ctx.email });
+    await ctx.runMutation(internal.internalAccess.record, { actor: ctx.email, action: "workspace_reset", target: ctx.email });
     let companyId: Id<"companies"> | null = null;
     try {
       // The presenter agrees to the Terms for the fictional demo company, as any Owner does.
@@ -190,6 +195,36 @@ export const beginRun = internalMutation({
     const anchorDay = startOfLocalDay(now, COMPANY.timezone);
     const runId = await ctx.db.insert("presenterRuns", { presenter: args.presenter, presenterEmail: args.presenterEmail, seedVersion: SEED_VERSION, anchorDay, timezone: COMPANY.timezone, status: "seeding", createdAt: now });
     return { runId, anchorDay };
+  },
+});
+
+/**
+ * A Founder closes another person's demo workspace (Demo Access › Reset workspace): their company is retired the
+ * way their own reset would retire it, and they build a fresh one the next time they open the demo. Nothing is built
+ * in their name. Only runs recorded as that person's are touched.
+ */
+export const resetWorkspaceOf = presenterMutation({
+  args: { accessId: v.id("internalAccess") },
+  capability: "reset_others",
+  handler: async (ctx, args) => {
+    const person = await ctx.db.get(args.accessId);
+    if (!person) throw userError("Not found.");
+    if (!person.userId) return { retired: 0 };
+    const now = Date.now();
+    const runs = await ctx.db
+      .query("presenterRuns")
+      .withIndex("by_presenter_created", (q) => q.eq("presenter", person.userId!))
+      .order("desc")
+      .take(20);
+    if (runs.some((row) => row.status === "seeding" && now - row.createdAt < SEEDING_TIMEOUT_MS)) throw userError("Their workspace is being built right now. Try again in a minute.");
+    let retired = 0;
+    for (const row of runs) {
+      if (row.status === "retired" || row.status === "failed") continue;
+      await retire(ctx, row, now);
+      retired += 1;
+    }
+    await ctx.db.insert("internalAudit", { at: now, actor: ctx.email, action: "workspace_reset_by_founder", target: person.email, detail: `${retired} workspace${retired === 1 ? "" : "s"} closed` });
+    return { retired };
   },
 });
 
