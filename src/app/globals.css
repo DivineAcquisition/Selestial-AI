@@ -3811,3 +3811,38 @@ html[data-calm="true"] .agent-bar {
   letter-spacing: 0.005em;
   font-variant-numeric: tabular-nums;
 }
+
+/*
+ * Recording mode in the presenter demo (src/components/app/presenter/recording.tsx). The Content Studio sets these
+ * attributes on <html> only while a presenter records; nothing in production sets them. They change what is shown,
+ * never what is allowed: every control still checks on the backend.
+ */
+html[data-rec-hide~="sidebar"] {
+  --app-sidebar-width: 0px;
+}
+html[data-rec-hide~="sidebar"] [data-rec="sidebar"],
+html[data-rec-hide~="banner"] [data-rec="banner"],
+html[data-rec-hide~="notices"] [data-rec="notices"],
+html[data-rec-hide~="dock"] [data-rec="dock"],
+html[data-rec-hide~="assistant"] [data-rec="assistant"],
+html[data-rec-hide~="user"] [data-rec="user"] {
+  display: none !important;
+}
+html[data-rec-motion="reduced"] *,
+html[data-rec-motion="reduced"] *::before,
+html[data-rec-motion="reduced"] *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+  scroll-behavior: auto !important;
+}
+@keyframes rec-click {
+  from {
+    transform: translate(-50%, -50%) scale(0.4);
+    opacity: 0.9;
+  }
+  to {
+    transform: translate(-50%, -50%) scale(1.6);
+    opacity: 0;
+  }
+}

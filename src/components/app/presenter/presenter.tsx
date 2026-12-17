@@ -1,14 +1,15 @@
 "use client";
 
 /**
- * The presenter demo's own controls (docs/presenter/03-presenter-guide.md): the small "Demo workspace" strip
- * that is always shown, and the presenter console beside the real product. Shown only when the backend says it
- * is the presenter demo and the signed-in person is a presenter (api.presenter.status); the build flag alone
- * shows nothing. Every button here calls a presenter function the backend checks again.
+ * Content Studio for the presenter demo (docs/presenter/05-content-studio.md): the small "Demo workspace" strip that
+ * is always shown, and a floating, collapsible studio beside the real product with Scenes, Companies, Activity,
+ * Recording, Outbox, Readiness, Reset, and for Founders Access and Health. Shown only when the backend says it is the
+ * presenter demo and the signed-in person may use it (api.presenter.status); the build flag alone shows nothing.
+ * Every tab is offered by the person's role, and every button calls a function the backend checks again.
  */
 import { useAction, useQuery } from "convex/react";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { messageOf } from "@/components/app/form";
 import { Button } from "@/components/ui/button";
@@ -16,10 +17,16 @@ import { presenterDemoBuild } from "@/lib/app/presenter-demo";
 import { cn } from "@/lib/utils";
 import { api } from "../../../../convex/_generated/api";
 import type { ScenarioId } from "../../../../convex/lib/presenter/schema";
+import { applyPreset, PRESETS, RecordingEffects, useRecording, useRecordingSettings } from "./recording";
+import { AccessPanel } from "./studio-access";
+import { HealthPanel } from "./studio-health";
+import { RecordingPanel } from "./studio-recording";
+
+export { useRecording };
 
 export const COMPANY_KEY = "selestial.company";
-const RECORDING_KEY = "selestial.presenter.recording";
 const OPEN_KEY = "selestial.presenter.console";
+const SIDE_KEY = "selestial.presenter.side";
 
 /** The backend's answer about the demo, or undefined while it loads. Off a demo build it never asks. */
 export function usePresenterStatus() {
@@ -31,26 +38,22 @@ export function usePresenting(): boolean {
   return status?.state === "demo" && status.presenter === true;
 }
 
-// ── Recording mode, kept per browser ──────────────────────────────────────────────────────────────
+function useCapabilities(): Set<string> {
+  const status = usePresenterStatus();
+  return useMemo(() => new Set(status && "capabilities" in status && status.capabilities ? status.capabilities : []), [status]);
+}
+
+// ── Small settings kept per browser ──────────────────────────────────────────────────────────────
 
 const listeners = new Set<() => void>();
-function readFlag(key: string, fallback: boolean): boolean {
+function readValue(key: string, fallback: string): string {
   try {
-    const value = window.localStorage.getItem(key);
-    return value === null ? fallback : value === "1";
+    return window.localStorage.getItem(key) ?? fallback;
   } catch {
     return fallback;
   }
 }
-function writeFlag(key: string, value: boolean) {
-  try {
-    window.localStorage.setItem(key, value ? "1" : "0");
-  } catch {
-    // Not kept across visits, but it still changes now.
-  }
-  for (const listener of listeners) listener();
-}
-function useFlag(key: string, fallback: boolean): [boolean, (value: boolean) => void] {
+function useStored(key: string, fallback: string): [string, (value: string) => void] {
   const value = useSyncExternalStore(
     (listener) => {
       listeners.add(listener);
@@ -60,31 +63,27 @@ function useFlag(key: string, fallback: boolean): [boolean, (value: boolean) => 
         window.removeEventListener("storage", listener);
       };
     },
-    () => readFlag(key, fallback),
+    () => readValue(key, fallback),
     () => fallback,
   );
-  return [value, useCallback((next: boolean) => writeFlag(key, next), [key])];
-}
-
-/**
- * Recording mode hides the presenter console and notifications for a clean recording. The demo strip stays, and
- * it is the way back: a button anyone can reach by pointer, touch or keyboard (Shift+Alt+P works too).
- */
-export function useRecording() {
-  return useFlag(RECORDING_KEY, false);
+  const set = useCallback(
+    (next: string) => {
+      try {
+        window.localStorage.setItem(key, next);
+      } catch {
+        // Not kept across visits.
+      }
+      for (const listener of listeners) listener();
+    },
+    [key],
+  );
+  return [value, set];
 }
 
 // ── The strip ─────────────────────────────────────────────────────────────────────────────────────
 
 export function DemoIndicator() {
   const [recording, setRecording] = useRecording();
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.shiftKey && event.altKey && event.code === "KeyP") setRecording(!readFlag(RECORDING_KEY, false));
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [setRecording]);
   return (
     <div role="status" className="flex items-center justify-center gap-2 border-b border-amber-300/60 bg-amber-50 px-app-gutter py-1 text-xs text-amber-950 dark:border-amber-500/30 dark:bg-amber-950/40 dark:text-amber-100">
       <span className="inline-flex items-center gap-1.5 font-semibold">
@@ -94,73 +93,126 @@ export function DemoIndicator() {
       <span className="hidden text-amber-900/80 sm:inline dark:text-amber-100/80">Fictional company. Messages, payments and outside services are simulated.</span>
       {recording ? (
         <button type="button" onClick={() => setRecording(false)} className="ml-1 rounded-md px-1.5 py-0.5 font-medium underline underline-offset-2 hover:bg-amber-100 focus-visible:outline-2 focus-visible:outline-amber-600 dark:hover:bg-amber-900/50">
-          Show presenter controls
+          Show Content Studio
         </button>
       ) : null}
     </div>
   );
 }
 
-// ── The console ───────────────────────────────────────────────────────────────────────────────────
+// ── The studio ────────────────────────────────────────────────────────────────────────────────────
 
-type Tab = "scenarios" | "outbox" | "readiness" | "run";
+type Tab = "scenes" | "companies" | "activity" | "recording" | "outbox" | "readiness" | "reset" | "access" | "health";
+
+const TABS: { key: Tab; label: string; capability: string }[] = [
+  { key: "scenes", label: "Scenes", capability: "present" },
+  { key: "companies", label: "Companies", capability: "companies" },
+  { key: "activity", label: "Activity", capability: "present" },
+  { key: "recording", label: "Recording", capability: "record" },
+  { key: "outbox", label: "Outbox", capability: "present" },
+  { key: "readiness", label: "Readiness", capability: "present" },
+  { key: "reset", label: "Reset", capability: "reset_own" },
+  { key: "access", label: "Access", capability: "manage_access" },
+  { key: "health", label: "Health", capability: "health" },
+];
 
 const WHO: Record<string, { label: string; className: string }> = {
   external: { label: "Outside event", className: "bg-sky-100 text-sky-900 dark:bg-sky-900/40 dark:text-sky-100" },
-  agent: { label: "Agent", className: "bg-violet-100 text-violet-900 dark:bg-violet-900/40 dark:text-violet-100" },
+  agent: { label: "Agent", className: "bg-brand-50 text-brand-700 dark:bg-brand-900/40 dark:text-brand-100" },
   presenter: { label: "You", className: "bg-amber-100 text-amber-950 dark:bg-amber-900/40 dark:text-amber-100" },
 };
 
 export function PresenterConsole() {
-  const [open, setOpen] = useFlag(OPEN_KEY, true);
-  const [recording, setRecording] = useRecording();
-  const [tab, setTab] = useState<Tab>("scenarios");
-  if (recording) return null;
-  if (!open) {
+  const [recording] = useRecording();
+  return (
+    <>
+      <RecordingEffects />
+      {recording ? null : <Studio />}
+    </>
+  );
+}
+
+function Studio() {
+  const status = usePresenterStatus();
+  const capabilities = useCapabilities();
+  const [open, setOpen] = useStored(OPEN_KEY, "1");
+  const [side, setSide] = useStored(SIDE_KEY, "left");
+  const [, updateRecording] = useRecordingSettings();
+  const [tab, setTab] = useState<Tab>("scenes");
+  const tabs = TABS.filter((row) => capabilities.has(row.capability));
+  const place = side === "right" ? "right-4 xl:right-[calc(var(--app-panel-width)+1rem)]" : "left-4 lg:left-[calc(var(--app-sidebar-width)+1rem)]";
+  if (open !== "1") {
     return (
-      <div className="fixed bottom-4 left-4 z-50 lg:left-[calc(var(--app-sidebar-width)+1rem)]">
-        <Button size="sm" variant="outline" onClick={() => setOpen(true)} className="shadow-lg">
-          Presenter console
+      <div className={cn("fixed bottom-4 z-50", place)}>
+        <Button size="sm" variant="outline" onClick={() => setOpen("1")} className="border-brand-200 shadow-lg">
+          <span aria-hidden className="mr-1 size-2 rounded-full bg-brand-500" />
+          Content Studio
         </Button>
       </div>
     );
   }
+  const roleName = status && "role" in status && status.role ? ROLE_NAMES[status.role] ?? status.role : "";
   return (
-    <section aria-label="Presenter console" className="fixed bottom-4 left-4 z-50 flex max-h-[min(42rem,calc(100dvh-6rem))] w-[min(26rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-xl border border-border bg-card text-sm shadow-2xl lg:left-[calc(var(--app-sidebar-width)+1rem)]">
-      <header className="border-b border-border px-3 py-2">
+    <section aria-label="Content Studio" className={cn("fixed bottom-4 z-50 flex max-h-[min(44rem,calc(100dvh-6rem))] w-[min(27rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-xl border border-brand-200 bg-card text-sm shadow-2xl dark:border-brand-800", place)}>
+      <header className="border-b border-border bg-[#F8F9FC] px-3 py-2 dark:bg-transparent">
         <div className="flex items-center gap-2">
-          <span className="whitespace-nowrap font-semibold text-strong">Presenter console</span>
+          <span aria-hidden className="size-2 rounded-full bg-brand-500" />
+          <span className="whitespace-nowrap font-semibold text-strong">Content Studio</span>
+          {roleName ? <span className="rounded bg-brand-50 px-1.5 py-0.5 text-2xs font-medium text-brand-700 dark:bg-brand-900/40 dark:text-brand-100">{roleName}</span> : null}
           <div className="ml-auto flex items-center gap-1">
-            <Button size="xs" variant="ghost" onClick={() => setRecording(true)} title="Hide this console and notifications for a recording. The Demo workspace strip brings it back.">
-              Recording mode
+            {capabilities.has("record") ? (
+              <Button size="xs" variant="primary" onClick={() => updateRecording({ on: true })} title="Hide this studio and record with your Recording settings. Shift+Alt+P or the demo strip brings it back.">
+                Record
+              </Button>
+            ) : null}
+            <Button size="xs" variant="ghost" onClick={() => setSide(side === "right" ? "left" : "right")} aria-label={side === "right" ? "Move the studio to the left" : "Move the studio to the right"}>
+              {side === "right" ? "←" : "→"}
             </Button>
-            <Button size="xs" variant="ghost" onClick={() => setOpen(false)} aria-label="Collapse the presenter console">
+            <Button size="xs" variant="ghost" onClick={() => setOpen("0")} aria-label="Collapse Content Studio">
               Collapse
             </Button>
           </div>
         </div>
         <p className="mt-0.5 text-2xs text-muted-foreground">
-          Only you see this ·{" "}
-          <span title="Agent wording comes from prepared, scenario-specific responses on this backend, not a live AI model, so every run reads the same and works when a model provider is down.">
-            AI: prepared responses, not a live model
-          </span>
+          Only you see this · Fictional company ·{" "}
+          <span title="Agent wording comes from prepared, scenario-specific responses on this backend, not a live AI model, so every run reads the same and works when a model provider is down.">AI: prepared responses, not a live model</span>
         </p>
       </header>
-      <nav className="flex gap-1 border-b border-border px-2 py-1.5" aria-label="Presenter console sections">
-        {(["scenarios", "outbox", "readiness", "run"] as const).map((key) => (
-          <button key={key} type="button" onClick={() => setTab(key)} aria-pressed={tab === key} className={cn("rounded-md px-2 py-1 text-xs font-medium capitalize text-muted-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-brand-500", tab === key && "bg-muted text-strong")}>
-            {key === "run" ? "Reset" : key}
+      <nav className="flex flex-wrap gap-1 border-b border-border px-2 py-1.5" aria-label="Content Studio sections">
+        {tabs.map((row) => (
+          <button key={row.key} type="button" onClick={() => setTab(row.key)} aria-pressed={tab === row.key} className={cn("rounded-md px-2 py-1 text-xs font-medium text-muted-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-brand-500", tab === row.key && "bg-brand-50 text-brand-700 dark:bg-brand-900/40 dark:text-brand-100")}>
+            {row.label}
           </button>
         ))}
       </nav>
       <div className="min-h-0 flex-1 overflow-y-auto p-3">
-        {tab === "scenarios" ? <Scenarios /> : tab === "outbox" ? <Outbox /> : tab === "readiness" ? <Readiness /> : <RunPanel />}
+        {tab === "scenes" ? (
+          <Scenes onPreset={(preset) => updateRecording(applyPreset(preset))} canRecord={capabilities.has("record")} />
+        ) : tab === "companies" ? (
+          <Companies />
+        ) : tab === "activity" ? (
+          <Activity />
+        ) : tab === "recording" ? (
+          <RecordingPanel />
+        ) : tab === "outbox" ? (
+          <Outbox canReply={capabilities.has("simulate")} />
+        ) : tab === "readiness" ? (
+          <Readiness />
+        ) : tab === "reset" ? (
+          <RunPanel />
+        ) : tab === "access" ? (
+          <AccessPanel canResetOthers={capabilities.has("reset_others")} canAudit={capabilities.has("view_audit")} />
+        ) : (
+          <HealthPanel />
+        )}
       </div>
     </section>
   );
 }
 
-function useActionRun() {
+const ROLE_NAMES: Record<string, string> = { founder: "Founder", developer: "Developer", editor: "Video editor", presenter: "Sales presenter" };
+
+export function useActionRun() {
   const [busy, setBusy] = useState<string | null>(null);
   const [said, setSaid] = useState<{ ok: boolean; words: string } | null>(null);
   const run = useCallback(async (key: string, work: () => Promise<string>) => {
@@ -177,53 +229,169 @@ function useActionRun() {
   return { busy, said, run };
 }
 
-function Scenarios() {
+export function Said({ said }: { said: { ok: boolean; words: string } | null }) {
+  if (!said) return null;
+  return <p className={cn("rounded-md px-2 py-1.5 text-xs", said.ok ? "bg-muted text-strong" : "bg-destructive/10 text-destructive")}>{said.words}</p>;
+}
+
+// ── Scenes ────────────────────────────────────────────────────────────────────────────────────────
+
+const PACES = [4, 6, 9] as const;
+
+function Scenes({ onPreset, canRecord }: { onPreset: (preset: keyof typeof PRESETS) => void; canRecord: boolean }) {
   const session = useQuery(api.presenter.session, {});
   const start = useAction(api.presenter.startScenario);
   const advance = useAction(api.presenter.advance);
   const { busy, said, run } = useActionRun();
   const [chosen, setChosen] = useState<ScenarioId | null>(null);
+  const [view, setView] = useState<"scenes" | "stories">("scenes");
+  const [playing, setPlaying] = useState(false);
+  const [pace, setPace] = useState<(typeof PACES)[number]>(6);
+  const stepping = useRef(false);
+
+  const current = session?.scenarios.find((row) => row.id === chosen) ?? null;
+  const state = current?.state ?? null;
+  const waitingOnYou = current && state && state.status !== "done" ? current.steps[state.step]?.who === "presenter" : false;
+
+  // Play: Advance on its own at a steady pace, and stop where the presenter must act or at the end.
+  const autoplay = playing && current !== null && state !== null && state.status !== "done" && !waitingOnYou;
+  useEffect(() => {
+    if (!autoplay || !current) return;
+    const timer = window.setTimeout(async () => {
+      if (stepping.current) return;
+      stepping.current = true;
+      try {
+        const result = await advance({ scenario: current.id });
+        if (result.done || !result.moved) setPlaying(false);
+      } catch {
+        setPlaying(false);
+      } finally {
+        stepping.current = false;
+      }
+    }, pace * 1000);
+    return () => window.clearTimeout(timer);
+  }, [autoplay, current, state, pace, advance]);
+
   if (session === undefined) return <p className="text-muted-foreground">Loading…</p>;
   if (!session.run || session.run.status !== "ready") return <p className="text-muted-foreground">Build the demo first: open Reset and press Reset demo.</p>;
-  const current = session.scenarios.find((row) => row.id === chosen) ?? null;
+
   if (!current) {
     return (
-      <ul className="space-y-2">
-        {session.scenarios.map((row) => (
-          <li key={row.id}>
-            <button type="button" onClick={() => setChosen(row.id)} className="w-full rounded-lg border border-border p-2.5 text-left hover:border-brand-500/50 focus-visible:outline-2 focus-visible:outline-brand-500">
-              <span className="flex items-center gap-2 font-medium text-strong">
-                {row.title}
-                {row.state ? <span className="ml-auto shrink-0 whitespace-nowrap text-2xs font-normal text-muted-foreground">{row.state.status === "done" ? "Complete" : `Step ${row.state.step + 1} of ${row.steps.length}`}</span> : null}
-              </span>
-              <span className="mt-0.5 block text-xs text-muted-foreground">{row.summary}</span>
+      <div className="space-y-2">
+        <div className="flex gap-1" role="tablist" aria-label="Scenes or stories">
+          {(["scenes", "stories"] as const).map((key) => (
+            <button key={key} type="button" role="tab" aria-selected={view === key} onClick={() => setView(key)} className={cn("rounded-md px-2 py-0.5 text-xs font-medium capitalize text-muted-foreground", view === key && "bg-muted text-strong")}>
+              {key}
             </button>
-          </li>
-        ))}
-      </ul>
+          ))}
+        </div>
+        {view === "scenes" ? (
+          <ul className="space-y-2">
+            {session.scenarios.map((row) => (
+              <li key={row.id}>
+                <button type="button" onClick={() => setChosen(row.id)} className="w-full rounded-lg border border-border p-2.5 text-left hover:border-brand-500/50 focus-visible:outline-2 focus-visible:outline-brand-500">
+                  <span className="flex items-center gap-2 font-medium text-strong">
+                    <span className="rounded bg-brand-50 px-1.5 py-0.5 text-2xs font-medium text-brand-700 dark:bg-brand-900/40 dark:text-brand-100">{row.scene.department}</span>
+                    {row.title}
+                    <span className="ml-auto shrink-0 whitespace-nowrap text-2xs font-normal text-muted-foreground">{row.state ? (row.state.status === "done" ? "Complete" : `Step ${row.state.step + 1} of ${row.steps.length}`) : `~${row.scene.minutes} min`}</span>
+                  </span>
+                  <span className="mt-0.5 block text-xs text-muted-foreground">{row.scene.outcome}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <ul className="space-y-2">
+            {session.stories.map((story) => (
+              <li key={story.id} className={cn("rounded-lg border border-border p-2.5", !story.available && "opacity-70")}>
+                <p className="flex items-center gap-2 font-medium text-strong">
+                  {story.title}
+                  <span className="ml-auto text-2xs font-normal text-muted-foreground">{story.available ? `~${story.minutes} min` : "Not available"}</span>
+                </p>
+                <p className="mt-0.5 text-xs text-muted-foreground">{story.summary}</p>
+                {story.chain.length ? (
+                  <ol className="mt-1.5 flex flex-wrap gap-1">
+                    {story.chain.map((id, index) => (
+                      <li key={id}>
+                        <button type="button" onClick={() => setChosen(id)} className="rounded border border-border px-1.5 py-0.5 text-2xs text-strong hover:border-brand-500/50">
+                          {index + 1}. {session.scenarios.find((row) => row.id === id)?.scene.department ?? id}
+                        </button>
+                      </li>
+                    ))}
+                  </ol>
+                ) : null}
+                <p className="mt-1.5 text-2xs text-muted-foreground">{story.note}</p>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
     );
   }
-  const state = current.state;
+
+  const scene = current.scene;
   return (
     <div className="space-y-3">
-      <button type="button" onClick={() => setChosen(null)} className="text-xs text-muted-foreground hover:text-strong">
-        ← All scenarios
+      <button type="button" onClick={() => (setChosen(null), setPlaying(false))} className="text-xs text-muted-foreground hover:text-strong">
+        ← All scenes
       </button>
       <div>
         <h3 className="font-semibold text-strong">{current.title}</h3>
-        <p className="text-xs text-muted-foreground">{current.summary}</p>
+        <p className="text-xs text-muted-foreground">{scene.outcome}</p>
       </div>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
+        <dt className="text-muted-foreground">Department</dt>
+        <dd className="text-strong">{scene.department}</dd>
+        <dt className="text-muted-foreground">Length</dt>
+        <dd className="text-strong">About {scene.minutes} minutes</dd>
+        <dt className="text-muted-foreground">Camera</dt>
+        <dd className="text-strong">{scene.focus}</dd>
+        <dt className="text-muted-foreground">Your decisions</dt>
+        <dd className="text-strong">{current.decisions.length ? current.decisions.join("; ") : "None: it runs on its own"}</dd>
+      </dl>
       <div className="flex flex-wrap gap-2">
-        <Button size="sm" variant={state ? "outline" : "primary"} loading={busy === "start"} onClick={() => run("start", async () => (await start({ scenario: current.id })).words)}>
-          {state ? "Restart scenario" : "Start scenario"}
+        <Button size="sm" variant={state ? "outline" : "primary"} loading={busy === "start"} onClick={() => (setPlaying(false), run("start", async () => (await start({ scenario: current.id })).words))}>
+          {state ? "Restart" : "Prepare"}
         </Button>
         {state && state.status !== "done" ? (
-          <Button size="sm" variant="primary" loading={busy === "advance"} onClick={() => run("advance", async () => (await advance({ scenario: current.id })).words)}>
-            Advance
+          <>
+            <Button size="sm" variant="primary" loading={busy === "advance"} disabled={autoplay} onClick={() => run("advance", async () => (await advance({ scenario: current.id })).words)}>
+              Advance
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => setPlaying(!autoplay)} disabled={waitingOnYou}>
+              {autoplay ? "Pause" : "Play"}
+            </Button>
+          </>
+        ) : null}
+        {state?.status === "done" ? (
+          <Button size="sm" variant="outline" loading={busy === "replay"} onClick={() => run("replay", async () => { const words = (await start({ scenario: current.id })).words; setPlaying(true); return words; })}>
+            Replay
           </Button>
         ) : null}
+        <Link href={scene.startPage} className="inline-flex h-8 items-center rounded-md px-2 text-xs font-medium text-brand-600 underline underline-offset-2">
+          Open start page
+        </Link>
       </div>
-      {said ? <p className={cn("rounded-md px-2 py-1.5 text-xs", said.ok ? "bg-muted text-strong" : "bg-destructive/10 text-destructive")}>{said.words}</p> : null}
+      <div className="flex flex-wrap items-center gap-2 text-2xs text-muted-foreground">
+        <label className="inline-flex items-center gap-1">
+          Play pace
+          <select value={pace} onChange={(event) => setPace(Number(event.target.value) as (typeof PACES)[number])} className="rounded border border-border bg-card px-1 py-0.5 text-2xs">
+            {PACES.map((value) => (
+              <option key={value} value={value}>
+                every {value}s
+              </option>
+            ))}
+          </select>
+        </label>
+        {canRecord ? (
+          <button type="button" onClick={() => onPreset(scene.preset)} className="rounded border border-border px-1.5 py-0.5 text-strong hover:border-brand-500/50">
+            Use the {PRESETS[scene.preset].label} recording preset
+          </button>
+        ) : null}
+        <span>Restore: Reset tab</span>
+      </div>
+      {waitingOnYou ? <p className="rounded-md bg-amber-50 px-2 py-1.5 text-xs text-amber-950 dark:bg-amber-950/40 dark:text-amber-100">Your turn: Play stops here. Do the step below in the product, then Advance.</p> : null}
+      <Said said={said} />
       <ol className="space-y-1.5">
         {current.steps.map((step, index) => {
           const position = !state ? "todo" : state.status === "done" || index < state.step ? "done" : index === state.step ? "now" : "todo";
@@ -244,6 +412,17 @@ function Scenarios() {
           );
         })}
       </ol>
+      {scene.narration.length ? (
+        <details className="text-xs">
+          <summary className="cursor-pointer text-muted-foreground">Narration ({scene.narration.length} lines)</summary>
+          <ol className="mt-1 list-decimal space-y-1 pl-5 text-strong">
+            {scene.narration.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ol>
+          <p className="mt-1 text-2xs text-muted-foreground">Fictional company. Say or caption it as a demonstration, never as a customer result.</p>
+        </details>
+      ) : null}
       {state?.log.length ? (
         <details className="text-xs">
           <summary className="cursor-pointer text-muted-foreground">What happened ({state.log.length})</summary>
@@ -259,6 +438,67 @@ function Scenarios() {
     </div>
   );
 }
+
+// ── Companies ─────────────────────────────────────────────────────────────────────────────────────
+
+const COMPANY_PRESETS = [
+  { key: "juniper", name: "Juniper Cleaning Co.", shape: "Established single-location company in Austin, TX: clients, cleaners, applicants and a week of visits.", built: true },
+  { key: "startup", name: "Startup preset", shape: "A new company with a handful of clients and two cleaners.", built: false },
+  { key: "multi", name: "Multi-location preset", shape: "Two service areas with their own crews.", built: false },
+];
+
+function Companies() {
+  const session = useQuery(api.presenter.session, {});
+  const info = session?.run ?? null;
+  return (
+    <div className="space-y-3">
+      <p className="rounded-md bg-muted px-2 py-1.5 text-xs text-muted-foreground">Every demo company is fictional and built through the real product on this private backend. No customer, partner or production record is ever copied here.</p>
+      <ul className="space-y-2">
+        {COMPANY_PRESETS.map((row) => (
+          <li key={row.key} className={cn("rounded-lg border border-border p-2.5", !row.built && "opacity-70")}>
+            <p className="flex items-center gap-2 font-medium text-strong">
+              {row.name}
+              <span className="ml-auto text-2xs font-normal text-muted-foreground">{row.built ? (info?.companyName === row.name ? "Your current company" : "Available") : "Not built yet"}</span>
+            </p>
+            <p className="mt-0.5 text-xs text-muted-foreground">{row.shape}</p>
+            {row.built && info?.counts ? <p className="mt-1 text-2xs text-muted-foreground">{Object.entries(info.counts).map(([kind, n]) => `${n} ${kind.replace(/([A-Z])/g, " $1").toLowerCase()}`).join(" · ")}</p> : null}
+          </li>
+        ))}
+      </ul>
+      <p className="text-2xs text-muted-foreground">Juniper is rebuilt the same way on every reset (dataset {session?.seedVersion ?? "…"}), so recordings match from one take to the next. Other presets and a custom builder are planned and not available yet.</p>
+    </div>
+  );
+}
+
+// ── Activity ──────────────────────────────────────────────────────────────────────────────────────
+
+function Activity() {
+  const session = useQuery(api.presenter.session, {});
+  const outbox = useQuery(api.presenter.outbox, { limit: 40 });
+  if (session === undefined || outbox === undefined) return <p className="text-muted-foreground">Loading…</p>;
+  const rows = [
+    ...session.scenarios.flatMap((scenario) => (scenario.state?.log ?? []).map((row) => ({ at: row.at, who: scenario.scene.department, words: row.words, kind: row.kind as string }))),
+    ...outbox.map((row) => ({ at: row.at, who: row.direction === "inbound" ? `${row.name ?? row.address} (simulated)` : `To ${row.name ?? row.address}`, words: row.subject ? `${row.subject}: ${row.body}` : row.body, kind: row.direction })),
+  ]
+    .sort((a, b) => b.at - a.at)
+    .slice(0, 80);
+  if (rows.length === 0) return <p className="text-muted-foreground">Nothing yet. Start a scene to see each step and message here as it happens.</p>;
+  return (
+    <ul className="space-y-1.5">
+      {rows.map((row, index) => (
+        <li key={index} className="rounded-lg border border-border p-2 text-xs">
+          <div className="flex items-center gap-2 text-2xs text-muted-foreground">
+            <span className="font-medium text-strong">{row.who}</span>
+            <span className="ml-auto">{new Date(row.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" })}</span>
+          </div>
+          <p className="mt-0.5 line-clamp-3 text-strong">{row.words}</p>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+// ── Outbox and Reply as ───────────────────────────────────────────────────────────────────────────
 
 /** Links in a simulated message, made clickable. They open the demo's own pages only. */
 function Body({ text }: { text: string }) {
@@ -278,14 +518,19 @@ function Body({ text }: { text: string }) {
   );
 }
 
-function Outbox() {
-  const rows = useQuery(api.presenter.outbox, { limit: 60 });
+const digits = (value: string) => value.replace(/\D/g, "").slice(-10);
+
+function Outbox({ canReply }: { canReply: boolean }) {
+  const rows = useQuery(api.presenter.outbox, { limit: 80 });
+  const [person, setPerson] = useState<string>("");
   const cleanerPage = useMemo(() => rows?.find((row) => row.direction === "outbound" && /\/c\/(job|offer)\//.test(row.body)) ?? null, [rows]);
   if (rows === undefined) return <p className="text-muted-foreground">Loading…</p>;
   const link = cleanerPage?.body.match(/https?:\/\/[^\s]+\/c\/(job|offer)\/[^\s]+/)?.[0]?.replace(/[.,)]+$/, "");
+  const shown = person ? rows.filter((row) => !row.address.includes("@") && digits(row.address) === digits(person)).slice().reverse() : rows;
   return (
     <div className="space-y-2">
-      <p className="rounded-md bg-muted px-2 py-1.5 text-xs text-muted-foreground">Simulated outbox. Nothing here was sent to a phone or a mailbox; replies are simulated by Advance.</p>
+      <p className="rounded-md bg-muted px-2 py-1.5 text-xs text-muted-foreground">Simulated outbox. Nothing here was sent to a phone or a mailbox.</p>
+      {canReply ? <ReplyAs person={person} onPerson={setPerson} /> : null}
       {link ? (
         <div className="flex items-center gap-2 rounded-md border border-border p-2 text-xs">
           <span className="text-muted-foreground">Cleaner view:</span>
@@ -294,10 +539,10 @@ function Outbox() {
           </a>
         </div>
       ) : null}
-      {rows.length === 0 ? <p className="text-muted-foreground">No messages yet.</p> : null}
-      <ul className="space-y-1.5">
-        {rows.map((row) => (
-          <li key={row.id} className="rounded-lg border border-border p-2">
+      {shown.length === 0 ? <p className="text-muted-foreground">{person ? "No messages with this person yet." : "No messages yet."}</p> : null}
+      <ul className={cn("space-y-1.5", person && "flex flex-col")}>
+        {shown.map((row) => (
+          <li key={row.id} className={cn("rounded-lg border border-border p-2", person && (row.direction === "inbound" ? "mr-8 bg-sky-50 dark:bg-sky-950/30" : "ml-8 bg-brand-50/60 dark:bg-brand-950/30"))}>
             <div className="mb-1 flex items-center gap-1.5 text-2xs text-muted-foreground">
               <span className={cn("rounded px-1 py-0.5 font-medium", row.direction === "inbound" ? "bg-sky-100 text-sky-900 dark:bg-sky-900/40 dark:text-sky-100" : "bg-muted text-strong")}>{row.direction === "inbound" ? "Simulated reply" : "Simulated send"}</span>
               <span>{row.channel === "email" ? "Email" : "Text"}</span>
@@ -312,6 +557,45 @@ function Outbox() {
     </div>
   );
 }
+
+const KIND_WORDS = { customer: "Client", cleaner: "Cleaner", applicant: "Applicant" } as const;
+
+/** The presenter texts the company as one of its fictional people; the thread view shows both sides. */
+function ReplyAs({ person, onPerson }: { person: string; onPerson: (phone: string) => void }) {
+  const people = useQuery(api.presenter.participants, {});
+  const reply = useAction(api.presenter.simulateReply);
+  const { busy, said, run } = useActionRun();
+  const [body, setBody] = useState("");
+  return (
+    <div className="space-y-1.5 rounded-lg border border-border p-2">
+      <label className="flex items-center gap-2 text-xs">
+        <span className="shrink-0 font-medium text-strong">Reply as</span>
+        <select value={person} onChange={(event) => onPerson(event.target.value)} className="min-w-0 flex-1 rounded border border-border bg-card px-1.5 py-1 text-xs">
+          <option value="">Everyone (all messages)</option>
+          {(people ?? []).map((row) => (
+            <option key={`${row.kind}-${row.phone}`} value={row.phone}>
+              {KIND_WORDS[row.kind]}: {row.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      {person ? (
+        <>
+          <textarea value={body} onChange={(event) => setBody(event.target.value)} rows={2} maxLength={640} placeholder="Type what this person texts the company…" className="w-full rounded border border-border bg-card px-2 py-1 text-xs" />
+          <div className="flex items-center gap-2">
+            <Button size="xs" variant="primary" loading={busy === "reply"} disabled={!body.trim()} onClick={() => run("reply", async () => { const result = await reply({ phone: person, body }); setBody(""); return result.words; })}>
+              Send as this person
+            </Button>
+            <span className="text-2xs text-muted-foreground">Arrives through the same door as a real text. Nothing reaches a phone.</span>
+          </div>
+        </>
+      ) : null}
+      <Said said={said} />
+    </div>
+  );
+}
+
+// ── Readiness and Reset ───────────────────────────────────────────────────────────────────────────
 
 function Readiness() {
   const result = useQuery(api.presenter.readiness, {});
@@ -399,7 +683,7 @@ function RunPanel() {
         </Button>
       )}
       {busy === "reset" ? <p className="text-xs text-muted-foreground">Building the company through the product. This takes up to a minute.</p> : null}
-      {said ? <p className={cn("rounded-md px-2 py-1.5 text-xs", said.ok ? "bg-muted text-strong" : "bg-destructive/10 text-destructive")}>{said.words}</p> : null}
+      <Said said={said} />
     </div>
   );
 }
