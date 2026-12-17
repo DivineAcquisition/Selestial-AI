@@ -88,7 +88,8 @@ describe("the navigation definition", () => {
   };
   it.each(AGENTS)("keeps $label links, active ownership, role visibility and release gates", agent => {
     const root = "/app/agents/" + agent.id;
-    const released = agent.id !== "prospector";
+    // Every agent is released (Prospector on December 17, 2026).
+    const released = true;
     expect(linkTo(agent.id)).toBe(released ? root : null);
     expect(activeFor(root)).toMatchObject({agent:agent.id,tab:null});
     expect(agent.tabs.map(tab => tab.id)).toEqual(tabs[agent.id].split(" "));
@@ -254,8 +255,8 @@ describe("what is available today", () => {
       for (const backendAgent of department.agents) expect(AGENTS.find((agent) => agent.backendAgent === backendAgent)?.department, backendAgent).toBe(department.id);
     }
     expect(BACKEND_DEPARTMENTS.flatMap((row) => row.agents).sort()).toEqual([...BACKEND_AGENTS].sort());
-    // Prospector is coming soon (the Owner's decision of December 7, 2026).
-    expect(AGENTS.filter((agent) => agent.workflow === "built").map((agent) => agent.id)).toEqual(["marketing", "sales", "retention", "dispatch", "quality", "customer-care", "recruiter"]);
+    // Every agent is built and released (Prospector since December 17, 2026).
+    expect(AGENTS.filter((agent) => agent.workflow === "built").map((agent) => agent.id)).toEqual(["marketing", "prospector", "sales", "retention", "dispatch", "quality", "customer-care", "recruiter"]);
     // Beneath an agent that is not released, the sidebar lists only tabs that open a real page, never a row
     // of links to the same coming-soon page. A released agent lists every tab.
     for (const agent of AGENTS) {
@@ -264,8 +265,8 @@ describe("what is available today", () => {
       else for (const tab of listed) expect(hrefFor(tab), `${agent.id}.${tab.id}`).not.toBeNull();
     }
     expect(disclosedTabs(AGENTS.find((agent) => agent.id === "marketing")!).map((tab) => tab.id)).toEqual(["campaigns", "content-creative", "results", "setup"]);
-    // Prospector's tabs all lead to its coming-soon page, so none is listed beneath it.
-    expect(disclosedTabs(AGENTS.find((agent) => agent.id === "prospector")!)).toEqual([]);
+    // Prospector, released, lists every tab.
+    expect(disclosedTabs(AGENTS.find((agent) => agent.id === "prospector")!).map((tab) => tab.id)).toEqual(["accounts", "conversations", "activity", "strategy"]);
     // The plan carries no numbers or states of its own: badges get their values from the record.
     expect(JSON.stringify({ AGENTS, NAV_ITEMS })).not.toMatch(/"count"|"badge"|"status":"(working|active)"/);
   });

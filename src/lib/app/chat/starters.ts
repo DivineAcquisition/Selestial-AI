@@ -17,6 +17,8 @@ const BY_PREFIX: readonly [string, PageStarters][] = [
   [`${ROOT}/agents/sales/book`, { label: "This booking", starters: ["What is still missing before this booking can be confirmed?", "Check this price against our published services."] }],
   [`${ROOT}/agents/sales/booking-forms`, { label: "Booking Forms", starters: ["What would a customer see when booking our most popular service online?", "Which of our services aren't bookable online yet?"] }],
   [`${ROOT}/agents/sales`, { label: "Sales", starters: ["Which opportunities need me today?", "Summarize quotes that haven't had an answer yet."] }],
+  [`${ROOT}/agents/prospector/strategy`, { label: "Prospector strategy", starters: ["Explain what Prospector may do under our current strategy and limits.", "Which industries in our service area suit our crews' free hours?"] }],
+  [`${ROOT}/agents/prospector`, { label: "Prospector", starters: ["Which accounts are waiting on something, and what?", "Summarize replies Prospector handed to Sales this week."] }],
   [`${ROOT}/agents/marketing`, { label: "Marketing", starters: ["Draft a campaign brief to fill open weekday capacity.", "Draft three ad headlines for our recurring home cleaning."] }],
   [`${ROOT}/agents/retention`, { label: "Retention", starters: ["Which customers need attention this week, and why?", "Draft a check-in message for a customer who skipped two visits."] }],
   [`${ROOT}/agents/dispatch/playbook`, { label: "Dispatch playbook", starters: ["Build a room-by-room checklist for a standard home cleaning.", "Explain what happens when a cleaner declines a visit."] }],

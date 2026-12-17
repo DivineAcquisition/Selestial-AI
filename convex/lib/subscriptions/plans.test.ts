@@ -69,7 +69,7 @@ describe("the comparison never promises what a server check refuses", () => {
   it("shows the Owner's decided rows exactly", () => {
     const byId = Object.fromEntries(rows.map((row) => [row.id, row]));
     // Prospector is Expand only (the Owner's decision of December 14, 2026); Operate companies already subscribed keep it as a grant.
-    expect(byId["agent:prospector"].cells).toEqual({ essentials: { kind: "not_included" }, operate: { kind: "not_included" }, expand: { kind: "coming_soon" } });
+    expect(byId["agent:prospector"].cells).toEqual({ essentials: { kind: "not_included" }, operate: { kind: "not_included" }, expand: { kind: "included" } });
     expect(byId["agent:quality"].cells.essentials).toEqual({ kind: "not_included" });
     expect(byId["agent:quality"].cells.operate).toEqual({ kind: "not_included", note: "Included for early-user companies" });
     expect(byId["agent:quality"].cells.expand).toEqual({ kind: "included" });

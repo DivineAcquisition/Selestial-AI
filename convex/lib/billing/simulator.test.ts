@@ -22,7 +22,7 @@ describe("proposed plans", () => {
     expect(operate.agents?.map((agent) => AGENT_CATALOG[agent].name)).toEqual(["Sales", "Retention", "Recruiter", "Dispatch", "Marketing", "Care"]);
   });
 
-  it("takes entitlements from the live catalog: Essentials' three agents, Expand's eight with Prospector coming soon", () => {
+  it("takes entitlements from the live catalog: Essentials' three agents, Expand's eight with Prospector released", () => {
     expect(PROPOSED_PLANS.find((plan) => plan.id === "essentials")!.agents?.map((agent) => AGENT_CATALOG[agent].name)).toEqual(["Sales", "Recruiter", "Dispatch"]);
     expect(PROPOSED_PLANS.find((plan) => plan.id === "expand")!.agents).toHaveLength(8);
     expect(PROPOSED_PLANS.find((plan) => plan.id === "expand")).toMatchObject({ monthlyCredits: 10_000, creditsStatus: "provisional", liveCredits: 10_000 });
@@ -37,7 +37,8 @@ describe("proposed plans", () => {
     expect(rows.filter((row) => row.severity === "decision")).toEqual([]);
     expect(words.some((w) => w.includes("four AI agents"))).toBe(false);
     expect(words.some((w) => w.startsWith("operate|note") && w.includes("Prospector"))).toBe(false);
-    expect(words.some((w) => w.startsWith("expand|note") && w.includes("Prospector, coming soon"))).toBe(true);
+    // Prospector was released December 17, 2026: nothing is listed as coming soon any more.
+    expect(words.some((w) => w.includes("coming soon"))).toBe(false);
     expect(words.some((w) => w.startsWith("expand|note") && w.includes("kept provisionally"))).toBe(true);
     expect(words.some((w) => w.startsWith("essentials|note") && w.includes("not on sale by default"))).toBe(true);
   });

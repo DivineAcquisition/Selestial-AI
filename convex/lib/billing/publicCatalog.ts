@@ -115,7 +115,7 @@ export const AGENT_CATALOG: Record<AgentId, { name: string; department: "growth"
  *   quality, customer-care   released: each follows its own built flag in lib/departments.
  *   marketing   released December 5, 2026: campaign drafts, launch packages, content plans and read-only results
  *               (docs/marketing/00-architecture.md). It follows its built flag in lib/departments.
- *   prospector  coming soon (December 7, 2026): built and tested, not released. It follows its built flag in lib/departments.
+ *   prospector  released December 17, 2026 (docs/prospector/04-launch.md). It follows its built flag in lib/departments.
  */
 const RELEASED: Record<AgentId, boolean> = {
   dispatch: AGENT_PROFILES.dispatch.built,
@@ -127,8 +127,8 @@ const RELEASED: Record<AgentId, boolean> = {
   quality: AGENT_PROFILES.quality.built,
   // Released with its workflows on November 25, 2026 (docs/care/00-architecture.md).
   "customer-care": AGENT_PROFILES["customer-care"].built,
-  // Commercial acquisition (docs/prospector/02-architecture.md). Coming soon: built and tested, not released
-  // (the Owner's decision of December 7, 2026). It follows its built flag in lib/departments.
+  // Commercial acquisition (docs/prospector/02-architecture.md). Released December 17, 2026, by the Owner's decision.
+  // It follows its built flag in lib/departments.
   prospector: AGENT_PROFILES.prospector.built,
 };
 
@@ -137,12 +137,20 @@ const RELEASED: Record<AgentId, boolean> = {
  * only. Nothing outside a test calls this, and no Convex function exposes it.
  */
 const releasedForTests = new Set<AgentId>();
+/** A released agent's tests of the not-released gate (Prospector's "while not released") hold it back for the test only. */
+const withheldForTests = new Set<AgentId>();
 export function releaseAgentForTests(agent: AgentId, released = true): void {
-  if (released) releasedForTests.add(agent);
-  else releasedForTests.delete(agent);
+  if (released) {
+    releasedForTests.add(agent);
+    withheldForTests.delete(agent);
+  } else {
+    releasedForTests.delete(agent);
+    withheldForTests.add(agent);
+  }
 }
 
 export function agentReleased(agent: AgentId): boolean {
+  if (withheldForTests.has(agent)) return false;
   return RELEASED[agent] || releasedForTests.has(agent);
 }
 

@@ -215,9 +215,8 @@ const AGENT_PAGES: DocPage[] = [
   {
     ...BASE,
     id: "docs-agent-prospector",
-    // Written for Prospector's release and held as a draft while Prospector is coming soon (the Owner's decision of
-    // December 7, 2026): nothing planned is shown as available. Publish it from /staff/docs, or here, at release.
-    defaultState: "draft",
+    // Published with Prospector's release (December 17, 2026).
+    defaultState: "published",
     slug: "prospector-agent",
     collection: "agents",
     agent: "prospector",

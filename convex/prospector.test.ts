@@ -4,7 +4,7 @@
  * Every provider and website here is a fixture on a `.example` domain (tests/prospectorFixtures.ts): no test reaches
  * Hunter, Apollo, a real website or a real person. Billing runs against the Autumn stand-in and the test rate card.
  */
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
@@ -75,10 +75,8 @@ async function settle(t: T, runId: Id<"prospectorRuns">) {
   throw new Error("The batch never settled.");
 }
 
-// Prospector is coming soon (the Owner's decision of December 7, 2026): its workflows are tested as they will run once
-// released. The last end-to-end test checks that, unreleased, it starts and sends nothing.
-beforeAll(() => releaseAgentForTests("prospector"));
-afterAll(() => releaseAgentForTests("prospector", false));
+// Prospector is released (December 17, 2026). The "while not released" tests hold it back for themselves only, to
+// keep the release gate tested: an agent that is not released starts and sends nothing.
 
 async function orgNamed(t: T, companyId: Id<"companies">, name: string) {
   return t.run(async (ctx) => (await ctx.db.query("prospectorOrganizations").collect()).find((row) => row.companyId === companyId && row.name === name) ?? null);
@@ -1602,7 +1600,7 @@ describe("Prospector · sending from the company's own mailbox", () => {
     expect(google.state.sent[1]!.threadId).toBe("t");
   });
 
-  it("while coming soon: starts nothing, sends nothing, not even an email approved before, and offers early access instead", async () => {
+  it("while not released: starts nothing and sends nothing, not even an email approved before", async () => {
     const s = await mapleReady("broader");
     releaseAgentForTests("prospector", false);
     try {
@@ -1613,18 +1611,16 @@ describe("Prospector · sending from the company's own mailbox", () => {
       expect(google.state.sent).toHaveLength(0);
       expect((await threadOf("Maple Offices")).messages[0]!.state).toBe("queued");
       expect(await refusal(s.as.mutation(api.prospector.findMore, { companyId: s.companyId }))).toMatch(/not released yet/);
-      // Another company can't start it, and can ask for early access, which turns nothing on.
+      // Another company can't start it.
       const other = await setup(t, "owner-q", "Cedar Facility Services");
       expect(await refusal(other.as.mutation(api.prospector.start, { companyId: other.companyId }))).toMatch(/not released yet/);
-      await other.as.mutation(api.agentAccess.request, { companyId: other.companyId, agent: "prospector", uses: [] });
-      expect(await other.as.query(api.agentAccess.mine, { companyId: other.companyId, agent: "prospector" })).toMatchObject({ requested: true, mine: true });
       expect(await other.as.query(api.prospector.onboarding, { companyId: other.companyId })).toMatchObject({ status: "not_started", workspace: { ok: false, code: "not_released" } });
     } finally {
       releaseAgentForTests("prospector");
     }
   });
 
-  it("while coming soon: a thread already going writes no follow-up and files no approval", async () => {
+  it("while not released: a thread already going writes no follow-up and files no approval", async () => {
     const { s } = await mapleWrittenTo("broader");
     await askFirst(s, "prospector.send_follow_up");
     releaseAgentForTests("prospector", false);
