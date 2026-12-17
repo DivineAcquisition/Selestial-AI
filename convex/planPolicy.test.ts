@@ -14,7 +14,7 @@ import { billing } from "../tests/setupBilling";
 import { api, internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { operationVerdict, OPERATIONS } from "./lib/billing/access";
-import { companyIncludesAgent, releaseAgentForTests, type AgentId, type PlanId } from "./lib/billing/catalog";
+import { companyIncludesAgent, releaseAgentForTests, resetAgentReleasesForTests, type AgentId, type PlanId } from "./lib/billing/catalog";
 import { agentAccessFor, entitlementsOf, upgradeTargetFor, type AgentState, type Releases } from "./lib/billing/entitlements";
 import { planOutbound } from "./lib/messagingBilling/ledger";
 
@@ -22,15 +22,15 @@ const LAUNCHED: Releases = { essentials: "public", operate: "public", expand: "w
 const BEFORE_LAUNCH: Releases = { essentials: "internal_testing", operate: "public", expand: "waitlist", enterprise: "waitlist" };
 
 type Row = Partial<Record<AgentId, AgentState>>;
-/** Each plan's answer for every agent, with Launch on sale and Expand waitlisted (December 14, 2026). Prospector is unreleased. */
+/** Each plan's answer for every agent, with Launch on sale and Expand waitlisted (December 14, 2026). Prospector is released (December 17, 2026), on Expand alone. */
 const EXPECTED: Record<PlanId, Row> = {
-  recruiter: { recruiter: "included", sales: "upgrade", dispatch: "upgrade", retention: "upgrade", "customer-care": "upgrade", marketing: "upgrade", quality: "waitlist", prospector: "not_released" },
-  essentials: { recruiter: "included", sales: "included", dispatch: "included", retention: "upgrade", "customer-care": "upgrade", marketing: "upgrade", quality: "waitlist", prospector: "not_released" },
-  operate: { recruiter: "included", sales: "included", dispatch: "included", retention: "included", "customer-care": "included", marketing: "included", quality: "waitlist", prospector: "not_released" },
-  expand: { recruiter: "included", sales: "included", dispatch: "included", retention: "included", "customer-care": "included", marketing: "included", quality: "included", prospector: "not_released" },
+  recruiter: { recruiter: "included", sales: "upgrade", dispatch: "upgrade", retention: "upgrade", "customer-care": "upgrade", marketing: "upgrade", quality: "waitlist", prospector: "waitlist" },
+  essentials: { recruiter: "included", sales: "included", dispatch: "included", retention: "upgrade", "customer-care": "upgrade", marketing: "upgrade", quality: "waitlist", prospector: "waitlist" },
+  operate: { recruiter: "included", sales: "included", dispatch: "included", retention: "included", "customer-care": "included", marketing: "included", quality: "waitlist", prospector: "waitlist" },
+  expand: { recruiter: "included", sales: "included", dispatch: "included", retention: "included", "customer-care": "included", marketing: "included", quality: "included", prospector: "included" },
 };
 /** The plan named for each "upgrade" or "waitlist" answer, by hand. */
-const TARGET: Partial<Record<AgentId, string>> = { sales: "essentials", dispatch: "essentials", retention: "operate", "customer-care": "operate", marketing: "operate", quality: "expand" };
+const TARGET: Partial<Record<AgentId, string>> = { sales: "essentials", dispatch: "essentials", retention: "operate", "customer-care": "operate", marketing: "operate", quality: "expand", prospector: "expand" };
 
 describe("what each agent is on each plan", () => {
   for (const plan of Object.keys(EXPECTED) as PlanId[]) {
@@ -91,16 +91,18 @@ describe("operations", () => {
     }
     expect(operationVerdict({ plan: "essentials" }, { feature: "creative_studio" }, "execute").ok).toBe(false);
     expect(operationVerdict({ plan: "operate" }, { feature: "creative_studio" }, "execute").ok).toBe(true);
+    expect(operationVerdict({ plan: "expand" }, { agent: "prospector" }, "execute").ok).toBe(true);
     // An unreleased agent is refused on every plan, whatever is paid.
+    releaseAgentForTests("prospector", false);
     expect(operationVerdict({ plan: "expand" }, { agent: "prospector" }, "execute").ok).toBe(false);
+    resetAgentReleasesForTests();
   });
 });
 
 describe("Prospector", () => {
-  afterEach(() => releaseAgentForTests("prospector", false));
+  afterEach(() => resetAgentReleasesForTests());
 
   it("is Expand's alone, also for an Operate company that subscribed before the change (the Owner's decision of December 14, 2026)", async () => {
-    releaseAgentForTests("prospector");
     expect(companyIncludesAgent("operate", [], "prospector")).toBe(false);
     expect(companyIncludesAgent("expand", [], "prospector")).toBe(true);
     expect(agentAccessFor({ plan: "operate" }, "prospector", true, { releases: LAUNCHED })).toMatchObject({ state: "waitlist", plan: { id: "expand", monthlyCents: null } });
@@ -113,6 +115,7 @@ describe("Prospector", () => {
   });
 
   it("opens nothing on any plan while unreleased", () => {
+    releaseAgentForTests("prospector", false);
     for (const plan of ["recruiter", "essentials", "operate", "expand"] as const) expect(agentAccessFor({ plan }, "prospector", true, { releases: LAUNCHED }).state).toBe("not_released");
   });
 });

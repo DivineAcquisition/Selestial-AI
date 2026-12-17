@@ -77,7 +77,7 @@ const WRITES = {
   prospector: (s: Awaited<ReturnType<typeof onPlan>>) => s.as.mutation(api.prospector.start, { companyId: s.companyId }),
 } as const;
 
-/** Written out by hand: which plans may change each workspace's records today. Prospector isn't released, so none. */
+/** Written out by hand: which plans may change each workspace's records today. Prospector is released, on Expand alone. */
 const EXPECTED: Record<keyof typeof WRITES, Record<Plan, boolean>> = {
   retention: { recruiter: false, essentials: false, operate: true, expand: true },
   care: { recruiter: false, essentials: false, operate: true, expand: true },
@@ -86,7 +86,7 @@ const EXPECTED: Record<keyof typeof WRITES, Record<Plan, boolean>> = {
   marketing: { recruiter: false, essentials: false, operate: true, expand: true },
   googleAds: { recruiter: false, essentials: false, operate: true, expand: true },
   creative: { recruiter: false, essentials: false, operate: true, expand: true },
-  prospector: { recruiter: false, essentials: false, operate: false, expand: false },
+  prospector: { recruiter: false, essentials: false, operate: false, expand: true },
 };
 
 /** A refusal because of the plan or the agent's release, as opposed to anything the write itself goes on to say. */

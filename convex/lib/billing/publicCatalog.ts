@@ -149,6 +149,12 @@ export function releaseAgentForTests(agent: AgentId, released = true): void {
   }
 }
 
+/** Back to the catalog's own answer for every agent, after a test released or withheld one. */
+export function resetAgentReleasesForTests(): void {
+  releasedForTests.clear();
+  withheldForTests.clear();
+}
+
 export function agentReleased(agent: AgentId): boolean {
   if (withheldForTests.has(agent)) return false;
   return RELEASED[agent] || releasedForTests.has(agent);

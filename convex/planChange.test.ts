@@ -8,7 +8,7 @@ import { company, NOW, person, start, staffWith, type T } from "../tests/harness
 import { billing } from "../tests/setupBilling";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import { lostOnChange, releaseAgentForTests } from "./lib/billing/catalog";
+import { lostOnChange, releaseAgentForTests, resetAgentReleasesForTests } from "./lib/billing/catalog";
 
 const ADMIN = { subject: "staff-admin", email: "staff-admin@example.com", name: "Staff Admin" };
 const sync = (t: T, companyId: Id<"companies">) => t.action(internal.billing.syncCompany, { companyId });
@@ -26,17 +26,17 @@ describe("what a move down changes", () => {
   });
   afterEach(() => {
     vi.useRealTimers();
-    releaseAgentForTests("prospector", false);
+    resetAgentReleasesForTests();
   });
 
   it("lists only what the company can use today", () => {
-    // Prospector is on Expand alone but unreleased: nothing to lose.
-    expect(lostOnChange("expand", "operate").agents).toEqual(["Quality"]);
-    // The early-user Quality grant stays with the company on Operate.
-    expect(lostOnChange("expand", "operate", [{ agent: "quality" }]).agents).toEqual([]);
-    // Once Prospector is released, moving down gives it up.
-    releaseAgentForTests("prospector");
+    // Prospector is released and on Expand alone: moving down gives it up.
     expect(lostOnChange("expand", "operate").agents).toEqual(["Quality", "Prospector"]);
+    // The early-user Quality grant stays with the company on Operate.
+    expect(lostOnChange("expand", "operate", [{ agent: "quality" }]).agents).toEqual(["Prospector"]);
+    // An agent that isn't released is nothing to lose.
+    releaseAgentForTests("prospector", false);
+    expect(lostOnChange("expand", "operate").agents).toEqual(["Quality"]);
     // Features that aren't built aren't listed.
     expect(lostOnChange("expand", "operate").features).not.toContain("Customer portal");
   });

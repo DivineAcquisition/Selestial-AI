@@ -11,10 +11,10 @@ import { v } from "convex/values";
 
 import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
-import { httpAction, internalMutation, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { internalMutation, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { audit } from "./internalAccess";
 import { knownModel, estimateMicros } from "./lib/ai/registry";
-import { internalEnvMutation, internalEnvQuery } from "./lib/builders";
+import { internalEnvMutation, internalEnvQuery, sharedSecretRoute } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { sandboxEnvironment } from "./lib/presenter/identity";
 import { liveAiSwitch, UNMEASURED_CALL_CENTS } from "./lib/presenter/sandboxAi";
@@ -103,31 +103,22 @@ export const record = internalMutation({
   },
 });
 
-/** Constant-time comparison of the bearer secret. */
-function authorized(request: Request): boolean {
-  const secret = process.env.SANDBOX_AI_SECRET?.trim() ?? "";
-  const given = (request.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
-  if (secret.length < 32 || given.length !== secret.length) return false;
-  let diff = 0;
-  for (let i = 0; i < secret.length; i += 1) diff |= secret.charCodeAt(i) ^ given.charCodeAt(i);
-  return diff === 0;
-}
+const number = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : 0);
+const sandboxOnly = () => sandboxEnvironment().state === "sandbox";
 
-const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
-
-export const checkRoute = httpAction(async (ctx, request) => {
-  if (sandboxEnvironment().state !== "sandbox" || !authorized(request)) return json({ ok: false, words: "Not found." }, 404);
-  const body = (await request.json().catch(() => null)) as { model?: unknown; maxTokens?: unknown } | null;
-  const answer = await ctx.runMutation(internal.sandboxAi.check, { model: typeof body?.model === "string" ? body.model.slice(0, 100) : "unknown", maxTokens: typeof body?.maxTokens === "number" ? body.maxTokens : null });
-  return json(answer);
+export const checkRoute = sharedSecretRoute({
+  secretEnv: "SANDBOX_AI_SECRET",
+  open: sandboxOnly,
+  handler: (ctx, body) => ctx.runMutation(internal.sandboxAi.check, { model: typeof body?.model === "string" ? body.model.slice(0, 100) : "unknown", maxTokens: typeof body?.maxTokens === "number" ? body.maxTokens : null }),
 });
 
-export const recordRoute = httpAction(async (ctx, request) => {
-  if (sandboxEnvironment().state !== "sandbox" || !authorized(request)) return json({ ok: false }, 404);
-  const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
-  const number = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : 0);
-  await ctx.runMutation(internal.sandboxAi.record, { host: String(body?.host ?? "unknown"), model: String(body?.model ?? "unknown"), measured: body?.measured === true, inputTokens: number(body?.inputTokens), outputTokens: number(body?.outputTokens) });
-  return json({ ok: true });
+export const recordRoute = sharedSecretRoute({
+  secretEnv: "SANDBOX_AI_SECRET",
+  open: sandboxOnly,
+  handler: async (ctx, body) => {
+    await ctx.runMutation(internal.sandboxAi.record, { host: String(body?.host ?? "unknown"), model: String(body?.model ?? "unknown"), measured: body?.measured === true, inputTokens: number(body?.inputTokens), outputTokens: number(body?.outputTokens) });
+    return { ok: true };
+  },
 });
 
 // ── Studio › Live AI ────────────────────────────────────────────────────────────────────────────

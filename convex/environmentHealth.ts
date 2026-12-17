@@ -7,28 +7,21 @@
  * probe answers on every backend and never throws (the site asks it to decide whether to show the internal tools);
  * health exists only on the demo and the sandbox, for people whose role may see it.
  */
-import { query } from "./_generated/server";
-import { internalEnvQuery } from "./lib/builders";
+import { internalEnvQuery, internalProbe } from "./lib/builders";
 import { deploymentName, environment } from "./lib/environment";
 import { firewallInstalled, internalEnvironment, isLiveOrigin, modelChoice, simulatesBilling } from "./lib/presenter/identity";
-import { internalGate } from "./lib/presenter/internalGate";
 import { CAPABILITIES, hasCapability, ROLE_WORDS } from "./lib/presenter/roles";
 import { liveAiSwitch } from "./lib/presenter/sandboxAi";
 import { sandboxIntegrationStates } from "./lib/presenter/sandboxIntegrations";
 
 /** Which internal backend this is, and who the signed-in person is on it. Off everywhere else; never throws. */
-export const probe = query({
-  args: {},
-  handler: async (ctx) => {
-    const current = internalEnvironment();
-    if (current.kind === "off") return { kind: "off" as const };
-    const identity = await ctx.auth.getUserIdentity();
-    if (current.kind === "unsafe") return { kind: "unsafe" as const, signedIn: identity !== null };
-    const gate = identity ? await internalGate(ctx.db, { email: identity.email?.trim().toLowerCase(), emailVerified: identity.emailVerified === true }) : null;
-    if (!gate || gate.gate !== null || !gate.role) return { kind: current.kind, signedIn: identity !== null, member: false as const };
-    const role = gate.role;
+export const probe = internalProbe({
+  handler: (probe) => {
+    if (probe.kind === "off" || probe.kind === "unsafe") return probe;
+    if (!probe.role) return { kind: probe.kind, signedIn: probe.signedIn, member: false as const };
+    const role = probe.role;
     return {
-      kind: current.kind,
+      kind: probe.kind,
       signedIn: true,
       member: true as const,
       role,

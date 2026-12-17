@@ -486,6 +486,32 @@ export function presenterProbe<R>(def: { handler: (ctx: QueryCtx, probe: { envir
 }
 
 /**
+ * Which internal backend this is (demo or sandbox) and the signed-in person's own role on it, for the app to decide
+ * whether to show the sandbox indicator and Content Studio. It answers on every backend and never throws: off the
+ * demo and the sandbox it says only "off", and a backend whose settings are unsafe says only that. The handler is
+ * given the caller's own gate and nothing else, so it can tell a person only about themselves.
+ */
+export type InternalProbe =
+  | { kind: "off" }
+  | { kind: "unsafe"; signedIn: boolean }
+  | { kind: "demo" | "sandbox"; signedIn: boolean; role: InternalRole | null };
+
+export function internalProbe<R>(def: { handler: (probe: InternalProbe) => R }): RegisteredQuery<"public", Record<string, never>, R> {
+  return query({
+    args: {},
+    handler: async (ctx: QueryCtx) => {
+      const current = internalEnvironment();
+      if (current.kind === "off") return def.handler({ kind: "off" });
+      const identity = await ctx.auth.getUserIdentity();
+      if (current.kind === "unsafe") return def.handler({ kind: "unsafe", signedIn: identity !== null });
+      const gate = identity ? await internalGate(ctx.db, signedIn(identity)) : null;
+      const role = gate && gate.gate === null && gate.role ? gate.role : null;
+      return def.handler({ kind: current.kind, signedIn: identity !== null, role });
+    },
+  } as any);
+}
+
+/**
  * An action for a signed-in person, about their own sign-in only (today: confirming when their session last
  * used each factor, convex/signInFactors.ts). It never takes a company and reads no company record.
  */
@@ -1104,6 +1130,23 @@ export function apiRoute(def: { maxBodyBytes: number; handler: (ctx: ActionCtx, 
       status: answer.status,
       headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Selestial-Request-Id": requestId, ...(answer.headers ?? {}) },
     });
+  });
+}
+
+/**
+ * A POST that only another part of Selestial calls, holding the secret named by `secretEnv` (at least 32 characters)
+ * as a bearer token. While `open()` is false, or for a wrong or missing secret, it answers a plain 404, so the route
+ * cannot be told apart from one that does not exist. The handler gets the parsed JSON body (null if it was not JSON).
+ */
+export function sharedSecretRoute(def: { secretEnv: string; open: () => boolean; handler: (ctx: ActionCtx, body: Record<string, unknown> | null) => Promise<unknown> }): PublicHttpAction {
+  return httpAction(async (ctx, request) => {
+    const headers = { "Content-Type": "application/json", "Cache-Control": "no-store" };
+    const secret = process.env[def.secretEnv]?.trim() ?? "";
+    const given = (request.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
+    if (!def.open() || secret.length < 32 || !sameSecret(given, secret)) return new Response(JSON.stringify({ ok: false, words: "Not found." }), { status: 404, headers });
+    const parsed: unknown = await request.json().catch(() => null);
+    const body = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : null;
+    return new Response(JSON.stringify(await def.handler(ctx, body)), { status: 200, headers });
   });
 }
 
