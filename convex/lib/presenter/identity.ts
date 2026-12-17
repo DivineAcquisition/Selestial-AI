@@ -15,6 +15,7 @@
  */
 import { deploymentName, environment } from "../environment";
 import { liveAiSwitch, modelHostOf, sandboxModelFetch } from "./sandboxAi";
+import { SANDBOX_NO_NETWORK, sandboxMayReach } from "./sandboxIntegrations";
 
 type Env = Record<string, string | undefined>;
 
@@ -102,6 +103,20 @@ export function sandboxFounderEmails(env: Env = process.env): string[] {
     .split(",")
     .map((item) => item.trim().toLowerCase())
     .filter((item) => item.includes("@"));
+}
+
+/** True only on a backend that is the sandbox, configured consistently. */
+export function isSandbox(env: Env = process.env): boolean {
+  return sandboxEnvironment(env).state === "sandbox";
+}
+
+/**
+ * Billing answers from the stateless stand-in (demoAutumn.ts), never Autumn: always on the demo, and on the sandbox
+ * until a Founder lists Autumn's host there (and then only with a test key, lib/billing/autumn.ts).
+ */
+export function simulatesBilling(env: Env = process.env): boolean {
+  if (isPresenterDemo(env)) return true;
+  return isSandbox(env) && !sandboxMayReach("https://api.useautumn.com/", env);
 }
 
 /** True only on a backend that is the presenter demo and nothing else. */
@@ -198,7 +213,11 @@ export function installFirewall(target: { fetch?: typeof fetch } = globalThis): 
   const guarded = ((input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
     if (blocksExternal()) return Promise.reject(new Error(DEMO_NO_NETWORK));
     // The sandbox: every model call passes its live-AI switch and budget first (lib/presenter/sandboxAi.ts).
-    if (modelHostOf(input) && sandboxEnvironment().state === "sandbox") return sandboxModelFetch(current, input, init);
+    if (sandboxEnvironment().state === "sandbox") {
+      if (modelHostOf(input)) return sandboxModelFetch(current, input, init);
+      // Every other outside service is off on the sandbox until a Founder lists its host (sandboxIntegrations.ts).
+      if (!sandboxMayReach(input)) return Promise.reject(new Error(SANDBOX_NO_NETWORK));
+    }
     return current(input, init);
   }) as Guarded;
   guarded[FIREWALL] = true;
