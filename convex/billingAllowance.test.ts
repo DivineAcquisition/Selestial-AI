@@ -141,7 +141,7 @@ describe("billing allowances and purchase returns", () => {
       expect(preview.body.success_url).toBe(`https://app.selestial.io/app/recruiter-start?billing=returned&purchase=${intentId}&checkout=returned&company=${w.companyId}`);
       const intent = await w.as.query(api.billing.intent, { companyId: w.companyId, intentId });
       // What the Owner agrees to is shown before paying.
-      expect(intent?.terms).toMatchObject({ planName: "Recruiter", regularMonthlyCents: 3900, includedCredits: 300, agents: ["Recruiter"] });
+      expect(intent?.terms).toMatchObject({ planName: "Recruiter", regularMonthlyCents: 4900, includedCredits: 300, agents: ["Recruiter"] });
       await w.as.mutation(api.billing.confirmIntent, { companyId: w.companyId, intentId });
       await settle(w.t);
       // Sent to the payment page: the redirect back alone proves nothing.
@@ -161,7 +161,7 @@ describe("billing allowances and purchase returns", () => {
       expect(await t.run(async (ctx) => ctx.db.query("billingAccounts").collect())).toEqual([]);
       const intentId = await as.mutation(api.billing.startPlanChange, { companyId, plan: "operate" });
       await settle(t);
-      expect(await as.query(api.billing.intent, { companyId, intentId })).toMatchObject({ stage: "awaiting_confirmation", terms: { planName: "Operate", includedCredits: 5000 } });
+      expect(await as.query(api.billing.intent, { companyId, intentId })).toMatchObject({ stage: "awaiting_confirmation", terms: { planName: "Operate", includedCredits: 4000 } });
     });
 
     it("answers nothing for another company's purchase or for something that isn't an id", async () => {
@@ -207,14 +207,25 @@ describe("billing allowances and purchase returns", () => {
       expect(drift.blocking.join("\n")).toMatch(/"agent_legacy".*delete/);
       expect(drift.blocking.join("\n")).toMatch(/Plan "credit_top_up".*delete/);
       expect(drift.blocking.join("\n")).toMatch(/credit_pack_25.*never edited in place/);
-      expect(drift.blocking.join("\n")).toMatch(/Plan "operate" costs 249 live and 299 planned/);
+      // 249 is not the approved Scenario B repricing (299 to 349), so it still blocks.
+      expect(drift.blocking.join("\n")).toMatch(/Plan "operate" costs 249 live and 349 planned/);
       expect(drift.blocking.join("\n")).toMatch(/messaging_top_up.*never edited in place/);
+    });
+
+    it("reports the Owner's approved repricing as a change, and only that exact one", () => {
+      const planned = plannedCatalog(env);
+      const approved = catalogDrift(planned, { plans: [{ id: "operate", price: { amount: 299 } }, { id: "operate_early", price: { amount: 199 } }, { id: "recruiter", price: { amount: 39 } }, { id: "recruiter_intro", price: { amount: 29 } }, { id: "essentials", price: { amount: 129 } }, { id: "expand", price: { amount: 499 } }], features: [] });
+      expect(approved.blocking).toEqual([]);
+      expect(approved.warnings.filter((line) => line.includes("repriced"))).toHaveLength(6);
+      expect(approved.warnings.join("\n")).toMatch(/Plan "operate" is repriced from 299 to 349 \(approved: Scenario B/);
+      // Any other live price is still refused.
+      expect(catalogDrift(planned, { plans: [{ id: "operate", price: { amount: 279 } }], features: [] }).blocking.join("\n")).toMatch(/costs 279 live and 349 planned/);
     });
 
     it("plans Essentials as a new plan in the same group, added without touching a live plan", () => {
       const planned = plannedCatalog(env);
       const essentials = planned.plans.find((row) => row.id === "essentials")!;
-      expect(essentials).toMatchObject({ name: "Launch", group: "selestial", monthlyCents: 12900 });
+      expect(essentials).toMatchObject({ name: "Launch", group: "selestial", monthlyCents: 14900 });
       expect(essentials.items.map((item) => item.featureId)).toEqual(["selestial_credits", "agent_sales", "agent_recruiter", "agent_dispatch", "feature_client_triage"]);
       expect(essentials.items[0]).toMatchObject({ included: 1500, reset: "month" });
       // Live Autumn has no Essentials yet: the push adds it and its feature flag, and refuses nothing.
@@ -229,9 +240,9 @@ describe("billing allowances and purchase returns", () => {
       const planned = plannedCatalog(env);
       expect(planned.plans.map((row) => row.id)).toEqual(["essentials", "operate", "operate_early", "expand", "operate_founding_partner", "recruiter", "recruiter_intro", "recruiter_free", "credit_pack_10", "credit_pack_25", "credit_pack_50", "credit_pack_100", "messaging_top_up"]);
       const credits = (id: string) => planned.plans.find((row) => row.id === id)!.items.find((item) => item.featureId === "selestial_credits");
-      expect(credits("recruiter")).toMatchObject({ included: 650, reset: "month" });
-      expect(credits("recruiter_intro")).toMatchObject({ included: 650 });
-      expect(planned.plans.find((row) => row.id === "recruiter_intro")?.monthlyCents).toBe(2900);
+      expect(credits("recruiter")).toMatchObject({ included: 500, reset: "month" });
+      expect(credits("recruiter_intro")).toMatchObject({ included: 500 });
+      expect(planned.plans.find((row) => row.id === "recruiter_intro")?.monthlyCents).toBe(3900);
       // One billing unit is the whole pack: buying it is quantity = its credits, charged exactly its price.
       expect(planned.plans.filter((row) => row.id.startsWith("credit_pack_")).map((row) => [row.addOn, row.items[0].price])).toEqual([
         [true, { amount: 10, billingUnits: 185, interval: "one_off", billingMethod: "prepaid" }],

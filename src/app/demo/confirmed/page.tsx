@@ -17,7 +17,7 @@ import { confirmBooking } from "./actions";
  * After someone books a Selestial demo (docs/sales/demo-confirmed.md). Open to anyone: without a booking it
  * shows the general pre-call page (video, what the call covers; no Recruiter offer). A booking
  * comes from the key in the address's fragment, read in the browser and checked by the server; a verified one
- * adds the appointment, the call-prep question and the $29 first Recruiter month. Never indexed, never
+ * adds the appointment, the call-prep question and the $39 first Recruiter month. Never indexed, never
  * cached (src/proxy.ts also sends no-store and no-referrer for this path).
  *
  * The calendar's redirect after booking lands here with the booking's id: GoHighLevel (historical) as

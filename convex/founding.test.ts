@@ -43,7 +43,7 @@ const foundingNotices = (t: T, companyId: Id<"companies">) => t.run(async (ctx) 
 
 describe("the founding offer, as data", () => {
   it("is the billing rule's own terms, not new ones", () => {
-    expect(FOUNDING_OFFER.billing).toMatchObject({ autumnPlanId: "operate_early", renewsOntoAutumnPlanId: "operate", foundingMonthlyCents: 199_00, foundingMonths: 12, renewalMonthlyCents: 299_00, trial: false });
+    expect(FOUNDING_OFFER.billing).toMatchObject({ autumnPlanId: "operate_early", renewsOntoAutumnPlanId: "operate", foundingMonthlyCents: 249_00, foundingMonths: 12, renewalMonthlyCents: 349_00, trial: false });
     expect(FOUNDING_OFFER.capacity).toBe(EARLY_OFFER.places);
     expect(FOUNDING_OFFER.bonusAgents).toEqual(["quality"]);
   });
@@ -107,7 +107,7 @@ describe("founding enrollment", () => {
     expect((await t.query(api.founding.status, {})).holiday).toBeNull();
     vi.stubEnv("OPERATE_TRIAL", "on");
     expect((await t.query(api.founding.status, {})).holiday).toEqual({ trialDays: HOLIDAY_OFFER.trialDays, endsAt: HOLIDAY_OFFER.endsAt });
-    // Without the early-user price the trial leads to $299, so the page doesn't show the offer.
+    // Without the early-user price the trial leads to $349, so the page doesn't show the offer.
     vi.stubEnv("EARLY_OFFER", "");
     expect((await t.query(api.founding.status, {})).holiday).toBeNull();
     vi.stubEnv("EARLY_OFFER", "on");
@@ -213,7 +213,7 @@ describe("founding enrollment", () => {
     const intentId = await a.as.mutation(api.billing.startPlanChange, { companyId: a.companyId, plan: "operate" });
     await settle(t);
     expect(await a.as.query(api.billing.intent, { companyId: a.companyId, intentId })).toMatchObject({ offer: "early" });
-    // …and confirmed after it: nothing is sent at $199; the full price is shown again before any charge.
+    // …and confirmed after it: nothing is sent at $249; the full price is shown again before any charge.
     vi.setSystemTime(enrollmentEndsAt + 60_000);
     await a.as.mutation(api.billing.confirmIntent, { companyId: a.companyId, intentId });
     await settle(t);

@@ -1,6 +1,25 @@
 # Plans, credits and billing
 
-Selestial sells two monthly plans, **Operate ($299)** and **Expand ($499)**, through
+## Prices today (Scenario B, December 16, 2026)
+
+The Owner chose Scenario B ("moderate repricing") on December 16, 2026. Every existing subscription moved too: the only
+paying company was the Owner's own test company.
+
+| Plan | Price a month | Credits a month | Autumn plan id |
+| --- | --- | --- | --- |
+| Recruiter Free | $0 | 150 | `recruiter_free` |
+| Recruiter | $49 ($39 for the first month, once per company, after a booked demo) | 500 | `recruiter`, `recruiter_intro` |
+| Launch (`essentials`) | $149, no discount | 1,500 | `essentials` |
+| Operate | $349 | 4,000 | `operate` |
+| Operate early-user | $249 for 12 months, then $349; first 25 companies; Operate only | 4,000 | `operate_early` |
+| Expand (internal, waitlist only) | $699 | 7,500 | `expand` |
+
+Before Scenario B the prices were Recruiter $39 / 650 (intro $29), Launch $129, Operate $299 / 5,000 (early-user $199,
+then $299) and Expand $499 / 10,000. Credit packs and messaging prices did not change. The history below keeps the
+prices of its time. The source of truth is `convex/lib/billing/publicCatalog.ts` and `catalog.ts`; the Autumn run is in
+[09-catalog-process.md](09-catalog-process.md).
+
+Selestial sells its monthly plans through
 [Autumn](https://docs.useautumn.com), with Stripe as Autumn's payment layer. Autumn is the authority on
 which plan a company has and how many credits it holds. Selestial keeps the mapping and a read-only copy
 of Autumn's record, plus one record per piece of AI work. It has no subscription engine and no credit

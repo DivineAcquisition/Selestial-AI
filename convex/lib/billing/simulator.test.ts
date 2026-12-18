@@ -12,11 +12,11 @@ import { AGENT_RUNS, EARLIER_TOTALS, HYPOTHETICAL_RATES, LEVERS, SCENARIOS, SUPP
 const REPORT = path.resolve(__dirname, "../../../docs/billing/07-plan-simulation.md");
 
 describe("proposed plans", () => {
-  it("is the live catalog now: Essentials exists but is not on sale by default; Operate's approved 5,000 credits kept", () => {
+  it("is the live catalog now: Essentials exists but is not on sale by default; Operate's approved 4,000 credits kept", () => {
     expect(PLANS_ON_SALE).toEqual(["operate"]);
-    expect(PLANS.essentials).toMatchObject({ name: "Launch", monthlyCents: 129_00 });
+    expect(PLANS.essentials).toMatchObject({ name: "Launch", monthlyCents: 149_00 });
     const operate = PROPOSED_PLANS.find((plan) => plan.id === "operate")!;
-    expect(operate).toMatchObject({ monthlyCredits: 5_000, creditsStatus: "approved", liveCredits: 5_000 });
+    expect(operate).toMatchObject({ monthlyCredits: 4_000, creditsStatus: "approved", liveCredits: 4_000 });
     // Operate's agents are what it sells today, never a list made up to match the proposal.
     // Prospector moved to Expand (the Owner's decision of December 14, 2026): Operate's existing subscribers keep it as a grant.
     expect(operate.agents?.map((agent) => AGENT_CATALOG[agent].name)).toEqual(["Sales", "Retention", "Recruiter", "Dispatch", "Marketing", "Care"]);
@@ -25,7 +25,7 @@ describe("proposed plans", () => {
   it("takes entitlements from the live catalog: Essentials' three agents, Expand's eight with Prospector coming soon", () => {
     expect(PROPOSED_PLANS.find((plan) => plan.id === "essentials")!.agents?.map((agent) => AGENT_CATALOG[agent].name)).toEqual(["Sales", "Recruiter", "Dispatch"]);
     expect(PROPOSED_PLANS.find((plan) => plan.id === "expand")!.agents).toHaveLength(8);
-    expect(PROPOSED_PLANS.find((plan) => plan.id === "expand")).toMatchObject({ monthlyCredits: 10_000, creditsStatus: "provisional", liveCredits: 10_000 });
+    expect(PROPOSED_PLANS.find((plan) => plan.id === "expand")).toMatchObject({ monthlyCredits: 7_500, creditsStatus: "provisional", liveCredits: 7_500 });
   });
 
   it("reports only what still differs from the live catalog", () => {
@@ -59,11 +59,12 @@ describe("workload simulator", () => {
     expect(simulate("expand", "normal", "legacy").credits.hypothetical).toBeGreaterThan(0);
   });
 
-  it("25% more activity fits Essentials and Operate; Expand's provisional 10,000 runs short, and the report says so", () => {
+  it("Scenario B's allowances: a normal month fits Essentials and Operate; 25% more activity runs Operate's 4,000 short, and Expand's 7,500 runs short even in a normal month", () => {
     expect(simulate("essentials", "headroom", "legacy").credits.fits).toBe(true);
-    expect(simulate("operate", "headroom", "legacy").credits.fits).toBe(true);
-    // A finding to present before Expand is released (the Owner's brief, section 13), never hidden by lowering usage.
-    expect(simulate("expand", "headroom", "legacy").credits.fits).toBe(false);
+    expect(simulate("operate", "normal", "legacy").credits.fits).toBe(true);
+    // Findings to present, never hidden by lowering usage: beyond the allowance a company buys packs or AI work pauses.
+    expect(simulate("operate", "headroom", "legacy").credits.fits).toBe(false);
+    expect(simulate("expand", "normal", "legacy").credits.fits).toBe(false);
   });
 
   it("charges the same credits whichever route runs: routing only changes Selestial's cost", () => {
@@ -85,13 +86,13 @@ describe("workload simulator", () => {
     expect(month.cost.complete).toBe(true);
   });
 
-  it("keeps the $199 early-user price visible and shows referral commission apart from gross margin", () => {
+  it("keeps the $249 early-user price visible and shows referral commission apart from gross margin", () => {
     const month = simulate("operate", "normal", "routed");
-    const early = economics(month, 199);
-    const list = economics(month, 299);
+    const early = economics(month, 249);
+    const list = economics(month, 349);
     expect(early.grossMargin).toBeLessThan(list.grossMargin);
     expect(early.contributionAfterReferral).toBeLessThan(early.grossMargin);
-    expect(renderReport()).toContain("Operate (early-user $199)");
+    expect(renderReport()).toContain("Operate (early-user $249)");
   });
 
   it("measures against the Owner's 75–80% target and counts support and delivery in the margin", () => {
@@ -129,7 +130,7 @@ describe("workload simulator", () => {
     }
     const combined = simulate("expand", "normal", "routed", undefined, allLevers());
     expect(economics(combined, 499).grossMargin).toBeGreaterThan(today);
-    expect(combined.credits.allowance).toBe(10_000);
+    expect(combined.credits.allowance).toBe(7_500);
     // Credits charged are the same whatever the levers do to Selestial's cost.
     expect(combined.credits.total).toBe(simulate("expand", "normal", "routed").credits.total - 0.3 * 600 * 2);
   });

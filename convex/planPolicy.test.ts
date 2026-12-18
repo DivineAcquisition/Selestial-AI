@@ -50,14 +50,14 @@ describe("what each agent is on each plan", () => {
     expect(upgradeTargetFor("retention", LAUNCHED)).toEqual({ kind: "upgrade", plan: "operate" });
     // Before Launch was public, Dispatch was reached through Operate: never a plan checkout would refuse.
     expect(upgradeTargetFor("dispatch", BEFORE_LAUNCH)).toEqual({ kind: "upgrade", plan: "operate" });
-    expect(agentAccessFor({ plan: "recruiter" }, "dispatch", true, { releases: LAUNCHED }).plan).toEqual({ id: "essentials", name: "Launch", monthlyCents: 129_00 });
+    expect(agentAccessFor({ plan: "recruiter" }, "dispatch", true, { releases: LAUNCHED }).plan).toEqual({ id: "essentials", name: "Launch", monthlyCents: 149_00 });
   });
 
   it("sends a waitlisted plan with no price, and Expand's internal price never leaves the server", () => {
     const access = agentAccessFor({ plan: "operate" }, "quality", true, { releases: LAUNCHED });
     expect(access).toMatchObject({ state: "waitlist", executable: false, plan: { id: "expand", name: "Expand", monthlyCents: null } });
     const everything = JSON.stringify(entitlementsOf({ plan: "essentials" }, {}, { releases: LAUNCHED }));
-    expect(everything).not.toContain("49900");
+    expect(everything).not.toContain("69900");
     expect(everything).not.toContain("499");
   });
 
@@ -143,10 +143,10 @@ describe("the entitlement answer every screen reads", () => {
     expect(before.agents.find((row) => row.agent === "dispatch")?.plan?.id).toBe("operate");
     await launchPublic(t);
     const after = await as.query(api.billing.entitlements, { companyId });
-    expect(after.agents.find((row) => row.agent === "dispatch")).toMatchObject({ state: "upgrade", plan: { id: "essentials", name: "Launch", monthlyCents: 129_00 } });
+    expect(after.agents.find((row) => row.agent === "dispatch")).toMatchObject({ state: "upgrade", plan: { id: "essentials", name: "Launch", monthlyCents: 149_00 } });
     expect(after.agents.find((row) => row.agent === "retention")).toMatchObject({ state: "upgrade", plan: { id: "operate" } });
     expect(after.agents.find((row) => row.agent === "quality")).toMatchObject({ state: "waitlist", plan: { id: "expand", monthlyCents: null } });
-    expect(JSON.stringify(after)).not.toContain("49900");
+    expect(JSON.stringify(after)).not.toContain("69900");
   });
 
   it("shows nothing as included for a company with no plan where a plan is required", async () => {

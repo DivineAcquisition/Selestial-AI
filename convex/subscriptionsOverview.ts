@@ -3,8 +3,8 @@
  * purchases kept apart, plan changes and the waitlists, from Selestial's copy of Autumn's records (billingAccounts) and
  * billing's own plan-change events. Selestial's own test companies (companies.excludeFromCounts) are left out.
  *
- * Recurring revenue counts what each subscription bills a month at its Autumn plan id (the early-user price at $199, the
- * Recruiter introductory month at $29), and nothing for a trial still running, a free plan or a complimentary Founding
+ * Recurring revenue counts what each subscription bills a month at its Autumn plan id (the early-user price at $249, the
+ * Recruiter introductory month at $39), and nothing for a trial still running, a free plan or a complimentary Founding
  * Partner grant (convex/foundingPartners.ts). Credit packs and messaging
  * funds are one-time purchases: shown as cash, never as recurring revenue.
  */

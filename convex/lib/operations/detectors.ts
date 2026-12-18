@@ -601,8 +601,8 @@ const UNMATCHED_PLAN_FAILURE = "stripe.invoice.payment_failed.unmatched";
 const EARLY_SWITCH_DUE = 7 * DAY;
 
 /**
- * An early-user company whose move from $199 to $299 is failing, not yet on Autumn's record a week before
- * month 12 ends, or past month 12 and still on $199. Never silent: the company would otherwise keep paying
+ * An early-user company whose move from $249 to $349 is failing, not yet on Autumn's record a week before
+ * month 12 ends, or past month 12 and still on $249. Never silent: the company would otherwise keep paying
  * a price the offer does not give.
  */
 async function earlyOfferSwitch(ctx: QueryCtx, source: Related, now: number): Promise<Finding | null> {
@@ -612,7 +612,7 @@ async function earlyOfferSwitch(ctx: QueryCtx, source: Related, now: number): Pr
     .query("billingAccounts")
     .withIndex("by_company_env", (q) => q.eq("companyId", row.companyId).eq("env", row.env))
     .unique();
-  // Ending anyway (cancelled), or no longer on the $199 plan: nothing to move.
+  // Ending anyway (cancelled), or no longer on the $249 plan: nothing to move.
   if (!account || account.autumnPlanId !== "operate_early" || account.subscription.endsAt !== null) return null;
   const late = now > row.offerEndsAt + DAY;
   const due = now > row.offerEndsAt - EARLY_SWITCH_DUE && !row.switchConfirmedAt;
@@ -626,8 +626,8 @@ async function earlyOfferSwitch(ctx: QueryCtx, source: Related, now: number): Pr
     provider: "autumn",
     severity: late ? "critical" : "high",
     state: row.switchProblem || late ? "needs_staff" : "recovering",
-    title: late ? "Early-user company is still on $199 after month 12" : "Early-user price is not yet set to move to $299",
-    impact: late ? `The 12 months at $199 ended on ${endsOn}, and Autumn still bills $199. The Owner was told the price would be $299 from that date.` : `The 12 months at $199 end on ${endsOn}. The move to $299 at the end of that billing period is not on Autumn's record yet.`,
+    title: late ? "Early-user company is still on $249 after month 12" : "Early-user price is not yet set to move to $349",
+    impact: late ? `The 12 months at $249 ended on ${endsOn}, and Autumn still bills $249. The Owner was told the price would be $349 from that date.` : `The 12 months at $249 end on ${endsOn}. The move to $349 at the end of that billing period is not on Autumn's record yet.`,
     nextAction: row.switchProblem ? "Read the problem, then check the customer in Autumn: the plan should show Operate scheduled for the end of the 12th period. The hourly sweep asks again." : "Check that the “early-user offer” job is running, and the customer in Autumn.",
     diagnostics: [row.switchProblem, `attempts ${row.switchAttempts ?? 0}`, row.switchRequestedAt ? `asked ${new Date(row.switchRequestedAt).toISOString()}` : "not asked yet"].filter(Boolean).join(" · "),
     source,
@@ -718,7 +718,7 @@ const aiBilling: Detector = {
         out.push(...open.map((row) => ref("billingDisputes", row._id)));
       }
     }
-    // Early-user companies whose move to $299 is failing or late (convex/earlyOffer.ts).
+    // Early-user companies whose move to $349 is failing or late (convex/earlyOffer.ts).
     for (const env of ["sandbox", "production"] as const) {
       const claimed = await ctx.db
         .query("earlyOffers")
@@ -1358,7 +1358,7 @@ const scheduledFunctions: Detector = {
  * what the plan's price allows at a 75% gross margin after card fees. At 85% of it staff hear, so they can look at
  * the account before the margin is gone; past 100%, sooner. Nothing is limited and the company is never told: the
  * next move is a person's (suggest a credit pack or a larger plan, or find automation running in a loop).
- * Only rows the governor kept are read, so this finds nothing while COST_GOVERNOR is off.
+ * Only rows the governor kept are read, so this finds nothing while COST_GOVERNOR=off.
  */
 const USAGE_WATCH_BPS = 8_500;
 const USAGE_OVER_BPS = 10_000;

@@ -89,7 +89,7 @@ and is **public right now**; when none is, the cheapest on a waitlist or by invi
 | State | When | What the page says | Action |
 |---|---|---|---|
 | `included` / `awaiting_setup` | On the plan (or a grant) | The agent's own page | — |
-| `upgrade` | A public plan includes it | Agent pitch; "Retention is included with Operate, $299 a month. Your current agents, records and settings stay as they are." | Owner: "Explore Operate" (Plan tab; returns to the agent once billing confirms). Others: "Only the company Owner can change the plan." |
+| `upgrade` | A public plan includes it | Agent pitch; "Retention is included with Operate, $349 a month. Your current agents, records and settings stay as they are." | Owner: "Explore Operate" (Plan tab; returns to the agent once billing confirms). Others: "Only the company Owner can change the plan." |
 | `waitlist` | Only a waitlist plan includes it | "Quality comes with Expand, which opens to new companies from its waitlist." No price is shown. | Owner or Manager: "Join the Expand waitlist" (`waitlist.joinFromApp`, source `agent:<id>`) |
 | `not_released` | The agent isn't released | "Prospector is coming soon … nothing to buy." | — |
 | `needs_plan` | No confirmed plan where one is required | "Choose a plan to start" | "Choose a plan" |

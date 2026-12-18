@@ -309,7 +309,7 @@ export const storeAccount = internalMutation({
     }
     // The holiday offer's team setup: opened once Autumn shows the trial bought under it running (convex/teamSetup.ts).
     if (billingState().connected && projection.plan) await openTeamSetup(ctx, { companyId: args.companyId, env: args.env, trialRunning: typeof projection.subscription.trialEndsAt === "number" && projection.subscription.trialEndsAt > now, now });
-    // The early-user offer: a place is claimed only here, once Autumn shows the $199 plan paid and active.
+    // The early-user offer: a place is claimed only here, once Autumn shows the $249 plan paid and active.
     if (billingState().connected) {
       const offer = await onAccountSynced(ctx, { companyId: args.companyId, env: args.env, projection, now });
       if (offer) await recordEvent(ctx, { companyId: args.companyId, type: `billing.early_offer_${offer}`, actor: { kind: "system" }, subject: { table: "companies", id: args.companyId }, data: { source: "autumn" } });
@@ -322,7 +322,7 @@ export const storeAccount = internalMutation({
     }
     // Founding Partner: the complimentary months start only here, once Autumn shows the plan active; a move away ends them.
     if (billingState().connected) await onGrantSynced(ctx, { companyId: args.companyId, env: args.env, projection, now });
-    // The booked-demo introductory Recruiter month: claimed only here, once Autumn shows the $29 plan paid and active.
+    // The booked-demo introductory Recruiter month: claimed only here, once Autumn shows the $39 plan paid and active.
     if (billingState().connected) {
       const intro = await onRecruiterSynced(ctx, { companyId: args.companyId, env: args.env, projection, now });
       if (intro) await recordEvent(ctx, { companyId: args.companyId, type: `billing.recruiter_intro_${intro}`, actor: { kind: "system" }, subject: { table: "companies", id: args.companyId }, data: { source: "autumn" } });
@@ -622,7 +622,7 @@ export const confirmIntent = ownerMutation({
     }
     if (intent.offer === "early") {
       // The one point where the last place is decided: this mutation reserves it or finds none left. Without a
-      // place nothing is sent at $199; the purchase is shown again at the full price for the Owner to confirm.
+      // place nothing is sent at $249; the purchase is shown again at the full price for the Owner to confirm.
       const account = await accountFor(ctx, ctx.companyId, intent.env);
       if (!(await reservePlace(ctx, { companyId: ctx.companyId, env: intent.env, intentId: intent._id, account, now: Date.now() }))) {
         await ctx.db.patch(intent._id, { offer: undefined, stage: "previewing", preview: undefined, problem: `The last early-user place was just taken, so the price is ${PLANS.operate.name}'s full $${PLANS.operate.monthlyCents / 100} a month. Nothing was charged. Check the new price before you confirm.`, updatedAt: Date.now() });
@@ -635,7 +635,7 @@ export const confirmIntent = ownerMutation({
       // anything is charged (used already, another checkout open, or the booking was cancelled meanwhile).
       const account = await accountFor(ctx, ctx.companyId, intent.env);
       if (!(await reserveIntro(ctx, { companyId: ctx.companyId, env: intent.env, intentId: intent._id, account, now: Date.now() }))) {
-        await ctx.db.patch(intent._id, { stage: "failed", problem: "The $29 introductory month isn't available for this company any more, so nothing was charged. Open the page again to see what's available.", updatedAt: Date.now() });
+        await ctx.db.patch(intent._id, { stage: "failed", problem: "The $39 introductory month isn't available for this company any more, so nothing was charged. Open the page again to see what's available.", updatedAt: Date.now() });
         return null;
       }
     }
@@ -698,7 +698,7 @@ export const resumePlan = ownerMutation({
     if (pending) throw userError("A change to this plan is still being confirmed. Try again in a moment.");
     if (!account?.plan || (!account.subscription.endsAt && !account.subscription.scheduledPlan)) throw userError("Nothing is scheduled to change.");
     // The move to the full price after the early-user year is part of the offer the company accepted; it is not undone here.
-    if (!account.subscription.endsAt && account.autumnPlanId === AUTUMN.recruiterIntroPlan && account.subscription.scheduledAutumnPlanId === AUTUMN.plans.recruiter) throw userError("The move to Recruiter's regular $39 a month after your introductory month is part of the offer, so it can't be undone. Nothing else is scheduled to change.");
+    if (!account.subscription.endsAt && account.autumnPlanId === AUTUMN.recruiterIntroPlan && account.subscription.scheduledAutumnPlanId === AUTUMN.plans.recruiter) throw userError("The move to Recruiter's regular $49 a month after your introductory month is part of the offer, so it can't be undone. Nothing else is scheduled to change.");
     if (!account.subscription.endsAt && account.autumnPlanId === AUTUMN.earlyPlan && account.subscription.scheduledAutumnPlanId === AUTUMN.plans.operate) throw userError("The move to the full Operate price at the end of your early-user year is part of the offer, so it can't be undone. Nothing else is scheduled to change.");
     const flow = args.flowId ? await ctx.db.get(args.flowId) : null;
     return startIntent(ctx, { kind: "uncancel", planId: account.autumnPlanId ?? account.plan, stage: "submitting", flowId: flow && flow.companyId === ctx.companyId ? flow._id : undefined });
@@ -804,7 +804,7 @@ export const intentAnswered = internalMutation({
     await ctx.db.patch(intent._id, { stage: args.stage, preview: args.preview ? JSON.parse(args.preview) : intent.preview, url: args.url, problem: args.problem?.slice(0, 300), ...(args.stripeInvoiceId ? { stripeInvoiceId: args.stripeInvoiceId } : {}), updatedAt: Date.now() });
     // A real payment page was opened for a plan: InitiateCheckout (convex/acquisition.ts), once per purchase attempt.
     if (args.stage === "payment_needed" && args.url && intent.stage !== "payment_needed") await recordCheckoutOpened(ctx, (await ctx.db.get(intent._id)) ?? intent);
-    // A $199 purchase that was refused or never reached billing gives its reserved place back at once.
+    // A $249 purchase that was refused or never reached billing gives its reserved place back at once.
     if (args.stage === "failed" && intent.offer === "recruiter_intro") {
       const intro = await introFor(ctx, intent.companyId, intent.env);
       if (intro?.intentId === intent._id) await releaseIntro(ctx, intro, "The purchase did not go through, so the introductory month was not used.", Date.now());

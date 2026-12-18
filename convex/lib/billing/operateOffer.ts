@@ -5,12 +5,12 @@
  * changed). The provider request is built from the confirmed intent, so it carries exactly these terms.
  *
  * Before December 12, 2026 the plan card read the trial on its own: a company that could have the early-user price
- * outside the holiday offer was shown "Start your 14-day free trial" while its purchase was the $199 price with no
+ * outside the holiday offer was shown "Start your 14-day free trial" while its purchase was the $249 price with no
  * trial (convex/billing.ts startPlanChange never combined the two). General eligibility (could this company have a
  * trial? the early price?) is kept apart from the offer actually selected.
  *
  * The rules are unchanged:
- *   - the early-user price ($199 for 12 paid months, then $299) for a first Operate payment while a place is open
+ *   - the early-user price ($249 for 12 paid months, then $349) for a first Operate payment while a place is open
  *     (lib/billing/earlyOffer.ts);
  *   - the card-required trial (14 days; 7 during the holiday offer) for a company that never paid for a full plan
  *     and never had one (lib/billing/trial.ts);

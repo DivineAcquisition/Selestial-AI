@@ -2,6 +2,40 @@
 
 Code: `convex/lib/economics/offers.ts`, `convex/lib/economics/platformSimulator.ts`. Every margin is **SIMULATED**; none has been achieved. Nothing here changes a price, an allowance, a card in force or a subscription.
 
+## Decision: Scenario B, moderate repricing (December 16, 2026)
+
+The Owner chose Scenario B from the brief and applied it to every subscription. The only paying company was the
+Owner's own test company. Launch has no discount; the early-user price is on Operate only.
+
+| Offer | Before | Scenario B | Baseline margin today → every lever on (SIMULATED) | At full use, every lever on |
+| --- | --- | --- | --- | --- |
+| Recruiter | $39, 650 credits | **$49, 500 credits** | 59.2% → 80.7% | 83.2% |
+| Recruiter first month | $29 | **$39** | | |
+| Launch | $129, 1,500 | **$149, 1,500** | 72.5% → 87.7% | 82.7% |
+| Operate | $299, 5,000 | **$349, 4,000** | 66.3% → 84.8% | 83.6% |
+| Operate early-user (25 places) | $199 × 12, then $299 | **$249 × 12, then $349** | 53.9% → 79.8% | 78.2% |
+| Expand (internal) | $499, 10,000 | **$699, 7,500** | 57.4% → 81.0% | 81.0% |
+
+What this buys, and what it does not:
+
+- **With the engineering levers, every plan clears the 75% target**, the early-user price included, even when every
+  included credit is used. Before Scenario B, Expand (67.0%) and the early-user price did not.
+- **Without the levers, no plan reaches 75%.** Recruiter, Operate, the early-user price and Expand are also below the
+  70% floor. The repricing is half of the answer; the levers (03, 04) are the other half, and they need their
+  evaluations first.
+- **Smaller allowances run out sooner** (docs/billing/07-plan-simulation.md):
+  - Operate's 4,000 credits cover the simulated normal month (3,700), but not one with agent runs (4,400) or 25% more
+    activity (4,589).
+  - Expand's 7,500 runs short even in a normal month (8,760).
+  - Beyond the allowance a company buys packs or its AI work pauses. Watch Staff › Platform economics and the
+    "AI credits used up" notices in the first months.
+- **Credit packs did not change, and are now cheaper per credit than the plans.** A $100 pack is 20.9 credits a dollar,
+  against Operate's 11.5 and Recruiter's 10.2. Their margin is unchanged (05). Decide whether packs should follow:
+  that is a price change customers see, so it is not made here.
+- **All MEASURED cost data is still missing** (01): every figure above is SIMULATED.
+
+The analysis below was written before the decision and keeps the earlier prices.
+
 ## Offers, each evaluated on its own
 
 | Offer | Pays | Credits | Kind | Baseline gross margin today → every lever on |

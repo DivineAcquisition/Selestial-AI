@@ -38,10 +38,10 @@ describe("plan availability", () => {
     const pricing = await t.query(api.subscriptions.pricing, {});
     const byId = Object.fromEntries(pricing.plans.map((plan) => [plan.id, plan]));
     expect(byId.essentials).toMatchObject({ shown: false, cta: "none" });
-    expect(byId.operate).toMatchObject({ shown: true, cta: "checkout", monthlyCents: 29900, monthlyCredits: 5000 });
+    expect(byId.operate).toMatchObject({ shown: true, cta: "checkout", monthlyCents: 34900, monthlyCredits: 4000 });
     expect(byId.expand).toMatchObject({ shown: true, cta: "waitlist", monthlyCents: null });
     expect(byId.enterprise).toMatchObject({ shown: true, cta: "waitlist", monthlyCents: null, monthlyCredits: null });
-    expect(JSON.stringify(pricing)).not.toMatch(/49900|499/);
+    expect(JSON.stringify(pricing)).not.toMatch(/69900|499/);
   });
 
   it("never sells Expand from its waitlist, whoever asks and however", async () => {
@@ -62,7 +62,7 @@ describe("plan availability", () => {
     billing.seed(owner.companyId, { plan: "expand" });
     await sync(t, owner.companyId);
     const view = await owner.as.query(api.billing.planAndUsage, { companyId: owner.companyId });
-    expect(view.catalog.plans.find((plan) => plan.id === "expand")).toMatchObject({ monthlyCents: 49900, onSale: false });
+    expect(view.catalog.plans.find((plan) => plan.id === "expand")).toMatchObject({ monthlyCents: 69900, onSale: false });
   });
 
   it("opens Expand by invitation only to the invited company, once the Owner reviewed its economics", async () => {
@@ -105,7 +105,7 @@ describe("plan availability", () => {
     expect(intent.trialDays).toBeUndefined();
     expect(intent.offer).toBeUndefined();
     const pricing = await t.query(api.subscriptions.pricing, {});
-    expect(pricing.plans.find((plan) => plan.id === "essentials")).toMatchObject({ shown: true, cta: "checkout", monthlyCents: 12900, monthlyCredits: 1500 });
+    expect(pricing.plans.find((plan) => plan.id === "essentials")).toMatchObject({ shown: true, cta: "checkout", monthlyCents: 14900, monthlyCredits: 1500 });
   });
 
   it("releases from an operator's terminal under the same rules, recorded against a named staff member", async () => {
@@ -276,8 +276,8 @@ describe("the staff overview", () => {
     const view = await admin.query(api.subscriptionsOverview.overview, {});
     expect(view.byPlan).toEqual({ recruiter_free: 1, recruiter: 0, essentials: 1, operate: 2, operate_early: 1, operate_founding_partner: 0, expand: 0 });
     expect(view.active).toBe(5);
-    // $299 + $199 + $129: the trial and the free plan add nothing yet; the test company is left out.
-    expect(view.mrrCents).toBe(299_00 + 199_00 + 129_00);
+    // $349 + $249 + $149: the trial and the free plan add nothing yet; the test company is left out.
+    expect(view.mrrCents).toBe(349_00 + 249_00 + 149_00);
     expect(view.paying).toBe(3);
   });
 });

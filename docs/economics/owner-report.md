@@ -105,15 +105,15 @@ Each company's runtime is capped at $20 a day (MEASURED, from configuration), so
 
 **20. What should the owner approve before production release?** In order:
 1. Deploy this branch. Recording becomes more accurate; nothing commercial changes.
-2. Set `COST_GOVERNOR=observe`. Staff are then alerted when a company's AI cost reaches 85% of its budget (an Operations incident) or passes it (an alert at the default level), so they can change or update its usage. The company is never told.
+2. ~~Set `COST_GOVERNOR=observe`.~~ **Done in code (December 16, 2026):** the governor observes by default, since the production key could not be read to set the variable; `COST_GOVERNOR=off` turns it off. Staff are alerted when a company's AI cost reaches 85% of its budget (an Operations incident) or passes it (an alert at the default level), so they can change or update its usage. The company is never told.
 3. Reconnect the Convex credential so real months replace the assumptions.
 4. Set `AGENT_SWEEP_PRECHECK=on`.
-5. Pay for a small evaluation sample and, if it passes, set `AGENT_LEVEL2_ECONOMICAL=on`. **First sample done** (approved up to $5, about $1.50 spent): Claude Haiku 5.5 passed 24 of 24 synthetic level-2 runs with no critical failure; the current model passed 22 of 24. Cost per successful task was $0.0007 against $0.0159 (MEASURED, synthetic). Three more passes (about $1.15) reach the 100-run sample before the switch goes on. See 03.
+5. Pay for a small evaluation sample and, if it passes, set `AGENT_LEVEL2_ECONOMICAL=on`. **First sample done** (approved up to $5, about $1.50 spent): Claude Haiku 5.5 passed 24 of 24 synthetic level-2 runs with no critical failure; the current model passed 22 of 24. Cost per successful task was $0.0007 against $0.0159 (MEASURED, synthetic). **Sample finished (96 runs per route, December 16, 2026):** Haiku passed 94 of 96 with no critical failure; the current model passed 91 of 96 with 5 critical flags (mostly the over-strict "price list" rule). Both Haiku failures are the same case: a customer asking for a credit was told it was "with our team" without the owner actually being notified. Two of the four passes fail the gate on that, so **the switch stays off** until the agent instructions say a credit or refund request always goes to the owner, and a re-run passes. Total evaluation spend about $2.43 (MEASURED where logged), under the $7 approved. See 03.
 6. Build and evaluate economical-first chat.
 7. Price the unpriced tasks (Quality 6, Care 1, retention 1), with notice to customers.
 8. Price agent runs at 3 credits or per level, with notice.
 9. Decide Expand: the proposed card or about 7,300 credits.
-10. Close the early-user offer at 25 places.
+10. ~~Close the early-user offer at 25 places.~~ Kept at 25 places, repriced to $249 for 12 months, then $349 (Scenario B).
 11. Set `COST_GOVERNOR=enforce` only after a month of observation.
 
 ## Comparison tables

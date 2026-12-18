@@ -538,11 +538,11 @@ export const billingTables = {
     reservedAt: v.number(),
     /** A reservation lasts as long as its payment page can still be paid. */
     reservedUntil: v.number(),
-    /** When Autumn's record first showed the plan active at $199: the first plan payment succeeded. */
+    /** When Autumn's record first showed the plan active at $249: the first plan payment succeeded. */
     claimedAt: v.optional(v.number()),
     /** The subscription's start, as Autumn reported it; the 12 months count from here. */
     startedAt: v.optional(v.number()),
-    /** The end of the 12th month: the price is $299 from here. */
+    /** The end of the 12th month: the price is $349 from here. */
     offerEndsAt: v.optional(v.number()),
     /** The move to "operate" at the end of the 12th billing period: asked of Autumn, then seen on its record. */
     switchRequestedAt: v.optional(v.number()),

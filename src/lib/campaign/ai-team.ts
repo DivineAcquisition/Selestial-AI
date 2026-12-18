@@ -330,7 +330,7 @@ export const FAQ = {
     },
     {
       q: "What is included, and what usage costs extra?",
-      a: `The Operate plan is $299 a month ($199 a month for your first 12 months for the first 25 companies, while places last). It includes ${INCLUDED} (early users also get ${BONUS}), the workspace, and a monthly allowance of Selestial Credits for AI work. Text messages, calls and other outside services are measured separately and priced openly. When credits run out, new AI work pauses; nothing is bought automatically. Implementation and migration help beyond the guided import are scoped separately.`,
+      a: `The Operate plan is $349 a month ($249 a month for your first 12 months for the first 25 companies, while places last). It includes ${INCLUDED} (early users also get ${BONUS}), the workspace, and a monthly allowance of Selestial Credits for AI work. Text messages, calls and other outside services are measured separately and priced openly. When credits run out, new AI work pauses; nothing is bought automatically. Implementation and migration help beyond the guided import are scoped separately.`,
     },
   ],
 } as const;

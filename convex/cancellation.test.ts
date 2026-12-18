@@ -29,7 +29,7 @@ async function subscribed(t: T, subject = "owner-a", name = "Alpha Cleaning", pl
   const periodEnd = NOW + 20 * DAY;
   billing.seed(owner.companyId, { plan, periodEnd, grant: 1000 });
   await t.action(internal.billing.syncCompany, { companyId: owner.companyId });
-  const cents = { operate: 299_00, operate_early: 199_00, expand: 499_00 }[plan];
+  const cents = { operate: 349_00, operate_early: 249_00, expand: 699_00 }[plan];
   const sub = stripe.planSubscription(owner.companyId, { cents, periodEnd, ...stripeFields });
   return { t, ...owner, sub, periodEnd };
 }
@@ -127,15 +127,15 @@ describe("cancellation and retention offers", () => {
     await s.as.mutation(api.cancellation.answer, { companyId: s.companyId, flowId, step: "reason" });
   });
 
-  it("applies 10% off the next $299 payment in Stripe, limited to the subscription, and says so only once Stripe shows it", async () => {
+  it("applies 10% off the next $349 payment in Stripe, limited to the subscription, and says so only once Stripe shows it", async () => {
     const t = start();
     const s = await subscribed(t);
     const flowId = await open(s);
     const shown = (await view(s, flowId)).offers.save10_once;
-    expect(shown).toMatchObject({ eligible: true, percent: 10, renewals: [{ at: s.periodEnd - (s.periodEnd % 1000), baseCents: 299_00, discountCents: 29_90, totalCents: 269_10 }], resumesCents: 299_00 });
+    expect(shown).toMatchObject({ eligible: true, percent: 10, renewals: [{ at: s.periodEnd - (s.periodEnd % 1000), baseCents: 349_00, discountCents: 34_90, totalCents: 314_10 }], resumesCents: 349_00 });
     const rowId = await acceptFrom(s, flowId, "save10_once");
     const [coupon] = [...stripe.state.platform.coupons.values()];
-    expect(coupon).toMatchObject({ percent_off: 10, duration: "once", duration_in_months: null, applies_to: { products: ["prod_29900"] }, max_redemptions: 1 });
+    expect(coupon).toMatchObject({ percent_off: 10, duration: "once", duration_in_months: null, applies_to: { products: ["prod_34900"] }, max_redemptions: 1 });
     expect(stripe.state.platform.subscriptions.get(s.sub.id)!.discounts).toEqual([{ id: expect.any(String), coupon: coupon.id }]);
     // No proration, no invoice now: the discount starts with the next renewal.
     const apply = stripe.state.calls.find((call) => call.method === "POST" && call.path === `/v1/subscriptions/${s.sub.id}`)!;
@@ -145,12 +145,12 @@ describe("cancellation and retention offers", () => {
     expect(flow.outcome).toBe("offer_accepted");
     expect(await notices(t, s.companyId, "offer_applied")).toHaveLength(1);
     const status = await s.as.query(api.cancellation.status, { companyId: s.companyId });
-    expect(status).toMatchObject({ offer: { percent: 10, renewalsLeft: 1 }, next: { cents: 269_10, discounted: true } });
+    expect(status).toMatchObject({ offer: { percent: 10, renewalsLeft: 1 }, next: { cents: 314_10, discounted: true } });
     // The plan is untouched in Autumn: still active, still renewing.
     expect(autumnUpdates()).toHaveLength(0);
   });
 
-  it("applies 15% off three $199 payments without touching the early-user price or its year", async () => {
+  it("applies 15% off three $249 payments without touching the early-user price or its year", async () => {
     const t = start();
     const s = await subscribed(t, "owner-a", "Alpha Cleaning", "operate_early");
     const endsAt = NOW + 200 * DAY;
@@ -161,10 +161,10 @@ describe("cancellation and retention offers", () => {
     });
     const flowId = await open(s);
     const shown = (await view(s, flowId)).offers.save15_three;
-    expect(shown).toMatchObject({ eligible: true, totalCents: 507_45, savingsCents: 89_55, resumesCents: 199_00 });
+    expect(shown).toMatchObject({ eligible: true, totalCents: 634_95, savingsCents: 112_05, resumesCents: 249_00 });
     await acceptFrom(s, flowId, "save15_three");
     const [coupon] = [...stripe.state.platform.coupons.values()];
-    expect(coupon).toMatchObject({ percent_off: 15, duration: "repeating", duration_in_months: 3, applies_to: { products: ["prod_19900"] } });
+    expect(coupon).toMatchObject({ percent_off: 15, duration: "repeating", duration_in_months: 3, applies_to: { products: ["prod_24900"] } });
     expect((await offerRows(t))[0]).toMatchObject({ state: "applied", autumnPlanId: "operate_early" });
     // The early-user record is unchanged: same end of the year, nothing moved.
     const early = await t.run(async (ctx) => ctx.db.query("earlyOffers").first());
@@ -366,7 +366,7 @@ describe("cancellation and retention offers", () => {
     const t = start();
     const s = await subscribed(t, "owner-a", "Alpha Cleaning", "expand");
     const flowId = await open(s);
-    expect((await view(s, flowId)).offers.save15_three).toMatchObject({ eligible: true, totalCents: 1272_45 });
+    expect((await view(s, flowId)).offers.save15_three).toMatchObject({ eligible: true, totalCents: 1782_45 });
     await acceptFrom(s, flowId, "save15_three");
     expect(await refusal(s.as.mutation(api.billing.startPlanChange, { companyId: s.companyId, plan: "operate" }))).toMatch(/discount applies to your current plan/);
   });
@@ -375,19 +375,19 @@ describe("cancellation and retention offers", () => {
     const t = start();
     const s = await subscribed(t);
     await acceptFrom(s, await open(s), "save10_once");
-    const paid = { id: "evt_paid_1", type: "invoice.paid", created: Math.floor((NOW + 21 * DAY) / 1000), data: { object: { id: "in_ret_1", customer: s.sub.customer, subscription: s.sub.id, billing_reason: "subscription_cycle", subtotal: 299_00, amount_paid: 269_10, amount_due: 269_10, amount_remaining: 0, currency: "usd", total_discount_amounts: [{ amount: 29_90 }] } } };
+    const paid = { id: "evt_paid_1", type: "invoice.paid", created: Math.floor((NOW + 21 * DAY) / 1000), data: { object: { id: "in_ret_1", customer: s.sub.customer, subscription: s.sub.id, billing_reason: "subscription_cycle", subtotal: 349_00, amount_paid: 314_10, amount_due: 314_10, amount_remaining: 0, currency: "usd", total_discount_amounts: [{ amount: 34_90 }] } } };
     vi.setSystemTime(NOW + 21 * DAY);
     expect(await deliver(t, paid)).toBe(200);
     expect(await deliver(t, paid)).toBe(200);
     const row = (await offerRows(t))[0];
-    expect(row.invoices).toEqual([expect.objectContaining({ invoiceId: "in_ret_1", status: "paid", discountCents: 29_90, paidCents: 269_10, refundedCents: 0 })]);
+    expect(row.invoices).toEqual([expect.objectContaining({ invoiceId: "in_ret_1", status: "paid", discountCents: 34_90, paidCents: 314_10, refundedCents: 0 })]);
     await deliver(t, { id: "evt_refund_1", type: "charge.refunded", created: Math.floor(Date.now() / 1000), data: { object: { invoice: "in_ret_1", amount_refunded: 100_00 } } });
     process.env.STAFF_BOOTSTRAP_EMAIL = "staff@selestial.example";
     const staff = t.withIdentity({ subject: "user_staff", email: "staff@selestial.example", emailVerified: true, name: "Staff", fva: [1, 1] });
     const report = await staff.query(api.cancellation.report, {});
     expect(report.flowsStarted).toBe(1);
     expect(report.offers.find((row) => row.offerId === "save10_once")).toMatchObject({ accepted: 1, applied: 1 });
-    expect(report.money).toMatchObject({ discountsAppliedCents: 29_90, collectedCents: 169_10, refundedCents: 100_00, projectedCents: 0 });
+    expect(report.money).toMatchObject({ discountsAppliedCents: 34_90, collectedCents: 214_10, refundedCents: 100_00, projectedCents: 0 });
     delete process.env.STAFF_BOOTSTRAP_EMAIL;
   });
 });

@@ -23,8 +23,25 @@ import { AGENT_CATALOG, AGENT_IDS, APPROVED_INCLUDED_CREDITS, AUTUMN, CREDIT_PAC
  * 2026-12-14.2: records that Prospector left Operate (Expand only, docs/billing/plan-access-matrix.md) and client triage
  * joined Operate and Expand. Pushed to live Autumn on December 14, 2026 with the Owner's approval, before the
  * Founding Partner addition above was pushed; the planned plans are unchanged from 2026-12-14.1.
+ * 2026-12-16.1: Scenario B, the Owner's repricing of December 16, 2026 (APPROVED_REPRICES below): Recruiter $49 / 500 credits
+ * (introductory month $39), Launch $149 / 1,500, Operate $349 / 4,000 (early-user $249 for 12 months), Expand $699 / 7,500.
+ * Each changed price becomes a new Autumn version of the same plan id; subscribers move only by an approved migration.
  */
-export const CATALOG_VERSION = "2026-12-14.2";
+export const CATALOG_VERSION = "2026-12-16.1";
+
+/**
+ * Price changes the Owner approved, by Autumn plan id: the live price they replace and the new one, in cents. The drift
+ * check reports exactly these as approved repricings instead of refusing them; any other price change still blocks a
+ * push. Autumn keeps subscribers on the old version until a migration moves them (docs/billing/09-catalog-process.md).
+ */
+export const APPROVED_REPRICES: Record<string, { fromCents: number; toCents: number; approved: string }> = {
+  recruiter: { fromCents: 39_00, toCents: 49_00, approved: "Scenario B, December 16, 2026" },
+  recruiter_intro: { fromCents: 29_00, toCents: 39_00, approved: "Scenario B, December 16, 2026" },
+  essentials: { fromCents: 129_00, toCents: 149_00, approved: "Scenario B, December 16, 2026" },
+  operate: { fromCents: 299_00, toCents: 349_00, approved: "Scenario B, December 16, 2026" },
+  operate_early: { fromCents: 199_00, toCents: 249_00, approved: "Scenario B, December 16, 2026" },
+  expand: { fromCents: 499_00, toCents: 699_00, approved: "Scenario B, December 16, 2026" },
+};
 
 export type PlannedFeature = { id: string; name: string; type: "boolean" | "metered" };
 export type PlannedItem = { featureId: string; included?: number; reset?: "month"; price?: { amount: number; billingUnits: number; interval: "one_off"; billingMethod: "prepaid" } };
@@ -50,8 +67,8 @@ function positive(env: Record<string, string | undefined>, name: string): number
 export function plannedCatalog(env: Record<string, string | undefined> = process.env): PlannedCatalog {
   const notes: string[] = [];
   const operateCredits = positive(env, "SELESTIAL_OPERATE_CREDITS");
-  if (operateCredits === null) throw new Error("SELESTIAL_OPERATE_CREDITS is not set. Use the approved value (5000) for production, or billing/sandbox.env.example for the sandbox.");
-  const expandCredits = positive(env, "SELESTIAL_EXPAND_CREDITS") ?? operateCredits * 2;
+  if (operateCredits === null) throw new Error(`SELESTIAL_OPERATE_CREDITS is not set. Use the approved value (${APPROVED_INCLUDED_CREDITS.operate}) for production, or billing/sandbox.env.example for the sandbox.`);
+  const expandCredits = positive(env, "SELESTIAL_EXPAND_CREDITS") ?? APPROVED_INCLUDED_CREDITS.expand;
   // Approved December 8, 2026 (catalog.ts). The variable overrides it for the sandbox only.
   const recruiterCredits = positive(env, "SELESTIAL_RECRUITER_CREDITS") ?? APPROVED_INCLUDED_CREDITS.recruiter;
   // The Owner's pricing brief (December 2026): 1,500 a month. The variable overrides it for the sandbox only.
@@ -134,7 +151,9 @@ export function catalogDrift(planned: PlannedCatalog, live: { plans: LivePlan[];
       continue;
     }
     const liveCents = plan.price?.amount !== undefined ? Math.round(Number(plan.price.amount) * 100) : undefined;
-    if (liveCents !== undefined && next.monthlyCents !== undefined && liveCents !== next.monthlyCents) blocking.push(`Plan "${plan.id}" costs ${liveCents / 100} live and ${next.monthlyCents / 100} planned. Prices are never edited in place: use a new plan id or version, and an approved migration.`);
+    const reprice = APPROVED_REPRICES[plan.id];
+    if (liveCents !== undefined && next.monthlyCents !== undefined && liveCents !== next.monthlyCents && reprice && reprice.fromCents === liveCents && reprice.toCents === next.monthlyCents) warnings.push(`Plan "${plan.id}" is repriced from ${liveCents / 100} to ${next.monthlyCents / 100} (approved: ${reprice.approved}). Autumn makes a new version; subscribers stay on the old one until an approved migration moves them.`);
+    else if (liveCents !== undefined && next.monthlyCents !== undefined && liveCents !== next.monthlyCents) blocking.push(`Plan "${plan.id}" costs ${liveCents / 100} live and ${next.monthlyCents / 100} planned. Prices are never edited in place: use a new plan id or version, and an approved migration.`);
     const liveItems = new Map((plan.items ?? []).map((item) => [item.feature_id ?? "", item]));
     const nextItems = new Map(next.items.map((item) => [item.featureId, item]));
     for (const [featureId, item] of liveItems) {

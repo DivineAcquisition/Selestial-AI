@@ -19,7 +19,7 @@ The brief, then the addendum (wins over the brief), then the December 13 answers
 
 | # | Decision | Where it lives |
 |---|---|---|
-| Prices | Recruiter Free $0/150, Recruiter $39/650 (intro $29 first month), Essentials $129/1,500, Operate $299/5,000, Operate early-user $199 for 12 months then $299, Expand $499 internal/10,000 provisional, Enterprise custom | `convex/lib/billing/catalog.ts` (`PLANS`, `APPROVED_INCLUDED_CREDITS`, `EARLY_OFFER`, `RECRUITER_*`) |
+| Prices (Scenario B, December 16, 2026) | Recruiter Free $0/150, Recruiter $49/500 (intro $39 first month), Essentials (Launch) $149/1,500, Operate $349/4,000, Operate early-user $249 for 12 months then $349, Expand $699 internal/7,500, Enterprise custom. Before: Recruiter $39/650 (intro $29), Essentials $129, Operate $299/5,000 (early $199 then $299), Expand $499/10,000 | `convex/lib/billing/catalog.ts` (`PLANS`, `APPROVED_INCLUDED_CREDITS`, `EARLY_OFFER`, `RECRUITER_*`) |
 | Essentials agents | Sales, Recruiter, Dispatch; client inbox triage as a plan feature, not branded Care, not counted as an agent (B4) | `AGENT_CATALOG`, `PLAN_FEATURES.client_triage` |
 | Prospector | Unreleased; stays in Operate and Expand; shown "Coming soon" (B1) | `AGENT_CATALOG`, `comparisonGroups()` |
 | Quality | Released, Expand only; early-user Operate keeps it; other Operate users get the Expand waitlist prompt, never checkout (B2) | `EARLY_BONUS_AGENTS`, `comparisonGroups()` |

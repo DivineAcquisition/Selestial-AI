@@ -1,18 +1,18 @@
 /**
  * The early-user offer (the Owner's approval of November 22, 2026; docs/billing/README.md, "Early-user offer").
  *
- *   $199 a month for the first 12 months, for the first 25 companies whose FIRST plan payment succeeds.
- *   Then $299, moved automatically at the end of the 12th billing period. A company that ever held a place
+ *   $249 a month for the first 12 months, for the first 25 companies whose FIRST plan payment succeeds.
+ *   Then $349, moved automatically at the end of the 12th billing period. A company that ever held a place
  *   never gets the price again, and its place is never handed to anyone else: 15 means 15 ever granted.
  *
  * How a place is used, exactly:
  *
  *   1. Preview. An Owner with no plan, or on Recruiter alone (since December 1, 2026), whose company never paid for
  *      Operate or Expand and never held a place, opens the purchase while fewer than 25 places are used: the purchase is previewed as Autumn's "operate_early"
- *      plan ($199). Otherwise it is previewed as "operate" ($299). Nothing is reserved yet.
+ *      plan ($249). Otherwise it is previewed as "operate" ($349). Nothing is reserved yet.
  *   2. Confirm. When the Owner confirms, the confirming mutation reserves a place. Convex runs mutations
  *      serializably, so this is the one point where two companies racing for the last place are decided:
- *      the second finds 15 used, its purchase is NOT sent at $199, and it is previewed again at $299 with
+ *      the second finds 15 used, its purchase is NOT sent at $249, and it is previewed again at $349 with
  *      words saying the last place was just taken. Nobody is charged a price they were not shown.
  *   3. Pay. Only a reserved purchase is attached as "operate_early". The place is CLAIMED when Autumn's record
  *      (read by storeAccount after the purchase, a webhook or a refresh) shows "operate_early" active. Autumn
@@ -114,7 +114,7 @@ async function enrollmentClosed(ctx: QueryCtx | MutationCtx, used: number, now: 
 /**
  * The offer is sold only once it is switched on: EARLY_OFFER=on on the Convex deployment. Off by default,
  * because the "operate_early" plan must exist in Autumn first (cd billing && npx atmn push); attaching a plan
- * Autumn does not know would fail the purchase. While off, every company is offered Operate at $299, nothing
+ * Autumn does not know would fail the purchase. While off, every company is offered Operate at $349, nothing
  * shows the offer, and places already held keep working (claims, the month-12 move and reminders still run).
  */
 export function earlyOfferOn(env: Record<string, string | undefined> = process.env): boolean {
@@ -122,7 +122,7 @@ export function earlyOfferOn(env: Record<string, string | undefined> = process.e
 }
 
 /**
- * Whether this company would be offered $199 now. A company that reserved a place itself and has not paid
+ * Whether this company would be offered $249 now. A company that reserved a place itself and has not paid
  * yet keeps its own reservation (it is not counted against it).
  */
 export async function eligibility(ctx: QueryCtx | MutationCtx, companyId: Id<"companies">, env: AutumnEnv, account: Doc<"billingAccounts"> | null, now: number): Promise<Eligibility> {
@@ -169,7 +169,7 @@ export async function releasePlace(ctx: MutationCtx, row: Doc<"earlyOffers">, re
 
 /**
  * Called whenever Selestial's copy of Autumn's record is refreshed (storeAccount). Claims a place when the
- * $199 plan shows active, notices the month-12 move once Autumn shows it scheduled, and ends the offer when
+ * $249 plan shows active, notices the month-12 move once Autumn shows it scheduled, and ends the offer when
  * the company moved to the full price or cancelled. Returns what changed, for the event log.
  */
 /**
@@ -245,7 +245,7 @@ export async function onAccountSynced(ctx: MutationCtx, input: { companyId: Id<"
   return null;
 }
 
-/** What the Owner is told about the offer, in one place, so the screen never shows $199 when it won't be honored. */
+/** What the Owner is told about the offer, in one place, so the screen never shows $249 when it won't be honored. */
 export type OwnerOffer =
   | { kind: "none" }
   | { kind: "available"; placesLeft: number; places: number; monthlyCents: number; fullCents: number; months: number }

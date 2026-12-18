@@ -170,7 +170,7 @@ export const KIND_LABELS: Record<Kind, string> = {
   company_deletion_due: "Company deletion due soon",
   company_deletion_failed: "Company deletion run failed",
   knowledge_erasure_stalled: "Erasure from Company Knowledge keeps failing",
-  early_offer_switch: "Early-user price not moved to $299",
+  early_offer_switch: "Early-user price not moved to $349",
   billing_dispute: "Payment to Selestial disputed",
   usage_cost_high: "Company's AI cost near or past its budget",
   telnyx_key_refused: "Telnyx refuses Selestial's API key",

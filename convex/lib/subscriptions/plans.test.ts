@@ -26,7 +26,7 @@ describe("the commercial catalog reads the billing catalog", () => {
     const essentials = cardHighlights("essentials").map((row) => row.text);
     expect(essentials).toEqual(["3 AI agents", "1,500 monthly AI credits", "Up to 5 active cleaners", "Booking and client management", "Three active objectives"]);
     const operate = cardHighlights("operate").map((row) => row.text);
-    expect(operate).toEqual(["6 AI agents", "5,000 monthly AI credits", "Up to 25 active cleaners", "Cross-agent coordination", "Ten active objectives", "Guided setup"]);
+    expect(operate).toEqual(["6 AI agents", "4,000 monthly AI credits", "Up to 25 active cleaners", "Cross-agent coordination", "Ten active objectives", "Guided setup"]);
     expect(cardHighlights("expand").map((row) => row.text)[0]).toBe(`All ${AGENT_IDS.filter((agent) => planIncludesAgent("expand", agent)).length} AI agents`);
     for (const plan of CORE_PLANS) expect(copy).toContain(APPROVED_INCLUDED_CREDITS[plan].toLocaleString("en-US"));
   });
@@ -130,7 +130,7 @@ describe("release states", () => {
 
 describe("prices", () => {
   it("never shows Expand's internal price to a prospective customer, and Enterprise never has one", () => {
-    expect(PLANS.expand.monthlyCents).toBe(499_00);
+    expect(PLANS.expand.monthlyCents).toBe(699_00);
     expect(priceVisible("expand", "waitlist")).toBe(false);
     expect(priceVisible("expand", "invitation_only")).toBe(false);
     expect(priceVisible("expand", "invitation_only", { invited: true })).toBe(true);
@@ -140,8 +140,8 @@ describe("prices", () => {
     for (const plan of ["essentials", "operate", "recruiter"] as const) expect(priceVisible(plan, "public")).toBe(true);
   });
 
-  it("keeps every dollar amount out of the customer copy except the public prices, and $499 never", () => {
-    expect(copy).not.toMatch(/\$\s?499|499(\.00)?\s*(\/|a|per)\s*month|49900/);
+  it("keeps every dollar amount out of the customer copy except the public prices, and $699 never", () => {
+    expect(copy).not.toMatch(/\$\s?499|499(\.00)?\s*(\/|a|per)\s*month|69900/);
     for (const amount of copy.match(/\$\d[\d,]*/g) ?? []) expect(["$0"], amount).toContain(amount);
     expect(JSON.stringify(ENTERPRISE_CAPABILITIES)).not.toMatch(/\$|price|from \d/i);
   });

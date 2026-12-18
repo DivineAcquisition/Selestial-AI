@@ -1,6 +1,6 @@
 /**
- * The early-user offer: $199 a month for the first 12 months, for the first 25 companies whose first plan
- * payment succeeds, then $299 (convex/lib/billing/earlyOffer.ts has the exact rule; docs/billing/README.md,
+ * The early-user offer: $249 a month for the first 12 months, for the first 25 companies whose first plan
+ * payment succeeds, then $349 (convex/lib/billing/earlyOffer.ts has the exact rule; docs/billing/README.md,
  * "Early-user offer").
  *
  * This file keeps it running on its own:
@@ -43,7 +43,7 @@ const fmtDate = (at: number, timeZone: string) => {
 };
 const dollars = (cents: number) => `$${Math.round(cents / 100)}`;
 
-/** Whether the month-12 move is due now: the plan is still $199 and the current billing period ends at (or after) the end of month 12. */
+/** Whether the month-12 move is due now: the plan is still $249 and the current billing period ends at (or after) the end of month 12. */
 export function switchDue(row: Doc<"earlyOffers">, account: Doc<"billingAccounts"> | null, now: number): boolean {
   if (row.state !== "claimed" || !row.offerEndsAt || row.switchConfirmedAt) return false;
   if (!account || account.autumnPlanId !== AUTUMN.earlyPlan || account.subscription.endsAt !== null) return false;
@@ -70,7 +70,7 @@ export const sweep = internalMutation({
           await recordEvent(ctx, { companyId: row.companyId, type: "billing.early_offer_released", actor: { kind: "system" }, subject: { table: "companies", id: row.companyId }, data: { reason: "expired" } });
         }
       }
-      // 2. Companies paying $199: the one reminder, and the month-12 move.
+      // 2. Companies paying $249: the one reminder, and the month-12 move.
       const claimed = await ctx.db
         .query("earlyOffers")
         .withIndex("by_env_state", (q) => q.eq("env", env).eq("state", "claimed"))
@@ -116,7 +116,7 @@ export const switchContext = internalQuery({
 /**
  * Asks Autumn to move the company from "operate_early" to "operate" at the end of the current (12th)
  * billing period. Operate costs more, so without `plan_schedule: "end_of_cycle"` Autumn would treat it as an
- * upgrade and charge the difference now; the end-of-cycle schedule is what keeps month 12 at $199.
+ * upgrade and charge the difference now; the end-of-cycle schedule is what keeps month 12 at $249.
  * Not yet exercised against Autumn: that `plan_schedule: "end_of_cycle"` holds back an upgrade within the
  * group until the period ends (the API reference lists it for attach; the lifecycle guide only describes
  * the default behaviour), and that the scheduled plan then shows as a `scheduled` subscription.
@@ -160,7 +160,7 @@ export const switchAnswered = internalMutation({
 
 // ── The Owner ────────────────────────────────────────────────────────────────────────────────────
 
-/** Plan & Usage: whether the early-user price applies to this company, and what it says. Never $199 when it won't be honored. */
+/** Plan & Usage: whether the early-user price applies to this company, and what it says. Never $249 when it won't be honored. */
 export const mine = ownerQuery({
   args: {},
   handler: async (ctx) => {
@@ -173,7 +173,7 @@ export const mine = ownerQuery({
 
 // ── Selestial staff ──────────────────────────────────────────────────────────────────────────────
 
-/** Staff › Operations › Billing: places used out of 25, which companies hold them, and when each moves to $299. */
+/** Staff › Operations › Billing: places used out of 25, which companies hold them, and when each moves to $349. */
 export const overview = staffQuery({
   args: {},
   handler: async (ctx) => {

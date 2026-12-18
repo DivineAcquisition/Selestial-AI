@@ -1,7 +1,7 @@
 /**
  * The early-user price, as the Owner sees it (convex/lib/billing/earlyOffer.ts decides it; this only words it).
  *
- * Every line here is driven by what the server says will be honored: $199 is shown only when a place is open
+ * Every line here is driven by what the server says will be honored: $249 is shown only when a place is open
  * for this company (or it already holds one), never from a guess on this page. The remaining count is shown
  * because it is the server's own count and tells the Owner plainly that the offer is limited; it is never
  * shown as urgency, and it disappears when no place is left.
