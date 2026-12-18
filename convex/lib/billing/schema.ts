@@ -692,4 +692,7 @@ export const cancellationTables = {
     .index("by_env_accepted", ["env", "acceptedAt"]),
 };
 
-export const DEFAULT_CONTROLS = { alertPercents: [50, 80, 100], autoTopUp: { enabled: false } };
+/** Credit alert levels (the Owner's pricing brief, December 2026). Accounts still on the earlier default, never changed by an Owner, use these. */
+export const DEFAULT_ALERT_PERCENTS = [70, 85, 95, 100];
+export const EARLIER_DEFAULT_ALERT_PERCENTS = [50, 80, 100];
+export const DEFAULT_CONTROLS = { alertPercents: DEFAULT_ALERT_PERCENTS, autoTopUp: { enabled: false } };

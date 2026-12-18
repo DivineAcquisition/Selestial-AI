@@ -902,6 +902,20 @@ async function build(ctx: MutationCtx, message: Doc<"messages">, company: Doc<"c
       return agentActed(ctx, company, facts, message.queuedAt, c);
     case "plan_payment_failed":
       return planPaymentFailed(ctx, company, facts, c);
+    case "credits_running_low": {
+      const percent = num(facts, "percent") ?? 0;
+      return alertEmail({
+        ...c,
+        eyebrow: "Billing",
+        subject: percent >= 100 ? "You've used all of this month's included credits" : `You've used ${percent}% of this month's included credits`,
+        heading: percent >= 100 ? "This month's credits are used" : `${percent}% of this month's credits used`,
+        body: percent >= 100 ? "AI work carries on only with credits from a pack. Everything that doesn't use AI keeps working." : "AI work pauses if the credits run out before the monthly reset. You can buy a credit pack, or move to a plan with more credits.",
+        tone: percent >= 95 ? "warning" : "info",
+        note: "You can change these alert levels in Plan & Usage.",
+        button: { label: "See usage", path: "/app/settings/billing" },
+        essential: true,
+      });
+    }
     case "credits_exhausted":
       return alertEmail({
         ...c,
