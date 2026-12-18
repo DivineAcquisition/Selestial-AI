@@ -66,5 +66,7 @@ the presenter makes in the normal UI; Advance never makes them). See `02-scenari
 
 - Live-AI mode (a presenter-only switch to a capped live model) is not built: the demo always uses prepared
   responses and says so. The console shows no live-AI option.
-- Retired runs' rows in tables without a `companyId` index (a few child tables) are left as orphans; they name
-  only a deleted company and are never read by a current run.
+- Rows in company tables without a `companyId` index (a portal link's codes, a connection's credentials, a
+  migration's rows) are removed with their parent row (`lib/presenter/purgePlan.ts`). The few that cannot be
+  reached that way (short-lived sign-in handshakes, staff-only records no presenter function writes) are listed in
+  `LEFT_IN_PLACE` with the reason; `convex/presenterPurge.test.ts` fails when a new company table fits none.

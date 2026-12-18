@@ -164,7 +164,7 @@ export const DEMO = {
 export const AGENT_SUMMARY: Record<AgentId, { does: string; staysWithYou: string; setup: string; connections: string[] }> = {
   marketing: {
     does: "Plans campaigns from your open capacity, services and reviews, drafts the ads, offer and a month of posts, and prepares a launch package for Meta or Google.",
-    staysWithYou: "Launching, posting and spending. Selestial never publishes or spends on ads.",
+    staysWithYou: "Approving, and every dollar. Ads spend only inside an ad-spend authorization you give.",
     setup: "Your services and service area in Selestial.",
     connections: ["google-drive", "google-business-profile"],
   },
@@ -409,7 +409,7 @@ export const INTEGRATIONS = {
     { id: "google-calendar", stays: "Google Calendar. A visit moved there is flagged for you, never changed on its own.", limit: "Busy times are read only from calendars you choose." },
     { id: "google-drive", stays: "Google Drive. Agents read only the files and folders you pick.", limit: null },
     { id: "google-business-profile", stays: "Google. Nothing is posted until you approve the reply.", limit: "Reply drafts and review invites; no review gating." },
-    { id: "google-ads", stays: "Google Ads. Campaigns are launched and paid for in your account.", limit: "Lead forms and conversions only; Selestial never changes campaigns or spend." },
+    { id: "google-ads", stays: "Google Ads. Campaigns are launched and paid for in your account.", limit: "Lead forms and conversions only. Selestial changes only campaigns it created for you, inside your ad-spend authorization." },
     { id: "google-local-services-ads", stays: "Google Local Services. Leads are read about every 15 minutes.", limit: "A lead isn’t permission to text; Sales writes once consent is on file." },
     { id: "highlevel", stays: "HighLevel stays your inbox. Agents step back when your team replies there.", limit: "Messages sent through it are paid for in HighLevel." },
     { id: "quo", stays: "Quo. Your conversations stay there too.", limit: "Texts are paid for in Quo, under Quo’s registration." },
@@ -504,7 +504,7 @@ export const PRICING = {
   faqs: [
     {
       q: "Which agents are included?",
-      a: `Operate includes ${listNames(includedNames)}, all released today. Early users on the ${PLAN_FACTS.early.price} price also get ${listNames(bonusNames)} at no extra cost, and keep it after the ${PLAN_FACTS.early.months} months. Onboarding new cleaners to readiness is part of Recruiter, and staffing their visits is part of Dispatch. Marketing prepares campaigns and posts; you launch and publish them, and Selestial never spends on ads.`,
+      a: `Operate includes ${listNames(includedNames)}, all released today. Early users on the ${PLAN_FACTS.early.price} price also get ${listNames(bonusNames)} at no extra cost, and keep it after the ${PLAN_FACTS.early.months} months. Onboarding new cleaners to readiness is part of Recruiter, and staffing their visits is part of Dispatch. Marketing prepares campaigns and posts for your approval, and ads spend only inside an ad-spend authorization you give.`,
     },
     { q: "Can I change plans later?", a: "Yes. Moving up takes effect straight away: you see what is due today, worked out by our billing provider for the rest of your month, before you pay. Moving down takes effect at your next renewal, and you see exactly what changes first." },
     { q: "What if my team is bigger than a plan allows?", a: "Each plan supports a number of office users and active cleaners. If you choose a plan while over its allowance, you pick who stays active. Nobody is deleted: their records, history and documents stay, and you can make them active again on a larger plan." },

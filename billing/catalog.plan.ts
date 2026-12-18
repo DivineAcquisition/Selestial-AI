@@ -25,11 +25,15 @@ import { AGENT_CATALOG, AGENT_IDS, APPROVED_INCLUDED_CREDITS, AUTUMN, CREDIT_PAC
  * Founding Partner addition above was pushed; the planned plans are unchanged from 2026-12-14.1.
  * 2026-12-17.1: new prices from December 17, 2026: "essentials" (Launch) $149 (was $129), "operate" $349 (was $299). Made
  *   with plans.update, which versions each plan: a subscription on the earlier version keeps it until a migration moves it.
- * 2026-12-18.1: the rest of the Owner's Scenario B: "recruiter" $49 and 500 credits (was $39 and 650), "recruiter_intro"
+ * 2026-12-18.1: Prospector's general release puts "agent_prospector" on "operate" as well as "expand" (and so on the
+ *   early-user and Founding Partner variants of Operate). No price, allowance or plan changes. **Planned only**: the app
+ *   decides access from its own catalog, so this needs no push to work; push it to live Autumn only with the Owner's
+ *   approval, through the drift check (docs/billing/09-catalog-process.md).
+ * 2026-12-18.2: the rest of the Owner's Scenario B: "recruiter" $49 and 500 credits (was $39 and 650), "recruiter_intro"
  *   $39 and 500 (was $29 and 650), "expand" $699 and 7,500 (was $499 and 10,000). Made with plans.update, like 2026-12-17.1.
  *   Operate keeps 5,000 credits and the early-user price stays $199 (the Owner's decision of December 17, 2026).
  */
-export const CATALOG_VERSION = "2026-12-18.1";
+export const CATALOG_VERSION = "2026-12-18.2";
 
 export type PlannedFeature = { id: string; name: string; type: "boolean" | "metered" };
 export type PlannedItem = { featureId: string; included?: number; reset?: "month"; price?: { amount: number; billingUnits: number; interval: "one_off"; billingMethod: "prepaid" } };

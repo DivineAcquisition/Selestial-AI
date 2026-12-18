@@ -8,7 +8,7 @@ On December 16, 2026 the Owner chose Scenario B from the brief and asked for eve
 company was the Owner's own test company. Launch has no discount; the early-user price is on Operate only. The Owner then
 made two choices on December 17, which replace Scenario B's for those lines: Operate keeps 5,000 credits, and the
 early-user price stays $199 for 12 months, then $349. Live in Autumn: Launch and Operate on December 17 (catalog
-2026-12-17.1), Recruiter and Expand on December 18 (2026-12-18.1).
+2026-12-17.1), Recruiter and Expand on December 18 (2026-12-18.2).
 
 | Offer | Before | Now | Baseline margin today → every lever on (SIMULATED) | At full use, every lever on |
 | --- | --- | --- | --- | --- |

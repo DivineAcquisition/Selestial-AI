@@ -27,7 +27,7 @@ import { eligibility } from "./contacts";
 import { domainOf } from "./fit";
 import { allowanceOf, mailboxView, startOfToday } from "./mailbox";
 import { insideWindow, nextWindow, zoneFor } from "./schedule";
-import type { StopReason } from "./spec";
+import { GENERAL_RELEASE_AT, type StopReason } from "./spec";
 
 const HOUR = 60 * 60 * 1000;
 /** How soon a thread held by a pause or a missing mailbox is looked at again. */
@@ -47,7 +47,8 @@ export async function reviewState(ctx: QueryCtx | MutationCtx, companyId: Id<"co
     .query("prospectorSettings")
     .withIndex("by_company", (q) => q.eq("companyId", companyId))
     .first();
-  if (settings?.firstEmailApprovedAt !== undefined) return { state: "approved" };
+  // A review approved before the general release doesn't carry over: the first email after it is reviewed afresh.
+  if (settings?.firstEmailApprovedAt !== undefined && settings.firstEmailApprovedAt >= GENERAL_RELEASE_AT) return { state: "approved" };
   const pointer = settings?.firstReviewApprovalId;
   if (!pointer) return { state: "none" };
   // A pointer to an approval no longer waiting opens nothing: the next first email becomes the review.
@@ -175,6 +176,9 @@ export async function checkBeforeSend(ctx: MutationCtx, input: GateInput): Promi
     if (review.state === "open") return { kind: "later", at: now + RECHECK, words: REVIEW_WAIT };
     if (review.state === "none") return { kind: "approval", firstReview: true };
   }
+  // Dormant work: an email prepared before the general release goes only with an approval given after it. Checked after
+  // the review, so one fresh approval serves both.
+  if (message.createdAt < GENERAL_RELEASE_AT && (message.approvedAt === undefined || message.approvedAt < GENERAL_RELEASE_AT)) return { kind: "approval" };
   if (authority.level === "propose" && message.approvedAt === undefined) return { kind: "approval" };
 
   // 5. The mailbox, the hours where the recipient is, and today's limit.

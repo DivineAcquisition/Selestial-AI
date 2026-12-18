@@ -3,7 +3,8 @@
 /**
  * Marketing's Overview: what is open, what the records say is worth marketing now, and what Marketing has been
  * doing. Every card rests on the company's own records and says so; a card with too little evidence is not shown,
- * and an empty company sees what to do first instead of invented opportunities. Nothing here launches anything.
+ * and an empty company sees what to do first instead of invented opportunities. Stop Advertising (marketing/execution.tsx)
+ * pauses every campaign Selestial runs.
  */
 import { AskList, OverviewPart, WEEK_MS } from "@/components/app/agentic/overview-parts";
 import { useMutation } from "convex/react";
@@ -27,6 +28,7 @@ import { cn } from "@/lib/utils";
 import { api } from "../../../../convex/_generated/api";
 import type { Goal, ServiceKind } from "../../../../convex/lib/marketing/spec";
 import { MarketingChat } from "./chat";
+import { StopAdvertising } from "./execution";
 import { BasisTag, CampaignStatePill, campaignPath, Figure, MARKETING_LEAD, MARKETING_PATH, ManualLaunchNote, OpenLink, PlatformPill, plural, reasonOf, isPaused, RunTrace, type MarketingOverview, type RunStep } from "./shared";
 
 const VERDICT_WORDS: Record<string, string> = { too_early: "Too early to judge", no_data: "No results yet", keep: "Keep it running", improve: "Improve it", stop: "Consider stopping it" };
@@ -140,6 +142,8 @@ export function MarketingOverviewScreen() {
           </div>
         </section>
 
+        <StopAdvertising />
+
         {!overview.setup.done ? (
           <a href={`${MARKETING_PATH}/setup`} className="group flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-brand-500/40 bg-brand-500/[0.06] px-4 py-3.5 hover:border-brand-500/70 focus-visible:outline-2 focus-visible:outline-brand-500">
             <span className="flex items-start gap-3">
@@ -160,7 +164,7 @@ export function MarketingOverviewScreen() {
           </p>
         ) : null}
 
-        <OverviewPart id="marketing-needs" title="Needs you" lead="Campaigns waiting for your approval, weekly reviews to read, and what your records say is worth marketing. Nothing launches until you do it.">
+        <OverviewPart id="marketing-needs" title="Needs you" lead="Campaigns waiting for your approval, weekly reviews to read, and what your records say is worth marketing. Nothing goes out unless you approve it or Agent Controls allow it.">
           <div className="grid items-start gap-5 lg:grid-cols-2">
           <Panel flush title={`Campaigns waiting for approval · ${waitingCampaigns.length}`} action={<OpenLink href={`${MARKETING_PATH}/campaigns`}>All campaigns</OpenLink>}>
             {waitingCampaigns.length ? (

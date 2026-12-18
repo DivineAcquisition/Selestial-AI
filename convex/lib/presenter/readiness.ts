@@ -12,12 +12,13 @@ import { linkOrigin } from "../dispatch/links";
 import { CLEANERS, CLIENTS, SEED_VERSION, SERVICES } from "./dataset";
 import { DEMO_HOST, firewallInstalled, isLiveOrigin, modelChoice, presenterEmails, presenterEnvironment } from "./identity";
 import { SCENARIO_LIST } from "./scenarios";
+import { ROLE_WORDS, type InternalRole } from "./roles";
 import { SCENARIOS } from "./schema";
 
 export type Check = { key: string; label: string; ok: boolean; detail: string; fix: string | null };
 
 
-export async function readinessChecks(ctx: QueryCtx, input: { presenter: { email: string; emailVerified: boolean }; run: Doc<"presenterRuns"> | null }): Promise<{ ready: boolean; checks: Check[]; checkedAt: number }> {
+export async function readinessChecks(ctx: QueryCtx, input: { presenter: { email: string; emailVerified: boolean; role?: InternalRole }; run: Doc<"presenterRuns"> | null }): Promise<{ ready: boolean; checks: Check[]; checkedAt: number }> {
   const checks: Check[] = [];
   const add = (key: string, label: string, ok: boolean, detail: string, fix: string | null = null) => checks.push({ key, label, ok, detail, fix: ok ? null : fix });
 
@@ -25,9 +26,11 @@ export async function readinessChecks(ctx: QueryCtx, input: { presenter: { email
   const environment = presenterEnvironment();
   add("backend", "Isolated demo backend", environment.state === "demo", environment.state === "demo" ? `This is ${environment.deployment}, the presenter demo's own backend. It is not production and not the shared work-in-progress backend.` : environment.state === "unsafe" ? environment.reason : "This backend is not the presenter demo.", "Set PRESENTER_DEMO=on and DEMO_DEPLOYMENT to this deployment's own name, on the demo deployment only (docs/presenter/04-hosting.md).");
 
-  // 2. Who may present.
-  const presenters = presenterEmails();
-  add("presenter", "Presenter sign-in", input.presenter.emailVerified && presenters.includes(input.presenter.email), `Signed in as ${input.presenter.email}, a confirmed address on this backend's presenter list (${presenters.length} presenter${presenters.length === 1 ? "" : "s"}). Everyone else is refused by every function.`, "Add your email to DEMO_PRESENTERS on the demo backend, and confirm it in the sign-in service.");
+  // 2. Who may present: bootstrap Founders (DEMO_PRESENTERS) and the Demo Access list.
+  const founders = presenterEmails();
+  const people = (await ctx.db.query("internalAccess").take(500)).filter((row) => row.status === "active" || row.status === "invited").length;
+  const role = input.presenter.role ? ROLE_WORDS[input.presenter.role].name : null;
+  add("presenter", "Your access", input.presenter.emailVerified && role !== null, `Signed in as ${input.presenter.email}, a confirmed address, as ${role ?? "nobody"}. ${founders.length} bootstrap Founder${founders.length === 1 ? "" : "s"} and ${people} invited ${people === 1 ? "person" : "people"} may use this demo; everyone else is refused by every function.`, "Ask a Founder to invite you in Demo Access, and confirm your email in the sign-in service.");
 
   // 3. The run and its records.
   const run = input.run;

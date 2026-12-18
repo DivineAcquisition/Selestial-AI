@@ -79,8 +79,14 @@ import { parseInvoiceEvent } from "./lib/billing/lock";
 import { verifySignature } from "./lib/quo/api";
 import { fileRequestValid as supportFileRequestValid, opensInline } from "./lib/support/attachments";
 import { fileResponse } from "./lib/files/intake";
+import { checkRoute as checkSandboxAi, recordRoute as recordSandboxAi } from "./sandboxAi";
 
 const http = httpRouter();
+
+// The sandbox's live-AI budget, asked by the backend's own network door (lib/presenter/sandboxAi.ts). 404 on every
+// other backend and without SANDBOX_AI_SECRET.
+http.route({ path: "/sandbox/ai/check", method: "POST", handler: checkSandboxAi });
+http.route({ path: "/sandbox/ai/record", method: "POST", handler: recordSandboxAi });
 
 http.route({
   path: "/webhooks/resend",
@@ -743,6 +749,16 @@ http.route({
   path: "/oauth/meta/callback",
   method: "GET",
   handler: oauthCallback({ handler: (ctx, params) => ctx.runAction(internal.marketingMeta.callback, { state: params.get("state"), code: params.get("code"), error: params.get("error") }) }),
+});
+
+/**
+ * Meta publishing for Marketing: the Owner's browser back from Meta's publishing consent, on its own path so it is
+ * never confused with the read-only reporting sign-in. Nothing is connected here (convex/marketingPublishing.ts).
+ */
+http.route({
+  path: "/oauth/meta/pages/callback",
+  method: "GET",
+  handler: oauthCallback({ handler: (ctx, params) => ctx.runAction(internal.marketingPublishing.callback, { state: params.get("state"), code: params.get("code"), error: params.get("error") }) }),
 });
 
 /** Calendar push: the channel id and token are checked against the stored channel; anything else is ignored. */

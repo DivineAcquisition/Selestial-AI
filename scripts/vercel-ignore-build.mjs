@@ -54,6 +54,9 @@ export async function decideIgnore(env, { ensure = ensureCommit, diff = (base, h
   return result.status === 0 ? parseNameStatus(result.stdout) : null;
 }, fetchImpl = globalThis.fetch } = {}) {
   if ((env.SELESTIAL_FORCE_BUILD ?? "").trim() === "1") return { exit: BUILD, why: "SELESTIAL_FORCE_BUILD=1" };
+  // The demo site is a stable version for recordings: it builds its production branch (release/demo) only, never a
+  // preview of an unfinished branch (docs/environments/05-release.md).
+  if ((env.NEXT_PUBLIC_PRESENTER_DEMO ?? "").trim().toLowerCase() === "on" && env.VERCEL_ENV !== "production") return { exit: SKIP, why: "the demo builds only its release branch; previews are built by the sandbox and the main project" };
   const head = env.VERCEL_GIT_COMMIT_SHA?.trim();
   if (!isSha(head)) return { exit: BUILD, why: "the commit being built is unknown" };
   let base = env.VERCEL_GIT_PREVIOUS_SHA?.trim();

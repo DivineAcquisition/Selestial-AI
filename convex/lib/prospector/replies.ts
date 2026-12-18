@@ -73,6 +73,16 @@ const NOT_INTERESTED = /(\bnot interested\b|\bno,? thanks?\b|\bno thank you\b|\b
 const NOT_NOW_SAID = /(\bnot (right )?now\b|\bnot at (this|the) (time|moment)\b|\bat (this|the) (time|moment),? (we|i) (are|am|'re) not\b|\bmaybe (later|another time)\b|\b(check|circle|follow) back\b|\breach (back )?out (again )?(in|next|after|later)\b|\btry (us|me) (again )?(in|next|later)\b|\bdown the road\b)/i;
 const NOT_NOW = /(\bnot (right )?now\b|\bnot at (this|the) (time|moment)\b|\bat (this|the) (time|moment),? (we|i) (are|am|'re) not\b|\bmaybe (later|another time)\b|\b(check|circle|follow) back\b|\breach (back )?out (again )?(in|next|after|later)\b|\btry (us|me) (again )?(in|next|later)\b|\bnext (year|quarter|spring|summer|fall|autumn|winter)\b|\bin a (few|couple( of)?) (weeks|months)\b|\b(contract|agreement) (runs|is up|ends|expires|until|through)\b|\b(locked|tied) (in|into)\b|\brevisit\b|\bdown the road\b|\blater (this|next) year\b|\bafter the (holidays|new year)\b)/i;
 const REFERRAL = /(\bthe (right|best) (person|contact|people)\b|\b(you should|you'?ll want to|you may want to|best to|please) (talk|speak|reach out|write|contact|e-?mail|connect)( to| with)? (?!me\b|us\b)|\b(handles|manages|is in charge of|is responsible for|takes care of|oversees|looks after) (our |the |all )?(cleaning|janitorial|facilities|facility|building|vendors?|maintenance)\b|\bi(?:'m| am) (forwarding|passing|cc'?ing|copying)\b|\bi'?ll (forward|pass) (this|your|it)\b|\b(cc'?d|copied|looped in)\b|\bnot the (right )?(person|one)\b)/i;
+/** A no because someone already cleans for them: a finer reading of NOT_INTERESTED. */
+const HAS_PROVIDER = /(\balready (have|use|work with|got) (a |an |our )?(cleaning|janitorial|custodial|cleaner|cleaners) ?(company|service|vendor|provider|contract|team|crew)?\b|\bwe have (a|an|our own) (cleaning|janitorial|custodial) (company|service|crew|team|provider|vendor|staff)\b|\b(happy|satisfied|good) with (our|the) (current|existing) (cleaner|cleaners|cleaning|janitorial|vendor|provider|company|crew)\b|\bin-?house (cleaning|janitorial|custodial|staff|team)\b|\b(done|handled|do it|do that|taken care of) in-?house\b)/i;
+/** A later because a contract runs until a date: a finer reading of NOT_NOW. */
+const CONTRACT_LATER = /(\b(contract|agreement)\b[^.?!\n]{0,60}\b(runs|is up|ends|expires|until|through|renews|renewal)\b|\b(locked|tied) (in|into)\b|\bup for renewal\b)/i;
+/** The person written to isn't the one, and names nobody: a finer reading of REFERRAL. */
+const WRONG_CONTACT = /(\bnot the (right )?(person|one|contact)\b|\bwrong (person|contact|department|email)\b|\bi (don'?t|do not) (handle|manage|deal with|make decisions (about|on)|decide on) (that|this|cleaning|vendors|facilities)\b|\bnot my (department|area|call)\b|\b(no longer|doesn'?t|does not) work (here|there|at)\b|\bleft the company\b)/i;
+/** Words that point somewhere else, so a "not the right person" is a referral rather than a dead end. */
+const POINTS_ELSEWHERE = /\b(contact|talk to|speak (to|with)|reach out to|write to|e-?mail (him|her|them)|handles|manages|in charge|responsible|forward(ing)?|passing|cc'?d?|copied|looped in)\b/i;
+/** A complaint about being written to. A person reads it, and the person is never written to again. */
+const COMPLAINT = /(\bspam(ming|med)?\b|\bhow did you get (my|this|our) (e-?mail|address|contact)\b|\bharass(ing|ment)?\b|\breport(ing|ed)? (you|this|your company)\b|\b(this is|this was) (unsolicited|inappropriate|unwanted)\b|\bi never (signed up|gave you|asked)\b|\bfil(e|ing) a complaint\b|\bcomplain(t|ing)? (to|about)\b)/i;
 const WALKTHROUGH = /(\bwalk-?through\b|\bwalk through\b|\bsite (visit|walk|survey|tour|assessment)\b|\bcome (by|out|over|in|and see|take a look|look)\b|\bstop by\b|\btake a look at (the|our) (space|building|office|offices|facility|site|property|clinic)\b|\bsee the (space|building|site|property|facility)\b|\btour\b|\bassessment\b)/i;
 const PRICING = /(\bpric(e|es|ing)\b|\bquotes?\b|\bquotation\b|\bcosts?\b|\brates?\b|\bhow much\b|\bestimates?\b|\bbid\b|\bproposal\b|\bbudget\b|\bper (hour|visit|month|week|sq))/i;
 const PERSON = /(\bcall me\b|\bgive (me|us) a (call|ring)\b|\b(my|our) (cell|number|phone|direct line)\b|\btalk to (someone|a person|a real person|your (manager|owner|team|sales))\b|\bspeak (to|with) (someone|a person|your)\b|\bset up (a|some) (call|time|meeting)\b|\b(schedule|book) a (call|meeting|time)\b|\bmeet (with|in person)\b|\b\d{3}[-. )]\s?\d{3}[-. ]\d{4}\b)/i;
@@ -133,11 +143,17 @@ export function readReply(input: { text: string; subject: string; from: string; 
   const notNow = (input.asked ? NOT_NOW_SAID : NOT_NOW).test(words);
   const notInterested = NOT_INTERESTED.test(words);
 
+  // A complaint about being written to: never argued with, never followed up, and a person reads it.
+  if (COMPLAINT.test(words)) return reading("complaint", "Complained about being written to.");
   // "Not interested, but send a price" says two things: a person decides which.
   if ((notNow || notInterested) && (walkthrough || pricing || wantsPerson || saysInterested)) return reading("needs_review", "The reply says two different things; a person reads it.");
-  if (notNow) return reading("not_now", "Asked to be left for now.");
-  if (notInterested) return reading("not_interested", "Said they aren't interested.");
-  if (REFERRAL.test(words) && !walkthrough && !pricing && !saysInterested) return reading("referral", "Pointed to someone else.");
+  if (notNow) return CONTRACT_LATER.test(words) ? reading("renewal_later", "Their contract runs for now; asked to be left until it's up.") : reading("not_now", "Asked to be left for now.");
+  if (notInterested) return HAS_PROVIDER.test(words) ? reading("has_provider", "Already has a cleaning provider.") : reading("not_interested", "Said they aren't interested.");
+  if (REFERRAL.test(words) && !walkthrough && !pricing && !saysInterested) {
+    const named = referredAddress(input.text, [sender]);
+    return !named && WRONG_CONTACT.test(words) && !POINTS_ELSEWHERE.test(words) ? reading("wrong_contact", "Not the right person, and named nobody else.") : reading("referral", "Pointed to someone else.");
+  }
+  if (WRONG_CONTACT.test(words) && !walkthrough && !pricing && !saysInterested) return reading("wrong_contact", "Not the right person, and named nobody else.");
 
   if (walkthrough) return reading("walkthrough", "Asked about a walkthrough.", { wantsPerson });
   if (pricing) return reading("pricing", "Asked about pricing.", { wantsPerson });

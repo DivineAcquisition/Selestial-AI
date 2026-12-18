@@ -106,9 +106,11 @@ crons.interval("growth: observe paid accounts' onboarding, migration and activat
 crons.daily("growth: record changes in recurring revenue", { hourUTC: 6, minuteUTC: 17 }, internal.growthRevenue.mrrSweepAll, {});
 crons.interval("meta conversions outbox", { minutes: 10 }, internal.metaConversions.sweep, {});
 // Marketing reads what Google and Meta report for launched campaigns (read-only calls), and reviews each one weekly.
-// It recommends; it never pauses, edits or changes the budget of anything in an ad account.
+// The sweep publishes posts at their scheduled time (each checked again first) and pauses a campaign Selestial runs
+// when its ad-spend authorization ends or its emergency stop or limits trip (docs/marketing/02-execution.md).
 crons.interval("marketing reads reported results", { hours: 6 }, internal.marketingReviews.readSweep, {});
 crons.weekly("marketing weekly campaign reviews", { dayOfWeek: "monday", hourUTC: 14, minuteUTC: 23 }, internal.marketingReviews.weeklySweep, {});
+crons.interval("marketing publishes scheduled posts and enforces ad-spend limits", { minutes: 5 }, internal.marketingExecution.sweep, {});
 // Prospector: a research batch whose worker vanished, or that waited on a source or a limit, goes on; open charges a vanished worker left are released.
 crons.interval("prospector research batches recover", { minutes: 10 }, internal.prospectorWork.sweep, {});
 // Prospector's emails that are due, inside each recipient's sending hours and the mailbox's daily limit.

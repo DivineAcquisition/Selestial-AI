@@ -109,8 +109,8 @@ const results = { view: "campaigns" as const, targets: { costPerBookedCents: 15_
 const plan = {
   month: "2026-12",
   items: [
-    { id: "item1" as Id<"marketingContentItems">, day: "2026-12-08", channel: "facebook" as const, channelWords: "Facebook", format: "text" as const, pillar: "local" as const, pillarWords: "Local", title: "Insured team", caption: "We are fully insured and bonded.", assets: [], needs: [], state: "draft" as const, origin: "agent" as const, campaignId: null, revision: 0, approvedAt: null, postedAt: null, postedUrl: null, problems: ["“insured” isn't a claim you confirmed in Marketing's Playbook."] },
-    { id: "item2" as Id<"marketingContentItems">, day: "2026-12-10", channel: "instagram" as const, channelWords: "Instagram", format: "photo" as const, pillar: "proof" as const, pillarWords: "Real results", title: "Kitchen this week", caption: "A kitchen we cleaned this week.", assets: [{ id: "asset1", label: "Kitchen after", kind: "image", generated: false, real: true, archived: false, notForAds: false, approved: true, permission: true }], needs: [], state: "approved" as const, origin: "person" as const, campaignId: null, revision: 2, approvedAt: Date.UTC(2026, 11, 1), postedAt: null, postedUrl: null, problems: [] },
+    { id: "item1" as Id<"marketingContentItems">, day: "2026-12-08", channel: "facebook" as const, channelWords: "Facebook", format: "text" as const, pillar: "local" as const, pillarWords: "Local", title: "Insured team", caption: "We are fully insured and bonded.", assets: [], needs: [], state: "draft" as const, origin: "agent" as const, campaignId: null, revision: 0, approvedAt: null, postedAt: null, postedUrl: null, published: [], scheduledFor: null, problems: ["“insured” isn't a claim you confirmed in Marketing's Playbook."] },
+    { id: "item2" as Id<"marketingContentItems">, day: "2026-12-10", channel: "instagram" as const, channelWords: "Instagram", format: "photo" as const, pillar: "proof" as const, pillarWords: "Real results", title: "Kitchen this week", caption: "A kitchen we cleaned this week.", assets: [{ id: "asset1", label: "Kitchen after", kind: "image", generated: false, real: true, archived: false, notForAds: false, approved: true, permission: true }], needs: [], state: "approved" as const, origin: "person" as const, campaignId: null, revision: 2, approvedAt: Date.UTC(2026, 11, 1), postedAt: null, postedUrl: null, published: [], scheduledFor: null, problems: [] },
   ],
   run: null,
   months: ["2026-12", "2027-01", "2027-02"],
@@ -164,7 +164,7 @@ describe("Marketing screens", () => {
     expect(words).toContain("Launched by you");
     expect(words).toContain("Platform: No connection to read it from");
     expect(words).toContain("sel-abc123");
-    expect(words).toMatch(/never creates, turns on, pauses or pays/);
+    expect(words).toMatch(/spends only inside an ad-spend authorization from the Owner/);
     expect(words).not.toMatch(/\bPublish\b|Turn on|Activate/);
   });
 
@@ -224,7 +224,7 @@ describe("Marketing screens", () => {
     snapshot("results-connections", html);
     const words = text(html);
     expect(words).toContain("Read only. Selestial reads spend");
-    expect(words).toContain("It never creates, turns on, pauses or changes the budget");
+    expect(words).toContain("Reading never changes anything in your ad accounts.");
     expect(words).toContain("Meta didn't grant permission to read ads (ads_read), so nothing was kept.");
     expect(words).toContain("Connected, read only");
     expect(words).toContain("Needs attention");
@@ -400,12 +400,13 @@ describe("the content plan in Creative Studio", () => {
     mutate.mockClear();
   });
 
-  it("never posts: a flagged draft can't be approved, an approved post waits for the person to say they posted it", () => {
+  it("publishes only what was approved: a flagged draft can't be approved, an approved post can be published or marked posted", () => {
     data["marketingContent:plan"] = plan;
     const html = render("owner", <ContentPlanView assets={[]} month="2026-12" onMonth={() => undefined} />);
     snapshot("content-plan", html);
     const words = text(html);
-    expect(words).toContain("Selestial never posts for you.");
+    expect(words).toContain("Approve a post, then publish it to a place you connected");
+    expect(words).toContain("Publish…");
     expect(words).toContain("2 posts in December 2026: 1 draft (1 with something to fix), 1 approved, 0 posted.");
     expect(words).toContain("isn't a claim you confirmed");
     expect(words).toContain("I posted it");

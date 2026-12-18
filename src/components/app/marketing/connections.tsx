@@ -1,8 +1,9 @@
 "use client";
 
 /**
- * Results › Connections: where reported results come from. Google Ads and Meta are read only: Selestial reads spend,
- * clicks, the platform's lead count and each campaign's status, and never changes anything in an ad account. When a
+ * Results › Connections: where reported results come from. Reading is read only: Selestial reads spend, clicks, the
+ * platform's lead count and each campaign's status. Changes to campaigns Selestial created go through
+ * marketing/execution.tsx and the server's checks, never through this view. When a
  * platform isn't connected (or Meta hasn't approved Selestial yet), results are entered by hand or imported from a
  * file, and they are labelled that way.
  */
@@ -51,7 +52,7 @@ export function ConnectionsView() {
     <div className="grid gap-4">
       <p className="flex items-start gap-2 rounded-xl border border-border bg-muted/40 px-3.5 py-2.5 text-sm text-muted-foreground">
         <ShieldCheck className="mt-0.5 size-4 shrink-0 text-strong" aria-hidden />
-        <span>Read only. Selestial reads spend, clicks, the platform&apos;s own lead count and each campaign&apos;s status for the campaigns you recorded as launched. It never creates, turns on, pauses or changes the budget of anything in your ad accounts.</span>
+        <span>Read only. Selestial reads spend, clicks, the platform&apos;s own lead count and each campaign&apos;s status for the campaigns you recorded as launched. Reading never changes anything in your ad accounts. Campaigns Selestial created are run from each campaign&apos;s own page, under Agent Controls and the Owner&apos;s ad-spend authorization.</span>
       </p>
       {pending ? <MetaConfirm token={pending} /> : outcome && META_OUTCOME[outcome] ? <p className="rounded-xl border border-warning/40 bg-warning/5 px-3.5 py-3 text-sm text-strong">{META_OUTCOME[outcome]}</p> : null}
       <div className="grid gap-4 lg:grid-cols-2">
@@ -94,7 +95,7 @@ function GoogleCard({ data }: { data: Connections }) {
           ))}
         </ul>
       ) : null}
-      <p className="text-xs text-muted-foreground">Google&apos;s permission can&apos;t be limited to reading, so Selestial&apos;s code keeps it read only. For extra safety, give the Google user you connect Read only access to the ad account in Google Ads.</p>
+      <p className="text-xs text-muted-foreground">Google&apos;s permission can&apos;t be limited to reading. Selestial&apos;s code reads here, and changes only campaigns Selestial created, from each campaign&apos;s own page. If you never want that, give the Google user you connect Read only access to the ad account in Google Ads.</p>
       {data.canConnect && g.available ? (
         <Button size="sm" variant="outline" className="justify-self-start" render={<a href="/app/settings/integrations?tool=ads" />}>
           {g.connected ? "Manage in Connected apps" : "Connect in Connected apps"}

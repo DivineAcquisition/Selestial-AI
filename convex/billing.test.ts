@@ -284,11 +284,12 @@ describe("billing", () => {
       for (const agent of ["dispatch", "recruiter", "sales", "retention", "customer-care"] as const) expect(agentVerdict(company, agent)).toEqual({ ok: true });
       expect(agentVerdict({ plan: "operate" }, "customer-care")).toEqual({ ok: true });
       const view = await s.as.query(api.billing.planAndUsage, { companyId: s.companyId });
-      // Prospector is coming soon (the Owner's decision of December 7, 2026): on Expand once released (December 14, 2026),
-      // and on Operate only for companies subscribed before that change (lib/billing/commitments.ts); on none before.
-      expect(agentVerdict(company, "prospector")).toMatchObject({ ok: false, block: "not_released" });
-      expect(view.catalog.agents.filter((row) => row.here).map((row) => row.agent)).toEqual(["sales", "retention", "recruiter", "dispatch", "marketing", "quality", "customer-care"]);
-      expect(view.catalog.agents.find((row) => row.agent === "prospector")).toMatchObject({ released: false, operate: false, expand: true, here: false });
+      // Prospector is released on Operate and Expand (the Owner's decision of December 18, 2026), not on Launch.
+      expect(agentVerdict(company, "prospector")).toEqual({ ok: true });
+      expect(agentVerdict({ plan: "operate" }, "prospector")).toEqual({ ok: true });
+      expect(agentVerdict({ plan: "essentials" }, "prospector")).toMatchObject({ ok: false, block: "plan" });
+      expect(view.catalog.agents.filter((row) => row.here).map((row) => row.agent)).toEqual(["sales", "retention", "recruiter", "dispatch", "marketing", "quality", "customer-care", "prospector"]);
+      expect(view.catalog.agents.find((row) => row.agent === "prospector")).toMatchObject({ released: true, operate: true, expand: true, here: true });
       expect(view.catalog.agents.map((row) => row.agent)).not.toContain("team-coordinator");
     });
 
@@ -361,7 +362,7 @@ describe("billing", () => {
       const preview = (await s.as.query(api.billing.intent, { companyId: s.companyId, intentId }))!.preview!;
       // Nothing Recruiter or Dispatch does is lost on Operate: onboarding and visit coordination are theirs.
       // Care is on Operate too, so moving down loses nothing of it.
-      // Only what the company can use today: Prospector is on Expand alone but not released, so it isn't listed.
+      // Only what the company can use today and Operate leaves out: Quality. Prospector is on Operate too.
       expect(preview.lostAgents).toEqual(["Quality"]);
       // Marketing and Creative Studio are on Operate too (December 5, 2026), so moving down loses neither.
       expect(preview.lostFeatures).not.toContain("Creative Studio");

@@ -43,7 +43,7 @@ import { readSite, type SiteRead } from "./lib/prospector/research";
 import { finishRun, leaseRun, LEASE_MS, MAX_ATTEMPTS, nextAttemptAfter, withStep } from "./lib/prospector/runs";
 import { stateCode } from "./lib/prospector/schedule";
 import { monthOf, settingsOf } from "./lib/prospector/settings";
-import { isSegment, PROGRESS_WORDS, providerStateValidator, providerValidator, SEGMENT_DEFS, VERIFICATION_TTL_DAYS, type ProgressKey, type Provider, type Role } from "./lib/prospector/spec";
+import { GENERAL_RELEASE_AT, isSegment, PROGRESS_WORDS, providerStateValidator, providerValidator, SEGMENT_DEFS, VERIFICATION_TTL_DAYS, type ProgressKey, type Provider, type Role } from "./lib/prospector/spec";
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -171,6 +171,11 @@ export const plan = internalMutation({
     const settings = await settingsOf(ctx, run.companyId);
     if (!company || !settings) {
       await finishRun(ctx, run._id, { status: "cancelled", result: "Prospector is no longer set up for this company." });
+      return null;
+    }
+    // A batch queued before the general release never resumes on its own (lib/prospector/spec.ts GENERAL_RELEASE_AT).
+    if (run.queuedAt < GENERAL_RELEASE_AT) {
+      await finishRun(ctx, run._id, { status: "cancelled", result: "This batch was queued before Prospector's general release, so it was not resumed. Start a new batch from the Overview." });
       return null;
     }
     const state = agentState(company, settings);

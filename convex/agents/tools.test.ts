@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { company, readyMessaging, start, type T } from "../../tests/harness";
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
+import { releaseAgentForTests, resetAgentReleasesForTests } from "../lib/billing/catalog";
 import { actionDef } from "../lib/permissionCatalog";
 import type { Agent } from "../lib/statuses";
 import { mockAgentLLM, resetMockAgentLLM } from "./runtime/providers/mock";
@@ -130,12 +131,17 @@ describe("agent tools", () => {
       expect(posts[0].needs.join(" ")).toContain("Fix before approving");
     });
 
-    it("prospector: never offered while its rollout flag is off", async () => {
+    it("prospector: before its release, never offered while its rollout flag is off", async () => {
       delete process.env.AGENT_RUNTIME_PROSPECTOR;
-      const { t, companyId } = await setup();
-      await t.run((ctx) => ctx.db.insert("agentRuntimeSettings", { companyId, agent: "prospector", enabled: true, updatedAt: Date.now() }));
-      const queued = await t.run((ctx) => enqueueAgentRun(ctx as unknown as MutationCtx, { companyId, agent: "prospector", trigger: { kind: "manual", name: "test" }, entityKey: "p:1", dedupKey: "p:e1", goal: "Research." }));
-      expect(queued).toBeNull();
+      releaseAgentForTests("prospector", false);
+      try {
+        const { t, companyId } = await setup();
+        await t.run((ctx) => ctx.db.insert("agentRuntimeSettings", { companyId, agent: "prospector", enabled: true, updatedAt: Date.now() }));
+        const queued = await t.run((ctx) => enqueueAgentRun(ctx as unknown as MutationCtx, { companyId, agent: "prospector", trigger: { kind: "manual", name: "test" }, entityKey: "p:1", dedupKey: "p:e1", goal: "Research." }));
+        expect(queued).toBeNull();
+      } finally {
+        resetAgentReleasesForTests();
+      }
     });
   });
 });
