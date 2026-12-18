@@ -11,7 +11,7 @@
 import { AGENT_CATALOG, AGENT_IDS, agentReleased, EARLY_OFFER, PLAN_IDS, PLAN_WORDS, PUBLIC_MONTHLY_CENTS, planOnSale, type AgentId, type PlanId } from "./publicCatalog";
 
 // The browser-safe part of the catalog lives in publicCatalog.ts (no internal price); server code imports it from here.
-export { AGENT_CATALOG, AGENT_IDS, EARLY_BONUS_AGENTS, EARLY_OFFER, HOLIDAY_OFFER, PLAN_IDS, PLAN_WORDS, PLANS_ON_SALE, PUBLIC_MONTHLY_CENTS, RETIRED_AGENT_IDS, RETIRED_AGENT_NAMES, STORED_AGENT_IDS, agentReleased, planOnSale, releaseAgentForTests } from "./publicCatalog";
+export { AGENT_CATALOG, AGENT_IDS, EARLY_BONUS_AGENTS, EARLY_OFFER, HOLIDAY_OFFER, PLAN_IDS, PLAN_WORDS, PLANS_ON_SALE, PUBLIC_MONTHLY_CENTS, RETIRED_AGENT_IDS, RETIRED_AGENT_NAMES, STORED_AGENT_IDS, agentReleased, planOnSale, releaseAgentForTests, resetAgentReleasesForTests } from "./publicCatalog";
 export type { AgentId, PlanId, PublicPricedPlan, StoredAgentId } from "./publicCatalog";
 
 /** The Autumn ids. Stable: never renamed, so a subscription made today still means the same plan. */
@@ -25,9 +25,9 @@ export const AUTUMN = {
   /** "essentials" is new (catalog 2026-12-13.1): planned in billing/catalog.plan.ts, pushed only with the Owner's approval. */
   plans: { essentials: "essentials", operate: "operate", expand: "expand", recruiter: "recruiter" } as Record<PlanId, string>,
   /**
-   * The booked-demo introductory price of Recruiter: its own Autumn plan, $29 for the first month, same group
+   * The booked-demo introductory price of Recruiter: its own Autumn plan, $39 for the first month, same group
    * and items as "recruiter". The app reads it as Recruiter for every entitlement; only the price differs. A
-   * company is moved to "recruiter" ($39) at the end of its first paid period (convex/recruiterOffer.ts),
+   * company is moved to "recruiter" ($49) at the end of its first paid period (convex/recruiterOffer.ts),
    * exactly as operate_early moves to operate.
    */
   recruiterIntroPlan: "recruiter_intro",
@@ -41,7 +41,7 @@ export const AUTUMN = {
    * Recruiter Free: $0, the Recruiter agent and a small monthly credit allowance (RECRUITER_FREE), same group and
    * items as "recruiter". The self-serve start for a company that signs up on its own. The app reads it as
    * Recruiter for every entitlement; only the price and the allowance differ. Credit packs are not sold on it:
-   * at the cap the Owner upgrades to Recruiter ($39) or starts the Operate trial.
+   * at the cap the Owner upgrades to Recruiter ($49) or starts the Operate trial.
    */
   recruiterFreePlan: "recruiter_free",
   /**
@@ -56,10 +56,10 @@ export const AUTUMN = {
 
 /** The early-user offer: the first 25 companies whose first plan payment succeeds pay $199 a month for 12 months (raised from 15 by the Owner on November 22, 2026). */
 /**
- * The booked-demo introductory Recruiter offer: $29 for the first month, then $39 a month, for companies with a
+ * The booked-demo introductory Recruiter offer: $39 for the first month, then $49 a month (December 18, 2026; $29 then $39 before), for companies with a
  * verified Selestial demo booking that never had Recruiter before. One introductory redemption per company.
  */
-export const RECRUITER_INTRO = { firstMonthCents: 29_00, plan: "recruiter" as PlanId, offerId: "recruiter-demo-intro", version: "2026-11-28.1" } as const;
+export const RECRUITER_INTRO = { firstMonthCents: 39_00, plan: "recruiter" as PlanId, offerId: "recruiter-demo-intro", version: "2026-12-18.1" } as const;
 
 /**
  * Recruiter Free (the Owner's decision of December 10, 2026: Recruiter free with a monthly credit cap, about 100 to 150
@@ -153,17 +153,17 @@ export const PLANS: Record<PlanId, { name: string; monthlyCents: number; positio
   operate: { ...PLAN_WORDS.operate, monthlyCents: PUBLIC_MONTHLY_CENTS.operate },
   recruiter: { ...PLAN_WORDS.recruiter, monthlyCents: PUBLIC_MONTHLY_CENTS.recruiter },
   // Internal: never in publicCatalog.ts, so never in a bundle a visitor downloads.
-  expand: { ...PLAN_WORDS.expand, monthlyCents: 499_00 },
+  expand: { ...PLAN_WORDS.expand, monthlyCents: 699_00 },
 };
 
 /**
- * Monthly Selestial Credits included in each plan, as approved by the Owner: Operate 5,000 and Expand 10,000 (November 16,
- * 2026, pushed to Autumn); Recruiter 650 (December 8, 2026: Operate's credits per dollar at $39); Essentials 1,500 (the
- * Owner's pricing brief, December 2026). Expand's 10,000 is kept provisionally until its consumption costs are validated
- * (docs/billing/07-plan-simulation.md). Shown before payment; Autumn's balance remains the authority on what a company
- * actually holds.
+ * Monthly Selestial Credits included in each plan, as approved by the Owner: Launch 1,500 at $149 and Operate 5,000 at
+ * $349 (kept December 17, 2026); Recruiter 500 at $49 and Expand 7,500 at $699 (December 18, 2026, from the Owner's
+ * Scenario B; before that Recruiter 650 at $39 and Expand 10,000 at $499). Expand's allowance is kept provisionally until
+ * its consumption costs are validated (docs/billing/07-plan-simulation.md). Shown before payment; Autumn's balance
+ * remains the authority on what a company actually holds.
  */
-export const APPROVED_INCLUDED_CREDITS: Record<PlanId, number> = { essentials: 1_500, operate: 5_000, expand: 10_000, recruiter: 650 };
+export const APPROVED_INCLUDED_CREDITS: Record<PlanId, number> = { essentials: 1_500, operate: 5_000, expand: 7_500, recruiter: 500 };
 
 /** The words with the default release states (Essentials not on sale yet). Callers that know the live state use freeCapWords. */
 export const FREE_CAP_WORDS = freeCapWords(planOnSale("essentials"));

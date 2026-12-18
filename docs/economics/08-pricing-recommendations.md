@@ -2,6 +2,42 @@
 
 Code: `convex/lib/economics/offers.ts`, `convex/lib/economics/platformSimulator.ts`. Every margin is **SIMULATED**; none has been achieved. Nothing here changes a price, an allowance, a card in force or a subscription.
 
+## Decision: the December 2026 repricing (Scenario B, with the Owner's December 17 choices)
+
+On December 16, 2026 the Owner chose Scenario B from the brief and asked for every subscription to move. The only paying
+company was the Owner's own test company. Launch has no discount; the early-user price is on Operate only. The Owner then
+made two choices on December 17, which replace Scenario B's for those lines: Operate keeps 5,000 credits, and the
+early-user price stays $199 for 12 months, then $349. Live in Autumn: Launch and Operate on December 17 (catalog
+2026-12-17.1), Recruiter and Expand on December 18 (2026-12-18.2).
+
+| Offer | Before | Now | Baseline margin today → every lever on (SIMULATED) | At full use, every lever on |
+| --- | --- | --- | --- | --- |
+| Recruiter | $39, 650 credits | **$49, 500 credits** | 59.2% → 80.7% | 83.2% |
+| Recruiter first month | $29 | **$39** | 49.4% → 76.5% | 79.6% |
+| Launch | $129, 1,500 | **$149, 1,500** | 72.5% → 87.7% | 82.7% |
+| Operate | $299, 5,000 | **$349, 5,000** | 66.3% → 84.8% | 80.3% |
+| Operate early-user (25 places) | $199 × 12, then $299 | **$199 × 12, then $349** | 43.1% → 75.5% | 67.6% |
+| Expand (internal, not on sale) | $499, 10,000 | **$699, 7,500** | 57.4% → 81.0% | 81.0% |
+
+What this buys, and what it does not:
+
+- **With the engineering levers, every paid plan clears the 75% target in a baseline month.** At full use of the
+  included credits, all but the early-user price stay above 75%; the early-user price falls to 67.6%, under the 70% floor.
+  Scenario B's $249 would have kept it at 78.2%.
+- **Without the levers, no plan reaches 75%.** Only Launch is above the 70% floor. The repricing is half of the answer.
+  The levers (03, 04) are the other half, and each needs its evaluation first.
+- **Allowances** (docs/billing/07-plan-simulation.md):
+  - Operate's 5,000 covers every simulated month, with agent runs (4,400) and 25% more activity (4,589) included.
+  - Expand's 7,500 runs short even in a normal month (8,760). Expand is not on sale and has no subscriber. Decide its
+    allowance before it opens.
+  - Beyond the allowance a company buys packs or its AI work pauses.
+- **Credit packs did not change, and are cheaper per credit than every plan.** A $100 pack is 20.9 credits a dollar,
+  against Operate's 14.3, Expand's 10.7, Recruiter's 10.2 and Launch's 10.1. Their margin is unchanged (05). Whether packs
+  should follow is a price customers see, so it is not decided here.
+- **All MEASURED cost data is still missing** (01): every figure above is SIMULATED.
+
+The analysis below was written before the decision and keeps the earlier prices.
+
 ## Offers, each evaluated on its own
 
 | Offer | Pays | Credits | Kind | Baseline gross margin today → every lever on |

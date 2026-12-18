@@ -676,11 +676,25 @@ await check("all workflows: Office is told who sees it, and nothing is asked of 
 /** The step on the canvas with this title. */
 const onCanvas = (page, title) => page.getByTestId("builder-canvas").locator(".react-flow__node").filter({ has: page.getByText(title, { exact: true }) });
 
+/** Where a locator is once it has stopped moving: the canvas fits the workflow to the view a few frames after the steps
+ * first paint, and a step's box read before that can sit below the canvas (CI on main, December 18, 2026). */
+async function settledBox(locator) {
+  let last = await locator.boundingBox();
+  for (let i = 0; i < 40; i++) {
+    await locator.page().waitForTimeout(50);
+    const now = await locator.boundingBox();
+    if (now && last && ["x", "y", "width", "height"].every((k) => Math.abs(now[k] - last[k]) < 0.5)) return now;
+    last = now;
+  }
+  throw new Error("the step kept moving on the canvas");
+}
+
 /** Drags a palette item onto the canvas, just under a step (or into open space with `at`). */
 async function dropUnder(page, item, under) {
-  const target = await onCanvas(page, under).boundingBox();
   const canvas = page.getByTestId("builder-canvas");
+  const target = await settledBox(onCanvas(page, under));
   const box = await canvas.boundingBox();
+  if (target.y + target.height + 24 > box.y + box.height) throw new Error(`“${under}” ends too low on the canvas to drop under it`);
   await page.getByRole("button", { name: `Add ${item}` }).dragTo(canvas, { targetPosition: { x: target.x - box.x + target.width / 2, y: target.y - box.y + target.height + 24 } });
 }
 

@@ -68,6 +68,7 @@ import { objectiveTables } from "./lib/objectives/schema";
 import { subscriptionTables } from "./lib/subscriptions/schema";
 import { workflowKeyValidator, workflowTables } from "./lib/workflows/schema";
 import { intelligenceTables } from "./intelligence/schema";
+import { learningTables } from "./lib/learning/schema";
 import { highlevelTables } from "./lib/highlevel/schema";
 import { migrationMarkValidator, migrationTables } from "./lib/migration/schema";
 import { retentionSettingsValidator, retentionTables } from "./lib/retention/schema";
@@ -218,6 +219,12 @@ export const proposalValidator = v.union(
   v.object({ kind: v.literal("prospector_outreach"), sequenceId: v.id("prospectorSequences"), stamp: v.string(), firstReview: v.optional(v.boolean()) }),
   /** Hand one interested business to Sales with everything Prospector learned, if it is still Prospector's. */
   v.object({ kind: v.literal("prospector_handoff"), organizationId: v.id("prospectorOrganizations"), sequenceId: v.id("prospectorSequences") }),
+  // Marketing (convex/marketingExecution.ts carries it out).
+  /**
+   * Carry out one external step Marketing prepared (publish a post, create a paused campaign, turn one on or off,
+   * change its budget), exactly as prepared, if nothing it rests on has changed. `ownerOnly`: it spends more.
+   */
+  v.object({ kind: v.literal("marketing_action"), actionId: v.id("marketingActions"), stamp: v.string(), ownerOnly: v.optional(v.boolean()) }),
   /** A tool call the agent runtime proposed: carried out once, exactly as frozen on its step (convex/agents/runtime/approvals.ts). */
   v.object({ kind: v.literal("agent_runtime"), runId: v.id("agentRuns"), stepId: v.id("agentRunSteps"), tool: v.string(), urgent: v.optional(v.boolean()), ownerOnly: v.optional(v.boolean()) }),
 );
@@ -1540,6 +1547,7 @@ export default defineSchema({
   ...planTables,
   ...objectiveTables,
   ...intelligenceTables,
+  ...learningTables,
   ...agentChatTables,
   ...migrationTables,
   // ── Cleaners: subcontractors, requirements, crews, portal, follow-ups, coaching, personnel ──────

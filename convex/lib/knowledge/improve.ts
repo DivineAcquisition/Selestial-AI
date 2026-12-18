@@ -14,7 +14,7 @@ import { recordEvent, type Actor } from "../events";
 import type { Role } from "../roles";
 import { defaultsFor } from "./collections";
 import type { AccessLevel, ReviewKind } from "./schema";
-import { approveVersion, canApprove, canRead, createEntry, ensureWorkspace, openReview, starterCollection, stricter } from "./store";
+import { approveVersion, canApprove, canRead, createEntry, ensureWorkspace, openReview, starterCollection, stricter, type NewEntry } from "./store";
 
 type Detail = Doc<"knowledgeReviews">["detail"];
 
@@ -85,7 +85,19 @@ export async function answerGap(
 
 export async function saveCorrection(
   ctx: MutationCtx,
-  input: { companyId: Id<"companies">; role: Role; memberId: Id<"members">; original: string; corrected: string; title?: string; collectionKey?: string; record: { table: string; id: string; label: string } },
+  input: {
+    companyId: Id<"companies">;
+    role: Role;
+    memberId: Id<"members">;
+    original: string;
+    corrected: string;
+    title?: string;
+    collectionKey?: string;
+    record: { table: string; id: string; label: string };
+    /** A correction for one customer stays scoped to them as a client exception (lib/learning: decision review). */
+    customerId?: Id<"customers">;
+    agents?: NewEntry["agents"];
+  },
 ): Promise<Id<"knowledgeEntries">> {
   const corrected = input.corrected.trim();
   if (!corrected) throw userError("Write what Selestial should say instead.");
@@ -103,6 +115,8 @@ export async function saveCorrection(
     provenance: { record: input.record, quote: original },
     createdBy: input.memberId,
     submit: true,
+    ...(input.customerId ? { kind: "exception" as const, appliesTo: { customerIds: [input.customerId] } } : {}),
+    ...(input.agents ? { agents: input.agents } : {}),
   });
   const entry = (await ctx.db.get(entryId))!;
   await retag(ctx, entry, "correction", { kind: "correction", original, corrected: corrected.slice(0, 600), context: `From ${input.record.label}.` }, roleLevel(input.role));

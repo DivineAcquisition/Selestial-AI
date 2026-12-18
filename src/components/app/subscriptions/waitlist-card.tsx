@@ -19,7 +19,7 @@ import { WAITLIST_REASONS, type WaitlistReason } from "../../../../convex/lib/su
 
 export const EXPAND_PITCH = {
   title: "Expand with confidence",
-  body: "Support larger teams, pursue commercial opportunities and maintain service standards across multiple locations. Expand adds Quality and Prospector to your AI team, with more office users, cleaners and locations.",
+  body: "Support larger teams and maintain service standards across multiple locations. Expand adds Quality to your AI team, with more office users, cleaners and locations.",
 } as const;
 
 export function ExpandWaitlistCard({ source = "plan_tab" }: { source?: string }) {

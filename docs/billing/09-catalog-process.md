@@ -22,7 +22,7 @@ Retired items that still exist live stay listed: `agent_team_coordinator`, and t
 1. **Drift check (read-only):**
 
    ```
-   AUTUMN_SECRET_KEY=… SELESTIAL_ESSENTIALS_CREDITS=1500 SELESTIAL_OPERATE_CREDITS=5000 SELESTIAL_EXPAND_CREDITS=10000 node scripts/billing-catalog-check.mjs
+   AUTUMN_SECRET_KEY=… SELESTIAL_ESSENTIALS_CREDITS=1500 SELESTIAL_OPERATE_CREDITS=5000 SELESTIAL_EXPAND_CREDITS=7500 node scripts/billing-catalog-check.mjs
    ```
 
    It lists additions, changes and blocking problems. It exits 1 on any of these:
@@ -47,6 +47,16 @@ the `feature_client_triage` flag on Essentials, Operate and Expand. Nothing is c
 staff move Essentials to `public` in Staff › Subscriptions › Releases (it needs "checkout verified").
 
 ## Last run
+
+December 18, 2026, against live Autumn (catalog `2026-12-18.2`), with the Owner's approval: Recruiter $49 and 500
+credits (was $39 and 650), the Recruiter introductory month $39 and 500 (was $29 and 650), Expand $699 and 7,500 (was
+$499 and 10,000). `plans.update` set each price and allowance; none of the three had a subscription, so each was updated
+in place (still version 1). The code was merged first (#361); the Owner asked for Autumn before its production build
+finished. The drift check then reported no price or allowance change. Its only remaining lines are Prospector on
+`operate`, `operate_early` and `operate_founding_partner`, planned with Prospector's release and left for the Owner's
+approval. The one Operate subscription (the Owner's test company) stays on Operate version 1.
+
+### December 17
 
 December 17, 2026, against live Autumn (catalog `2026-12-17.1`), with the Owner's decision: Launch (`essentials`) $149
 (was $129) and Operate $349 (was $299); credits unchanged; the early-user price stays $199 for 12 months, then $349.

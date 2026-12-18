@@ -183,27 +183,27 @@ const AGENT_PAGES: DocPage[] = [
     collection: "agents",
     agent: "marketing",
     title: "Let Marketing prepare campaigns for you to launch",
-    summary: "Marketing drafts campaigns, launch packages and a month of organic posts from your records and research, and reads results from connected ad accounts. You approve and launch everything yourself.",
+    summary: "Marketing drafts campaigns, launch packages and a month of organic posts from your records and research, and reads results from connected ad accounts. You approve the work. Approved posts can be published to accounts you connect, and approved Google Search campaigns can run through Selestial inside an ad-spend authorization from the Owner, as Agent Controls allow.",
     availability: { status: "available" },
     plans: "Operate and Expand",
-    who: "Owners and Managers can change Marketing's Playbook. The Owner approves and launches.",
-    prerequisites: ["Published services with prices, for campaign offers.", "Optional: Meta or Google ad accounts connected, for read-only results."],
+    who: "Owners and Managers can change Marketing's Playbook and approve or publish posts. Only the Owner creates campaigns in an ad account, authorizes spending and turns campaigns on. Anyone who manages Marketing can pause one or stop advertising.",
+    prerequisites: ["Published services with prices, for campaign offers.", "Optional: Meta or Google ad accounts connected, for results.", "Optional: a Facebook Page or Google Business Profile connected, for publishing approved posts.", "Optional: a Google Ads account connected, for running approved Google Search campaigns."],
     visual: { kind: "before_after", id: "marketing-launch" },
     steps: [
       "Open Marketing › Playbook and choose your goals. Marketing never picks a goal for you.",
       "Start a campaign in Marketing › Campaigns. Marketing drafts the audience, offer, message, ad copy and launch package.",
       "Review the draft and approve it.",
-      "Launch it yourself in Meta or Google with the launch package.",
+      "Launch it yourself with the launch package, or, for Google Search, create it paused from the Launch page, authorize its spending and turn it on.",
       "Follow results in Marketing › Results. Marketing recommends what to keep, change or stop; you decide.",
     ],
     control: {
-      selestial: ["Drafts campaigns and content plans.", "Gathers research from your records, reviews and website.", "Reads results from connected ad accounts without changing anything in them."],
-      you: ["Approving, launching and posting: always a person.", "Setting or changing any ad budget.", "Every decision about what to keep, change or stop."],
+      selestial: ["Drafts campaigns and content plans.", "Gathers research from your records, reviews and website.", "Reads results from connected ad accounts without changing anything in them.", "Publishes approved posts and runs approved Google Search campaigns, only where you connected an account and only as Agent Controls allow (publishing starts on Ask me first, spending on Off)."],
+      you: ["Approving every campaign and post: always a person.", "The ad-spend authorization: daily range, monthly and total limits and dates, only by the Owner. Approving a campaign never authorizes spending.", "Every decision about what to keep, change or stop."],
     },
     verify: ["The campaign shows as approved, with its launch package ready.", "After you launch it, Results shows figures from your own bookings, with platform-reported figures kept apart."],
     problems: [
       { problem: "Results are empty.", fix: "Without a connected ad account, enter results by hand or import a file." },
-      { problem: "You expected Marketing to post or spend.", fix: "It never does. Selestial has no way to publish or spend for Marketing: you launch each campaign yourself." },
+      { problem: "You expected Marketing to post or spend.", fix: "Check Agent Controls (publishing starts on Ask me first, spending on Off), the connection under Creative Studio › Publishing, and, for spending, the campaign's ad-spend authorization on its Launch page." },
     ],
     openIn: { label: "Open Marketing", href: "/app/agents/marketing" },
     next: null,
@@ -215,9 +215,8 @@ const AGENT_PAGES: DocPage[] = [
   {
     ...BASE,
     id: "docs-agent-prospector",
-    // Written for Prospector's release and held as a draft while Prospector is coming soon (the Owner's decision of
-    // December 7, 2026): nothing planned is shown as available. Publish it from /staff/docs, or here, at release.
-    defaultState: "draft",
+    // Published with Prospector's release (December 17, 2026).
+    defaultState: "published",
     slug: "prospector-agent",
     collection: "agents",
     agent: "prospector",

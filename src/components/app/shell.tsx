@@ -53,7 +53,7 @@ export function AppShell({
   return (
     // data-app-text scopes the operator type, colour and edge tokens (globals.css, "The operator application").
     <div data-app-text className="flex min-h-dvh bg-background">
-      <aside aria-label="Navigation" className="sticky top-0 hidden h-dvh w-(--app-sidebar-width) shrink-0 border-r border-line-subtle bg-card lg:block">
+      <aside data-rec="sidebar" aria-label="Navigation" className="sticky top-0 hidden h-dvh w-(--app-sidebar-width) shrink-0 border-r border-line-subtle bg-card lg:block">
         {sidebar()}
       </aside>
 
@@ -75,8 +75,8 @@ export function AppShell({
               {company}
             </span>
             <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
-              {assistant}
-              {notices}
+              <span data-rec="assistant" className="contents">{assistant}</span>
+              <span data-rec="notices" className="contents">{notices}</span>
               {schedule ? (
                 <Link href={schedule} aria-label="Calendar" className={HEADER_LINK}>
                   <ScheduleIcon className="size-4" aria-hidden />
@@ -103,10 +103,10 @@ export function AppShell({
                 </Link>
               ) : null}
               <ThemeToggle className="max-sm:hidden" />
-              {userSlot}
+              <span data-rec="user" className="contents">{userSlot}</span>
             </div>
           </header>
-          {banner}
+          <div data-rec="banner">{banner}</div>
         </div>
         {/*
           The bottom keeps room for the team console, and for a bar fixed to the bottom when a page has one.
@@ -115,7 +115,7 @@ export function AppShell({
         */}
         <main className="@container/main mx-auto w-full max-w-(--app-width-wide) flex-1 px-app-gutter pt-5 pb-[calc(var(--app-dock-clearance)+var(--app-bottom-bar))] sm:pt-6">{children}</main>
       </div>
-      {dock}
+      <div data-rec="dock" className="contents">{dock}</div>
       {panel}
     </div>
   );

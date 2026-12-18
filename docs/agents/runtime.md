@@ -172,8 +172,9 @@ An agent's lane is what it usually works on, not a limit:
   Selestial AI hand-offs no longer tell the agent to send anything outside its lane elsewhere.
 - **What stays fixed** is enforced in code, not by lane: the Owner's level for each action, approvals and their
   previews, consent and STOP, money and price decisions to the Owner, the person's role and area, the plan, pauses and
-  kill switches, and the narrower scope of a hand-off contract (`allowedActions`). Marketing's own code still never
-  reaches an ad launch or a post (`marketingReadOnly.test.ts`); launching and spending stay with the Owner.
+  kill switches, and the narrower scope of a hand-off contract (`allowedActions`). Marketing publishes and runs
+  campaigns only through `convex/marketingExecution.ts`, under Agent Controls and, for spending, the Owner's ad-spend
+  authorization (`marketingBoundaries.test.ts`, docs/marketing/02-execution.md).
 
 ## Safety
 

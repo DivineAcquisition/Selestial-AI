@@ -28,7 +28,7 @@ import { doNotContact, REVIEW_WAIT, reviewState } from "./gate";
 import { COMMERCIAL_CATEGORIES } from "./settings";
 import { optOutUrl } from "./optout";
 import { nextWindow, zoneFor } from "./schedule";
-import { ANGLES, DEFAULTS, type Angle } from "./spec";
+import { ANGLES, DEFAULTS, GENERAL_RELEASE_AT, type Angle } from "./spec";
 
 const DAY = 24 * 60 * 60 * 1000;
 export const APPROVAL_DAYS = 7;
@@ -257,7 +257,8 @@ export async function closeReview(ctx: MutationCtx, approval: Pick<Doc<"approval
     .withIndex("by_company", (q) => q.eq("companyId", approval.companyId))
     .first();
   if (!settings) return;
-  const approvedNow = outcome !== null && settings.firstEmailApprovedAt === undefined;
+  // A review approved before the general release doesn't count (lib/prospector/gate.ts reviewState): this one replaces it.
+  const approvedNow = outcome !== null && (settings.firstEmailApprovedAt === undefined || settings.firstEmailApprovedAt < GENERAL_RELEASE_AT);
   if (settings.firstReviewApprovalId === approval._id || approvedNow) {
     await ctx.db.patch(settings._id, {
       ...(settings.firstReviewApprovalId === approval._id ? { firstReviewApprovalId: undefined } : {}),

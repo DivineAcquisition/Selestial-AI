@@ -11,6 +11,7 @@ export const KNOWLEDGE_TABS = [
   { id: "review", label: "Needs review", href: `${KNOWLEDGE_ROOT}/review` },
   { id: "usage", label: "Agent usage", href: `${KNOWLEDGE_ROOT}/usage` },
   { id: "sources", label: "Sources", href: `${KNOWLEDGE_ROOT}/sources` },
+  { id: "decisions", label: "Decision review", href: `${KNOWLEDGE_ROOT}/decisions` },
 ] as const;
 
 export const entryPath = (id: string) => `${KNOWLEDGE_ROOT}/${id}`;

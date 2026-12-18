@@ -198,12 +198,31 @@ async function act(ctx: MutationCtx, c: Context): Promise<void> {
       // From another address or one that failed the sender checks: honoured all the same, and a person sees why.
       if (!c.theirs) await taskForPerson(ctx, { org, key: `prospector:reply:${c.message._id}`, title: `${org.name}: an opt-out from another address`, nextAction: `An email from ${c.message.from ?? "another address"} asked not to be contacted, so ${contact.email ?? "the person written to"} was opted out. Check it was meant.`, now });
       return;
+    case "complaint":
+      // Honoured as an opt-out at once, and a person reads it: Prospector never answers a complaint itself.
+      await applyOptOut(ctx, sequence, "reply");
+      await taskForPerson(ctx, { org, key: `prospector:reply:${c.message._id}`, title: `${org.name}: a complaint`, nextAction: `${who} complained about being written to. They were opted out and won't hear from Prospector again. Read it and decide whether to reply yourself.`, now });
+      return;
+    case "wrong_contact":
+      await stopForReply(ctx, c, "replied", `${who} isn't the right contact and named nobody else. A person decides who to write to.`, { coolDown: false });
+      await taskForPerson(ctx, { org, key: `prospector:reply:${c.message._id}`, title: `${org.name}: not the right contact`, nextAction: "Read the reply and decide who, if anyone, Prospector should write to there.", now });
+      return;
     case "not_now":
+    case "renewal_later":
+    case "has_provider":
     case "not_interested": {
       const settings = await settingsOf(ctx, sequence.companyId);
       const days = settings?.limits.coolDownDays ?? DEFAULTS.coolDownDays;
-      const words = reading.category === "not_now" ? `${who} asked to be left for now. Prospector can write again after ${new Date(now + days * DAY).toISOString().slice(0, 10)}.` : `${who} said they aren't interested. Prospector leaves them alone for ${days} days.`;
-      await stopForReply(ctx, c, reading.category === "not_now" ? "replied" : "declined", words);
+      const again = new Date(now + days * DAY).toISOString().slice(0, 10);
+      const words =
+        reading.category === "not_now"
+          ? `${who} asked to be left for now. Prospector can write again after ${again}.`
+          : reading.category === "renewal_later"
+            ? `${who} said their current contract runs for now. Prospector can write again after ${again}; set a reminder nearer their renewal if they named one.`
+            : reading.category === "has_provider"
+              ? `${who} said they already have a cleaning provider. Prospector leaves them alone for ${days} days.`
+              : `${who} said they aren't interested. Prospector leaves them alone for ${days} days.`;
+      await stopForReply(ctx, c, reading.category === "not_now" || reading.category === "renewal_later" ? "replied" : "declined", words);
       // Whatever ended the thread, a business that said no cools down from now.
       await ctx.db.patch(org._id, { coolDownUntil: now + days * DAY, updatedAt: now });
       return;

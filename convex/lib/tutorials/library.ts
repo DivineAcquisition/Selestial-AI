@@ -394,7 +394,7 @@ export const LIBRARY_GUIDES: Tutorial[] = [
     ],
     format: "Your plan, payment method and invoices.",
     limitations: [
-      "Operate is $349 a month. Recruiter is $39 a month. Expand isn't open to new companies.",
+      "Operate is $349 a month. Recruiter is $49 a month. Expand isn't open to new companies.",
       "If your account is locked or cancelled, you can still reach Help & Support for billing questions.",
     ],
     sources: IN_PRODUCT("Plan & usage", "/app/settings/billing?tab=plan"),

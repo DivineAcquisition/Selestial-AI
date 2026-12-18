@@ -5,7 +5,7 @@
  *    and how many companies are on it now.
  *  - Measured: the cost record (aiUsage) for the last 30 days by agent, model, task and plan: known estimated cost, and
  *    the calls whose cost is unknown, never counted as zero.
- *  - Governor: this month's companies by threshold and the latest events (COST_GOVERNOR; off by default).
+ *  - Governor: this month's companies by threshold and the latest events (COST_GOVERNOR; observe by default, "off" turns it off).
  *  - Data quality: what the record is missing.
  *
  * Provider economics are internal: this is a staffQuery with an admin check on the server, and nothing here is returned

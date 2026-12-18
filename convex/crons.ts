@@ -106,9 +106,11 @@ crons.interval("growth: observe paid accounts' onboarding, migration and activat
 crons.daily("growth: record changes in recurring revenue", { hourUTC: 6, minuteUTC: 17 }, internal.growthRevenue.mrrSweepAll, {});
 crons.interval("meta conversions outbox", { minutes: 10 }, internal.metaConversions.sweep, {});
 // Marketing reads what Google and Meta report for launched campaigns (read-only calls), and reviews each one weekly.
-// It recommends; it never pauses, edits or changes the budget of anything in an ad account.
+// The sweep publishes posts at their scheduled time (each checked again first) and pauses a campaign Selestial runs
+// when its ad-spend authorization ends or its emergency stop or limits trip (docs/marketing/02-execution.md).
 crons.interval("marketing reads reported results", { hours: 6 }, internal.marketingReviews.readSweep, {});
 crons.weekly("marketing weekly campaign reviews", { dayOfWeek: "monday", hourUTC: 14, minuteUTC: 23 }, internal.marketingReviews.weeklySweep, {});
+crons.interval("marketing publishes scheduled posts and enforces ad-spend limits", { minutes: 5 }, internal.marketingExecution.sweep, {});
 // Prospector: a research batch whose worker vanished, or that waited on a source or a limit, goes on; open charges a vanished worker left are released.
 crons.interval("prospector research batches recover", { minutes: 10 }, internal.prospectorWork.sweep, {});
 // Prospector's emails that are due, inside each recipient's sending hours and the mailbox's daily limit.
@@ -120,7 +122,7 @@ crons.interval("plan payments: check processing and unconfirmed payments with St
 // The early-user offer: unpaid reservations give their place back, the one reminder 30 days before, and the move to $349 at month 12.
 crons.interval("early-user offer: reservations, reminder and month-12 move", { hours: 1 }, internal.earlyOffer.sweep, {});
 crons.interval("retention offers: confirm discounts Stripe didn't answer about", { hours: 1 }, internal.cancellation.sweep, {});
-crons.interval("Recruiter introductory month: abandoned checkouts and the move to $39", { hours: 1 }, internal.recruiterOffer.sweep, {});
+crons.interval("Recruiter introductory month: abandoned checkouts and the move to $49", { hours: 1 }, internal.recruiterOffer.sweep, {});
 // Founding Partner grants: the one reminder 30 days before the complimentary months end, and ending the plan at the end (no charge).
 crons.interval("founding partner grants: reminder and end of complimentary access", { hours: 1 }, internal.foundingPartners.sweep, {});
 crons.interval("messaging charges settle and recover", { minutes: 5 }, internal.messagingBilling.sweep, {});

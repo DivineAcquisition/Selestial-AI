@@ -66,11 +66,11 @@ describe("recruiter offer while Recruiter Free is on", () => {
   it("leads with free access and does not show the monthly price", () => {
     const hero = freeHtml.slice(freeHtml.indexOf('id="recruiter-hero"'), freeHtml.indexOf('id="problem"'));
     expect(hero).toContain("Start free.");
-    expect(hero).not.toContain("$39");
+    expect(hero).not.toContain("$49");
     expect(hero).not.toContain("/month");
     expect(freeHtml).toContain(">Free<");
+    expect(freeHtml).not.toContain("$49");
     expect(freeHtml).not.toContain("$39");
-    expect(freeHtml).not.toContain("$29");
     expect(freeHtml).toContain("150 Selestial Credits a month, no card.");
   });
 

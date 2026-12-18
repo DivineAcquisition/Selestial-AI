@@ -35,7 +35,7 @@ export const isPaused = (state: AccessState) => !state.ok && state.code === "pau
 
 export const MARKETING_PATH = "/app/agents/marketing";
 export const campaignPath = (id: string) => `${MARKETING_PATH}/campaigns/${id}`;
-export const MARKETING_LEAD = "Prepares campaigns, launch packages and content from your own records. You approve the work and launch it yourself: Selestial never publishes, turns on or spends on ads.";
+export const MARKETING_LEAD = "Prepares campaigns and content from your own records. You approve the work. Approved posts can be published to places you connect, and approved Google Search campaigns run only inside an ad-spend authorization you give. What it may do alone is set in Agent Controls.";
 export const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 export const dollars = (cents: number | null | undefined) => (cents === null || cents === undefined ? "—" : `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: cents % 100 === 0 ? 0 : 2, maximumFractionDigits: 2 })}`);
 
@@ -59,7 +59,7 @@ export function CampaignStatePill({ state, words, className }: { state: Campaign
 export function PlatformPill({ platform, now }: { platform: CampaignRow["platform"]; now?: number | null }) {
   const at = platform.checkedAt ?? null;
   return (
-    <span className="inline-flex h-6 items-center gap-1.5 rounded-full border border-dashed border-border bg-background px-2.5 text-xs text-muted-foreground whitespace-nowrap" title="What the ad platform reports, read only. Selestial never changes it.">
+    <span className="inline-flex h-6 items-center gap-1.5 rounded-full border border-dashed border-border bg-background px-2.5 text-xs text-muted-foreground whitespace-nowrap" title="What the ad platform reports. Selestial never edits these figures.">
       <span className="font-medium text-strong">Platform:</span> {platform.words}
       {at && now ? <span className="text-muted-foreground">· {ageWords(now - at)}</span> : null}
     </span>
@@ -190,7 +190,7 @@ export function ManualLaunchNote({ className }: { className?: string }) {
   return (
     <p className={cn("flex items-start gap-2 rounded-xl border border-border bg-muted/40 px-3.5 py-2.5 text-xs text-muted-foreground", className)}>
       <Hand className="mt-0.5 size-3.5 shrink-0 text-strong" aria-hidden />
-      <span>Marketing prepares the work; you launch it. Selestial never creates, turns on, pauses or pays for anything in your ad accounts, and never posts for you.</span>
+      <span>Marketing prepares the work and you approve it. It publishes or runs ads only where you connected an account, as Agent Controls allow, and spends only inside an ad-spend authorization from the Owner. You can still launch anything yourself from the package.</span>
     </p>
   );
 }

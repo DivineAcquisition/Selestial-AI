@@ -6,10 +6,11 @@
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { Executor } from "./googleWork";
+import type { Claim } from "./marketingExecution";
 import { campaignProblem, draftCopy } from "./lib/google/adDrafts";
 import { readStoredFile } from "./lib/files/read";
-import { campaignByName, campaignGaps, createPausedCampaign, customerId, localServicesLeads, lsaSince, performance, setCampaignStatus, suggestGeoTargets } from "./lib/google/ads";
-import { getReview, reply, reviewParent, reviews as listReviews, starsOf } from "./lib/google/business";
+import { campaignBudget, campaignByName, campaignGaps, createPausedCampaign, customerId, localServicesLeads, lsaSince, performance, setBudgetAmount, setCampaignStatus, suggestGeoTargets } from "./lib/google/ads";
+import { createLocalPost, getReview, recentLocalPosts, reply, reviewParent, reviews as listReviews, starsOf } from "./lib/google/business";
 import { deleteEvent, draftHash, upsertEvent } from "./lib/google/calendar";
 import { ingest } from "./lib/google/datamanager";
 import { downloadBytes, downloadForKnowledge, DOCX, findByKey, FOLDER, getFile, GOOGLE_DOC, GOOGLE_SHEET, listChildren, markdownToHtml, revisionOf, toCsv, upload } from "./lib/google/drive";
@@ -318,6 +319,77 @@ const adsActivate: Executor = async (ctx, { token, payload }) => {
   return { result: { campaign: live.resourceName, status: "ENABLED" }, providerRef: live.resourceName };
 };
 
+/**
+ * Marketing's update post on the Business Profile location (convex/marketingExecution.ts). Checked again first; a
+ * post whose answer was lost is looked for before posting again, so it never appears twice.
+ */
+const marketingPost: Executor = async (ctx, { token, payload, reconcile }) => {
+  const t = need(token);
+  const actionId = str(payload.actionId, "a step") as Id<"marketingActions">;
+  const claimed: Claim = await ctx.runMutation(internal.marketingExecution.claim, { actionId, part: "business" });
+  if (!claimed.ok || claimed.kind !== "business") return { outcome: "cancelled", error: claimed.ok ? "Not a Business Profile post." : claimed.why };
+  const flat = (text?: string) => (text ?? "").trim().split(/\s+/).join(" ");
+  if (reconcile) {
+    const found = (await recentLocalPosts(t, claimed.parent)).find((p) => flat(p.summary) === flat(claimed.caption) && Date.parse(p.createTime ?? "") >= claimed.since - 60_000);
+    if (found) {
+      await ctx.runMutation(internal.marketingExecution.targetResult, { actionId, target: "google_business", state: "published", externalId: found.name, ...(found.searchUrl ? { url: found.searchUrl } : {}) });
+      return { result: { published: true, reconciled: true }, providerRef: found.name };
+    }
+  }
+  try {
+    const post = await createLocalPost(t, claimed.parent, { summary: claimed.caption, ...(claimed.photoUrl ? { photoUrl: claimed.photoUrl } : {}) });
+    if (!post.name) throw new GoogleError("uncertain", "Google didn't return the post.");
+    await ctx.runMutation(internal.marketingExecution.targetResult, { actionId, target: "google_business", state: "published", externalId: post.name, ...(post.searchUrl ? { url: post.searchUrl } : {}) });
+    return { result: { published: true }, providerRef: post.name };
+  } catch (error) {
+    if (final(error)) await ctx.runMutation(internal.marketingExecution.targetResult, { actionId, target: "google_business", state: "failed", problem: (error as GoogleError).message });
+    throw error;
+  }
+};
+
+/**
+ * Marketing turning a campaign it created on, back on, off, or to a new daily budget (convex/marketingExecution.ts).
+ * Checked again first, including the ad-spend authorization. Each change reads the campaign and sets the state
+ * wanted, so a retry after a lost answer finds it done instead of changing it twice.
+ */
+const marketingAds: Executor = async (ctx, { token, payload }) => {
+  const t = need(token);
+  const dev = developer();
+  const actionId = str(payload.actionId, "a step") as Id<"marketingActions">;
+  const claimed: Claim = await ctx.runMutation(internal.marketingExecution.claim, { actionId, part: "ads" });
+  if (!claimed.ok || claimed.kind !== "ads") return { outcome: "cancelled", error: claimed.ok ? "Not a campaign change." : claimed.why };
+  const login = claimed.loginCustomerId ?? undefined;
+  const micros = claimed.dailyCents * 10_000;
+  const done = (detail: string, status: "ENABLED" | "PAUSED", dailyCents?: number) => ctx.runMutation(internal.marketingExecution.adsResult, { actionId, ok: true, detail, status, ...(dailyCents ? { dailyCents } : {}) });
+  const refused = async (detail: string) => {
+    await ctx.runMutation(internal.marketingExecution.adsResult, { actionId, ok: false, detail });
+    return { outcome: "failed" as const, error: detail };
+  };
+  const live = await campaignBudget(t, dev, claimed.accountId, claimed.resourceName, login);
+  if (!live) return refused("The campaign is not in Google Ads any more.");
+  const status = live.status === "ENABLED" ? "ENABLED" : "PAUSED";
+  if (claimed.step === "pause") {
+    if (live.status !== "PAUSED") await setCampaignStatus(t, dev, claimed.accountId, claimed.resourceName, "PAUSED", login);
+    await done("Google Ads confirmed the campaign is paused.", "PAUSED");
+    return { result: { campaign: claimed.resourceName, status: "PAUSED" }, providerRef: claimed.resourceName };
+  }
+  if (claimed.step === "adjust_budget") {
+    if (live.amountMicros !== micros) await setBudgetAmount(t, dev, claimed.accountId, live.budget, micros, login);
+    await done(`Google Ads confirmed the daily budget is $${(claimed.dailyCents / 100).toFixed(2)}.`, status, claimed.dailyCents);
+    return { result: { campaign: claimed.resourceName, dailyCents: claimed.dailyCents }, providerRef: claimed.resourceName };
+  }
+  if (live.status !== "ENABLED") {
+    // A campaign missing an ad, keywords or locations would spend on nothing useful: it stays paused.
+    const gaps = await campaignGaps(t, dev, claimed.accountId, claimed.resourceName, login);
+    if (gaps.length) return refused(`Not turned on: in Google Ads this campaign is missing ${gaps.join(", ")}. It stays paused.`);
+    // It runs at the budget authorized, whatever the account says now.
+    if (live.amountMicros !== micros) await setBudgetAmount(t, dev, claimed.accountId, live.budget, micros, login);
+    await setCampaignStatus(t, dev, claimed.accountId, claimed.resourceName, "ENABLED", login);
+  }
+  await done(`Google Ads confirmed the campaign is running at $${(claimed.dailyCents / 100).toFixed(2)} a day.`, "ENABLED", claimed.dailyCents);
+  return { result: { campaign: claimed.resourceName, status: "ENABLED" }, providerRef: claimed.resourceName };
+};
+
 const adsSnapshot: Executor = async (ctx, { job, token, payload }) => {
   const t = need(token);
   const account = str(payload.accountId, "an ad account");
@@ -467,6 +539,8 @@ export const EXECUTORS: Record<Doc<"googleJobs">["kind"], Executor> = {
   business_watch: businessWatch,
   ads_campaign: adsCampaign,
   ads_activate: adsActivate,
+  marketing_post: marketingPost,
+  marketing_ads: marketingAds,
   ads_snapshot: adsSnapshot,
   marketing_results: marketingResultsRead,
   marketing_keywords: marketingKeywords,

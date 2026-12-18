@@ -161,7 +161,7 @@ describe("plan and usage", () => {
       </CompanyProvider>,
     );
     expect(html).toContain("$299<");
-    expect(html).not.toContain("$499");
+    expect(html).not.toContain("$699");
     expect(html).not.toContain("Expand");
     expect(html).toContain("available for your account yet");
     expect(html).not.toContain("deployment");
@@ -169,6 +169,48 @@ describe("plan and usage", () => {
     expect(html).not.toContain("Included when released");
     expect(html).toContain("not available yet");
     expect(html).not.toMatch(/Choose Operate|Choose Expand|Add \d|Confirm and pay/);
+  });
+});
+
+describe("the early-user price", () => {
+  const plans = [
+    { id: "essentials", name: "Launch", monthlyCents: 12900, positioning: "", summary: "", onSale: true },
+    { id: "operate", name: "Operate", monthlyCents: 29900, positioning: "", summary: "", onSale: true },
+  ];
+  const card = (html: string, id: string) => html.slice(html.indexOf(`aria-labelledby="plan-card-${id}"`)).split("</section>")[0];
+
+  it("is shown on Operate only, never on Launch", () => {
+    search = "tab=plan";
+    data["billing:planAndUsage"] = { connected: true, env: "sandbox", problem: null, rateCard: null, plan: null, catalog: { plans, bothInclude: [], agents: [], features: [] }, account: null, usage: [], recent: [], topUps: { packs: [], validity: "", consumption: "" }, pendingIntent: null, operateTrialDays: null, holidayOffer: null, operateOffer: null };
+    for (const offer of [
+      { kind: "available", placesLeft: 20, places: 25, monthlyCents: 19900, fullCents: 29900, months: 12 },
+      { kind: "reserved", until: Date.UTC(2026, 11, 20), monthlyCents: 19900, fullCents: 29900, months: 12 },
+    ]) {
+      data["earlyOffer:mine"] = offer;
+      const html = renderToStaticMarkup(
+        <CompanyProvider company={{ companyId, name: "Elm", timezone: "UTC", role: "owner" }}>
+          <PlanBilling />
+        </CompanyProvider>,
+      );
+      const launch = card(html, "essentials");
+      const operate = card(html, "operate");
+      expect(launch).toContain("$129<");
+      expect(launch).not.toMatch(/Early-user|\$199|line-through|first 12 months/);
+      expect(operate).toContain("Early-user plan");
+      expect(operate).toContain("$199<");
+      expect(operate).toContain("For your first 12 months, then $299.");
+    }
+    // With no place open, Operate shows its own price too.
+    data["earlyOffer:mine"] = { kind: "none" };
+    const html = renderToStaticMarkup(
+      <CompanyProvider company={{ companyId, name: "Elm", timezone: "UTC", role: "owner" }}>
+        <PlanBilling />
+      </CompanyProvider>,
+    );
+    expect(html).not.toMatch(/Early-user|\$199/);
+    expect(card(html, "operate")).toContain("$299<");
+    delete data["earlyOffer:mine"];
+    search = "";
   });
 });
 
@@ -381,7 +423,7 @@ describe("the Messaging tab", () => {
       catalog: {
         plans: [
           { id: "operate", name: "Operate", monthlyCents: 29900, positioning: "", summary: "", onSale: true },
-          { id: "recruiter", name: "Recruiter", monthlyCents: 3900, positioning: "", summary: "Recruiter-only access.", onSale: false },
+          { id: "recruiter", name: "Recruiter", monthlyCents: 4900, positioning: "", summary: "Recruiter-only access.", onSale: false },
         ],
         bothInclude: [],
         agents: [agent("sales", "Sales", false), agent("recruiter", "Recruiter", true), agent("dispatch", "Dispatch", false)],

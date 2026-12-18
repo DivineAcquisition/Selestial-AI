@@ -1,6 +1,8 @@
 /**
  * The Marketing agent (docs/marketing/00-architecture.md): it creates demand the company can profitably serve.
- * It prepares the work; the Owner launches it. Nothing here publishes, spends or posts.
+ * It prepares the work. Since the Owner's decision of December 18, 2026 it may also publish approved posts and run
+ * approved Google Search campaigns, each only as Agent Controls allow and, for spending, only within the Owner's
+ * ad-spend authorization (docs/marketing/02-execution.md).
  *
  * Marketing owns its plans, not the records it reads. Services, areas, capacity, inquiries, bookings, jobs and
  * reviews stay where they live; these tables point at them and keep what Marketing prepared, read or was told.
@@ -18,6 +20,11 @@
  *  - marketingHandoffs: a question handed to another agent, as a record with its result.
  *  - marketingConnections: the Meta ad account connection (read-only, ads_read). Google uses its own.
  *  - marketingImports: a results or lead file someone imported, with what was kept and why rows were not.
+ *  - marketingAdAuthorizations: the Owner's written ad-spend authorization for one campaign version.
+ *  - marketingActions: every external step Marketing takes or proposes (publish, create paused, turn on, pause,
+ *    budget), with what changed, from what, why, on whose authority, and what the platform confirmed.
+ *  - marketingPublishConnections: a Facebook Page (and its Instagram account) connected for publishing. Separate
+ *    from the read-only Meta ad account connection: connecting one never grants the other.
  */
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
@@ -53,6 +60,26 @@ export type Step = typeof stepValidator.type;
 
 export const RESULT_SOURCES = ["google", "meta", "manual", "import"] as const;
 export type ResultSource = (typeof RESULT_SOURCES)[number];
+
+export const ACTION_KINDS = ["publish_post", "create_paused", "activate", "resume", "pause", "adjust_budget"] as const;
+export type MarketingActionKind = (typeof ACTION_KINDS)[number];
+export const ACTION_STATES = ["awaiting_approval", "scheduled", "queued", "running", "done", "failed", "cancelled", "uncertain"] as const;
+export type MarketingActionState = (typeof ACTION_STATES)[number];
+export const PUBLISH_TARGETS = ["facebook", "instagram", "google_business"] as const;
+export type PublishTarget = (typeof PUBLISH_TARGETS)[number];
+export const PAUSED_BY = ["marketing", "person", "stop_advertising", "emergency"] as const;
+
+export const spendTermsValidator = v.object({
+  dailyCents: v.number(),
+  minDailyCents: v.number(),
+  monthlyCents: v.number(),
+  totalCents: v.number(),
+  startsAt: v.number(),
+  endsAt: v.number(),
+  operations: v.array(v.union(v.literal("activate"), v.literal("resume"), v.literal("adjust_budget"))),
+  stopAtCostPerLeadCents: v.optional(v.number()),
+  stopAfterSpendCents: v.optional(v.number()),
+});
 
 export const marketingTables = {
   marketingSetups: defineTable({
@@ -116,6 +143,22 @@ export const marketingTables = {
     endedAt: v.optional(v.number()),
     endedBy: v.optional(v.id("members")),
     archivedAt: v.optional(v.number()),
+    /**
+     * A campaign Selestial created in the ad account (convex/marketingExecution.ts): the Google Ads draft it went
+     * through, the daily budget it runs at, and who last paused it. Absent for one a person launched themselves.
+     */
+    execution: v.optional(
+      v.object({
+        platform: v.literal("google"),
+        googleDraftId: v.id("googleAdDrafts"),
+        versionId: v.id("marketingCampaignVersions"),
+        state: v.union(v.literal("creating"), v.literal("paused"), v.literal("active"), v.literal("failed")),
+        dailyCents: v.number(),
+        pausedBy: v.optional(literals(PAUSED_BY)),
+        everRan: v.boolean(),
+        updatedAt: v.number(),
+      }),
+    ),
     /** What Meta or Google last reported, with when and from where. Never written from Selestial's own status. */
     platform: v.object({ status: literals(PLATFORM_STATUSES), source: v.union(v.literal("google"), v.literal("meta"), v.literal("none")), checkedAt: v.optional(v.number()), detail: v.optional(v.string()) }),
     /** The campaign this one was duplicated from, for another channel. */
@@ -237,10 +280,23 @@ export const marketingTables = {
     revision: v.number(),
     approvedBy: v.optional(v.id("members")),
     approvedAt: v.optional(v.number()),
-    /** Set when a person says they posted it, with the link they give. Selestial never posts. */
+    /** Set when a person says they posted it, with the link they give, or when a platform confirmed Selestial's post. */
     postedAt: v.optional(v.number()),
     postedBy: v.optional(v.id("members")),
     postedUrl: v.optional(v.string()),
+    /**
+     * Publishing through Selestial (convex/marketingExecution.ts): where, when it is scheduled, and per target what
+     * the platform confirmed. A target shows as published only with the platform's id for the post.
+     */
+    publishing: v.optional(
+      v.object({
+        targets: v.array(literals(PUBLISH_TARGETS)),
+        scheduledFor: v.optional(v.number()),
+        /** The revision approved for publishing: an edit after this stops it. */
+        revision: v.number(),
+        results: v.array(v.object({ target: literals(PUBLISH_TARGETS), state: v.union(v.literal("published"), v.literal("failed"), v.literal("uncertain")), externalId: v.optional(v.string()), url: v.optional(v.string()), at: v.number(), problem: v.optional(v.string()) })),
+      }),
+    ),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
@@ -351,6 +407,95 @@ export const marketingTables = {
     .index("by_state", ["stateHash"])
     .index("by_confirm", ["confirmHash"])
     .index("by_status", ["status"]),
+
+  marketingAdAuthorizations: defineTable({
+    companyId: v.id("companies"),
+    campaignId: v.id("marketingCampaigns"),
+    /** The approved version it covers. Approving another version supersedes it. */
+    versionId: v.id("marketingCampaignVersions"),
+    platform: v.literal("google"),
+    accountId: v.string(),
+    terms: spendTermsValidator,
+    /** The terms as the Owner read them, word for word. */
+    summary: v.string(),
+    key: v.string(),
+    state: v.union(v.literal("active"), v.literal("revoked"), v.literal("expired"), v.literal("superseded"), v.literal("stopped")),
+    authorizedBy: v.id("members"),
+    authorizedAt: v.number(),
+    endedAt: v.optional(v.number()),
+    endedBy: v.optional(actorValidator),
+    endedWhy: v.optional(v.string()),
+  })
+    .index("by_campaign_state", ["companyId", "campaignId", "state"])
+    .index("by_company_state", ["companyId", "state"])
+    .index("by_state_end", ["state", "terms.endsAt"]),
+
+  marketingActions: defineTable({
+    companyId: v.id("companies"),
+    kind: literals(ACTION_KINDS),
+    /** The permission it runs under. */
+    permission: v.string(),
+    /** One per step: a retry, a second click or a second agent turn finds this row instead of acting twice. */
+    key: v.string(),
+    campaignId: v.optional(v.id("marketingCampaigns")),
+    contentItemId: v.optional(v.id("marketingContentItems")),
+    /** What the step was prepared against (a content revision, a version id and budget): a change since stops it. */
+    stamp: v.string(),
+    targets: v.optional(v.array(literals(PUBLISH_TARGETS))),
+    /** The daily budget the campaign runs at after this step (for a step on a campaign). */
+    dailyCents: v.optional(v.number()),
+    previous: v.optional(v.string()),
+    next: v.optional(v.string()),
+    /** Why, in words, and the figures that support it. */
+    reason: v.string(),
+    metrics: v.optional(v.string()),
+    expected: v.optional(v.string()),
+    /** Whose authority it ran on: the level, the approval, the ad-spend authorization. */
+    authority: v.object({ level: v.optional(v.string()), approvalId: v.optional(v.id("approvals")), authorizationId: v.optional(v.id("marketingAdAuthorizations")), decidedBy: v.optional(v.id("members")) }),
+    requestedBy: actorValidator,
+    /** For a pause: who or what asked for it. A campaign Marketing paused itself is the only kind it may resume. */
+    cause: v.optional(literals(PAUSED_BY)),
+    state: literals(ACTION_STATES),
+    runAt: v.optional(v.number()),
+    attempts: v.number(),
+    /** What the platform confirmed, or why it didn't happen. */
+    result: v.optional(v.string()),
+    actual: v.optional(v.string()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+    doneAt: v.optional(v.number()),
+  })
+    .index("by_company_key", ["companyId", "key"])
+    .index("by_company_created", ["companyId", "createdAt"])
+    .index("by_company_state", ["companyId", "state", "createdAt"])
+    .index("by_campaign", ["companyId", "campaignId", "createdAt"])
+    .index("by_state_run", ["state", "runAt"]),
+
+  marketingPublishConnections: defineTable({
+    companyId: v.id("companies"),
+    provider: v.literal("meta_pages"),
+    status: v.union(v.literal("connecting"), v.literal("connected"), v.literal("needs_attention"), v.literal("disconnected")),
+    stateHash: v.optional(v.string()),
+    stateExpiresAt: v.optional(v.number()),
+    confirmHash: v.optional(v.string()),
+    pendingUntil: v.optional(v.number()),
+    returnOrigin: v.optional(v.string()),
+    metaUser: v.optional(v.object({ id: v.string(), name: v.string() })),
+    /** The person's long-lived token, sealed to this connection. Page tokens are asked for when publishing. */
+    sealedToken: v.optional(v.string()),
+    tokenExpiresAt: v.optional(v.number()),
+    scopes: v.array(v.string()),
+    pages: v.array(v.object({ id: v.string(), name: v.string(), instagramId: v.optional(v.string()), instagramName: v.optional(v.string()) })),
+    pageId: v.optional(v.string()),
+    problem: v.optional(v.string()),
+    connectedBy: v.optional(v.id("members")),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_company_status", ["companyId", "status"])
+    .index("by_company", ["companyId"])
+    .index("by_state", ["stateHash"])
+    .index("by_confirm", ["confirmHash"]),
 
   marketingImports: defineTable({
     companyId: v.id("companies"),
