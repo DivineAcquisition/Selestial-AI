@@ -62,6 +62,11 @@ const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(
 export const HERO = {
   eyebrow: "For cleaning company owners",
   headline: "Run your cleaning business without carrying every role yourself.",
+  /**
+   * The headline as the ads set it: the problem in grey, then the promise, its last part in the violet gradient.
+   * `strong` and `accent` together are `headline`, word for word.
+   */
+  headlineParts: { muted: "Leads. Call-outs. Hiring.", strong: "Run your cleaning business", accent: "without carrying every role yourself." },
   supporting:
     "AI agents handle the follow-ups, coordination, and daily work across your business—using your records, following your standards, and bringing you the decisions that matter.",
   primaryCta: PRIMARY_CTA.label,
@@ -625,4 +630,14 @@ export const FOOTER = {
   tagline: TAGLINE,
   note: "Product pictures on this site are examples with fictional names, figures and records.",
   availability: `${PLAN_FACTS.name} includes ${listNames(includedNames)}. ${listNames(bonusNames)} ${bonusNames.length === 1 ? "is" : "are"} included for early users.`,
+} as const;
+
+/** The agents as the "How the agents actually work" ads show them (src/components/app/billing/agent-card.tsx). */
+export const AGENT_CARDS = {
+  id: "how-agents-work",
+  eyebrow: "Product breakdown",
+  headline: { strong: "How the agents", accent: "actually work." },
+  lead: "Each agent has one job, works from your records and acts only at the level you set for it.",
+  agents: ["sales", "dispatch", "recruiter", "retention", "customer-care", "marketing"] as const,
+  levels: "You choose: Ask me first, or Act and notify me.",
 } as const;

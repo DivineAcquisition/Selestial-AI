@@ -6,6 +6,7 @@ import { useCallback, useState } from "react";
 import { Logo, LogoMark } from "@/components/brand/logo";
 import { BorderBeam } from "@/components/ui/border-beam";
 import { Check, Hand, X } from "@/components/icons";
+import { Star } from "@/components/app/billing/paywall-art";
 import { cn } from "@/lib/utils";
 
 /** Where one step of the work stands. "needs_you" is a step waiting on the person at the keyboard. */
@@ -110,6 +111,10 @@ function AgentPanel({ steps, events }: { steps: TraceStep[]; events: TraceEvent[
   const done = steps.filter((row) => row.state === "done").length;
   return (
     <aside className="auth-panel hidden w-[44%] max-w-[560px] shrink-0 flex-col justify-between p-10 lg:flex xl:p-12" aria-label="Progress">
+      <Star className="top-[7%] right-[12%] size-7 text-white drop-shadow-[0_0_14px_rgba(255,255,255,0.85)]" />
+      <Star className="top-[14%] right-[26%] size-2.5 text-white/75" />
+      <Star className="right-[9%] bottom-[30%] size-3 text-white/70" />
+      <Star className="bottom-[12%] left-[46%] size-2 text-white/60" />
       <div className="grid gap-5">
         <div className="auth-glass rounded-2xl p-5">
           <div className="flex items-center justify-between gap-3">
@@ -164,7 +169,10 @@ function AgentPanel({ steps, events }: { steps: TraceStep[]; events: TraceEvent[
         </div>
       </div>
       <div className="mt-10">
-        <p className="font-heading text-2xl leading-snug tracking-tight text-white">Your business shouldn’t wait on you for everything.</p>
+        <p className="font-heading text-[1.7rem] leading-tight font-bold tracking-tight text-white">
+          Your business shouldn’t wait{" "}
+          <span className="bg-[linear-gradient(95deg,#D6CCFF,#9A88FC_50%,#C3B6FE)] bg-clip-text text-transparent">on you for everything.</span>
+        </p>
         <p className="mt-3 max-w-sm text-sm leading-relaxed text-white/65">You set the standards. Your team starts on review: nothing reaches a customer or a cleaner until you approve it.</p>
       </div>
     </aside>
@@ -207,7 +215,10 @@ export function AuthShell({ eyebrow, title, lead, steps, events, children, below
             {working ? <BorderBeam size={90} duration={4} borderWidth={2} colorFrom="#6838ef" colorTo="#b39eff" /> : null}
             <AgentLine steps={steps} />
             <CompactTrace steps={steps} />
-            <p className="text-[11px] font-semibold tracking-[0.16em] text-[#5126c7] uppercase">{eyebrow}</p>
+            <p className="inline-flex items-center gap-2 text-[11px] font-semibold tracking-[0.16em] text-[#5126c7] uppercase">
+              <span aria-hidden className="size-2.5 rounded-[3px] bg-gradient-to-br from-[#9C7DFF] to-[#3E2A9E]" />
+              {eyebrow}
+            </p>
             <h1 className="mt-2 font-heading text-[1.65rem] leading-tight tracking-tight text-[#211a35]">{title}</h1>
             {lead ? <p className="mt-2 text-sm leading-relaxed text-[#667085]">{lead}</p> : null}
             <div className="mt-6">{children}</div>

@@ -2932,11 +2932,12 @@ html[data-calm="true"] .work-hero-halo-on {
 /* ---------- Sign-in screens ----------
    A calm page with one focused form, and beside it a dark panel that shows the work as it happens.
    The panel's colours are literal: it is Deep Plum in both themes, like a console. */
+/* The ads' page: near-white with a lavender haze, strongest at the top right. */
 .auth-page {
-  background-color: #f8f9fc;
+  background-color: #fcfbff;
   background-image:
-    radial-gradient(60rem 36rem at 105% -10%, rgba(104, 56, 239, 0.1), transparent 60%),
-    radial-gradient(40rem 28rem at -10% 110%, rgba(104, 56, 239, 0.06), transparent 60%);
+    radial-gradient(60rem 36rem at 105% -10%, rgba(156, 125, 255, 0.3), transparent 62%),
+    radial-gradient(40rem 28rem at -10% 110%, rgba(201, 184, 255, 0.28), transparent 62%);
 }
 
 .auth-card {
@@ -2953,22 +2954,21 @@ html[data-calm="true"] .work-hero-halo-on {
   isolation: isolate;
   overflow: hidden;
   color: #e9e4ff;
+  /* The ads' dark aura (src/components/app/billing/paywall-art.tsx AURA_DARK). */
   background:
-    radial-gradient(34rem 24rem at 85% 0%, rgba(104, 56, 239, 0.55), transparent 62%),
-    radial-gradient(28rem 22rem at 0% 100%, rgba(81, 38, 199, 0.5), transparent 60%),
-    #1a1430;
+    radial-gradient(38% 55% at 56% 32%, rgba(76, 52, 214, 0.95) 0%, rgba(52, 34, 160, 0.6) 45%, transparent 78%),
+    radial-gradient(22% 60% at 104% 22%, #d6c9ff 0%, rgba(168, 140, 255, 0.75) 40%, transparent 85%),
+    radial-gradient(30% 40% at 100% 100%, rgba(110, 72, 240, 0.55) 0%, transparent 80%),
+    linear-gradient(90deg, #06051a 0%, #0c0a2a 45%, #120e3a 100%);
 }
 
+/* A soft blur over the aura so its edges melt, as in the ads. */
 .auth-panel::before {
   content: "";
   position: absolute;
   inset: 0;
   z-index: -1;
-  background-image:
-    linear-gradient(rgba(233, 228, 255, 0.06) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(233, 228, 255, 0.06) 1px, transparent 1px);
-  background-size: 32px 32px;
-  mask-image: radial-gradient(ellipse at 60% 30%, #000 20%, transparent 75%);
+  backdrop-filter: blur(24px);
 }
 
 .auth-glass {
