@@ -1,9 +1,9 @@
 /**
  * @vitest-environment edge-runtime
  *
- * Self-serve starts (the Owner's decisions of December 10, 2026): Recruiter Free (no card, a monthly credit cap, an
- * upgrade at the cap), the card-required 14-day Operate trial, and scheduled agent work refused to a company with no
- * plan once billing is live. Against the Autumn stand-in (tests/fakeAutumn.ts).
+ * Self-serve starts (the Owner's decisions of December 10, 2026): Recruiter Free (a monthly credit cap, an upgrade at
+ * the cap), and scheduled agent work refused to a company with no plan once billing is live. The Operate trial was
+ * retired on December 18, 2026. The card check every plan start needs is in billingCardCheck.test.ts. Against the Autumn stand-in (tests/fakeAutumn.ts).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -15,7 +15,6 @@ import { agentMayAct, planRequired } from "./lib/billing/access";
 import { FREE_CAP_WORDS, planIdFromAutumn, monthlyCentsOf } from "./lib/billing/catalog";
 import { plannedCatalog } from "../billing/catalog.plan";
 
-const DAY = 86_400_000;
 const settle = (t: T) => t.finishAllScheduledFunctions(vi.runAllTimers);
 const calls = (path: string) => billing.state.calls.filter((call) => call.path === path);
 
@@ -117,45 +116,21 @@ describe("self-serve starts", () => {
     });
   });
 
-  describe("the 14-day Operate trial", () => {
-    it("sends a card-required trial with a first Operate purchase, charges nothing today, and shows when it ends", async () => {
+  describe("the retired Operate trial", () => {
+    it("sends no trial with any Operate purchase, even with the old switch on: the plan is charged from day one", async () => {
       const t = start();
       delete process.env.EARLY_OFFER;
       const owner = await stranger(t, "owner-trial", true);
-      expect(await owner.as.query(api.billing.planAndUsage, { companyId: owner.companyId })).toMatchObject({ operateTrialDays: 14 });
+      expect(await owner.as.query(api.billing.planAndUsage, { companyId: owner.companyId })).toMatchObject({ operateTrialDays: null });
       const intentId = await owner.as.mutation(api.billing.startPlanChange, { companyId: owner.companyId, plan: "operate" });
       await settle(t);
-      expect(await owner.as.query(api.billing.intent, { companyId: owner.companyId, intentId })).toMatchObject({ trialDays: 14, preview: { dueNowCents: 0 } });
+      expect(await owner.as.query(api.billing.intent, { companyId: owner.companyId, intentId })).toMatchObject({ trialDays: null, preview: { dueNowCents: 34900 } });
       await owner.as.mutation(api.billing.confirmIntent, { companyId: owner.companyId, intentId });
       await settle(t);
-      expect(calls("/v1/billing.attach").at(-1)!.body).toMatchObject({ plan_id: "operate", free_trial: { duration_length: 14, duration_type: "day", card_required: true, on_end: "bill" } });
+      expect(calls("/v1/billing.attach").at(-1)!.body).toMatchObject({ plan_id: "operate" });
+      expect(calls("/v1/billing.attach").at(-1)!.body.free_trial).toBeUndefined();
       const usage = await owner.as.query(api.billing.planAndUsage, { companyId: owner.companyId });
-      expect(usage).toMatchObject({ plan: "operate", operateTrialDays: null, account: { subscription: { trialEndsAt: expect.any(Number) } } });
-      expect(Math.abs(usage.connected && usage.account ? usage.account.subscription.trialEndsAt! - (NOW + 14 * DAY) : DAY)).toBeLessThan(60_000);
-      expect(billing.customerFor(`company_${owner.companyId}`).invoices).toHaveLength(0);
-    });
-
-    it("is once per company: none after a paid full plan, none while switched off, and not with the early-user price", async () => {
-      const t = start();
-      delete process.env.EARLY_OFFER;
-      const before = await company(t, "owner-before", "Before Cleaning");
-      billing.seed(before.companyId, { plan: null, invoices: [{ id: "inv_old", plan_ids: ["operate"], status: "paid", total: 299, currency: "usd", created_at: NOW - 90 * DAY, hosted_invoice_url: null }] });
-      await t.action(internal.billing.syncCompany, { companyId: before.companyId });
-      expect(await before.as.query(api.billing.planAndUsage, { companyId: before.companyId })).toMatchObject({ operateTrialDays: null });
-      const intentId = await before.as.mutation(api.billing.startPlanChange, { companyId: before.companyId, plan: "operate" });
-      await settle(t);
-      expect(await before.as.query(api.billing.intent, { companyId: before.companyId, intentId })).toMatchObject({ trialDays: null, preview: { dueNowCents: 34900 } });
-
-      delete process.env.OPERATE_TRIAL;
-      const off = await stranger(t, "owner-off", true);
-      expect(await off.as.query(api.billing.planAndUsage, { companyId: off.companyId })).toMatchObject({ operateTrialDays: null });
-
-      process.env.OPERATE_TRIAL = "on";
-      process.env.EARLY_OFFER = "on";
-      const early = await stranger(t, "owner-early", true);
-      const earlyIntent = await early.as.mutation(api.billing.startPlanChange, { companyId: early.companyId, plan: "operate" });
-      await settle(t);
-      expect(await early.as.query(api.billing.intent, { companyId: early.companyId, intentId: earlyIntent })).toMatchObject({ offer: "early", trialDays: null });
+      expect(usage).toMatchObject({ plan: "operate", operateTrialDays: null, account: { subscription: { trialEndsAt: null } } });
     });
   });
 

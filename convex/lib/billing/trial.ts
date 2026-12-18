@@ -1,24 +1,27 @@
 /**
- * The card-required Operate trial (lib/billing/catalog.ts OPERATE_TRIAL; the Owner's decision of December 10, 2026).
+ * The Operate trial, retired by the Owner on December 18, 2026: there is no free trial on any plan, and the holiday
+ * offer (a 7-day trial) ended with it. Every plan starts with a card on file and a $1.00 hold that checks it
+ * (convex/billingCardCheck.ts), then the first payment.
  *
- * Fourteen days of Operate with a card collected first (seven during the holiday offer, catalog.ts HOLIDAY_OFFER). Autumn bills Operate when the trial ends unless the plan is
- * cancelled before then. The trial is sent with the purchase itself (Autumn's attach `free_trial`), so nothing in the
- * catalog changes. Once per company, and only for a company that never paid for a full plan.
- *
- * OPERATE_TRIAL=on turns it on. Off by default: it changes what a first Operate purchase charges today.
+ * It ran from December 10 (14 days, card required; 7 days during the holiday offer). Both switches are now fixed off
+ * here, whatever OPERATE_TRIAL or HOLIDAY_OFFER say, so no purchase, plan card or public page can offer a trial again.
+ * A trial Autumn already started keeps running to its end; nothing here touches it.
  */
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import type { AutumnEnv } from "./autumn";
 import { AUTUMN, HOLIDAY_OFFER, isFullPlan, OPERATE_TRIAL, type PlanId } from "./catalog";
 
-/** Whether the holiday offer is running (catalog.ts HOLIDAY_OFFER): before its end, unless HOLIDAY_OFFER=off. */
-export function holidayOfferOn(now: number, env: Record<string, string | undefined> = process.env): boolean {
-  return env.HOLIDAY_OFFER?.trim().toLowerCase() !== "off" && now < HOLIDAY_OFFER.endsAt;
+/** The holiday offer ended on December 18, 2026, with the trial it was built on. */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- kept so every caller and test still reads the same.
+export function holidayOfferOn(_now: number, _env?: Record<string, string | undefined>): boolean {
+  return false;
 }
 
-export function operateTrialOn(env: Record<string, string | undefined> = process.env): boolean {
-  return env.OPERATE_TRIAL?.trim().toLowerCase() === "on";
+/** The Operate trial is retired (December 18, 2026): no purchase carries one. */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- kept so every caller and test still reads the same.
+export function operateTrialOn(_env?: Record<string, string | undefined>): boolean {
+  return false;
 }
 
 const FULL_AUTUMN_PLANS: readonly string[] = [AUTUMN.plans.essentials, AUTUMN.plans.operate, AUTUMN.plans.expand, AUTUMN.earlyPlan];

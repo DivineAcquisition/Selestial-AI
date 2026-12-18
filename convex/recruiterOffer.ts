@@ -141,10 +141,10 @@ export const state = companyQuery({
       .withIndex("by_company_created", (q) => q.eq("companyId", ctx.companyId).gt("createdAt", now - 24 * HOUR))
       .order("desc")
       .take(10);
-    const open = intents.find((row) => row.offer !== "recruiter_free" && (row.offer === "recruiter_intro" || (row.kind === "plan_change" && row.planId === "recruiter")) && (row.stage === "previewing" || row.stage === "awaiting_confirmation" || row.stage === "submitting" || row.stage === "payment_needed"));
+    const open = intents.find((row) => row.offer !== "recruiter_free" && (row.offer === "recruiter_intro" || (row.kind === "plan_change" && row.planId === "recruiter")) && (row.stage === "previewing" || row.stage === "awaiting_confirmation" || row.stage === "card_needed" || row.stage === "checking_card" || row.stage === "submitting" || row.stage === "payment_needed"));
     const onRecruiter = account?.plan === "recruiter";
     const onFree = onRecruiter && isFreeAutumnPlan(account?.autumnPlanId);
-    const startingFree = intents.find((row) => row.offer === "recruiter_free" && (row.stage === "submitting" || row.stage === "previewing"));
+    const startingFree = intents.find((row) => row.offer === "recruiter_free" && (row.stage === "submitting" || row.stage === "previewing" || row.stage === "card_needed" || row.stage === "checking_card"));
     return {
       role: ctx.role,
       connected: billing.connected,
@@ -157,6 +157,8 @@ export const state = companyQuery({
       freeAvailable: billing.connected && recruiterFreeOn() && !account?.plan,
       /** Recruiter Free is being started (no payment): shown as "starting", never offered twice. */
       startingFree: !onRecruiter && startingFree !== undefined,
+      /** That free start's purchase: it waits for a card on file and its $1.00 check (convex/billingCardCheck.ts). */
+      freeIntentId: !onRecruiter && startingFree ? startingFree._id : null,
       introMonth: account?.autumnPlanId === AUTUMN.recruiterIntroPlan,
       eligibility: verdict.kind,
       /** A purchase is under way: shown as processing, never as "buy again". */
@@ -200,7 +202,7 @@ export const start = ownerMutation({
         .withIndex("by_company_created", (q) => q.eq("companyId", ctx.companyId).gt("createdAt", now - 30 * 60_000))
         .order("desc")
         .take(10)
-    ).find((row) => row.offer === "recruiter_intro" && (row.stage === "previewing" || row.stage === "awaiting_confirmation" || row.stage === "submitting" || row.stage === "payment_needed"));
+    ).find((row) => row.offer === "recruiter_intro" && (row.stage === "previewing" || row.stage === "awaiting_confirmation" || row.stage === "card_needed" || row.stage === "checking_card" || row.stage === "submitting" || row.stage === "payment_needed"));
     if (open) return open._id;
     const account = await accountFor(ctx, ctx.companyId, billing.env);
     const verdict = await introEligibility(ctx, { companyId: ctx.companyId, env: billing.env, account, now });
@@ -227,7 +229,7 @@ export const startRegular = ownerMutation({
         .withIndex("by_company_created", (q) => q.eq("companyId", ctx.companyId).gt("createdAt", now - 30 * 60_000))
         .order("desc")
         .take(10)
-    ).find((row) => row.kind === "plan_change" && row.planId === "recruiter" && (row.stage === "previewing" || row.stage === "awaiting_confirmation" || row.stage === "submitting" || row.stage === "payment_needed"));
+    ).find((row) => row.kind === "plan_change" && row.planId === "recruiter" && (row.stage === "previewing" || row.stage === "awaiting_confirmation" || row.stage === "card_needed" || row.stage === "checking_card" || row.stage === "submitting" || row.stage === "payment_needed"));
     if (open) return open._id;
     const account = await accountFor(ctx, ctx.companyId, billing.env);
     if (isFullPlan(account?.plan ?? null)) throw userError(REFUSALS.included);
@@ -257,7 +259,7 @@ export const startFree = ownerMutation({
         .withIndex("by_company_created", (q) => q.eq("companyId", ctx.companyId).gt("createdAt", now - 30 * 60_000))
         .order("desc")
         .take(10)
-    ).find((row) => row.offer === "recruiter_free" && row.stage === "submitting");
+    ).find((row) => row.offer === "recruiter_free" && (row.stage === "submitting" || row.stage === "card_needed" || row.stage === "checking_card"));
     if (open) return open._id;
     const account = await accountFor(ctx, ctx.companyId, billing.env);
     if (account?.plan === "recruiter") throw userError(REFUSALS.subscribed);

@@ -229,6 +229,11 @@ condition ("page and waitlist verified"):
   7,500 credits (was $499 and 10,000). Operate keeps 5,000 credits and the early-user price stays $199 for 12 months,
   then $349. In code (#361, catalog `2026-12-18.2`) and in live Autumn (`plans.update`, in place: none of the three had a
   subscription). The early-user price now shows only on Operate's plan card; Launch shows $149 with no discount.
+- **No trial; a card and a $1.00 hold before every plan:** the Owner retired the Operate trial and ended the holiday
+  offer with it. Every plan start, Recruiter Free and Founding Partner included, now needs a card on file that takes a
+  $1.00 hold (released at once) before Autumn attaches anything; a paid plan is then charged from day one
+  (`convex/billingCardCheck.ts`, `10-self-serve-starts.md`). `OPERATE_TRIAL` and `HOLIDAY_OFFER` no longer do anything;
+  `PLAN_CARD_CHECK=off` turns the check off. No Autumn change: no purchase sends `free_trial` any more.
 
 ### December 17: new prices and the over-limit rule
 
