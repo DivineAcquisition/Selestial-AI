@@ -25,17 +25,19 @@ describe("signing in and creating an account with Google", () => {
     expect(renderToStaticMarkup(<LoginScreen />)).not.toContain("Continue with Google");
   });
 
-  it("holds Google on the sign-up page until the agreement is ticked", () => {
+  it("holds Google on the sign-up page until the date of birth is entered and the agreement is ticked", () => {
     reset();
     const page = renderToStaticMarkup(<SignupScreen policy={null} google />);
     expect(page).toContain("Continue with Google");
     expect(page).toMatch(/data-testid="google"[^>]*disabled=""|disabled=""[^>]*data-testid="google"/);
-    expect(page).toContain("Tick the agreement above to continue with Google.");
+    expect(page).toContain("Enter your date of birth and tick the agreement above to continue with Google.");
   });
 
   it("sends the checked destination both ways, and the agreement only when creating an account", () => {
     expect(googleRequest("signin", "/invite/abc.def")).toEqual({ strategy: "oauth_google", redirectUrl: "/auth/callback?next=%2Finvite%2Fabc.def", redirectCallbackUrl: "/auth/sso-callback?next=%2Finvite%2Fabc.def" });
     expect(googleRequest("signup", null)).toEqual({ strategy: "oauth_google", redirectUrl: "/auth/callback", redirectCallbackUrl: "/auth/sso-callback", legalAccepted: true });
+    expect(googleRequest("signup", null, "1985-04-02")).toMatchObject({ legalAccepted: true, unsafeMetadata: { dateOfBirth: "1985-04-02" } });
+    expect(googleRequest("signin", null, "1985-04-02")).not.toHaveProperty("unsafeMetadata");
     expect(googleRequest("signin", "https://evil.example")).toMatchObject({ redirectUrl: "/auth/callback", redirectCallbackUrl: "/auth/sso-callback" });
   });
 

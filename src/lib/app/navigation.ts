@@ -58,7 +58,6 @@ const LIVE: Availability = { status: "live" };
 const PLANNED: Availability = { status: "planned" };
 /** Not built, with a page that says what it will be (a coming-soon agent). */
 const COMING_SOON_PAGE: Availability = { status: "planned", notice: true };
-const interim = (servedBy: string, missing: string): Availability => ({ status: "interim", servedBy, missing });
 
 // ── Routes ──────────────────────────────────────────────────────────────────────────────────────────
 
@@ -252,16 +251,18 @@ export const SHARED_ITEMS: readonly NavItem[] = [
 
 /**
  * Destinations reached from Home rather than the sidebar. Reports was folded into Home on December 9, 2026 (the
- * owner's proposal): Home's "This week" opens it, and it keeps its id, its address and who may open it.
+ * owner's proposal), and became Performance on December 18, 2026 (docs/performance/00-architecture.md): Home's
+ * Today / Performance switch and its "This week" both open it. It keeps its id, its address and who may open it,
+ * and it is still not a sidebar destination.
  */
 export const HOME_ITEMS: readonly NavItem[] = [
   {
     id: "reports",
-    label: "Reports",
+    label: "Performance",
     section: "home",
-    purpose: "Business results and agent performance.",
+    purpose: "Revenue, sales, retention, capacity and agent outcomes, from the same calculations as Home.",
     path: `${APP_ROOT}/reports`,
-    availability: interim(`${APP_ROOT}/insights`, "Everything beyond the weekly measures: agent performance, longer periods, breakdowns."),
+    availability: LIVE,
     minimumRole: "office",
   },
 ];
@@ -689,7 +690,7 @@ export const EXISTING_ROUTES: readonly { pattern: string; today: string; becomes
   { pattern: `${APP_ROOT}/agents/marketing/lead-sources`, today: "Redirects to Marketing › Results, the sources view (December 5, 2026).", becomes: "Removed once old links have had time to move." },
   { pattern: `${APP_ROOT}/agents/marketing/performance`, today: "Redirects to Marketing › Results (December 5, 2026).", becomes: "Removed once old links have had time to move." },
   { pattern: `${APP_ROOT}/agents/marketing/playbook`, today: "Redirects to Marketing › Playbook (setup), where the playbook is (December 5, 2026).", becomes: "Removed once old links have had time to move." },
-  { pattern: `${APP_ROOT}/insights`, today: "Reports: the week's measures. Reached from Home's \"This week\" since December 9, 2026; it is no longer in the sidebar.", becomes: "Reports, at /app/reports, with a redirect from here." },
+  { pattern: `${APP_ROOT}/insights`, today: "Redirects to Performance at /app/reports (December 18, 2026), keeping its query.", becomes: "Removed once old links have had time to move." },
   {
     pattern: `${APP_ROOT}/departments/[department]`,
     today: "A workspace per department. Nothing links to it now that Dispatch has its own screens.",

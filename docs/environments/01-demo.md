@@ -3,12 +3,13 @@
 The demo's backend, sign-in and data rules are in `../presenter/04-hosting.md`; follow it for the Convex and Clerk
 steps. This page adds what changed with Content Studio and records where things stand.
 
-## Where it stands (December 18, 2026)
+## Where it stands (December 18, 2026, evening)
 
 - **Domain:** `demo.selestial.io` is on the `selestial-demo` Vercel project (verified; DNS at GoDaddy points at
   Vercel). The project has never built, so the address serves nothing yet. Production is unaffected.
-- **Vercel:** `selestial-demo` has `NEXT_PUBLIC_PRESENTER_DEMO=on` and the demo Clerk publishable key. It is **not
-  connected to Git yet**, and still needs the demo backend's two addresses and `CLERK_SECRET_KEY`.
+- **Vercel:** `selestial-demo` has `NEXT_PUBLIC_PRESENTER_DEMO=on` and the demo Clerk publishable key, and is connected
+  to the repository. Whatever branch it tracks, `scripts/vercel-ignore-build.mjs` builds it from `release/demo` only.
+  It still needs the demo backend's two addresses and `CLERK_SECRET_KEY`; until then every build is refused.
 - **Clerk:** "Selestial Demo" has a production instance on `demo.selestial.io`: sign-up restricted (invitation only),
   email codes verified, the session token's audience `convex`. Its issuer is `https://clerk.demo.selestial.io`. It is
   live only once the DNS records below exist.

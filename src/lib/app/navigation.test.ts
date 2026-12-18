@@ -347,7 +347,8 @@ describe("navigation behavior", () => {
       finance: { path: "/app/finance", minimumRole: "owner" },
     } as const;
     for (const [id, look] of Object.entries(was)) expect(NAV_ITEMS.find((item) => item.id === id), id).toMatchObject(look);
-    expect(linkTo("reports")).toBe("/app/insights");
+    // December 18, 2026: Reports became Performance at its own address; /app/insights redirects there.
+    expect(linkTo("reports")).toBe("/app/reports");
     // Library is a heading in the sidebar, not a page: its items keep their own addresses and trails.
     expect(breadcrumbsFor("/app/knowledge/review")).toEqual([
       { label: "Library", href: null },
@@ -359,8 +360,8 @@ describe("navigation behavior", () => {
     ]);
     expect(activeFor("/app/agreements/templates")).toMatchObject({ item: "agreements" });
     expect(activeFor("/app/knowledge")).toMatchObject({ item: "knowledge" });
-    // Nothing moved address, so no old link needs a redirect; /app/insights still says what it is.
-    expect(EXISTING_ROUTES.find((route) => route.pattern === "/app/insights")?.today).toContain("Home");
+    // The interim page is now a redirect, written down with what replaced it.
+    expect(EXISTING_ROUTES.find((route) => route.pattern === "/app/insights")?.today).toContain("Performance");
   });
 
   it("puts Chat next to Inbox, for every department, with its conversations and history highlighting it", () => {
@@ -399,11 +400,11 @@ describe("navigation behavior", () => {
     expect(activeFor("/app/clients")).toMatchObject({ item: "customers" });
     expect(activeFor("/app/clients/abc123def456/properties")).toMatchObject({ item: "customers" });
     expect(activeFor("/app/cleaners")).toMatchObject({ item: "cleaners" });
-    // A page that stands in for exactly one destination highlights that destination. Reports is reached from Home.
-    expect(activeFor("/app/insights")).toMatchObject({ item: "reports" });
-    expect(breadcrumbsFor("/app/insights")).toEqual([
+    // Performance (the reports destination) is reached from Home, and its trail starts there.
+    expect(activeFor("/app/reports")).toMatchObject({ item: "reports" });
+    expect(breadcrumbsFor("/app/reports")).toEqual([
       { label: "Home", href: "/app" },
-      { label: "Reports", href: "/app/insights" },
+      { label: "Performance", href: "/app/reports" },
     ]);
     // Dispatch's own screens highlight Dispatch and the tab; the visit panel's address does not change that.
     expect(activeFor("/app/agents/dispatch")).toMatchObject({ agent: "dispatch", tab: null, department: "operations" });
@@ -438,7 +439,7 @@ describe("navigation behavior", () => {
     expect(linkTo("dispatch.live-jobs")).toBe("/app/agents/dispatch/live-jobs");
     expect(linkTo("dispatch.action-links")).toBe("/app/agents/dispatch/action-links");
     expect(linkTo("dispatch.playbook")).toBe("/app/agents/dispatch/playbook");
-    expect(linkTo("reports")).toBe("/app/insights");
+    expect(linkTo("reports")).toBe("/app/reports");
     expect(linkTo("finance")).toBe("/app/finance");
     expect(linkTo("dispatch")).toBe("/app/agents/dispatch");
     expect(linkTo("quality")).toBe("/app/agents/quality");

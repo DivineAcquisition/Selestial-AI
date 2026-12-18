@@ -21,12 +21,19 @@ import dynamic from "next/dynamic";
 import { useAgentChat } from "@/components/app/agent-chat/panel";
 import { agentById } from "@/lib/app/navigation-helpers";
 import { usePathname } from "next/navigation";
-import { createContext, useCallback, useContext, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+} from "react";
 
-import { PaywallArt } from "@/components/app/billing/paywall-art";
+import { PaywallArt, Star } from "@/components/app/billing/paywall-art";
 import { rememberUpgradeFrom } from "@/components/app/billing/continue-after-upgrade";
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
+import { onPlanLimit, type PlanLimit } from "@/lib/app/plan-limit";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -173,7 +180,82 @@ export function UpgradeProvider({ children }: { children: React.ReactNode }) {
     <UpgradeContext.Provider value={show}>
       {children}
       <UpgradeDialog access={open} onClose={() => setShown(null)} />
+      <LimitPaywall />
     </UpgradeContext.Provider>
+  );
+}
+
+/**
+ * When something is refused because a plan allowance is reached (convex/lib/subscriptions/limits.ts), the form shows
+ * the server's words where the person was, and this explains the next step in the paywall's look: the Owner can see
+ * the plans; anyone else is told who can. Never a price that isn't public: the words come from the server.
+ */
+function LimitPaywall() {
+  const { companyId, role } = useCompany();
+  const pathname = usePathname();
+  const [shown, setShown] = useState<{
+    limit: PlanLimit;
+    companyId: string;
+  } | null>(null);
+  useEffect(
+    () => onPlanLimit((limit) => setShown({ limit, companyId })),
+    [companyId],
+  );
+  const limit = shown && shown.companyId === companyId ? shown.limit : null;
+  const close = () => setShown(null);
+  const owner = role === "owner";
+  return (
+    <Dialog
+      open={limit !== null}
+      onOpenChange={(next) => (next ? undefined : close())}
+    >
+      <DialogPopup className="overflow-hidden bg-card p-0 sm:max-w-lg">
+        {limit ? (
+          <>
+            <PaywallArt
+              subject="plan"
+              eyebrow={`${limit.plan} · ${limit.used} of ${limit.limit} ${limit.what}`}
+              phrase="room to grow"
+              compact
+            >
+              <DialogTitle className="text-base font-semibold">
+                You&apos;ve reached your {limit.plan} allowance
+              </DialogTitle>
+            </PaywallArt>
+            <DialogHeader className="pt-5">
+              <DialogDescription>{limit.message}</DialogDescription>
+            </DialogHeader>
+            {owner ? null : (
+              <p className="px-6 pb-2 text-sm text-muted-foreground">
+                Only the company&apos;s Owner can change the plan. Ask them to
+                look at Plan &amp; Usage.
+              </p>
+            )}
+            <DialogFooter>
+              <Button variant="outline" onClick={close}>
+                {owner ? "Not now" : "Close"}
+              </Button>
+              {owner ? (
+                <Button
+                  variant="default"
+                  render={
+                    <Link
+                      href={planHref()}
+                      onClick={() => {
+                        rememberUpgradeFrom(companyId, pathname);
+                        close();
+                      }}
+                    />
+                  }
+                >
+                  See plans
+                </Button>
+              ) : null}
+            </DialogFooter>
+          </>
+        ) : null}
+      </DialogPopup>
+    </Dialog>
   );
 }
 
@@ -276,7 +358,11 @@ function WaitlistAction({
   const joined = mine?.find((row) => row.plan === plan);
   if (joined) {
     return (
-      <p role="status" className="text-sm font-medium text-strong">
+      <p
+        role="status"
+        className="inline-flex items-center gap-2.5 rounded-xl bg-[linear-gradient(100deg,#F3EFFF,#E6DDFF)] px-3.5 py-2 text-sm font-semibold text-[#2A1C78] ring-1 ring-[#7B57FA]/20 dark:bg-[linear-gradient(100deg,#1D1648,#2A1C78)] dark:text-white dark:ring-white/10"
+      >
+        <Star className="relative size-4 shrink-0 text-[#7B57FA] dark:text-[#C3B6FE]" />
         {joined.invited
           ? `You’re invited to start ${access.plan?.name}. Choose it in Plan & Usage.`
           : `You’re on the ${access.plan?.name} waitlist.`}

@@ -9,6 +9,7 @@ import { enter, goOn, useNext, useSkipWhenSignedIn } from "@/components/auth/flo
 import { GoogleButton, OrDivider } from "@/components/auth/google";
 import { AuthLink, AuthShell, useEvents, type TraceStep } from "@/components/auth/shell";
 import { codeOf, problemOf, type AuthProblem } from "@/lib/auth/errors";
+import { birthDateProblem, todayIso } from "@/lib/auth/birth";
 import { meets, requirements, splitName, type PasswordPolicy } from "@/lib/auth/password";
 import { AUTH, inviteTokenIn, withNext } from "@/lib/auth/routes";
 import { keepFirstRequest } from "@/lib/app/first-request";
@@ -44,6 +45,8 @@ export function SignupScreen({ policy, google = false }: { policy: PasswordPolic
   const { events, note } = useEvents();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
+  const [birth, setBirth] = useState("");
+  const [birthTouched, setBirthTouched] = useState(false);
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [agreed, setAgreed] = useState(false);
@@ -56,18 +59,20 @@ export function SignupScreen({ policy, google = false }: { policy: PasswordPolic
   const invited = inviteTokenIn(next) !== null;
   const partner = !invited && forPartners(next);
   const mismatch = touched && confirm !== "" && confirm !== password;
+  const birthProblem = birthDateProblem(birth);
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     setTouched(true);
+    setBirthTouched(true);
     if (busy || !signUp) return;
-    if (password !== confirm || !agreed) return;
+    if (password !== confirm || !agreed || birthDateProblem(birth) !== null) return;
     setBusy(true);
     setProblem(null);
     note("Creating your account");
     const { firstName, lastName } = splitName(name);
     // The agreement is sent with the account, so the sign-in service records when it was given.
-    const { error } = await signUp.password({ emailAddress: email.trim(), password, firstName, lastName, legalAccepted: true });
+    const { error } = await signUp.password({ emailAddress: email.trim(), password, firstName, lastName, legalAccepted: true, unsafeMetadata: { dateOfBirth: birth } });
     if (error) {
       setProblem(problemOf(error));
       note(codeOf(error) === "form_identifier_exists" ? "This email already has an account" : "Account not created");
@@ -130,6 +135,19 @@ export function SignupScreen({ policy, google = false }: { policy: PasswordPolic
     >
       <form onSubmit={(event) => void submit(event).catch(fail)} className="grid gap-4" noValidate>
         <TextField label="Full name" name="name" value={name} onChange={(event) => setName(event.target.value)} autoComplete="name" required autoFocus maxLength={120} />
+        <TextField
+          label="Date of birth"
+          type="date"
+          name="bday"
+          value={birth}
+          onChange={(event) => setBirth(event.target.value)}
+          onBlur={() => setBirthTouched(true)}
+          autoComplete="bday"
+          max={todayIso()}
+          required
+          hint="You need to be 18 or older to create an account."
+          error={birthTouched ? birthProblem : null}
+        />
         <TextField label="Work email" type="email" name="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" inputMode="email" autoCapitalize="none" spellCheck={false} required error={emailError} />
         <PasswordField
           label="Password"
@@ -151,14 +169,14 @@ export function SignupScreen({ policy, google = false }: { policy: PasswordPolic
         <ConsentField checked={agreed} onChange={setAgreed} disabled={busy} />
         {/* Where the sign-in service draws its bot check (CAPTCHA) when it needs one. Empty otherwise. */}
         <div id="clerk-captcha" data-cl-theme="light" data-cl-size="flexible" />
-        <SubmitButton busy={busy} busyLabel="Creating your account" disabled={!signUp || name.trim() === "" || email.trim() === "" || !meets(policy, password) || confirm === "" || !agreed}>
+        <SubmitButton busy={busy} busyLabel="Creating your account" disabled={!signUp || name.trim() === "" || email.trim() === "" || !meets(policy, password) || confirm === "" || !agreed || birthProblem !== null}>
           Create account
         </SubmitButton>
         {google ? (
           <>
             <OrDivider />
-            <GoogleButton mode="signup" next={next} disabled={busy || !agreed} onStart={() => (setProblem(null), note("Opening Google"))} onProblem={(found) => (setProblem(found), note("Google sign-up did not start"))} />
-            {!agreed ? <p className="-mt-2 text-center text-xs text-[#667085]">Tick the agreement above to continue with Google.</p> : null}
+            <GoogleButton mode="signup" next={next} dateOfBirth={birth} disabled={busy || !agreed || birthProblem !== null} onStart={() => (setProblem(null), note("Opening Google"))} onProblem={(found) => (setProblem(found), note("Google sign-up did not start"))} />
+            {!agreed || birthProblem !== null ? <p className="-mt-2 text-center text-xs text-[#667085]">{birthProblem !== null ? "Enter your date of birth and tick the agreement above to continue with Google." : "Tick the agreement above to continue with Google."}</p> : null}
           </>
         ) : null}
       </form>

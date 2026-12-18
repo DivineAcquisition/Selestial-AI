@@ -123,9 +123,15 @@ export function ciMarkdown(report) {
  * commit's committer date), `ciRun` the push run for the commit, `releaseJob` its aggregate check, `vercelStatuses`
  * the commit statuses Vercel posted ("pending" when the deployment was created), `readyAt` the deployment's success.
  */
+/**
+ * Whether a commit status is the site's Vercel deployment: "Vercel" with one project connected, "Vercel – selestial-ai"
+ * once the demo project is connected too. The demo's statuses ("Vercel – selestial-demo") are not the site's.
+ */
+export const isSiteStatus = (context) => /^vercel(?: – selestial-ai)?$/i.test(context ?? "");
+
 export function deployReport({ sha, commitDate, ciRun, releaseJob, vercelStatuses = [], readyAt, history = [] }) {
   const vercelStart = vercelStatuses
-    .filter((status) => /vercel/i.test(status.context ?? "") && status.state === "pending")
+    .filter((status) => isSiteStatus(status.context) && status.state === "pending")
     .map((status) => status.created_at)
     .sort()[0];
   const aggregatePassedAt = releaseJob?.conclusion === "success" ? releaseJob.completed_at : null;
@@ -213,7 +219,8 @@ async function main(mode) {
     const ciRun = runs.workflow_runs.filter((r) => r.name === "CI").sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0];
     const releaseJob = ciRun ? (await get(`actions/runs/${ciRun.id}/jobs?per_page=100&filter=latest`)).jobs.find((job) => job.name === "Release readiness") : null;
     const vercelStatuses = await get(`commits/${sha}/statuses?per_page=100`);
-    const deployments = await get(`deployments?environment=Production&per_page=20`);
+    // The same environment as this deployment's, so the history compares like with like.
+    const deployments = await get(`deployments?environment=${encodeURIComponent(process.env.DEPLOY_ENVIRONMENT || "Production")}&per_page=20`);
     const history = [];
     for (const deployment of deployments) history.push(await mergeToLive(get, deployment).catch(() => null));
     write(deployMarkdown(deployReport({ sha, commitDate: commit.commit?.committer?.date, ciRun, releaseJob, vercelStatuses, readyAt, history })));

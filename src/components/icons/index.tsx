@@ -105,6 +105,7 @@ import {
   PlugsConnected as PhPlugsConnected,
   Plus as PhPlus,
   Prohibit as PhProhibit,
+  Printer as PhPrinter,
   Pulse as PhPulse,
   Question as PhQuestion,
   RadioButton as PhRadioButton,
@@ -254,6 +255,7 @@ export const Compass = wrap(PhCompass, "Compass", true);
 export const CompassIcon = wrap(PhCompass, "CompassIcon", true);
 export const Copy = wrap(PhCopy, "Copy", true);
 export const Download = wrap(PhDownloadSimple, "Download", true);
+export const Printer = wrap(PhPrinter, "Printer", true);
 export const EllipsisVertical = wrap(PhDotsThreeVertical, "EllipsisVertical", false);
 export const ExternalLink = wrap(PhArrowSquareOut, "ExternalLink", true);
 export const Eye = wrap(PhEye, "Eye", true);
