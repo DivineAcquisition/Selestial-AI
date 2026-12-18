@@ -7,6 +7,7 @@ describe("the demo backend's deploy plan", () => {
     const plan = demoBackendPlan({ CONVEX_DEPLOY_KEY: "prod:quiet-heron-412|abc", DEMO_PRESENTERS: " Founder@Example.com , second@example.com" });
     expect(plan.problem).toBeUndefined();
     expect(plan.deployment).toBe("quiet-heron-412");
+    expect(plan.kind).toBe("prod");
     expect(plan.settings).toEqual({
       PRESENTER_DEMO: "on",
       DEMO_DEPLOYMENT: "quiet-heron-412",
@@ -24,12 +25,19 @@ describe("the demo backend's deploy plan", () => {
 
   it("refuses the live and the shared backend's keys", () => {
     expect(demoBackendPlan({ CONVEX_DEPLOY_KEY: "prod:stoic-gazelle-731|abc" }).problem).toMatch(/live backend/);
+    expect(demoBackendPlan({ CONVEX_DEPLOY_KEY: "dev:terrific-avocet-835|abc" }).problem).toMatch(/shared work-in-progress/);
     expect(demoBackendPlan({ CONVEX_DEPLOY_KEY: "prod:terrific-avocet-835|abc" }).problem).toMatch(/shared work-in-progress/);
   });
 
-  it("refuses a missing, development, preview or malformed key", () => {
+  it("accepts the demo project's development key, the deployment the demo runs on", () => {
+    const plan = demoBackendPlan({ CONVEX_DEPLOY_KEY: "dev:calm-lynx-77|abc" });
+    expect(plan.problem).toBeUndefined();
+    expect(plan.kind).toBe("dev");
+    expect(plan.settings.DEMO_DEPLOYMENT).toBe("calm-lynx-77");
+  });
+
+  it("refuses a missing, preview or malformed key", () => {
     expect(demoBackendPlan({}).problem).toMatch(/CONVEX_DEMO_DEPLOY_KEY/);
-    expect(demoBackendPlan({ CONVEX_DEPLOY_KEY: "dev:quiet-heron-412|abc" }).problem).toMatch(/dev key/);
     expect(demoBackendPlan({ CONVEX_DEPLOY_KEY: "preview:team:project|abc" }).problem).toMatch(/not a deploy key for one deployment/);
     expect(demoBackendPlan({ CONVEX_DEPLOY_KEY: "nonsense" }).problem).toMatch(/not a deploy key/);
   });
