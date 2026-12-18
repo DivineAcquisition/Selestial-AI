@@ -20,7 +20,7 @@ import { agentById } from "@/lib/app/navigation-helpers";
 import { usePathname } from "next/navigation";
 import { createContext, useCallback, useContext, useState } from "react";
 
-import { AgentAvatar, type AgentId } from "@/components/app/agent";
+import { PaywallArt } from "@/components/app/billing/paywall-art";
 import { rememberUpgradeFrom } from "@/components/app/billing/continue-after-upgrade";
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
@@ -88,6 +88,15 @@ export const AGENT_PITCH: Record<string, { headline: string; body: string }> = {
 };
 
 const pitchOf = (access: AgentAccess) => AGENT_PITCH[access.agent] ?? { headline: access.name, body: "" };
+
+/** The paywall's small label: the agent and where it comes from. Never a price that isn't public. */
+function eyebrowOf(access: AgentAccess): string {
+  if (access.state === "upgrade" && access.plan) return `${access.name} · included with ${access.plan.name}`;
+  if (access.state === "waitlist" && access.plan) return `${access.name} · ${access.plan.name} waitlist`;
+  if (access.state === "not_released") return `${access.name} · coming soon`;
+  if (access.state === "needs_plan") return `${access.name} · choose a plan`;
+  return access.name;
+}
 
 type Open = (access: AgentAccess) => void;
 const UpgradeContext = createContext<Open | null>(null);
@@ -197,17 +206,13 @@ export function UpgradeDialog({ access, onClose }: { access: AgentAccess | null;
   const copy = access ? upgradeCopy(access, role) : null;
   return (
     <Dialog open={access !== null} onOpenChange={(next) => (next ? undefined : onClose())}>
-      <DialogPopup className="bg-card sm:max-w-lg">
+      <DialogPopup className="overflow-hidden bg-card p-0 sm:max-w-lg">
         {access && copy ? (
           <>
-            <DialogHeader>
-              <div className="flex items-center gap-3">
-                <AgentAvatar agent={access.agent as AgentId} size="lg" />
-                <div className="grid gap-0.5">
-                  <p className="text-xs font-semibold text-[#5126c7] dark:text-brand-300">{access.name}</p>
-                  <DialogTitle>{copy.title}</DialogTitle>
-                </div>
-              </div>
+            <PaywallArt subject={access.agent} eyebrow={eyebrowOf(access)} compact>
+              <DialogTitle className="text-base font-semibold text-white">{copy.title}</DialogTitle>
+            </PaywallArt>
+            <DialogHeader className="pt-5">
               <DialogDescription>{copy.lines[0]}</DialogDescription>
             </DialogHeader>
             <div className="grid gap-2 px-6 pb-2 text-sm text-muted-foreground">
@@ -304,33 +309,26 @@ export function LockedAgentPage({ access, recruiterOnly, onView }: { access: Age
   const copy = upgradeCopy(access, role);
   const back = recruiterOnly ? { href: "/app/agents/recruiter", label: "Back to Recruiter" } : { href: "/app", label: "Back to Home" };
   return (
-    <main className="mx-auto grid w-full max-w-2xl gap-5 px-4 py-10 sm:px-6">
-      <section aria-labelledby="locked-agent" className="grid gap-4 rounded-2xl border border-[#e7e3f5] bg-white p-6 dark:border-border dark:bg-card shadow-[0_24px_60px_-48px_rgba(81,38,199,0.5)] sm:p-8">
-        <span className="opacity-80 grayscale-[35%]">
-          <AgentAvatar agent={access.agent as AgentId} size="lg" />
-        </span>
-        <div className="grid gap-1.5">
-          <p className="text-xs font-semibold text-[#5126c7] dark:text-brand-300">{access.name}</p>
-          <h1 id="locked-agent" className="font-heading text-[1.625rem] leading-8 text-strong">
-            {copy.title}
-          </h1>
+    <main className="mx-auto grid w-full max-w-4xl gap-5 px-4 py-8 sm:px-6 sm:py-10">
+      <section aria-labelledby="locked-agent" className="shadow-[0_40px_90px_-50px_rgba(81,38,199,0.65)]">
+        <PaywallArt subject={access.agent} eyebrow={eyebrowOf(access)} title={copy.title} level="h1" headingId="locked-agent">
           {copy.lines.map((line, index) => (
-            <p key={line} className={index === 0 ? "text-[15px] text-muted-foreground" : "text-sm text-muted-foreground"}>
+            <p key={line} className={index === 0 ? "max-w-md text-[15px] leading-6 text-white/70" : "max-w-md text-sm leading-6 text-white/80"}>
               {line}
             </p>
           ))}
-        </div>
-        <div className="flex flex-wrap items-start gap-3">
-          <NextStep access={access} size="lg" />
-          <Button variant="outline" size="lg" render={<Link href={back.href} />}>
-            {back.label}
-          </Button>
-        </div>
-        {access.state !== "needs_plan" ? (
-          <button type="button" onClick={onView} className="justify-self-start text-sm font-medium text-[#5126c7] dark:text-brand-300 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-[#6838ef]">
-            View records from before (read only)
-          </button>
-        ) : null}
+          <div className="mt-2 flex flex-wrap items-start gap-3">
+            <NextStep access={access} size="lg" />
+            <Link href={back.href} className="inline-flex h-10 items-center rounded-lg border border-white/20 px-4 text-sm font-medium text-white/90 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-[#a594ff]">
+              {back.label}
+            </Link>
+          </div>
+          {access.state !== "needs_plan" ? (
+            <button type="button" onClick={onView} className="justify-self-start text-sm font-medium text-[#b3a4ff] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-[#a594ff]">
+              View records from before (read only)
+            </button>
+          ) : null}
+        </PaywallArt>
       </section>
     </main>
   );
