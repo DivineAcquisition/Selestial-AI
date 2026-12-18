@@ -163,7 +163,7 @@ export function RetentionOverviewScreen() {
                 ))}
               </div>
             ) : (
-              <EmptyState title="Nothing is waiting on you" detail="A case appears here when a remedy needs your approval, the record does not settle what happened, or a concern is one a person has to handle." />
+              <EmptyState caughtUp title="Nothing is waiting on you" detail="A case appears here when a remedy needs your approval, the record does not settle what happened, or a concern is one a person has to handle." />
             )}
           </Panel>
           <Panel title={`Overdue commitments · ${counts.overdue}`}>

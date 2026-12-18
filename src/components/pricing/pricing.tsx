@@ -3,6 +3,7 @@
  * band and the plan comparison. Server components only: everything here reads without JavaScript, and the page's data
  * (src/lib/pricing/view.ts) holds no price the backend didn't send, so Expand's internal price can't reach a browser.
  */
+import { AURA_DARK, Aura, Star } from "@/components/app/billing/paywall-art";
 import Link from "next/link";
 
 import { ArrowRight, Building2, Check, MapPin, ShieldCheck, Sparkles, Users } from "@/components/icons";
@@ -110,14 +111,28 @@ function PlanCardView({ card }: { card: PlanCard }) {
       aria-labelledby={`plan-${card.id}`}
       data-plan={card.id}
       className={cn(
-        "relative flex flex-col overflow-hidden rounded-[24px] p-6 sm:p-7",
+        "relative isolate flex flex-col overflow-hidden rounded-[24px] p-6 sm:p-7",
         dark && "bg-[#211a35] text-white shadow-[0_30px_80px_-40px_rgba(33,26,53,0.9)]",
         featured && "border-2 border-[#6838ef] bg-card shadow-[0_34px_90px_-42px_rgba(104,56,239,0.75)] lg:-mt-4 lg:pb-10",
         !dark && !featured && "border border-border bg-card shadow-[0_20px_50px_-40px_rgba(33,26,53,0.45)]",
       )}
     >
-      {dark ? <div aria-hidden className="pointer-events-none absolute -top-24 -right-20 size-72 rounded-full bg-[radial-gradient(closest-side,rgba(104,56,239,0.55),transparent)] blur-2xl" /> : null}
-      {featured ? <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-[#eee8ff] to-transparent" /> : null}
+      {/* The ads' art: the dark aura with stars on the premium plan, the lavender aura band on the featured one. */}
+      {dark ? (
+        <>
+          <div aria-hidden className="pointer-events-none absolute -inset-[20%] -z-10 blur-[30px]" style={{ background: AURA_DARK }} />
+          <Star className="top-6 right-[38%] size-3 text-white/70" />
+          <Star className="top-[42%] right-5 size-4 text-white/80 drop-shadow-[0_0_10px_rgba(255,255,255,0.7)]" />
+        </>
+      ) : null}
+      {featured ? (
+        <Aura className="-mx-6 -mt-6 mb-5 h-20 sm:-mx-7 sm:-mt-7">
+          <Star className="top-[24%] left-[72%] size-7 text-white drop-shadow-[0_0_12px_rgba(255,255,255,0.85)]" />
+          <Star className="top-[60%] left-[60%] size-2.5 text-white/85" />
+          <Star className="top-[34%] left-[86%] size-2 text-white/75" />
+          <Star className="top-[52%] left-[14%] size-2 text-white/60" />
+        </Aura>
+      ) : null}
       <div className="relative flex items-center justify-between gap-3">
         <h3 id={`plan-${card.id}`} className={cn("font-heading text-2xl tracking-tight", dark ? "text-white" : "text-strong")}>
           {card.name}

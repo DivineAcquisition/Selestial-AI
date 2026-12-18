@@ -15,6 +15,10 @@ import { CreditsNotice } from "@/components/app/billing/credits-notice";
 import { EarlyOfferNote } from "@/components/app/billing/early-offer";
 import { PlanScopeNotice } from "@/components/app/billing/plan-scope";
 import { FreeUpgrade } from "@/components/app/recruiter-start";
+import { AgentPageBand } from "@/components/app/billing/agent-card";
+import { AgentSummary } from "@/components/app/screens/agent-controls";
+import { NoDecisions } from "@/components/app/overview/decision-card";
+import { Recovery } from "@/components/app/recovery";
 import { EffectiveAccess } from "@/components/staff/effective-access";
 import { ComingSoonAgentPage } from "@/components/app/coming-soon/agent-page";
 import { COMING_SOON } from "@/lib/app/coming-soon";
@@ -216,7 +220,30 @@ function PlanMomentsScreen() {
 
 const recruiterFree = { eligibility: "eligible", regular: true, terms: { freeCredits: 150, firstMonthCents: 39_00, monthlyCents: 49_00, credits: 500 } };
 
+const controlRow = (agent: string, responsibility: string, levels: { execute: number; execute_and_report: number; propose: number; off: number }) => ({
+  agent, responsibility, levels, paused: false, plan: { ok: true, words: "" }, setupRequired: 0, limitReached: 0, unavailable: 0, awaitingApproval: 1,
+  work: { open: 3, waiting: 1, withPerson: 0 }, next: { title: "Follow up with Priya Shah", dueAt: Date.UTC(2026, 11, 19, 15) }, lastResult: null, playbook: `/app/agents/${agent}/playbook`,
+});
+
+/** The agent-card art in the workspace: an agent's overview band, Agent Controls rows, and an all-clear empty state. */
+function AgentArtScreen() {
+  return (
+    <div className="grid max-w-4xl gap-5">
+      <AgentPageBand agent="sales" />
+      <PageHeader title="Sales" lead="Answers inquiries, prepares quotes and follows up." />
+      <ul className="grid gap-3">
+        <AgentSummary agent={controlRow("sales", "Answers inquiries, prepares quotes and follows up.", { execute: 2, execute_and_report: 3, propose: 4, off: 0 }) as never} owner busy={false} onTogglePause={() => undefined}><p className="text-sm">Actions</p></AgentSummary>
+        <AgentSummary agent={controlRow("dispatch", "Offers open visits and covers call-outs.", { execute: 1, execute_and_report: 2, propose: 5, off: 1 }) as never} owner busy={false} onTogglePause={() => undefined}><p className="text-sm">Actions</p></AgentSummary>
+        <AgentSummary agent={controlRow("recruiter", "Screens applicants and books interviews.", { execute: 0, execute_and_report: 2, propose: 6, off: 0 }) as never} owner busy={false} onTogglePause={() => undefined}><p className="text-sm">Actions</p></AgentSummary>
+      </ul>
+      <NoDecisions />
+    </div>
+  );
+}
+
 const SCREENS: Record<string, () => React.ReactNode> = {
+  "agent-art": () => <AgentArtScreen />,
+  recovery: () => <Recovery error={new Error("Failed to fetch")} retry={() => undefined} />,
   "home-launch": () => <OverviewScreen />,
   "waitlist-joined": () => <AgentLockGate><p>Quality</p></AgentLockGate>,
   "plan-moments": () => <PlanMomentsScreen />,

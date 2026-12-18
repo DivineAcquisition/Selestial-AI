@@ -125,6 +125,8 @@ const SCREENS = [
   ["locked-needs-plan", "/app/agents/sales", "locked-needs-plan"],
   ["upgrade-dialog", "/app", "upgrade-dialog"],
   ["home-launch", "/app", "home-launch"],
+  ["agent-art", "/app/settings/agents", "agent-art"],
+  ["recovery", "/app/clients", "recovery"],
   ["waitlist-joined", "/app/agents/quality", "waitlist-joined"],
   ["plan-moments", "/app/settings/billing", "plan-moments"],
   ["limit-popup", "/app/cleaners", "limit-popup"],

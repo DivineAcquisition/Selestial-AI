@@ -158,7 +158,7 @@ export function QualityOverviewScreen() {
 
         <OverviewPart id="quality-needs" title="Needs you" lead="Cases and visit reviews waiting on a person. Nothing is decided until you say so." action={<OpenLink href={`${QUALITY_PATH}/cases`}>All cases</OpenLink>}>
           <div className="grid gap-3">
-            {overview.needsAttention.length ? overview.needsAttention.map((card) => <CaseCardView key={card.id} card={card} now={now} timezone={timezone} onOpen={open} />) : <EmptyState title="Nothing needs a decision" detail="When a review, a report or a conversation needs a person, it appears here with what was found and what is missing." />}
+            {overview.needsAttention.length ? overview.needsAttention.map((card) => <CaseCardView key={card.id} card={card} now={now} timezone={timezone} onOpen={open} />) : <EmptyState caughtUp title="Nothing needs a decision" detail="When a review, a report or a conversation needs a person, it appears here with what was found and what is missing." />}
           </div>
           <Panel title={`Visit reviews waiting on a decision · ${overview.reviews.length}`} action={<OpenLink href={`${QUALITY_PATH}/reviews`}>Reviews</OpenLink>}>
             <ul className="divide-y divide-border">

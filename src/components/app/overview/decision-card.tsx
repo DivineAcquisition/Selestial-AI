@@ -205,5 +205,5 @@ export function DecisionCard({
 }
 
 export function NoDecisions() {
-  return <EmptyState title="Nothing is waiting on your decision." detail="When an agent needs your judgment, it appears here with its reason and a deadline." />;
+  return <EmptyState caughtUp title="Nothing is waiting on your decision." detail="When an agent needs your judgment, it appears here with its reason and a deadline." />;
 }

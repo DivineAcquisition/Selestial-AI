@@ -7,9 +7,11 @@
  * product's integration list, live ones only.
  */
 import { useReducedMotion } from "motion/react";
+import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 
+import { AgentBand } from "@/components/app/billing/agent-card";
 import { ArrowRight, RotateCcw } from "@/components/icons";
 import { AgentMark } from "@/components/marketing/agent-mark";
 import { AvailabilityBadge, HandoffTrail, panelLabel } from "@/components/marketing/agentic";
@@ -105,9 +107,14 @@ export function Departments() {
               const summary = AGENT_SUMMARY[agent.id];
               const connections = connectionNames(summary.connections);
               return (
-                <li key={agent.id} className="rounded-2xl border border-border bg-card p-4 sm:p-5">
-                  <div className="flex flex-wrap items-center gap-3">
-                    <AgentMark id={agent.id} size="lg" />
+                <li key={agent.id} className="overflow-hidden rounded-2xl bg-card shadow-[0_18px_40px_-30px_rgba(58,38,176,0.45)] ring-1 ring-[#7B57FA]/12">
+                  {/* The agent's band and portrait tile, as on its card. */}
+                  <AgentBand agent={agent.id} className="h-12" />
+                  <div className="px-4 pb-4 sm:px-5 sm:pb-5">
+                  <div className="flex flex-wrap items-end gap-3">
+                    <span className="relative z-10 -mt-8 rounded-2xl bg-white p-1 shadow-[0_10px_24px_-12px_rgba(16,13,28,0.45)]">
+                      <Image src={`/agents/${agent.id}.webp`} alt="" width={112} height={112} className="size-14 rounded-full object-cover" />
+                    </span>
                     <div className="min-w-0 flex-1">
                       <h3 className="font-heading text-lg tracking-tight text-strong">{agent.name}</h3>
                       <AvailabilityBadge availability={agent.availability} className="mt-0.5" />
@@ -131,6 +138,7 @@ export function Departments() {
                       </dd>
                     </div>
                   </dl>
+                  </div>
                 </li>
               );
             })}

@@ -328,8 +328,9 @@ function Flow({ view, setup, onReload }: { view: View; setup: Setup; onReload: (
   const wide = stepId === "result" || stepId === "build";
 
   return (
-    <div className="flex min-h-dvh flex-col bg-[#f7f5ff]">
-      <header className="border-b border-border bg-white">
+    // The same lavender page as sign-in and sign-up (globals.css .auth-page), so the first screens after sign-up match.
+    <div className="auth-page flex min-h-dvh flex-col">
+      <header className="border-b border-border bg-white/80 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3 sm:px-6">
           <p className="font-display text-base font-semibold text-strong">Selestial</p>
           <ol className="ml-2 hidden items-center gap-1 lg:flex" aria-label="Setup stages">
