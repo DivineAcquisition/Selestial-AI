@@ -105,4 +105,18 @@ describe("the team limits", () => {
     await owner.as.mutation(api.invitations.create, { companyId: owner.companyId, email: "noah@example.com", name: "Noah", role: "office" });
     delete process.env.ACTION_LINK_SECRET;
   });
+
+  it("shows the team against the plan on Plan & Usage, with the next plan only while it is open", async () => {
+    const t = start();
+    const exempt = await onPlan(t, "owner-team-old", "Older Cleaning", "operate");
+    await launchEssentials(t);
+    const owner = await onPlan(t, "owner-team", "Team Cleaning", "essentials");
+    for (let i = 0; i < 4; i += 1) await addCleaner(owner, `Cleaner ${i}`);
+    const team = await owner.as.query(api.subscriptions.teamOnPlan, { companyId: owner.companyId });
+    expect(team).toMatchObject({ plan: "essentials", planName: "Launch", status: "in_force", next: { plan: "operate", name: "Operate", open: true, limits: { active_cleaners: 25 } } });
+    expect(team.rows.find((row) => row.resource === "active_cleaners")).toMatchObject({ used: 4, limit: 5 });
+    expect(team.rows.find((row) => row.resource === "office_users")).toMatchObject({ used: 1, limit: 2 });
+    // A company on Operate since before the launch sees its limits for reference only; Expand is a waitlist, never "open".
+    expect(await exempt.as.query(api.subscriptions.teamOnPlan, { companyId: exempt.companyId })).toMatchObject({ status: "exempt", next: { plan: "expand", open: false } });
+  });
 });

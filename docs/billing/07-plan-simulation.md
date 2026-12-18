@@ -12,10 +12,10 @@ The Owner's desired gross margin is **75.0%–80.0%**. Gross margin here is pric
 
 ## Findings to present before release
 
-1. **Operate** at $349 in a normal month: 70.9% routed (below target). At the early-user $199: 57.8%.
+1. **Operate** at $349 in a normal month: 74.7% routed (below target). At the early-user $199: 57.8%.
 2. **Expand** at $499 with its provisional 10,000 credits: 56.6% routed in a normal month (below target), and its credits run out in 9 of 14 scenarios. With every lever below together: 70.4%. Price and allowance unchanged.
-3. **Client inbox triage on Launch** reads 150 client messages a month for about $0.09 of provider cost (150 credits at the hypothetical 1 credit per message): it answers from records and templates, so reading is its only AI cost. Essentials stays at 74.2% (below target).
-4. **Agent runtime runs** are the largest unmeasured cost: at the assumed level mix one run costs about $0.06 against 1 credit. With normal agent use, Operate falls to 57.0% and Expand to 39.9%. Measure real runs before any release.
+3. **Client inbox triage on Launch** reads 150 client messages a month for about $0.09 of provider cost (150 credits at the hypothetical 1 credit per message): it answers from records and templates, so reading is its only AI cost. Essentials stays at 77.3% (in target).
+4. **Agent runtime runs** are the largest unmeasured cost: at the assumed level mix one run costs about $0.06 against 1 credit. With normal agent use, Operate falls to 62.7% and Expand to 39.9%. Measure real runs before any release.
 5. The team-limit exemption for companies on Operate or Expand before Launch (Essentials) launches lasts while they stay on Operate or higher (confirmed December 13, 2026).
 
 ## Hypothetical rates (not approved)

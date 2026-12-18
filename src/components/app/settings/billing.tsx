@@ -1,6 +1,7 @@
 "use client";
 
 import { ContinueAfterUpgrade } from "@/components/app/billing/continue-after-upgrade";
+import { TeamOnPlan } from "@/components/app/billing/team-on-plan";
 import { ReferEarnCard } from "@/components/partners/refer-earn";
 import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
@@ -150,6 +151,7 @@ function ConnectedView({ data }: { data: Connected }) {
         <>
           <EnterpriseCard onIntent={setIntentId} />
           <CurrentPlan data={data} onIntent={setIntentId} />
+          <TeamOnPlan onIntent={setIntentId} />
           <ThreeBalances plan={account?.plan ? (data.catalog.plans.find((row) => row.id === account.plan) ?? null) : null} credits={account?.credits ?? null} />
         </>
       ) : null}

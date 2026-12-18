@@ -246,7 +246,7 @@ export const PREVIEWS: readonly Preview[] = [
     from: "Selestial <notify@notify.selestial.io>",
     when: "When the Selestial plan payment is declined.",
     category: "Account (always sent)",
-    render: (origin) => paymentFailureEmail({ ...member(origin), planName: "Operate", amountDueCents: 29_900, failedAt: NOW - 2 * HOUR, cardEnding: "4242", pausesAt: NOW + 7 * DAY }),
+    render: (origin) => paymentFailureEmail({ ...member(origin), planName: "Operate", amountDueCents: 34_900, failedAt: NOW - 2 * HOUR, cardEnding: "4242", pausesAt: NOW + 7 * DAY }),
   },
   {
     id: "inbox-reconnect",

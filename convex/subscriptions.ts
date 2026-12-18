@@ -17,12 +17,13 @@ import { internalMutation, type MutationCtx } from "./_generated/server";
 import { billingState } from "./lib/billing/access";
 import { APPROVED_INCLUDED_CREDITS, HOLIDAY_OFFER, OPERATE_TRIAL, PLANS } from "./lib/billing/catalog";
 import { holidayOfferOn, operateTrialOn } from "./lib/billing/trial";
-import { publicQuery, staffMutation, staffQuery } from "./lib/builders";
+import { ownerQuery, publicQuery, staffMutation, staffQuery } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { capabilitiesOf } from "./lib/support/catalog";
-import { grantLaunchExemptions } from "./lib/subscriptions/limits";
-import { CORE_PLANS, priceVisible, RELEASABLE_PLANS, RELEASE_DEFAULTS, RELEASE_STATE_WORDS, shownPublicly, waitlistOnly, type ReleasablePlanId, type ReleaseState } from "./lib/subscriptions/plans";
-import { releaseRow, releaseStates } from "./lib/subscriptions/release";
+import { grantLaunchExemptions, limitStateOf, usageOf } from "./lib/subscriptions/limits";
+import { PLAN_NAMES } from "./lib/subscriptions/names";
+import { CORE_PLANS, isCorePlan, LIMITED_RESOURCES, OBJECTIVES, PLAN_LIMITS, priceVisible, RESOURCE_WORDS, RELEASABLE_PLANS, RELEASE_DEFAULTS, RELEASE_STATE_WORDS, shownPublicly, waitlistOnly, type ReleasablePlanId, type ReleaseState } from "./lib/subscriptions/plans";
+import { releaseRow, releaseStateOf, releaseStates } from "./lib/subscriptions/release";
 import { releasablePlanValidator, releaseStateValidator } from "./lib/subscriptions/schema";
 
 export type PublicPlan = {
@@ -189,3 +190,40 @@ export const setReleaseAsOperator = internalMutation({
     return applyRelease(ctx, staff._id, args);
   },
 });
+
+/**
+ * Plan & Usage › Plan: the company's team measured against its plan (lib/subscriptions/limits.ts, the same numbers every
+ * add is checked against). `status` says whether the limits apply: "in_force", "exempt" (on Operate or Expand since
+ * before Launch, kept while it stays there), or "none" (no limited plan). `next` is the plan one step up, offered only
+ * while anyone can buy it; otherwise its waitlist. Never a price that isn't public.
+ */
+export const teamOnPlan = ownerQuery({
+  args: {},
+  handler: async (ctx) => {
+    const state = await limitStateOf(ctx, ctx.company);
+    const plan = state.plan;
+    if (!plan || !isCorePlan(plan)) return { plan, planName: plan ? PLAN_NAMES[plan] : null, status: "none" as const, rows: [], objectives: null, exemptSince: null, next: null };
+    const usage = await usageOf(ctx, ctx.companyId);
+    const own = state.limits ?? state.planLimits ?? PLAN_LIMITS[plan]!;
+    const rows = LIMITED_RESOURCES.map((resource) => ({ resource, label: RESOURCE_WORDS[resource].many, hint: RESOURCE_WORDS[resource].hint, used: usage[resource], limit: own[resource] }));
+    const objectiveLimit = state.objectives ?? OBJECTIVES.limits[plan];
+    const running = (
+      await ctx.db
+        .query("objectives")
+        .withIndex("by_company_state_updated", (q) => q.eq("companyId", ctx.companyId).eq("state", "active"))
+        .take(objectiveLimit + 1)
+    ).length;
+    const step = plan === "essentials" ? ("operate" as const) : plan === "operate" ? ("expand" as const) : null;
+    const next = step && !state.enterprise ? { plan: step, name: PLAN_NAMES[step], open: (await releaseStateOf(ctx, step)) === "public", limits: PLAN_LIMITS[step]!, objectives: OBJECTIVES.limits[step] } : null;
+    return {
+      plan,
+      planName: state.enterprise ? "Enterprise" : PLAN_NAMES[plan],
+      status: state.limits ? ("in_force" as const) : state.exemption ? ("exempt" as const) : ("not_yet" as const),
+      exemptSince: state.exemption?.since ?? null,
+      rows,
+      objectives: { running, limit: objectiveLimit },
+      next,
+    };
+  },
+});
+
