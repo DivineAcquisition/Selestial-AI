@@ -126,6 +126,9 @@ const SCREENS = [
   ["upgrade-dialog", "/app", "upgrade-dialog"],
   ["read-only", "/app/agents/quality/playbook", "read-only"],
   ["staff-access", "/staff/finance", "staff-access"],
+  ["plan-team", "/app/settings/billing", "plan-team"],
+  ["plan-upgrade", "/app/settings/billing", "plan-upgrade"],
+  ["plan-downgrade", "/app/settings/billing", "plan-downgrade"],
   // The Inbox (made-up records in ./inbox-fixture.ts): the list on its own, a text conversation with a draft to OK,
   // one with a failed send, an unknown number, a blocked provider, and business email.
   ["inbox-list", "/app/inbox", "inbox"],

@@ -38,7 +38,7 @@ import { AUTO_TOP_UP_BELOW, AUTO_TOP_UP_MAX_PER_MONTH, creditAutoTopUpWording, m
 import { cardReadable, cardStatus } from "./lib/billing/card";
 import { reserveExecution, syncAccount } from "./lib/billing/reserve";
 import { purchaseReturnUrl, type ReturnPage } from "./lib/billing/returns";
-import { blockValidator, DEFAULT_CONTROLS, envValidator, storedCardValidator } from "./lib/billing/schema";
+import { blockValidator, DEFAULT_ALERT_PERCENTS, DEFAULT_CONTROLS, EARLIER_DEFAULT_ALERT_PERCENTS, envValidator, storedCardValidator } from "./lib/billing/schema";
 import { companyQuery, ownerMutation, ownerQuery } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
@@ -436,7 +436,9 @@ async function usageAlerts(ctx: MutationCtx, account: Doc<"billingAccounts">) {
   const period = String(credits.nextResetAt ?? "");
   const used = Math.round((100 * (credits.included.granted - credits.included.remaining)) / credits.included.granted);
   const sent = account.alertsSent.period === period ? account.alertsSent.percents : [];
-  const crossed = account.controls.alertPercents.filter((percent) => used >= percent && !sent.includes(percent));
+  // An account still on the earlier default (never set by an Owner) alerts at the current levels.
+  const levels = account.controls.alertPercents.join() === EARLIER_DEFAULT_ALERT_PERCENTS.join() ? DEFAULT_ALERT_PERCENTS : account.controls.alertPercents;
+  const crossed = levels.filter((percent) => used >= percent && !sent.includes(percent));
   if (!crossed.length) {
     if (account.alertsSent.period !== period) await ctx.db.patch(account._id, { alertsSent: { period, percents: [] } });
     return;

@@ -19,6 +19,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, type MutationCtx } from "./_generated/server";
 import { agentVerdict, planEnded } from "./lib/billing/access";
+import { onTriage } from "./lib/clientCare/triage";
 import { finishExecution, openExecution } from "./lib/billing/executions";
 import { reserveExecution } from "./lib/billing/reserve";
 import { AGENT_PROFILES } from "./lib/departments";
@@ -54,6 +55,8 @@ async function recordOnly(ctx: MutationCtx, company: Doc<"companies">): Promise<
   // (platform review P2-005). Its messages were already refused (lib/messaging/policy.ts planEnded).
   if (!company.plan) return (await planEnded(ctx, company)) ? "The subscription has ended. Care recorded the request; a person answers it." : null;
   const verdict = agentVerdict(company, "customer-care");
+  // Launch's client inbox triage works the request with Care's workflows, limited to its own actions (lib/clientCare/triage.ts).
+  if (!verdict.ok && onTriage(company)) return null;
   return verdict.ok ? null : `${verdict.message} Care recorded the request; a person answers it.`;
 }
 

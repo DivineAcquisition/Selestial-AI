@@ -447,6 +447,7 @@ import type * as lib_clientCare_relay from "../lib/clientCare/relay.js";
 import type * as lib_clientCare_requests from "../lib/clientCare/requests.js";
 import type * as lib_clientCare_settings from "../lib/clientCare/settings.js";
 import type * as lib_clientCare_steps from "../lib/clientCare/steps.js";
+import type * as lib_clientCare_triage from "../lib/clientCare/triage.js";
 import type * as lib_clientCare_words from "../lib/clientCare/words.js";
 import type * as lib_clientCare_workflows from "../lib/clientCare/workflows.js";
 import type * as lib_clients_conversations from "../lib/clients/conversations.js";
@@ -1716,6 +1717,7 @@ declare const fullApi: ApiFromModules<{
   "lib/clientCare/requests": typeof lib_clientCare_requests;
   "lib/clientCare/settings": typeof lib_clientCare_settings;
   "lib/clientCare/steps": typeof lib_clientCare_steps;
+  "lib/clientCare/triage": typeof lib_clientCare_triage;
   "lib/clientCare/words": typeof lib_clientCare_words;
   "lib/clientCare/workflows": typeof lib_clientCare_workflows;
   "lib/clients/conversations": typeof lib_clients_conversations;

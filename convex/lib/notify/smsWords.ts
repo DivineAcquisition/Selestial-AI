@@ -12,6 +12,7 @@ export const SMS_WORDS: Partial<Record<NoticeEvent, string>> = {
   dispatch_escalation: "a visit needs attention now.",
   plan_payment_failed: "your Selestial plan payment was declined.",
   plan_access: "your Selestial plan needs payment.",
+  credits_running_low: "your company is running through this month's Selestial Credits.",
   credits_exhausted: "Selestial Credits ran out, so AI work is paused.",
   inbox_reconnect: "a connected inbox stopped working.",
   retention_serious: "a customer reported a serious concern.",

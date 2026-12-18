@@ -1,6 +1,7 @@
 "use client";
 
 import { ContinueAfterUpgrade } from "@/components/app/billing/continue-after-upgrade";
+import { TeamOnPlan } from "@/components/app/billing/team-on-plan";
 import { ReferEarnCard } from "@/components/partners/refer-earn";
 import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
@@ -150,6 +151,7 @@ function ConnectedView({ data }: { data: Connected }) {
         <>
           <EnterpriseCard onIntent={setIntentId} />
           <CurrentPlan data={data} onIntent={setIntentId} />
+          <TeamOnPlan onIntent={setIntentId} />
           <ThreeBalances plan={account?.plan ? (data.catalog.plans.find((row) => row.id === account.plan) ?? null) : null} credits={account?.credits ?? null} />
         </>
       ) : null}
@@ -346,9 +348,9 @@ function CurrentPlan({ data, onIntent }: { data: Connected; onIntent: (id: Id<"b
             </Link>
           ) : null}
           {plan === "operate" ? null : !sub?.scheduledPlan ? (
-            // From Recruiter the move is an upgrade that starts now (prorated by billing); from Expand it waits for renewal.
-            <Button size="sm" variant={plan === "recruiter" ? "default" : "outline"} loading={busy} onClick={() => void run(async () => onIntent(await change({ companyId, plan: "operate" })))}>
-              {plan === "recruiter" ? (data.operateTrialDays ? `Try Operate free for ${data.operateTrialDays} days` : "Upgrade to Operate") : "Move to Operate at renewal"}
+            // From Recruiter or Launch the move is an upgrade that starts now (prorated by billing); from Expand it waits for renewal.
+            <Button size="sm" variant={plan === "recruiter" || plan === "essentials" ? "default" : "outline"} loading={busy} onClick={() => void run(async () => onIntent(await change({ companyId, plan: "operate" })))}>
+              {plan === "recruiter" || plan === "essentials" ? (data.operateTrialDays ? `Try Operate free for ${data.operateTrialDays} days` : "Upgrade to Operate") : "Move to Operate at renewal"}
             </Button>
           ) : null}
           {sub?.endsAt ? (
@@ -554,27 +556,28 @@ function operateChargeWords(terms: NonNullable<OperateTerms>): string {
 }
 
 function Comparison({ catalog, current, canBuy, trialDays, holiday, free, terms = null }: { catalog: Data["catalog"]; current: Data["plan"]; canBuy: boolean; trialDays: number | null; holiday: boolean; free: boolean; terms?: OperateTerms }) {
-  // Recruiter on its own can buy Operate: an upgrade of the same subscription, not a second one.
-  const upgrading = current === "recruiter";
+  // Recruiter on its own, or Launch, can buy a larger plan: an upgrade of the same subscription, not a second one.
+  const upgrading = current === "recruiter" || current === "essentials";
   const { companyId } = useCompany();
   const change = useMutation(api.billing.startPlanChange);
   const { busy, error, run } = useRun();
   const [intentId, setIntentId] = useState<Id<"billingIntents"> | null>(null);
   // Asked only where a purchase can be made; the server answers "none" unless $199 would be honored.
   const offer = useQuery(api.earlyOffer.mine, canBuy && (!current || upgrading) ? { companyId } : "skip");
-  // Chosen on the pricing page before signing up (?plan=operate): its price is shown once, to confirm or close.
-  // Previewing charges nothing; only the Owner's "Confirm and pay" does.
-  const chosen = useSearchParams()?.get("plan");
+  // Chosen on the pricing page before signing up (?plan=operate or ?plan=essentials for Launch): its price is shown
+  // once, to confirm or close, if anyone can buy it now. Previewing charges nothing; only the Owner's "Confirm and pay" does.
+  const param = useSearchParams()?.get("plan");
+  const chosen = param === "operate" || param === "essentials" ? param : null;
   const previewed = useRef(false);
   useEffect(() => {
-    if (previewed.current || !canBuy || (current && !upgrading) || chosen !== "operate") return;
-    const plan = catalog.plans.find((row) => row.id === "operate" && row.onSale);
-    if (!plan) return;
+    if (previewed.current || !canBuy || (current && !upgrading) || !chosen) return;
+    const plan = catalog.plans.find((row) => row.id === chosen && row.onSale);
+    if (!plan || (plan.id as string) === (current as string | null)) return;
     previewed.current = true;
     const key = `selestial:plan-preview:${companyId}`;
     if (window.sessionStorage.getItem(key)) return;
     window.sessionStorage.setItem(key, String(Date.now()));
-    void run(async () => setIntentId(await change({ companyId, plan: "operate" })));
+    void run(async () => setIntentId(await change({ companyId, plan: chosen })));
   }, [canBuy, current, upgrading, chosen, catalog.plans, companyId, change, run]);
   return (
     <Panel title="Plans">

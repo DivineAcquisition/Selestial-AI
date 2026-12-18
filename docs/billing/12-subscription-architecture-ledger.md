@@ -232,4 +232,17 @@ condition ("page and waitlist verified"):
 - **Over a plan's limits:** the Owner kept the rule live since #338: nobody is set inactive, and no one can be added
   until the company is under the limit. The earlier "Owner picks who stays active" flow is not built and won't be.
   `planHolds` and `limitSelections` stay unused.
+- **Client inbox triage built** (B4): Launch answers visit questions from the record, passes reschedules and single
+  skipped visits to Dispatch, and brings the rest to the office, telling the client each time. Only `care.answer_question`,
+  `care.acknowledge` and `care.hand_off` open (`lib/clientCare/triage.ts`, `lib/authority.ts`, the send check in
+  `lib/messagingBilling/ledger.ts`). `client_triage.built` is now true. Tests: `convex/clientTriage.test.ts`.
+- **Phase 4 (part):** credit alerts at 70/85/95/100% (an account still on the earlier 50/80/100 default, never changed by
+  an Owner, uses the new levels) now reach the Owner as a `credits_running_low` notice, in the app and by email, once per
+  level per month. A Launch company can upgrade to Operate from the Plan tab ("Upgrade to Operate", starting now; it
+  read "Move to Operate at renewal" before). The pricing page's "Get Started with Launch" opens Launch's checkout preview
+  after sign-up, as Operate's already did. Locked agents already show their upgrade (entitlements, from main).
+  Not done: a redesigned Plan tab with workforce utilization.
+- **Phase 7 (December 18):** release pack in `14-release-pack.md` (what is live, testing, Autumn changes, margins,
+  release and rollback, known gaps). The visual harness gained `plan-team`, `plan-upgrade` and `plan-downgrade` beside
+  the paywall screens; all render in both themes from 1440 to 320 wide.
 

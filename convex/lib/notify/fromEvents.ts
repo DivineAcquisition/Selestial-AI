@@ -36,6 +36,7 @@ export const NOTICE_EVENT_TYPES = new Set([
   "assignment.completion_submitted",
   "billing.past_due",
   "billing.zero_balance",
+  "billing.usage_alert",
   "payment.failed",
   // An agent acted on its own at "Execute and report" (Act and notify me).
   "dispatch.reported",
@@ -187,6 +188,11 @@ export async function noticesForEvent(ctx: MutationCtx, event: Recorded): Promis
       const account = await ctx.db.get(event.subject.id as Id<"billingAccounts">);
       const period = new Date(at).toISOString().slice(0, 7);
       await notifyMembers(ctx, { ...base, event: "plan_payment_failed", key: period, facts: { planName: planWords(account), failedAt: at } });
+      return;
+    }
+    case "billing.usage_alert": {
+      const percent = typeof event.data?.percent === "number" ? event.data.percent : 0;
+      await notifyMembers(ctx, { ...base, event: "credits_running_low", key: `${new Date(at).toISOString().slice(0, 7)}:${percent}`, facts: { percent } });
       return;
     }
     case "billing.zero_balance": {

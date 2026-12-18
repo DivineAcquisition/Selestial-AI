@@ -170,6 +170,19 @@ describe("plan availability", () => {
     expect(await refusal(marked.as.mutation(api.billing.startPlanChange, { companyId: marked.companyId, plan: "essentials" }))).toMatch(/isn't available to new companies yet/);
   });
 
+  it("lets a Launch company move up to Operate now, as an upgrade of the same subscription", async () => {
+    const t = start();
+    const owner = await company(t, "owner-up", "Upgrade Cleaning");
+    billing.seed(owner.companyId, { plan: "essentials" });
+    await sync(t, owner.companyId);
+    const intentId = await owner.as.mutation(api.billing.startPlanChange, { companyId: owner.companyId, plan: "operate" });
+    await settle(t);
+    const intent = await intentOf(t, intentId);
+    expect(intent).toMatchObject({ stage: "awaiting_confirmation", planId: "operate" });
+    expect(intent.trialDays).toBeUndefined();
+    expect(intent.preview?.nextCycleCents).toBe(349_00);
+  });
+
   it("refuses at confirmation a plan withdrawn since its preview, and sends nothing", async () => {
     const t = start();
     const tester = await company(t, "owner-w", "Withdrawn Cleaning");

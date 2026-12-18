@@ -780,7 +780,7 @@ function SpendingControls({ data }: { data: Usage }) {
     approvalThreshold: text(controls?.approvalThreshold ?? controls?.perRunLimit),
     autonomousMonthly: text(controls?.autonomousMonthly),
     lowBalance: text(controls?.lowBalance),
-    alertPercents: (controls?.alertPercents ?? [50, 80, 100]).map(String),
+    alertPercents: (!controls || controls.alertPercents.join() === "50,80,100" ? [70, 85, 95, 100] : controls.alertPercents).map(String),
     budgets: Object.fromEntries(Object.entries(controls?.agentBudgets ?? {}).map(([key, value]) => [key, String(value)])) as Record<string, string>,
   }));
   const [saved, setSaved] = useState(false);

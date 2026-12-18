@@ -746,7 +746,12 @@ describe("billing", () => {
       await sync(s.t, s.companyId);
       await sync(s.t, s.companyId);
       const view = await s.as.query(api.billing.planAndUsage, { companyId: s.companyId });
-      expect(view.connected && view.account?.notices.filter((row) => row.kind === "usage_alert").map((row) => row.text)).toEqual(["This company has used 80% of this month's included credits."]);
+      // The alert levels are 70, 85, 95 and 100%: at 85% used, one alert, at the highest level crossed.
+      expect(view.connected && view.account?.notices.filter((row) => row.kind === "usage_alert").map((row) => row.text)).toEqual(["This company has used 85% of this month's included credits."]);
+      // The Owner is told, once, by the notice system.
+      const notices = await s.t.run(async (ctx) => (await ctx.db.query("messages").collect()).filter((row) => row.purpose === "member_notice" && row.notice?.event === "credits_running_low"));
+      expect(notices).toHaveLength(1);
+      expect(notices[0].notice?.facts).toMatchObject({ percent: 85 });
     });
   });
 

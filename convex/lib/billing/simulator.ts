@@ -9,6 +9,7 @@
 import { tierModel } from "../ai/routing";
 import { estimateMicros } from "../ai/registry";
 import { RULES_V1 } from "../partners/rules";
+import { PLANS } from "./catalog";
 import { PROPOSED_PLANS, type ProposedPlanId } from "./proposedPlans";
 import { rateCard, TASKS, type RateCard, type Task } from "./rateCards";
 import { AGENT_RUNS, DELIVERY, EARLIER_TOTALS, HYPOTHETICAL_RATES, LEVERS, NORMAL_VOLUMES, OVERHEAD, SCENARIOS, SUPPORT_USD, TARGET_MARGIN, TARGET_RANGE, TASK_COSTS, type CallShape, type Scenario, type TaskCostAssumption } from "./simulatorAssumptions";
@@ -233,16 +234,16 @@ export function renderReport(): string {
   out.push(`The Owner's desired gross margin is **${pct(TARGET_RANGE.low)}–${pct(TARGET_RANGE.high)}**. Gross margin here is price less AI provider cost, payment processing, the platform allocation and the support allocation; referral commission is shown apart.`, "");
 
   out.push("## Findings to present before release", "");
-  const opNormal = economics(simulate("operate", "normal", "routed"), 299);
+  const opNormal = economics(simulate("operate", "normal", "routed"), PLANS.operate.monthlyCents / 100);
   const exNormal = economics(simulate("expand", "normal", "routed"), 499);
-  const esNormal = economics(simulate("essentials", "normal", "routed"), 129);
+  const esNormal = economics(simulate("essentials", "normal", "routed"), PLANS.essentials.monthlyCents / 100);
   const triage = simulate("essentials", "normal", "routed").lines.find((line) => line.task === "care_message_reading")!;
   const exAll = economics(simulate("expand", "normal", "routed", card, allLevers()), 499);
   const exRunsOut = SCENARIOS.filter((scenario) => !simulate("expand", scenario.id, "legacy").credits.fits).length;
-  out.push(`1. **Operate** at $349 in a normal month: ${pct(opNormal.grossMargin)} routed (${mark(opNormal.grossMargin)}). At the early-user $199: ${pct(economics(simulate("operate", "normal", "routed"), 199).grossMargin)}.`);
+  out.push(`1. **Operate** at $${PLANS.operate.monthlyCents / 100} in a normal month: ${pct(opNormal.grossMargin)} routed (${mark(opNormal.grossMargin)}). At the early-user $199: ${pct(economics(simulate("operate", "normal", "routed"), 199).grossMargin)}.`);
   out.push(`2. **Expand** at $499 with its provisional 10,000 credits: ${pct(exNormal.grossMargin)} routed in a normal month (${mark(exNormal.grossMargin)}), and its credits run out in ${exRunsOut} of ${SCENARIOS.length} scenarios. With every lever below together: ${pct(exAll.grossMargin)}. Price and allowance unchanged.`);
   out.push(`3. **Client inbox triage on Launch** reads ${n(triage.units)} client messages a month for about ${usd(triage.providerUsd ?? 0)} of provider cost (${n(triage.credits)} credits at the hypothetical 1 credit per message): it answers from records and templates, so reading is its only AI cost. Essentials stays at ${pct(esNormal.grossMargin)} (${mark(esNormal.grossMargin)}).`);
-  out.push(`4. **Agent runtime runs** are the largest unmeasured cost: at the assumed level mix one run costs about ${usd(unitCost("agent_run", "routed")!.model)} against 1 credit. With normal agent use, Operate falls to ${pct(economics(simulate("operate", "agents_normal", "routed"), 299).grossMargin)} and Expand to ${pct(economics(simulate("expand", "agents_normal", "routed"), 499).grossMargin)}. Measure real runs before any release.`);
+  out.push(`4. **Agent runtime runs** are the largest unmeasured cost: at the assumed level mix one run costs about ${usd(unitCost("agent_run", "routed")!.model)} against 1 credit. With normal agent use, Operate falls to ${pct(economics(simulate("operate", "agents_normal", "routed"), PLANS.operate.monthlyCents / 100).grossMargin)} and Expand to ${pct(economics(simulate("expand", "agents_normal", "routed"), 499).grossMargin)}. Measure real runs before any release.`);
   out.push("5. The team-limit exemption for companies on Operate or Expand before Launch (Essentials) launches lasts while they stay on Operate or higher (confirmed December 13, 2026).", "");
 
   out.push("## Hypothetical rates (not approved)", "", "| Task | Hypothetical credits per unit |", "|---|---:|");
