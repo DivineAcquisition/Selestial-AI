@@ -28,6 +28,7 @@ import { cn } from "@/lib/utils";
  * The interactive pieces below the fold are split into their own chunks. They still render on the server, so the
  * page reads without JavaScript and each one's space is taken before its script arrives (nothing shifts).
  */
+const InsideSelestial = dynamic(() => import("@/components/marketing/showcase").then((mod) => mod.InsideSelestial));
 const ScenarioDemo = dynamic(() => import("@/components/marketing/scenario-demo").then((mod) => mod.ScenarioDemo));
 const Departments = dynamic(() => import("@/components/marketing/departments").then((mod) => mod.Departments));
 const CoordinationMap = dynamic(() => import("@/components/marketing/coordination-map").then((mod) => mod.CoordinationMap));
@@ -215,6 +216,9 @@ export function LandingPage({ trustSection, pricing }: { trustSection?: ReactNod
 
       {/* 2b. The agents, one card each, as the ads show them */}
       <AgentCards />
+
+      {/* 2c. Inside the product: setup, the weekly summary, Sales and Dispatch, as the ads draw them */}
+      <InsideSelestial />
 
       {/* 3. Departments */}
       <Section id={DEPARTMENTS_SECTION.id} eyebrow={DEPARTMENTS_SECTION.eyebrow} headline={DEPARTMENTS_SECTION.headline} lead={DEPARTMENTS_SECTION.lead}>

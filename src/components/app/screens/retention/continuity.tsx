@@ -237,7 +237,7 @@ export function RetentionContinuityScreen() {
               ))}
             </ul>
           ) : (
-            <EmptyState title="No recurring service is running" detail="Recurring services set up in Clients or booked through Sales appear here, each checked against its booked visits and what is still due." />
+            <EmptyState art="calendar" title="No recurring service is running" detail="Recurring services set up in Clients or booked through Sales appear here, each checked against its booked visits and what is still due." />
           )}
         </Panel>
 

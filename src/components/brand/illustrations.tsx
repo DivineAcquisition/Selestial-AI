@@ -437,6 +437,71 @@ export function GiftArt({ className }: { className?: string }) {
   );
 }
 
+/** Customers and properties: a small house with a lit window and a sparkle on the roof. */
+export function HomeArt({ className }: { className?: string }) {
+  return (
+    <Spot className={className}>
+      {(id) => (
+        <>
+          <path d="M26 58 L60 30 L94 58 V94 Q94 100 88 100 H32 Q26 100 26 94 Z" fill={`url(#${id}-white)`} stroke="#C9B8FF" strokeWidth="2" />
+          <path d="M18 62 L60 26 L102 62" fill="none" stroke={`url(#${id}-violet)`} strokeWidth="9" strokeLinecap="round" strokeLinejoin="round" />
+          <rect x="74" y="30" width="10" height="18" rx="2" fill={`url(#${id}-lav)`} />
+          <rect x="52" y="70" width="16" height="30" rx="3" fill={`url(#${id}-violet)`} />
+          <circle cx="64" cy="86" r="1.8" fill="#FFFFFF" />
+          <rect x="34" y="66" width="13" height="13" rx="3" fill="#FCE9A8" />
+          <rect x="74" y="66" width="13" height="13" rx="3" fill="#E6DDFF" />
+          <Sparkle x={50} y={6} size={14} fill="#7B57FA" />
+          <Sparkle x={98} y={36} size={8} fill="#9C7DFF" opacity={0.85} />
+          <Sparkle x={8} y={44} size={7} fill="#C9B8FF" />
+        </>
+      )}
+    </Spot>
+  );
+}
+
+/** Deals and prospects: a target with an arrow in the centre. */
+export function TargetArt({ className }: { className?: string }) {
+  return (
+    <Spot className={className}>
+      {(id) => (
+        <>
+          <circle cx="56" cy="62" r="38" fill={`url(#${id}-white)`} stroke="#C9B8FF" strokeWidth="2" />
+          <circle cx="56" cy="62" r="27" fill={`url(#${id}-lav)`} />
+          <circle cx="56" cy="62" r="16" fill="#FFFFFF" />
+          <circle cx="56" cy="62" r="7" fill={`url(#${id}-violet)`} />
+          <path d="M58 60 L96 24" stroke="#4B2BC9" strokeWidth="4" strokeLinecap="round" />
+          <path d="M90 18 L104 16 L102 30 L96 24 Z" fill={`url(#${id}-violet)`} />
+          <path d="M96 24 L88 20 M96 24 L100 32" stroke="#B49BFF" strokeWidth="3" strokeLinecap="round" />
+          <Sparkle x={14} y={14} size={13} fill="#7B57FA" />
+          <Sparkle x={100} y={64} size={8} fill="#9C7DFF" opacity={0.85} />
+        </>
+      )}
+    </Spot>
+  );
+}
+
+/** Campaigns and posts: a megaphone with sound waves. */
+export function MegaphoneArt({ className }: { className?: string }) {
+  return (
+    <Spot className={className}>
+      {(id) => (
+        <>
+          <g transform="rotate(-14 56 62)">
+            <path d="M24 52 H38 L78 30 V94 L38 72 H24 Q18 72 18 66 V58 Q18 52 24 52 Z" fill={`url(#${id}-white)`} stroke="#C9B8FF" strokeWidth="2" />
+            <path d="M78 30 Q88 62 78 94" fill={`url(#${id}-violet)`} />
+            <path d="M78 30 Q88 62 78 94" fill={`url(#${id}-shine)`} />
+            <path d="M30 72 L36 92 Q37 96 42 96 H46 Q50 96 49 92 L44 74" fill={`url(#${id}-lav)`} />
+          </g>
+          <path d="M92 40 Q100 46 100 56 M98 30 Q112 42 110 60" stroke="#9C7DFF" strokeWidth="3" strokeLinecap="round" fill="none" />
+          <Sparkle x={96} y={10} size={13} fill="#7B57FA" />
+          <Sparkle x={8} y={26} size={8} fill="#9C7DFF" opacity={0.85} />
+          <Sparkle x={100} y={74} size={7} fill="#C9B8FF" />
+        </>
+      )}
+    </Spot>
+  );
+}
+
 /** Every spot by the meaning a screen asks for. */
 export const SPOT_ART = {
   allClear: AllClearIcon,
@@ -450,5 +515,8 @@ export const SPOT_ART = {
   applicant: ApplicantArt,
   launch: LaunchArt,
   gift: GiftArt,
+  home: HomeArt,
+  target: TargetArt,
+  megaphone: MegaphoneArt,
 } as const;
 export type SpotArt = keyof typeof SPOT_ART;

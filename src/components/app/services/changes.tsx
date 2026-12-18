@@ -34,7 +34,7 @@ export function ChangesList() {
     <div className="grid grid-cols-1 gap-6">
       <section aria-labelledby="waiting">
         <SectionTitle title="Waiting">{data.canPublish ? "Changes waiting for you to review, approve or publish." : "Changes waiting for the Owner. Only the Owner approves and publishes."}</SectionTitle>
-        {open.length === 0 ? <EmptyState title="Nothing waiting" detail="When a draft is submitted, it shows here with what it changes and what the specialists checked." /> : <List rows={open} />}
+        {open.length === 0 ? <EmptyState caughtUp title="Nothing waiting" detail="When a draft is submitted, it shows here with what it changes and what the specialists checked." /> : <List rows={open} />}
       </section>
       {past.length ? (
         <section aria-labelledby="history">

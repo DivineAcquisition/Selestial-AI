@@ -95,7 +95,7 @@ function Campaigns({ data }: { data: ResultsView }) {
     return (
       <>
         <Targets targets={data.targets} />
-        <EmptyState title="No launched campaigns yet" detail="Results start once you launch an approved campaign yourself and record it here. Bookings and inquiries that carry its tracking code are matched from your own records; spend and clicks come from the ad platform once it is connected for reading, or from what you enter." action={<OpenLink href={`${MARKETING_PATH}/campaigns`}>Go to Campaigns</OpenLink>} />
+        <EmptyState art="megaphone" title="No launched campaigns yet" detail="Results start once you launch an approved campaign yourself and record it here. Bookings and inquiries that carry its tracking code are matched from your own records; spend and clicks come from the ad platform once it is connected for reading, or from what you enter." action={<OpenLink href={`${MARKETING_PATH}/campaigns`}>Go to Campaigns</OpenLink>} />
       </>
     );
   return (

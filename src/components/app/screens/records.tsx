@@ -46,7 +46,7 @@ export function CustomersPanel() {
             <Skeleton className="h-10" />
           </div>
         ) : customers.length === 0 ? (
-          <EmptyState inline title="No customers yet." detail="Add one with their property, then schedule a visit." />
+          <EmptyState art="home" inline title="No customers yet." detail="Add one with their property, then schedule a visit." />
         ) : (
           <ul className="divide-y divide-border">
             {customers.map((customer) => (

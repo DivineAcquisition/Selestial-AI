@@ -66,7 +66,7 @@ export function CareFollowUpsScreen() {
           ))}
         </ul>
       ) : (
-        <EmptyState title="Nothing is waiting" detail="When Care asks a client something, hands work to the team, or promises an update, it appears here with what happens next." />
+        <EmptyState caughtUp title="Nothing is waiting" detail="When Care asks a client something, hands work to the team, or promises an update, it appears here with what happens next." />
       )}
       <RequestWorkspace id={openId} onClose={close} />
     </>
