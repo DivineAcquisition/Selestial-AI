@@ -30,7 +30,7 @@ Resume from here. Each entry is verified work only; anything not yet run says so
 | D16 | Delivery and ownership (13 Dec 2026) | One session owns Objectives from #318 through phase 7. Each phase lands as its own PR and is merged once CI is green and checked; merging deploys it. The staff off switch, the Owner's stop and `OBJECTIVES_PAUSED=1` stay the way to halt it. |
 | D17 | Live behaviour (13 Dec 2026) | Built and proven with provider doubles and convex-test. No real messages, charges or ads. Each phase lists exactly which live behaviour stayed unverified. |
 | D18 | Money on objectives (14 Dec 2026) | Follows the app's role-based financial visibility: amounts are the Owner's. Only the Owner plans, starts or changes a revenue objective. Others who can see it get its state, health, blockers and progress as a share of the target (`unit: "share"`), with dollar figures in words replaced; they can still pause or stop it. |
-| D19 | Care's response clock (14 Dec 2026, default chosen in phase 4; the Owner can change it) | Runs on the company's **booking hours** (Business settings), on its own time zone; with no hours set the plan asks for them instead of counting nights. It stops at the first reply that reached the client (a care step whose message was accepted); an automatic acknowledgment, a relay, a hand-off or a failed send never stops it, and a resolution with no message on record (a person called) stops it at the resolution. Each request's result stands once known. Complaints, urgent requests, staff-entered requests and messages that needed no reply are left out, with why. |
+| D19 | Care's response clock (14 Dec 2026, default chosen in phase 4; the Owner can change it) | Runs on the company's **booking hours** (Business settings), on its own time zone; with no hours set the plan asks for them instead of counting nights. It stops at the first reply that reached the client (a care step whose message was accepted); an automatic acknowledgment, a relay, a hand-off or a failed send never stops it, a call a person logs on the request (Care's "Log a call") stops it at the time of the call when they spoke with the client (a voicemail or no answer doesn't; added 17 Dec 2026), and a resolution with nothing on record before it stops it at the resolution. Each request's result stands once known. Complaints, urgent requests, staff-entered requests and messages that needed no reply are left out, with why. |
 | D20 | Quality's review standard (14 Dec 2026, default chosen in phase 4) | Each done visit is checked once, at the crew's done report + H hours (default 24), from its latest review round: counted only when the review ran and no required photo or answer is missing. Missing evidence at the mark stays an exception, as D13 does for coverage. Imported visits are left out. |
 | D21 | Acquisition counts (14 Dec 2026, defaults chosen in phase 5) | Marketing counts a visit or a confirmed booking whose own record carries a launched campaign's tracking code, first touched after the start, each record once; ready (approved, not launched) and live campaigns are shown, never counted, and Marketing never launches or spends. Prospector counts each business once, at its first walkthrough saved with a time after its handoff to Sales and after the start; it can't start while Prospector's own gate is closed (setup confirmed, first email approved, sender name and postal address set, outreach not paused) and never changes Prospector's limit or outreach level. |
 | D22 | Adaptation limits (14 Dec 2026, defaults chosen in phase 6) | Selestial suggests at most one change when an objective is behind: a later date that matches the pace so far, or, for Sales with nothing counted yet, discounts inside the company's own rules. It never applies a change, never adds an agent, action, budget or audience, and a suggestion is cleared by any new plan version. One active or paused objective per measure (hiring: per role or ZIP code); tensions with other work are noted, not blocked. A pause can carry a date and resumes at the start of that day on the company's clock. |
@@ -83,7 +83,7 @@ Remaining audit items are recorded per phase below as they are traced.
 
 **Known gaps carried forward**
 - Not run: `npm run build`, Playwright interaction suite, backend journeys (need Clerk dev key, D4), visual screenshots against a live backend.
-- `list_objectives`/`explain_objective` are read tools, so agent chats don't get them (only write/draft tools are lent to agents).
+- ~~`list_objectives`/`explain_objective` are read tools, so agent chats don't get them~~ — resolved: agents reach chat read tools through `look_up`; pinned by a test (17 Dec 2026).
 - No email notice type yet; objective notices are in-app (`memberNotices`). Approval notices come from the approval itself.
 - Usage is shown as runs against the cap; credit amounts per run come from the existing rate card and aren't projected here.
 
@@ -177,9 +177,8 @@ Remaining audit items are recorded per phase below as they are traced.
   counted, an ended plan subtracted, Manager sees only the share and can't change it but can pause, discounts change
   previewed); Retention end to end (a return case then a confirmed booking counts; cancelling its visit drops it;
   the agent's instructions carry the ceiling and the complaint rule); a serious concern keeps a customer out.
-- **Not done / follow-ups**: a hard per-objective cap on the discount inside Retention's own offer action (today the
-  ceiling is in the agent's instructions and in counting, and offers above the Owner's Retention limits already need
-  approval); collected cash and partial refunds as separate metrics; capacity check with Dispatch on the Sales plan
+- **Not done / follow-ups**: ~~a hard per-objective cap on the discount inside Retention's own offer action~~ —
+  closed 17 Dec 2026 (see "Build-out, 17 Dec 2026" below); collected cash and partial refunds as separate metrics; capacity check with Dispatch on the Sales plan
   card (phase 6). **Not verified live**: real agent runs (no model calls in tests).
 
 ## Phase 4 — Service standards: Care and Quality (done, verified by tests; branch `claude/objectives-phase-4`)
@@ -213,8 +212,8 @@ Remaining audit items are recorded per phase below as they are traced.
   the next check is the halfway mark; a late reply doesn't change a recorded miss; Care woken once with only its
   actions); Quality end to end (reviewed, missing a photo, unreviewed, imported, not yet due; a photo arriving later
   closes the exception but the result stands; Quality woken once); a response-time change previewed then saved.
-- **Not done / follow-ups**: a per-request first-response view on Customer Care's own screens; counting a phone call
-  a person logs as a reply (today only a resolution stops the clock without a message). **Not verified live**: real
+- **Not done / follow-ups**: a per-request first-response view on Customer Care's own screens; ~~counting a phone call
+  a person logs as a reply~~ — done 17 Dec 2026 (see "Build-out, 17 Dec 2026"). **Not verified live**: real
   agent runs and real message delivery (provider doubles; no model calls in tests).
 
 ## Phase 5 — Acquisition: Marketing and Prospector (done, verified by tests; branch `claude/objectives-phase-5`)
@@ -297,3 +296,35 @@ Remaining audit items are recorded per phase below as they are traced.
   late check.
 - **Still open for the owner**: the founder walkthrough on a test company is the first live check of real agent runs
   (D17). The CLERK_SECRET_KEY Actions secret (development instance) would turn on CI's backend journeys.
+
+## Build-out, 17 Dec 2026 (branch `claude/objectives-buildout-17975217443658`)
+
+- **Retention can't name a price for an objective.** The return offer already refused prices, discounts and "free"
+  (`NEVER_OFFERED`); a case message (`send_check_in`) didn't. Now, for a run working for an objective, a case message
+  that names a price, a discount or something free is refused in the tool's `review`, which runs again when an
+  approval is carried out, so an approved draft can't slip past it either. The refusal names the objective's discount
+  ceiling, which only Sales or a person applies when booking. The agent's instructions and the plan card say the same.
+  Runs not working for an objective are unchanged.
+- **Agents' read tools.** Confirmed that agents reach `list_objectives` and `explain_objective` through `look_up`;
+  a test now pins it. A rules test pins that no objective kind lends `.app_action` and that none of their actions
+  touch prices, discounts, refunds or credits.
+- **A call a person logs on a Care request** (the owner chose: its own Care step a person logs). "Log a call" on a
+  Care request asks how it went (spoke with the client, left a voicemail, no answer), when (just now up to 4 hours
+  ago on the screen; the backend takes up to a week, never before the client wrote) and an optional note the client
+  never sees. It's written as a done `call` step with the permission "Logged by a person", plus an entry in the
+  request's history at the time of the call and a `care_request.call_logged` event. Nothing is sent and nothing on
+  the request changes. A second click on the same call (same person, minute and outcome) finds the first. A step of
+  kind `call` is never carried out; the new kind and the optional `payload.call` are additive, and old records are
+  unchanged. For the first-response objective, a call where they spoke with the client stops the clock at the time of
+  the call, and the evidence says "by a phone call <name> logged"; a voicemail or no answer doesn't. As with any
+  reply, a request's result stands once judged: a call logged after it was judged doesn't change it.
+- **Tests**: `convex/objectivesRevenue.test.ts` (pricing refusals: "20% off" refused with the ceiling, "free"
+  refused, a plain message allowed, a run without an objective unaffected), `convex/agents/workspaceTools.test.ts`,
+  `convex/lib/objectives/rules.test.ts`; `convex/objectivesService.test.ts` (a logged call: counted at the call's
+  time when they spoke with the client, a voicemail not counted, a repeat found, a call before the client wrote or
+  over a week back refused, shown on the request as a person's step and in its history);
+  `convex/careScreens.test.ts` and `care.test.tsx` (the complaint fixture carries a real logged call; only that
+  request's detail was refreshed in `tests/fixtures/careScreens.json`); browser checks (`tests/objectives/run.mjs`,
+  now 18): on a Care request, Log a call sends nothing until they say how it went, then sends one `logCall`, and
+  doesn't scroll sideways on a phone. Full vitest suite: 651 files, 5564 tests pass; `tsc -p convex` and the app typecheck clean;
+  eslint clean on the changed files.
