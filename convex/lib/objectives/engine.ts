@@ -17,7 +17,7 @@ import { objectivesOff } from "./guard";
 import { healthOf, resultAtDeadline } from "./lifecycle";
 import { checksBetween, DISPATCH_KIND, levelOf, MIN_CHECKS, nextCheckpoint, openShortage, standardHealth, uncoveredSoon } from "./dispatch";
 import { CARE_KIND, careRequestsSince, dueAfter, judgeRequest, minutesWords } from "./care";
-import { campaignBookings, MARKETING_KIND } from "./marketing";
+import { campaignBookings, MARKETING_KIND, executesApproved } from "./marketing";
 import { outreachGate, PROSPECTOR_KIND, walkthroughsSince } from "./prospector";
 import { openExceptions, QUALITY_KIND, qualityChecks } from "./quality";
 import { cleanerFacts, measure, newlyReady, RECRUITER_KIND } from "./recruiter";
@@ -175,7 +175,11 @@ function goalFor(objective: Doc<"objectives">, revision: Doc<"objectiveRevisions
     lines.push("You're part of a team growth plan led by Sales. Your part is keeping the current recurring customers: answer anyone who asks to pause or cancel, ask how it's going, and hand anyone who wants more service to Sales. Make no return offers or discounts for this objective.");
     lines.push(`These stay with people: ${revision.withYou.join(" ")} Propose anything that needs a person.`);
   } else if (revision.scope.kind === SALES_KIND && step.agent === "marketing") {
-    lines.push("You're part of a team growth plan led by Sales. Your part is demand: draft campaigns for the services and areas with room, for the Owner to approve and launch. You never launch, pause or spend.");
+    lines.push(
+      executesApproved(step.allowedActions)
+        ? "You're part of a team growth plan led by Sales. Your part is demand: draft campaigns for the services and areas with room. Once the Owner approves a campaign or post, use prepare_marketing_step to publish it or create the Google Search campaign paused; Agent Controls decide whether that asks first. Never turn a campaign on or change its budget for this objective."
+        : "You're part of a team growth plan led by Sales. Your part is demand: draft campaigns for the services and areas with room, for the Owner to approve and launch. You never launch, pause or spend.",
+    );
     lines.push(`These stay with people: ${revision.withYou.join(" ")} Propose anything that needs a person.`);
   } else if (revision.scope.kind === RECRUITER_KIND) {
     if (revision.scope.zips.length) lines.push(`Only cleaners who work in these ZIP codes count: ${revision.scope.zips.slice(0, 30).join(", ")}.`);
@@ -194,7 +198,11 @@ function goalFor(objective: Doc<"objectives">, revision: Doc<"objectiveRevisions
     lines.push("An acknowledgment alone isn't an answer. Complaints, urgent and sensitive requests go to a person, as they always do; never answer them yourself to make the time.");
     lines.push(`These stay with people: ${revision.withYou.join(" ")} Propose anything that needs a person.`);
   } else if (revision.scope.kind === MARKETING_KIND) {
-    lines.push("Draft campaigns for the services and areas that have room, using only claims the company confirmed, and review launched campaigns each week. You never launch, pause or spend: the Owner does that on their own ad accounts.");
+    lines.push(
+      executesApproved(step.allowedActions)
+        ? "Draft campaigns for the services and areas that have room, using only claims the company confirmed, and review launched campaigns each week. For work the Owner already approved, use prepare_marketing_step: publish approved posts, create approved Google Search campaigns paused, pause one that's wasting money. Agent Controls decide whether each asks first. Never turn a campaign on or change a budget for this objective: that needs the campaign's own ad-spend authorization."
+        : "Draft campaigns for the services and areas that have room, using only claims the company confirmed, and review launched campaigns each week. You never launch, pause or spend: the Owner does that on their own ad accounts.",
+    );
     lines.push("A booking counts only when it came through a campaign's own link. Never claim a campaign caused a booking.");
     lines.push(`These stay with people: ${revision.withYou.join(" ")} Propose anything that needs a person.`);
   } else if (revision.scope.kind === PROSPECTOR_KIND) {

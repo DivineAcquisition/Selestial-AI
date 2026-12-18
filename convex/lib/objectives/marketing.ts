@@ -16,7 +16,18 @@ import type { MutationCtx, QueryCtx } from "../../_generated/server";
 export const MARKETING_KIND = "marketing.campaign_bookings";
 export const MARKETING_METRIC = { key: "campaign_bookings", version: "campaign-bookings-2026-12-14", unit: "bookings" } as const;
 export const MARKETING_ACTIONS = ["marketing.draft_campaign", "marketing.read_results", "marketing.review_results", "marketing.gather_research", "marketing.hand_off"] as const;
-export const MARKETING_WITH_YOU = ["Launching, pausing and ending campaigns on Meta or Google, and every dollar of ad spend.", "Approving each campaign before it's ready to launch, and any claim about your company."];
+/**
+ * What a Marketing step may also carry out since the agent autonomy work (Dec 18, 2026): publishing approved posts,
+ * creating an approved Google Search campaign paused, and pausing one. Each still goes through Marketing's step queue
+ * (lib/marketing/execution.ts prepareStep) under its own Agent Controls level, so Ask me first still asks. Spending
+ * (activate, resume, budget) is never part of a plan step: it needs the campaign's own ad-spend authorization. A plan
+ * version saved before this keeps its original actions and stays draft-only until a person revises it.
+ */
+export const MARKETING_EXECUTION_ACTIONS = ["marketing.publish_post", "marketing.schedule_post", "marketing.create_paused_campaign", "marketing.pause_paid_campaign"] as const;
+export const MARKETING_STEP_ACTIONS = [...MARKETING_ACTIONS, ...MARKETING_EXECUTION_ACTIONS] as const;
+/** Whether a step's version may carry out approved work, or is an older draft-only one. */
+export const executesApproved = (allowedActions: readonly string[]) => allowedActions.includes("marketing.publish_post") || allowedActions.includes("marketing.create_paused_campaign");
+export const MARKETING_WITH_YOU = ["Turning a campaign on, its budget and every dollar of ad spend (each under the campaign's own ad-spend authorization), and launching anything on Meta.", "Approving each campaign before it's ready to launch, and any claim about your company."];
 
 type Ctx = QueryCtx | MutationCtx;
 

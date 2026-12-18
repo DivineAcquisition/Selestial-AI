@@ -64,7 +64,8 @@ export const CAPABILITIES: Record<string, Capability> = {
   "sales.reply_and_quote": ready(["outreach", "pricing"], { ai: true }),
   "sales.follow_up": ready(["outreach"], { routine: true }),
   "sales.discount_in_band": missing("Sales never discounts: quotes come from your published prices. Your team can still lower a price inside your discount band."),
-  "sales.draft_ad_campaign": ready(["google_ads"]),
+  // No agent path drafts a Google Ads campaign for Sales: Marketing's campaigns are where ads are drafted (agent audit, Dec 18, 2026).
+  "sales.draft_ad_campaign": missing("Sales doesn't draft ad campaigns. Marketing drafts campaigns for you to approve, under its own permissions."),
   "sales.confirm_booking": ready(["outreach", "pricing"]),
   "sales.jobber_quote_follow_up": ready(["outreach"], { note: "Sent from Selestial's own texting or email, never through Jobber. Not for quotes that were already old when Jobber was connected, and stopped if the quote is accepted, the client replies or someone on your team writes first." }),
   "sales.discount_out_of_band": missing("Sales never discounts. A price your team changes outside the band still comes to an Owner for approval."),
@@ -117,7 +118,8 @@ export const CAPABILITIES: Record<string, Capability> = {
   "quality.open_case": ready([], { routine: true }),
   "quality.request_cleaner_evidence": ready(["sms", "links"], { routine: true, note: "Only to cleaners who worked the visit, about that visit. It never says anything about fault." }),
   "quality.remind_outstanding": ready(["sms", "links"], { routine: true }),
-  "quality.prepare_correction": ready([], { note: "Quality writes the scope and acceptance criteria. Retention arranges it, you set the crew's pay, and Dispatch staffs it." }),
+  // Only a manager prepares a correction today (convex/quality.ts proposeCorrection): no agent path reads this permission.
+  "quality.prepare_correction": missing("Quality doesn't prepare corrections on its own yet. A manager prepares one from the case, and Retention arranges it."),
   "quality.customer_clarification": ready(["links"], { note: "Quality prepares the question; Retention sends it to the customer under its own permission." }),
   "quality.verify_correction": ready([], { routine: true }),
   "quality.propose_improvement": ready([], { note: "A proposal only. You decide whether anything changes." }),

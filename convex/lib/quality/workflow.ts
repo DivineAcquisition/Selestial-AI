@@ -21,6 +21,7 @@ import { reviewKey } from "../dispatch/live";
 import { liveTaskByKey, setTaskState } from "../taskState";
 import { areasIn, cleanAreas } from "../retention/cases";
 import { addEntry, closeCase, moveCase, openCase, openCaseForJob } from "./cases";
+import { permitQuality } from "./authority";
 import { correctionsOf, syncCorrection, verifyCorrection } from "./corrections";
 import { evidenceStamp, jobFacts, type JobFacts } from "./evidence";
 import { recordSuggestions, suggestFindings, findingsOf } from "./findings";
@@ -269,6 +270,12 @@ export async function followCorrection(ctx: MutationCtx, company: Doc<"companies
     const fresh = (await ctx.db.get(c._id))!;
     if (fresh.correctionJobId !== correctionJobId) continue;
     if (fresh.state === "completed") {
+      // Quality verifies on its own only under its own permission; otherwise the record waits for a person.
+      const permit = await permitQuality(ctx, company, "quality.verify_correction");
+      if (permit.mode !== "act") {
+        found.push(`Waiting for a person to verify the correction: ${permit.why}`);
+        continue;
+      }
       const verified = await verifyCorrection(ctx, company, fresh, QUALITY);
       found.push(verified.verification ? verified.verification.detail : "Waiting for a person to record the inspection.");
     }
@@ -309,7 +316,7 @@ export async function upkeep(ctx: MutationCtx, company: Doc<"companies">, now: n
     for (const c of rows) {
       if (await syncCorrection(ctx, c)) synced += 1;
       const fresh = (await ctx.db.get(c._id))!;
-      if (fresh.state === "completed") await verifyCorrection(ctx, company, fresh, QUALITY);
+      if (fresh.state === "completed" && (await permitQuality(ctx, company, "quality.verify_correction")).mode === "act") await verifyCorrection(ctx, company, fresh, QUALITY);
     }
   }
   const proposed = state.ok ? await scanPatterns(ctx, company, now) : 0;

@@ -18,7 +18,7 @@ import { businessSettingsOf } from "../settings/business";
 import { conflictsFor } from "./conflicts";
 import { CARE_ACTIONS, CARE_KIND, CARE_METRIC, CARE_WINDOW_DAYS, CARE_WITH_YOU, careRequestsSince, judgeRequest, minutesWords } from "./care";
 import { QUALITY_ACTIONS, QUALITY_KIND, QUALITY_METRIC, QUALITY_WINDOW_DAYS, QUALITY_WITH_YOU, qualityChecks } from "./quality";
-import { campaignBookings, MARKETING_ACTIONS, MARKETING_KIND, MARKETING_METRIC, MARKETING_WITH_YOU } from "./marketing";
+import { campaignBookings, MARKETING_KIND, MARKETING_METRIC, MARKETING_STEP_ACTIONS, MARKETING_WITH_YOU } from "./marketing";
 import { outreachGate, PROSPECTOR_ACTIONS, PROSPECTOR_KIND, PROSPECTOR_METRIC, PROSPECTOR_WITH_YOU, walkthroughsSince } from "./prospector";
 import { inactiveCohort, RETENTION_ACTIONS, RETENTION_KIND, RETENTION_METRIC, RETENTION_WITH_YOU } from "./retention";
 import { dollars, recurringValues, SALES_ACTIONS, SALES_DISCOUNT_ACTION, SALES_KIND, SALES_METRIC, SALES_WITH_YOU } from "./sales";
@@ -667,7 +667,7 @@ async function marketingPlan(ctx: Ctx, access: Access, request: MarketingRequest
   if (!state.ok) needs.push(lockedNeed(state, "You can still run your own campaigns; add utm_campaign to your links and bookings are matched."));
   const recent = await campaignBookings(ctx, company._id, now - 30 * DAY_MS);
   const booked = recent.booked.filter((row) => row.counted).length;
-  const approvals = await approvalsFor(ctx, company._id, MARKETING_ACTIONS, now);
+  const approvals = await approvalsFor(ctx, company._id, MARKETING_STEP_ACTIONS, now);
   const maxRuns = 30;
   return {
     ok: true,
@@ -685,7 +685,7 @@ async function marketingPlan(ctx: Ctx, access: Access, request: MarketingRequest
         { label: "Bookings from campaigns, last 30 days", value: booked, source: "Bookings and inquiries" },
       ],
       summary: [
-        "Marketing drafts campaigns for you to approve, then you launch them on Meta or Google. It never launches, pauses or spends.",
+        "Marketing drafts campaigns for you to approve. Once you approve one, it can publish approved posts and create an approved Google Search campaign paused, each under your Agent Controls (Ask me first still asks). Turning a campaign on and every dollar of spend need that campaign's own ad-spend authorization.",
         recent.stages.ready ? `${plural(recent.stages.ready, "campaign")} ${recent.stages.ready === 1 ? "is" : "are"} ready for you to launch now.` : "",
         "Counts visits and confirmed bookings that came through a campaign's own link, each once. A launch or a click isn't a booking.",
       ]
@@ -701,7 +701,7 @@ async function marketingPlan(ctx: Ctx, access: Access, request: MarketingRequest
         "A booking counts when its own record carries a campaign's tracking code from a link clicked after the start. A cancelled one stops counting.",
         "Booked through a campaign doesn't mean caused by it: the evidence names the campaign's link, nothing more.",
       ],
-      steps: [{ key: "campaigns", agent: "marketing", words: "Draft campaigns for the services and areas with room, review launched ones each week, and hand capacity questions to Dispatch.", allowedActions: [...MARKETING_ACTIONS], dependsOn: [], cadenceHours: 24, maxRuns }],
+      steps: [{ key: "campaigns", agent: "marketing", words: "Draft campaigns for the services and areas with room, publish approved posts and set approved Google Search campaigns up paused under your Agent Controls, review launched ones each week, and hand capacity questions to Dispatch.", allowedActions: [...MARKETING_STEP_ACTIONS], dependsOn: [], cadenceHours: 24, maxRuns }],
       needs,
       canStart: !needs.some(blocking),
     },
@@ -795,7 +795,7 @@ async function teamFor(ctx: Ctx, access: Access, companyId: Id<"companies">, inp
   else {
     const marketing = await availability(ctx, access, "marketing");
     if (!marketing.ok) words.push(`Marketing isn't part of this: ${marketing.why}`);
-    else steps.push({ key: "demand", agent: "marketing", words: `Prepare campaigns for you to approve and launch: ${open} open quotes and inquiries for ${needed === null ? "an unknown number of" : `roughly ${needed}`} customers needed. Marketing never launches or spends.`, allowedActions: [...MARKETING_ACTIONS], dependsOn: [], cadenceHours: 24, maxRuns: 20 });
+    else steps.push({ key: "demand", agent: "marketing", words: `Prepare campaigns for you to approve and launch: ${open} open quotes and inquiries for ${needed === null ? "an unknown number of" : `roughly ${needed}`} customers needed. Approved posts and paused Google Search campaigns go out under your Agent Controls; spending needs each campaign's own ad-spend authorization.`, allowedActions: [...MARKETING_STEP_ACTIONS], dependsOn: [], cadenceHours: 24, maxRuns: 20 });
   }
   const week = await weekAhead(ctx, companyId, input.now);
   facts.push({ label: "Visits next 7 days without an accepted cleaner", value: week.visits - week.covered, source: "Schedule" });

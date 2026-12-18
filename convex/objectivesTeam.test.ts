@@ -116,7 +116,7 @@ describe("The team working together: end to end", () => {
     const runs = (await s.t.run((ctx) => ctx.db.query("agentRuns").collect())).filter((run) => run.objective?.objectiveId === objectiveId);
     expect(runs.map((run) => run.agent).sort()).toEqual(["marketing", "retention", "sales"]);
     expect(runs.find((run) => run.agent === "retention")!.goal).toMatch(/team growth plan led by Sales/);
-    expect(runs.find((run) => run.agent === "marketing")!.goal).toMatch(/never launch, pause or spend/);
+    expect(runs.find((run) => run.agent === "marketing")!.goal).toMatch(/Never turn a campaign on or change its budget/);
 
     // One measure from the plans: a new recurring customer is counted once, whoever helped.
     await recurringCustomer(s, key, "Eli Moreno");
