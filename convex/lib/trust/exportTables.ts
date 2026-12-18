@@ -59,6 +59,8 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "messages", index: "by_company_queued" },
   { table: "coverageRequests", index: "by_company_job" },
   { table: "valueAssumptions", index: "by_company" },
+  { table: "performanceViews", index: "by_company_member" },
+  { table: "performanceGoals", index: "by_company_metric" },
   { table: "checklistItems", index: "by_company_job" },
   { table: "checklistTemplates", index: "by_company_service_version" },
   { table: "textingRequests", index: "by_company_requested", omit: ["taxIdSealed", "leaseToken", "leaseUntil"], why: "The EIN is kept sealed and is not in the file (its last four digits are); the other two are internal locks." },

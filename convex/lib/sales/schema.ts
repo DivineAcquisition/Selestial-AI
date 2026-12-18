@@ -142,6 +142,8 @@ export const salesTables = {
     ...agentOpportunityFields,
   })
     .index("by_company_updated", ["companyId", "updatedAt"])
+    // Inquiries by when they arrived: a period's cohort read whole, whatever later updates did (convex/lib/metrics/read.ts).
+    .index("by_company_created", ["companyId", "createdAt"])
     .index("by_company_stage", ["companyId", "stage", "updatedAt"])
     .index("by_company_customer", ["companyId", "customerId"])
     .index("by_followup_due", ["followUps", "nextActionAt"])

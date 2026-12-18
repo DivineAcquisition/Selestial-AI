@@ -18,6 +18,7 @@ import { demoTables } from "./lib/demo/schema";
 import { presenterTables } from "./lib/presenter/schema";
 import { messagingTables } from "./lib/messagingBilling/schema";
 import { impactTables } from "./lib/impact/schema";
+import { performanceTables } from "./lib/metrics/schema";
 import { bookingTables } from "./lib/booking/schema";
 import { chatTables } from "./lib/chat/schema";
 import { complianceTables } from "./lib/compliance/schema";
@@ -1556,6 +1557,7 @@ export default defineSchema({
   ...presenterTables,
   ...messagingTables,
   ...impactTables,
+  ...performanceTables,
   // Services (convex/lib/services/schema.ts).
   ...servicesTables,
 

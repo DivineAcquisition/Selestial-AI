@@ -1,0 +1,2635 @@
+{
+ "asOf": 1797599100000,
+ "timezone": "America/New_York",
+ "revenue": {
+  "breakdown": {
+   "area": [
+    {
+     "cents": 3552000,
+     "count": 168,
+     "key": "10001",
+     "label": "10001"
+    },
+    {
+     "cents": 312000,
+     "count": 16,
+     "key": "10002",
+     "label": "10002"
+    }
+   ],
+   "segment": [
+    {
+     "cents": 3552000,
+     "count": 168,
+     "key": "residential_one_time",
+     "label": "Residential one-time"
+    },
+    {
+     "cents": 312000,
+     "count": 16,
+     "key": "commercial",
+     "label": "Commercial"
+    }
+   ],
+   "service": [
+    {
+     "cents": 2268000,
+     "count": 108,
+     "key": "Standard clean",
+     "label": "Standard clean"
+    },
+    {
+     "cents": 828000,
+     "count": 36,
+     "key": "Deep clean",
+     "label": "Deep clean"
+    },
+    {
+     "cents": 456000,
+     "count": 24,
+     "key": "Move-out clean",
+     "label": "Move-out clean"
+    },
+    {
+     "cents": 312000,
+     "count": 16,
+     "key": "Office clean",
+     "label": "Office clean"
+    }
+   ]
+  },
+  "checkedAt": 1797599100000,
+  "explain": {
+   "available": true,
+   "current": {
+    "average": 21000,
+    "count": 184
+   },
+   "previous": {
+    "average": 23000,
+    "count": 150
+   },
+   "roundingCents": 0,
+   "totalCents": 414000,
+   "valueCents": -368000,
+   "volumeCents": 782000
+  },
+  "metrics": {
+   "average_visit_value": {
+    "change": {
+     "absolute": -2000,
+     "kind": "relative",
+     "tone": "bad",
+     "value": -8.695652173913043
+    },
+    "denominator": 184,
+    "detail": "$38,640 over 184 priced visits",
+    "id": "average_visit_value",
+    "note": null,
+    "numerator": 3864000,
+    "previous": {
+     "denominator": 150,
+     "numerator": 3450000,
+     "value": 23000
+    },
+    "remedy": null,
+    "state": "measured",
+    "unit": "cents",
+    "value": 21000,
+    "version": 1
+   },
+   "booked_future_value": {
+    "change": {
+     "kind": "none",
+     "reason": "A forward-looking figure has no historical twin."
+    },
+    "denominator": null,
+    "detail": "0 confirmed visits · $0 repeating, $0 one-time",
+    "extras": {
+     "oneTimeCents": 0,
+     "recurringCents": 0,
+     "unpricedVisits": 0,
+     "visits": 0
+    },
+    "id": "booked_future_value",
+    "note": "Unsigned quotes and plan visits not yet booked are not included.",
+    "numerator": null,
+    "previous": null,
+    "remedy": null,
+    "state": "measured",
+    "unit": "cents",
+    "value": 0,
+    "version": 1
+   },
+   "cancelled_visits": {
+    "change": {
+     "absolute": 0,
+     "kind": "absolute",
+     "tone": "neutral",
+     "value": 0
+    },
+    "denominator": null,
+    "detail": "By original service day · 0 skipped plan visits counted apart",
+    "id": "cancelled_visits",
+    "note": null,
+    "numerator": null,
+    "previous": {
+     "denominator": null,
+     "numerator": null,
+     "value": 0
+    },
+    "remedy": null,
+    "state": "measured",
+    "unit": "count",
+    "value": 0,
+    "version": 1
+   },
+   "completed_revenue": {
+    "change": {
+     "absolute": 414000,
+     "kind": "relative",
+     "tone": "good",
+     "value": 12
+    },
+    "denominator": null,
+    "detail": "184 priced visits · $210 average",
+    "extras": {
+     "completedVisits": 186,
+     "correctionVisits": 1,
+     "heldImports": 0,
+     "pricedVisits": 184,
+     "unpricedVisits": 1
+    },
+    "id": "completed_revenue",
+    "note": "1 completed visit without a price is left out; 1 correction visit ($100 pay basis) is not revenue.",
+    "numerator": null,
+    "previous": {
+     "denominator": null,
+     "numerator": null,
+     "value": 3450000
+    },
+    "remedy": {
+     "href": "?metric=completed_revenue&set=excluded",
+     "label": "Review unpriced visits"
+    },
+    "state": "measured",
+    "unit": "cents",
+    "value": 3864000,
+    "version": 2
+   },
+   "completed_visits": {
+    "change": {
+     "absolute": 36,
+     "kind": "absolute",
+     "tone": "good",
+     "value": 36
+    },
+    "denominator": null,
+    "detail": "184 priceds, 1 unpriced, 1 correction",
+    "id": "completed_visits",
+    "note": null,
+    "numerator": null,
+    "previous": {
+     "denominator": null,
+     "numerator": null,
+     "value": 150
+    },
+    "remedy": null,
+    "state": "measured",
+    "unit": "count",
+    "value": 186,
+    "version": 1
+   }
+  },
+  "options": {
+   "areas": [
+    "10001",
+    "10002"
+   ],
+   "segments": [
+    {
+     "key": "residential_recurring",
+     "label": "Residential recurring"
+    },
+    {
+     "key": "residential_one_time",
+     "label": "Residential one-time"
+    },
+    {
+     "key": "commercial",
+     "label": "Commercial"
+    },
+    {
+     "key": "short_term_rental",
+     "label": "Short-term rental"
+    }
+   ],
+   "services": [
+    "Deep clean",
+    "Move-out clean",
+    "Office clean",
+    "Standard clean"
+   ],
+   "sources": [
+    "form",
+    "sms",
+    "email",
+    "google_lead",
+    "booking_page",
+    "api",
+    "prospector"
+   ]
+  },
+  "period": {
+   "days": 30,
+   "from": 1793505600000,
+   "fromDay": "2026-11-01",
+   "label": "Nov 1 – Nov 30, 2026",
+   "lastDay": "2026-11-30",
+   "partial": false,
+   "to": 1796101200000
+  },
+  "previous": {
+   "days": 30,
+   "from": 1790913600000,
+   "fromDay": "2026-10-02",
+   "label": "Oct 2 – Oct 31, 2026",
+   "lastDay": "2026-10-31",
+   "partial": false,
+   "to": 1793505600000
+  },
+  "series": {
+   "current": [
+    {
+     "cents": 145500,
+     "count": 7,
+     "day": "2026-11-01"
+    },
+    {
+     "cents": 145500,
+     "count": 7,
+     "day": "2026-11-02"
+    },
+    {
+     "cents": 145500,
+     "count": 7,
+     "day": "2026-11-03"
+    },
+    {
+     "cents": 145500,
+     "count": 7,
+     "day": "2026-11-04"
+    },
+    {
+     "cents": 145500,
+     "count": 7,
+     "day": "2026-11-05"
+    },
+    {
+     "cents": 145500,
+     "count": 7,
+     "day": "2026-11-06"
+    },
+    {
+     "cents": 145500,
+     "count": 7,
+     "day": "2026-11-07"
+    },
+    {
+     "cents": 145500,
+     "count": 7,
+     "day": "2026-11-08"
+    },
+    {
+     "cents": 145500,
+     "count": 7,
+     "day": "2026-11-09"
+    },
+    {
+     "cents": 145500,
+     "count": 7,
+     "day": "2026-11-10"
+    },
+    {
+     "cents": 145500,
+     "count": 7,
+     "day": "2026-11-11"
+    },
+    {
+     "cents": 145500,
+     "count": 7,
+     "day": "2026-11-12"
+    },
+    {
+     "cents": 145500,
+     "count": 7,
+     "day": "2026-11-13"
+    },
+    {
+     "cents": 145500,
+     "count": 7,
+     "day": "2026-11-14"
+    },
+    {
+     "cents": 145500,
+     "count": 7,
+     "day": "2026-11-15"
+    },
+    {
+     "cents": 145500,
+     "count": 7,
+     "day": "2026-11-16"
+    },
+    {
+     "cents": 126000,
+     "count": 6,
+     "day": "2026-11-17"
+    },
+    {
+     "cents": 126000,
+     "count": 6,
+     "day": "2026-11-18"
+    },
+    {
+     "cents": 109000,
+     "count": 5,
+     "day": "2026-11-19"
+    },
+    {
+     "cents": 109000,
+     "count": 5,
+     "day": "2026-11-20"
+    },
+    {
+     "cents": 109000,
+     "count": 5,
+     "day": "2026-11-21"
+    },
+    {
+     "cents": 109000,
+     "count": 5,
+     "day": "2026-11-22"
+    },
+    {
+     "cents": 109000,
+     "count": 5,
+     "day": "2026-11-23"
+    },
+    {
+     "cents": 109000,
+     "count": 5,
+     "day": "2026-11-24"
+    },
+    {
+     "cents": 105000,
+     "count": 5,
+     "day": "2026-11-25"
+    },
+    {
+     "cents": 105000,
+     "count": 5,
+     "day": "2026-11-26"
+    },
+    {
+     "cents": 105000,
+     "count": 5,
+     "day": "2026-11-27"
+    },
+    {
+     "cents": 105000,
+     "count": 5,
+     "day": "2026-11-28"
+    },
+    {
+     "cents": 105000,
+     "count": 5,
+     "day": "2026-11-29"
+    },
+    {
+     "cents": 105000,
+     "count": 5,
+     "day": "2026-11-30"
+    }
+   ],
+   "previous": [
+    {
+     "cents": 115000,
+     "count": 5,
+     "day": "2026-10-02"
+    },
+    {
+     "cents": 115000,
+     "count": 5,
+     "day": "2026-10-03"
+    },
+    {
+     "cents": 115000,
+     "count": 5,
+     "day": "2026-10-04"
+    },
+    {
+     "cents": 115000,
+     "count": 5,
+     "day": "2026-10-05"
+    },
+    {
+     "cents": 115000,
+     "count": 5,
+     "day": "2026-10-06"
+    },
+    {
+     "cents": 115000,
+     "count": 5,
+     "day": "2026-10-07"
+    },
+    {
+     "cents": 115000,
+     "count": 5,
+     "day": "2026-10-08"
+    },
+    {
+     "cents": 115000,
+     "count": 5,
+     "day": "2026-10-09"
+    },
+    {
+     "cents": 115000,
+     "count": 5,
+     "day": "2026-10-10"
+    },
+    {
+     "cents": 115000,
+     "count": 5,
+     "day": "2026-10-11"
+    },
+    {
+     "cents": 115000,
+     "count": 5,
+     "day": "2026-10-12"
+    },
+    {
+     "cents": 115000,
+     "count": 5,
+     "day": "2026-10-13"
+    },
+    {
+     "cents": 115000,
+     "count": 5,
+     "day": "2026-10-14"
+    },
+    {
+     "cents": 115000,
+     "count": 5,
+     "day": "2026-10-15"
+    },
+    {
+     "cents": 115000,
+     "count": 5,
+     "day": "2026-10-16"
+    },
+    {
+     "cents": 115000,
+     "count": 5,
+     "day": "2026-10-17"
+    },
+    {
+     "cents": 115000,
+     "count": 5,
+     "day": "2026-10-18"
+    },
+    {
+     "cents": 115000,
+     "count": 5,
+     "day": "2026-10-19"
+    },
+    {
+     "cents": 115000,
+     "count": 5,
+     "day": "2026-10-20"
+    },
+    {
+     "cents": 115000,
+     "count": 5,
+     "day": "2026-10-21"
+    },
+    {
+     "cents": 115000,
+     "count": 5,
+     "day": "2026-10-22"
+    },
+    {
+     "cents": 115000,
+     "count": 5,
+     "day": "2026-10-23"
+    },
+    {
+     "cents": 115000,
+     "count": 5,
+     "day": "2026-10-24"
+    },
+    {
+     "cents": 115000,
+     "count": 5,
+     "day": "2026-10-25"
+    },
+    {
+     "cents": 115000,
+     "count": 5,
+     "day": "2026-10-26"
+    },
+    {
+     "cents": 115000,
+     "count": 5,
+     "day": "2026-10-27"
+    },
+    {
+     "cents": 115000,
+     "count": 5,
+     "day": "2026-10-28"
+    },
+    {
+     "cents": 115000,
+     "count": 5,
+     "day": "2026-10-29"
+    },
+    {
+     "cents": 115000,
+     "count": 5,
+     "day": "2026-10-30"
+    },
+    {
+     "cents": 115000,
+     "count": 5,
+     "day": "2026-10-31"
+    }
+   ]
+  },
+  "timezone": "America/New_York"
+ },
+ "sales": {
+  "checkedAt": 1797599100000,
+  "cohort": {
+   "booked": 40,
+   "cancelled": 2,
+   "eligible": 125,
+   "excluded": {
+    "duplicate": 1,
+    "manual": 2,
+    "spam": 2
+   },
+   "matchedCutoff": 1795003500000,
+   "observedDays": 17,
+   "open": 28,
+   "stillBooked": 38
+  },
+  "metrics": {
+   "inquiry_conversion": {
+    "change": {
+     "absolute": 3.9999999999999982,
+     "kind": "pp",
+     "tone": "good",
+     "value": 3.9999999999999982
+    },
+    "denominator": 125,
+    "detail": "40 booked of 125 eligible inquiries",
+    "extras": {
+     "booked": 40,
+     "cancelled": 2,
+     "duplicate": 1,
+     "eligible": 125,
+     "manual": 2,
+     "open": 28,
+     "spam": 2,
+     "stillBooked": 38
+    },
+    "id": "inquiry_conversion",
+    "note": "28 inquiries still open. 2 bookings cancelled after confirming, still counted as an initial conversion.",
+    "numerator": 40,
+    "previous": {
+     "denominator": 100,
+     "numerator": 28,
+     "value": null
+    },
+    "remedy": null,
+    "state": "measured",
+    "unit": "rate",
+    "value": null,
+    "version": 2
+   }
+  },
+  "period": {
+   "days": 30,
+   "from": 1793505600000,
+   "fromDay": "2026-11-01",
+   "label": "Nov 1 – Nov 30, 2026",
+   "lastDay": "2026-11-30",
+   "partial": false,
+   "to": 1796101200000
+  },
+  "pipeline": {
+   "manualCreated": 2,
+   "stages": [
+    {
+     "count": 1,
+     "estimateCents": 0,
+     "stage": "new",
+     "unpriced": 1
+    },
+    {
+     "count": 28,
+     "estimateCents": 0,
+     "stage": "qualifying",
+     "unpriced": 28
+    },
+    {
+     "count": 2,
+     "estimateCents": 42000,
+     "stage": "quoting",
+     "unpriced": 0
+    }
+   ]
+  },
+  "previous": {
+   "days": 30,
+   "from": 1790913600000,
+   "fromDay": "2026-10-02",
+   "label": "Oct 2 – Oct 31, 2026",
+   "lastDay": "2026-10-31",
+   "partial": false,
+   "to": 1793505600000
+  },
+  "quotes": {
+   "acceptance": null,
+   "accepted": 0,
+   "complete": true,
+   "declined": 0,
+   "expired": 0,
+   "families": 0
+  },
+  "response": {
+   "answered": 0,
+   "medianMinutes": null,
+   "note": "First response is the first reply recorded on the inquiry; an automatic receipt and a person's reply are not yet told apart.",
+   "unanswered": 28
+  },
+  "series": {
+   "current": [
+    {
+     "booked": 2,
+     "day": "2026-11-01",
+     "eligible": 5
+    },
+    {
+     "booked": 4,
+     "day": "2026-11-02",
+     "eligible": 10
+    },
+    {
+     "booked": 6,
+     "day": "2026-11-03",
+     "eligible": 15
+    },
+    {
+     "booked": 8,
+     "day": "2026-11-04",
+     "eligible": 20
+    },
+    {
+     "booked": 10,
+     "day": "2026-11-05",
+     "eligible": 25
+    },
+    {
+     "booked": 12,
+     "day": "2026-11-06",
+     "eligible": 29
+    },
+    {
+     "booked": 14,
+     "day": "2026-11-07",
+     "eligible": 33
+    },
+    {
+     "booked": 16,
+     "day": "2026-11-08",
+     "eligible": 37
+    },
+    {
+     "booked": 18,
+     "day": "2026-11-09",
+     "eligible": 41
+    },
+    {
+     "booked": 20,
+     "day": "2026-11-10",
+     "eligible": 45
+    },
+    {
+     "booked": 21,
+     "day": "2026-11-11",
+     "eligible": 49
+    },
+    {
+     "booked": 22,
+     "day": "2026-11-12",
+     "eligible": 53
+    },
+    {
+     "booked": 23,
+     "day": "2026-11-13",
+     "eligible": 57
+    },
+    {
+     "booked": 24,
+     "day": "2026-11-14",
+     "eligible": 61
+    },
+    {
+     "booked": 25,
+     "day": "2026-11-15",
+     "eligible": 65
+    },
+    {
+     "booked": 26,
+     "day": "2026-11-16",
+     "eligible": 69
+    },
+    {
+     "booked": 27,
+     "day": "2026-11-17",
+     "eligible": 73
+    },
+    {
+     "booked": 28,
+     "day": "2026-11-18",
+     "eligible": 77
+    },
+    {
+     "booked": 29,
+     "day": "2026-11-19",
+     "eligible": 81
+    },
+    {
+     "booked": 30,
+     "day": "2026-11-20",
+     "eligible": 85
+    },
+    {
+     "booked": 31,
+     "day": "2026-11-21",
+     "eligible": 89
+    },
+    {
+     "booked": 32,
+     "day": "2026-11-22",
+     "eligible": 93
+    },
+    {
+     "booked": 33,
+     "day": "2026-11-23",
+     "eligible": 97
+    },
+    {
+     "booked": 34,
+     "day": "2026-11-24",
+     "eligible": 101
+    },
+    {
+     "booked": 35,
+     "day": "2026-11-25",
+     "eligible": 105
+    },
+    {
+     "booked": 36,
+     "day": "2026-11-26",
+     "eligible": 109
+    },
+    {
+     "booked": 37,
+     "day": "2026-11-27",
+     "eligible": 113
+    },
+    {
+     "booked": 38,
+     "day": "2026-11-28",
+     "eligible": 117
+    },
+    {
+     "booked": 39,
+     "day": "2026-11-29",
+     "eligible": 121
+    },
+    {
+     "booked": 40,
+     "day": "2026-11-30",
+     "eligible": 125
+    }
+   ],
+   "previous": [
+    {
+     "booked": 1,
+     "day": "2026-10-02",
+     "eligible": 4
+    },
+    {
+     "booked": 2,
+     "day": "2026-10-03",
+     "eligible": 8
+    },
+    {
+     "booked": 3,
+     "day": "2026-10-04",
+     "eligible": 12
+    },
+    {
+     "booked": 4,
+     "day": "2026-10-05",
+     "eligible": 16
+    },
+    {
+     "booked": 5,
+     "day": "2026-10-06",
+     "eligible": 20
+    },
+    {
+     "booked": 6,
+     "day": "2026-10-07",
+     "eligible": 24
+    },
+    {
+     "booked": 7,
+     "day": "2026-10-08",
+     "eligible": 28
+    },
+    {
+     "booked": 8,
+     "day": "2026-10-09",
+     "eligible": 32
+    },
+    {
+     "booked": 9,
+     "day": "2026-10-10",
+     "eligible": 36
+    },
+    {
+     "booked": 10,
+     "day": "2026-10-11",
+     "eligible": 40
+    },
+    {
+     "booked": 11,
+     "day": "2026-10-12",
+     "eligible": 43
+    },
+    {
+     "booked": 12,
+     "day": "2026-10-13",
+     "eligible": 46
+    },
+    {
+     "booked": 13,
+     "day": "2026-10-14",
+     "eligible": 49
+    },
+    {
+     "booked": 14,
+     "day": "2026-10-15",
+     "eligible": 52
+    },
+    {
+     "booked": 15,
+     "day": "2026-10-16",
+     "eligible": 55
+    },
+    {
+     "booked": 16,
+     "day": "2026-10-17",
+     "eligible": 58
+    },
+    {
+     "booked": 17,
+     "day": "2026-10-18",
+     "eligible": 61
+    },
+    {
+     "booked": 18,
+     "day": "2026-10-19",
+     "eligible": 64
+    },
+    {
+     "booked": 19,
+     "day": "2026-10-20",
+     "eligible": 67
+    },
+    {
+     "booked": 20,
+     "day": "2026-10-21",
+     "eligible": 70
+    },
+    {
+     "booked": 21,
+     "day": "2026-10-22",
+     "eligible": 73
+    },
+    {
+     "booked": 22,
+     "day": "2026-10-23",
+     "eligible": 76
+    },
+    {
+     "booked": 23,
+     "day": "2026-10-24",
+     "eligible": 79
+    },
+    {
+     "booked": 24,
+     "day": "2026-10-25",
+     "eligible": 82
+    },
+    {
+     "booked": 25,
+     "day": "2026-10-26",
+     "eligible": 85
+    },
+    {
+     "booked": 26,
+     "day": "2026-10-27",
+     "eligible": 88
+    },
+    {
+     "booked": 27,
+     "day": "2026-10-28",
+     "eligible": 91
+    },
+    {
+     "booked": 28,
+     "day": "2026-10-29",
+     "eligible": 94
+    },
+    {
+     "booked": 28,
+     "day": "2026-10-30",
+     "eligible": 97
+    },
+    {
+     "booked": 28,
+     "day": "2026-10-31",
+     "eligible": 100
+    }
+   ]
+  },
+  "sources": [
+   {
+    "booked": 40,
+    "eligible": 125,
+    "source": "form"
+   }
+  ],
+  "timezone": "America/New_York"
+ },
+ "retention": {
+  "checkedAt": 1797599100000,
+  "curve": {
+   "current": [
+    {
+     "cohort": 100,
+     "day": "2026-11-01",
+     "retained": 100
+    },
+    {
+     "cohort": 100,
+     "day": "2026-11-02",
+     "retained": 100
+    },
+    {
+     "cohort": 100,
+     "day": "2026-11-03",
+     "retained": 100
+    },
+    {
+     "cohort": 100,
+     "day": "2026-11-04",
+     "retained": 100
+    },
+    {
+     "cohort": 100,
+     "day": "2026-11-05",
+     "retained": 100
+    },
+    {
+     "cohort": 100,
+     "day": "2026-11-06",
+     "retained": 100
+    },
+    {
+     "cohort": 100,
+     "day": "2026-11-07",
+     "retained": 100
+    },
+    {
+     "cohort": 100,
+     "day": "2026-11-08",
+     "retained": 100
+    },
+    {
+     "cohort": 100,
+     "day": "2026-11-09",
+     "retained": 100
+    },
+    {
+     "cohort": 100,
+     "day": "2026-11-10",
+     "retained": 96
+    },
+    {
+     "cohort": 100,
+     "day": "2026-11-11",
+     "retained": 96
+    },
+    {
+     "cohort": 100,
+     "day": "2026-11-12",
+     "retained": 96
+    },
+    {
+     "cohort": 100,
+     "day": "2026-11-13",
+     "retained": 96
+    },
+    {
+     "cohort": 100,
+     "day": "2026-11-14",
+     "retained": 96
+    },
+    {
+     "cohort": 100,
+     "day": "2026-11-15",
+     "retained": 96
+    },
+    {
+     "cohort": 100,
+     "day": "2026-11-16",
+     "retained": 94
+    },
+    {
+     "cohort": 100,
+     "day": "2026-11-17",
+     "retained": 94
+    },
+    {
+     "cohort": 100,
+     "day": "2026-11-18",
+     "retained": 94
+    },
+    {
+     "cohort": 100,
+     "day": "2026-11-19",
+     "retained": 94
+    },
+    {
+     "cohort": 100,
+     "day": "2026-11-20",
+     "retained": 94
+    },
+    {
+     "cohort": 100,
+     "day": "2026-11-21",
+     "retained": 94
+    },
+    {
+     "cohort": 100,
+     "day": "2026-11-22",
+     "retained": 94
+    },
+    {
+     "cohort": 100,
+     "day": "2026-11-23",
+     "retained": 94
+    },
+    {
+     "cohort": 100,
+     "day": "2026-11-24",
+     "retained": 94
+    },
+    {
+     "cohort": 100,
+     "day": "2026-11-25",
+     "retained": 94
+    },
+    {
+     "cohort": 100,
+     "day": "2026-11-26",
+     "retained": 94
+    },
+    {
+     "cohort": 100,
+     "day": "2026-11-27",
+     "retained": 94
+    },
+    {
+     "cohort": 100,
+     "day": "2026-11-28",
+     "retained": 94
+    },
+    {
+     "cohort": 100,
+     "day": "2026-11-29",
+     "retained": 94
+    },
+    {
+     "cohort": 100,
+     "day": "2026-11-30",
+     "retained": 94
+    }
+   ],
+   "previous": [
+    {
+     "cohort": 100,
+     "day": "2026-10-02",
+     "retained": 100
+    },
+    {
+     "cohort": 100,
+     "day": "2026-10-03",
+     "retained": 100
+    },
+    {
+     "cohort": 100,
+     "day": "2026-10-04",
+     "retained": 100
+    },
+    {
+     "cohort": 100,
+     "day": "2026-10-05",
+     "retained": 100
+    },
+    {
+     "cohort": 100,
+     "day": "2026-10-06",
+     "retained": 100
+    },
+    {
+     "cohort": 100,
+     "day": "2026-10-07",
+     "retained": 100
+    },
+    {
+     "cohort": 100,
+     "day": "2026-10-08",
+     "retained": 100
+    },
+    {
+     "cohort": 100,
+     "day": "2026-10-09",
+     "retained": 100
+    },
+    {
+     "cohort": 100,
+     "day": "2026-10-10",
+     "retained": 100
+    },
+    {
+     "cohort": 100,
+     "day": "2026-10-11",
+     "retained": 100
+    },
+    {
+     "cohort": 100,
+     "day": "2026-10-12",
+     "retained": 100
+    },
+    {
+     "cohort": 100,
+     "day": "2026-10-13",
+     "retained": 100
+    },
+    {
+     "cohort": 100,
+     "day": "2026-10-14",
+     "retained": 100
+    },
+    {
+     "cohort": 100,
+     "day": "2026-10-15",
+     "retained": 100
+    },
+    {
+     "cohort": 100,
+     "day": "2026-10-16",
+     "retained": 100
+    },
+    {
+     "cohort": 100,
+     "day": "2026-10-17",
+     "retained": 100
+    },
+    {
+     "cohort": 100,
+     "day": "2026-10-18",
+     "retained": 100
+    },
+    {
+     "cohort": 100,
+     "day": "2026-10-19",
+     "retained": 100
+    },
+    {
+     "cohort": 100,
+     "day": "2026-10-20",
+     "retained": 100
+    },
+    {
+     "cohort": 100,
+     "day": "2026-10-21",
+     "retained": 96
+    },
+    {
+     "cohort": 100,
+     "day": "2026-10-22",
+     "retained": 96
+    },
+    {
+     "cohort": 100,
+     "day": "2026-10-23",
+     "retained": 96
+    },
+    {
+     "cohort": 100,
+     "day": "2026-10-24",
+     "retained": 96
+    },
+    {
+     "cohort": 100,
+     "day": "2026-10-25",
+     "retained": 96
+    },
+    {
+     "cohort": 100,
+     "day": "2026-10-26",
+     "retained": 96
+    },
+    {
+     "cohort": 100,
+     "day": "2026-10-27",
+     "retained": 96
+    },
+    {
+     "cohort": 100,
+     "day": "2026-10-28",
+     "retained": 96
+    },
+    {
+     "cohort": 100,
+     "day": "2026-10-29",
+     "retained": 96
+    },
+    {
+     "cohort": 100,
+     "day": "2026-10-30",
+     "retained": 96
+    },
+    {
+     "cohort": 100,
+     "day": "2026-10-31",
+     "retained": 96
+    }
+   ]
+  },
+  "detail": {
+   "activeAtEnd": 106,
+   "activePlansAtEnd": 106,
+   "assumption": "Monthly value assumes 52 weeks a year: weekly 4.33, every two weeks 2.17, every four weeks 1.08 visits a month.",
+   "cohort": 100,
+   "ended": 2,
+   "lostMonthlyCents": 0,
+   "lostMonthlyKnown": 0,
+   "newClients": 12,
+   "paused": 4,
+   "retained": 94,
+   "returning": 0,
+   "unknown": 0,
+   "unresolvedAtOpening": 0
+  },
+  "metrics": {
+   "cancellation_churn": {
+    "change": {
+     "absolute": -2,
+     "kind": "pp",
+     "tone": "good",
+     "value": -2
+    },
+    "denominator": 100,
+    "detail": "2 of 100 clients ended every plan",
+    "id": "cancellation_churn",
+    "note": null,
+    "numerator": 2,
+    "previous": {
+     "denominator": 100,
+     "numerator": 4,
+     "value": null
+    },
+    "remedy": null,
+    "state": "measured",
+    "unit": "rate",
+    "value": null,
+    "version": 1
+   },
+   "client_retention": {
+    "change": {
+     "absolute": -2.0000000000000018,
+     "kind": "pp",
+     "tone": "bad",
+     "value": -2.0000000000000018
+    },
+    "denominator": 100,
+    "detail": "94 of 100 clients retained",
+    "extras": {
+     "activeAtEnd": 106,
+     "activePlansAtEnd": 106,
+     "cohort": 100,
+     "ended": 2,
+     "newClients": 12,
+     "paused": 4,
+     "retained": 94,
+     "returning": 0,
+     "unknown": 0
+    },
+    "id": "client_retention",
+    "note": "4 clients paused.",
+    "numerator": 94,
+    "previous": {
+     "denominator": 100,
+     "numerator": 96,
+     "value": null
+    },
+    "remedy": null,
+    "state": "measured",
+    "unit": "rate",
+    "value": null,
+    "version": 2
+   },
+   "open_recovery_cases": {
+    "change": {
+     "kind": "none",
+     "reason": "A count of cases open now has no stored history to compare with."
+    },
+    "denominator": null,
+    "detail": "1 open over 48 hours",
+    "extras": {
+     "aged": 1
+    },
+    "id": "open_recovery_cases",
+    "note": null,
+    "numerator": null,
+    "previous": null,
+    "remedy": null,
+    "state": "measured",
+    "unit": "count",
+    "value": 1,
+    "version": 1
+   }
+  },
+  "period": {
+   "days": 30,
+   "from": 1793505600000,
+   "fromDay": "2026-11-01",
+   "label": "Nov 1 – Nov 30, 2026",
+   "lastDay": "2026-11-30",
+   "partial": false,
+   "to": 1796101200000
+  },
+  "previous": {
+   "days": 30,
+   "from": 1790913600000,
+   "fromDay": "2026-10-02",
+   "label": "Oct 2 – Oct 31, 2026",
+   "lastDay": "2026-10-31",
+   "partial": false,
+   "to": 1793505600000
+  },
+  "timezone": "America/New_York"
+ },
+ "cash": {
+  "aging": {
+   "current": 0,
+   "d1_30": 0,
+   "d31_60": 23000,
+   "d61_90": 0,
+   "d90_plus": 0
+  },
+  "detail": {
+   "invoicesOpen": 1
+  },
+  "metrics": {
+   "net_collections": {
+    "change": {
+     "absolute": 92000,
+     "kind": "absolute",
+     "tone": "good",
+     "value": 92000
+    },
+    "denominator": null,
+    "detail": "$1,000 received · $80 refunded",
+    "extras": {
+     "grossCents": 100000,
+     "payments": 1,
+     "refundCents": 8000,
+     "refunds": 1
+    },
+    "id": "net_collections",
+    "note": "1 payment still processing ($200) is not counted until settled.",
+    "numerator": null,
+    "previous": {
+     "denominator": null,
+     "numerator": null,
+     "value": 0
+    },
+    "remedy": null,
+    "state": "measured",
+    "unit": "cents",
+    "value": 92000,
+    "version": 1
+   },
+   "outstanding_balance": {
+    "change": {
+     "kind": "none",
+     "reason": "No archived balances exist to compare with."
+    },
+    "denominator": null,
+    "detail": "$230 overdue · 1 open invoice",
+    "extras": {
+     "overdueCents": 23000
+    },
+    "id": "outstanding_balance",
+    "note": null,
+    "numerator": null,
+    "previous": null,
+    "remedy": null,
+    "state": "measured",
+    "unit": "cents",
+    "value": 23000,
+    "version": 1
+   }
+  }
+ },
+ "capacity": {
+  "areas": [],
+  "areasCut": false,
+  "checkedAt": 1797599100000,
+  "days": [
+   {
+    "availableMinutes": 0,
+    "balanceMinutes": 0,
+    "committedMinutes": 0,
+    "day": "2026-12-18",
+    "openMinutes": 0,
+    "openVisits": 0,
+    "shortMinutes": 0,
+    "utilization": 0
+   },
+   {
+    "availableMinutes": 0,
+    "balanceMinutes": 0,
+    "committedMinutes": 0,
+    "day": "2026-12-19",
+    "openMinutes": 0,
+    "openVisits": 0,
+    "shortMinutes": 0,
+    "utilization": 0
+   },
+   {
+    "availableMinutes": 0,
+    "balanceMinutes": 0,
+    "committedMinutes": 0,
+    "day": "2026-12-20",
+    "openMinutes": 0,
+    "openVisits": 0,
+    "shortMinutes": 0,
+    "utilization": 0
+   },
+   {
+    "availableMinutes": 0,
+    "balanceMinutes": 0,
+    "committedMinutes": 0,
+    "day": "2026-12-21",
+    "openMinutes": 0,
+    "openVisits": 0,
+    "shortMinutes": 0,
+    "utilization": 0
+   },
+   {
+    "availableMinutes": 0,
+    "balanceMinutes": 0,
+    "committedMinutes": 0,
+    "day": "2026-12-22",
+    "openMinutes": 0,
+    "openVisits": 0,
+    "shortMinutes": 0,
+    "utilization": 0
+   },
+   {
+    "availableMinutes": 0,
+    "balanceMinutes": 0,
+    "committedMinutes": 0,
+    "day": "2026-12-23",
+    "openMinutes": 0,
+    "openVisits": 0,
+    "shortMinutes": 0,
+    "utilization": 0
+   },
+   {
+    "availableMinutes": 0,
+    "balanceMinutes": 0,
+    "committedMinutes": 0,
+    "day": "2026-12-24",
+    "openMinutes": 0,
+    "openVisits": 0,
+    "shortMinutes": 0,
+    "utilization": 0
+   }
+  ],
+  "label": "Next 7 days",
+  "metric": {
+   "change": {
+    "kind": "none",
+    "reason": "Capacity is counted from ready cleaners' weekly availability. Add availability to see it."
+   },
+   "denominator": null,
+   "detail": "No ready cleaner has said when they work",
+   "id": "capacity_committed",
+   "note": "Capacity is counted from ready cleaners' weekly availability. Add availability to see it.",
+   "numerator": null,
+   "previous": null,
+   "remedy": {
+    "href": "/app/cleaners",
+    "label": "Open Cleaners"
+   },
+   "state": "not_set_up",
+   "unit": "rate",
+   "value": null,
+   "version": 1
+  },
+  "skills": [],
+  "timezone": "America/New_York",
+  "window": {
+   "fromDay": "2026-12-18",
+   "label": "Dec 18 – Dec 24, 2026",
+   "lastDay": "2026-12-24"
+  }
+ },
+ "attention": {
+  "checkedAt": 1797599100000,
+  "feeds": [],
+  "items": [
+   {
+    "agent": "retention",
+    "amountCents": null,
+    "count": 1,
+    "href": "/app/agents/retention",
+    "key": "retention_aged",
+    "linkLabel": "Review cases",
+    "observation": "1 client has an unresolved service issue. 1 case is over 48 hours old.",
+    "rank": 201,
+    "rule": "An open recovery case created more than 48 hours ago.",
+    "window": "As of Fri, Dec 18"
+   },
+   {
+    "agent": "sales",
+    "amountCents": 42000,
+    "count": 2,
+    "href": "/app/agents/sales/pipeline",
+    "key": "sales_follow_up",
+    "linkLabel": "Review quotes",
+    "observation": "2 open quotes worth $420 are due for follow-up.",
+    "rank": 102,
+    "rule": "A deal in quoting whose next follow-up date has passed and whose follow-ups are not stopped.",
+    "window": "Due by Fri, Dec 18"
+   }
+  ],
+  "more": 0,
+  "timezone": "America/New_York"
+ },
+ "view": {
+  "breakdownBy": "service",
+  "chart": "cumulative",
+  "choices": [
+   {
+    "id": "completed_revenue",
+    "label": "Completed service revenue"
+   },
+   {
+    "id": "inquiry_conversion",
+    "label": "Inquiry conversion"
+   },
+   {
+    "id": "client_retention",
+    "label": "Recurring client retention"
+   },
+   {
+    "id": "capacity_committed",
+    "label": "Capacity committed"
+   },
+   {
+    "id": "completed_visits",
+    "label": "Completed visits"
+   },
+   {
+    "id": "average_visit_value",
+    "label": "Average priced visit"
+   },
+   {
+    "id": "net_collections",
+    "label": "Net collections"
+   },
+   {
+    "id": "cancellation_churn",
+    "label": "Cancellation churn"
+   },
+   {
+    "id": "booked_future_value",
+    "label": "Booked future service"
+   },
+   {
+    "id": "cancelled_visits",
+    "label": "Cancelled visits"
+   }
+  ],
+  "headlines": [
+   "completed_revenue",
+   "inquiry_conversion",
+   "client_retention",
+   "capacity_committed"
+  ],
+  "isDefault": true,
+  "landing": "today",
+  "panels": {
+   "attention": true,
+   "breakdown": true,
+   "capacity": true
+  },
+  "saved": []
+ },
+ "goals": {
+  "canEdit": true,
+  "goals": [
+   {
+    "current": null,
+    "metric": "completed_revenue",
+    "versions": 0
+   },
+   {
+    "current": null,
+    "metric": "inquiry_conversion",
+    "versions": 0
+   },
+   {
+    "current": null,
+    "metric": "client_retention",
+    "versions": 0
+   },
+   {
+    "current": null,
+    "metric": "capacity_committed",
+    "versions": 0
+   }
+  ]
+ },
+ "definitions": [
+  {
+   "aggregation": "Sum of integer cents",
+   "audience": "everyone",
+   "clock": "period",
+   "comparison": "Relative percent and absolute dollars against the comparison period",
+   "definition": "The price of completed visits on their local service day. Value of work delivered, not cash collected and not invoiced.",
+   "direction": "up_good",
+   "eventDate": "Visit start, on the company's calendar (Home's completed-visit convention)",
+   "exclusions": [
+    "Correction visits (their price is the crew's pay basis)",
+    "Completed visits with no price (counted as unpriced)",
+    "Imported history still held by a migration",
+    "Cancelled and skipped visits",
+    "Tips and tax (never in a visit's price)"
+   ],
+   "filters": [
+    "area",
+    "service",
+    "segment"
+   ],
+   "freshness": "Live: updates as visits are completed or repriced",
+   "grain": "Visit",
+   "id": "completed_revenue",
+   "label": "Completed service revenue",
+   "limitations": [
+    "A visit repriced after completion moves its period's total to the new price.",
+    "Unpriced completed visits are left out; price them to include them."
+   ],
+   "numerator": "Priced completed visits' prices",
+   "owner": "Dispatch (visits) with Services (prices)",
+   "sources": [
+    "jobs (status completed, priceCents)"
+   ],
+   "unit": "cents",
+   "version": 2,
+   "view": "revenue",
+   "visible": true
+  },
+  {
+   "aggregation": "Count of distinct visits",
+   "audience": "everyone",
+   "clock": "period",
+   "comparison": "Absolute difference",
+   "definition": "Visits completed in the period, priced or not, corrections included.",
+   "direction": "up_good",
+   "eventDate": "Visit start, local day",
+   "exclusions": [
+    "Imported history still held by a migration"
+   ],
+   "filters": [
+    "area",
+    "service",
+    "segment"
+   ],
+   "freshness": "Live",
+   "grain": "Visit",
+   "id": "completed_visits",
+   "label": "Completed visits",
+   "limitations": [],
+   "owner": "Dispatch",
+   "sources": [
+    "jobs (status completed)"
+   ],
+   "unit": "count",
+   "version": 1,
+   "view": "operations",
+   "visible": true
+  },
+  {
+   "aggregation": "Sum of cents over count, divided once",
+   "audience": "everyone",
+   "clock": "period",
+   "comparison": "Relative percent",
+   "definition": "Completed service revenue divided by priced completed visits.",
+   "denominator": "Priced completed visits",
+   "direction": "up_good",
+   "eventDate": "Visit start, local day",
+   "exclusions": [
+    "As completed service revenue"
+   ],
+   "filters": [
+    "area",
+    "service",
+    "segment"
+   ],
+   "freshness": "Live",
+   "grain": "Visit",
+   "id": "average_visit_value",
+   "label": "Average priced visit",
+   "limitations": [
+    "A change in the mix of services can move the average without any price changing."
+   ],
+   "numerator": "Completed service revenue",
+   "owner": "Dispatch with Services",
+   "sources": [
+    "jobs"
+   ],
+   "unit": "cents",
+   "version": 1,
+   "view": "revenue",
+   "visible": true
+  },
+  {
+   "aggregation": "Sum of cents",
+   "audience": "everyone",
+   "clock": "live",
+   "comparison": "None: a forward-looking figure has no historical twin",
+   "definition": "The price of confirmed visits scheduled from now to the end of the next 30 days. Unsigned quotes and projected plan visits not yet booked are not included.",
+   "direction": "up_good",
+   "eventDate": "Scheduled visit start",
+   "exclusions": [
+    "Correction visits",
+    "Unpriced visits (counted)",
+    "Held imports"
+   ],
+   "filters": [
+    "area",
+    "service",
+    "segment"
+   ],
+   "freshness": "Live",
+   "grain": "Visit",
+   "id": "booked_future_value",
+   "label": "Booked future service",
+   "limitations": [
+    "Recurring plans book a window ahead; visits not yet generated are not counted."
+   ],
+   "owner": "Dispatch",
+   "sources": [
+    "jobs (status scheduled)"
+   ],
+   "unit": "cents",
+   "version": 1,
+   "view": "revenue",
+   "visible": true
+  },
+  {
+   "aggregation": "Sum of cents",
+   "audience": "finance",
+   "clock": "period",
+   "comparison": "Relative percent",
+   "definition": "Customer payments that succeeded, less refunds that went through, each by its own effective date.",
+   "direction": "up_good",
+   "eventDate": "When the payment succeeded; when the refund settled",
+   "exclusions": [
+    "Pending, processing, failed and voided payments",
+    "Invoice credits (they lower what is owed; they are not money back)",
+    "Tips (the cleaners')"
+   ],
+   "filters": [],
+   "freshness": "Live for manual entries; card payments as the provider confirms them",
+   "grain": "Payment and refund",
+   "id": "net_collections",
+   "label": "Net collections",
+   "limitations": [
+    "Collections are company-wide: invoices are not tied to a service area or segment."
+   ],
+   "owner": "Finance",
+   "sources": [
+    "payments (succeeded, by succeededAt)",
+    "refunds (succeeded or recorded, by settledAt)"
+   ],
+   "unit": "cents",
+   "version": 1,
+   "view": "revenue",
+   "visible": true
+  },
+  {
+   "aggregation": "Sum of open balances",
+   "audience": "finance",
+   "clock": "live",
+   "comparison": "None: a balance now has no stored history to compare with",
+   "definition": "What customers owe on open invoices now, with how much of it is overdue.",
+   "direction": "down_good",
+   "eventDate": "As of now",
+   "exclusions": [
+    "Draft and void invoices"
+   ],
+   "filters": [],
+   "freshness": "Live",
+   "grain": "Invoice",
+   "id": "outstanding_balance",
+   "label": "Outstanding balance",
+   "limitations": [
+    "No archived balances exist yet, so there is no historical comparison."
+   ],
+   "owner": "Finance",
+   "sources": [
+    "invoices (open, balance)"
+   ],
+   "unit": "cents",
+   "version": 1,
+   "view": "revenue",
+   "visible": true
+  },
+  {
+   "aggregation": "Distinct inquiries; booked count over eligible count, divided once",
+   "audience": "everyone",
+   "clock": "period",
+   "cohort": "External inquiries created in the period",
+   "comparison": "Percentage points, with the comparison cohort observed for the same time after its end; withheld while the current cohort is under 7 days old",
+   "definition": "Of the distinct external inquiries received in the period, the share that reached a confirmed booking.",
+   "denominator": "Eligible cohort inquiries",
+   "direction": "up_good",
+   "eventDate": "Inquiry received (cohort); booking confirmed (outcome)",
+   "exclusions": [
+    "Deals entered by hand and imports (the manual pipeline)",
+    "Closed as spam",
+    "Duplicates of an inquiry already counted",
+    "A quote sent or accepted without a confirmed booking"
+   ],
+   "filters": [
+    "source"
+   ],
+   "freshness": "Live",
+   "grain": "Inquiry",
+   "id": "inquiry_conversion",
+   "label": "Inquiry conversion",
+   "limitations": [
+    "A booking cancelled after confirming still counts as an initial conversion and is shown as cancelled."
+   ],
+   "numerator": "Cohort inquiries with a confirmed booking by the cutoff, once each",
+   "owner": "Sales",
+   "sources": [
+    "salesOpportunities (with intake, by createdAt)",
+    "bookings (confirmedAt)"
+   ],
+   "unit": "rate",
+   "version": 2,
+   "view": "sales",
+   "visible": true
+  },
+  {
+   "aggregation": "Distinct clients across both plan systems",
+   "audience": "everyone",
+   "clock": "period",
+   "cohort": "Clients active at the opening boundary",
+   "comparison": "Percentage points",
+   "definition": "Of the distinct clients with an active recurring plan on the period's first day, the share still active on its last day.",
+   "denominator": "Cohort clients",
+   "direction": "up_good",
+   "eventDate": "Plan start, pause and end dates on the company's calendar",
+   "exclusions": [
+    "New and returning clients (reported apart)",
+    "Standing arrangements (not recurring service)"
+   ],
+   "filters": [],
+   "freshness": "Live",
+   "grain": "Client",
+   "id": "client_retention",
+   "label": "Recurring client retention",
+   "limitations": [
+    "Precedence across a client's plans: active, then paused, then unknown, then ended.",
+    "A plan ended without a recorded end date is unresolved: neither retained nor churned.",
+    "Only a plan's current pause dates are stored; earlier pauses come from recorded plan events."
+   ],
+   "numerator": "Cohort clients active at the closing boundary",
+   "owner": "Retention",
+   "sources": [
+    "servicePlans (recurring)",
+    "recurringPlans",
+    "plan pause and end dates"
+   ],
+   "unit": "rate",
+   "version": 2,
+   "view": "retention",
+   "visible": true
+  },
+  {
+   "aggregation": "Distinct clients",
+   "audience": "everyone",
+   "clock": "period",
+   "comparison": "Percentage points (an increase is adverse)",
+   "definition": "Of the opening cohort, the share whose every recurring plan had ended by the period's last day.",
+   "denominator": "Cohort clients",
+   "direction": "down_good",
+   "eventDate": "Plan end date",
+   "exclusions": [
+    "Paused clients",
+    "Unresolved history"
+   ],
+   "filters": [],
+   "freshness": "Live",
+   "grain": "Client",
+   "id": "cancellation_churn",
+   "label": "Cancellation churn",
+   "limitations": [
+    "One cancelled visit is not churn: churn is a client's whole recurring relationship ending."
+   ],
+   "numerator": "Cohort clients with no remaining active or paused plan",
+   "owner": "Retention",
+   "sources": [
+    "servicePlans",
+    "recurringPlans"
+   ],
+   "unit": "rate",
+   "version": 1,
+   "view": "retention",
+   "visible": true
+  },
+  {
+   "aggregation": "Minutes per day, each cleaner counted once",
+   "audience": "everyone",
+   "clock": "live",
+   "comparison": "None: a forecast is never compared with past utilization",
+   "definition": "Accepted cleaner-hours as a share of available cleaner-hours over the next seven days, with open demand beside it.",
+   "denominator": "Available cleaner minutes",
+   "direction": "band",
+   "eventDate": "Next 7 days from now",
+   "exclusions": [
+    "Expired and released holds",
+    "Cleaners who are not ready"
+   ],
+   "filters": [],
+   "freshness": "Live",
+   "grain": "Cleaner-minute per local day",
+   "id": "capacity_committed",
+   "label": "Capacity committed",
+   "limitations": [
+    "Hours left over in total are not hours bookable: a free Saturday cannot cover a Wednesday shortfall, and each visit's travel, skills and area still decide."
+   ],
+   "numerator": "Accepted assignment minutes",
+   "owner": "Dispatch",
+   "sources": [
+    "cleaners (ready)",
+    "availability windows, time off and exceptions",
+    "assignments (accepted)",
+    "jobs (scheduled)",
+    "booking holds (live)"
+   ],
+   "unit": "rate",
+   "version": 1,
+   "view": "operations",
+   "visible": true
+  },
+  {
+   "aggregation": "Distinct visits",
+   "audience": "everyone",
+   "clock": "live",
+   "comparison": "None",
+   "definition": "Scheduled visits in the next seven days that need a cleaner, are partly staffed or wait on an acceptance.",
+   "direction": "down_good",
+   "eventDate": "Next 7 days",
+   "exclusions": [],
+   "filters": [],
+   "freshness": "Live",
+   "grain": "Visit",
+   "id": "unstaffed_visits",
+   "label": "Visits short of crew",
+   "limitations": [],
+   "owner": "Dispatch",
+   "sources": [
+    "jobs",
+    "assignments"
+   ],
+   "unit": "count",
+   "version": 1,
+   "view": "operations",
+   "visible": true
+  },
+  {
+   "aggregation": "Distinct visits",
+   "audience": "everyone",
+   "clock": "period",
+   "comparison": "Absolute difference (an increase is adverse)",
+   "definition": "Visits whose service day fell in the period and that were cancelled (skipped plan visits counted apart).",
+   "direction": "down_good",
+   "eventDate": "Original service day",
+   "exclusions": [
+    "Skipped plan visits (counted apart)"
+   ],
+   "filters": [
+    "area",
+    "service",
+    "segment"
+   ],
+   "freshness": "Live",
+   "grain": "Visit",
+   "id": "cancelled_visits",
+   "label": "Cancelled visits",
+   "limitations": [
+    "Counted by the visit's original service day, not by when it was cancelled."
+   ],
+   "owner": "Dispatch",
+   "sources": [
+    "jobs (status cancelled)"
+   ],
+   "unit": "count",
+   "version": 1,
+   "view": "operations",
+   "visible": true
+  },
+  {
+   "aggregation": "Distinct cases",
+   "audience": "everyone",
+   "clock": "live",
+   "comparison": "None",
+   "definition": "Retention recovery cases not yet closed, as of now.",
+   "direction": "down_good",
+   "eventDate": "As of now",
+   "exclusions": [
+    "Closed cases"
+   ],
+   "filters": [],
+   "freshness": "Live",
+   "grain": "Case",
+   "id": "open_recovery_cases",
+   "label": "Open recovery cases",
+   "limitations": [
+    "A client who has not reported a problem is not thereby satisfied."
+   ],
+   "owner": "Retention",
+   "sources": [
+    "retentionCases (kind recovery)"
+   ],
+   "unit": "count",
+   "version": 1,
+   "view": "retention",
+   "visible": true
+  }
+ ],
+ "week": {
+  "from": 1797051600000,
+  "measures": [
+   {
+    "definition": {
+     "id": "completed_visits",
+     "version": 1
+    },
+    "key": "completed_visits",
+    "kind": "count",
+    "label": "Completed visits",
+    "limitation": null,
+    "previous": 0,
+    "state": "measured",
+    "value": 0,
+    "why": "Work actually delivered."
+   },
+   {
+    "definition": {
+     "id": "completed_revenue",
+     "version": 2
+    },
+    "key": "completed_revenue",
+    "kind": "cents",
+    "label": "Completed service revenue",
+    "limitation": null,
+    "previous": 0,
+    "state": "measured",
+    "value": 0,
+    "why": "Value of work actually delivered. This is not cash collected."
+   },
+   {
+    "key": "coverage_gaps",
+    "kind": "count",
+    "label": "Coverage gaps",
+    "limitation": null,
+    "previous": null,
+    "state": "measured",
+    "value": 0,
+    "why": "Visits in the next seven days short of an accepted cleaner."
+   },
+   {
+    "definition": {
+     "id": "inquiry_conversion",
+     "version": 2
+    },
+    "denominator": 0,
+    "key": "conversion",
+    "kind": "rate",
+    "label": "Inquiry conversion",
+    "limitation": "0 booked of 0 eligible inquiries.",
+    "numerator": 0,
+    "previous": 0,
+    "previousDenominator": 2,
+    "previousNumerator": 0,
+    "state": "measured",
+    "value": null,
+    "why": "Inquiries received in the period that reached a confirmed booking. A quote sent or accepted is not a booking."
+   },
+   {
+    "definition": {
+     "id": "net_collections",
+     "version": 1
+    },
+    "key": "cash",
+    "kind": "cents",
+    "label": "Cash collected",
+    "limitation": null,
+    "previous": 0,
+    "state": "measured",
+    "value": 0,
+    "why": "Money actually received, less refunds, by the day each settled."
+   },
+   {
+    "key": "recurring",
+    "kind": "count",
+    "label": "Recurring clients",
+    "limitation": "106 active plans across both plan systems; one client can have several. Paused clients are not counted.",
+    "previous": null,
+    "state": "measured",
+    "value": 106,
+    "why": "Distinct clients with an active recurring plan today."
+   },
+   {
+    "key": "issues",
+    "kind": "count",
+    "label": "Customer issues unresolved",
+    "limitation": "Open recovery cases in Retention. A customer who has not reported a problem is not thereby satisfied.",
+    "previous": null,
+    "state": "measured",
+    "value": 1,
+    "why": "Service problems that could damage retention."
+   }
+  ],
+  "previousFrom": 1796446800000,
+  "to": 1797656400000
+ },
+ "team": {
+  "activeCleaners": 0,
+  "attendance": {
+   "accepted": 0,
+   "checkedIn": 0,
+   "coverage": null
+  },
+  "availabilityCoverage": null,
+  "complete": true,
+  "hiring": {
+   "applicants": 0,
+   "complete": true,
+   "stages": []
+  },
+  "labor": {
+   "cleanerMinutes": 0,
+   "coveredAssignments": 0,
+   "elapsedMinutes": 0,
+   "note": "Cleaner-minutes from check-in to completion report, per person, overlaps merged. Assignments without both times are not counted.",
+   "people": 0
+  },
+  "offers": {
+   "acceptance": null,
+   "accepted": 0,
+   "declined": 0,
+   "expired": 0
+  },
+  "period": {
+   "days": 30,
+   "from": 1793505600000,
+   "fromDay": "2026-11-01",
+   "label": "Nov 1 – Nov 30, 2026",
+   "lastDay": "2026-11-30",
+   "partial": false,
+   "to": 1796101200000
+  },
+  "readyCleaners": 0,
+  "withAvailability": 0
+ },
+ "marketing": {
+  "campaigns": [],
+  "method": "Single credit: an inquiry counts for the campaign whose tracking code it arrived with, once per client. Provider-reported leads are shown apart and never added. Realized return and full acquisition cost need completed revenue and non-media costs matched to the campaign, which are not captured yet.",
+  "period": {
+   "days": 30,
+   "from": 1793505600000,
+   "fromDay": "2026-11-01",
+   "label": "Nov 1 – Nov 30, 2026",
+   "lastDay": "2026-11-30",
+   "partial": false,
+   "to": 1796101200000
+  },
+  "restricted": false,
+  "totals": {
+   "bookings": 0,
+   "costPerBookingCents": null,
+   "costPerLeadCents": null,
+   "costPerPayingClientCents": null,
+   "label": "Ad spend",
+   "leadToBooking": null,
+   "leads": 0,
+   "providerLeads": 0,
+   "realizedReturn": null,
+   "spendCents": 0
+  }
+ },
+ "quality": {
+  "assessed": 0,
+  "casesOpened": 0,
+  "casesUnresolved": 0,
+  "complete": true,
+  "completedVisits": 186,
+  "correctedOriginals": 0,
+  "corrections": 1,
+  "inspectionCoverage": 0,
+  "medianResolutionHours": null,
+  "note": "No complaints on file does not establish satisfaction. A case closed by staff is not a customer's confirmation.",
+  "passRate": null,
+  "passed": 0,
+  "period": {
+   "days": 30,
+   "from": 1793505600000,
+   "fromDay": "2026-11-01",
+   "label": "Nov 1 – Nov 30, 2026",
+   "lastDay": "2026-11-30",
+   "partial": false,
+   "to": 1796101200000
+  },
+  "reviewed": 0,
+  "visitsWithCases": 0
+ },
+ "agents": {
+  "agents": [],
+  "complete": true,
+  "method": "Work completed is counted once per business record when it was actually done (delivered, confirmed), never when queued. An outcome is verified only on its own evidence inside its window; an associated outcome happened afterwards and is never counted as caused.",
+  "period": {
+   "days": 30,
+   "from": 1793505600000,
+   "fromDay": "2026-11-01",
+   "label": "Nov 1 – Nov 30, 2026",
+   "lastDay": "2026-11-30",
+   "partial": false,
+   "to": 1796101200000
+  },
+  "restricted": false,
+  "workflows": []
+ },
+ "records": {
+  "inquiry_conversion": {
+   "counts": {
+    "booked": 40,
+    "eligible": 125,
+    "excluded": 5
+   },
+   "note": null,
+   "period": {
+    "days": 30,
+    "from": 1793505600000,
+    "fromDay": "2026-11-01",
+    "label": "Nov 1 – Nov 30, 2026",
+    "lastDay": "2026-11-30",
+    "partial": false,
+    "to": 1796101200000
+   },
+   "rows": [
+    {
+     "amountCents": null,
+     "date": "2026-11-30",
+     "detail": "Booked",
+     "href": "/app/agents/sales/pipeline?opportunity=00000000010422salesOpportunities",
+     "id": "00000000010422salesOpportunities",
+     "kind": "inquiry",
+     "reason": null,
+     "title": "Dana Whitfield · Inquiry by form"
+    },
+    {
+     "amountCents": null,
+     "date": "2026-11-29",
+     "detail": "Booked",
+     "href": "/app/agents/sales/pipeline?opportunity=00000000010420salesOpportunities",
+     "id": "00000000010420salesOpportunities",
+     "kind": "inquiry",
+     "reason": null,
+     "title": "Dana Whitfield · Inquiry by form"
+    },
+    {
+     "amountCents": null,
+     "date": "2026-11-28",
+     "detail": "Booked",
+     "href": "/app/agents/sales/pipeline?opportunity=00000000010418salesOpportunities",
+     "id": "00000000010418salesOpportunities",
+     "kind": "inquiry",
+     "reason": null,
+     "title": "Dana Whitfield · Inquiry by form"
+    },
+    {
+     "amountCents": null,
+     "date": "2026-11-27",
+     "detail": "Booked",
+     "href": "/app/agents/sales/pipeline?opportunity=00000000010416salesOpportunities",
+     "id": "00000000010416salesOpportunities",
+     "kind": "inquiry",
+     "reason": null,
+     "title": "Dana Whitfield · Inquiry by form"
+    },
+    {
+     "amountCents": null,
+     "date": "2026-11-26",
+     "detail": "Booked",
+     "href": "/app/agents/sales/pipeline?opportunity=00000000010414salesOpportunities",
+     "id": "00000000010414salesOpportunities",
+     "kind": "inquiry",
+     "reason": null,
+     "title": "Dana Whitfield · Inquiry by form"
+    },
+    {
+     "amountCents": null,
+     "date": "2026-11-25",
+     "detail": "Booked",
+     "href": "/app/agents/sales/pipeline?opportunity=00000000010412salesOpportunities",
+     "id": "00000000010412salesOpportunities",
+     "kind": "inquiry",
+     "reason": null,
+     "title": "Dana Whitfield · Inquiry by form"
+    },
+    {
+     "amountCents": null,
+     "date": "2026-11-24",
+     "detail": "Booked",
+     "href": "/app/agents/sales/pipeline?opportunity=00000000010410salesOpportunities",
+     "id": "00000000010410salesOpportunities",
+     "kind": "inquiry",
+     "reason": null,
+     "title": "Dana Whitfield · Inquiry by form"
+    },
+    {
+     "amountCents": null,
+     "date": "2026-11-23",
+     "detail": "Booked",
+     "href": "/app/agents/sales/pipeline?opportunity=00000000010408salesOpportunities",
+     "id": "00000000010408salesOpportunities",
+     "kind": "inquiry",
+     "reason": null,
+     "title": "Dana Whitfield · Inquiry by form"
+    },
+    {
+     "amountCents": null,
+     "date": "2026-11-22",
+     "detail": "Booked",
+     "href": "/app/agents/sales/pipeline?opportunity=00000000010406salesOpportunities",
+     "id": "00000000010406salesOpportunities",
+     "kind": "inquiry",
+     "reason": null,
+     "title": "Dana Whitfield · Inquiry by form"
+    },
+    {
+     "amountCents": null,
+     "date": "2026-11-21",
+     "detail": "Booked",
+     "href": "/app/agents/sales/pipeline?opportunity=00000000010404salesOpportunities",
+     "id": "00000000010404salesOpportunities",
+     "kind": "inquiry",
+     "reason": null,
+     "title": "Dana Whitfield · Inquiry by form"
+    },
+    {
+     "amountCents": null,
+     "date": "2026-11-20",
+     "detail": "Booked",
+     "href": "/app/agents/sales/pipeline?opportunity=00000000010402salesOpportunities",
+     "id": "00000000010402salesOpportunities",
+     "kind": "inquiry",
+     "reason": null,
+     "title": "Dana Whitfield · Inquiry by form"
+    },
+    {
+     "amountCents": null,
+     "date": "2026-11-19",
+     "detail": "Booked",
+     "href": "/app/agents/sales/pipeline?opportunity=00000000010400salesOpportunities",
+     "id": "00000000010400salesOpportunities",
+     "kind": "inquiry",
+     "reason": null,
+     "title": "Dana Whitfield · Inquiry by form"
+    },
+    {
+     "amountCents": null,
+     "date": "2026-11-18",
+     "detail": "Booked",
+     "href": "/app/agents/sales/pipeline?opportunity=00000000010398salesOpportunities",
+     "id": "00000000010398salesOpportunities",
+     "kind": "inquiry",
+     "reason": null,
+     "title": "Dana Whitfield · Inquiry by form"
+    },
+    {
+     "amountCents": null,
+     "date": "2026-11-17",
+     "detail": "Booked",
+     "href": "/app/agents/sales/pipeline?opportunity=00000000010396salesOpportunities",
+     "id": "00000000010396salesOpportunities",
+     "kind": "inquiry",
+     "reason": null,
+     "title": "Dana Whitfield · Inquiry by form"
+    },
+    {
+     "amountCents": null,
+     "date": "2026-11-16",
+     "detail": "Booked",
+     "href": "/app/agents/sales/pipeline?opportunity=00000000010394salesOpportunities",
+     "id": "00000000010394salesOpportunities",
+     "kind": "inquiry",
+     "reason": null,
+     "title": "Dana Whitfield · Inquiry by form"
+    },
+    {
+     "amountCents": null,
+     "date": "2026-11-15",
+     "detail": "Booked",
+     "href": "/app/agents/sales/pipeline?opportunity=00000000010392salesOpportunities",
+     "id": "00000000010392salesOpportunities",
+     "kind": "inquiry",
+     "reason": null,
+     "title": "Dana Whitfield · Inquiry by form"
+    },
+    {
+     "amountCents": null,
+     "date": "2026-11-14",
+     "detail": "Booked",
+     "href": "/app/agents/sales/pipeline?opportunity=00000000010390salesOpportunities",
+     "id": "00000000010390salesOpportunities",
+     "kind": "inquiry",
+     "reason": null,
+     "title": "Dana Whitfield · Inquiry by form"
+    },
+    {
+     "amountCents": null,
+     "date": "2026-11-13",
+     "detail": "Booked",
+     "href": "/app/agents/sales/pipeline?opportunity=00000000010388salesOpportunities",
+     "id": "00000000010388salesOpportunities",
+     "kind": "inquiry",
+     "reason": null,
+     "title": "Dana Whitfield · Inquiry by form"
+    },
+    {
+     "amountCents": null,
+     "date": "2026-11-12",
+     "detail": "Booked",
+     "href": "/app/agents/sales/pipeline?opportunity=00000000010386salesOpportunities",
+     "id": "00000000010386salesOpportunities",
+     "kind": "inquiry",
+     "reason": null,
+     "title": "Dana Whitfield · Inquiry by form"
+    },
+    {
+     "amountCents": null,
+     "date": "2026-11-11",
+     "detail": "Booked",
+     "href": "/app/agents/sales/pipeline?opportunity=00000000010384salesOpportunities",
+     "id": "00000000010384salesOpportunities",
+     "kind": "inquiry",
+     "reason": null,
+     "title": "Dana Whitfield · Inquiry by form"
+    },
+    {
+     "amountCents": null,
+     "date": "2026-11-10",
+     "detail": "Booked",
+     "href": "/app/agents/sales/pipeline?opportunity=00000000010442salesOpportunities",
+     "id": "00000000010442salesOpportunities",
+     "kind": "inquiry",
+     "reason": null,
+     "title": "Dana Whitfield · Inquiry by form"
+    },
+    {
+     "amountCents": null,
+     "date": "2026-11-10",
+     "detail": "Booked",
+     "href": "/app/agents/sales/pipeline?opportunity=00000000010382salesOpportunities",
+     "id": "00000000010382salesOpportunities",
+     "kind": "inquiry",
+     "reason": null,
+     "title": "Dana Whitfield · Inquiry by form"
+    },
+    {
+     "amountCents": null,
+     "date": "2026-11-09",
+     "detail": "Booked",
+     "href": "/app/agents/sales/pipeline?opportunity=00000000010440salesOpportunities",
+     "id": "00000000010440salesOpportunities",
+     "kind": "inquiry",
+     "reason": null,
+     "title": "Dana Whitfield · Inquiry by form"
+    },
+    {
+     "amountCents": null,
+     "date": "2026-11-09",
+     "detail": "Booked",
+     "href": "/app/agents/sales/pipeline?opportunity=00000000010380salesOpportunities",
+     "id": "00000000010380salesOpportunities",
+     "kind": "inquiry",
+     "reason": null,
+     "title": "Dana Whitfield · Inquiry by form"
+    },
+    {
+     "amountCents": null,
+     "date": "2026-11-08",
+     "detail": "Booked",
+     "href": "/app/agents/sales/pipeline?opportunity=00000000010438salesOpportunities",
+     "id": "00000000010438salesOpportunities",
+     "kind": "inquiry",
+     "reason": null,
+     "title": "Dana Whitfield · Inquiry by form"
+    }
+   ],
+   "state": "measured",
+   "total": 40
+  },
+  "completed_revenue_excluded": {
+   "counts": {
+    "excluded": 2,
+    "included": 184
+   },
+   "note": null,
+   "period": {
+    "days": 30,
+    "from": 1793505600000,
+    "fromDay": "2026-11-01",
+    "label": "Nov 1 – Nov 30, 2026",
+    "lastDay": "2026-11-30",
+    "partial": false,
+    "to": 1796101200000
+   },
+   "rows": [
+    {
+     "amountCents": 10000,
+     "date": "2026-11-13",
+     "detail": "Residential one-time · 10001",
+     "href": null,
+     "id": "0000000000000000000000010200jobs",
+     "kind": "job",
+     "reason": "Correction visit: its price is the crew's pay basis, not revenue",
+     "title": "Dana Whitfield · Standard clean"
+    },
+    {
+     "amountCents": null,
+     "date": "2026-11-12",
+     "detail": "Residential one-time · 10001",
+     "href": null,
+     "id": "0000000000000000000000010199jobs",
+     "kind": "job",
+     "reason": "Completed without a price",
+     "title": "Dana Whitfield · Standard clean"
+    }
+   ],
+   "state": "measured",
+   "total": 2
+  }
+ }
+}
