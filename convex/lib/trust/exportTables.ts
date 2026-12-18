@@ -345,6 +345,9 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "marketingHandoffs", index: "by_company_created" },
   { table: "marketingConnections", index: "by_company", omit: ["sealedToken", "stateHash"], why: "A sealed Meta authorization and half of a connection link: credentials, never exported." },
   { table: "marketingImports", index: "by_company_created" },
+  { table: "marketingAdAuthorizations", index: "by_company_state" },
+  { table: "marketingActions", index: "by_company_created" },
+  { table: "marketingPublishConnections", index: "by_company", omit: ["sealedToken", "stateHash", "confirmHash"], why: "A sealed Meta publishing authorization and connection links: credentials, never exported." },
   // Prospector (convex/lib/prospector/schema.ts).
   { table: "prospectorSettings", index: "by_company" },
   { table: "prospectorOrganizations", index: "by_company_updated" },

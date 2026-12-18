@@ -17,6 +17,7 @@ import { actionDef } from "./lib/permissionCatalog";
 import type { UserErrorData } from "./lib/errors";
 import { afterDecision, afterExpiry, type CarriedOut } from "./lib/dispatch/workflow";
 import { isOwner } from "./lib/roles";
+import { afterMarketingDecision, afterMarketingExpiry, isMarketingProposal, marketingOwnerOnly } from "./lib/marketing/execution";
 import { afterSalesDecision, afterSalesExpiry } from "./bookings";
 import { afterAgentDecision, afterAgentExpiry, isAgentProposal } from "./lib/sales/agentApprovals";
 import { afterPlanDecision } from "./plans";
@@ -140,6 +141,8 @@ function ownerDecides(approval: Doc<"approvals">, decision: DecisionInput["decis
   if (kind === "retention_action" && ownerOnly(approval) && decision === "approved") return "Only the Owner approves refunds and compensation above the limit.";
   // The first-email review is the Owner's one check on Prospector's writing (docs/prospector/01-decisions.md, decision 7).
   if (approval.proposal?.kind === "prospector_outreach" && approval.proposal.firstReview) return "Only the Owner reviews Prospector's first email.";
+  // Ad spend is the Owner's: turning a campaign on, back on, or to a new budget (docs/marketing/02-execution.md).
+  if (marketingOwnerOnly(approval) && decision === "approved") return "Only the Owner approves ad spending.";
   return null;
 }
 
@@ -166,6 +169,7 @@ async function applyDecision(ctx: MutationCtx & MemberAccess, approval: Doc<"app
   if (isCareProposal(approval)) return { carriedOut: await afterCareDecision(ctx, decidedApproval, args.decision, byMember(ctx)) };
   if (isProspectorProposal(approval)) return { carriedOut: await afterProspectorDecision(ctx, decidedApproval, args.decision, byMember(ctx)) };
   if (isJobberProposal(approval)) return { carriedOut: await afterJobberDecision(ctx, decidedApproval, args.decision, byMember(ctx)) };
+  if (isMarketingProposal(approval)) return { carriedOut: await afterMarketingDecision(ctx, decidedApproval, args.decision, byMember(ctx)) };
   if (kind === "sales_payment_link" || kind === "sales_price_override" || kind === "plan_change" || kind === "proposal_rates") {
     const carriedOut = kind === "plan_change" ? await afterPlanDecision(ctx, decidedApproval, args.decision) : kind === "proposal_rates" ? await afterProposalDecision(ctx, decidedApproval, args.decision) : await afterSalesDecision(ctx, decidedApproval, args.decision);
     await ctx.db.patch(approval._id, { carriedOut });
@@ -302,6 +306,7 @@ export const expireDue = internalMutation({
       else if (isCareProposal(approval)) await afterCareExpiry(ctx, { ...approval, status: "expired" });
       else if (isProspectorProposal(approval)) await afterProspectorExpiry(ctx, { ...approval, status: "expired" });
       else if (isJobberProposal(approval)) await afterJobberExpiry(ctx, { ...approval, status: "expired" });
+      else if (isMarketingProposal(approval)) await afterMarketingExpiry(ctx, { ...approval, status: "expired" });
       else await afterExpiry(ctx, { ...approval, status: "expired" });
     }
     return due.length;

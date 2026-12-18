@@ -109,6 +109,10 @@ const BY_KIND: Record<ProposalKind, DecisionReasons> = {
   care_action: CARE,
   jobber_action: JOBBER,
   prospector_outreach: PROSPECTOR,
+  marketing_action: {
+    skip: [r("not_now", "Not now"), r("wording", "The post or campaign isn't right"), r("too_much", "Too much to spend"), r("not_working", "The numbers don't support it")],
+    change: [r("do_myself", "I'll do it myself in the platform")],
+  },
   prospector_handoff: { skip: [r("not_ready", "Not ready for Sales yet"), r("know_them", "We already know them")], change: [r("contact_myself", "I'll follow up myself")] },
   agent_runtime: { skip: [r("not_now", "Not now"), r("wrong_call", "That's not the right call"), r("wrong_words", "The wording isn't right")], change: [r("do_myself", "I'll do it my own way")] },
 };
@@ -123,6 +127,8 @@ export function needsOneByOne(approval: Pick<Doc<"approvals">, "proposal" | "act
   if (approval.proposal?.kind === "prospector_outreach" && approval.proposal.firstReview) return true;
   // A runtime proposal that moves money or makes a hiring offer is read on its own, like the workflows' own.
   if (kind === "agent_runtime" && (actionDef(approval.action)?.money || approval.action === "recruiter.send_offer")) return true;
+  // Ad spending is read on its own, never approved in a batch.
+  if (kind === "marketing_action" && approval.proposal?.kind === "marketing_action" && approval.proposal.ownerOnly) return true;
   return kind === "retention_action" && ownerOnly(approval);
 }
 

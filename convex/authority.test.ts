@@ -18,9 +18,10 @@ describe("permissions per action", () => {
       const level = actions.find((row) => row.key === def.key)!.level;
       // The Owner's decision of November 25, 2026: Care's verified answers, invoice look-ups and
       // acknowledgments start automatic. Nothing else may start above Ask me first.
-      // The Owner's Jobber decision (docs/integrations/jobber/decisions.md): each Jobber action starts off.
+      // The Owner's Jobber decision (docs/integrations/jobber/decisions.md): each Jobber action starts off. The Owner's
+      // Marketing decision of December 18, 2026: anything that spends on ads starts off too.
       if (def.initial === "off") {
-        expect(def.key, def.key).toMatch(/\.jobber_/);
+        expect(def.key, def.key).toMatch(/\.jobber_|^marketing\.(activate_paid_campaign|resume_paid_campaign|adjust_budget)$/);
         expect(level, def.key).toBe("off");
         continue;
       }

@@ -209,7 +209,7 @@ function SetupForm({ view, savedHere, onSaved }: { view: SetupView; savedHere: b
         <Panel flush title="Budget and targets">
           <div className="grid gap-4 p-4 sm:grid-cols-2 sm:p-5">
             <p className="text-xs text-muted-foreground sm:col-span-2">All optional. Leave any blank to decide later: weekly reviews then report what each campaign cost without judging it against a target.</p>
-            <Field label="Monthly ad budget you plan" hint="You set spend in the ad platform. Selestial never spends or changes a budget.">
+            <Field label="Monthly ad budget you plan" hint="For planning. Ads spend only in your ad account, or inside an ad-spend authorization the Owner gives a campaign.">
               <TextInput inputMode="decimal" value={form.monthlyBudget} onChange={(event) => set({ monthlyBudget: event.target.value })} />
             </Field>
             <Field label="Target cost per qualified lead" hint="Optional. Weekly reviews compare to it.">
@@ -233,7 +233,7 @@ function SetupForm({ view, savedHere, onSaved }: { view: SetupView; savedHere: b
       <div className="grid gap-5">
         <HowItWorks
           does={["Prepares campaigns, offers and content from what you set here", "Checks every draft against your discount limits and confirmed claims", "Reviews launched campaigns each week against your records"]}
-          comesToYou={["Every launch: Marketing never turns a campaign on or posts by itself", "Every dollar: Selestial never spends or changes an ad budget", "Any claim an ad makes, confirmed by you in your own words"]}
+          comesToYou={["Every post and campaign step, unless you let Marketing act in Agent Controls", "Every dollar: ads spend only inside an ad-spend authorization the Owner gives", "Any claim an ad makes, confirmed by you in your own words"]}
         />
         {!view.access.ok ? <p className="rounded-xl border border-warning/40 bg-warning/5 px-3.5 py-3 text-sm text-strong">{view.access.reason}</p> : null}
         {view.setup?.confirmedAt ? (

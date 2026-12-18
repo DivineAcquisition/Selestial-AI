@@ -213,3 +213,24 @@ export async function conversionAction(token: string, developerToken: string, ac
   const row = rows[0]?.conversionAction;
   return row?.id ? { id: String(row.id), type: row.type ?? "", status: row.status ?? "" } : null;
 }
+
+/** A campaign's status, daily budget and its budget's resource name, or null when it isn't in the account. */
+export async function campaignBudget(token: string, developerToken: string, account: string, resourceName: string, loginCustomerId?: string | null, fetcher?: Fetch): Promise<{ status: string; budget: string; amountMicros: number } | null> {
+  const rows = await search<{ campaign?: { status?: string }; campaignBudget?: { resourceName?: string; amountMicros?: string } }>(
+    token,
+    developerToken,
+    account,
+    `SELECT campaign.status, campaign_budget.resource_name, campaign_budget.amount_micros FROM campaign WHERE campaign.resource_name = '${quoted(resourceName)}'`,
+    loginCustomerId,
+    fetcher,
+  );
+  const row = rows[0];
+  if (!row?.campaignBudget?.resourceName) return null;
+  return { status: row.campaign?.status ?? "UNKNOWN", budget: row.campaignBudget.resourceName, amountMicros: Number(row.campaignBudget.amountMicros ?? 0) };
+}
+
+/** Sets a campaign budget's daily amount. Setting the same amount twice changes nothing, so a retry is harmless. */
+export async function setBudgetAmount(token: string, developerToken: string, account: string, budgetResource: string, amountMicros: number, loginCustomerId?: string | null, fetcher?: Fetch): Promise<void> {
+  if (!/^customers\/\d+\/campaignBudgets\/\d+$/.test(budgetResource)) throw new GoogleError("invalid", "That is not a campaign budget.");
+  await googleCall(`${base()}/customers/${customerId(account)}/campaignBudgets:mutate`, token, { method: "POST", headers: headers(developerToken, loginCustomerId), body: { operations: [{ update: { resourceName: budgetResource, amountMicros: String(amountMicros) }, updateMask: "amount_micros" }] }, fetcher });
+}

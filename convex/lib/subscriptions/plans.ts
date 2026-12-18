@@ -348,7 +348,8 @@ const no: Cell = { kind: "not_included" };
 const openPlan = (plan: CorePlanId, states: Partial<Record<CorePlanId, ReleaseState>>) => (states[plan] ?? RELEASE_DEFAULTS[plan]) === "public";
 
 /**
- * An agent's cell. Prospector, unreleased, reads "coming soon" wherever its plan lists it; Quality, released, reads included
+ * An agent's cell. An unreleased agent reads "coming soon" wherever its plan lists it (none since Prospector's release on
+ * December 18, 2026); Quality, released, reads included
  * on Expand rather than "planned", and "—" on Operate with a footnote for early-user companies (the Owner's decisions of
  * December 12, 2026).
  */

@@ -204,7 +204,7 @@ const LIVE: Omit<AgentPage, "plan">[] = [
     department: "Growth",
     status: "live",
     headline: "Campaigns you launch yourself, built from your own records.",
-    pitch: "Plans campaigns from your open capacity, services, service area and reviews, writes the ads and the offer inside the limits you set, and hands you a launch package for Meta or Google. You launch it in your own ad account; Selestial never publishes, turns on or spends.",
+    pitch: "Plans campaigns from your open capacity, services, service area and reviews, writes the ads and the offer inside the limits you set, and hands you a launch package for Meta or Google. You approve everything. Nothing is published or spent unless you allow it, and ads spend only inside an ad-spend authorization you give.",
     scene: {
       trigger: { title: "Room on next week's schedule", detail: "Several days with a crew free" },
       work: ["Reads your capacity, services and where your customers are", "Drafts the offer, the ads and the lead form in your voice", "Checks every claim against what you confirmed"],

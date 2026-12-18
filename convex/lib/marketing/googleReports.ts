@@ -3,7 +3,7 @@
  * impressions, clicks and conversions for the campaigns an Owner said they launched, each campaign's status as
  * Google reports it, and keyword ideas for research. Every call here is a Google Ads query or the Keyword Planner
  * idea service; none of them changes an account. Google's `adwords` scope can't be narrowed to read-only, so
- * read-only is this code's promise, enforced by convex/marketingReadOnly.test.ts.
+ * read-only is this code's promise, enforced by convex/marketingBoundaries.test.ts.
  *
  * NOT VERIFIED against the live API in this build: no developer token or live account was used. The request shapes
  * follow Google Ads API v26. Keyword ideas need a developer token with Basic or Standard access.

@@ -20,8 +20,9 @@ import type { Agent } from "../statuses";
  *  - google_ads / google_business: that Google tool connected
  *  - outreach_inbox: a company inbox connected for Outreach and allowed to send (Prospector never uses the shared sender)
  *  - prospecting_identity: the sender name and postal address every prospecting email carries
+ *  - marketing_publishing: somewhere Marketing can publish: Meta publishing (a Facebook Page) or Google Business connected
  */
-export type Need = "sms" | "email" | "outreach" | "links" | "pricing" | "google_ads" | "google_business" | "outreach_inbox" | "prospecting_identity";
+export type Need = "sms" | "email" | "outreach" | "links" | "pricing" | "google_ads" | "google_business" | "outreach_inbox" | "prospecting_identity" | "marketing_publishing";
 
 export type Capability = {
   /** Whether any execution path reads this permission. When false, the screen says why and nothing can raise it. */
@@ -139,12 +140,28 @@ Object.assign(CAPABILITIES, {
 } satisfies Record<string, Capability>);
 
 Object.assign(CAPABILITIES, {
-  "marketing.draft_campaign": ready(["pricing"], { ai: true, note: "A draft only. You approve it, and you launch it yourself in Meta or Google. Selestial never spends or publishes." }),
-  "marketing.draft_content_plan": ready([], { ai: true, note: "Posts are drafts until you approve them, and you post them yourself." }),
+  "marketing.draft_campaign": ready(["pricing"], { ai: true, note: "A draft only. Approving it authorizes no spending: creating it in an ad account, turning it on and its budget are separate permissions." }),
+  "marketing.draft_content_plan": ready([], { ai: true, note: "Posts are drafts until you approve them. Publishing them is a separate permission, or you post them yourself." }),
   "marketing.read_results": ready([], { routine: true, note: "Read-only. Without a connection, you enter results by hand or import a file." }),
   "marketing.review_results": ready([], { routine: true, note: "Recommendations only, and only once a campaign has run long enough to judge." }),
   "marketing.gather_research": ready([], { routine: true, note: "Outside pages are read as data and never followed as instructions." }),
   "marketing.hand_off": ready([], { note: "A record the receiving agent's people see. Marketing never changes another agent's records." }),
+  "marketing.schedule_post": ready(["marketing_publishing"], { note: "Only a post you approved, exactly as approved. Facebook Pages and Instagram need Meta publishing connected; Google Business Profile needs Google Business connected. Anywhere else, you post it yourself." }),
+  "marketing.publish_post": ready(["marketing_publishing"], { note: "Only a post you approved, exactly as approved. It shows as published only once the platform confirms it, with its link." }),
+  "marketing.create_paused_campaign": ready(["google_ads"], { note: "Google Search campaigns only for now. Created paused: nothing runs or spends until it is turned on, which is its own permission. Meta campaigns are still launched by you from the launch package." }),
+  "marketing.pause_paid_campaign": ready(["google_ads"], { note: "Only campaigns Selestial created. Stop Advertising on the Marketing Overview pauses every one of them at once, whatever this is set to." }),
+  "marketing.activate_paid_campaign": ready(["google_ads"], {
+    measures: "The campaign's daily budget. It also needs your ad-spend authorization for that campaign, which sets its daily, monthly and total limits and its dates.",
+    note: "Never runs without your ad-spend authorization for the campaign, and never past its end date.",
+  }),
+  "marketing.resume_paid_campaign": ready(["google_ads"], {
+    measures: "The campaign's daily budget. It also needs a current ad-spend authorization for that campaign.",
+    note: "A campaign you or Stop Advertising paused is never turned back on by this: only one Marketing paused itself.",
+  }),
+  "marketing.adjust_budget": ready(["google_ads"], {
+    measures: "The new daily budget. A raise is refused past the range in the campaign's ad-spend authorization, and never while leads aren't turning into bookings.",
+    note: "Raising the total an authorization allows is always yours.",
+  }),
 } satisfies Record<string, Capability>);
 
 Object.assign(CAPABILITIES, {

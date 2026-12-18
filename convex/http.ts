@@ -751,6 +751,16 @@ http.route({
   handler: oauthCallback({ handler: (ctx, params) => ctx.runAction(internal.marketingMeta.callback, { state: params.get("state"), code: params.get("code"), error: params.get("error") }) }),
 });
 
+/**
+ * Meta publishing for Marketing: the Owner's browser back from Meta's publishing consent, on its own path so it is
+ * never confused with the read-only reporting sign-in. Nothing is connected here (convex/marketingPublishing.ts).
+ */
+http.route({
+  path: "/oauth/meta/pages/callback",
+  method: "GET",
+  handler: oauthCallback({ handler: (ctx, params) => ctx.runAction(internal.marketingPublishing.callback, { state: params.get("state"), code: params.get("code"), error: params.get("error") }) }),
+});
+
 /** Calendar push: the channel id and token are checked against the stored channel; anything else is ignored. */
 http.route({
   path: "/webhooks/google/calendar",
