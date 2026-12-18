@@ -365,6 +365,7 @@ import type * as lib_booking_session from "../lib/booking/session.js";
 import type * as lib_booking_settings from "../lib/booking/settings.js";
 import type * as lib_booking_tokens from "../lib/booking/tokens.js";
 import type * as lib_booking_unsubscribe from "../lib/booking/unsubscribe.js";
+import type * as lib_browser_job from "../lib/browser/job.js";
 import type * as lib_builders from "../lib/builders.js";
 import type * as lib_calendar_conflicts from "../lib/calendar/conflicts.js";
 import type * as lib_calendar_customerNotice from "../lib/calendar/customerNotice.js";
@@ -1656,6 +1657,7 @@ declare const fullApi: ApiFromModules<{
   "lib/booking/settings": typeof lib_booking_settings;
   "lib/booking/tokens": typeof lib_booking_tokens;
   "lib/booking/unsubscribe": typeof lib_booking_unsubscribe;
+  "lib/browser/job": typeof lib_browser_job;
   "lib/builders": typeof lib_builders;
   "lib/calendar/conflicts": typeof lib_calendar_conflicts;
   "lib/calendar/customerNotice": typeof lib_calendar_customerNotice;
