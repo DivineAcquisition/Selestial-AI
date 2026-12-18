@@ -16,7 +16,9 @@ permissions:
 jobs:
   report:
     name: Production health and timing
-    if: ${{ github.event.deployment_status.state == 'success' && github.event.deployment.environment == 'Production' }}
+    # Vercel names the environment "Production" with one project connected to the repository, and
+    # "Production – selestial-ai" once a second project (selestial-demo) is connected; only the site's counts.
+    if: ${{ github.event.deployment_status.state == 'success' && (github.event.deployment.environment == 'Production' || github.event.deployment.environment == 'Production – selestial-ai') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -29,6 +31,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           DEPLOY_SHA: ${{ github.event.deployment.sha }}
           DEPLOY_READY_AT: ${{ github.event.deployment_status.created_at }}
+          DEPLOY_ENVIRONMENT: ${{ github.event.deployment.environment }}
         run: node scripts/pipeline-report.mjs deploy
       - name: Production answers
         id: probe

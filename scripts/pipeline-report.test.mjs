@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { ciMarkdown, ciReport, deployMarkdown, deployReport, formatDuration, percentile, summaryStats } from "./pipeline-report.mjs";
+import { ciMarkdown, ciReport, deployMarkdown, deployReport, formatDuration, isSiteStatus, percentile, summaryStats } from "./pipeline-report.mjs";
 
 const at = (s) => new Date(Date.UTC(2026, 11, 14, 12, 0, s)).toISOString();
 const job = (name, created, started, completed, conclusion = "success", steps = []) => ({ name, created_at: at(created), started_at: at(started), completed_at: at(completed), conclusion, status: "completed", steps });
@@ -93,6 +93,15 @@ describe("the production deployment summary", () => {
     expect(row("After CI passed")).toBe(45);
     expect(report.liveBeforeChecks).toBe(false);
     expect(deployMarkdown(report)).toContain("5m 45s from merge to live");
+  });
+
+  it("times the site's Vercel build, not the demo project's", () => {
+    const named = { ...base, vercelStatuses: [{ context: "Vercel – selestial-demo", state: "pending", created_at: at(2) }, { context: "Vercel – selestial-ai", state: "pending", created_at: at(8) }] };
+    expect(deployReport(named).rows.find((r) => r.stage.startsWith("Vercel pick-up")).value).toBe(8);
+    expect(isSiteStatus("Vercel")).toBe(true);
+    expect(isSiteStatus("Vercel – selestial-ai")).toBe(true);
+    expect(isSiteStatus("Vercel – selestial-demo")).toBe(false);
+    expect(isSiteStatus("Vercel Preview Comments")).toBe(false);
   });
 
   it("warns loudly if production went live before the aggregate check passed", () => {
