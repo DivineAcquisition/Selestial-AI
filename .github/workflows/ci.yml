@@ -111,6 +111,10 @@ jobs:
           restore-keys: tsc-app-${{ runner.os }}-${{ hashFiles('package-lock.json', 'tsconfig.json') }}-
       - name: Type-check the app
         if: steps.scope.outputs.run == 'true'
+        # A full check (a change to convex/_generated/api.d.ts invalidates most of the saved state) needs about
+        # 4.5 GB of heap, past Node's 4 GB default on this runner (16 GB). Measured December 18, 2026.
+        env:
+          NODE_OPTIONS: --max-old-space-size=7168
         run: npm run typecheck
       - if: steps.scope.outputs.run == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/cache/save@v4
