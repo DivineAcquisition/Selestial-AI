@@ -178,13 +178,23 @@ export function ObjectiveDetail({ objectiveId }: { objectiveId: Id<"objectives">
       ) : null}
 
       <Panel title="The team and its plan">
-        <ul className="grid gap-3">
-          {data.steps.map((step) => (
+        <ol className="grid gap-3" aria-label="Steps, each after what it waits on">
+          {stepsInOrder(data.steps).map((step) => (
             <li key={step.step} className="flex gap-3">
               <AgentAvatar agent={step.agent as AgentId} size="sm" />
               <div className="min-w-0">
-                <p className="text-sm font-medium text-strong">{AGENT_NAME[step.agent as AgentId]}</p>
+                <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-strong">
+                  {AGENT_NAME[step.agent as AgentId]}
+                  {step.order ? <span className={cn("rounded-full px-2 py-0.5 text-xs font-medium", ORDER_TONE[step.order.state])}>{ORDER_WORDS[step.order.state]}</span> : null}
+                  {step.conditional ? <span className="rounded-full border border-border px-2 py-0.5 text-xs font-normal text-muted-foreground">Conditional</span> : null}
+                </p>
                 <p className="text-sm">{step.words}</p>
+                {step.dependsOn.length ? (
+                  <p className="mt-0.5 text-xs text-muted-foreground">
+                    Waits on {step.dependsOn.map((key) => stepName(data.steps, key)).join(" and ")}
+                  </p>
+                ) : null}
+                {step.order && step.order.state !== "ready" ? <p className="mt-0.5 text-xs text-muted-foreground">{step.order.why}</p> : null}
                 <p className="mt-0.5 text-xs text-muted-foreground">
                   {step.last ? `${RUN_WORDS[step.last.status] ?? step.last.status} · ${when(step.last.at, data.timezone)}` : "Not started yet"}
                 </p>
@@ -192,7 +202,7 @@ export function ObjectiveDetail({ objectiveId }: { objectiveId: Id<"objectives">
               </div>
             </li>
           ))}
-        </ul>
+        </ol>
         {data.plan ? <p className="mt-3 text-xs text-muted-foreground">Stays with you: {data.plan.withYou.join(" ")}</p> : null}
       </Panel>
 
@@ -562,4 +572,42 @@ function Suggestion({ objectiveId, revision, suggestion, canChange }: { objectiv
       {change && !canChange ? <p className="text-xs text-muted-foreground">Only the Owner changes a revenue objective.</p> : null}
     </div>
   );
+}
+
+// ── Step order (lib/objectives/graph.ts on the server decides it; this only shows it) ──
+
+type OrderState = "ready" | "waiting" | "completed" | "blocked" | "skipped";
+
+/** Static labels: only a running run animates anywhere, and these are states, not activity. */
+const ORDER_WORDS: Record<OrderState, string> = { ready: "Working", waiting: "Waiting", completed: "Done", blocked: "Blocked", skipped: "Skipped" };
+const ORDER_TONE: Record<OrderState, string> = {
+  ready: "bg-brand-100 text-brand-800 dark:bg-brand-900/40 dark:text-brand-200",
+  waiting: "bg-muted text-foreground",
+  completed: "bg-emerald-100 text-emerald-900 dark:bg-emerald-900/40 dark:text-emerald-200",
+  blocked: "bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200",
+  skipped: "bg-muted text-muted-foreground",
+};
+
+type OrderedStep = { step: string; agent: string; dependsOn: string[] };
+
+/** Each step after the steps it waits on, otherwise in plan order. */
+function stepsInOrder<T extends OrderedStep>(steps: readonly T[]): T[] {
+  const placed = new Set<string>();
+  const out: T[] = [];
+  let moved = true;
+  while (out.length < steps.length && moved) {
+    moved = false;
+    for (const step of steps) {
+      if (placed.has(step.step) || !step.dependsOn.every((key) => placed.has(key))) continue;
+      placed.add(step.step);
+      out.push(step);
+      moved = true;
+    }
+  }
+  return out.length === steps.length ? out : [...steps];
+}
+
+function stepName(steps: readonly OrderedStep[], key: string): string {
+  const step = steps.find((candidate) => candidate.step === key);
+  return step ? `${AGENT_NAME[step.agent as AgentId]}'s step` : "an earlier step";
 }

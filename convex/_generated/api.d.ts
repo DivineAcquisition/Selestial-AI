@@ -13,6 +13,7 @@ import type * as acquisitionFunnel from "../acquisitionFunnel.js";
 import type * as acquisitionIntake from "../acquisitionIntake.js";
 import type * as acquisitionWorkspace from "../acquisitionWorkspace.js";
 import type * as activation from "../activation.js";
+import type * as activity from "../activity.js";
 import type * as agentAccess from "../agentAccess.js";
 import type * as agentChat from "../agentChat.js";
 import type * as agentHealth from "../agentHealth.js";
@@ -1303,6 +1304,7 @@ declare const fullApi: ApiFromModules<{
   acquisitionIntake: typeof acquisitionIntake;
   acquisitionWorkspace: typeof acquisitionWorkspace;
   activation: typeof activation;
+  activity: typeof activity;
   agentAccess: typeof agentAccess;
   agentChat: typeof agentChat;
   agentHealth: typeof agentHealth;
