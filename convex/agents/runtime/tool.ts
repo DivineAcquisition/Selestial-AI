@@ -51,6 +51,11 @@ export type Review = {
    * the approval is carried out the review runs again, and if this changed, nothing is done.
    */
   bindsTo?: string;
+  /**
+   * `propose` is set only because nobody asked for this in chat (use_app_action), so an Owner's standing grant for this
+   * exact Selestial action may cover it (lib/controls/grants.ts). Never set for any other reason to ask.
+   */
+  grantable?: true;
 };
 
 /**

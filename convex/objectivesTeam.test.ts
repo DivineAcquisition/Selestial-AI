@@ -98,13 +98,18 @@ describe("The team working together: end to end", () => {
     const preview = await s.as.query(api.objectives.preview, { companyId: s.companyId, request: growth });
     expect(preview.ok).toBe(true);
     if (!preview.ok) throw new Error("no plan");
-    expect(preview.card.steps.map((step) => step.agent)).toEqual(["sales", "retention", "marketing"]);
+    expect(preview.card.steps.map((step) => step.key)).toEqual(["grow", "protect", "demand", "capacity", "launch"]);
+    // Marketing prepares now; what it may carry out waits on Dispatch's room check, a checkpoint and an open gap.
+    const launch = preview.card.steps.find((step) => step.key === "launch")!;
+    expect(launch).toMatchObject({ agent: "marketing", dependsOn: ["capacity"], startWhen: [{ kind: "checkpoint", afterDays: 14 }, { kind: "gap_open" }] });
+    expect(launch.allowedActions.some((action) => /activate|resume|adjust_budget/.test(action))).toBe(false);
+    expect(preview.card.steps.find((step) => step.key === "capacity")).toMatchObject({ agent: "dispatch", maxRuns: 0, completeWhen: { kind: "capacity", days: 14 } });
     // Retention keeps current customers: no return offers or discounts in its part.
     const protect = preview.card.steps.find((step) => step.agent === "retention")!;
     expect(protect.allowedActions).not.toContain("retention.reactivation_offer");
     expect(protect.allowedActions).not.toContain("retention.offer_recurring_plan");
     // No open quotes for the customers needed: Marketing prepares demand, and never launches.
-    expect(preview.card.steps.find((step) => step.agent === "marketing")!.words).toMatch(/0 open quotes and inquiries/);
+    expect(preview.card.steps.find((step) => step.key === "demand")!.words).toMatch(/0 open quotes and inquiries/);
     expect(preview.card.scopeWords.join(" ")).toMatch(/Dispatch's capacity is read, not run/);
     // Without asking for the team, Sales works alone.
     const alone = await s.as.query(api.objectives.preview, { companyId: s.companyId, request: { ...growth, team: undefined } });
@@ -114,9 +119,16 @@ describe("The team working together: end to end", () => {
     await s.as.mutation(api.objectives.start, { companyId: s.companyId, objectiveId, revision: 1 });
     await s.t.mutation(internal.objectives.evaluateNow, { objectiveId, reason: "test" });
     const runs = (await s.t.run((ctx) => ctx.db.query("agentRuns").collect())).filter((run) => run.objective?.objectiveId === objectiveId);
+    // Independent steps start together; the launch step doesn't, and says why once.
     expect(runs.map((run) => run.agent).sort()).toEqual(["marketing", "retention", "sales"]);
+    expect(runs.find((run) => run.agent === "marketing")!.objective?.step).toBe("demand");
+    const order = await s.t.run((ctx) => ctx.db.query("objectiveStepStates").collect());
+    expect(Object.fromEntries(order.map((row) => [row.key, row.state]))).toMatchObject({ grow: "ready", protect: "ready", demand: "ready", capacity: "waiting", launch: "waiting" });
+    const waits = (await s.t.run((ctx) => ctx.db.query("objectiveEvents").collect())).filter((e) => e.type === "step_waiting");
+    await s.t.mutation(internal.objectives.evaluateNow, { objectiveId, reason: "test" });
+    expect((await s.t.run((ctx) => ctx.db.query("objectiveEvents").collect())).filter((e) => e.type === "step_waiting")).toHaveLength(waits.length);
     expect(runs.find((run) => run.agent === "retention")!.goal).toMatch(/team growth plan led by Sales/);
-    expect(runs.find((run) => run.agent === "marketing")!.goal).toMatch(/Never turn a campaign on or change its budget/);
+    expect(runs.find((run) => run.agent === "marketing")!.goal).toMatch(/never launch, pause or spend/);
 
     // One measure from the plans: a new recurring customer is counted once, whoever helped.
     await recurringCustomer(s, key, "Eli Moreno");

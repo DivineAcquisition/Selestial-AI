@@ -2,6 +2,7 @@
  * What a person can do to an objective, shared by the screens (convex/objectives.ts) and chat
  * (lib/chat/objectiveTools.ts), so both make exactly the same checks and records.
  */
+import { validateSteps } from "./graph";
 import type { Infer } from "convex/values";
 
 import { internal } from "../../_generated/api";
@@ -35,6 +36,10 @@ export async function ownedObjective(ctx: MutationCtx, who: Access, id: Id<"obje
 }
 
 async function insertRevision(ctx: MutationCtx, objective: Pick<Doc<"objectives">, "_id" | "companyId">, revision: number, card: PlanCard, reason: string, by: Id<"members">) {
+  // The order of the steps is checked before any version is saved: no circle, no step waiting on one that isn't there
+  // or can never finish (lib/objectives/graph.ts).
+  const problems = validateSteps(card.steps);
+  if (problems.length) throw userError(`This plan can't be saved: ${problems[0]}`);
   await ctx.db.insert("objectiveRevisions", {
     companyId: objective.companyId,
     objectiveId: objective._id,

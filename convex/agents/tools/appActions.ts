@@ -133,7 +133,7 @@ export function appActionTool(agent: Agent): AgentTool {
       }
       const ownerOnly = tool.minimumRole === "owner";
       if (tool.confirm) return { summary: summary.slice(0, 900), propose: "Company Chat asks a person to confirm this, so a person approves it.", ownerOnly, ...(bindsTo ? { bindsTo } : {}) };
-      if (!acting.requested) return { summary: summary.slice(0, 900), propose: "Nobody asked for this in chat, so a person approves it first.", ownerOnly };
+      if (!acting.requested) return { summary: summary.slice(0, 900), propose: "Nobody asked for this in chat, so a person approves it first.", ownerOnly, grantable: true };
       return { summary: summary.slice(0, 900) };
     },
     async execute(ctx, input) {

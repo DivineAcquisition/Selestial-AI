@@ -5,6 +5,7 @@
  * idempotent: logged facts carry a dedup key, evidence is one row per business fact, and runs are started through
  * the runtime's own dedup key, so a retried or doubled worker changes nothing twice.
  */
+import { dispatchable, orderSteps } from "./order";
 import type { Doc, Id } from "../../_generated/dataModel";
 import { internal } from "../../_generated/api";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
@@ -258,7 +259,10 @@ async function dispatchDue(ctx: MutationCtx, objective: Doc<"objectives">, revis
     return;
   }
   const need = revision.scope.kind === RECRUITER_KIND && revision.scope.needId ? await ctx.db.get(revision.scope.needId) : null;
-  for (const step of revision.steps) {
+  // The plan's order (lib/objectives/order.ts): only steps whose prerequisites are done and whose conditions hold now
+  // start a run. Independent steps run alongside each other, as before.
+  const states = await orderSteps(ctx, objective, revision, now, (input) => logEvent(ctx, objective, input));
+  for (const step of dispatchable(revision.steps, states)) {
     const cadence = Math.max(1, step.cadenceHours) * HOUR;
     const cycle = Math.floor((now - objective.activated.at) / cadence);
     const dispatched = await ctx.db

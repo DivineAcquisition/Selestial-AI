@@ -4,6 +4,7 @@
  * would wait for approval and how much agent work it could use. Nothing here writes. Estimates that can't be
  * known are said to be unknown.
  */
+import type { StepCheck } from "./graph";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { availability, type Access } from "../../agents/chat/start";
@@ -18,7 +19,7 @@ import { businessSettingsOf } from "../settings/business";
 import { conflictsFor } from "./conflicts";
 import { CARE_ACTIONS, CARE_KIND, CARE_METRIC, CARE_WINDOW_DAYS, CARE_WITH_YOU, careRequestsSince, judgeRequest, minutesWords } from "./care";
 import { QUALITY_ACTIONS, QUALITY_KIND, QUALITY_METRIC, QUALITY_WINDOW_DAYS, QUALITY_WITH_YOU, qualityChecks } from "./quality";
-import { campaignBookings, MARKETING_KIND, MARKETING_METRIC, MARKETING_STEP_ACTIONS, MARKETING_WITH_YOU } from "./marketing";
+import { campaignBookings, MARKETING_ACTIONS, MARKETING_EXECUTION_ACTIONS, MARKETING_KIND, MARKETING_METRIC, MARKETING_STEP_ACTIONS, MARKETING_WITH_YOU } from "./marketing";
 import { outreachGate, PROSPECTOR_ACTIONS, PROSPECTOR_KIND, PROSPECTOR_METRIC, PROSPECTOR_WITH_YOU, walkthroughsSince } from "./prospector";
 import { inactiveCohort, RETENTION_ACTIONS, RETENTION_KIND, RETENTION_METRIC, RETENTION_WITH_YOU } from "./retention";
 import { dollars, recurringValues, SALES_ACTIONS, SALES_DISCOUNT_ACTION, SALES_KIND, SALES_METRIC, SALES_WITH_YOU } from "./sales";
@@ -90,7 +91,7 @@ export type Need =
   /** Said plainly, doesn't block: a tension with other work (lib/objectives/conflicts.ts). */
   | { kind: "note"; words: string; href?: string };
 
-export type Step = { key: string; agent: Doc<"agentRuns">["agent"]; words: string; allowedActions: string[]; dependsOn: string[]; cadenceHours: number; maxRuns: number };
+export type Step = { key: string; agent: Doc<"agentRuns">["agent"]; words: string; allowedActions: string[]; dependsOn: string[]; cadenceHours: number; maxRuns: number; startWhen?: StepCheck[]; completeWhen?: StepCheck };
 
 export type PlanCard = {
   kind: string;
@@ -762,6 +763,14 @@ async function prospectorPlan(ctx: Ctx, access: Access, request: ProspectorReque
   };
 }
 
+/**
+ * Cleaner time one new recurring customer adds over two weeks, for Dispatch's room check: one standard visit (three
+ * cleaner-hours). An assumption stated on the step, not a measurement; the check itself reads the real schedule.
+ */
+const NEW_CUSTOMER_MINUTES = 180;
+/** Days existing quotes and returning customers get before Marketing's step may carry anything out. */
+const LAUNCH_CHECKPOINT_DAYS = 14;
+
 /** Retention's part in a team growth plan: keeping the customers you have. Never win-back offers or discounts. */
 const PROTECT_ACTIONS = ["retention.send_case_message", "retention.request_feedback", "retention.hand_off"] as const;
 
@@ -795,7 +804,14 @@ async function teamFor(ctx: Ctx, access: Access, companyId: Id<"companies">, inp
   else {
     const marketing = await availability(ctx, access, "marketing");
     if (!marketing.ok) words.push(`Marketing isn't part of this: ${marketing.why}`);
-    else steps.push({ key: "demand", agent: "marketing", words: `Prepare campaigns for you to approve and launch: ${open} open quotes and inquiries for ${needed === null ? "an unknown number of" : `roughly ${needed}`} customers needed. Approved posts and paused Google Search campaigns go out under your Agent Controls; spending needs each campaign's own ad-spend authorization.`, allowedActions: [...MARKETING_STEP_ACTIONS], dependsOn: [], cadenceHours: 24, maxRuns: 20 });
+    else {
+      // Marketing prepares while it waits; what it may carry out waits on Dispatch confirming room, the checkpoint that
+      // gives open quotes and returning customers their chance first, and a gap still open (lib/objectives/graph.ts).
+      const minutes = Math.max(1, needed ?? 1) * NEW_CUSTOMER_MINUTES;
+      steps.push({ key: "demand", agent: "marketing", words: `Prepare campaigns and posts for you to approve: ${open} open quotes and inquiries for ${needed === null ? "an unknown number of" : `roughly ${needed}`} customers needed. Nothing goes out from this step.`, allowedActions: [...MARKETING_ACTIONS], dependsOn: [], cadenceHours: 24, maxRuns: 20 });
+      steps.push({ key: "capacity", agent: "dispatch", words: `Confirm the schedule has room for the new work: about ${Math.round(minutes / 60)} hours of open cleaner time over the next two weeks. Read from the schedule, nothing is changed.`, allowedActions: [], dependsOn: [], cadenceHours: 0, maxRuns: 0, completeWhen: { kind: "capacity", minutes, days: 14 } });
+      steps.push({ key: "launch", agent: "marketing", words: `Only once Dispatch confirms room, after ${LAUNCH_CHECKPOINT_DAYS} days for open quotes and returning customers, and only while the target still has a gap: publish approved posts and set approved Google Search campaigns up paused, under your Agent Controls. Turning a campaign on and spending need its own ad-spend authorization.`, allowedActions: ["marketing.read_results", ...MARKETING_EXECUTION_ACTIONS], dependsOn: ["capacity"], cadenceHours: 24, maxRuns: 10, startWhen: [{ kind: "checkpoint", afterDays: LAUNCH_CHECKPOINT_DAYS }, { kind: "gap_open" }] });
+    }
   }
   const week = await weekAhead(ctx, companyId, input.now);
   facts.push({ label: "Visits next 7 days without an accepted cleaner", value: week.visits - week.covered, source: "Schedule" });

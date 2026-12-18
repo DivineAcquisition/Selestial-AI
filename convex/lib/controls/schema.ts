@@ -78,4 +78,49 @@ export const controlsTables = {
   })
     .index("by_company_key", ["companyId", "key"])
     .index("by_company_action_day", ["companyId", "action", "day"]),
+
+  /**
+   * Standing authority (agent autonomy brief, workstream 2): the Owner's narrow, revocable "you may do this without
+   * asking" for one action, inside the level Agent Controls already set. It never widens anything else: the gate still
+   * checks the agent, its plan, its pause, the run's own allowed actions, every hold (money limits, recipients not on the
+   * record, send caps) and the action's ceiling. Used only when the Owner who granted it is still an active Owner.
+   */
+  standingGrants: defineTable({
+    companyId: v.id("companies"),
+    agent: agentValidator,
+    /** The catalog action. For use_app_action, `<agent>.app_action` with the one Selestial action in `appTool`. */
+    action: v.string(),
+    appTool: v.optional(v.string()),
+    /** Only work for this objective, when set. */
+    objectiveId: v.optional(v.id("objectives")),
+    level: literals(["execute_and_report", "execute"] as const),
+    /** Uses per company-local day, and over the grant's life. */
+    perDay: v.number(),
+    total: v.optional(v.number()),
+    used: v.number(),
+    /** Local minutes of the day it may act within (company time zone), when set. */
+    hours: v.optional(v.object({ startMinute: v.number(), endMinute: v.number() })),
+    expiresAt: v.number(),
+    pausedUntil: v.optional(v.number()),
+    revokedAt: v.optional(v.number()),
+    revokedBy: v.optional(v.id("members")),
+    note: v.string(),
+    createdBy: v.id("members"),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_company_agent_action", ["companyId", "agent", "action"])
+    .index("by_company_created", ["companyId", "createdAt"]),
+
+  /** One use of a grant, keyed by the gate's idempotency key so a retried call counts once. */
+  standingGrantUses: defineTable({
+    companyId: v.id("companies"),
+    grantId: v.id("standingGrants"),
+    key: v.string(),
+    day: v.string(),
+    runId: v.id("agentRuns"),
+    at: v.number(),
+  })
+    .index("by_grant_day", ["grantId", "day"])
+    .index("by_company_key", ["companyId", "key"]),
 };

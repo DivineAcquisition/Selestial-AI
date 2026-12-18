@@ -201,7 +201,23 @@ export const detail = managerQuery({
         .order("desc")
         .take(5);
       const said = recent[0]?.result?.slice(0, 400) ?? null;
-      runs.push({ step: step.key, agent: step.agent, words: step.words, last: recent[0] ? { id: recent[0]._id, status: recent[0].status, at: recent[0].finishedAt ?? recent[0].createdAt, result: said && !seesAmounts(objective, ctx.role) ? maskMoney(said) : said } : null });
+      // Where this step stands in the plan's order (lib/objectives/order.ts), as the engine last decided it.
+      const order = current
+        ? await ctx.db
+            .query("objectiveStepStates")
+            .withIndex("by_objective_revision_key", (q) => q.eq("objectiveId", objective._id).eq("revision", current.revision).eq("key", step.key))
+            .unique()
+        : null;
+      const why = order ? (seesAmounts(objective, ctx.role) ? order.why : maskMoney(order.why)) : null;
+      runs.push({
+        step: step.key,
+        agent: step.agent,
+        words: step.words,
+        dependsOn: step.dependsOn,
+        conditional: (step.startWhen?.length ?? 0) > 0,
+        order: order ? { state: order.state, why, since: order.since, completedAt: order.completedAt ?? null } : null,
+        last: recent[0] ? { id: recent[0]._id, status: recent[0].status, at: recent[0].finishedAt ?? recent[0].createdAt, result: said && !seesAmounts(objective, ctx.role) ? maskMoney(said) : said } : null,
+      });
     }
     const pipeline = current && objective.kind === RECRUITER_KIND && objective.state !== "closed" ? await pipelineOf(ctx, current) : null;
     const stages = objective.state === "closed" ? null : await stagesOf(ctx, objective, evidence, seesAmounts(objective, ctx.role));

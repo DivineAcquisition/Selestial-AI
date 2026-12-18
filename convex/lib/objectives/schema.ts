@@ -84,6 +84,13 @@ export const marketingScopeValidator = v.object({ kind: v.literal("marketing.cam
 export const prospectorScopeValidator = v.object({ kind: v.literal("prospector.walkthroughs") });
 export const scopeValidator = v.union(recruiterScopeValidator, dispatchScopeValidator, salesScopeValidator, retentionScopeValidator, careScopeValidator, qualityScopeValidator, marketingScopeValidator, prospectorScopeValidator);
 
+/** A condition read from the records (lib/objectives/graph.ts StepCheck). */
+export const stepCheckValidator = v.union(
+  v.object({ kind: v.literal("capacity"), minutes: v.number(), days: v.number() }),
+  v.object({ kind: v.literal("checkpoint"), afterDays: v.number() }),
+  v.object({ kind: v.literal("gap_open") }),
+);
+
 /** One bounded, typed step of a plan. Never free-form model output: the server builds and validates these. */
 export const stepValidator = v.object({
   key: v.string(),
@@ -97,6 +104,10 @@ export const stepValidator = v.object({
   cadenceHours: v.number(),
   /** Runs this step may start over the objective's life; renewal is a revision the person sees. */
   maxRuns: v.number(),
+  /** Conditions that must also hold before it starts (graph.ts). Absent on plans saved before dependencies existed. */
+  startWhen: v.optional(v.array(stepCheckValidator)),
+  /** What completes it, so steps waiting on it may start. Absent: ongoing work that never unlocks anything. */
+  completeWhen: v.optional(stepCheckValidator),
 });
 
 export const actorValidator = v.union(
@@ -228,6 +239,23 @@ export const objectiveTables = {
     .index("by_objective_at", ["objectiveId", "at"])
     .index("by_company_at", ["companyId", "at"])
     .index("by_objective_dedup", ["objectiveId", "dedupKey"]),
+
+  /**
+   * Each step's state for one plan version, as the engine last decided it (lib/objectives/graph.ts stepStates): the
+   * projection the objective's screens read. `completedAt` is kept once set, so a later dip in what completed it
+   * never re-locks the steps that already started after it.
+   */
+  objectiveStepStates: defineTable({
+    companyId: v.id("companies"),
+    objectiveId: v.id("objectives"),
+    revision: v.number(),
+    key: v.string(),
+    state: v.union(v.literal("ready"), v.literal("waiting"), v.literal("completed"), v.literal("blocked"), v.literal("skipped")),
+    why: v.string(),
+    since: v.number(),
+    completedAt: v.optional(v.number()),
+    updatedAt: v.number(),
+  }).index("by_objective_revision_key", ["objectiveId", "revision", "key"]),
 
   /**
    * The company's switches. No row: on, as for every company; nothing starts without a person's press. `enabled`
