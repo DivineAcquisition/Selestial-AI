@@ -16,6 +16,7 @@
  *   - not to read from or write to its cache          cf-aig-skip-cache: true
  *   - not to store the request or response bodies     cf-aig-collect-log-payload: false (metadata only)
  *   - not to retry; the SDK is the one owner of retries cf-aig-max-attempts: 1
+ *   - never to bill through Cloudflare instead          cf-aig-no-wholesale: true
  * and nothing that names a company, person or case is added: no cf-aig-metadata, no custom cache key. A redirect is
  * an error, so neither key ever follows one.
  */
@@ -94,6 +95,9 @@ export function gatewayFetch(route: GatewayRoute, inner?: typeof fetch, onAnswer
     headers.set("cf-aig-skip-cache", "true");
     headers.set("cf-aig-collect-log-payload", "false");
     headers.set("cf-aig-max-attempts", "1");
+    // Never Cloudflare's Unified Billing: the request carries its own Anthropic key, and a fallback to billing through
+    // Cloudflare would be a second paid route whose requests are always logged.
+    headers.set("cf-aig-no-wholesale", "true");
     const target = `${route.base}${url.pathname}${url.search}`;
     const response = await send(target, { ...init, headers, redirect: "error" });
     onAnswer?.({ status: response.status, cacheStatus: response.headers.get("cf-aig-cache-status")?.slice(0, 20) ?? null });
