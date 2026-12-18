@@ -3,32 +3,44 @@
 The demo's backend, sign-in and data rules are in `../presenter/04-hosting.md`; follow it for the Convex and Clerk
 steps. This page adds what changed with Content Studio and records where things stand.
 
-## Where it stands (December 17, 2026)
+## Where it stands (December 18, 2026)
 
-- **Vercel:** the `selestial-demo` project exists (team DivineAcquisition), Node 24.x, Vercel Authentication on its
-  generated addresses, `NEXT_PUBLIC_PRESENTER_DEMO=on`. It is **not connected to Git yet**, so it has never built.
-- **Convex:** no demo deployment exists yet. Create one (`../presenter/04-hosting.md` §1).
-- **Clerk:** no demo application exists yet (§2 there). Make it invitation only.
-- **`demo.selestial.io` is still attached to the production project `selestial-ai`.** Today it serves production.
-  Move it only once the demo backend and its sign-in exist (below), so the address is never broken.
+- **Domain:** `demo.selestial.io` is on the `selestial-demo` Vercel project (verified; DNS at GoDaddy points at
+  Vercel). The project has never built, so the address serves nothing yet. Production is unaffected.
+- **Vercel:** `selestial-demo` has `NEXT_PUBLIC_PRESENTER_DEMO=on` and the demo Clerk publishable key. It is **not
+  connected to Git yet**, and still needs the demo backend's two addresses and `CLERK_SECRET_KEY`.
+- **Clerk:** "Selestial Demo" has a production instance on `demo.selestial.io`: sign-up restricted (invitation only),
+  email codes verified, the session token's audience `convex`. Its issuer is `https://clerk.demo.selestial.io`. It is
+  live only once the DNS records below exist.
+- **Convex:** no demo deployment exists yet. Creating a Convex project needs the Convex dashboard.
+- **Branch:** `release/demo` points at a commit that is live in production.
+- **Backend deploys:** the "Demo backend" workflow (`.github/workflows/demo-backend.yml`, `scripts/demo-backend.mjs`)
+  sets the demo deployment's settings and deploys it whenever `release/demo` moves, with the demo's own key only.
 
-## Steps, in order
+## Steps left, in order
 
-1. **Convex.** Create the `selestial-demo` project and set its variables (`00-overview.md`, configuration matrix).
-   `DEMO_PRESENTERS` holds the bootstrap Founders only; everyone else is invited in Content Studio › Access.
-   Deploy the backend from `release/demo` with the demo's own deploy key.
-2. **Clerk.** Create the "Selestial Demo" application, invitation only, email verification required, the `convex`
-   JWT template, domain `demo.selestial.io`. Put its issuer in the demo deployment's `CLERK_JWT_ISSUER_DOMAIN`.
-3. **Vercel.** In `selestial-demo` › Settings › Git, connect `divineacquisition/selestial-ai` and set the
-   **production branch to `release/demo`** (never `main`). Add the site variables from the configuration matrix.
-   Previews of other branches are skipped by `scripts/vercel-ignore-build.mjs`.
-4. **Create the branch** `release/demo` from the commit you want to present, and let the project build it.
-   Check the `*.vercel.app` address (behind Vercel Authentication): sign in, build the demo, open Readiness.
-5. **Move the domain.** Remove `demo.selestial.io` from `selestial-ai`, add it to `selestial-demo`. DNS does not change
-   (both projects are on Vercel). Production's own addresses are untouched.
-6. **Check** at `https://demo.selestial.io`: Readiness all ✓, Health nothing to fix, every scene played once.
+1. **DNS (GoDaddy, `selestial.io`).** Add Clerk's records for the demo, exactly:
 
-Steps 3–5 change Vercel and the production project's domain list: they are yours to do, or to ask for explicitly.
+   | Type | Name | Value |
+   | --- | --- | --- |
+   | CNAME | `clerk.demo` | `frontend-api.clerk.services` |
+   | CNAME | `accounts.demo` | `accounts.clerk.services` |
+   | CNAME | `clkmail.demo` | `mail.fqlhavesfykz.clerk.services` |
+   | CNAME | `clk._domainkey.demo` | `dkim1.fqlhavesfykz.clerk.services` |
+   | CNAME | `clk2._domainkey.demo` | `dkim2.fqlhavesfykz.clerk.services` |
+   | TXT | `_dmarc.demo` | `v=DMARC1; p=none;` |
+
+2. **Convex.** Create the project `selestial-demo` in the Convex dashboard. In its **production** deployment, Settings ›
+   Generate a production deploy key. Put it in GitHub (repository › Settings › Secrets and variables › Actions) as the
+   secret `CONVEX_DEMO_DEPLOY_KEY`, and add the variable `DEMO_PRESENTERS` (bootstrap Founders' sign-in emails,
+   comma-separated). Then run the "Demo backend" workflow (Actions › Demo backend › Run workflow, branch
+   `release/demo`). It sets every backend setting in the configuration matrix, makes the two link secrets, and deploys.
+3. **Vercel, `selestial-demo`.** Settings › Git: connect `divineacquisition/selestial-ai`, production branch
+   `release/demo` (never `main`). Settings › Environment variables (Production): `NEXT_PUBLIC_CONVEX_URL` and
+   `NEXT_PUBLIC_CONVEX_SITE_URL` (the workflow prints both), and `CLERK_SECRET_KEY` from Clerk › Selestial Demo ›
+   Production › API keys, as a sensitive variable. Never `CONVEX_DEPLOY_KEY`. Then redeploy `release/demo`.
+4. **Check** at `https://demo.selestial.io`: sign in as a bootstrap Founder, build the demo, Readiness all ✓, Health
+   nothing to fix, every scene played once.
 
 ## What the demo build changes
 

@@ -12,7 +12,8 @@ The demo shows what customers can buy. It moves only when a Founder promotes it:
 
 1. Pick a commit on `main` that is live in production.
 2. Point `release/demo` at it: `git push origin <commit>:release/demo` (or a pull request into `release/demo`).
-3. Deploy the demo backend from that commit with the demo's deploy key.
+3. The "Demo backend" workflow deploys the demo backend from that commit with the demo's own key
+   (`.github/workflows/demo-backend.yml`). Check that its run passed.
 4. The `selestial-demo` project builds `release/demo`. Check Readiness and Health, and play each scene once.
 5. Reset any presenter workspaces whose dataset is out of date (Access › Reset workspace).
 
