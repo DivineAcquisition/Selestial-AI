@@ -914,11 +914,13 @@ async function build(ctx: MutationCtx, message: Doc<"messages">, company: Doc<"c
         note: "You can change these alert levels in Plan & Usage.",
         button: { label: "See usage", path: "/app/settings/billing" },
         essential: true,
+        art: "chart",
       });
     }
     case "credits_exhausted":
       return alertEmail({
         ...c,
+        art: "chart",
         eyebrow: "Billing",
         subject: "Selestial Credits ran out, so AI work is paused",
         heading: "Your credits ran out",

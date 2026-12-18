@@ -70,7 +70,7 @@ export function InvoicesTab({ nav }: { nav: FinanceNav & { set: (c: Record<strin
         ) : rows.length === 0 && search.trim() ? (
           <NoMatches inline detail={`No ${filter === "all" ? "" : `${FILTERS.find((f) => f.id === filter)?.label.toLowerCase()} `}invoice matches "${search.trim()}". Search covers the customer and the invoice number.`} onClear={() => setSearch("")} />
         ) : rows.length === 0 ? (
-          <EmptyState inline icon={FileText} title={filter === "all" ? "No invoices yet" : "No invoices here"} detail={EMPTY_WORDS[filter]} action={filter === "all" ? (
+          <EmptyState inline icon={FileText} art={filter === "all" ? "pricing" : undefined} title={filter === "all" ? "No invoices yet" : "No invoices here"} detail={EMPTY_WORDS[filter]} action={filter === "all" ? (
                                         <Button onClick={nav.newInvoice}>
                                           <Plus aria-hidden />
                                           New invoice

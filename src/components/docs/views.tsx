@@ -6,7 +6,28 @@ import Link from "next/link";
 
 import { ArrowRight, BookOpen, LifeBuoy, PlayCircle } from "@/components/icons";
 import { hostMap, hrefFor } from "@/lib/hosts";
+import { SPOT_ART, type SpotArt } from "@/components/brand/illustrations";
 import { cn } from "@/lib/utils";
+
+/** Each guide collection's illustration, by its subject (components/brand/illustrations.tsx). */
+const COLLECTION_ART: Record<string, SpotArt> = {
+  "getting-started": "launch",
+  agents: "standard",
+  "clients-bookings": "calendar",
+  "cleaners-field": "applicant",
+  communications: "messages",
+  billing: "pricing",
+  account: "allClear",
+  troubleshooting: "connect",
+  "dev-inbound": "connect",
+  "dev-files": "knowledge",
+  "dev-integrations": "connect",
+};
+
+function CollectionArt({ id }: { id: string }) {
+  const Art = SPOT_ART[COLLECTION_ART[id] ?? "knowledge"];
+  return <Art className="size-14 shrink-0" />;
+}
 
 import { navigationFor, pagePath } from "../../../convex/lib/docs/catalog";
 import { AUDIENCE_INFO, type DocAudience, type DocPage } from "../../../convex/lib/docs/model";
@@ -145,10 +166,15 @@ export function AudienceHome({ audience, pages }: { audience: DocAudience; pages
       <div className="mt-12 grid gap-10 md:grid-cols-2">
         {nav.map((collection) => (
           <section key={collection.id} aria-labelledby={`c-${collection.id}`}>
-            <h2 id={`c-${collection.id}`} className="font-display text-lg font-semibold text-strong">
-              {collection.title}
-            </h2>
-            <p className="mt-1 text-sm text-muted-foreground">{collection.description}</p>
+            <div className="flex items-center gap-3">
+              <CollectionArt id={collection.id} />
+              <div className="min-w-0">
+                <h2 id={`c-${collection.id}`} className="font-display text-lg font-semibold text-strong">
+                  {collection.title}
+                </h2>
+                <p className="mt-0.5 text-sm text-muted-foreground">{collection.description}</p>
+              </div>
+            </div>
             <ul className="mt-3 grid gap-1">
               {collection.pages.map((page) => (
                 <li key={page.id}>
@@ -197,7 +223,10 @@ export function DevelopersHome({ pages }: { pages: DocPage[] }) {
           <div className="mt-6 grid gap-8 md:grid-cols-3">
             {nav.map((collection) => (
               <div key={collection.id}>
-                <h3 className="text-sm font-semibold text-strong">{collection.title}</h3>
+                <div className="flex items-center gap-2.5">
+                  <CollectionArt id={collection.id} />
+                  <h3 className="text-sm font-semibold text-strong">{collection.title}</h3>
+                </div>
                 <ul className="mt-2 grid gap-1">
                   {collection.pages.map((page) => (
                     <li key={page.id}>

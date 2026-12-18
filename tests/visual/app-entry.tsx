@@ -19,6 +19,8 @@ import { AgentPageBand } from "@/components/app/billing/agent-card";
 import { AgentSummary } from "@/components/app/screens/agent-controls";
 import { NoDecisions } from "@/components/app/overview/decision-card";
 import { Recovery } from "@/components/app/recovery";
+import { SPOT_ART } from "@/components/brand/illustrations";
+import { EmptyState } from "@/components/app/agentic/empty";
 import { EffectiveAccess } from "@/components/staff/effective-access";
 import { ComingSoonAgentPage } from "@/components/app/coming-soon/agent-page";
 import { COMING_SOON } from "@/lib/app/coming-soon";
@@ -243,6 +245,26 @@ function AgentArtScreen() {
 
 const SCREENS: Record<string, () => React.ReactNode> = {
   "agent-art": () => <AgentArtScreen />,
+  "spot-places": () => (
+    <div className="grid max-w-4xl gap-4 sm:grid-cols-2">
+      <EmptyState art="knowledge" title="Start your company's knowledge" detail="Add what your agents should know: your services, policies and how you work." />
+      <EmptyState art="pricing" title="No services yet" detail="Once one is published, you'll see its scope and prices here." />
+      <EmptyState art="standard" title="No standard yet" detail="Until a company standard is published, visits are reviewed against the basics." />
+      <EmptyState art="messages" title="No messages yet" detail="Texts and emails to and from this client appear here in order." />
+      <EmptyState art="chart" title="Nothing can be measured for this week yet." detail="Performance says what each measure needs." />
+      <EmptyState art="calendar" title="Nobody is free then" detail="No active cleaner has given hours for that whole window." />
+    </div>
+  ),
+  spots: () => (
+    <ul className="grid max-w-4xl grid-cols-2 gap-4 sm:grid-cols-4">
+      {Object.entries(SPOT_ART).map(([name, Art]) => (
+        <li key={name} className="grid justify-items-center gap-2 rounded-2xl border border-border bg-card p-4">
+          <Art className="size-32" />
+          <span className="text-xs text-muted-foreground">{name}</span>
+        </li>
+      ))}
+    </ul>
+  ),
   recovery: () => <Recovery workspace error={Object.assign(new Error("Failed to fetch"), { reference: "SEL-7Q2K" })} retry={() => undefined} />,
   "recovery-missing": () => <Recovery workspace error={{ data: { code: "not_found" } }} retry={() => undefined} />,
   "home-launch": () => <OverviewScreen />,

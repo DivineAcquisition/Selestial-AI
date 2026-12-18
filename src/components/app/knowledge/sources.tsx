@@ -30,7 +30,7 @@ export function KnowledgeSources() {
     <div className="grid gap-5">
       <DriveSources />
       {data.sources.length === 0 ? (
-        <EmptyState title="No sources yet" action={
+        <EmptyState art="knowledge" title="No sources yet" action={
                           <Link href={teachPath("upload")} className={buttonVariants({ variant: "primary", size: "sm" })}>
                             Upload a file
                           </Link>

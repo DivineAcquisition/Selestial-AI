@@ -203,7 +203,7 @@ export function CareOverviewScreen() {
               )}
             />
           ) : (
-            <EmptyState title="Nothing in the last 7 days" detail="Care starts when a client texts the company's number, or emails the Care & Retention inbox once reading is on in Care's Playbook." />
+            <EmptyState art="messages" title="Nothing in the last 7 days" detail="Care starts when a client texts the company's number, or emails the Care & Retention inbox once reading is on in Care's Playbook." />
           )}
         </OverviewPart>
 

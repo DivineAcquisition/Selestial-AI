@@ -346,7 +346,7 @@ export function MarketingOverviewScreen() {
               ))}
             </div>
           ) : (
-            <EmptyState title="No work in the last 7 days" detail="When Marketing drafts a campaign or plans a month of posts, every step shows here as it happens, with what it cost." />
+            <EmptyState art="chart" title="No work in the last 7 days" detail="When Marketing drafts a campaign or plans a month of posts, every step shows here as it happens, with what it cost." />
           )}
         </OverviewPart>
 

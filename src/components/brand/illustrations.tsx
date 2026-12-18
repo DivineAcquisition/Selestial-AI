@@ -156,3 +156,299 @@ export function MissingArt({ className }: { className?: string }) {
     </svg>
   );
 }
+
+/*
+ * The spot family: one 120 × 120 picture per kind of empty or first-run screen, sharing the all-clear icon's light,
+ * palette, ground shadow and stars. `SPOT_ART` names them so a screen can ask for one by its meaning.
+ */
+
+/** The shared gradients and the ground shadow every spot uses, under ids unique to this instance. */
+function SpotDefs({ id }: { id: string }) {
+  return (
+    <defs>
+      <linearGradient id={`${id}-white`} x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stopColor="#FFFFFF" />
+        <stop offset="1" stopColor="#E6DDFF" />
+      </linearGradient>
+      <linearGradient id={`${id}-lav`} x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stopColor="#D9CEFF" />
+        <stop offset="1" stopColor="#A88CFF" />
+      </linearGradient>
+      <linearGradient id={`${id}-violet`} x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stopColor="#B49BFF" />
+        <stop offset="0.55" stopColor="#7B57FA" />
+        <stop offset="1" stopColor="#4B2BC9" />
+      </linearGradient>
+      <radialGradient id={`${id}-shine`} cx="0.35" cy="0.25" r="0.6">
+        <stop offset="0" stopColor="#FFFFFF" stopOpacity="0.6" />
+        <stop offset="1" stopColor="#FFFFFF" stopOpacity="0" />
+      </radialGradient>
+      <radialGradient id={`${id}-shadow`} cx="0.5" cy="0.5" r="0.5">
+        <stop offset="0" stopColor="#3A26B0" stopOpacity="0.28" />
+        <stop offset="1" stopColor="#3A26B0" stopOpacity="0" />
+      </radialGradient>
+    </defs>
+  );
+}
+
+function Spot({ className, children }: { className?: string; children: (id: string) => React.ReactNode }) {
+  const id = useId().replace(/:/g, "");
+  return (
+    <svg viewBox="0 0 120 120" aria-hidden className={cn("size-24", className)}>
+      <SpotDefs id={id} />
+      <ellipse cx="60" cy="106" rx="40" ry="7" fill={`url(#${id}-shadow)`} />
+      {children(id)}
+    </svg>
+  );
+}
+
+/** Knowledge and sources: an open book, its pages lifting, a star on the spine. */
+export function KnowledgeArt({ className }: { className?: string }) {
+  return (
+    <Spot className={className}>
+      {(id) => (
+        <>
+          <path d="M60 46 Q42 36 18 40 V92 Q42 88 60 98 Z" fill={`url(#${id}-white)`} />
+          <path d="M60 46 Q78 36 102 40 V92 Q78 88 60 98 Z" fill={`url(#${id}-white)`} />
+          <path d="M60 46 Q42 36 18 40 V92 Q42 88 60 98" fill="none" stroke="#C9B8FF" strokeWidth="2" />
+          <path d="M60 46 Q78 36 102 40 V92 Q78 88 60 98" fill="none" stroke="#C9B8FF" strokeWidth="2" />
+          <path d="M60 46 V98" stroke={`url(#${id}-violet)`} strokeWidth="4" strokeLinecap="round" />
+          <path d="M28 54 Q40 52 50 56 M28 64 Q40 62 50 66 M28 74 Q38 72 46 75" stroke="#D9CEFF" strokeWidth="3" strokeLinecap="round" fill="none" />
+          <path d="M70 56 Q80 52 92 54 M70 66 Q80 62 92 64" stroke="#D9CEFF" strokeWidth="3" strokeLinecap="round" fill="none" />
+          <path d="M62 44 Q76 24 96 26 Q80 32 66 46 Z" fill={`url(#${id}-lav)`} opacity="0.9" />
+          <Sparkle x={52} y={18} size={16} fill="#7B57FA" />
+          <Sparkle x={98} y={60} size={8} fill="#C9B8FF" />
+          <Sparkle x={10} y={30} size={7} fill="#9C7DFF" opacity={0.85} />
+        </>
+      )}
+    </Spot>
+  );
+}
+
+/** Services, prices and invoices: a price tag resting on a receipt. */
+export function PricingArt({ className }: { className?: string }) {
+  return (
+    <Spot className={className}>
+      {(id) => (
+        <>
+          <g transform="rotate(-6 56 60)">
+            <path d="M30 22 H80 V96 L73 91 L66 96 L59 91 L52 96 L45 91 L38 96 L30 91 Z" fill={`url(#${id}-white)`} />
+            <rect x="40" y="36" width="30" height="5" rx="2.5" fill="#D9CEFF" />
+            <rect x="40" y="48" width="22" height="5" rx="2.5" fill="#E6DDFF" />
+            <rect x="40" y="60" width="26" height="5" rx="2.5" fill="#E6DDFF" />
+            <rect x="40" y="74" width="30" height="6" rx="3" fill="#C9B8FF" />
+          </g>
+          <g transform="rotate(18 86 70)">
+            <path d="M66 52 H98 Q104 52 104 58 V82 Q104 88 98 88 H66 L54 70 Z" fill={`url(#${id}-violet)`} />
+            <path d="M66 52 H98 Q104 52 104 58 V82 Q104 88 98 88 H66 L54 70 Z" fill={`url(#${id}-shine)`} />
+            <circle cx="67" cy="70" r="4.5" fill="#FFFFFF" />
+            <text x="84" y="77" textAnchor="middle" fontSize="19" fontWeight="700" fontFamily="system-ui, sans-serif" fill="#FFFFFF">$</text>
+          </g>
+          <Sparkle x={92} y={16} size={14} fill="#7B57FA" />
+          <Sparkle x={14} y={44} size={8} fill="#9C7DFF" opacity={0.85} />
+        </>
+      )}
+    </Spot>
+  );
+}
+
+/** Standards and checklists: a clipboard with ticked lines and a ribbon. */
+export function StandardArt({ className }: { className?: string }) {
+  return (
+    <Spot className={className}>
+      {(id) => (
+        <>
+          <rect x="28" y="20" width="60" height="80" rx="10" fill={`url(#${id}-lav)`} />
+          <rect x="33" y="28" width="50" height="68" rx="6" fill={`url(#${id}-white)`} />
+          <rect x="44" y="14" width="28" height="14" rx="5" fill={`url(#${id}-violet)`} />
+          {[42, 58, 74].map((y, i) => (
+            <g key={y}>
+              <rect x="40" y={y} width="9" height="9" rx="2.5" fill={i < 2 ? "#7B57FA" : "#E6DDFF"} />
+              {i < 2 ? <path d={`M42 ${y + 4.5} l2 2 l3.5 -4`} stroke="#FFFFFF" strokeWidth="1.8" fill="none" strokeLinecap="round" strokeLinejoin="round" /> : null}
+              <rect x="53" y={y + 2} width={i === 1 ? 18 : 24} height="5" rx="2.5" fill="#D9CEFF" />
+            </g>
+          ))}
+          <circle cx="88" cy="84" r="13" fill={`url(#${id}-violet)`} />
+          <circle cx="88" cy="84" r="13" fill={`url(#${id}-shine)`} />
+          <path d="M82 95 L80 108 L88 103 L96 108 L94 95" fill="#4B2BC9" />
+          <Sparkle x={84} y={78} size={8} fill="#FFFFFF" />
+          <Sparkle x={96} y={18} size={13} fill="#7B57FA" />
+          <Sparkle x={12} y={50} size={7} fill="#C9B8FF" />
+        </>
+      )}
+    </Spot>
+  );
+}
+
+/** Integrations: two puzzle pieces about to meet, a spark between them. */
+export function ConnectArt({ className }: { className?: string }) {
+  return (
+    <Spot className={className}>
+      {(id) => (
+        <>
+          <g transform="rotate(-8 38 62)">
+            <path d="M16 40 H48 V52 Q58 50 58 60 Q58 70 48 68 V84 H16 Z" fill={`url(#${id}-white)`} stroke="#C9B8FF" strokeWidth="2" />
+          </g>
+          <g transform="rotate(8 82 62)">
+            <path d="M74 40 H104 V84 H74 V70 Q66 72 66 62 Q66 52 74 54 Z" fill={`url(#${id}-violet)`} />
+            <path d="M74 40 H104 V84 H74 V70 Q66 72 66 62 Q66 52 74 54 Z" fill={`url(#${id}-shine)`} />
+          </g>
+          <path d="M60 46 l0 -7 M66 49 l5 -5 M54 49 l-5 -5" stroke="#9C7DFF" strokeWidth="2.5" strokeLinecap="round" />
+          <Sparkle x={86} y={14} size={14} fill="#7B57FA" />
+          <Sparkle x={14} y={22} size={8} fill="#9C7DFF" opacity={0.85} />
+          <Sparkle x={52} y={84} size={9} fill="#C9B8FF" />
+        </>
+      )}
+    </Spot>
+  );
+}
+
+/** Messages and conversations: a speech bubble and a paper plane leaving it. */
+export function MessagesArt({ className }: { className?: string }) {
+  return (
+    <Spot className={className}>
+      {(id) => (
+        <>
+          <path d="M18 34 Q18 24 28 24 H74 Q84 24 84 34 V64 Q84 74 74 74 H42 L28 88 V74 Q18 74 18 64 Z" fill={`url(#${id}-white)`} stroke="#C9B8FF" strokeWidth="2" />
+          <rect x="30" y="38" width="40" height="6" rx="3" fill="#D9CEFF" />
+          <rect x="30" y="52" width="28" height="6" rx="3" fill="#E6DDFF" />
+          <g transform="rotate(-18 86 70)">
+            <path d="M64 70 L106 52 L92 92 L82 78 Z" fill={`url(#${id}-violet)`} />
+            <path d="M82 78 L106 52 L86 84 Z" fill="#4B2BC9" />
+          </g>
+          <path d="M50 96 Q60 90 66 84" stroke="#C9B8FF" strokeWidth="2.5" strokeDasharray="3 5" strokeLinecap="round" fill="none" />
+          <Sparkle x={94} y={18} size={13} fill="#7B57FA" />
+          <Sparkle x={8} y={46} size={7} fill="#9C7DFF" opacity={0.85} />
+        </>
+      )}
+    </Spot>
+  );
+}
+
+/** Reports and measures: a small bar chart, one bar still growing. */
+export function ChartArt({ className }: { className?: string }) {
+  return (
+    <Spot className={className}>
+      {(id) => (
+        <>
+          <rect x="16" y="26" width="88" height="72" rx="12" fill={`url(#${id}-white)`} stroke="#C9B8FF" strokeWidth="2" />
+          <rect x="30" y="66" width="12" height="22" rx="4" fill="#D9CEFF" />
+          <rect x="48" y="54" width="12" height="34" rx="4" fill={`url(#${id}-lav)`} />
+          <rect x="66" y="44" width="12" height="44" rx="4" fill={`url(#${id}-violet)`} />
+          <rect x="84" y="70" width="12" height="18" rx="4" fill="#E6DDFF" strokeDasharray="3 3" stroke="#B49BFF" strokeWidth="1.5" />
+          <path d="M90 64 V54 M86 58 L90 54 L94 58" stroke="#7B57FA" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+          <path d="M30 40 H60" stroke="#E6DDFF" strokeWidth="5" strokeLinecap="round" />
+          <Sparkle x={92} y={10} size={14} fill="#7B57FA" />
+          <Sparkle x={6} y={40} size={7} fill="#9C7DFF" opacity={0.85} />
+        </>
+      )}
+    </Spot>
+  );
+}
+
+/** Schedules and visits: a calendar page with a clock in front of it. */
+export function CalendarArt({ className }: { className?: string }) {
+  return (
+    <Spot className={className}>
+      {(id) => (
+        <>
+          <rect x="18" y="24" width="72" height="70" rx="12" fill={`url(#${id}-white)`} stroke="#C9B8FF" strokeWidth="2" />
+          <path d="M18 36 Q18 24 30 24 H78 Q90 24 90 36 V42 H18 Z" fill={`url(#${id}-violet)`} />
+          <rect x="32" y="16" width="6" height="14" rx="3" fill="#4B2BC9" />
+          <rect x="70" y="16" width="6" height="14" rx="3" fill="#4B2BC9" />
+          {[0, 1, 2].map((row) => [0, 1, 2, 3].map((col) => <rect key={`${row}-${col}`} x={28 + col * 14} y={50 + row * 12} width="8" height="7" rx="2" fill={row === 1 && col === 2 ? "#7B57FA" : "#E6DDFF"} />))}
+          <circle cx="88" cy="82" r="17" fill={`url(#${id}-lav)`} />
+          <circle cx="88" cy="82" r="13" fill="#FFFFFF" />
+          <path d="M88 74 V82 L94 86" stroke="#4B2BC9" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+          <Sparkle x={96} y={12} size={13} fill="#7B57FA" />
+          <Sparkle x={6} y={56} size={7} fill="#9C7DFF" opacity={0.85} />
+        </>
+      )}
+    </Spot>
+  );
+}
+
+/** Hiring and applicants: a name badge on its clip, with a plus for the next person. */
+export function ApplicantArt({ className }: { className?: string }) {
+  return (
+    <Spot className={className}>
+      {(id) => (
+        <>
+          <rect x="52" y="10" width="16" height="22" rx="4" fill="#C9B8FF" />
+          <rect x="26" y="26" width="68" height="74" rx="12" fill={`url(#${id}-white)`} stroke="#C9B8FF" strokeWidth="2" />
+          <rect x="50" y="22" width="20" height="10" rx="5" fill={`url(#${id}-violet)`} />
+          <circle cx="60" cy="54" r="12" fill={`url(#${id}-lav)`} />
+          <path d="M42 84 Q44 70 60 70 Q76 70 78 84" fill={`url(#${id}-lav)`} />
+          <circle cx="90" cy="88" r="13" fill={`url(#${id}-violet)`} />
+          <circle cx="90" cy="88" r="13" fill={`url(#${id}-shine)`} />
+          <path d="M90 81 V95 M83 88 H97" stroke="#FFFFFF" strokeWidth="3" strokeLinecap="round" />
+          <Sparkle x={94} y={16} size={13} fill="#7B57FA" />
+          <Sparkle x={8} y={48} size={7} fill="#9C7DFF" opacity={0.85} />
+        </>
+      )}
+    </Spot>
+  );
+}
+
+/** Setup finished, first work started: a rocket lifting off a soft cloud. */
+export function LaunchArt({ className }: { className?: string }) {
+  return (
+    <Spot className={className}>
+      {(id) => (
+        <>
+          <path d="M24 96 Q20 84 32 82 Q34 72 46 74 Q52 66 62 72 Q74 68 78 78 Q92 76 94 88 Q100 96 92 98 H30 Q24 98 24 96 Z" fill={`url(#${id}-white)`} />
+          <g transform="rotate(30 64 50)">
+            <path d="M64 14 Q78 28 78 52 V70 H50 V52 Q50 28 64 14 Z" fill={`url(#${id}-white)`} stroke="#C9B8FF" strokeWidth="2" />
+            <circle cx="64" cy="42" r="7" fill={`url(#${id}-violet)`} />
+            <circle cx="64" cy="42" r="7" fill={`url(#${id}-shine)`} />
+            <path d="M50 56 L40 72 H50 Z M78 56 L88 72 H78 Z" fill={`url(#${id}-violet)`} />
+            <path d="M56 70 Q64 92 72 70 Z" fill="#B49BFF" />
+            <path d="M60 70 Q64 84 68 70 Z" fill="#FFFFFF" />
+          </g>
+          <Sparkle x={18} y={18} size={13} fill="#7B57FA" />
+          <Sparkle x={96} y={30} size={9} fill="#9C7DFF" opacity={0.85} />
+          <Sparkle x={30} y={52} size={7} fill="#C9B8FF" />
+        </>
+      )}
+    </Spot>
+  );
+}
+
+/** A plan upgrade: a gift box with its lid lifting and stars coming out. */
+export function GiftArt({ className }: { className?: string }) {
+  return (
+    <Spot className={className}>
+      {(id) => (
+        <>
+          <rect x="26" y="56" width="68" height="44" rx="8" fill={`url(#${id}-white)`} stroke="#C9B8FF" strokeWidth="2" />
+          <rect x="54" y="56" width="12" height="44" fill={`url(#${id}-violet)`} />
+          <g transform="rotate(-12 60 46)">
+            <rect x="20" y="40" width="80" height="16" rx="6" fill={`url(#${id}-lav)`} />
+            <rect x="54" y="40" width="12" height="16" fill="#4B2BC9" />
+            <path d="M60 40 Q46 22 40 32 Q38 40 60 40 Q82 40 80 32 Q74 22 60 40 Z" fill={`url(#${id}-violet)`} />
+          </g>
+          <Sparkle x={52} y={8} size={14} fill="#7B57FA" />
+          <Sparkle x={80} y={14} size={9} fill="#9C7DFF" />
+          <Sparkle x={30} y={16} size={8} fill="#C9B8FF" />
+          <Sparkle x={98} y={60} size={7} fill="#C9B8FF" />
+        </>
+      )}
+    </Spot>
+  );
+}
+
+/** Every spot by the meaning a screen asks for. */
+export const SPOT_ART = {
+  allClear: AllClearIcon,
+  knowledge: KnowledgeArt,
+  pricing: PricingArt,
+  standard: StandardArt,
+  connect: ConnectArt,
+  messages: MessagesArt,
+  chart: ChartArt,
+  calendar: CalendarArt,
+  applicant: ApplicantArt,
+  launch: LaunchArt,
+  gift: GiftArt,
+} as const;
+export type SpotArt = keyof typeof SPOT_ART;

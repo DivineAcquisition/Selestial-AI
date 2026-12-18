@@ -238,7 +238,7 @@ export function QualityStandardsScreen() {
                   </details>
                   {editing && g.history.some((h) => h.id === editing) ? <StandardEditor standardId={editing} parentId={data.groups.find((x) => x.key === "company")?.current?.id ?? null} onDone={() => setEditing(null)} /> : null}
                 </div>
-              )) : <div className="p-4 sm:p-5"><EmptyState title="No standard yet" detail="Until a company standard is published, visits are reviewed against what is already on record: the checklist, and Dispatch's photo counts. Start from a template below." /></div>}
+              )) : <div className="p-4 sm:p-5"><EmptyState art="standard" title="No standard yet" detail="Until a company standard is published, visits are reviewed against what is already on record: the checklist, and Dispatch's photo counts. Start from a template below." /></div>}
             </div>
           </Panel>
           {manage ? (

@@ -212,7 +212,7 @@ function Sources({ data }: { data: ResultsView }) {
         {s.capped ? " The most recent 3,000 of each are counted." : ""}
       </p>
       {nothing ? (
-        <EmptyState title="No visits or inquiries in the last 90 days" detail="Once people open your booking page or Sales records an inquiry, where they came from shows here. Campaign links carry a tracking code so their visits are counted under the campaign." />
+        <EmptyState art="chart" title="No visits or inquiries in the last 90 days" detail="Once people open your booking page or Sales records an inquiry, where they came from shows here. Campaign links carry a tracking code so their visits are counted under the campaign." />
       ) : (
         <div className="grid gap-4 lg:grid-cols-2">
           <SourceTable
