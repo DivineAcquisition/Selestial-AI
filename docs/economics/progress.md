@@ -13,7 +13,7 @@ Branch `claude/epic-mendel-s205f4`, from main at 4f6ee3a. The pricing session's 
 | Credit economics | Task cost percentiles, net and allowable cost per credit, rate advice, proposed card outside `RATE_CARDS` | `convex/lib/billing/creditEconomics.ts` |
 | Simulator | Every offer, scenarios, percentiles, utilization, enforcement, pricing A–E, annual discounts, packs, infrastructure, trials | `convex/lib/economics/platformSimulator.ts`, 06 |
 | Cost governor | Off / observe / enforce; never touches requested or paid work | `convex/lib/economics/governor*.ts` |
-| Flags | `AGENT_SWEEP_PRECHECK`, `AGENT_LEVEL2_ECONOMICAL`, `COST_GOVERNOR` (all off) | 07 |
+| Flags | `AGENT_SWEEP_PRECHECK` and `AGENT_LEVEL2_ECONOMICAL` off; `COST_GOVERNOR` observes by default (`off` turns it off) | 07 |
 | Staff workspace | `/staff/platform-economics`, admin only | `convex/platformEconomics.ts`, `src/components/staff/platformEconomics.tsx` |
 | Docs | 01–09, this file, the owner report | `docs/economics/` |
 

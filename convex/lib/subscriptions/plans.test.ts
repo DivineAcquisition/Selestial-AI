@@ -130,7 +130,7 @@ describe("release states", () => {
 
 describe("prices", () => {
   it("never shows Expand's internal price to a prospective customer, and Enterprise never has one", () => {
-    expect(PLANS.expand.monthlyCents).toBe(499_00);
+    expect(PLANS.expand.monthlyCents).toBe(699_00);
     expect(priceVisible("expand", "waitlist")).toBe(false);
     expect(priceVisible("expand", "invitation_only")).toBe(false);
     expect(priceVisible("expand", "invitation_only", { invited: true })).toBe(true);
@@ -140,8 +140,8 @@ describe("prices", () => {
     for (const plan of ["essentials", "operate", "recruiter"] as const) expect(priceVisible(plan, "public")).toBe(true);
   });
 
-  it("keeps every dollar amount out of the customer copy except the public prices, and $499 never", () => {
-    expect(copy).not.toMatch(/\$\s?499|499(\.00)?\s*(\/|a|per)\s*month|49900/);
+  it("keeps every dollar amount out of the customer copy except the public prices, and $699 never", () => {
+    expect(copy).not.toMatch(/\$\s?499|499(\.00)?\s*(\/|a|per)\s*month|69900/);
     for (const amount of copy.match(/\$\d[\d,]*/g) ?? []) expect(["$0"], amount).toContain(amount);
     expect(JSON.stringify(ENTERPRISE_CAPABILITIES)).not.toMatch(/\$|price|from \d/i);
   });

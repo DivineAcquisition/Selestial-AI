@@ -22,7 +22,7 @@ Retired items that still exist live stay listed: `agent_team_coordinator`, and t
 1. **Drift check (read-only):**
 
    ```
-   AUTUMN_SECRET_KEY=… SELESTIAL_ESSENTIALS_CREDITS=1500 SELESTIAL_OPERATE_CREDITS=5000 SELESTIAL_EXPAND_CREDITS=10000 node scripts/billing-catalog-check.mjs
+   AUTUMN_SECRET_KEY=… SELESTIAL_ESSENTIALS_CREDITS=1500 SELESTIAL_OPERATE_CREDITS=5000 SELESTIAL_EXPAND_CREDITS=7500 node scripts/billing-catalog-check.mjs
    ```
 
    It lists additions, changes and blocking problems. It exits 1 on any of these:

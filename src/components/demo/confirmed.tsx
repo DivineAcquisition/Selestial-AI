@@ -4,7 +4,7 @@
  * /demo/confirmed: after someone books a Selestial demo (docs/sales/demo-confirmed.md).
  *
  * Open to anyone. Without a verified booking it is the general pre-call page: the welcome video and what the
- * call covers. A booking the calendar confirmed adds the appointment, the call-prep question and the $29 first
+ * call covers. A booking the calendar confirmed adds the appointment, the call-prep question and the $39 first
  * Recruiter month, which is never shown before that.
  *
  * The confirmation key arrives in the address's fragment (/demo/confirmed#<key>). It is read once, kept for

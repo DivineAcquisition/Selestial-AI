@@ -41,7 +41,7 @@ describe("plan availability", () => {
     expect(byId.operate).toMatchObject({ shown: true, cta: "checkout", monthlyCents: 34900, monthlyCredits: 5000 });
     expect(byId.expand).toMatchObject({ shown: true, cta: "waitlist", monthlyCents: null });
     expect(byId.enterprise).toMatchObject({ shown: true, cta: "waitlist", monthlyCents: null, monthlyCredits: null });
-    expect(JSON.stringify(pricing)).not.toMatch(/49900|499/);
+    expect(JSON.stringify(pricing)).not.toMatch(/69900|699/);
   });
 
   it("never sells Expand from its waitlist, whoever asks and however", async () => {
@@ -62,7 +62,7 @@ describe("plan availability", () => {
     billing.seed(owner.companyId, { plan: "expand" });
     await sync(t, owner.companyId);
     const view = await owner.as.query(api.billing.planAndUsage, { companyId: owner.companyId });
-    expect(view.catalog.plans.find((plan) => plan.id === "expand")).toMatchObject({ monthlyCents: 49900, onSale: false });
+    expect(view.catalog.plans.find((plan) => plan.id === "expand")).toMatchObject({ monthlyCents: 69900, onSale: false });
   });
 
   it("opens Expand by invitation only to the invited company, once the Owner reviewed its economics", async () => {

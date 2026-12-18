@@ -14,7 +14,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "../../../convex/_generated/api";
 
 const STATUS: Record<string, string> = { accepted: "Booked", requested: "Waiting for host", cancelled: "Cancelled" };
-const INTRO: Record<string, string> = { reserved: "Checkout open", claimed: "Paid $29 month", ended: "Intro ended", released: "Checkout abandoned" };
+const INTRO: Record<string, string> = { reserved: "Checkout open", claimed: "Paid $39 month", ended: "Intro ended", released: "Checkout abandoned" };
 const PROVIDER: Record<string, string> = { iclosed: "iClosed", ghl: "GoHighLevel", cal: "Cal.com" };
 
 function when(at: number | null, timeZone: string | null): string {

@@ -25,13 +25,13 @@ describe("proposed plans", () => {
   it("takes entitlements from the live catalog: Essentials' three agents, Expand's eight with Prospector released", () => {
     expect(PROPOSED_PLANS.find((plan) => plan.id === "essentials")!.agents?.map((agent) => AGENT_CATALOG[agent].name)).toEqual(["Sales", "Recruiter", "Dispatch"]);
     expect(PROPOSED_PLANS.find((plan) => plan.id === "expand")!.agents).toHaveLength(8);
-    expect(PROPOSED_PLANS.find((plan) => plan.id === "expand")).toMatchObject({ monthlyCredits: 10_000, creditsStatus: "provisional", liveCredits: 10_000 });
+    expect(PROPOSED_PLANS.find((plan) => plan.id === "expand")).toMatchObject({ monthlyCredits: 7_500, creditsStatus: "provisional", liveCredits: 7_500 });
   });
 
   it("reports only what still differs from the live catalog", () => {
     const rows = auditProposal();
     const words = rows.map((row) => `${row.plan}|${row.severity}|${row.words}`);
-    // Absorbed by the live catalog: Essentials exists and its agents are decided; Expand's allowance is the live 10,000;
+    // Absorbed by the live catalog: Essentials exists and its agents are decided; Expand's allowance is the live 7,500;
     // Operate counts seven released agents, Prospector included; nothing says "four AI agents" any more.
     expect(rows.filter((row) => row.severity === "blocking")).toEqual([]);
     expect(rows.filter((row) => row.severity === "decision")).toEqual([]);
@@ -60,7 +60,7 @@ describe("workload simulator", () => {
     expect(simulate("expand", "normal", "legacy").credits.hypothetical).toBeGreaterThan(0);
   });
 
-  it("25% more activity fits Essentials and Operate; Expand's provisional 10,000 runs short, and the report says so", () => {
+  it("25% more activity fits Essentials and Operate; Expand's provisional 7,500 runs short, and the report says so", () => {
     expect(simulate("essentials", "headroom", "legacy").credits.fits).toBe(true);
     expect(simulate("operate", "headroom", "legacy").credits.fits).toBe(true);
     // A finding to present before Expand is released (the Owner's brief, section 13), never hidden by lowering usage.
@@ -130,7 +130,7 @@ describe("workload simulator", () => {
     }
     const combined = simulate("expand", "normal", "routed", undefined, allLevers());
     expect(economics(combined, 499).grossMargin).toBeGreaterThan(today);
-    expect(combined.credits.allowance).toBe(10_000);
+    expect(combined.credits.allowance).toBe(7_500);
     // Credits charged are the same whatever the levers do to Selestial's cost.
     expect(combined.credits.total).toBe(simulate("expand", "normal", "routed").credits.total - 0.3 * 600 * 2);
   });

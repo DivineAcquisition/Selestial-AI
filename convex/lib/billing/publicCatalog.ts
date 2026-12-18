@@ -34,7 +34,7 @@ export function planOnSale(plan: PlanId): boolean {
  * The prices a prospective customer may be shown, in cents a month. Expand's is not here: it is internal
  * (catalog.ts PLANS) and never public (convex/lib/subscriptions/plans.ts priceVisible).
  */
-export const PUBLIC_MONTHLY_CENTS = { essentials: 149_00, operate: 349_00, recruiter: 39_00 } as const satisfies Partial<Record<PlanId, number>>;
+export const PUBLIC_MONTHLY_CENTS = { essentials: 149_00, operate: 349_00, recruiter: 49_00 } as const satisfies Partial<Record<PlanId, number>>;
 export type PublicPricedPlan = keyof typeof PUBLIC_MONTHLY_CENTS;
 
 /** Each plan's name and its one-line descriptions in the app. Its price is in PUBLIC_MONTHLY_CENTS when public. */

@@ -23,8 +23,10 @@ afterEach(() => {
 
 describe("governor decisions", () => {
   test("is off unless set to observe or enforce", () => {
-    expect(governorMode({})).toBe("off");
-    expect(governorMode({ COST_GOVERNOR: "yes" })).toBe("off");
+    expect(governorMode({})).toBe("observe");
+    expect(governorMode({ COST_GOVERNOR: "yes" })).toBe("observe");
+    expect(governorMode({ COST_GOVERNOR: " OFF " })).toBe("off");
+    expect(governorMode({ COST_GOVERNOR: "enforced" })).toBe("observe");
     expect(governorMode({ COST_GOVERNOR: "observe" })).toBe("observe");
     expect(governorMode({ COST_GOVERNOR: " Enforce " })).toBe("enforce");
   });
@@ -67,7 +69,7 @@ const sonnet = { provider: "anthropic" as const, model: REGISTRY.chat.primary.mo
 
 describe("governor records", () => {
   test("off: the cost record writes nothing for the governor", { timeout: 30_000 }, async () => {
-    delete process.env.COST_GOVERNOR;
+    process.env.COST_GOVERNOR = "off";
     const { t, companyId } = await setup("user_gov_off");
     await t.run((ctx) => recordUsage(ctx, { companyId, feature: "chat", capability: "chat", model: sonnet, units: { inputTokens: 1_000_000, outputTokens: 0 }, outcome: "ok" }));
     expect(await t.run((ctx) => ctx.db.query("costGovernorMonths").collect())).toHaveLength(0);

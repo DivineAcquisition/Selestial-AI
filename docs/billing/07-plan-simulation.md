@@ -13,9 +13,9 @@ The Owner's desired gross margin is **75.0%–80.0%**. Gross margin here is pric
 ## Findings to present before release
 
 1. **Operate** at $349 in a normal month: 74.7% routed (below target). At the early-user $199: 57.8%.
-2. **Expand** at $499 with its provisional 10,000 credits: 56.6% routed in a normal month (below target), and its credits run out in 9 of 14 scenarios. With every lever below together: 70.4%. Price and allowance unchanged.
+2. **Expand** at $699 with its provisional 7,500 credits: 68.2% routed in a normal month (below target), and its credits run out in 14 of 14 scenarios. With every lever below together: 78.1%. Price and allowance unchanged.
 3. **Client inbox triage on Launch** reads 150 client messages a month for about $0.09 of provider cost (150 credits at the hypothetical 1 credit per message): it answers from records and templates, so reading is its only AI cost. Essentials stays at 77.3% (in target).
-4. **Agent runtime runs** are the largest unmeasured cost: at the assumed level mix one run costs about $0.06 against 1 credit. With normal agent use, Operate falls to 62.7% and Expand to 39.9%. Measure real runs before any release.
+4. **Agent runtime runs** are the largest unmeasured cost: at the assumed level mix one run costs about $0.06 against 1 credit. With normal agent use, Operate falls to 62.7% and Expand to 56.3%. Measure real runs before any release.
 5. The team-limit exemption for companies on Operate or Expand before Launch (Essentials) launches lasts while they stay on Operate or higher (confirmed December 13, 2026).
 
 ## Hypothetical rates (not approved)
@@ -33,7 +33,7 @@ The Owner's desired gross margin is **75.0%–80.0%**. Gross margin here is pric
 |---|---:|---:|---:|---:|---:|---:|
 | Launch | 780 | 150 | 930 | 930 | 1,167 | 1,500 (approved) |
 | Operate | 2,940 | 760 | 3,700 | 3,700 | 4,589 | 5,000 (approved) |
-| Expand | 6,230 | 2,530 | 8,760 | 8,760 | 10,919 | 10,000 (provisional) |
+| Expand | 6,230 | 2,530 | 8,760 | 8,760 | 10,919 | 7,500 (provisional) |
 
 ## Credits by scenario (credit exhaustion risk)
 
@@ -41,20 +41,20 @@ Credits used / left after each scenario; a negative number means the allowance r
 
 | Scenario | Launch used / left | Operate used / left | Expand used / left |
 |---|---:|---:|---:|
-| Normal month | 930 / 570 | 3,700 / 1,300 | 8,760 / 1,240 |
-| Normal plus 25% more activity | 1,167 / 333 | 4,589 / 411 | 10,919 / -919 |
-| First month with imports | 1,290 / 210 | 4,620 / 380 | 10,880 / -880 |
-| Hiring spike | 1,430 / 70 | 5,040 / -40 | 11,960 / -1,960 |
-| High job volume | 1,065 / 435 | 4,175 / 825 | 10,910 / -910 |
-| Heavy chat use | 1,480 / 20 | 5,450 / -450 | 12,760 / -2,760 |
-| Repeated evidence review | 930 / 570 | 3,700 / 1,300 | 9,480 / 520 |
-| Creative-heavy month | 930 / 570 | 5,285 / -285 | 11,530 / -1,530 |
-| Quality readings with photos | 930 / 570 | 3,700 / 1,300 | 8,760 / 1,240 |
-| Commercial prospect research | 930 / 570 | 4,100 / 900 | 9,960 / 40 |
-| Agent runtime, normal use | 1,180 / 320 | 4,400 / 600 | 10,160 / -160 |
-| Background agents and repeated automation | 1,555 / -55 | 5,450 / -450 | 12,260 / -2,260 |
-| Multi-agent objectives | 1,490 / 10 | 5,280 / -280 | 11,960 / -1,960 |
-| Provider failures and retries | 930 / 570 | 3,700 / 1,300 | 8,760 / 1,240 |
+| Normal month | 930 / 570 | 3,700 / 1,300 | 8,760 / -1,260 |
+| Normal plus 25% more activity | 1,167 / 333 | 4,589 / 411 | 10,919 / -3,419 |
+| First month with imports | 1,290 / 210 | 4,620 / 380 | 10,880 / -3,380 |
+| Hiring spike | 1,430 / 70 | 5,040 / -40 | 11,960 / -4,460 |
+| High job volume | 1,065 / 435 | 4,175 / 825 | 10,910 / -3,410 |
+| Heavy chat use | 1,480 / 20 | 5,450 / -450 | 12,760 / -5,260 |
+| Repeated evidence review | 930 / 570 | 3,700 / 1,300 | 9,480 / -1,980 |
+| Creative-heavy month | 930 / 570 | 5,285 / -285 | 11,530 / -4,030 |
+| Quality readings with photos | 930 / 570 | 3,700 / 1,300 | 8,760 / -1,260 |
+| Commercial prospect research | 930 / 570 | 4,100 / 900 | 9,960 / -2,460 |
+| Agent runtime, normal use | 1,180 / 320 | 4,400 / 600 | 10,160 / -2,660 |
+| Background agents and repeated automation | 1,555 / -55 | 5,450 / -450 | 12,260 / -4,760 |
+| Multi-agent objectives | 1,490 / 10 | 5,280 / -280 | 11,960 / -4,460 |
+| Provider failures and retries | 930 / 570 | 3,700 / 1,300 | 8,760 / -1,260 |
 
 ## Provider cost and margin
 
@@ -90,20 +90,20 @@ Today's routing (legacy) against the proposed routing with its flags on (routed)
 | Operate | Background agents and repeated automation | $349.00 | $169.41 | $163.99 | 43.3% | 44.9% | below target | 19.9% |
 | Operate | Multi-agent objectives | $349.00 | $155.57 | $150.15 | 47.3% | 48.8% | below target | 23.8% |
 | Operate | Provider failures and retries | $349.00 | $73.30 | $67.23 | 70.9% | 72.6% | below target | 47.6% |
-| Expand | Normal month | $499.00 | $193.68 | $165.77 | 51.0% | 56.6% | below target | 31.6% |
-| Expand | Normal plus 25% more activity | $499.00 | $241.59 | $206.69 | 41.4% | 48.4% | below target | 23.4% |
-| Expand | First month with imports | $499.00 | $348.65 | $291.85 | 20.0% | 31.3% | below target | 6.3% |
-| Expand | Hiring spike | $499.00 | $293.94 | $237.14 | 30.9% | 42.3% | below target | 17.3% |
-| Expand | High job volume | $499.00 | $238.00 | $196.61 | 42.1% | 50.4% | below target | 25.4% |
-| Expand | Heavy chat use | $499.00 | $326.28 | $298.37 | 24.4% | 30.0% | below target | 5.0% |
-| Expand | Repeated evidence review | $499.00 | $219.93 | $183.93 | 45.8% | 53.0% | below target | 28.0% |
-| Expand | Creative-heavy month | $499.00 | $206.27 | $178.35 | 48.5% | 54.1% | below target | 29.1% |
-| Expand | Quality readings with photos | $499.00 | $208.80 | $179.03 | 48.0% | 53.9% | below target | 28.9% |
-| Expand | Commercial prospect research | $499.00 | $212.19 | $184.27 | 47.3% | 52.9% | below target | 27.9% |
-| Expand | Agent runtime, normal use | $499.00 | $276.87 | $248.96 | 34.3% | 39.9% | below target | 14.9% |
-| Expand | Background agents and repeated automation | $499.00 | $401.66 | $373.74 | 9.3% | 14.9% | below target | -10.1% |
-| Expand | Multi-agent objectives | $499.00 | $375.52 | $347.60 | 14.6% | 20.2% | below target | -4.8% |
-| Expand | Provider failures and retries | $499.00 | $217.88 | $185.18 | 46.2% | 52.7% | below target | 27.7% |
+| Expand | Normal month | $699.00 | $193.68 | $165.77 | 64.2% | 68.2% | below target | 43.2% |
+| Expand | Normal plus 25% more activity | $699.00 | $241.59 | $206.69 | 57.3% | 62.3% | below target | 37.3% |
+| Expand | First month with imports | $699.00 | $348.65 | $291.85 | 42.0% | 50.2% | below target | 25.2% |
+| Expand | Hiring spike | $699.00 | $293.94 | $237.14 | 49.9% | 58.0% | below target | 33.0% |
+| Expand | High job volume | $699.00 | $238.00 | $196.61 | 57.9% | 63.8% | below target | 38.8% |
+| Expand | Heavy chat use | $699.00 | $326.28 | $298.37 | 45.2% | 49.2% | below target | 24.2% |
+| Expand | Repeated evidence review | $699.00 | $219.93 | $183.93 | 60.4% | 65.6% | below target | 40.6% |
+| Expand | Creative-heavy month | $699.00 | $206.27 | $178.35 | 62.4% | 66.4% | below target | 41.4% |
+| Expand | Quality readings with photos | $699.00 | $208.80 | $179.03 | 62.0% | 66.3% | below target | 41.3% |
+| Expand | Commercial prospect research | $699.00 | $212.19 | $184.27 | 61.6% | 65.5% | below target | 40.5% |
+| Expand | Agent runtime, normal use | $699.00 | $276.87 | $248.96 | 52.3% | 56.3% | below target | 31.3% |
+| Expand | Background agents and repeated automation | $699.00 | $401.66 | $373.74 | 34.4% | 38.4% | below target | 13.4% |
+| Expand | Multi-agent objectives | $699.00 | $375.52 | $347.60 | 38.2% | 42.2% | below target | 17.2% |
+| Expand | Provider failures and retries | $699.00 | $217.88 | $185.18 | 60.7% | 65.4% | below target | 40.4% |
 | Operate (early-user $199) | Normal month | $199.00 | $65.42 | $60.00 | 55.0% | 57.8% | below target | 32.8% |
 | Operate (early-user $199) | Normal plus 25% more activity | $199.00 | $81.52 | $74.73 | 46.9% | 50.4% | below target | 25.4% |
 | Operate (early-user $199) | First month with imports | $199.00 | $128.84 | $112.59 | 23.2% | 31.3% | below target | 6.3% |
@@ -127,7 +127,7 @@ Referral commission is 25% of the price for the first 3 paid invoices (draft par
 |---|---:|---:|---:|
 | Launch | $4.62 | $6.00 | $4.00 (About 10 minutes of support a month at 25 dollars an hour.) |
 | Operate | $10.42 | $6.00 | $12.00 (About 20 minutes a month, plus guided setup and standard migration spread over a year.) |
-| Expand | $14.77 | $6.00 | $30.00 (Priority support and concierge implementation, about an hour a month spread over a year.) |
+| Expand | $20.57 | $6.00 | $30.00 (Priority support and concierge implementation, about an hour a month spread over a year.) |
 
 ## Estimated maximum sustainable consumption
 
@@ -137,7 +137,7 @@ The provider budget the 75% target leaves at each price, and the credits it buys
 |---|---:|---:|---:|---:|---:|
 | Launch | $149.00 | $22.63 | $0.02 | 1,096 | 1,500 |
 | Operate | $349.00 | $58.83 | $0.02 | 3,627 | 5,000 |
-| Expand | $499.00 | $73.98 | $0.02 | 3,909 | 10,000 |
+| Expand | $699.00 | $118.18 | $0.02 | 6,245 | 7,500 |
 | Operate (early-user $199) | $199.00 | $25.68 | $0.02 | 1,583 | 5,000 |
 
 ## Expand: improving its economics without changing the price or the allowance
@@ -146,15 +146,15 @@ Each lever on its own, then together, on Expand's normal month and its agent-run
 
 | Lever | What changes | Normal month margin | With normal agent use |
 |---|---|---:|---:|
-| None (today) | — | 56.6% | 39.9% |
-| Prompt caching | Read 60% of chat input from the prompt cache instead of 30% (system prompt, tools and company context kept stable between steps). | 61.2% | 44.6% |
-| Context reduction | Prune repeated context between chat steps: 25% less chat input. | 59.2% | 42.6% |
-| Dynamic model routing | Answer 35% of standard chat questions (lookups, status) on the economical model, escalating on the objective signals routing already uses. | 61.8% | 45.1% |
-| Deterministic execution | Run 30% of Quality readings by rules when the checklist and evidence are complete, with no model call. | 58.4% | 41.8% |
-| Efficient document processing | Extract text from PDFs locally so 40% of scanned-PDF applicant files skip the advanced model. | 59.2% | 42.5% |
-| Selective multimodal analysis | Send photos only with Quality cases that need them (a third), not every case. | 56.6% | 39.9% |
-| Smarter background scheduling | Batch background agent sweeps: 20% fewer agent runs for the same work. | 56.6% | 43.3% |
-| All together | — | 70.4% | 57.1% |
+| None (today) | — | 68.2% | 56.3% |
+| Prompt caching | Read 60% of chat input from the prompt cache instead of 30% (system prompt, tools and company context kept stable between steps). | 71.5% | 59.6% |
+| Context reduction | Prune repeated context between chat steps: 25% less chat input. | 70.1% | 58.2% |
+| Dynamic model routing | Answer 35% of standard chat questions (lookups, status) on the economical model, escalating on the objective signals routing already uses. | 71.9% | 60.0% |
+| Deterministic execution | Run 30% of Quality readings by rules when the checklist and evidence are complete, with no model call. | 69.5% | 57.6% |
+| Efficient document processing | Extract text from PDFs locally so 40% of scanned-PDF applicant files skip the advanced model. | 70.0% | 58.1% |
+| Selective multimodal analysis | Send photos only with Quality cases that need them (a third), not every case. | 68.2% | 56.3% |
+| Smarter background scheduling | Batch background agent sweeps: 20% fewer agent runs for the same work. | 68.2% | 58.7% |
+| All together | — | 78.1% | 68.5% |
 
 Usage charging is the other lever: pricing Quality readings, Care readings and retention assessments on a rate card (their rates are hypothetical today) moves heavy users onto credit packs instead of the allowance. It changes what customers pay, so it is the Owner's decision.
 
@@ -241,10 +241,10 @@ The price the lower end of the target needs at each month's routed provider cost
 | Operate | Normal plus 25% more activity | 70.4% | $58.83 | $420.96 |
 | Operate | Heavy chat use | 57.8% | $58.83 | $620.54 |
 | Operate | Agent runtime, normal use | 62.7% | $58.83 | $542.53 |
-| Expand | Normal month | 56.6% | $73.98 | $914.34 |
-| Expand | Normal plus 25% more activity | 48.4% | $73.98 | $1099.52 |
-| Expand | Heavy chat use | 30.0% | $73.98 | $1514.33 |
-| Expand | Agent runtime, normal use | 39.9% | $73.98 | $1290.76 |
+| Expand | Normal month | 68.2% | $118.18 | $914.34 |
+| Expand | Normal plus 25% more activity | 62.3% | $118.18 | $1099.52 |
+| Expand | Heavy chat use | 49.2% | $118.18 | $1514.33 |
+| Expand | Agent runtime, normal use | 56.3% | $118.18 | $1290.76 |
 | Operate (early-user $199) | Normal month | 57.8% | $25.68 | $354.32 |
 | Operate (early-user $199) | Normal plus 25% more activity | 50.4% | $25.68 | $420.96 |
 | Operate (early-user $199) | Heavy chat use | 28.2% | $25.68 | $620.54 |
