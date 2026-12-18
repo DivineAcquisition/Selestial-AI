@@ -19,7 +19,7 @@ import { BlurFade } from "@/components/ui/blur-fade";
 import { Button } from "@/components/ui/button";
 import { INTEGRATIONS as CATALOG } from "@/lib/app/integrations";
 import { AGENT_CARDS, CONTROL, COORDINATION, DEMO, DEPARTMENTS_SECTION, FAQ, FINAL_CTA, HERO, INTEGRATIONS, PLATFORM, PRICING, SETUP } from "@/lib/marketing/content";
-import { marketingLead, marketingPageGutter, marketingSectionTitle, marketingShell, marketingSubhead } from "@/lib/marketing/ui";
+import { marketingDisplayTitle, marketingLead, marketingPageGutter, marketingSectionTitle, marketingShell, marketingSubhead } from "@/lib/marketing/ui";
 import { agentDisplayName } from "@/lib/marketing/catalog";
 import { sectionLabel } from "@/lib/ui";
 import { cn } from "@/lib/utils";
@@ -49,23 +49,13 @@ function Section({ id, eyebrow, headline, lead, children, className }: { id?: st
   );
 }
 
-/** The ads' lavender haze, strongest at the top right and fading to white. Decoration only. */
+/** A faint dot grid that fades out toward the bottom of the hero. Decoration only. */
 function HeroBackdrop() {
   return (
     <div
       aria-hidden
-      className="pointer-events-none absolute inset-0 bg-[radial-gradient(55%_60%_at_100%_0%,rgba(156,125,255,0.28),transparent_70%),radial-gradient(35%_40%_at_0%_100%,rgba(201,184,255,0.22),transparent_75%)]"
+      className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle,rgba(33,26,53,0.09)_1px,transparent_1.2px)] bg-[length:22px_22px] [mask-image:radial-gradient(ellipse_80%_70%_at_50%_0%,black_35%,transparent_80%)]"
     />
-  );
-}
-
-/** The ads' pill above the headline: a violet dot and who Selestial is for. */
-function HeroPill() {
-  return (
-    <p className="inline-flex items-center gap-2.5 rounded-full border border-[#7B57FA]/20 bg-[#F3EFFF] py-1.5 pr-4 pl-2 text-sm font-semibold text-[#4B2BC9]">
-      <span aria-hidden className="size-3.5 rounded-full bg-[#7B57FA] shadow-[0_0_0_4px_rgba(123,87,250,0.18)]" />
-      {HERO.eyebrow}
-    </p>
   );
 }
 
@@ -194,13 +184,8 @@ export function LandingPage({ trustSection, pricing }: { trustSection?: ReactNod
         <HeroBackdrop />
         <div className={cn(marketingShell, "relative grid items-start gap-10 lg:grid-cols-[1.05fr_0.95fr]")}>
           <div>
-            <HeroPill />
-            {/* Three parts, as the ads set them, so the size steps down from the one-line display title. */}
-            <h1 className="mt-6 font-heading text-[2.15rem] leading-[1.06] tracking-[-0.03em] text-strong sm:text-5xl sm:leading-[1.04] lg:text-[3.15rem]">
-              <span className="block text-[#A9A4B8] sm:whitespace-nowrap">{HERO.headlineParts.muted}</span>
-              <span className="block">{HERO.headlineParts.strong}</span>{" "}
-              <span className={cn("block", accentText)}>{HERO.headlineParts.accent}</span>
-            </h1>
+            <HeroBadge />
+            <h1 className={cn(marketingDisplayTitle, "mt-5")}>{HERO.headline}</h1>
             <p className={cn(marketingSubhead, "mt-6 max-w-xl")}>{HERO.supporting}</p>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-start">
               <div className="flex flex-col gap-1.5">
@@ -212,9 +197,6 @@ export function LandingPage({ trustSection, pricing }: { trustSection?: ReactNod
               </Button>
             </div>
             <p className="mt-6 max-w-xl text-sm leading-relaxed font-medium text-strong">{HERO.trust}</p>
-            <div className="mt-5">
-              <HeroBadge />
-            </div>
             <UsedBy />
             <WorksWith />
           </div>

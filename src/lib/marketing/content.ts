@@ -62,11 +62,6 @@ const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(
 export const HERO = {
   eyebrow: "For cleaning company owners",
   headline: "Run your cleaning business without carrying every role yourself.",
-  /**
-   * The headline as the ads set it: the problem in grey, then the promise, its last part in the violet gradient.
-   * `strong` and `accent` together are `headline`, word for word.
-   */
-  headlineParts: { muted: "Leads. Call-outs. Hiring.", strong: "Run your cleaning business", accent: "without carrying every role yourself." },
   supporting:
     "AI agents handle the follow-ups, coordination, and daily work across your business—using your records, following your standards, and bringing you the decisions that matter.",
   primaryCta: PRIMARY_CTA.label,
