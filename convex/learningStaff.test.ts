@@ -20,7 +20,7 @@ async function setup() {
 
 describe("Staff › Learning", () => {
   it("runs the suite, records a release decision that changes nothing live, and rolls back to the previous approval", async () => {
-    const { t, ada, bo } = await setup();
+    const { ada, bo } = await setup();
     const first = await ada.mutation(api.learningStaff.runSuite, {});
     expect(first.verdict.proposable).toBe(true);
     await bo.mutation(api.learningStaff.decideRun, { runId: first.runId, decision: "approved", note: "Held-out cases pass every release condition." });

@@ -1,5 +1,5 @@
 /**
- * Offline experiment: estimating the labor a scheduled visit will take (docs/learning/02-experiments.md).
+ * Offline experiment: estimating the labor a scheduled visit will take (docs/learning/00-architecture.md § Offline labor experiment).
  *
  * Synthetic records only. Production inference is off: nothing here is called by scheduling, pricing or dispatch,
  * and an experiment's manifest says so. Promotion needs a real, authorized holdout and an explicit release decision.

@@ -341,8 +341,8 @@ export const runBatch = internalMutation({
           await ctx.db.patch(existing._id, { ...values, updatedAt: now });
           unchanged++;
         } else {
-          const { _id, _creationTime, companyId: _c, prior: _p, priorImportId: _pi, ingestedAt: _i, updatedAt: _u, importId, revision, ...was } = existing;
-          await ctx.db.patch(existing._id, { ...values, importId: row._id, revision: revision + 1, prior: { importId, revision, ...was }, priorImportId: importId, updatedAt: now });
+          const was = { entity: existing.entity, source: existing.source, externalId: existing.externalId, key: existing.key, eventAt: existing.eventAt, precision: existing.precision, localDate: existing.localDate, money: existing.money, fields: existing.fields, refs: existing.refs };
+          await ctx.db.patch(existing._id, { ...values, importId: row._id, revision: existing.revision + 1, prior: { importId: existing.importId, revision: existing.revision, ...was }, priorImportId: existing.importId, updatedAt: now });
           corrected++;
         }
       }

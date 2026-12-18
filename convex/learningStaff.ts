@@ -178,7 +178,7 @@ export const recordExperiments = staffMutation({
     const out: string[] = [];
     for (const [key, kind, manifest] of [
       [labor.key, "labor_estimate", labor],
-      [CLASSIFIER_FIXTURE_VERSION, "reply_classifier_validation", { key: CLASSIFIER_FIXTURE_VERSION, origin: "synthetic", heldout: replies.split.heldout.length, authoring: replies.split.authoring.length, duplicatesDropped: replies.split.duplicates, arms: replies.arms.map(({ confusions: _c, ...arm }) => arm), trainingJobs: "none", inference: "disabled" }],
+      [CLASSIFIER_FIXTURE_VERSION, "reply_classifier_validation", { key: CLASSIFIER_FIXTURE_VERSION, origin: "synthetic", heldout: replies.split.heldout.length, authoring: replies.split.authoring.length, duplicatesDropped: replies.split.duplicates, arms: replies.arms.map((arm) => ({ arm: arm.arm, ran: arm.ran, correct: arm.correct, total: arm.total, accuracy: arm.accuracy, abstained: arm.abstained, perLabel: arm.perLabel })), trainingJobs: "none", inference: "disabled" }],
     ] as const) {
       const existing = await ctx.db.query("learningDatasets").withIndex("by_key", (q) => q.eq("key", key)).first();
       if (existing && existing.status === "experiment") {
