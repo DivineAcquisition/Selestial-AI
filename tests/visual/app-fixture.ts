@@ -571,3 +571,81 @@ export const effectiveAccess = {
   },
   releases: RELEASES,
 };
+
+/**
+ * Plan & Usage › Plan for a Launch company: the team against its limits (subscriptions.teamOnPlan), and the two
+ * confirmations a plan change opens (billing.intent): moving up to Operate now, and moving down to Launch at renewal
+ * with what changes (billing.planChangeEffects). Amounts are made up in the shape billing returns them.
+ */
+const DAY_MS = 86_400_000;
+const RENEWS = Date.UTC(2027, 0, 3, 15, 0);
+const card = { status: "valid", details: { brand: "visa", last4: "4242", expMonth: 8, expYear: 2029 } };
+export const planChangeScreens = {
+  "plan-team": {
+    "subscriptions:teamOnPlan": {
+      plan: "essentials",
+      planName: "Launch",
+      status: "in_force",
+      exemptSince: null,
+      rows: [
+        { resource: "office_users", label: "office users", hint: "People who sign in to Selestial for your company, you included.", used: 2, limit: 2 },
+        { resource: "active_cleaners", label: "active cleaners", hint: "Cleaners onboarding or ready for work. Paused and former cleaners don't count.", used: 4, limit: 5 },
+        { resource: "locations", label: "locations", hint: "Each place your company runs from, with its own team and service area.", used: 1, limit: 1 },
+      ],
+      objectives: { running: 1, limit: 3 },
+      next: { plan: "operate", name: "Operate", open: true, limits: { office_users: 5, active_cleaners: 25, locations: 1 }, objectives: 10 },
+    },
+  },
+  "plan-upgrade": {
+    "billing:intent": {
+      id: "intent_upgrade",
+      kind: "plan_change",
+      planId: "operate",
+      quantity: null,
+      stage: "awaiting_confirmation",
+      preview: { currency: "usd", dueNowCents: 13_333, nextCycleCents: 34_900, nextCycleAt: RENEWS, effectiveAt: null, lines: [{ label: "Operate, Dec 14 – Jan 3 (prorated)", cents: 23_267 }, { label: "Unused time on Launch", cents: -9_934 }], lostAgents: [], lostFeatures: [] },
+      url: null,
+      problem: null,
+      offer: null,
+      trialDays: null,
+      promo: null,
+      terms: { planName: "Operate", regularMonthlyCents: 34_900, includedCredits: 5_000, agents: ["Sales", "Retention", "Recruiter", "Dispatch", "Marketing", "Care"], firstMonthlyCents: 34_900, discountMonths: null, trialDays: null, messagingSeparate: true },
+      change: { fromName: "Launch", fromMonthlyCents: 14_900, toName: "Operate", toMonthlyCents: 34_900, gains: [{ agent: "retention", name: "Retention" }, { agent: "marketing", name: "Marketing" }, { agent: "customer-care", name: "Care" }] },
+      card,
+      payInvoiceId: null,
+    },
+    "earlyOffer:mine": { kind: "none" },
+    "billing:planChangeEffects": null,
+  },
+  "plan-downgrade": {
+    "billing:intent": {
+      id: "intent_downgrade",
+      kind: "plan_change",
+      planId: "essentials",
+      quantity: null,
+      stage: "awaiting_confirmation",
+      preview: { currency: "usd", dueNowCents: 0, nextCycleCents: 14_900, nextCycleAt: RENEWS, effectiveAt: RENEWS, lines: [{ label: "Nothing is charged today", cents: 0 }], lostAgents: ["Retention", "Marketing", "Care"], lostFeatures: [] },
+      url: null,
+      problem: null,
+      offer: null,
+      trialDays: null,
+      promo: null,
+      terms: { planName: "Launch", regularMonthlyCents: 14_900, includedCredits: 1_500, agents: ["Sales", "Recruiter", "Dispatch"], firstMonthlyCents: 14_900, discountMonths: null, trialDays: null, messagingSeparate: true },
+      change: { fromName: "Operate", fromMonthlyCents: 34_900, toName: "Launch", toMonthlyCents: 14_900, gains: [] },
+      card,
+      payInvoiceId: null,
+    },
+    "earlyOffer:mine": { kind: "none" },
+    "billing:planChangeEffects": {
+      toName: "Launch",
+      lines: [
+        "Retention isn't part of Launch: it stops taking on new work. Its 2 open tasks stay where they are for a person to finish. Its records stay readable and exportable.",
+        "Marketing isn't part of Launch: it stops taking on new work. It has no open work. Its records stay readable and exportable.",
+        "Care isn't part of Launch: it stops taking on new work. Its 1 open task stays where it is for a person to finish. Its records stay readable and exportable.",
+        "You have 8 active cleaners; Launch allows 5. Nobody is removed or set inactive, but you can't add more until you're under 5.",
+        "You have 3 office users; Launch allows 2. Nobody is removed or set inactive, but you can't add more until you're under 2.",
+      ],
+    },
+  },
+} as const;
+void DAY_MS;

@@ -242,4 +242,7 @@ condition ("page and waitlist verified"):
   read "Move to Operate at renewal" before). The pricing page's "Get Started with Launch" opens Launch's checkout preview
   after sign-up, as Operate's already did. Locked agents already show their upgrade (entitlements, from main).
   Not done: a redesigned Plan tab with workforce utilization.
+- **Phase 7 (December 18):** release pack in `14-release-pack.md` (what is live, testing, Autumn changes, margins,
+  release and rollback, known gaps). The visual harness gained `plan-team`, `plan-upgrade` and `plan-downgrade` beside
+  the paywall screens; all render in both themes from 1440 to 320 wide.
 

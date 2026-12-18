@@ -8,6 +8,8 @@ import { useEffect, useState } from "react";
 
 import { RunDetail } from "@/components/app/agent-runtime/runs";
 import { AgentLockGate, UpgradeProvider, useUpgrade } from "@/components/app/billing/entitlements";
+import { TeamOnPlan } from "@/components/app/billing/team-on-plan";
+import { IntentDialog } from "@/components/app/settings/billing";
 import { EffectiveAccess } from "@/components/staff/effective-access";
 import { ComingSoonAgentPage } from "@/components/app/coming-soon/agent-page";
 import { COMING_SOON } from "@/lib/app/coming-soon";
@@ -62,7 +64,7 @@ import { QualityStandardsScreen } from "@/components/app/screens/quality/standar
 import { QualityInsightsScreen } from "@/components/app/screens/quality/insights";
 import { CareRequestsScreen } from "@/components/app/screens/care/requests";
 import { CareFollowUpsScreen } from "@/components/app/screens/care/follow-ups";
-import { answers, effectiveAccess, nextRunStep, planScreens } from "./app-fixture";
+import { answers, effectiveAccess, nextRunStep, planChangeScreens, planScreens } from "./app-fixture";
 import { inboxAnswers } from "./inbox-fixture";
 
 // The live run scenario (app.mjs) adds this step through the page.
@@ -101,6 +103,8 @@ const PLAN_ANSWERS: Record<string, keyof typeof planScreens> = { "locked-upgrade
 if (PLAN_ANSWERS[screen]) (window as HarnessWindow).__answers!["billing:entitlements"] = planScreens[PLAN_ANSWERS[screen]];
 (window as HarnessWindow).__answers!["staffAccess:effectiveAccess"] = effectiveAccess;
 (window as HarnessWindow).__answers!["waitlist:mine"] = [];
+// Plan & Usage: the team on a Launch plan, and the two confirmations a plan change opens (./app-fixture.ts planChangeScreens).
+if (screen === "plan-team" || screen === "plan-upgrade" || screen === "plan-downgrade") Object.assign((window as HarnessWindow).__answers!, planChangeScreens[screen]);
 // The Inbox answers from its own made-up records (./inbox-fixture.ts).
 Object.assign((window as HarnessWindow).__answers!, inboxAnswers());
 const role = (params.get("role") ?? "owner") as Role;
@@ -181,6 +185,9 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   "locked-needs-plan": () => <AgentLockGate><p>Sales</p></AgentLockGate>,
   "upgrade-dialog": () => <UpgradeDialogScreen />,
   "read-only": () => <ReadOnlyScreen />,
+  "plan-team": () => <div className="grid max-w-3xl gap-4"><PageHeader title="Plan & usage" /><TeamOnPlan onIntent={() => undefined} /></div>,
+  "plan-upgrade": () => <div className="grid max-w-xl gap-4"><PageHeader title="Plan & usage" /><IntentDialog intentId={"intent_upgrade" as never} onClose={() => undefined} openedByClick={false} /></div>,
+  "plan-downgrade": () => <div className="grid max-w-xl gap-4"><PageHeader title="Plan & usage" /><IntentDialog intentId={"intent_downgrade" as never} onClose={() => undefined} openedByClick={false} /></div>,
   "staff-access": () => <div className="grid max-w-3xl gap-4"><PageHeader title="Harbor Clean Co." lead="Staff › Finance" /><EffectiveAccess companyId={"company_visual" as never} /></div>,
   home: () => <OverviewScreen />,
   approvals: () => <DecisionsScreen />,
