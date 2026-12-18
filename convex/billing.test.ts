@@ -284,11 +284,12 @@ describe("billing", () => {
       for (const agent of ["dispatch", "recruiter", "sales", "retention", "customer-care"] as const) expect(agentVerdict(company, agent)).toEqual({ ok: true });
       expect(agentVerdict({ plan: "operate" }, "customer-care")).toEqual({ ok: true });
       const view = await s.as.query(api.billing.planAndUsage, { companyId: s.companyId });
-      // Prospector is released (December 17, 2026), on Expand alone (the Owner's decision of December 14, 2026).
+      // Prospector is released on Operate and Expand (the Owner's decision of December 18, 2026), not on Launch.
       expect(agentVerdict(company, "prospector")).toEqual({ ok: true });
-      expect(agentVerdict({ plan: "operate" }, "prospector")).toMatchObject({ ok: false, block: "plan" });
+      expect(agentVerdict({ plan: "operate" }, "prospector")).toEqual({ ok: true });
+      expect(agentVerdict({ plan: "essentials" }, "prospector")).toMatchObject({ ok: false, block: "plan" });
       expect(view.catalog.agents.filter((row) => row.here).map((row) => row.agent)).toEqual(["sales", "retention", "recruiter", "dispatch", "marketing", "quality", "customer-care", "prospector"]);
-      expect(view.catalog.agents.find((row) => row.agent === "prospector")).toMatchObject({ released: true, operate: false, expand: true, here: true });
+      expect(view.catalog.agents.find((row) => row.agent === "prospector")).toMatchObject({ released: true, operate: true, expand: true, here: true });
       expect(view.catalog.agents.map((row) => row.agent)).not.toContain("team-coordinator");
     });
 
@@ -361,8 +362,8 @@ describe("billing", () => {
       const preview = (await s.as.query(api.billing.intent, { companyId: s.companyId, intentId }))!.preview!;
       // Nothing Recruiter or Dispatch does is lost on Operate: onboarding and visit coordination are theirs.
       // Care is on Operate too, so moving down loses nothing of it.
-      // Only what the company can use today: Quality, and Prospector, which is released on Expand alone.
-      expect(preview.lostAgents).toEqual(["Quality", "Prospector"]);
+      // Only what the company can use today and Operate leaves out: Quality. Prospector is on Operate too.
+      expect(preview.lostAgents).toEqual(["Quality"]);
       // Marketing and Creative Studio are on Operate too (December 5, 2026), so moving down loses neither.
       expect(preview.lostFeatures).not.toContain("Creative Studio");
       expect(preview.effectiveAt).toBe(billing.customerFor(`company_${s.companyId}`).periodEnd);

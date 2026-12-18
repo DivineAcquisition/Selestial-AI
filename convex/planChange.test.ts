@@ -30,13 +30,14 @@ describe("what a move down changes", () => {
   });
 
   it("lists only what the company can use today", () => {
-    // Prospector is released and on Expand alone: moving down gives it up.
-    expect(lostOnChange("expand", "operate").agents).toEqual(["Quality", "Prospector"]);
-    // The early-user Quality grant stays with the company on Operate.
-    expect(lostOnChange("expand", "operate", [{ agent: "quality" }]).agents).toEqual(["Prospector"]);
-    // An agent that isn't released is nothing to lose.
-    releaseAgentForTests("prospector", false);
+    // Prospector is on Operate and Expand (December 18, 2026): moving from Expand to Operate keeps it.
     expect(lostOnChange("expand", "operate").agents).toEqual(["Quality"]);
+    // The early-user Quality grant stays with the company on Operate.
+    expect(lostOnChange("expand", "operate", [{ agent: "quality" }]).agents).toEqual([]);
+    // Moving to Launch gives Prospector up; an agent that isn't released is nothing to lose.
+    expect(lostOnChange("operate", "essentials").agents).toContain("Prospector");
+    releaseAgentForTests("prospector", false);
+    expect(lostOnChange("operate", "essentials").agents).not.toContain("Prospector");
     // Features that aren't built aren't listed.
     expect(lostOnChange("expand", "operate").features).not.toContain("Customer portal");
   });
@@ -60,6 +61,7 @@ describe("what a move down changes", () => {
       ["Retention", 2],
       ["Marketing", 0],
       ["Care", 0],
+      ["Prospector", 0],
     ]);
     expect(effects!.limits.find((row) => row.resource === "active_cleaners")).toMatchObject({ used: 7, limit: 5, over: 2 });
     expect(effects!.lines).toContain("Retention isn't part of Launch: it stops taking on new work. Its 2 open tasks stay where they are for a person to finish. Its records stay readable and exportable.");

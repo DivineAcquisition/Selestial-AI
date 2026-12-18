@@ -3,7 +3,7 @@
  *
  * The plan policy every screen and server check reads (docs/billing/plan-access-matrix.md): what each agent is on each plan,
  * where an excluded agent can be reached (the cheapest plan anyone can buy today, or a waitlist with no price), what a
- * company with no verified plan gets when a plan is required (nothing), Prospector on Expand alone, and which
+ * company with no verified plan gets when a plan is required (nothing), Prospector on Operate and Expand, and which
  * operations a plan decides. The expected outcomes are written out by hand, not read from the catalog, so a catalog
  * mistake fails here.
  */
@@ -22,15 +22,15 @@ const LAUNCHED: Releases = { essentials: "public", operate: "public", expand: "w
 const BEFORE_LAUNCH: Releases = { essentials: "internal_testing", operate: "public", expand: "waitlist", enterprise: "waitlist" };
 
 type Row = Partial<Record<AgentId, AgentState>>;
-/** Each plan's answer for every agent, with Launch on sale and Expand waitlisted (December 14, 2026). Prospector is released (December 17, 2026), on Expand alone. */
+/** Each plan's answer for every agent, with Launch on sale and Expand waitlisted (December 14, 2026). Prospector is released on Operate and Expand (December 18, 2026). */
 const EXPECTED: Record<PlanId, Row> = {
-  recruiter: { recruiter: "included", sales: "upgrade", dispatch: "upgrade", retention: "upgrade", "customer-care": "upgrade", marketing: "upgrade", quality: "waitlist", prospector: "waitlist" },
-  essentials: { recruiter: "included", sales: "included", dispatch: "included", retention: "upgrade", "customer-care": "upgrade", marketing: "upgrade", quality: "waitlist", prospector: "waitlist" },
-  operate: { recruiter: "included", sales: "included", dispatch: "included", retention: "included", "customer-care": "included", marketing: "included", quality: "waitlist", prospector: "waitlist" },
+  recruiter: { recruiter: "included", sales: "upgrade", dispatch: "upgrade", retention: "upgrade", "customer-care": "upgrade", marketing: "upgrade", quality: "waitlist", prospector: "upgrade" },
+  essentials: { recruiter: "included", sales: "included", dispatch: "included", retention: "upgrade", "customer-care": "upgrade", marketing: "upgrade", quality: "waitlist", prospector: "upgrade" },
+  operate: { recruiter: "included", sales: "included", dispatch: "included", retention: "included", "customer-care": "included", marketing: "included", quality: "waitlist", prospector: "included" },
   expand: { recruiter: "included", sales: "included", dispatch: "included", retention: "included", "customer-care": "included", marketing: "included", quality: "included", prospector: "included" },
 };
 /** The plan named for each "upgrade" or "waitlist" answer, by hand. */
-const TARGET: Partial<Record<AgentId, string>> = { sales: "essentials", dispatch: "essentials", retention: "operate", "customer-care": "operate", marketing: "operate", quality: "expand", prospector: "expand" };
+const TARGET: Partial<Record<AgentId, string>> = { sales: "essentials", dispatch: "essentials", retention: "operate", "customer-care": "operate", marketing: "operate", quality: "expand", prospector: "operate" };
 
 describe("what each agent is on each plan", () => {
   for (const plan of Object.keys(EXPECTED) as PlanId[]) {
@@ -102,11 +102,15 @@ describe("operations", () => {
 describe("Prospector", () => {
   afterEach(() => resetAgentReleasesForTests());
 
-  it("is Expand's alone, also for an Operate company that subscribed before the change (the Owner's decision of December 14, 2026)", async () => {
-    expect(companyIncludesAgent("operate", [], "prospector")).toBe(false);
+  it("is on Operate and Expand, never Launch or Recruiter, with no grant recorded (the Owner's decision of December 18, 2026)", async () => {
+    expect(companyIncludesAgent("operate", [], "prospector")).toBe(true);
     expect(companyIncludesAgent("expand", [], "prospector")).toBe(true);
-    expect(agentAccessFor({ plan: "operate" }, "prospector", true, { releases: LAUNCHED })).toMatchObject({ state: "waitlist", plan: { id: "expand", monthlyCents: null } });
-    // An Operate subscription from long before, synced: no grant is recorded.
+    expect(companyIncludesAgent("essentials", [], "prospector")).toBe(false);
+    expect(companyIncludesAgent("recruiter", [], "prospector")).toBe(false);
+    expect(agentAccessFor({ plan: "operate" }, "prospector", true, { releases: LAUNCHED })).toMatchObject({ state: "included", executable: true });
+    // Launch reaches it through Operate, the cheapest plan on sale; Expand's internal price is never named.
+    expect(agentAccessFor({ plan: "essentials" }, "prospector", true, { releases: LAUNCHED })).toMatchObject({ state: "upgrade", plan: { id: "operate" } });
+    // Access comes from the plan itself: an Operate subscription synced records no agent grant.
     const t = start();
     const { companyId } = await company(t, "owner-a", "Alpha Cleaning");
     billing.seed(companyId, { plan: "operate", grant: 1000, startedAt: 1 });

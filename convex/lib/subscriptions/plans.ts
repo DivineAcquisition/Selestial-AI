@@ -315,7 +315,7 @@ export function cardHighlights(plan: CorePlanId): Highlight[] {
   ];
 }
 
-/** Agents named on a card as coming soon (Prospector on Expand, the Owner's decision of December 14, 2026). */
+/** Agents named on a card as coming soon: none since Prospector's general release on Operate and Expand (December 18, 2026). */
 export function comingSoonAgents(plan: PlanId): { id: AgentId; name: string }[] {
   return planAgents(plan).filter((agent) => !agent.released).map(({ id, name }) => ({ id, name }));
 }

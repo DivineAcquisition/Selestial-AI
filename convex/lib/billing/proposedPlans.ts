@@ -4,7 +4,7 @@
  * pricing page, or applied to an existing subscription: the live catalog decides what every company has today.
  *
  * Since the Owner's pricing brief (December 2026) the live catalog has absorbed the proposal: Essentials is a plan id
- * with its three agents and 1,500 credits, Operate keeps six released agents, and Expand keeps all eight (Prospector released December 17, 2026) with
+ * with its three agents and 1,500 credits, Operate has seven released agents (Prospector joined it December 18, 2026), and Expand keeps all eight with
  * its approved 10,000 credits, provisionally, until its consumption costs are validated. Each row reads the live catalog,
  * so the two can't drift, and `auditProposal` reports whatever still differs instead of papering over it.
  */
@@ -37,8 +37,8 @@ const liveAgents = (plan: PlanId): AgentId[] => AGENT_IDS.filter((agent) => AGEN
 export const PROPOSED_PLANS: readonly ProposedPlan[] = [
   // Sales, Recruiter and Dispatch (the Owner's pricing brief, December 2026), with client inbox triage as a plan feature.
   { id: "essentials", name: "Launch", monthlyCents: PLANS.essentials.monthlyCents, agentCount: 3, agents: liveAgents("essentials"), monthlyCredits: 1_500, creditsStatus: "approved", liveCredits: LIVE_CREDITS.essentials ?? null },
-  // Six released agents, and Prospector coming soon (the Owner's decision of December 12, 2026).
-  { id: "operate", name: "Operate", monthlyCents: PLANS.operate.monthlyCents, agentCount: 6, agents: liveAgents("operate"), monthlyCredits: 5_000, creditsStatus: "approved", liveCredits: LIVE_CREDITS.operate ?? null },
+  // Seven released agents: Prospector joined Operate at its general release (the Owner's decision of December 18, 2026).
+  { id: "operate", name: "Operate", monthlyCents: PLANS.operate.monthlyCents, agentCount: 7, agents: liveAgents("operate"), monthlyCredits: 5_000, creditsStatus: "approved", liveCredits: LIVE_CREDITS.operate ?? null },
   // Every agent: eight released, Prospector since December 17, 2026. 10,000 credits kept provisionally (the Owner, December 2026).
   { id: "expand", name: "Expand", monthlyCents: PLANS.expand.monthlyCents, agentCount: 8, agents: liveAgents("expand"), monthlyCredits: 10_000, creditsStatus: "provisional", liveCredits: LIVE_CREDITS.expand ?? null },
 ];

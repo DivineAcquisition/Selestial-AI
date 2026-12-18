@@ -77,7 +77,7 @@ const WRITES = {
   prospector: (s: Awaited<ReturnType<typeof onPlan>>) => s.as.mutation(api.prospector.start, { companyId: s.companyId }),
 } as const;
 
-/** Written out by hand: which plans may change each workspace's records today. Prospector is released, on Expand alone. */
+/** Written out by hand: which plans may change each workspace's records today. Prospector is released on Operate and Expand. */
 const EXPECTED: Record<keyof typeof WRITES, Record<Plan, boolean>> = {
   retention: { recruiter: false, essentials: false, operate: true, expand: true },
   care: { recruiter: false, essentials: false, operate: true, expand: true },
@@ -86,7 +86,7 @@ const EXPECTED: Record<keyof typeof WRITES, Record<Plan, boolean>> = {
   marketing: { recruiter: false, essentials: false, operate: true, expand: true },
   googleAds: { recruiter: false, essentials: false, operate: true, expand: true },
   creative: { recruiter: false, essentials: false, operate: true, expand: true },
-  prospector: { recruiter: false, essentials: false, operate: false, expand: true },
+  prospector: { recruiter: false, essentials: false, operate: true, expand: true },
 };
 
 /** A refusal because of the plan or the agent's release, as opposed to anything the write itself goes on to say. */
@@ -117,7 +117,8 @@ describe("each plan against each agent workspace", () => {
         if (EXPECTED[name][plan]) expect(result, `${plan} → ${name}`).toBe("allowed");
         else expect(result, `${plan} → ${name}`).not.toBe("allowed");
       }
-    });
+      // Eight writes against a fresh backend: the first plan's run also loads every module, so it gets more than 5 seconds.
+    }, 30_000);
   }
 
   it("Launch runs the business: clients, properties, cleaners and a scheduled visit, and reads what it can't change", async () => {
@@ -130,11 +131,13 @@ describe("each plan against each agent workspace", () => {
     await s.as.query(api.quality.overview, { companyId: s.companyId });
   });
 
-  it("a verified Quality bonus on Operate opens Quality and nothing else", async () => {
-    const s = await onPlan("operate");
+  it("a verified Quality bonus opens Quality and nothing else", async () => {
+    // On Launch, so that agents Operate includes (Prospector, since December 18, 2026) stay closed.
+    const s = await onPlan("essentials");
     await s.t.run((ctx) => ctx.db.patch(s.companyId, { agentBonuses: [{ agent: "quality", reason: "early_user", since: NOW }] }));
     expect(await outcome(WRITES.quality(s))).toBe("allowed");
     expect(await outcome(WRITES.prospector(s))).not.toBe("allowed");
+    expect(await outcome(WRITES.retention(s))).not.toBe("allowed");
   });
 
   it("a write that winds work down stays open on a plan without the agent", async () => {

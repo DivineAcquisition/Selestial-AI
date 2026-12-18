@@ -9,9 +9,21 @@ How it is built: `02-architecture.md`. What was verified: `03-verification.md`. 
 ## Where it stands
 
 **Released on December 17, 2026**, by the Owner's decision. It had been held as coming soon since December 7.
+**General release on December 18, 2026:** on **Operate and Expand** (not Launch or Recruiter), with no price change.
 
-- **The backend.** `AGENT_PROFILES.prospector.built` is true (`convex/lib/departments.ts`), so the billing catalog
-  releases it on Expand. Its functions run for companies whose plan includes it.
+- **The backend.** `AGENT_PROFILES.prospector.built` is true (`convex/lib/departments.ts`), and
+  `AGENT_CATALOG.prospector.plans` is `["operate", "expand"]`. Its functions run for companies whose plan includes it.
+- **Nothing dormant revives** (`GENERAL_RELEASE_AT` in `convex/lib/prospector/spec.ts`). A research batch queued before
+  the release is cancelled when the worker reaches it. An email prepared or approved before it waits for a fresh
+  approval. A first-email review approved before it doesn't carry over. Only test backends could hold such work, since
+  production refused every Prospector write until the release.
+- **Industry presets.** Offices, property managers, apartment communities, medical offices, dental practices, gyms,
+  daycare and childcare, schools and community buildings, restaurants, retail, dealerships, warehouses, industrial
+  facilities, hotels, short-term rental operators, places of worship and coworking spaces, plus the Owner's own
+  categories.
+- **Reply readings.** The rules reader adds four finer readings: *already has a cleaning provider* and *contract renews
+  later* (cool down like a no or a not-now), *not the right contact* (stops, a person decides who to write to) and
+  *complaint* (opted out at once, and a person reads it; Prospector never answers a complaint).
 - **The app.** Its sidebar entry and four tabs open their screens; Settings › Gmail offers the Outreach purpose again;
   Chat has Prospector starters.
 - **The public site.** `/agents/prospector` is a released agent page. It says plainly that verified-address lookups and
