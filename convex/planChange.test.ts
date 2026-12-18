@@ -8,7 +8,7 @@ import { company, NOW, person, start, staffWith, type T } from "../tests/harness
 import { billing } from "../tests/setupBilling";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import { lostOnChange, releaseAgentForTests } from "./lib/billing/catalog";
+import { lostOnChange, releaseAgentForTests, resetAgentReleasesForTests } from "./lib/billing/catalog";
 
 const ADMIN = { subject: "staff-admin", email: "staff-admin@example.com", name: "Staff Admin" };
 const sync = (t: T, companyId: Id<"companies">) => t.action(internal.billing.syncCompany, { companyId });
@@ -26,17 +26,18 @@ describe("what a move down changes", () => {
   });
   afterEach(() => {
     vi.useRealTimers();
-    releaseAgentForTests("prospector", false);
+    resetAgentReleasesForTests();
   });
 
   it("lists only what the company can use today", () => {
-    // Prospector is on Expand alone but unreleased: nothing to lose.
+    // Prospector is on Operate and Expand (December 18, 2026): moving from Expand to Operate keeps it.
     expect(lostOnChange("expand", "operate").agents).toEqual(["Quality"]);
     // The early-user Quality grant stays with the company on Operate.
     expect(lostOnChange("expand", "operate", [{ agent: "quality" }]).agents).toEqual([]);
-    // Once Prospector is released, moving down gives it up.
-    releaseAgentForTests("prospector");
-    expect(lostOnChange("expand", "operate").agents).toEqual(["Quality", "Prospector"]);
+    // Moving to Launch gives Prospector up; an agent that isn't released is nothing to lose.
+    expect(lostOnChange("operate", "essentials").agents).toContain("Prospector");
+    releaseAgentForTests("prospector", false);
+    expect(lostOnChange("operate", "essentials").agents).not.toContain("Prospector");
     // Features that aren't built aren't listed.
     expect(lostOnChange("expand", "operate").features).not.toContain("Customer portal");
   });
@@ -60,6 +61,7 @@ describe("what a move down changes", () => {
       ["Retention", 2],
       ["Marketing", 0],
       ["Care", 0],
+      ["Prospector", 0],
     ]);
     expect(effects!.limits.find((row) => row.resource === "active_cleaners")).toMatchObject({ used: 7, limit: 5, over: 2 });
     expect(effects!.lines).toContain("Retention isn't part of Launch: it stops taking on new work. Its 2 open tasks stay where they are for a person to finish. Its records stay readable and exportable.");

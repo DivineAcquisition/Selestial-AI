@@ -84,3 +84,24 @@ export async function reply(token: string, reviewName: string, comment: string, 
 export async function setNotifications(token: string, account: string, topic: string, fetcher?: Fetch): Promise<void> {
   await googleCall(`${NOTIFY}/${account}/notificationSetting?updateMask=pubsubTopic,notificationTypes`, token, { method: "PATCH", body: { name: `${account}/notificationSetting`, pubsubTopic: topic, notificationTypes: ["NEW_REVIEW", "UPDATED_REVIEW"] }, fetcher });
 }
+
+export type LocalPost = { name: string; summary?: string; createTime?: string; searchUrl?: string; state?: string };
+
+/**
+ * Marketing's update post on a location (docs/marketing/02-execution.md): one STANDARD post with its text, an
+ * optional photo and a "Learn more" link. Only for a post a person approved, exactly as approved.
+ */
+export async function createLocalPost(token: string, parent: string, post: { summary: string; photoUrl?: string; url?: string }, fetcher?: Fetch): Promise<LocalPost> {
+  if (!/^accounts\/\d+\/locations\/\d+$/.test(parent)) throw new GoogleError("invalid", "That is not a Business Profile location.");
+  const body: Record<string, unknown> = { languageCode: "en-US", summary: post.summary.slice(0, 1500), topicType: "STANDARD" };
+  if (post.photoUrl) body.media = [{ mediaFormat: "PHOTO", sourceUrl: post.photoUrl }];
+  if (post.url) body.callToAction = { actionType: "LEARN_MORE", url: post.url };
+  return googleCall<LocalPost>(`${REVIEWS}/${parent}/localPosts`, token, { method: "POST", body, fetcher });
+}
+
+/** The location's recent posts, newest first: how a post whose answer was lost is found instead of posted twice. */
+export async function recentLocalPosts(token: string, parent: string, fetcher?: Fetch): Promise<LocalPost[]> {
+  if (!/^accounts\/\d+\/locations\/\d+$/.test(parent)) throw new GoogleError("invalid", "That is not a Business Profile location.");
+  const body = await googleCall<{ localPosts?: LocalPost[] }>(`${REVIEWS}/${parent}/localPosts?pageSize=20`, token, { fetcher });
+  return body.localPosts ?? [];
+}

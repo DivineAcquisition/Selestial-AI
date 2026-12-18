@@ -44,6 +44,7 @@ export const NOTICE_EVENT_TYPES = new Set([
   "retention.reported",
   "recruiter.reported",
   "customer-care.reported",
+  "marketing.reported",
   // The same, when the agent runtime acted at Act and notify me (convex/agents/runtime/gate.ts).
   "agent_runtime.acted_reported",
   // HighLevel stopped working (convex/highlevel.ts).
@@ -274,7 +275,8 @@ export async function noticesForEvent(ctx: MutationCtx, event: Recorded): Promis
     case "sales.reported":
     case "retention.reported":
     case "recruiter.reported":
-    case "customer-care.reported": {
+    case "customer-care.reported":
+    case "marketing.reported": {
       if (event.actor.kind !== "agent") return;
       const data = event.data ?? {};
       // A step that didn't go through moves its case to Needs attention, which sends its own notice.

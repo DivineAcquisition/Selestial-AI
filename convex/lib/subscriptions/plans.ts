@@ -315,7 +315,7 @@ export function cardHighlights(plan: CorePlanId): Highlight[] {
   ];
 }
 
-/** Agents named on a card as coming soon (Prospector on Expand, the Owner's decision of December 14, 2026). */
+/** Agents named on a card as coming soon: none since Prospector's general release on Operate and Expand (December 18, 2026). */
 export function comingSoonAgents(plan: PlanId): { id: AgentId; name: string }[] {
   return planAgents(plan).filter((agent) => !agent.released).map(({ id, name }) => ({ id, name }));
 }
@@ -348,7 +348,8 @@ const no: Cell = { kind: "not_included" };
 const openPlan = (plan: CorePlanId, states: Partial<Record<CorePlanId, ReleaseState>>) => (states[plan] ?? RELEASE_DEFAULTS[plan]) === "public";
 
 /**
- * An agent's cell. Prospector, unreleased, reads "coming soon" wherever its plan lists it; Quality, released, reads included
+ * An agent's cell. An unreleased agent reads "coming soon" wherever its plan lists it (none since Prospector's release on
+ * December 18, 2026); Quality, released, reads included
  * on Expand rather than "planned", and "—" on Operate with a footnote for early-user companies (the Owner's decisions of
  * December 12, 2026).
  */

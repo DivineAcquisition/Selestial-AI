@@ -4,7 +4,7 @@
  * Every provider and website here is a fixture on a `.example` domain (tests/prospectorFixtures.ts): no test reaches
  * Hunter, Apollo, a real website or a real person. Billing runs against the Autumn stand-in and the test rate card.
  */
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
@@ -21,12 +21,13 @@ import { setProspectorTransportForTests } from "./lib/prospector/providers/trans
 import { seal } from "./lib/recruiter/secrets";
 import { fakeGoogle } from "../tests/fakeGoogle";
 import { blankSpec } from "./lib/services/spec";
+import { GENERAL_RELEASE_AT, SEGMENT_DEFS, SEGMENTS } from "./lib/prospector/spec";
 
 const AREAS = ["78701", "78702", "78703"];
 
-async function setup(t: T, subject = "owner-p", name = "Juniper Commercial Cleaning") {
+async function setup(t: T, subject = "owner-p", name = "Juniper Commercial Cleaning", plan: "operate" | "expand" | "essentials" | "recruiter" = "expand") {
   const owner = await company(t, subject, name);
-  billing.seed(owner.companyId, { plan: "expand", grant: 1000 });
+  billing.seed(owner.companyId, { plan, grant: 1000 });
   await t.action(internal.billing.syncCompany, { companyId: owner.companyId });
   await t.run(async (ctx) => {
     const row = (await ctx.db.get(owner.companyId))!;
@@ -75,10 +76,8 @@ async function settle(t: T, runId: Id<"prospectorRuns">) {
   throw new Error("The batch never settled.");
 }
 
-// Prospector is coming soon (the Owner's decision of December 7, 2026): its workflows are tested as they will run once
-// released. The last end-to-end test checks that, unreleased, it starts and sends nothing.
-beforeAll(() => releaseAgentForTests("prospector"));
-afterAll(() => releaseAgentForTests("prospector", false));
+// Prospector is released (December 17, 2026). The "while not released" tests hold it back for themselves only, to
+// keep the release gate tested: an agent that is not released starts and sends nothing.
 
 async function orgNamed(t: T, companyId: Id<"companies">, name: string) {
   return t.run(async (ctx) => (await ctx.db.query("prospectorOrganizations").collect()).find((row) => row.companyId === companyId && row.name === name) ?? null);
@@ -359,6 +358,36 @@ describe("Prospector", () => {
     expect(fx.calls.some((call) => call.includes("companies/find"))).toBe(false);
     const receipts = await t.run((ctx) => ctx.db.query("prospectorReceipts").collect());
     expect(receipts).toHaveLength(0);
+  });
+
+  it("offers a preset for each kind of commercial business it is sold to, each with buyers, angles and search words", async () => {
+    const labels = SEGMENTS.map((key) => SEGMENT_DEFS[key].label);
+    for (const label of ["Offices", "Property managers", "Apartment communities", "Medical offices", "Dental practices", "Gyms and studios", "Daycare and childcare", "Schools and community buildings", "Restaurants and cafés", "Retail and shopping centers", "Dealerships", "Warehouses and distribution", "Short-term rental operators", "Places of worship", "Coworking spaces", "Industrial and other facilities"]) {
+      expect(labels).toContain(label);
+    }
+    for (const key of SEGMENTS) {
+      expect(SEGMENT_DEFS[key].roles.length, key).toBeGreaterThan(0);
+      expect(SEGMENT_DEFS[key].angles.length, key).toBeGreaterThan(0);
+      expect(SEGMENT_DEFS[key].keywords.length, key).toBeGreaterThan(0);
+    }
+    // Onboarding lists every preset.
+    const s = await setup(t);
+    const view = await s.as.query(api.prospector.onboarding, { companyId: s.companyId });
+    expect(view.segments.map((row) => row.key)).toEqual([...SEGMENTS]);
+  });
+
+  it("opens on Operate and Expand, and on Launch or Recruiter says which plan includes it", async () => {
+    for (const [plan, subject] of [["operate", "owner-op"], ["expand", "owner-ex"]] as const) {
+      const s = await setup(t, subject, `${plan} Cleaning`, plan);
+      expect(await s.as.query(api.prospector.onboarding, { companyId: s.companyId }), plan).toMatchObject({ workspace: { ok: true } });
+      await s.as.mutation(api.prospector.start, { companyId: s.companyId });
+    }
+    // Recruiter-only companies are refused the same way (planPolicy.test.ts); Launch is the plan a cleaning company moves up from.
+    for (const [plan, subject] of [["essentials", "owner-la"]] as const) {
+      const s = await setup(t, subject, `${plan} Cleaning`, plan);
+      expect(await s.as.query(api.prospector.onboarding, { companyId: s.companyId }), plan).toMatchObject({ workspace: { ok: false, code: "plan" } });
+      expect(await refusal(s.as.mutation(api.prospector.start, { companyId: s.companyId })), plan).toMatch(/Prospector isn't part of/);
+    }
   });
 
   it("previews a change that widens the strategy, and only the Owner can apply it", async () => {
@@ -1254,6 +1283,35 @@ describe("Prospector · sending from the company's own mailbox", () => {
     expect(google.state.sent).toHaveLength(2);
   });
 
+  it("opts a complaint out at once and gives it to a person, and stops for a provider they already have and a wrong contact", async () => {
+    twoOffices();
+    const s = await setup(t);
+    const { runId } = await confirm(s);
+    await settle(t, runId);
+    await connectOutreach(s);
+    await approveAll(s);
+    await sendDue();
+    const mapleKey = (await threadOf("Maple Offices")).sequence.replyKey;
+    const cedarKey = (await threadOf("Cedar Suites")).sequence.replyKey;
+
+    expect(await replyTo(mapleKey, "How did you get my email? This is spam.")).toMatchObject({ category: "complaint" });
+    const maple = await threadOf("Maple Offices");
+    expect(maple.org.stage).toBe("do_not_contact");
+    expect(maple.sequence.state).toBe("stopped");
+    expect(await t.run((ctx) => ctx.db.query("suppressions").collect())).toEqual([expect.objectContaining({ address: "jordan.reyes@maple-offices.example" })]);
+    expect((await openTasks()).map((task) => task.title)).toEqual(["Maple Offices: a complaint"]);
+
+    expect(await replyTo(cedarKey, "We already have a cleaning company we're happy with.", { from: "Avery Kim <avery.kim@cedar-suites.example>", subject: "Re: Cleaning for Cedar Suites" })).toMatchObject({ category: "has_provider" });
+    const cedar = await threadOf("Cedar Suites");
+    expect(cedar.sequence).toMatchObject({ state: "stopped", stopReason: "declined" });
+    expect(cedar.org.coolDownUntil! - Date.now()).toBeGreaterThan(89 * 24 * 60 * 60 * 1000);
+    // Nothing went to Sales, and no follow-up goes to either.
+    expect(await opportunities()).toHaveLength(0);
+    vi.setSystemTime(Date.now() + 10 * 24 * 60 * 60 * 1000);
+    await sendDue();
+    expect(google.state.sent).toHaveLength(2);
+  });
+
   it("reads the outreach mailbox only for its own threads and buyers, and a bounce there ends the thread", async () => {
     twoOffices();
     const s = await setup(t);
@@ -1602,7 +1660,7 @@ describe("Prospector · sending from the company's own mailbox", () => {
     expect(google.state.sent[1]!.threadId).toBe("t");
   });
 
-  it("while coming soon: starts nothing, sends nothing, not even an email approved before, and offers early access instead", async () => {
+  it("while not released: starts nothing and sends nothing, not even an email approved before", async () => {
     const s = await mapleReady("broader");
     releaseAgentForTests("prospector", false);
     try {
@@ -1613,18 +1671,48 @@ describe("Prospector · sending from the company's own mailbox", () => {
       expect(google.state.sent).toHaveLength(0);
       expect((await threadOf("Maple Offices")).messages[0]!.state).toBe("queued");
       expect(await refusal(s.as.mutation(api.prospector.findMore, { companyId: s.companyId }))).toMatch(/not released yet/);
-      // Another company can't start it, and can ask for early access, which turns nothing on.
+      // Another company can't start it.
       const other = await setup(t, "owner-q", "Cedar Facility Services");
       expect(await refusal(other.as.mutation(api.prospector.start, { companyId: other.companyId }))).toMatch(/not released yet/);
-      await other.as.mutation(api.agentAccess.request, { companyId: other.companyId, agent: "prospector", uses: [] });
-      expect(await other.as.query(api.agentAccess.mine, { companyId: other.companyId, agent: "prospector" })).toMatchObject({ requested: true, mine: true });
       expect(await other.as.query(api.prospector.onboarding, { companyId: other.companyId })).toMatchObject({ status: "not_started", workspace: { ok: false, code: "not_released" } });
     } finally {
       releaseAgentForTests("prospector");
     }
   });
 
-  it("while coming soon: a thread already going writes no follow-up and files no approval", async () => {
+  it("at the general release: an email and a review from before it wait for a fresh approval, and an old batch isn't resumed", async () => {
+    const s = await mapleReady("broader");
+    // Make Maple's first email, its approval and the company's first-email review older than the release.
+    const before = GENERAL_RELEASE_AT - 7 * 24 * 60 * 60_000;
+    const maple = await threadOf("Maple Offices");
+    await t.run(async (ctx) => {
+      await ctx.db.patch(maple.messages[0]!._id, { createdAt: before, approvedAt: before });
+      const settings = (await ctx.db.query("prospectorSettings").collect()).find((row) => row.companyId === s.companyId)!;
+      await ctx.db.patch(settings._id, { firstEmailApprovedAt: before });
+    });
+    vi.setSystemTime(Date.now() + 61 * 60_000);
+    await sendDue();
+    // Nothing went: the email waits for a new approval, which is also the company's first-email review.
+    expect(google.state.sent).toHaveLength(0);
+    expect(await pendingApprovals()).toHaveLength(1);
+    await approveAll(s);
+    await sendDue();
+    expect(google.state.sent).toHaveLength(1);
+    expect((await threadOf("Maple Offices")).messages[0]).toMatchObject({ state: "sent" });
+
+    // A research batch queued before the release is cancelled when the worker reaches it, and nothing is charged.
+    const runId = await t.run(async (ctx) => {
+      const run = (await ctx.db.query("prospectorRuns").collect()).find((row) => row.companyId === s.companyId)!;
+      const { _id, _creationTime, ...rest } = run;
+      void _id;
+      void _creationTime;
+      return ctx.db.insert("prospectorRuns", { ...rest, status: "queued", queuedAt: before, startedAt: undefined, finishedAt: undefined, leaseUntil: undefined, steps: rest.steps.map((step) => ({ ...step, state: "waiting" as const })) });
+    });
+    expect(await t.mutation(internal.prospectorWork.plan, { runId })).toBeNull();
+    expect(await t.run((ctx) => ctx.db.get(runId))).toMatchObject({ status: "cancelled", result: expect.stringMatching(/queued before Prospector's general release/) });
+  });
+
+  it("while not released: a thread already going writes no follow-up and files no approval", async () => {
     const { s } = await mapleWrittenTo("broader");
     await askFirst(s, "prospector.send_follow_up");
     releaseAgentForTests("prospector", false);

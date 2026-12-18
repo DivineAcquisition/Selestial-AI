@@ -26,6 +26,7 @@ import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { CHANNEL_WORDS, CHANNELS, STAGES, type Channel, type Stage } from "../../../../convex/lib/marketing/spec";
 import { MarketingChat } from "./chat";
+import { RunInGoogleAds } from "./execution";
 import { LaunchPackageView, RecordLaunch } from "./launch";
 import { ReportedResults } from "./reported";
 import { CampaignReviews } from "./reviews";
@@ -423,6 +424,7 @@ function LaunchTab({ detail, campaignId, timezone }: { detail: CampaignDetail; c
           You&apos;re working on a newer draft. This package is from approved version {detail.approved.number}; approve the new version to change it.
         </p>
       ) : null}
+      {detail.package.channel === "google_search" && c.state !== "ended" && c.state !== "archived" ? <RunInGoogleAds campaignId={campaignId} approved={detail.approved.same} /> : null}
       <LaunchPackageView pkg={detail.package} campaignId={campaignId} versionId={detail.approved.id} />
       {c.state !== "ended" && c.state !== "archived" ? <RecordLaunch campaignId={campaignId} pkg={detail.package} launch={c.launch} canEdit={canEdit} timezone={timezone} /> : null}
       {c.state === "launched" && canEdit ? (

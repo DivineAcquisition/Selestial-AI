@@ -1,9 +1,15 @@
-import { redirect } from "next/navigation";
+import type { Metadata } from "next";
+import { Suspense } from "react";
 
-/**
- * Prospector is coming soon (the Owner's decision of December 7, 2026), so its Conversations page leads to the coming-soon
- * page. At release this page renders <ProspectorConversationsScreen /> from @/components/app/prospector/conversations, inside <Suspense>.
- */
+import { ProspectorConversationsScreen } from "@/components/app/prospector/conversations";
+
+export const metadata: Metadata = { title: "Conversations · Prospector" };
+
+/** Prospector is released (docs/prospector/04-launch.md). */
 export default function Page() {
-  redirect("/app/agents/prospector");
+  return (
+    <Suspense>
+      <ProspectorConversationsScreen />
+    </Suspense>
+  );
 }

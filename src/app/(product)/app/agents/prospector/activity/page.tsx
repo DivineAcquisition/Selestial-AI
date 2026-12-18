@@ -1,9 +1,15 @@
-import { redirect } from "next/navigation";
+import type { Metadata } from "next";
+import { Suspense } from "react";
 
-/**
- * Prospector is coming soon (the Owner's decision of December 7, 2026), so its Activity page leads to the coming-soon
- * page. At release this page renders <ProspectorActivityScreen /> from @/components/app/prospector/activity, inside <Suspense>.
- */
+import { ProspectorActivityScreen } from "@/components/app/prospector/activity";
+
+export const metadata: Metadata = { title: "Activity · Prospector" };
+
+/** Prospector is released (docs/prospector/04-launch.md). */
 export default function Page() {
-  redirect("/app/agents/prospector");
+  return (
+    <Suspense>
+      <ProspectorActivityScreen />
+    </Suspense>
+  );
 }

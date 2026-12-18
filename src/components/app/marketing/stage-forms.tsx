@@ -328,7 +328,7 @@ export function ChannelStage(props: StageProps) {
       ) : null}
       {daily !== undefined && v.channel !== "organic" ? (
         <p className="text-sm text-muted-foreground">
-          About <span className="font-semibold text-strong">{dollars(daily * 30)}</span> over 30 days{days ? `, or ${dollars(daily * days)} for the ${days} days planned` : ""}. Selestial never sets or spends this: you enter it in the ad platform yourself.
+          About <span className="font-semibold text-strong">{dollars(daily * 30)}</span> over 30 days{days ? `, or ${dollars(daily * days)} for the ${days} days planned` : ""}. Nothing is spent here: it is spent only once the campaign runs, in your ad account or inside an ad-spend authorization the Owner gives.
         </p>
       ) : null}
       <Field label="Notes for whoever launches it">

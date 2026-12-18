@@ -8,21 +8,29 @@ How it is built: `02-architecture.md`. What was verified: `03-verification.md`. 
 
 ## Where it stands
 
-**Coming soon.** By the Owner's decision of December 7, 2026, Prospector is not released. The build stays in the product, switched off:
+**Released on December 17, 2026**, by the Owner's decision. It had been held as coming soon since December 7.
+**General release on December 18, 2026:** on **Operate and Expand** (not Launch or Recruiter), with no price change.
 
-- **The backend.** `AGENT_PROFILES.prospector.built` is false (`convex/lib/departments.ts`), so the billing catalog treats it as not released. Every Prospector function refuses with "not released yet": onboarding, research, sending, replies and Chat. No plan or purchase turns it on. An email approved before the switch stays unsent (`convex/prospector.test.ts`, "while coming soon").
-- **The app.** Its name in the sidebar opens a coming-soon page with an early-access request (`src/lib/app/coming-soon.ts`), and its four tab addresses lead there. Settings › Gmail no longer offers the Outreach purpose, and Chat offers no Prospector starters.
-- **The public site.** `/agents/prospector` says "Coming soon", with the same words as the in-app page. The Help page "Let Prospector open commercial conversations" is kept as a draft.
-- **Still on, on purpose.** The opt-out page for recipients (`/p/unsubscribe`) keeps working, whatever the release state.
-- **Its tests.** They switch Prospector on for their own file with `releaseAgentForTests` (`convex/lib/billing/catalog.ts`), so the workflows stay tested as they will run.
-
-**To release it:**
-
-1. Set `built: true`.
-2. In `src/lib/app/navigation.ts`, mark the overview and tabs `LIVE` and add `workflow: "built"`.
-3. Remove `COMING_SOON.prospector`, take `"prospector"` out of `PLANNED_AGENT_IDS`, and delete its `SOON_EXTRAS` entry. Then move that entry back into the public site's released list with `status: "live"`.
-4. Point the five pages under `src/app/(product)/app/agents/prospector` back at their screens. Each page says which one.
-5. Publish the Help page, restore its Chat starters, and update the tests that name the released agents.
+- **The backend.** `AGENT_PROFILES.prospector.built` is true (`convex/lib/departments.ts`), and
+  `AGENT_CATALOG.prospector.plans` is `["operate", "expand"]`. Its functions run for companies whose plan includes it.
+- **Nothing dormant revives** (`GENERAL_RELEASE_AT` in `convex/lib/prospector/spec.ts`). A research batch queued before
+  the release is cancelled when the worker reaches it. An email prepared or approved before it waits for a fresh
+  approval. A first-email review approved before it doesn't carry over. Only test backends could hold such work, since
+  production refused every Prospector write until the release.
+- **Industry presets.** Offices, property managers, apartment communities, medical offices, dental practices, gyms,
+  daycare and childcare, schools and community buildings, restaurants, retail, dealerships, warehouses, industrial
+  facilities, hotels, short-term rental operators, places of worship and coworking spaces, plus the Owner's own
+  categories.
+- **Reply readings.** The rules reader adds four finer readings: *already has a cleaning provider* and *contract renews
+  later* (cool down like a no or a not-now), *not the right contact* (stops, a person decides who to write to) and
+  *complaint* (opted out at once, and a person reads it; Prospector never answers a complaint).
+- **The app.** Its sidebar entry and four tabs open their screens; Settings › Gmail offers the Outreach purpose again;
+  Chat has Prospector starters.
+- **The public site.** `/agents/prospector` is a released agent page. It says plainly that verified-address lookups and
+  sending switch on as Selestial's provider approvals complete.
+- **The Help page** "Let Prospector open commercial conversations" is published.
+- **Its tests** keep the not-released gate tested by holding Prospector back for those tests only
+  (`releaseAgentForTests("prospector", false)` in `convex/lib/billing/publicCatalog.ts`).
 
 The build is complete and tested end to end against fixtures. It runs on the existing stack (Next.js, Clerk, Convex, Autumn billing, the coss/Base UI design system), and adds no database, CRM or deployment.
 

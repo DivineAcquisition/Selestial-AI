@@ -16,9 +16,15 @@ describe("reading a prospect's reply", () => {
     ["Tell me more about what you offer.", "more_info"],
     ["Are you insured and bonded?", "more_info"],
     ["Not interested, thanks.", "not_interested"],
-    ["We already have a cleaning company we're happy with.", "not_interested"],
-    ["Yes, we already have a janitorial service.", "not_interested"],
-    ["Not right now. Our contract runs through next June.", "not_now"],
+    ["We already have a cleaning company we're happy with.", "has_provider"],
+    ["Yes, we already have a janitorial service.", "has_provider"],
+    ["We're good, cleaning is done in-house.", "has_provider"],
+    ["Not right now. Our contract runs through next June.", "renewal_later"],
+    ["We're locked into a contract until 2028, try us closer to then.", "renewal_later"],
+    ["I'm not the right person.", "wrong_contact"],
+    ["Jordan doesn't work here anymore.", "wrong_contact"],
+    ["How did you get my email? This is spam.", "complaint"],
+    ["I never signed up for this and I'm reporting you.", "complaint"],
     ["Maybe later, reach out in a few months.", "not_now"],
     ["You should talk to Pat Lee, she handles our facilities: pat.lee@maple-offices.example", "referral"],
     ["I'm not the right person. Please contact our building manager.", "referral"],
@@ -35,8 +41,8 @@ describe("reading a prospect's reply", () => {
   it("reads an answer to Prospector's own questions as the conversation going on, and only then", () => {
     const told = "About 12,000 sq ft, cleaned nightly. Our contract ends in March.";
     expect(readReply({ text: told, subject: "Re: Cleaning for Maple Offices", from: JORDAN, automatic: false, asked: true }).category).toBe("interested");
-    // Unasked, a contract running until March is them saying "not yet".
-    expect(read(told).category).toBe("not_now");
+    // Unasked, a contract running until March is them saying "not until it's up".
+    expect(read(told).category).toBe("renewal_later");
     expect(read("About 12,000 sq ft, cleaned nightly.").category).toBe("needs_review");
     expect(readReply({ text: "Who is this?", subject: "Re: Cleaning", from: JORDAN, automatic: false, asked: true }).category).toBe("needs_review");
     expect(readReply({ text: "Not right now, maybe later.", subject: "Re: Cleaning", from: JORDAN, automatic: false, asked: true }).category).toBe("not_now");

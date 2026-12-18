@@ -9,6 +9,7 @@ import { allowed } from "@/lib/consent/model";
 import { pageForTools, trackingAllowedOn } from "@/lib/consent/pages";
 import type { TrackingTool } from "@/lib/consent/tools";
 import { trackPixel } from "@/lib/meta/pixel";
+import { internalBuild } from "@/lib/app/internal-build";
 
 type Win = Window & { dataLayer?: unknown[]; gtag?: (...args: unknown[]) => void; fbq?: ((...args: unknown[]) => void) & { queue?: unknown[]; loaded?: boolean; version?: string; push?: unknown; callMethod?: unknown }; _fbq?: unknown; va?: (...args: unknown[]) => void; vaq?: unknown[] };
 
@@ -54,8 +55,12 @@ export function Trackers({ tools, offer }: { tools: TrackingTool[]; /** The prod
   const pathname = usePathname();
   const search = useSearchParams().toString();
 
+  // The demo and the sandbox (src/lib/app/internal-build.ts) never load a tracker or count a conversion: their
+  // visits are Selestial's own people, not customers, and would pollute production's ads and analytics.
+  const internal = internalBuild() !== null;
+
   useEffect(() => {
-    if (!snap.ready || !trackingAllowedOn(pathname, search)) return;
+    if (internal || !snap.ready || !trackingAllowedOn(pathname, search)) return;
     const win = window as Win;
     const now = Date.now();
     const page = pageForTools(window.location.origin, pathname);
@@ -101,16 +106,16 @@ export function Trackers({ tools, offer }: { tools: TrackingTool[]; /** The prod
         if (offer) trackPixel("ViewContent", { once: `${key}:${offer}`, data: { content_type: "product", content_ids: [offer], content_name: offer } });
       }
     }
-  }, [snap, pathname, search, tools, offer]);
+  }, [internal, snap, pathname, search, tools, offer]);
 
   // Campaign attribution (src/lib/attribution/browser.ts): kept only while the visitor's choice allows it.
   useEffect(() => {
-    if (!snap.ready) return;
+    if (internal || !snap.ready) return;
     const now = Date.now();
     const analytics = allowed("analytics", snap.choice, snap.gpc, now);
     const advertising = allowed("advertising", snap.choice, snap.gpc, now);
     rememberCampaign({ pathname, search, analytics, advertising, trackable: trackingAllowedOn(pathname, search) });
-  }, [snap, pathname, search]);
+  }, [internal, snap, pathname, search]);
 
   return null;
 }

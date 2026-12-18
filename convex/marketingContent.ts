@@ -97,6 +97,8 @@ export const plan = companyQuery({
         approvedAt: row.approvedAt ?? null,
         postedAt: row.postedAt ?? null,
         postedUrl: row.postedUrl ?? null,
+        published: (row.publishing?.results ?? []).map((r) => ({ target: r.target, state: r.state, externalId: r.externalId ?? null, url: r.url ?? null, at: r.at, problem: r.problem ?? null })),
+        scheduledFor: row.publishing?.scheduledFor ?? null,
         problems: row.state === "draft" || row.state === "approved" ? postProblems(row, claims, assets) : [],
       });
     }

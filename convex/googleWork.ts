@@ -26,11 +26,14 @@ import { adsDeveloperToken } from "./lib/google/platform";
 import { allow } from "./lib/rateLimit";
 import { EXECUTORS } from "./googleExecutors";
 import { keywordJobEnded } from "./marketingResearch";
+import { marketingJobEnded } from "./lib/marketing/execution";
 
 const STUCK_MS = 15 * 60 * 1000;
 const READS: Doc<"googleJobs">["kind"][] = ["calendar_sync", "lsa_poll", "knowledge_import", "marketing_results", "marketing_keywords", "applicant_file"];
 /** Writes other people see: a public review reply, an ad going live, a conversion reported. Held while Selestial has suspended the company's outbound activity. */
-const PUBLIC_WRITES: Doc<"googleJobs">["kind"][] = ["review_reply", "ads_campaign", "ads_activate", "conversion"];
+// Marketing's campaign changes (marketing_ads) are not held here: a pause must go through even then, and its
+// claim (convex/marketingExecution.ts) refuses anything else for a suspended company at the moment it runs.
+const PUBLIC_WRITES: Doc<"googleJobs">["kind"][] = ["review_reply", "ads_campaign", "ads_activate", "conversion", "marketing_post"];
 const HELD = "Held: Selestial suspended this company's outbound activity.";
 /**
  * A public write held through a suspension is only run if it is still this fresh when the suspension ends.
@@ -38,7 +41,7 @@ const HELD = "Held: Selestial suspended this company's outbound activity.";
  * and the Owner is told, so they decide again with what is true now.
  */
 export const HELD_MAX_AGE_MS = 24 * 60 * 60 * 1000;
-const PUBLIC_WRITE_WORDS: Partial<Record<Doc<"googleJobs">["kind"], string>> = { review_reply: "A review reply", ads_campaign: "An ad campaign", ads_activate: "An ad going live", conversion: "A conversion report to Google Ads" };
+const PUBLIC_WRITE_WORDS: Partial<Record<Doc<"googleJobs">["kind"], string>> = { review_reply: "A review reply", ads_campaign: "An ad campaign", ads_activate: "An ad going live", conversion: "A conversion report to Google Ads", marketing_post: "A Business Profile post", marketing_ads: "A change to an ad campaign" };
 
 export const tick = internalMutation({
   args: {},
@@ -104,11 +107,13 @@ export const finish = internalMutation({
       await ctx.db.patch(job._id, { ...base, status: "cancelled", lastError: args.error?.slice(0, 500) });
       // A job that won't run again ends Marketing's keyword ideas run waiting on it (connection gone, no access).
       await keywordJobEnded(ctx, job, args.error);
+      await marketingJobEnded(ctx, job, "cancelled", args.error);
     } else if (args.outcome === "failed" || job.attempts >= MAX_ATTEMPTS) {
       const why = args.outcome === "failed" ? args.error : `Gave up after ${job.attempts} attempts: ${args.error ?? ""}`;
       await ctx.db.patch(job._id, { ...base, status: "failed", lastError: why?.slice(0, 500) });
       await recordEvent(ctx, { companyId: job.companyId, type: "google.job_failed", actor: { kind: "system" }, subject: { table: "companies", id: job.companyId }, data: { kind: job.kind } });
       await keywordJobEnded(ctx, job, why);
+      await marketingJobEnded(ctx, job, "failed", why);
     } else if (args.outcome === "uncertain") await ctx.db.patch(job._id, { ...base, status: "uncertain", nextAt: now + backoff(job.attempts, args.retryAfterMs), lastError: args.error?.slice(0, 500) });
     else await ctx.db.patch(job._id, { ...base, status: "queued", nextAt: now + backoff(job.attempts, args.retryAfterMs), lastError: args.error?.slice(0, 500) });
     return null;

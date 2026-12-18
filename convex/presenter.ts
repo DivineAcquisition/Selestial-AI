@@ -20,12 +20,12 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import schema from "./schema";
 import { companyIndex } from "./companyDeletion";
-import { presenterAction, presenterProbe, presenterQuery } from "./lib/builders";
+import { presenterAction, presenterMutation, presenterProbe, presenterQuery } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { AGENTS } from "./lib/statuses";
 import { revisionOf } from "./lib/settings/business";
 import { addLocalDays, atLocalMinute, startOfLocalDay } from "./lib/time";
-import { deleteFile, storageIds } from "./lib/trust/companyDeletion";
+import { DELETION_PLAN, deleteFile, storageIds } from "./lib/trust/companyDeletion";
 import { coverJob } from "./lib/dispatch/workflow";
 import { COMPANY, SEED_VERSION } from "./lib/presenter/dataset";
 import { seedBase } from "./lib/presenter/seed";
@@ -34,6 +34,9 @@ import { describeStep } from "./lib/presenter/kit";
 import { SCENARIO_LIST, scenarioById } from "./lib/presenter/scenarios";
 import { scenarioValidator, type ScenarioId } from "./lib/presenter/schema";
 import { readinessChecks } from "./lib/presenter/readiness";
+import { CAPABILITIES, hasCapability } from "./lib/presenter/roles";
+import { SCENES, STORIES } from "./lib/presenter/scenes";
+import { childTables, type ChildTable, type SchemaTable } from "./lib/presenter/purgePlan";
 
 /** A reset still running after this long is treated as failed, so the presenter can start again. */
 const SEEDING_TIMEOUT_MS = 10 * 60_000;
@@ -54,6 +57,8 @@ export const status = presenterProbe({
     return {
       state: environment.state,
       presenter: true as const,
+      role: presenter.role,
+      capabilities: CAPABILITIES.filter((capability) => hasCapability(presenter.role, capability)),
       deployment: environment.state === "demo" ? environment.deployment : null,
       reason: environment.state === "unsafe" ? environment.reason : null,
       run: run ? { runId: run._id, companyId: run.companyId ?? null, status: run.status, seedVersion: run.seedVersion, current: run.seedVersion === SEED_VERSION, createdAt: run.createdAt, readyAt: run.readyAt ?? null, problem: run.problem ?? null } : null,
@@ -93,10 +98,13 @@ export const session = presenterQuery({
           title: scenario.title,
           summary: scenario.summary,
           agents: scenario.agents,
+          scene: SCENES[scenario.id],
+          decisions: scenario.steps.filter((step) => step.who === "presenter").map((step) => step.title),
           steps: scenario.steps.map((step) => describeStep(step, refs)),
           state: state ? { step: state.step, status: state.status, log: state.log.slice(-30), startedAt: state.startedAt, updatedAt: state.updatedAt } : null,
         };
       }),
+      stories: STORIES.map((story) => ({ ...story, chain: [...story.chain], minutes: story.chain.reduce((sum, id) => sum + SCENES[id].minutes, 0) })),
     };
   },
 });
@@ -122,7 +130,7 @@ export const readiness = presenterQuery({
   args: {},
   handler: async (ctx) => {
     const run = await latestRun(ctx, ctx.userId);
-    return readinessChecks(ctx, { presenter: { email: ctx.email, emailVerified: ctx.emailVerified }, run });
+    return readinessChecks(ctx, { presenter: { email: ctx.email, emailVerified: ctx.emailVerified, role: ctx.role }, run });
   },
 });
 
@@ -134,8 +142,10 @@ export const readiness = presenterQuery({
  */
 export const reset = presenterAction({
   args: { confirm: v.literal("RESET") },
+  capability: "reset_own",
   handler: async (ctx): Promise<{ runId: Id<"presenterRuns">; companyId: Id<"companies">; counts: Record<string, number> }> => {
     const begun = await ctx.runMutation(internal.presenter.beginRun, { presenter: ctx.userId, presenterEmail: ctx.email });
+    await ctx.runMutation(internal.internalAccess.record, { actor: ctx.email, action: "workspace_reset", target: ctx.email });
     let companyId: Id<"companies"> | null = null;
     try {
       // The presenter agrees to the Terms for the fictional demo company, as any Owner does.
@@ -189,6 +199,36 @@ export const beginRun = internalMutation({
     const anchorDay = startOfLocalDay(now, COMPANY.timezone);
     const runId = await ctx.db.insert("presenterRuns", { presenter: args.presenter, presenterEmail: args.presenterEmail, seedVersion: SEED_VERSION, anchorDay, timezone: COMPANY.timezone, status: "seeding", createdAt: now });
     return { runId, anchorDay };
+  },
+});
+
+/**
+ * A Founder closes another person's demo workspace (Demo Access › Reset workspace): their company is retired the
+ * way their own reset would retire it, and they build a fresh one the next time they open the demo. Nothing is built
+ * in their name. Only runs recorded as that person's are touched.
+ */
+export const resetWorkspaceOf = presenterMutation({
+  args: { accessId: v.id("internalAccess") },
+  capability: "reset_others",
+  handler: async (ctx, args) => {
+    const person = await ctx.db.get(args.accessId);
+    if (!person) throw userError("Not found.");
+    if (!person.userId) return { retired: 0 };
+    const now = Date.now();
+    const runs = await ctx.db
+      .query("presenterRuns")
+      .withIndex("by_presenter_created", (q) => q.eq("presenter", person.userId!))
+      .order("desc")
+      .take(20);
+    if (runs.some((row) => row.status === "seeding" && now - row.createdAt < SEEDING_TIMEOUT_MS)) throw userError("Their workspace is being built right now. Try again in a minute.");
+    let retired = 0;
+    for (const row of runs) {
+      if (row.status === "retired" || row.status === "failed") continue;
+      await retire(ctx, row, now);
+      retired += 1;
+    }
+    await ctx.db.insert("internalAudit", { at: now, actor: ctx.email, action: "workspace_reset_by_founder", target: person.email, detail: `${retired} workspace${retired === 1 ? "" : "s"} closed` });
+    return { retired };
   },
 });
 
@@ -334,13 +374,59 @@ export const failRun = internalMutation({
 
 // ── Emptying a retired run ──────────────────────────────────────────────────────────────────────
 
-type Loose = { query(table: string): { withIndex(name: string, range: (q: { eq(field: string, value: unknown): unknown }) => unknown): { take(n: number): Promise<(Record<string, unknown> & { _id: string })[]> } }; delete(id: string): Promise<void> };
+type LooseRow = Record<string, unknown> & { _id: string };
+type Loose = { query(table: string): { withIndex(name: string, range: (q: { eq(field: string, value: unknown): unknown }) => unknown): { take(n: number): Promise<LooseRow[]>; first(): Promise<LooseRow | null> } }; delete(id: string): Promise<void> };
 type TableDef = { validator: Parameters<typeof storageIds>[1] };
 const TABLES = schema.tables as unknown as Record<string, TableDef>;
 /** Every table that holds a company's rows, except the record of the runs themselves. Companies go last. */
-const COMPANY_TABLES = Object.keys(TABLES)
+export const COMPANY_TABLES = Object.keys(TABLES)
   .filter((table) => table !== "presenterRuns" && companyIndex(table) !== null)
   .sort();
+/**
+ * Rows with no companyId index that hang off a company's rows (a portal link's codes, a connection's credentials,
+ * a migration's rows): removed with their parent, so a reset leaves no orphan behind (lib/presenter/purgePlan.ts).
+ */
+export const CHILD_TABLES: Record<string, ChildTable[]> = childTables(
+  schema.tables as unknown as Record<string, SchemaTable>,
+  COMPANY_TABLES,
+  DELETION_PLAN.flatMap((plan) => (plan.children ?? []).map((child) => ({ ...child, parent: plan.table }))),
+);
+
+/**
+ * Removes up to `limit` rows hanging off one parent row. `done` is true only when none is left, so the parent is
+ * deleted only after its last child, and a large parent (a migration's thousands of rows) takes several steps.
+ */
+async function removeChildren(ctx: MutationCtx, db: Loose, table: string, parentId: string, limit: number): Promise<{ removed: number; done: boolean }> {
+  let removed = 0;
+  for (const child of CHILD_TABLES[table] ?? []) {
+    const room = limit - removed;
+    if (room <= 0) {
+      const left = await db
+        .query(child.table)
+        .withIndex(child.index, (q) => q.eq(child.field, parentId))
+        .first();
+      if (left) return { removed, done: false };
+      continue;
+    }
+    const rows = await db
+      .query(child.table)
+      .withIndex(child.index, (q) => q.eq(child.field, parentId))
+      .take(room);
+    for (const row of rows) {
+      for (const file of storageIds(row, TABLES[child.table].validator)) await deleteFile(ctx, file);
+      await db.delete(row._id);
+    }
+    removed += rows.length;
+    if (rows.length === room) {
+      const left = await db
+        .query(child.table)
+        .withIndex(child.index, (q) => q.eq(child.field, parentId))
+        .first();
+      if (left) return { removed, done: false };
+    }
+  }
+  return { removed, done: true };
+}
 
 /**
  * Removes a retired run's company, a step at a time: first any work still scheduled for it is cancelled, then its
@@ -382,17 +468,28 @@ export const purge = internalMutation({
     let removed = 0;
     while (budget > 0 && tableIndex < COMPANY_TABLES.length) {
       const table = COMPANY_TABLES[tableIndex];
+      const want = budget;
       const rows = await db
         .query(table)
         .withIndex(companyIndex(table)!, (q) => q.eq("companyId", companyId))
-        .take(budget);
+        .take(want);
+      let processed = 0;
       for (const row of rows) {
+        // Its children first (one place is kept for the row itself); the row goes only once they are all gone.
+        const children = await removeChildren(ctx, db, table, row._id, budget - 1);
+        removed += children.removed;
+        budget -= children.removed;
+        if (!children.done) break;
         for (const file of storageIds(row, TABLES[table].validator)) await deleteFile(ctx, file);
         await db.delete(row._id);
+        removed += 1;
+        budget -= 1;
+        processed += 1;
+        if (budget <= 0) break;
       }
-      removed += rows.length;
-      budget -= rows.length;
-      if (budget > 0) tableIndex += 1;
+      // Fewer rows than asked for, all removed: this table is empty for the company.
+      if (processed === rows.length && rows.length < want) tableIndex += 1;
+      else break;
     }
     if (tableIndex >= COMPANY_TABLES.length) {
       if (company) await ctx.db.delete(company._id);
@@ -476,6 +573,78 @@ export const lookup = internalQuery({
       .withIndex("by_company_customer", (q) => q.eq("companyId", args.companyId).eq("customerId", customer._id))
       .first();
     return property ? { customerId: customer._id, propertyId: property._id } : null;
+  },
+});
+
+// ── Simulated participants ──────────────────────────────────────────────────────────────────────
+
+const MAX_PARTICIPANTS = 60;
+
+type Participant = { kind: "customer" | "cleaner" | "applicant"; name: string; phone: string };
+
+/** The fictional people of a run's company who can text it: clients, cleaners and applicants with a number. */
+export const participantsOf = internalQuery({
+  args: { companyId: v.id("companies") },
+  handler: async (ctx, args): Promise<Participant[]> => {
+    const [customers, cleaners, applicants] = await Promise.all([
+      ctx.db
+        .query("customers")
+        .withIndex("by_company_status", (q) => q.eq("companyId", args.companyId))
+        .take(MAX_PARTICIPANTS),
+      ctx.db
+        .query("cleaners")
+        .withIndex("by_company_status", (q) => q.eq("companyId", args.companyId))
+        .take(MAX_PARTICIPANTS),
+      ctx.db
+        .query("applicants")
+        .withIndex("by_company_created", (q) => q.eq("companyId", args.companyId))
+        .order("desc")
+        .take(MAX_PARTICIPANTS),
+    ]);
+    const people: Participant[] = [];
+    for (const row of customers) if (row.phone) people.push({ kind: "customer", name: row.name, phone: row.phone });
+    for (const row of cleaners) if (row.phone) people.push({ kind: "cleaner", name: row.name, phone: row.phone });
+    for (const row of applicants) if (row.phone) people.push({ kind: "applicant", name: row.name ?? "Applicant", phone: row.phone });
+    return people;
+  },
+});
+
+/** Who the presenter may text as (Outbox › Reply as). */
+export const participants = presenterQuery({
+  args: {},
+  capability: "simulate",
+  handler: async (ctx): Promise<Participant[]> => {
+    const run = await latestRun(ctx, ctx.userId);
+    if (!run?.companyId || run.status !== "ready") return [];
+    const companyId = run.companyId;
+    return ctx.runQuery(internal.presenter.participantsOf, { companyId });
+  },
+});
+
+/**
+ * The presenter texts the demo company as one of its fictional people ("Hi, could tomorrow's visit move to Friday
+ * afternoon?"). It arrives through the same door a real text uses (the texting webhook), so Care, Dispatch, Sales or
+ * Recruiter handle it exactly as they would a real one, and both sides show in the outbox. Only a person of the
+ * presenter's own current company may be spoken for; nothing reaches a phone.
+ */
+export const simulateReply = presenterAction({
+  args: { phone: v.string(), body: v.string() },
+  capability: "simulate",
+  handler: async (ctx, args): Promise<{ words: string }> => {
+    const body = args.body.trim();
+    if (!body) throw userError("Write the message first.");
+    if (body.length > 640) throw userError("Keep it to one text (640 characters or fewer).");
+    const found = await ctx.runQuery(internal.presenter.scenarioState, { presenter: ctx.userId, scenario: "care" });
+    if (!found) throw userError("Reset the demo first: there is no ready demo company.");
+    const people = await ctx.runQuery(internal.presenter.participantsOf, { companyId: found.run.companyId });
+    const digits = (value: string) => value.replace(/\D/g, "").slice(-10);
+    const person = people.find((row) => digits(row.phone) === digits(args.phone));
+    if (!person) throw userError("That number is not one of this demo company's people.");
+    // The same two writes a scenario's own text makes (makeKit's text), with no scenario: it is the presenter's own.
+    const { run } = found;
+    await ctx.runMutation(internal.presenter.recordInbound, { companyId: run.companyId, channel: "sms", address: person.phone, name: person.name, body });
+    await ctx.runMutation(internal.inbound.telnyx, { eventId: `presenter-reply-${run.runId}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`, to: run.smsNumber, from: person.phone, body, receivedAt: Date.now() });
+    return { words: `Sent as ${person.name} (${person.kind}). Watch it arrive in the product; the reply will appear in the Outbox.` };
   },
 });
 
