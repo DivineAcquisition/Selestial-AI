@@ -4,7 +4,7 @@
  * MRR is not cash. It is the recurring monthly price of each subscription that is active now, from Selestial's
  * billing record (billingAccounts.autumnPlanId), at the plan's recurring price:
  *
- *   - Operate's early-user price is $199 (its own Autumn plan); Operate $299; Expand $499; Recruiter $39.
+ *   - Operate's early-user price is $199 (its own Autumn plan); Operate $349; Expand $499; Recruiter $39.
  *   - Recruiter's booked-demo introductory price ($29 for the first month) counts at Recruiter's recurring $39:
  *     the intro month is a one-off reduction, not the run rate.
  *   - Every plan on sale is billed monthly. There is no annual plan; if one is added, its price must be divided by 12

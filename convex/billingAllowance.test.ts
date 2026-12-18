@@ -183,7 +183,7 @@ describe("billing allowances and purchase returns", () => {
       expect(planned.features.map((row) => row.id)).toContain("agent_team_coordinator");
       const drift = catalogDrift(planned, {
         plans: [
-          { id: "operate", price: { amount: 299 }, items: [{ feature_id: "selestial_credits", included: 5000 }] },
+          { id: "operate", price: { amount: 349 }, items: [{ feature_id: "selestial_credits", included: 5000 }] },
           { id: "operate_early", price: { amount: 199 }, items: [{ feature_id: "agent_quality" }] },
           { id: "expand", price: { amount: 499 }, items: [{ feature_id: "agent_team_coordinator" }] },
           { id: "messaging_top_up", price: null, items: [{ feature_id: "messaging_balance", price: { amount: 1, billing_units: 10000 } }] },
@@ -207,18 +207,18 @@ describe("billing allowances and purchase returns", () => {
       expect(drift.blocking.join("\n")).toMatch(/"agent_legacy".*delete/);
       expect(drift.blocking.join("\n")).toMatch(/Plan "credit_top_up".*delete/);
       expect(drift.blocking.join("\n")).toMatch(/credit_pack_25.*never edited in place/);
-      expect(drift.blocking.join("\n")).toMatch(/Plan "operate" costs 249 live and 299 planned/);
+      expect(drift.blocking.join("\n")).toMatch(/Plan "operate" costs 249 live and 349 planned/);
       expect(drift.blocking.join("\n")).toMatch(/messaging_top_up.*never edited in place/);
     });
 
     it("plans Essentials as a new plan in the same group, added without touching a live plan", () => {
       const planned = plannedCatalog(env);
       const essentials = planned.plans.find((row) => row.id === "essentials")!;
-      expect(essentials).toMatchObject({ name: "Launch", group: "selestial", monthlyCents: 12900 });
+      expect(essentials).toMatchObject({ name: "Launch", group: "selestial", monthlyCents: 14900 });
       expect(essentials.items.map((item) => item.featureId)).toEqual(["selestial_credits", "agent_sales", "agent_recruiter", "agent_dispatch", "feature_client_triage"]);
       expect(essentials.items[0]).toMatchObject({ included: 1500, reset: "month" });
       // Live Autumn has no Essentials yet: the push adds it and its feature flag, and refuses nothing.
-      const drift = catalogDrift(planned, { plans: [{ id: "operate", price: { amount: 299 }, items: [{ feature_id: "selestial_credits", included: 5000 }] }], features: [{ id: "selestial_credits" }] });
+      const drift = catalogDrift(planned, { plans: [{ id: "operate", price: { amount: 349 }, items: [{ feature_id: "selestial_credits", included: 5000 }] }], features: [{ id: "selestial_credits" }] });
       expect(drift.blocking).toEqual([]);
       expect(drift.additions).toContain('New plan "essentials" (Launch).');
       expect(drift.additions).toContain('New feature "feature_client_triage".');

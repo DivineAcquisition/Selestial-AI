@@ -79,7 +79,7 @@ describe("the holiday offer", () => {
     expect(held.state).toBe("reserved");
     expect(Math.abs(trialEndsAt - (HOLIDAY + 7 * DAY))).toBeLessThan(60_000);
     expect(held.reservedUntil).toBe(trialEndsAt + RESERVE_MS);
-    expect(await a.as.query(api.earlyOffer.mine, { companyId: a.companyId })).toMatchObject({ kind: "trial", startsAt: trialEndsAt, monthlyCents: 199_00, fullCents: 299_00, months: 12 });
+    expect(await a.as.query(api.earlyOffer.mine, { companyId: a.companyId })).toMatchObject({ kind: "trial", startsAt: trialEndsAt, monthlyCents: 199_00, fullCents: 349_00, months: 12 });
     const company = (await t.run((ctx) => ctx.db.get(a.companyId)))!;
     expect(company.agentBonuses ?? []).toHaveLength(0);
 

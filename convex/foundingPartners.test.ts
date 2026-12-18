@@ -155,7 +155,9 @@ describe("Founding Partners", () => {
     const { token } = await invited(t);
     expect(await t.query(api.foundingPartners.preview, { token })).toMatchObject({ state: "invited", firstName: "Pat", companyName: "Partner Luxe Cleaning", months: 6, monthlyCredits: 5000, emailHint: "p•••@example.com" });
     const [id, signature] = token.split(".");
-    expect(await t.query(api.foundingPartners.preview, { token: `${id}.${signature.slice(0, -1)}A` })).toEqual({ state: "not_found" });
+    // Change the signature's first character: the last one carries base64 padding bits, and may already be the one swapped in.
+    const tampered = `${id}.${signature[0] === "A" ? "B" : "A"}${signature.slice(1)}`;
+    expect(await t.query(api.foundingPartners.preview, { token: tampered })).toEqual({ state: "not_found" });
     expect(await t.query(api.foundingPartners.preview, { token: "nonsense" })).toEqual({ state: "not_found" });
   });
 
@@ -195,7 +197,7 @@ describe("Founding Partners", () => {
     // Tracked for staff, and never revenue.
     const list = await ops.query(api.foundingPartners.list, {});
     expect(list.grants[0]).toMatchObject({ state: "active", workspaceName: "Partner Luxe Cleaning", billingPlan: AUTUMN.foundingPartnerPlan, mrrCents: 0, activatedAt: grant.activatedAt, endsAt: grant.endsAt });
-    expect(list.summary).toMatchObject({ active: 1, complimentaryValueCents: 299_00 });
+    expect(list.summary).toMatchObject({ active: 1, complimentaryValueCents: 349_00 });
     const finance = await ops.query(api.staffFinance.overview, {});
     expect(finance).toMatchObject({ connected: true, subscriptions: { mrrCents: 0, paying: 0, complimentary: 1 } });
 

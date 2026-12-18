@@ -47,22 +47,22 @@ describe("staff check on a company's AI cost", () => {
   it("tells staff, never the company, and grows more serious past the budget", { timeout: 30_000 }, async () => {
     const t = start();
     const companyId = await operate(t, "user_usage_a");
-    // Operate's budget at 75% after fees: $65.78. $50 is 76%: below the staff check.
-    await spend(t, companyId, 50);
+    // Operate's budget at 75% after fees: $76.83. $55 is 72%: below the staff check.
+    await spend(t, companyId, 55);
     await run(t);
     expect(await open(t)).toHaveLength(0);
 
-    // $60 is 91%: staff see it in Operations (medium), and are not alerted at the default level (high).
-    await spend(t, companyId, 10);
+    // $70 is 91%: staff see it in Operations (medium), and are not alerted at the default level (high).
+    await spend(t, companyId, 15);
     await run(t);
     const [watch] = await open(t);
     expect(watch).toMatchObject({ kind: "usage_cost_high", area: "billing", companyId, severity: "medium", state: "needs_staff" });
-    expect(watch.title).toContain("91.2%");
-    expect(watch.impact).toContain("$60.00");
-    expect(watch.impact).toContain("$65.78");
+    expect(watch.title).toContain("91.1%");
+    expect(watch.impact).toContain("$70.00");
+    expect(watch.impact).toContain("$76.83");
     expect(await t.run((ctx) => ctx.db.query("staffAlerts").collect())).toHaveLength(0);
 
-    // $70 is past the budget: high, and staff are alerted.
+    // $80 is past the budget: high, and staff are alerted.
     await spend(t, companyId, 10);
     await run(t);
     const [past] = await open(t);
@@ -79,7 +79,7 @@ describe("staff check on a company's AI cost", () => {
   it("stays closed after staff review until a higher threshold, and the next month starts clean", { timeout: 30_000 }, async () => {
     const t = start();
     const companyId = await operate(t, "user_usage_b");
-    await spend(t, companyId, 60);
+    await spend(t, companyId, 70);
     await run(t);
     const [incident] = await open(t);
     const staffId = await t.run((ctx) => ctx.db.insert("staff", { userId: "user_staff_usage", email: "ops@example.com", name: "Ops", role: "admin", status: "active", addedAt: NOW, addedBy: "console" }));
@@ -90,7 +90,7 @@ describe("staff check on a company's AI cost", () => {
     expect(await open(t)).toHaveLength(0);
 
     // Crossing 95% is a new threshold: it opens again.
-    await spend(t, companyId, 3);
+    await spend(t, companyId, 4);
     await run(t);
     expect(await open(t)).toHaveLength(1);
 

@@ -14,7 +14,7 @@ const REPORT = path.resolve(__dirname, "../../../docs/billing/07-plan-simulation
 describe("proposed plans", () => {
   it("is the live catalog now: Essentials exists but is not on sale by default; Operate's approved 5,000 credits kept", () => {
     expect(PLANS_ON_SALE).toEqual(["operate"]);
-    expect(PLANS.essentials).toMatchObject({ name: "Launch", monthlyCents: 129_00 });
+    expect(PLANS.essentials).toMatchObject({ name: "Launch", monthlyCents: 149_00 });
     const operate = PROPOSED_PLANS.find((plan) => plan.id === "operate")!;
     expect(operate).toMatchObject({ monthlyCredits: 5_000, creditsStatus: "approved", liveCredits: 5_000 });
     // Operate's agents are what it sells today, never a list made up to match the proposal.

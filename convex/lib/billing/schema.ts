@@ -542,7 +542,7 @@ export const billingTables = {
     claimedAt: v.optional(v.number()),
     /** The subscription's start, as Autumn reported it; the 12 months count from here. */
     startedAt: v.optional(v.number()),
-    /** The end of the 12th month: the price is $299 from here. */
+    /** The end of the 12th month: the price is $349 from here. */
     offerEndsAt: v.optional(v.number()),
     /** The move to "operate" at the end of the 12th billing period: asked of Autumn, then seen on its record. */
     switchRequestedAt: v.optional(v.number()),

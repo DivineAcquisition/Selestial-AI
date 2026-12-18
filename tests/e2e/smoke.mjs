@@ -41,19 +41,19 @@ for (const path of ["/", "/pricing", "/waitlist/expand", "/waitlist/enterprise",
   check(`GET ${path} answers`, page.status === 200, `status ${page.status}`);
 }
 
-// The offer on the public site is the one on sale (the Owner's line-up, December 13, 2026): Operate at $299, Expand
+// The offer on the public site is the one on sale (the Owner's line-up, December 13, 2026): Operate at $349, Expand
 // and Enterprise only through their waitlists with no price, and no plan that is not released yet. With no backend the
 // site shows the code defaults, so Essentials (internal testing until it is released) is not offered.
 const home = visible((await get("/")).body);
 const pricing = visible((await get("/pricing")).body);
 for (const [where, page] of [["home", home], ["pricing", pricing]]) {
-  check(`${where}: shows $299`, page.includes("$299"));
+  check(`${where}: shows $349`, page.includes("$349"));
   check(`${where}: never shows Expand's price`, !page.includes("$499") && !page.includes("499"));
   check(`${where}: Expand only through its waitlist`, !/\bExpand\b/.test(page.replace(/\bExpand (into|your|the)\b/gi, "")) || (page.includes("Join the Expand Waitlist") && !/(Start|Buy|Get|Choose|Subscribe to|Upgrade to) Expand\b/i.test(page)));
   check(`${where}: Essentials is not offered before it is released`, !/\bEssentials\b/.test(page));
   check(`${where}: no trial is promised`, !/free trial|7-day trial|seven-day trial|14-day trial/i.test(page));
   // The early-user offer, if shown, is stated in full: who, how much, for how long, and the price after.
-  check(`${where}: the early-user offer is stated in full`, !page.includes("$199") || (/\$199\s*\/month for your first 12 months, then \$299/.test(page) && /first 25 companies/i.test(page)));
+  check(`${where}: the early-user offer is stated in full`, !page.includes("$199") || (/\$199\s*\/month for your first 12 months, then \$349/.test(page) && /first 25 companies/i.test(page)));
   check(`${where}: the four working agents are named`, ["Sales", "Recruiter", "Dispatch", "Retention"].every((name) => page.includes(name)));
   check(`${where}: Team Coordinator is not sold`, !/Team Coordinator/.test(page));
 }

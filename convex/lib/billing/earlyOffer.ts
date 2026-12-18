@@ -2,17 +2,17 @@
  * The early-user offer (the Owner's approval of November 22, 2026; docs/billing/README.md, "Early-user offer").
  *
  *   $199 a month for the first 12 months, for the first 25 companies whose FIRST plan payment succeeds.
- *   Then $299, moved automatically at the end of the 12th billing period. A company that ever held a place
+ *   Then $349, moved automatically at the end of the 12th billing period. A company that ever held a place
  *   never gets the price again, and its place is never handed to anyone else: 15 means 15 ever granted.
  *
  * How a place is used, exactly:
  *
  *   1. Preview. An Owner with no plan, or on Recruiter alone (since December 1, 2026), whose company never paid for
  *      Operate or Expand and never held a place, opens the purchase while fewer than 25 places are used: the purchase is previewed as Autumn's "operate_early"
- *      plan ($199). Otherwise it is previewed as "operate" ($299). Nothing is reserved yet.
+ *      plan ($199). Otherwise it is previewed as "operate" ($349). Nothing is reserved yet.
  *   2. Confirm. When the Owner confirms, the confirming mutation reserves a place. Convex runs mutations
  *      serializably, so this is the one point where two companies racing for the last place are decided:
- *      the second finds 15 used, its purchase is NOT sent at $199, and it is previewed again at $299 with
+ *      the second finds 15 used, its purchase is NOT sent at $199, and it is previewed again at $349 with
  *      words saying the last place was just taken. Nobody is charged a price they were not shown.
  *   3. Pay. Only a reserved purchase is attached as "operate_early". The place is CLAIMED when Autumn's record
  *      (read by storeAccount after the purchase, a webhook or a refresh) shows "operate_early" active. Autumn
@@ -114,7 +114,7 @@ async function enrollmentClosed(ctx: QueryCtx | MutationCtx, used: number, now: 
 /**
  * The offer is sold only once it is switched on: EARLY_OFFER=on on the Convex deployment. Off by default,
  * because the "operate_early" plan must exist in Autumn first (cd billing && npx atmn push); attaching a plan
- * Autumn does not know would fail the purchase. While off, every company is offered Operate at $299, nothing
+ * Autumn does not know would fail the purchase. While off, every company is offered Operate at $349, nothing
  * shows the offer, and places already held keep working (claims, the month-12 move and reminders still run).
  */
 export function earlyOfferOn(env: Record<string, string | undefined> = process.env): boolean {

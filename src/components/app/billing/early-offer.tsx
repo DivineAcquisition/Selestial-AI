@@ -64,7 +64,7 @@ export function EarlyPriceLine({ offer }: { offer: OwnerOffer | undefined }) {
 export function EarlyOfferConfirmNote({ early, offer }: { early: boolean; offer: OwnerOffer | undefined }) {
   if (!early) return null;
   const monthly = offer && offer.kind !== "none" ? offer.monthlyCents : 199_00;
-  const full = offer && offer.kind !== "none" ? offer.fullCents : 299_00;
+  const full = offer && offer.kind !== "none" ? offer.fullCents : 349_00;
   return (
     <p className="text-sm text-strong">
       Early-user price: {whole(monthly)} a month for your first 12 months, then {whole(full)} a month. If the last place is taken before you confirm, you&apos;ll see the full price before anything is charged.
