@@ -25,7 +25,7 @@ export const BASELINE_SCENARIO = "agents_normal";
 /** The scale shared infrastructure is spread over in the fully allocated view. ASSUMED. */
 export const ALLOCATION_COMPANIES = 100;
 
-/** Recruiter-only work in a normal month. ASSUMED: about 550 of its 650 credits. */
+/** Recruiter-only work in a normal month. ASSUMED: about 550 credits of work (Recruiter includes 500 since December 18, 2026; 650 before). */
 export const RECRUITER_VOLUMES: Partial<Record<Task, number>> = { hiring_message_reading: 300, applicant_document_reading: 100, hiring_reply_draft: 100, chat_response_standard: 50 };
 export const RECRUITER_AGENT_RUNS = 60;
 /** Support for a Recruiter company, ASSUMED: about 5 minutes a month. */

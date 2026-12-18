@@ -17,6 +17,7 @@ import { byMember, recordEvent } from "./lib/events";
 import { AD_LIMITS, campaignProblem, distinct, draftCopy } from "./lib/google/adDrafts";
 import { customerId as adsCustomerId, lsaSince } from "./lib/google/ads";
 import { linkOrigin } from "./lib/dispatch/links";
+import { afterMarketingDraft } from "./lib/marketing/execution";
 import { activeConnection, requireFeature } from "./lib/google/connection";
 import type { ConversionEvent } from "./lib/google/datamanager";
 import { enqueue } from "./lib/google/jobs";
@@ -349,6 +350,8 @@ export const activateCampaign = ownerMutation({
     const draft = await ctx.db.get(args.draftId);
     if (!draft || draft.companyId !== ctx.companyId) notFound();
     if (draft.state !== "created_paused" || !draft.googleCampaign) throw userError("Only a campaign that exists in Google Ads, paused, can be turned on.");
+    // A Marketing campaign is turned on from its own page, under its ad-spend authorization.
+    if (draft.marketing) throw userError("This campaign belongs to Marketing. Turn it on from the campaign's Launch page, under its ad-spend authorization.");
     if (args.confirmDailyBudgetCents !== draft.approvedBudgetCents) throw userError("The budget you confirmed does not match the approved budget.");
     await ctx.db.patch(draft._id, { activatedBy: ctx.member._id, updatedAt: Date.now() });
     const queued = await enqueue(ctx, { companyId: ctx.companyId, connectionId: connection._id, kind: "ads_activate", key: `ads_activate:${draft._id}`, payload: { draftId: draft._id }, requestedBy: ctx.member._id, again: true });
@@ -372,7 +375,10 @@ export const campaignCreated = internalMutation({
   args: { draftId: v.id("googleAdDrafts"), resourceName: v.string(), note: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const draft = await ctx.db.get(args.draftId);
-    if (draft) await ctx.db.patch(draft._id, { state: "created_paused", googleCampaign: args.resourceName, problem: args.note?.slice(0, 500), updatedAt: Date.now() });
+    if (draft) {
+      await ctx.db.patch(draft._id, { state: "created_paused", googleCampaign: args.resourceName, problem: args.note?.slice(0, 500), updatedAt: Date.now() });
+      await afterMarketingDraft(ctx, draft, { created: true, resourceName: args.resourceName });
+    }
     return null;
   },
 });
@@ -382,7 +388,10 @@ export const campaignFailed = internalMutation({
   args: { draftId: v.id("googleAdDrafts"), problem: v.string() },
   handler: async (ctx, args) => {
     const draft = await ctx.db.get(args.draftId);
-    if (draft && draft.state === "approved") await ctx.db.patch(draft._id, { state: "failed", problem: args.problem.slice(0, 500), updatedAt: Date.now() });
+    if (draft && draft.state === "approved") {
+      await ctx.db.patch(draft._id, { state: "failed", problem: args.problem.slice(0, 500), updatedAt: Date.now() });
+      await afterMarketingDraft(ctx, draft, { created: false, problem: args.problem });
+    }
     return null;
   },
 });

@@ -49,6 +49,8 @@ import { journeyArgs } from "@/lib/attribution/browser";
 import { tutorialDemoEnabled } from "@/lib/app/tutorial-demo";
 import { presenterDemoBuild } from "@/lib/app/presenter-demo";
 import { DemoIndicator, PresenterConsole, PresenterStart, usePresenterStatus, usePresenting, useRecording } from "@/components/app/presenter/presenter";
+import { SandboxConsole, SandboxIndicator, useInternalProbe, useInternalTouch, useSandboxMember } from "@/components/app/presenter/sandbox";
+import { sandboxBuild } from "@/lib/app/internal-build";
 import { LANDING_PATH, SETUP_PAGES } from "@/lib/app/navigation";
 import { detectedTimeZone } from "@/lib/app/timezones";
 import { ReturnToRecruiterSetup, ReturnToSetup } from "@/components/app/setup/return-bar";
@@ -344,6 +346,9 @@ function WorkspaceInner({ companyId, role, userId, businesses, onSwitch, support
   // The presenter demo (src/components/app/presenter): its strip always, its console unless recording.
   const presenting = usePresenting() && !support;
   const [recording] = useRecording();
+  // The sandbox (src/components/app/presenter/sandbox.tsx): its strip and its small panel, for people with a role there.
+  const sandboxMember = useSandboxMember() && !support;
+  useInternalTouch(presenting || sandboxMember);
   // The Founding Access claim page is part of setup: it links the claim before setup starts, so it is
   // shown full screen, like setup, and an Owner in setup is not sent away from it (and its claim) first.
   // A Founding Partner activation is part of setup in the same way: it comes before setup, full screen.
@@ -385,6 +390,7 @@ function WorkspaceInner({ companyId, role, userId, businesses, onSwitch, support
     <>
       <ConnectionNotice />
       {presenting ? <DemoIndicator /> : null}
+      {sandboxMember ? <SandboxIndicator /> : null}
       {handoff && !support ? <ReturnToSetup /> : null}
       {recruiterHandoff && !support ? <ReturnToRecruiterSetup /> : null}
       {own}
@@ -429,6 +435,7 @@ function WorkspaceInner({ companyId, role, userId, businesses, onSwitch, support
                     <AgentChatPanel />
                     <HelpPanel />
                     {presenting ? <PresenterConsole /> : null}
+                    {sandboxMember ? <SandboxConsole /> : null}
                   </>
                 )
               }
@@ -653,6 +660,7 @@ function SignedIn({ children }: { children: React.ReactNode }) {
   if (!isAuthenticated) return <SessionNotAccepted />;
   if (supportSessionId) return <SupportWorkspace key={userId} sessionId={supportSessionId as Id<"supportSessions">} userId={userId}>{children}</SupportWorkspace>;
   if (presenterDemoBuild()) return <PresenterGuard userId={userId}>{children}</PresenterGuard>;
+  if (sandboxBuild()) return <SandboxGuard userId={userId}>{children}</SandboxGuard>;
   return <Companies key={userId} userId={userId}>{children}</Companies>;
 }
 
@@ -672,6 +680,19 @@ function PresenterGuard({ userId, children }: { userId: string; children: React.
       {children}
     </Companies>
   );
+}
+
+/**
+ * A sandbox build (src/lib/app/internal-build.ts). As with the demo, the backend decides: off the sandbox it says
+ * "off" and the workspace opens as anywhere else; on the sandbox only people with a role there get in.
+ */
+function SandboxGuard({ userId, children }: { userId: string; children: React.ReactNode }) {
+  const probe = useInternalProbe();
+  if (probe === undefined) return <Loading />;
+  if (probe.kind === "off") return <Companies key={userId} userId={userId}>{children}</Companies>;
+  if (probe.kind === "unsafe") return <NotSetUp title="The sandbox is closed" body="Its backend is not configured safely, so it opens for nobody until that is fixed. A Founder can see why in the Convex dashboard." />;
+  if (!("member" in probe) || !probe.member) return <NotSetUp title="This is a private sandbox" body="Only invited Founders and Developers can open it. If you should have access, ask a Founder to invite your work email." />;
+  return <Companies key={userId} userId={userId}>{children}</Companies>;
 }
 
 /** The local tutorial demo is already accepted by the record: there is no sign-in service in that process. */

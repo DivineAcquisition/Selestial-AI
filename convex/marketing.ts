@@ -8,6 +8,8 @@
  */
 import { v } from "convex/values";
 
+import { endCampaignSpending, supersedeAuthorizations } from "./marketingSpend";
+
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { entitledBuilders } from "./lib/builders";
@@ -583,6 +585,8 @@ export const approve = managerMutation({
     await ctx.db.patch(version._id, { state: "approved", approvedBy: ctx.member._id, approvedAt: now, updatedAt: now });
     const live = row.state === "launched" || row.state === "ended";
     await ctx.db.patch(row._id, { approvedVersionId: version._id, approvedBy: ctx.member._id, approvedAt: now, ...(live ? {} : { state: "approved" as const }), updatedAt: now });
+    // A new version is a material change: spending authorized for the old one covers nothing now.
+    await supersedeAuthorizations(ctx, row._id, version._id, byMember(ctx));
     await recordEvent(ctx, { companyId: ctx.companyId, type: "marketing.campaign_approved", actor: byMember(ctx), subject: { table: "marketingCampaigns", id: row._id }, data: { version: version.number, channel: version.stages.channel.channel ?? null } });
     return null;
   },
@@ -708,6 +712,9 @@ export const markEnded = managerMutation({
     requireWorkspace(ctx.company);
     const row = await ownedCampaign(ctx, args.campaignId);
     if (row.state !== "launched") throw userError("Only a launched campaign can be ended here.");
+    // One Selestial runs in Google Ads is paused first, and ends once Google confirmed the pause: never with it running.
+    if (row.execution && row.execution.state !== "paused" && row.execution.state !== "failed") throw userError("Selestial runs this campaign in Google Ads. Pause it on its Launch page first; once Google confirms the pause, you can end it.");
+    if (row.execution) await endCampaignSpending(ctx, row._id, byMember(ctx));
     const now = Date.now();
     await ctx.db.patch(row._id, { state: "ended", endedAt: now, endedBy: ctx.member._id, updatedAt: now });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "marketing.campaign_ended", actor: byMember(ctx), subject: { table: "marketingCampaigns", id: row._id } });

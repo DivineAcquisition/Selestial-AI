@@ -322,7 +322,7 @@ export const storeAccount = internalMutation({
     }
     // Founding Partner: the complimentary months start only here, once Autumn shows the plan active; a move away ends them.
     if (billingState().connected) await onGrantSynced(ctx, { companyId: args.companyId, env: args.env, projection, now });
-    // The booked-demo introductory Recruiter month: claimed only here, once Autumn shows the $29 plan paid and active.
+    // The booked-demo introductory Recruiter month: claimed only here, once Autumn shows the $39 plan paid and active.
     if (billingState().connected) {
       const intro = await onRecruiterSynced(ctx, { companyId: args.companyId, env: args.env, projection, now });
       if (intro) await recordEvent(ctx, { companyId: args.companyId, type: `billing.recruiter_intro_${intro}`, actor: { kind: "system" }, subject: { table: "companies", id: args.companyId }, data: { source: "autumn" } });
@@ -637,7 +637,7 @@ export const confirmIntent = ownerMutation({
       // anything is charged (used already, another checkout open, or the booking was cancelled meanwhile).
       const account = await accountFor(ctx, ctx.companyId, intent.env);
       if (!(await reserveIntro(ctx, { companyId: ctx.companyId, env: intent.env, intentId: intent._id, account, now: Date.now() }))) {
-        await ctx.db.patch(intent._id, { stage: "failed", problem: "The $29 introductory month isn't available for this company any more, so nothing was charged. Open the page again to see what's available.", updatedAt: Date.now() });
+        await ctx.db.patch(intent._id, { stage: "failed", problem: "The $39 introductory month isn't available for this company any more, so nothing was charged. Open the page again to see what's available.", updatedAt: Date.now() });
         return null;
       }
     }
@@ -700,7 +700,7 @@ export const resumePlan = ownerMutation({
     if (pending) throw userError("A change to this plan is still being confirmed. Try again in a moment.");
     if (!account?.plan || (!account.subscription.endsAt && !account.subscription.scheduledPlan)) throw userError("Nothing is scheduled to change.");
     // The move to the full price after the early-user year is part of the offer the company accepted; it is not undone here.
-    if (!account.subscription.endsAt && account.autumnPlanId === AUTUMN.recruiterIntroPlan && account.subscription.scheduledAutumnPlanId === AUTUMN.plans.recruiter) throw userError("The move to Recruiter's regular $39 a month after your introductory month is part of the offer, so it can't be undone. Nothing else is scheduled to change.");
+    if (!account.subscription.endsAt && account.autumnPlanId === AUTUMN.recruiterIntroPlan && account.subscription.scheduledAutumnPlanId === AUTUMN.plans.recruiter) throw userError("The move to Recruiter's regular $49 a month after your introductory month is part of the offer, so it can't be undone. Nothing else is scheduled to change.");
     if (!account.subscription.endsAt && account.autumnPlanId === AUTUMN.earlyPlan && account.subscription.scheduledAutumnPlanId === AUTUMN.plans.operate) throw userError("The move to the full Operate price at the end of your early-user year is part of the offer, so it can't be undone. Nothing else is scheduled to change.");
     const flow = args.flowId ? await ctx.db.get(args.flowId) : null;
     return startIntent(ctx, { kind: "uncancel", planId: account.autumnPlanId ?? account.plan, stage: "submitting", flowId: flow && flow.companyId === ctx.companyId ? flow._id : undefined });

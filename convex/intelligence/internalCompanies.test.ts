@@ -11,6 +11,7 @@ import { company, NOW, refusal, start, type T } from "../../tests/harness";
 import { billing } from "../../tests/setupBilling";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
+import { releaseAgentForTests, resetAgentReleasesForTests } from "../lib/billing/catalog";
 import { detectorFor } from "../lib/operations/detectors";
 import { openRunCharge } from "./charging";
 import { mayRun } from "./router";
@@ -78,9 +79,14 @@ describe("internal test companies", () => {
   it("never runs an unreleased agent for an internal company: a release flag isn't funding", async () => {
     const { t, ours, admin } = await world();
     await admin.mutation(api.intelligence.api.setInternal, { companyId: ours, internal: true, note: "Internal tests" });
-    // Prospector is built but not released.
-    expect(await t.run((ctx) => openRunCharge(ctx, { runId: RUN, companyId: ours, agent: "prospector" }))).toMatchObject({ ok: false, funding: "blocked" });
-    expect((await t.run((ctx) => mayRun(ctx, ours, "prospector"))).ok).toBe(false);
+    // Prospector held back as if it were built but not released.
+    releaseAgentForTests("prospector", false);
+    try {
+      expect(await t.run((ctx) => openRunCharge(ctx, { runId: RUN, companyId: ours, agent: "prospector" }))).toMatchObject({ ok: false, funding: "blocked" });
+      expect((await t.run((ctx) => mayRun(ctx, ours, "prospector"))).ok).toBe(false);
+    } finally {
+      resetAgentReleasesForTests();
+    }
   });
 
   it("raises no unmetered-work alert for an internal company's test runs, and still does for a customer's", async () => {

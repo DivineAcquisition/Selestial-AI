@@ -160,7 +160,7 @@ export const activity = companyQuery({
   },
 });
 
-const PEOPLE: readonly ReplyCategory[] = ["interested", "more_info", "pricing", "walkthrough", "referral", "not_now", "not_interested", "unsubscribe", "needs_review"];
+const PEOPLE: readonly ReplyCategory[] = ["interested", "more_info", "pricing", "walkthrough", "referral", "not_now", "not_interested", "unsubscribe", "needs_review", "has_provider", "renewal_later", "wrong_contact", "complaint"];
 
 /** The start of the week (Monday, 00:00 UTC) that `at` falls in. */
 function weekOf(at: number): number {

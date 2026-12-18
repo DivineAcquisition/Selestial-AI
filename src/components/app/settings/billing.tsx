@@ -29,6 +29,7 @@ import { Panel } from "@/components/app/shell";
 import { Check, Coins, Gauge, MessageSquareText, ShieldCheck, TrendingUp, Wallet } from "@/components/icons";
 import { agentPath } from "@/lib/app/navigation";
 import type { AgentId } from "../../../../convex/lib/billing/catalog";
+import { EARLY_OFFER, PUBLIC_MONTHLY_CENTS } from "../../../../convex/lib/billing/publicCatalog";
 import { BorderBeam } from "@/components/ui/border-beam";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -40,7 +41,7 @@ import { formatUnits } from "../../../../convex/lib/messagingBilling/money";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
-import { RECRUITER_INTRO } from "../../../../convex/lib/billing/catalog";
+import { APPROVED_INCLUDED_CREDITS, RECRUITER_INTRO } from "../../../../convex/lib/billing/catalog";
 import { planName } from "../../../../convex/lib/subscriptions/names";
 
 type Data = NonNullable<ReturnType<typeof useQuery<typeof api.billing.planAndUsage>>>;
@@ -368,7 +369,7 @@ export function CurrentPlan({ data, onIntent }: { data: Connected; onIntent: (id
           )}
         </div>
       ) : null}
-      {plan === "recruiter" && free && !sub?.endsAt ? <p className="mt-2 text-xs text-muted-foreground">Recruiter is {money(39_00)} a month with 650 credits. Operate adds every other agent and Selestial AI{data.operateTrialDays ? `, and you can try it free for ${data.operateTrialDays} days (card required, nothing charged until the trial ends)` : ""}.</p> : null}
+      {plan === "recruiter" && free && !sub?.endsAt ? <p className="mt-2 text-xs text-muted-foreground">Recruiter is {money(PUBLIC_MONTHLY_CENTS.recruiter)} a month with {APPROVED_INCLUDED_CREDITS.recruiter.toLocaleString("en-US")} credits. Operate adds every other agent and Selestial AI{data.operateTrialDays ? `, and you can try it free for ${data.operateTrialDays} days (card required, nothing charged until the trial ends)` : ""}.</p> : null}
       {plan === "recruiter" && !free && !sub?.scheduledPlan && !sub?.endsAt ? <p className="mt-2 text-xs text-muted-foreground">Upgrading replaces Recruiter with Operate on the same subscription. Before anything is charged you see what is due today, prorated for the rest of this month, and the new monthly price. If you don&apos;t finish, Recruiter keeps working as it is.</p> : null}
       {sub?.endsAt ? <p className="mt-2 text-xs text-muted-foreground">Renewal is off. You can use Selestial until {day(sub.endsAt)}. Reactivating before then keeps your plan as it is, with nothing charged until your normal renewal.</p> : null}
       <CancelFlowDialog open={cancelOpen} onClose={() => setCancelOpen(false)} />
@@ -555,6 +556,15 @@ function operateChargeWords(terms: NonNullable<OperateTerms>): string {
   return `${money(terms.firstMonthlyCents)} is charged today${after}. ${terms.includedCredits.toLocaleString("en-US")} AI credits a month are included; texts and emails are paid from a separate messaging balance. You’ll see the exact charge before you pay.`;
 }
 
+/**
+ * The early-user price a plan card shows, or null for the plan's own price. Only EARLY_OFFER.plan (Operate) ever has
+ * one, and only while it can be bought and the server says a place is open or held: Launch and every other plan never do.
+ */
+export function earlyPriceFor<T extends { kind: string }>(planId: string, buying: boolean, offer: T | null | undefined): Extract<T, { kind: "available" | "reserved" }> | null {
+  if (!buying || planId !== EARLY_OFFER.plan || !offer) return null;
+  return offer.kind === "available" || offer.kind === "reserved" ? (offer as Extract<T, { kind: "available" | "reserved" }>) : null;
+}
+
 function Comparison({ catalog, current, canBuy, trialDays, holiday, free, terms = null }: { catalog: Data["catalog"]; current: Data["plan"]; canBuy: boolean; trialDays: number | null; holiday: boolean; free: boolean; terms?: OperateTerms }) {
   // Recruiter on its own, or Launch, can buy a larger plan: an upgrade of the same subscription, not a second one.
   const upgrading = current === "recruiter" || current === "essentials";
@@ -590,6 +600,9 @@ function Comparison({ catalog, current, canBuy, trialDays, holiday, free, terms 
           const agents = catalog.agents.filter((row) => includedIn(row, plan.id));
           const working = agents.filter((row) => row.released);
           const later = agents.filter((row) => !row.released);
+          // The early-user price belongs to one plan (EARLY_OFFER.plan, Operate) and is shown only where the server
+          // says it will be honored. Every other plan, Launch included, shows its own price with no discount.
+          const early = earlyPriceFor(plan.id, buying, offer);
           return (
             <section
               key={plan.id}
@@ -602,24 +615,24 @@ function Comparison({ catalog, current, canBuy, trialDays, holiday, free, terms 
                 <div aria-hidden className="pointer-events-none absolute -top-20 -right-16 size-52 rounded-full bg-brand-500/15 blur-3xl" />
                 <div className="relative flex flex-wrap items-start justify-between gap-2">
                   <div>
-                    <p className="text-xs font-semibold text-brand-600">{plan.onSale ? "Early-user plan" : "Your current plan"}</p>
+                    <p className="text-xs font-semibold text-brand-600">{early ? "Early-user plan" : mine ? "Your current plan" : "Available plan"}</p>
                     <h3 id={`plan-card-${plan.id}`} className="mt-1 font-heading text-2xl tracking-tight text-strong">
                       {plan.name}
                     </h3>
                   </div>
                   {mine ? <span className="rounded-full bg-brand-500/10 px-2.5 py-1 text-xs font-medium text-brand-600 ring-1 ring-brand-500/25">Your plan</span> : null}
                 </div>
-                {buying && (offer?.kind === "available" || offer?.kind === "reserved") ? (
+                {early ? (
                   <div className="relative mt-3">
                     <p className="flex flex-wrap items-baseline gap-x-3 text-strong">
                       <span className="text-xl text-muted-foreground line-through decoration-2 decoration-brand-500/70">
                         <span className="sr-only">Regular price </span>
                         {money(plan.monthlyCents)}
                       </span>
-                      <span className="font-heading text-5xl tracking-tight">{money(offer.monthlyCents)}</span>
+                      <span className="font-heading text-5xl tracking-tight">{money(early.monthlyCents)}</span>
                       <span className="text-sm text-muted-foreground">a month</span>
                     </p>
-                    <p className="mt-1 text-sm font-medium text-strong">For your first {offer.months} months, then {money(offer.fullCents)}.</p>
+                    <p className="mt-1 text-sm font-medium text-strong">For your first {early.months} months, then {money(early.fullCents)}.</p>
                   </div>
                 ) : (
                   <p className="relative mt-3 flex items-baseline gap-1 text-strong">
@@ -654,7 +667,7 @@ function Comparison({ catalog, current, canBuy, trialDays, holiday, free, terms 
                 ) : null}
                 {buying ? (
                   <div className="mt-auto grid gap-3 pt-1">
-                    <EarlyOfferNote offer={offer} />
+                    {early ? <EarlyOfferNote offer={early} /> : null}
                     <Button className="w-full" size="lg" variant="gradient" loading={busy} onClick={() => {
                       const id = plan.id;
                       if (id !== "recruiter") void run(async () => setIntentId(await change({ companyId, plan: id })));
@@ -663,7 +676,7 @@ function Comparison({ catalog, current, canBuy, trialDays, holiday, free, terms 
                     </Button>
                     <p className="text-center text-xs text-muted-foreground">
                       {plan.id === "operate" && trialDays
-                        ? `Card required. Nothing is charged today: we place a $1.00 hold to check the card and release it right away. ${plan.name} is ${money(offer?.kind === "available" || offer?.kind === "reserved" ? offer.monthlyCents : plan.monthlyCents)} a month from day ${trialDays + 1}${offer?.kind === "available" || offer?.kind === "reserved" ? ` for your first ${offer.months} months, then ${money(offer.fullCents)}` : ""}, unless you cancel before then in Plan & Usage.${holiday ? " Holiday offer: Selestial's team sets up your company with you." : ""}`
+                        ? `Card required. Nothing is charged today: we place a $1.00 hold to check the card and release it right away. ${plan.name} is ${money(early ? early.monthlyCents : plan.monthlyCents)} a month from day ${trialDays + 1}${early ? ` for your first ${early.months} months, then ${money(early.fullCents)}` : ""}, unless you cancel before then in Plan & Usage.${holiday ? " Holiday offer: Selestial's team sets up your company with you." : ""}`
                         : upgrading && !free
                           ? "You’ll see what is due today, prorated, and the new monthly price before you pay."
                           : plan.id === "operate" && terms && !current

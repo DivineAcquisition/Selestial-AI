@@ -20,7 +20,7 @@ example Quality for early users) add to its plan. Nothing in this document chang
 | Marketing | | | Yes | Yes | |
 | Care (`customer-care`) | | | Yes | Yes | |
 | Quality | | | Bonus only | Yes | Early users keep it through `agentBonuses`. |
-| Prospector | | | | Yes | Not released: refused on every plan until it is. Moved to Expand on December 14, 2026; see "Prospector". |
+| Prospector | | | Yes | Yes | Released December 17, 2026; on Operate and Expand since its general release (December 18, 2026). See "Prospector". |
 
 | Feature | Plans |
 |---|---|
@@ -105,10 +105,12 @@ address.
 
 ## Prospector
 
-Decided December 14, 2026 (Owner): **Expand only.** `AGENT_CATALOG.prospector.plans` is `["expand"]`. No
-Operate company has it, including those that subscribed while Operate listed it as coming soon: no grant is
-recorded. Prospector was never released, so no company loses work it was doing. The Autumn catalog follows
-(see `docs/billing/09-catalog-process.md`).
+Decided December 18, 2026 (Owner), at the general release: **Operate and Expand.** `AGENT_CATALOG.prospector.plans`
+is `["operate", "expand"]`. This supersedes "Expand only" (December 14, 2026). Launch and Recruiter don't include it;
+a Launch company is offered Operate, the cheapest plan on sale, and Expand's internal price is never shown. No price,
+allowance or plan changed, and no grant is recorded: access comes from the plan. The planned Autumn catalog
+(`2026-12-18.1`) adds `agent_prospector` to Operate; live Autumn is changed only by a push the Owner approves
+(`docs/billing/09-catalog-process.md`). The app's access does not wait for that push.
 
 ## Tests
 

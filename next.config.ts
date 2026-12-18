@@ -18,10 +18,17 @@ for (const name of publicSettings.refused) console.warn(`${name} doesn't look li
  */
 assertTurnstileBuild(process.env);
 
+/**
+ * The presenter demo's Recording mode previews a page at phone size inside the same site (Content Studio › Recording,
+ * src/components/app/presenter/recording.tsx), so a demo build may frame its own pages. Every other build, production
+ * included, still refuses to be framed at all.
+ */
+const presenterDemoSite = process.env.NEXT_PUBLIC_PRESENTER_DEMO?.trim().toLowerCase() === "on" && process.env.NEXT_PUBLIC_SANDBOX?.trim().toLowerCase() !== "on";
+
 const securityHeaders = [
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   { key: "X-Content-Type-Options", value: "nosniff" },
-  { key: "X-Frame-Options", value: "DENY" },
+  { key: "X-Frame-Options", value: presenterDemoSite ? "SAMEORIGIN" : "DENY" },
   { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=()" },
   { key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" },
 ];

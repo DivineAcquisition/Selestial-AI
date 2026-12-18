@@ -223,6 +223,13 @@ condition ("page and waitlist verified"):
   exemptions and puts Launch on `/pricing`.
 - Still not built: client inbox triage (shown "Coming soon"), the over-limit selection at checkout, the Phase 4 Plan tab.
 
+### December 18: the rest of the repricing
+
+- **Prices:** Recruiter $49 with 500 credits (was $39 and 650), its introductory month $39 (was $29), Expand $699 with
+  7,500 credits (was $499 and 10,000). Operate keeps 5,000 credits and the early-user price stays $199 for 12 months,
+  then $349. In code (#361, catalog `2026-12-18.2`) and in live Autumn (`plans.update`, in place: none of the three had a
+  subscription). The early-user price now shows only on Operate's plan card; Launch shows $149 with no discount.
+
 ### December 17: new prices and the over-limit rule
 
 - **Prices:** Launch $149 and Operate $349 for new subscriptions (were $129 and $299); credits unchanged; early-user

@@ -1,13 +1,13 @@
 "use client";
 
 /**
- * /app/recruiter-start: the introductory Recruiter offer ($29 first month, then $39) inside the workspace
+ * /app/recruiter-start: the introductory Recruiter offer ($39 first month, then $49) inside the workspace
  * (convex/recruiterOffer.ts).
  *
  * Arrives from the /recruiter landing page, or from the demo confirmation page with ?handoff=<key>, through account
  * creation or sign-in. The key
  * links the verified booking to this company (Owner only) and leaves the address bar at once. Everything shown
- * is decided on the server: whether the $29 month is available, whether a purchase is still being confirmed,
+ * is decided on the server: whether the $39 month is available, whether a purchase is still being confirmed,
  * and whether Recruiter is active. The purchase is the existing billing dialog (IntentDialog): Autumn shows the
  * exact charge, taxes included where they apply, before anything is paid.
  *
@@ -43,8 +43,8 @@ const day = (at: number) => new Date(at).toLocaleDateString("en-US", { month: "l
 
 const WHY_NOT: Record<string, { title: string; body: string }> = {
   closed: { title: "Online checkout for Recruiter isn’t open yet", body: "Nothing has been charged. Book a call and we’ll set Recruiter up with you; if you already booked a demo, it’s still on." },
-  used: { title: "This company has already used the introductory month", body: "The $29 first month is once per company." },
-  not_new: { title: "The introductory month is for companies new to Recruiter", body: "This company has had Recruiter before, so the $29 first month doesn’t apply." },
+  used: { title: "This company has already used the introductory month", body: "The $39 first month is once per company." },
+  not_new: { title: "The introductory month is for companies new to Recruiter", body: "This company has had Recruiter before, so the $39 first month doesn’t apply." },
 };
 
 export function RecruiterStart() {
@@ -185,7 +185,7 @@ function Terms({ state }: { state: State }) {
   );
 }
 
-/** On Recruiter Free: the paid Recruiter plan, offered as the upgrade (the $29 first month when it still applies). */
+/** On Recruiter Free: the paid Recruiter plan, offered as the upgrade (the $39 first month when it still applies). */
 export function FreeUpgrade({ state, owner, busy, onStart, onStartRegular }: { state: State; owner: boolean; busy: boolean; onStart: () => void; onStartRegular: () => void }) {
   if (!owner) return null;
   const intro = state.eligibility === "eligible";

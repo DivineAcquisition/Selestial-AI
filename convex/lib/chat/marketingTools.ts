@@ -3,15 +3,22 @@
  *
  * Chat can read campaigns and results, start a campaign from the company's records, ask Marketing to draft one
  * (the person approves the credit cost first), plan a month of posts, and hand a question to another agent.
- * Chat never approves a campaign, records a launch, publishes, posts or changes a budget: approval is a person's
- * decision on the campaign itself, and launching happens in Meta or Google, by the Owner.
+ * Chat can also ask Marketing to publish an approved post or to create, turn on, pause or re-budget a campaign it runs,
+ * through the same path as Marketing's own steps (lib/marketing/execution.ts `prepareStep`, as the agent): Agent
+ * Controls decide whether it waits for Approvals, spending needs the Owner's ad-spend authorization, and Chat never
+ * approves anything itself. Approving creative in a campaign never authorizes spend.
  */
 import type { Id } from "../../_generated/dataModel";
 import { authorityFor } from "../authority";
+import type { Actor } from "../events";
+import { rank } from "../permissionCatalog";
 import { pricing } from "../billing/access";
 import { capacityAhead, opportunities, ratingOf, recentJobs } from "../marketing/opportunities";
 import { measure, readFunnel } from "../marketing/funnel";
 import { ownedCampaign, problemsFor, versionOf, writableStages } from "../marketing/campaigns";
+import { activeAuthorization, campaignFacts, capacityFor, checkStep, levelWords, numbersOf, permissionFor, prepareStep, SPENDS, stampOf, type Step, type StepInput } from "../marketing/execution";
+import { diagnose, NOT_AVAILABLE, percent } from "../marketing/metrics";
+import { PUBLISH_TARGETS, type MarketingActionKind, type PublishTarget } from "../marketing/schema";
 import { servicesOf } from "../marketing/records";
 import { startCampaignDraft, startContentPlan } from "../marketing/runs";
 import { CAMPAIGN_STATE_WORDS, CHANNEL_WORDS, CHANNELS, CONTENT_CHANNELS, GOAL_WORDS, GOALS, HANDOFF_AGENTS, SERVICE_KINDS, STAGE_WORDS, STAGES, type Channel, type ContentChannel, type Goal, type HandoffAgent, type ServiceKind, type Stage } from "../marketing/spec";
@@ -47,6 +54,71 @@ async function campaignFrom(ctx: ToolCtx, value: unknown) {
 function credits(): { ok: true; credits: number } | { ok: false; message: string } {
   const price = pricing("campaign_generation", 1);
   return price.ok ? { ok: true, credits: price.credits } : { ok: false, message: price.message };
+}
+
+// ── External steps: the same path as the agent's own (lib/marketing/execution.ts) ─────────────────
+
+const TARGET_WORDS: Record<PublishTarget, string> = { facebook: "Facebook Page", instagram: "Instagram", google_business: "Google Business Profile" };
+const STEP_WORDS: Record<MarketingActionKind, string> = { publish_post: "Publish a post", create_paused: "Create it in Google Ads, paused", activate: "Turn it on", resume: "Turn it back on", pause: "Pause it", adjust_budget: "Change its daily budget" };
+const money = (cents: number | null | undefined) => (cents === null || cents === undefined ? NOT_AVAILABLE : `$${(cents / 100).toFixed(2)}`);
+const MARKETING: Actor = { kind: "agent", agent: "marketing" };
+type Asked = { ok: true; input: StepInput } | { ok: false; why: string };
+
+function postStep(ctx: ToolCtx, args: Record<string, unknown>): Asked {
+  const itemId = typeof args.itemId === "string" ? ctx.db.normalizeId("marketingContentItems", args.itemId) : null;
+  if (!itemId) return { ok: false, why: "No post with that id in this company." };
+  const targets = (Array.isArray(args.targets) ? args.targets : []).map((t) => oneOf<PublishTarget>(PUBLISH_TARGETS, t)).filter((t): t is PublishTarget => t !== undefined);
+  if (!targets.length) return { ok: false, why: "Choose where to publish it." };
+  let scheduledFor: number | undefined;
+  if (typeof args.scheduledFor === "string" && args.scheduledFor) {
+    scheduledFor = Date.parse(args.scheduledFor);
+    if (!Number.isFinite(scheduledFor)) return { ok: false, why: "That time isn't a date and time Selestial can read." };
+  }
+  return { ok: true, input: { companyId: ctx.company._id, kind: "publish_post", contentItemId: itemId, targets: [...new Set(targets)], scheduledFor, reason: "Asked in Chat by someone on your team.", by: MARKETING } };
+}
+
+async function campaignStepOf(ctx: ToolCtx, args: Record<string, unknown>): Promise<Asked & { name?: string }> {
+  const campaign = await campaignFrom(ctx, args.campaignId);
+  if (!campaign) return { ok: false, why: "No campaign with that id in this company." };
+  const kind = oneOf<MarketingActionKind>(["create_paused", "activate", "resume", "adjust_budget", "pause"], args.step);
+  if (!kind) return { ok: false, why: "Choose the step." };
+  if (kind !== "pause" && ctx.role !== "owner") return { ok: false, why: "Only the Owner can ask for this. Anyone who manages Marketing can pause a campaign." };
+  const dailyCents = kind === "adjust_budget" ? Math.round(Number(args.dailyDollars) * 100) : undefined;
+  if (kind === "adjust_budget" && !(dailyCents! > 0)) return { ok: false, why: "Give the new daily budget in dollars." };
+  const reason = typeof args.reason === "string" && args.reason.trim() ? args.reason.trim() : "Asked in Chat by someone on your team.";
+  return { ok: true, name: campaign.name, input: { companyId: ctx.company._id, kind, campaignId: campaign._id, dailyCents, reason, by: MARKETING } };
+}
+
+async function previewStep(ctx: ToolCtx, input: StepInput, summary: string): Promise<Outcome> {
+  const permission = permissionFor(input.kind, input.scheduledFor, Date.now());
+  const authority = await authorityFor(ctx, ctx.company._id, permission);
+  if (authority.kind === "paused" && input.kind !== "pause") return refused("Marketing is paused, so it cannot do this now.");
+  if (authority.kind === "unavailable") return refused(authority.why);
+  if (authority.kind === "level" && authority.level === "off") return refused(`This is Off for Marketing in Agent Controls (${permission}).`);
+  const checked = await checkStep(ctx, input, Date.now());
+  if (!checked.ok) return refused(checked.why);
+  const waits = authority.kind !== "level" || rank(authority.level) <= rank("propose");
+  const spends = SPENDS.includes(input.kind);
+  return {
+    status: "needs_approval",
+    preview: {
+      summary,
+      lines: [
+        checked.summary,
+        checked.authorizes,
+        waits ? `Agent Controls say Ask me first, so this goes to Approvals${spends || input.kind === "create_paused" ? " for the Owner" : ""}. Nothing happens until it is approved.` : `Agent Controls are set to ${levelWords(authority.kind === "level" ? authority.level : "propose")}, so it goes ahead once you confirm${spends ? " (within Marketing's money limits; above them it goes to Approvals)" : ""}.`,
+        "Selestial says it happened only once the platform confirms it.",
+      ],
+      bindsTo: stableHash({ kind: input.kind, stamp: stampOf(input.kind, checked), targets: checked.targets ?? null, daily: checked.dailyCents ?? null, scheduledFor: input.scheduledFor ?? null, waits }),
+    },
+  };
+}
+
+async function runStep(ctx: ToolCtx, input: StepInput): Promise<Outcome> {
+  const prepared = await prepareStep(ctx, input);
+  if (!prepared.ok) return refused(prepared.why);
+  const words: Partial<Record<Step["state"], string>> = { awaiting_approval: "Sent to Approvals. Nothing happens until it is approved.", scheduled: "Scheduled. It publishes at that time if it still checks out then.", queued: "Started. Selestial says it happened only once the platform confirms it.", running: "Under way.", done: "Already done." };
+  return { status: prepared.state === "awaiting_approval" ? "proposed" : "done", summary: words[prepared.state] ?? `Step is ${prepared.state}.`, data: { actionId: prepared.actionId, state: prepared.state, repeated: prepared.existing }, link: input.campaignId ? { href: `/app/agents/marketing/campaigns/${input.campaignId}?stage=launch`, label: "Open the Launch page" } : { href: "/app/agents/marketing/content-creative?view=publishing", label: "Open publishing" } };
 }
 
 export const MARKETING_TOOLS: ChatTool[] = [
@@ -191,7 +263,7 @@ export const MARKETING_TOOLS: ChatTool[] = [
   {
     name: "plan_marketing_content",
     label: "Marketing is planning posts",
-    description: "Ask Marketing to plan a month of organic posts (Facebook, Instagram, Google Business Profile, Nextdoor, TikTok, LinkedIn) as drafts to edit and approve. Selestial never posts: the person posts each one. Costs AI credits; the person approves first.",
+    description: "Ask Marketing to plan a month of organic posts (Facebook, Instagram, Google Business Profile, Nextdoor, TikTok, LinkedIn) as drafts to edit and approve. Nothing is published by planning: an approved post is published only through publish_marketing_post or the Content page, under Agent Controls. Costs AI credits; the person approves first.",
     kind: "write",
     minimumRole: "manager",
     specialist: "marketing",
@@ -215,7 +287,7 @@ export const MARKETING_TOOLS: ChatTool[] = [
         status: "needs_approval",
         preview: {
           summary: `Plan ${args.postsPerWeek} post${args.postsPerWeek === 1 ? "" : "s"} a week for ${String(args.month)}`,
-          lines: [`On: ${channels.join(", ")}.`, `Costs ${price.credits} AI credit${price.credits === 1 ? "" : "s"}. Not charged if it fails.`, "Saves draft posts for you to edit and approve. Selestial never posts."],
+          lines: [`On: ${channels.join(", ")}.`, `Costs ${price.credits} AI credit${price.credits === 1 ? "" : "s"}. Not charged if it fails.`, "Saves draft posts for you to edit and approve. Nothing is published by planning."],
           bindsTo: stableHash({ month: args.month, channels, postsPerWeek: args.postsPerWeek, credits: price.credits }),
         },
       };
@@ -277,6 +349,114 @@ export const MARKETING_TOOLS: ChatTool[] = [
       } catch (error) {
         return refused(say(error, "The handoff could not be made."));
       }
+    },
+  },
+  {
+    name: "marketing_spend_status",
+    label: "Reading what a campaign spends",
+    description: "For a campaign Selestial runs in Google Ads: whether it is paused or running, its daily budget, the Owner's ad-spend authorization (limits and dates), the change log, cost per lead and per booking (platform-reported and Selestial-confirmed kept apart; unknown figures say Not available), what the numbers point to, and how many more services the schedule can take in cleaner-hours.",
+    kind: "read",
+    minimumRole: "office",
+    specialist: "marketing",
+    input: { type: "object", properties: { campaignId: ID("The campaign's id, from marketing_overview.") } },
+    run: async (ctx, args) => {
+      const campaign = await campaignFrom(ctx, args.campaignId);
+      if (!campaign) return refused("No campaign with that id in this company.");
+      const now = Date.now();
+      const auth = await activeAuthorization(ctx, campaign);
+      const facts = await campaignFacts(ctx, campaign, ctx.company, now);
+      const capacity = await capacityFor(ctx, ctx.company, now, facts).catch(() => null);
+      const numbers = numbersOf(facts);
+      const findings = diagnose({ funnel: facts.funnel, capacityServices: capacity?.services ?? null });
+      const steps = await ctx.db.query("marketingActions").withIndex("by_campaign", (q) => q.eq("companyId", ctx.company._id).eq("campaignId", campaign._id)).order("desc").take(10);
+      return {
+        status: "done",
+        summary: campaign.execution ? `${campaign.name}: ${campaign.execution.state}${auth ? ", authorized" : ", no ad-spend authorization"}` : `${campaign.name}: not running in an ad account through Selestial`,
+        data: {
+          execution: campaign.execution ? { state: campaign.execution.state, dailyBudget: money(campaign.execution.dailyCents), pausedBy: campaign.execution.pausedBy ?? null } : null,
+          authorization: auth ? { summary: auth.summary, endsAt: new Date(auth.terms.endsAt).toISOString() } : null,
+          spend: money(numbers.spendCents),
+          leads: { reportedByPlatform: numbers.reportedLeads ?? NOT_AVAILABLE, confirmedBySelestial: numbers.confirmedLeads ?? NOT_AVAILABLE },
+          confirmedBookings: numbers.confirmedBookings ?? NOT_AVAILABLE,
+          costPerLead: { reported: money(numbers.reported.costPerLeadCents), confirmed: money(numbers.confirmed.costPerLeadCents) },
+          costPerBooking: money(numbers.confirmed.costPerBookingCents),
+          leadToBooking: percent(numbers.confirmed.leadToBooking),
+          findings: findings.map((f) => ({ finding: f.key, says: f.says, handTo: f.handTo ?? null, moreSpendHelps: f.moreSpendHelps })),
+          capacity: capacity ? { servicesThatFit: capacity.services, freeCleanerHours: capacity.freeCleanerHours } : NOT_AVAILABLE,
+          recentChanges: steps.map((s) => ({ kind: s.kind, state: s.state, previous: s.previous ?? null, next: s.next ?? null, reason: s.reason, result: s.result ?? null })),
+          note: "Reported and confirmed figures are never added together. More spend is never the answer to leads that don't book.",
+        },
+        link: { href: `/app/agents/marketing/campaigns/${campaign._id}?stage=launch`, label: "Open the Launch page" },
+      };
+    },
+  },
+  {
+    name: "marketing_capacity",
+    label: "Checking schedule room",
+    description: "How many more services the next two weeks can take, in cleaner-hours: free hours of ready cleaners after booked jobs, divided by the usual crew size times hours per service. Says when there are no ready cleaners to count.",
+    kind: "read",
+    minimumRole: "office",
+    specialist: "marketing",
+    input: { type: "object", properties: {} },
+    run: async (ctx) => {
+      const capacity = await capacityFor(ctx, ctx.company, Date.now(), null).catch(() => null);
+      if (!capacity) return { status: "done", summary: "No ready cleaners with availability to count", data: { capacity: NOT_AVAILABLE } };
+      return { status: "done", summary: `Room for about ${capacity.services} more service${capacity.services === 1 ? "" : "s"} in the next two weeks`, data: { ...capacity }, link: { href: "/app/agents/marketing", label: "Open Marketing" } };
+    },
+  },
+  {
+    name: "publish_marketing_post",
+    label: "Asking Marketing to publish a post",
+    description: "Ask Marketing to publish an approved post to the company's connected Facebook Page, Instagram account or Google Business Profile, now or at a time. Goes through Agent Controls like any Marketing step: Off refuses, Ask me first sends it to Approvals, and nothing is said to be published until the platform confirms it.",
+    kind: "write",
+    minimumRole: "manager",
+    specialist: "marketing",
+    confirm: true,
+    input: {
+      type: "object",
+      properties: {
+        itemId: ID("The approved post's id."),
+        targets: { type: "array", items: { type: "string", enum: [...PUBLISH_TARGETS] }, maxItems: 3 },
+        scheduledFor: { type: "string", max: 40, optional: true, description: "ISO date and time to publish at. Leave out to publish once allowed." },
+      },
+    },
+    preview: async (ctx, args) => {
+      const step = postStep(ctx, args);
+      if (!step.ok) return refused(step.why);
+      return previewStep(ctx, step.input, `Publish to ${step.input.targets!.map((t) => TARGET_WORDS[t]).join(", ")}${step.input.scheduledFor ? ` at ${new Date(step.input.scheduledFor).toISOString()}` : ""}`);
+    },
+    run: async (ctx, args) => {
+      const step = postStep(ctx, args);
+      if (!step.ok) return refused(step.why);
+      return runStep(ctx, step.input);
+    },
+  },
+  {
+    name: "marketing_campaign_step",
+    label: "Asking Marketing to change a campaign",
+    description: "Ask Marketing to create an approved Google Search campaign in the ad account (paused), turn it on, turn it back on, change its daily budget, or pause it. Goes through Agent Controls: Off refuses and Ask me first sends it to Approvals. Turning on, resuming and budgets also need the Owner's ad-spend authorization for that campaign, and only the Owner approves them. Approving a campaign's creative never authorizes spend.",
+    kind: "write",
+    minimumRole: "manager",
+    specialist: "marketing",
+    confirm: true,
+    input: {
+      type: "object",
+      properties: {
+        campaignId: ID("The campaign's id."),
+        step: { type: "string", enum: ["create_paused", "activate", "resume", "adjust_budget", "pause"] },
+        dailyDollars: { type: "number", min: 1, max: 5000, optional: true, description: "The new daily budget in dollars, for adjust_budget." },
+        reason: { type: "string", max: 500, optional: true, description: "Why, with the numbers it rests on." },
+      },
+    },
+    preview: async (ctx, args) => {
+      const step = await campaignStepOf(ctx, args);
+      if (!step.ok) return refused(step.why);
+      return previewStep(ctx, step.input, `${STEP_WORDS[step.input.kind]}: ${step.name}`);
+    },
+    run: async (ctx, args) => {
+      const step = await campaignStepOf(ctx, args);
+      if (!step.ok) return refused(step.why);
+      return runStep(ctx, step.input);
     },
   },
 ];

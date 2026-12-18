@@ -1,4 +1,4 @@
-/** The cost governor's records (lib/economics/governor.ts). Written only when COST_GOVERNOR is observe or enforce. */
+/** The cost governor's records (lib/economics/governor.ts). Written unless COST_GOVERNOR=off (observe is the default). */
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
 

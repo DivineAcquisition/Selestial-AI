@@ -6,8 +6,8 @@ Nothing in this work changes a price, a rate card in force, an entitlement, a su
 
 | Step | What | Who decides | Rollback |
 | --- | --- | --- | --- |
-| 1 | Deploy (no behavior change: cost recording is more accurate; governor off) | engineering | revert the deploy |
-| 2 | `COST_GOVERNOR=observe` for a month | owner | unset the variable |
+| 1 | Deploy (no behavior change: cost recording is more accurate) | engineering | revert the deploy |
+| 2 | Governor observes for a month: the default since December 16, 2026, with no variable set (the production key could not be read to set it) | done in code | `COST_GOVERNOR=off` |
 | 3 | Read real `aiUsage` months in Staff › Platform economics; replace ASSUMED shapes in `simulatorAssumptions.ts`; regenerate 06 | engineering | n/a |
 | 4 | `AGENT_SWEEP_PRECHECK=on` | owner | unset |
 | 5 | `AGENT_LEVEL2_ECONOMICAL=on` after its evaluation (03) | owner | unset |

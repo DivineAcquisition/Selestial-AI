@@ -29,7 +29,7 @@ async function subscribed(t: T, subject = "owner-a", name = "Alpha Cleaning", pl
   const periodEnd = NOW + 20 * DAY;
   billing.seed(owner.companyId, { plan, periodEnd, grant: 1000 });
   await t.action(internal.billing.syncCompany, { companyId: owner.companyId });
-  const cents = { operate: 349_00, operate_early: 199_00, expand: 499_00 }[plan];
+  const cents = { operate: 349_00, operate_early: 199_00, expand: 699_00 }[plan];
   const sub = stripe.planSubscription(owner.companyId, { cents, periodEnd, ...stripeFields });
   return { t, ...owner, sub, periodEnd };
 }
@@ -366,7 +366,7 @@ describe("cancellation and retention offers", () => {
     const t = start();
     const s = await subscribed(t, "owner-a", "Alpha Cleaning", "expand");
     const flowId = await open(s);
-    expect((await view(s, flowId)).offers.save15_three).toMatchObject({ eligible: true, totalCents: 1272_45 });
+    expect((await view(s, flowId)).offers.save15_three).toMatchObject({ eligible: true, totalCents: 1782_45 });
     await acceptFrom(s, flowId, "save15_three");
     expect(await refusal(s.as.mutation(api.billing.startPlanChange, { companyId: s.companyId, plan: "operate" }))).toMatch(/discount applies to your current plan/);
   });

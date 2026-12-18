@@ -9,7 +9,7 @@ import { useCompany } from "@/components/app/company";
 import { FormError, messageOf } from "@/components/app/form";
 import { PageHeader, Panel } from "@/components/app/shell";
 import { useReasonPrompt } from "@/components/app/reason-prompt";
-import { CalendarIcon, CheckCircle2, Download, FileImage, FolderClosed, Hand, Lock, Palette, RotateCcw, ShieldCheck, Sparkles, Upload, X } from "@/components/icons";
+import { CalendarIcon, CheckCircle2, Download, FileImage, FolderClosed, Hand, Lock, Palette, RotateCcw, SendIcon, ShieldCheck, Sparkles, Upload, X } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
@@ -18,6 +18,7 @@ import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { Checkbox, SegmentedControl, Select } from "@/components/ui/selection";
 
+import { PublishingView } from "../marketing/publishing";
 import { ContentPlanView, monthNow } from "./content-plan";
 
 type Asset = { assetId: string; kind: "image" | "video" | "logo"; origin: "original" | "composed" | "generated"; realWork: boolean; label: string; contentType: string; url: string | null; marketingPermission: { at: number; note: string } | null; generation: { model: string; provider: string; prompt: string; provenance: string; jobId: string } | null; sources: string[]; selectedFor: string[]; adApproval: { state: "approved" | "not_for_ads"; at: number; note: string | null } | null; archivedAt: number | null; createdAt: number };
@@ -26,6 +27,7 @@ type Asset = { assetId: string; kind: "image" | "video" | "logo"; origin: "origi
 const TABS = [
   { id: "assets", label: "Assets", icon: FileImage },
   { id: "plan", label: "Content plan", icon: CalendarIcon },
+  { id: "publishing", label: "Publishing", icon: SendIcon },
   { id: "compose", label: "Compose", icon: Palette },
   { id: "generate", label: "Generate", icon: Sparkles },
   { id: "jobs", label: "Jobs", icon: RotateCcw },
@@ -696,7 +698,7 @@ export function CreativeStudio() {
     <div className="grid gap-5">
       <PageHeader
         title="Creative Studio"
-        lead="Make marketing creatives from your real work, exactly as it is, and generate illustrations or short videos that are always labelled as generated. Decide what may be used in ads, and plan the month's posts. Nothing here publishes, posts or spends on ads."
+        lead="Make marketing creatives from your real work, exactly as it is, and generate illustrations or short videos that are always labelled as generated. Decide what may be used in ads, plan the month's posts, and publish approved ones to the places you connected. Nothing here spends on ads."
         actions={
           allowance ? (
             <>
@@ -736,6 +738,7 @@ export function CreativeStudio() {
         </>
       ) : null}
       {tab === "plan" ? <ContentPlanView assets={assets} month={month ?? monthNow(timezone)} onMonth={(next) => go("plan", { month: next })} /> : null}
+      {tab === "publishing" ? <PublishingView /> : null}
       {tab === "compose" ? <Composer key={composeFrom ?? "none"} assets={assets} initial={composeFrom} /> : null}
       {tab === "generate" && allowance ? <Generator assets={assets} allowance={allowance} /> : null}
       {tab === "jobs" ? <Jobs assets={assets} canSpend={allowance?.canSpend ?? false} /> : null}

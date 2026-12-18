@@ -204,7 +204,7 @@ const LIVE: Omit<AgentPage, "plan">[] = [
     department: "Growth",
     status: "live",
     headline: "Campaigns you launch yourself, built from your own records.",
-    pitch: "Plans campaigns from your open capacity, services, service area and reviews, writes the ads and the offer inside the limits you set, and hands you a launch package for Meta or Google. You launch it in your own ad account; Selestial never publishes, turns on or spends.",
+    pitch: "Plans campaigns from your open capacity, services, service area and reviews, writes the ads and the offer inside the limits you set, and hands you a launch package for Meta or Google. You approve everything. Nothing is published or spent unless you allow it, and ads spend only inside an ad-spend authorization you give.",
     scene: {
       trigger: { title: "Room on next week's schedule", detail: "Several days with a crew free" },
       work: ["Reads your capacity, services and where your customers are", "Drafts the offer, the ads and the lead form in your voice", "Checks every claim against what you confirmed"],
@@ -226,22 +226,40 @@ const LIVE: Omit<AgentPage, "plan">[] = [
       { agent: "recruiter", what: "When there isn't the crew for more work" },
     ],
   },
-];
-
-/**
- * What a coming-soon agent's public page says beyond its in-app words. Prospector is coming soon (the Owner's decision
- * of December 7, 2026): it is built, so its page says what it hands over and what stays with the company.
- */
-const SOON_EXTRAS: Partial<Record<AgentPageId, Pick<AgentPage, "headline" | "bringsToYou" | "handoffs">>> = {
-  prospector: {
+  {
+    // Released December 17, 2026 (docs/prospector/04-launch.md). Paid lookups, address verification and sending switch on
+    // as Selestial's provider approvals complete, and the page says so rather than promising them today.
+    id: "prospector",
+    name: "Prospector",
+    department: "Growth",
+    status: "live",
     headline: "Commercial conversations for the capacity you have.",
+    pitch: "Turns the cleaning capacity you have into qualified commercial conversations. It finds suitable businesses inside your service area, works out who buys cleaning there and writes to them from your own mailbox, within the targets, limits and permission you confirm. Interested replies go to Sales with the whole conversation. Verified-address lookups and sending switch on as Selestial's provider approvals complete; until then it checks fit and reads businesses' own websites, and each account says what it is waiting for.",
+    scene: {
+      trigger: { title: "Room for more commercial work", detail: "Two crews free on weekday evenings" },
+      work: ["Finds offices, clinics and properties in your service area", "Identifies who buys cleaning there and verifies the address", "Writes a personal first email from your own mailbox"],
+      outcomes: [
+        { title: "A facilities manager replies", detail: "“Can someone come by for a walkthrough?”" },
+        { title: "Handed to Sales", detail: "With the account's research and the whole conversation" },
+        { title: "Walkthrough booked by Sales", detail: "Sales prices it and closes it" },
+      ],
+    },
+    capabilities: [
+      { title: "Research with sources", detail: "Every fact about an account says where it came from and when. Paid lookups wait until a business passes the fit checks, and your customers and do-not-contact list are never approached.", mock: "list" },
+      { title: "Replies answered and qualified", detail: "Answers basic questions only from what you approved, stops the moment someone replies, honours an opt-out at once, and hands pricing and walkthroughs to Sales.", mock: "chat" },
+      { title: "Measured on conversations", detail: "Qualified positive replies, walkthroughs booked through Sales and handoffs. Revenue stays with Sales.", mock: "bars" },
+      { title: "Your mailbox, your limits", detail: "You choose the industries, the monthly credit limit and the permission to write. Emails go on weekdays at a careful pace, with your business name, address and a way to opt out.", mock: "calendar" },
+    ],
     bringsToYou: ["The targets, the monthly credit limit and the permission to write, before it starts", "Any change that widens who it approaches or what it spends", "Pricing, walkthroughs and proposals: those go to Sales"],
     handoffs: [
       { agent: "sales", what: "Qualified interest, with the account's research and the whole conversation" },
       { agent: "marketing", what: "Your confirmed claims, which are the only ones it makes" },
     ],
   },
-};
+];
+
+/** What a coming-soon agent's public page says beyond its in-app words. None today: Prospector was released December 17, 2026. */
+const SOON_EXTRAS: Partial<Record<AgentPageId, Pick<AgentPage, "headline" | "bringsToYou" | "handoffs">>> = {};
 
 /** Agents not released yet use the words of their in-app coming-soon page (src/lib/app/coming-soon.ts). */
 const SOON: Omit<AgentPage, "plan">[] = Object.values(COMING_SOON)

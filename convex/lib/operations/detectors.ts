@@ -1358,7 +1358,7 @@ const scheduledFunctions: Detector = {
  * what the plan's price allows at a 75% gross margin after card fees. At 85% of it staff hear, so they can look at
  * the account before the margin is gone; past 100%, sooner. Nothing is limited and the company is never told: the
  * next move is a person's (suggest a credit pack or a larger plan, or find automation running in a loop).
- * Only rows the governor kept are read, so this finds nothing while COST_GOVERNOR is off.
+ * Only rows the governor kept are read, so this finds nothing while COST_GOVERNOR=off.
  */
 const USAGE_WATCH_BPS = 8_500;
 const USAGE_OVER_BPS = 10_000;

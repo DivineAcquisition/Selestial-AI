@@ -1,5 +1,5 @@
 /**
- * The introductory Recruiter price: $29 for the first month, then $39 a month (catalog.ts RECRUITER_INTRO;
+ * The introductory Recruiter price: $39 for the first month, then $49 a month (catalog.ts RECRUITER_INTRO;
  * docs/sales/demo-confirmed.md). Offered on the /recruiter landing page and on the pre-call page alike (the Owner's
  * decision of December 2, 2026: a booked call is no longer required). The same shape as the early-user price
  * (earlyOffer.ts):
@@ -13,7 +13,7 @@
  *   4. Release: a purchase that failed is released at once; one that was abandoned on the payment page is
  *      released when its 24 hours run out. Neither uses up the offer.
  *   5. Move: during the first paid month Autumn is asked once to move the company to "recruiter" at the end of
- *      that month, so the second payment is $39. convex/recruiterOffer.ts runs it and confirms it.
+ *      that month, so the second payment is $49. convex/recruiterOffer.ts runs it and confirms it.
  *
  * The price is its own Autumn plan, never a coupon, so nothing else on the account can be discounted and no
  * other promotion stacks with it.
@@ -28,7 +28,7 @@ import type { Projection } from "../billing/projection";
 export const INTRO_RESERVE_MS = 24 * 3_600_000;
 
 /**
- * Recruiter's monthly credit allowance: the approved 650 (lib/billing/catalog.ts APPROVED_INCLUDED_CREDITS).
+ * Recruiter's monthly credit allowance: the approved 500 (lib/billing/catalog.ts APPROVED_INCLUDED_CREDITS).
  * SELESTIAL_RECRUITER_CREDITS overrides it for the sandbox and tests only; it must match what was pushed to Autumn.
  *
  * Online checkout for Recruiter is open only when switched on (RECRUITER_CHECKOUT=on). Off by default: the
@@ -116,8 +116,8 @@ export async function releaseIntro(ctx: MutationCtx, row: Doc<"recruiterIntros">
 
 /**
  * Called whenever Selestial's copy of Autumn's record is refreshed (billing.storeAccount). Claims the
- * introductory month when "recruiter_intro" shows active, notices the move to $39 once Autumn has it
- * scheduled, and ends it once the company is on $39 or has no plan.
+ * introductory month when "recruiter_intro" shows active, notices the move to $49 once Autumn has it
+ * scheduled, and ends it once the company is on $49 or has no plan.
  */
 export async function onRecruiterSynced(ctx: MutationCtx, input: { companyId: Id<"companies">; env: AutumnEnv; projection: Projection; now: number }): Promise<"claimed" | "switch_confirmed" | "ended" | null> {
   const { projection, now } = input;

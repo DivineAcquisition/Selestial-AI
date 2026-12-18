@@ -3,22 +3,25 @@ import type { UserIdentity } from "convex/server";
 import type { Doc, Id, TableNames } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { notFound, userError } from "./errors";
-import { DEMO_UNSAFE, presenterGate } from "./presenter/identity";
+import { DEMO_UNSAFE } from "./presenter/identity";
+import { internalGate } from "./presenter/internalGate";
 import { fvaOf, withFactorEvidence } from "./signInFactors";
 
 type Ctx = QueryCtx | MutationCtx;
 
 /**
  * Identity always comes from the session token (ctx.auth). It is never accepted as an argument.
- * On the presenter demo backend only authorized presenters get past here, and on a demo backend whose
- * settings are unsafe nobody does (convex/lib/presenter/identity.ts). Everywhere else this changes nothing.
+ * On the presenter demo and the sandbox only their own people get past here (bootstrap Founders and the
+ * internalAccess list), and on one whose settings are unsafe nobody does (convex/lib/presenter/internalGate.ts).
+ * Everywhere else this changes nothing.
  */
 export async function requireIdentity(ctx: Ctx): Promise<UserIdentity> {
   const identity = await ctx.auth.getUserIdentity();
   if (!identity) notFound();
-  const gate = presenterGate(identity);
+  // The demo and the sandbox admit only their own people (lib/presenter/internalGate.ts). Elsewhere: no read, no change.
+  const { gate } = await internalGate(ctx.db, identity);
   if (gate === "closed") throw userError(DEMO_UNSAFE, "not_allowed");
-  if (gate === "not_presenter") notFound();
+  if (gate === "not_member") notFound();
   return identity;
 }
 

@@ -331,12 +331,13 @@ export const INTEGRATION_PAGES: readonly { path: string; label: string; purpose:
   { path: `${APP_ROOT}/settings/integrations/quo`, label: "Quo", purpose: "Connect the company's own Quo (formerly OpenPhone) account: numbers, agents, the test text and recovery." },
 ];
 
-/** Pages inside Company knowledge. The first four are its navigation; the rest are reached from them. They have no sidebar entry of their own. */
+/** Pages inside Company knowledge. Needs review, Agent usage, Sources and Decision review are its navigation; the rest are reached from them. They have no sidebar entry of their own. */
 export const KNOWLEDGE_PAGES: readonly { path: string; label: string; purpose: string }[] = [
   { path: `${APP_ROOT}/knowledge/review`, label: "Needs review", purpose: "New entries and changes to approve, sources that went away, conflicts, unanswered questions and Playbook differences." },
   { path: `${APP_ROOT}/knowledge/usage`, label: "Agent usage", purpose: "Which approved entries Chat and each agent cited, and where they found nothing to use." },
   { path: `${APP_ROOT}/knowledge/sources`, label: "Sources", purpose: "Uploads, pasted text, Google Drive files and web pages, with what was read from each. Owners and Managers." },
   { path: `${APP_ROOT}/knowledge/sources/[id]`, label: "Source", purpose: "One source: what was read, the go-ahead for AI reading, drafting entries from it, and removing it." },
+  { path: `${APP_ROOT}/knowledge/decisions`, label: "Decision review", purpose: "The Sales agent's quote reminders as they were decided, what each came to, a replay that sends nothing, corrections for review, and history brought in for measuring. Owners and Managers." },
   { path: `${APP_ROOT}/knowledge/test`, label: "Test what Selestial knows", purpose: "Ask as Chat or an agent would be asked and see the answer from approved knowledge, with its sources; keep questions to re-check after changes." },
   { path: `${APP_ROOT}/knowledge/new`, label: "Teach Selestial", purpose: "Every way to add knowledge: write, Chat, upload, paste, Google Drive, a web page, templates, and voice notes (not read yet)." },
   { path: `${APP_ROOT}/knowledge/[id]`, label: "Entry", purpose: "One entry: its approved words, the draft being worked on, who uses it, where it applies, its source and its versions." },
@@ -369,7 +370,7 @@ export const SALES_WORKSPACE_TAB = { booking: "internal-booking", proposal: "quo
 export const SETUP_PAGES: readonly { path: string; label: string; purpose: string }[] = [
   { path: `${APP_ROOT}/setup`, label: "Set up your company", purpose: "The Owner chooses one outcome, confirms a few essentials, adds only the context that outcome needs, builds the workspace with one action, and reviews the first useful result before opening the workspace." },
   { path: `${APP_ROOT}/setup/business`, label: "Your business setup", purpose: "What Selestial prepared from the Owner's answers: service drafts with suggested prices, booking forms, agreements and job standards, each with its status, what is missing and the next step. The answers it used can be changed here." },
-  { path: `${APP_ROOT}/recruiter-start`, label: "Start Recruiter", purpose: "An Owner arriving from a booked demo's confirmation page links the booking to the company, then sees whether the $29 introductory Recruiter month is available, being paid or active, pays through the same purchase as Plan & Usage, and goes on to Recruiter's hiring setup." },
+  { path: `${APP_ROOT}/recruiter-start`, label: "Start Recruiter", purpose: "An Owner arriving from a booked demo's confirmation page links the booking to the company, then sees whether the $39 introductory Recruiter month is available, being paid or active, pays through the same purchase as Plan & Usage, and goes on to Recruiter's hiring setup." },
   { path: `${APP_ROOT}/founding-partner`, label: "Founding Partner", purpose: "An Owner arriving from a Founding Partner invitation activates complimentary Operate for the company, then sees when it started and when it ends." },
   { path: `${APP_ROOT}/founding`, label: "Founding Access", purpose: "An Owner arriving from the Founding Access page links their claim to the company, sees whether founding access is claimed, processing, ready to pay or needs attention, and pays through the same purchase as Plan & Usage." },
   { path: `${APP_ROOT}/first-work`, label: "Your first work", purpose: "Where setup lands: what is prepared, what waits for a decision, what agents sent, and one next step." },
@@ -537,15 +538,15 @@ export const AGENTS: readonly AgentNav[] = [
     description: "Your AI commercial acquisition agent",
     responsibility: "Finds suitable commercial accounts, writes to the people who buy cleaning, answers basic questions and hands qualified interest to Sales.",
     backendAgent: "prospector",
-    // Coming soon (the Owner's decision of December 7, 2026): built and tested, not released. Its name opens the
-    // coming-soon page; each tab's address leads there too, so the sidebar lists none of them. Released, it has
-    // Overview, Accounts, Conversations and Activity, all LIVE. The rules tab reads "Playbook" like every agent's;
+    // Released December 17, 2026 (docs/prospector/04-launch.md). The rules tab reads "Playbook" like every agent's;
     // its page is "Adjust strategy" (the owner's words), at the strategy address.
+    workflow: "built",
+    overview: LIVE,
     tabs: [
-      ["accounts", "Accounts", COMING_SOON_PAGE],
-      ["conversations", "Conversations", COMING_SOON_PAGE],
-      ["activity", "Activity", COMING_SOON_PAGE],
-      ["strategy", "Playbook", COMING_SOON_PAGE],
+      ["accounts", "Accounts", LIVE],
+      ["conversations", "Conversations", LIVE],
+      ["activity", "Activity", LIVE],
+      ["strategy", "Playbook", LIVE],
     ],
   }),
   agent({

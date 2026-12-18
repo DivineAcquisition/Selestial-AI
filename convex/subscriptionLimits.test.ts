@@ -30,7 +30,7 @@ async function onPlan(t: T, subject: string, name: string, plan: "essentials" | 
 type Made = Awaited<ReturnType<typeof company>>;
 const addCleaner = (made: Made, name: string) => made.as.mutation(api.cleaners.create, { companyId: made.companyId, name, engagement: "contractor" });
 
-const FULL = "You’ve reached your current allowance of five active cleaners on Launch. Operate supports up to 25, alongside three additional AI agents. You can upgrade in Plan & Usage.";
+const FULL = "You’ve reached your current allowance of five active cleaners on Launch. Operate supports up to 25, alongside four additional AI agents. You can upgrade in Plan & Usage.";
 
 describe("the team limits", () => {
   beforeEach(() => {
@@ -99,7 +99,7 @@ describe("the team limits", () => {
     const owner = await onPlan(t, "owner-seat", "Seat Cleaning", "essentials");
     await owner.as.mutation(api.invitations.create, { companyId: owner.companyId, email: "mia@example.com", name: "Mia", role: "manager" });
     expect(await refusal(owner.as.mutation(api.invitations.create, { companyId: owner.companyId, email: "noah@example.com", name: "Noah", role: "office" }))).toBe(
-      "You’ve reached your current allowance of two office users on Launch. Operate supports up to 5, alongside three additional AI agents. You can upgrade in Plan & Usage.",
+      "You’ve reached your current allowance of two office users on Launch. Operate supports up to 5, alongside four additional AI agents. You can upgrade in Plan & Usage.",
     );
     // Once Mia's invitation has run out, her seat is free again.
     await t.run(async (ctx) => {

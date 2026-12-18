@@ -208,7 +208,7 @@ function PlanMomentsScreen() {
   );
 }
 
-const recruiterFree = { eligibility: "eligible", regular: true, terms: { freeCredits: 150, firstMonthCents: 29_00, monthlyCents: 39_00, credits: 650 } };
+const recruiterFree = { eligibility: "eligible", regular: true, terms: { freeCredits: 150, firstMonthCents: 39_00, monthlyCents: 49_00, credits: 500 } };
 
 const SCREENS: Record<string, () => React.ReactNode> = {
   "home-launch": () => <OverviewScreen />,

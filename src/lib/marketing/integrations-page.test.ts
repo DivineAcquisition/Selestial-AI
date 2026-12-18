@@ -62,7 +62,7 @@ describe("the home page's featured integrations", () => {
     expect(JSON.stringify(HOME)).not.toMatch(/two-way|bi-?directional|syncs everything|real-time sync/i);
     const limit = (id: string) => featured.find((item) => item.id === id)?.limit ?? "";
     expect(limit("quickbooks-online")).toMatch(/connection only/i);
-    expect(limit("google-ads")).toMatch(/never changes campaigns or spend/i);
+    expect(limit("google-ads")).toMatch(/changes only campaigns it created for you, inside your ad-spend authorization/i);
     expect(limit("google-sheets")).toMatch(/one-time, reviewed imports; no live sync/i);
   });
 

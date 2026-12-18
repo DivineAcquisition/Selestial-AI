@@ -47,7 +47,7 @@ describe("the pricing page", () => {
     expect(page).toContain("Expand with confidence.");
     expect(page).toContain("Recommended");
     expect(page).not.toMatch(/most popular/i);
-    // The real agent faces: three on Essentials, six on Operate plus Prospector coming soon, all eight on Expand.
+    // The real agent faces: three on Essentials, seven on Operate (Prospector included), all eight on Expand.
     expect(page.match(/data-agent-avatar="/g)!.length).toBeGreaterThanOrEqual(3 + 7 + 8);
   });
 

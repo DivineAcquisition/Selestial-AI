@@ -55,6 +55,7 @@ export type Facts = {
   /** Prospector's sending: an inbox connected for Outreach that may send, and the name and postal address its email carries. */
   outreachInbox: { ok: boolean; words: string };
   prospectingIdentity: boolean;
+  marketingPublishing: boolean;
 };
 
 /** Everything the checks need, read once per request. */
@@ -103,6 +104,14 @@ export async function factsFor(ctx: QueryCtx, company: Doc<"companies">, now: nu
         ? { ok: false, words: `${outreachInboxes[0].address} needs reconnecting before Prospector can send from it.` }
         : { ok: false, words: "No inbox is connected for Outreach, so Prospector can research and prepare but not send." },
     prospectingIdentity: Boolean(prospector?.senderName?.trim() && prospector.postalAddress?.trim()),
+    marketingPublishing:
+      (await google("business_profile")) ||
+      (
+        await ctx.db
+          .query("marketingPublishConnections")
+          .withIndex("by_company_status", (q) => q.eq("companyId", company._id).eq("status", "connected"))
+          .first()
+      ) !== null,
     plan: { dispatch: verdict("dispatch"), sales: verdict("sales"), recruiter: verdict("recruiter"), retention: verdict("retention"), quality: verdict("quality"), "customer-care": verdict("customer-care"), marketing: verdict("marketing"), prospector: verdict("prospector") },
   };
 }
@@ -129,6 +138,8 @@ export function checkNeed(need: Need, facts: Facts): Check {
       return { need, ok: facts.outreachInbox.ok, words: facts.outreachInbox.words, ...(facts.outreachInbox.ok ? {} : { next: { label: "Connect an outreach inbox", href: "/app/settings/integrations?tool=inbox" } }) };
     case "prospecting_identity":
       return { need, ok: facts.prospectingIdentity, words: facts.prospectingIdentity ? "your sender name and postal address" : "Prospecting email must carry your business name and a postal address, and none is set.", ...(facts.prospectingIdentity ? {} : { next: { label: "Add them in Adjust strategy", href: "/app/agents/prospector/strategy" } }) };
+    case "marketing_publishing":
+      return { need, ok: facts.marketingPublishing, words: facts.marketingPublishing ? "somewhere to publish" : "Nowhere to publish is connected: connect a Facebook Page for publishing, or Google Business Profile.", ...(facts.marketingPublishing ? {} : { next: { label: "Connect where to publish", href: "/app/agents/marketing/content-creative?view=publishing" } }) };
     case "google_business":
       return { need, ok: facts.google.business, words: facts.google.business ? "Google Business Profile" : "Google Business Profile isn't connected.", ...(facts.google.business ? {} : { next: { label: "Connect Google Business Profile", href: "/app/settings/integrations?tool=business_profile" } }) };
   }

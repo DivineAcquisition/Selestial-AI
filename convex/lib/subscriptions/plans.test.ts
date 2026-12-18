@@ -15,9 +15,9 @@ describe("the commercial catalog reads the billing catalog", () => {
 
   it("counts released agents only, from the agent catalog", () => {
     expect(releasedAgentCount("essentials")).toBe(3);
-    expect(releasedAgentCount("operate")).toBe(6);
+    expect(releasedAgentCount("operate")).toBe(7);
     for (const plan of CORE_PLANS) expect(releasedAgentCount(plan)).toBe(AGENT_IDS.filter((agent) => planIncludesAgent(plan, agent) && agentReleased(agent)).length);
-    // Prospector is coming soon on Expand only (the Owner's decision of December 14, 2026).
+    // Prospector is released on Operate and Expand (the Owner's decision of December 18, 2026): nothing is coming soon.
     expect(comingSoonAgents("essentials")).toEqual([]);
     expect(comingSoonAgents("operate").map((agent) => agent.id)).toEqual(AGENT_IDS.filter((agent) => planIncludesAgent("operate", agent) && !agentReleased(agent)));
   });
@@ -26,7 +26,7 @@ describe("the commercial catalog reads the billing catalog", () => {
     const essentials = cardHighlights("essentials").map((row) => row.text);
     expect(essentials).toEqual(["3 AI agents", "1,500 monthly AI credits", "Up to 5 active cleaners", "Booking and client management", "Three active objectives"]);
     const operate = cardHighlights("operate").map((row) => row.text);
-    expect(operate).toEqual(["6 AI agents", "5,000 monthly AI credits", "Up to 25 active cleaners", "Cross-agent coordination", "Ten active objectives", "Guided setup"]);
+    expect(operate).toEqual(["7 AI agents", "5,000 monthly AI credits", "Up to 25 active cleaners", "Cross-agent coordination", "Ten active objectives", "Guided setup"]);
     expect(cardHighlights("expand").map((row) => row.text)[0]).toBe(`All ${AGENT_IDS.filter((agent) => planIncludesAgent("expand", agent)).length} AI agents`);
     for (const plan of CORE_PLANS) expect(copy).toContain(APPROVED_INCLUDED_CREDITS[plan].toLocaleString("en-US"));
   });
@@ -68,8 +68,8 @@ describe("the comparison never promises what a server check refuses", () => {
 
   it("shows the Owner's decided rows exactly", () => {
     const byId = Object.fromEntries(rows.map((row) => [row.id, row]));
-    // Prospector is Expand only (the Owner's decision of December 14, 2026); Operate companies already subscribed keep it as a grant.
-    expect(byId["agent:prospector"].cells).toEqual({ essentials: { kind: "not_included" }, operate: { kind: "not_included" }, expand: { kind: "coming_soon" } });
+    // Prospector is on Operate and Expand (the Owner's decision of December 18, 2026), not on Launch.
+    expect(byId["agent:prospector"].cells).toEqual({ essentials: { kind: "not_included" }, operate: { kind: "included" }, expand: { kind: "included" } });
     expect(byId["agent:quality"].cells.essentials).toEqual({ kind: "not_included" });
     expect(byId["agent:quality"].cells.operate).toEqual({ kind: "not_included", note: "Included for early-user companies" });
     expect(byId["agent:quality"].cells.expand).toEqual({ kind: "included" });
@@ -130,7 +130,7 @@ describe("release states", () => {
 
 describe("prices", () => {
   it("never shows Expand's internal price to a prospective customer, and Enterprise never has one", () => {
-    expect(PLANS.expand.monthlyCents).toBe(499_00);
+    expect(PLANS.expand.monthlyCents).toBe(699_00);
     expect(priceVisible("expand", "waitlist")).toBe(false);
     expect(priceVisible("expand", "invitation_only")).toBe(false);
     expect(priceVisible("expand", "invitation_only", { invited: true })).toBe(true);
@@ -140,8 +140,8 @@ describe("prices", () => {
     for (const plan of ["essentials", "operate", "recruiter"] as const) expect(priceVisible(plan, "public")).toBe(true);
   });
 
-  it("keeps every dollar amount out of the customer copy except the public prices, and $499 never", () => {
-    expect(copy).not.toMatch(/\$\s?499|499(\.00)?\s*(\/|a|per)\s*month|49900/);
+  it("keeps every dollar amount out of the customer copy except the public prices, and $699 never", () => {
+    expect(copy).not.toMatch(/\$\s?499|499(\.00)?\s*(\/|a|per)\s*month|69900/);
     for (const amount of copy.match(/\$\d[\d,]*/g) ?? []) expect(["$0"], amount).toContain(amount);
     expect(JSON.stringify(ENTERPRISE_CAPABILITIES)).not.toMatch(/\$|price|from \d/i);
   });

@@ -118,6 +118,7 @@ export const STAFF_NAV: StaffNavGroup[] = [
     items: [
       { href: "/staff/ai", label: "AI models", hint: "Which model each task runs on", icon: Brain, keywords: "llm claude model routing" },
       { href: "/staff/intelligence", label: "Intelligence", hint: "Situations, handoffs and decisions across companies", icon: Lightbulb, keywords: "situations capacity handoffs decisions agents runtime runs" },
+      { href: "/staff/learning", label: "Learning", hint: "Evaluation runs, industry guidance and offline experiments", icon: Lightbulb, keywords: "evaluation harness replay baseline candidate guidance experiments datasets release rollback training privacy" },
       { href: "/staff/people", label: "Staff", hint: "Who is staff, roles and capabilities", icon: Users, keywords: "people team roles permissions capabilities" },
     ],
   },

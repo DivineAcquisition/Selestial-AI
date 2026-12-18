@@ -88,7 +88,7 @@ export async function saveFocus(key: string, focus: DemoFocus): Promise<{ status
 }
 
 /**
- * "Start Recruiter for $29": a short-lived handoff key for this booking, and where to go with it: account
+ * "Start Recruiter for $39": a short-lived handoff key for this booking, and where to go with it: account
  * creation or sign-in, then /app/recruiter-start, which links the booking and checks everything on the server.
  */
 export async function startRecruiter(key: string): Promise<{ status: "ok"; to: string } | { status: "failed" }> {
