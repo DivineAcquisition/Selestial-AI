@@ -66,7 +66,7 @@ if (result.changed.length) {
   for (const c of result.changed) lines.push(`- ${c.caseId}: ${c.baseline} → ${c.candidate} (${c.baselineCorrect ? "was correct" : "was wrong"} → ${c.candidateCorrect ? "correct" : "wrong"})`);
   lines.push("");
 }
-lines.push(`Wording to review by a person: ${result.candidate.wordingForReview} cases. These are fixtures written alongside the candidate; held-out results on real, authorized decisions are still needed.`, "");
+lines.push(`Wording to review by a person: ${result.candidate.wordingForReview} case${result.candidate.wordingForReview === 1 ? "" : "s"}. These are fixtures written alongside the candidate; held-out results on real, authorized decisions are still needed.`, "");
 lines.push(`## Offline labor estimate (synthetic; inference disabled)`, "", `${labor.dataset.records} records (${labor.dataset.duplicatesDropped} duplicates collapsed, ${labor.dataset.ineligible} without verified time). Target: ${labor.target}`, "");
 lines.push("| Model | Estimated | No estimate | MAE (min) | Median abs error | Under-estimates | Large misses | Familiar MAE | Unseen MAE |", "|---|---|---|---|---|---|---|---|---|");
 const f = (x) => (x === null ? "—" : x.toFixed(1));

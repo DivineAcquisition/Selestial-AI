@@ -79,7 +79,7 @@ flags datasets and model versions; it never claims that deleting records removes
   assumes a universal schema.
 - Preview before anything is written: mapped fields, duplicates in the file and already imported, missing ids, values
   that can't be read (by field), empty rows, date span, date-only rows, and how many records each measure could use.
-- Money in integer minor units with a currency; a decimal comma is refused, not misread.
+- Money in integer minor units with a currency. A comma is read only as a thousands separator in whole groups ("1,234.50"); "320,00" is refused in the preview rather than read as 32,000.
 - Times without a zone are read on the company's clock; date-only precision is kept; `03/04/2026` is refused unless
   the Owner says which order dates are written in. Event time (`eventAt`) and ingestion time (`ingestedAt`) are kept apart.
 - Identity is company + source + entity + external id (+ quote revision). Two companies can hold the same ids.
@@ -203,6 +203,15 @@ context — not run (it would call a paid provider). `validationJsonl` exports t
   same held-out cases, release conditions, approve/reject (admin), rollback to the previous approval, run history;
   every agent's measure; industry guidance lifecycle; offline experiments and retirement. Offline cost is Selestial's
   and is never billed.
+
+How they were exercised: server-side role checks in `convex/learning.test.ts` (Owner, Manager, Office, another
+company) and `convex/learningStaff.test.ts` (admin, non-admin staff, non-staff); rendered per role in
+`src/components/app/knowledge/decisions.test.tsx`; and once in Chromium over answers the Convex tests produced
+(a real captured Sales reminder, its replay and correction, a staged file with a duplicate, a missing id and
+"320,00"), with `convex/react` swapped for the interaction harness's stand-in. That run checked the Owner's flow
+(open a case, replay, correct for this client only, preview, choose a CSV, suggested mapping, stage), that the
+Manager gets no import controls, no sideways scroll at 375px, that the Staff panel shows every agent with gaps
+marked, and that only `learning:*` functions were called. It is not a signed-in run against a deployment.
 
 ## What a first real company (Novara Cleaning) would need
 

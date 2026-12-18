@@ -136,7 +136,11 @@ export function parseMoney(raw: string, defaultCurrency: string): Money | { erro
   currency = currency ?? defaultCurrency.toUpperCase();
   const digits = MINOR_DIGITS[currency];
   if (digits === undefined) return { error: `unknown currency ${currency}` };
-  text = text.replace(/,/g, "").replace(/\s+/g, "");
+  text = text.replace(/\s+/g, "");
+  // A comma is read only as a thousands separator in whole groups of three ("1,234.50"); "320,00" is refused, never
+  // read as 32,000.
+  if (text.includes(",") && !/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(text)) return { error: "written with a comma that is not a thousands separator" };
+  text = text.replace(/,/g, "");
   if (!/^-?\d+(\.\d+)?$/.test(text)) return { error: "not an amount" };
   const [whole, fraction = ""] = text.replace("-", "").split(".");
   if (fraction.length > digits) return { error: `more than ${digits} decimals` };

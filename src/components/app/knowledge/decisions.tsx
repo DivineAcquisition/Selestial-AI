@@ -48,7 +48,7 @@ export function DecisionReview() {
   return (
     <div className="grid gap-5">
       <Notice>
-        Used only to review this company&apos;s own decisions. Model training on company records is off ({report.dataUse.fitting.why}) Privacy notice {report.dataUse.privacy.versionId}.
+        Used only to review this company&apos;s own decisions. Model training on company records is off: {report.dataUse.fitting.why} Privacy notice {report.dataUse.privacy.versionId}.
       </Notice>
       <Measures report={report} />
       <Decisions />
@@ -109,7 +109,7 @@ function Measures({ report }: { report: Report }) {
         </table>
       </div>
       <p className="mt-3 text-xs text-muted-foreground">
-        These are what happened after each decision, not what caused it. A trial that compares two ways of following up is planned ({report.trial.plan.primaryOutcome}) and is not running.
+        These are what happened after each decision, not what caused it. A trial that compares two ways of following up is planned (primary outcome: {words(report.trial.plan.primaryOutcome)}) and is not running.
       </p>
     </Panel>
   );

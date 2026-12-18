@@ -160,6 +160,9 @@ describe("history import (pure)", () => {
     expect(parseMoney("EUR 1234.50", "USD")).toEqual({ minor: 123450, currency: "EUR" });
     // A decimal comma is refused, never misread as a thousand times the amount.
     expect("error" in parseMoney("1.234,50 EUR", "USD")).toBe(true);
+    expect("error" in parseMoney("320,00", "USD")).toBe(true);
+    expect("error" in parseMoney("$1,23.00", "USD")).toBe(true);
+    expect(parseMoney("$1,234,567.80", "USD")).toEqual({ minor: 123456780, currency: "USD" });
     expect("error" in parseMoney("about 300", "USD")).toBe(true);
   });
   it("reads times on the company's clock, keeps date-only precision, and refuses ambiguous day/month", () => {
