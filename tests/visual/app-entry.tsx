@@ -66,6 +66,9 @@ import { CareRequestsScreen } from "@/components/app/screens/care/requests";
 import { CareFollowUpsScreen } from "@/components/app/screens/care/follow-ups";
 import { answers, effectiveAccess, nextRunStep, planChangeScreens, planScreens } from "./app-fixture";
 import { inboxAnswers } from "./inbox-fixture";
+import { performanceAnswers, type PerformanceVariant } from "./performance-fixture";
+import { PerformanceScreen } from "@/components/app/performance/performance-screen";
+import { HomeScreen } from "@/components/app/screens/home";
 
 // The live run scenario (app.mjs) adds this step through the page.
 (window as Window & { __nextRunStep?: unknown }).__nextRunStep = nextRunStep;
@@ -107,6 +110,9 @@ if (PLAN_ANSWERS[screen]) (window as HarnessWindow).__answers!["billing:entitlem
 if (screen === "plan-team" || screen === "plan-upgrade" || screen === "plan-downgrade") Object.assign((window as HarnessWindow).__answers!, planChangeScreens[screen]);
 // The Inbox answers from its own made-up records (./inbox-fixture.ts).
 Object.assign((window as HarnessWindow).__answers!, inboxAnswers());
+// Performance answers from the Convex test backend's own answers (./performance-fixture.ts); Home's switch reads overview:landing.
+const performanceVariant = (screen === "performance" ? (params.get("variant") ?? (params.get("role") === "manager" ? "manager" : "owner")) : "owner") as PerformanceVariant;
+Object.assign((window as HarnessWindow).__answers!, performanceAnswers(performanceVariant));
 const role = (params.get("role") ?? "owner") as Role;
 if (params.get("theme") === "dark") document.documentElement.classList.add("dark");
 
@@ -189,7 +195,8 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   "plan-upgrade": () => <div className="grid max-w-xl gap-4"><PageHeader title="Plan & usage" /><IntentDialog intentId={"intent_upgrade" as never} onClose={() => undefined} openedByClick={false} /></div>,
   "plan-downgrade": () => <div className="grid max-w-xl gap-4"><PageHeader title="Plan & usage" /><IntentDialog intentId={"intent_downgrade" as never} onClose={() => undefined} openedByClick={false} /></div>,
   "staff-access": () => <div className="grid max-w-3xl gap-4"><PageHeader title="Harbor Clean Co." lead="Staff › Finance" /><EffectiveAccess companyId={"company_visual" as never} /></div>,
-  home: () => <OverviewScreen />,
+  home: () => <HomeScreen />,
+  performance: () => <PerformanceScreen />,
   approvals: () => <DecisionsScreen />,
   // The visits table and its switch as the Operations department's schedule tool draws it (screens/department.tsx).
   // Dispatch › Schedule (the cleaner lanes, DispatchScheduleScreen) needs a dispatchViews fixture and is not here yet.
@@ -234,7 +241,8 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   "playbook-quality": () => <QualityPlaybookScreen />,
 };
 
-const company = { companyId: "company_visual" as never, name: "Harbor Clean Co.", timezone: "America/Chicago", role, userId: "user_visual" };
+// Performance is drawn from a New York company's records (tests/fixtures/performanceScreens.json); everything else is in Chicago.
+const company = { companyId: "company_visual" as never, name: "Harbor Clean Co.", timezone: screen === "performance" ? "America/New_York" : "America/Chicago", role, userId: "user_visual" };
 
 /** The shared buttons as the public sites draw them: outside the operator application, so with their gradient. */
 function SiteButtons() {

@@ -299,7 +299,7 @@ async function referenceCompany(t: T, subject = "owner-a", name = "Alpha Cleanin
 describe("Performance: the reference fixture", () => {
   it("reproduces every figure in the fixture table, with its numerator and denominator", async () => {
     const t = start();
-    const { as, companyId } = await referenceCompany(t);
+    const { as, companyId, home } = await referenceCompany(t);
     const args = { companyId, ...reference };
 
     const revenue = await as.query(api.performance.revenue, args);
@@ -371,12 +371,42 @@ describe("Performance: the reference fixture", () => {
     expect(capacity).toMatchObject({ label: "Next 7 days", metric: { state: "not_set_up", value: null } });
 
     if (process.env.PERFORMANCE_SCREENS_OUT) {
+      // For the screens only, after the reference assertions: three ready cleaners who work weekdays 8 AM to 5 PM and
+      // the next week's visits, some assigned and some still open, so capacity is measured by the real query too.
+      const crew = await t.run(async (ctx) => {
+        const ids: Id<"cleaners">[] = [];
+        for (const [index, name] of ["Ana Ruiz", "Ben Cole", "Cara Diaz"].entries()) {
+          const id = await ctx.db.insert("cleaners", { companyId, name, engagement: "contractor", status: "ready", skills: [], serviceAreas: ["10001"], createdAt: 0, statusChangedAt: 0 } as never);
+          for (const weekday of index === 2 ? [1, 2, 3, 4, 5, 6] : [1, 2, 3, 4, 5]) await ctx.db.insert("availabilityWindows", { companyId, cleanerId: id, weekday, startMinute: 480, endMinute: 1020 });
+          ids.push(id as Id<"cleaners">);
+        }
+        return ids;
+      });
+      const ahead = ["2026-12-18", "2026-12-18", "2026-12-18", "2026-12-21", "2026-12-21", "2026-12-21", "2026-12-21", "2026-12-22", "2026-12-22", "2026-12-23", "2026-12-23", "2026-12-23", "2026-12-23", "2026-12-23", "2026-12-24", "2026-12-24"];
+      await visits(t, companyId, home, ahead.map((day) => ({ day, cents: 21_000, service: "Standard clean", status: "scheduled" as const })));
+      await t.run(async (ctx) => {
+        const jobs = (await ctx.db.query("jobs").withIndex("by_company_status_start", (q) => q.eq("companyId", companyId).eq("status", "scheduled").gte("startsAt", NOW)).collect()).sort((a, b) => a.startsAt - b.startsAt);
+        // Every visit but the last of each day is assigned; the rest are still open.
+        for (const [index, job] of jobs.entries()) {
+          const lastOfDay = jobs[index + 1] === undefined || new Date(jobs[index + 1]!.startsAt).getUTCDate() !== new Date(job.startsAt).getUTCDate();
+          if (lastOfDay) continue;
+          await ctx.db.insert("assignments", { companyId, jobId: job._id, cleanerId: crew[index % crew.length]!, status: "accepted", scope: job.scope, payCents: 9_000, offeredAt: NOW - DAY, respondBy: NOW, respondedAt: NOW - DAY + HOUR, jobStartsAt: job.startsAt } as never);
+        }
+      });
+      const measuredCapacity = await as.query(api.performance.capacity, { companyId, asOf: NOW });
+      const measuredAttention = await as.query(api.performance.attention, { companyId, asOf: NOW });
       const view = await as.query(api.performance.view, { companyId });
       const goals = await as.query(api.performance.goals, { companyId });
       const definitions = await as.query(api.performance.definitions, { companyId });
       const week = await as.query(api.overview.week, { companyId, asOf: NOW });
       const [team, marketing, quality, agents] = await Promise.all([as.query(api.performance.team, args), as.query(api.performance.marketing, args), as.query(api.performance.quality, args), as.query(api.performance.agents, args)]);
-      writeFileSync(process.env.PERFORMANCE_SCREENS_OUT, JSON.stringify({ asOf: NOW, timezone: TZ, revenue, sales, retention, cash: money, capacity, attention, view, goals, definitions, week, team, marketing, quality, agents, records: { inquiry_conversion: records, completed_revenue_excluded: excluded } }, null, 1));
+      // A manager's answers for the same company: Finance figures restricted, no Owner-only goals editing.
+      const manager = await addMember(t, as, companyId, "manager-a", "manager");
+      const [mRevenue, mCash, mGoals, mView, mMarketing, mAgents] = await Promise.all([manager.query(api.performance.revenue, args), manager.query(api.performance.cash, args), manager.query(api.performance.goals, { companyId }), manager.query(api.performance.view, { companyId }), manager.query(api.performance.marketing, args), manager.query(api.performance.agents, args)]);
+      writeFileSync(
+        process.env.PERFORMANCE_SCREENS_OUT,
+        JSON.stringify({ asOf: NOW, timezone: TZ, revenue, sales, retention, cash: money, capacity: measuredCapacity, capacityNotSetUp: capacity, attention: measuredAttention, view, goals, definitions, week, team, marketing, quality, agents, records: { inquiry_conversion: records, completed_revenue_excluded: excluded }, manager: { revenue: mRevenue, cash: mCash, goals: mGoals, view: mView, marketing: mMarketing, agents: mAgents } }, null, 1),
+      );
     }
   }, 120_000);
 

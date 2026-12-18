@@ -48,8 +48,9 @@ describe("the sidebar's company-wide items", () => {
     expect(words(page("/app", "manager"))).not.toContain(" Revenue ");
   });
 
-  it("no longer lists Reports: Reports highlights Home, which opens it", () => {
+  it("lists neither Reports nor Performance: Performance highlights Home, which opens it", () => {
     expect(words(page("/app"))).not.toContain(" Reports ");
-    expect(linkTo(page("/app/insights"), "/app")).toContain('aria-current="page"');
+    expect(words(page("/app"))).not.toContain(" Performance ");
+    expect(linkTo(page("/app/reports"), "/app")).toContain('aria-current="page"');
   });
 });

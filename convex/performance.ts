@@ -167,7 +167,7 @@ export const revenue = companyQuery({
     if (sc.unpricedVisits) left.push(`${plural(sc.unpricedVisits, "completed visit")} without a price ${sc.unpricedVisits === 1 ? "is" : "are"} left out`);
     if (sc.correctionVisits) left.push(`${plural(sc.correctionVisits, "correction visit")} (${usd(sc.correctionPayBasisCents)} pay basis) ${sc.correctionVisits === 1 ? "is" : "are"} not revenue`);
     if (sc.heldImports) left.push(`${plural(sc.heldImports, "imported visit")} still held by a migration`);
-    const remedy = sc.unpricedVisits ? { label: "Review unpriced visits", href: "?metric=completed_revenue&set=excluded" } : null;
+    const remedy = sc.unpricedVisits ? { label: "Review unpriced visits", href: "?records=completed_revenue&set=excluded" } : null;
 
     // Booked future service: live, the next 30 days from now.
     const futureTo = addLocalDays(startOfLocalDay(args.asOf, s.tz), 31, s.tz);
@@ -784,7 +784,7 @@ export const records = companyQuery({
     if (blocked) return { state: blocked.state, note: blocked.note, rows: [] as RecordRow[], total: 0, counts: null, period: period(s.window) };
     const limit = Math.max(1, Math.min(args.limit, READ_CAP));
     const day = (at: number) => new Intl.DateTimeFormat("en-CA", { timeZone: s.tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(at));
-    let all: (RecordRow & { sort: number; customerId?: string })[] = [];
+    const all: (RecordRow & { sort: number; customerId?: string })[] = [];
     let counts: Record<string, number> = {};
 
     if (args.metric === "completed_revenue" || args.metric === "completed_visits" || args.metric === "average_visit_value" || args.metric === "cancelled_visits" || args.metric === "booked_future_value") {

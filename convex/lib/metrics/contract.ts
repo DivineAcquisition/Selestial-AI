@@ -65,8 +65,6 @@ export const FILTERS = ["area", "service", "segment", "source"] as const;
 export type Filter = (typeof FILTERS)[number];
 export const FILTER_LABELS: Record<Filter, string> = { area: "Service area", service: "Service", segment: "Business segment", source: "Inquiry source" };
 
-const LOCAL = "Company-local calendar days, half-open periods [start, end).";
-
 export const DEFINITIONS: readonly Definition[] = [
   {
     id: "completed_revenue",

@@ -1478,6 +1478,119 @@
   "checkedAt": 1797599100000,
   "days": [
    {
+    "availableMinutes": 1605,
+    "balanceMinutes": 1245,
+    "committedMinutes": 240,
+    "day": "2026-12-18",
+    "openMinutes": 120,
+    "openVisits": 1,
+    "shortMinutes": 0,
+    "utilization": 0.22
+   },
+   {
+    "availableMinutes": 540,
+    "balanceMinutes": 540,
+    "committedMinutes": 0,
+    "day": "2026-12-19",
+    "openMinutes": 0,
+    "openVisits": 0,
+    "shortMinutes": 0,
+    "utilization": 0
+   },
+   {
+    "availableMinutes": 0,
+    "balanceMinutes": 0,
+    "committedMinutes": 0,
+    "day": "2026-12-20",
+    "openMinutes": 0,
+    "openVisits": 0,
+    "shortMinutes": 0,
+    "utilization": 0
+   },
+   {
+    "availableMinutes": 1620,
+    "balanceMinutes": 1140,
+    "committedMinutes": 360,
+    "day": "2026-12-21",
+    "openMinutes": 120,
+    "openVisits": 1,
+    "shortMinutes": 0,
+    "utilization": 0.3
+   },
+   {
+    "availableMinutes": 1620,
+    "balanceMinutes": 1380,
+    "committedMinutes": 120,
+    "day": "2026-12-22",
+    "openMinutes": 120,
+    "openVisits": 1,
+    "shortMinutes": 0,
+    "utilization": 0.15
+   },
+   {
+    "availableMinutes": 1620,
+    "balanceMinutes": 1020,
+    "committedMinutes": 480,
+    "day": "2026-12-23",
+    "openMinutes": 120,
+    "openVisits": 1,
+    "shortMinutes": 0,
+    "utilization": 0.37
+   },
+   {
+    "availableMinutes": 1620,
+    "balanceMinutes": 1380,
+    "committedMinutes": 120,
+    "day": "2026-12-24",
+    "openMinutes": 120,
+    "openVisits": 1,
+    "shortMinutes": 0,
+    "utilization": 0.15
+   }
+  ],
+  "label": "Next 7 days",
+  "metric": {
+   "change": {
+    "kind": "none",
+    "reason": "A forecast is never compared with past utilization."
+   },
+   "denominator": 8625,
+   "detail": "22 h assigned of 143.8 h available",
+   "extras": {
+    "aggregateBalanceMinutes": 6705,
+    "availableMinutes": 8625,
+    "cleaners": 3,
+    "committedMinutes": 1320,
+    "holds": 0,
+    "openMinutes": 600,
+    "openVisits": 5,
+    "shortMinutes": 0,
+    "spareMinutes": 6705
+   },
+   "id": "capacity_committed",
+   "note": "Demand load 22% with 10 h still open.",
+   "numerator": 1320,
+   "previous": null,
+   "remedy": null,
+   "state": "measured",
+   "unit": "rate",
+   "value": null,
+   "version": 1
+  },
+  "skills": [],
+  "timezone": "America/New_York",
+  "window": {
+   "fromDay": "2026-12-18",
+   "label": "Dec 18 – Dec 24, 2026",
+   "lastDay": "2026-12-24"
+  }
+ },
+ "capacityNotSetUp": {
+  "areas": [],
+  "areasCut": false,
+  "checkedAt": 1797599100000,
+  "days": [
+   {
     "availableMinutes": 0,
     "balanceMinutes": 0,
     "committedMinutes": 0,
@@ -1581,6 +1694,18 @@
   "checkedAt": 1797599100000,
   "feeds": [],
   "items": [
+   {
+    "agent": "dispatch",
+    "amountCents": null,
+    "count": 1,
+    "href": "/app/agents/dispatch/schedule",
+    "key": "dispatch_short",
+    "linkLabel": "Review schedule",
+    "observation": "1 visit in the next 48 hours needs 2 h of cleaner coverage.",
+    "rank": 301,
+    "rule": "A scheduled visit starting within 48 hours with fewer accepted cleaners than it needs.",
+    "window": "Now to Sat, Dec 19"
+   },
    {
     "agent": "retention",
     "amountCents": null,
@@ -2154,7 +2279,7 @@
     "limitation": null,
     "previous": null,
     "state": "measured",
-    "value": 0,
+    "value": 5,
     "why": "Visits in the next seven days short of an accepted cleaner."
    },
    {
@@ -2220,7 +2345,7 @@
    "checkedIn": 0,
    "coverage": null
   },
-  "availabilityCoverage": null,
+  "availabilityCoverage": 1,
   "complete": true,
   "hiring": {
    "applicants": 0,
@@ -2249,8 +2374,8 @@
    "partial": false,
    "to": 1796101200000
   },
-  "readyCleaners": 0,
-  "withAvailability": 0
+  "readyCleaners": 3,
+  "withAvailability": 3
  },
  "marketing": {
   "campaigns": [],
@@ -2630,6 +2755,736 @@
    ],
    "state": "measured",
    "total": 2
+  }
+ },
+ "manager": {
+  "revenue": {
+   "breakdown": {
+    "area": [
+     {
+      "cents": 3552000,
+      "count": 168,
+      "key": "10001",
+      "label": "10001"
+     },
+     {
+      "cents": 312000,
+      "count": 16,
+      "key": "10002",
+      "label": "10002"
+     }
+    ],
+    "segment": [
+     {
+      "cents": 3552000,
+      "count": 168,
+      "key": "residential_one_time",
+      "label": "Residential one-time"
+     },
+     {
+      "cents": 312000,
+      "count": 16,
+      "key": "commercial",
+      "label": "Commercial"
+     }
+    ],
+    "service": [
+     {
+      "cents": 2268000,
+      "count": 108,
+      "key": "Standard clean",
+      "label": "Standard clean"
+     },
+     {
+      "cents": 828000,
+      "count": 36,
+      "key": "Deep clean",
+      "label": "Deep clean"
+     },
+     {
+      "cents": 456000,
+      "count": 24,
+      "key": "Move-out clean",
+      "label": "Move-out clean"
+     },
+     {
+      "cents": 312000,
+      "count": 16,
+      "key": "Office clean",
+      "label": "Office clean"
+     }
+    ]
+   },
+   "checkedAt": 1797599100000,
+   "explain": {
+    "available": true,
+    "current": {
+     "average": 21000,
+     "count": 184
+    },
+    "previous": {
+     "average": 23000,
+     "count": 150
+    },
+    "roundingCents": 0,
+    "totalCents": 414000,
+    "valueCents": -368000,
+    "volumeCents": 782000
+   },
+   "metrics": {
+    "average_visit_value": {
+     "change": {
+      "absolute": -2000,
+      "kind": "relative",
+      "tone": "bad",
+      "value": -8.695652173913043
+     },
+     "denominator": 184,
+     "detail": "$38,640 over 184 priced visits",
+     "id": "average_visit_value",
+     "note": null,
+     "numerator": 3864000,
+     "previous": {
+      "denominator": 150,
+      "numerator": 3450000,
+      "value": 23000
+     },
+     "remedy": null,
+     "state": "measured",
+     "unit": "cents",
+     "value": 21000,
+     "version": 1
+    },
+    "booked_future_value": {
+     "change": {
+      "kind": "none",
+      "reason": "A forward-looking figure has no historical twin."
+     },
+     "denominator": null,
+     "detail": "16 confirmed visits · $0 repeating, $3,360 one-time",
+     "extras": {
+      "oneTimeCents": 336000,
+      "recurringCents": 0,
+      "unpricedVisits": 0,
+      "visits": 16
+     },
+     "id": "booked_future_value",
+     "note": "Unsigned quotes and plan visits not yet booked are not included.",
+     "numerator": null,
+     "previous": null,
+     "remedy": null,
+     "state": "measured",
+     "unit": "cents",
+     "value": 336000,
+     "version": 1
+    },
+    "cancelled_visits": {
+     "change": {
+      "absolute": 0,
+      "kind": "absolute",
+      "tone": "neutral",
+      "value": 0
+     },
+     "denominator": null,
+     "detail": "By original service day · 0 skipped plan visits counted apart",
+     "id": "cancelled_visits",
+     "note": null,
+     "numerator": null,
+     "previous": {
+      "denominator": null,
+      "numerator": null,
+      "value": 0
+     },
+     "remedy": null,
+     "state": "measured",
+     "unit": "count",
+     "value": 0,
+     "version": 1
+    },
+    "completed_revenue": {
+     "change": {
+      "absolute": 414000,
+      "kind": "relative",
+      "tone": "good",
+      "value": 12
+     },
+     "denominator": null,
+     "detail": "184 priced visits · $210 average",
+     "extras": {
+      "completedVisits": 186,
+      "correctionVisits": 1,
+      "heldImports": 0,
+      "pricedVisits": 184,
+      "unpricedVisits": 1
+     },
+     "id": "completed_revenue",
+     "note": "1 completed visit without a price is left out; 1 correction visit ($100 pay basis) is not revenue.",
+     "numerator": null,
+     "previous": {
+      "denominator": null,
+      "numerator": null,
+      "value": 3450000
+     },
+     "remedy": {
+      "href": "?metric=completed_revenue&set=excluded",
+      "label": "Review unpriced visits"
+     },
+     "state": "measured",
+     "unit": "cents",
+     "value": 3864000,
+     "version": 2
+    },
+    "completed_visits": {
+     "change": {
+      "absolute": 36,
+      "kind": "absolute",
+      "tone": "good",
+      "value": 36
+     },
+     "denominator": null,
+     "detail": "184 priceds, 1 unpriced, 1 correction",
+     "id": "completed_visits",
+     "note": null,
+     "numerator": null,
+     "previous": {
+      "denominator": null,
+      "numerator": null,
+      "value": 150
+     },
+     "remedy": null,
+     "state": "measured",
+     "unit": "count",
+     "value": 186,
+     "version": 1
+    }
+   },
+   "options": {
+    "areas": [
+     "10001",
+     "10002"
+    ],
+    "segments": [
+     {
+      "key": "residential_recurring",
+      "label": "Residential recurring"
+     },
+     {
+      "key": "residential_one_time",
+      "label": "Residential one-time"
+     },
+     {
+      "key": "commercial",
+      "label": "Commercial"
+     },
+     {
+      "key": "short_term_rental",
+      "label": "Short-term rental"
+     }
+    ],
+    "services": [
+     "Deep clean",
+     "Move-out clean",
+     "Office clean",
+     "Standard clean"
+    ],
+    "sources": [
+     "form",
+     "sms",
+     "email",
+     "google_lead",
+     "booking_page",
+     "api",
+     "prospector"
+    ]
+   },
+   "period": {
+    "days": 30,
+    "from": 1793505600000,
+    "fromDay": "2026-11-01",
+    "label": "Nov 1 – Nov 30, 2026",
+    "lastDay": "2026-11-30",
+    "partial": false,
+    "to": 1796101200000
+   },
+   "previous": {
+    "days": 30,
+    "from": 1790913600000,
+    "fromDay": "2026-10-02",
+    "label": "Oct 2 – Oct 31, 2026",
+    "lastDay": "2026-10-31",
+    "partial": false,
+    "to": 1793505600000
+   },
+   "series": {
+    "current": [
+     {
+      "cents": 145500,
+      "count": 7,
+      "day": "2026-11-01"
+     },
+     {
+      "cents": 145500,
+      "count": 7,
+      "day": "2026-11-02"
+     },
+     {
+      "cents": 145500,
+      "count": 7,
+      "day": "2026-11-03"
+     },
+     {
+      "cents": 145500,
+      "count": 7,
+      "day": "2026-11-04"
+     },
+     {
+      "cents": 145500,
+      "count": 7,
+      "day": "2026-11-05"
+     },
+     {
+      "cents": 145500,
+      "count": 7,
+      "day": "2026-11-06"
+     },
+     {
+      "cents": 145500,
+      "count": 7,
+      "day": "2026-11-07"
+     },
+     {
+      "cents": 145500,
+      "count": 7,
+      "day": "2026-11-08"
+     },
+     {
+      "cents": 145500,
+      "count": 7,
+      "day": "2026-11-09"
+     },
+     {
+      "cents": 145500,
+      "count": 7,
+      "day": "2026-11-10"
+     },
+     {
+      "cents": 145500,
+      "count": 7,
+      "day": "2026-11-11"
+     },
+     {
+      "cents": 145500,
+      "count": 7,
+      "day": "2026-11-12"
+     },
+     {
+      "cents": 145500,
+      "count": 7,
+      "day": "2026-11-13"
+     },
+     {
+      "cents": 145500,
+      "count": 7,
+      "day": "2026-11-14"
+     },
+     {
+      "cents": 145500,
+      "count": 7,
+      "day": "2026-11-15"
+     },
+     {
+      "cents": 145500,
+      "count": 7,
+      "day": "2026-11-16"
+     },
+     {
+      "cents": 126000,
+      "count": 6,
+      "day": "2026-11-17"
+     },
+     {
+      "cents": 126000,
+      "count": 6,
+      "day": "2026-11-18"
+     },
+     {
+      "cents": 109000,
+      "count": 5,
+      "day": "2026-11-19"
+     },
+     {
+      "cents": 109000,
+      "count": 5,
+      "day": "2026-11-20"
+     },
+     {
+      "cents": 109000,
+      "count": 5,
+      "day": "2026-11-21"
+     },
+     {
+      "cents": 109000,
+      "count": 5,
+      "day": "2026-11-22"
+     },
+     {
+      "cents": 109000,
+      "count": 5,
+      "day": "2026-11-23"
+     },
+     {
+      "cents": 109000,
+      "count": 5,
+      "day": "2026-11-24"
+     },
+     {
+      "cents": 105000,
+      "count": 5,
+      "day": "2026-11-25"
+     },
+     {
+      "cents": 105000,
+      "count": 5,
+      "day": "2026-11-26"
+     },
+     {
+      "cents": 105000,
+      "count": 5,
+      "day": "2026-11-27"
+     },
+     {
+      "cents": 105000,
+      "count": 5,
+      "day": "2026-11-28"
+     },
+     {
+      "cents": 105000,
+      "count": 5,
+      "day": "2026-11-29"
+     },
+     {
+      "cents": 105000,
+      "count": 5,
+      "day": "2026-11-30"
+     }
+    ],
+    "previous": [
+     {
+      "cents": 115000,
+      "count": 5,
+      "day": "2026-10-02"
+     },
+     {
+      "cents": 115000,
+      "count": 5,
+      "day": "2026-10-03"
+     },
+     {
+      "cents": 115000,
+      "count": 5,
+      "day": "2026-10-04"
+     },
+     {
+      "cents": 115000,
+      "count": 5,
+      "day": "2026-10-05"
+     },
+     {
+      "cents": 115000,
+      "count": 5,
+      "day": "2026-10-06"
+     },
+     {
+      "cents": 115000,
+      "count": 5,
+      "day": "2026-10-07"
+     },
+     {
+      "cents": 115000,
+      "count": 5,
+      "day": "2026-10-08"
+     },
+     {
+      "cents": 115000,
+      "count": 5,
+      "day": "2026-10-09"
+     },
+     {
+      "cents": 115000,
+      "count": 5,
+      "day": "2026-10-10"
+     },
+     {
+      "cents": 115000,
+      "count": 5,
+      "day": "2026-10-11"
+     },
+     {
+      "cents": 115000,
+      "count": 5,
+      "day": "2026-10-12"
+     },
+     {
+      "cents": 115000,
+      "count": 5,
+      "day": "2026-10-13"
+     },
+     {
+      "cents": 115000,
+      "count": 5,
+      "day": "2026-10-14"
+     },
+     {
+      "cents": 115000,
+      "count": 5,
+      "day": "2026-10-15"
+     },
+     {
+      "cents": 115000,
+      "count": 5,
+      "day": "2026-10-16"
+     },
+     {
+      "cents": 115000,
+      "count": 5,
+      "day": "2026-10-17"
+     },
+     {
+      "cents": 115000,
+      "count": 5,
+      "day": "2026-10-18"
+     },
+     {
+      "cents": 115000,
+      "count": 5,
+      "day": "2026-10-19"
+     },
+     {
+      "cents": 115000,
+      "count": 5,
+      "day": "2026-10-20"
+     },
+     {
+      "cents": 115000,
+      "count": 5,
+      "day": "2026-10-21"
+     },
+     {
+      "cents": 115000,
+      "count": 5,
+      "day": "2026-10-22"
+     },
+     {
+      "cents": 115000,
+      "count": 5,
+      "day": "2026-10-23"
+     },
+     {
+      "cents": 115000,
+      "count": 5,
+      "day": "2026-10-24"
+     },
+     {
+      "cents": 115000,
+      "count": 5,
+      "day": "2026-10-25"
+     },
+     {
+      "cents": 115000,
+      "count": 5,
+      "day": "2026-10-26"
+     },
+     {
+      "cents": 115000,
+      "count": 5,
+      "day": "2026-10-27"
+     },
+     {
+      "cents": 115000,
+      "count": 5,
+      "day": "2026-10-28"
+     },
+     {
+      "cents": 115000,
+      "count": 5,
+      "day": "2026-10-29"
+     },
+     {
+      "cents": 115000,
+      "count": 5,
+      "day": "2026-10-30"
+     },
+     {
+      "cents": 115000,
+      "count": 5,
+      "day": "2026-10-31"
+     }
+    ]
+   },
+   "timezone": "America/New_York"
+  },
+  "cash": {
+   "aging": null,
+   "detail": null,
+   "metrics": {
+    "net_collections": {
+     "change": {
+      "kind": "none",
+      "reason": "Your access doesn't include this figure. Ask the Owner if you need it."
+     },
+     "denominator": null,
+     "detail": "Restricted",
+     "id": "net_collections",
+     "note": "Your access doesn't include this figure. Ask the Owner if you need it.",
+     "numerator": null,
+     "previous": null,
+     "remedy": null,
+     "state": "restricted",
+     "unit": "cents",
+     "value": null,
+     "version": 1
+    },
+    "outstanding_balance": {
+     "change": {
+      "kind": "none",
+      "reason": "Your access doesn't include this figure. Ask the Owner if you need it."
+     },
+     "denominator": null,
+     "detail": "Restricted",
+     "id": "outstanding_balance",
+     "note": "Your access doesn't include this figure. Ask the Owner if you need it.",
+     "numerator": null,
+     "previous": null,
+     "remedy": null,
+     "state": "restricted",
+     "unit": "cents",
+     "value": null,
+     "version": 1
+    }
+   }
+  },
+  "goals": {
+   "canEdit": false,
+   "goals": [
+    {
+     "current": null,
+     "metric": "completed_revenue",
+     "versions": 0
+    },
+    {
+     "current": null,
+     "metric": "inquiry_conversion",
+     "versions": 0
+    },
+    {
+     "current": null,
+     "metric": "client_retention",
+     "versions": 0
+    },
+    {
+     "current": null,
+     "metric": "capacity_committed",
+     "versions": 0
+    }
+   ]
+  },
+  "view": {
+   "breakdownBy": "service",
+   "chart": "cumulative",
+   "choices": [
+    {
+     "id": "completed_revenue",
+     "label": "Completed service revenue"
+    },
+    {
+     "id": "inquiry_conversion",
+     "label": "Inquiry conversion"
+    },
+    {
+     "id": "client_retention",
+     "label": "Recurring client retention"
+    },
+    {
+     "id": "capacity_committed",
+     "label": "Capacity committed"
+    },
+    {
+     "id": "completed_visits",
+     "label": "Completed visits"
+    },
+    {
+     "id": "average_visit_value",
+     "label": "Average priced visit"
+    },
+    {
+     "id": "cancellation_churn",
+     "label": "Cancellation churn"
+    },
+    {
+     "id": "booked_future_value",
+     "label": "Booked future service"
+    },
+    {
+     "id": "cancelled_visits",
+     "label": "Cancelled visits"
+    }
+   ],
+   "headlines": [
+    "completed_revenue",
+    "inquiry_conversion",
+    "client_retention",
+    "capacity_committed"
+   ],
+   "isDefault": true,
+   "landing": "today",
+   "panels": {
+    "attention": true,
+    "breakdown": true,
+    "capacity": true
+   },
+   "saved": []
+  },
+  "marketing": {
+   "campaigns": [],
+   "method": "Single credit: an inquiry counts for the campaign whose tracking code it arrived with, once per client. Provider-reported leads are shown apart and never added. Realized return and full acquisition cost need completed revenue and non-media costs matched to the campaign, which are not captured yet.",
+   "period": {
+    "days": 30,
+    "from": 1793505600000,
+    "fromDay": "2026-11-01",
+    "label": "Nov 1 – Nov 30, 2026",
+    "lastDay": "2026-11-30",
+    "partial": false,
+    "to": 1796101200000
+   },
+   "restricted": false,
+   "totals": {
+    "bookings": 0,
+    "costPerBookingCents": null,
+    "costPerLeadCents": null,
+    "costPerPayingClientCents": null,
+    "label": "Ad spend",
+    "leadToBooking": null,
+    "leads": 0,
+    "providerLeads": 0,
+    "realizedReturn": null,
+    "spendCents": 0
+   }
+  },
+  "agents": {
+   "agents": [],
+   "complete": true,
+   "method": "Work completed is counted once per business record when it was actually done (delivered, confirmed), never when queued. An outcome is verified only on its own evidence inside its window; an associated outcome happened afterwards and is never counted as caused.",
+   "period": {
+    "days": 30,
+    "from": 1793505600000,
+    "fromDay": "2026-11-01",
+    "label": "Nov 1 – Nov 30, 2026",
+    "lastDay": "2026-11-30",
+    "partial": false,
+    "to": 1796101200000
+   },
+   "restricted": false,
+   "workflows": []
   }
  }
 }

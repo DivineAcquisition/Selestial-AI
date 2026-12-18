@@ -764,3 +764,18 @@ export const agents = companyQuery({
     return { timezone: ctx.company.timezone, canPause: ctx.role === "owner", agents: out };
   },
 });
+
+/**
+ * Where Home opens for this person: Today, or the Performance dashboard if they chose it as their own starting view
+ * (convex/performance.ts saveView). Read here, outside the Reporting area, so a member without Reporting still gets
+ * Today and no switch, rather than a refusal. Another member's choice never moves this one.
+ */
+export const landing = companyQuery({
+  args: {},
+  handler: async (ctx) => {
+    const reporting = memberMayUse(ctx.member, ctx.role, "reporting");
+    if (!reporting) return { landing: "today" as const, performance: false };
+    const row = await ctx.db.query("performanceViews").withIndex("by_company_member", (q) => q.eq("companyId", ctx.companyId).eq("memberId", ctx.member._id)).unique();
+    return { landing: row?.landing ?? ("today" as const), performance: true };
+  },
+});

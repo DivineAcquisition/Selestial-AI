@@ -237,16 +237,16 @@ export function OverviewView({
 
       {recruiterOnly ? null : (
         <section aria-labelledby="week-title">
-          <SectionHeading id="week-title" title="This week" detail="The last seven days against the seven before." action={<NavLink to="reports">Open Reports</NavLink>} />
+          <SectionHeading id="week-title" title="This week" detail="The last seven days against the seven before." action={<NavLink to="reports">Open Performance</NavLink>} />
           {week === undefined ? (
             <Skeleton className="h-28 rounded-2xl" />
           ) : measured.length ? (
             <>
               <WeekMeasures measures={week} compact />
-              <p className="mt-2 text-xs text-muted-foreground">Measures that can&apos;t be counted yet are listed in Reports.</p>
+              <p className="mt-2 text-xs text-muted-foreground">Measures that can&apos;t be counted yet are listed in Performance.</p>
             </>
           ) : (
-            <EmptyState title="Nothing can be measured for this week yet." detail="Reports says what each measure needs." />
+            <EmptyState title="Nothing can be measured for this week yet." detail="Performance says what each measure needs." />
           )}
         </section>
       )}
