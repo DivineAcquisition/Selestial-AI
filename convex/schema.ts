@@ -67,6 +67,7 @@ import { objectiveTables } from "./lib/objectives/schema";
 import { subscriptionTables } from "./lib/subscriptions/schema";
 import { workflowKeyValidator, workflowTables } from "./lib/workflows/schema";
 import { intelligenceTables } from "./intelligence/schema";
+import { learningTables } from "./lib/learning/schema";
 import { highlevelTables } from "./lib/highlevel/schema";
 import { migrationMarkValidator, migrationTables } from "./lib/migration/schema";
 import { retentionSettingsValidator, retentionTables } from "./lib/retention/schema";
@@ -1545,6 +1546,7 @@ export default defineSchema({
   ...planTables,
   ...objectiveTables,
   ...intelligenceTables,
+  ...learningTables,
   ...agentChatTables,
   ...migrationTables,
   // ── Cleaners: subcontractors, requirements, crews, portal, follow-ups, coaching, personnel ──────

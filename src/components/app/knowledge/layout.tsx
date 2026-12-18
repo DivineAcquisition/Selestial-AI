@@ -16,14 +16,14 @@ import { api } from "../../../../convex/_generated/api";
 /**
  * Every Company knowledge page sits inside this: Teach Selestial, and the workspace's own navigation. An entry
  * or a source opens in the same frame so the way back is always All knowledge. Sources are the Owner's and
- * Managers', so the tab is not offered to Office.
+ * Managers', and so is Decision review, so those tabs are not offered to Office.
  */
 export function KnowledgeLayout({ children }: { children: React.ReactNode }) {
   const { companyId, role } = useCompany();
   const pathname = usePathname() ?? KNOWLEDGE_ROOT;
   const frame = useQuery(api.knowledgeBase.workspace, { companyId });
   const manager = role === "owner" || role === "manager";
-  const tabs = KNOWLEDGE_TABS.filter((tab) => tab.id !== "sources" || manager);
+  const tabs = KNOWLEDGE_TABS.filter((tab) => (tab.id !== "sources" && tab.id !== "decisions") || manager);
   const active =
     tabs.find((tab) => tab.href !== KNOWLEDGE_ROOT && (pathname === tab.href || pathname.startsWith(`${tab.href}/`))) ?? (pathname === KNOWLEDGE_ROOT ? tabs[0] : undefined);
   return (

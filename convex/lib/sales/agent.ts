@@ -21,6 +21,7 @@ import { AI_MODES, designSummary } from "../workflows/messageDesign";
 import { CONFIRM_BOOKING, FOLLOW_UP, prepareAction, quiet, REPLY_AND_QUOTE, routeAction, voiceOf, type NewAction, type Routed } from "./actions";
 import { bookingReadiness, whenWords } from "./agentBooking";
 import { dueProblem, planFollowUp, PURPOSE_WORDS } from "./agentFollowUps";
+import { approvedAnswer, PRICE_QUESTION } from "./decide";
 import { bump, currentQuote, isOpen, load, SALES, SEGMENT_OF_KIND, setNext, setStage, type Opp } from "./agentOpportunity";
 import { priceOpportunity, quotePer, quoteService, quoteTotal, reviewReason, saveAgentQuote, type Priced } from "./agentQuotes";
 import type { Reading, RunStep, Trigger } from "./agentSchema";
@@ -62,27 +63,8 @@ export type RunInput = {
 /** `usedWritten`: the reminder was prepared with what AI wrote, so its credit is charged. */
 export type RunOutput = { steps: RunStep[]; result: string; drafts: Id<"salesActions">[]; usedWritten?: boolean };
 
-/** Questions the agent answers by doing its job: what it costs, and whether the company takes this kind of work. */
-const PRICE_QUESTION = /\b(how much|price[sd]?|pricing|costs?|quotes?|estimates?|rates?|charge[sd]?|fees?|do you (clean|offer|do|provide|service|have)|can you (clean|do|help)|are you (taking|accepting))\b/i;
 /** A first name to greet by, or a neutral word when the record only has a number or an address for them. */
 const firstName = (name: string, fallback: string) => (/^[+\d\s().-]+$/.test(name.trim()) || name.includes("@") || !name.trim() ? fallback : name.trim().split(/\s+/)[0]);
-
-const WORDS = (text: string) => new Set(text.toLowerCase().replace(/[^a-z0-9 ]/g, " ").split(/\s+/).filter((word) => word.length > 3));
-
-/** An approved answer for what the customer asked, when the Playbook has one that plainly covers it. */
-function approvedAnswer(questions: string[], answers: ReturnType<typeof salesSettings>["answers"]): { question: string; answer: string } | null {
-  for (const question of questions) {
-    const asked = WORDS(question);
-    let best: { score: number; row: (typeof answers)[number] } | null = null;
-    for (const row of answers) {
-      const have = WORDS(`${row.topic} ${row.question}`);
-      const score = [...asked].filter((word) => have.has(word)).length;
-      if (score >= 2 || (score === 1 && asked.has(row.topic.toLowerCase()))) if (!best || score > best.score) best = { score, row };
-    }
-    if (best) return { question, answer: best.row.answer };
-  }
-  return null;
-}
 
 const shortDate = (at: number, timezone: string) => new Intl.DateTimeFormat("en-US", { timeZone: timezone, month: "short", day: "numeric" }).format(new Date(at));
 

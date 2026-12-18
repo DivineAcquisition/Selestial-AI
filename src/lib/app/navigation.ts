@@ -331,12 +331,13 @@ export const INTEGRATION_PAGES: readonly { path: string; label: string; purpose:
   { path: `${APP_ROOT}/settings/integrations/quo`, label: "Quo", purpose: "Connect the company's own Quo (formerly OpenPhone) account: numbers, agents, the test text and recovery." },
 ];
 
-/** Pages inside Company knowledge. The first four are its navigation; the rest are reached from them. They have no sidebar entry of their own. */
+/** Pages inside Company knowledge. Needs review, Agent usage, Sources and Decision review are its navigation; the rest are reached from them. They have no sidebar entry of their own. */
 export const KNOWLEDGE_PAGES: readonly { path: string; label: string; purpose: string }[] = [
   { path: `${APP_ROOT}/knowledge/review`, label: "Needs review", purpose: "New entries and changes to approve, sources that went away, conflicts, unanswered questions and Playbook differences." },
   { path: `${APP_ROOT}/knowledge/usage`, label: "Agent usage", purpose: "Which approved entries Chat and each agent cited, and where they found nothing to use." },
   { path: `${APP_ROOT}/knowledge/sources`, label: "Sources", purpose: "Uploads, pasted text, Google Drive files and web pages, with what was read from each. Owners and Managers." },
   { path: `${APP_ROOT}/knowledge/sources/[id]`, label: "Source", purpose: "One source: what was read, the go-ahead for AI reading, drafting entries from it, and removing it." },
+  { path: `${APP_ROOT}/knowledge/decisions`, label: "Decision review", purpose: "The Sales agent's quote reminders as they were decided, what each came to, a replay that sends nothing, corrections for review, and history brought in for measuring. Owners and Managers." },
   { path: `${APP_ROOT}/knowledge/test`, label: "Test what Selestial knows", purpose: "Ask as Chat or an agent would be asked and see the answer from approved knowledge, with its sources; keep questions to re-check after changes." },
   { path: `${APP_ROOT}/knowledge/new`, label: "Teach Selestial", purpose: "Every way to add knowledge: write, Chat, upload, paste, Google Drive, a web page, templates, and voice notes (not read yet)." },
   { path: `${APP_ROOT}/knowledge/[id]`, label: "Entry", purpose: "One entry: its approved words, the draft being worked on, who uses it, where it applies, its source and its versions." },
