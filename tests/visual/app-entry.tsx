@@ -243,7 +243,8 @@ function AgentArtScreen() {
 
 const SCREENS: Record<string, () => React.ReactNode> = {
   "agent-art": () => <AgentArtScreen />,
-  recovery: () => <Recovery error={new Error("Failed to fetch")} retry={() => undefined} />,
+  recovery: () => <Recovery workspace error={Object.assign(new Error("Failed to fetch"), { reference: "SEL-7Q2K" })} retry={() => undefined} />,
+  "recovery-missing": () => <Recovery workspace error={{ data: { code: "not_found" } }} retry={() => undefined} />,
   "home-launch": () => <OverviewScreen />,
   "waitlist-joined": () => <AgentLockGate><p>Quality</p></AgentLockGate>,
   "plan-moments": () => <PlanMomentsScreen />,
