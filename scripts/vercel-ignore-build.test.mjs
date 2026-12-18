@@ -70,6 +70,14 @@ describe("Vercel's Ignored Build Step (exit 0 skips, anything else builds)", () 
     expect(decision.why).toMatch(/release branch/);
   });
 
+  it("builds the demo's production only from release/demo, even if the project tracks main", async () => {
+    const fromMain = await decideIgnore({ NEXT_PUBLIC_PRESENTER_DEMO: "on", VERCEL_ENV: "production", VERCEL_GIT_COMMIT_REF: "main", VERCEL_GIT_COMMIT_SHA: "a".repeat(40) });
+    expect(fromMain.exit).toBe(0);
+    expect(fromMain.why).toMatch(/only release\/demo, not main/);
+    const fromRelease = await decideIgnore({ NEXT_PUBLIC_PRESENTER_DEMO: "on", VERCEL_ENV: "production", VERCEL_GIT_COMMIT_REF: "release/demo", VERCEL_GIT_COMMIT_SHA: "a".repeat(40) });
+    expect(fromRelease.exit).toBe(BUILD);
+  });
+
   it("builds when the commit being built is unknown", async () => {
     expect((await decideIgnore(production({ VERCEL_GIT_COMMIT_SHA: "" }), { ensure: present, diff: changes("docs/a.md"), fetchImpl: noNetwork })).exit).toBe(BUILD);
   });

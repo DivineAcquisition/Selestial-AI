@@ -411,25 +411,26 @@ try {
     });
   }
 
-  // Company consolidation (workstream 5): Chat beside Inbox, Knowledge and Agreements under Library, Reports
-  // reached from Home. Only labels and grouping changed, so every address still opens its own page.
-  await report.check("Sidebar: Chat next to Inbox, Library holds Knowledge and Agreements, Reports is opened from Home", async () => {
+  // Company consolidation (workstream 5): Chat beside Inbox, Knowledge and Agreements under Library, Performance
+  // reached from Home. Only labels and grouping changed, so every address still opens its own page; /app/insights
+  // now redirects to Performance at /app/reports (December 18, 2026).
+  await report.check("Sidebar: Chat next to Inbox, Library holds Knowledge and Agreements, Performance is opened from Home", async () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`${BASE}/app`, { waitUntil: "networkidle" });
     const nav = page.getByRole("navigation", { name: "Main" });
     const wide = nav.getByRole("list", { name: "Company-wide" });
     const labels = (await wide.locator(":scope > li").allInnerTexts()).map((text) => text.split("\n")[0].trim());
     expect(labels.indexOf("Chat") === labels.indexOf("Inbox") + 1, `Company-wide items: ${labels.join(", ")}`);
-    expect((await nav.getByRole("link", { name: /^Reports$/ }).count()) === 0, "Reports is still listed in the sidebar");
+    expect((await nav.getByRole("link", { name: /^(Reports|Performance)$/ }).count()) === 0, "Reports or Performance is listed in the sidebar");
     const library = nav.getByRole("button", { name: /Library/ });
     expect((await library.getAttribute("aria-expanded")) === "false", "Library is open on Home");
     await library.click();
     for (const name of ["Knowledge", "Agreements"]) await nav.getByRole("link", { name, exact: true }).waitFor({ timeout: 5000 });
-    await page.getByRole("link", { name: "Open Reports" }).click();
-    await page.waitForURL(/\/app\/insights/);
-    expect((await nav.getByRole("link", { name: "Home", exact: true }).getAttribute("aria-current")) === "page", "Home is not highlighted on Reports");
+    await page.getByRole("link", { name: "Open Performance" }).click();
+    await page.waitForURL(/\/app\/reports/);
+    expect((await nav.getByRole("link", { name: "Home", exact: true }).getAttribute("aria-current")) === "page", "Home is not highlighted on Performance");
   });
-  for (const [path, item] of [["/app/knowledge", "Knowledge"], ["/app/agreements/all", "Agreements"], ["/app/chat", "Chat"], ["/app/chats", "Chat"], ["/app/insights", "Home"]]) {
+  for (const [path, item] of [["/app/knowledge", "Knowledge"], ["/app/agreements/all", "Agreements"], ["/app/chat", "Chat"], ["/app/chats", "Chat"], ["/app/reports", "Home"]]) {
     await report.check(`${path} still opens its own page, with ${item} highlighted, at 1440, 1000 and 390 px`, async () => {
       for (const shape of SHAPES) {
         await page.setViewportSize({ width: shape.width, height: shape.height });

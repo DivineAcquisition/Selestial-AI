@@ -259,7 +259,7 @@ function includedIn(row: CatalogAgent, plan: string): boolean {
   return row.operate;
 }
 
-function CurrentPlan({ data, onIntent }: { data: Connected; onIntent: (id: Id<"billingIntents">) => void }) {
+export function CurrentPlan({ data, onIntent }: { data: Connected; onIntent: (id: Id<"billingIntents">) => void }) {
   const { companyId } = useCompany();
   const resume = useMutation(api.billing.resumePlan);
   const change = useMutation(api.billing.startPlanChange);
@@ -281,7 +281,7 @@ function CurrentPlan({ data, onIntent }: { data: Connected; onIntent: (id: Id<"b
   const working = onPlan.filter((row) => row.released);
   const later = onPlan.filter((row) => !row.released);
   return (
-    <HeroCard>
+    <HeroCard aura>
       <div className="grid items-center gap-6 md:grid-cols-[1fr_auto]">
         <div className="grid min-w-0 gap-4">
           {!name ? (

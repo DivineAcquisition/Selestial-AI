@@ -8,7 +8,7 @@ What differs is the data each one holds, who may sign in, and which outside serv
 | Address | `app.selestial.io` | `sandbox.selestial.io` | `demo.selestial.io` |
 | Who | Customers | Founders and Developers | Founders, Video editors, Sales presenters |
 | Data | Customers' own | Its own database: test companies made there | One fictional company per person (Juniper Cleaning Co.), rebuilt on reset |
-| Site (Vercel) | `selestial-ai` | `selestial-sandbox` (to create) | `selestial-demo` (created, not yet connected) |
+| Site (Vercel) | `selestial-ai` | `selestial-sandbox` | `selestial-demo` |
 | Backend (Convex) | `stoic-gazelle-731` | A new project (`selestial-sandbox`) | A new project (`selestial-demo`) |
 | Sign-in (Clerk) | Production application | Its own application, invitation only | Its own application, invitation only |
 | AI | Live models | Prepared responses; live models only when switched on, inside caps (`04-live-ai.md`) | Prepared responses only |

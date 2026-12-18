@@ -15,6 +15,7 @@
  * checkout returns here for the same company, the page waits for billing to confirm the payment (it never
  * asks to buy again while it waits), and then leads the Owner through setup to a live application.
  */
+import { AuraStrip } from "@/components/app/billing/paywall-art";
 import { useMutation, useQuery } from "convex/react";
 import Image from "next/image";
 import Link from "next/link";
@@ -185,21 +186,24 @@ function Terms({ state }: { state: State }) {
 }
 
 /** On Recruiter Free: the paid Recruiter plan, offered as the upgrade (the $39 first month when it still applies). */
-function FreeUpgrade({ state, owner, busy, onStart, onStartRegular }: { state: State; owner: boolean; busy: boolean; onStart: () => void; onStartRegular: () => void }) {
+export function FreeUpgrade({ state, owner, busy, onStart, onStartRegular }: { state: State; owner: boolean; busy: boolean; onStart: () => void; onStartRegular: () => void }) {
   if (!owner) return null;
   const intro = state.eligibility === "eligible";
   if (!intro && !state.regular) return null;
   return (
-    <div className="mt-2 grid gap-2 rounded-xl border border-border bg-[#f8f9fc] p-4 text-sm">
-      <p className="text-strong">
-        You’re on Recruiter Free: {state.terms.freeCredits.toLocaleString("en-US")} credits a month. Recruiter is {intro ? `${usd(state.terms.firstMonthCents)} for your first month, then ${usd(state.terms.monthlyCents)}` : usd(state.terms.monthlyCents)} a month with {state.terms.credits ? state.terms.credits.toLocaleString("en-US") : "more"} credits.
+    <AuraStrip className="mt-2 grid gap-3 p-5 pr-12 text-sm">
+      <p>
+        <span className="font-semibold">You’re on Recruiter Free: {state.terms.freeCredits.toLocaleString("en-US")} credits a month.</span>{" "}
+        <span className="text-white/75">
+          Recruiter is {intro ? `${usd(state.terms.firstMonthCents)} for your first month, then ${usd(state.terms.monthlyCents)}` : usd(state.terms.monthlyCents)} a month with {state.terms.credits ? state.terms.credits.toLocaleString("en-US") : "more"} credits.
+        </span>
       </p>
       <div>
-        <Button variant="outline" loading={busy} onClick={intro ? onStart : onStartRegular}>
+        <Button variant="outline" loading={busy} onClick={intro ? onStart : onStartRegular} className="border-transparent bg-white text-[#2A1C78] hover:bg-[#F3EFFF] dark:bg-white dark:text-[#2A1C78] dark:hover:bg-[#F3EFFF]">
           Upgrade to Recruiter
         </Button>
       </div>
-    </div>
+    </AuraStrip>
   );
 }
 

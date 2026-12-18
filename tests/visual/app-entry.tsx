@@ -9,7 +9,12 @@ import { useEffect, useState } from "react";
 import { RunDetail } from "@/components/app/agent-runtime/runs";
 import { AgentLockGate, UpgradeProvider, useUpgrade } from "@/components/app/billing/entitlements";
 import { TeamOnPlan } from "@/components/app/billing/team-on-plan";
-import { IntentDialog } from "@/components/app/settings/billing";
+import { CurrentPlan, IntentDialog } from "@/components/app/settings/billing";
+import { ContinueAfterUpgrade } from "@/components/app/billing/continue-after-upgrade";
+import { CreditsNotice } from "@/components/app/billing/credits-notice";
+import { EarlyOfferNote } from "@/components/app/billing/early-offer";
+import { PlanScopeNotice } from "@/components/app/billing/plan-scope";
+import { FreeUpgrade } from "@/components/app/recruiter-start";
 import { EffectiveAccess } from "@/components/staff/effective-access";
 import { ComingSoonAgentPage } from "@/components/app/coming-soon/agent-page";
 import { COMING_SOON } from "@/lib/app/coming-soon";
@@ -64,8 +69,11 @@ import { QualityStandardsScreen } from "@/components/app/screens/quality/standar
 import { QualityInsightsScreen } from "@/components/app/screens/quality/insights";
 import { CareRequestsScreen } from "@/components/app/screens/care/requests";
 import { CareFollowUpsScreen } from "@/components/app/screens/care/follow-ups";
-import { answers, effectiveAccess, nextRunStep, planChangeScreens, planScreens } from "./app-fixture";
+import { answers, effectiveAccess, nextRunStep, planChangeScreens, planMoments, planScreens, planMomentsData } from "./app-fixture";
 import { inboxAnswers } from "./inbox-fixture";
+import { performanceAnswers, type PerformanceVariant } from "./performance-fixture";
+import { PerformanceScreen } from "@/components/app/performance/performance-screen";
+import { HomeScreen } from "@/components/app/screens/home";
 
 // The live run scenario (app.mjs) adds this step through the page.
 (window as Window & { __nextRunStep?: unknown }).__nextRunStep = nextRunStep;
@@ -99,14 +107,20 @@ const careQueries = {
 const params = new URLSearchParams(window.location.search);
 const screen = params.get("screen") ?? "home";
 // The plan screens answer as a Launch company (or one with no confirmed plan) would; Staff › Effective access as an Operate one.
-const PLAN_ANSWERS: Record<string, keyof typeof planScreens> = { "locked-upgrade": "launch", "locked-waitlist": "launch", "locked-coming-soon": "launch", "locked-needs-plan": "needsPlan", "upgrade-dialog": "launch", "read-only": "launch" };
+const PLAN_ANSWERS: Record<string, keyof typeof planScreens> = { "locked-upgrade": "launch", "locked-waitlist": "launch", "locked-coming-soon": "launch", "locked-needs-plan": "needsPlan", "upgrade-dialog": "launch", "read-only": "launch", "home-launch": "launch", "waitlist-joined": "launch", "plan-moments": "launch", "limit-popup": "launch", "notices-empty": "launch", "notices-low": "launch" };
 if (PLAN_ANSWERS[screen]) (window as HarnessWindow).__answers!["billing:entitlements"] = planScreens[PLAN_ANSWERS[screen]];
 (window as HarnessWindow).__answers!["staffAccess:effectiveAccess"] = effectiveAccess;
 (window as HarnessWindow).__answers!["waitlist:mine"] = [];
+// The plan moments (./app-fixture.ts planMoments): credits, the Recruiter plan's scope, the waitlist, the welcome back.
+if (planMoments[screen]) Object.assign((window as HarnessWindow).__answers!, planMoments[screen]);
+if (screen === "plan-moments") window.sessionStorage.setItem("selestial.upgrade-from:company_visual", "/app/agents/sales");
 // Plan & Usage: the team on a Launch plan, and the two confirmations a plan change opens (./app-fixture.ts planChangeScreens).
 if (screen === "plan-team" || screen === "plan-upgrade" || screen === "plan-downgrade") Object.assign((window as HarnessWindow).__answers!, planChangeScreens[screen]);
 // The Inbox answers from its own made-up records (./inbox-fixture.ts).
 Object.assign((window as HarnessWindow).__answers!, inboxAnswers());
+// Performance answers from the Convex test backend's own answers (./performance-fixture.ts); Home's switch reads overview:landing.
+const performanceVariant = (screen === "performance" ? (params.get("variant") ?? (params.get("role") === "manager" ? "manager" : "owner")) : "owner") as PerformanceVariant;
+Object.assign((window as HarnessWindow).__answers!, performanceAnswers(performanceVariant));
 const role = (params.get("role") ?? "owner") as Role;
 if (params.get("theme") === "dark") document.documentElement.classList.add("dark");
 
@@ -178,7 +192,37 @@ function ReadOnlyScreen() {
   );
 }
 
+/** Opens the limit paywall as a refused add would (src/lib/app/plan-limit.ts). */
+function LimitPopupScreen() {
+  useEffect(() => {
+    const detail = { what: "active cleaners", used: 5, limit: 5, plan: "Launch", message: "You’ve reached your current allowance of five active cleaners on Launch. Operate allows up to 25." };
+    const timer = window.setTimeout(() => window.dispatchEvent(new CustomEvent("selestial:plan-limit", { detail })), 50);
+    return () => window.clearTimeout(timer);
+  }, []);
+  return <PageHeader title="Cleaners" lead="Your team, their availability and their documents." />;
+}
+
+/** The plan moments together: the welcome after an upgrade, the plan card with its aura, and the early-user price. */
+function PlanMomentsScreen() {
+  return (
+    <div className="grid max-w-4xl gap-5">
+      <PageHeader title="Plan & usage" />
+      <ContinueAfterUpgrade />
+      <CurrentPlan data={planMomentsData as never} onIntent={() => undefined} />
+      <EarlyOfferNote offer={{ kind: "available", placesLeft: 4, places: 25, months: 12, monthlyCents: 19_900, fullCents: 34_900 } as never} />
+    </div>
+  );
+}
+
+const recruiterFree = { eligibility: "eligible", regular: true, terms: { freeCredits: 150, firstMonthCents: 39_00, monthlyCents: 49_00, credits: 500 } };
+
 const SCREENS: Record<string, () => React.ReactNode> = {
+  "home-launch": () => <OverviewScreen />,
+  "waitlist-joined": () => <AgentLockGate><p>Quality</p></AgentLockGate>,
+  "plan-moments": () => <PlanMomentsScreen />,
+  "limit-popup": () => <LimitPopupScreen />,
+  "notices-empty": () => <div className="-mx-4 grid gap-3 sm:-mx-6"><PlanScopeNotice pathname="/app/clients" /><CreditsNotice pathname="/app/clients" /><div className="px-4 sm:px-6"><PageHeader title="Clients" /></div></div>,
+  "notices-low": () => <div className="-mx-4 grid gap-3 sm:-mx-6"><CreditsNotice pathname="/app" /><div className="grid max-w-xl gap-3 px-4 sm:px-6"><PageHeader title="Recruiter" /><FreeUpgrade state={recruiterFree as never} owner busy={false} onStart={() => undefined} onStartRegular={() => undefined} /></div></div>,
   "locked-upgrade": () => <AgentLockGate><p>Retention</p></AgentLockGate>,
   "locked-waitlist": () => <AgentLockGate><p>Quality</p></AgentLockGate>,
   "locked-coming-soon": () => <AgentLockGate><ComingSoonAgentPage agent={COMING_SOON.prospector!} /></AgentLockGate>,
@@ -189,7 +233,8 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   "plan-upgrade": () => <div className="grid max-w-xl gap-4"><PageHeader title="Plan & usage" /><IntentDialog intentId={"intent_upgrade" as never} onClose={() => undefined} openedByClick={false} /></div>,
   "plan-downgrade": () => <div className="grid max-w-xl gap-4"><PageHeader title="Plan & usage" /><IntentDialog intentId={"intent_downgrade" as never} onClose={() => undefined} openedByClick={false} /></div>,
   "staff-access": () => <div className="grid max-w-3xl gap-4"><PageHeader title="Harbor Clean Co." lead="Staff › Finance" /><EffectiveAccess companyId={"company_visual" as never} /></div>,
-  home: () => <OverviewScreen />,
+  home: () => <HomeScreen />,
+  performance: () => <PerformanceScreen />,
   approvals: () => <DecisionsScreen />,
   // The visits table and its switch as the Operations department's schedule tool draws it (screens/department.tsx).
   // Dispatch › Schedule (the cleaner lanes, DispatchScheduleScreen) needs a dispatchViews fixture and is not here yet.
@@ -234,7 +279,8 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   "playbook-quality": () => <QualityPlaybookScreen />,
 };
 
-const company = { companyId: "company_visual" as never, name: "Harbor Clean Co.", timezone: "America/Chicago", role, userId: "user_visual" };
+// Performance is drawn from a New York company's records (tests/fixtures/performanceScreens.json); everything else is in Chicago.
+const company = { companyId: "company_visual" as never, name: "Harbor Clean Co.", timezone: screen === "performance" ? "America/New_York" : "America/Chicago", role, userId: "user_visual" };
 
 /** The shared buttons as the public sites draw them: outside the operator application, so with their gradient. */
 function SiteButtons() {

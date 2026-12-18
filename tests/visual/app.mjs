@@ -124,6 +124,13 @@ const SCREENS = [
   ["locked-coming-soon", "/app/agents/prospector", "locked-coming-soon"],
   ["locked-needs-plan", "/app/agents/sales", "locked-needs-plan"],
   ["upgrade-dialog", "/app", "upgrade-dialog"],
+  ["home-launch", "/app", "home-launch"],
+  ["waitlist-joined", "/app/agents/quality", "waitlist-joined"],
+  ["plan-moments", "/app/settings/billing", "plan-moments"],
+  ["limit-popup", "/app/cleaners", "limit-popup"],
+  ["notices-empty", "/app/clients", "notices-empty"],
+  ["notices-office", "/app/clients", "notices-empty", "role=office"],
+  ["notices-low", "/app/agents/recruiter", "notices-low"],
   ["read-only", "/app/agents/quality/playbook", "read-only"],
   ["staff-access", "/staff/finance", "staff-access"],
   ["plan-team", "/app/settings/billing", "plan-team"],
@@ -138,6 +145,23 @@ const SCREENS = [
   ["inbox-blocked", "/app/inbox", "inbox", "c=conv_long&view=all"],
   ["inbox-email", "/app/inbox", "inbox", "tab=email&thread=email_kim"],
   ["inbox-email-list", "/app/inbox", "inbox", "tab=email"],
+  // Performance (tests/fixtures/performanceScreens.json, the Convex test backend's answers for the reference fixture):
+  // November 1–30, 2026 against October 2–31, on the fixture's clock, December 18, 2026, 8:05 AM in New York.
+  ["performance", "/app/reports", "performance", "period=custom&from=2026-11-01&to=2026-11-30&compare=previous_period"],
+  ["performance-conversion", "/app/reports", "performance", "period=custom&from=2026-11-01&to=2026-11-30&compare=previous_period&metric=inquiry_conversion"],
+  ["performance-retention", "/app/reports", "performance", "period=custom&from=2026-11-01&to=2026-11-30&compare=previous_period&metric=client_retention"],
+  ["performance-capacity", "/app/reports", "performance", "period=custom&from=2026-11-01&to=2026-11-30&compare=previous_period&metric=capacity_committed"],
+  ["performance-records", "/app/reports", "performance", "period=custom&from=2026-11-01&to=2026-11-30&compare=previous_period&records=inquiry_conversion"],
+  ["performance-setup", "/app/reports", "performance", "period=custom&from=2026-11-01&to=2026-11-30&variant=setup"],
+  ["performance-manager", "/app/reports", "performance", "period=custom&from=2026-11-01&to=2026-11-30&role=manager"],
+  ["performance-revenue", "/app/reports", "performance", "period=custom&from=2026-11-01&to=2026-11-30&view=revenue"],
+  ["performance-sales", "/app/reports", "performance", "period=custom&from=2026-11-01&to=2026-11-30&view=sales"],
+  ["performance-tab-retention", "/app/reports", "performance", "period=custom&from=2026-11-01&to=2026-11-30&view=retention"],
+  ["performance-operations", "/app/reports", "performance", "period=custom&from=2026-11-01&to=2026-11-30&view=operations"],
+  ["performance-team", "/app/reports", "performance", "period=custom&from=2026-11-01&to=2026-11-30&view=team"],
+  ["performance-marketing", "/app/reports", "performance", "period=custom&from=2026-11-01&to=2026-11-30&view=marketing"],
+  ["performance-quality", "/app/reports", "performance", "period=custom&from=2026-11-01&to=2026-11-30&view=quality"],
+  ["performance-agents", "/app/reports", "performance", "period=custom&from=2026-11-01&to=2026-11-30&view=agents"],
 ].filter(([name]) => !only.length || only.some((pick) => name.startsWith(pick)));
 // The usual run: the sizes operators use. VISUAL_SIZES=all adds the design system's twelve-viewport sweep (phones,
 // tablets, laptops and a wide desk), each checked for overflow and control alignment like the usual five.
@@ -162,6 +186,14 @@ const SIZES = process.env.VISUAL_SIZES === "all" ? [
   ["320", { width: 320, height: 640 }],
 ];
 const THEMES = ["light", "dark"];
+const PERFORMANCE_SIZES = [
+  ["1440", { width: 1440, height: 900 }],
+  ["1280", { width: 1280, height: 800 }],
+  ["1024", { width: 1024, height: 768 }],
+  ["768", { width: 768, height: 1024 }],
+  ["390", { width: 390, height: 844 }],
+  ["320", { width: 320, height: 640 }],
+];
 
 /** Text and edge measurements of the elements that set the impression of a page. */
 const MEASURE = {
@@ -178,15 +210,20 @@ const MEASURE = {
 const executablePath = process.env.PLAYWRIGHT_CHROMIUM || (existsSync("/opt/pw-browsers/chromium") ? "/opt/pw-browsers/chromium" : undefined);
 const browser = await chromium.launch(executablePath ? { executablePath } : {});
 const { NOW } = { NOW: Date.UTC(2026, 11, 14, 15, 0) };
+// Performance's fixture has its own clock: Friday, December 18, 2026, 8:05 AM in New York (./performance-fixture.ts).
+const PERFORMANCE_NOW = Date.UTC(2026, 11, 18, 13, 5);
+// PERFORMANCE_SIZES=all: the dashboard's own sweep (1440, 1280, 1024, 768, 390, 320), both themes at every size.
+const PERFORMANCE_SWEEP = process.env.PERFORMANCE_SIZES === "all";
 const failures = [];
 const metrics = {};
 for (const [name, address, screen, extra] of SCREENS) {
   for (const theme of THEMES) {
-    for (const [size, viewport] of SIZES) {
-      if (theme === "dark" && (size === "1024" || size === "320")) continue;
+    const sizes = screen === "performance" && PERFORMANCE_SWEEP ? PERFORMANCE_SIZES : SIZES;
+    for (const [size, viewport] of sizes) {
+      if (theme === "dark" && (size === "1024" || size === "320") && !(screen === "performance" && PERFORMANCE_SWEEP)) continue;
       // The Inbox's records are in the company's own time zone (Chicago), as an operator there sees them.
-      const context = await browser.newContext({ viewport, deviceScaleFactor: 1, ...(screen === "inbox" ? { timezoneId: "America/Chicago" } : {}) });
-      await context.clock.install({ time: NOW });
+      const context = await browser.newContext({ viewport, deviceScaleFactor: 1, ...(screen === "inbox" ? { timezoneId: "America/Chicago" } : screen === "performance" ? { timezoneId: "America/New_York" } : {}) });
+      await context.clock.install({ time: screen === "performance" ? PERFORMANCE_NOW : NOW });
       const page = await context.newPage();
       const errors = [];
       page.on("pageerror", (error) => errors.push(String(error)));
@@ -273,6 +310,11 @@ for (const [name, address, screen, extra] of SCREENS) {
       await context.close();
     }
   }
+}
+// Performance's interactions (./performance-checks.mjs): keyboard, touch, reduced motion, 200% zoom, Customize, print.
+if (only.includes("performance-checks")) {
+  const { run } = await import("./performance-checks.mjs");
+  await run({ browser, base, shots, failures, now: PERFORMANCE_NOW });
 }
 // The Inbox's interactions (./inbox-checks.mjs): only when asked for by name, `inbox-checks`.
 if (only.includes("inbox-checks")) {

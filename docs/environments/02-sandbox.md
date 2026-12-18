@@ -4,6 +4,15 @@
 real (test) data they make there, before it reaches production. It is not the presenter demo: there are no scenes and
 no fictional company, and presenter functions are "Not found." there.
 
+## Where it stands (December 18, 2026)
+
+- **Vercel:** `selestial-sandbox` exists (Node 24.x, Vercel Authentication on its generated addresses,
+  `NEXT_PUBLIC_SANDBOX=on`, the sandbox Clerk publishable key) with the domain `sandbox.selestial.io` attached. It is
+  not connected to Git yet. DNS still needs a CNAME `sandbox` → `823f6d45bb9081e0.vercel-dns-016.com` at GoDaddy.
+- **Clerk:** "Selestial Sandbox" exists as a development instance: sign-up restricted (invitation only), email codes,
+  the session token's audience `convex`. Its issuer is `https://quick-monarch-6328.clerk.accounts.dev`.
+- **Convex:** no sandbox deployment yet (step 1).
+
 ## Setting it up
 
 1. **Convex.** Create a new project, `selestial-sandbox`. Never use the shared `terrific-avocet-835` backend: the
