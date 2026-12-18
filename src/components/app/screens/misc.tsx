@@ -7,14 +7,9 @@ import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextInput, useRun } from "@/components/app/form";
 import { InputNotice } from "@/lib/app/request-error";
 import { Select } from "@/components/ui/selection";
-import { WeekMeasures } from "@/components/app/overview/week-measures";
-import Link from "next/link";
-import { NotBuilt, PageHeader } from "@/components/app/shell";
-import { useNow } from "@/components/app/use-now";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { dayName } from "@/lib/app/format";
 import { invitePath } from "@/lib/auth/routes";
 
 import { api } from "../../../../convex/_generated/api";
@@ -22,43 +17,6 @@ import type { Id } from "../../../../convex/_generated/dataModel";
 import { INVITATION_DAYS } from "../../../../convex/lib/invitationTerms";
 import { EmailInput } from "@/components/ui/fields";
 import { COPY_REFUSED, copyText } from "@/lib/app/clipboard";
-
-export function InsightsScreen() {
-  const { companyId, timezone, role } = useCompany();
-  const now = useNow();
-  const week = useQuery(api.overview.week, now ? { companyId, asOf: now } : "skip");
-  return (
-    <>
-      <PageHeader title="Reports" lead="Business results, with the comparison period and what each number leaves out. Booked revenue, completed service revenue and cash collected are kept apart." />
-      {week ? (
-        <>
-          <p className="mb-3 text-sm text-muted-foreground">
-            {dayName(week.from, timezone)} to {dayName(week.to - 1, timezone)}, against {dayName(week.previousFrom, timezone)} to {dayName(week.from - 1, timezone)}.
-          </p>
-          <WeekMeasures measures={week.measures} />
-        </>
-      ) : (
-        <Skeleton className="h-40 rounded-2xl" />
-      )}
-      {/* What was paid and what was done: company-wide spending, so the Owner only. The report itself is Plan & usage › Impact. */}
-      {role === "owner" ? (
-        <Link href="/app/settings/billing?tab=impact" className="mt-5 flex items-center justify-between gap-3 rounded-2xl border border-border bg-card px-5 py-4 transition-colors hover:border-brand-500/40">
-          <span className="min-w-0">
-            <span className="block text-sm font-semibold text-strong">Your AI team&apos;s impact</span>
-            <span className="block text-sm text-muted-foreground">The work your agents completed, the estimated effort to do it by hand, and what you paid Selestial.</span>
-          </span>
-          <span aria-hidden className="shrink-0 text-sm font-medium text-brand-600">Open →</span>
-        </Link>
-      ) : null}
-      <div className="mt-5">
-        <NotBuilt
-          title="Agent performance is not measured yet"
-          body="Once agents have acted, this shows the work each completed without your intervention beside its escalations and the proposals you changed or skipped. Autonomy alone is not success if you have to repair the results."
-        />
-      </div>
-    </>
-  );
-}
 
 const INVITE_STATE: Record<string, { word: string; variant: "warning" | "outline" | "success" }> = {
   pending: { word: "Waiting to be accepted", variant: "warning" },
