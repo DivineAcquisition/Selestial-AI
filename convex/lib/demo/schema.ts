@@ -126,7 +126,7 @@ export const demoTables = {
    * The booked-demo introductory Recruiter price, one row per company that ever reserved or held it, kept after
    * cancellation so the introductory month is redeemed once. Like earlyOffers: `reserved` while its checkout
    * is open, `claimed` once Autumn's record shows "recruiter_intro" active (the first payment succeeded),
-   * `ended` once it moved to $39 or was cancelled, `released` if the checkout failed or was abandoned.
+   * `ended` once it moved to $49 or was cancelled, `released` if the checkout failed or was abandoned.
    */
   recruiterIntros: defineTable({
     companyId: v.id("companies"),
@@ -138,7 +138,7 @@ export const demoTables = {
     reservedAt: v.number(),
     reservedUntil: v.number(),
     claimedAt: v.optional(v.number()),
-    /** The move to "recruiter" ($39) at the end of the first paid period: asked of Autumn, then seen on its record. */
+    /** The move to "recruiter" ($49) at the end of the first paid period: asked of Autumn, then seen on its record. */
     switchRequestedAt: v.optional(v.number()),
     switchConfirmedAt: v.optional(v.number()),
     switchAttempts: v.optional(v.number()),

@@ -5,7 +5,7 @@
  *
  * Since the Owner's pricing brief (December 2026) the live catalog has absorbed the proposal: Essentials is a plan id
  * with its three agents and 1,500 credits, Operate keeps six released agents with Prospector coming soon, and Expand keeps
- * its approved 10,000 credits, provisionally, until its consumption costs are validated. Each row reads the live catalog,
+ * its approved 7,500 credits (December 18, 2026), provisionally, until its consumption costs are validated. Each row reads the live catalog,
  * so the two can't drift, and `auditProposal` reports whatever still differs instead of papering over it.
  */
 import { AGENT_CATALOG, AGENT_IDS, APPROVED_INCLUDED_CREDITS, AUTUMN, EARLY_BONUS_AGENTS, EARLY_OFFER, PLANS, PLANS_ON_SALE, PLAN_IDS, RECRUITER_INTRO, agentReleased, type AgentId, type PlanId } from "./catalog";
@@ -29,7 +29,7 @@ export type ProposedPlan = {
   liveCredits: number | null;
 };
 
-/** The allowances in the live catalog: Operate 5,000 and Expand 10,000 (November 16, 2026), Essentials 1,500 (December 2026). */
+/** The allowances in the live catalog: Essentials 1,500 and Operate 5,000 (kept December 17, 2026), Expand 7,500 (December 18, 2026). */
 export const LIVE_CREDITS: Partial<Record<PlanId, number>> = { essentials: APPROVED_INCLUDED_CREDITS.essentials, operate: APPROVED_INCLUDED_CREDITS.operate, expand: APPROVED_INCLUDED_CREDITS.expand };
 
 const liveAgents = (plan: PlanId): AgentId[] => AGENT_IDS.filter((agent) => AGENT_CATALOG[agent].plans.includes(plan));
@@ -38,9 +38,9 @@ export const PROPOSED_PLANS: readonly ProposedPlan[] = [
   // Sales, Recruiter and Dispatch (the Owner's pricing brief, December 2026), with client inbox triage as a plan feature.
   { id: "essentials", name: "Launch", monthlyCents: PLANS.essentials.monthlyCents, agentCount: 3, agents: liveAgents("essentials"), monthlyCredits: 1_500, creditsStatus: "approved", liveCredits: LIVE_CREDITS.essentials ?? null },
   // Six released agents, and Prospector coming soon (the Owner's decision of December 12, 2026).
-  { id: "operate", name: "Operate", monthlyCents: PLANS.operate.monthlyCents, agentCount: 6, agents: liveAgents("operate"), monthlyCredits: 5_000, creditsStatus: "approved", liveCredits: LIVE_CREDITS.operate ?? null },
-  // Every agent: seven released and Prospector coming soon. 10,000 credits kept provisionally (the Owner, December 2026).
-  { id: "expand", name: "Expand", monthlyCents: PLANS.expand.monthlyCents, agentCount: 7, agents: liveAgents("expand"), monthlyCredits: 10_000, creditsStatus: "provisional", liveCredits: LIVE_CREDITS.expand ?? null },
+  { id: "operate", name: "Operate", monthlyCents: PLANS.operate.monthlyCents, agentCount: 6, agents: liveAgents("operate"), monthlyCredits: APPROVED_INCLUDED_CREDITS.operate, creditsStatus: "approved", liveCredits: LIVE_CREDITS.operate ?? null },
+  // Every agent: seven released and Prospector coming soon. 7,500 credits (December 18, 2026), kept provisionally.
+  { id: "expand", name: "Expand", monthlyCents: PLANS.expand.monthlyCents, agentCount: 7, agents: liveAgents("expand"), monthlyCredits: APPROVED_INCLUDED_CREDITS.expand, creditsStatus: "provisional", liveCredits: LIVE_CREDITS.expand ?? null },
 ];
 
 /**
@@ -53,7 +53,7 @@ export const SETUP_ALLOWANCE: { enabled: boolean; credits: number | null; months
 export const PRESERVED = [
   `Early-user companies keep the ${EARLY_OFFER.monthlyCents / 100}-dollar Operate price (${AUTUMN.earlyPlan}) for ${EARLY_OFFER.months} months from their first payment, and the ${EARLY_BONUS_AGENTS.map((agent) => AGENT_CATALOG[agent].name).join(", ")} bonus for good.`,
   `Recruiter-only subscriptions (${AUTUMN.plans.recruiter}, and ${AUTUMN.recruiterIntroPlan} for the ${RECRUITER_INTRO.firstMonthCents / 100}-dollar first month) stay a separate single-agent plan.`,
-  "Existing Operate and Expand subscriptions are not moved, repriced or given different allowances, and are exempt from the new team limits while they stay on Operate or higher.",
+  "Existing Operate and Expand subscriptions keep their team-limit exemption while they stay on Operate or higher. They are repriced only by the Owner's decision and an approved Autumn migration (the December 2026 repricing moved the one paying company, the Owner's test company).",
 ] as const;
 
 export type Discrepancy = { plan: ProposedPlanId | "recruiter" | "early"; severity: "blocking" | "decision" | "note"; words: string };

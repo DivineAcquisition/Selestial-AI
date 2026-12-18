@@ -15,7 +15,7 @@ import { PLANS } from "./catalog";
 import { PLAN_IDS, PLAN_WORDS, PUBLIC_MONTHLY_CENTS } from "./publicCatalog";
 
 const ROOT = path.resolve(__dirname, "../../..");
-const INTERNAL_PRICE = /\b499_00\b|\b49900\b|\$499\b/;
+const INTERNAL_PRICE = /\b699_00\b|\b69900\b|\$699\b/;
 
 /** Browser-facing modules: the public site's content, the holiday and partner pages, the waitlist form and plan names. */
 const BROWSER_ENTRIES = [

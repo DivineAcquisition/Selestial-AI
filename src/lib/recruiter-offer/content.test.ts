@@ -21,7 +21,7 @@ describe("the Recruiter offer page's promises", () => {
     expect(recruiterFreeShown({})).toBe(false);
   });
 
-  it("never promises the $29 month unconditionally", () => {
+  it("never promises the $39 month unconditionally", () => {
     expect(RECRUITER_INTRO_NOTE).toMatch(/Eligible new subscribers/);
     expect(RECRUITER_INTRO_NOTE).toMatch(/shown before you pay/);
   });

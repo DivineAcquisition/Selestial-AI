@@ -104,7 +104,7 @@ export function mayStart(plan: ReleasablePlanId, state: ReleaseState, company: {
 
 /**
  * Whether a plan's price may be shown to a prospective customer. Expand's price is internal until Expand is publicly
- * released (the Owner's rollout: "Expand will have its $499 monthly price configured internally, while both Expand and
+ * released (the Owner's rollout: "Expand will have its $699 monthly price configured internally, while both Expand and
  * Enterprise display a waitlist publicly without pricing until released"). Enterprise is negotiated: it never shows a
  * price, a minimum or a "from" price. A company already on Expand still sees its own price, invoices and renewal.
  */

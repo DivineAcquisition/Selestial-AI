@@ -1,6 +1,6 @@
 /**
  * Keeping the cost governor's month (lib/economics/governor.ts). Called from the cost record (lib/ai/usage.ts) after each
- * model call and from the daily sweeps before discretionary work. Does nothing while COST_GOVERNOR is off.
+ * model call and from the daily sweeps before discretionary work. Does nothing while COST_GOVERNOR=off.
  */
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";

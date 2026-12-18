@@ -38,6 +38,6 @@ describe("platform economics", () => {
     expect(data.plans.find((plan) => plan.plan === "operate")).toMatchObject({ companies: 1, aiKnownCents: 200, aiUnknownCalls: 1, status: "Unknown: a cost is missing" });
     expect(data.offers.find((offer) => offer.id === "operate")!.today.marginBps).not.toBeNull();
     expect(data.offers.find((offer) => offer.id === "operate_trial")!.today.marginBps).toBeNull();
-    expect(data.governor.mode).toBe("off");
+    expect(data.governor.mode).toBe("observe");
   });
 });

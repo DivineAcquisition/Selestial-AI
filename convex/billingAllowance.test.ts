@@ -141,7 +141,7 @@ describe("billing allowances and purchase returns", () => {
       expect(preview.body.success_url).toBe(`https://app.selestial.io/app/recruiter-start?billing=returned&purchase=${intentId}&checkout=returned&company=${w.companyId}`);
       const intent = await w.as.query(api.billing.intent, { companyId: w.companyId, intentId });
       // What the Owner agrees to is shown before paying.
-      expect(intent?.terms).toMatchObject({ planName: "Recruiter", regularMonthlyCents: 3900, includedCredits: 300, agents: ["Recruiter"] });
+      expect(intent?.terms).toMatchObject({ planName: "Recruiter", regularMonthlyCents: 4900, includedCredits: 300, agents: ["Recruiter"] });
       await w.as.mutation(api.billing.confirmIntent, { companyId: w.companyId, intentId });
       await settle(w.t);
       // Sent to the payment page: the redirect back alone proves nothing.
@@ -177,7 +177,7 @@ describe("billing allowances and purchase returns", () => {
   });
 
   describe("the catalog drift guard", () => {
-    const env = { SELESTIAL_OPERATE_CREDITS: "5000", SELESTIAL_EXPAND_CREDITS: "10000" };
+    const env = { SELESTIAL_OPERATE_CREDITS: "5000", SELESTIAL_EXPAND_CREDITS: "7500" };
     it("keeps every live plan and feature, so a push never deletes one", () => {
       const planned = plannedCatalog(env);
       expect(planned.features.map((row) => row.id)).toContain("agent_team_coordinator");
@@ -185,7 +185,7 @@ describe("billing allowances and purchase returns", () => {
         plans: [
           { id: "operate", price: { amount: 349 }, items: [{ feature_id: "selestial_credits", included: 5000 }] },
           { id: "operate_early", price: { amount: 199 }, items: [{ feature_id: "agent_quality" }] },
-          { id: "expand", price: { amount: 499 }, items: [{ feature_id: "agent_team_coordinator" }] },
+          { id: "expand", price: { amount: 699 }, items: [{ feature_id: "agent_team_coordinator" }] },
           { id: "messaging_top_up", price: null, items: [{ feature_id: "messaging_balance", price: { amount: 1, billing_units: 10000 } }] },
         ],
         features: [{ id: "agent_team_coordinator" }, { id: "selestial_credits" }],
@@ -229,9 +229,9 @@ describe("billing allowances and purchase returns", () => {
       const planned = plannedCatalog(env);
       expect(planned.plans.map((row) => row.id)).toEqual(["essentials", "operate", "operate_early", "expand", "operate_founding_partner", "recruiter", "recruiter_intro", "recruiter_free", "credit_pack_10", "credit_pack_25", "credit_pack_50", "credit_pack_100", "messaging_top_up"]);
       const credits = (id: string) => planned.plans.find((row) => row.id === id)!.items.find((item) => item.featureId === "selestial_credits");
-      expect(credits("recruiter")).toMatchObject({ included: 650, reset: "month" });
-      expect(credits("recruiter_intro")).toMatchObject({ included: 650 });
-      expect(planned.plans.find((row) => row.id === "recruiter_intro")?.monthlyCents).toBe(2900);
+      expect(credits("recruiter")).toMatchObject({ included: 500, reset: "month" });
+      expect(credits("recruiter_intro")).toMatchObject({ included: 500 });
+      expect(planned.plans.find((row) => row.id === "recruiter_intro")?.monthlyCents).toBe(3900);
       // One billing unit is the whole pack: buying it is quantity = its credits, charged exactly its price.
       expect(planned.plans.filter((row) => row.id.startsWith("credit_pack_")).map((row) => [row.addOn, row.items[0].price])).toEqual([
         [true, { amount: 10, billingUnits: 185, interval: "one_off", billingMethod: "prepaid" }],

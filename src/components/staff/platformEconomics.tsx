@@ -91,7 +91,7 @@ function Body({ data }: { data: Data }) {
           </li>
           <li>
             Cost governor: <strong>{data.governor.mode}</strong>
-            {data.governor.mode === "off" ? " (nothing is recorded; set COST_GOVERNOR=observe to start watching)." : "."}
+            {data.governor.mode === "off" ? " (nothing is recorded: COST_GOVERNOR=off. Remove it, or set observe, to start watching)." : "."}
           </li>
         </ul>
       </Panel>

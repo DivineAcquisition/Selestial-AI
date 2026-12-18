@@ -1,7 +1,7 @@
 /**
- * The introductory Recruiter offer ($29, then $39), inside the workspace (/app/recruiter-start): link a verified
- * booking to the company when there is one, show what this company can do, start the $29 checkout through the existing billing
- * intent, and keep the month-one move to $39 running. The rule is convex/lib/demo/intro.ts; the design is
+ * The introductory Recruiter offer ($39, then $49), inside the workspace (/app/recruiter-start): link a verified
+ * booking to the company when there is one, show what this company can do, start the $39 checkout through the existing billing
+ * intent, and keep the month-one move to $49 running. The rule is convex/lib/demo/intro.ts; the design is
  * docs/sales/demo-confirmed.md.
  */
 import { v } from "convex/values";
@@ -165,7 +165,7 @@ export const state = companyQuery({
       booking: booking ? { status: booking.status, startTime: booking.startTime ?? null, focus: booking.focus ? DEMO_FOCUS_WORDS[booking.focus] : null } : null,
       terms: recruiterTerms(),
       checkoutOpen: recruiterCheckoutOn(),
-      /** Recruiter at its regular $39 a month, for a company the introductory month doesn't apply to. */
+      /** Recruiter at its regular $49 a month, for a company the introductory month doesn't apply to. */
       regular: billing.connected && recruiterCheckoutOn() && (!onRecruiter || onFree) && !isFullPlan(account?.plan ?? null) && verdict.kind !== "eligible",
       renewsAt: account?.subscription.periodEnd ?? null,
       progress: onRecruiter || isFullPlan(account?.plan ?? null) ? await recruiterProgress(ctx, ctx.companyId) : null,
@@ -184,7 +184,7 @@ const REFUSALS: Record<Exclude<IntroVerdict["kind"], "eligible">, string> = {
 };
 
 /**
- * Starts the $29 purchase, Owner only, as the existing billing intent: Autumn previews the exact charge
+ * Starts the $39 purchase, Owner only, as the existing billing intent: Autumn previews the exact charge
  * (taxes included where they apply), the Owner confirms, and the introductory month is reserved then.
  * A second click while one is open returns the same purchase.
  */
@@ -211,7 +211,7 @@ export const start = ownerMutation({
 });
 
 /**
- * Starts Recruiter at its regular $39 a month, Owner only: for a company the introductory month doesn't apply to
+ * Starts Recruiter at its regular $49 a month, Owner only: for a company the introductory month doesn't apply to
  * (it had Recruiter before). The same billing intent and dialog as every plan.
  */
 export const startRegular = ownerMutation({
@@ -232,8 +232,8 @@ export const startRegular = ownerMutation({
     const account = await accountFor(ctx, ctx.companyId, billing.env);
     if (isFullPlan(account?.plan ?? null)) throw userError(REFUSALS.included);
     if (account?.plan === "recruiter" && !isFreeAutumnPlan(account.autumnPlanId)) throw userError(REFUSALS.subscribed);
-    // Someone who can still get the $29 month is never charged $39 for it by mistake.
-    if ((await introEligibility(ctx, { companyId: ctx.companyId, env: billing.env, account, now })).kind === "eligible") throw userError("Recruiter's $29 first month is available to you. Start it from the button for $29.");
+    // Someone who can still get the $39 month is never charged $49 for it by mistake.
+    if ((await introEligibility(ctx, { companyId: ctx.companyId, env: billing.env, account, now })).kind === "eligible") throw userError("Recruiter's $39 first month is available to you. Start it from the button for $39.");
     await recordEvent(ctx, { companyId: ctx.companyId, type: "recruiter.checkout_started", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId }, data: { price: "regular" } });
     return startIntent(ctx, { kind: "plan_change", planId: "recruiter", stage: "previewing", returnTo: "recruiter_start" });
   },
@@ -268,7 +268,7 @@ export const startFree = ownerMutation({
   },
 });
 
-// ── The month-one move to $39, and abandoned checkouts ───────────────────────────────────────────
+// ── The month-one move to $49, and abandoned checkouts ───────────────────────────────────────────
 
 /** Hourly (convex/crons.ts). Each step is idempotent. */
 export const sweep = internalMutation({
@@ -311,7 +311,7 @@ export const switchContext = internalQuery({
 
 /**
  * Asks Autumn to move the company from "recruiter_intro" to "recruiter" at the end of the first paid month.
- * $39 costs more, so without `plan_schedule: "end_of_cycle"` Autumn would charge the difference now. The same
+ * $49 costs more, so without `plan_schedule: "end_of_cycle"` Autumn would charge the difference now. The same
  * call, and the same caveat, as the early-user move (convex/earlyOffer.ts scheduleSwitch).
  */
 export const scheduleSwitch = internalAction({

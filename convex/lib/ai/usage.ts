@@ -59,7 +59,7 @@ export async function recordUsage(ctx: MutationCtx, input: UsageInput): Promise<
     errorKind: input.errorKind,
     at: Date.now(),
   });
-  // The cost governor's running month (off by default: COST_GOVERNOR). A row the caller re-prices later is counted as first estimated.
+  // The cost governor's running month (observes by default; COST_GOVERNOR=off turns it off). A row the caller re-prices later is counted as first estimated.
   await observeCost(ctx, input.companyId, estimatedMicros);
   return id;
 }

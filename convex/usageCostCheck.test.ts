@@ -101,7 +101,7 @@ describe("staff check on a company's AI cost", () => {
   });
 
   it("finds nothing while the governor is off", { timeout: 30_000 }, async () => {
-    delete process.env.COST_GOVERNOR;
+    process.env.COST_GOVERNOR = "off";
     const t = start();
     const companyId = await operate(t, "user_usage_c");
     await spend(t, companyId, 90);

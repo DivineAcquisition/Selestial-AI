@@ -9,8 +9,9 @@
  *     control and never stands in for them.
  *  2. Only discretionary work Selestial starts on its own (daily sweeps, background checks) can be deferred, and only in
  *     "enforce" mode. Deferred work waits for the next day; nothing is dropped silently, and every deferral is recorded.
- *  3. The setting COST_GOVERNOR is "off" (the default: nothing is recorded), "observe" (record what it would do, change
- *     nothing) or "enforce". It starts in observe mode for a release; enforce needs the owner's decision.
+ *  3. The setting COST_GOVERNOR is "observe" (the default, also when unset or unrecognised: record what it would do,
+ *     change nothing for anyone), "off" (nothing is recorded) or "enforce". Enforce needs the owner's decision and the
+ *     exact word; observing changes no work, credit or price, so it is the safe default.
  */
 import { maxProviderBudgetCents, type PaymentFees } from "./margin";
 
@@ -20,7 +21,7 @@ export type GovernorMode = "off" | "observe" | "enforce";
 
 export function governorMode(env: Record<string, string | undefined> = process.env): GovernorMode {
   const value = env.COST_GOVERNOR?.trim().toLowerCase();
-  return value === "observe" || value === "enforce" ? value : "off";
+  return value === "off" || value === "enforce" ? value : "observe";
 }
 
 /** Shares of the month's provider budget, in basis points, at which the governor acts. */

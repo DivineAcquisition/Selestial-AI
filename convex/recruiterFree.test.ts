@@ -90,7 +90,7 @@ describe("self-serve starts", () => {
       expect(await refusal(full.as.mutation(api.recruiterOffer.startFree, { companyId: full.companyId }))).toMatch(/included/);
     });
 
-    it("sells no credit packs, ends at once when left, and upgrades to the $29 first month", async () => {
+    it("sells no credit packs, ends at once when left, and upgrades to the $39 first month", async () => {
       const t = start();
       process.env.BILLING_TOP_UP_PACKS = "on";
       const owner = await stranger(t, "owner-upgrade", true);
