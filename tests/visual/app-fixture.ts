@@ -648,4 +648,48 @@ export const planChangeScreens = {
     },
   },
 } as const;
+
+/** Answers for the plan-moment screens: credits running low or used up, the Recruiter plan's scope, the waitlist. */
+export const planMoments: Record<string, Record<string, unknown>> = {
+  "notices-empty": {
+    "billing:creditIndicator": { state: "empty", message: "No credits left.", available: 0, reserved: 0, low: true },
+    "billing:planScope": { recruiterOnly: true, upgradeTo: "Operate" },
+  },
+  "notices-low": {
+    "billing:creditIndicator": { state: "ok", message: "", available: 120, reserved: 0, low: true },
+  },
+  "waitlist-joined": {
+    "waitlist:mine": [{ plan: "expand", invited: false }],
+  },
+  "plan-moments": {
+    "earlyOffer:mine": { kind: "none" },
+    "cancellation:status": null,
+  },
+};
+
+/** Plan & Usage's own answer, for the plan card: Launch, renewing, with most of the month's credits left. */
+export const planMomentsData = {
+  connected: true,
+  plan: "essentials",
+  operateTrialDays: null,
+  catalog: {
+    plans: [
+      { id: "essentials", name: "Launch", monthlyCents: 14_900 },
+      { id: "operate", name: "Operate", monthlyCents: 34_900 },
+    ],
+    agents: [
+      { agent: "sales", name: "Sales", released: true, essentials: true, operate: true, expand: true, recruiter: false },
+      { agent: "dispatch", name: "Dispatch", released: true, essentials: true, operate: true, expand: true, recruiter: false },
+      { agent: "recruiter", name: "Recruiter", released: true, essentials: true, operate: true, expand: true, recruiter: true },
+    ],
+  },
+  account: {
+    plan: "essentials",
+    free: false,
+    reserved: 40,
+    credits: { granted: 1_500, used: 610, remaining: 890, nextResetAt: RENEWS },
+    subscription: { periodEnd: RENEWS, endsAt: null, trialEndsAt: null, pastDue: false, scheduledPlan: null, scheduledAt: null, scheduledAutumnPlanId: null },
+  },
+  teamSetup: null,
+};
 void DAY_MS;

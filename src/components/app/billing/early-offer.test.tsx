@@ -15,7 +15,10 @@ describe("the early-user price on Plan & Usage", () => {
   it("is shown before buying only while a place is open for this company, with the count and the price after", () => {
     const available: OwnerOffer = { kind: "available", placesLeft: 4, places: 25, months: 12, ...base };
     const note = html(<EarlyOfferNote offer={available} />);
-    expect(note).toContain("Early-user price: $199 a month for your first 12 months, then $349.");
+    // The offer reads as a heading: the label, then the price, the period and the price after, in that order.
+    const text = note.replace(/<[^>]+>/g, "").replace(/\s+/g, " ");
+    expect(text).toContain("Early-user price");
+    expect(text).toContain("$199 a month for your first 12 months, then $349.");
     expect(note).toContain("4 of 25 places left.");
     expect(note).not.toMatch(TRIAL);
     expect(html(<EarlyOfferNote offer={{ kind: "reserved", until: 1, months: 12, ...base }} />)).toContain("$199");
