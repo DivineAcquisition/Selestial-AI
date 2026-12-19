@@ -293,7 +293,10 @@ export const objectiveTables = {
     accepted: v.boolean(),
     why: v.optional(v.string()),
     at: v.number(),
-  }).index("by_objective_revision_section", ["objectiveId", "revision", "section", "version"]),
+  })
+    .index("by_objective_revision_section", ["objectiveId", "revision", "section", "version"])
+    // For a company export or deletion (convex/lib/trust).
+    .index("by_company", ["companyId"]),
 
   /**
    * Each step's state for one plan version, as the engine last decided it (lib/objectives/graph.ts stepStates): the
@@ -310,7 +313,10 @@ export const objectiveTables = {
     since: v.number(),
     completedAt: v.optional(v.number()),
     updatedAt: v.number(),
-  }).index("by_objective_revision_key", ["objectiveId", "revision", "key"]),
+  })
+    .index("by_objective_revision_key", ["objectiveId", "revision", "key"])
+    // For a company deletion (convex/lib/trust/companyDeletion.ts).
+    .index("by_company", ["companyId"]),
 
   /**
    * The company's switches. No row: on, as for every company; nothing starts without a person's press. `enabled`

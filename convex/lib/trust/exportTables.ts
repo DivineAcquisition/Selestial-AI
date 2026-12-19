@@ -306,6 +306,13 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "objectiveEvidence", index: "by_company_source" },
   { table: "objectiveEvents", index: "by_company_at" },
   { table: "objectiveSettings", index: "by_company", omit: ["changedBy"], why: "Which staff member switched objectives on or off is Selestial's own record; the switch, the note and the time are exported." },
+  { table: "objectiveDeliverables", index: "by_company" },
+  // Agent autonomy (docs/agent-autonomy): standing permissions and their uses, public research, outside assistants.
+  { table: "standingGrants", index: "by_company_created" },
+  { table: "standingGrantUses", index: "by_company_key" },
+  { table: "publicResearchRuns", index: "by_company_created" },
+  { table: "mcpTokens", index: "by_company_created", omit: ["tokenHash"], why: "The hash of a secret that authenticates an outside assistant; the token's name, scopes and dates are exported." },
+  { table: "mcpCalls", index: "by_company_at" },
   // How the company's own capacity checks compared under a shadow experiment's thresholds: counts only.
   { table: "experimentObservations", index: "by_company_experiment" },
   { table: "agentMemories", index: "by_company_scope", omit: ["embedding"], why: "Numbers computed from the memory's own text, which is exported." },
@@ -542,6 +549,8 @@ export const NOT_EXPORTED: Readonly<Record<string, string>> = {
   supportNotes: "Selestial staff's internal notes on support requests. They are never shown to the company, in the app, an email or an export.",
   supportAudit: "Selestial's internal record of who handled each support request and when; the requests, messages and their status are exported.",
   supportAssistantRuns: "Selestial's own cost and run records for the support assistant, which Selestial pays for; the questions and answers are exported as support requests and messages.",
+  objectiveStepStates: "Where each step of an objective's plan stands: worked out again from the plan and its records, which are exported.",
+  providerChecks: "Readiness checks Selestial ran on the company's connections; they say whether a connection works today and hold nothing the company entered.",
   apiKeys: "API keys: each row holds the hash of a secret that authenticates the company's integrations; the connections they belong to are exported.",
   apiIdempotency: "Answers to API requests kept for a day so a retry gets the same answer; the records they created are exported as apiRecords.",
   supportAssistantStats: "Selestial's daily counts of how the support assistant was used; the questions and answers themselves are exported as support requests and messages.",

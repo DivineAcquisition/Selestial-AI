@@ -1,5 +1,6 @@
 import { ConvexHttpClient } from "convex/browser";
 
+import { serverBackendUrl } from "@/lib/app/server-backend";
 import { handle, type Backend } from "@/lib/mcp/server";
 
 import { api } from "../../../../convex/_generated/api";
@@ -19,16 +20,18 @@ function resource(): string {
 }
 
 function backend(): Backend | null {
-  const url = process.env.NEXT_PUBLIC_CONVEX_URL?.trim();
-  if (!url) return null;
+  // Never the live backend from a preview (src/lib/app/server-backend.ts).
+  const url = serverBackendUrl();
+  const secret = process.env.PUBLIC_FORM_SECRET?.trim();
+  if (!url || !secret) return null;
   const client = new ConvexHttpClient(url);
   const audience = resource();
   return {
-    check: (token) => client.mutation(api.mcpAccess.check, { token, audience }),
-    objectiveProgress: (token) => client.mutation(api.mcpAccess.objectiveProgress, { token, audience }),
-    serviceCapacity: (token, days) => client.mutation(api.mcpAccess.serviceCapacity, { token, audience, days }),
+    check: (token) => client.mutation(api.mcpAccess.check, { token, audience, secret }),
+    objectiveProgress: (token) => client.mutation(api.mcpAccess.objectiveProgress, { token, audience, secret }),
+    serviceCapacity: (token, days) => client.mutation(api.mcpAccess.serviceCapacity, { token, audience, days, secret }),
     draftObjective: async (token, input) => {
-      const r = await client.mutation(api.mcpAccess.draftObjective, { token, audience, request: input.request as never, requestKey: input.requestKey });
+      const r = await client.mutation(api.mcpAccess.draftObjective, { token, audience, request: input.request as never, requestKey: input.requestKey, secret });
       return r.ok ? { ok: true as const, objectiveId: String(r.objectiveId), reviewPath: r.reviewPath, started: false as const, duplicate: r.duplicate } : { ok: false as const, status: r.status, why: r.why };
     },
   };

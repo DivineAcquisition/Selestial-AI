@@ -318,6 +318,15 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("objectiveEvidence", "Which records counted toward an objective, by reference only."),
   del("objectiveEvents", "What happened along the way for each objective."),
   del("objectiveSettings", "Whether Selestial switched objectives off for the company and why, and the Owner's stop."),
+  del("objectiveDeliverables", "The sections of a research objective's report, each version and its sources."),
+  del("objectiveStepStates", "Where each step of an objective's plan stands, worked out from the plan."),
+  // Agent autonomy (docs/agent-autonomy): standing grants, public research, the MCP server and provider checks.
+  del("standingGrants", "Standing permissions the Owner gave an agent for a repeated action, with their limits."),
+  del("standingGrantUses", "Each use of a standing permission, counted against its limits."),
+  del("publicResearchRuns", "Public web research an agent ran, its sources and findings. What it cost stays in aiExecutions."),
+  del("mcpTokens", "Access tokens for outside assistants (hashes of their secrets only)."),
+  del("mcpCalls", "What each outside assistant asked through the MCP server, and the answer given."),
+  del("providerChecks", "Results of the company's connection readiness checks."),
   // Agent chat (convex/agents/chat/schema.ts).
   del("agentThreads", "Agent chats and each agent's feed."),
   del("agentThreadMessages", "Messages in agent chats and feed posts, with attached pictures."),

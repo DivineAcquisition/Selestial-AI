@@ -16,10 +16,10 @@
 import { v } from "convex/values";
 
 import type { Doc, Id } from "./_generated/dataModel";
-import { mutation, type MutationCtx } from "./_generated/server";
+import type { MutationCtx } from "./_generated/server";
 import { forecastCapacity } from "./intelligence/capacity";
 import { loadSupply } from "./lib/booking/capacity";
-import { managerQuery, ownerMutation } from "./lib/builders";
+import { managerQuery, ownerMutation, serverMutation } from "./lib/builders";
 import { userError, notFound } from "./lib/errors";
 import { recordEvent } from "./lib/events";
 import { MCP_SCOPES, mcpScopeValidator } from "./lib/mcp/schema";
@@ -80,10 +80,14 @@ async function log(ctx: MutationCtx, token: Doc<"mcpTokens"> | null, operation: 
 }
 
 
+/**
+ * Called only by the Selestial web server's MCP route (src/app/api/mcp/route.ts), which holds PUBLIC_FORM_SECRET
+ * (serverMutation). The bearer token the assistant presented is then checked here on every call.
+ */
 const authArgs = { token: v.string(), audience: v.string() };
 
 /** Whether a token may use the server at all (the route answers 401 before any protocol work when it can't). */
-export const check = mutation({
+export const check = serverMutation({
   args: authArgs,
   handler: async (ctx, args) => {
     for (const scope of MCP_SCOPES) {
@@ -96,7 +100,7 @@ export const check = mutation({
 });
 
 /** Read: where each objective stands. Amounts only for the Owner; everyone else sees a share. */
-export const objectiveProgress = mutation({
+export const objectiveProgress = serverMutation({
   args: authArgs,
   handler: async (ctx, args) => {
     const auth = await authorize(ctx, { ...args, scope: "objectives:read" });
@@ -129,7 +133,7 @@ export const objectiveProgress = mutation({
 });
 
 /** Read: open cleaner time ahead, from the schedule. */
-export const serviceCapacity = mutation({
+export const serviceCapacity = serverMutation({
   args: { ...authArgs, days: v.number() },
   handler: async (ctx, args) => {
     const auth = await authorize(ctx, { token: args.token, audience: args.audience, scope: "capacity:read" });
@@ -150,7 +154,7 @@ export const serviceCapacity = mutation({
 });
 
 /** Write: a reviewable objective draft, as the token's person. It runs nothing; a person starts it in Selestial. */
-export const draftObjective = mutation({
+export const draftObjective = serverMutation({
   args: { ...authArgs, request: requestValidator, compose: v.optional(composeValidator), requestKey: v.string() },
   handler: async (ctx, args) => {
     const auth = await authorize(ctx, { token: args.token, audience: args.audience, scope: "objectives:draft" });

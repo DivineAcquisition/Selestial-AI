@@ -50,8 +50,12 @@ const loopbackFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   });
 }) as typeof fetch;
 
+/** The web server's secret for serverMutation (convex/lib/builders.ts); a test value. */
+const SECRET = "mcp-test-form-secret-0123456789";
+
 beforeEach(() => {
   vi.stubGlobal("fetch", loopbackFetch);
+  process.env.PUBLIC_FORM_SECRET = SECRET;
 });
 
 const servers: Server[] = [];
@@ -62,6 +66,7 @@ afterEach(async () => {
     await new Promise((resolve) => s.close(resolve));
   }
   delete process.env.MCP_RESOURCE_URL;
+  delete process.env.PUBLIC_FORM_SECRET;
 });
 
 /** A real HTTP server that turns each request into a web Request for `serve`. */
@@ -83,12 +88,13 @@ async function listen(serve: (request: Request) => Promise<Response>): Promise<s
 }
 
 function testBackend(t: T, audience: string): Backend {
+  const secret = SECRET;
   return {
-    check: (token) => t.mutation(api.mcpAccess.check, { token, audience }),
-    objectiveProgress: (token) => t.mutation(api.mcpAccess.objectiveProgress, { token, audience }),
-    serviceCapacity: (token, days) => t.mutation(api.mcpAccess.serviceCapacity, { token, audience, days }),
+    check: (token) => t.mutation(api.mcpAccess.check, { token, audience, secret }),
+    objectiveProgress: (token) => t.mutation(api.mcpAccess.objectiveProgress, { token, audience, secret }),
+    serviceCapacity: (token, days) => t.mutation(api.mcpAccess.serviceCapacity, { token, audience, days, secret }),
     draftObjective: async (token, input) => {
-      const r = await t.mutation(api.mcpAccess.draftObjective, { token, audience, request: input.request as never, requestKey: input.requestKey });
+      const r = await t.mutation(api.mcpAccess.draftObjective, { token, audience, request: input.request as never, requestKey: input.requestKey, secret });
       return r.ok ? { ok: true as const, objectiveId: String(r.objectiveId), reviewPath: r.reviewPath, started: false as const, duplicate: r.duplicate } : { ok: false as const, status: r.status, why: r.why };
     },
   };
@@ -113,6 +119,8 @@ describe("MCP inbound: an assistant using Selestial", () => {
     const a = await company(t, "owner-mcp-a", "Alpha Cleaning");
     const b = await company(t, "owner-mcp-b", "Bravo Cleaning");
     const { token } = await a.as.mutation(api.mcpAccess.createToken, { companyId: a.companyId, name: "Test assistant", scopes: ["objectives:read", "capacity:read", "objectives:draft"], days: 7 });
+    // Only the web server, holding the form secret, reaches the backend: a valid token with the wrong secret gets nothing.
+    await expect(t.mutation(api.mcpAccess.check, { token, audience: resource, secret: "not-the-secret" })).rejects.toThrow();
     // Another company's objective, which must never show up.
     await b.as.mutation(api.objectives.saveDraft, { companyId: b.companyId, request: { kind: "dispatch.coverage", target: 90 }, requestKey: "b-1" });
 

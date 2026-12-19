@@ -66,8 +66,9 @@ export async function discover(conn: Connection): Promise<{ ok: true; tools: Dis
     const tools: Discovered[] = [];
     for (const t of listed.tools.slice(0, 50)) tools.push({ name: t.name, description: (t.description ?? "").slice(0, 1000), inputSchema: (t.inputSchema ?? {}) as Record<string, unknown>, hash: await toolHash(t) });
     return { ok: true, tools };
-  } catch (error) {
-    return { ok: false, why: `The connection couldn't be read: ${error instanceof Error ? error.message.slice(0, 160) : "unknown error"}.` };
+  } catch {
+    // The remote server's own error text is never shown: it is untrusted and may echo request details.
+    return { ok: false, why: "The connection couldn't be read. Check the address and that the server is reachable, then try again." };
   } finally {
     await client?.close().catch(() => undefined);
   }
@@ -121,8 +122,8 @@ export async function callReviewed(conn: Connection, name: string, input: Record
     const text = parts.filter((p) => p.type === "text" && typeof p.text === "string").map((p) => p.text!).join("\n");
     if (result.isError) return { ok: false, why: `The tool answered with an error: ${text.slice(0, 200)}` };
     return { ok: true, evidence: { tool: name, mappedTo: reviewed.mappedTo, text: text.slice(0, MAX_RESULT_CHARS), truncated: text.length > MAX_RESULT_CHARS, fetchedAt: Date.now(), endpointHost: new URL(conn.endpoint).host } };
-  } catch (error) {
-    return { ok: false, why: `The call didn't finish: ${error instanceof Error ? error.message.slice(0, 160) : "unknown error"}.` };
+  } catch {
+    return { ok: false, why: "The call didn't finish. Nothing was recorded; try again later." };
   } finally {
     await client?.close().catch(() => undefined);
   }
