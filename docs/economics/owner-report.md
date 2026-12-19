@@ -86,6 +86,8 @@ Add about $0.66 a company of fixed infrastructure at 100 companies. MEASURED fix
 
 **18. What do free trials cost?** About $60 per 14-day Operate trial today, or $26 with levers (SIMULATED).
 
+**Update, December 18, 2026:** the Owner retired the Operate trial and ended the holiday trial. That trial cost is now zero: every plan starts with a card on file and a $1.00 hold, released at once, and a paid plan is charged from day one.
+
 | Trial starts a month | Monthly cost | Conversions to recover it in a month |
 | --- | --- | --- |
 | 100 | $6,023 | 33 |

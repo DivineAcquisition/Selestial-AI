@@ -373,7 +373,7 @@ export const activate = ownerMutation({
         .query("billingIntents")
         .withIndex("by_company_created", (q) => q.eq("companyId", ctx.companyId).gt("createdAt", now - DAY))
         .take(30)
-    ).some((row) => row.env === billing.env && row.kind === "plan_change" && (row.stage === "previewing" || row.stage === "awaiting_confirmation" || row.stage === "submitting" || row.stage === "payment_needed"));
+    ).some((row) => row.env === billing.env && row.kind === "plan_change" && (row.stage === "previewing" || row.stage === "awaiting_confirmation" || row.stage === "card_needed" || row.stage === "checking_card" || row.stage === "submitting" || row.stage === "payment_needed"));
     if (busy) return { status: "busy" };
     const intentId = await startIntent(ctx, { kind: "plan_change", planId: FOUNDING_PARTNER.plan, stage: "submitting", offer: "founding_partner" });
     await ctx.db.patch(grant._id, { state: "activating", companyId: ctx.companyId, env: billing.env, userId, intentId, activationRequestedAt: now, log: logged(grant, now, `Activation requested for ${ctx.company.name}.`, email), updatedAt: now });
@@ -392,7 +392,9 @@ export const mine = ownerQuery({
   handler: async (ctx) => {
     const grant = await grantForCompany(ctx, ctx.companyId);
     if (!grant) return null;
-    return { state: grant.state, months: grant.months, monthlyCredits: monthlyCredits(), activatedAt: grant.activatedAt ?? null, endsAt: grant.endsAt ?? null, endedAt: grant.endedAt ?? null, companyName: grant.companyName };
+    // While activating: the purchase, which waits for a card on file and its $1.00 check (convex/billingCardCheck.ts).
+    const intent = grant.state === "activating" && grant.intentId ? await ctx.db.get(grant.intentId) : null;
+    return { state: grant.state, months: grant.months, monthlyCredits: monthlyCredits(), activatedAt: grant.activatedAt ?? null, endsAt: grant.endsAt ?? null, endedAt: grant.endedAt ?? null, companyName: grant.companyName, intentId: intent && intent.companyId === ctx.companyId ? intent._id : null };
   },
 });
 

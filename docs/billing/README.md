@@ -345,7 +345,11 @@ environment (`billingAccounts.env`), so sandbox data never counts in production.
 - **Creative Studio's monthly caps** are now a provider-cost ceiling (150 images, 15 videos), with credits
   as the main limit.
 
-## Holiday offer (until January 31, 2027)
+## Holiday offer (ended December 18, 2026)
+
+**Ended early by the Owner on December 18, 2026, with the Operate trial it was built on** (see
+10-self-serve-starts.md). Every plan now starts with a card on file and a $1.00 hold, and is charged from day one.
+What follows is the record of how it ran from December 11.
 
 The Owner's decision of December 11, 2026 (`HOLIDAY_OFFER` in `convex/lib/billing/catalog.ts`). Until January 31,
 2027 at 11:59 PM Central (February 1, 06:00 UTC):
@@ -367,7 +371,7 @@ change needed. `HOLIDAY_OFFER=off` ends it sooner.
 ## Early-user offer
 
 The Owner's terms of November 22, 2026: **$199 a month for the first 12 months, for the first 25 companies
-whose first plan payment succeeds, then $299.** No trial, except during the holiday offer below. Code: `convex/lib/billing/earlyOffer.ts` (the rule),
+whose first plan payment succeeds, then $299.** No trial (the holiday offer below, the only exception, ended December 18, 2026). Code: `convex/lib/billing/earlyOffer.ts` (the rule),
 `convex/earlyOffer.ts` (sweep, month-12 move, Owner and staff views).
 
 **Why a separate plan, not a coupon.** Autumn rewards (coupons with `duration: { type: "months", length: 12 }`,
