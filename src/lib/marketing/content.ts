@@ -8,10 +8,10 @@
 import { ACTIONS, PERSON_ONLY } from "../../../convex/lib/permissionCatalog";
 import { ALL_AGENTS, BONUS_AGENTS, INCLUDED_AGENTS, PLAN_FACTS, agentDisplayName, listNames, type AgentId as CatalogAgentId } from "./catalog";
 
-export const TAGLINE = "AI agents for cleaning company owners.";
+export const TAGLINE = "AI office team for cleaning companies.";
 
 export const SITE_DESCRIPTION =
-  "Selestial gives cleaning company owners AI agents for marketing, sales, retention, dispatch, quality, customer care and recruiting. They carry the daily work forward from your own records, within the permissions you set, and bring you the decisions that matter.";
+  "Selestial is an AI office team for cleaning companies. It replies to new leads, follows up on quotes and texts available cleaners when someone calls out. You set the prices and decide what needs your approval.";
 
 /** Where "Book a call" lives. Every primary call to action goes here. */
 export const BOOK_CALL_PATH = "/book-a-call";
@@ -42,15 +42,20 @@ export const NAV = {
 export const EXAMPLE_LABEL = "Example";
 export const EXAMPLE_RECORDS = "Example with fictional records";
 
-/** The homepage's sections in order. Ids are stable: older links (/#philosophy, /#problem) land on the nearest one. */
+/**
+ * The homepage's anchors. Ids are stable: older links (/#philosophy, /#problem, /#how-agents-work) land on the nearest
+ * one. Some sit on a collapsed detail (coordination, platform, connections); src/components/marketing/disclosure.tsx
+ * opens it when the address points there.
+ */
 export const HOME_SECTIONS = {
   demo: "see-it-work",
+  control: "control",
   agents: "agents",
   coordination: "how-it-works",
-  control: "control",
+  results: "results",
   platform: "platform",
-  connections: "connections",
   setup: "setup",
+  connections: "connections",
   pricing: "pricing",
   faq: "faq",
   final: "early-access",
@@ -60,19 +65,17 @@ const numberWord = (count: number) => ["zero", "one", "two", "three", "four", "f
 const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 export const HERO = {
-  eyebrow: "For cleaning company owners",
-  headline: "Run your cleaning business without carrying every role yourself.",
-  supporting:
-    "AI agents handle the follow-ups, coordination, and daily work across your business—using your records, following your standards, and bringing you the decisions that matter.",
-  primaryCta: PRIMARY_CTA.label,
-  primaryNote: PRIMARY_CTA.note,
-  secondaryCta: "Watch the agents work",
-  trust: `${capitalized(numberWord(ALL_AGENTS.length))} agents across Growth, Operations and Team. Each acts only within the permissions you set.`,
-  /** The small label above the headline: the early-user bonus agent, from the billing catalog. */
+  headline: "An AI office team for your cleaning business.",
+  supporting: "Selestial replies to new leads, follows up on quotes and texts available cleaners when someone calls out.",
+  control: "You set the prices and decide what needs your approval.",
+  primaryCta: PRIMARY_CTA.short,
+  primaryNote: "Bring a real job or quote.",
+  secondaryCta: "Try the demo",
+  /** The early-user bonus agent, from the billing catalog. Shown beside the plan it comes with, not in the hero. */
   badge: {
     label: "Early-user bonus",
     text: `${agentDisplayName(BONUS_AGENTS[0])} reviews each finished visit’s checklist and photos`,
-    short: `${agentDisplayName(BONUS_AGENTS[0])} reviews visit evidence`,
+    short: `${agentDisplayName(BONUS_AGENTS[0])} reviews job photos`,
     href: `/agents/${BONUS_AGENTS[0]}`,
   },
   /**
@@ -87,8 +90,8 @@ export const HERO = {
       { name: "NovaraCleaning", logo: "/customers/novaracleaning.png" },
     ],
   },
-  /** Live integrations with their own logo (checked by content.test.ts). Names and logos belong to their owners. */
-  worksWith: { label: "Works with", ids: ["gmail", "google-calendar", "square", "stripe", "google-sheets", "highlevel"] },
+  /** Live integrations with their own logo (checked by content.test.ts), shown with setup. Names and logos belong to their owners. */
+  worksWith: { label: "Works with", ids: ["gmail", "google-calendar", "quo", "highlevel", "square", "stripe", "google-sheets"] },
 } as const;
 
 /**
@@ -105,59 +108,46 @@ export const ANNOUNCEMENT = {
   dismiss: "Dismiss announcement",
 } as const;
 
-/** The hero picture: three records an owner might open to. Every name, time and price is made up. */
-export const HOME_SCREEN = {
-  title: "Today",
-  company: "Alpha Cleaning",
-  records: [
-    {
-      state: "handled",
-      label: "Handled",
-      agent: "dispatch",
-      title: "Thursday 9:00 at Oak Street is covered",
-      detail: "Jo cancelled at 6:12 PM. Priya accepted the visit from her text link at 6:31 PM.",
-      meta: "Customer’s time unchanged",
-    },
-    {
-      state: "working",
-      label: "Working",
-      agent: "sales",
-      title: "Quote for a 3-bed, 2-bath home",
-      detail: "Sent at $185 from your Standard clean pricing. Follow-up set for tomorrow at 10:00 if there’s no reply.",
-      meta: "Waiting on the customer",
-    },
-    {
-      state: "decision",
-      label: "Needs you",
-      agent: "sales",
-      title: "Maria asked for 20% off a recurring plan",
-      detail: "Your discount band stops at 10%, so Sales prepared the options and is waiting for you.",
-      meta: "Why you: outside your discount band",
-      options: ["Offer 10%", "Keep standard price"],
-    },
+/**
+ * The hero picture: one job changing hands, result first. The same Oak Street visit opens the walkthrough
+ * (scenarios.ts "cancellation"); names, times and the address match it. Every name is made up.
+ */
+export const HERO_JOB = {
+  label: EXAMPLE_RECORDS,
+  status: "Covered",
+  title: "Thursday’s 9 AM clean is covered.",
+  visit: "Oak Street · Thursday, 9 AM",
+  service: "Standard clean",
+  steps: [
+    { id: "callout", who: "Jo", role: "Cleaner", text: "Jo called out", detail: "By text, the evening before." },
+    { id: "offer", agent: "dispatch", text: "Dispatch offered the visit to Priya", detail: "First in your offer order. Sent on its own because you set cover offers to Act and notify me." },
+    { id: "accept", who: "Priya", role: "Cleaner", text: "Priya accepted by text", detail: "One tap on her offer link." },
+    { id: "customer", text: "Customer’s time unchanged", detail: "Still Thursday at 9 AM. You got a note." },
   ],
-  /** What the decision record shows once the owner picks the first option in the hero's short animation. */
-  approved: {
-    label: "Approved",
-    detail: "You chose 10%. Sales sent Maria the recurring offer and recorded who decided.",
-    meta: "Decided by you",
-    replay: "Replay",
-    live: "Owner approved: offer 10%.",
-  },
+  fallback: "If nobody had accepted, Dispatch would bring the visit to you with who was asked.",
 } as const;
 
 /** The scripted scenarios live in scenarios.ts; this is the section around them. */
 export const DEMO = {
   id: HOME_SECTIONS.demo,
-  eyebrow: "See it work",
-  headline: "Pick a situation. Watch it get handled.",
-  lead: "Each example plays the steps an agent takes in the product: what came in, what it checked, what it did, where you came in, and the record it left. Fictional records; nothing is sent.",
+  headline: "What’s waiting on your phone?",
+  lead: "Pick a message to see what Selestial handles and when it needs you.",
+  note: "Examples with fictional records. Nothing is sent.",
+  /** The visible choices, in order, then "More examples" for the rest. Ids are scenarios.ts ids. The first is the default. */
+  featured: [
+    { id: "cancellation", label: "Cleaner called out" },
+    { id: "inquiry", label: "New quote" },
+    { id: "reschedule", label: "Change a visit" },
+  ],
+  more: "More examples",
+  moreHint: "Choose an example",
   controls: { play: "Play", pause: "Pause", replay: "Replay", previous: "Previous step", next: "Next step" },
-  panels: { incoming: "What came in", context: "What it used", steps: "What happened", output: "The result" },
+  panels: { incoming: "The message", now: "What Selestial did", context: "What it used", steps: "Every step", handoffs: "Who handled it", output: "The result", quote: "The quote Sales sent" },
+  details: "See what was checked",
   outcome: "Outcome",
   stepOf: (step: number, total: number) => `Step ${step} of ${total}`,
   waiting: "Appears when this step is reached",
-  scenarioLabel: "Situations",
+  scenarioLabel: "Examples",
 } as const;
 
 /** Per agent: what it carries, what stays with the owner, and what it needs set up. Kept short on purpose. */
@@ -212,62 +202,52 @@ export const AGENT_SUMMARY: Record<AgentId, { does: string; staysWithYou: string
   },
 };
 
-export const DEPARTMENTS_SECTION = {
+/**
+ * "Where could you use a hand?": customer-facing groups over the real catalog. The groups are navigation only; each
+ * agent keeps its canonical department in catalog.ts, and content.test.ts checks every agent is in exactly one group.
+ */
+export const TEAM = {
   id: HOME_SECTIONS.agents,
-  eyebrow: "The agents",
-  headline: "Agents organized the way your business already is.",
-  lead: "Each agent owns one responsibility, works from the same records, and hands work to the agent that owns the next step.",
-  doesLabel: "Handles",
-  staysLabel: "Stays with you",
-  setupLabel: "Needs",
-  worksWith: "Works with",
+  headline: "Where could you use a hand?",
+  lead: `${capitalized(numberWord(ALL_AGENTS.length))} agents, grouped by the work you want off your plate. Pick one to see what it does and what stays with you.`,
+  groupsLabel: "What do you want help with?",
+  agentsLabel: "Agents for this",
+  taskLabel: "For example",
+  yoursLabel: "Stays with you",
+  needsLabel: "Needs",
   pageLink: (name: string) => `How ${name} works`,
-  legend: [
-    { kind: "included", text: `Included in the ${PLAN_FACTS.name} plan.` },
-    { kind: "early_bonus", text: `Included at no extra cost for companies on the early-user price.` },
-  ],
-  /** One short flow per department, played with the same handoff trail as the rest of the page. */
-  flows: {
-    growth: {
-      title: "From open capacity to a returning customer",
-      steps: [
-        { agent: "marketing", label: "Campaign prepared for next week’s open days", detail: "You approve it and launch it in your ad account." },
-        { agent: "sales", label: "Lead quoted and booked", detail: "Quote from your pricing; booked around real capacity." },
-        { agent: "retention", label: "Follow-up after the first clean", detail: "Feedback asked; recurring plan offered at your standard price." },
-      ],
-    },
-    operations: {
-      title: "From a booked visit to a reviewed one",
-      steps: [
-        { agent: "dispatch", label: "Visit offered and accepted", detail: "Priya accepted from her text link." },
-        { agent: "customer-care", label: "Client’s question answered", detail: "“Who’s coming Thursday?” answered from the visit record." },
-        { agent: "quality", label: "Finished visit reviewed", detail: "Checklist and required photos compared with the standard." },
-      ],
-    },
-    team: {
-      title: "From an application to a cleaner you approved",
-      steps: [
-        { agent: "recruiter", label: "Application screened", detail: "Checked against the requirements you published." },
-        { agent: "recruiter", label: "Interview booked from your open times", detail: "Reminders sent; you decide after the interview." },
-        { agent: "dispatch", label: "Ready cleaner handed to Dispatch", detail: "Only after you approve readiness." },
-      ],
-    },
-  } satisfies Record<"growth" | "operations" | "team", { title: string; steps: { agent: AgentId; label: string; detail: string }[] }>,
+  groups: [
+    { id: "schedule", label: "Fill my schedule", agents: ["sales", "marketing", "prospector"] },
+    { id: "crew", label: "Hire cleaners and cover jobs", agents: ["recruiter", "dispatch"] },
+    { id: "customers", label: "Keep customers coming back", agents: ["customer-care", "quality", "retention"] },
+  ] satisfies { id: string; label: string; agents: AgentId[] }[],
+  tasks: {
+    sales: { task: "Replies to a new quote request with your price and open times, books the time the customer picks and follows up if they go quiet.", yours: "Discounts above your limit, and any custom or commercial price." },
+    marketing: { task: "Drafts a campaign to fill next week’s open days: the offer, the ads and a lead form, ready for you to launch.", yours: "Approving it and every dollar. It launches in your own ad account." },
+    prospector: { task: "Finds offices near you that buy cleaning and writes to the person who books it. When one is interested, Sales arranges a walkthrough.", yours: "Which businesses it approaches, and the final bid after the walkthrough." },
+    recruiter: { task: "Screens applicants against the requirements you publish, books interviews into your open times and runs onboarding.", yours: "Every hiring decision, every offer and each new cleaner’s first day." },
+    dispatch: { task: "Offers an open visit to available cleaners in your order and confirms whoever accepts by text.", yours: "Moving a confirmed visit, and any gap it can’t fill in time." },
+    "customer-care": { task: "Answers a client who wants to move Friday’s clean, gets the new time confirmed and tells them it’s done.", yours: "Late-change fees, refunds, contract changes and anything urgent." },
+    quality: { task: "Checks a finished visit’s checklist and photos, and asks the cleaner once for anything missing.", yours: "Closing the visit, every finding, and any damage or safety concern." },
+    retention: { task: "Reaches out to a regular who stopped booking, with the return offer you approved, and hands the yes to Sales.", yours: "Return offers until you allow them, and refunds above your limit." },
+  } satisfies Record<AgentId, { task: string; yours: string }>,
+  /** The coordination example, behind a disclosure in this section. */
+  coordination: "See how agents hand off a customer complaint",
 } as const;
 
 /** A request that crosses several agents, shown one handoff at a time. Fictional records. */
 export const COORDINATION = {
   id: HOME_SECTIONS.coordination,
   eyebrow: "How the agents coordinate",
-  headline: "One request, several owners, one thread of work.",
-  lead: "When a customer reports a problem, no single agent should guess at the whole answer. Each step goes to the agent responsible for it, and the customer hears from one place.",
+  headline: "What if a customer says we missed a spot?",
+  lead: "Each step goes to the agent responsible for it, and the customer hears from one place.",
   event: { label: "What came in", title: "“The shower wasn’t cleaned yesterday.”", from: "Dana R. · text message" },
   steps: [
     { agent: "customer-care", action: "Acknowledges Dana and opens the case", detail: "No findings, refunds or promises in the reply." },
     { agent: "quality", action: "Investigates from the visit’s evidence", detail: "The checklist shows the shower checked; one required photo is missing." },
-    { agent: "quality", action: "Scopes a correction", detail: "Shower only, with what the re-clean must show." },
+    { agent: "quality", action: "Plans a return visit", detail: "Shower only, with the photo the re-clean must show." },
     { agent: "retention", action: "Arranges it with Dana", detail: "A re-clean inside your limit; above it would come to you." },
-    { agent: "dispatch", action: "Staffs the correction visit", detail: "Offered to the original cleaner first, in your order." },
+    { agent: "dispatch", action: "Finds a cleaner for the return visit", detail: "Offered to the original cleaner first, in your order." },
     { agent: "retention", action: "Asks Dana to confirm it’s fixed", detail: "Her answer is recorded apart from Quality’s check." },
   ],
   closing: "You can follow every step in Activity, and step in at any of them.",
@@ -293,11 +273,17 @@ const actionLabel = (key: string) => {
 export const CONTROL = {
   id: HOME_SECTIONS.control,
   eyebrow: "You stay in control",
-  headline: "Permission is given one action at a time.",
+  headline: "You set the rules. Selestial knows when to ask.",
   lead: "Every action an agent can take has its own setting. New companies start with anything a customer, cleaner or applicant would see set to Ask me first, and you loosen it only where you’re comfortable.",
+  /** Two separate settings, in the words the permission catalog backs (convex/lib/permissionCatalog.ts). */
+  separate: [
+    { title: "Replies", body: "Messages to customers start on Ask me first, so you approve each one. Let routine replies and follow-ups go out on their own when you’re ready." },
+    { title: "Discounts", body: "A discount above your limit always comes to you, whatever your reply setting. No agent can be allowed to grant one." },
+  ],
+  details: "See every setting and what never leaves your hands",
   examples: [
     { key: "sales.follow_up", agent: "sales", situation: "A quote has gone unanswered for two days", result: "proceeds", resultLabel: "Proceeds", why: "Allowed to act automatically once you choose that." },
-    { key: "sales.discount_out_of_band", agent: "sales", situation: "A customer wants 20% off; your band stops at 10%", result: "waits", resultLabel: "Waits for you", why: "Discounts outside your band can never go above Ask me first." },
+    { key: "sales.discount_out_of_band", agent: "sales", situation: "A customer wants 20% off; your limit is 10%", result: "waits", resultLabel: "Waits for you", why: "A discount above your limit can never go above Ask me first." },
     { key: "recruiter.advance_candidate", agent: "recruiter", situation: "An applicant did well in the interview", result: "owner", resultLabel: "Stays with you", why: "Moving a candidate forward, offers and readiness are always your decision." },
     { key: "dispatch.run_backup_coverage", agent: "dispatch", situation: "No one accepted tomorrow’s 9:00 in time", result: "escalated", resultLabel: "Escalated", why: "When the backup steps run out, the visit comes to you with what was tried." },
   ] as const,
@@ -323,18 +309,22 @@ export const CONTROL = {
     ceilingNote: (label: string) => `This action can’t go above ${label}.`,
     note: "Each permission is separate. Allowing a reminder does not allow a discount or a change to an assignment.",
   },
+  /** The owner's one simulated choice. The visitor picks; nothing is chosen for them and nothing is sent. */
   decision: {
-    title: "Needs your decision",
-    request: "A customer asked for a refund above your limit.",
-    meta: "Retention · brought to you because it is above the limit you set",
-    hold: "Hold to approve",
-    holding: "Keep holding",
-    hint: "Hold the button for a moment. This is an example and changes nothing.",
-    approvedTitle: "Approved",
-    approvedBody: "Retention carries it out and records who decided.",
-    reset: "Reset",
-    waiting: "Waiting",
-    approved: "Approved",
+    agent: "sales" as AgentId,
+    label: "Needs you",
+    example: "Example · nothing is sent",
+    request: "Maria asked for 20% off a recurring clean.",
+    limit: "Your limit is 10%.",
+    why: "Sales prepared both replies and is waiting for you.",
+    prompt: "Which reply should Sales send?",
+    options: [
+      { id: "offer", label: "Offer 10%", reply: "Hi Maria, we can take 10% off each recurring clean. Want me to set up your schedule?", record: "You approved 10%, inside your limit." },
+      { id: "keep", label: "Keep my price", reply: "Thanks for asking, Maria. Our recurring cleans stay at our standard price. Want me to set up your schedule at that rate?", record: "You kept your standard price." },
+    ],
+    previewLabel: "Sales would send",
+    reset: "Choose again",
+    live: (label: string) => `You chose ${label}. Sales would send the reply shown.`,
   },
 } as const;
 
@@ -345,7 +335,7 @@ export const CONTROL = {
 export const PLATFORM = {
   id: HOME_SECTIONS.platform,
   eyebrow: "The workspace",
-  headline: "One workspace behind every agent.",
+  headline: "Look around the workspace",
   lead: "The agents work from the same records your team does: your services and prices, clients and properties, cleaners, schedule, conversations and money. Change a price or a policy once, and every agent works from the new version.",
   groups: [
     {
@@ -398,7 +388,7 @@ export const PLATFORM = {
 export const INTEGRATIONS = {
   id: HOME_SECTIONS.connections,
   eyebrow: "Integrations",
-  headline: "Works alongside the tools you already use.",
+  headline: "What connects, and what stays in your tools",
   lead: "Connect the accounts your business already runs on. Each agent uses only the tools it needs, for the jobs you allow. You don’t have to leave your current software on day one.",
   readLabel: "What Selestial can do",
   agentsLabel: "Used by",
@@ -425,9 +415,17 @@ export const INTEGRATIONS = {
 /** How a company gets ready: the five setup stages in convex/lib/setup/path.ts, in plain words. */
 export const SETUP = {
   id: HOME_SECTIONS.setup,
-  eyebrow: "Getting started",
-  headline: "How does Selestial get ready for my business?",
-  lead: "Setup asks only what your first outcome needs, and skips anything your records already answer.",
+  headline: "Start with one job you’d like to hand off.",
+  lead: "Start with one task. Selestial asks only what that task needs. On Operate, Expand and Enterprise, our team connects your tools for you.",
+  /** Who connects the tools: the Owner's answer (Dec 19, 2026). Our team does it on these plans; the standalone Recruiter offer is self-serve. */
+  assisted: ["Operate", "Expand", "Enterprise"],
+  /** The three things an owner does first: the five stages in convex/lib/setup/path.ts, folded to the ones they act on. */
+  first: [
+    { stage: "outcome", title: "Choose a task", body: "Following up on quotes, covering call-outs, hiring or bringing customers back." },
+    { stage: "essentials", title: "Add your prices or crew availability", body: "Whatever that task reads: your services and rates, or who can work when." },
+    { stage: "result", title: "Review the first result", body: "The first reply, offer or listing waits for you before it goes out." },
+  ],
+  detailsLabel: "See every setup step and what’s scoped separately",
   steps: [
     { stage: "outcome", title: "Choose a first outcome", body: "More bookings, covered jobs, new cleaners, returning customers, pricing or a booking form." },
     { stage: "essentials", title: "Confirm the essentials", body: "Your services, service area, hours and the few facts every agent reads." },
@@ -450,6 +448,46 @@ export const SETUP = {
   },
 } as const;
 
+/**
+ * The weekly summary, closing the example: built from the same fictional events shown above (the Oak Street call-out,
+ * the Friday quote, Maria's discount), so nothing here is a figure or a result. The summary itself is the Monday notice
+ * in convex/lib/notify/catalog.ts ("digest").
+ */
+export const WEEKLY = {
+  id: HOME_SECTIONS.results,
+  headline: "What got booked? What still needs you?",
+  lead: "Every Monday morning you get a summary of last week’s work and what’s waiting on you. This one follows the examples above.",
+  title: "Your weekly summary",
+  label: EXAMPLE_RECORDS,
+  groups: [
+    {
+      id: "needs",
+      title: "Needs you",
+      tone: "needs",
+      rows: [{ agent: "sales", kind: "Discount request", text: "Maria asked for 20% off a recurring clean", chip: "Your call", href: `#${HOME_SECTIONS.control}` }],
+    },
+    {
+      id: "done",
+      title: "Done",
+      tone: "done",
+      rows: [
+        { agent: "sales", kind: "Quote sent", text: "Erin L. · $185 standard clean, 3 bed, 2 bath", chip: "Sent" },
+        { agent: "sales", kind: "Visit booked", text: "Erin L. · Friday, 9 AM", chip: "Booked" },
+        { agent: "dispatch", kind: "Visit covered", text: "Oak Street · Thursday, 9 AM · Priya", chip: "Covered" },
+        { agent: "dispatch", kind: "Job completed", text: "Oak Street · Priya sent her checklist and photos", chip: "Completed" },
+      ],
+    },
+    {
+      id: "waiting",
+      title: "Waiting on someone else",
+      tone: "waiting",
+      rows: [{ agent: "sales", kind: "Quote follow-up", text: "Monday’s quote has no reply yet. Sales follows up tomorrow.", chip: "Waiting" }],
+    },
+  ],
+  note: "Covered and completed visits aren’t payments. Invoices and payments are tracked separately, in Revenue.",
+  platform: "Look around the workspace behind it",
+} as const;
+
 /** Public pricing: the plan on sale (PLANS_ON_SALE in convex/lib/billing/catalog.ts). Prices come from catalog.ts. */
 const includedNames = INCLUDED_AGENTS.map(agentDisplayName);
 const bonusNames = BONUS_AGENTS.map(agentDisplayName);
@@ -457,8 +495,8 @@ const bonusNames = BONUS_AGENTS.map(agentDisplayName);
 export const PRICING = {
   id: HOME_SECTIONS.pricing,
   eyebrow: "Pricing",
-  headline: "Choose how much of your business you want to delegate.",
-  lead: "Every plan is an AI team with the platform around it. The plans differ in how many agents work for you, how many credits they get, and how large a team they support.",
+  headline: "Choose a plan for the work you want to hand off.",
+  lead: "Compare the agents included, how many cleaners you can manage and your monthly AI credits.",
   faqEyebrow: "Questions",
   faqHeadline: "What owners ask about plans.",
   plans: [
@@ -522,24 +560,22 @@ export const PRICING = {
 export const FAQ = {
   id: HOME_SECTIONS.faq,
   eyebrow: "Questions",
-  headline: "What owners ask before a call.",
+  headline: "Questions owners ask",
   items: [
-    { q: "Do I have to stop using my current software or HighLevel?", a: "No. Importing from your current software’s export changes nothing there. HighLevel can stay your inbox, with agents answering inside it. Many owners start with one workflow beside their current tools." },
-    { q: "Will an agent message my customers without me knowing?", a: "Not unless you allow it. Anything a customer, cleaner or applicant would see starts on Ask me first. Every message an agent sends is recorded, and you can loosen or tighten each action separately." },
-    { q: "What does the agent do when it isn’t sure?", a: "It asks for what’s missing, or brings the decision to you with what it checked. It doesn’t invent prices, availability or policies; it works from the services, schedule and playbook in your workspace." },
-    { q: "How do I know what happened?", a: "Activity records every action with the agent, the time and the reason. Approvals shows what is waiting for you. Each agent’s screen shows what it is working on now." },
-    { q: "Does Selestial guarantee bookings or coverage?", a: "No. Agents follow up reliably and find cover in the order you set, but customers and cleaners still decide. When a visit can’t be covered in time, it comes to you." },
-    { q: "Where can I read how it works in detail?", a: "The Using Selestial guides, walkthroughs and changelog are public at the Resources menu, along with the developer reference." },
+    { q: "What if nobody accepts the job?", a: "Dispatch offers the visit to available cleaners in the order you set. If nobody accepts in time, the visit comes to you with who was asked and what they said. Cleaners still decide, so coverage isn’t guaranteed." },
+    { q: "Can I review replies first?", a: "Yes, and that’s where every new company starts. Anything a customer, cleaner or applicant would see is set to Ask me first. You can let routine replies and follow-ups go out on their own, one action at a time, and every message is recorded." },
+    { q: "What if every home has a different price?", a: "Sales quotes from the services and rates you publish, such as a base price plus bedrooms and bathrooms. It doesn’t invent prices. When a home needs a custom or commercial price, it asks you first." },
+    { q: "Can I keep my current tools?", a: "Yes. HighLevel can stay your inbox, with agents replying inside it. Gmail, Google Calendar, Quo, Square and Stripe connect directly, and you can import clients from a spreadsheet or your current software’s export without changing anything there." },
+    { q: "Where do I start if I still clean houses myself?", a: "Start with quotes. Add your services and prices, connect your inbox, and review the replies Sales prepares between jobs. Loosen the settings once you trust them." },
+    { q: "How do I know what happened?", a: "Activity records every action with the agent, the time and the reason. Approvals lists what’s waiting for you, and a weekly summary arrives on Monday morning." },
   ],
 } as const;
 
 export const FINAL_CTA = {
   id: HOME_SECTIONS.final,
-  headline: "Find out what your cleaning business can hand off.",
-  paragraphs: [
-    "Tell us how your company runs today. We’ll show you which agents fit, what setup involves, what can stay in your current tools, and whether any migration needs scoping.",
-  ],
-  cta: PRIMARY_CTA.label,
+  headline: "What’s the first thing you’d hand off?",
+  paragraphs: ["Bring a quote you’re still chasing or a job you’re trying to cover. We’ll walk through it with you."],
+  cta: PRIMARY_CTA.short,
   note: "A short video call. Pick a time that suits you.",
 } as const;
 

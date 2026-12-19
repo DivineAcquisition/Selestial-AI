@@ -1,133 +1,97 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-
-import { CheckCircle2, Hand, Loader2, RotateCcw } from "@/components/icons";
-import { AgentMark } from "@/components/marketing/agent-mark";
-import { Badge } from "@/components/ui/badge";
-import { CONTROL, EXAMPLE_LABEL } from "@/lib/marketing/content";
-
-const DECISION = CONTROL.decision;
-const HOLD_MS = 1200;
-
 /**
- * One decision brought to the owner. It only moves when a person holds the button, which is the
- * point: above the limit the owner set, the agent proposes and waits. It changes nothing.
+ * One decision brought to the owner: a discount above their limit. The visitor makes the choice; nothing is chosen
+ * for them, nothing plays by itself and nothing is sent. Each option shows the reply Sales would send and what the
+ * record would say, with a way to choose again. Drawn waiting on the server, so it reads without JavaScript.
  */
-export function OwnerDecision() {
-  const [progress, setProgress] = useState(0);
-  const [approved, setApproved] = useState(false);
-  const frame = useRef<number | null>(null);
-  const started = useRef<number | null>(null);
+import { useId, useState } from "react";
 
-  const stop = useCallback(() => {
-    if (frame.current) cancelAnimationFrame(frame.current);
-    frame.current = null;
-    started.current = null;
-    setProgress((current) => (current >= 1 ? current : 0));
-  }, []);
+import { CheckCircle2, Hand, RotateCcw } from "@/components/icons";
+import { Chip, Face } from "@/components/marketing/showcase";
+import { agentName } from "@/lib/marketing/agents";
+import { CONTROL } from "@/lib/marketing/content";
+import { cn } from "@/lib/utils";
 
-  const start = useCallback(() => {
-    if (approved || started.current !== null) return;
-    started.current = performance.now();
-    const tick = (now: number) => {
-      const value = Math.min(1, (now - (started.current ?? now)) / HOLD_MS);
-      setProgress(value);
-      if (value >= 1) {
-        frame.current = null;
-        started.current = null;
-        setApproved(true);
-        return;
-      }
-      frame.current = requestAnimationFrame(tick);
-    };
-    frame.current = requestAnimationFrame(tick);
-  }, [approved]);
+const D = CONTROL.decision;
+type OptionId = (typeof D.options)[number]["id"];
 
-  useEffect(() => () => stop(), [stop]);
-
-  const reset = () => {
-    stop();
-    setProgress(0);
-    setApproved(false);
-  };
+export function OwnerDecision({ className }: { className?: string }) {
+  const [chosen, setChosen] = useState<OptionId | null>(null);
+  const base = useId();
+  const option = D.options.find((item) => item.id === chosen) ?? null;
 
   return (
-    <div className="rounded-xl border border-border bg-card p-4 sm:p-5">
-      <div className="flex items-center justify-between gap-3">
-        <h3 className="text-[11px] font-semibold tracking-[0.14em] text-brand-300 uppercase">{DECISION.title}</h3>
-        <Badge variant="outline" size="sm">
-          {EXAMPLE_LABEL}
-        </Badge>
+    <div className={cn("overflow-hidden rounded-2xl bg-white text-left shadow-[0_24px_50px_-34px_rgba(36,22,104,0.5)] ring-1 ring-[#100D1C]/[0.07]", className)} data-owner-decision>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EEEAF7] px-4 py-3 sm:px-5">
+        <span className="inline-flex items-center gap-2 text-xs font-medium text-[#4d4862]">
+          <Face agent={D.agent} size="sm" />
+          {agentName(D.agent)}
+        </span>
+        <span className="flex items-center gap-2">
+          {option ? (
+            <Chip tone="done">
+              <CheckCircle2 className="size-3" aria-hidden />
+              Decided by you
+            </Chip>
+          ) : (
+            <Chip tone="needs">
+              <Hand className="size-3" aria-hidden />
+              {D.label}
+            </Chip>
+          )}
+          <span className="rounded-md border border-[#E4E0EE] px-1.5 py-0.5 text-[10px] font-semibold tracking-[0.1em] text-[#6b6580] uppercase">{D.example}</span>
+        </span>
       </div>
 
-      <div className="mt-4 rounded-lg border border-brand-500/40 bg-background p-4">
-        <div className="flex items-start gap-3">
-          <AgentMark id="retention" size="sm" />
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-start justify-between gap-2">
-              <p className="text-sm font-medium text-strong">{DECISION.request}</p>
-              <Badge variant={approved ? "success" : "warning"} size="sm">
-                {approved ? DECISION.approved : DECISION.waiting}
-              </Badge>
-            </div>
-            <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{DECISION.meta}</p>
-          </div>
-        </div>
+      <div className="px-4 pt-4 pb-5 sm:px-5">
+        <p className="text-[17px] leading-snug font-semibold text-[#100D1C]">
+          {D.request} <span className="text-amber-900">{D.limit}</span>
+        </p>
+        <p className="mt-1 text-sm text-[#5E5872]">{D.why}</p>
 
-        <div aria-live="polite" className="sr-only">
-          {approved ? `${DECISION.approvedTitle}. ${DECISION.approvedBody}` : ""}
-        </div>
-
-        <div className="mt-4">
-          {approved ? (
-            <div className="live-enter flex flex-wrap items-center justify-between gap-3 rounded-lg border border-success/40 bg-success/10 px-3 py-2.5">
-              <span className="flex items-center gap-2 text-sm text-strong">
-                <CheckCircle2 className="size-4 shrink-0 text-success" aria-hidden />
-                <span>
-                  <span className="font-medium">{DECISION.approvedTitle}.</span> {DECISION.approvedBody}
-                </span>
-              </span>
-              <button type="button" onClick={reset} className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-muted-foreground hover:text-strong focus-visible:outline-2 focus-visible:outline-brand-500">
-                <RotateCcw className="size-3.5" aria-hidden />
-                {DECISION.reset}
+        <p id={`${base}-prompt`} className="mt-4 text-sm font-medium text-[#100D1C]">
+          {D.prompt}
+        </p>
+        <div role="group" aria-labelledby={`${base}-prompt`} className="mt-2 grid gap-2 sm:grid-cols-2">
+          {D.options.map((item) => {
+            const selected = chosen === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                aria-pressed={selected}
+                onClick={() => setChosen(item.id)}
+                data-decision={item.id}
+                className={cn(
+                  "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border px-4 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef] motion-reduce:transition-none",
+                  selected ? "border-[#5126c7] bg-[#5126c7] text-white" : chosen ? "border-[#E4E0EE] bg-white text-[#5E5872] hover:text-[#100D1C]" : "border-[#6838ef]/40 bg-white text-[#100D1C] hover:bg-[#F7F4FF]",
+                )}
+              >
+                {selected ? <CheckCircle2 className="size-4" aria-hidden /> : null}
+                {item.label}
               </button>
+            );
+          })}
+        </div>
+
+        {/* The preview keeps its space whether or not a choice is made, so nothing below moves. */}
+        <div className="mt-4 grid min-h-[9.5rem] rounded-xl border border-dashed border-[#E4E0EE] bg-[#FBFAFE] p-3.5" aria-live="polite">
+          {option ? (
+            <div key={option.id} className="grid content-start gap-2 motion-safe:animate-in motion-safe:fade-in motion-safe:duration-200">
+              <p className="text-xs font-semibold text-[#4d4862]">{D.previewLabel}</p>
+              <p className="ml-auto max-w-[92%] rounded-2xl rounded-tr-md bg-[#5B2FE0] px-4 py-2.5 text-sm leading-relaxed text-white">{option.reply}</p>
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <p className="text-xs text-[#4d4862]">{option.record}</p>
+                <button type="button" onClick={() => setChosen(null)} className="inline-flex min-h-11 items-center gap-1.5 rounded-md px-2 text-xs font-semibold text-[#5126c7] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef]">
+                  <RotateCcw className="size-3.5" aria-hidden />
+                  {D.reset}
+                </button>
+              </div>
+              <span className="sr-only">{D.live(option.label)}</span>
             </div>
           ) : (
-            <div className="space-y-1.5">
-              <button
-                type="button"
-                aria-describedby="hold-to-approve-hint"
-                onPointerDown={(event) => {
-                  event.currentTarget.setPointerCapture(event.pointerId);
-                  start();
-                }}
-                onPointerUp={stop}
-                onPointerCancel={stop}
-                onLostPointerCapture={stop}
-                onKeyDown={(event) => {
-                  if ((event.key === " " || event.key === "Enter") && !event.repeat) {
-                    event.preventDefault();
-                    start();
-                  }
-                }}
-                onKeyUp={(event) => {
-                  if (event.key === " " || event.key === "Enter") stop();
-                }}
-                onBlur={stop}
-                onContextMenu={(event) => event.preventDefault()}
-                className="relative inline-flex h-10 w-full touch-none items-center justify-center gap-2 overflow-hidden rounded-lg border border-brand-500/50 bg-background text-sm font-medium text-strong select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 sm:w-auto sm:px-5"
-              >
-                <span aria-hidden className="absolute inset-y-0 left-0 bg-gradient-to-r from-brand-400/35 to-brand-600/35" style={{ width: `${progress * 100}%` }} />
-                <span className="relative inline-flex items-center gap-2">
-                  {progress > 0 ? <Loader2 className="size-4 animate-spin motion-reduce:animate-none" aria-hidden /> : <Hand className="size-4" aria-hidden />}
-                  {progress > 0 ? DECISION.holding : DECISION.hold}
-                </span>
-              </button>
-              <p id="hold-to-approve-hint" className="text-xs text-muted-foreground">
-                {DECISION.hint}
-              </p>
-            </div>
+            <p className="self-center text-center text-sm text-[#5E5872]">Pick a reply to see what Sales would send.</p>
           )}
         </div>
       </div>
