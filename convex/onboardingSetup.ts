@@ -19,10 +19,12 @@ import { agreementForWorker, completedModules, journeyOf, payoutOf, trainingOf }
 import { syncHandoffRequirement } from "./lib/cleaners/handoff";
 import { askedSupplies, DEFAULT_CONTENT, normalizeContent, onboardingContentValidator, fingerprint, PAY_METHOD_WORDS, PART_WORDS, partsOf, publishedOf, type OnboardingContent } from "./lib/cleaners/onboarding";
 import { agreementTypeFor, companyDefinitions, companyCleaners, companyFacts, liveDefinitions, pinOf, readinessOf } from "./lib/cleaners/records";
-import { diffRules, normalizeRules, rulesFingerprint } from "./lib/cleaners/draft";
+import { diffRules, effectWords, normalizeRules, rulesFingerprint } from "./lib/cleaners/draft";
+import { readiness } from "./lib/cleaners/readiness";
+import { onboardingJourney } from "./lib/cleaners/steps";
 import { applyTemplate } from "./lib/cleaners/enroll";
 import { ruleSnapshotValidator, type Engagement } from "./lib/cleaners/schema";
-import { DEFAULT_DEFINITIONS, toSnapshot, type RuleSnapshot } from "./lib/cleaners/settings";
+import { DEFAULT_DEFINITIONS, fromSnapshot, resolveFor, toSnapshot, type RuleSnapshot } from "./lib/cleaners/settings";
 import { bindsTo, requireSame } from "./lib/finance/confirm";
 import { TAX_STATE_WORDS } from "./lib/cleaners/tax";
 import { STEP_STATE_WORDS, JOURNEY_WORDS } from "./lib/cleaners/steps";
@@ -114,6 +116,31 @@ export const get = companyQuery({
       payMethods: Object.entries(PAY_METHOD_WORDS).map(([id, words]) => ({ id, ...words })),
       defaults: DEFAULT_CONTENT,
       mayEdit: owner,
+    };
+  },
+});
+
+/**
+ * What a new worker of one relationship would be asked to do under a set of rules: the draft being edited (sent as
+ * it stands on screen, saved or not) or what is published. Worked out by the same readiness and journey functions
+ * the worker's own page uses, from a synthetic new person with nothing done yet. Reads nothing personal and
+ * changes nothing.
+ */
+export const previewJourney = companyQuery({
+  args: { engagement: v.union(v.literal("contractor"), v.literal("employee"), v.literal("subcontractor")), rules: v.optional(v.array(ruleSnapshotValidator)), requiredModules: v.number(), asOf: v.number() },
+  handler: async (ctx, args) => {
+    const source = args.rules ?? (await liveRules(ctx));
+    const definitions = fromSnapshot(source.slice(0, 200).map((rule) => ({ ...rule, status: rule.status ?? "active" }))).map((def) => resolveFor(def, args.engagement));
+    const rows = definitions.filter((def) => def.appliesTo.includes(args.engagement)).map((def) => ({ key: def.key, status: "not_started" as const }));
+    const readinessNow = readiness({ definitions, rows, facts: { status: "onboarding", engagement: args.engagement, weeklyWindows: 0, serviceAreas: 0, agreements: [{ docType: "*", state: "sent" }] }, now: args.asOf });
+    const journey = onboardingJourney(readinessNow.requirements, { agreementToSign: true, agreementSignedByWorker: false, taxNeedsWorker: args.engagement === "contractor", trainingModules: args.requiredModules, readiness: readinessNow.state });
+    return {
+      journey,
+      effects: readinessNow.requirements.map((view) => {
+        const def = definitions.find((d) => d.key === view.key)!;
+        return { key: view.key, label: view.label, kind: view.kind, effect: view.effect, words: effectWords(def), cleanerCompletes: view.cleanerCompletes };
+      }),
+      summary: readinessNow.summary,
     };
   },
 });

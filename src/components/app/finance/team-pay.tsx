@@ -23,6 +23,7 @@ import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import type { FinanceNav } from "./finance-screen";
 import { Chip, Notice, eyebrow } from "./kit";
+import { PayRelease } from "./pay-release";
 import { Checkbox, RadioButtonGroup, SegmentedControl, Select } from "@/components/ui/selection";
 import { MoneyField, PercentField, NumberField } from "@/components/ui/fields";
 import { COPY_REFUSED, copyText } from "@/lib/app/clipboard";
@@ -84,10 +85,24 @@ export function TeamPayTab({ nav }: { nav: Nav }) {
     quietly(refresh({ companyId }), "finance.team-pay.refresh");
   }, [refresh, companyId, quietly]);
   const ready = useMemo(() => (data?.rows ?? []).filter((r) => r.status === "calculated" && r.bindsTo), [data]);
+  const view = nav.params.get("view") === "run" ? "run" : "jobs";
+  const from = nav.params.get("from");
+  const to = nav.params.get("to");
+  const switcher = (
+    <SegmentedControl label="Team Pay" hideLabel density="compact" value={view} options={[{ id: "jobs", label: "Jobs to approve" }, { id: "run", label: "Pay run" }]} onChange={(id) => nav.set({ view: id === "run" ? "run" : null, filter: null })} />
+  );
+  if (view === "run")
+    return (
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
+        <div>{switcher}</div>
+        <PayRelease period={from && to ? { from, to } : null} onPeriod={(p) => nav.set({ from: p.from, to: p.to })} />
+      </div>
+    );
   if (!data) return <Skeleton className="h-96 rounded-2xl" />;
   const t = data.totals;
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
+      <div>{switcher}</div>
       <section aria-label="Team pay summary" className="grid grid-cols-2 overflow-hidden rounded-2xl border border-border bg-card lg:grid-cols-4">
         {[
           { label: "To review", value: t.reviewCents, sub: `${data.counts.review} job${data.counts.review === 1 ? "" : "s"}${t.needsReview ? ` · ${t.needsReview} need${t.needsReview === 1 ? "s" : ""} a look` : ""}${t.reviewMissing ? ` · ${t.reviewMissing} can't be worked out yet` : ""}`, tone: t.needsReview ? "warning" : undefined, filter: "review" as const },

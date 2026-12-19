@@ -142,4 +142,23 @@ describe("the onboarding editor", () => {
     const accepted = await effectOf(s.as, s.companyId, hire, "contact");
     expect(accepted?.expiresAt).toBeGreaterThan(Date.now() + 364 * 86_400_000);
   });
+
+  it("previews a role's journey from unsaved rules with the portal's own logic, and changes nothing", async () => {
+    const { t, as, companyId } = await setup();
+    const setupData = await as.query(api.onboardingSetup.get, { companyId });
+    const asOf = Date.now();
+    const contractor = await as.query(api.onboardingSetup.previewJourney, { companyId, engagement: "contractor", requiredModules: 1, asOf });
+    const employee = await as.query(api.onboardingSetup.previewJourney, { companyId, engagement: "employee", requiredModules: 1, asOf });
+    // Contractor tax lives inside pay for contractors and never reaches an employee.
+    expect(contractor.effects.some((e) => e.kind === "tax")).toBe(true);
+    expect(employee.effects.some((e) => e.kind === "tax")).toBe(false);
+    expect(contractor.journey.steps.length).toBeGreaterThan(0);
+    // An unsaved draft rule: insurance for contractors only, needed before work.
+    const rules = [...setupData.rules, { key: "insurance", label: "Insurance certificate", kind: "document" as const, effect: "blocks_assignments" as const, appliesTo: ["contractor" as const], reviewer: "manager" as const, forServices: [], cleanerCompletes: true, officeReview: true, order: 99, status: "active" as const }];
+    const withDraft = await as.query(api.onboardingSetup.previewJourney, { companyId, engagement: "contractor", rules, requiredModules: 1, asOf });
+    expect(withDraft.effects.find((e) => e.key === "insurance")).toMatchObject({ words: "Isn't offered any work until it's done." });
+    expect((await as.query(api.onboardingSetup.previewJourney, { companyId, engagement: "employee", rules, requiredModules: 1, asOf })).effects.some((e) => e.key === "insurance")).toBe(false);
+    // Nothing was written.
+    expect(await t.run(async (ctx) => (await ctx.db.query("onboardingConfigs").collect()).filter((row) => row.status === "draft"))).toEqual([]);
+  });
 });

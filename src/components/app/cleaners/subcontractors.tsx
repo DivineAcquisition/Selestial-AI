@@ -17,7 +17,7 @@ import { InputNotice } from "@/lib/app/request-error";
 import { Modal } from "@/components/app/modal";
 import { PageHeader } from "@/components/app/shell";
 import { useNow } from "@/components/app/use-now";
-import { ArrowLeft, Building2, Check, Copy, Mail, MapPin, PenLine, Phone, Plus, Users, X } from "@/components/icons";
+import { Building2, Check, Copy, Mail, MapPin, PenLine, Phone, Plus, Users, X } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -28,7 +28,8 @@ import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { StatusBadge } from "./bits";
-import { CLEANERS_PATH, profilePath } from "./state";
+import { CleanersNav } from "./local-nav";
+import { profilePath } from "./state";
 import { EmailInput, PhoneInput } from "@/components/ui/fields";
 import { COPY_REFUSED, copyText } from "@/lib/app/clipboard";
 
@@ -57,12 +58,8 @@ export function SubcontractorsScreen() {
   };
   return (
     <>
-      <Link href={CLEANERS_PATH} className="mb-3 inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-strong">
-        <ArrowLeft className="size-4" aria-hidden />
-        Cleaners
-      </Link>
       <PageHeader
-        title="Subcontractor companies"
+        title="Cleaners"
         lead="Companies that supply their own cleaners. Each worker has their own record and is checked like anyone else; the company's contact can see only their own workers."
         actions={
           manager ? (
@@ -73,6 +70,7 @@ export function SubcontractorsScreen() {
           ) : null
         }
       />
+      <CleanersNav />
       {adding ? <CompanyDialog onClose={() => setAdding(false)} /> : null}
       {!rows ? (
         <Skeleton className="h-64 rounded-2xl" />

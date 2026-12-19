@@ -17,7 +17,7 @@ import { useDetail } from "@/components/app/detail-panel";
 import { RecordSplit, useOpenRecord } from "@/components/app/agentic/record-split";
 import { PageHeader } from "@/components/app/shell";
 import { useNow } from "@/components/app/use-now";
-import { Building2, CalendarIcon, Check, ChevronDown, ClipboardList, Clock, Eye, FunnelIcon, Hand, MessageSquareText, Plus, Sparkles, TriangleAlert, Upload, Users, X } from "@/components/icons";
+import { CalendarIcon, Check, ChevronDown, Clock, Eye, FunnelIcon, Hand, Plus, Sparkles, TriangleAlert, Upload, UserPlusIcon, Users, X } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/selection";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -30,6 +30,8 @@ import type { Id } from "../../../../convex/_generated/dataModel";
 import { AddCleanerDialog } from "./add";
 import { Avatar, Chips, ENGAGEMENT_SHORT, Progress, ReadinessLine, StatusBadge, STATUS_WORDS, type EngagementStatus } from "./bits";
 import { CleanerRecord } from "./drawer";
+import { InviteCleanerDialog } from "./invite";
+import { CleanersNav } from "./local-nav";
 import { InviteManyDialog } from "./onboarding-review";
 import { CLEANERS_PATH, useDirectoryState, type DirectoryState } from "./state";
 import { SetupHelpCard } from "@/components/app/tutorials/setup-help";
@@ -408,6 +410,7 @@ export function CleanersScreen() {
   const [availOpen, setAvailOpen] = useState(false);
   const [adding, setAdding] = useState(false);
   const [inviting, setInviting] = useState(false);
+  const [invitingOne, setInvitingOne] = useState(false);
   const data = useStableQuery(api.workforce.directory, now ? { companyId, asOf: now, includeEnded: state.ended === "1" } : "skip");
   const avail = parseAvail(state.avail);
   const slot = avail ? { from: zonedInstant(avail.date, avail.from, timezone), to: zonedInstant(avail.date, avail.to, timezone) } : null;
@@ -447,36 +450,27 @@ export function CleanersScreen() {
         actions={
           <>
             <AskAbout prompt="Who is free and ready to work this week, and who needs attention?" />
-            <Button variant="ghost" size="sm" render={<Link href={`${CLEANERS_PATH}/crews`} />}>
-              <Users aria-hidden />
-              Crews
-            </Button>
-            <Button variant="ghost" size="sm" render={<Link href={`${CLEANERS_PATH}/subcontractors`} />}>
-              <Building2 aria-hidden />
-              Subcontractors
-            </Button>
-            <Button variant="ghost" size="sm" render={<Link href={`${CLEANERS_PATH}/onboarding`} />}>
-              <ClipboardList aria-hidden />
-              Onboarding checklist
-            </Button>
             {manager ? (
               <>
-                <Button variant="outline" size="sm" disabled={!data} onClick={() => setInviting(true)}>
-                  <MessageSquareText aria-hidden />
-                  Invite to portal
-                </Button>
                 <AddMenu
-                  label="Add cleaners"
+                  label="More"
+                  variant="outline"
                   actions={[
-                    { label: "Add one by hand", onSelect: () => setAdding(true) },
+                    { label: "Add manually", onSelect: () => setAdding(true) },
                     { label: "Import from a file", href: `${CLEANERS_PATH}/import` },
+                    data ? { label: "Send portal links to several people", onSelect: () => setInviting(true) } : null,
                   ]}
                 />
+                <Button variant="primary" size="sm" onClick={() => setInvitingOne(true)}>
+                  <UserPlusIcon aria-hidden />
+                  Invite cleaner
+                </Button>
               </>
             ) : null}
           </>
         }
       />
+      <CleanersNav />
       {manager ? <SetupHelpCard tutorialId="setup-cleaners" placement="cleaners.directory" className="mb-5" /> : null}
 
       {!data ? (
@@ -494,7 +488,7 @@ export function CleanersScreen() {
           </div>
         </div>
       ) : data.overview.total === 0 && !state.ended ? (
-        <EmptyWorkforce manager={manager} onAdd={() => setAdding(true)} />
+        <EmptyWorkforce manager={manager} onAdd={() => setInvitingOne(true)} />
       ) : (
         <div className="grid gap-5">
           <Overview overview={data.overview} active={state.focus} onFocus={(focus) => update({ focus })} />
@@ -600,6 +594,7 @@ export function CleanersScreen() {
       )}
 
       {inviting && data ? <InviteManyDialog people={data.rows.map((row) => ({ cleanerId: row.cleanerId, name: row.name, status: row.status, hasPhone: row.hasPhone }))} onClose={() => setInviting(false)} /> : null}
+      {invitingOne ? <InviteCleanerDialog onClose={() => setInvitingOne(false)} onAddManually={() => { setInvitingOne(false); setAdding(true); }} onDone={(cleanerId) => { setInvitingOne(false); open(cleanerId); }} /> : null}
       {adding ? <AddCleanerDialog onClose={() => setAdding(false)} onAdded={(cleanerId) => { setAdding(false); open(cleanerId); }} /> : null}
     </>
   );
@@ -634,14 +629,14 @@ function EmptyWorkforce({ manager, onAdd }: { manager: boolean; onAdd: () => voi
     <EmptyState
       icon={Users}
       className="py-14"
-      title="Add your first cleaner"
+      title="Invite your first cleaner"
       detail={manager ? "Add people one at a time, or import a list. Each person gets your onboarding checklist, and nobody is offered work until a person makes them active and every requirement for work is met." : "An Owner or Manager adds cleaners. Each person gets your onboarding checklist, and nobody is offered work until a person makes them active and every requirement for work is met."}
       action={
         manager ? (
           <>
             <Button variant="primary" onClick={onAdd}>
               <Plus aria-hidden />
-              Add cleaner
+              Invite cleaner
             </Button>
             <Button variant="outline" render={<Link href={`${CLEANERS_PATH}/import`} />}>
               <Upload aria-hidden />
