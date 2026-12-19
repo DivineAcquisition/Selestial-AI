@@ -50,6 +50,22 @@ function Section({ id, eyebrow, headline, lead, children, className }: { id?: st
   );
 }
 
+/** Keep a short answer visible, with the full walkthrough one tap away. */
+function OwnerGuide({ topic, children }: { topic: { id: string; headline: string; lead: string }; children: ReactNode }) {
+  return (
+    <details id={topic.id} className="group/guide scroll-mt-24 border-b border-border">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-4 rounded-sm py-6 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#6838ef] [&::-webkit-details-marker]:hidden">
+        <span>
+          <span className="block font-heading text-xl tracking-tight text-strong">{topic.headline}</span>
+          <span className="mt-1 block max-w-3xl text-sm leading-relaxed text-muted-foreground">{topic.lead}</span>
+        </span>
+        <span aria-hidden className="shrink-0 text-2xl text-[#6838ef] group-open/guide:rotate-45">+</span>
+      </summary>
+      <div className="pb-8">{children}</div>
+    </details>
+  );
+}
+
 /** A faint dot grid that fades out toward the bottom of the hero. Decoration only. */
 function HeroBackdrop() {
   return (
@@ -84,17 +100,14 @@ function AgentCards() {
                 name={agentDisplayName(agent)}
                 className="w-full bg-white"
                 footer={
-                  <>
-                    <p className="text-xs text-[#5E5872]">{AGENT_CARDS.levels}</p>
-                    <Link
-                      href={`/agents/${agent}`}
-                      data-cta-position={`agent-card-${agent}`}
-                      className="inline-flex h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-[#7B57FA]/20 bg-white text-sm font-semibold text-strong transition-colors hover:border-[#7B57FA]/45 hover:bg-[#FAF8FF] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef]"
-                    >
-                      Meet {agentDisplayName(agent)}
-                      <ArrowRight aria-hidden className="size-4" />
-                    </Link>
-                  </>
+                  <Link
+                    href={`/agents/${agent}`}
+                    data-cta-position={`agent-card-${agent}`}
+                    className="inline-flex h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-[#7B57FA]/20 bg-white text-sm font-semibold text-strong transition-colors hover:border-[#7B57FA]/45 hover:bg-[#FAF8FF] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef]"
+                  >
+                    Meet {agentDisplayName(agent)}
+                    <ArrowRight aria-hidden className="size-4" />
+                  </Link>
                 }
               />
             </li>
@@ -220,42 +233,38 @@ export function LandingPage({ trustSection, pricing }: { trustSection?: ReactNod
       {/* 2c. Inside the product: setup, the weekly summary, Sales and Dispatch, as the ads draw them */}
       <InsideSelestial />
 
-      {/* 3. Departments */}
-      <Section id={DEPARTMENTS_SECTION.id} eyebrow={DEPARTMENTS_SECTION.eyebrow} headline={DEPARTMENTS_SECTION.headline} lead={DEPARTMENTS_SECTION.lead}>
-        <Departments />
-      </Section>
-
-      {/* 4. Coordination */}
-      <Section id={COORDINATION.id} eyebrow={COORDINATION.eyebrow} headline={COORDINATION.headline} lead={COORDINATION.lead}>
-        <CoordinationMap />
-      </Section>
-
-      {/* 5. Control */}
-      <Section id={CONTROL.id} eyebrow={CONTROL.eyebrow} headline={CONTROL.headline} lead={CONTROL.lead}>
-        <LegacyAnchor id="philosophy" />
-        <PermissionExamples />
-        <div className="mt-6 grid items-start gap-4 lg:grid-cols-[1.15fr_0.85fr]">
-          <AutonomyDial />
-          <OwnerDecision />
+      <section className={sectionFrame} aria-labelledby="owner-guide-title">
+        <div className={marketingShell}>
+          <h2 id="owner-guide-title" className={cn(marketingSectionTitle, "mb-6")}>How Selestial fits your business</h2>
+          <OwnerGuide topic={DEPARTMENTS_SECTION}>
+            <Departments />
+          </OwnerGuide>
+          <OwnerGuide topic={COORDINATION}>
+            <CoordinationMap />
+          </OwnerGuide>
+          <LegacyAnchor id="philosophy" />
+          <OwnerGuide topic={CONTROL}>
+            <PermissionExamples />
+            <div className="mt-6 grid items-start gap-4 lg:grid-cols-[1.15fr_0.85fr]">
+              <AutonomyDial />
+              <OwnerDecision />
+            </div>
+            <div className="mt-10">
+              <ControlWays />
+            </div>
+            <p className="mt-10 max-w-3xl border-l-2 border-[#6838ef] pl-5 font-heading text-xl leading-snug tracking-tight text-strong sm:text-2xl">{CONTROL.principle}</p>
+          </OwnerGuide>
+          <OwnerGuide topic={PLATFORM}>
+            <PlatformExplorer />
+          </OwnerGuide>
+          <OwnerGuide topic={INTEGRATIONS}>
+            <IntegrationExplorer />
+          </OwnerGuide>
+          <OwnerGuide topic={SETUP}>
+            <SetupSection />
+          </OwnerGuide>
         </div>
-        <div className="mt-10">
-          <ControlWays />
-        </div>
-        <p className="mt-10 max-w-3xl border-l-2 border-[#6838ef] pl-5 font-heading text-xl leading-snug tracking-tight text-strong sm:text-2xl">{CONTROL.principle}</p>
-      </Section>
-
-      {/* 6. Platform */}
-      <Section id={PLATFORM.id} eyebrow={PLATFORM.eyebrow} headline={PLATFORM.headline} lead={PLATFORM.lead}>
-        <PlatformExplorer />
-      </Section>
-
-      {/* 7. Integrations, setup and migration */}
-      <Section id={INTEGRATIONS.id} eyebrow={INTEGRATIONS.eyebrow} headline={INTEGRATIONS.headline} lead={INTEGRATIONS.lead}>
-        <IntegrationExplorer />
-      </Section>
-      <Section id={SETUP.id} eyebrow={SETUP.eyebrow} headline={SETUP.headline} lead={SETUP.lead}>
-        <SetupSection />
-      </Section>
+      </section>
 
       {/* 8. Pricing */}
       <Section id={PRICING.id} eyebrow={PRICING.eyebrow} headline={PRICING.headline} lead={PRICING.lead}>

@@ -101,7 +101,7 @@ function Tile({ eyebrow, strong, accent, lead, children, flip = false }: { eyebr
 
 function SetupShowcase() {
   return (
-    <Tile eyebrow="Setup" strong="We set it up." accent="You approve it." lead="Our team connects your tools and loads your prices, cleaners and rules.">
+    <Tile eyebrow="Setup" strong="Start with" accent="your prices and crew." lead="Review your services, hours and team before agents start work.">
       <Panel className="grid gap-3 lg:grid-cols-[1.25fr_1fr] lg:items-end">
         <ExampleCard icon={PlugZap} title="Your setup">
           <Row lead={<IconTile icon={Mail} />} title="Gmail" detail="Inquiries and hiring email" chip={<Chip tone="done">Connected</Chip>} />
@@ -134,15 +134,15 @@ function SetupShowcase() {
 
 function WeeklyShowcase() {
   return (
-    <Tile flip eyebrow="Every week" strong="Your team" accent="reports back." lead="A weekly summary of what got handled, and what's waiting for you.">
+    <Tile flip eyebrow="Every week" strong="See what’s done" accent="and what needs you." lead="This week’s quotes went out. A customer wants to reschedule and the reply is ready for review.">
       <Panel className="grid gap-3 lg:grid-cols-[1.35fr_1fr] lg:items-end">
         <ExampleCard icon={Mail} title="Your weekly summary">
           <Row lead={<Face agent="sales" />} title="Sales" detail="Inquiries answered and quoted" chip={<Chip tone="done">Done</Chip>} />
-          <Row lead={<Face agent="dispatch" />} title="Dispatch" detail="Call-outs offered in your order" chip={<Chip tone="done">Done</Chip>} />
+          <Row lead={<Face agent="dispatch" />} title="Dispatch" detail="Open jobs offered to available cleaners" chip={<Chip tone="done">Done</Chip>} />
           <Row lead={<Face agent="recruiter" />} title="Recruiter" detail="Applicants screened, interviews booked" chip={<Chip tone="done">Done</Chip>} />
           <Row lead={<Face agent="customer-care" />} title="Care" detail="A reschedule reply drafted" chip={<Chip tone="needs">Needs you</Chip>} />
         </ExampleCard>
-        <AgentCard agent="customer-care" name="Care" className="bg-white lg:rotate-2" footer={<p className="text-xs text-[#5E5872]">Every change waits for you.</p>} />
+        <AgentCard agent="customer-care" name="Care" className="bg-white lg:rotate-2" footer={<p className="text-xs text-[#5E5872]">Review the reply before it goes out.</p>} />
       </Panel>
     </Tile>
   );
@@ -150,7 +150,7 @@ function WeeklyShowcase() {
 
 function SalesShowcase() {
   return (
-    <Tile eyebrow="Sales" strong="Every lead answered" accent="in one place." lead={<><span className="font-semibold text-[#100D1C]">Sales</span> replies to every inquiry, quotes from the prices you publish and follows up until they answer.</>}>
+    <Tile flip eyebrow="Sales" strong="A new lead asks" accent="for a price." lead={<><span className="font-semibold text-[#100D1C]">Sales</span> uses your rates to quote the job and follows up if the customer goes quiet.</>}>
       <Panel className="grid gap-3">
         <ExampleCard title={<span className="flex items-center gap-2"><Face agent="sales" />Sales · New inquiry</span>}>
           <p className="max-w-[85%] rounded-2xl rounded-tl-md bg-[#F1EFF6] px-4 py-2.5 text-sm text-[#100D1C]">Hi! Can I get a quote for a 3 bed, 2 bath this Friday?</p>
@@ -177,7 +177,7 @@ function SalesShowcase() {
 
 function DispatchShowcase() {
   return (
-    <Tile flip eyebrow="Dispatch" strong="Cleaner out at 7 AM? Covered in your order," accent="not a group text." lead={<><span className="font-semibold text-[#100D1C]">Dispatch</span> offers the visit to your cleaners in your order. They accept by text.</>}>
+    <Tile eyebrow="Dispatch" strong="A cleaner calls out" accent="at 7 AM." lead={<><span className="font-semibold text-[#100D1C]">Dispatch</span> texts available cleaners in your preferred order and alerts you if nobody accepts.</>}>
       <Panel className="grid gap-3 lg:grid-cols-2 lg:items-start">
         <ExampleCard icon={CalendarIcon} title="Open visit">
           <div className="rounded-xl border border-[#EEEAF7] bg-[#FCFBFF] px-3 py-3">
@@ -207,14 +207,14 @@ export function InsideSelestial() {
           Inside Selestial
         </p>
         <h2 className={cn(marketingSectionTitle, "mt-4")}>
-          What you&apos;ll actually <span className={accentText}>see every day.</span>
+          A week at <span className={accentText}>your cleaning company</span>
         </h2>
-        <p className={cn(marketingLead, "mt-4")}>The screens your team works in, shown with example records.</p>
+        <p className={cn(marketingLead, "mt-4")}>See how a quote, a call-out and a customer request show up in your weekly summary.</p>
         <div className="mt-14 grid gap-y-20 sm:gap-y-24">
           <SetupShowcase />
-          <WeeklyShowcase />
           <SalesShowcase />
           <DispatchShowcase />
+          <WeeklyShowcase />
         </div>
       </BlurFade>
     </section>
