@@ -281,6 +281,9 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("timeEntries", "Cleaners' check-in, check-out and break times."),
   del("timeCorrections", "Requests to correct those times, and the decisions."),
   del("cleanerAccounts", "Cleaners' My Work sign-ins."),
+  // The mobile app (convex/lib/mobile/schema.ts).
+  del("mobileInstallations", "Phones registered for the mobile app's notifications."),
+  del("mobileNotices", "The mobile app's notification center."),
   del("replyReadings", "How cleaners' replies were read."),
   del("toolRuns", "Agent tool calls."),
   del("hiringNeeds", "Open roles."),

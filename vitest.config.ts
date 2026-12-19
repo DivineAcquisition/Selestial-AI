@@ -22,7 +22,7 @@ class BalancedSequencer extends BaseSequencer {
 export default defineConfig({
   test: {
     environment: "node",
-    exclude: ["node_modules/**", ".claude/**"],
+    exclude: ["node_modules/**", ".claude/**", "mobile/**"],
     include: ["src/**/*.test.ts", "src/**/*.test.tsx", "convex/**/*.test.ts", "scripts/**/*.test.mjs"],
     server: { deps: { inline: ["convex-test"] } },
     setupFiles: ["tests/networkGuard.ts", "tests/setupBilling.ts"],

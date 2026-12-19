@@ -62,6 +62,8 @@ export const PUBLIC_QUERY_FILES = [
   "convex/agreements.ts",
   // The pricing page: which plans are shown and how, and only the prices a prospective customer may see (never Expand's internal price).
   "convex/subscriptions.ts",
+  // The mobile app's build check: the sign-in issuers this backend accepts and its kind (standard, sandbox, demo). No company or person.
+  "convex/mobilePublic.ts",
 ] as const;
 
 /** A `publicQuery` anywhere except the reviewed files is a violation. */

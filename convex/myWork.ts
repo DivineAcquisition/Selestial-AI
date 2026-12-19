@@ -47,6 +47,9 @@ import { allow } from "./lib/rateLimit";
 import { placeLines } from "./lib/properties/requirements";
 import { literals } from "./lib/statuses";
 import { addLocalDays, startOfLocalDay } from "./lib/time";
+import { cleanerStatement } from "./lib/finance/statement";
+import { journeyOf } from "./lib/cleaners/guided";
+import { JOURNEY_WORDS, STEP_STATE_WORDS } from "./lib/cleaners/steps";
 
 const DAY = 24 * 60 * 60 * 1000;
 const ALL_PHOTO_KINDS = ["before", "after", "item", "issue"] as const;
@@ -361,5 +364,76 @@ export const withdrawTimeCorrection = cleanerMutation({
     await ctx.db.patch(row._id, { status: "withdrawn" });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "time.correction_withdrawn", actor: actorOf(ctx), subject: { table: "timeCorrections", id: row._id }, data: { jobId: row.jobId, assignmentId: row.assignmentId } });
     return null;
+  },
+});
+
+// ── Earnings and profile (the mobile app's Earnings and Profile tabs) ──────────────────────────────
+
+const STATEMENT_WINDOW_DAYS = 90;
+
+/**
+ * The signed-in cleaner's own earnings: the same statement their private statement link shows (one calculation,
+ * lib/finance/statement.ts), plus estimates the office stated on their own upcoming accepted visits. An estimate is
+ * not earned and completing a visit is not being paid: "paid" comes only from Team Pay's payment records. Nothing
+ * here is another cleaner's, and the binding gives no office permission.
+ */
+export const earnings = cleanerQuery({
+  args: { asOf: v.number() },
+  handler: async (ctx, args) => {
+    const now = Date.now();
+    const statement = await cleanerStatement(ctx, ctx.company, ctx.cleaner, now - STATEMENT_WINDOW_DAYS * DAY, now);
+    const upcoming = await ownRows(ctx, "accepted", startOfLocalDay(args.asOf, ctx.company.timezone), addLocalDays(startOfLocalDay(args.asOf, ctx.company.timezone), 21, ctx.company.timezone));
+    const estimates = upcoming
+      .filter((row) => row.job.status === "scheduled" && !row.assignment.completion)
+      .slice(0, 30)
+      .map(({ assignment, job }) => ({ assignmentId: assignment._id, when: arrivalWords(job, ctx.company.timezone), serviceType: job.serviceType, estimatedCents: assignment.payCents ?? null, estimatedPay: money(assignment.payCents) }));
+    return {
+      ...statement,
+      currency: "USD" as const,
+      timezone: ctx.company.timezone,
+      windowDays: STATEMENT_WINDOW_DAYS,
+      estimates,
+      estimatedCents: estimates.reduce((sum, row) => sum + (row.estimatedCents ?? 0), 0),
+      ended: ctx.cleaner.status === "ended",
+    };
+  },
+});
+
+/**
+ * The signed-in cleaner's own profile: contact details on file, their onboarding journey as the portal shows it
+ * (steps, what is waiting on whom, what the office asked to change), and where each step is finished. Steps with
+ * signatures, tax or pay details are finished on the web, signed in, never inside the app (the app opens My Work in
+ * the browser). Opening a step completes nothing.
+ */
+export const profile = cleanerQuery({
+  args: { asOf: v.number() },
+  handler: async (ctx, args) => {
+    const cleaner = ctx.cleaner;
+    const base = {
+      company: ctx.company.name,
+      timezone: ctx.company.timezone,
+      name: cleaner.name,
+      email: cleaner.email ?? null,
+      phone: cleaner.phone ?? null,
+      engagement: cleaner.engagement,
+      status: cleaner.status,
+      ended: cleaner.status === "ended",
+      connectedAt: ctx.account.linkedAt,
+      safetyPhone: ctx.company.fieldOps?.safetyPhone ?? null,
+    };
+    if (cleaner.status === "ended") return { ...base, journey: null };
+    const { journey } = await journeyOf(ctx, ctx.company, cleaner, args.asOf);
+    return {
+      ...base,
+      journey: {
+        state: journey.state,
+        title: JOURNEY_WORDS[journey.state].title,
+        body: JOURNEY_WORDS[journey.state].body,
+        finished: journey.finished,
+        total: journey.total,
+        next: journey.next,
+        steps: journey.steps.map((step) => ({ id: step.id, type: step.type, number: step.number, title: step.title, state: step.state, stateWords: STEP_STATE_WORDS[step.state], blocksWork: step.blocksWork, locked: step.locked, changes: step.changes, open: step.open })),
+      },
+    };
   },
 });

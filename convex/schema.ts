@@ -74,6 +74,7 @@ import { migrationMarkValidator, migrationTables } from "./lib/migration/schema"
 import { retentionSettingsValidator, retentionTables } from "./lib/retention/schema";
 import { qualitySettingsValidator, qualityTables } from "./lib/quality/schema";
 import { fieldSettingsValidator, fieldTables, ISSUE_CATEGORIES, ISSUE_URGENCIES } from "./lib/field/schema";
+import { mobileTables } from "./lib/mobile/schema";
 import { marketingTables } from "./lib/marketing/schema";
 import { prospectorTables } from "./lib/prospector/schema";
 import { complaintPinValidator } from "./lib/clientCare/complaintPin";
@@ -1591,6 +1592,7 @@ export default defineSchema({
   // ── Quality: standards, reviews, cases, findings, requests, corrections, improvements, runs, communications (convex/lib/quality/schema.ts) ─
   ...qualityTables,
   ...fieldTables,
+  ...mobileTables,
   // ── Care: requests, the messages it read, their history, its steps and its runs (convex/lib/clientCare/schema.ts) ─
   ...clientCareTables,
   // ── Migration: tutorials for moving in, and records brought from another system (convex/lib/tutorials, lib/migration) ─

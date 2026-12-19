@@ -1,0 +1,124 @@
+/**
+ * One decision an agent is waiting on: the same words as the web (api.overview.decisions) and the same three answers
+ * (api.approvals.decide): approve, change (say what), or skip (with a reason). The server checks who may decide and
+ * runs every check again when carrying it out; an Owner-only decision says so here.
+ */
+import { useMutation, useQuery } from "convex/react";
+import { router, useLocalSearchParams } from "expo-router";
+import { useState } from "react";
+import { View } from "react-native";
+
+import { Button, Card, Chip, Field, Heading, Notice, Pill, Row, Screen, Skeleton, T } from "../../../components/ui";
+import { useRun } from "../../../components/useRun";
+import { api, type Id } from "../../../lib/convex";
+import { longDay, relative, time } from "../../../lib/format";
+import { useMinute, useOffice } from "../../../lib/session";
+import { space } from "../../../lib/theme";
+
+export { RouteError as ErrorBoundary } from "../../../components/RouteError";
+
+export default function ApprovalScreen() {
+  const { approvalId } = useLocalSearchParams<{ approvalId: string }>();
+  const office = useOffice();
+  const now = useMinute();
+  const companyId = office.companyId as Id<"companies">;
+  const id = approvalId as Id<"approvals">;
+  const approval = useQuery(api.approvals.get, { companyId, approvalId: id });
+  const decisions = useQuery(api.overview.decisions, { companyId, asOf: now });
+  const decide = useMutation(api.approvals.decide);
+  const [mode, setMode] = useState<"none" | "change" | "skip">("none");
+  const [reason, setReason] = useState<string | null>(null);
+  const [note, setNote] = useState("");
+  const [done, setDone] = useState<string | null>(null);
+  const { busy, error, run } = useRun();
+
+  if (approval === undefined || decisions === undefined) {
+    return (
+      <Screen edges={[]}>
+        <Skeleton lines={3} />
+      </Screen>
+    );
+  }
+  const decision = decisions.find((d) => d.ref.kind === "approval" && d.ref.id === id) ?? null;
+  const pending = approval.status === "pending";
+  const reasons = decision?.reasons ? (mode === "change" ? decision.reasons.change : decision.reasons.skip) : [];
+
+  const answer = (choice: "approved" | "changed" | "skipped") =>
+    run(choice, async () => {
+      const result = await decide({ companyId, approvalId: id, decision: choice, reasonCode: choice === "approved" ? undefined : (reason ?? undefined), note: note.trim() || undefined });
+      setDone(result.carriedOut ? (result.carriedOut.ok ? `Done. ${result.carriedOut.detail ?? ""}`.trim() : `Recorded, but it couldn't be carried out: ${result.carriedOut.detail ?? "see the web for details."}`) : choice === "approved" ? "Approved." : choice === "changed" ? "Sent back with your change." : "Skipped.");
+    });
+
+  return (
+    <Screen edges={[]}>
+      <View style={{ gap: space.xs }}>
+        <T variant="title" accessibilityRole="header">
+          {decision?.title ?? approval.summary}
+        </T>
+        <T muted>{decision ? `${decision.agentName} · ${decision.department}` : "Decision"}</T>
+        <View style={{ flexDirection: "row", gap: space.sm }}>
+          <Pill label={pending ? "Waiting" : approval.status} tone={pending ? "warning" : "neutral"} />
+          {decision ? <Pill label={`Due ${relative(decision.deadline, now)}`} tone="accent" /> : null}
+        </View>
+      </View>
+      {done ? <Notice tone="success" title={done} action={<Button title="Back" compact variant="secondary" onPress={() => router.back()} />} /> : null}
+      {error ? <Notice tone="danger" title={error} /> : null}
+
+      {decision ? (
+        <Card>
+          <T>{decision.situation}</T>
+          {decision.recommended ? <Row icon="bulb-outline" title="Proposed" subtitle={decision.recommended} /> : null}
+          {decision.authorizes ? <Row icon="key-outline" title="Approving lets it" subtitle={decision.authorizes} /> : null}
+          {decision.ifWaiting ? <Row icon="time-outline" title="If nobody decides" subtitle={decision.ifWaiting} /> : null}
+          {decision.context.map((c) => (
+            <Row key={`${c.label}:${c.value}`} title={c.label} subtitle={c.value} onPress={c.ref?.kind === "job" ? () => router.push(`/office/job/${c.ref!.id}`) : undefined} />
+          ))}
+        </Card>
+      ) : (
+        <Card>
+          <T>{approval.summary}</T>
+          {approval.decidedAt ? (
+            <T variant="meta" muted>
+              Decided {longDay(approval.decidedAt, office.timezone)} at {time(approval.decidedAt, office.timezone)}
+            </T>
+          ) : null}
+        </Card>
+      )}
+
+      {pending && !done ? (
+        decision && !decision.canDecide ? (
+          <Notice title="This one isn't yours to decide" body="The Owner's routing sends it to someone else." />
+        ) : (
+          <>
+            {mode === "none" ? (
+              <View style={{ gap: space.sm }}>
+                <Button title={decision?.carriesOut ? "Approve and carry out" : "Approve"} icon="checkmark" onPress={() => void answer("approved")} busy={busy === "approved"} />
+                <Button title="Change it" variant="secondary" onPress={() => setMode("change")} />
+                <Button title="Skip" variant="secondary" onPress={() => setMode("skip")} />
+              </View>
+            ) : (
+              <Card>
+                <Heading>{mode === "change" ? "What should change?" : "Why skip it?"}</Heading>
+                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm }}>
+                  {reasons.map((r) => (
+                    <Chip key={r.code} label={r.label} selected={reason === r.code} onPress={() => setReason(reason === r.code ? null : r.code)} />
+                  ))}
+                </View>
+                <Field label={mode === "change" ? "Your change" : "Note (optional)"} value={note} onChangeText={setNote} multiline />
+                <Button title={mode === "change" ? "Send the change" : "Skip it"} onPress={() => void answer(mode === "change" ? "changed" : "skipped")} busy={busy === "changed" || busy === "skipped"} disabled={mode === "change" && !note.trim() && !reason} />
+                <Button
+                  title="Back"
+                  variant="ghost"
+                  onPress={() => {
+                    setMode("none");
+                    setReason(null);
+                  }}
+                />
+              </Card>
+            )}
+          </>
+        )
+      ) : null}
+    </Screen>
+  );
+}

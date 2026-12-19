@@ -81,6 +81,9 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "timeEntries", index: "by_company_job" },
   { table: "timeCorrections", index: "by_company_status" },
   { table: "cleanerAccounts", index: "by_company_cleaner", omit: ["userId", "issuer"], why: "The sign-in provider's internal identifiers." },
+  // The mobile app (convex/lib/mobile/schema.ts).
+  { table: "mobileInstallations", index: "by_company", omit: ["userId", "issuer", "expoToken", "installationId"], why: "Sign-in identifiers and the phone's push address." },
+  { table: "mobileNotices", index: "by_company_created", omit: ["push"], why: "Delivery receipts from the push service." },
   { table: "toolRuns", index: "by_company_key" },
   { table: "events", index: "by_company_at" },
   { table: "dataExports", index: "by_company_created", omit: ["storageId"], why: "Internal file references." },

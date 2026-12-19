@@ -246,6 +246,10 @@ describe("Every company function is bound to the support session", () => {
     outsideWorkspace.add("./intelligence/api.ts:setInternal");
     // My Work: a cleaner's own sign-in (cleanerQuery/cleanerMutation), never a workspace member, so no support session can act through it.
     const cleanerSignIn = (name: string) => name.startsWith("./myWork.ts:");
+    // Mobile: the cleaner's own notices and visit lookup (cleanerQuery/cleanerMutation, as My Work), and a phone's push
+    // registration, which belongs to the signed-in person's own device and is re-checked against their membership or
+    // binding. A support session never registers a phone.
+    for (const name of ["cleanerNotices", "markCleanerNoticeRead", "markAllCleanerNoticesRead", "registerDevice", "myAssignmentForJob"]) outsideWorkspace.add(`./mobile.ts:${name}`);
     expect(missing.filter((name) => !outsideWorkspace.has(name) && !cleanerSignIn(name))).toEqual([]);
   });
 });

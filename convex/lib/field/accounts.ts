@@ -94,6 +94,12 @@ export async function revokeAccount(ctx: MutationCtx, account: Doc<"cleanerAccou
   if (account.revokedAt !== undefined) return;
   const now = Date.now();
   await ctx.db.patch(account._id, { revokedAt: now, revokedBy: memberId, revokeReason: reason?.trim().slice(0, 300) || undefined });
+  // The mobile app on that person's phones stops hearing about this cleaner's work (convex/lib/mobile/schema.ts).
+  const phones = await ctx.db
+    .query("mobileInstallations")
+    .withIndex("by_audience", (q) => q.eq("companyId", account.companyId).eq("audienceId", account.cleanerId))
+    .take(20);
+  for (const phone of phones) if (phone.userId === account.userId && phone.revokedAt === undefined) await ctx.db.patch(phone._id, { revokedAt: now, revokeReason: "my_work_disconnected" });
   await recordEvent(ctx, { companyId: account.companyId, type: "cleaner.my_work_disconnected", actor: { kind: "member", memberId }, subject: { table: "cleanerAccounts", id: account._id }, data: { cleanerId: account.cleanerId } });
 }
 
