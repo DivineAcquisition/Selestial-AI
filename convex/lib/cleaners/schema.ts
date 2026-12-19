@@ -31,6 +31,41 @@ export type RequirementEffect = (typeof REQUIREMENT_EFFECTS)[number];
 export const requirementEffectValidator = literals(REQUIREMENT_EFFECTS);
 
 /**
+ * A rule's setting for one relationship type, over the requirement's own. Only what an override names
+ * changes, and only for that relationship type: an Owner editing the contractor journey never changes what
+ * an employee's step holds up. `validForDays` 0 means it does not expire for them.
+ */
+export const ruleOverrideValidator = v.object({
+  effect: v.optional(requirementEffectValidator),
+  validForDays: v.optional(v.number()),
+  reviewer: v.optional(v.union(v.literal("manager"), v.literal("owner"))),
+  forServices: v.optional(v.array(v.string())),
+});
+export const ruleOverridesValidator = v.object({ employee: v.optional(ruleOverrideValidator), contractor: v.optional(ruleOverrideValidator), subcontractor: v.optional(ruleOverrideValidator) });
+
+/** One requirement as it stood in a published onboarding version (or as a draft would make it). */
+export const ruleSnapshotValidator = v.object({
+  key: v.string(),
+  label: v.string(),
+  description: v.optional(v.string()),
+  kind: requirementKindValidator,
+  effect: requirementEffectValidator,
+  appliesTo: v.array(engagementValidator),
+  reviewer: v.union(v.literal("manager"), v.literal("owner")),
+  validForDays: v.optional(v.number()),
+  providedBy: v.optional(v.union(v.literal("company"), v.literal("cleaner"), v.literal("crew"))),
+  forServices: v.array(v.string()),
+  cleanerCompletes: v.boolean(),
+  agreementDocType: v.optional(v.string()),
+  wordsChangedAt: v.optional(v.number()),
+  officeReview: v.optional(v.boolean()),
+  guide: v.optional(v.union(v.literal("jobGuide"), v.literal("expectations"))),
+  overrides: v.optional(ruleOverridesValidator),
+  order: v.number(),
+  status: v.union(v.literal("active"), v.literal("retired")),
+});
+
+/**
  * One requirement for one cleaner. submitted: the cleaner (or someone for them) gave something that is
  * not yet complete or not yet checkable, for example a payment setup that was started. awaiting_review: a
  * person has to look at it. accepted: a named person (or a signed agreement) satisfied it. waived: a named
@@ -208,6 +243,8 @@ export const cleanersTables = {
     officeReview: v.optional(v.boolean()),
     /** For an acknowledgment shown as a guide of the onboarding content. Absent: its description is its words. */
     guide: v.optional(v.union(v.literal("jobGuide"), v.literal("expectations"))),
+    /** Settings for one relationship type over the ones above (ruleOverrideValidator). */
+    overrides: v.optional(ruleOverridesValidator),
     order: v.number(),
     status: v.union(v.literal("active"), v.literal("retired")),
     updatedBy: v.optional(v.id("members")),
@@ -483,6 +520,22 @@ export const cleanersTables = {
     publishedAt: v.optional(v.number()),
     updatedBy: v.optional(v.id("members")),
     updatedAt: v.number(),
+    /**
+     * The requirement rules. On a draft: what publishing would make them. On a published or superseded
+     * version: the rules in force for the people pinned to it (cleaners.onboardingVersion). Absent on
+     * versions published before rules were versioned; publishing next fills in the one it replaces.
+     */
+    rules: v.optional(v.array(ruleSnapshotValidator)),
+    /** A draft's save counter. A save or publish naming an older one is refused, so two owners never overwrite each other unseen. */
+    revision: v.optional(v.number()),
+    /** The published version a draft started from. Publishing is refused if another version was published since. */
+    baseVersion: v.optional(v.number()),
+    /** Fingerprint of the live rules when the draft started, so a change made outside the draft is never undone by publishing it. */
+    rulesBase: v.optional(v.string()),
+    /** The version people added before rules were versioned are pinned to. At most one per company. */
+    baseline: v.optional(v.boolean()),
+    /** What changed in the rules with this version, in words, for the history. */
+    ruleChanges: v.optional(v.array(v.object({ key: v.string(), label: v.string(), words: v.string(), roles: v.array(engagementValidator) }))),
   }).index("by_company_version", ["companyId", "version"]),
 
   /**

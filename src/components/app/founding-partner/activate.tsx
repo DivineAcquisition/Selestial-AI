@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
+import { IntentDialog } from "@/components/app/settings/billing";
 import { Logo } from "@/components/brand/logo";
 import { Button } from "@/components/ui/button";
 
@@ -140,9 +141,12 @@ export function FoundingPartnerActivation() {
     );
   } else if (status?.state === "activating" || outcome?.status === "activating") {
     body = (
-      <Card tone="wait" title="Activating your Founding Partner access">
-        <p>Billing is setting up Operate for {name}. This usually takes a few seconds, and this page updates on its own. Nothing is charged.</p>
-      </Card>
+      <>
+        <Card tone="wait" title="Activating your Founding Partner access">
+          <p>Billing is setting up Operate for {name}. Every plan needs a card on file: we place a $1.00 hold to check it and release it right away. Nothing is charged, and this page updates on its own.</p>
+        </Card>
+        {status?.intentId ? <IntentDialog intentId={status.intentId} onClose={() => undefined} /> : null}
+      </>
     );
   } else if (status?.state === "ended" || status?.state === "converted") {
     body = (

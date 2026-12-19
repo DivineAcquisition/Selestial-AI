@@ -690,6 +690,7 @@ export function Comparison({ catalog, current, canBuy, trialDays, holiday, free,
                           : plan.id === "operate" && terms && !current
                             ? operateChargeWords(terms)
                             : "You’ll see the exact charge before you pay."}
+                      {plan.id === "operate" && trialDays ? "" : " Card required: a $1.00 hold checks it first and is released right away."}
                     </p>
                   </div>
                 ) : null}
@@ -809,16 +810,37 @@ export function IntentDialog({ intentId, onClose, openedByClick = true }: { inte
   if (intent === undefined) return null;
   if (intent === null) return null;
   const preview = intent.preview;
-  const what = intent.kind === "messaging_top_up" ? `Add ${formatUnits(intent.quantity ?? 0)} to your messaging balance` : intent.kind === "top_up" ? `Add ${n(intent.quantity ?? 0)} credits` : intent.kind === "plan_change" ? (intent.planId === "recruiter" ? (intent.offer === "recruiter_intro" ? `Start Recruiter: ${money(RECRUITER_INTRO.firstMonthCents)} for your first month` : intent.offer === "recruiter_free" ? "Start Recruiter Free" : "Start Recruiter") : intent.trialDays ? `Start your ${intent.trialDays}-day Operate trial` : `Move to ${planName(intent.planId) ?? "the new plan"}`) : intent.kind === "cancel" ? "End the plan at renewal" : intent.kind === "uncancel" ? "Keep the plan" : "Billing portal";
+  const what = intent.kind === "messaging_top_up" ? `Add ${formatUnits(intent.quantity ?? 0)} to your messaging balance` : intent.kind === "top_up" ? `Add ${n(intent.quantity ?? 0)} credits` : intent.kind === "plan_change" ? (intent.planId === "recruiter" ? (intent.offer === "recruiter_intro" ? `Start Recruiter: ${money(RECRUITER_INTRO.firstMonthCents)} for your first month` : intent.offer === "recruiter_free" ? "Start Recruiter Free" : "Start Recruiter") : `Move to ${planName(intent.planId) ?? "the new plan"}`) : intent.kind === "cancel" ? "End the plan at renewal" : intent.kind === "uncancel" ? "Keep the plan" : "Billing portal";
   const purchase = intent.kind === "top_up" || intent.kind === "messaging_top_up" || intent.kind === "plan_change";
   const dueNow = preview ? money(preview.dueNowCents) : "";
-  const payLabel = intent.kind === "top_up" ? `Purchase credits · ${dueNow}` : intent.kind === "messaging_top_up" ? `Add funds · ${dueNow}` : intent.kind === "plan_change" ? (intent.trialDays ? "Start free trial" : preview && preview.dueNowCents > 0 ? `Confirm ${intent.change?.fromName ? "upgrade" : "purchase"} · ${dueNow}` : "Confirm change") : "Confirm and pay";
+  const payLabel = intent.kind === "top_up" ? `Purchase credits · ${dueNow}` : intent.kind === "messaging_top_up" ? `Add funds · ${dueNow}` : intent.kind === "plan_change" ? (preview && preview.dueNowCents > 0 ? `Confirm ${intent.change?.fromName ? "upgrade" : "purchase"} · ${dueNow}` : "Confirm change") : "Confirm and pay";
   const card = intent.card?.details && intent.card.status === "valid" ? intent.card.details : null;
   return (
     <div role="dialog" aria-label={what} className="rounded-2xl border border-brand-500/40 bg-card p-4 sm:p-5">
       {purchase ? <p className="text-xs font-medium text-brand-600">Secure checkout</p> : null}
       <h3 className="text-base font-semibold text-strong">{what}</h3>
       {intent.stage === "previewing" || (intent.stage === "submitting" && !intent.problem) ? <p className="mt-1 text-sm text-muted-foreground">Asking billing…</p> : null}
+      {intent.stage === "checking_card" ? <p role="status" className="mt-1 text-sm text-strong">Checking your card with a $1.00 hold. It&apos;s released right away and you aren&apos;t charged for it.</p> : null}
+      {intent.stage === "card_needed" ? (
+        <div className="mt-2 grid gap-2 text-sm">
+          <p role="status" className="text-strong">{intent.problem}</p>
+          {changingCard ? (
+            <CardForm companyId={companyId} title="Add a card" onClose={() => setChangingCard(false)} onFallback={() => (intent.url ? window.location.assign(intent.url) : fallbackCard())} />
+          ) : (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button size="sm" variant="primary" onClick={() => setChangingCard(true)}>
+                Add a card
+              </Button>
+              {intent.url ? (
+                <a className="text-sm font-medium underline underline-offset-2" href={intent.url}>
+                  Use Stripe&apos;s secure page instead
+                </a>
+              ) : null}
+            </div>
+          )}
+          <span className="text-xs text-muted-foreground">Your plan starts once the card passes the check. Nothing is charged before then.</span>
+        </div>
+      ) : null}
       {(intent.stage === "submitting" || intent.stage === "payment_needed") && intent.problem ? <p role="status" className="mt-1 text-sm text-strong">{intent.problem}</p> : null}
       {intent.stage === "awaiting_confirmation" && preview ? (
         <div className="mt-2 grid gap-1 text-sm">
@@ -828,7 +850,7 @@ export function IntentDialog({ intentId, onClose, openedByClick = true }: { inte
             </p>
           ) : null}
           <EarlyOfferConfirmNote early={intent.offer === "early"} offer={offer} />
-          {intent.trialDays ? <p className="rounded-lg border border-brand-500/30 bg-brand-500/[0.06] px-3 py-2 text-strong">Free for {intent.trialDays} days. Your card is saved on the next page and charged when the trial ends, unless you cancel before then in Plan &amp; Usage. To check the card, we place a $1.00 hold and release it right away; you are not charged for it. If the card is declined, the trial stops.{intent.promo ? " Holiday offer: Selestial's team sets up your company with you once the trial starts." : ""}</p> : null}
+          {intent.kind === "plan_change" ? <p className="rounded-lg border border-brand-500/30 bg-brand-500/[0.06] px-3 py-2 text-strong">Every plan needs a card on file. Before your plan starts, we place a $1.00 hold on the card to check it and release it right away. You aren&apos;t charged for it.</p> : null}
           {intent.change && intent.change.fromName && intent.change.fromName !== intent.change.toName ? (
             <div className="grid grid-cols-2 gap-2">
               <div className="rounded-xl border border-border px-3 py-2">
@@ -874,7 +896,7 @@ export function IntentDialog({ intentId, onClose, openedByClick = true }: { inte
             </p>
             <p className="text-xs text-muted-foreground">Takes effect {preview.effectiveAt ? day(preview.effectiveAt) : "once the payment is confirmed"}.{preview.nextCycleCents !== null ? ` Then ${money(preview.nextCycleCents)} from ${day(preview.nextCycleAt)}.` : ""} Any sales tax is added on the invoice.</p>
           </div>
-          {purchase && preview.dueNowCents > 0 && !intent.trialDays ? (
+          {purchase && preview.dueNowCents > 0 ? (
             changingCard ? (
               <CardForm companyId={companyId} title="Pay with a different card" onClose={() => setChangingCard(false)} onFallback={fallbackCard} />
             ) : (
@@ -886,7 +908,7 @@ export function IntentDialog({ intentId, onClose, openedByClick = true }: { inte
                       {card.brand === "link" ? "Stripe Link" : card.brand === "bank" ? `Bank account •••• ${card.last4}` : `${card.brand.charAt(0).toUpperCase()}${card.brand.slice(1)} ending in ${card.last4}`}
                     </p>
                   ) : (
-                    <p className="text-strong">{intent.card?.status === "expired" ? "Your card on file has expired." : "No card on file yet."} Add one here, or enter it on Stripe&apos;s secure page next.</p>
+                    <p className="text-strong">{intent.card?.status === "expired" ? "Your card on file has expired." : "No card on file yet."} Add one here, or on the next step.</p>
                   )}
                 </div>
                 <Button size="sm" variant="ghost" onClick={() => setChangingCard(true)}>
