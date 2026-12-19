@@ -5,6 +5,7 @@
 import { v } from "convex/values";
 
 import { messageDesignValidator } from "../workflows/messageDesign";
+import { testTagValidator } from "../workflows/testTag";
 
 export const WAIT_UNITS = ["hours", "days", "business_days"] as const;
 export type WaitUnit = (typeof WAIT_UNITS)[number];
@@ -16,7 +17,8 @@ export type QuoteStep = typeof quoteStepValidator.type;
  * What a reminder sequence runs under: the rule's revision, its waits and its wording (lib/workflows/messageDesign.ts;
  * absent: Sales' standard words, as for a sequence pinned before wording was part of the rule).
  */
-export const quotePinValidator = v.object({ revision: v.number(), steps: v.array(quoteStepValidator), message: v.optional(messageDesignValidator) });
+/** `test`: on a reminder only, the one-setting test its quote was assigned to and which side. */
+export const quotePinValidator = v.object({ revision: v.number(), steps: v.array(quoteStepValidator), message: v.optional(messageDesignValidator), test: v.optional(testTagValidator) });
 export type QuotePin = typeof quotePinValidator.type;
 
 export const QUOTE_RULE_LIMITS = {

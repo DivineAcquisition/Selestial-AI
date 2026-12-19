@@ -15,7 +15,7 @@ import { authorityFor } from "./lib/authority";
 import { agentMayAct } from "./lib/billing/access";
 import { companyQuery, managerMutation, ownerMutation, staffMutation, staffQuery, type MemberAccess } from "./lib/builders";
 import { readProfile } from "./lib/compliance/profile";
-import { workflowsOn } from "./lib/dispatch/coverRule";
+import { workflowsOn, workflowsStopped } from "./lib/dispatch/coverRule";
 import { notFound, userError } from "./lib/errors";
 import { recordEvent } from "./lib/events";
 import { isManager, isOwner } from "./lib/roles";
@@ -254,7 +254,7 @@ export const staffStatus = staffQuery({
     if (!company) notFound();
     const state = company.workflows;
     const by = state ? await ctx.db.get(state.changedBy) : null;
-    return { enabled: workflowsOn(company), changedAt: state?.changedAt ?? null, by: by?.name ?? null, note: state?.note ?? null, liveRevision: company.coverRule?.revision ?? 0 };
+    return { enabled: company.workflows?.enabled === true, platformStopped: workflowsStopped(), changedAt: state?.changedAt ?? null, by: by?.name ?? null, note: state?.note ?? null, liveRevision: company.coverRule?.revision ?? 0 };
   },
 });
 

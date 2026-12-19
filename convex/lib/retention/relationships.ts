@@ -20,7 +20,8 @@ import { careChannel, prepareAction, submitAction } from "./actions";
 import { addEntry, concernWords, DAY, KIND_WORDS, moveCase, NO_KNOWN_ISSUES, openCase, openCasesFor, openConcernsFor, propertyName, recurringPlansAt, RETENTION, segmentFor, SEGMENT_WORDS, STATUS_WORDS, SYSTEM } from "./cases";
 import { canReach } from "./outbox";
 import { agreementCustomer } from "./reconcile";
-import { NEVER_OFFERED, offerWords, type ReturnOfferPin } from "./returnOfferRule";
+import { NEVER_OFFERED, offerWords, RETURN_OFFERS, type ReturnOfferPin } from "./returnOfferRule";
+import { applyTest } from "../workflows/tests";
 import { retentionSettings } from "./settings";
 import type { CaseStatus, PlanRef, Segment } from "./schema";
 
@@ -408,7 +409,9 @@ export async function prepareWorkflowOffers(ctx: MutationCtx, company: Doc<"comp
     const customer = await ctx.db.get(candidate.customerId);
     if (!customer) continue;
     const body = offerWords({ name: customer.name, company: company.name, lastService: candidate.lastService });
-    const result = await prepareReturnFor(ctx, company, customer, candidate, { body, reason: `${candidate.why} Prepared under “Invite former customers back” (revision ${pin.revision}): their last service was ${pin.afterDays} or more days ago.`, actor: RETENTION, pin });
+    // A one-setting test on this workflow assigns this customer a side: only the follow-up can differ.
+    const own = applyTest(company, RETURN_OFFERS, pin, customer._id);
+    const result = await prepareReturnFor(ctx, company, customer, candidate, { body, reason: `${candidate.why} Prepared under “Invite former customers back” (revision ${pin.revision}): their last service was ${pin.afterDays} or more days ago.`, actor: RETENTION, pin: own });
     if (result.ok) {
       prepared += 1;
       room -= 1;

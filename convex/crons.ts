@@ -171,6 +171,9 @@ crons.interval("retention reconciles and follows through", { minutes: 10 }, inte
 crons.interval("client care reads customer replies in care inboxes", { minutes: 10 }, internal.retentionInbox.sweep, {});
 // Care: runs whose worker died, requests due a follow-up or a promised update.
 crons.interval("client care keeps its requests moving", { minutes: 5 }, internal.clientCareWork.sweep, {});
+// Selestial Workflows: one-setting tests end by themselves when the change does clearly worse, after their full
+// length, or when their revision is no longer live (docs/workflows/15-one-setting-tests.md).
+crons.daily("workflow tests: guardrails and endings", { hourUTC: 9, minuteUTC: 43 }, internal.workflowsTests.guard, {});
 
 // Activation: steps whose worker never reported back are retried or failed, running batches get their next
 // tick, and blocked first work is checked again. Each step is re-checked before it runs; nothing runs twice.

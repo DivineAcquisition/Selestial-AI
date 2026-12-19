@@ -70,6 +70,10 @@ describe("the Playbooks' sample company", () => {
       "workflowsCare:complaintHandling": await as.query(api.workflowsCare.complaintHandling, { companyId }),
       // Retention's Workflows section: return offers at the starting rule, nothing published, Workflows not switched on.
       "workflowsRetention:returnOffers": await as.query(api.workflowsRetention.returnOffers, { companyId }),
+      // Each workflow's Results panel: nothing has started under a published revision yet.
+      "workflowsResults:results": await as.query(api.workflowsResults.results, { companyId, workflow: "return_offers" }),
+      // Each workflow's one-setting tests: none, and Workflows not switched on.
+      "workflowsTests:state": await as.query(api.workflowsTests.state, { companyId, workflow: "return_offers" }),
       "marketingResearch:list": await as.query(api.marketingResearch.list, { companyId }),
       // Services' pricing setup.
       "services:profile": await as.query(api.services.profile, { companyId }),
