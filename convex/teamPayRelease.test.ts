@@ -229,7 +229,7 @@ describe("Team Pay release", () => {
       const text = JSON.stringify(body);
       return s.t.fetch("/webhooks/pay-release-test", { method: "POST", body: text, headers: { "x-selestial-test-signature": await signBody(secret, text) } });
     };
-    expect((await send({ id: "evt_1", type: "payout.paid", operationKey: key }, "wrong-secret")).status).toBe(400);
+    expect((await send({ id: "evt_1", type: "payout.paid", operationKey: key }, "wrong-secret")).status).toBe(401);
     expect((await paymentsOf(s))[0].provider?.state).toBe("submitted");
     expect((await send({ id: "evt_1", type: "payout.paid", operationKey: key })).status).toBe(200);
     expect((await paymentsOf(s))[0].provider?.state).toBe("arrived");

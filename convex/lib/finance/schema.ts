@@ -748,7 +748,9 @@ export const financeTables = {
     operationKey: v.string(),
     type: v.string(),
     receivedAt: v.number(),
-  }).index("by_event", ["eventId"]),
+  })
+    .index("by_event", ["eventId"])
+    .index("by_company", ["companyId"]),
 
   /**
    * The deterministic test payout provider: what it was asked to send, keyed by the operation key (its
@@ -763,7 +765,9 @@ export const financeTables = {
     ref: v.string(),
     state: payoutStateValidator,
     createdAt: v.number(),
-  }).index("by_key", ["operationKey"]),
+  })
+    .index("by_key", ["operationKey"])
+    .index("by_company", ["companyId"]),
   testPayoutScenarios: defineTable({
     companyId: v.id("companies"),
     cleanerId: v.id("cleaners"),

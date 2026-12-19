@@ -50,6 +50,7 @@ import { retentionInvoiceOf } from "./lib/billing/retention";
 import { parseCalEvent, verifyCalSignature } from "./lib/demo/booking";
 import { ghlSecretHash, parseGhlEvent } from "./lib/demo/ghl";
 import { iclosedSecretOk, parseIclosedEvent } from "./lib/demo/iclosed";
+import { signatureValid } from "./lib/finance/release";
 import { apiRoute, oauthCallback, oneClickUnsubscribe, providerWebhook, selfCheckRoute, signedFileRoute } from "./lib/builders";
 import { evidenceRequestValid } from "./lib/texting/evidence";
 import { siteOrigin } from "./lib/dispatch/links";
@@ -82,7 +83,6 @@ import { verifySignature } from "./lib/quo/api";
 import { fileRequestValid as supportFileRequestValid, opensInline } from "./lib/support/attachments";
 import { fileResponse } from "./lib/files/intake";
 import { checkRoute as checkSandboxAi, recordRoute as recordSandboxAi } from "./sandboxAi";
-import { testWebhook as payReleaseTestWebhook } from "./payRelease";
 
 const http = httpRouter();
 
@@ -123,7 +123,26 @@ const unsubscribeRoute = oneClickUnsubscribe({
   page: (token) => `${siteOrigin()}/n/unsubscribe#${token}`,
 });
 // Team Pay's test payout provider (convex/payRelease.ts). No live provider exists; see that file.
-http.route({ path: "/webhooks/pay-release-test", method: "POST", handler: payReleaseTestWebhook });
+// Refused unless PAY_RELEASE_TEST_ADAPTER is "on" and the body is signed with PAY_RELEASE_TEST_WEBHOOK_SECRET.
+http.route({
+  path: "/webhooks/pay-release-test",
+  method: "POST",
+  handler: providerWebhook({
+    verify: async (request, body) =>
+      process.env.PAY_RELEASE_TEST_ADAPTER === "on" && (await signatureValid(process.env.PAY_RELEASE_TEST_WEBHOOK_SECRET, body, request.headers.get("x-selestial-test-signature"))),
+    handler: async (ctx, body) => {
+      let parsed: { id?: unknown; type?: unknown; operationKey?: unknown };
+      try {
+        parsed = JSON.parse(body);
+      } catch {
+        return 400;
+      }
+      if (typeof parsed.id !== "string" || typeof parsed.type !== "string" || typeof parsed.operationKey !== "string") return 400;
+      // Applied once per event id, in order, and only to the company that owns the payout.
+      await ctx.runMutation(internal.payRelease.applyProviderEvent, { eventId: parsed.id, type: parsed.type, operationKey: parsed.operationKey });
+    },
+  }),
+});
 http.route({ path: "/notify/unsubscribe", method: "POST", handler: unsubscribeRoute });
 http.route({ path: "/notify/unsubscribe", method: "GET", handler: unsubscribeRoute });
 

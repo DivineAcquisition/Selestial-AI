@@ -180,10 +180,11 @@ describe("cleaner onboarding training", () => {
       vi.useFakeTimers();
       const t = start();
       const { as, companyId } = await company(t, "owner-a", "Alpha Cleaning");
-      const { cleanerId } = await as.mutation(api.workforce.add, { companyId, person: { name: "Rosa Diaz", engagement: "contractor", phone: "+15125550101", email: "rosa@example.com", serviceAreas: ["78701"] } });
       const current = (await as.query(api.onboardingSetup.get, { companyId })).published.content;
       await as.mutation(api.onboardingSetup.saveDraft, { companyId, content: { ...current, training: { modules: [{ key: "safety", title: "Chemical safety", kind: "video", required: true, videoUrl: "https://videos.example.com/safety.mp4" }] } } });
       await as.mutation(api.onboardingSetup.publish, { companyId, again: [] });
+      // Hired after publishing, so she follows the version with this training (people added earlier keep theirs).
+      const { cleanerId } = await as.mutation(api.workforce.add, { companyId, person: { name: "Rosa Diaz", engagement: "contractor", phone: "+15125550101", email: "rosa@example.com", serviceAreas: ["78701"] } });
       const { linkId } = (await as.mutation(api.portalAccess.invite, { companyId, cleanerId })) as { linkId: Id<"portalLinks"> };
       const { url } = await as.mutation(api.portalAccess.reveal, { companyId, linkId });
       const token = url.split("/c/portal/")[1];

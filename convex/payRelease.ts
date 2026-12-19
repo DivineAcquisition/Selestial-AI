@@ -17,7 +17,7 @@ import { v } from "convex/values";
 
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
-import { httpAction, internalMutation, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { internalMutation, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { owned } from "./lib/access";
 import { areaBuilders, type MemberAccess } from "./lib/builders";
 import { payoutOf } from "./lib/cleaners/guided";
@@ -28,7 +28,7 @@ import { byMember, recordEvent, type Actor } from "./lib/events";
 import { money } from "./lib/dispatch/pay";
 import { requireFinance } from "./lib/finance/authority";
 import { bindsTo, requireSame } from "./lib/finance/confirm";
-import { localMoment, momentWords, nextReviewOn, PAYOUT_WORDS, periodFor, routeAllowed, signatureValid, STATE_RANK, testLookup, testSubmit, type Route } from "./lib/finance/release";
+import { localMoment, momentWords, nextReviewOn, PAYOUT_WORDS, periodFor, routeAllowed, STATE_RANK, testLookup, testSubmit, type Route } from "./lib/finance/release";
 import { teamPayMethodValidator, TEAM_PAY_METHODS, type PayoutState } from "./lib/finance/schema";
 import { localDateKey, startOfLocalDate } from "./lib/finance/settings";
 import { liveAdjustments, owedOn, syncJobEarnings } from "./lib/finance/teamPay";
@@ -558,20 +558,7 @@ export const applyProviderEvent = internalMutation({
   },
 });
 
-/** The test provider's notifications: refused unless signed with PAY_RELEASE_TEST_WEBHOOK_SECRET. */
-export const testWebhook = httpAction(async (ctx, request) => {
-  const body = await request.text();
-  if (process.env.PAY_RELEASE_TEST_ADAPTER !== "on" || !(await signatureValid(process.env.PAY_RELEASE_TEST_WEBHOOK_SECRET, body, request.headers.get("x-selestial-test-signature")))) return new Response("Not accepted", { status: 400 });
-  let parsed: { id?: unknown; type?: unknown; operationKey?: unknown };
-  try {
-    parsed = JSON.parse(body);
-  } catch {
-    return new Response("Not accepted", { status: 400 });
-  }
-  if (typeof parsed.id !== "string" || typeof parsed.type !== "string" || typeof parsed.operationKey !== "string") return new Response("Not accepted", { status: 400 });
-  await ctx.runMutation(internal.payRelease.applyProviderEvent, { eventId: parsed.id, type: parsed.type, operationKey: parsed.operationKey });
-  return new Response("ok", { status: 200 });
-});
+// The test provider's signed notifications arrive at /webhooks/pay-release-test (convex/http.ts) and go to applyProviderEvent.
 
 // ── The review reminder ──────────────────────────────────────────────────────────────────────────
 
