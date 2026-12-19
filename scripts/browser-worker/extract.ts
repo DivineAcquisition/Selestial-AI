@@ -81,6 +81,8 @@ export async function runJob(claim: string, secret: string, options: { now?: num
     const hosts = [...new Set(job.allowedOrigins.map((origin) => new URL(origin).hostname))];
     const args = [
       `--host-resolver-rules=MAP * ~NOTFOUND, ${hosts.map((h) => `EXCLUDE ${h}`).join(", ")}`,
+      // Never through a proxy from the environment: a proxy resolves names itself, which would get around the rule above.
+      "--no-proxy-server",
       "--disable-background-networking",
       "--disable-component-update",
       "--disable-sync",
