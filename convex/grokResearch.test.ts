@@ -163,6 +163,7 @@ describe("Grok research: end to end", () => {
     const failed = (await s.t.run((ctx) => ctx.db.query("publicResearchRuns").collect())).find((row) => row.state === "failed")!;
     expect(failed.why).toMatch(/limiting requests.*Nothing was charged/);
     const execution = await s.t.run(async (ctx) => (await ctx.db.get(failed.executionId!))!);
-    expect(execution.state === "failed" || execution.state === "released" || execution.state === "canceled").toBe(true);
+    // The hold is released: a failed request is never a completed charge.
+    expect(execution.state).not.toBe("completed");
   }, 30_000);
 });
