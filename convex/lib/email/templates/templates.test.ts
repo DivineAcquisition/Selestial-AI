@@ -73,7 +73,8 @@ describe("every email in the gallery", () => {
     for (const preview of PREVIEWS.filter((p) => p.kind === "platform")) {
       const mail = preview.render(null);
       expect(mail.html).not.toContain("<img");
-      for (const href of hrefs(mail.html)) expect(href.startsWith("https://app.selestial.io/invite/")).toBe(true);
+      // A record's own public address (Recruiter's live application) isn't an app link: it is kept as the record says.
+      for (const href of hrefs(mail.html)) expect(href.startsWith("https://app.selestial.io/invite/") || href === "https://apply.example/apply/sparkle-shine/residential-cleaner").toBe(true);
     }
   });
 });

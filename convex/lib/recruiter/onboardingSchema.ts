@@ -81,7 +81,10 @@ export const onboardingTables = {
       contactPhone: v.optional(v.string()),
       /** Compensation and payment arrangement as the Owner wrote it, for the agreement. Never invented. */
       payWords: v.optional(v.string()),
+      /** A schedule key (weekly, biweekly, semimonthly, monthly); older rows may hold the Owner's own words, which are never used as a term. */
       payFrequency: v.optional(v.string()),
+      /** The state whose law governs the role's agreement, as the Owner chose it. Never taken from an address. */
+      governingState: v.optional(v.string()),
       /** Parts the Owner chose to leave for later, so they aren't asked again. */
       later: v.array(v.string()),
     }),
@@ -105,6 +108,15 @@ export const onboardingTables = {
     }),
     /** The version the one consolidated notice was sent for. A notice is sent once per settled batch. */
     noticedVersion: v.optional(v.number()),
+    /**
+     * Whether the agreement was ready when that notice was planned. Planning is not delivery: whether the email
+     * went is read from its own message row (recruiterOnboarding.emailStatus), never from these fields.
+     */
+    noticedWithDocument: v.optional(v.boolean()),
+    /** When the one follow-up for an agreement that was finished after the first notice was planned. */
+    documentNoticedAt: v.optional(v.number()),
+    /** Owner-requested resends of the setup email: counted and spaced out, and only ever to the Owner who asked. */
+    resends: v.optional(v.object({ count: v.number(), lastAt: v.number() })),
     updatedAt: v.number(),
   })
     .index("by_company", ["companyId"])

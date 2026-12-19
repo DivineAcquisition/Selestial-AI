@@ -435,6 +435,12 @@ export const recruiterTables = {
     publicApply: v.optional(v.boolean()),
     /** Set when Dispatch's staffing-gap request led a person to open this. The request itself opens nothing. */
     fromTaskId: v.optional(v.id("tasks")),
+    /**
+     * The workforce document prepared for this role outside the guided setup (recruiterOnboarding.prepareRole),
+     * and the input it was made from: the role's revision, its engagement and the Owner's answers. The same input
+     * never makes a second document.
+     */
+    roleAgreement: v.optional(v.object({ agreementId: v.id("agreements"), inputKey: v.string(), state: v.union(v.literal("ready"), v.literal("needs_info")), preparedAt: v.number() })),
     createdBy: v.id("members"),
     createdAt: v.number(),
   })

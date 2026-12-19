@@ -44,6 +44,7 @@ export function planOf(state: Live): PlanRow[] {
   const questions = state.details?.application?.sections.reduce((sum, section) => sum + section.fields.length, 0) ?? 0;
   const contractor = state.checklist.agreement ? !/employ/i.test(state.checklist.agreement.title) : state.details?.role?.engagement !== "employee";
   const decisions = state.checklist.agreement?.decisions.length ?? 0;
+  const undecided = !state.checklist.agreement && state.details?.role !== undefined && state.details?.role !== null && state.details.role.engagement === null;
   const drafts = state.details?.messages.length ?? 0;
   return [
     {
@@ -63,9 +64,10 @@ export function planOf(state: Live): PlanRow[] {
     },
     {
       id: "agreement",
-      label: contractor ? "Draft your contractor agreement" : "Draft your employee offer",
+      // Until the Owner chooses employee or contractor there is no document, and none is assumed.
+      label: undecided ? "Draft your agreement or offer letter" : contractor ? "Draft your contractor agreement" : "Draft your employee offer",
       status: fromTask(agreement.state),
-      note: agreement.state === "needs_info" ? plural(decisions, "term for you", "terms for you") : agreement.state === "ready" ? "free" : undefined,
+      note: undecided ? "choose employee or contractor" : agreement.state === "needs_info" ? (decisions ? plural(decisions, "term for you", "terms for you") : "needs you") : agreement.state === "ready" ? "free" : undefined,
       retry: agreement.state === "failed" ? "agreement" : undefined,
     },
     {

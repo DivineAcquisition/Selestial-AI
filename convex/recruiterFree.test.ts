@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { company, NOW, refusal, start, type T } from "../tests/harness";
 import { billing } from "../tests/setupBilling";
+import { useCardStandIn } from "../tests/cardStandIn";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { agentMayAct, planRequired } from "./lib/billing/access";
@@ -26,14 +27,19 @@ async function stranger(t: T, subject: string, cardOnFile = false) {
   return owner;
 }
 
+/** Recruiter Free is previewed and confirmed like every plan: the Owner sees $0 due, the credits and the card check first. */
 async function startFree(t: T, owner: { as: ReturnType<T["withIdentity"]>; companyId: Id<"companies"> }) {
   await owner.as.mutation(api.recruiterOffer.enter, { companyId: owner.companyId });
   const intentId = await owner.as.mutation(api.recruiterOffer.startFree, { companyId: owner.companyId });
+  await settle(t);
+  await owner.as.mutation(api.billing.confirmIntent, { companyId: owner.companyId, intentId });
   await settle(t);
   return intentId;
 }
 
 describe("self-serve starts", () => {
+  // A new Recruiter start needs a card the $1.00 check can read (convex/billingCardCheck.ts coveredStart).
+  useCardStandIn();
   beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime(NOW);
@@ -55,7 +61,7 @@ describe("self-serve starts", () => {
   });
 
   describe("Recruiter Free", () => {
-    it("starts with no card and no charge, opens Recruiter's guided setup, and only once", async () => {
+    it("starts with no charge (after the card check), opens Recruiter's guided setup, and only once", async () => {
       const t = start();
       const owner = await stranger(t, "owner-free");
       expect(await owner.as.query(api.recruiterOffer.state, { companyId: owner.companyId })).toMatchObject({ freeAvailable: true, active: false, terms: { freeCredits: 150 } });
@@ -65,7 +71,8 @@ describe("self-serve starts", () => {
       const intentId = await startFree(t, owner);
       expect(await owner.as.query(api.billing.intent, { companyId: owner.companyId, intentId })).toMatchObject({ stage: "done", offer: "recruiter_free" });
       expect(calls("/v1/billing.attach").map((call) => call.body.plan_id)).toEqual(["recruiter_free"]);
-      expect(calls("/v1/billing.preview_attach")).toHaveLength(0);
+      // Shown to the Owner first: the plan and $0 due now, before the card check and the attach.
+      expect(calls("/v1/billing.preview_attach").map((call) => call.body.plan_id)).toEqual(["recruiter_free"]);
       expect(billing.customerFor(`company_${owner.companyId}`).invoices).toHaveLength(0);
       expect((await t.run((ctx) => ctx.db.get(owner.companyId)))!.plan).toBe("recruiter");
       expect(await owner.as.query(api.recruiterOffer.state, { companyId: owner.companyId })).toMatchObject({ active: true, free: true, freeAvailable: false, processing: false, eligibility: "eligible", regular: false });

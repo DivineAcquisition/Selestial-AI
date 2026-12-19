@@ -37,7 +37,7 @@ export function recruiterTerms() {
     monthlyCents: PLANS.recruiter.monthlyCents,
     /** Selestial Credits included each month, or null when no allowance is configured (checkout stays closed). */
     credits: recruiterCredits(),
-    /** Recruiter Free's monthly credits (no card, no charge). */
+    /** Recruiter Free's monthly credits. No charge, but a card on file that takes a $1.00 hold, released at once. */
     freeCredits: RECRUITER_FREE.credits,
     /** The messaging rates in force (units of $0.0001), charged from the prepaid balance, apart from the plan. */
     messaging: rateCardAt(Date.now()).rates,
@@ -144,7 +144,7 @@ export const state = companyQuery({
     const open = intents.find((row) => row.offer !== "recruiter_free" && (row.offer === "recruiter_intro" || (row.kind === "plan_change" && row.planId === "recruiter")) && (row.stage === "previewing" || row.stage === "awaiting_confirmation" || row.stage === "card_needed" || row.stage === "checking_card" || row.stage === "submitting" || row.stage === "payment_needed"));
     const onRecruiter = account?.plan === "recruiter";
     const onFree = onRecruiter && isFreeAutumnPlan(account?.autumnPlanId);
-    const startingFree = intents.find((row) => row.offer === "recruiter_free" && (row.stage === "submitting" || row.stage === "previewing" || row.stage === "card_needed" || row.stage === "checking_card"));
+    const startingFree = intents.find((row) => row.offer === "recruiter_free" && (row.stage === "submitting" || row.stage === "previewing" || row.stage === "awaiting_confirmation" || row.stage === "card_needed" || row.stage === "checking_card"));
     return {
       role: ctx.role,
       connected: billing.connected,
@@ -242,9 +242,11 @@ export const startRegular = ownerMutation({
 });
 
 /**
- * Starts Recruiter Free, Owner only: no card and no charge, so there is nothing to preview or confirm. Autumn attaches
- * the free plan at once; billing sync then moves Recruiter's guided setup on, as after a purchase. Offered to a company
- * with no plan only (lib/billing/catalog.ts RECRUITER_FREE). A second click while one is on its way returns it.
+ * Starts Recruiter Free, Owner only. Nothing is charged, but like every plan start it needs a card on file that takes a
+ * $1.00 hold, released at once (convex/billingCardCheck.ts, strict for a new Recruiter start). So it is previewed and
+ * confirmed like every plan: the Owner sees the plan, $0 due now, the monthly credits, the card and the hold before
+ * anything happens. Billing sync then moves Recruiter's guided setup on, as after a purchase. Offered to a company with
+ * no plan only (lib/billing/catalog.ts RECRUITER_FREE). A second click while one is open returns it.
  */
 export const startFree = ownerMutation({
   args: {},
@@ -259,14 +261,14 @@ export const startFree = ownerMutation({
         .withIndex("by_company_created", (q) => q.eq("companyId", ctx.companyId).gt("createdAt", now - 30 * 60_000))
         .order("desc")
         .take(10)
-    ).find((row) => row.offer === "recruiter_free" && (row.stage === "submitting" || row.stage === "card_needed" || row.stage === "checking_card"));
+    ).find((row) => row.offer === "recruiter_free" && (row.stage === "previewing" || row.stage === "awaiting_confirmation" || row.stage === "submitting" || row.stage === "card_needed" || row.stage === "checking_card"));
     if (open) return open._id;
     const account = await accountFor(ctx, ctx.companyId, billing.env);
     if (account?.plan === "recruiter") throw userError(REFUSALS.subscribed);
     if (account?.plan) throw userError(REFUSALS.included);
     await enterForRecruiter(ctx, now);
     await recordEvent(ctx, { companyId: ctx.companyId, type: "recruiter.free_started", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId }, data: { offer: RECRUITER_FREE.offerId, version: RECRUITER_FREE.version } });
-    return startIntent(ctx, { kind: "plan_change", planId: "recruiter", stage: "submitting", offer: "recruiter_free", returnTo: "recruiter_start" });
+    return startIntent(ctx, { kind: "plan_change", planId: "recruiter", stage: "previewing", offer: "recruiter_free", returnTo: "recruiter_start" });
   },
 });
 

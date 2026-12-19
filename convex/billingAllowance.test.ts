@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { catalogDrift, plannedCatalog } from "../billing/catalog.plan";
 import { company, NOW, refusal, start, type T } from "../tests/harness";
 import { billing } from "../tests/setupBilling";
+import { useCardStandIn } from "../tests/cardStandIn";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { RECRUITER_SETUP_ALLOWANCE } from "./lib/billing/allowance";
@@ -41,6 +42,8 @@ async function askSetup(w: World, text = "I need two residential cleaners in Aus
 }
 
 describe("billing allowances and purchase returns", () => {
+  // A new Recruiter start needs a card the $1.00 check can read (convex/billingCardCheck.ts coveredStart).
+  useCardStandIn();
   beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime(NOW);

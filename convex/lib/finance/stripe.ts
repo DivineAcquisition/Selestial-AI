@@ -676,6 +676,8 @@ export type RawCardCheckIntent = {
   amount?: number;
   customer?: string | { id: string } | null;
   metadata?: Record<string, string> | null;
+  /** For the Owner's browser only, while the bank's approval step is open: never logged or kept after it. */
+  client_secret?: string | null;
   last_payment_error?: { code?: string | null; decline_code?: string | null; message?: string | null } | null;
 };
 
@@ -683,7 +685,13 @@ export type RawCardCheckIntent = {
  * A hold on the trial's saved card, on Selestial's own account: authorized off-session and never captured, so the
  * Owner is never charged for it. Keyed by the check, so a retry after a lost answer is the same hold, not a second one.
  */
-export function authorizePlatformCard(input: { customerId: string; paymentMethodId: string; methodType: string; checkId: string; companyId: string; cents: number }) {
+/**
+ * The $1.00 hold (convex/billingCardCheck.ts): manual capture, confirmed at once. `onSession` is for a new Recruiter start,
+ * where the Owner is on the page: the hold is not marked off-session, so when the bank asks the Owner to approve it,
+ * Stripe answers `requires_action` and the Owner's browser can show the bank's step (`use_stripe_sdk`). Otherwise it is
+ * an off-session hold that a bank's request for approval refuses.
+ */
+export function authorizePlatformCard(input: { customerId: string; paymentMethodId: string; methodType: string; checkId: string; companyId: string; cents: number; onSession?: boolean }) {
   return call<RawCardCheckIntent>(
     "POST",
     "/v1/payment_intents",
@@ -695,7 +703,7 @@ export function authorizePlatformCard(input: { customerId: string; paymentMethod
       payment_method_types: [input.methodType],
       capture_method: "manual",
       confirm: "true",
-      off_session: "true",
+      ...(input.onSession ? { use_stripe_sdk: "true" } : { off_session: "true" }),
       description: "Selestial card check: a $1.00 hold, released right away. You are not charged.",
       metadata: { selestial_card_check: input.checkId, selestial_company: input.companyId },
     },

@@ -8,8 +8,8 @@ import { recipientsAt } from "../compliance/recipients";
 import type { Doc } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { platformSender } from "../email/senders";
-import { noticeFacts, readyWords } from "../recruiter/onboarding";
-import { activationEmail, agentActedEmail, agentApprovalEmail, alertEmail, dispatchEscalationEmail, inboxReconnectEmail, paymentFailureEmail, securityEmail, supportEmail, weeklyDigestEmail, welcomeEmail, type SecurityChange } from "../email/templates/platform";
+import { documentWords, noticeFacts, readyWords } from "../recruiter/onboarding";
+import { activationEmail, agentActedEmail, agentApprovalEmail, alertEmail, dispatchEscalationEmail, inboxReconnectEmail, paymentFailureEmail, recruiterReadyEmail, securityEmail, supportEmail, weeklyDigestEmail, welcomeEmail, type SecurityChange } from "../email/templates/platform";
 import { AGENT_FACES, money, timeOf, when, type AgentId, type Email, type MemberRole } from "../email/templates/shared";
 import { outcomeWords } from "../dispatch/coverRule";
 import { weeklyDigestData } from "./digest";
@@ -857,29 +857,34 @@ async function activation(ctx: MutationCtx, company: Doc<"companies">, kind: "fi
   return activationEmail({ ...c, kind, agent: lead as AgentId, focus: FOCUS_WORDS[row.focus] ?? "Your first work", outputs: outputs.slice(0, 8), waiting: waiting.slice(0, 5), blockers: blockers.slice(0, 4), failed, button: target });
 }
 
-/** Recruiter's setup has finished: written from the records as they are now, so every clause is true when it goes. */
-async function recruiterReady(ctx: MutationCtx, company: Doc<"companies">, ref: string | undefined, c: Context): Promise<Built> {
+/**
+ * Recruiter's setup has finished, or (follow-up "document") the role's document was finished after that notice:
+ * written from the records as they are now, so every clause is true when it goes. The application link is the
+ * role's real public address and only appears while that address really works; the document link opens that
+ * exact document in this company after sign-in.
+ */
+async function recruiterReady(ctx: MutationCtx, company: Doc<"companies">, ref: string | undefined, c: Context, followUp: string | null): Promise<Built> {
   const id = ref ? ctx.db.normalizeId("recruiterOnboardings", ref) : null;
   const row = id ? await ctx.db.get(id) : null;
   if (!row || row.companyId !== company._id) return { problem: "Recruiter's setup record no longer exists." };
   const facts = await noticeFacts(ctx, row);
-  const words = readyWords(facts);
-  const doc = facts.agreement === "employee" ? "Offer letter" : "Contractor agreement";
-  return alertEmail({
+  if (followUp === "document" && !(facts.agreement && facts.agreementReady)) return { problem: "The role's document isn't ready any more, so the follow-up wasn't sent." };
+  const words = followUp === "document" ? documentWords(facts) : readyWords(facts);
+  const label = facts.agreement === "employee" ? "Offer letter" : "Contractor agreement";
+  const document = facts.agreement && facts.agreementId
+    ? { label, path: `/app/agreements/${facts.agreementId}?company=${company._id}`, status: facts.agreementReady ? "Draft ready for review. Nothing is signed or sent until you choose." : "Not ready yet" }
+    : null;
+  return recruiterReadyEmail({
     ...c,
-    eyebrow: "Recruiter",
     subject: words.headline,
     heading: words.headline,
     body: words.body,
-    tone: "info",
-    facts: [
-      { label: "Application", value: facts.linkLive ? facts.linkUrl : "Not published yet" },
-      ...(facts.agreement ? [{ label: doc, value: facts.agreementReady ? "Draft ready for review. Nothing is signed or sent until you choose." : "Not ready yet" }] : []),
-      { label: "Hiring inbox", value: facts.inboxConnected ? "Connected" : "Not connected yet" },
-    ],
-    note: "Nothing was sent to applicants. Recruiter asks you before it sends anything unless you chose otherwise.",
-    button: facts.linkLive ? { label: "Open Recruiter", path: "/app/agents/recruiter" } : { label: "Finish setting up Recruiter", path: "/app/recruiter-start" },
-    because: "Selestial sends this once, when the Recruiter setup you started has finished.",
+    applicationUrl: followUp === "document" ? null : facts.linkUrl,
+    document,
+    recruiterPath: row.status === "complete" ? `/app/agents/recruiter?company=${company._id}` : `/app/recruiter-start?company=${company._id}`,
+    finished: row.status === "complete",
+    inboxConnected: facts.inboxConnected,
+    because: followUp === "document" ? "you set up this role in Recruiter (sent once, when its document is ready)" : "you started this Recruiter setup (sent once when it finishes, and again only when you ask)",
   });
 }
 
@@ -978,7 +983,7 @@ async function build(ctx: MutationCtx, message: Doc<"messages">, company: Doc<"c
     case "activation_summary":
       return activation(ctx, company, "summary", notice.ref, c);
     case "recruiter_ready":
-      return recruiterReady(ctx, company, notice.ref, c);
+      return recruiterReady(ctx, company, notice.ref, c, typeof facts?.followUp === "string" ? facts.followUp : null);
     case "service_attention": {
       // Written from the incident as it is now: one that is already fixed sends nothing.
       const id = notice.ref ? ctx.db.normalizeId("incidents", notice.ref) : null;

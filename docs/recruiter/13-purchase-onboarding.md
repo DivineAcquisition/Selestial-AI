@@ -1,5 +1,8 @@
 # Recruiter purchase, onboarding and activation
 
+> December 19, 2026: card-check, role-document and setup-email repairs are described in
+> [14-activation-repairs.md](14-activation-repairs.md). Where the two differ, 14 is current.
+
 **A customer buys Recruiter, answers a short guided setup, and leaves with a working application link, a
 free prepared workforce agreement, a clear picture of Gmail, and Recruiter running. Every other agent stays
 visible as a locked upgrade, and the server refuses it everywhere.**

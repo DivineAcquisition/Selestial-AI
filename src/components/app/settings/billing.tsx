@@ -1,5 +1,6 @@
 "use client";
 
+import { CardCheckApproval } from "@/components/app/billing/card-check-approval";
 import { changes, included } from "@/components/app/billing/plan-diff";
 import { PlanChanges } from "@/components/app/billing/plan-changes";
 import { ContinueAfterUpgrade } from "@/components/app/billing/continue-after-upgrade";
@@ -813,14 +814,15 @@ export function IntentDialog({ intentId, onClose, openedByClick = true }: { inte
   const what = intent.kind === "messaging_top_up" ? `Add ${formatUnits(intent.quantity ?? 0)} to your messaging balance` : intent.kind === "top_up" ? `Add ${n(intent.quantity ?? 0)} credits` : intent.kind === "plan_change" ? (intent.planId === "recruiter" ? (intent.offer === "recruiter_intro" ? `Start Recruiter: ${money(RECRUITER_INTRO.firstMonthCents)} for your first month` : intent.offer === "recruiter_free" ? "Start Recruiter Free" : "Start Recruiter") : `Move to ${planName(intent.planId) ?? "the new plan"}`) : intent.kind === "cancel" ? "End the plan at renewal" : intent.kind === "uncancel" ? "Keep the plan" : "Billing portal";
   const purchase = intent.kind === "top_up" || intent.kind === "messaging_top_up" || intent.kind === "plan_change";
   const dueNow = preview ? money(preview.dueNowCents) : "";
-  const payLabel = intent.kind === "top_up" ? `Purchase credits · ${dueNow}` : intent.kind === "messaging_top_up" ? `Add funds · ${dueNow}` : intent.kind === "plan_change" ? (preview && preview.dueNowCents > 0 ? `Confirm ${intent.change?.fromName ? "upgrade" : "purchase"} · ${dueNow}` : "Confirm change") : "Confirm and pay";
+  const payLabel = intent.kind === "top_up" ? `Purchase credits · ${dueNow}` : intent.kind === "messaging_top_up" ? `Add funds · ${dueNow}` : intent.kind === "plan_change" ? (preview && preview.dueNowCents > 0 ? `Confirm ${intent.change?.fromName ? "upgrade" : "purchase"} · ${dueNow}` : intent.cardCheckDisclosure ? "Verify card and start" : "Confirm change") : "Confirm and pay";
   const card = intent.card?.details && intent.card.status === "valid" ? intent.card.details : null;
   return (
     <div role="dialog" aria-label={what} className="rounded-2xl border border-brand-500/40 bg-card p-4 sm:p-5">
       {purchase ? <p className="text-xs font-medium text-brand-600">Secure checkout</p> : null}
       <h3 className="text-base font-semibold text-strong">{what}</h3>
       {intent.stage === "previewing" || (intent.stage === "submitting" && !intent.problem) ? <p className="mt-1 text-sm text-muted-foreground">Asking billing…</p> : null}
-      {intent.stage === "checking_card" ? <p role="status" className="mt-1 text-sm text-strong">Checking your card with a $1.00 hold. It&apos;s released right away and you aren&apos;t charged for it.</p> : null}
+      {intent.stage === "checking_card" && intent.cardCheck?.status === "authenticating" ? <CardCheckApproval intentId={intentId} /> : null}
+      {intent.stage === "checking_card" && intent.cardCheck?.status !== "authenticating" ? <p role="status" className="mt-1 text-sm text-strong">Checking your card with a temporary $1.00 authorization. We request its release right away and you aren&apos;t charged for it.</p> : null}
       {intent.stage === "card_needed" ? (
         <div className="mt-2 grid gap-2 text-sm">
           <p role="status" className="text-strong">{intent.problem}</p>
@@ -850,7 +852,7 @@ export function IntentDialog({ intentId, onClose, openedByClick = true }: { inte
             </p>
           ) : null}
           <EarlyOfferConfirmNote early={intent.offer === "early"} offer={offer} />
-          {intent.kind === "plan_change" ? <p className="rounded-lg border border-brand-500/30 bg-brand-500/[0.06] px-3 py-2 text-strong">Every plan needs a card on file. Before your plan starts, we place a $1.00 hold on the card to check it and release it right away. You aren&apos;t charged for it.</p> : null}
+          {intent.kind === "plan_change" && intent.cardCheckDisclosure ? <p className="rounded-lg border border-brand-500/30 bg-brand-500/[0.06] px-3 py-2 text-strong">A card is needed to start. We&apos;ll place a temporary $1 authorization on your card and request its release right away. It&apos;s never charged, but your bank may show it as pending for a few days, and it may ask you to approve it.</p> : intent.kind === "plan_change" ? <p className="rounded-lg border border-brand-500/30 bg-brand-500/[0.06] px-3 py-2 text-strong">Every plan needs a card on file. Before your plan starts, we place a $1.00 hold on the card to check it and release it right away. You aren&apos;t charged for it.</p> : null}
           {intent.change && intent.change.fromName && intent.change.fromName !== intent.change.toName ? (
             <div className="grid grid-cols-2 gap-2">
               <div className="rounded-xl border border-border px-3 py-2">

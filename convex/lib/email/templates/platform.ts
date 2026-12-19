@@ -367,6 +367,51 @@ export function alertEmail(input: Recipient & {
   });
 }
 
+// ── Recruiter: the role's application and documents are ready ───────────────────────────────────
+
+/**
+ * The Owner's recap when Recruiter's setup for a role has finished, or the one follow-up when the role's document
+ * was finished later. The application's public address is written out as a real link (in the HTML and in the
+ * plain text), and the document link opens that exact document in that company after sign-in. Every line comes
+ * from the records as they are when it is written; nothing here says a link works unless it does.
+ */
+export function recruiterReadyEmail(input: Recipient & {
+  subject: string;
+  heading: string;
+  body: string;
+  /** The live application's public address. Null when it isn't live: then no link to it is written. */
+  applicationUrl: string | null;
+  /** The role's document, opened in the right company: /app/agreements/<id>?company=<companyId>. */
+  document: { label: string; path: string; status: string } | null;
+  /** The app page that finishes setup, or Recruiter itself. */
+  recruiterPath: string;
+  finished: boolean;
+  inboxConnected: boolean;
+  because: string;
+}): Email {
+  const doc = input.document;
+  return finish({
+    origin: input.origin,
+    subject: input.subject,
+    preheader: input.body,
+    blocks: [
+      eyebrow(`Recruiter · ${oneLine(input.companyName)}`),
+      title(input.heading),
+      lead(input.body),
+      facts([
+        { label: "Application", value: input.applicationUrl ?? "Not published yet" },
+        ...(doc ? [{ label: doc.label, value: doc.status }] : []),
+        { label: "Hiring inbox", value: input.inboxConnected ? "Connected" : "Not connected yet" },
+      ]),
+      input.applicationUrl ? action({ label: "Open your application", url: input.applicationUrl, showAddress: true }) : action({ label: input.finished ? "Open Recruiter" : "Finish setting up Recruiter", url: appLink(input.origin, input.recruiterPath) ?? "" }),
+      doc ? textLink({ label: `Review your ${doc.label.toLowerCase()}`, url: appLink(input.origin, doc.path) ?? "", before: "Signed-in members only:" }) : { html: "", text: "" },
+      input.applicationUrl ? textLink({ label: "Open Recruiter", url: appLink(input.origin, input.recruiterPath) ?? "" }) : { html: "", text: "" },
+      alert({ tone: "info", title: "Nothing was sent to applicants, and nothing is approved or signed. Recruiter asks you before it sends anything unless you chose otherwise." }),
+    ],
+    footer: memberFooter({ ...input, because: input.because }),
+  });
+}
+
 // ── Help & Support: a request the person sent Selestial Support ─────────────────────────────────
 
 /**

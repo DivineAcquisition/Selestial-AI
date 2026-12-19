@@ -37,7 +37,10 @@ const ROLE = {
   requiredAvailability: "Weekdays, 8am to 4pm.",
   responsibilities: "Clean clients' homes following each visit's checklist.",
   pay: { kind: "share" as const, shareBps: 5000 },
-  payFrequency: "Weekly, every Friday",
+  // A schedule from the list and an explicitly chosen governing state (docs/recruiter/14-activation-repairs.md):
+  // free-text schedules and the business address are no longer written into the agreement.
+  payFrequency: "weekly",
+  governingState: "TX",
 };
 
 async function throughRole(s: Awaited<ReturnType<typeof recruiterCompany>>) {
@@ -89,7 +92,7 @@ describe("Recruiter onboarding", () => {
     const agreements = await s.t.run((ctx) => ctx.db.query("agreements").collect());
     expect(agreements).toHaveLength(1);
     expect(agreements[0]).toMatchObject({ docType: "contractor_agreement", workflow: "draft", provenance: "unsigned", governingState: "TX" });
-    expect(agreements[0].terms).toMatchObject({ roleTitle: "House Cleaner", payBasis: "share of job price", payRateText: "50% of the job price", payFrequency: "Weekly, every Friday" });
+    expect(agreements[0].terms).toMatchObject({ roleTitle: "House Cleaner", payBasis: "share of job price", payRateText: "50% of the job price", payFrequency: "Weekly", governingState: "TX" });
     // The application has contact (with its own texting permission), location, experience, availability, a resume and getting to jobs.
     const form = (await s.t.run((ctx) => ctx.db.query("applicationForms").collect()))[0];
     const labels = form.draft.sections.flatMap((section) => section.fields.map((field) => field.id + ":" + field.label));
@@ -105,7 +108,8 @@ describe("Recruiter onboarding", () => {
     const s = await recruiterCompany();
     await s.as.mutation(api.recruiterOffer.enter, { companyId: s.companyId });
     await s.as.mutation(api.recruiterOnboarding.saveCompany, { companyId: s.companyId, name: "Bright Homes", timezone: "America/Chicago", state: "TX" });
-    const { pay: _pay, payFrequency: _f, ...noPay } = ROLE;
+    const { pay: _pay, payFrequency: _f, governingState: _g, ...noPay } = ROLE;
+    void _g;
     void _pay;
     void _f;
     await s.as.mutation(api.recruiterOnboarding.saveRole, { companyId: s.companyId, ...noPay, later: ["Pay"] });
