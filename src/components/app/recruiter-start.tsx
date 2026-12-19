@@ -163,7 +163,7 @@ export function RecruiterStart() {
             ) : null}
           </Card>
         ) : (
-          <Body state={state} owner={owner} busy={busy} cameForFree={cameForFree} onStart={() => void run(async () => { const id = await start({ companyId }); trackDemo("recruiter_checkout_started"); setIntentId(id); })} onStartRegular={() => void run(async () => { const id = await startRegular({ companyId }); trackDemo("recruiter_checkout_started", { price: "regular" }); setIntentId(id); })} onStartFree={() => void run(async () => { await startFree({ companyId }); trackDemo("recruiter_checkout_started", { price: "free" }); })} onContinue={() => state.openIntentId && setIntentId(state.openIntentId)} onRefresh={() => void confirming.checkNow()} />
+          <Body state={state} owner={owner} busy={busy} cameForFree={cameForFree} onStart={() => void run(async () => { const id = await start({ companyId }); trackDemo("recruiter_checkout_started"); setIntentId(id); })} onStartRegular={() => void run(async () => { const id = await startRegular({ companyId }); trackDemo("recruiter_checkout_started", { price: "regular" }); setIntentId(id); })} onStartFree={() => void run(async () => { const id = await startFree({ companyId }); trackDemo("recruiter_checkout_started", { price: "free" }); setIntentId(id); })} onContinue={(id) => { const next = id ?? state.openIntentId; if (next) setIntentId(next); }} onRefresh={() => void confirming.checkNow()} />
         )}
         <FormError message={error} />
       </main>
@@ -241,7 +241,7 @@ function Ready({ state }: { state: State }) {
   );
 }
 
-function Body({ state, owner, busy, cameForFree = false, onStart, onStartRegular, onStartFree, onContinue, onRefresh }: { state: State; owner: boolean; busy: boolean; cameForFree?: boolean; onStart: () => void; onStartRegular: () => void; onStartFree: () => void; onContinue: () => void; onRefresh: () => void }) {
+function Body({ state, owner, busy, cameForFree = false, onStart, onStartRegular, onStartFree, onContinue, onRefresh }: { state: State; owner: boolean; busy: boolean; cameForFree?: boolean; onStart: () => void; onStartRegular: () => void; onStartFree: () => void; onContinue: (id?: Id<"billingIntents">) => void; onRefresh: () => void }) {
   // Someone who came for Recruiter Free is never shown a paid start unless they choose to see one.
   const [paidChosen, setPaidChosen] = useState(false);
   if (state.plan === "essentials" || state.plan === "operate" || state.plan === "expand")
@@ -264,7 +264,14 @@ function Body({ state, owner, busy, cameForFree = false, onStart, onStartRegular
   if (state.startingFree)
     return (
       <Card title="Starting Recruiter Free">
-        <p>Billing is setting up your free plan. This takes a few seconds, and this page moves on by itself. Nothing is charged.</p>
+        <p>Billing is setting up your free plan. Every plan needs a card on file: we place a $1.00 hold to check it and release it right away. Nothing is charged, and this page moves on by itself.</p>
+        {state.freeIntentId && owner ? (
+          <div>
+            <Button variant="default" onClick={() => state.freeIntentId && onContinue(state.freeIntentId)}>
+              Continue
+            </Button>
+          </div>
+        ) : null}
       </Card>
     );
   if (state.processing)
@@ -273,7 +280,7 @@ function Body({ state, owner, busy, cameForFree = false, onStart, onStartRegular
         <p>There’s no need to buy again. Recruiter turns on as soon as billing confirms the payment; this page updates by itself.</p>
         <div className="flex flex-wrap gap-3">
           {state.openIntentId && owner ? (
-            <Button variant="default" onClick={onContinue}>
+            <Button variant="default" onClick={() => onContinue()}>
               Continue the purchase
             </Button>
           ) : null}

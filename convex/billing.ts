@@ -23,7 +23,7 @@ import { offerFor, onAccountSynced, releasePlace, reservePlace } from "./lib/bil
 import { returnAllowance } from "./lib/billing/allowance";
 import { HOLD_MS, noteExecution } from "./lib/billing/executions";
 import { changedOfferWords, offerKey, operateOffer, sameOffer } from "./lib/billing/operateOffer";
-import { latestCardCheck, openTrialCardCheck } from "./billingCardCheck";
+import { CARD_WAIT_MS, cardCheckRequired, latestCardCheck, resumeCardWaits } from "./billingCardCheck";
 import { openTeamSetup } from "./teamSetup";
 import { remaining as remainingRenewals } from "./lib/billing/retention";
 import { introFor, onRecruiterSynced, recruiterCredits, releaseIntro, reserveIntro } from "./lib/demo/intro";
@@ -300,8 +300,8 @@ export const storeAccount = internalMutation({
     await usageAlerts(ctx, account);
     if (billingState().connected) await maybeAutoTopUp(ctx, account, projection, now);
     await closePaidIntents(ctx, args.companyId, args.env, projection, rawInvoices, now);
-    // The trial's card gets a $1.00 hold, released at once; a declined card ends the trial (convex/billingCardCheck.ts).
-    if (billingState().connected) await openTrialCardCheck(ctx, { companyId: args.companyId, env: args.env, projection, stripeCustomerId: account.stripeCustomerId ?? null, now });
+    // A plan start that was waiting for a card goes on to its $1.00 check once the card is here (convex/billingCardCheck.ts).
+    if (billingState().connected) await resumeCardWaits(ctx, { companyId: args.companyId, env: args.env, account, now });
     if (billingState().connected) await subscriptionNotices(ctx, args.companyId, args.env, before, projection, now);
     // A trial counts only once Autumn itself shows it running. Opening the payment page does not.
     if (billingState().connected && projection.plan && projection.subscription.trialEndsAt) {
@@ -912,6 +912,20 @@ export const runIntent = internalAction({
       return answered("awaiting_confirmation", { preview: JSON.stringify(preview), ...(intent.problem ? { problem: intent.problem } : {}) });
     }
     if (intent.stage !== "submitting") return;
+    // Every plan start, free ones included, needs a card on file that takes a $1.00 hold, released at once, before
+    // Autumn attaches anything (convex/billingCardCheck.ts). A move down at renewal charges nothing now and isn't checked.
+    // A purchase sent again because its answer was lost was checked before it was first sent.
+    if (intent.kind === "plan_change" && !downgrade && !(intent.attempts ?? 0) && cardCheckRequired(intent.env)) {
+      const gate = await ctx.runMutation(internal.billingCardCheck.gate, { intentId: intent._id });
+      if (gate.kind === "stop") return;
+      if (gate.kind === "fail") return answered("failed", { problem: gate.problem });
+      if (gate.kind === "card_needed") {
+        // Autumn's hosted add-card page, returning here. Without it the Owner still has Selestial's own card form.
+        const page = await setupPayment(customerId, returnUrl);
+        await ctx.runMutation(internal.billingCardCheck.waitForCard, { intentId: intent._id, expired: gate.expired, ...(page.kind === "ok" ? { url: page.data.url } : {}) });
+        return;
+      }
+    }
     const answer = await attach(body, `intent:${intent._id}`);
     if (answer.kind === "ok") {
       // Plans and credits count only once Autumn reports them; the sync below, or the webhook, does that.
@@ -1350,7 +1364,7 @@ export const planAndUsage = ownerQuery({
       })(),
       topUps: { packs: (isFreeAutumnPlan(account?.autumnPlanId) ? [] : topUpPacks()).map((pack) => ({ credits: pack.credits, priceCents: pack.priceCents, bonusPercent: pack.bonusPercent })), validity: "Purchased credits are used after the month's included credits run out. They do not reset or expire on a date, and can be used only while the company has an active plan.", consumption: "Included credits first, then purchased credits." },
       // A purchase still in progress is reopened for the Owner, unless they closed it or it has sat untouched for half an hour.
-      pendingIntent: intents.find((row) => (row.stage === "previewing" || row.stage === "awaiting_confirmation" || row.stage === "submitting" || row.stage === "payment_needed") && row.dismissedAt === undefined && now - row.updatedAt < 30 * MINUTE)?._id ?? null,
+      pendingIntent: intents.find((row) => (row.stage === "previewing" || row.stage === "awaiting_confirmation" || row.stage === "card_needed" || row.stage === "checking_card" || row.stage === "submitting" || row.stage === "payment_needed") && row.dismissedAt === undefined && now - row.updatedAt < (row.stage === "card_needed" ? CARD_WAIT_MS : 30 * MINUTE))?._id ?? null,
     };
   },
 });

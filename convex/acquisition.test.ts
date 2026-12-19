@@ -123,6 +123,7 @@ describe("Selestial's acquisition tracking", () => {
   });
   afterEach(() => {
     vi.useRealTimers();
+    vi.unstubAllEnvs();
     for (const key of ["STRIPE_BILLING_WEBHOOK_SECRET", "STRIPE_SECRET_KEY", "META_PIXEL_ID", "META_CONVERSIONS_API_ACCESS_TOKEN", "META_CONVERSIONS_API_ENABLED", "META_TEST_EVENT_CODE"]) delete process.env[key];
     setStripeTransportForTests(null);
     setMetaTransportForTests(null);
@@ -354,6 +355,8 @@ describe("Selestial's acquisition tracking", () => {
     });
 
     it("records InitiateCheckout once when a real payment page opens, and an abandoned checkout is never a purchase", async () => {
+      // About the checkout event only: the $1.00 card check before a plan starts is billingCardCheck.test.ts's.
+      vi.stubEnv("PLAN_CARD_CHECK", "off");
       const { t, as, companyId } = await paying("owner-co");
       billing.seed(companyId, { plan: null, cardOnFile: false });
       await t.action(internal.billing.syncCompany, { companyId });
