@@ -6,7 +6,7 @@
  * this file only describes it. docs/website/00-refresh-audit.md lists the claims held back.
  */
 import { ACTIONS, PERSON_ONLY } from "../../../convex/lib/permissionCatalog";
-import { BONUS_AGENTS, INCLUDED_AGENTS, PLAN_FACTS, agentDisplayName, listNames, type AgentId as CatalogAgentId } from "./catalog";
+import { ALL_AGENTS, BONUS_AGENTS, INCLUDED_AGENTS, PLAN_FACTS, agentDisplayName, listNames, type AgentId as CatalogAgentId } from "./catalog";
 
 export const TAGLINE = "AI office team for cleaning companies.";
 
@@ -56,6 +56,9 @@ export const HOME_SECTIONS = {
   final: "early-access",
 } as const;
 
+const numberWord = (count: number) => ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"][count] ?? String(count);
+const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
 export const HERO = {
   eyebrow: "For cleaning company owners",
   headline: "An AI office team for your cleaning business.",
@@ -64,7 +67,7 @@ export const HERO = {
   primaryCta: PRIMARY_CTA.short,
   primaryNote: "Bring a real job or quote.",
   secondaryCta: "Try the demo",
-  trust: "You set the prices and decide what needs your approval.",
+  trust: `${capitalized(numberWord(ALL_AGENTS.length))} agents. You set the prices and decide what needs your approval.`,
   /** The small label above the headline: the early-user bonus agent, from the billing catalog. */
   badge: {
     label: "Early-user bonus",
