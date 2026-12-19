@@ -9,7 +9,7 @@ import { actionDef, PERSON_ONLY } from "../../../convex/lib/permissionCatalog";
 import { AGENT_PAGE_IDS, AGENT_PAGES } from "./agent-pages";
 import { ALL_AGENTS, availabilityOf, BONUS_AGENTS, DEPARTMENT_VIEWS, INCLUDED_AGENTS, planLine } from "./catalog";
 import * as content from "./content";
-import { AGENT_SUMMARY, ANNOUNCEMENT, CONTROL, COORDINATION, DEMO, FAQ, FOOTER, HERO, HERO_JOB, LEVEL_WORDS, PRICING, TEAM, WEEKLY } from "./content";
+import { AGENT_SUMMARY, ANNOUNCEMENT, CONTROL, COORDINATION, DEMO, FAQ, FOOTER, HERO, HERO_JOB, LEVEL_WORDS, PRICING, SETUP, TEAM, WEEKLY } from "./content";
 import { SCENARIOS } from "./scenarios";
 
 const dollars = (cents: number) => `$${cents / 100}`;
@@ -177,6 +177,14 @@ describe("the announcement and the hero label", () => {
     // Above the band a discount can only ever wait for a person.
     expect(actionDef("sales.discount_out_of_band")!.ceiling).toBe("propose");
     expect(CONTROL.decision.example).toMatch(/nothing is sent/i);
+  });
+});
+
+describe("who connects the tools", () => {
+  it("names exactly the plans where our team connects them (the Owner's answer, Dec 19, 2026)", () => {
+    expect(SETUP.assisted).toEqual(["Operate", "Expand", "Enterprise"]);
+    expect(SETUP.lead).toContain(`On ${SETUP.assisted[0]}, ${SETUP.assisted[1]} and ${SETUP.assisted[2]}, our team connects your tools`);
+    expect(SETUP.lead).not.toMatch(/Recruiter/);
   });
 });
 

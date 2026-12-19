@@ -40,11 +40,12 @@ const footerLinks = FOOTER_COLUMNS.flatMap((column) => column.links.map((link) =
 
 describe("navigation and footer links", () => {
   it("have the menus the brief names, in order", () => {
-    expect(SITE_NAV.menus.map((menu) => menu.label)).toEqual(["How it works", "AI team", "Resources"]);
+    // The Owner kept Integrations as its own menu (Dec 19, 2026).
+    expect(SITE_NAV.menus.map((menu) => menu.label)).toEqual(["How it works", "AI team", "Integrations", "Resources"]);
     expect(SITE_NAV.pricing.label).toBe("Pricing");
-    // The old Integrations menu's links live under How it works.
-    const howItWorks = SITE_NAV.menus.find((menu) => menu.id === "platform")!.columns.flatMap((column) => column.items.map((item) => item.href));
-    for (const href of ["/integrations", `/#${HOME_SECTIONS.connections}`, `/#${HOME_SECTIONS.setup}`, `/#${HOME_SECTIONS.demo}`, `/#${HOME_SECTIONS.control}`]) expect(howItWorks).toContain(href);
+    const hrefs = (id: string) => SITE_NAV.menus.find((menu) => menu.id === id)!.columns.flatMap((column) => column.items.map((item) => item.href));
+    for (const href of [`/#${HOME_SECTIONS.demo}`, `/#${HOME_SECTIONS.control}`, `/#${HOME_SECTIONS.results}`, `/#${HOME_SECTIONS.platform}`]) expect(hrefs("platform")).toContain(href);
+    for (const href of ["/integrations", `/#${HOME_SECTIONS.connections}`, `/#${HOME_SECTIONS.setup}`]) expect(hrefs("integrations")).toContain(href);
     expect(SITE_NAV.menus.find((menu) => menu.id === "agents")!.columns.map((column) => column.title)).toEqual(["Growth", "Operations", "Team"]);
     const resources = SITE_NAV.menus.find((menu) => menu.id === "resources")!.columns.flatMap((column) => column.items.map((item) => item.label));
     for (const label of ["Using Selestial", "Walkthroughs", "Developers", "What’s new", "Help"]) expect(resources).toContain(label);

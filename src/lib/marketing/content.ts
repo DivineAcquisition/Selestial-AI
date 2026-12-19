@@ -416,7 +416,9 @@ export const INTEGRATIONS = {
 export const SETUP = {
   id: HOME_SECTIONS.setup,
   headline: "Start with one job you’d like to hand off.",
-  lead: "You set Selestial up yourself, one task at a time. It asks only what that task needs. On a call, we can walk through it with you.",
+  lead: "Start with one task. Selestial asks only what that task needs. On Operate, Expand and Enterprise, our team connects your tools for you.",
+  /** Who connects the tools: the Owner's answer (Dec 19, 2026). Our team does it on these plans; the standalone Recruiter offer is self-serve. */
+  assisted: ["Operate", "Expand", "Enterprise"],
   /** The three things an owner does first: the five stages in convex/lib/setup/path.ts, folded to the ones they act on. */
   first: [
     { stage: "outcome", title: "Choose a task", body: "Following up on quotes, covering call-outs, hiring or bringing customers back." },

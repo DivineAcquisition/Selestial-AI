@@ -19,7 +19,7 @@ export type NavIcon = "play" | "team" | "platform" | "control" | "plug" | "prici
 export type NavItem = { href: string; label: string; description: string; icon?: NavIcon; agent?: AgentPageId; badge?: string };
 
 export type NavMenu = {
-  id: "agents" | "platform" | "resources";
+  id: "agents" | "platform" | "integrations" | "resources";
   label: string;
   /** Home sections that mark this menu as the one being read. */
   sections: string[];
@@ -40,23 +40,14 @@ export const SITE_NAV: { menus: NavMenu[]; pricing: { href: string; label: strin
     {
       id: "platform",
       label: "How it works",
-      sections: [HOME_SECTIONS.demo, HOME_SECTIONS.control, HOME_SECTIONS.results, HOME_SECTIONS.platform, HOME_SECTIONS.setup, HOME_SECTIONS.connections],
+      sections: [HOME_SECTIONS.demo, HOME_SECTIONS.control, HOME_SECTIONS.results, HOME_SECTIONS.platform],
       columns: [
         {
-          title: "See it",
           items: [
             { href: `/#${HOME_SECTIONS.demo}`, label: "Try the demo", description: "Pick a message and see what Selestial does with it. Fictional records.", icon: "play" },
             { href: `/#${HOME_SECTIONS.control}`, label: "What still needs you", description: "You set the rules; discounts and exceptions come to you.", icon: "control" },
             { href: `/#${HOME_SECTIONS.results}`, label: "Your weekly summary", description: "What got booked, what got covered and what’s waiting.", icon: "platform" },
             { href: `/#${HOME_SECTIONS.platform}`, label: "The workspace", description: "Services, booking, inbox, cleaners, schedule and money.", icon: "platform" },
-          ],
-        },
-        {
-          title: "Set it up",
-          items: [
-            { href: `/#${HOME_SECTIONS.setup}`, label: "Getting set up", description: "Start with one task; migration is scoped separately.", icon: "setup" },
-            { href: `/#${HOME_SECTIONS.connections}`, label: "Featured integrations", description: "Email, calendar, texting, payments and HighLevel.", icon: "plug" },
-            { href: INTEGRATIONS_PATH, label: "All integrations", description: "What connects, what agents do with it, and what stays in your tool.", icon: "plug" },
           ],
         },
       ],
@@ -71,6 +62,20 @@ export const SITE_NAV: { menus: NavMenu[]; pricing: { href: string; label: strin
         items: department.agents.map((agent) => agentItem(agent.id, agent.availability.kind === "early_bonus" ? "Early bonus" : undefined)),
       })),
       footer: { href: "/agents", label: "Meet every agent" },
+    },
+    {
+      id: "integrations",
+      label: "Integrations",
+      sections: [HOME_SECTIONS.connections, HOME_SECTIONS.setup],
+      columns: [
+        {
+          items: [
+            { href: INTEGRATIONS_PATH, label: "All integrations", description: "What connects, what agents do with it, and what stays in your tool.", icon: "plug" },
+            { href: `/#${HOME_SECTIONS.connections}`, label: "Featured integrations", description: "Email, calendar, texting, payments and HighLevel.", icon: "plug" },
+            { href: `/#${HOME_SECTIONS.setup}`, label: "Getting set up", description: "Start with one task. On Operate, Expand and Enterprise, our team connects your tools.", icon: "setup" },
+          ],
+        },
+      ],
     },
     {
       id: "resources",
