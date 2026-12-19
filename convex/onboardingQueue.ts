@@ -9,7 +9,7 @@
  */
 import { v } from "convex/values";
 
-import type { Id } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import { owned } from "./lib/access";
 import { companyQuery, managerQuery } from "./lib/builders";
 import { effectWords } from "./lib/cleaners/draft";
@@ -23,6 +23,22 @@ import { cleanersSettings, resolveFor } from "./lib/cleaners/settings";
 import { isManager } from "./lib/roles";
 
 export type QueueGroup = "office_review" | "changes_requested" | "cleaner_action" | "complete";
+
+export type QueueRow = {
+  cleanerId: Id<"cleaners">;
+  name: string;
+  engagement: string;
+  status: Doc<"cleaners">["status"];
+  group: QueueGroup;
+  progress: { done: number; total: number };
+  nextStep: string | null;
+  reason: string;
+  officeTasks: string[];
+  lastActivity: number;
+  issues: { allWork: string[]; service: { label: string; services: string[] }[]; payOnly: string[] };
+  eligibleForWork: boolean;
+  remindable: boolean;
+};
 
 export const GROUP_WORDS: Record<QueueGroup, { title: string; body: string }> = {
   office_review: { title: "Office review", body: "Something they sent is waiting for a person, or a step only the office can record is open." },
@@ -40,17 +56,19 @@ export const queue = companyQuery({
     const facts = await companyFacts(ctx, ctx.company);
     const cleaners = (await companyCleaners(ctx, ctx.companyId)).filter((c) => c.status !== "ended");
     const manager = isManager(ctx.role);
-    const rows = [];
+    const rows: QueueRow[] = [];
     let capped = false;
+    let counted = 0;
     for (const cleaner of cleaners) {
       const readiness = readinessOf(cleaner, facts, ctx.company, args.asOf);
       const unmet = readiness.requirements.filter((view) => !view.met);
       // Active people with nothing open are not onboarding: they are not in the queue.
       if (cleaner.status !== "onboarding" && unmet.length === 0) continue;
-      if (rows.length >= QUEUE_CAP) {
+      if (counted >= QUEUE_CAP) {
         capped = true;
         break;
       }
+      counted += 1;
       const own = rulesFor(cleaner, facts.versions);
       const reqRows = facts.requirements.get(cleaner._id) ?? [];
       const g = await journeyWith(ctx, ctx.company, cleaner, { readiness, ...own }, args.asOf);

@@ -24,6 +24,8 @@
  * POST /webhooks/google/calendar  Calendar push notifications, checked against each channel's own secret token.
  * POST /webhooks/google/pubsub    Gmail and Business Profile notifications through Pub/Sub, with Google's signed OIDC token.
  * POST /webhooks/google/leads     Google Ads lead form leads, with the company's lead key.
+ * POST /webhooks/pay-release-test  the test payout provider's events (development only). Refused unless
+ *                               PAY_RELEASE_TEST_ADAPTER is "on" and signed with PAY_RELEASE_TEST_WEBHOOK_SECRET.
  * POST /notify/unsubscribe       a mail program's own Unsubscribe button on a notice (List-Unsubscribe-Post), with the signed token.
  * GET  /notify/unsubscribe       the same address opened in a browser: sent on to the app's page, which asks first.
  * POST /prospector/unsubscribe   the Unsubscribe button on a Prospector email (List-Unsubscribe-Post), with the thread's key.
@@ -80,6 +82,7 @@ import { verifySignature } from "./lib/quo/api";
 import { fileRequestValid as supportFileRequestValid, opensInline } from "./lib/support/attachments";
 import { fileResponse } from "./lib/files/intake";
 import { checkRoute as checkSandboxAi, recordRoute as recordSandboxAi } from "./sandboxAi";
+import { testWebhook as payReleaseTestWebhook } from "./payRelease";
 
 const http = httpRouter();
 
@@ -119,6 +122,8 @@ const unsubscribeRoute = oneClickUnsubscribe({
   },
   page: (token) => `${siteOrigin()}/n/unsubscribe#${token}`,
 });
+// Team Pay's test payout provider (convex/payRelease.ts). No live provider exists; see that file.
+http.route({ path: "/webhooks/pay-release-test", method: "POST", handler: payReleaseTestWebhook });
 http.route({ path: "/notify/unsubscribe", method: "POST", handler: unsubscribeRoute });
 http.route({ path: "/notify/unsubscribe", method: "GET", handler: unsubscribeRoute });
 

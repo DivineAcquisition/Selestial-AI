@@ -176,6 +176,16 @@ export const invoiceTotalsValidator = v.object({
 });
 export type InvoiceTotals = typeof invoiceTotalsValidator.type;
 
+/**
+ * Where a provider payout stands. reserved: approved and held for it, not sent. submitted: the provider took it.
+ * uncertain: the answer was lost; it is looked up before anything is sent again. not_found: looked up and the
+ * provider has no record, so it may be released or sent again with the same key. arrived: the provider says it
+ * reached the bank (the Owner still confirms receipt). failed and returned: not paid; the jobs are owed again.
+ */
+export const PAYOUT_STATES = ["reserved", "submitted", "uncertain", "not_found", "arrived", "failed", "returned", "canceled"] as const;
+export type PayoutState = (typeof PAYOUT_STATES)[number];
+export const payoutStateValidator = v.union(...PAYOUT_STATES.map((s) => v.literal(s)));
+
 export const financeTables = {
   /** The company's invoice settings. One row per company; absent means the defaults in code. */
   financeSettings: defineTable({
@@ -638,10 +648,127 @@ export const financeTables = {
     clientKey: v.string(),
     createdAt: v.number(),
     updatedAt: v.number(),
+    /** The release batch this payment was reviewed in (convex/payRelease.ts). Absent for a payment recorded on its own. */
+    batchId: v.optional(v.id("payReleaseBatches")),
+    /**
+     * Sent through a payout provider rather than paid outside Selestial. Only the test adapter exists: no live
+     * provider can send a company's money to its cleaners today (docs/cleaners/02-onboarding-and-release.md).
+     * `operationKey` is fixed before any call and used for every try, so a retry can never pay twice.
+     */
+    provider: v.optional(
+      v.object({
+        adapter: v.literal("test"),
+        operationKey: v.string(),
+        state: payoutStateValidator,
+        ref: v.optional(v.string()),
+        failure: v.optional(v.string()),
+        submittedAt: v.optional(v.number()),
+        lastCheckedAt: v.optional(v.number()),
+        arrivedAt: v.optional(v.number()),
+        history: v.array(v.object({ at: v.number(), state: payoutStateValidator, words: v.string() })),
+      }),
+    ),
   })
     .index("by_company_status", ["companyId", "status", "createdAt"])
     .index("by_company_cleaner", ["companyId", "cleanerId", "createdAt"])
-    .index("by_company_clientKey", ["companyId", "clientKey"]),
+    .index("by_company_clientKey", ["companyId", "clientKey"])
+    .index("by_operation", ["provider.operationKey"]),
+
+  /**
+   * A pause on paying a contractor: everything owed to them, or named jobs (a disputed amount always names its
+   * jobs, so the rest stays payable). The amount stays owed. Only a person creates one, with a reason, who
+   * reviews it and when. Releasing it never selects anything for payment: the Owner chooses again.
+   */
+  payHolds: defineTable({
+    companyId: v.id("companies"),
+    cleanerId: v.id("cleaners"),
+    earningIds: v.array(v.id("earnings")),
+    category: v.union(v.literal("disputed_amount"), v.literal("verification"), v.literal("other")),
+    reason: v.string(),
+    reviewerId: v.id("members"),
+    /** The day it must be looked at again, on the company's clock. */
+    reviewOn: v.string(),
+    status: v.union(v.literal("active"), v.literal("released")),
+    createdBy: v.id("members"),
+    createdAt: v.number(),
+    released: v.optional(v.object({ at: v.number(), by: v.id("members"), note: v.string() })),
+  })
+    .index("by_company_status", ["companyId", "status"])
+    .index("by_company_cleaner", ["companyId", "cleanerId"]),
+
+  /** One reviewed release: the recipients and amounts exactly as the Owner approved them, and how they are paid. */
+  payReleaseBatches: defineTable({
+    companyId: v.id("companies"),
+    route: v.union(v.literal("outside"), v.literal("test_provider")),
+    period: v.object({ from: v.string(), to: v.string() }),
+    recipients: v.array(v.object({ cleanerId: v.id("cleaners"), paymentId: v.id("teamPayments"), amountCents: v.number(), operationKey: v.string() })),
+    totalCents: v.number(),
+    feesCents: v.number(),
+    currency: v.literal("usd"),
+    /** When it is to be submitted (not when money arrives). */
+    scheduledFor: v.number(),
+    approvedBy: v.id("members"),
+    approvedAt: v.number(),
+    bindsTo: v.string(),
+    clientKey: v.string(),
+    status: v.union(v.literal("scheduled"), v.literal("submitted"), v.literal("canceled")),
+    canceled: v.optional(v.object({ at: v.number(), by: v.id("members"), reason: v.string() })),
+  })
+    .index("by_company_clientKey", ["companyId", "clientKey"])
+    .index("by_company_approved", ["companyId", "approvedAt"]),
+
+  /** When the Owner wants to be reminded to review and pay the team. A reminder never submits anything. */
+  payReleaseSettings: defineTable({
+    companyId: v.id("companies"),
+    cadence: v.union(v.literal("manual"), v.literal("once"), v.literal("weekly"), v.literal("biweekly")),
+    /** For once: the day. For weekly and biweekly: the first review day, which fixes the weekday and the fortnight. */
+    startOn: v.optional(v.string()),
+    /** Local time of day, "HH:MM". */
+    time: v.string(),
+    /** The last review day a reminder was opened for, so it is opened once. */
+    remindedFor: v.optional(v.string()),
+    updatedBy: v.id("members"),
+    updatedAt: v.number(),
+  }).index("by_company", ["companyId"]),
+
+  /** A reminder to review team pay, shown in Team Pay until the Owner reviews or dismisses it. */
+  payReleaseReminders: defineTable({
+    companyId: v.id("companies"),
+    reviewOn: v.string(),
+    period: v.object({ from: v.string(), to: v.string() }),
+    status: v.union(v.literal("open"), v.literal("done")),
+    createdAt: v.number(),
+    doneAt: v.optional(v.number()),
+  }).index("by_company_status", ["companyId", "status"]),
+
+  /** Provider notifications already applied, by their own id, so a repeated one changes nothing. */
+  payProviderEvents: defineTable({
+    companyId: v.id("companies"),
+    eventId: v.string(),
+    operationKey: v.string(),
+    type: v.string(),
+    receivedAt: v.number(),
+  }).index("by_event", ["eventId"]),
+
+  /**
+   * The deterministic test payout provider: what it was asked to send, keyed by the operation key (its
+   * idempotency key, kept forever, so a lookup after any delay finds it), and per-recipient scenarios for tests.
+   * No money exists here.
+   */
+  testPayouts: defineTable({
+    companyId: v.id("companies"),
+    operationKey: v.string(),
+    cleanerId: v.id("cleaners"),
+    amountCents: v.number(),
+    ref: v.string(),
+    state: payoutStateValidator,
+    createdAt: v.number(),
+  }).index("by_key", ["operationKey"]),
+  testPayoutScenarios: defineTable({
+    companyId: v.id("companies"),
+    cleanerId: v.id("cleaners"),
+    scenario: v.union(v.literal("succeed"), v.literal("reject"), v.literal("timeout"), v.literal("lost")),
+  }).index("by_company_cleaner", ["companyId", "cleanerId"]),
 
   /**
    * A tip for a job's cleaners: added by the customer on the pay page (counted once the card payment is
