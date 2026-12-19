@@ -412,6 +412,7 @@ import type * as lib_chat_work from "../lib/chat/work.js";
 import type * as lib_cleaners_attention from "../lib/cleaners/attention.js";
 import type * as lib_cleaners_coaching from "../lib/cleaners/coaching.js";
 import type * as lib_cleaners_crewOptions from "../lib/cleaners/crewOptions.js";
+import type * as lib_cleaners_draft from "../lib/cleaners/draft.js";
 import type * as lib_cleaners_duplicates from "../lib/cleaners/duplicates.js";
 import type * as lib_cleaners_enroll from "../lib/cleaners/enroll.js";
 import type * as lib_cleaners_followUps from "../lib/cleaners/followUps.js";
@@ -1709,6 +1710,7 @@ declare const fullApi: ApiFromModules<{
   "lib/cleaners/attention": typeof lib_cleaners_attention;
   "lib/cleaners/coaching": typeof lib_cleaners_coaching;
   "lib/cleaners/crewOptions": typeof lib_cleaners_crewOptions;
+  "lib/cleaners/draft": typeof lib_cleaners_draft;
   "lib/cleaners/duplicates": typeof lib_cleaners_duplicates;
   "lib/cleaners/enroll": typeof lib_cleaners_enroll;
   "lib/cleaners/followUps": typeof lib_cleaners_followUps;

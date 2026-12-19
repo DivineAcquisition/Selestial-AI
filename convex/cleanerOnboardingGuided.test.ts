@@ -17,6 +17,12 @@ import { ANSWERS, indeedApplication, MONDAY_10AM, setup as hiringSetup, submitte
 const DAY = 24 * 60 * 60 * 1000;
 const settle = (t: T) => t.finishAllScheduledFunctions(vi.runAllTimers);
 const tokenOf = (url: string) => url.split("/c/portal/")[1];
+
+/** The Owner applies the published version to everyone on an earlier one, exactly as previewed. */
+async function applyAll(s: { as: ReturnType<T["withIdentity"]>; companyId: Id<"companies"> }) {
+  const preview = await s.as.query(api.onboardingSetup.applyPreview, { companyId: s.companyId });
+  if (preview.people.length) await s.as.mutation(api.onboardingSetup.applyToExisting, { companyId: s.companyId, cleanerIds: preview.people.map((p) => p.cleanerId), bindsTo: preview.bindsTo });
+}
 const TAX_KEY = btoa(String.fromCharCode(...Array.from({ length: 32 }, (_, i) => (i * 7 + 3) % 256)));
 
 beforeEach(() => {
@@ -259,6 +265,12 @@ describe("the guided cleaner onboarding", () => {
       const later = { ...edited, jobGuide: { ...edited.jobGuide, sections: [...edited.jobGuide.sections, { title: "Keys", body: "Return client keys the same day." }] } };
       await s.as.mutation(api.onboardingSetup.saveDraft, { companyId: s.companyId, content: later });
       await s.as.mutation(api.onboardingSetup.publish, { companyId: s.companyId, again: ["job_day"] });
+      // Publishing reaches people joining from now on. Rosa was already onboarding: she keeps her version until the
+      // Owner applies the new one to her on purpose, with its effect shown first.
+      expect((await stepStates(s, second.token)).job_day).toBe("done");
+      const preview = await s.as.query(api.onboardingSetup.applyPreview, { companyId: s.companyId });
+      expect(preview.people).toEqual([expect.objectContaining({ cleanerId: s.cleanerId, again: ["How your jobs work"], from: 0, work: "unchanged" })]);
+      await s.as.mutation(api.onboardingSetup.applyToExisting, { companyId: s.companyId, cleanerIds: [s.cleanerId], bindsTo: preview.bindsTo });
       expect(await stepStates(s, second.token)).toMatchObject({ job_day: "todo", policies: "todo" });
       const profile = await s.as.query(api.cleanerProfile.profile, { companyId: s.companyId, cleanerId: s.cleanerId, asOf: Date.now() });
       expect(profile.readiness.blockers.map((row) => row.key)).toContain("job_day");
@@ -335,6 +347,7 @@ describe("the guided cleaner onboarding", () => {
       const current = (await s.as.query(api.onboardingSetup.get, { companyId: s.companyId })).published.content;
       await s.as.mutation(api.onboardingSetup.saveDraft, { companyId: s.companyId, content: { ...current, training: { modules: [{ key: "welcome", title: "Welcome video", kind: "video", required: true, videoUrl: "https://videos.example.com/welcome.mp4" }] } } });
       await s.as.mutation(api.onboardingSetup.publish, { companyId: s.companyId, again: [] });
+      await applyAll(s);
       const { token } = await portalFor(s);
       await s.t.mutation(api.cleanerOnboarding.startModule, { token, moduleKey: "welcome" });
       // Jumping to the end right away is not watching it.
@@ -369,8 +382,11 @@ describe("the guided cleaner onboarding", () => {
     const content = (await s.as.query(api.onboardingSetup.get, { companyId: s.companyId })).published.content;
     await s.as.mutation(api.onboardingSetup.saveDraft, { companyId: s.companyId, content: { ...content, supplies: { ...content.supplies, rule: "required_for_visit" } } });
     await s.as.mutation(api.onboardingSetup.publish, { companyId: s.companyId, again: [] });
+    // Ana was already working: the new rule reaches her only when the Owner applies the version to her.
+    expect((await eligible("a2")).candidates.map((row) => row.name)).toContain("Ana Ruiz");
+    await applyAll(s);
     // Required for the visit: a standard clean needs a vacuum she said she does not have.
-    const held = await eligible("a2");
+    const held = await eligible("a3");
     expect(held.candidates.map((row) => row.name)).not.toContain("Ana Ruiz");
     expect(JSON.stringify(held.excluded)).toContain("supplies for this visit (vacuum with attachments)");
   });
