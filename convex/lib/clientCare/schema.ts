@@ -27,10 +27,9 @@ export const careCategoryValidator = literals(CARE_CATEGORIES);
  * the reason kept separately so the screen can say it. resolved: the outcome is on the record and the client
  * was told. closed_no_action: closed for a stated reason (a duplicate, nothing to do, the client withdrew it).
  */
-export const REQUEST_STATUSES = ["new", "in_progress", "waiting_customer", "waiting_team", "waiting_owner", "resolved", "closed_no_action"] as const;
-export type RequestStatus = (typeof REQUEST_STATUSES)[number];
+export { OPEN_STATUSES, REQUEST_STATUSES, type RequestStatus } from "./requestStatus";
+import { REQUEST_STATUSES } from "./requestStatus";
 export const requestStatusValidator = literals(REQUEST_STATUSES);
-export const OPEN_STATUSES: readonly RequestStatus[] = ["new", "in_progress", "waiting_customer", "waiting_team", "waiting_owner"];
 
 export const URGENCIES = ["normal", "high", "urgent"] as const;
 export type Urgency = (typeof URGENCIES)[number];
