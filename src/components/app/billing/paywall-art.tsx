@@ -111,7 +111,7 @@ export function PaywallArt({
         // In a dialog the panel sits flat on the dialog's own surface; on a page it is its own card.
         compact
           ? "grid"
-          : "grid gap-4 rounded-2xl bg-gradient-to-b from-[#FCFBFF] to-[#F7F5FC] p-3 text-[#100D1C] ring-1 ring-[#7B57FA]/15 md:grid-cols-[1.05fr_0.95fr] dark:from-[#0C0A1E] dark:to-[#0A0918] dark:text-white dark:ring-white/10",
+          : "grid gap-4 rounded-2xl bg-gradient-to-b from-[#FCFBFF] to-[#F7F5FC] p-3 text-[#100D1C] [clip-path:inset(0_round_1rem)] ring-1 ring-[#7B57FA]/15 md:grid-cols-[1.05fr_0.95fr] dark:from-[#0C0A1E] dark:to-[#0A0918] dark:text-white dark:ring-white/10",
       )}
     >
       {compact ? art : null}

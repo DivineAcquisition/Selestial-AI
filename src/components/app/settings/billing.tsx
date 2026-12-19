@@ -1,5 +1,7 @@
 "use client";
 
+import { changes, included } from "@/components/app/billing/plan-diff";
+import { PlanChanges } from "@/components/app/billing/plan-changes";
 import { ContinueAfterUpgrade } from "@/components/app/billing/continue-after-upgrade";
 import { TeamOnPlan } from "@/components/app/billing/team-on-plan";
 import { ReferEarnCard } from "@/components/partners/refer-earn";
@@ -30,7 +32,6 @@ import { Check, Coins, Gauge, MessageSquareText, ShieldCheck, TrendingUp, Wallet
 import { agentPath } from "@/lib/app/navigation";
 import type { AgentId } from "../../../../convex/lib/billing/catalog";
 import { EARLY_OFFER, PUBLIC_MONTHLY_CENTS } from "../../../../convex/lib/billing/publicCatalog";
-import { BorderBeam } from "@/components/ui/border-beam";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { money } from "@/lib/app/format";
@@ -565,7 +566,7 @@ export function earlyPriceFor<T extends { kind: string }>(planId: string, buying
   return offer.kind === "available" || offer.kind === "reserved" ? (offer as Extract<T, { kind: "available" | "reserved" }>) : null;
 }
 
-function Comparison({ catalog, current, canBuy, trialDays, holiday, free, terms = null }: { catalog: Data["catalog"]; current: Data["plan"]; canBuy: boolean; trialDays: number | null; holiday: boolean; free: boolean; terms?: OperateTerms }) {
+export function Comparison({ catalog, current, canBuy, trialDays, holiday, free, terms = null }: { catalog: Data["catalog"]; current: Data["plan"]; canBuy: boolean; trialDays: number | null; holiday: boolean; free: boolean; terms?: OperateTerms }) {
   // Recruiter on its own, or Launch, can buy a larger plan: an upgrade of the same subscription, not a second one.
   const upgrading = current === "recruiter" || current === "essentials";
   const { companyId } = useCompany();
@@ -595,6 +596,7 @@ function Comparison({ catalog, current, canBuy, trialDays, holiday, free, terms 
       {intentId ? <IntentDialog intentId={intentId} onClose={() => setIntentId(null)} /> : null}
       <div className={catalog.plans.length > 1 ? "grid gap-4 md:grid-cols-2" : "grid max-w-2xl gap-4"}>
         {catalog.plans.map((plan) => {
+          const currentRow = current ? (catalog.plans.find((row) => row.id === current) ?? null) : null;
           const mine = current === plan.id;
           const buying = canBuy && (!current || upgrading) && plan.onSale && plan.id !== current;
           const agents = catalog.agents.filter((row) => includedIn(row, plan.id));
@@ -607,9 +609,8 @@ function Comparison({ catalog, current, canBuy, trialDays, holiday, free, terms 
             <section
               key={plan.id}
               aria-labelledby={`plan-card-${plan.id}`}
-              className={`relative flex flex-col overflow-hidden rounded-3xl border bg-card shadow-[0_24px_60px_-36px_rgba(104,56,239,0.5)] ${mine || buying ? "border-brand-500/40" : "border-border"}`}
+              className={`relative isolate flex flex-col overflow-hidden rounded-3xl border bg-card shadow-[0_24px_60px_-36px_rgba(104,56,239,0.5)] [clip-path:inset(0_round_1.5rem)] ${mine || buying ? "border-brand-500/50 ring-1 ring-brand-500/20 ring-inset" : "border-border"}`}
             >
-              {mine || buying ? <BorderBeam size={110} duration={9} colorFrom="#6838ef" colorTo="#b39eff" borderWidth={1.5} /> : null}
               {/* Header: name, price and what it is for, on a soft brand wash. */}
               <div className="relative overflow-hidden border-b border-brand-500/15 bg-gradient-to-br from-brand-500/[0.13] via-brand-500/[0.04] to-transparent p-5 sm:p-6">
                 <div aria-hidden className="pointer-events-none absolute -top-20 -right-16 size-52 rounded-full bg-brand-500/15 blur-3xl" />
@@ -642,24 +643,31 @@ function Comparison({ catalog, current, canBuy, trialDays, holiday, free, terms 
                 )}
                 <p className="relative mt-2 text-sm text-muted-foreground">{plan.summary}</p>
               </div>
-              {/* Body: the agents that work today, and what comes later. */}
+              {/* Body: on another plan's card, exactly what moving to it changes; on your own, what it holds. */}
               <div className="relative flex flex-1 flex-col gap-4 p-5 sm:p-6">
-                <div className="flex items-center gap-3">
-                  <AvatarStack agents={working.map((row) => ({ id: row.agent, label: row.name }))} />
-                  <p className="text-sm text-muted-foreground">
-                    <span className="font-medium text-strong">{working.length} agent{working.length === 1 ? "" : "s"}</span> working today
-                  </p>
-                </div>
-                <ul className="grid gap-2 sm:grid-cols-2">
-                  {working.map((row) => (
-                    <li key={row.agent} className="flex items-center gap-2.5 rounded-xl border border-border bg-background/60 px-3 py-2 text-sm">
-                      <span aria-hidden className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-success/15 text-success-foreground">
-                        <Check className="size-3.5" />
-                      </span>
-                      <span className="font-medium text-strong">{row.name}</span>
-                    </li>
-                  ))}
-                </ul>
+                {currentRow && !mine ? (
+                  <PlanChanges title={`What changes on ${plan.name}`} changes={changes(currentRow, plan, catalog.agents)} />
+                ) : (
+                  <>
+                    <div className="flex items-center gap-3">
+                      <AvatarStack agents={working.map((row) => ({ id: row.agent, label: row.name }))} />
+                      <p className="text-sm text-muted-foreground">
+                        <span className="font-medium text-strong">{working.length} agent{working.length === 1 ? "" : "s"}</span> working today
+                      </p>
+                    </div>
+                    <ul className="grid gap-2 sm:grid-cols-2">
+                      {working.map((row) => (
+                        <li key={row.agent} className="flex items-center gap-2.5 rounded-xl border border-border bg-background/60 px-3 py-2 text-sm">
+                          <span aria-hidden className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-success/15 text-success-foreground">
+                            <Check className="size-3.5" />
+                          </span>
+                          <span className="font-medium text-strong">{row.name}</span>
+                        </li>
+                      ))}
+                    </ul>
+                    <PlanChanges title={mine ? "What your plan includes" : "What it includes"} changes={included(plan)} includedView />
+                  </>
+                )}
                 {later.length ? (
                   <p className="text-xs text-muted-foreground">
                     Not released yet: {later.map((row) => row.name).join(", ")}. {plan.id === "expand" ? "Included when released." : "No plan or purchase makes one available sooner."}

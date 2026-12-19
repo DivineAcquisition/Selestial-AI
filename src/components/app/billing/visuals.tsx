@@ -125,7 +125,7 @@ export function HeroStat({ label, value, hint, tone }: { label: string; value: s
 /** The tinted band and soft glow every hero card shares. With `aura`, the top is the ads' lavender aura with a few stars. */
 export function HeroCard({ children, className, glow = true, aura = false }: { children: React.ReactNode; className?: string; glow?: boolean; aura?: boolean }) {
   return (
-    <section className={cn("relative overflow-hidden rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6", aura && "pt-0 sm:pt-0", className)}>
+    <section className={cn("relative isolate overflow-hidden rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6", aura && "pt-0 [clip-path:inset(0_round_1rem)] sm:pt-0", className)}>
       {aura ? (
         <Aura className="-mx-5 mb-5 h-16 sm:-mx-6 sm:mb-6 sm:h-20">
           <Star className="top-[22%] left-[78%] size-7 text-white drop-shadow-[0_0_12px_rgba(255,255,255,0.8)]" />

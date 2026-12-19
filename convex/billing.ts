@@ -16,7 +16,7 @@ import { internalAction, internalMutation, internalQuery, type MutationCtx, type
 import { accountFor, agentVerdict, billingState, BLOCK_WORDS, customerIdFor, featureVerdict, verifiedPlan } from "./lib/billing/access";
 import { attach, attachBody, finalizeLock, openPortal, previewAttach, setupPayment, updateSubscription, type RawInvoice } from "./lib/billing/autumn";
 import { AGENT_CATALOG, AGENT_IDS, agentReleased, APPROVED_INCLUDED_CREDITS, AUTUMN, BOTH_PLANS_INCLUDE, CREDIT_PACKS, type CreditPack, EARLY_OFFER, FREE_CAP_WORDS, FULL_PLANS, HOLIDAY_OFFER, isComplimentaryAutumnPlan, isFreeAutumnPlan, isFullPlan, isNoChargeAutumnPlan, lostOnChange, PLAN_FEATURES, PLAN_IDS, planIncludesAgent, planIncludesFeature, PLANS, RECRUITER_INTRO, RETIRED_AGENT_NAMES, type PlanFeature, type PlanId } from "./lib/billing/catalog";
-import { isUpgrade } from "./lib/subscriptions/plans";
+import { isUpgrade, OBJECTIVES, PLAN_LIMITS } from "./lib/subscriptions/plans";
 import { assertMaySubscribe, maySubscribe, releaseStates } from "./lib/subscriptions/release";
 import { afterPlanStored } from "./lib/subscriptions/sync";
 import { offerFor, onAccountSynced, releasePlace, reservePlace } from "./lib/billing/earlyOffer";
@@ -1264,7 +1264,23 @@ export const planAndUsage = ownerQuery({
       // Plans on sale, plus the one this company is on (a plan no longer sold is kept, never offered).
       // Plans this company may start now (their release state: lib/subscriptions/release.ts), plus the one it is on (a plan
       // no longer sold is kept, never offered). Expand's price reaches only a company on Expand or invited to it.
-      plans: PLAN_IDS.filter((id) => buyable.has(id) || id === plan).map((id) => ({ id, name: PLANS[id].name, monthlyCents: PLANS[id].monthlyCents, positioning: PLANS[id].positioning, summary: PLANS[id].summary, onSale: buyable.has(id) })),
+      plans: PLAN_IDS.filter((id) => buyable.has(id) || id === plan).map((id) => ({
+        id,
+        name: PLANS[id].name,
+        monthlyCents: PLANS[id].monthlyCents,
+        positioning: PLANS[id].positioning,
+        summary: PLANS[id].summary,
+        onSale: buyable.has(id),
+        // What the plan holds, so a plan card can say what changes against the plan a company is on: the month's
+        // included credits, its team limits, its running objectives, and its features that work today.
+        details: {
+          credits: id === "recruiter" ? recruiterCredits() : APPROVED_INCLUDED_CREDITS[id],
+          limits: PLAN_LIMITS[id],
+          objectives: id === "recruiter" ? null : OBJECTIVES.limits[id],
+          objectivesBuilt: OBJECTIVES.built,
+          features: (Object.keys(PLAN_FEATURES) as PlanFeature[]).filter((feature) => PLAN_FEATURES[feature].built && planIncludesFeature(id, feature)).map((feature) => PLAN_FEATURES[feature].name),
+        },
+      })),
       bothInclude: [...BOTH_PLANS_INCLUDE],
       agents: AGENT_IDS.map((agent) => ({ agent, name: AGENT_CATALOG[agent].name, department: AGENT_CATALOG[agent].department, released: agentReleased(agent), essentials: planIncludesAgent("essentials", agent), operate: planIncludesAgent("operate", agent), expand: planIncludesAgent("expand", agent), recruiter: planIncludesAgent("recruiter", agent), here: agentVerdict(ctx.company, agent).ok })),
       features: (Object.keys(PLAN_FEATURES) as PlanFeature[]).map((feature) => ({ feature, name: PLAN_FEATURES[feature].name, built: PLAN_FEATURES[feature].built, expandOnly: !planIncludesFeature("operate", feature), here: plan ? planIncludesFeature(plan, feature) && PLAN_FEATURES[feature].built : false })),

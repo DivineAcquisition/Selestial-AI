@@ -39,7 +39,7 @@ const quiet = "text-sm font-medium text-[#5126c7] underline-offset-4 hover:under
  */
 function Frame({ art, eyebrow, children }: { art: React.ReactNode; eyebrow: string; children: React.ReactNode }) {
   return (
-    <section aria-label="Page recovery" className="mx-auto my-10 grid w-full max-w-3xl overflow-hidden rounded-3xl bg-card shadow-[0_40px_90px_-50px_rgba(91,47,224,0.55)] ring-1 ring-[#7B57FA]/15 md:grid-cols-[0.9fr_1.1fr] dark:ring-white/10">
+    <section aria-label="Page recovery" className="mx-auto my-10 grid w-full max-w-3xl isolate overflow-hidden rounded-3xl bg-card [clip-path:inset(0_round_1.5rem)] shadow-[0_40px_90px_-50px_rgba(91,47,224,0.55)] ring-1 ring-[#7B57FA]/15 md:grid-cols-[0.9fr_1.1fr] dark:ring-white/10">
       <Aura className="grid min-h-52 place-items-center p-8">{art}</Aura>
       <div className="grid content-center gap-4 p-7 sm:p-9">
         <p className="inline-flex items-center gap-2 text-xs font-semibold tracking-[0.14em] text-[#5E5872] uppercase dark:text-white/65">

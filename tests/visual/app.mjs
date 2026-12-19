@@ -127,6 +127,7 @@ const SCREENS = [
   ["home-launch", "/app", "home-launch"],
   ["agent-art", "/app/settings/agents", "agent-art"],
   ["spots", "/app", "spots"],
+  ["plan-compare", "/app/settings/billing", "plan-compare"],
   ["spot-places", "/app", "spot-places"],
   ["recovery", "/app/clients", "recovery"],
   ["recovery-missing", "/app/clients/x", "recovery-missing"],
