@@ -51,7 +51,7 @@ export function ConversationsTab({ profile }: { profile: Profile }) {
         <Handling profile={profile} thread={thread} />
         <section aria-label="Conversation" className="min-w-0 rounded-2xl border border-border bg-card">
           {thread.items.length === 0 ? (
-            <EmptyState title="No messages yet" className="m-4" detail={<>Texts and emails to and from {profile.name}, and the team&apos;s internal notes, appear here in order.</>} />
+            <EmptyState art="messages" title="No messages yet" className="m-4" detail={<>Texts and emails to and from {profile.name}, and the team&apos;s internal notes, appear here in order.</>} />
           ) : (
             <ThreadList items={thread.items} timezone={thread.timezone} />
           )}

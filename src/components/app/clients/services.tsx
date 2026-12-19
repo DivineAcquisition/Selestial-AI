@@ -234,7 +234,7 @@ function Plans({ profile }: { profile: Profile }) {
           </section>
         ))
       ) : sales?.plans.length ? null : (
-        <EmptyState title="No plans" detail={<>Set up a recurring plan to keep visits booked ahead, or a standing arrangement to hold a rental&apos;s turnover terms. Plans agreed through a Sales booking or proposal show here too.</>} />
+        <EmptyState art="pricing" title="No plans" detail={<>Set up a recurring plan to keep visits booked ahead, or a standing arrangement to hold a rental&apos;s turnover terms. Plans agreed through a Sales booking or proposal show here too.</>} />
       )}
       {sales ? <SalesPlans sales={sales} /> : null}
       <Modal open={creating} onClose={() => setCreating(false)} title="Set up a plan" description="Priced by Services from the job's facts, with the property's own price if it has one.">

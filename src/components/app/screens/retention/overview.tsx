@@ -163,7 +163,7 @@ export function RetentionOverviewScreen() {
                 ))}
               </div>
             ) : (
-              <EmptyState title="Nothing is waiting on you" detail="A case appears here when a remedy needs your approval, the record does not settle what happened, or a concern is one a person has to handle." />
+              <EmptyState caughtUp title="Nothing is waiting on you" detail="A case appears here when a remedy needs your approval, the record does not settle what happened, or a concern is one a person has to handle." />
             )}
           </Panel>
           <Panel title={`Overdue commitments · ${counts.overdue}`}>
@@ -226,7 +226,7 @@ export function RetentionOverviewScreen() {
                 ))}
               </ul>
             ) : (
-              <EmptyState title="No renewal decision is coming up" detail="A signed customer agreement with an end of term or renewal date appears here ahead of its notice deadline, with a service review assembled from the term's records." />
+              <EmptyState art="calendar" title="No renewal decision is coming up" detail="A signed customer agreement with an end of term or renewal date appears here ahead of its notice deadline, with a service review assembled from the term's records." />
             )}
           </Panel>
           </div>
@@ -256,7 +256,7 @@ export function RetentionOverviewScreen() {
               )}
             />
           ) : (
-            <EmptyState title="No case closed in the last 7 days" detail="A case closes with what actually happened: the customer confirmed, the customer did not answer, the customer chose to cancel, or the outcome is unknown. Each is listed under its own name." />
+            <EmptyState art="chart" title="No case closed in the last 7 days" detail="A case closes with what actually happened: the customer confirmed, the customer did not answer, the customer chose to cancel, or the outcome is unknown. Each is listed under its own name." />
           )}
         </Panel>
         </OverviewPart>

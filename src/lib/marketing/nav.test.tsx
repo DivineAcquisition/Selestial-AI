@@ -40,7 +40,12 @@ const footerLinks = FOOTER_COLUMNS.flatMap((column) => column.links.map((link) =
 
 describe("navigation and footer links", () => {
   it("have the menus the brief names, in order", () => {
-    expect(SITE_NAV.menus.map((menu) => menu.label)).toEqual(["Agents", "Platform", "Integrations", "Resources"]);
+    // The Owner kept Integrations as its own menu (Dec 19, 2026).
+    expect(SITE_NAV.menus.map((menu) => menu.label)).toEqual(["How it works", "AI team", "Integrations", "Resources"]);
+    expect(SITE_NAV.pricing.label).toBe("Pricing");
+    const hrefs = (id: string) => SITE_NAV.menus.find((menu) => menu.id === id)!.columns.flatMap((column) => column.items.map((item) => item.href));
+    for (const href of [`/#${HOME_SECTIONS.demo}`, `/#${HOME_SECTIONS.control}`, `/#${HOME_SECTIONS.results}`, `/#${HOME_SECTIONS.platform}`]) expect(hrefs("platform")).toContain(href);
+    for (const href of ["/integrations", `/#${HOME_SECTIONS.connections}`, `/#${HOME_SECTIONS.setup}`]) expect(hrefs("integrations")).toContain(href);
     expect(SITE_NAV.menus.find((menu) => menu.id === "agents")!.columns.map((column) => column.title)).toEqual(["Growth", "Operations", "Team"]);
     const resources = SITE_NAV.menus.find((menu) => menu.id === "resources")!.columns.flatMap((column) => column.items.map((item) => item.label));
     for (const label of ["Using Selestial", "Walkthroughs", "Developers", "What’s new", "Help"]) expect(resources).toContain(label);
@@ -73,15 +78,25 @@ describe("calls to action", () => {
     expect(html).toContain('data-cta-position="hero"');
     expect(html).toContain("h-12!");
     expect(html).toContain("rounded-[8px]!");
-    expect(html).toContain(">Find the right setup<");
+    expect(html).toContain(">Book a call<");
   });
 
-  it("use the brief's hero words, with the note under the primary button", () => {
-    expect(HERO.headline).toBe("Run your cleaning business without carrying every role yourself.");
-    expect(HERO.primaryCta).toBe("Find the right setup");
-    expect(HERO.primaryNote).toBe("Book a call with our team.");
-    expect(HERO.secondaryCta).toBe("Watch the agents work");
-    expect(FINAL_CTA.cta).toBe(PRIMARY_CTA.label);
+  it("name the audience and tell a booked call apart from the interactive demo", () => {
+    expect(HERO.headline).toBe("An AI office team for your cleaning business.");
+    expect(HERO.supporting).toBe("Selestial replies to new leads, follows up on quotes and texts available cleaners when someone calls out.");
+    expect(HERO.control).toBe("You set the prices and decide what needs your approval.");
+    expect(HERO.primaryCta).toBe("Book a call");
+    expect(HERO.primaryNote).toBe("Bring a real job or quote.");
+    expect(HERO.secondaryCta).toBe("Try the demo");
+    expect(FINAL_CTA.cta).toBe(PRIMARY_CTA.short);
+    expect(FINAL_CTA.headline).toBe("What’s the first thing you’d hand off?");
+  });
+
+  it("keep every legacy homepage address on the page", () => {
+    const landing = readFileSync(join(process.cwd(), "src/components/marketing/landing.tsx"), "utf8");
+    for (const legacy of ["problem", "philosophy", "how-agents-work"]) expect(landing, legacy).toContain(`<LegacyAnchor id="${legacy}" />`);
+    for (const key of ["DEMO.id", "CONTROL.id", "TEAM.id", "COORDINATION.id", "WEEKLY.id", "PLATFORM.id", "SETUP.id", "INTEGRATIONS.id", "PRICING.id", "FAQ.id", "FINAL_CTA.id"]) expect(landing, key).toMatch(new RegExp(`id=\\{${key.replace(".", "\\.")}\\}`));
+    expect(Object.values(HOME_SECTIONS)).toEqual(expect.arrayContaining(["see-it-work", "agents", "how-it-works", "control", "platform", "connections", "setup", "pricing", "faq", "early-access"]));
   });
 
   it("mark each homepage call to action once, and fire no conversion on click", () => {

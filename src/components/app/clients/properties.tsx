@@ -63,7 +63,7 @@ export function PropertiesTab({ profile, propertyId }: { profile: Profile; prope
           ))}
         </div>
       ) : (
-        <EmptyState title="No property yet" action={<Button variant="primary" size="sm" onClick={() => setAdding(true)}><Plus aria-hidden /> Add a property</Button>} detail="Visits need a property. Add the address the client wants cleaned." />
+        <EmptyState art="home" title="No property yet" action={<Button variant="primary" size="sm" onClick={() => setAdding(true)}><Plus aria-hidden /> Add a property</Button>} detail="Visits need a property. Add the address the client wants cleaned." />
       )}
       {archived.length ? (
         <details className="text-sm">

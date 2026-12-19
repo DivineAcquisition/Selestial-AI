@@ -7,6 +7,7 @@
  * which happens only after billing has verified the subscription (a return from checkout proves nothing). It never
  * repeats anything that was refused before: it is a link, not a replay.
  */
+import { GiftArt } from "@/components/brand/illustrations";
 import { AURA_BUTTON, AuraStrip } from "@/components/app/billing/paywall-art";
 import Link from "next/link";
 import { useSyncExternalStore } from "react";
@@ -66,6 +67,7 @@ export function ContinueAfterUpgrade() {
   return (
     <AuraStrip role="status" aria-live="polite" className="py-4 pr-12 pl-5 sm:pl-6">
       <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+        <GiftArt className="size-16 shrink-0" />
         <div className="min-w-0 flex-1">
           <p className="font-heading text-lg leading-tight font-bold tracking-tight">
             Welcome aboard.{" "}

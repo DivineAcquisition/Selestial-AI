@@ -436,14 +436,64 @@ export function PlanComparison({ comparison }: { comparison: PricingView["compar
   );
 }
 
+/**
+ * The homepage's compact pricing: Enterprise and the Recruiter-only offer as two quiet rows under the plan cards, so
+ * they stay easy to find without competing with the plans. Same words, links and analytics positions as the bands
+ * on /pricing; headings sit one level under the homepage's pricing heading.
+ */
+function SecondaryOffers({ enterprise, recruiter }: { enterprise: PricingView["enterprise"]; recruiter: PricingView["recruiter"] }) {
+  const link = "inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded text-sm font-semibold text-[#5126c7] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef]";
+  return (
+    <ul className="grid divide-y divide-border rounded-[20px] border border-border bg-card">
+      {enterprise.shown ? (
+        <li className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+          <div className="min-w-0">
+            <p className={sectionLabel}>Enterprise</p>
+            <h3 className="mt-1 font-heading text-lg tracking-tight text-strong">{enterprise.headline}</h3>
+            <p className="mt-0.5 max-w-2xl text-sm text-muted-foreground">{enterprise.description} Pricing is agreed individually.</p>
+          </div>
+          <div className="flex shrink-0 flex-wrap items-center gap-x-5">
+            <Link href={enterprise.cta.href} data-cta-position="pricing-enterprise" className={link}>
+              {enterprise.cta.label}
+              <ArrowRight aria-hidden className="size-4" />
+            </Link>
+            <Link href={enterprise.consultation.href} data-cta-position="pricing-enterprise-call" className={link}>
+              {enterprise.consultation.label}
+            </Link>
+          </div>
+        </li>
+      ) : null}
+      <li className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+        <div className="flex items-center gap-4">
+          <AgentMark id="recruiter" size="lg" />
+          <div>
+            <h3 className="font-heading text-lg tracking-tight text-strong">{recruiter.headline}</h3>
+            <p className="mt-0.5 text-sm text-muted-foreground">{recruiter.body}</p>
+          </div>
+        </div>
+        <Link href={recruiter.link.href} data-cta-position="pricing-recruiter" className={link}>
+          {recruiter.link.label}
+          <ArrowRight aria-hidden className="size-4" />
+        </Link>
+      </li>
+    </ul>
+  );
+}
+
 /** The whole experience, in order. `compact` (the homepage) leaves out the hero and the comparison. */
 export function PricingExperience({ view, compact = false }: { view: PricingView; compact?: boolean }) {
   return (
     <div className="grid gap-10 sm:gap-14">
       {compact ? null : <PricingHero hero={view.hero} />}
       <PlanCards cards={view.cards} />
-      <EnterpriseBand enterprise={view.enterprise} />
-      <RecruiterBand recruiter={view.recruiter} />
+      {compact ? (
+        <SecondaryOffers enterprise={view.enterprise} recruiter={view.recruiter} />
+      ) : (
+        <>
+          <EnterpriseBand enterprise={view.enterprise} />
+          <RecruiterBand recruiter={view.recruiter} />
+        </>
+      )}
       {compact ? (
         <p className="text-center">
           <Link href={`/pricing#${COMPARE_ID}`} className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#5126c7] underline-offset-4 hover:underline">

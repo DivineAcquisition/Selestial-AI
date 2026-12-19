@@ -8,7 +8,7 @@ import type { MutationCtx } from "../../_generated/server";
 import { userError } from "../errors";
 import { recordEvent, type Actor } from "../events";
 import { optionalEmail, optionalText, tags, text } from "../text";
-import { companyDefinitions } from "./records";
+import { companyDefinitions, companyOnboarding } from "./records";
 import type { Engagement } from "./schema";
 import { assertRoom } from "../subscriptions/limits";
 
@@ -66,6 +66,8 @@ export async function createWorker(ctx: MutationCtx, company: Doc<"companies">, 
     serviceAreas: tags(input.serviceAreas ?? [], "Service areas", 200).map((code) => code.toUpperCase()),
     subcontractorId: input.subcontractorId,
     hiredFrom: input.hiredFrom,
+    // Their journey follows the onboarding published now. A later version reaches them only when the Owner applies it.
+    onboardingVersion: (await companyOnboarding(ctx, company._id)).version,
     createdAt: now,
     statusChangedAt: now,
     updatedAt: now,

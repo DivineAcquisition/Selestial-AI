@@ -304,7 +304,13 @@ export const billingTables = {
     planId: v.optional(v.string()),
     quantity: v.optional(v.number()),
     memberId: v.id("members"),
-    stage: v.union(v.literal("previewing"), v.literal("awaiting_confirmation"), v.literal("submitting"), v.literal("done"), v.literal("payment_needed"), v.literal("failed")),
+    /**
+     * card_needed: confirmed, waiting for a card on file before the $1.00 check (convex/billingCardCheck.ts).
+     * checking_card: the $1.00 hold is being placed and released; the plan is attached only once it passes.
+     */
+    stage: v.union(v.literal("previewing"), v.literal("awaiting_confirmation"), v.literal("card_needed"), v.literal("checking_card"), v.literal("submitting"), v.literal("done"), v.literal("payment_needed"), v.literal("failed")),
+    /** The $1.00 card check this plan start waits on, or passed (convex/billingCardCheck.ts). */
+    cardCheckId: v.optional(v.id("billingCardChecks")),
     /** What Autumn says the change costs and when it takes effect. Amounts in cents. */
     preview: v.optional(
       v.object({
@@ -340,7 +346,7 @@ export const billingTables = {
      * when the Owner confirms, and the purchase is previewed again at the full price.
      */
     offer: v.optional(v.union(v.literal("early"), v.literal("recruiter_intro"), v.literal("recruiter_free"), v.literal("founding_partner"))),
-    /** Days of the card-required Operate trial sent with this purchase (lib/billing/catalog.ts OPERATE_TRIAL). Unset: no trial. */
+    /** Days of the Operate trial sent with this purchase. The trial was retired on December 18, 2026: kept for older purchases. */
     trialDays: v.optional(v.number()),
     /** A promotion this purchase was made under, e.g. "holiday-2026" (lib/billing/catalog.ts HOLIDAY_OFFER). Unset: none. */
     promo: v.optional(v.string()),
@@ -358,24 +364,25 @@ export const billingTables = {
    * only while the form is open; the card is made the default only after Stripe itself says it was saved.
    */
   /**
-   * The $1.00 card check at the start of the Operate trial (convex/billingCardCheck.ts): one per trial purchase.
-   * A hold is placed on the saved card and released at once. A declined card ends the trial before anything is used.
+   * The $1.00 card check before a plan starts (convex/billingCardCheck.ts): one per plan purchase. A hold is placed on
+   * the card on file and released at once; the plan is attached only once it passes. Rows from before December 18, 2026
+   * were checks on Operate trials already running.
    */
   billingCardChecks: defineTable({
     companyId: v.id("companies"),
     env: envValidator,
-    /** The trial purchase this check is for. */
+    /** The plan purchase this check is for. */
     intentId: v.id("billingIntents"),
     stripeCustomerId: v.string(),
     status: v.union(
       v.literal("pending"), // waiting to place the hold (or to try again after Stripe was unreachable)
       v.literal("releasing"), // the hold was approved; releasing it
       v.literal("passed"), // approved and released
-      v.literal("declined"), // the card was declined; the trial is being ended
-      v.literal("trial_ended"), // declined, and Autumn ended the trial
-      v.literal("needs_authentication"), // the bank wants the Owner present (3-D Secure): the trial is kept
+      v.literal("declined"), // the card was declined: the plan is not started
+      v.literal("trial_ended"), // before December 18, 2026: declined, and Autumn ended the trial
+      v.literal("needs_authentication"), // the bank wants the Owner present (3-D Secure)
       v.literal("skipped"), // the saved payment method can't take a hold (a bank account), or there is none
-      v.literal("unverified"), // Stripe couldn't be reached after every try: the trial is kept
+      v.literal("unverified"), // Stripe couldn't be reached after every try
     ),
     cents: v.number(),
     paymentIntentId: v.optional(v.string()),

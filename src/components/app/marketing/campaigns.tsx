@@ -128,7 +128,7 @@ export function CampaignsScreen() {
         ) : view === "offers" ? (
           <Offers campaigns={list.campaigns} />
         ) : list.campaigns.length === 0 ? (
-          <EmptyState title={view === "archived" ? "Nothing archived" : "No campaigns yet"} detail={view === "archived" ? "Campaigns you archive stay here, readable, with their versions and results." : "Build your first campaign. Marketing fills in what your records show and you edit every stage before approving it."} action={
+          <EmptyState art="megaphone" title={view === "archived" ? "Nothing archived" : "No campaigns yet"} detail={view === "archived" ? "Campaigns you archive stay here, readable, with their versions and results." : "Build your first campaign. Marketing fills in what your records show and you edit every stage before approving it."} action={
                                         view !== "archived" && canWork ? (
                                           <Button size="sm" onClick={() => setCreating(true)}>
                                             <Plus className="size-4" aria-hidden /> Build my first campaign
@@ -170,7 +170,7 @@ export function CampaignsScreen() {
 
 function Offers({ campaigns }: { campaigns: CampaignList["campaigns"] }) {
   const withOffers = campaigns.filter((c) => c.offer);
-  if (!withOffers.length) return <EmptyState title="No offers yet" detail="An offer is part of a campaign: a dollar amount off the first clean, a recurring-plan discount, a free add-on, or a fast quote with no discount. It is checked against the discount limits in Marketing's Playbook before approval." />;
+  if (!withOffers.length) return <EmptyState art="pricing" title="No offers yet" detail="An offer is part of a campaign: a dollar amount off the first clean, a recurring-plan discount, a free add-on, or a fast quote with no discount. It is checked against the discount limits in Marketing's Playbook before approval." />;
   return (
     <ul className="grid gap-3 md:grid-cols-2">
       {withOffers.map((c) => {

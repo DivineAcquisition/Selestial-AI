@@ -231,7 +231,7 @@ function ReviewBody({ onOpenInvoice }: { onOpenInvoice: (id: Id<"invoices">) => 
       {!queue ? (
         <Skeleton className="h-64 rounded-2xl" />
       ) : queue.waiting.length === 0 ? (
-        <EmptyState inline icon={CheckCircle2} title="Nothing waiting" detail="Selestial will prepare reminders as invoices come due. You can also prepare one from any invoice." />
+        <EmptyState caughtUp inline icon={CheckCircle2} title="Nothing waiting" detail="Selestial will prepare reminders as invoices come due. You can also prepare one from any invoice." />
       ) : (
         queue.waiting.map((draft) => <DraftCard key={draft.id} draft={draft} onOpenInvoice={onOpenInvoice} />)
       )}

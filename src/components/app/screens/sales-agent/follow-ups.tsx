@@ -117,7 +117,7 @@ export function SalesFollowUpsScreen() {
             </p>
           ) : null}
           {data.scheduled.length === 0 && data.recent.length === 0 ? (
-            <EmptyState title="No follow-up is planned" detail="Sales plans a reminder only when it is waiting on a customer: for missing details, for an answer to a quote, or for a booking step. It never restarts a sequence by itself." />
+            <EmptyState art="calendar" title="No follow-up is planned" detail="Sales plans a reminder only when it is waiting on a customer: for missing details, for an answer to a quote, or for a booking step. It never restarts a sequence by itself." />
           ) : (
             <>
               <Panel title={`Due in the next day · ${soon.length}`}>

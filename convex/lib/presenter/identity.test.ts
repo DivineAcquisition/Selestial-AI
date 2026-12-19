@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { blocksExternal, isLiveOrigin, isPresenter, modelChoice, presenterEnvironment, presenterGate } from "./identity";
+import { blocksExternal, isLiveOrigin, isPresenter, modelChoice, presenterEnvironment, presenterGate, sandboxEnvironment } from "./identity";
 
 const demo = { CONVEX_CLOUD_URL: "https://juniper-demo-123.convex.cloud", PRESENTER_DEMO: "on", DEMO_DEPLOYMENT: "juniper-demo-123", DEMO_PRESENTERS: "Malik@Example.com" };
 
@@ -29,6 +29,16 @@ describe("which backend is the presenter demo", () => {
       expect(blocksExternal(env)).toBe(true);
       expect(presenterGate({ email: "malik@example.com", emailVerified: true }, env)).toBe("closed");
     }
+  });
+});
+
+describe("which backend is the sandbox", () => {
+  it("is the shared development backend when its settings name it, and the demo still never is", () => {
+    const shared = { CONVEX_CLOUD_URL: "https://terrific-avocet-835.convex.cloud", SANDBOX: "on", SANDBOX_DEPLOYMENT: "terrific-avocet-835" };
+    expect(sandboxEnvironment(shared)).toEqual({ state: "sandbox", deployment: "terrific-avocet-835" });
+    expect(blocksExternal(shared)).toBe(false);
+    expect(sandboxEnvironment({ ...shared, SANDBOX_DEPLOYMENT: "another-deployment-1" }).state).toBe("unsafe");
+    expect(presenterEnvironment({ CONVEX_CLOUD_URL: shared.CONVEX_CLOUD_URL, PRESENTER_DEMO: "on", DEMO_DEPLOYMENT: "terrific-avocet-835" }).state).toBe("unsafe");
   });
 });
 

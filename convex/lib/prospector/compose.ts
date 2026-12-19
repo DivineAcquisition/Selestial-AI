@@ -83,7 +83,8 @@ function claimLine(claims: readonly Claim[]): { text: string; id: string } | nul
   return text.length >= 4 && text.length <= 140 ? { text: `${text}.`, id: claim.id } : null;
 }
 
-function footer(input: ComposeInput): string {
+/** The CAN-SPAM footer every Prospector email ends with: the business-offer line, the postal address and the opt-out. */
+export function footer(input: { sender: { name: string; postalAddress: string }; unsubscribeUrl?: string }): string {
   const opt = input.unsubscribeUrl ? `reply "unsubscribe" or use ${input.unsubscribeUrl}` : `reply "unsubscribe"`;
   return `—\nThis is a business offer from ${clean(input.sender.name)}, ${clean(input.sender.postalAddress)}. If you'd rather not hear from us, ${opt} and we won't write again.`;
 }
@@ -182,7 +183,7 @@ export function composeAnswer(input: AnswerInput): { subject: string; body: stri
   }
   paragraphs.push(`Thanks,\n${signature}`);
   const subject = /^re:/i.test(input.threadSubject.trim()) ? clean(input.threadSubject) : `Re: ${clean(input.threadSubject)}`;
-  const body = `${paragraphs.join("\n\n")}\n\n${footer({ ...input, facts: [], step: 0 })}`;
+  const body = `${paragraphs.join("\n\n")}\n\n${footer(input)}`;
   return { subject, body, claimIds, problems: claimProblems(`${subject}\n${body}`, input.claims) };
 }
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { ApplicantArt } from "@/components/brand/illustrations";
 import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -234,7 +235,10 @@ export function ApplicantsScreen() {
             </div>
           </div>
           {list.length === 0 ? (
-            <p className="px-5 py-10 text-center text-sm text-muted-foreground">{rows.length === 0 ? "No applications yet. Recruiter files them from the hiring inbox, or add one by hand." : "Nobody matches."}</p>
+            <div className="grid justify-items-center gap-2 px-5 py-10 text-center">
+              {rows.length === 0 ? <ApplicantArt className="size-20" /> : null}
+              <p className="text-sm text-muted-foreground">{rows.length === 0 ? "No applications yet. Recruiter files them from the hiring inbox, or add one by hand." : "Nobody matches."}</p>
+            </div>
           ) : (
             <ul className="divide-y divide-border">
               {list.map((row) => (

@@ -1,5 +1,6 @@
 "use client";
 
+import { ConnectArt } from "@/components/brand/illustrations";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import Link from "next/link";
@@ -378,6 +379,17 @@ function ConnectionSummary({ overview }: { overview: Overview | undefined }) {
   const connected = cards.filter((card) => card.state === "connected").length;
   const needYou = cards.filter((card) => card.notice).length;
   const settingUp = cards.filter((card) => card.state === "in_progress" && !card.notice).length;
+  // Nothing connected or under way yet: a welcome with Selestial's connect illustration, not a row of zeros.
+  if (connected === 0 && needYou === 0 && settingUp === 0)
+    return (
+      <div className="mb-5 flex flex-wrap items-center gap-4 rounded-2xl border border-line-subtle bg-card px-5 py-4 shadow-(--elevation-xs)">
+        <ConnectArt className="size-20 shrink-0" />
+        <div className="min-w-0 flex-1">
+          <p className="font-heading text-lg font-semibold tracking-tight text-strong">Connect your first tool</p>
+          <p className="mt-0.5 text-sm text-muted-foreground">Your agents work from what you connect: your inbox, your phone line, your calendar and your accounting. Pick one below to start.</p>
+        </div>
+      </div>
+    );
   const figures = [
     { label: "Connected", value: connected, tone: "bg-success" },
     { label: "Need you", value: needYou, tone: needYou ? "bg-destructive" : "bg-muted-foreground/40" },

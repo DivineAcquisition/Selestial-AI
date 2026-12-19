@@ -63,7 +63,7 @@ export function QualityCorrectionsScreen() {
           })}
         </div>
       ) : (
-        <EmptyState title="No corrections" detail="When a reviewed finding shows a service miss, a correction is scoped on its case and handed to Retention." />
+        <EmptyState art="standard" title="No corrections" detail="When a reviewed finding shows a service miss, a correction is scoped on its case and handed to Retention." />
       )}
       <CaseWorkspace id={openId} onClose={close} />
     </>

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useRef, useState } from "react";
+import { useId, useRef, useState, useSyncExternalStore } from "react";
 
 import { Hand, Menu, ScheduleIcon } from "@/components/icons";
 import { PageHeader as SharedPageHeader, useLayoutVariable } from "@/components/app/layout";
@@ -130,7 +130,42 @@ const HEADER_LINK =
 
 /** A page's title, purpose and actions. The shared header (layout.tsx) with the space every page puts under it. */
 export function PageHeader({ title, lead, actions, eyebrow, crumbs }: { title: string; lead?: string; actions?: React.ReactNode; eyebrow?: React.ReactNode; crumbs?: readonly { label: string; href?: string | null }[] }) {
-  return <SharedPageHeader title={title} lead={lead} actions={actions} eyebrow={eyebrow} crumbs={crumbs} className="mb-5" />;
+  return (
+    <>
+      <ReturnBanner />
+      <SharedPageHeader title={title} lead={lead} actions={actions} eyebrow={eyebrow} crumbs={crumbs} className="mb-5" />
+    </>
+  );
+}
+
+/**
+ * "Back to …" when a guided step sent the person here to fix something (`?return=/app/…`). Only a path inside the app
+ * is honoured, never another site. Read after the page has drawn, so a statically rendered page stays static.
+ */
+export function safeReturnPath(value: string | null | undefined): string | null {
+  if (!value || value.length > 300 || !value.startsWith("/app/") || value.startsWith("//") || /[\\\s]/.test(value)) return null;
+  return value;
+}
+
+const noSubscribe = () => () => undefined;
+
+function ReturnBanner() {
+  const search = useSyncExternalStore(
+    noSubscribe,
+    () => window.location.search,
+    () => "",
+  );
+  const back = safeReturnPath(new URLSearchParams(search).get("return"));
+  if (!back) return null;
+  return (
+    <p className="mb-3 rounded-xl border border-brand-500/30 bg-brand-500/[0.06] px-3.5 py-2 text-sm text-foreground">
+      When you&apos;re done here,{" "}
+      <Link className="font-medium text-brand-300 hover:underline" href={back}>
+        go back to where you were
+      </Link>
+      . It checks again when you return.
+    </p>
+  );
 }
 
 export function Panel({ title, action, children, className, flush }: { title?: string; action?: React.ReactNode; children: React.ReactNode; className?: string; flush?: boolean }) {

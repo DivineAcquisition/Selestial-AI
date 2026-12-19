@@ -430,12 +430,21 @@ export const MARKETING_PAGES: readonly { path: string; label: string; purpose: s
   { path: `${APP_ROOT}/agents/marketing/campaigns/[campaignId]`, label: "Campaign", purpose: "One campaign: its seven stages, Marketing's drafts as they run, versions, approval, the launch package the Owner uses to launch it by hand, the launch record and its results." },
 ];
 
+/** Pages inside Prospector that are not tabs: its Overview links to each (docs/prospector/05-campaigns.md). */
+export const PROSPECTOR_PAGES: readonly { path: string; label: string; purpose: string }[] = [
+  { path: `${APP_ROOT}/agents/prospector/campaigns/[id]`, label: "Campaign", purpose: "One campaign: who, which businesses, the ask and the schedule while it is set up; then its status, sender, today's allowance, the next send, results and Pause." },
+  { path: `${APP_ROOT}/agents/prospector/example`, label: "Example campaign", purpose: "A made-up campaign showing what Prospector does. Nothing is searched, charged or sent." },
+  { path: `${APP_ROOT}/agents/prospector/guide`, label: "Send your first campaign", purpose: "The steps from the first search to a booked walkthrough, and what Prospector never does." },
+  { path: `${APP_ROOT}/agents/prospector/walkthroughs`, label: "Walkthrough hours", purpose: "Who goes to walkthroughs, how long they take, and the hours a prospect can book from Prospector's email." },
+];
+
 /** Pages inside Cleaners. They have no sidebar entry of their own: the directory links to them. */
 export const CLEANER_PAGES: readonly { path: string; label: string; purpose: string }[] = [
   { path: `${APP_ROOT}/cleaners/[id]/[[...section]]`, label: "Cleaner", purpose: "One person's profile, each section at its own address: overview, availability and jobs, onboarding and documents, skills and equipment, performance and coaching, pay, and activity." },
   { path: `${APP_ROOT}/cleaners/import`, label: "Import cleaners", purpose: "Bring in a list, with every row reviewed for duplicates before anything is written." },
-  { path: `${APP_ROOT}/cleaners/onboarding`, label: "Onboarding checklist", purpose: "What each kind of worker needs, what an unmet item holds up, who reviews it and how long it stays valid." },
-  { path: `${APP_ROOT}/cleaners/onboarding/setup`, label: "Guided onboarding", purpose: "What a new cleaner sees from their link: agreement, supplies, how jobs work, expectations, pay methods and training, versioned, with a cleaner-view preview." },
+  { path: `${APP_ROOT}/cleaners/onboarding`, label: "Onboarding", purpose: "Progress: everyone onboarding, grouped by who acts next, and whether an open item holds up all work, one kind of job or only pay. Setup: one draft of every step's content and rule, previewed as the worker sees it, reviewed and published once." },
+  { path: `${APP_ROOT}/cleaners/onboarding/setup`, label: "Onboarding setup", purpose: "The earlier address of the setup editor. Opens Onboarding on Setup, and ?step= on that step." },
+  { path: `${APP_ROOT}/cleaners/onboarding/checklist`, label: "Live checklist", purpose: "The rules in force today, changed immediately, for rare corrections. Future hires are changed through Setup instead." },
   { path: `${APP_ROOT}/cleaners/crews`, label: "Crews", purpose: "Permanent crews with a lead, the team for each upcoming job, and a crew builder that checks each person for one job." },
   { path: `${APP_ROOT}/cleaners/subcontractors`, label: "Subcontractor companies", purpose: "Companies that supply their own cleaners: their contact, their workers, and the contact's access to their own workers." },
 ];

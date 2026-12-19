@@ -424,6 +424,28 @@ export const salesTables = {
     .index("by_proposal", ["proposalId", "at"])
     .index("by_company_at", ["companyId", "at"]),
 
+  /**
+   * Walkthrough hours the Owner or a manager set for public scheduling (docs/prospector/05-campaigns.md §6): who goes
+   * (the member whose Calendar the walkthrough is saved on), how long a walkthrough takes, the buffer between two, the
+   * weekly hours in the company's time zone, days off, and how far ahead and how soon a prospect may book. A time is
+   * offered only inside these hours and only when that member has no walkthrough or held request overlapping it.
+   */
+  walkthroughSchedules: defineTable({
+    companyId: v.id("companies"),
+    enabled: v.boolean(),
+    memberId: v.id("members"),
+    durationMinutes: v.number(),
+    bufferMinutes: v.number(),
+    /** Minutes past midnight, local; weekday 0 is Sunday. */
+    hours: v.array(v.object({ weekday: v.number(), start: v.number(), end: v.number() })),
+    /** Local dates ("2026-12-24") with no walkthroughs. */
+    exceptions: v.array(v.string()),
+    minNoticeHours: v.number(),
+    horizonDays: v.number(),
+    updatedBy: v.id("members"),
+    updatedAt: v.number(),
+  }).index("by_company", ["companyId"]),
+
   assessments: defineTable({
     companyId: v.id("companies"),
     proposalId: v.optional(v.id("proposals")),

@@ -137,7 +137,7 @@ export function RetentionRecoveryScreen() {
         ) : view === "open" ? (
           <EmptyState title="No concern is open" detail="A case opens when a customer describes an issue in their feedback, texts about a problem, or a person records one here. It is always linked to the service it is about." action={<Button size="sm" variant="outline" onClick={() => setAdding(true)}>Open a case</Button>} />
         ) : (
-          <EmptyState title="Nothing has closed yet" detail="Each closed case keeps its outcome as it actually was: confirmed by the customer, completed without their answer, or unknown." />
+          <EmptyState art="chart" title="Nothing has closed yet" detail="Each closed case keeps its outcome as it actually was: confirmed by the customer, completed without their answer, or unknown." />
         )}
       </section>
       <NewCase open={adding} onClose={() => setAdding(false)} onOpened={open} />

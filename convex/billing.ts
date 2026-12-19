@@ -16,14 +16,14 @@ import { internalAction, internalMutation, internalQuery, type MutationCtx, type
 import { accountFor, agentVerdict, billingState, BLOCK_WORDS, customerIdFor, featureVerdict, verifiedPlan } from "./lib/billing/access";
 import { attach, attachBody, finalizeLock, openPortal, previewAttach, setupPayment, updateSubscription, type RawInvoice } from "./lib/billing/autumn";
 import { AGENT_CATALOG, AGENT_IDS, agentReleased, APPROVED_INCLUDED_CREDITS, AUTUMN, BOTH_PLANS_INCLUDE, CREDIT_PACKS, type CreditPack, EARLY_OFFER, FREE_CAP_WORDS, FULL_PLANS, HOLIDAY_OFFER, isComplimentaryAutumnPlan, isFreeAutumnPlan, isFullPlan, isNoChargeAutumnPlan, lostOnChange, PLAN_FEATURES, PLAN_IDS, planIncludesAgent, planIncludesFeature, PLANS, RECRUITER_INTRO, RETIRED_AGENT_NAMES, type PlanFeature, type PlanId } from "./lib/billing/catalog";
-import { isUpgrade } from "./lib/subscriptions/plans";
+import { isUpgrade, OBJECTIVES, PLAN_LIMITS } from "./lib/subscriptions/plans";
 import { assertMaySubscribe, maySubscribe, releaseStates } from "./lib/subscriptions/release";
 import { afterPlanStored } from "./lib/subscriptions/sync";
 import { offerFor, onAccountSynced, releasePlace, reservePlace } from "./lib/billing/earlyOffer";
 import { returnAllowance } from "./lib/billing/allowance";
 import { HOLD_MS, noteExecution } from "./lib/billing/executions";
 import { changedOfferWords, offerKey, operateOffer, sameOffer } from "./lib/billing/operateOffer";
-import { latestCardCheck, openTrialCardCheck } from "./billingCardCheck";
+import { CARD_WAIT_MS, cardCheckRequired, latestCardCheck, resumeCardWaits } from "./billingCardCheck";
 import { openTeamSetup } from "./teamSetup";
 import { remaining as remainingRenewals } from "./lib/billing/retention";
 import { introFor, onRecruiterSynced, recruiterCredits, releaseIntro, reserveIntro } from "./lib/demo/intro";
@@ -300,8 +300,8 @@ export const storeAccount = internalMutation({
     await usageAlerts(ctx, account);
     if (billingState().connected) await maybeAutoTopUp(ctx, account, projection, now);
     await closePaidIntents(ctx, args.companyId, args.env, projection, rawInvoices, now);
-    // The trial's card gets a $1.00 hold, released at once; a declined card ends the trial (convex/billingCardCheck.ts).
-    if (billingState().connected) await openTrialCardCheck(ctx, { companyId: args.companyId, env: args.env, projection, stripeCustomerId: account.stripeCustomerId ?? null, now });
+    // A plan start that was waiting for a card goes on to its $1.00 check once the card is here (convex/billingCardCheck.ts).
+    if (billingState().connected) await resumeCardWaits(ctx, { companyId: args.companyId, env: args.env, account, now });
     if (billingState().connected) await subscriptionNotices(ctx, args.companyId, args.env, before, projection, now);
     // A trial counts only once Autumn itself shows it running. Opening the payment page does not.
     if (billingState().connected && projection.plan && projection.subscription.trialEndsAt) {
@@ -912,6 +912,20 @@ export const runIntent = internalAction({
       return answered("awaiting_confirmation", { preview: JSON.stringify(preview), ...(intent.problem ? { problem: intent.problem } : {}) });
     }
     if (intent.stage !== "submitting") return;
+    // Every plan start, free ones included, needs a card on file that takes a $1.00 hold, released at once, before
+    // Autumn attaches anything (convex/billingCardCheck.ts). A move down at renewal charges nothing now and isn't checked.
+    // A purchase sent again because its answer was lost was checked before it was first sent.
+    if (intent.kind === "plan_change" && !downgrade && !(intent.attempts ?? 0) && cardCheckRequired(intent.env)) {
+      const gate = await ctx.runMutation(internal.billingCardCheck.gate, { intentId: intent._id });
+      if (gate.kind === "stop") return;
+      if (gate.kind === "fail") return answered("failed", { problem: gate.problem });
+      if (gate.kind === "card_needed") {
+        // Autumn's hosted add-card page, returning here. Without it the Owner still has Selestial's own card form.
+        const page = await setupPayment(customerId, returnUrl);
+        await ctx.runMutation(internal.billingCardCheck.waitForCard, { intentId: intent._id, expired: gate.expired, ...(page.kind === "ok" ? { url: page.data.url } : {}) });
+        return;
+      }
+    }
     const answer = await attach(body, `intent:${intent._id}`);
     if (answer.kind === "ok") {
       // Plans and credits count only once Autumn reports them; the sync below, or the webhook, does that.
@@ -1264,7 +1278,23 @@ export const planAndUsage = ownerQuery({
       // Plans on sale, plus the one this company is on (a plan no longer sold is kept, never offered).
       // Plans this company may start now (their release state: lib/subscriptions/release.ts), plus the one it is on (a plan
       // no longer sold is kept, never offered). Expand's price reaches only a company on Expand or invited to it.
-      plans: PLAN_IDS.filter((id) => buyable.has(id) || id === plan).map((id) => ({ id, name: PLANS[id].name, monthlyCents: PLANS[id].monthlyCents, positioning: PLANS[id].positioning, summary: PLANS[id].summary, onSale: buyable.has(id) })),
+      plans: PLAN_IDS.filter((id) => buyable.has(id) || id === plan).map((id) => ({
+        id,
+        name: PLANS[id].name,
+        monthlyCents: PLANS[id].monthlyCents,
+        positioning: PLANS[id].positioning,
+        summary: PLANS[id].summary,
+        onSale: buyable.has(id),
+        // What the plan holds, so a plan card can say what changes against the plan a company is on: the month's
+        // included credits, its team limits, its running objectives, and its features that work today.
+        details: {
+          credits: id === "recruiter" ? recruiterCredits() : APPROVED_INCLUDED_CREDITS[id],
+          limits: PLAN_LIMITS[id],
+          objectives: id === "recruiter" ? null : OBJECTIVES.limits[id],
+          objectivesBuilt: OBJECTIVES.built,
+          features: (Object.keys(PLAN_FEATURES) as PlanFeature[]).filter((feature) => PLAN_FEATURES[feature].built && planIncludesFeature(id, feature)).map((feature) => PLAN_FEATURES[feature].name),
+        },
+      })),
       bothInclude: [...BOTH_PLANS_INCLUDE],
       agents: AGENT_IDS.map((agent) => ({ agent, name: AGENT_CATALOG[agent].name, department: AGENT_CATALOG[agent].department, released: agentReleased(agent), essentials: planIncludesAgent("essentials", agent), operate: planIncludesAgent("operate", agent), expand: planIncludesAgent("expand", agent), recruiter: planIncludesAgent("recruiter", agent), here: agentVerdict(ctx.company, agent).ok })),
       features: (Object.keys(PLAN_FEATURES) as PlanFeature[]).map((feature) => ({ feature, name: PLAN_FEATURES[feature].name, built: PLAN_FEATURES[feature].built, expandOnly: !planIncludesFeature("operate", feature), here: plan ? planIncludesFeature(plan, feature) && PLAN_FEATURES[feature].built : false })),
@@ -1350,7 +1380,7 @@ export const planAndUsage = ownerQuery({
       })(),
       topUps: { packs: (isFreeAutumnPlan(account?.autumnPlanId) ? [] : topUpPacks()).map((pack) => ({ credits: pack.credits, priceCents: pack.priceCents, bonusPercent: pack.bonusPercent })), validity: "Purchased credits are used after the month's included credits run out. They do not reset or expire on a date, and can be used only while the company has an active plan.", consumption: "Included credits first, then purchased credits." },
       // A purchase still in progress is reopened for the Owner, unless they closed it or it has sat untouched for half an hour.
-      pendingIntent: intents.find((row) => (row.stage === "previewing" || row.stage === "awaiting_confirmation" || row.stage === "submitting" || row.stage === "payment_needed") && row.dismissedAt === undefined && now - row.updatedAt < 30 * MINUTE)?._id ?? null,
+      pendingIntent: intents.find((row) => (row.stage === "previewing" || row.stage === "awaiting_confirmation" || row.stage === "card_needed" || row.stage === "checking_card" || row.stage === "submitting" || row.stage === "payment_needed") && row.dismissedAt === undefined && now - row.updatedAt < (row.stage === "card_needed" ? CARD_WAIT_MS : 30 * MINUTE))?._id ?? null,
     };
   },
 });

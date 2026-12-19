@@ -125,6 +125,12 @@ const SCREENS = [
   ["locked-needs-plan", "/app/agents/sales", "locked-needs-plan"],
   ["upgrade-dialog", "/app", "upgrade-dialog"],
   ["home-launch", "/app", "home-launch"],
+  ["agent-art", "/app/settings/agents", "agent-art"],
+  ["spots", "/app", "spots"],
+  ["plan-compare", "/app/settings/billing", "plan-compare"],
+  ["spot-places", "/app", "spot-places"],
+  ["recovery", "/app/clients", "recovery"],
+  ["recovery-missing", "/app/clients/x", "recovery-missing"],
   ["waitlist-joined", "/app/agents/quality", "waitlist-joined"],
   ["plan-moments", "/app/settings/billing", "plan-moments"],
   ["limit-popup", "/app/cleaners", "limit-popup"],
@@ -162,6 +168,18 @@ const SCREENS = [
   ["performance-marketing", "/app/reports", "performance", "period=custom&from=2026-11-01&to=2026-11-30&view=marketing"],
   ["performance-quality", "/app/reports", "performance", "period=custom&from=2026-11-01&to=2026-11-30&view=quality"],
   ["performance-agents", "/app/reports", "performance", "period=custom&from=2026-11-01&to=2026-11-30&view=agents"],
+  // Prospector campaigns (tests/fixtures/prospectorScreens.json, the test backend's answers at each stage).
+  ["prospector-first", "/app/agents/prospector", "prospector-first"],
+  ["prospector-example", "/app/agents/prospector/example", "prospector-example"],
+  ["prospector-guide", "/app/agents/prospector/guide", "prospector-guide"],
+  ["prospector-hours", "/app/agents/prospector/walkthroughs", "prospector-hours"],
+  ["prospector-which", "/app/agents/prospector/campaigns/c", "prospector-which", "step=which"],
+  ["prospector-ask", "/app/agents/prospector/campaigns/c", "prospector-review", "step=ask"],
+  ["prospector-review", "/app/agents/prospector/campaigns/c", "prospector-review", "step=when"],
+  ["prospector-running", "/app/agents/prospector/campaigns/c", "prospector-running"],
+  ["prospector-results", "/app/agents/prospector", "prospector-results"],
+  ["prospector-visit", "/c/visit/visual", "prospector-visit"],
+  ["prospector-manage", "/c/visit/manage/visual", "prospector-manage"],
 ].filter(([name]) => !only.length || only.some((pick) => name.startsWith(pick)));
 // The usual run: the sizes operators use. VISUAL_SIZES=all adds the design system's twelve-viewport sweep (phones,
 // tablets, laptops and a wide desk), each checked for overflow and control alignment like the usual five.
@@ -212,6 +230,8 @@ const browser = await chromium.launch(executablePath ? { executablePath } : {});
 const { NOW } = { NOW: Date.UTC(2026, 11, 14, 15, 0) };
 // Performance's fixture has its own clock: Friday, December 18, 2026, 8:05 AM in New York (./performance-fixture.ts).
 const PERFORMANCE_NOW = Date.UTC(2026, 11, 18, 13, 5);
+// Prospector's fixture keeps the test backend's clock: Monday, March 1, 2027, 10:00 AM in Austin.
+const PROSPECTOR_NOW = JSON.parse(readFileSync(path.join(root, "tests/fixtures/prospectorScreens.json"), "utf8")).recordedAt;
 // PERFORMANCE_SIZES=all: the dashboard's own sweep (1440, 1280, 1024, 768, 390, 320), both themes at every size.
 const PERFORMANCE_SWEEP = process.env.PERFORMANCE_SIZES === "all";
 const failures = [];
@@ -222,8 +242,8 @@ for (const [name, address, screen, extra] of SCREENS) {
     for (const [size, viewport] of sizes) {
       if (theme === "dark" && (size === "1024" || size === "320") && !(screen === "performance" && PERFORMANCE_SWEEP)) continue;
       // The Inbox's records are in the company's own time zone (Chicago), as an operator there sees them.
-      const context = await browser.newContext({ viewport, deviceScaleFactor: 1, ...(screen === "inbox" ? { timezoneId: "America/Chicago" } : screen === "performance" ? { timezoneId: "America/New_York" } : {}) });
-      await context.clock.install({ time: screen === "performance" ? PERFORMANCE_NOW : NOW });
+      const context = await browser.newContext({ viewport, deviceScaleFactor: 1, ...(screen === "inbox" || screen.startsWith("prospector") ? { timezoneId: "America/Chicago" } : screen === "performance" ? { timezoneId: "America/New_York" } : {}) });
+      await context.clock.install({ time: screen === "performance" ? PERFORMANCE_NOW : screen.startsWith("prospector") ? PROSPECTOR_NOW : NOW });
       const page = await context.newPage();
       const errors = [];
       page.on("pageerror", (error) => errors.push(String(error)));

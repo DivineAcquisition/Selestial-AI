@@ -9,6 +9,7 @@ crons.interval("file intake: retry stuck checks, delete old quarantined files", 
 crons.interval("drafts: delete unsaved edits kept longer than 14 days", { hours: 24 }, internal.drafts.purge, {});
 crons.interval("received email: restart stalled processing, remove content past retention", { hours: 1 }, internal.emailInbound.sweep, {});
 crons.interval("custom email domains: read verification from the email service", { hours: 1 }, internal.emailDomains.sweep, {});
+crons.interval("team pay: open the review reminder when a review day comes (never pays)", { hours: 1 }, internal.payRelease.remindSweep, {});
 crons.interval("expire unanswered offers", { minutes: 5 }, internal.assignments.expireDue, {});
 crons.interval("expire undecided approvals", { minutes: 15 }, internal.approvals.expireDue, {});
 crons.interval("objectives: re-read due objectives from the records (catches missed events and deadlines)", { minutes: 15 }, internal.objectives.sweep, {});
@@ -115,6 +116,12 @@ crons.interval("marketing publishes scheduled posts and enforces ad-spend limits
 crons.interval("prospector research batches recover", { minutes: 10 }, internal.prospectorWork.sweep, {});
 // Prospector's emails that are due, inside each recipient's sending hours and the mailbox's daily limit.
 crons.interval("prospector outreach sends", { minutes: 5 }, internal.prospectorSend.tick, {});
+
+// Prospector campaigns the Owner set to "Keep finding matches": at most one bounded search a week each.
+crons.interval("prospector campaigns keep finding matches", { hours: 6 }, internal.prospectorCampaigns.keepFinding, {});
+
+// Walkthrough and quote requests from Prospector links whose routing to Sales didn't finish.
+crons.interval("prospector link requests retry routing", { minutes: 5 }, internal.prospectorPublic.retry, {});
 // Replies to Prospector's emails that reached the outreach mailbox itself, and mail servers' bounce notices.
 crons.interval("prospector reads replies in outreach mailboxes", { minutes: 10 }, internal.prospectorInbox.sweep, {});
 crons.interval("unpaid plans: lock on day 7, stop systems 7 days later", { hours: 1 }, internal.billingLock.sweep, {});

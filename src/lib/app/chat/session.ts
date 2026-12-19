@@ -88,6 +88,7 @@ export const TOOL_WORDS: Record<string, { working: string; done: string }> = {
   prospector_account: { working: "Opening the account", done: "Opened the account" },
   prospector_account_action: { working: "Preparing a change to the account", done: "Changed the account" },
   prospector_write_to_referred: { working: "Preparing to write to the person they named", done: "Asked Prospector to write to them" },
+  prospector_draft_campaign: { working: "Drafting a campaign", done: "Drafted a campaign" },
   prospector_find_more: { working: "Preparing a research batch", done: "Started a research batch" },
   prospector_adjust_strategy: { working: "Preparing a strategy change", done: "Changed the strategy" },
   team_status: { working: "Checking on your agents", done: "Checked on your agents" },
