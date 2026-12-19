@@ -234,6 +234,9 @@ export async function supersession(reader, sha, branch) {
     if (head === sha) return { current: true, head };
     const compare = await reader.get(`/compare/${sha}...${head}`);
     if (compare.status === "identical") return { current: true, head };
+    // The branch head is an ancestor of this commit: this build is the newer one, and GitHub's answer has not caught
+    // up yet (it lags a few seconds after a push; on 15 Dec 2026 that stopped 38701e9, main's newest commit).
+    if (compare.status === "behind") return { current: true, head, lagging: true };
     if (compare.status === "ahead") return { current: false, head, why: `${branch} has moved on to ${head.slice(0, 7)} (${compare.ahead_by ?? "some"} newer commit(s)); that newer commit's build releases this change` };
     return { current: false, head, why: `${sha.slice(0, 7)} is no longer on ${branch} (now ${head.slice(0, 7)}, ${compare.status})` };
   } catch (error) {
