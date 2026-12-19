@@ -822,8 +822,9 @@ async function prospectorPlan(ctx: Ctx, access: Access, request: ProspectorReque
 
 /**
  * "Explore opening Annapolis": Prospector researches commercial demand and Recruiter checks staffing alongside each
- * other; Marketing writes the launch plan and the Owner's decisions once both are in (lib/objectives/graph.ts). No step
- * may take any catalog action, so none can contact, publish, hire, change a price or spend.
+ * other; Marketing writes the launch plan and the Owner's decisions once both are in (lib/objectives/graph.ts). The only
+ * catalog action any step may take is Prospector's research (which contacts nobody), so none can contact, publish, hire,
+ * change a price or spend.
  */
 function researchPlan(access: Access, request: ResearchRequest, now: number): PlanResult {
   const company = access.company;
@@ -863,7 +864,7 @@ function researchPlan(access: Access, request: ResearchRequest, now: number): Pl
         "Every fact names the page it came from; what's inferred or unknown is marked so.",
       ],
       steps: [
-        { key: "demand", agent: "prospector", words: `Research commercial cleaning demand in ${location} from public sources and your records, each fact with its source.`, allowedActions: [], dependsOn: [], cadenceHours: 24, maxRuns: 4, completeWhen: read("demand") },
+        { key: "demand", agent: "prospector", words: `Research commercial cleaning demand in ${location} from public sources and your records, each fact with its source.`, allowedActions: ["prospector.research_accounts"], dependsOn: [], cadenceHours: 24, maxRuns: 4, completeWhen: read("demand") },
         { key: "staffing", agent: "recruiter", words: `Check who could clean in ${location}: cleaners and applicants near it, and what hiring would take.`, allowedActions: [], dependsOn: [], cadenceHours: 24, maxRuns: 4, completeWhen: read("staffing") },
         { key: "plan", agent: "marketing", words: "Once demand and staffing are in, write the launch plan step by step and list the decisions only you can make, with their options.", allowedActions: [], dependsOn: ["demand", "staffing"], cadenceHours: 24, maxRuns: 4, completeWhen: read("decisions") },
       ],

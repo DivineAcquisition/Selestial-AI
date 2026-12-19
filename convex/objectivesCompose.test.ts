@@ -167,7 +167,8 @@ describe("composing: end to end", () => {
     if (read.kind !== "plan") throw new Error(read.kind);
     const { objectiveId } = await s.as.mutation(api.objectives.saveDraft, { companyId: s.companyId, request: read.request as never, requestKey: "assess-1" });
     const detail = await s.as.query(api.objectives.detail, { companyId: s.companyId, objectiveId });
-    expect(detail.plan!.steps.every((step) => step.allowedActions.length === 0)).toBe(true);
+    // The only action any step may take is Prospector's research, which contacts nobody.
+    expect(detail.plan!.steps.flatMap((step) => step.allowedActions)).toEqual(["prospector.research_accounts"]);
     expect(detail.plan!.steps.find((step) => step.key === "plan")!.dependsOn).toEqual(["demand", "staffing"]);
     await s.as.mutation(api.objectives.start, { companyId: s.companyId, objectiveId, revision: 1 });
     await s.t.mutation(internal.objectives.evaluateNow, { objectiveId, reason: "test" });

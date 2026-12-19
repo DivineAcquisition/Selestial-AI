@@ -64,6 +64,7 @@ import { agentChatTables } from "./agents/chat/schema";
 import { agentRuntimeTables } from "./agents/runtime/schema";
 import { planTables } from "./lib/plans/schema";
 import { objectiveTables } from "./lib/objectives/schema";
+import { researchTables } from "./lib/research/schema";
 import { subscriptionTables } from "./lib/subscriptions/schema";
 import { workflowKeyValidator, workflowTables } from "./lib/workflows/schema";
 import { intelligenceTables } from "./intelligence/schema";
@@ -1545,6 +1546,7 @@ export default defineSchema({
   ...workflowTables,
   ...planTables,
   ...objectiveTables,
+  ...researchTables,
   ...intelligenceTables,
   ...learningTables,
   ...agentChatTables,
