@@ -1,0 +1,19 @@
+# EAS uploads only the mobile app (mobile/); the web app and the Convex backend never leave this repository through
+# Expo Build. This file replaces every .gitignore for EAS uploads, so mobile/'s own ignores are repeated here.
+/*
+!/mobile
+/mobile/node_modules
+/mobile/.expo
+/mobile/dist
+/mobile/web-build
+/mobile/.convex-types
+/mobile/ios
+/mobile/android
+/mobile/.env*.local
+/mobile/*.jks
+/mobile/*.p8
+/mobile/*.p12
+/mobile/*.key
+/mobile/*.mobileprovision
+/mobile/*.pem
+/mobile/coverage

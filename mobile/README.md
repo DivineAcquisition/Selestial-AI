@@ -174,8 +174,8 @@ Only checklist ticks and visit photos wait on the phone (expo-sqlite, plus copie
   - Expo tickets and receipts are recorded, failed sends are retried three times, and devices Expo reports as
     unregistered are retired.
 - **App:**
-  - A push token needs an EAS project. Set `EAS_PROJECT_ID` in the build environment (`eas init` creates the project).
-  - Without one, the app registers the device with no token and shows notices in-app only.
+  - A push token needs the EAS project id. It is set by default (see Builds).
+  - If no id is available, the app registers the device with no token and shows notices in-app only.
 - **Credentials:**
   - iOS needs an APNs key and Android needs FCM V1 credentials, both uploaded to EAS (`eas credentials`).
   - None of these are in this repository.
@@ -189,6 +189,13 @@ Only checklist ticks and visit photos wait on the phone (expo-sqlite, plus copie
 | `development` | dev client, APP_ENV=development, Android APK | internal |
 | `development-simulator` | dev client for the iOS simulator | internal |
 | `preview` | APP_ENV=preview, release-like JS | internal |
+| `preview-simulator` | the preview app for the iOS simulator (JS built in, no dev server needed) | simulator |
+
+The EAS project is `@selestial/selestial-mobile` (development only). Its id is the default in `app.config.ts`;
+`EAS_PROJECT_ID` overrides it. The project's EAS environment variables (`development` and `preview`) hold the three
+public sandbox values: the Clerk publishable key, the Convex URL and the web origin. Nothing secret is stored there.
+The repository-root `.easignore` limits every EAS upload to `mobile/` (about 2 MB). The web app and backend are
+never uploaded.
 
 ```bash
 npx eas-cli build --profile development --platform ios
@@ -198,8 +205,8 @@ npx eas-cli build --profile development --platform ios
 npx eas-cli build --profile development --platform android
 ```
 
-These need an Expo account, `eas init` (sets the project id), and Apple Developer / Google credentials. Building in the
-cloud costs build minutes. Nothing here was built in the cloud.
+Device builds need Apple Developer / Google credentials. The `preview-simulator` and `development-simulator` profiles
+need neither. Building in the cloud uses EAS build minutes.
 
 ## Configuration still to do by hand (not changed by this work)
 
@@ -242,6 +249,6 @@ deployment to allow the seed.
 - **Not verified:**
   - Nothing ran on a simulator or a phone.
   - No development deployment key was available, so nothing ran against a live dev backend.
-  - No EAS project or credentials exist, so there were no builds and no real push.
+  - No EAS build has run yet. There are no APNs or FCM credentials, so there was no real push.
   - Clerk native app registration was not done.
   - A JS bundle that exports cleanly is not evidence that the app works on a device.

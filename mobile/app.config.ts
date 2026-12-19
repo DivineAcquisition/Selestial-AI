@@ -21,16 +21,21 @@ function appEnv(): AppEnv {
   throw new Error(`APP_ENV must be "development" or "preview" (got "${value}"). This repository has no production mobile build.`);
 }
 
+const DEV_EAS_PROJECT_ID = "a1afd9e3-5f5f-4d46-89b4-805b9010b481";
+
 const VIOLET = "#6838EF";
 const DEEP_VIOLET = "#5126C7";
 
 export default ({ config }: ConfigContext): ExpoConfig => {
   const env = appEnv();
   const identity = ENVIRONMENTS[env];
-  const projectId = process.env.EAS_PROJECT_ID?.trim();
+  // The development EAS project (@selestial/selestial-mobile). A project id is an identifier, not a secret; it lets EAS
+  // builds run and push tokens be issued. EAS_PROJECT_ID overrides it for a different project.
+  const projectId = process.env.EAS_PROJECT_ID?.trim() || DEV_EAS_PROJECT_ID;
   return {
     ...config,
     name: identity.name,
+    owner: "selestial",
     slug: "selestial-mobile",
     version: "0.1.0",
     platforms: ["ios", "android"],
