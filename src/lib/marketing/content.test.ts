@@ -9,7 +9,8 @@ import { actionDef, PERSON_ONLY } from "../../../convex/lib/permissionCatalog";
 import { AGENT_PAGE_IDS, AGENT_PAGES } from "./agent-pages";
 import { ALL_AGENTS, availabilityOf, BONUS_AGENTS, DEPARTMENT_VIEWS, INCLUDED_AGENTS, planLine } from "./catalog";
 import * as content from "./content";
-import { AGENT_SUMMARY, ANNOUNCEMENT, CONTROL, COORDINATION, DEPARTMENTS_SECTION, FOOTER, HERO, HOME_SCREEN, LEVEL_WORDS, PRICING } from "./content";
+import { AGENT_SUMMARY, ANNOUNCEMENT, CONTROL, COORDINATION, DEMO, FAQ, FOOTER, HERO, HERO_JOB, LEVEL_WORDS, PRICING, SETUP, TEAM, WEEKLY } from "./content";
+import { SCENARIOS } from "./scenarios";
 
 const dollars = (cents: number) => `$${cents / 100}`;
 const onSale = PLANS_ON_SALE[0];
@@ -53,8 +54,8 @@ describe("agent availability and plan inclusions", () => {
     for (const id of ALL_AGENTS) expect(AGENT_PAGES[id].name, id).toBe(AGENT_PROFILES[id].name);
   });
 
-  it("states the agent count from the catalog, and never the old 'four agents'", () => {
-    expect(HERO.trust.toLowerCase()).toContain(`${["zero", "one", "two", "three", "four", "five", "six", "seven", "eight"][ALL_AGENTS.length]} agents`);
+  it("states the agent count from the catalog in the team introduction, and never the old 'four agents'", () => {
+    expect(TEAM.lead.toLowerCase()).toContain(`${["zero", "one", "two", "three", "four", "five", "six", "seven", "eight"][ALL_AGENTS.length]} agents`);
     expect(publicCopy).not.toMatch(/four (ai |working )?agents/i);
     expect(FOOTER.availability).toContain(PLANS[onSale].name);
   });
@@ -64,9 +65,22 @@ describe("agent availability and plan inclusions", () => {
     for (const id of ALL_AGENTS) for (const connection of AGENT_SUMMARY[id].connections) expect(known.has(connection), `${id}: ${connection}`).toBe(true);
   });
 
-  it("uses only released agents in the hero picture, the department flows and the coordination example", () => {
-    const used = [...HOME_SCREEN.records.map((record) => record.agent), ...Object.values(DEPARTMENTS_SECTION.flows).flatMap((flow) => flow.steps.map((step) => step.agent)), ...COORDINATION.steps.map((step) => step.agent)];
+  it("uses only released agents in the hero picture, the weekly summary and the coordination example", () => {
+    const used = [...HERO_JOB.steps.flatMap((step) => ("agent" in step ? [step.agent] : [])), ...WEEKLY.groups.flatMap((group) => group.rows.map((row) => row.agent)), ...COORDINATION.steps.map((step) => step.agent)];
     for (const agent of used) expect(agentReleased(agent), agent).toBe(true);
+  });
+
+  it("groups every catalog agent under exactly one task, each with a concrete task and what stays with the owner", () => {
+    const grouped = TEAM.groups.flatMap((group) => group.agents);
+    expect([...grouped].sort()).toEqual([...ALL_AGENTS].sort());
+    expect(new Set(grouped).size).toBe(grouped.length);
+    expect(TEAM.groups.map((group) => group.label)).toEqual(["Fill my schedule", "Hire cleaners and cover jobs", "Keep customers coming back"]);
+    for (const id of ALL_AGENTS) {
+      expect(TEAM.tasks[id].task.length, id).toBeGreaterThan(20);
+      expect(TEAM.tasks[id].yours.length, id).toBeGreaterThan(10);
+    }
+    // The groups are navigation only: the product's departments are unchanged.
+    expect(DEPARTMENT_VIEWS.map((department) => department.id)).toEqual(["growth", "operations", "team"]);
   });
 });
 
@@ -151,9 +165,80 @@ describe("the announcement and the hero label", () => {
     expect(availabilityOf(BONUS_AGENTS[0]).kind).toBe("early_bonus");
   });
 
-  it("approves only the option the decision record offers, inside the discount band", () => {
-    const decision = HOME_SCREEN.records.find((record) => record.state === "decision")!;
-    expect("options" in decision && decision.options[0]).toBe("Offer 10%");
-    expect(HOME_SCREEN.approved.detail).toContain("10%");
+  it("lets the owner choose between two distinct replies, one inside the limit and one at the standard price", () => {
+    const [offer, keep] = CONTROL.decision.options;
+    expect(CONTROL.decision.request).toContain("20%");
+    expect(CONTROL.decision.limit).toContain("10%");
+    expect([offer.label, keep.label]).toEqual(["Offer 10%", "Keep my price"]);
+    expect(offer.reply).toContain("10%");
+    expect(keep.reply).not.toMatch(/\d+%/);
+    expect(offer.reply).not.toBe(keep.reply);
+    expect(offer.record).not.toBe(keep.record);
+    // Above the band a discount can only ever wait for a person.
+    expect(actionDef("sales.discount_out_of_band")!.ceiling).toBe("propose");
+    expect(CONTROL.decision.example).toMatch(/nothing is sent/i);
+  });
+});
+
+describe("who connects the tools", () => {
+  it("names exactly the plans where our team connects them (the Owner's answer, Dec 19, 2026)", () => {
+    expect(SETUP.assisted).toEqual(["Operate", "Expand", "Enterprise"]);
+    expect(SETUP.lead).toContain(`On ${SETUP.assisted[0]}, ${SETUP.assisted[1]} and ${SETUP.assisted[2]}, our team connects your tools`);
+    expect(SETUP.lead).not.toMatch(/Recruiter/);
+  });
+});
+
+describe("one job, followed through the page", () => {
+  const cancellation = SCENARIOS.find((scenario) => scenario.id === "cancellation")!;
+  const inquiry = SCENARIOS.find((scenario) => scenario.id === "inquiry")!;
+
+  it("opens the walkthrough on the hero's visit, with the same day, time, address and people", () => {
+    expect(DEMO.featured[0].id).toBe("cancellation");
+    expect(HERO_JOB.title).toContain("Thursday’s 9 AM");
+    expect(HERO_JOB.visit).toBe("Oak Street · Thursday, 9 AM");
+    expect(cancellation.incoming.text).toContain("Thursday’s 9 AM at Oak Street");
+    expect(cancellation.incoming.from).toMatch(/^Jo /);
+    if (cancellation.output.kind !== "assignment") throw new Error("cancellation draws an assignment");
+    expect(cancellation.output.visit).toBe(`${HERO_JOB.service} · Thursday, 9 AM`);
+    expect(cancellation.output.address).toContain("Oak Street");
+    expect(cancellation.output.candidates[0].name).toMatch(/^Priya/);
+    expect(HERO_JOB.steps.map((step) => step.text)).toEqual(["Jo called out", "Dispatch offered the visit to Priya", "Priya accepted by text", "Customer’s time unchanged"]);
+    // The step that runs only under an owner's setting says so.
+    expect(HERO_JOB.steps.find((step) => step.id === "offer")!.detail).toMatch(/Act and notify me/);
+  });
+
+  it("offers visible choices that exist, and keeps every other scenario reachable", () => {
+    const ids = SCENARIOS.map((scenario) => scenario.id);
+    for (const item of DEMO.featured) expect(ids, item.id).toContain(item.id);
+    expect(DEMO.featured.map((item) => item.label)).toEqual(["Cleaner called out", "New quote", "Change a visit"]);
+  });
+
+  it("quotes the Friday clean from the example's own rates and openings", () => {
+    const pricing = inquiry.context.find((item) => item.id === "pricing")!.detail;
+    expect(pricing).toContain("$120 base");
+    // $120 base, two more bedrooms at $20 and one more bathroom at $25.
+    expect(120 + 2 * 20 + 25).toBe(185);
+    expect(inquiry.steps.some((step) => step.text.includes("$185"))).toBe(true);
+    expect(inquiry.context.find((item) => item.id === "capacity")!.detail).toMatch(/Friday at 9 AM and 1 PM/);
+    // The customer picks a time before anything is called booked.
+    const picked = inquiry.steps.findIndex((step) => step.kind === "wait" && /picked Friday at 9 AM/.test(step.text));
+    const booked = inquiry.statuses.find((status) => status.label.startsWith("Booked"))!;
+    expect(picked).toBeGreaterThan(-1);
+    expect(booked.after).toBeGreaterThan(picked);
+  });
+
+  it("closes with a summary that tells a sent quote, a booking, a covered visit and a finished job apart", () => {
+    const done = WEEKLY.groups.find((group) => group.id === "done")!.rows.map((row) => row.kind);
+    expect(done).toEqual(["Quote sent", "Visit booked", "Visit covered", "Job completed"]);
+    const needs = WEEKLY.groups.find((group) => group.id === "needs")!.rows[0];
+    expect(needs.text).toContain("Maria");
+    expect("href" in needs && needs.href).toBe("#control");
+    expect(WEEKLY.note).toMatch(/aren’t payments/);
+    expect(JSON.stringify(WEEKLY)).toContain("Oak Street · Thursday, 9 AM");
+  });
+
+  it("answers the questions owners ask first, from one source", () => {
+    expect(FAQ.items.slice(0, 5).map((item) => item.q)).toEqual(["What if nobody accepts the job?", "Can I review replies first?", "What if every home has a different price?", "Can I keep my current tools?", "Where do I start if I still clean houses myself?"]);
+    expect(JSON.stringify(FAQ)).not.toMatch(/guarantee(d|s)? (bookings|coverage)|within \d+ (minutes|seconds)/i);
   });
 });

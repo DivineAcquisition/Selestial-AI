@@ -38,9 +38,10 @@ export const FOOTER_COLUMNS: { id: string; title: string; links: { href: string;
     id: "product",
     title: "Product",
     links: [
-      { href: `/#${HOME_SECTIONS.demo}`, label: "See it work" },
+      { href: `/#${HOME_SECTIONS.demo}`, label: "Try the demo" },
+      { href: `/#${HOME_SECTIONS.control}`, label: "What still needs you" },
       { href: `/#${HOME_SECTIONS.coordination}`, label: "How the agents coordinate" },
-      { href: `/#${HOME_SECTIONS.control}`, label: "You stay in control" },
+      { href: `/#${HOME_SECTIONS.results}`, label: "Weekly summary" },
       { href: `/#${HOME_SECTIONS.platform}`, label: "The workspace" },
       { href: "/integrations", label: "Integrations" },
       { href: "/compare", label: "Compare" },

@@ -38,6 +38,7 @@ was decided is the ledger, `12-subscription-architecture-ledger.md`.
 | Dec 14 | Launch (`essentials`) created; `feature_client_triage` added; Prospector moved to Expand | `atmn push --safe` (another session, Owner approved) |
 | Dec 17 | Launch $129 → $149 (in place, no subscribers); Operate $299 → $349 (version 2; the one Operate subscription, granted without billing, stays on version 1) | `plans.update`, after the site deployed |
 | Dec 18 | Recruiter $39 → $49 and 650 → 500 credits; Recruiter introductory month $29 → $39; Expand $499 → $699 and 10,000 → 7,500 credits (all in place, no subscribers) | `plans.update`, after #361 merged |
+| Dec 19 | Prospector (`agent_prospector`) added to `operate`, `operate_early` and `operate_founding_partner`, as planned with Prospector's release (in place, prices unchanged; no migration drafted) | `plans.update`, Owner approved |
 
 Nothing else in Autumn or Stripe was changed. Stripe prices for the new versions are created by Autumn at the first checkout.
 

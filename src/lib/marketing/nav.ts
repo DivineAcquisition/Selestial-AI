@@ -38,30 +38,30 @@ const agentItem = (id: AgentPageId, badge: string | undefined): NavItem => ({
 export const SITE_NAV: { menus: NavMenu[]; pricing: { href: string; label: string; section: string; description: string }; signIn: { href: string; label: string }; cta: { href: string; label: string } } = {
   menus: [
     {
-      id: "agents",
-      label: "Agents",
-      sections: [HOME_SECTIONS.agents],
-      columns: DEPARTMENT_VIEWS.map((department) => ({
-        title: department.name,
-        items: department.agents.map((agent) => agentItem(agent.id, agent.availability.kind === "early_bonus" ? "Early bonus" : undefined)),
-      })),
-      footer: { href: "/agents", label: "Meet every agent" },
-    },
-    {
       id: "platform",
-      label: "Platform",
-      sections: [HOME_SECTIONS.demo, HOME_SECTIONS.coordination, HOME_SECTIONS.control, HOME_SECTIONS.platform],
+      label: "How it works",
+      sections: [HOME_SECTIONS.demo, HOME_SECTIONS.control, HOME_SECTIONS.results, HOME_SECTIONS.platform],
       columns: [
         {
           items: [
-            { href: `/#${HOME_SECTIONS.demo}`, label: "See it work", description: "Seven situations, played step by step with fictional records.", icon: "play" },
-            { href: `/#${HOME_SECTIONS.coordination}`, label: "How the agents coordinate", description: "Each step goes to the agent that owns it.", icon: "team" },
-            { href: `/#${HOME_SECTIONS.control}`, label: "You stay in control", description: "Permission per action; decisions that stay yours.", icon: "control" },
+            { href: `/#${HOME_SECTIONS.demo}`, label: "Try the demo", description: "Pick a message and see what Selestial does with it. Fictional records.", icon: "play" },
+            { href: `/#${HOME_SECTIONS.control}`, label: "What still needs you", description: "You set the rules; discounts and exceptions come to you.", icon: "control" },
+            { href: `/#${HOME_SECTIONS.results}`, label: "Your weekly summary", description: "What got booked, what got covered and what’s waiting.", icon: "platform" },
             { href: `/#${HOME_SECTIONS.platform}`, label: "The workspace", description: "Services, booking, inbox, cleaners, schedule and money.", icon: "platform" },
           ],
         },
       ],
       footer: { href: BOOK_CALL_PATH, label: "Book a call with our team" },
+    },
+    {
+      id: "agents",
+      label: "AI team",
+      sections: [HOME_SECTIONS.agents, HOME_SECTIONS.coordination],
+      columns: DEPARTMENT_VIEWS.map((department) => ({
+        title: department.name,
+        items: department.agents.map((agent) => agentItem(agent.id, agent.availability.kind === "early_bonus" ? "Early bonus" : undefined)),
+      })),
+      footer: { href: "/agents", label: "Meet every agent" },
     },
     {
       id: "integrations",
@@ -71,8 +71,8 @@ export const SITE_NAV: { menus: NavMenu[]; pricing: { href: string; label: strin
         {
           items: [
             { href: INTEGRATIONS_PATH, label: "All integrations", description: "What connects, what agents do with it, and what stays in your tool.", icon: "plug" },
-            { href: `/#${HOME_SECTIONS.connections}`, label: "Featured integrations", description: "Email, calendar, texting, payments and the tools you already use.", icon: "plug" },
-            { href: `/#${HOME_SECTIONS.setup}`, label: "Getting set up", description: "How Selestial gets ready for your business; migration scoped apart.", icon: "setup" },
+            { href: `/#${HOME_SECTIONS.connections}`, label: "Featured integrations", description: "Email, calendar, texting, payments and HighLevel.", icon: "plug" },
+            { href: `/#${HOME_SECTIONS.setup}`, label: "Getting set up", description: "Start with one task. On Operate, Expand and Enterprise, our team connects your tools.", icon: "setup" },
           ],
         },
       ],

@@ -1,124 +1,76 @@
+/**
+ * The public homepage. One story, told by following one kind of job: a customer asks for a price, a visit gets
+ * booked, a cleaner calls out, a replacement accepts, and the owner gets a clear record and keeps the exceptions.
+ *
+ *   1. Hero: what can I hand off? (the Oak Street call-out, result first)
+ *   2. Walkthrough: how does it happen? (the one interactive stage, opening on the same visit)
+ *   3. Owner control: what still needs me? (one choice the visitor makes)
+ *   4. The team: what else can I delegate?
+ *   5. Results and setup: can I see what happened, and keep my tools?
+ *   6. Pricing, trust, questions and the invitation.
+ *
+ * Depth is one tap away in native disclosures whose ids keep the old section addresses (src/components/marketing/
+ * disclosure.tsx opens them from a link). Everything is drawn on the server and reads with motion off.
+ */
 import dynamic from "next/dynamic";
 import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { AgentCard } from "@/components/app/billing/agent-card";
 import { AURA_DARK, Star } from "@/components/app/billing/paywall-art";
 import { IntegrationMark } from "@/components/app/integration-mark";
-import { ArrowRight } from "@/components/icons";
-import { AutonomyDial } from "@/components/marketing/autonomy-dial";
+import { ArrowRight, CheckCircle2 } from "@/components/icons";
 import { EarlyAccessLink, outlineCta } from "@/components/marketing/chrome";
 import { ControlWays, PermissionExamples } from "@/components/marketing/control";
-import { HomeScreen } from "@/components/marketing/home-screen";
-import { OwnerDecision } from "@/components/marketing/owner-decision";
-import { OwnerQuestions, SetupSection } from "@/components/marketing/sections";
+import { Disclosure, HashReveal } from "@/components/marketing/disclosure";
+import { HeroJob } from "@/components/marketing/home-screen";
+import { Questions, SetupSection } from "@/components/marketing/sections";
+import { SetupCard, WeeklySummary } from "@/components/marketing/showcase";
 import { PricingExperience } from "@/components/pricing/pricing";
-import type { PricingView } from "@/lib/pricing/view";
-import { BlurFade } from "@/components/ui/blur-fade";
 import { Button } from "@/components/ui/button";
 import { INTEGRATIONS as CATALOG } from "@/lib/app/integrations";
-import { AGENT_CARDS, CONTROL, COORDINATION, DEMO, DEPARTMENTS_SECTION, FAQ, FINAL_CTA, HERO, INTEGRATIONS, PLATFORM, PRICING, SETUP } from "@/lib/marketing/content";
-import { marketingDisplayTitle, marketingLead, marketingPageGutter, marketingSectionTitle, marketingShell, marketingSubhead } from "@/lib/marketing/ui";
-import { agentDisplayName } from "@/lib/marketing/catalog";
-import { sectionLabel } from "@/lib/ui";
+import { BONUS_AGENTS, agentDisplayName, planLine } from "@/lib/marketing/catalog";
+import { CONTROL, COORDINATION, DEMO, FAQ, FINAL_CTA, HERO, INTEGRATIONS, PLATFORM, PRICING, SETUP, TEAM, WEEKLY } from "@/lib/marketing/content";
+import { homeChapter, homeGutter, homeHeroTitle, homeLead, homeShell, homeTitle } from "@/lib/marketing/ui";
+import type { PricingView } from "@/lib/pricing/view";
 import { cn } from "@/lib/utils";
 
 /*
  * The interactive pieces below the fold are split into their own chunks. They still render on the server, so the
  * page reads without JavaScript and each one's space is taken before its script arrives (nothing shifts).
  */
-const InsideSelestial = dynamic(() => import("@/components/marketing/showcase").then((mod) => mod.InsideSelestial));
 const ScenarioDemo = dynamic(() => import("@/components/marketing/scenario-demo").then((mod) => mod.ScenarioDemo));
-const Departments = dynamic(() => import("@/components/marketing/departments").then((mod) => mod.Departments));
+const OwnerDecision = dynamic(() => import("@/components/marketing/owner-decision").then((mod) => mod.OwnerDecision));
+const AutonomyDial = dynamic(() => import("@/components/marketing/autonomy-dial").then((mod) => mod.AutonomyDial));
+const TeamSelector = dynamic(() => import("@/components/marketing/team").then((mod) => mod.TeamSelector));
 const CoordinationMap = dynamic(() => import("@/components/marketing/coordination-map").then((mod) => mod.CoordinationMap));
 const PlatformExplorer = dynamic(() => import("@/components/marketing/platform-explorer").then((mod) => mod.PlatformExplorer));
 const IntegrationExplorer = dynamic(() => import("@/components/marketing/integration-explorer").then((mod) => mod.IntegrationExplorer));
 
-const sectionFrame = cn(marketingPageGutter, "scroll-mt-24 border-t border-border py-20 sm:py-28");
-
-function Section({ id, eyebrow, headline, lead, children, className }: { id?: string; eyebrow?: string; headline: string; lead?: string; children: ReactNode; className?: string }) {
+/** A chapter: its title and lead on the shared grid, then its content. */
+function Chapter({ id, title, lead, children, className, aside }: { id?: string; title: string; lead?: ReactNode; children: ReactNode; className?: string; aside?: ReactNode }) {
+  const headingId = id ? `${id}-title` : undefined;
   return (
-    <section id={id} className={cn(sectionFrame, className)}>
-      <BlurFade inView offset={12} blur="2px" duration={0.55} className={marketingShell}>
-        {eyebrow ? <p className={cn(sectionLabel, "mb-4")}>{eyebrow}</p> : null}
-        <h2 className={marketingSectionTitle}>{headline}</h2>
-        {lead ? <p className={cn(marketingLead, "mt-4")}>{lead}</p> : null}
-        <div className="mt-10">{children}</div>
-      </BlurFade>
+    <section id={id} aria-labelledby={headingId} className={cn(homeGutter, homeChapter, className)}>
+      <div className={homeShell}>
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+          <div>
+            <h2 id={headingId} className={homeTitle}>
+              {title}
+            </h2>
+            {lead ? <div className={cn(homeLead, "mt-4")}>{lead}</div> : null}
+          </div>
+          {aside}
+        </div>
+        <div className="mt-10 sm:mt-12">{children}</div>
+      </div>
     </section>
   );
 }
 
-/** A faint dot grid that fades out toward the bottom of the hero. Decoration only. */
-function HeroBackdrop() {
-  return (
-    <div
-      aria-hidden
-      className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle,rgba(33,26,53,0.09)_1px,transparent_1.2px)] bg-[length:22px_22px] [mask-image:radial-gradient(ellipse_80%_70%_at_50%_0%,black_35%,transparent_80%)]"
-    />
-  );
-}
-
-/** The violet gradient the ads give the last part of a headline. */
-const accentText = "bg-[linear-gradient(95deg,#9C7DFF,#6A43F0_45%,#3E2A9E)] bg-clip-text text-transparent";
-
-/** The agents as the "How the agents actually work" ads show them: one card each, linking to the agent's page. */
-function AgentCards() {
-  return (
-    <section id={AGENT_CARDS.id} className={sectionFrame}>
-      <BlurFade inView offset={12} blur="2px" duration={0.55} className={marketingShell}>
-        <p className="inline-flex items-center gap-2 text-xs font-semibold tracking-[0.14em] text-[#5E5872] uppercase">
-          <span aria-hidden className="size-2.5 rounded-[3px] bg-gradient-to-br from-[#9C7DFF] to-[#3E2A9E]" />
-          {AGENT_CARDS.eyebrow}
-        </p>
-        <h2 className={cn(marketingSectionTitle, "mt-4")}>
-          {AGENT_CARDS.headline.strong} <span className={accentText}>{AGENT_CARDS.headline.accent}</span>
-        </h2>
-        <p className={cn(marketingLead, "mt-4")}>{AGENT_CARDS.lead}</p>
-        <ul className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {AGENT_CARDS.agents.map((agent) => (
-            <li key={agent} className="flex">
-              <AgentCard
-                agent={agent}
-                name={agentDisplayName(agent)}
-                className="w-full bg-white"
-                footer={
-                  <>
-                    <p className="text-xs text-[#5E5872]">{AGENT_CARDS.levels}</p>
-                    <Link
-                      href={`/agents/${agent}`}
-                      data-cta-position={`agent-card-${agent}`}
-                      className="inline-flex h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-[#7B57FA]/20 bg-white text-sm font-semibold text-strong transition-colors hover:border-[#7B57FA]/45 hover:bg-[#FAF8FF] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef]"
-                    >
-                      Meet {agentDisplayName(agent)}
-                      <ArrowRight aria-hidden className="size-4" />
-                    </Link>
-                  </>
-                }
-              />
-            </li>
-          ))}
-        </ul>
-      </BlurFade>
-    </section>
-  );
-}
-
-/** The label above the headline: the early-user bonus agent, linking to its page. */
-function HeroBadge() {
-  return (
-    <Link
-      href={HERO.badge.href}
-      data-cta-position="hero-badge"
-      className="group inline-flex max-w-full items-center gap-2 rounded-full border border-border bg-card py-1 pr-3 pl-1 text-[13px] text-strong shadow-[0_6px_20px_-12px_rgba(33,26,53,0.35)] transition-colors hover:border-[#6838ef]/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef]"
-    >
-      <span className="shrink-0 rounded-full bg-[#6838ef] px-2 py-0.5 text-[10px] font-semibold tracking-[0.08em] text-white uppercase">{HERO.badge.label}</span>
-      <span className="truncate max-sm:hidden">{HERO.badge.text}</span>
-      <span className="truncate sm:hidden">{HERO.badge.short}</span>
-      <ArrowRight className="size-3.5 shrink-0 text-[#5126c7] transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none" aria-hidden />
-    </Link>
-  );
+/** Older links to removed sections land on the nearest one instead of the top of the page. */
+function LegacyAnchor({ id }: { id: string }) {
+  return <span id={id} aria-hidden className="block scroll-mt-24" />;
 }
 
 type Customer = (typeof HERO.usedBy.companies)[number];
@@ -135,15 +87,15 @@ function Wordmark({ company }: { company: Customer }) {
   );
 }
 
-/** Cleaning companies that run on Selestial, each with its own logo. */
+/** Cleaning companies that run on Selestial, each with its own logo. Customers only: software is shown with setup. */
 function UsedBy() {
   return (
-    <div className="mt-8">
-      <p className="text-xs font-semibold tracking-[0.14em] text-muted-foreground uppercase">{HERO.usedBy.label}</p>
-      <ul className="mt-3 flex flex-wrap items-center gap-x-8 gap-y-3">
+    <div className="flex flex-col gap-3 border-t border-[#EEEAF7] pt-6 sm:flex-row sm:items-center sm:gap-8">
+      <p className="text-sm font-medium text-[#5E5872]">{HERO.usedBy.label}</p>
+      <ul className="flex flex-wrap items-center gap-x-8 gap-y-3">
         {HERO.usedBy.companies.map((company) => (
           <li key={company.name} className="inline-flex items-center gap-2.5">
-            <Image src={company.logo} alt="" width={32} height={32} className="size-8 shrink-0 rounded-[9px] shadow-[0_6px_12px_-6px_rgba(104,56,239,0.45)]" />
+            <Image src={company.logo} alt="" width={32} height={32} className="size-8 shrink-0 rounded-[9px]" />
             <span className="text-[15px] font-semibold tracking-[-0.02em] whitespace-nowrap text-strong">
               <Wordmark company={company} />
             </span>
@@ -158,141 +110,238 @@ function UsedBy() {
 function WorksWith() {
   const items = HERO.worksWith.ids.map((id) => CATALOG.find((item) => item.id === id)).filter((item) => item !== undefined);
   return (
-    <div className="mt-8 border-t border-border pt-5">
-      <p className="text-xs font-semibold tracking-[0.14em] text-muted-foreground uppercase">{HERO.worksWith.label}</p>
+    <div>
+      <p className="text-sm font-medium text-[#4d4862]">{HERO.worksWith.label}</p>
       <ul className="mt-3 flex flex-wrap gap-2">
         {items.map((item) => (
-          <li key={item.id} className="inline-flex items-center gap-2 rounded-full border border-border bg-card py-1 pr-3 pl-1 text-xs font-medium text-strong">
+          <li key={item.id} className="inline-flex min-h-9 items-center gap-2 rounded-full border border-[#E4E0EE] bg-white py-1 pr-3 pl-1 text-[13px] font-medium text-strong">
             <IntegrationMark id={item.id} size="sm" className="rounded-full" />
             {item.name.replace(/ \(formerly OpenPhone\)/, "")}
           </li>
         ))}
       </ul>
+      <p className="mt-2 text-xs text-[#6b6580]">{INTEGRATIONS.note}</p>
     </div>
   );
 }
 
-/** Older links to removed sections land on the nearest one instead of the top of the page. */
-function LegacyAnchor({ id }: { id: string }) {
-  return <span id={id} aria-hidden className="block scroll-mt-24" />;
+/** The early-user bonus agent, beside the plan it comes with, only while the backend offers the early price. */
+function BonusNote({ pricing }: { pricing: PricingView }) {
+  const early = pricing.cards.some((card) => card.offer?.kind === "early");
+  if (!early || BONUS_AGENTS.length === 0) return null;
+  const agent = BONUS_AGENTS[0];
+  return (
+    <p className="mt-6 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-[#4d4862]">
+      <span className="rounded-full bg-[#6838ef] px-2 py-0.5 text-[11px] font-semibold tracking-[0.06em] text-white uppercase">{HERO.badge.label}</span>
+      <span>
+        {HERO.badge.text}. {planLine(agent)}
+      </span>
+      <Link href={HERO.badge.href} data-cta-position="pricing-bonus" className="inline-flex min-h-11 items-center gap-1 rounded font-semibold text-[#5126c7] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef]">
+        Meet {agentDisplayName(agent)}
+        <ArrowRight aria-hidden className="size-3.5" />
+      </Link>
+    </p>
+  );
 }
 
 export function LandingPage({ trustSection, pricing }: { trustSection?: ReactNode; /** The plans as the backend opens them, and the offers in force (src/lib/pricing/load.ts). */ pricing: PricingView }) {
   return (
-    <>
-      {/* 1. Hero */}
-      <section className={cn(marketingPageGutter, "relative overflow-x-clip pb-16 pt-12 sm:pb-24 sm:pt-16")}>
-        <HeroBackdrop />
-        <div className={cn(marketingShell, "relative grid items-start gap-10 lg:grid-cols-[1.05fr_0.95fr]")}>
-          <div>
-            <HeroBadge />
-            <h1 className={cn(marketingDisplayTitle, "mt-5")}>{HERO.headline}</h1>
-            <p className={cn(marketingSubhead, "mt-6 max-w-xl")}>{HERO.supporting}</p>
+    <div className="home-page">
+      <HashReveal />
+
+      {/* 1. What can I hand off? */}
+      <section aria-labelledby="home-title" className={cn(homeGutter, "pt-10 pb-14 sm:pt-14 sm:pb-20")}>
+        <div className={cn(homeShell, "grid items-center gap-10 lg:grid-cols-12 lg:gap-12")}>
+          <div className="lg:col-span-6 xl:col-span-5">
+            <h1 id="home-title" className={homeHeroTitle}>
+              {HERO.headline}
+            </h1>
+            <p className="mt-6 max-w-[34rem] text-[17px] leading-relaxed text-[#4d4862] sm:text-[19px]">{HERO.supporting}</p>
+            <p className="mt-4 flex max-w-[34rem] items-start gap-2.5 text-[17px] leading-relaxed font-medium text-strong sm:text-[19px]">
+              <CheckCircle2 aria-hidden className="mt-1 size-5 shrink-0 text-[#5126c7]" />
+              {HERO.control}
+            </p>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-start">
               <div className="flex flex-col gap-1.5">
                 <EarlyAccessLink position="hero">{HERO.primaryCta}</EarlyAccessLink>
-                <p className="text-center text-xs text-muted-foreground sm:text-left">{HERO.primaryNote}</p>
+                <p className="text-center text-[13px] text-[#5E5872] sm:text-left">{HERO.primaryNote}</p>
               </div>
               <Button variant="outline" size="xl" className={outlineCta} render={<a href={`#${DEMO.id}`} data-cta-position="hero-demo" />}>
                 {HERO.secondaryCta}
               </Button>
             </div>
-            <p className="mt-6 max-w-xl text-sm leading-relaxed font-medium text-strong">{HERO.trust}</p>
-            <UsedBy />
-            <WorksWith />
           </div>
-          <div className="relative isolate">
-            <div aria-hidden className="pointer-events-none absolute inset-x-0 -top-6 bottom-0 -z-10 sm:-inset-x-6 rounded-[40px] bg-[radial-gradient(60%_55%_at_60%_35%,rgba(104,56,239,0.14),transparent_70%)] blur-2xl" />
-            <HomeScreen />
+          <div className="relative isolate lg:col-span-6 xl:col-span-7">
+            {/* A faint, local backdrop to lift the record off the page. Text never sits on it. */}
+            <div aria-hidden className="pointer-events-none absolute -inset-x-4 -inset-y-6 -z-10 rounded-[36px] bg-[radial-gradient(70%_70%_at_60%_40%,#EEE8FF,transparent_75%)] sm:-inset-x-8" />
+            <HeroJob className="mx-auto max-w-[36rem]" />
           </div>
+        </div>
+        <div className={cn(homeShell, "mt-12 sm:mt-16")}>
+          <UsedBy />
         </div>
       </section>
 
-      {/* 2. Demo */}
-      <Section id={DEMO.id} eyebrow={DEMO.eyebrow} headline={DEMO.headline} lead={DEMO.lead}>
+      {/* 2. How does it happen? */}
+      <Chapter
+        id={DEMO.id}
+        title={DEMO.headline}
+        className="bg-[#F7F6FB]"
+        lead={
+          <>
+            <p>{DEMO.lead}</p>
+            <p className="mt-1 text-sm text-[#5E5872]">{DEMO.note}</p>
+          </>
+        }
+      >
         <LegacyAnchor id="problem" />
         <ScenarioDemo />
-      </Section>
+      </Chapter>
 
-      {/* 2b. The agents, one card each, as the ads show them */}
-      <AgentCards />
-
-      {/* 2c. Inside the product: setup, the weekly summary, Sales and Dispatch, as the ads draw them */}
-      <InsideSelestial />
-
-      {/* 3. Departments */}
-      <Section id={DEPARTMENTS_SECTION.id} eyebrow={DEPARTMENTS_SECTION.eyebrow} headline={DEPARTMENTS_SECTION.headline} lead={DEPARTMENTS_SECTION.lead}>
-        <Departments />
-      </Section>
-
-      {/* 4. Coordination */}
-      <Section id={COORDINATION.id} eyebrow={COORDINATION.eyebrow} headline={COORDINATION.headline} lead={COORDINATION.lead}>
-        <CoordinationMap />
-      </Section>
-
-      {/* 5. Control */}
-      <Section id={CONTROL.id} eyebrow={CONTROL.eyebrow} headline={CONTROL.headline} lead={CONTROL.lead}>
+      {/* 3. What still needs me? */}
+      <section id={CONTROL.id} aria-labelledby="control-title" className={cn(homeGutter, homeChapter)}>
         <LegacyAnchor id="philosophy" />
-        <PermissionExamples />
-        <div className="mt-6 grid items-start gap-4 lg:grid-cols-[1.15fr_0.85fr]">
-          <AutonomyDial />
-          <OwnerDecision />
+        <div className={cn(homeShell, "grid gap-10 lg:grid-cols-12 lg:gap-12")}>
+          <div className="lg:col-span-5">
+            <h2 id="control-title" className={homeTitle}>
+              {CONTROL.headline}
+            </h2>
+            <dl className="mt-8 grid gap-5">
+              {CONTROL.separate.map((item) => (
+                <div key={item.title} className="border-l-2 border-[#6838ef]/40 pl-4">
+                  <dt className="text-[15px] font-semibold text-strong">{item.title}</dt>
+                  <dd className="mt-1 text-[15px] leading-relaxed text-[#4d4862]">{item.body}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+          <div className="lg:col-span-7">
+            <OwnerDecision />
+          </div>
         </div>
-        <div className="mt-10">
-          <ControlWays />
+        <div className={cn(homeShell, "mt-12")}>
+          <Disclosure summary={CONTROL.details} hint={CONTROL.lead}>
+            <PermissionExamples />
+            <div className="mt-6 grid items-start gap-6 lg:grid-cols-[1.1fr_0.9fr]">
+              <AutonomyDial />
+              <p className="max-w-xl border-l-2 border-[#6838ef] pl-5 font-heading text-xl leading-snug tracking-tight text-strong">{CONTROL.principle}</p>
+            </div>
+            <div className="mt-8">
+              <ControlWays />
+            </div>
+          </Disclosure>
         </div>
-        <p className="mt-10 max-w-3xl border-l-2 border-[#6838ef] pl-5 font-heading text-xl leading-snug tracking-tight text-strong sm:text-2xl">{CONTROL.principle}</p>
-      </Section>
+      </section>
 
-      {/* 6. Platform */}
-      <Section id={PLATFORM.id} eyebrow={PLATFORM.eyebrow} headline={PLATFORM.headline} lead={PLATFORM.lead}>
-        <PlatformExplorer />
-      </Section>
+      {/* 4. What else can I delegate? */}
+      <Chapter
+        id={TEAM.id}
+        title={TEAM.headline}
+        lead={<p>{TEAM.lead}</p>}
+        aside={
+          <Link href="/agents" className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded text-sm font-semibold text-[#5126c7] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef]">
+            See every agent
+            <ArrowRight aria-hidden className="size-4" />
+          </Link>
+        }
+      >
+        <LegacyAnchor id="how-agents-work" />
+        <TeamSelector />
+        <Disclosure id={COORDINATION.id} summary={TEAM.coordination} hint={COORDINATION.lead} className="mt-12">
+          <CoordinationMap />
+        </Disclosure>
+      </Chapter>
 
-      {/* 7. Integrations, setup and migration */}
-      <Section id={INTEGRATIONS.id} eyebrow={INTEGRATIONS.eyebrow} headline={INTEGRATIONS.headline} lead={INTEGRATIONS.lead}>
-        <IntegrationExplorer />
-      </Section>
-      <Section id={SETUP.id} eyebrow={SETUP.eyebrow} headline={SETUP.headline} lead={SETUP.lead}>
-        <SetupSection />
-      </Section>
+      {/* 5. Can I see what happened, and keep my tools? */}
+      <div className="bg-[#F7F6FB]">
+        <section id={WEEKLY.id} aria-labelledby="results-title" className={cn(homeGutter, homeChapter)}>
+          <div className={cn(homeShell, "grid items-center gap-10 lg:grid-cols-12 lg:gap-12")}>
+            <div className="lg:col-span-5">
+              <h2 id="results-title" className={homeTitle}>
+                {WEEKLY.headline}
+              </h2>
+              <p className={cn(homeLead, "mt-4")}>{WEEKLY.lead}</p>
+              <p className="mt-4 max-w-[60ch] text-sm leading-relaxed text-[#5E5872]">{WEEKLY.note}</p>
+            </div>
+            <div className="lg:col-span-7">
+              <WeeklySummary />
+            </div>
+          </div>
+          <div className={cn(homeShell, "mt-12")}>
+            <Disclosure id={PLATFORM.id} summary={WEEKLY.platform} hint={PLATFORM.lead}>
+              <PlatformExplorer />
+            </Disclosure>
+          </div>
+        </section>
 
-      {/* 8. Pricing */}
-      <Section id={PRICING.id} eyebrow={PRICING.eyebrow} headline={PRICING.headline} lead={PRICING.lead}>
+        <section id={SETUP.id} aria-labelledby="setup-title" className={cn(homeGutter, homeChapter, "pt-0 sm:pt-0")}>
+          <div className={cn(homeShell, "grid items-center gap-10 lg:grid-cols-12 lg:gap-12")}>
+            <div className="lg:col-span-5">
+              <h2 id="setup-title" className={homeTitle}>
+                {SETUP.headline}
+              </h2>
+              <p className={cn(homeLead, "mt-4")}>{SETUP.lead}</p>
+              <div className="mt-8">
+                <WorksWith />
+              </div>
+            </div>
+            <div className="lg:col-span-7">
+              <SetupCard />
+            </div>
+          </div>
+          <div className={cn(homeShell, "mt-12")}>
+            <Disclosure id={INTEGRATIONS.id} summary={INTEGRATIONS.headline} hint={INTEGRATIONS.lead}>
+              <IntegrationExplorer />
+            </Disclosure>
+            <Disclosure summary={SETUP.detailsLabel} hint={SETUP.scoped.body}>
+              <SetupSection />
+            </Disclosure>
+          </div>
+        </section>
+      </div>
+
+      {/* 6. What's my next step? */}
+      <Chapter id={PRICING.id} title={PRICING.headline} lead={<p>{PRICING.lead}</p>}>
         <PricingExperience view={pricing} compact />
-      </Section>
+        <BonusNote pricing={pricing} />
+      </Chapter>
 
-      {/* 9. Trust, questions, final call to action */}
       {trustSection}
 
-      <Section id={FAQ.id} eyebrow={FAQ.eyebrow} headline={FAQ.headline}>
-        <div className="max-w-3xl">
-          <OwnerQuestions />
-        </div>
-      </Section>
-
-      {/* The page's one dark section: Deep Plum, with the brand button unchanged. */}
-      <section id={FINAL_CTA.id} className={cn(marketingPageGutter, "relative isolate scroll-mt-24 overflow-hidden bg-[#06051A] py-20 sm:py-28")}>
-        <div aria-hidden className="pointer-events-none absolute -inset-[15%] -z-10 blur-[40px]" style={{ background: AURA_DARK }} />
-        <Star className="top-[18%] left-[12%] size-6 text-white/90 drop-shadow-[0_0_14px_rgba(255,255,255,0.8)]" />
-        <Star className="top-[30%] right-[14%] size-9 text-white drop-shadow-[0_0_18px_rgba(255,255,255,0.8)]" />
-        <Star className="bottom-[22%] left-[22%] size-2.5 text-white/70" />
-        <Star className="right-[26%] bottom-[16%] size-3 text-white/75" />
-        <BlurFade inView offset={12} blur="2px" duration={0.55} className={cn(marketingShell, "max-w-3xl text-center")}>
-          <h2 className={cn(marketingSectionTitle, "mx-auto text-white")}>{FINAL_CTA.headline}</h2>
-          <div className="mt-5 space-y-3">
-            {FINAL_CTA.paragraphs.map((paragraph) => (
-              <p key={paragraph} className="mx-auto max-w-2xl text-[15px] leading-relaxed text-[#cfc8e3] sm:text-base">
-                {paragraph}
-              </p>
-            ))}
+      <section id={FAQ.id} aria-labelledby="faq-title" className={cn(homeGutter, homeChapter)}>
+        <div className={cn(homeShell, "grid gap-8 lg:grid-cols-12 lg:gap-12")}>
+          <h2 id="faq-title" className={cn(homeTitle, "lg:col-span-5")}>
+            {FAQ.headline}
+          </h2>
+          {/* The shared FAQ list keeps its look on /pricing; here each question is a full 44px tap target. */}
+          <div className="lg:col-span-7 [&_summary]:min-h-11">
+            <Questions items={FAQ.items} />
           </div>
+        </div>
+      </section>
+
+      {/* The page's one dark section, ending the story: Deep Plum aura, stars kept clear of the words and the button. */}
+      <section id={FINAL_CTA.id} aria-labelledby="final-title" className={cn(homeGutter, "relative isolate scroll-mt-24 overflow-hidden bg-[#06051A] py-20 sm:py-28")}>
+        <div aria-hidden className="pointer-events-none absolute -inset-[15%] -z-10 blur-[40px]" style={{ background: AURA_DARK }} />
+        <Star className="top-[16%] left-[6%] size-6 text-white/90 drop-shadow-[0_0_14px_rgba(255,255,255,0.8)] max-sm:hidden" />
+        <Star className="top-[22%] right-[7%] size-8 text-white drop-shadow-[0_0_18px_rgba(255,255,255,0.8)] max-sm:top-[8%]" />
+        <Star className="bottom-[14%] left-[10%] size-2.5 text-white/70" />
+        <Star className="right-[12%] bottom-[10%] size-3 text-white/75" />
+        <div className={cn(homeShell, "max-w-3xl text-center")}>
+          <h2 id="final-title" className={cn(homeTitle, "mx-auto text-white")}>
+            {FINAL_CTA.headline}
+          </h2>
+          {FINAL_CTA.paragraphs.map((paragraph) => (
+            <p key={paragraph} className="mx-auto mt-5 max-w-[52ch] text-base leading-relaxed text-[#d6d0e8] sm:text-[17px]">
+              {paragraph}
+            </p>
+          ))}
           <div className="mt-9 flex flex-col items-center gap-3">
             <EarlyAccessLink position="final">{FINAL_CTA.cta}</EarlyAccessLink>
-            <p className="text-sm text-[#a99fc6]">{FINAL_CTA.note}</p>
+            <p className="text-sm text-[#b9b0d4]">{FINAL_CTA.note}</p>
           </div>
-        </BlurFade>
+        </div>
       </section>
-    </>
+    </div>
   );
 }

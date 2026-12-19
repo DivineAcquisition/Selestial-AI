@@ -7,13 +7,22 @@ import { PublicPage } from "@/components/trust/public-page";
 import { SITE_ORIGIN } from "@/lib/constants";
 import { loadFoundingView } from "@/lib/founding/status";
 import { hostMap } from "@/lib/hosts";
-import { FAQ } from "@/lib/marketing/content";
+import { FAQ, SITE_DESCRIPTION, TAGLINE } from "@/lib/marketing/content";
 import { loadPricingView } from "@/lib/pricing/load";
 import { faqPage, organization, software, website } from "@/lib/seo/structured-data";
 import { loadPublicTrust } from "@/lib/trust/public";
 
-/** The one address search engines should use for this page: the public site's (see src/lib/hosts.ts). */
-export const metadata: Metadata = { alternates: { canonical: "/" } };
+/** "Selestial · AI office team for cleaning companies", from the shared tagline. */
+const HOME_TITLE = `Selestial · ${TAGLINE.replace(/\.$/, "")}`;
+
+/** The one address search engines should use for this page (the public site's, see src/lib/hosts.ts), and its preview. */
+export const metadata: Metadata = {
+  title: { absolute: HOME_TITLE },
+  description: SITE_DESCRIPTION,
+  alternates: { canonical: "/" },
+  openGraph: { title: HOME_TITLE, description: SITE_DESCRIPTION, url: "/" },
+  twitter: { title: HOME_TITLE, description: SITE_DESCRIPTION },
+};
 
 /** Trust claims and the operator's details are re-read from the record every five minutes. */
 export const revalidate = 300;

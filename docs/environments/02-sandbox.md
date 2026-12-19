@@ -4,23 +4,35 @@
 real (test) data they make there, before it reaches production. It is not the presenter demo: there are no scenes and
 no fictional company, and presenter functions are "Not found." there.
 
-## Where it stands (December 18, 2026)
+## Where it stands (December 19, 2026)
 
-- **Vercel:** `selestial-sandbox` exists (Node 24.x, Vercel Authentication on its generated addresses,
-  `NEXT_PUBLIC_SANDBOX=on`, the sandbox Clerk publishable key) with the domain `sandbox.selestial.io` attached. It is
-  not connected to Git yet. DNS still needs a CNAME `sandbox` → `823f6d45bb9081e0.vercel-dns-016.com` at GoDaddy.
-- **Clerk:** "Selestial Sandbox" exists as a development instance: sign-up restricted (invitation only), email codes,
-  the session token's audience `convex`. Its issuer is `https://quick-monarch-6328.clerk.accounts.dev`.
-- **Convex:** no sandbox deployment yet (step 1).
+- **Convex:** the sandbox backend is `terrific-avocet-835`, the development deployment of the Convex project that
+  also holds production (`stoic-gazelle-731`). On December 19, 2026 its old data was exported (a snapshot, kept in
+  the Convex dashboard under the deployment's Settings › Snapshots) and cleared, so it starts empty. Its existing
+  provider keys were kept for the Founder to replace with test keys; they are inert until a host is listed in
+  `SANDBOX_ALLOWED_HOSTS`, and a non-production backend never uses a live Stripe or Autumn key.
+- **Old addresses still reach production.** `MOVED_TO=https://stoic-gazelle-731.convex.site` stays set: unsubscribe
+  links, signed file links, OAuth callbacks and provider webhooks that still carry this backend's address are passed
+  on to production unchanged, even while the sandbox's own requests are firewalled (`forwardingFetch`,
+  `convex/lib/presenter/identity.ts`). The cost: the sandbox's own OAuth callbacks and provider webhooks go to
+  production too, so connecting a provider *to the sandbox* doesn't work until `MOVED_TO` is removed, once nothing
+  old points here.
+- **Shared with every session.** Claude sessions and developers deploy the branch they are working on to this
+  backend (`npx convex dev --once` with its development key), so the sandbox runs whatever was deployed last.
+- **Vercel:** `selestial-sandbox` (Node 24.x, Vercel Authentication on its generated addresses,
+  `NEXT_PUBLIC_SANDBOX=on`, the sandbox Clerk publishable key and the backend's addresses) with the domain
+  `sandbox.selestial.io` attached. Still to do: connect it to Git; add `CLERK_SECRET_KEY` (Clerk › Selestial Sandbox ›
+  API keys); a CNAME `sandbox` → `823f6d45bb9081e0.vercel-dns-016.com` at GoDaddy.
+- **Clerk:** "Selestial Sandbox", a development instance: sign-up restricted (invitation only), email codes, the
+  session token's audience `convex`. Its issuer is `https://quick-monarch-6328.clerk.accounts.dev`.
 
-## Setting it up
+## Setting it up again
 
-1. **Convex.** Create a new project, `selestial-sandbox`. Never use the shared `terrific-avocet-835` backend: the
-   sandbox refuses to run on it. Set the variables in `00-overview.md` (configuration matrix). Deploy from the branch
-   you are testing, with the sandbox's own deploy key.
-2. **Clerk.** Create the "Selestial Sandbox" application, invitation only, email verification required, the `convex`
-   JWT template, domain `sandbox.selestial.io`.
-3. **Vercel.** Create a `selestial-sandbox` project, `NEXT_PUBLIC_SANDBOX=on`, the sandbox's Convex and Clerk values.
+1. **Convex.** On `terrific-avocet-835` set the variables in `00-overview.md` (configuration matrix) and deploy the
+   branch you are testing with its development deploy key.
+2. **Clerk.** The "Selestial Sandbox" application, invitation only, email verification required, the `convex`
+   audience, domain `sandbox.selestial.io`.
+3. **Vercel.** The `selestial-sandbox` project, `NEXT_PUBLIC_SANDBOX=on`, the sandbox's Convex and Clerk values.
    No `CONVEX_DEPLOY_KEY`. Add `sandbox.selestial.io` (a new subdomain: a CNAME to Vercel).
 4. Sign in with a `SANDBOX_FOUNDERS` address, open the **Sandbox** panel (bottom right) › Health.
 

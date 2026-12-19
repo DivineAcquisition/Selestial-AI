@@ -60,7 +60,8 @@ function header(o: StartedOverview): { state: string; tone: "warning" | "success
 
 const STAGE_ORDER = ["new", "suitable", "researched", "ready", "contacted", "replied", "handed_off", "finished", "set_aside", "do_not_contact"] as const;
 
-export function ProspectorOverviewScreen() {
+/** `before`: what goes above the Overview (the company's campaigns, for one set up before campaigns). */
+export function ProspectorOverviewScreen({ before }: { before?: React.ReactNode } = {}) {
   const { companyId } = useCompany();
   const overview = useStableQuery(api.prospector.overview, { companyId });
   if (!overview) {
@@ -81,10 +82,10 @@ export function ProspectorOverviewScreen() {
     );
   }
   if (!overview.started) return <ProspectorOnboarding />;
-  return <Started overview={overview} />;
+  return <Started overview={overview} before={before} />;
 }
 
-function Started({ overview: o }: { overview: StartedOverview }) {
+function Started({ overview: o, before }: { overview: StartedOverview; before?: React.ReactNode }) {
   const { companyId, timezone, role } = useCompany();
   const now = useNow();
   const findMore = useMutation(api.prospector.findMore);
@@ -129,6 +130,7 @@ function Started({ overview: o }: { overview: StartedOverview }) {
       <>
       <FormError message={error} />
       <div className="grid gap-5">
+        {before}
         <OperationsBriefing lines={[o.objective, ...(!o.agent.ok ? [o.agent.reason] : [])]} chips={[{ key: "mode", label: o.mode.label, ok: null }]} />
 
         <section aria-label="Outcomes" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

@@ -3,7 +3,10 @@
  * can be tested without running a build.
  */
 
-/** The shared work-in-progress backend. Keep convex/lib/presenter/identity.ts SHARED_WORK_DEPLOYMENTS the same. */
+/**
+ * The shared development backend, which is the sandbox's (docs/environments/02-sandbox.md) and never the demo's.
+ * Keep convex/lib/presenter/identity.ts SHARED_WORK_DEPLOYMENTS the same.
+ */
 export const SHARED_WORK_DEPLOYMENTS = ["terrific-avocet-835"];
 /** The live backend. Keep scripts/build.mjs and convex/lib/environment.ts the same. */
 export const LIVE_DEPLOYMENTS = ["stoic-gazelle-731"];
@@ -28,8 +31,9 @@ export function presenterDemoProblem(env, isLiveBackend) {
 
 /**
  * The sandbox build (NEXT_PUBLIC_SANDBOX=on, sandbox.selestial.io: docs/environments/02-sandbox.md) runs on the
- * sandbox's own backend and nothing else, by the same rules as the demo build. A build that claims to be both the
- * demo and the sandbox is refused: a site is one or the other. Returns the reason to refuse, or null.
+ * sandbox backend (the shared development backend, terrific-avocet-835) and never the live one. Like the demo build
+ * it never deploys a backend, so a live or shared deploy key on the project is refused. A build that claims to be
+ * both the demo and the sandbox is refused: a site is one or the other. Returns the reason to refuse, or null.
  */
 export function sandboxBuildProblem(env, isLiveBackend) {
   const sandbox = (env.NEXT_PUBLIC_SANDBOX ?? "").trim().toLowerCase() === "on";
@@ -39,8 +43,6 @@ export function sandboxBuildProblem(env, isLiveBackend) {
   const url = (env.NEXT_PUBLIC_CONVEX_URL ?? "").trim();
   if (!url) return "NEXT_PUBLIC_CONVEX_URL is not set: a sandbox build needs the sandbox backend's address.";
   if (isLiveBackend(url)) return "NEXT_PUBLIC_CONVEX_URL is the live backend. A sandbox build may only use the sandbox's own backend.";
-  const name = /^https?:\/\/([a-z0-9-]+)\.convex\.(?:cloud|site)/i.exec(url)?.[1]?.toLowerCase();
-  if (name && SHARED_WORK_DEPLOYMENTS.includes(name)) return "NEXT_PUBLIC_CONVEX_URL is the shared work-in-progress backend. The sandbox needs its own deployment.";
   const keyName = /^[a-z]+:([a-z0-9-]+)\|/i.exec((env.CONVEX_DEPLOY_KEY ?? "").trim())?.[1]?.toLowerCase();
   if (keyName && (LIVE_DEPLOYMENTS.includes(keyName) || SHARED_WORK_DEPLOYMENTS.includes(keyName))) return "CONVEX_DEPLOY_KEY belongs to the live or the shared backend. Remove it from the sandbox project.";
   return null;

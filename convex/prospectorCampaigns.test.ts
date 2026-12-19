@@ -1,0 +1,391 @@
+/**
+ * Prospector campaigns, from a draft to a booked walkthrough (docs/prospector/05-campaigns.md).
+ *
+ * Every provider, website and mailbox here is a fixture on a `.example` or `.test` domain (tests/prospectorFixtures.ts,
+ * tests/fakeGoogle.ts): no test reaches Hunter, Gmail, a real website or a real person, and billing runs against the
+ * Autumn stand-in and the fixture rate card. Nothing here sends a real email or spends real credits.
+ */
+import { writeFileSync } from "node:fs";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { api, internal } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
+import { billing } from "../tests/setupBilling";
+import { addMember, company, drainScheduled, refusal, start, TEST_LINK_SECRET, type T } from "../tests/harness";
+import { homeSpec, publish } from "../tests/salesHarness";
+import { fixtures, page, prospectorTransport, type Fixtures } from "../tests/prospectorFixtures";
+import { fakeGoogle } from "../tests/fakeGoogle";
+import { authorityFor } from "./lib/authority";
+import { PROSPECTOR_TOOLS } from "./lib/chat/prospectorTools";
+import { linkToken } from "./lib/sales/links";
+import { setProspectorTransportForTests } from "./lib/prospector/providers/transport";
+import { seal } from "./lib/recruiter/secrets";
+import { blankSpec } from "./lib/services/spec";
+
+const KEY = btoa(String.fromCharCode(...new Uint8Array(32).map((_, i) => i + 11)));
+const ENV = {
+  GOOGLE_CLIENT_ID: "client-id.apps.test",
+  GOOGLE_CLIENT_SECRET: "client-secret-not-real",
+  MAILBOX_TOKEN_KEY: KEY,
+  CONVEX_SITE_URL: "https://deployment.convex.site.test",
+  APP_ORIGIN: "https://app.selestial.test",
+  LINK_ORIGIN: "https://app.selestial.test",
+  ACTION_LINK_SECRET: TEST_LINK_SECRET,
+  HUNTER_API_KEY: "hunter-fixture-key",
+  HUNTER_PLATFORM_USE: "approved",
+  SALES_REPLY_DOMAIN: "reply.selestial.test",
+};
+const OUTREACH = "outreach@juniper-cleaning.example";
+// Monday 1 March 2027, 10:00 in Austin: inside sending hours where every fixture business is.
+const MONDAY_10AM = Date.UTC(2027, 2, 1, 16, 0);
+const AREAS = ["78701", "78702", "78703"];
+
+async function setup(t: T, subject = "owner-c", name = "Juniper Commercial Cleaning") {
+  const owner = await company(t, subject, name);
+  billing.seed(owner.companyId, { plan: "expand", grant: 1000 });
+  await t.action(internal.billing.syncCompany, { companyId: owner.companyId });
+  await t.run(async (ctx) => {
+    const row = (await ctx.db.get(owner.companyId))!;
+    await ctx.db.patch(owner.companyId, { businessSettings: { ...(row.businessSettings ?? {}), serviceAreas: AREAS } });
+  });
+  await owner.as.mutation(api.compliance.updateIdentity, { companyId: owner.companyId, tradingName: name, address: { line1: "100 Congress Ave", city: "Austin", region: "TX", postalCode: "78701", country: "US" } });
+  await publish(owner.as, owner.companyId, homeSpec({ ...blankSpec("commercial"), name: "Office cleaning", summary: "Offices and clinics.", category: "commercial", pricing: { method: "custom_quote", fromCents: 25000, laborMinutes: null } }));
+  return { t, ...owner };
+}
+type S = Awaited<ReturnType<typeof setup>>;
+
+describe("Prospector · campaigns", () => {
+  let t: T;
+  let fx: Fixtures;
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(MONDAY_10AM);
+    t = start();
+    fx = fixtures();
+    setProspectorTransportForTests(prospectorTransport(fx));
+    Object.assign(process.env, ENV);
+    vi.stubGlobal("fetch", fakeGoogle({ email: OUTREACH }).fetch);
+  });
+  afterEach(async () => {
+    await drainScheduled(t);
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+    setProspectorTransportForTests(null);
+    for (const key of Object.keys(ENV)) delete process.env[key];
+  });
+
+  /** Two offices in the area, each with one verified buyer of cleaning. */
+  function twoOffices() {
+    fx.discover = [
+      { domain: "maple-offices.example", organization: "Maple Offices" },
+      { domain: "cedar-suites.example", organization: "Cedar Suites" },
+    ];
+    fx.companies = {
+      "maple-offices.example": { name: "Maple Offices", street: "200 Lamar Blvd", city: "Austin", state: "TX", postalCode: "78701", employees: 40 },
+      "cedar-suites.example": { name: "Cedar Suites", city: "Austin", state: "TX", postalCode: "78702", employees: 25 },
+    };
+    fx.people = {
+      "maple-offices.example": [{ first: "Jordan", last: "Reyes", email: "jordan.reyes@maple-offices.example", position: "Facilities Manager" }],
+      "cedar-suites.example": [{ first: "Avery", last: "Kim", email: "avery.kim@cedar-suites.example", position: "Office Manager" }],
+    };
+    fx.verify = { "jordan.reyes@maple-offices.example": "valid", "avery.kim@cedar-suites.example": "valid" };
+    fx.sites["maple-offices.example"] = { home: page("Maple Offices", "Office space downtown.") };
+    fx.sites["cedar-suites.example"] = { home: page("Cedar Suites", "Executive suites.") };
+  }
+
+  async function connectOutreach(s: S) {
+    return t.run(async (ctx) => {
+      const owner = (await ctx.db.query("members").collect()).find((m) => m.companyId === s.companyId)!;
+      const connectionId = await ctx.db.insert("mailboxConnections", { companyId: s.companyId, provider: "gmail", address: OUTREACH, sources: [], processFrom: Date.now(), status: "connected", failures: 0, canSend: true, purposes: ["outreach"], createdBy: owner._id, createdAt: Date.now() });
+      await ctx.db.insert("mailboxCredentials", { companyId: s.companyId, connectionId, sealedRefreshToken: (await seal("refresh-secret-token", connectionId))!, scopes: ["https://www.googleapis.com/auth/gmail.send"], createdAt: Date.now() });
+      return connectionId;
+    });
+  }
+
+  async function settle(runId: Id<"prospectorRuns">) {
+    for (let i = 0; i < 80; i += 1) {
+      await drainScheduled(t);
+      const run = await t.run((ctx) => ctx.db.get(runId));
+      if (run && run.status !== "queued" && run.status !== "running") return run;
+    }
+    throw new Error("The batch never settled.");
+  }
+
+  const view = (s: S, id: Id<"prospectorCampaigns">) => s.as.query(api.prospectorCampaigns.campaign, { companyId: s.companyId, id });
+  const sequences = () => t.run((ctx) => ctx.db.query("prospectorSequences").collect());
+  const campaignRow = (id: Id<"prospectorCampaigns">) => t.run(async (ctx) => (await ctx.db.get(id))!);
+
+  /** A draft campaign for offices, its search run and its businesses chosen: everything before the Owner's approval. */
+  async function readyToApprove(s: S, ask: "walkthrough" | "quote" = "quote") {
+    twoOffices();
+    const id = await s.as.mutation(api.prospectorCampaigns.create, { companyId: s.companyId, name: "Austin offices" });
+    const before = await view(s, id);
+    await s.as.mutation(api.prospectorCampaigns.saveWho, { companyId: s.companyId, id, name: "Austin offices", source: "find", targets: ["office"], roles: before!.roles, places: ["Austin, TX"], exclusions: [], next: true });
+    const { runId } = await s.as.mutation(api.prospectorCampaigns.findBusinesses, { companyId: s.companyId, id, count: 5, creditCeiling: 40, acknowledged: true });
+    await settle(runId);
+    const audience = await s.as.query(api.prospectorCampaigns.audience, { companyId: s.companyId, id, bucket: "ready" });
+    await s.as.mutation(api.prospectorCampaigns.choose, { companyId: s.companyId, id, organizationIds: audience.rows.map((r) => r.id) });
+    await s.as.mutation(api.prospectorCampaigns.saveAsk, { companyId: s.companyId, id, ask, guidance: "", next: true });
+    const prepared = await s.as.mutation(api.prospectorCampaigns.prepareDrafts, { companyId: s.companyId, id });
+    return { id, runId, ready: audience.rows, prepared };
+  }
+
+  it("drafts, searches within an approved ceiling and writes to no one before the Owner approves", async () => {
+    const s = await setup(t);
+    const manager = await addMember(t, s.as, s.companyId, "manager-c", "manager");
+    const id = await manager.mutation(api.prospectorCampaigns.create, { companyId: s.companyId, name: "Austin offices" });
+    // A manager drafts; only the Owner approves paid work.
+    expect(await refusal(manager.mutation(api.prospectorCampaigns.findBusinesses, { companyId: s.companyId, id, count: 5, creditCeiling: 40, acknowledged: true }))).toBe("Not allowed.");
+    // The ceiling covers at least one business and no more than this month's limit.
+    expect(await refusal(s.as.mutation(api.prospectorCampaigns.findBusinesses, { companyId: s.companyId, id, count: 5, creditCeiling: 1, acknowledged: true }))).toMatch(/Authorize at least/);
+    expect(await refusal(s.as.mutation(api.prospectorCampaigns.findBusinesses, { companyId: s.companyId, id, count: 5, creditCeiling: 1_000_000, acknowledged: true }))).toMatch(/credits left/);
+    // A draft changed no permission.
+    expect(await t.run((ctx) => authorityFor(ctx, s.companyId, "prospector.send_outreach"))).toMatchObject({ kind: "level", level: "propose" });
+
+    const { id: campaignId, runId, ready, prepared } = await readyToApprove(s);
+    expect(prepared).toMatchObject({ made: 2, problems: [] });
+    expect((await t.run((ctx) => ctx.db.get(runId)))!).toMatchObject({ campaignId: expect.anything(), creditCeiling: 40 });
+    expect(ready.map((r) => r.name).sort()).toEqual(["Cedar Suites", "Maple Offices"]);
+    // Research ran, nothing was written to anyone and the permission is unchanged.
+    expect(await sequences()).toHaveLength(0);
+    expect((await t.run((ctx) => ctx.db.query("prospectorSettings").collect()))[0]).toMatchObject({ status: "active", campaignsAt: expect.any(Number) });
+    expect(await t.run((ctx) => authorityFor(ctx, s.companyId, "prospector.send_outreach"))).toMatchObject({ kind: "level", level: "propose" });
+    const drafts = await s.as.query(api.prospectorCampaigns.drafts, { companyId: s.companyId, id: campaignId });
+    expect(drafts!.emails.length).toBeGreaterThan(0);
+    for (const email of drafts!.emails) {
+      // Plain text, a link Selestial made and nothing else: no tracking, no personal details in it.
+      expect(email.body).not.toMatch(/<img|bit\.ly|utm_/i);
+      const urls = email.body.match(/https?:\/\/\S+/g) ?? [];
+      expect(urls.length).toBeGreaterThan(0);
+      for (const url of urls) {
+        // Only Selestial's own visit link and the existing opt-out link: nothing a model made up.
+        expect(/^https:\/\/app\.selestial\.test\/c\/visit\/[\w.-]+$|^https:\/\/deployment\.convex\.site\.test\/prospector\/unsubscribe\?t=\w+$/.test(url)).toBe(true);
+        expect(url).not.toMatch(/jordan|reyes|avery|maple|cedar|%40|@/i);
+      }
+    }
+  });
+
+  it("starts only on the exact version the Owner approved, one live campaign at a time", async () => {
+    const s = await setup(t);
+    const { id } = await readyToApprove(s);
+    let campaign = await view(s, id);
+    // No mailbox: the approval is refused and nothing is enrolled.
+    expect(await refusal(s.as.mutation(api.prospectorCampaigns.launch, { companyId: s.companyId, id, hash: campaign!.review.hash }))).toMatch(/Nothing was approved/);
+    await connectOutreach(s);
+    campaign = await view(s, id);
+    expect(await refusal(s.as.mutation(api.prospectorCampaigns.launch, { companyId: s.companyId, id, hash: "stale" }))).toMatch(/Something changed/);
+    const manager = await addMember(t, s.as, s.companyId, "manager-c", "manager");
+    expect(await refusal(manager.mutation(api.prospectorCampaigns.launch, { companyId: s.companyId, id, hash: campaign!.review.hash }))).toBe("Not allowed.");
+    expect(await sequences()).toHaveLength(0);
+
+    expect(await s.as.mutation(api.prospectorCampaigns.launch, { companyId: s.companyId, id, hash: campaign!.review.hash })).toEqual({ already: false });
+    // A second click is the same approval.
+    expect(await s.as.mutation(api.prospectorCampaigns.launch, { companyId: s.companyId, id, hash: campaign!.review.hash })).toEqual({ already: true });
+    await drainScheduled(t);
+    const threads = await sequences();
+    expect(threads).toHaveLength(2);
+    expect(threads.every((row) => row.campaignId === id)).toBe(true);
+    expect(await t.run((ctx) => authorityFor(ctx, s.companyId, "prospector.send_outreach"))).toMatchObject({ kind: "level", level: "execute_and_report" });
+    expect((await campaignRow(id)).approval).toMatchObject({ recipients: 2, version: (await campaignRow(id)).version });
+
+    // Another campaign can be drafted but not started while this one is live.
+    const other = await s.as.mutation(api.prospectorCampaigns.create, { companyId: s.companyId, name: "Clinics" });
+    const otherView = await view(s, other);
+    expect(await refusal(s.as.mutation(api.prospectorCampaigns.launch, { companyId: s.companyId, id: other, hash: otherView!.review.hash }))).toMatch(/Only one campaign sends at a time/);
+  });
+
+  it("pauses itself when what was approved changes, and resumes only after a new approval", async () => {
+    const s = await setup(t);
+    const { id } = await readyToApprove(s);
+    await connectOutreach(s);
+    await s.as.mutation(api.prospectorCampaigns.launch, { companyId: s.companyId, id, hash: (await view(s, id))!.review.hash });
+    await drainScheduled(t);
+    const row = await campaignRow(id);
+    // A wider area is a change the Owner didn't approve: the campaign pauses and its emails wait.
+    await s.as.mutation(api.prospectorCampaigns.saveWho, { companyId: s.companyId, id, name: row.name, source: row.source, targets: row.targets, roles: row.roles, places: [...row.places, "Round Rock, TX"], exclusions: row.exclusions });
+    expect(await campaignRow(id)).toMatchObject({ status: "paused", pausedReason: expect.stringMatching(/changed/i) });
+    expect(await refusal(s.as.mutation(api.prospectorCampaigns.resume, { companyId: s.companyId, id }))).toMatch(/approve/i);
+    // The gate holds a paused campaign's first emails.
+    const before = await t.run((ctx) => ctx.db.query("prospectorMessages").collect());
+    await t.mutation(internal.prospectorSend.tick, {});
+    await drainScheduled(t);
+    const after = await t.run((ctx) => ctx.db.query("prospectorMessages").collect());
+    expect(after.filter((m) => m.state === "sent").length).toBe(before.filter((m) => m.state === "sent").length);
+    // Approving again starts it.
+    await s.as.mutation(api.prospectorCampaigns.launch, { companyId: s.companyId, id, hash: (await view(s, id))!.review.hash });
+    expect((await campaignRow(id)).status).toBe("active");
+  });
+
+  it("archives: stops its threads and cancels what was waiting", async () => {
+    const s = await setup(t);
+    const { id } = await readyToApprove(s);
+    await connectOutreach(s);
+    await s.as.mutation(api.prospectorCampaigns.launch, { companyId: s.companyId, id, hash: (await view(s, id))!.review.hash });
+    await drainScheduled(t);
+    await s.as.mutation(api.prospectorCampaigns.pause, { companyId: s.companyId, id });
+    expect((await campaignRow(id)).status).toBe("paused");
+    await s.as.mutation(api.prospectorCampaigns.archive, { companyId: s.companyId, id });
+    expect((await campaignRow(id)).status).toBe("archived");
+    const threads = await sequences();
+    expect(threads.every((row) => row.state === "stopped" || row.state === "completed")).toBe(true);
+    const waiting = (await t.run((ctx) => ctx.db.query("prospectorMessages").collect())).filter((m) => m.state === "draft" || m.state === "queued" || m.state === "awaiting_approval");
+    expect(waiting).toHaveLength(0);
+  });
+
+  it("chat drafts a campaign but can't search, approve or start it", async () => {
+    const s = await setup(t);
+    const owner = await t.run(async (ctx) => (await ctx.db.query("members").collect()).find((m) => m.companyId === s.companyId)!);
+    const companyRow = (await t.run((ctx) => ctx.db.get(s.companyId)))!;
+    const tool = PROSPECTOR_TOOLS.find((x) => x.name === "prospector_draft_campaign")!;
+    expect(tool.confirm).toBe(true);
+    const out = await t.run(async (ctx) => {
+      const toolCtx = Object.assign(ctx, { company: companyRow, member: owner, role: "owner" as const, conversationId: undefined as never, runId: undefined as never, idempotencyKey: "k1" });
+      const preview = await tool.preview!(toolCtx as never, { name: "Clinics", targets: ["medical"], ask: "both" });
+      const done = await tool.run(toolCtx as never, { name: "Clinics", targets: ["medical"], ask: "both" });
+      return { preview, done };
+    });
+    expect(out.preview).toMatchObject({ status: "needs_approval", preview: { lines: expect.arrayContaining([expect.stringMatching(/Nothing is searched, no credits are used and nothing is sent/)]) } });
+    expect(out.done).toMatchObject({ status: "done", link: { href: expect.stringMatching(/\/campaigns\//) } });
+    const rows = await t.run((ctx) => ctx.db.query("prospectorCampaigns").collect());
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ status: "draft", ask: "both", runIds: [] });
+    expect(await t.run((ctx) => ctx.db.query("prospectorRuns").collect())).toHaveLength(0);
+    // Once campaigns are in use, chat can't start a paid batch either.
+    await t.run(async (ctx) => {
+      const settings = (await ctx.db.query("prospectorSettings").collect())[0]!;
+      await ctx.db.patch(settings._id, { status: "active", campaignsAt: Date.now() });
+    });
+    const more = PROSPECTOR_TOOLS.find((x) => x.name === "prospector_find_more")!;
+    const refused = await t.run(async (ctx) => more.preview!(Object.assign(ctx, { company: companyRow, member: owner, role: "owner" as const, idempotencyKey: "k2" }) as never, {}));
+    expect(refused).toMatchObject({ status: "refused", why: expect.stringMatching(/approved on the campaign/) });
+  });
+
+  /**
+   * The screens' own answers at each stage, from this backend, for the visual check (tests/visual/app.mjs
+   * "prospector-*"): written to tests/fixtures/prospectorScreens.json when PROSPECTOR_SCREENS_OUT is set.
+   */
+  it("records each stage's answers for the screens", async () => {
+    const s = await setup(t);
+    const owner = await t.run(async (ctx) => (await ctx.db.query("members").collect()).find((m) => m.companyId === s.companyId)!);
+    const stages: Record<string, Record<string, unknown>> = {};
+    stages.first = { "prospectorCampaigns:home": await s.as.query(api.prospectorCampaigns.home, { companyId: s.companyId }) };
+    await s.as.mutation(api.salesWalkthroughs.save, { companyId: s.companyId, enabled: true, memberId: owner._id, durationMinutes: 45, bufferMinutes: 15, hours: [1, 2, 3, 4, 5].map((weekday) => ({ weekday, start: 9 * 60, end: 17 * 60 })), exceptions: [], minNoticeHours: 24, horizonDays: 14 });
+    stages.hours = { "salesWalkthroughs:get": await s.as.query(api.salesWalkthroughs.get, { companyId: s.companyId }) };
+    const { id } = await readyToApprove(s, "walkthrough");
+    const at = async () => ({
+      "prospectorCampaigns:home": await s.as.query(api.prospectorCampaigns.home, { companyId: s.companyId }),
+      "prospectorCampaigns:campaign": await view(s, id),
+      "prospectorCampaigns:audience": await s.as.query(api.prospectorCampaigns.audience, { companyId: s.companyId, id, bucket: "ready" }),
+      "prospectorCampaigns:drafts": await s.as.query(api.prospectorCampaigns.drafts, { companyId: s.companyId, id }),
+      id,
+    });
+    stages.setup = await at();
+    await connectOutreach(s);
+    stages.review = await at();
+    await s.as.mutation(api.prospectorCampaigns.launch, { companyId: s.companyId, id, hash: (await view(s, id))!.review.hash });
+    await drainScheduled(t);
+    stages.running = await at();
+    const links = await t.run((ctx) => ctx.db.query("prospectorLinks").collect());
+    const live = links.find((l) => !l.preview && l.purpose === "walkthrough")!;
+    const token = (await t.run(() => linkToken("prospect", live.publicId)))!;
+    const page = (await t.query(api.prospectorPublic.page, { token }))!;
+    stages.visit = { "prospectorPublic:page": page };
+    const slots = ("slots" in page ? page.slots : undefined) ?? [];
+    await t.mutation(api.prospectorPublic.submit, { token, clientKey: "rec", purpose: "walkthrough", startsAt: slots[2]!, contact: { name: "Jordan Reyes", email: "jordan.reyes@maple-offices.example" }, business: { name: "Maple Offices", line1: "200 Lamar Blvd", city: "Austin", state: "TX", postalCode: "78701", buildingType: "Office", size: "5,000 to 20,000 sq ft", frequency: "Weekly" } });
+    await drainScheduled(t);
+    const request = (await t.run((ctx) => ctx.db.query("prospectorRequests").collect()))[0]!;
+    stages.manage = { "prospectorPublic:manage": await t.query(api.prospectorPublic.manage, { token: (await t.run(() => linkToken("prospect_booking", request.manageId)))! }) };
+    stages.results = await at();
+    expect(stages.running["prospectorCampaigns:campaign"]).toMatchObject({ status: "active" });
+    expect(stages.manage["prospectorPublic:manage"]).toMatchObject({ confirmed: true });
+    const out = process.env.PROSPECTOR_SCREENS_OUT;
+    if (out) writeFileSync(out, `${JSON.stringify({ recordedAt: Date.now(), ...stages }, null, 2)}\n`);
+  });
+
+  describe("the link in the email", () => {
+    async function launched(s: S, ask: "walkthrough" | "quote") {
+      const { id } = await readyToApprove(s, ask);
+      await connectOutreach(s);
+      await s.as.mutation(api.prospectorCampaigns.launch, { companyId: s.companyId, id, hash: (await view(s, id))!.review.hash });
+      await drainScheduled(t);
+      const links = await t.run((ctx) => ctx.db.query("prospectorLinks").collect());
+      const live = links.find((l) => !l.preview && l.purpose === ask)!;
+      const preview = links.find((l) => l.preview)!;
+      return { id, live, preview, token: (await t.run(() => linkToken("prospect", live.publicId)))!, previewToken: (await t.run(() => linkToken("prospect", preview.publicId)))! };
+    }
+    const form = { contact: { name: "Jordan Reyes", email: "jordan.reyes@maple-offices.example" }, business: { name: "Maple Offices", line1: "200 Lamar Blvd", city: "Austin", state: "TX", postalCode: "78701", buildingType: "Office", size: "5,000 to 20,000 sq ft", frequency: "Weekly" } };
+
+    it("shows the company's offer and nothing about the person it was sent to; opening it changes nothing", async () => {
+      const s = await setup(t);
+      const { token, live } = await launched(s, "quote");
+      const page = await t.query(api.prospectorPublic.page, { token });
+      expect(page).toMatchObject({ state: "open", mode: "quote", company: { name: "Juniper Commercial Cleaning" } });
+      expect(JSON.stringify(page)).not.toMatch(/Jordan|Reyes|maple|Cedar|Avery/i);
+      await t.mutation(api.prospectorPublic.opened, { token });
+      expect((await t.run((ctx) => ctx.db.get(live._id)))!.opens).toBe(1);
+      // Opening is not interest: no request, no Sales record, the thread goes on.
+      expect(await t.run((ctx) => ctx.db.query("prospectorRequests").collect())).toHaveLength(0);
+      expect((await t.run((ctx) => ctx.db.get(live.sequenceId!)))!.state).not.toBe("stopped");
+      expect(await t.query(api.prospectorPublic.page, { token: "not-a-token" })).toBeNull();
+    });
+
+    it("a preview files nothing", async () => {
+      const s = await setup(t);
+      const { previewToken } = await launched(s, "quote");
+      expect(await t.mutation(api.prospectorPublic.submit, { token: previewToken, clientKey: "p1", purpose: "quote", ...form })).toMatchObject({ ok: false, preview: true });
+      expect(await t.run((ctx) => ctx.db.query("prospectorRequests").collect())).toHaveLength(0);
+    });
+
+    it("a quote request is filed once, goes to Sales and ends the outreach", async () => {
+      const s = await setup(t);
+      const { token, live } = await launched(s, "quote");
+      // A bot that fills in the hidden field is refused quietly.
+      expect(await t.mutation(api.prospectorPublic.submit, { token, clientKey: "bot", purpose: "quote", ...form, website: "http://spam.example" })).toMatchObject({ ok: false });
+      const first = await t.mutation(api.prospectorPublic.submit, { token, clientKey: "k1", purpose: "quote", ...form });
+      const again = await t.mutation(api.prospectorPublic.submit, { token, clientKey: "k1", purpose: "quote", ...form });
+      expect(first).toMatchObject({ ok: true, state: "received" });
+      expect(again).toMatchObject({ ok: true, words: "Already received." });
+      await drainScheduled(t);
+      // Route runs again (a retry): still one request, one Sales record.
+      const requests = await t.run((ctx) => ctx.db.query("prospectorRequests").collect());
+      expect(requests).toHaveLength(1);
+      await t.mutation(internal.prospectorPublic.route, { requestId: requests[0]!._id });
+      expect((await t.run((ctx) => ctx.db.get(requests[0]!._id)))!.state).toBe("routed");
+      const org = (await t.run((ctx) => ctx.db.get(live.organizationId!)))!;
+      expect(org).toMatchObject({ owner: "sales" });
+      expect((await t.run((ctx) => ctx.db.get(live.sequenceId!)))!.state).toBe("stopped");
+      // Nothing more waits to go to them.
+      const waiting = (await t.run((ctx) => ctx.db.query("prospectorMessages").collect())).filter((m) => m.sequenceId === live.sequenceId && (m.state === "draft" || m.state === "queued" || m.state === "awaiting_approval"));
+      expect(waiting).toHaveLength(0);
+    });
+    it("books a walkthrough once per time, and lets them change or cancel it", async () => {
+      const s = await setup(t);
+      const owner = await t.run(async (ctx) => (await ctx.db.query("members").collect()).find((m) => m.companyId === s.companyId)!);
+      await s.as.mutation(api.salesWalkthroughs.save, { companyId: s.companyId, enabled: true, memberId: owner._id, durationMinutes: 45, bufferMinutes: 15, hours: [1, 2, 3, 4, 5].map((weekday) => ({ weekday, start: 9 * 60, end: 17 * 60 })), exceptions: [], minNoticeHours: 24, horizonDays: 14 });
+      const { token } = await launched(s, "walkthrough");
+      const page = (await t.query(api.prospectorPublic.page, { token }))!;
+      expect(page).toMatchObject({ state: "open", mode: "book", durationMinutes: 45 });
+      const slots = ("slots" in page ? page.slots : undefined) ?? [];
+      expect(slots.length).toBeGreaterThan(1);
+      const booked = await t.mutation(api.prospectorPublic.submit, { token, clientKey: "w1", purpose: "walkthrough", startsAt: slots[0]!, ...form });
+      expect(booked).toMatchObject({ ok: true, startsAt: slots[0] });
+      // The same time can't be booked twice, even from another link.
+      const second = await t.mutation(api.prospectorPublic.submit, { token, clientKey: "w2", purpose: "walkthrough", startsAt: slots[0]!, ...form, business: { ...form.business, name: "Cedar Suites" } });
+      expect(second).toMatchObject({ ok: false, taken: true });
+      await drainScheduled(t);
+      const request = (await t.run((ctx) => ctx.db.query("prospectorRequests").collect())).find((r) => r.clientKey === "w1")!;
+      expect(request.state).toBe("routed");
+      const assessment = (await t.run((ctx) => ctx.db.get(request.walkthrough!.assessmentId!)))!;
+      expect(assessment).toMatchObject({ status: "scheduled", scheduledAt: slots[0] });
+      const manageToken = (await t.run(() => linkToken("prospect_booking", request.manageId)))!;
+      expect(await t.query(api.prospectorPublic.manage, { token: manageToken })).toMatchObject({ confirmed: true, startsAt: slots[0], canChange: true });
+      // A booking link opens only its own kind of page.
+      expect(await t.query(api.prospectorPublic.page, { token: manageToken })).toBeNull();
+      await t.mutation(api.prospectorPublic.reschedule, { token: manageToken, startsAt: slots[1]! });
+      expect((await t.run((ctx) => ctx.db.get(assessment._id)))!.scheduledAt).toBe(slots[1]);
+      await t.mutation(api.prospectorPublic.cancel, { token: manageToken });
+      expect((await t.run((ctx) => ctx.db.get(assessment._id)))!.status).toBe("cancelled");
+      expect(await t.query(api.prospectorPublic.manage, { token: manageToken })).toMatchObject({ state: "cancelled", canChange: false });
+    });
+  });
+});

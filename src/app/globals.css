@@ -3726,6 +3726,15 @@ html[data-calm="true"] .agent-bar {
 }
 
 /*
+ * The homepage's headlines are questions and sentences written in sentence case (the homepage brief of December 19,
+ * 2026), so the homepage alone opts out of the rule above. Remove this rule to bring the homepage back in line.
+ */
+.site-headlines .home-page :is(h1, h2),
+.site-headlines .home-page [data-headline] {
+  text-transform: none;
+}
+
+/*
  * ---------- The type scale (December 15) ----------
  *
  * One utility per job, each setting size, line height, weight and tracking together so a screen cannot drift into a
