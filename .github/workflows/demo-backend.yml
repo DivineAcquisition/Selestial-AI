@@ -1,6 +1,6 @@
 # Deploys the presenter demo's backend when a Founder points `release/demo` at a commit (docs/environments/05-release.md).
 # It holds only the demo's own deploy key (secret CONVEX_DEMO_DEPLOY_KEY) and the bootstrap Founders (variable
-# DEMO_PRESENTERS); scripts/demo-backend.mjs refuses the live and the shared backend's keys. No provider credential is
+# DEMO_PRESENTERS, a variable or a secret); scripts/demo-backend.mjs refuses the live and the shared backend's keys. No provider credential is
 # ever set: the demo refuses every outside service. The selestial-demo Vercel project builds the site from the same branch.
 name: Demo backend
 
@@ -31,5 +31,5 @@ jobs:
       - name: Settings and deploy (demo deployment only)
         env:
           CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEMO_DEPLOY_KEY }}
-          DEMO_PRESENTERS: ${{ vars.DEMO_PRESENTERS }}
+          DEMO_PRESENTERS: ${{ vars.DEMO_PRESENTERS || secrets.DEMO_PRESENTERS }}
         run: node scripts/demo-backend.mjs
