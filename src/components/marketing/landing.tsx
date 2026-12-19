@@ -3,6 +3,8 @@ import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+import { AgentCard } from "@/components/app/billing/agent-card";
+import { AURA_DARK, Star } from "@/components/app/billing/paywall-art";
 import { IntegrationMark } from "@/components/app/integration-mark";
 import { ArrowRight } from "@/components/icons";
 import { AutonomyDial } from "@/components/marketing/autonomy-dial";
@@ -16,8 +18,9 @@ import type { PricingView } from "@/lib/pricing/view";
 import { BlurFade } from "@/components/ui/blur-fade";
 import { Button } from "@/components/ui/button";
 import { INTEGRATIONS as CATALOG } from "@/lib/app/integrations";
-import { CONTROL, COORDINATION, DEMO, DEPARTMENTS_SECTION, FAQ, FINAL_CTA, HERO, INTEGRATIONS, PLATFORM, PRICING, SETUP } from "@/lib/marketing/content";
+import { AGENT_CARDS, CONTROL, COORDINATION, DEMO, DEPARTMENTS_SECTION, FAQ, FINAL_CTA, HERO, INTEGRATIONS, PLATFORM, PRICING, SETUP } from "@/lib/marketing/content";
 import { marketingDisplayTitle, marketingLead, marketingPageGutter, marketingSectionTitle, marketingShell, marketingSubhead } from "@/lib/marketing/ui";
+import { agentDisplayName } from "@/lib/marketing/catalog";
 import { sectionLabel } from "@/lib/ui";
 import { cn } from "@/lib/utils";
 
@@ -25,6 +28,7 @@ import { cn } from "@/lib/utils";
  * The interactive pieces below the fold are split into their own chunks. They still render on the server, so the
  * page reads without JavaScript and each one's space is taken before its script arrives (nothing shifts).
  */
+const InsideSelestial = dynamic(() => import("@/components/marketing/showcase").then((mod) => mod.InsideSelestial));
 const ScenarioDemo = dynamic(() => import("@/components/marketing/scenario-demo").then((mod) => mod.ScenarioDemo));
 const Departments = dynamic(() => import("@/components/marketing/departments").then((mod) => mod.Departments));
 const CoordinationMap = dynamic(() => import("@/components/marketing/coordination-map").then((mod) => mod.CoordinationMap));
@@ -53,6 +57,51 @@ function HeroBackdrop() {
       aria-hidden
       className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle,rgba(33,26,53,0.09)_1px,transparent_1.2px)] bg-[length:22px_22px] [mask-image:radial-gradient(ellipse_80%_70%_at_50%_0%,black_35%,transparent_80%)]"
     />
+  );
+}
+
+/** The violet gradient the ads give the last part of a headline. */
+const accentText = "bg-[linear-gradient(95deg,#9C7DFF,#6A43F0_45%,#3E2A9E)] bg-clip-text text-transparent";
+
+/** The agents as the "How the agents actually work" ads show them: one card each, linking to the agent's page. */
+function AgentCards() {
+  return (
+    <section id={AGENT_CARDS.id} className={sectionFrame}>
+      <BlurFade inView offset={12} blur="2px" duration={0.55} className={marketingShell}>
+        <p className="inline-flex items-center gap-2 text-xs font-semibold tracking-[0.14em] text-[#5E5872] uppercase">
+          <span aria-hidden className="size-2.5 rounded-[3px] bg-gradient-to-br from-[#9C7DFF] to-[#3E2A9E]" />
+          {AGENT_CARDS.eyebrow}
+        </p>
+        <h2 className={cn(marketingSectionTitle, "mt-4")}>
+          {AGENT_CARDS.headline.strong} <span className={accentText}>{AGENT_CARDS.headline.accent}</span>
+        </h2>
+        <p className={cn(marketingLead, "mt-4")}>{AGENT_CARDS.lead}</p>
+        <ul className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          {AGENT_CARDS.agents.map((agent) => (
+            <li key={agent} className="flex">
+              <AgentCard
+                agent={agent}
+                name={agentDisplayName(agent)}
+                className="w-full bg-white"
+                footer={
+                  <>
+                    <p className="text-xs text-[#5E5872]">{AGENT_CARDS.levels}</p>
+                    <Link
+                      href={`/agents/${agent}`}
+                      data-cta-position={`agent-card-${agent}`}
+                      className="inline-flex h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-[#7B57FA]/20 bg-white text-sm font-semibold text-strong transition-colors hover:border-[#7B57FA]/45 hover:bg-[#FAF8FF] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef]"
+                    >
+                      Meet {agentDisplayName(agent)}
+                      <ArrowRight aria-hidden className="size-4" />
+                    </Link>
+                  </>
+                }
+              />
+            </li>
+          ))}
+        </ul>
+      </BlurFade>
+    </section>
   );
 }
 
@@ -165,6 +214,12 @@ export function LandingPage({ trustSection, pricing }: { trustSection?: ReactNod
         <ScenarioDemo />
       </Section>
 
+      {/* 2b. The agents, one card each, as the ads show them */}
+      <AgentCards />
+
+      {/* 2c. Inside the product: setup, the weekly summary, Sales and Dispatch, as the ads draw them */}
+      <InsideSelestial />
+
       {/* 3. Departments */}
       <Section id={DEPARTMENTS_SECTION.id} eyebrow={DEPARTMENTS_SECTION.eyebrow} headline={DEPARTMENTS_SECTION.headline} lead={DEPARTMENTS_SECTION.lead}>
         <Departments />
@@ -217,12 +272,12 @@ export function LandingPage({ trustSection, pricing }: { trustSection?: ReactNod
       </Section>
 
       {/* The page's one dark section: Deep Plum, with the brand button unchanged. */}
-      <section id={FINAL_CTA.id} className={cn(marketingPageGutter, "relative isolate scroll-mt-24 overflow-hidden bg-[#211a35] py-20 sm:py-28")}>
-        <div aria-hidden className="pointer-events-none absolute inset-x-0 -top-40 -z-10 mx-auto h-[420px] max-w-4xl rounded-full bg-[radial-gradient(closest-side,rgba(104,56,239,0.45),transparent)] blur-2xl" />
-        <div
-          aria-hidden
-          className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(circle,rgba(255,255,255,0.07)_1px,transparent_1.2px)] bg-[length:22px_22px] [mask-image:radial-gradient(ellipse_70%_60%_at_50%_0%,black_30%,transparent_80%)]"
-        />
+      <section id={FINAL_CTA.id} className={cn(marketingPageGutter, "relative isolate scroll-mt-24 overflow-hidden bg-[#06051A] py-20 sm:py-28")}>
+        <div aria-hidden className="pointer-events-none absolute -inset-[15%] -z-10 blur-[40px]" style={{ background: AURA_DARK }} />
+        <Star className="top-[18%] left-[12%] size-6 text-white/90 drop-shadow-[0_0_14px_rgba(255,255,255,0.8)]" />
+        <Star className="top-[30%] right-[14%] size-9 text-white drop-shadow-[0_0_18px_rgba(255,255,255,0.8)]" />
+        <Star className="bottom-[22%] left-[22%] size-2.5 text-white/70" />
+        <Star className="right-[26%] bottom-[16%] size-3 text-white/75" />
         <BlurFade inView offset={12} blur="2px" duration={0.55} className={cn(marketingShell, "max-w-3xl text-center")}>
           <h2 className={cn(marketingSectionTitle, "mx-auto text-white")}>{FINAL_CTA.headline}</h2>
           <div className="mt-5 space-y-3">

@@ -262,7 +262,7 @@ export function MarketingOverviewScreen() {
                 ))}
               </ul>
             ) : (
-              <EmptyState title={anyCampaign ? "Nothing new stands out" : "Build your first campaign"} detail={anyCampaign ? "No card has enough evidence in your records right now. Cards appear when your schedule, services, areas or reviews show something worth acting on." : "Your records don't show enough yet for Marketing to point at one opportunity. Start with the goal you have in mind; every stage is filled in from your services and areas where it can be, and stays yours to edit."} action={
+              <EmptyState art="megaphone" title={anyCampaign ? "Nothing new stands out" : "Build your first campaign"} detail={anyCampaign ? "No card has enough evidence in your records right now. Cards appear when your schedule, services, areas or reviews show something worth acting on." : "Your records don't show enough yet for Marketing to point at one opportunity. Start with the goal you have in mind; every stage is filled in from your services and areas where it can be, and stays yours to edit."} action={
                                                     canWork ? (
                                                       <Button size="sm" loading={busy} onClick={() => void start()}>
                                                         <Plus className="size-4" aria-hidden /> Build my first campaign
@@ -346,7 +346,7 @@ export function MarketingOverviewScreen() {
               ))}
             </div>
           ) : (
-            <EmptyState title="No work in the last 7 days" detail="When Marketing drafts a campaign or plans a month of posts, every step shows here as it happens, with what it cost." />
+            <EmptyState art="chart" title="No work in the last 7 days" detail="When Marketing drafts a campaign or plans a month of posts, every step shows here as it happens, with what it cost." />
           )}
         </OverviewPart>
 

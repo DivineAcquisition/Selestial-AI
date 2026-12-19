@@ -626,3 +626,13 @@ export const FOOTER = {
   note: "Product pictures on this site are examples with fictional names, figures and records.",
   availability: `${PLAN_FACTS.name} includes ${listNames(includedNames)}. ${listNames(bonusNames)} ${bonusNames.length === 1 ? "is" : "are"} included for early users.`,
 } as const;
+
+/** The agents as the "How the agents actually work" ads show them (src/components/app/billing/agent-card.tsx). */
+export const AGENT_CARDS = {
+  id: "how-agents-work",
+  eyebrow: "Product breakdown",
+  headline: { strong: "How the agents", accent: "actually work." },
+  lead: "Each agent has one job, works from your records and acts only at the level you set for it.",
+  agents: ["sales", "dispatch", "recruiter", "retention", "customer-care", "marketing"] as const,
+  levels: "You choose: Ask me first, or Act and notify me.",
+} as const;

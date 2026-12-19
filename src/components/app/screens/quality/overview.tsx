@@ -158,7 +158,7 @@ export function QualityOverviewScreen() {
 
         <OverviewPart id="quality-needs" title="Needs you" lead="Cases and visit reviews waiting on a person. Nothing is decided until you say so." action={<OpenLink href={`${QUALITY_PATH}/cases`}>All cases</OpenLink>}>
           <div className="grid gap-3">
-            {overview.needsAttention.length ? overview.needsAttention.map((card) => <CaseCardView key={card.id} card={card} now={now} timezone={timezone} onOpen={open} />) : <EmptyState title="Nothing needs a decision" detail="When a review, a report or a conversation needs a person, it appears here with what was found and what is missing." />}
+            {overview.needsAttention.length ? overview.needsAttention.map((card) => <CaseCardView key={card.id} card={card} now={now} timezone={timezone} onOpen={open} />) : <EmptyState caughtUp title="Nothing needs a decision" detail="When a review, a report or a conversation needs a person, it appears here with what was found and what is missing." />}
           </div>
           <Panel title={`Visit reviews waiting on a decision · ${overview.reviews.length}`} action={<OpenLink href={`${QUALITY_PATH}/reviews`}>Reviews</OpenLink>}>
             <ul className="divide-y divide-border">
@@ -218,11 +218,11 @@ export function QualityOverviewScreen() {
 
         <OverviewPart id="quality-done" title="Completed" lead="Cases closed and work finished in the last 7 days. Each opens the case or visit it concerned.">
           <div className="grid gap-3">
-            {closedWeek.length ? closedWeek.map((card) => <CaseCardView key={card.id} card={card} now={now} timezone={timezone} onOpen={open} />) : <EmptyState title="No case closed in the last 7 days" detail="A case closes with what actually happened, never just because time passed." />}
+            {closedWeek.length ? closedWeek.map((card) => <CaseCardView key={card.id} card={card} now={now} timezone={timezone} onOpen={open} />) : <EmptyState art="chart" title="No case closed in the last 7 days" detail="A case closes with what actually happened, never just because time passed." />}
           </div>
           <Panel flush title="What Quality finished">
             <div className="grid gap-3 p-4 sm:p-5">
-              {finished.length ? <ShowMore className="grid gap-3" items={finished} noun="results" itemKey={(r) => r.id} render={(r) => <RunCard run={r} now={now} timezone={timezone} onCase={open} onVisit={openVisit} />} /> : <EmptyState title="No finished work in the last 7 days" detail="Quality starts when a crew reports a visit done, evidence arrives, or a concern is reported." />}
+              {finished.length ? <ShowMore className="grid gap-3" items={finished} noun="results" itemKey={(r) => r.id} render={(r) => <RunCard run={r} now={now} timezone={timezone} onCase={open} onVisit={openVisit} />} /> : <EmptyState art="chart" title="No finished work in the last 7 days" detail="Quality starts when a crew reports a visit done, evidence arrives, or a concern is reported." />}
             </div>
           </Panel>
         </OverviewPart>

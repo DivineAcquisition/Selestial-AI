@@ -1,5 +1,6 @@
 "use client";
 
+import { MessagesArt } from "@/components/brand/illustrations";
 import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -262,7 +263,12 @@ function TextConversations() {
         list={
           <>
             {searching ? <p className="px-2 pt-1 pb-2 text-2xs text-muted-foreground" aria-live="polite">{rows.length === 0 ? "No conversation matches, in any view." : `${rows.length} match${rows.length === 1 ? "" : "es"} across every view`}</p> : null}
-            {!searching && rows.length === 0 ? <p className="px-3 py-8 text-center text-sm text-muted-foreground">{EMPTY_WORDS[view]}</p> : null}
+            {!searching && rows.length === 0 ? (
+              <div className="grid justify-items-center gap-2 px-3 py-8 text-center">
+                <MessagesArt className="size-20" />
+                <p className="text-sm text-muted-foreground">{EMPTY_WORDS[view]}</p>
+              </div>
+            ) : null}
             <ul className="grid gap-0.5">
               {rows.map((row) => (
                 <li key={row.conversationId}>

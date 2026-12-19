@@ -40,9 +40,9 @@ export const STARS = [
   "left-[24%] top-[24%] size-2.5 text-white/70",
 ];
 
-const AURA_LIGHT =
+export const AURA_LIGHT =
   "radial-gradient(45% 70% at 8% 20%,#5B2FE0 0%,rgba(91,47,224,.7) 35%,transparent 75%),radial-gradient(45% 60% at 92% 15%,#EFE9FF 0%,rgba(230,221,255,.85) 40%,transparent 80%),radial-gradient(60% 60% at 45% 95%,#241668 0%,rgba(36,22,104,.6) 50%,transparent 85%),linear-gradient(135deg,#8C66FF,#C9B6FF 55%,#E6DDFF)";
-const AURA_DARK =
+export const AURA_DARK =
   "radial-gradient(38% 55% at 56% 32%,rgba(76,52,214,.95) 0%,rgba(52,34,160,.6) 45%,transparent 78%),radial-gradient(22% 60% at 104% 22%,#D6C9FF 0%,rgba(168,140,255,.75) 40%,transparent 85%),radial-gradient(30% 40% at 100% 100%,rgba(110,72,240,.55) 0%,transparent 80%),linear-gradient(90deg,#06051A 0%,#0C0A2A 45%,#120E3A 100%)";
 
 /** The ads' aura: drawn large, blurred, inside a clipped box. */

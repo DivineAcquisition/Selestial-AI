@@ -147,7 +147,7 @@ export function RetentionReengagementScreen() {
               ))}
             </ul>
           ) : (
-            <EmptyState title="No former customer is on record" detail="A customer is listed when a person marks the relationship as former, or when their recurring service ended and nothing is booked. A completed one-time job is not a customer who left, and nobody is listed for being quiet." />
+            <EmptyState art="home" title="No former customer is on record" detail="A customer is listed when a person marks the relationship as former, or when their recurring service ended and nothing is booked. A completed one-time job is not a customer who left, and nobody is listed for being quiet." />
           )}
         </Panel>
       </div>

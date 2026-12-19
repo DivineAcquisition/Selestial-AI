@@ -290,7 +290,7 @@ function FirstTime({ catalog, start, prep }: { catalog: Catalog; start: Start | 
   const { busy, error, run } = useRun();
   if (!catalog.canDraft) {
     return (
-      <EmptyState title="No services yet" detail={<>The Owner or a Manager adds the company&apos;s services here. Once one is published, you&apos;ll see its scope and price, and new visits can use it.</>} />
+      <EmptyState art="pricing" title="No services yet" detail={<>The Owner or a Manager adds the company&apos;s services here. Once one is published, you&apos;ll see its scope and price, and new visits can use it.</>} />
     );
   }
   const card = prep?.cards.find((c) => c.kind === "services") ?? null;

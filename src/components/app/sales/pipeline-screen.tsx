@@ -169,7 +169,7 @@ export function PipelineScreen() {
         }
         search={<ListSearch label="Search deals" placeholder="Search deal, customer, owner or source" value={query} onChange={setQuery} />}
       />
-      {data.opportunities.length === 0 ? <EmptyState className="mb-3" title="No deals yet" detail="A deal lands here when the Sales agent files an inquiry from a text, a call or your booking form, or when you add one from Add." /> : null}
+      {data.opportunities.length === 0 ? <EmptyState art="target" className="mb-3" title="No deals yet" detail="A deal lands here when the Sales agent files an inquiry from a text, a call or your booking form, or when you add one from Add." /> : null}
       {hidden ? (
         <NoMatches
           detail={query.trim() ? `No ${kind === "all" ? "" : `${SEGMENTS[kind].toLowerCase()} `}deal matches "${query.trim()}". Search covers the deal, customer, owner, source and next step.` : `No ${SEGMENTS[kind as keyof typeof SEGMENTS].toLowerCase()} deals on the board.`}

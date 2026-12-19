@@ -344,7 +344,7 @@ function DirectoryTable({ state, view, canManage, owners, onQuickView, openId, o
         {filtered ? (
           <NoMatches who="nobody" detail="Try fewer words or clear a filter. Search covers names, contacts, emails, phones and addresses." onClear={onClear} />
         ) : view === "prospects" ? (
-          <EmptyState title="No prospects" detail="A lead from Google, or a client you add as a prospect, waits here until a visit is booked." />
+          <EmptyState art="target" title="No prospects" detail="A lead from Google, or a client you add as a prospect, waits here until a visit is booked." />
         ) : view === "archived" ? (
           <EmptyState title="Nothing archived" detail="Archived clients keep their history and can be restored." />
         ) : view === "all" ? (

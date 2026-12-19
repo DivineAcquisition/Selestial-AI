@@ -564,7 +564,7 @@ export function CleanersScreen() {
                 {avail && free === undefined ? <Skeleton className="h-10 rounded-xl" /> : null}
                 {rows.length === 0 ? (
                   avail ? (
-                    <EmptyState title="Nobody is free then" detail="No active cleaner has given hours for that whole window without time away or other work. Try a shorter window or another day." />
+                    <EmptyState art="calendar" title="Nobody is free then" detail="No active cleaner has given hours for that whole window without time away or other work. Try a shorter window or another day." />
                   ) : (
                     <NoMatches who="nobody" detail="Try fewer filters, or search for part of a name." onClear={() => update({ q: undefined, focus: undefined, ...Object.fromEntries(chips.map((chip) => [chip.key, undefined])) })} />
                   )

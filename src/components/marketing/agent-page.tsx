@@ -2,11 +2,12 @@ import Image from "next/image";
 import Link from "next/link";
 
 import { AgentScene, Mock } from "@/components/agents/scene";
+import { AgentCard } from "@/components/app/billing/agent-card";
 import { ArrowRight, CheckCircle2, Hand, Sparkles } from "@/components/icons";
 import { EarlyAccessLink } from "@/components/marketing/chrome";
 import { AGENT_PAGE_IDS, AGENT_PAGES, agentPagePath, type AgentPage, type AgentPageId } from "@/lib/marketing/agent-pages";
 import { availabilityOf, DEPARTMENT_VIEWS } from "@/lib/marketing/catalog";
-import { FOOTER, PRIMARY_CTA } from "@/lib/marketing/content";
+import { AGENT_CARDS, FOOTER, PRIMARY_CTA } from "@/lib/marketing/content";
 import { marketingDisplayTitle, marketingLead, marketingPageGutter, marketingSectionTitle } from "@/lib/marketing/ui";
 import { sectionLabel } from "@/lib/ui";
 import { cn } from "@/lib/utils";
@@ -43,7 +44,7 @@ export function AgentPageView({ agent }: { agent: AgentPage }) {
   return (
     <>
       <section className={cn(marketingPageGutter, "relative overflow-hidden pt-10 pb-14 sm:pt-16 sm:pb-20")}>
-        <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[520px] bg-[radial-gradient(60%_60%_at_70%_0%,color-mix(in_oklab,var(--color-brand-500)_16%,transparent),transparent)]" />
+        <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[560px] bg-[radial-gradient(55%_60%_at_100%_0%,rgba(156,125,255,0.28),transparent_70%),radial-gradient(35%_40%_at_0%_100%,rgba(201,184,255,0.2),transparent_75%)]" />
         <div className={cn(shell, "grid items-center gap-10 lg:grid-cols-[1.15fr_0.85fr]")}>
           <div className="min-w-0">
             <nav aria-label="Breadcrumb" className="text-sm text-muted-foreground">
@@ -72,14 +73,10 @@ export function AgentPageView({ agent }: { agent: AgentPage }) {
             </div>
             <p className="mt-4 text-sm text-muted-foreground">{agent.plan}</p>
           </div>
-          <div className="relative mx-auto grid place-items-center">
-            <div aria-hidden className="absolute size-72 rounded-full bg-brand-500/15 blur-3xl sm:size-80" />
-            <div aria-hidden className="absolute size-64 rounded-full border border-brand-500/20 motion-safe:animate-[spin_40s_linear_infinite] sm:size-72">
-              <span className="absolute -top-1.5 left-1/2 size-3 -translate-x-1/2 rounded-full bg-brand-400 shadow-[0_0_12px_var(--color-brand-400)]" />
-            </div>
-            <div className="relative rounded-full bg-card p-2 shadow-[0_30px_60px_-30px_rgba(104,56,239,0.6)] ring-1 ring-border">
-              <Portrait id={agent.id} size={200} />
-            </div>
+          {/* The agent's card, as the "How the agents actually work" ads show it. */}
+          <div className="relative mx-auto w-full max-w-sm">
+            <div aria-hidden className="absolute -inset-8 -z-10 rounded-[40px] bg-[radial-gradient(60%_60%_at_50%_40%,rgba(156,125,255,0.35),transparent_70%)] blur-2xl" />
+            <AgentCard agent={agent.id} name={agent.name} size="lg" headingLevel="h2" className="bg-white lg:-rotate-2" footer={<p className="text-xs text-[#5E5872]">{AGENT_CARDS.levels}</p>} />
           </div>
         </div>
       </section>

@@ -258,9 +258,9 @@ function Attention({ findings, checkedAt, nav, hasInvoices }: { findings: Findin
       </header>
       {findings.length === 0 ? (
         hasInvoices ? (
-          <EmptyState inline icon={CircleDollarSign} title="Nothing needs you right now" detail="No overdue invoices, failed payments, visits waiting for an invoice, team pay or expenses to review." />
+          <EmptyState caughtUp inline icon={CircleDollarSign} title="Nothing needs you right now" detail="No overdue invoices, failed payments, visits waiting for an invoice, team pay or expenses to review." />
         ) : (
-          <EmptyState inline icon={FileText} title="Start with an invoice" detail="Create one from a completed visit or for any customer. It stays a draft until you issue it." action={<Button onClick={nav.newInvoice}>New invoice</Button>} />
+          <EmptyState art="pricing" inline icon={FileText} title="Start with an invoice" detail="Create one from a completed visit or for any customer. It stays a draft until you issue it." action={<Button onClick={nav.newInvoice}>New invoice</Button>} />
         )
       ) : (
         <ul className="divide-y divide-border">

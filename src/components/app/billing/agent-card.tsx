@@ -78,21 +78,39 @@ export const AGENT_CARD: Record<string, AgentCardWords> = {
   },
 };
 
+/** The agent's band: its gradient with a soft highlight, as on the cards. Also used alone, as a page's top band. */
+export function AgentBand({ agent, className, children }: { agent: string; className?: string; children?: React.ReactNode }) {
+  return (
+    <div className={cn("relative isolate overflow-hidden", className)}>
+      <div aria-hidden className="absolute -inset-[10%] -z-10 blur-[10px]" style={{ background: AGENT_CARD[agent]?.band ?? "linear-gradient(100deg,#6A43F0,#D9CEFF)" }} />
+      <div aria-hidden className="absolute inset-0 -z-10 bg-[radial-gradient(40%_80%_at_70%_20%,rgba(255,255,255,0.55),transparent_70%)]" />
+      {children}
+    </div>
+  );
+}
+
 export function AgentCard({
   agent,
   name,
   badge,
   footer,
   className,
+  size = "md",
+  headingLevel = "h3",
 }: {
   agent: string;
   name: string;
+  /** "lg" for a page's hero: a taller band, a bigger portrait and name. */
+  size?: "md" | "lg";
+  headingLevel?: "h2" | "h3";
   /** A small chip on the band, such as the plan the agent comes with. */
   badge?: React.ReactNode;
   footer?: React.ReactNode;
   className?: string;
 }) {
   const words = AGENT_CARD[agent];
+  const Heading = headingLevel;
+  const lg = size === "lg";
   return (
     <article
       data-agent-card={agent}
@@ -101,32 +119,23 @@ export function AgentCard({
         className,
       )}
     >
-      <div aria-hidden className="relative h-20 overflow-hidden">
-        <div
-          className="absolute -inset-[10%] blur-[10px]"
-          style={{
-            background:
-              words?.band ?? "linear-gradient(100deg,#6A43F0,#D9CEFF)",
-          }}
-        />
-        <div className="absolute inset-0 bg-[radial-gradient(40%_80%_at_70%_20%,rgba(255,255,255,0.55),transparent_70%)]" />
-      </div>
+      <AgentBand agent={agent} className={lg ? "h-28" : "h-20"} />
       {badge ? <div className="absolute top-3 right-3">{badge}</div> : null}
-      <div className="relative -mt-11 flex justify-center">
+      <div className={cn("relative flex justify-center", lg ? "-mt-16" : "-mt-11")}>
         <span className="rounded-[1.35rem] bg-white p-1.5 shadow-[0_10px_24px_-12px_rgba(16,13,28,0.45)] dark:bg-[#17142a]">
           <Image
             src={agentPortrait(agent)}
             alt=""
             width={128}
             height={128}
-            className="size-16 rounded-full object-cover"
+            className={cn("rounded-full object-cover", lg ? "size-24" : "size-16")}
           />
         </span>
       </div>
       <div className="flex flex-1 flex-col items-center gap-2 px-5 pt-3 pb-5">
-        <h3 className="font-heading text-lg leading-tight font-bold tracking-tight text-strong">
+        <Heading className={cn("font-heading leading-tight font-bold tracking-tight text-strong", lg ? "text-2xl" : "text-lg")}>
           {name}
-        </h3>
+        </Heading>
         {words ? (
           <>
             <p className="-mt-1 text-sm text-muted-foreground">
@@ -145,5 +154,31 @@ export function AgentCard({
         ) : null}
       </div>
     </article>
+  );
+}
+
+/**
+ * The top of an agent's own page in the workspace: its band, its portrait in the white tile, and its department, focus
+ * and tag, as on its card. The page's own title follows, so the name isn't repeated here.
+ */
+export function AgentPageBand({ agent }: { agent: string }) {
+  const words = AGENT_CARD[agent];
+  return (
+    <div data-agent-band={agent} className="overflow-hidden rounded-2xl bg-card ring-1 ring-[#7B57FA]/12 dark:ring-white/10">
+      <AgentBand agent={agent} className="h-14" />
+      <div className="flex flex-wrap items-end gap-x-4 gap-y-2 px-4 pb-3 sm:px-5">
+        <span className="relative z-10 -mt-9 rounded-2xl bg-white p-1 shadow-[0_10px_24px_-12px_rgba(16,13,28,0.45)] dark:bg-[#17142a]">
+          <Image src={agentPortrait(agent)} alt="" width={112} height={112} className="size-14 rounded-full object-cover" />
+        </span>
+        {words ? (
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 pb-0.5">
+            <p className="text-sm text-muted-foreground">
+              {words.department} · {words.focus}
+            </p>
+            <span className="rounded-lg border border-[#7B57FA]/20 bg-[#F3EFFF] px-2.5 py-0.5 text-xs font-semibold text-[#4B2BC9] dark:border-white/10 dark:bg-white/10 dark:text-[#C3B6FE]">{words.tag}</span>
+          </div>
+        ) : null}
+      </div>
+    </div>
   );
 }

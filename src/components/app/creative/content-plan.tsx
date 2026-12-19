@@ -178,7 +178,7 @@ export function ContentPlanView({ assets, month, onMonth }: { assets: PlanAsset[
           )}
         </>
       ) : (
-        <EmptyState title={`No posts planned for ${monthWords(month)}`} detail="Marketing can draft a month of posts from your services, confirmed claims and Creative Studio, or you can add posts yourself. Real-results posts use only your real photos, with the customer's permission." action={
+        <EmptyState art="calendar" title={`No posts planned for ${monthWords(month)}`} detail="Marketing can draft a month of posts from your services, confirmed claims and Creative Studio, or you can add posts yourself. Real-results posts use only your real photos, with the customer's permission." action={
                               canEdit ? (
                                 <Button size="sm" variant="outline" onClick={() => setEditing("new")}>
                                   <Plus className="size-4" aria-hidden /> Add a post

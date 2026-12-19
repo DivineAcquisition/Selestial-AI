@@ -5,8 +5,8 @@
  * deadline, and an empty value is left out rather than filled. Buttons open a page where the person
  * decides; nothing is approved, accepted or changed by opening a link.
  */
-import { action, agentStatus, alert, checklist, digestSection, divider, eyebrow, facts, lead, oneLine, paragraph, renderEmail, stats, textLink, title, type Block } from "../kit";
-import { AGENT_FACES, appLink, count, dayOf, emailAssets, firstName, listWords, memberFooter, money, timeOf, when, type AgentId, type Email, type MemberRole } from "./shared";
+import { action, agentStatus, alert, checklist, digestSection, divider, eyebrow, facts, illustration, lead, oneLine, paragraph, renderEmail, stats, textLink, title, type Block } from "../kit";
+import { AGENT_FACES, appLink, count, dayOf, emailAssets, firstName, listWords, memberFooter, money, timeOf, when, type AgentId, type Email, type EmailArt, type MemberRole } from "./shared";
 
 type Recipient = { origin?: string | null; companyName: string; timezone?: string; role: MemberRole; unsubscribeUrl?: string | null };
 
@@ -30,6 +30,7 @@ export function welcomeEmail(input: Recipient & { ownerName?: string | null; ste
     subject: `${company} is set up on Selestial`,
     preheader: left ? `Your agents start on review. ${count(left, "step")} left to get going.` : "Your agents start on review. Everything's in place.",
     blocks: [
+      illustration(emailAssets(input.origin).art("launch")),
       eyebrow("Welcome to Selestial"),
       title(first ? `Welcome, ${first}` : "Welcome"),
       lead(`${company} is set up. Your agents start on review: nothing reaches a customer or a cleaner until you approve it.`),
@@ -346,12 +347,15 @@ export function alertEmail(input: Recipient & {
   button: { label: string; path: string };
   essential?: boolean;
   because?: string;
+  /** An illustration above the heading, for the notices that have one. */
+  art?: EmailArt;
 }): Email {
   return finish({
     origin: input.origin,
     subject: input.subject,
     preheader: input.body,
     blocks: [
+      input.art ? illustration(emailAssets(input.origin).art(input.art)) : { html: "", text: "" },
       eyebrow(`${input.eyebrow} · ${oneLine(input.companyName)}`),
       title(input.heading),
       lead(input.body),

@@ -5,6 +5,7 @@
  */
 import type { LucideIcon } from "@/components/icons";
 
+import { AllClearIcon, SPOT_ART, type SpotArt } from "@/components/brand/illustrations";
 import { cn } from "@/lib/utils";
 
 export function EmptyState({
@@ -13,6 +14,8 @@ export function EmptyState({
   action,
   icon: Icon,
   inline = false,
+  caughtUp = false,
+  art,
   className,
 }: {
   title: React.ReactNode;
@@ -20,11 +23,20 @@ export function EmptyState({
   action?: React.ReactNode;
   icon?: LucideIcon;
   inline?: boolean;
+  /** Nothing is waiting on the person: Selestial's own all-clear illustration (components/brand/illustrations.tsx) instead of the icon. */
+  caughtUp?: boolean;
+  /** One of Selestial's spot illustrations (components/brand/illustrations.tsx) by meaning, in place of the icon. */
+  art?: SpotArt;
   className?: string;
 }) {
   return (
     <div className={cn("grid justify-items-center gap-1 text-center", inline ? "px-1 py-6" : "rounded-2xl border border-dashed border-border bg-card px-5 py-8 in-data-[surface=panel]:border-transparent in-data-[surface=panel]:bg-transparent in-data-[surface=panel]:py-6", className)}>
-      {Icon ? (
+      {caughtUp || art ? (
+        (() => {
+          const Art = art ? SPOT_ART[art] : AllClearIcon;
+          return <Art className="mb-1 size-24" />;
+        })()
+      ) : Icon ? (
         <span className="mb-2 grid size-10 place-items-center rounded-xl border border-border bg-muted/60 text-muted-foreground">
           <Icon className="size-5" aria-hidden />
         </span>

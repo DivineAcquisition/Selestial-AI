@@ -246,7 +246,7 @@ export function OverviewView({
               <p className="mt-2 text-xs text-muted-foreground">Measures that can&apos;t be counted yet are listed in Performance.</p>
             </>
           ) : (
-            <EmptyState title="Nothing can be measured for this week yet." detail="Performance says what each measure needs." />
+            <EmptyState art="chart" title="Nothing can be measured for this week yet." detail="Performance says what each measure needs." />
           )}
         </section>
       )}

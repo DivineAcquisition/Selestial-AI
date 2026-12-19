@@ -109,7 +109,7 @@ export function QualityInsightsScreen() {
                     </div>
                   ) : null}
                 </div>
-              )) : <EmptyState title="No proposals yet" detail="Quality proposes a change only from findings a person reviewed, when the same issue repeats often enough to be worth acting on." />}
+              )) : <EmptyState art="pricing" title="No proposals yet" detail="Quality proposes a change only from findings a person reviewed, when the same issue repeats often enough to be worth acting on." />}
               {error ? <div className="px-4 py-3 sm:px-5"><FormError message={error} /></div> : null}
             </div>
           </Panel>

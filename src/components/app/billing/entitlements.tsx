@@ -29,6 +29,7 @@ import {
   useState,
 } from "react";
 
+import { AgentPageBand } from "@/components/app/billing/agent-card";
 import { PaywallArt, Star } from "@/components/app/billing/paywall-art";
 import { rememberUpgradeFrom } from "@/components/app/billing/continue-after-upgrade";
 import { useCompany } from "@/components/app/company";
@@ -499,6 +500,7 @@ export function AgentLockGate({ children }: { children: React.ReactNode }) {
       const operations = (
         <>
           <div className="grid gap-3 px-4 pt-4 sm:px-6">
+            <AgentPageBand agent={agent} />
             <ReadinessCard agent={agent as Readiness["agent"]} />
             <OutcomesCard agent={agent as Readiness["agent"]} />
             <KnowledgeCard

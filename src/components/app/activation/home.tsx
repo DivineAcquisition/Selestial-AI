@@ -7,6 +7,7 @@
  * the same on every device and after the browser was closed. No percentage is shown: the work isn't
  * measurable that way, so it isn't pretended.
  */
+import { LaunchArt } from "@/components/brand/illustrations";
 import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -397,9 +398,7 @@ function StartCard({ focus, again }: { focus: Priority | null; again?: boolean }
   }
   return (
     <section className="flex flex-wrap items-center gap-3 rounded-2xl border border-brand-500/25 bg-gradient-to-br from-brand-500/10 to-transparent p-4 sm:p-5" aria-labelledby="start-first-tasks">
-      <span className="grid size-10 place-items-center rounded-xl bg-brand-500 text-white" aria-hidden>
-        <Rocket className="size-5" />
-      </span>
+      <LaunchArt className="size-16 shrink-0" />
       <div className="min-w-0 flex-1">
         <h2 id="start-first-tasks" className="font-heading text-lg text-strong">
           {again ? "Start another round of agent work" : "Start my first agent tasks"}
