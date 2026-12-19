@@ -66,6 +66,7 @@ import { planTables } from "./lib/plans/schema";
 import { objectiveTables } from "./lib/objectives/schema";
 import { researchTables } from "./lib/research/schema";
 import { mcpTables } from "./lib/mcp/schema";
+import { providerTables } from "./lib/providers/schema";
 import { subscriptionTables } from "./lib/subscriptions/schema";
 import { workflowKeyValidator, workflowTables } from "./lib/workflows/schema";
 import { intelligenceTables } from "./intelligence/schema";
@@ -1549,6 +1550,7 @@ export default defineSchema({
   ...objectiveTables,
   ...researchTables,
   ...mcpTables,
+  ...providerTables,
   ...intelligenceTables,
   ...learningTables,
   ...agentChatTables,
