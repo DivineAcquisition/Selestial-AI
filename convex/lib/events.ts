@@ -217,6 +217,8 @@ export const subjectValidator = v.union(
   v.object({ table: v.literal("prospectorMessages"), id: v.id("prospectorMessages") }),
   v.object({ table: v.literal("prospectorImports"), id: v.id("prospectorImports") }),
   v.object({ table: v.literal("prospectorExclusions"), id: v.id("prospectorExclusions") }),
+  v.object({ table: v.literal("prospectorCampaigns"), id: v.id("prospectorCampaigns") }),
+  v.object({ table: v.literal("prospectorRequests"), id: v.id("prospectorRequests") }),
   // Managed business email (convex/lib/email/managedSchema.ts).
   v.object({ table: v.literal("emailSettings"), id: v.id("emailSettings") }),
   v.object({ table: v.literal("emailSenders"), id: v.id("emailSenders") }),
