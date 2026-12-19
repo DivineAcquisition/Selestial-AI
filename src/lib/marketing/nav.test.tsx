@@ -73,15 +73,15 @@ describe("calls to action", () => {
     expect(html).toContain('data-cta-position="hero"');
     expect(html).toContain("h-12!");
     expect(html).toContain("rounded-[8px]!");
-    expect(html).toContain(">Find the right setup<");
+    expect(html).toContain(">Book a call<");
   });
 
-  it("use the brief's hero words, with the note under the primary button", () => {
-    expect(HERO.headline).toBe("Run your cleaning business without carrying every role yourself.");
-    expect(HERO.primaryCta).toBe("Find the right setup");
-    expect(HERO.primaryNote).toBe("Book a call with our team.");
-    expect(HERO.secondaryCta).toBe("Watch the agents work");
-    expect(FINAL_CTA.cta).toBe(PRIMARY_CTA.label);
+  it("identify the cleaning business audience and distinguish a call from the interactive demo", () => {
+    expect(HERO.headline).toBe("Less office work for your cleaning business.");
+    expect(HERO.primaryCta).toBe("Book a call");
+    expect(HERO.primaryNote).toBe("See how it works for your team.");
+    expect(HERO.secondaryCta).toBe("See it in action");
+    expect(FINAL_CTA.cta).toBe(PRIMARY_CTA.short);
   });
 
   it("mark each homepage call to action once, and fire no conversion on click", () => {
