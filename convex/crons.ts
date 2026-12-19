@@ -116,6 +116,12 @@ crons.interval("marketing publishes scheduled posts and enforces ad-spend limits
 crons.interval("prospector research batches recover", { minutes: 10 }, internal.prospectorWork.sweep, {});
 // Prospector's emails that are due, inside each recipient's sending hours and the mailbox's daily limit.
 crons.interval("prospector outreach sends", { minutes: 5 }, internal.prospectorSend.tick, {});
+
+// Prospector campaigns the Owner set to "Keep finding matches": at most one bounded search a week each.
+crons.interval("prospector campaigns keep finding matches", { hours: 6 }, internal.prospectorCampaigns.keepFinding, {});
+
+// Walkthrough and quote requests from Prospector links whose routing to Sales didn't finish.
+crons.interval("prospector link requests retry routing", { minutes: 5 }, internal.prospectorPublic.retry, {});
 // Replies to Prospector's emails that reached the outreach mailbox itself, and mail servers' bounce notices.
 crons.interval("prospector reads replies in outreach mailboxes", { minutes: 10 }, internal.prospectorInbox.sweep, {});
 crons.interval("unpaid plans: lock on day 7, stop systems 7 days later", { hours: 1 }, internal.billingLock.sweep, {});

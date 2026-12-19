@@ -39,6 +39,9 @@ export const ENTITLED_MODULES: Readonly<Record<string, Requirement>> = {
   googleAds: { agent: "marketing" },
   prospector: { agent: "prospector" },
   prospectorAccounts: { agent: "prospector" },
+  prospectorCampaigns: { agent: "prospector" },
+  // Walkthrough hours are set for Prospector's links (docs/prospector/05-campaigns.md).
+  salesWalkthroughs: { agent: "prospector" },
   prospectorImports: { agent: "prospector" },
   prospectorProviders: { agent: "prospector" },
   creative: { feature: "creative_studio" },
@@ -60,6 +63,7 @@ export const ENTITLED_PREFIX_EXCEPTIONS: Readonly<Record<string, string>> = {
   prospectorActivity: "Reads only.",
   prospectorInbox: "Inbound routing; the agent's steps are held by its own state.",
   prospectorOptOut: "A recipient's opt-out: always honored, whatever the plan.",
+  prospectorPublic: "A prospect's answer from the link in an email already sent: its purpose, expiry and revocation checks (salesLink builders). It files into Sales; it starts no Prospector work.",
   prospectorSend: "Background sending, held by Prospector's own state.",
   prospectorWork: "Background work, held by Prospector's own state.",
 };

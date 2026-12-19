@@ -479,3 +479,11 @@ All configuration is server side; nothing is `NEXT_PUBLIC`.
 - `TEST_RECIPIENTS`, the only addresses a non-production deployment sends to
 - `SALES_REPLY_DOMAIN`, with the receiving domain's inbound webhook (`RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET`) as Sales already uses it. Without it, replies go to the outreach mailbox and only the mailbox reader sees them.
 - Google's permission to read the mailbox (`gmail.readonly`, already requested for Gmail inboxes) for the mailbox reader. Until Google approves it for production, replies arrive through the reply address.
+
+## Campaigns
+
+Campaigns, the shared readiness result, the parts writer, the email's link and the public walkthrough and quote
+pages are described in `05-campaigns.md`, with their files and tests. In short: `prospectorCampaigns.ts` owns the
+campaign and its approval, `lib/prospector/campaigns.ts` judges and prepares, `lib/prospector/readiness.ts` answers
+what works, `lib/prospector/write.ts` renders the email from its parts, and `prospectorPublic.ts` with
+`lib/sales/walkthroughs.ts` serves the link in the email and routes what comes back to Sales.

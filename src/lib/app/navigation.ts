@@ -430,6 +430,14 @@ export const MARKETING_PAGES: readonly { path: string; label: string; purpose: s
   { path: `${APP_ROOT}/agents/marketing/campaigns/[campaignId]`, label: "Campaign", purpose: "One campaign: its seven stages, Marketing's drafts as they run, versions, approval, the launch package the Owner uses to launch it by hand, the launch record and its results." },
 ];
 
+/** Pages inside Prospector that are not tabs: its Overview links to each (docs/prospector/05-campaigns.md). */
+export const PROSPECTOR_PAGES: readonly { path: string; label: string; purpose: string }[] = [
+  { path: `${APP_ROOT}/agents/prospector/campaigns/[id]`, label: "Campaign", purpose: "One campaign: who, which businesses, the ask and the schedule while it is set up; then its status, sender, today's allowance, the next send, results and Pause." },
+  { path: `${APP_ROOT}/agents/prospector/example`, label: "Example campaign", purpose: "A made-up campaign showing what Prospector does. Nothing is searched, charged or sent." },
+  { path: `${APP_ROOT}/agents/prospector/guide`, label: "Send your first campaign", purpose: "The steps from the first search to a booked walkthrough, and what Prospector never does." },
+  { path: `${APP_ROOT}/agents/prospector/walkthroughs`, label: "Walkthrough hours", purpose: "Who goes to walkthroughs, how long they take, and the hours a prospect can book from Prospector's email." },
+];
+
 /** Pages inside Cleaners. They have no sidebar entry of their own: the directory links to them. */
 export const CLEANER_PAGES: readonly { path: string; label: string; purpose: string }[] = [
   { path: `${APP_ROOT}/cleaners/[id]/[[...section]]`, label: "Cleaner", purpose: "One person's profile, each section at its own address: overview, availability and jobs, onboarding and documents, skills and equipment, performance and coaching, pay, and activity." },

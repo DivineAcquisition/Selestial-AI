@@ -158,3 +158,27 @@ When a window is full, the screen says so: Accounts asks you to search, and the 
 - **Isolation:** every Prospector table is per company and read only through company-scoped builders. Another company gets nothing, and office staff can read but not act.
 - **Separation from Growth:** Selestial's own Growth system shares no records, senders, credentials, conversations, suppressions, charges, campaigns or permissions with Prospector. This is tested.
 - **No accidental sending:** no test reaches a real provider or person. Non-production backends send only to `TEST_RECIPIENTS`, and the presenter demo sends nothing.
+
+## Campaigns go-live matrix
+
+Added 2026-12-19 with campaigns (`05-campaigns.md`). "Works now" means works in production today with no outside step;
+everything else names what unblocks it. No row is marked working because a mock or a test passed: each is read at
+runtime by `lib/prospector/readiness.ts` and shown in the app as Ready, Limited, Needs setup, Waiting on Selestial or
+Unknown.
+
+| Capability | Code | Production today | Unblocked by |
+| --- | --- | --- | --- |
+| Draft a campaign (who, which, ask, when), save and resume | Built, tested | Works now | — |
+| Import a list into a campaign | Built, tested | Works now (adding rows is free) | — |
+| See an example, the guide | Built | Works now (fixture only) | — |
+| Find businesses (paid search with a ceiling) | Built, tested on the fixture card | Refused: no published price | Rate card 2026-12p **and** Hunter, Apollo or Data Axle approval |
+| Verify contacts | Existing | Refused: no price, no approved verifier | Rate card 2026-12p **and** Hunter approval |
+| Write the emails | Rules writer built, tested | Works now | AI writer: an approved rate for `prospector_message_draft` |
+| Approve & start outreach | Built, tested | Refused until a mailbox can send and businesses are verified | A connected Outreach mailbox; Google verification of `gmail.send` for scale |
+| Send, follow up, stop on reply | Existing, now held by campaign state | Not reachable until the rows above | As above |
+| Walkthrough booking from the email | Built, tested | Works once hours are set **and** `ACTION_LINK_SECRET` and `LINK_ORIGIN` are set (confirm on the deployment) | Owner sets hours under Prospector › Walkthrough hours |
+| Walkthrough or quote request | Built, tested | As above, without hours | — |
+| Hand to Sales, "Sourced by Prospector", walkthrough counted | Built, tested | Works when a request arrives | — |
+| Keep finding matches | Built, tested by its gate only | Refused with search | As "Find businesses" |
+| Confirmation email to the prospect | Not built | — | A transactional path that isn't cold outreach (decision 1) |
+| Test send to the Owner's inbox | Not built | — | Out of scope: would send a real email |

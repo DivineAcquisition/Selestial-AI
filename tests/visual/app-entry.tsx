@@ -79,6 +79,13 @@ import { answers, effectiveAccess, nextRunStep, planChangeScreens, planMoments, 
 import { inboxAnswers } from "./inbox-fixture";
 import { performanceAnswers, type PerformanceVariant } from "./performance-fixture";
 import { PerformanceScreen } from "@/components/app/performance/performance-screen";
+import { ProspectorHome } from "@/components/app/prospector/home";
+import { CampaignScreen } from "@/components/app/prospector/campaign";
+import { ProspectorExample } from "@/components/app/prospector/example";
+import { ProspectorGuide } from "@/components/app/prospector/guide";
+import { WalkthroughHoursScreen } from "@/components/app/prospector/walkthrough-hours";
+import { ManagePage, VisitPage } from "@/components/prospector/visit-page";
+import prospectorAnswers from "../fixtures/prospectorScreens.json";
 import { HomeScreen } from "@/components/app/screens/home";
 
 // The live run scenario (app.mjs) adds this step through the page.
@@ -127,6 +134,11 @@ Object.assign((window as HarnessWindow).__answers!, inboxAnswers());
 // Performance answers from the Convex test backend's own answers (./performance-fixture.ts); Home's switch reads overview:landing.
 const performanceVariant = (screen === "performance" ? (params.get("variant") ?? (params.get("role") === "manager" ? "manager" : "owner")) : "owner") as PerformanceVariant;
 Object.assign((window as HarnessWindow).__answers!, performanceAnswers(performanceVariant));
+// Prospector's campaign screens answer from the test backend's own answers at each stage
+// (tests/fixtures/prospectorScreens.json, written by convex/prospectorCampaigns.test.ts with PROSPECTOR_SCREENS_OUT).
+const PROSPECTOR_STAGES: Record<string, keyof typeof prospectorAnswers> = { "prospector-first": "first", "prospector-hours": "hours", "prospector-which": "setup", "prospector-review": "review", "prospector-running": "running", "prospector-results": "results", "prospector-visit": "visit", "prospector-manage": "manage" };
+if (PROSPECTOR_STAGES[screen]) Object.assign((window as HarnessWindow).__answers!, prospectorAnswers[PROSPECTOR_STAGES[screen]] as Record<string, unknown>);
+const prospectorCampaign = (prospectorAnswers.running as { id: string }).id;
 const role = (params.get("role") ?? "owner") as Role;
 if (params.get("theme") === "dark") document.documentElement.classList.add("dark");
 
@@ -290,6 +302,14 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   "plan-downgrade": () => <div className="grid max-w-xl gap-4"><PageHeader title="Plan & usage" /><IntentDialog intentId={"intent_downgrade" as never} onClose={() => undefined} openedByClick={false} /></div>,
   "staff-access": () => <div className="grid max-w-3xl gap-4"><PageHeader title="Harbor Clean Co." lead="Staff › Finance" /><EffectiveAccess companyId={"company_visual" as never} /></div>,
   home: () => <HomeScreen />,
+  "prospector-first": () => <ProspectorHome />,
+  "prospector-hours": () => <WalkthroughHoursScreen />,
+  "prospector-which": () => <CampaignScreen id={prospectorCampaign as never} />,
+  "prospector-review": () => <CampaignScreen id={prospectorCampaign as never} />,
+  "prospector-running": () => <CampaignScreen id={prospectorCampaign as never} />,
+  "prospector-results": () => <ProspectorHome />,
+  "prospector-example": () => <ProspectorExample />,
+  "prospector-guide": () => <ProspectorGuide />,
   performance: () => <PerformanceScreen />,
   approvals: () => <DecisionsScreen />,
   // The visits table and its switch as the Operations department's schedule tool draws it (screens/department.tsx).
@@ -356,6 +376,9 @@ function SiteButtons() {
 
 createRoot(document.getElementById("root")!).render(
   screen === "site-buttons" ? <SiteButtons /> :
+  // The public pages a Prospector email links to: outside the operator application, as a prospect sees them.
+  screen === "prospector-visit" ? <VisitPage token="visual" /> :
+  screen === "prospector-manage" ? <ManagePage token="visual" /> :
   <MotionPreferences>
     <DensityPreferences />
     <CompanyProvider company={company}>
