@@ -77,10 +77,10 @@ describe("calls to action", () => {
   });
 
   it("identify the cleaning business audience and distinguish a call from the interactive demo", () => {
-    expect(HERO.headline).toBe("Less office work for your cleaning business.");
+    expect(HERO.headline).toBe("An AI office team for your cleaning business.");
     expect(HERO.primaryCta).toBe("Book a call");
-    expect(HERO.primaryNote).toBe("See how it works for your team.");
-    expect(HERO.secondaryCta).toBe("See it in action");
+    expect(HERO.primaryNote).toBe("Bring a real job or quote.");
+    expect(HERO.secondaryCta).toBe("Try the demo");
     expect(FINAL_CTA.cta).toBe(PRIMARY_CTA.short);
   });
 

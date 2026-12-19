@@ -59,7 +59,7 @@ export const SCENARIOS: readonly Scenario[] = [
   {
     id: "inquiry",
     tab: "New inquiry",
-    title: "A new inquiry needs a quote",
+    title: "A homeowner wants a quote",
     department: "growth",
     lead: "sales",
     incoming: { channel: "Text message", from: "Maria L. · new customer", text: "Hi! Do you clean houses in 78701? 3 bed, 2 bath. How much for this Friday?" },
@@ -89,7 +89,7 @@ export const SCENARIOS: readonly Scenario[] = [
   {
     id: "cancellation",
     tab: "Cleaner cancels",
-    title: "A cleaner cancels tomorrow",
+    title: "A cleaner can’t make tomorrow’s 9 AM job",
     department: "operations",
     lead: "dispatch",
     incoming: { channel: "Text message", from: "Jo T. · cleaner", text: "So sorry — I can’t make tomorrow’s 9:00 at Oak Street." },
@@ -128,7 +128,7 @@ export const SCENARIOS: readonly Scenario[] = [
   {
     id: "application",
     tab: "Unfinished application",
-    title: "An applicant hasn’t finished their application",
+    title: "A cleaner started an application but didn’t finish",
     department: "team",
     lead: "recruiter",
     incoming: { channel: "Hiring inbox", from: "Recruiter · application check", text: "Dana K. started an application on Tuesday and stopped at 3 of 6 sections." },
@@ -193,8 +193,8 @@ export const SCENARIOS: readonly Scenario[] = [
   },
   {
     id: "evidence",
-    tab: "Missing evidence",
-    title: "A finished visit is missing required evidence",
+    tab: "Missing photo",
+    title: "A cleaner finished the job but missed a required photo",
     department: "operations",
     lead: "quality",
     incoming: { channel: "Cleaner’s visit link", from: "Priya S. · cleaner", text: "Marked 12 Elm St done. Checklist complete · 1 of 2 required after photos." },
@@ -233,7 +233,7 @@ export const SCENARIOS: readonly Scenario[] = [
   {
     id: "campaign",
     tab: "Fill open capacity",
-    title: "You want a campaign for open capacity",
+    title: "You have openings on the schedule",
     department: "growth",
     lead: "marketing",
     incoming: { channel: "Marketing › Campaigns", from: "You", text: "Tuesday and Wednesday next week have a crew free. Can we fill them?" },
@@ -275,7 +275,7 @@ export const SCENARIOS: readonly Scenario[] = [
   {
     id: "reactivation",
     tab: "Win back a customer",
-    title: "A former customer is ready for a follow-up",
+    title: "A past customer hasn’t booked again",
     department: "growth",
     lead: "retention",
     incoming: { channel: "Retention review", from: "Weekly customer review", text: "Sam P. had cleans every two weeks until March and hasn’t booked since." },

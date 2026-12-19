@@ -154,7 +154,7 @@ function SalesShowcase() {
       <Panel className="grid gap-3">
         <ExampleCard title={<span className="flex items-center gap-2"><Face agent="sales" />Sales · New inquiry</span>}>
           <p className="max-w-[85%] rounded-2xl rounded-tl-md bg-[#F1EFF6] px-4 py-2.5 text-sm text-[#100D1C]">Hi! Can I get a quote for a 3 bed, 2 bath this Friday?</p>
-          <p className="ml-auto max-w-[85%] rounded-2xl rounded-tr-md bg-[linear-gradient(135deg,#7B57FA,#5B2FE0)] px-4 py-2.5 text-sm text-white">Thanks for reaching out! Your quote for a standard clean is attached, from our published prices. Friday has 9 AM or 1 PM open.</p>
+          <p className="ml-auto max-w-[85%] rounded-2xl rounded-tr-md bg-[linear-gradient(135deg,#7B57FA,#5B2FE0)] px-4 py-2.5 text-sm text-white">A standard clean would be $185. We have Friday at 9 AM or 1 PM. Would either work for you?</p>
           <div className="flex flex-wrap gap-2 pt-1">
             <Chip tone="done">Quote sent</Chip>
             <Chip tone="offered">Follow-up scheduled</Chip>
@@ -179,18 +179,18 @@ function DispatchShowcase() {
   return (
     <Tile eyebrow="Dispatch" strong="A cleaner calls out" accent="at 7 AM." lead={<><span className="font-semibold text-[#100D1C]">Dispatch</span> texts available cleaners in your preferred order and alerts you if nobody accepts.</>}>
       <Panel className="grid gap-3 lg:grid-cols-2 lg:items-start">
-        <ExampleCard icon={CalendarIcon} title="Open visit">
+        <ExampleCard icon={CalendarIcon} title="Thursday’s visit">
           <div className="rounded-xl border border-[#EEEAF7] bg-[#FCFBFF] px-3 py-3">
-            <p className="text-sm font-semibold text-[#100D1C]">10:00 AM · Standard clean</p>
-            <p className="text-xs text-[#5E5872]">3 bed · 2 bath · Example customer</p>
+            <p className="text-sm font-semibold text-[#100D1C]">9:00 AM · Oak Street</p>
+            <p className="text-xs text-[#5E5872]">Deep clean · Example customer</p>
             <span className="mt-2 inline-block"><Chip tone="needs">Cleaner called out</Chip></span>
           </div>
-          <Row lead={<IconTile icon={Phone} />} title="Cleaner replies" detail="By text link" />
+          <Row lead={<IconTile icon={Phone} />} title="Priya accepted by text" detail="The customer keeps their 9 AM visit." />
         </ExampleCard>
         <ExampleCard icon={Users} title="Offer order">
-          <Row lead={<span className="grid size-9 shrink-0 place-items-center rounded-lg bg-[#F1EFF6] text-sm font-semibold text-[#100D1C]">1</span>} title="Closest, right skills" detail="Distance · skills · hours" chip={<Chip tone="offered">Offered</Chip>} />
-          <Row lead={<span className="grid size-9 shrink-0 place-items-center rounded-lg bg-[#F1EFF6] text-sm font-semibold text-[#100D1C]">2</span>} title="Next in your order" detail="Preferences" chip={<Chip tone="waiting">Waiting</Chip>} />
-          <Row lead={<IconTile icon={TriangleAlert} />} title="If nobody can" detail="Raised to you" />
+          <Row lead={<span className="grid size-9 shrink-0 place-items-center rounded-lg bg-[#F1EFF6] text-sm font-semibold text-[#100D1C]">1</span>} title="Priya" detail="Available nearby · Deep cleans" chip={<Chip tone="done">Accepted</Chip>} />
+          <Row lead={<span className="grid size-9 shrink-0 place-items-center rounded-lg bg-[#F1EFF6] text-sm font-semibold text-[#100D1C]">2</span>} title="Maria" detail="Next if Priya can’t make it" chip={<Chip tone="waiting">Backup</Chip>} />
+          <Row lead={<IconTile icon={TriangleAlert} />} title="If nobody accepts" detail="Dispatch alerts you." />
         </ExampleCard>
       </Panel>
     </Tile>
@@ -207,9 +207,9 @@ export function InsideSelestial() {
           Inside Selestial
         </p>
         <h2 className={cn(marketingSectionTitle, "mt-4")}>
-          A week at <span className={accentText}>your cleaning company</span>
+          A week with <span className={accentText}>your AI office team</span>
         </h2>
-        <p className={cn(marketingLead, "mt-4")}>See how a quote, a call-out and a customer request show up in your weekly summary.</p>
+        <p className={cn(marketingLead, "mt-4")}>Follow an example week from setup to the owner’s summary.</p>
         <div className="mt-14 grid gap-y-20 sm:gap-y-24">
           <SetupShowcase />
           <SalesShowcase />

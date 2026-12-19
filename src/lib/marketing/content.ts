@@ -6,12 +6,12 @@
  * this file only describes it. docs/website/00-refresh-audit.md lists the claims held back.
  */
 import { ACTIONS, PERSON_ONLY } from "../../../convex/lib/permissionCatalog";
-import { ALL_AGENTS, BONUS_AGENTS, INCLUDED_AGENTS, PLAN_FACTS, agentDisplayName, listNames, type AgentId as CatalogAgentId } from "./catalog";
+import { BONUS_AGENTS, INCLUDED_AGENTS, PLAN_FACTS, agentDisplayName, listNames, type AgentId as CatalogAgentId } from "./catalog";
 
-export const TAGLINE = "AI agents for cleaning company owners.";
+export const TAGLINE = "AI office team for cleaning companies.";
 
 export const SITE_DESCRIPTION =
-  "Selestial helps cleaning companies reply to leads, follow up on quotes, find cover when a cleaner calls out and keep track of repeat bookings.";
+  "Selestial helps cleaning companies answer leads, follow up on quotes, find backup cleaners and bring back past customers. You choose what needs approval."
 
 /** Where "Book a call" lives. Every primary call to action goes here. */
 export const BOOK_CALL_PATH = "/book-a-call";
@@ -56,18 +56,15 @@ export const HOME_SECTIONS = {
   final: "early-access",
 } as const;
 
-const numberWord = (count: number) => ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"][count] ?? String(count);
-const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
-
 export const HERO = {
   eyebrow: "For cleaning company owners",
-  headline: "Less office work for your cleaning business.",
+  headline: "An AI office team for your cleaning business.",
   supporting:
-    "Selestial’s AI agents reply to new leads, follow up on quotes and text available cleaners when someone calls out.",
+    "Selestial replies to new leads, follows up on quotes and texts available cleaners when someone calls out.",
   primaryCta: PRIMARY_CTA.short,
-  primaryNote: "See how it works for your team.",
-  secondaryCta: "See it in action",
-  trust: `${capitalized(numberWord(ALL_AGENTS.length))} agents available. You choose what needs your approval.`,
+  primaryNote: "Bring a real job or quote.",
+  secondaryCta: "Try the demo",
+  trust: "You set the prices and decide what needs your approval.",
   /** The small label above the headline: the early-user bonus agent, from the billing catalog. */
   badge: {
     label: "Early-user bonus",
@@ -150,8 +147,8 @@ export const HOME_SCREEN = {
 export const DEMO = {
   id: HOME_SECTIONS.demo,
   eyebrow: "See it work",
-  headline: "What would you like help with?",
-  lead: "Pick a situation to see how Selestial handles it. These examples use fictional jobs and send no messages.",
+  headline: "What’s waiting on your phone?",
+  lead: "Choose a situation. See what Selestial checks, what it does and when it asks you. These examples use fictional records and send no messages.",
   controls: { play: "Play", pause: "Pause", replay: "Replay", previous: "Previous step", next: "Next step" },
   panels: { incoming: "What came in", context: "What it used", steps: "What happened", output: "The result" },
   outcome: "Outcome",
@@ -215,7 +212,7 @@ export const AGENT_SUMMARY: Record<AgentId, { does: string; staysWithYou: string
 export const DEPARTMENTS_SECTION = {
   id: HOME_SECTIONS.agents,
   eyebrow: "The agents",
-  headline: "What does each agent handle?",
+  headline: "Who handles sales, staffing and customer care?",
   lead: "Choose a team to see what it does, what it needs and which decisions stay with you.",
   doesLabel: "Handles",
   staysLabel: "Stays with you",
@@ -293,7 +290,7 @@ const actionLabel = (key: string) => {
 export const CONTROL = {
   id: HOME_SECTIONS.control,
   eyebrow: "You stay in control",
-  headline: "Which decisions stay with me?",
+  headline: "Can I review replies before they go out?",
   lead: "Start by reviewing outgoing messages. When you’re ready, let Selestial handle routine follow-ups and send exceptions to you.",
   examples: [
     { key: "sales.follow_up", agent: "sales", situation: "A quote has gone unanswered for two days", result: "proceeds", resultLabel: "Proceeds", why: "Allowed to act automatically once you choose that." },
@@ -345,8 +342,8 @@ export const CONTROL = {
 export const PLATFORM = {
   id: HOME_SECTIONS.platform,
   eyebrow: "The workspace",
-  headline: "What can I track in Selestial?",
-  lead: "See who booked, who’s on the schedule, which jobs are done and what customers still owe.",
+  headline: "Which quotes turned into booked cleans?",
+  lead: "Follow a customer from the first inquiry to a booked visit. Check who’s assigned, whether the job is done and what’s still owed.",
   groups: [
     {
       id: "book",
@@ -426,7 +423,7 @@ export const INTEGRATIONS = {
 export const SETUP = {
   id: HOME_SECTIONS.setup,
   eyebrow: "Getting started",
-  headline: "How do I get started?",
+  headline: "What should I hand off first?",
   lead: "Start with one task, like following up on quotes. Selestial asks for the details it needs.",
   steps: [
     { stage: "outcome", title: "Pick a task", body: "Try booking a first clean, hiring a cleaner or bringing a customer back." },
@@ -457,7 +454,7 @@ const bonusNames = BONUS_AGENTS.map(agentDisplayName);
 export const PRICING = {
   id: HOME_SECTIONS.pricing,
   eyebrow: "Pricing",
-  headline: "Which plan fits your cleaning company?",
+  headline: "Choose a plan for the work you want to hand off",
   lead: "Compare the agents, monthly AI credits and number of cleaners each plan covers.",
   faqEyebrow: "Questions",
   faqHeadline: "What owners ask about plans.",
@@ -524,20 +521,21 @@ export const FAQ = {
   eyebrow: "Questions",
   headline: "Questions from cleaning company owners",
   items: [
+    { q: "I’m still doing the cleaning myself. Where do I start?", a: "Start with quotes. Add your services and rates, connect your inbox and review the replies Sales prepares while you’re on a job." },
     { q: "Can I keep using HighLevel?", a: "Yes. Keep your inbox in HighLevel and let agents reply there. You can also import records from a spreadsheet." },
     { q: "Who approves messages before they go out?", a: "You do by default. You can allow specific replies and follow-ups to go out automatically. Each message is recorded." },
     { q: "What if a customer asks for a price I haven’t set?", a: "Selestial checks your published rates. If it needs more details or a price from you, it asks before quoting." },
     { q: "How do I know what got done?", a: "Activity shows what each agent did and when. Approvals lists the decisions waiting for you." },
     { q: "What if nobody can cover a job?", a: "Dispatch offers the job in the order you choose. If nobody accepts in time, it alerts you. Bookings and coverage depend on customers and cleaners saying yes." },
-    { q: "Can I see how a feature works?", a: "Open Resources for walkthroughs, setup guides and recent product updates." },
+    { q: "How do cleaners accept a job?", a: "Dispatch sends a text with a link. Cleaners can open it on their phone to accept or decline the visit." },
   ],
 } as const;
 
 export const FINAL_CTA = {
   id: HOME_SECTIONS.final,
-  headline: "What’s taking up your time this week?",
+  headline: "What’s the first thing you’d hand off?",
   paragraphs: [
-    "Bring a missed lead, a last-minute call-out or a hiring question. We’ll show you how Selestial would handle it for your team.",
+    "Bring a quote you’re still chasing or a job you’re trying to cover. We’ll walk through it with you using your rates and your team’s availability.",
   ],
   cta: PRIMARY_CTA.short,
   note: "Choose a time for a short video call.",
@@ -631,7 +629,7 @@ export const FOOTER = {
 export const AGENT_CARDS = {
   id: "how-agents-work",
   eyebrow: "Your AI team",
-  headline: { strong: "Meet the agents", accent: "behind the work." },
-  lead: "Choose an agent to see how it handles a job you do today.",
+  headline: { strong: "Where could you", accent: "use a hand?" },
+  lead: "Fill an opening on Friday, find a new cleaner or get a regular customer back on the calendar. Pick an agent to see how.",
   agents: ["sales", "dispatch", "recruiter", "retention", "customer-care", "marketing"] as const,
 } as const;
