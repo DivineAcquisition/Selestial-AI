@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
+import { useStill } from "@/components/still";
+
 import { Action, Card, Notice, Problem, Row } from "@/components/cleaner/shell";
 import { Checkbox } from "@/components/ui/selection";
 import { cn } from "@/lib/utils";
@@ -20,9 +22,14 @@ export type Look = {
 
 /** The page around a form: the company's logo and name, the form's title, in the form's accent color. */
 export function ApplyFrame({ look, children, wide }: { look: Pick<Look, "accentColor" | "logoUrl" | "companyName"> & { title: string }; children: ReactNode; wide?: boolean }) {
+  // Inside a still (src/components/still.tsx) the same look is drawn without a landmark or a heading.
+  const still = useStill();
+  const Main = still ? "div" : "main";
+  const Header = still ? "div" : "header";
+  const Title = still ? "p" : "h1";
   return (
-    <main style={{ "--apply-accent": look.accentColor } as CSSProperties} className={cn("mx-auto flex min-h-dvh w-full flex-col gap-4 px-4 pt-5 pb-28", wide ? "max-w-2xl" : "max-w-md")}>
-      <header className="flex flex-col gap-2">
+    <Main style={{ "--apply-accent": look.accentColor } as CSSProperties} className={cn("mx-auto flex min-h-dvh w-full flex-col gap-4 px-4 pt-5 pb-28", wide ? "max-w-2xl" : "max-w-md")}>
+      <Header className="flex flex-col gap-2">
         <div className="flex items-center gap-2">
           {look.logoUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
@@ -34,10 +41,10 @@ export function ApplyFrame({ look, children, wide }: { look: Pick<Look, "accentC
             {look.companyName}
           </p>
         </div>
-        <h1 className="text-xl font-semibold tracking-tight">{look.title}</h1>
-      </header>
+        <Title className="text-xl font-semibold tracking-tight">{look.title}</Title>
+      </Header>
       {children}
-    </main>
+    </Main>
   );
 }
 

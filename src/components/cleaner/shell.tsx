@@ -7,6 +7,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { convexUrl } from "@/lib/app/config";
 import { cn } from "@/lib/utils";
 import { LinkPageDemoStrip } from "@/components/cleaner/demo-strip";
+import { useStill } from "@/components/still";
 
 let client: ConvexReactClient | null = null;
 
@@ -37,25 +38,33 @@ export function problemWords(error: unknown): string {
 }
 
 export function Page({ company, title, children }: { company: string | null; title: string; children: ReactNode }) {
+  // Inside a still (src/components/still.tsx) the same look is drawn without a landmark or a heading.
+  const still = useStill();
+  const Main = still ? "div" : "main";
+  const Header = still ? "div" : "header";
+  const Title = still ? "p" : "h1";
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col gap-4 px-4 pt-5 pb-28">
-      <header className="flex flex-col gap-1">
+    <Main className="mx-auto flex min-h-dvh w-full max-w-md flex-col gap-4 px-4 pt-5 pb-28">
+      <Header className="flex flex-col gap-1">
         <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase" data-testid="company">
           {company ?? "Selestial"}
         </p>
-        <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
-      </header>
+        <Title className="text-xl font-semibold tracking-tight">{title}</Title>
+      </Header>
       {children}
-    </main>
+    </Main>
   );
 }
 
 export function Card({ title, children, className }: { title?: string; children: ReactNode; className?: string }) {
+  const still = useStill();
+  const Section = still ? "div" : "section";
+  const Title = still ? "p" : "h2";
   return (
-    <section className={cn("flex flex-col gap-2 rounded-2xl border border-border bg-card p-4", className)}>
-      {title ? <h2 className="text-sm font-semibold">{title}</h2> : null}
+    <Section className={cn("flex flex-col gap-2 rounded-2xl border border-border bg-card p-4", className)}>
+      {title ? <Title className="text-sm font-semibold">{title}</Title> : null}
       {children}
-    </section>
+    </Section>
   );
 }
 
