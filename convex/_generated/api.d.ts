@@ -1160,6 +1160,7 @@ import type * as myWork from "../myWork.js";
 import type * as notifications from "../notifications.js";
 import type * as objectives from "../objectives.js";
 import type * as onboarding from "../onboarding.js";
+import type * as onboardingQueue from "../onboardingQueue.js";
 import type * as onboardingSetup from "../onboardingSetup.js";
 import type * as operations from "../operations.js";
 import type * as overview from "../overview.js";
@@ -2458,6 +2459,7 @@ declare const fullApi: ApiFromModules<{
   notifications: typeof notifications;
   objectives: typeof objectives;
   onboarding: typeof onboarding;
+  onboardingQueue: typeof onboardingQueue;
   onboardingSetup: typeof onboardingSetup;
   operations: typeof operations;
   overview: typeof overview;
