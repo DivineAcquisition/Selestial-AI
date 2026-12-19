@@ -48,7 +48,17 @@ staff move Essentials to `public` in Staff › Subscriptions › Releases (it ne
 
 ## Last run
 
-December 18, 2026, against live Autumn (catalog `2026-12-18.2`), with the Owner's approval: Recruiter $49 and 500
+December 19, 2026, against live Autumn (catalog `2026-12-18.2`), with the Owner's approval: `agent_prospector` added to
+`operate` (version 2), `operate_early` and `operate_founding_partner` (version 1), the three lines the December 18 drift
+check had left. `plans.update` sent each plan's existing items unchanged plus Prospector, and its price unchanged; each
+was updated in place, and no migration was drafted. The drift check then reported no changes. The one Operate
+subscription (the Owner's test company, on Operate version 1 with its own item changes) was not touched: its Autumn
+flags still lack Prospector, but the app reads agent access from the verified plan and its own catalog, so it already
+has Prospector as an Operate company.
+
+### December 18
+
+Against live Autumn (catalog `2026-12-18.2`), with the Owner's approval: Recruiter $49 and 500
 credits (was $39 and 650), the Recruiter introductory month $39 and 500 (was $29 and 650), Expand $699 and 7,500 (was
 $499 and 10,000). `plans.update` set each price and allowance; none of the three had a subscription, so each was updated
 in place (still version 1). The code was merged first (#361); the Owner asked for Autumn before its production build
