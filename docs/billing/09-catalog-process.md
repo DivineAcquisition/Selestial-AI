@@ -51,10 +51,12 @@ staff move Essentials to `public` in Staff › Subscriptions › Releases (it ne
 December 19, 2026, against live Autumn (catalog `2026-12-18.2`), with the Owner's approval: `agent_prospector` added to
 `operate` (version 2), `operate_early` and `operate_founding_partner` (version 1), the three lines the December 18 drift
 check had left. `plans.update` sent each plan's existing items unchanged plus Prospector, and its price unchanged; each
-was updated in place, and no migration was drafted. The drift check then reported no changes. The one Operate
-subscription (the Owner's test company, on Operate version 1 with its own item changes) was not touched: its Autumn
-flags still lack Prospector, but the app reads agent access from the verified plan and its own catalog, so it already
-has Prospector as an Operate company.
+was updated in place, and no migration was drafted. The drift check then reported no changes. Then, with the Owner's
+approval, the one Operate subscription (the Owner's test company, on Operate version 1 with its own item changes) got
+`agent_prospector` the same way as on December 15: `billing.update` with `customize.add_items`, `no_billing_changes: true`
+and `proration_behavior: "none"`, after `billing.preview_update` showed $0, no invoice, no usage reset and no
+processor change. It returned no payment link. Its flags now match the `operate` plan exactly; credits untouched
+(5,000 a month, same reset date). The app already gave it Prospector: it reads agent access from the verified plan.
 
 ### December 18
 
