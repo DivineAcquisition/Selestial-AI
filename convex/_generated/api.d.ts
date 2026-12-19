@@ -470,6 +470,7 @@ import type * as lib_connectors_common from "../lib/connectors/common.js";
 import type * as lib_connectors_housecall from "../lib/connectors/housecall.js";
 import type * as lib_connectors_jobber from "../lib/connectors/jobber.js";
 import type * as lib_connectors_jobberSchema from "../lib/connectors/jobberSchema.js";
+import type * as lib_controls_agentModes from "../lib/controls/agentModes.js";
 import type * as lib_controls_allowance from "../lib/controls/allowance.js";
 import type * as lib_controls_capabilities from "../lib/controls/capabilities.js";
 import type * as lib_controls_policy from "../lib/controls/policy.js";
@@ -1771,6 +1772,7 @@ declare const fullApi: ApiFromModules<{
   "lib/connectors/housecall": typeof lib_connectors_housecall;
   "lib/connectors/jobber": typeof lib_connectors_jobber;
   "lib/connectors/jobberSchema": typeof lib_connectors_jobberSchema;
+  "lib/controls/agentModes": typeof lib_controls_agentModes;
   "lib/controls/allowance": typeof lib_controls_allowance;
   "lib/controls/capabilities": typeof lib_controls_capabilities;
   "lib/controls/policy": typeof lib_controls_policy;

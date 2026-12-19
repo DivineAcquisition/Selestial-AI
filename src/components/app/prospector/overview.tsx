@@ -6,17 +6,17 @@
  * its outcomes; revenue is Sales' and is never shown here as Prospector's. Before the Owner confirms, the page is
  * Prospector's onboarding.
  */
+import { AgentOperations } from "@/components/app/agent-operations/layout";
+import { OperationsBriefing, toneOfBadge } from "@/components/app/agent-operations/briefing";
 import { useMutation } from "convex/react";
 import Link from "next/link";
 import { useState } from "react";
 
-import { AgentAvatar, eyebrow } from "@/components/app/agent";
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
-import { PageHeader, Panel } from "@/components/app/shell";
+import { Panel } from "@/components/app/shell";
 import { useNow } from "@/components/app/use-now";
-import { Mail, PauseCircleIcon, Play, Search, Settings2, TriangleAlert } from "@/components/icons";
-import { Badge } from "@/components/ui/badge";
+import { Mail, PauseCircleIcon, Play, Search, TriangleAlert } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { whenLabel } from "@/lib/app/format";
@@ -65,14 +65,19 @@ export function ProspectorOverviewScreen() {
   const overview = useStableQuery(api.prospector.overview, { companyId });
   if (!overview) {
     return (
-      <>
-        <PageHeader title="Prospector" lead={PROSPECTOR_LEAD} />
-        <div className="grid gap-5" aria-busy="true" aria-label="Loading Prospector">
-          <Skeleton className="h-40 rounded-2xl" />
-          <Skeleton className="h-28 rounded-2xl" />
-          <Skeleton className="h-64 rounded-2xl" />
-        </div>
-      </>
+      <AgentOperations
+        agent="prospector"
+        name="Prospector"
+        lead={PROSPECTOR_LEAD}
+        briefing={false}
+        overview={
+          <div className="grid gap-5" aria-busy="true" aria-label="Loading Prospector">
+            <Skeleton className="h-40 rounded-2xl" />
+            <Skeleton className="h-28 rounded-2xl" />
+            <Skeleton className="h-64 rounded-2xl" />
+          </div>
+        }
+      />
     );
   }
   if (!overview.started) return <ProspectorOnboarding />;
@@ -83,8 +88,6 @@ function Started({ overview: o }: { overview: StartedOverview }) {
   const { companyId, timezone, role } = useCompany();
   const now = useNow();
   const findMore = useMutation(api.prospector.findMore);
-  const pause = useMutation(api.companies.pauseAgent);
-  const resume = useMutation(api.companies.resumeAgent);
   const pauseOutreach = useMutation(api.prospector.pauseOutreach);
   const resumeOutreach = useMutation(api.prospector.resumeOutreach);
   const { busy, error, run } = useRun();
@@ -96,60 +99,37 @@ function Started({ overview: o }: { overview: StartedOverview }) {
   const outreachPaused = o.outreachPausedUntil !== null && o.outreachPausedUntil > now;
 
   return (
-    <>
-      <PageHeader
-        title="Prospector"
-        lead={PROSPECTOR_LEAD}
-        actions={
-          <>
-            {canManage && o.agent.ok ? (
-              <Button
-                size="sm"
-                loading={busy}
-                disabled={Boolean(working) || asked}
-                onClick={() =>
-                  void run(async () => {
-                    await findMore({ companyId });
-                    setAsked(true);
-                  })
-                }
-              >
-                <Search className="size-4" aria-hidden /> Find more
-              </Button>
-            ) : null}
-            <Button variant="outline" size="sm" render={<Link href={`${PROSPECTOR_PATH}/strategy`} />}>
-              <Settings2 className="size-4" aria-hidden /> Adjust strategy
-            </Button>
-            {role === "owner" ? (
-              <Button variant="ghost" size="sm" onClick={() => void run(() => (paused ? resume({ companyId, agent: "prospector" }) : pause({ companyId, agent: "prospector" })))}>
-                {paused ? <Play className="size-4" aria-hidden /> : <PauseCircleIcon className="size-4" aria-hidden />}
-                {paused ? "Resume Prospector" : "Pause Prospector"}
-              </Button>
-            ) : null}
-          </>
-        }
-      />
+    <AgentOperations
+      agent="prospector"
+      name="Prospector"
+      lead={PROSPECTOR_LEAD}
+      briefing={false}
+      status={{ label: h.state, tone: toneOfBadge(h.tone) }}
+      paused={paused}
+      primary={
+        canManage && o.agent.ok ? (
+          <Button
+            variant="primary"
+            loading={busy}
+            disabled={Boolean(working) || asked}
+            className="max-sm:h-11"
+            onClick={() =>
+              void run(async () => {
+                await findMore({ companyId });
+                setAsked(true);
+              })
+            }
+          >
+            <Search className="size-4" aria-hidden /> Find more
+          </Button>
+        ) : null
+      }
+      more={[{ label: "Adjust strategy", href: `${PROSPECTOR_PATH}/strategy` }]}
+      overview={
+      <>
       <FormError message={error} />
       <div className="grid gap-5">
-        <section className="relative overflow-hidden rounded-2xl border border-border bg-card">
-          <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-[radial-gradient(120%_140%_at_0%_0%,color-mix(in_oklab,var(--color-brand-500)_12%,transparent),transparent_70%)]" />
-          <div className="relative flex items-start gap-3 p-4 sm:gap-4 sm:p-5">
-            <AgentAvatar agent="prospector" size="md" />
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge variant={h.tone} size="sm">
-                  {h.state}
-                </Badge>
-                <Badge variant="outline" size="sm">
-                  {o.mode.label}
-                </Badge>
-              </div>
-              <p className={cn(eyebrow, "mt-3")}>Qualified commercial conversations</p>
-              <p className="mt-1.5 text-sm leading-relaxed text-foreground">{o.objective}</p>
-              {!o.agent.ok ? <p className="mt-1.5 text-sm text-muted-foreground">{o.agent.reason}</p> : null}
-            </div>
-          </div>
-        </section>
+        <OperationsBriefing lines={[o.objective, ...(!o.agent.ok ? [o.agent.reason] : [])]} chips={[{ key: "mode", label: o.mode.label, ok: null }]} />
 
         <section aria-label="Outcomes" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <Figure label="Qualified positive replies" value={o.outcomes.qualifiedReplies} />
@@ -311,6 +291,8 @@ function Started({ overview: o }: { overview: StartedOverview }) {
           <UploadList canManage={canManage} />
         </Panel>
       </div>
-    </>
+      </>
+      }
+    />
   );
 }

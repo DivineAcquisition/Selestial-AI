@@ -185,8 +185,8 @@ describe("Prospector Overview", () => {
     expect(page).toContain("No email verification source is available yet.");
     expect(page).toContain("Waiting");
     expect(page).toContain("Find more");
-    expect(page).toContain("Pause Prospector");
-    expect(page).toContain("Adjust strategy");
+    // Pause and Adjust strategy are in the header's More menu, which opens in a popup (agent-operations/layout.tsx).
+    expect(page).toMatch(/Find more More Overview Activity Performance Controls/);
     expect(page).toContain("Uploads cost no credits");
     // Sending: the company's own mailbox, today's limit and what is queued.
     expect(page).toContain("Sending from outreach@juniper-cleaning.example, your own mailbox.");

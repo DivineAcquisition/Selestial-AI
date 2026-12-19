@@ -5,24 +5,19 @@
  * which promised updates are due, and what is waiting on you. Every number is a count of records; no time saved
  * or productivity is claimed.
  */
-import { useMutation } from "convex/react";
+import { AgentOperations } from "@/components/app/agent-operations/layout";
+import { OperationsBriefing, toneOfBadge } from "@/components/app/agent-operations/briefing";
 
-import { AskAbout } from "@/components/app/agentic/ask";
 import { ShowMore } from "@/components/app/agentic/more";
 import { AskList, OverviewPart, WEEK_MS } from "@/components/app/agentic/overview-parts";
-import { AgentAvatar, eyebrow } from "@/components/app/agent";
 import { useCompany } from "@/components/app/company";
-import { FormError, useRun } from "@/components/app/form";
-import { PageHeader, Panel } from "@/components/app/shell";
+import { Panel } from "@/components/app/shell";
 import { useNow } from "@/components/app/use-now";
-import { AlertTriangle, PauseCircleIcon, Play } from "@/components/icons";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { AlertTriangle } from "@/components/icons";
 import { Skeleton } from "@/components/ui/skeleton";
 import { whenLabel } from "@/lib/app/format";
 import { useStableQuery } from "@/lib/app/stable-query";
 import { EmptyState } from "@/components/app/agentic";
-import { cn } from "@/lib/utils";
 
 import { api } from "../../../../../convex/_generated/api";
 import { OpenLink, Stat } from "../quality/shared";
@@ -46,74 +41,37 @@ function header(o: CareOverview): { state: string; tone: "warning" | "success" |
 }
 
 export function CareOverviewScreen() {
-  const { companyId, timezone, role } = useCompany();
+  const { companyId, timezone } = useCompany();
   const now = useNow();
   // A request opens at its own address, beside the Requests list.
   const open = useRecordLink("careRequest");
   const overview = useStableQuery(api.clientCare.overview, now ? { companyId, asOf: now } : "skip");
-  const pause = useMutation(api.companies.pauseAgent);
-  const resume = useMutation(api.companies.resumeAgent);
-  const { busy, error, run } = useRun();
 
   if (!overview) {
     return (
-      <>
-        <PageHeader title={CARE_NAME} lead={CARE_LEAD} />
+      <AgentOperations agent="customer-care" name={CARE_NAME} lead={CARE_LEAD} overview={
         <div className="grid gap-5" aria-busy="true" aria-label="Loading Care">
           <Skeleton className="h-44 rounded-2xl" />
           <Skeleton className="h-24 rounded-2xl" />
           <Skeleton className="h-64 rounded-2xl" />
         </div>
-      </>
+      } />
     );
   }
   const c = overview.counts;
   const h = header(overview);
   const week = overview.activity.filter((a) => now - a.at <= WEEK_MS);
   return (
-    <>
-      <PageHeader
-        title={CARE_NAME}
-        lead={CARE_LEAD}
-        actions={
-          <>
-            <AskAbout prompt="Which client requests are waiting on me, and what was promised to each client?" />
-            {role === "owner" ? (
-              <Button variant="outline" size="sm" loading={busy} onClick={() => run(() => (overview.agent.paused ? resume({ companyId, agent: "customer-care" }) : pause({ companyId, agent: "customer-care" })))}>
-                {overview.agent.paused ? <Play className="size-4" aria-hidden /> : <PauseCircleIcon className="size-4" aria-hidden />}
-                {overview.agent.paused ? "Resume Care" : "Pause Care"}
-              </Button>
-            ) : null}
-          </>
-        }
-      />
-      <FormError message={error} />
+    <AgentOperations
+      agent="customer-care"
+      name={CARE_NAME}
+      lead={CARE_LEAD}
+      status={{ label: h.state, tone: toneOfBadge(h.tone) }}
+      paused={overview.agent.paused}
+      overview={
+      <>
       <div className="grid gap-5">
-        <section className="relative overflow-hidden rounded-2xl border border-border bg-card">
-          <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-[radial-gradient(120%_140%_at_0%_0%,color-mix(in_oklab,var(--color-brand-500)_12%,transparent),transparent_70%)]" />
-          <div className="relative flex items-start gap-3 p-4 sm:gap-4 sm:p-5">
-            <AgentAvatar agent="customer-care" size="md" />
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge variant={h.tone} size="sm">
-                  {h.state}
-                </Badge>
-              </div>
-              <p className={cn(eyebrow, "mt-3")}>Resolved, not just replied to</p>
-              <div className="mt-1.5 grid gap-1">
-                {h.lines.map((line) => (
-                  <p key={line} className="text-sm leading-relaxed text-foreground">
-                    {line}
-                  </p>
-                ))}
-              </div>
-            </div>
-          </div>
-          <div className="relative border-t border-border bg-background/60 px-4 py-3 text-sm text-strong sm:px-5">
-            <span className="font-semibold">Next: </span>
-            {h.next}
-          </div>
-        </section>
+        <OperationsBriefing lines={h.lines} next={h.next} />
 
         {overview.unread ? (
           <p className="flex items-start gap-2 rounded-xl border border-warning/40 bg-warning/5 px-3.5 py-3 text-sm text-strong">
@@ -218,6 +176,8 @@ export function CareOverviewScreen() {
           ]}
         />
       </div>
-    </>
+      </>
+      }
+    />
   );
 }

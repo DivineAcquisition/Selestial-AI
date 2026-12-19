@@ -27,9 +27,9 @@ export function KnowledgeCard({ agent, name, className }: { agent: Agent; name: 
   if (role !== "owner") return null;
   const id = `knowledge-${agent}`;
   return (
-    <section aria-label={`What ${name} knows`} className={cn("rounded-2xl border border-[#e7e3f5] bg-white p-4 sm:p-5", className)}>
+    <section aria-label={`What ${name} knows`} className={cn("rounded-2xl border border-border bg-card p-4 sm:p-5", className)}>
       <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)} className="flex w-full items-center gap-3 text-left">
-        <span aria-hidden className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-[#eee8ff] text-[#6838ef]">
+        <span aria-hidden className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-brand-500/10 text-brand-600 dark:text-brand-300">
           <BookOpen className="size-4" />
         </span>
         <span className="min-w-0 flex-1">
@@ -39,7 +39,7 @@ export function KnowledgeCard({ agent, name, className }: { agent: Agent; name: 
         <ChevronDown aria-hidden className={cn("size-4 text-muted-foreground transition-transform", open && "rotate-180")} />
       </button>
       {open ? (
-        <div id={id} className="mt-4 grid gap-4 border-t border-[#e7e3f5] pt-3 text-sm">
+        <div id={id} className="mt-4 grid gap-4 border-t border-border pt-3 text-sm">
           {!data ? <p className="text-muted-foreground">Loading…</p> : null}
           {data?.sections.map((section) => (
             <div key={section.section}>
@@ -55,7 +55,7 @@ export function KnowledgeCard({ agent, name, className }: { agent: Agent; name: 
                     {line.href ? (
                       <>
                         {" "}
-                        <Link href={line.href} className="text-xs font-medium text-[#5126c7] hover:underline">
+                        <Link href={line.href} className="text-xs font-medium text-brand-600 dark:text-brand-300 hover:underline">
                           Source
                         </Link>
                       </>
@@ -93,7 +93,7 @@ export function KnowledgeCard({ agent, name, className }: { agent: Agent; name: 
               </ul>
               <p className="mt-2 text-xs text-muted-foreground">
                 Current records (prices, services and your permission levels) always win over anything remembered. Edit memory in{" "}
-                <Link href="/app/settings/agents" className="font-medium text-[#5126c7] hover:underline">
+                <Link href="/app/settings/agents" className="font-medium text-brand-600 dark:text-brand-300 hover:underline">
                   Settings › Agents
                 </Link>
                 .

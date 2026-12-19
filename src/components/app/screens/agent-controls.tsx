@@ -452,9 +452,11 @@ export function TestRules() {
 
 const KIND_WORDS: Record<string, string> = { permission: "Level", routing: "Who decides", preset: "Preset", restore: "Restore", pause: "Pause", resume: "Resume", expired: "Temporary level ended" };
 
-export function ControlHistory({ owner }: { owner: boolean }) {
+export function ControlHistory({ owner, agent }: { owner: boolean; agent?: string }) {
   const { companyId, timezone } = useCompany();
-  const changes = useQuery(api.permissions.changes, { companyId, limit: 20 });
+  const all = useQuery(api.permissions.changes, { companyId, limit: agent ? 60 : 20 });
+  // One agent's Controls lists only the changes that touched it (its actions or its pause).
+  const changes = all && agent ? { ...all, rows: all.rows.filter((row) => row.agents.includes(agent as never)).slice(0, 20) } : all;
   const [restoring, setRestoring] = useState<number | null>(null);
   const preview = useQuery(api.permissions.restorePreview, owner && restoring !== null ? { companyId, revision: restoring } : "skip");
   const restore = useMutation(api.permissions.restore);

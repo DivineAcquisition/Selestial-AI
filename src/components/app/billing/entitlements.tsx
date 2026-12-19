@@ -8,12 +8,6 @@
  *
  * While the answer is loading nothing is shown as available, so a locked agent never flashes open.
  */
-import { KnowledgeCard } from "@/components/app/agent-runtime/knowledge";
-import { OutcomesCard } from "@/components/app/agent-runtime/outcomes";
-import {
-  ReadinessCard,
-  type Readiness,
-} from "@/components/app/agent-runtime/readiness";
 import { Lock } from "@phosphor-icons/react";
 import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
@@ -29,7 +23,6 @@ import {
   useState,
 } from "react";
 
-import { AgentPageBand } from "@/components/app/billing/agent-card";
 import { PaywallArt, Star } from "@/components/app/billing/paywall-art";
 import { rememberUpgradeFrom } from "@/components/app/billing/continue-after-upgrade";
 import { useCompany } from "@/components/app/company";
@@ -47,7 +40,6 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 
 import { api } from "../../../../convex/_generated/api";
-import { AGENT_PROFILES } from "../../../../convex/lib/departments";
 
 const AgentWorkspace = dynamic(() => import("../agent-workspace/workspace"), {
   loading: () => <Skeleton className="h-64" />,
@@ -495,31 +487,16 @@ export function AgentLockGate({ children }: { children: React.ReactNode }) {
       </ReadOnlyRecords>
     );
   if (!access || !isLocked(access)) {
-    // On the agent's own overview, what it can do now and what stops more (components/app/agent-runtime/readiness.tsx).
+    // The agent's own page: briefing and chat first, operations behind ?view= (agent-workspace/workspace.tsx). What it
+    // can do now, its results and what it knows moved into those views (components/app/agent-operations), so nothing
+    // renders above the page's own header.
     if (access && pathname.replace(/\/+$/, "") === `/app/agents/${agent}`) {
-      const operations = (
-        <>
-          <div className="grid gap-3 px-4 pt-4 sm:px-6">
-            <AgentPageBand agent={agent} />
-            <ReadinessCard agent={agent as Readiness["agent"]} />
-            <OutcomesCard agent={agent as Readiness["agent"]} />
-            <KnowledgeCard
-              agent={agent as Readiness["agent"]}
-              name={
-                AGENT_PROFILES[agent as Readiness["agent"]]?.name ??
-                "This agent"
-              }
-            />
-          </div>
-          {children}
-        </>
-      );
       const entry = agentById(agent);
       if (support || entry?.workflow !== "built" || entry.id === "prospector")
-        return operations;
+        return <>{children}</>;
       return (
         <AgentWorkspace key={companyId + agent} agent={entry.id}>
-          {operations}
+          {children}
         </AgentWorkspace>
       );
     }

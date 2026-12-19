@@ -29,7 +29,7 @@ import { useRun } from "@/components/app/form";
 import { missingSetup, NotSetUp } from "@/components/app/not-set-up";
 import type { TeamDepartment } from "@/components/app/overview/team-at-work";
 import { NotificationBell } from "@/components/app/activation/bell";
-import { AgentChatLauncher, AgentChatPanel, AgentChatProvider, useAgentChat } from "@/components/app/agent-chat/panel";
+import { AgentChatLauncher, AgentChatPanel, AgentChatProvider, useAgentChat, useLaunchAgentChat } from "@/components/app/agent-chat/panel";
 import type { Agent } from "../../../convex/lib/statuses";
 import { AppShell } from "@/components/app/shell";
 import { useRecordAuth } from "@/components/app/providers";
@@ -289,9 +289,10 @@ function Dock({ departments }: { departments?: TeamDepartment[] }) {
   const { panelOpen } = useChat();
   const agentChat = useAgentChat();
   const entitlements = useEntitlements();
+  const talk = useLaunchAgentChat();
   // Nothing shows until the plan is known, so a locked agent never appears as working.
   if (!departments || panelOpen || agentChat.open || entitlements === undefined) return null;
-  return <AgentDock departments={departments} access={entitlements.agents} activity={activity} now={now} timezone={timezone} onOpen={open} launcher={<AgentChatLauncher />} onChat={(agent) => agentChat.openChat(agent as Agent, null)} />;
+  return <AgentDock departments={departments} access={entitlements.agents} activity={activity} now={now} timezone={timezone} onOpen={open} launcher={<AgentChatLauncher />} onChat={(agent) => agentChat.openChat(agent as Agent, null)} onTalk={talk.hidden ? undefined : talk.launch} />;
 }
 
 /** The sidebar with the live record behind its badges. */

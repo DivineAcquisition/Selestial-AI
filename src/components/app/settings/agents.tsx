@@ -1,12 +1,20 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useState } from "react";
 
-import { AgentRuntimeSettings } from "@/components/app/agent-runtime/settings";
+import { AGENT_NAME } from "@/components/app/agent";
+import { AgentControls } from "@/components/app/agent-operations/controls";
+import { SETTINGS_AGENTS } from "@/components/app/agent-operations/views";
+import { TeamRuntime } from "@/components/app/agent-runtime/settings";
 import { AgentPermissions } from "@/components/app/screens/agent-permissions";
-import { ChevronDown } from "@/components/icons";
+import { ArrowLeft, ChevronDown } from "@/components/icons";
+import { Skeleton } from "@/components/ui/skeleton";
 import { AGENTS } from "@/lib/app/navigation";
+import { linkTo } from "@/lib/app/navigation-helpers";
+
+import type { Agent } from "../../../../convex/lib/statuses";
 import { cn } from "@/lib/utils";
 
 /** Agents not released yet. Listed so owners know what's coming, with nothing to set. */
@@ -46,15 +54,53 @@ function ComingSoon() {
   );
 }
 
+/**
+ * Settings › Agents. Without `?agent=`: every agent in one compact list (state, what it may do without asking,
+ * Manage) and, apart from it, what applies to the whole team. With `?agent=<id>`: that agent's own Controls, the same
+ * editor its operations page shows, with a way back to the list.
+ */
 export function AgentSettings() {
+  return (
+    <Suspense fallback={<Skeleton className="h-64 rounded-2xl" />}>
+      <AgentSettingsBody />
+    </Suspense>
+  );
+}
+
+const RELEASED = new Set(AGENTS.filter((agent) => agent.backendAgent !== null).map((agent) => agent.backendAgent as string));
+
+function AgentSettingsBody() {
+  const params = useSearchParams();
+  const chosen = params.get("agent");
+  if (chosen && RELEASED.has(chosen)) {
+    const agent = chosen as Agent;
+    const name = AGENT_NAME[agent];
+    const page = linkTo(AGENTS.find((row) => row.backendAgent === agent)?.id ?? agent);
+    return (
+      <div className="grid gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Link href={SETTINGS_AGENTS} className="inline-flex min-h-11 items-center gap-1.5 rounded-lg text-sm font-medium text-muted-foreground hover:text-strong focus-visible:outline-2 focus-visible:outline-brand-500">
+            <ArrowLeft aria-hidden className="size-4" /> All agents
+          </Link>
+          {page ? (
+            <Link href={page} className="inline-flex min-h-11 items-center text-sm font-medium text-brand-600 underline-offset-2 hover:underline dark:text-brand-300">
+              Open {name}&apos;s page
+            </Link>
+          ) : null}
+        </div>
+        <h2 className="font-heading type-section text-strong">{name}</h2>
+        <AgentControls agent={agent} name={name} />
+      </div>
+    );
+  }
   return (
     <div className="grid gap-6">
       <AgentPermissions />
-      <AgentRuntimeSettings />
+      <TeamRuntime />
       <ComingSoon />
       <p className="text-sm text-muted-foreground">
         AI features like photo review and image creation are switched on in{" "}
-        <Link href="/app/settings/billing?tab=usage#ai-features" className="font-medium text-brand-600 underline-offset-2 hover:underline">
+        <Link href="/app/settings/billing?tab=usage#ai-features" className="font-medium text-brand-600 underline-offset-2 hover:underline dark:text-brand-300">
           Plan &amp; Usage
         </Link>
         .

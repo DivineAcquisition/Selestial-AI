@@ -1,6 +1,8 @@
 "use client";
 
-import { useMutation, useQuery } from "convex/react";
+import { AgentOperations } from "@/components/app/agent-operations/layout";
+import { OperationsBriefing } from "@/components/app/agent-operations/briefing";
+import { useQuery } from "convex/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useContext, useState } from "react";
@@ -8,17 +10,16 @@ import { useContext, useState } from "react";
 import { EmptyState } from "@/components/app/agentic/empty";
 import { ShowMore } from "@/components/app/agentic/more";
 import { QuestionHeading } from "@/components/app/agentic/overview-parts";
-import { AgentAvatar } from "@/components/app/agent";
 import { useCompany } from "@/components/app/company";
 import { ChatContextValue } from "@/components/app/chat/chat-context";
 import { useDetail } from "@/components/app/detail-panel";
-import { FormError, TextInput, useRun } from "@/components/app/form";
+import { TextInput } from "@/components/app/form";
 import { RecruiterHomeCard } from "@/components/app/recruiter/home-card";
 import { TodayObjectives } from "@/components/app/objectives/today";
 import { HiringEmailCard } from "@/components/app/settings/business-email";
-import { PageHeader, Panel } from "@/components/app/shell";
+import { Panel } from "@/components/app/shell";
 import { useNow } from "@/components/app/use-now";
-import { Loader2, PauseCircleIcon, Play, TriangleAlert } from "@/components/icons";
+import { Loader2, TriangleAlert } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -73,51 +74,52 @@ export function briefFrom(open: FindingView[]): string {
  * Recruiter's overview: a brief from the records, what it found, what it has ready to send, what is
  * scheduled, what has happened, and a compact pipeline. Each applicant appears once among the open work.
  */
+export const RECRUITER_LEAD = "Finds hiring conversations, explains them, prepares the next message, and tracks what happened.";
+
 export function RecruiterOverviewScreen() {
   const { companyId, timezone, role } = useCompany();
   const now = useNow();
   const router = useRouter();
   const open = useDetail();
   const overview = useQuery(api.recruiter.overview, { companyId });
+  const overviewRow = overview;
   const applications = useQuery(api.applications.list, { companyId });
   const findings = useQuery(api.recruiterFindings.list, { companyId, outcomesSince: now ? now - 7 * 86_400_000 : 0 });
   const runs = useQuery(api.recruiter.inboxRuns, role === "office" ? "skip" : { companyId });
   const requests = useQuery(api.recruiter.staffingRequests, { companyId });
   const roles = useQuery(api.hiringNeeds.list, role === "owner" ? { companyId } : "skip");
-  const pauseAgent = useMutation(api.companies.pauseAgent);
-  const resumeAgent = useMutation(api.companies.resumeAgent);
-  const { busy, error, run } = useRun();
 
-  const header = (
-    <PageHeader
-      title="Recruiter"
-      lead="Finds hiring conversations, explains them, prepares the next message, and tracks what happened."
-      actions={
-        role === "owner" && overview ? (
-          <>
-            {roles ? (
-              <Button variant="primary" size="sm" render={<Link href="/app/agents/recruiter/setup" />}>
-                {roles.length === 0 ? "Set up with Recruiter" : "Talk to Recruiter"}
-              </Button>
-            ) : null}
-          <Button variant="outline" size="sm" loading={busy} onClick={() => void run(() => (overview.paused ? resumeAgent : pauseAgent)({ companyId, agent: "recruiter" }))}>
-            {overview.paused ? <Play aria-hidden /> : <PauseCircleIcon aria-hidden />}
-            {overview.paused ? "Resume Recruiter" : "Pause Recruiter"}
+  const page = (overview: React.ReactNode, state?: { label: string; tone: "attention" | "done" } | null) => (
+    <AgentOperations
+      agent="recruiter"
+      name="Recruiter"
+      lead={RECRUITER_LEAD}
+      status={state}
+      paused={overviewRow ? overviewRow.paused : undefined}
+      primary={
+        role === "owner" && roles ? (
+          <Button variant="primary" render={<Link href="/app/agents/recruiter/setup" />} className="max-sm:h-11">
+            {roles.length === 0 ? "Set up with Recruiter" : "Talk to Recruiter"}
           </Button>
-          </>
         ) : null
       }
+      tools={[
+        { label: "Applicants", href: "/app/agents/recruiter/applicants" },
+        { label: "Interviews", href: "/app/agents/recruiter/interviews" },
+        { label: "Application forms", href: "/app/agents/recruiter/forms" },
+        { label: "Hiring setup", href: "/app/agents/recruiter/hiring-setup" },
+        ...(role !== "office" ? [{ label: "Guided setup", href: "/app/agents/recruiter/setup" }] : []),
+      ]}
+      overview={overview}
     />
   );
   if (!overview || !applications || !findings) {
-    return (
-      <>
-        {header}
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
-          <Skeleton className="h-40 rounded-2xl" />
-          <Skeleton className="h-72 rounded-2xl" />
-        </div>
-      </>
+    return page(
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
+        <Skeleton className="h-40 rounded-2xl" />
+        <Skeleton className="h-72 rounded-2xl" />
+      </div>,
+      overview ? (overview.paused ? { label: "Paused", tone: "attention" } : { label: "On", tone: "done" }) : null,
     );
   }
 
@@ -130,48 +132,34 @@ export function RecruiterOverviewScreen() {
   const reading = latest !== null && latest.finishedAt === null && now - latest.startedAt < 5 * 60_000;
   const broken = runs?.find((inbox) => inbox.status === "expired" || inbox.status === "error") ?? null;
 
-  return (
-    <>
-      {header}
-      <FormError message={error} />
+  return page(
       <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
         <RecruiterHomeCard applicants={applications.length} />
         <TodayObjectives agent="recruiter" />
-        <Panel>
-          <div className="flex items-start gap-3">
-            <AgentAvatar agent="recruiter" size="md" />
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2 text-sm">
-                <Badge variant={overview.paused ? "warning" : "success"} size="sm">
-                  {overview.paused ? "Paused" : "On"}
-                </Badge>
-                {/* Only real runs: a spinner shows only while a read is actually in progress. */}
-                {reading ? (
-                  <span className="flex items-center gap-1.5 text-muted-foreground">
-                    <Loader2 className="size-3.5 animate-spin text-brand-300" aria-hidden /> <span className="agent-shimmer font-medium text-strong">Reading {latest!.address}</span>
-                  </span>
-                ) : latest ? (
-                  <span className="text-muted-foreground">
-                    Last read {whenLabel(latest.startedAt, now, timezone)}
-                    {latest.outcome === "failed" ? " · didn't finish" : latest.filed ? ` · ${latest.filed} new ${latest.filed === 1 ? "email" : "emails"} looked at` : " · nothing new"}
-                  </span>
-                ) : overview.inboxConnected ? (
-                  <span className="text-muted-foreground">Waiting for the first read of the hiring inbox</span>
-                ) : null}
-              </div>
-              <p className="mt-3 text-base leading-relaxed text-strong">{overview.paused ? "Recruiter is paused: it reads no mail and sends nothing by itself. You can still send what is prepared." : briefFrom(findings.open)}</p>
-              {!overview.inboxConnected || broken ? (
-                <p className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-warning/40 bg-warning/5 px-3 py-2 text-sm text-strong">
-                  <TriangleAlert className="size-4 text-warning-foreground" aria-hidden />
-                  {broken ? `${broken.address} can't be read right now. ${broken.problem ?? ""}` : "No hiring inbox is connected, so Recruiter can't see new applications."}
-                  <Button size="xs" variant="outline" render={<Link href="/app/agents/recruiter/hiring-setup#inbox" />}>
-                    {broken ? "Fix it in Recruiter's Playbook" : "Connect one in Recruiter's Playbook"}
-                  </Button>
-                </p>
-              ) : null}
-            </div>
-          </div>
-        </Panel>
+        <OperationsBriefing lines={[overview.paused ? "Recruiter is paused: it reads no mail and sends nothing by itself. You can still send what is prepared." : briefFrom(findings.open)]}>
+          {/* Only real runs: a spinner shows only while a read is actually in progress. */}
+          {reading ? (
+            <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
+              <Loader2 className="size-3.5 animate-spin text-brand-300 motion-reduce:animate-none" aria-hidden /> <span className="agent-shimmer font-medium text-strong">Reading {latest!.address}</span>
+            </p>
+          ) : latest ? (
+            <p className="text-sm text-muted-foreground">
+              Last read {whenLabel(latest.startedAt, now, timezone)}
+              {latest.outcome === "failed" ? " · didn't finish" : latest.filed ? ` · ${latest.filed} new ${latest.filed === 1 ? "email" : "emails"} looked at` : " · nothing new"}
+            </p>
+          ) : overview.inboxConnected ? (
+            <p className="text-sm text-muted-foreground">Waiting for the first read of the hiring inbox</p>
+          ) : null}
+          {!overview.inboxConnected || broken ? (
+            <p className="mt-2 flex flex-wrap items-center gap-2 rounded-xl border border-warning/40 bg-warning/5 px-3 py-2 text-sm text-strong">
+              <TriangleAlert className="size-4 text-warning-foreground" aria-hidden />
+              {broken ? `${broken.address} can't be read right now. ${broken.problem ?? ""}` : "No hiring inbox is connected, so Recruiter can't see new applications."}
+              <Button size="sm" variant="outline" render={<Link href="/app/agents/recruiter/hiring-setup#inbox" />} className="max-sm:h-11">
+                {broken ? "Fix it in Recruiter's Playbook" : "Connect one in Recruiter's Playbook"}
+              </Button>
+            </p>
+          ) : null}
+        </OperationsBriefing>
 
         <HiringEmailCard />
 
@@ -240,8 +228,8 @@ export function RecruiterOverviewScreen() {
         </Panel>
 
         <AskRecruiter canSetUp={role === "owner"} />
-      </div>
-    </>
+      </div>,
+    overview.paused ? { label: "Paused", tone: "attention" } : { label: "On", tone: "done" },
   );
 }
 

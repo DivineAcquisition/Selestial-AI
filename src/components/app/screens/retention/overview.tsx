@@ -5,17 +5,18 @@
  * which renewal decisions are coming, and what recent cases actually came to. Every number is a count of
  * records with its denominator and period; where Selestial does not hold the data, the page says so.
  */
+import { AgentOperations } from "@/components/app/agent-operations/layout";
+import { OperationsBriefing } from "@/components/app/agent-operations/briefing";
 import { useMutation } from "convex/react";
-import { AskAbout } from "@/components/app/agentic/ask";
 import Link from "next/link";
 
 import { ShowMore } from "@/components/app/agentic/more";
 import { AskList, OverviewPart, WEEK_MS } from "@/components/app/agentic/overview-parts";
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
-import { PageHeader, Panel } from "@/components/app/shell";
+import { Panel } from "@/components/app/shell";
 import { useNow } from "@/components/app/use-now";
-import { CheckCircle2, PauseCircleIcon, Play, RefreshCw } from "@/components/icons";
+import { CheckCircle2 } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -26,7 +27,7 @@ import { cn } from "@/lib/utils";
 
 import { api } from "../../../../../convex/_generated/api";
 import { CaseDrawer } from "./drawer";
-import { CaseCardView, NotConnected, OpenLink, plural, RETENTION_PATH, RetentionStatusHeader, Stat, StatusPill, useCaseParam, type Measure, type Overview } from "./shared";
+import { CaseCardView, NotConnected, OpenLink, plural, RETENTION_PATH, Stat, STATE_WORDS, StatusPill, useCaseParam, type Measure, type Overview } from "./shared";
 
 const LEAD = "Notices when a customer relationship needs attention, coordinates the response, and follows through until the outcome is clear.";
 
@@ -91,22 +92,18 @@ export function RetentionOverviewScreen() {
   const { openId, open, close } = useCaseParam();
   const overview = useStableQuery(api.retentionAgent.overview, now ? { companyId, asOf: now } : "skip");
   const report = useStableQuery(api.retentionAgent.outcomes, now ? { companyId, asOf: now } : "skip");
-  const pauseAgent = useMutation(api.companies.pauseAgent);
-  const resumeAgent = useMutation(api.companies.resumeAgent);
   const reconcile = useMutation(api.retentionAgent.reconcileNow);
-  const { busy, error, run } = useRun();
   const reading = useRun();
 
   if (!overview) {
     return (
-      <>
-        <PageHeader title="Retention" lead={LEAD} />
+      <AgentOperations agent="retention" name={"Retention"} lead={LEAD} overview={
         <div className="grid gap-5" aria-busy="true" aria-label="Loading Retention">
           <Skeleton className="h-48 rounded-2xl" />
           <Skeleton className="h-24 rounded-2xl" />
           <Skeleton className="h-64 rounded-2xl" />
         </div>
-      </>
+      } />
     );
   }
 
@@ -116,37 +113,24 @@ export function RetentionOverviewScreen() {
   const closedWeek = overview.outcomes.filter((card) => card.outcome && now - card.outcome.at <= WEEK_MS);
 
   return (
-    <>
-      <PageHeader
-        title="Retention"
-        lead={LEAD}
-        actions={
-          <>
-            <AskAbout prompt="Which retention cases are waiting on me, and what is due next?" />
-            {role !== "office" ? (
-              <Button variant="outline" size="sm" loading={reading.busy} disabled={overview.paused} onClick={() => void reading.run(() => reconcile({ companyId }))} title="Read the records again now instead of waiting for the next scheduled check">
-                <RefreshCw aria-hidden />
-                Check the records now
-              </Button>
-            ) : null}
-            {role === "owner" ? (
-              <Button variant="outline" size="sm" loading={busy} onClick={() => void run(() => (overview.paused ? resumeAgent : pauseAgent)({ companyId, agent: "retention" }))}>
-                {overview.paused ? <Play aria-hidden /> : <PauseCircleIcon aria-hidden />}
-                {overview.paused ? "Resume Retention" : "Pause Retention"}
-              </Button>
-            ) : null}
-          </>
-        }
-      />
-      <FormError message={error ?? reading.error} />
+    <AgentOperations
+      agent="retention"
+      name={"Retention"}
+      lead={LEAD}
+      status={{ label: STATE_WORDS[overview.state], tone: overview.paused || overview.state === "needs_you" ? "attention" : overview.state === "clear" ? "neutral" : overview.state === "working" ? "working" : "done" }}
+      paused={overview.paused}
+      more={role !== "office" ? [{ label: "Check the records now", hint: "Read the records again now instead of waiting for the next scheduled check.", disabled: overview.paused || reading.busy, onSelect: () => void reading.run(() => reconcile({ companyId })) }] : []}
+      overview={
+      <>
+      <FormError message={reading.error} />
       <div className="grid gap-5">
-        <RetentionStatusHeader
-          overview={overview}
-          briefing={briefing}
+        <OperationsBriefing
+          lines={briefing}
           next={next}
+          chips={overview.readiness.map((row) => ({ key: row.key, label: row.label, ok: row.ok, detail: row.detail }))}
           action={
             first ? (
-              <Button size="sm" variant="primary" onClick={() => open(first.caseId)}>
+              <Button size="sm" variant="outline" onClick={() => open(first.caseId)} className="max-sm:h-11">
                 Open the case
               </Button>
             ) : null
@@ -297,6 +281,8 @@ export function RetentionOverviewScreen() {
         </Panel>
       </div>
       <CaseDrawer id={openId} onClose={close} />
-    </>
+      </>
+      }
+    />
   );
 }
