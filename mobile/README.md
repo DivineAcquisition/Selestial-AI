@@ -249,9 +249,12 @@ deployment to allow the seed.
 - **Not verified:**
   - Nothing ran on a simulator or a phone.
   - No development deployment key was available, so nothing ran against a live dev backend.
-  - One EAS build ran: `preview-simulator` for iOS (build `c9d1b855`, commit `50bf7f23`). It finished, which shows
-    the native project compiles with every plugin and module. It has not been launched: cloud simulators aren't
-    available on the `selestial` Expo account yet (waitlist).
+  - Two EAS builds ran and finished. This shows the native projects compile with every plugin and module.
+    Neither has been launched.
+    - `preview-simulator` for iOS: build `c9d1b855`, from commit `50bf7f23`.
+    - `development` APK for Android: build `21dc3979`, from commit `2cd33207`. EAS created and stores its signing
+      keystore.
+  - Cloud simulators aren't available on the `selestial` Expo account yet (waitlist).
   - There are no APNs or FCM credentials, so there was no real push.
   - Clerk native app registration was not done.
   - A JS bundle that exports cleanly is not evidence that the app works on a device.
