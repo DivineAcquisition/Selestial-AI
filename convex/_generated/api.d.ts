@@ -760,6 +760,8 @@ import type * as lib_notify_smsWords from "../lib/notify/smsWords.js";
 import type * as lib_notify_unsubscribe from "../lib/notify/unsubscribe.js";
 import type * as lib_objectives_actions from "../lib/objectives/actions.js";
 import type * as lib_objectives_care from "../lib/objectives/care.js";
+import type * as lib_objectives_compose from "../lib/objectives/compose.js";
+import type * as lib_objectives_composeSchema from "../lib/objectives/composeSchema.js";
 import type * as lib_objectives_conflicts from "../lib/objectives/conflicts.js";
 import type * as lib_objectives_dates from "../lib/objectives/dates.js";
 import type * as lib_objectives_dispatch from "../lib/objectives/dispatch.js";
@@ -775,6 +777,7 @@ import type * as lib_objectives_prospector from "../lib/objectives/prospector.js
 import type * as lib_objectives_quality from "../lib/objectives/quality.js";
 import type * as lib_objectives_reassess from "../lib/objectives/reassess.js";
 import type * as lib_objectives_recruiter from "../lib/objectives/recruiter.js";
+import type * as lib_objectives_research from "../lib/objectives/research.js";
 import type * as lib_objectives_retention from "../lib/objectives/retention.js";
 import type * as lib_objectives_sales from "../lib/objectives/sales.js";
 import type * as lib_objectives_validators from "../lib/objectives/validators.js";
@@ -2052,6 +2055,8 @@ declare const fullApi: ApiFromModules<{
   "lib/notify/unsubscribe": typeof lib_notify_unsubscribe;
   "lib/objectives/actions": typeof lib_objectives_actions;
   "lib/objectives/care": typeof lib_objectives_care;
+  "lib/objectives/compose": typeof lib_objectives_compose;
+  "lib/objectives/composeSchema": typeof lib_objectives_composeSchema;
   "lib/objectives/conflicts": typeof lib_objectives_conflicts;
   "lib/objectives/dates": typeof lib_objectives_dates;
   "lib/objectives/dispatch": typeof lib_objectives_dispatch;
@@ -2067,6 +2072,7 @@ declare const fullApi: ApiFromModules<{
   "lib/objectives/quality": typeof lib_objectives_quality;
   "lib/objectives/reassess": typeof lib_objectives_reassess;
   "lib/objectives/recruiter": typeof lib_objectives_recruiter;
+  "lib/objectives/research": typeof lib_objectives_research;
   "lib/objectives/retention": typeof lib_objectives_retention;
   "lib/objectives/sales": typeof lib_objectives_sales;
   "lib/objectives/validators": typeof lib_objectives_validators;

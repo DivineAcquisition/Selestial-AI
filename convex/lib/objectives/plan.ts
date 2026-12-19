@@ -5,6 +5,8 @@
  * known are said to be unknown.
  */
 import type { StepCheck } from "./graph";
+import { EXCLUSION_WORDS, reportWords, withoutExcluded, type Compose } from "./compose";
+import { RESEARCH_KIND, RESEARCH_METRIC, RESEARCH_WITH_YOU, SECTION_WORDS, SECTIONS, type Section } from "./research";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { availability, type Access } from "../../agents/chat/start";
@@ -51,6 +53,13 @@ export type SalesRequest = {
   allowDiscounts?: boolean;
   /** The whole team on it: Retention protects current customers and Marketing prepares demand when the pipeline is short. */
   team?: boolean;
+  /** One area: the place as said ("Columbia"), and the ZIP codes confirmed for it. Without zips, they're proposed. */
+  area?: string;
+  zips?: string[];
+  /** What to work first. */
+  focus?: ("open_quotes" | "former_customers")[];
+  /** A ceiling for planning ad spend, in whole cents. Never an authorization. */
+  adCeilingCents?: number;
   request?: string;
 };
 export type RetentionRequest = {
@@ -81,7 +90,9 @@ export type QualityRequest = {
 };
 export type MarketingRequest = { kind: typeof MARKETING_KIND; target: number; deadline: Deadline; request?: string };
 export type ProspectorRequest = { kind: typeof PROSPECTOR_KIND; target: number; deadline: Deadline; request?: string };
-export type ObjectiveRequest = RecruiterRequest | DispatchRequest | SalesRequest | RetentionRequest | CareRequest | QualityRequest | MarketingRequest | ProspectorRequest;
+/** An assessment: a sourced deliverable, with no authority to act (lib/objectives/research.ts). */
+export type ResearchRequest = { kind: typeof RESEARCH_KIND; topic: string; location: string; questions?: string[]; deadline: Deadline; request?: string };
+export type ObjectiveRequest = RecruiterRequest | DispatchRequest | SalesRequest | RetentionRequest | CareRequest | QualityRequest | MarketingRequest | ProspectorRequest | ResearchRequest;
 
 export type Need =
   | { kind: "question"; key: string; words: string; choices?: { value: string; label: string }[] }
@@ -110,12 +121,13 @@ export type PlanCard = {
   scope:
     | { kind: typeof RECRUITER_KIND; needId?: Id<"hiringNeeds">; zips: string[]; minWeekdays: number }
     | { kind: typeof DISPATCH_KIND; leadHours: number; windowDays: number }
-    | { kind: typeof SALES_KIND; mode: "add" | "reach"; allowDiscounts: boolean; team?: boolean }
+    | { kind: typeof SALES_KIND; mode: "add" | "reach"; allowDiscounts: boolean; team?: boolean; area?: string; zips?: string[]; focus?: ("open_quotes" | "former_customers")[]; adCeilingCents?: number }
     | { kind: typeof RETENTION_KIND; inactiveDays: number; discountCeiling: number }
     | { kind: typeof CARE_KIND; minutes: number; windowDays: number }
     | { kind: typeof QUALITY_KIND; hours: number; windowDays: number }
     | { kind: typeof MARKETING_KIND }
-    | { kind: typeof PROSPECTOR_KIND };
+    | { kind: typeof PROSPECTOR_KIND }
+    | { kind: typeof RESEARCH_KIND; topic: string; location: string; questions: string[]; sections: string[] };
   scopeWords: string[];
   steps: Step[];
   needs: Need[];
@@ -154,17 +166,45 @@ async function buildPlan(ctx: Ctx, access: Access, request: ObjectiveRequest, no
   if (request.kind === QUALITY_KIND) return qualityPlan(ctx, access, request, now);
   if (request.kind === MARKETING_KIND) return marketingPlan(ctx, access, request, now);
   if (request.kind === PROSPECTOR_KIND) return prospectorPlan(ctx, access, request, now);
+  if (request.kind === RESEARCH_KIND) return researchPlan(access, request, now);
   return { ok: false, why: "That kind of objective isn't supported yet." };
 }
 
+/**
+ * A plan with what the person composed applied on top (lib/objectives/compose.ts): excluded actions taken out of every
+ * step (a step that only existed for them goes, with what waits on it), and the reporting cadence stated on the card.
+ */
+export async function composedPlanFor(ctx: Ctx, access: Access, request: ObjectiveRequest, compose: Compose | undefined, now: number, self?: Id<"objectives">): Promise<PlanResult> {
+  const plan = await planFor(ctx, access, request, now, self);
+  if (!plan.ok || !compose) return plan;
+  const card = plan.card;
+  const excluded = compose.excluded ?? [];
+  const { steps, dropped } = withoutExcluded(card.steps, excluded);
+  const lines: string[] = [];
+  if (excluded.length) lines.push(`Ruled out by you: ${excluded.map((e) => EXCLUSION_WORDS[e]).join(", ")}. No step may do these${dropped.length ? `, so ${dropped.map((key) => `"${key}"`).join(" and ")} ${dropped.length === 1 ? "isn't" : "aren't"} part of it` : ""}, and a later replan can't add them back.`);
+  if (compose.report) lines.push(`You get an update ${reportWords(compose.report)} on your clock, in Selestial, written from the records.`);
+  return { ok: true, card: { ...card, steps, scopeWords: [...card.scopeWords, ...lines], withYou: excluded.length ? [...card.withYou, `Anything involving ${excluded.map((e) => EXCLUSION_WORDS[e]).join(", ")}.`] : card.withYou } };
+}
+
 /** The request a saved revision stands for, to re-check it against the records now. */
+/** ZIP codes of the company's own customer properties in a place, by its city name. Read only. */
+export async function zipsIn(ctx: Ctx, companyId: Id<"companies">, place: string): Promise<string[]> {
+  const name = place.trim().toLowerCase().replace(/,.*$/, "");
+  const rows = await ctx.db
+    .query("properties")
+    .withIndex("by_company_postal", (q) => q.eq("companyId", companyId))
+    .take(3000);
+  return [...new Set(rows.filter((row) => row.address.city.trim().toLowerCase() === name).map((row) => row.address.postalCode.trim().slice(0, 5)).filter((zip) => /^\d{5}$/.test(zip)))].sort().slice(0, 60);
+}
+
 export function requestFromRevision(revision: Pick<Doc<"objectiveRevisions">, "scope" | "target" | "deadlineAt">): ObjectiveRequest {
   const scope = revision.scope;
   if (scope.kind === DISPATCH_KIND) return { kind: DISPATCH_KIND, target: revision.target, leadHours: scope.leadHours, ...(revision.deadlineAt ? { deadline: { kind: "at", at: revision.deadlineAt } } : {}) };
-  if (scope.kind === SALES_KIND) return { kind: SALES_KIND, mode: scope.mode, amountCents: revision.target, deadline: { kind: "at", at: revision.deadlineAt ?? 0 }, allowDiscounts: scope.allowDiscounts, ...(scope.team ? { team: true } : {}) };
+  if (scope.kind === SALES_KIND) return { kind: SALES_KIND, mode: scope.mode, amountCents: revision.target, deadline: { kind: "at", at: revision.deadlineAt ?? 0 }, allowDiscounts: scope.allowDiscounts, ...(scope.team ? { team: true } : {}), ...(scope.area ? { area: scope.area } : {}), ...(scope.zips ? { zips: scope.zips } : {}), ...(scope.focus ? { focus: scope.focus } : {}), ...(scope.adCeilingCents !== undefined ? { adCeilingCents: scope.adCeilingCents } : {}) };
   if (scope.kind === MARKETING_KIND || scope.kind === PROSPECTOR_KIND) return { kind: scope.kind, target: revision.target, deadline: { kind: "at", at: revision.deadlineAt ?? 0 } };
   if (scope.kind === CARE_KIND) return { kind: CARE_KIND, target: revision.target, minutes: scope.minutes, ...(revision.deadlineAt ? { deadline: { kind: "at", at: revision.deadlineAt } } : {}) };
   if (scope.kind === QUALITY_KIND) return { kind: QUALITY_KIND, target: revision.target, hours: scope.hours, ...(revision.deadlineAt ? { deadline: { kind: "at", at: revision.deadlineAt } } : {}) };
+  if (scope.kind === RESEARCH_KIND) return { kind: RESEARCH_KIND, topic: scope.topic, location: scope.location, questions: scope.questions, deadline: { kind: "at", at: revision.deadlineAt ?? 0 } };
   if (scope.kind === RETENTION_KIND) return { kind: RETENTION_KIND, amountCents: revision.target, deadline: { kind: "at", at: revision.deadlineAt ?? 0 }, inactiveDays: scope.inactiveDays, discountCeiling: scope.discountCeiling };
   return { kind: RECRUITER_KIND, target: revision.target, deadline: { kind: "at", at: revision.deadlineAt ?? 0 }, needId: scope.needId, zips: scope.zips, minWeekdays: scope.minWeekdays };
 }
@@ -391,7 +431,17 @@ async function salesPlan(ctx: Ctx, access: Access, request: SalesRequest, now: n
   if (access.role !== "owner") needs.push({ kind: "locked", words: "Revenue objectives are the Owner's: amounts are shown to the Owner only. Ask the Owner to start this one." });
   const state = await availability(ctx, access, "sales");
   if (!state.ok) needs.push({ kind: "locked", words: `${state.why} You can still follow up quotes yourself from Sales.`, ...(state.fix === "plan" ? { href: "/app/settings/billing" } : state.fix === "settings" ? { href: "/app/settings/agents" } : {}) });
-  const now$ = await recurringValues(ctx, company, now);
+  // One area: the ZIP codes come from the person, or are proposed from the company's own customers there.
+  let zips = (request.zips ?? []).map((zip) => zip.trim().slice(0, 5)).filter((zip) => /^\d{5}$/.test(zip));
+  const area = request.area?.trim().slice(0, 80) || undefined;
+  if (area && !zips.length) {
+    zips = await zipsIn(ctx, company._id, area);
+    if (!zips.length) needs.push({ kind: "question", key: "zips", words: `Which ZIP codes count as ${area}? None of your customers' addresses name it, so the plan can't tell which work counts.` });
+  }
+  const adCeiling = request.adCeilingCents !== undefined ? Math.round(request.adCeilingCents) : undefined;
+  if (adCeiling !== undefined && (!Number.isFinite(adCeiling) || adCeiling < 0 || adCeiling > 10_000_000)) return { ok: false, why: "Keep the advertising ceiling between $0 and $100,000." };
+  const focus = [...new Set(request.focus ?? [])];
+  const now$ = await recurringValues(ctx, company, now, zips.length ? zips : undefined);
   const active = now$.values.filter((row) => row.cents > 0);
   const target = amount;
   if (request.mode === "reach" && now$.total >= amount) return { ok: false, why: `Recurring service is already ${dollars(now$.total)} a month, at or above ${dollars(amount)}. Try "add" an amount instead.` };
@@ -413,14 +463,18 @@ async function salesPlan(ctx: Ctx, access: Access, request: SalesRequest, now: n
     "This counts scheduled recurring service value, not cash collected, and never quotes that haven't become a recurring plan.",
   ].join(" ");
   const maxRuns = 40;
-  const team = request.team ? await teamFor(ctx, access, company._id, { gap, average, recurring: active.length, now }) : null;
+  const team = request.team ? await teamFor(ctx, access, company._id, { gap, average, recurring: active.length, now, adCeilingCents: adCeiling, formerFirst: focus.includes("former_customers") }) : null;
   if (team) facts.push(...team.facts);
+  const composed: string[] = [];
+  if (area) composed.push(zips.length ? `Only ${area}: recurring plans at properties in ${zips.join(", ")} count${request.zips?.length ? "" : " (proposed from your customers' addresses there; change them if that isn't the area)"}.` : `Only ${area}, once you say which ZIP codes count.`);
+  if (focus.length) composed.push(`First: ${focus.map((f) => (f === "open_quotes" ? "open quotes" : "eligible former customers")).join(", then ")}. Marketing's launch waits until they've had their chance.`);
+  if (adCeiling !== undefined) composed.push(team?.steps.some((step) => step.key === "launch") ? `Up to ${dollars(adCeiling)} in ads is the most this plan works within. It authorizes no spending: each campaign still needs your ad-spend authorization, checked again before it turns on.` : `Up to ${dollars(adCeiling)} in ads was mentioned, but ads aren't part of this plan${request.team ? ": there are enough open quotes, or Marketing isn't available" : ": ask for the team to include Marketing"}.`);
   return {
     ok: true,
     card: {
       kind: SALES_KIND,
       type: "target",
-      title: request.mode === "add" ? `Add ${dollars(amount)} a month in recurring service` : `Reach ${dollars(amount)} a month in recurring service`,
+      title: `${request.mode === "add" ? `Add ${dollars(amount)}` : `Reach ${dollars(amount)}`} a month in recurring service${area ? ` in ${area}` : ""}`,
       metric: { ...SALES_METRIC },
       target,
       deadline: { at, words: deadlineWords(at, company.timezone) },
@@ -431,11 +485,12 @@ async function salesPlan(ctx: Ctx, access: Access, request: SalesRequest, now: n
       withYou: [...SALES_WITH_YOU],
       approvals,
       usage: { maxRuns, words: `Sales is woken at most every 12 hours, up to ${maxRuns} runs before you're asked to renew. Reading recurring value uses no credits.` },
-      scope: { kind: SALES_KIND, mode: request.mode, allowDiscounts: Boolean(request.allowDiscounts), ...(team ? { team: true } : {}) },
+      scope: { kind: SALES_KIND, mode: request.mode, allowDiscounts: Boolean(request.allowDiscounts), ...(team ? { team: true } : {}), ...(area ? { area } : {}), ...(zips.length ? { zips } : {}), ...(focus.length ? { focus } : {}), ...(adCeiling !== undefined ? { adCeilingCents: adCeiling } : {}) },
       scopeWords: [
         request.mode === "add" ? `Counts the net change from ${dollars(now$.total)} a month: new and grown plans add, lost, shrunk and paused plans subtract.` : `Counts the total recurring value a month, against ${dollars(amount)}.`,
         "A plan's value is its price in force today times its visits per year, divided by twelve. A price change waiting for you isn't used.",
         request.allowDiscounts ? "Discounts inside your rules are allowed; anything beyond them comes to you." : "No discounts: any price below your rates comes to you.",
+        ...composed,
         ...(team?.words ?? []),
       ],
       steps: [{ key: "grow", agent: "sales", words: "Follow up open quotes and inquiries, answer with approved prices, and confirm the times customers choose.", allowedActions: actions, dependsOn: [], cadenceHours: 12, maxRuns }, ...(team?.steps ?? [])],
@@ -763,6 +818,61 @@ async function prospectorPlan(ctx: Ctx, access: Access, request: ProspectorReque
   };
 }
 
+// ── Assessment: a sourced deliverable, no authority ─────────────────────────────────────────────────
+
+/**
+ * "Explore opening Annapolis": Prospector researches commercial demand and Recruiter checks staffing alongside each
+ * other; Marketing writes the launch plan and the Owner's decisions once both are in (lib/objectives/graph.ts). No step
+ * may take any catalog action, so none can contact, publish, hire, change a price or spend.
+ */
+function researchPlan(access: Access, request: ResearchRequest, now: number): PlanResult {
+  const company = access.company;
+  const location = request.location.trim().slice(0, 80);
+  if (!location) return { ok: false, why: "Say which place to assess." };
+  const at = resolveDeadline(request.deadline, now, company.timezone);
+  if (typeof at !== "number") return { ok: false, why: at.error };
+  if (at - now < 2 * DAY_MS) return { ok: false, why: "Give the assessment at least two days: research and a staffing check take longer than that. The smallest change: move the date out a few days." };
+  const topic = (request.topic || `Opening ${location}`).trim().slice(0, 160);
+  const questions = (request.questions ?? []).map((q) => q.trim()).filter(Boolean).slice(0, 8);
+  const sections = [...SECTIONS];
+  const read = (section: Section) => ({ kind: "section" as const, section });
+  return {
+    ok: true,
+    card: {
+      kind: RESEARCH_KIND,
+      type: "target",
+      title: `Assess: ${topic}`,
+      metric: { ...RESEARCH_METRIC },
+      target: sections.length,
+      deadline: { at, words: deadlineWords(at, company.timezone) },
+      lead: "prospector",
+      facts: [{ label: "Sections to hand in", value: sections.length, source: "This plan" }],
+      summary: [
+        `A sourced assessment of ${location}: commercial demand, staffing, a launch plan, and the decisions only you can make.`,
+        "Done when each section is handed in with its sources, or its unknowns said plainly. Nothing is estimated to look like progress.",
+        "It grants no authority: no area is opened, no price changed, no business contacted and nothing spent.",
+      ].join(" "),
+      firstSteps: "Prospector researches commercial demand and Recruiter checks staffing, side by side; Marketing writes the launch plan and your decisions once both are in.",
+      withYou: [...RESEARCH_WITH_YOU],
+      approvals: [],
+      usage: { maxRuns: 12, words: "Each part runs at most a few times, 12 runs in all. Reading the company's records uses no credits; any outside research uses credits within your plan." },
+      scope: { kind: RESEARCH_KIND, topic, location, questions, sections },
+      scopeWords: [
+        ...sections.map((s) => `${SECTION_WORDS[s]}.`),
+        ...(questions.length ? [`Also answers: ${questions.join(" · ")}`] : []),
+        "Every fact names the page it came from; what's inferred or unknown is marked so.",
+      ],
+      steps: [
+        { key: "demand", agent: "prospector", words: `Research commercial cleaning demand in ${location} from public sources and your records, each fact with its source.`, allowedActions: [], dependsOn: [], cadenceHours: 24, maxRuns: 4, completeWhen: read("demand") },
+        { key: "staffing", agent: "recruiter", words: `Check who could clean in ${location}: cleaners and applicants near it, and what hiring would take.`, allowedActions: [], dependsOn: [], cadenceHours: 24, maxRuns: 4, completeWhen: read("staffing") },
+        { key: "plan", agent: "marketing", words: "Once demand and staffing are in, write the launch plan step by step and list the decisions only you can make, with their options.", allowedActions: [], dependsOn: ["demand", "staffing"], cadenceHours: 24, maxRuns: 4, completeWhen: read("decisions") },
+      ],
+      needs: [],
+      canStart: true,
+    },
+  };
+}
+
 /**
  * Cleaner time one new recurring customer adds over two weeks, for Dispatch's room check: one standard visit (three
  * cleaner-hours). An assumption stated on the step, not a measurement; the check itself reads the real schedule.
@@ -770,6 +880,9 @@ async function prospectorPlan(ctx: Ctx, access: Access, request: ProspectorReque
 const NEW_CUSTOMER_MINUTES = 180;
 /** Days existing quotes and returning customers get before Marketing's step may carry anything out. */
 const LAUNCH_CHECKPOINT_DAYS = 14;
+
+/** Retention's first-focus part when asked: win back eligible former customers at the standard price, no discounts. */
+const WIN_BACK_ACTIONS = ["retention.reactivation_offer", "retention.send_case_message", "retention.hand_off"] as const;
 
 /** Retention's part in a team growth plan: keeping the customers you have. Never win-back offers or discounts. */
 const PROTECT_ACTIONS = ["retention.send_case_message", "retention.request_feedback", "retention.hand_off"] as const;
@@ -781,14 +894,18 @@ const PROTECT_ACTIONS = ["retention.send_case_message", "retention.request_feedb
  * agent that isn't available is left out and the card says why. The objective is still measured once, from the
  * recurring plans, never by adding up what each agent did.
  */
-async function teamFor(ctx: Ctx, access: Access, companyId: Id<"companies">, input: { gap: number; average: number | null; recurring: number; now: number }) {
+async function teamFor(ctx: Ctx, access: Access, companyId: Id<"companies">, input: { gap: number; average: number | null; recurring: number; now: number; adCeilingCents?: number; formerFirst?: boolean }) {
   const steps: Step[] = [];
   const words: string[] = [];
   const facts: PlanCard["facts"] = [];
   const retention = await availability(ctx, access, "retention");
   if (!retention.ok) words.push(`Retention isn't part of this: ${retention.why}`);
-  else if (!input.recurring) words.push("Retention isn't part of this: there are no recurring customers to protect yet.");
-  else steps.push({ key: "protect", agent: "retention", words: `Keep the ${plural(input.recurring, "recurring customer")} you have: answer anyone who asks to pause or cancel, ask how it's going, and hand anyone who wants more to Sales.`, allowedActions: [...PROTECT_ACTIONS], dependsOn: [], cadenceHours: 24, maxRuns: 30 });
+  else {
+    // Former customers first, when asked: win-back at the standard price, whether or not anyone is recurring today.
+    if (input.formerFirst) steps.push({ key: "win_back", agent: "retention", words: "Reach eligible former customers first (no visit in 60 days, nothing scheduled, no open complaint) with a return offer at your standard price, and hand interested replies to Sales.", allowedActions: [...WIN_BACK_ACTIONS], dependsOn: [], cadenceHours: 24, maxRuns: 20 });
+    if (input.recurring) steps.push({ key: "protect", agent: "retention", words: `Keep the ${plural(input.recurring, "recurring customer")} you have: answer anyone who asks to pause or cancel, ask how it's going, and hand anyone who wants more to Sales.`, allowedActions: [...PROTECT_ACTIONS], dependsOn: [], cadenceHours: 24, maxRuns: 30 });
+    else if (!input.formerFirst) words.push("Retention isn't part of this: there are no recurring customers to protect yet.");
+  }
   let open = 0;
   for (const stage of ["new", "qualifying", "quoting"] as const) {
     open += (
@@ -810,7 +927,7 @@ async function teamFor(ctx: Ctx, access: Access, companyId: Id<"companies">, inp
       const minutes = Math.max(1, needed ?? 1) * NEW_CUSTOMER_MINUTES;
       steps.push({ key: "demand", agent: "marketing", words: `Prepare campaigns and posts for you to approve: ${open} open quotes and inquiries for ${needed === null ? "an unknown number of" : `roughly ${needed}`} customers needed. Nothing goes out from this step.`, allowedActions: [...MARKETING_ACTIONS], dependsOn: [], cadenceHours: 24, maxRuns: 20 });
       steps.push({ key: "capacity", agent: "dispatch", words: `Confirm the schedule has room for the new work: about ${Math.round(minutes / 60)} hours of open cleaner time over the next two weeks. Read from the schedule, nothing is changed.`, allowedActions: [], dependsOn: [], cadenceHours: 0, maxRuns: 0, completeWhen: { kind: "capacity", minutes, days: 14 } });
-      steps.push({ key: "launch", agent: "marketing", words: `Only once Dispatch confirms room, after ${LAUNCH_CHECKPOINT_DAYS} days for open quotes and returning customers, and only while the target still has a gap: publish approved posts and set approved Google Search campaigns up paused, under your Agent Controls. Turning a campaign on and spending need its own ad-spend authorization.`, allowedActions: ["marketing.read_results", ...MARKETING_EXECUTION_ACTIONS], dependsOn: ["capacity"], cadenceHours: 24, maxRuns: 10, startWhen: [{ kind: "checkpoint", afterDays: LAUNCH_CHECKPOINT_DAYS }, { kind: "gap_open" }] });
+      steps.push({ key: "launch", agent: "marketing", words: `Only once Dispatch confirms room, after ${LAUNCH_CHECKPOINT_DAYS} days for open quotes and returning customers, and only while the target still has a gap: publish approved posts and set approved Google Search campaigns up paused, under your Agent Controls.${input.adCeilingCents !== undefined ? ` Plans within ${dollars(input.adCeilingCents)} of ads.` : ""} Turning a campaign on and spending need its own ad-spend authorization.`, allowedActions: ["marketing.read_results", ...MARKETING_EXECUTION_ACTIONS], dependsOn: ["capacity"], cadenceHours: 24, maxRuns: 10, startWhen: [{ kind: "checkpoint", afterDays: LAUNCH_CHECKPOINT_DAYS }, { kind: "gap_open" }] });
     }
   }
   const week = await weekAhead(ctx, companyId, input.now);

@@ -11,6 +11,7 @@ import type { MutationCtx } from "../../_generated/server";
 import { forecastCapacity } from "../../intelligence/capacity";
 import { loadSupply } from "../booking/capacity";
 import { AGENT_PROFILES } from "../departments";
+import { acceptedSections } from "./research";
 import { stepStates, type CheckResult, type GraphStep, type StepCheck, type StepState } from "./graph";
 
 const DAY = 24 * 60 * 60_000;
@@ -59,6 +60,11 @@ async function checker(ctx: MutationCtx, objective: Doc<"objectives">, now: numb
         const start = objective.activated?.at;
         const at = start === undefined ? null : start + c.afterDays * DAY;
         results.set(key, at !== null && now >= at ? { ok: true, words: `The ${c.afterDays}-day checkpoint has passed.` } : { ok: false, words: `Waits for the ${c.afterDays}-day checkpoint${at ? ` on ${new Date(at).toISOString().slice(0, 10)}` : ""}, so existing opportunities get their chance first.` });
+        return;
+      }
+      case "section": {
+        const accepted = await acceptedSections(ctx, objective._id, objective.revision);
+        results.set(key, accepted.has(c.section) ? { ok: true, words: `The "${c.section.replace(/_/g, " ")}" section is handed in.` } : { ok: false, words: `Waiting for the "${c.section.replace(/_/g, " ")}" section to be handed in with its sources.` });
         return;
       }
       case "gap_open": {

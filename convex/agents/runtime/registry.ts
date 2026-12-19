@@ -21,6 +21,7 @@ import { RETENTION_TOOLS } from "../tools/retention";
 import { SALES_TOOLS } from "../tools/sales";
 import { SHARED_TOOLS } from "../tools/shared";
 import { WORKSPACE_TOOLS } from "../tools/workspace";
+import { SUBMIT_SECTION } from "../../lib/objectives/research";
 import { jsonSchema } from "../../lib/chat/fields";
 import type { LLMTool } from "./provider";
 import type { AgentTool } from "./tool";
@@ -74,7 +75,8 @@ export function setTestTools(agent: Agent, tools: AgentTool[] | null): void {
 }
 
 function ownTools(agent: Agent): AgentTool[] {
-  return [...(testTools.get(agent) ?? []), ...AGENT_TOOLS[agent], ...SHARED_TOOLS, ...WORKSPACE_TOOLS, ...MEMORY_TOOLS];
+  // submit_assessment_section: any agent working on an assessment objective hands in its section (lib/objectives/research.ts).
+  return [...(testTools.get(agent) ?? []), ...AGENT_TOOLS[agent], ...SHARED_TOOLS, ...WORKSPACE_TOOLS, ...MEMORY_TOOLS, SUBMIT_SECTION];
 }
 
 /**

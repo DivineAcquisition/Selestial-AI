@@ -41,6 +41,10 @@ export const requestValidator = v.union(
     deadline: deadlineValidator,
     allowDiscounts: v.optional(v.boolean()),
     team: v.optional(v.boolean()),
+    area: v.optional(v.string()),
+    zips: v.optional(v.array(v.string())),
+    focus: v.optional(v.array(v.union(v.literal("open_quotes"), v.literal("former_customers")))),
+    adCeilingCents: v.optional(v.number()),
     request: v.optional(v.string()),
   }),
   v.object({
@@ -82,6 +86,14 @@ export const requestValidator = v.union(
     deadline: deadlineValidator,
     request: v.optional(v.string()),
   }),
+  v.object({
+    kind: v.literal("research.assessment"),
+    topic: v.string(),
+    location: v.string(),
+    questions: v.optional(v.array(v.string())),
+    deadline: deadlineValidator,
+    request: v.optional(v.string()),
+  })
 );
 
 export const changeValidator = v.object({

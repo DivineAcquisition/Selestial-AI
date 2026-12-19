@@ -17,7 +17,9 @@ export type StepCheck =
   /** `afterDays` days have passed since the objective started (e.g. existing quotes had their chance). */
   | { kind: "checkpoint"; afterDays: number }
   /** The parent target still has a gap. */
-  | { kind: "gap_open" };
+  | { kind: "gap_open" }
+  /** An assessment's section was submitted and accepted. */
+  | { kind: "section"; section: string };
 
 export type GraphStep = {
   key: string;

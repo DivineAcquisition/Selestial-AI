@@ -3,6 +3,8 @@
  * (lib/chat/objectiveTools.ts), so both make exactly the same checks and records.
  */
 import { validateSteps } from "./graph";
+import { nextReportAt, type Compose } from "./compose";
+import { RESEARCH_KIND } from "./research";
 import type { Infer } from "convex/values";
 
 import { internal } from "../../_generated/api";
@@ -14,7 +16,7 @@ import { assertObjectiveRoom, objectiveRoom } from "../subscriptions/limits";
 import { amountOf, baselineFor, close, currentRevision, logEvent } from "./engine";
 import { objectivesOff } from "./guard";
 import { mayMove } from "./lifecycle";
-import { blocking as blocks, planFor, requestFromRevision, type ObjectiveRequest, type PlanCard } from "./plan";
+import { blocking as blocks, composedPlanFor, requestFromRevision, type ObjectiveRequest, type PlanCard } from "./plan";
 import { localInstant } from "../sales/cadence";
 import { CARE_KIND, minutesWords } from "./care";
 import { MARKETING_KIND } from "./marketing";
@@ -35,7 +37,7 @@ export async function ownedObjective(ctx: MutationCtx, who: Access, id: Id<"obje
   return objective;
 }
 
-async function insertRevision(ctx: MutationCtx, objective: Pick<Doc<"objectives">, "_id" | "companyId">, revision: number, card: PlanCard, reason: string, by: Id<"members">) {
+async function insertRevision(ctx: MutationCtx, objective: Pick<Doc<"objectives">, "_id" | "companyId">, revision: number, card: PlanCard, reason: string, by: Id<"members">, compose?: Compose) {
   // The order of the steps is checked before any version is saved: no circle, no step waiting on one that isn't there
   // or can never finish (lib/objectives/graph.ts).
   const problems = validateSteps(card.steps);
@@ -49,6 +51,7 @@ async function insertRevision(ctx: MutationCtx, objective: Pick<Doc<"objectives"
     ...(card.deadline ? { deadlineAt: card.deadline.at } : {}),
     steps: card.steps,
     withYou: card.withYou,
+    ...(compose && (compose.excluded?.length || compose.report) ? { compose } : {}),
     reason,
     createdBy: by,
     createdAt: Date.now(),
@@ -57,7 +60,7 @@ async function insertRevision(ctx: MutationCtx, objective: Pick<Doc<"objectives"
 
 
 /** Saves the plan as a draft. Nothing runs. The same request key returns the same draft. */
-export async function saveDraftObjective(ctx: MutationCtx, who: Access, args: { request: Infer<typeof requestValidator>; requestKey?: string }) {
+export async function saveDraftObjective(ctx: MutationCtx, who: Access, args: { request: Infer<typeof requestValidator>; requestKey?: string; compose?: Compose }) {
   const key = args.requestKey?.slice(0, 80);
   if (key) {
     const seen = await ctx.db
@@ -66,7 +69,7 @@ export async function saveDraftObjective(ctx: MutationCtx, who: Access, args: { 
       .first();
     if (seen) return { objectiveId: seen._id, href: href(seen._id), revision: seen.revision, duplicate: true };
   }
-  const plan = await planFor(ctx, who, args.request as ObjectiveRequest, Date.now());
+  const plan = await composedPlanFor(ctx, who, args.request as ObjectiveRequest, args.compose, Date.now());
   if (!plan.ok) throw userError(plan.why);
   const card = plan.card;
   const now = Date.now();
@@ -91,7 +94,7 @@ export async function saveDraftObjective(ctx: MutationCtx, who: Access, args: { 
     updatedAt: now,
   });
   const objective = (await ctx.db.get(objectiveId))!;
-  await insertRevision(ctx, objective, 1, card, "First plan.", who.member._id);
+  await insertRevision(ctx, objective, 1, card, "First plan.", who.member._id, args.compose);
   await logEvent(ctx, objective, { type: "drafted", words: "Plan saved as a draft. Nothing runs until it's started.", actor: { kind: "member", memberId: who.member._id }, dedupKey: "drafted" });
   return { objectiveId, href: href(objectiveId), revision: 1, duplicate: false };
 }
@@ -108,7 +111,7 @@ export async function startObjective(ctx: MutationCtx, who: Access, args: { obje
   const revision = await currentRevision(ctx, objective);
   if (!revision) notFound();
   // Re-check everything the card said, against the records now.
-  const plan = await planFor(ctx, who, requestFromRevision(revision), Date.now(), objective._id);
+  const plan = await composedPlanFor(ctx, who, requestFromRevision(revision), revision.compose, Date.now(), objective._id);
   if (!plan.ok) throw userError(plan.why);
   const blocking = plan.card.needs.filter(blocks);
   if (blocking.length) throw userError(blocking[0].words);
@@ -124,6 +127,7 @@ export async function startObjective(ctx: MutationCtx, who: Access, args: { obje
     actual: 0,
     health: "insufficient_data",
     nextCheckAt: now,
+    ...(revision.compose?.report ? { report: { ...revision.compose.report, nextAt: nextReportAt(revision.compose.report, objective.timezone, now) } } : {}),
     ...(revision.scope.kind === "dispatch.coverage" || revision.scope.kind === "quality.review_coverage" ? { cursorAt: now } : {}),
     updatedAt: now,
   });
@@ -220,17 +224,20 @@ export async function reviseObjective(ctx: MutationCtx, who: Access, args: { obj
     was.kind === RECRUITER_KIND
       ? { ...was, target: args.change.target ?? was.target, deadline: args.change.deadline ?? was.deadline, zips: args.change.zips ?? was.zips, minWeekdays: args.change.minWeekdays ?? was.minWeekdays }
       : was.kind === SALES_KIND
-        ? { ...was, amountCents: args.change.target ?? was.amountCents, deadline: args.change.deadline ?? was.deadline, allowDiscounts: args.change.allowDiscounts ?? was.allowDiscounts }
+        ? { ...was, amountCents: args.change.target ?? was.amountCents, deadline: args.change.deadline ?? was.deadline, allowDiscounts: args.change.allowDiscounts ?? was.allowDiscounts, ...(args.change.zips ? { zips: args.change.zips } : {}) }
         : was.kind === RETENTION_KIND
           ? { ...was, amountCents: args.change.target ?? was.amountCents, deadline: args.change.deadline ?? was.deadline, discountCeiling: args.change.discountCeiling ?? was.discountCeiling }
           : was.kind === CARE_KIND
             ? { ...was, target: args.change.target ?? was.target, ...(args.change.deadline ? { deadline: args.change.deadline } : {}), minutes: args.change.minutes ?? was.minutes }
             : was.kind === MARKETING_KIND || was.kind === PROSPECTOR_KIND
               ? { ...was, target: args.change.target ?? was.target, deadline: args.change.deadline ?? was.deadline }
+            : was.kind === RESEARCH_KIND
+              ? { ...was, deadline: args.change.deadline ?? was.deadline }
             : was.kind === QUALITY_KIND
               ? { ...was, target: args.change.target ?? was.target, ...(args.change.deadline ? { deadline: args.change.deadline } : {}), hours: args.change.hours ?? was.hours }
               : { ...was, target: args.change.target ?? was.target, ...(args.change.deadline ? { deadline: args.change.deadline } : {}), leadHours: args.change.leadHours ?? was.leadHours };
-  const plan = await planFor(ctx, who, changed, Date.now(), objective._id);
+  // A change keeps what the person composed: what they ruled out stays out, and the update cadence stays.
+  const plan = await composedPlanFor(ctx, who, changed, current.compose, Date.now(), objective._id);
   if (!plan.ok) throw userError(plan.why);
   const card = plan.card;
   const changes: string[] = [];
@@ -240,6 +247,7 @@ export async function reviseObjective(ctx: MutationCtx, who: Access, args: { obj
     if (card.scope.zips.join(",") !== current.scope.zips.join(",")) changes.push(`Area → ${card.scope.zips.length} ZIP codes`);
     if (card.scope.minWeekdays !== current.scope.minWeekdays) changes.push(`Availability → at least ${card.scope.minWeekdays} weekdays`);
   }
+  if (card.scope.kind === SALES_KIND && current.scope.kind === SALES_KIND && (card.scope.zips ?? []).join(",") !== (current.scope.zips ?? []).join(",")) changes.push(`Area → ${(card.scope.zips ?? []).join(", ") || "everywhere"}`);
   if (card.scope.kind === "dispatch.coverage" && current.scope.kind === "dispatch.coverage" && card.scope.leadHours !== current.scope.leadHours) changes.push(`Checked ${current.scope.leadHours} → ${card.scope.leadHours} hours ahead`);
   if (card.scope.kind === CARE_KIND && current.scope.kind === CARE_KIND && card.scope.minutes !== current.scope.minutes) changes.push(`Response time ${minutesWords(current.scope.minutes)} → ${minutesWords(card.scope.minutes)}`);
   if (card.scope.kind === QUALITY_KIND && current.scope.kind === QUALITY_KIND && card.scope.hours !== current.scope.hours) changes.push(`Reviewed within ${current.scope.hours} → ${card.scope.hours} hours`);
@@ -252,7 +260,7 @@ export async function reviseObjective(ctx: MutationCtx, who: Access, args: { obj
       : ["The draft is updated. Nothing runs until it's started."];
   if (!args.confirm) return { confirmed: false, changes, effects };
   const next = objective.revision + 1;
-  await insertRevision(ctx, objective, next, card, reason.slice(0, 300), who.member._id);
+  await insertRevision(ctx, objective, next, card, reason.slice(0, 300), who.member._id, current.compose);
   const now = Date.now();
   await ctx.db.patch(objective._id, {
     revision: next,

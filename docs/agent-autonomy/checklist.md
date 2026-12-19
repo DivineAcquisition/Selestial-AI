@@ -9,7 +9,7 @@ no real messages, no spend.
 | 1 | Capability reconciliation | `convex/lib/controls/resolve.ts` (resolveAction, capabilityMatrix, typed blockers), `agents/tools/marketing.ts` `prepare_marketing_step`, fixes in `lib/quality/workflow.ts`, `prospectorWork.ts`, `marketingWork.ts`, `lib/controls/capabilities.ts` | `convex/lib/controls/resolve.test.ts` | 7/7 | Locally exercised | Prospector typed sequence-request tool; resolver not yet shown in Agent Controls UI or prompts |
 | 2 | Standing authority | `lib/controls/grants.ts`, `convex/standingGrants.ts`, gate step 7b (`agents/runtime/gate.ts`), tables in `lib/controls/schema.ts` | `convex/standingGrants.test.ts` | 5/5 | Locally exercised | Agent Controls screen for grants; outsider (low-risk external) actions; record/segment/territory scope |
 | 3 | Sequential and parallel work | `lib/objectives/graph.ts`, `lib/objectives/order.ts`, `objectiveStepStates`, team plan in `lib/objectives/plan.ts`, detail query | `convex/objectivesOrder.test.ts`, `objectivesTeam.test.ts` | 4/4, 8/8 | Locally exercised | Per-step measured subgoals beyond capacity; typed handoff completion results; area-scoped capacity; invalidation on booking cancel |
-| 4 | Open-ended objectives | Not started (existing 8 objective kinds unchanged, plus the team plan's new order) | — | — | — | Composed plan representation, Annapolis research deliverable, Friday summaries |
+| 4 | Open-ended objectives | `lib/objectives/compose.ts` (interpret, exclusions, DST-safe reports), `composeSchema.ts`, `research.ts` (assessment deliverable, `submit_assessment_section`), Sales area/focus/ad ceiling in `plan.ts`, area-filtered measure in `sales.ts`, scheduled updates in `engine.ts`, chat `compose_objective`, update schedule on the objective page | `convex/objectivesCompose.test.ts` | 9/9 | Locally exercised | Visual plan diff and per-assumption editing on the card; reporting to email or text (in-app only today); replanning inside approved scope on business events |
 | 5 | Grok research provider | Not started | — | — | — | **Blocked**: docs.grok.com, docs.x.ai, api.x.ai not allowed by this environment's network; XAI_API_KEY not provided |
 | 6 | Provider readiness | Not started beyond existing readiness checks | — | — | — | Readiness section, application checklists |
 | 7 | Agent journeys | Partly: Marketing can now queue approved execution from the runtime | covered by row 1 tests | — | Locally exercised | Eight end-to-end journeys and the cross-agent complaint test |
@@ -31,4 +31,4 @@ npx vitest run convex/lib/controls convex/standingGrants.test.ts convex/objectiv
 npx tsc --noEmit -p convex/tsconfig.json && npx tsc --noEmit -p tsconfig.json
 ```
 
-Next: workstream 4 (composed objectives) on top of `graph.ts`; workstream 8 once the spec is reachable.
+Next: workstreams 5 (Grok) and 8 (MCP); their hosts are now allowed in this environment.

@@ -163,6 +163,7 @@ export function ObjectiveDetail({ objectiveId }: { objectiveId: Id<"objectives">
           )}
           {data.recommendation ? <Suggestion objectiveId={objectiveId} revision={data.revision} suggestion={data.recommendation} canChange={!data.amountsHidden} /> : null}
           {data.nextCheckAt && data.state === "active" ? <p className="mt-3 text-xs text-muted-foreground">Next check {when(data.nextCheckAt, data.timezone)}, or sooner when something changes.</p> : null}
+          {data.report ? <p className="mt-1 text-xs text-muted-foreground">You get an update {data.report.words}; the next one {when(data.report.nextAt, data.timezone)}.</p> : null}
           {data.resumeAt ? <p className="mt-3 text-xs text-muted-foreground">Paused until {when(data.resumeAt, data.timezone)}; it resumes by itself then.</p> : null}
         </Panel>
       </div>
@@ -189,7 +190,7 @@ export function ObjectiveDetail({ objectiveId }: { objectiveId: Id<"objectives">
                   {step.conditional ? <span className="rounded-full border border-border px-2 py-0.5 text-xs font-normal text-muted-foreground">Conditional</span> : null}
                 </p>
                 <p className="text-sm">{step.words}</p>
-                {step.dependsOn.length ? (
+                {step.dependsOn?.length ? (
                   <p className="mt-0.5 text-xs text-muted-foreground">
                     Waits on {step.dependsOn.map((key) => stepName(data.steps, key)).join(" and ")}
                   </p>
@@ -362,12 +363,13 @@ function CoverageStrip({ evidence, kind }: { evidence: { id: string; role: strin
 type Scope =
   | { kind: "recruiter.ready_cleaners"; zips: string[]; minWeekdays: number }
   | { kind: "dispatch.coverage"; leadHours: number; windowDays: number }
-  | { kind: "sales.net_recurring"; mode: "add" | "reach"; allowDiscounts: boolean }
+  | { kind: "sales.net_recurring"; mode: "add" | "reach"; allowDiscounts: boolean; area?: string; zips?: string[] }
   | { kind: "retention.recovered_bookings"; inactiveDays: number; discountCeiling: number }
   | { kind: "care.first_response"; minutes: number; windowDays: number }
   | { kind: "quality.review_coverage"; hours: number; windowDays: number }
   | { kind: "marketing.campaign_bookings" }
-  | { kind: "prospector.walkthroughs" };
+  | { kind: "prospector.walkthroughs" }
+  | { kind: "research.assessment"; topic: string; location: string; questions: string[]; sections: string[] };
 
 function ChangePanel({ open, onOpen, objectiveId, revision, current }: { open: boolean; onOpen: (open: boolean) => void; objectiveId: Id<"objectives">; revision: number; current: { target: number; scope: Scope | null }; timezone: string }) {
   const coverage = current.scope?.kind === "dispatch.coverage";
@@ -588,7 +590,7 @@ const ORDER_TONE: Record<OrderState, string> = {
   skipped: "bg-muted text-muted-foreground",
 };
 
-type OrderedStep = { step: string; agent: string; dependsOn: string[] };
+type OrderedStep = { step: string; agent: string; dependsOn?: string[] };
 
 /** Each step after the steps it waits on, otherwise in plan order. */
 function stepsInOrder<T extends OrderedStep>(steps: readonly T[]): T[] {
@@ -598,7 +600,7 @@ function stepsInOrder<T extends OrderedStep>(steps: readonly T[]): T[] {
   while (out.length < steps.length && moved) {
     moved = false;
     for (const step of steps) {
-      if (placed.has(step.step) || !step.dependsOn.every((key) => placed.has(key))) continue;
+      if (placed.has(step.step) || !(step.dependsOn ?? []).every((key) => placed.has(key))) continue;
       placed.add(step.step);
       out.push(step);
       moved = true;

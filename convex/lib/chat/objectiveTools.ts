@@ -9,7 +9,8 @@ import type { Access } from "../../agents/chat/start";
 import { cancelObjective, objectiveHref, ownedObjective, pauseObjective, resumeObjective, reviseObjective, saveDraftObjective, startObjective } from "../objectives/actions";
 import { currentRevision } from "../objectives/engine";
 import { HEALTH_WORDS, RESULT_WORDS } from "../objectives/lifecycle";
-import { planFor, type ObjectiveRequest } from "../objectives/plan";
+import { composedPlanFor, planFor, type ObjectiveRequest } from "../objectives/plan";
+import { interpret, MONEY_MEANINGS, OUTCOMES, type Intent } from "../objectives/compose";
 import { CARE_KIND } from "../objectives/care";
 import { DISPATCH_KIND } from "../objectives/dispatch";
 import { explainWhy } from "../objectives/reassess";
@@ -129,6 +130,70 @@ export const OBJECTIVE_TOOLS: ChatTool[] = [
           status: "done",
           summary: "Plan ready to review",
           data: { objectiveId: saved.objectiveId, title: plan.card.title, deadline: plan.card.deadline?.words, canStart: plan.card.canStart, blockers: plan.card.needs.map((need) => need.words), started: false },
+          link: { href: saved.href, label: "Review plan" },
+          objective: { objectiveId: saved.objectiveId, revision: saved.revision },
+        };
+      } catch (error) {
+        return refused(words(error, "The plan couldn't be saved."));
+      }
+    },
+  },
+  {
+    name: "compose_objective",
+    label: "Composing the plan",
+    description:
+      "Turn an open-ended outcome the person asked for into a reviewable plan, from what they said. Read their words into these fields; never invent a number, a date, a place or a meaning they didn't give. outcome: recurring_revenue (monthly recurring service), won_back_bookings, ready_cleaners, visit_coverage, first_response, review_coverage, campaign_bookings, walkthroughs, assessment (research a place or an idea and come back with findings and decisions: no authority to act), or other. moneyMeaning: what a dollar amount means if they said it (monthly_recurring, collected, completed_service, pipeline, contract), or unclear. focus: what to work first if they said (open_quotes, former_customers). adCeiling: an ad budget they mentioned, in dollars: a ceiling for planning, never permission to spend. excluded: what they ruled out. report: how often they want an update. If the answer comes back with a question, ask the person exactly that one question, then call again with their answer. A complete plan is saved as a draft that runs nothing until they start it.",
+    kind: "draft",
+    minimumRole: "manager",
+    input: {
+      type: "object",
+      properties: {
+        request: { type: "string", max: 600, description: "The person's request in their words." },
+        outcome: { type: "string", enum: [...OUTCOMES] },
+        moneyMeaning: { type: "string", enum: [...MONEY_MEANINGS], optional: true },
+        amount: { type: "number", min: 1, max: 1000000, optional: true, description: "Dollars, as said." },
+        mode: { type: "string", enum: ["add", "reach"], optional: true },
+        target: { type: "number", min: 1, max: 200, optional: true, description: "A count, or a percentage for coverage and standards." },
+        leadHours: { type: "number", integer: true, min: 1, max: 168, optional: true },
+        days: { type: "number", integer: true, min: 1, max: 366, optional: true },
+        date: { type: "string", max: 10, optional: true, description: "YYYY-MM-DD." },
+        area: { type: "string", max: 80, optional: true, description: "A place the work is limited to, as said (\"Columbia\")." },
+        zips: { type: "array", maxItems: 60, optional: true, items: { type: "string", max: 10 }, description: "ZIP codes the person confirmed." },
+        focus: { type: "array", maxItems: 2, optional: true, items: { type: "string", enum: ["open_quotes", "former_customers"] } },
+        adCeiling: { type: "number", min: 0, max: 100000, optional: true },
+        team: { type: "boolean", optional: true },
+        allowDiscounts: { type: "boolean", optional: true },
+        excluded: { type: "array", maxItems: 4, optional: true, items: { type: "string", enum: ["discounts", "advertising", "publishing", "cold_outreach"] } },
+        report: { type: "object", optional: true, properties: { cadence: { type: "string", enum: ["weekly", "daily"] }, weekday: { type: "string", max: 10, optional: true }, time: { type: "string", max: 5, optional: true, description: "HH:MM on the company's clock." } } },
+        assessment: { type: "object", optional: true, properties: { topic: { type: "string", max: 160 }, location: { type: "string", max: 80 }, questions: { type: "array", maxItems: 8, optional: true, items: { type: "string", max: 200 } } } },
+      },
+    },
+    run: async (ctx, args) => {
+      const read = interpret(args as unknown as Intent);
+      if (read.kind === "question") return { status: "done", summary: "One question before the plan", data: { ask: read.words, choices: read.choices?.map((c) => ({ answer: c.value, label: c.label })) ?? null, answerAs: read.key } };
+      if (read.kind === "unsupported") return { status: "done", summary: "Not something an objective can measure", data: { why: read.words, instead: read.instead ?? null, saved: false } };
+      const plan = await composedPlanFor(ctx, access(ctx), read.request as unknown as ObjectiveRequest, read.compose, Date.now());
+      if (!plan.ok) return refused(plan.why);
+      const question = plan.card.needs.find((need) => need.kind === "question");
+      if (question && question.kind === "question") return { status: "done", summary: "One question before the plan", data: { ask: question.words, choices: question.choices?.map((c) => ({ answer: c.value, label: c.label })) ?? null, answerAs: question.key, soFar: plan.card.summary } };
+      try {
+        const saved = await saveDraftObjective(ctx, access(ctx), { request: read.request as never, requestKey: `chat:${ctx.idempotencyKey}`, compose: read.compose });
+        const steps = plan.card.steps.map((step) => ({ agent: step.agent, does: step.words, runsNow: !step.dependsOn.length && !(step.startWhen?.length) && step.maxRuns > 0, waitsOn: step.dependsOn }));
+        return {
+          status: "done",
+          summary: "Plan ready to review",
+          data: {
+            objectiveId: saved.objectiveId,
+            title: plan.card.title,
+            deadline: plan.card.deadline?.words,
+            measuredBy: plan.card.scopeWords,
+            startingFacts: plan.card.facts,
+            steps,
+            needsYou: [...plan.card.approvals.map((a) => `Approve: ${a.label}`), ...plan.card.needs.map((n) => n.words)],
+            staysWithYou: plan.card.withYou,
+            canStart: plan.card.canStart,
+            started: false,
+          },
           link: { href: saved.href, label: "Review plan" },
           objective: { objectiveId: saved.objectiveId, revision: saved.revision },
         };

@@ -4,6 +4,7 @@
  * the Owner switches objectives on for the company. Starting one never changes a permission or a business setting:
  * agent work still goes through each agent's gate, levels and approvals.
  */
+import { composeValidator, reportWords } from "./lib/objectives/compose";
 import { v } from "convex/values";
 
 import { internal } from "./_generated/api";
@@ -21,7 +22,7 @@ import { deadlineWords } from "./lib/objectives/dates";
 import { amountOf, dailyRunCap, evaluate, readRecruiter, runsToday } from "./lib/objectives/engine";
 import { objectiveSettings, objectivesOff, objectivesPaused } from "./lib/objectives/guard";
 import { HEALTH_WORDS, RESULT_WORDS, STATE_WORDS } from "./lib/objectives/lifecycle";
-import { planFor, requestFromRevision, type ObjectiveRequest } from "./lib/objectives/plan";
+import { planFor, requestFromRevision, type ObjectiveRequest, composedPlanFor } from "./lib/objectives/plan";
 import { RECRUITER_KIND } from "./lib/objectives/recruiter";
 import { leadAgent } from "./lib/objectives/schema";
 import { explainWhy } from "./lib/objectives/reassess";
@@ -94,8 +95,8 @@ export const starters = managerQuery({
 
 /** The plan card for a request, from the records now. Writes nothing and sends nothing. */
 export const preview = managerQuery({
-  args: { request: requestValidator },
-  handler: async (ctx, args) => planFor(ctx, access(ctx), args.request as ObjectiveRequest, Date.now()),
+  args: { request: requestValidator, compose: v.optional(composeValidator) },
+  handler: async (ctx, args) => composedPlanFor(ctx, access(ctx), args.request as ObjectiveRequest, args.compose, Date.now()),
 });
 
 /** One objective as a list row, for this person: amounts only for those who may see them (lib/objectives/visibility). */
@@ -239,6 +240,8 @@ export const detail = managerQuery({
       createdAt: objective.createdAt,
       closedAt: objective.closedAt ?? null,
       nextCheckAt: objective.nextCheckAt ?? null,
+      // The update the person asked for, and when the next one comes (lib/objectives/compose.ts).
+      report: objective.report && objective.state === "active" ? { words: reportWords(objective.report), nextAt: objective.report.nextAt } : null,
       resumeAt: objective.state === "paused" ? (objective.resumeAt ?? null) : null,
       baseline: objective.baseline && sees ? { value: objective.baseline.value, at: objective.baseline.at } : null,
       activated: objective.activated ? { revision: objective.activated.revision, at: objective.activated.at } : null,
@@ -394,7 +397,7 @@ export const setStopped = ownerMutation({
 
 /** Saves the plan as a draft. Nothing runs. The same request key returns the same draft. */
 export const saveDraft = managerMutation({
-  args: { request: requestValidator, requestKey: v.optional(v.string()) },
+  args: { request: requestValidator, requestKey: v.optional(v.string()), compose: v.optional(composeValidator) },
   handler: async (ctx, args) => saveDraftObjective(ctx, access(ctx), args),
 });
 
