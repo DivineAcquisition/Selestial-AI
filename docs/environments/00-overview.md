@@ -9,7 +9,7 @@ What differs is the data each one holds, who may sign in, and which outside serv
 | Who | Customers | Founders and Developers | Founders, Video editors, Sales presenters |
 | Data | Customers' own | Its own database: test companies made there | One fictional company per person (Juniper Cleaning Co.), rebuilt on reset |
 | Site (Vercel) | `selestial-ai` | `selestial-sandbox` | `selestial-demo` |
-| Backend (Convex) | `stoic-gazelle-731` | A new project (`selestial-sandbox`) | A new project (`selestial-demo`) |
+| Backend (Convex) | `stoic-gazelle-731` | `terrific-avocet-835` (the development deployment, shared with every session) | A new project (`selestial-demo`) |
 | Sign-in (Clerk) | Production application | Its own application, invitation only | Its own application, invitation only |
 | AI | Live models | Prepared responses; live models only when switched on, inside caps (`04-live-ai.md`) | Prepared responses only |
 | Texts and email | Real | Only to `TEST_RECIPIENTS`, and only when the provider's host is turned on | Never: written to the demo outbox |
@@ -17,8 +17,8 @@ What differs is the data each one holds, who may sign in, and which outside serv
 | Other integrations | As each company connects them | Off until a Founder lists the host (`02-sandbox.md`) | Refused by the demo firewall |
 | Releases | `main`, through the release gate | Unreleased branches, by hand | `release/demo`, promoted by hand (`05-release.md`) |
 
-The shared work-in-progress backend (`terrific-avocet-835`) is none of these. Both the demo and the sandbox refuse to
-run on it, and their builds refuse to point at it or at production.
+The shared development backend (`terrific-avocet-835`) is the sandbox. The demo refuses to run on it, the demo build
+refuses to point at it, and neither build may point at production.
 
 ## How an environment knows what it is
 
@@ -29,7 +29,7 @@ settings, checked against its own deployment name:
 - Demo: `PRESENTER_DEMO=on` and `DEMO_DEPLOYMENT=<its own name>` (`convex/lib/presenter/identity.ts`).
 - Sandbox: `SANDBOX=on` and `SANDBOX_DEPLOYMENT=<its own name>`.
 
-Settings that disagree with the deployment, name the shared backend, or set both make the backend **unsafe**: it
+Settings that disagree with the deployment, put the demo on the shared backend, or set both make the backend **unsafe**: it
 admits nobody and reaches no outside service. On production all of these settings are ignored.
 
 ## Security isolation
@@ -84,8 +84,8 @@ Site (Vercel project › Settings › Environment variables):
 | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY` | the demo Clerk app | the sandbox Clerk app |
 | `CONVEX_DEPLOY_KEY` | **never** | **never** |
 
-`scripts/build.mjs` refuses a demo or sandbox build pointed at production or the shared backend, one that claims to
-be both, and one that carries a production deploy key.
+`scripts/build.mjs` refuses a demo or sandbox build pointed at production, a demo build pointed at the shared backend,
+one that claims to be both, and one that carries a production or shared deploy key.
 
 ## The documents
 

@@ -5,7 +5,7 @@ Two Convex backends, with one rule: **only `main` changes what the live site run
 | Backend | Used by | Who deploys to it |
 |---|---|---|
 | Live: `stoic-gazelle-731` (Convex's production deployment) | www, app and link.selestial.io (Vercel production). Real companies' data. | Only Vercel's production build, on a merge to `main` (`scripts/build.mjs`). Never by hand. |
-| Test: `terrific-avocet-835` (a development deployment) | Work in progress: Claude sessions, local development, trying a branch. | Anyone, any branch, any time. |
+| Test: `terrific-avocet-835` (a development deployment) | Work in progress: Claude sessions, local development, trying a branch. Since December 19, 2026 it is also the sandbox (`docs/environments/02-sandbox.md`), cleared of its old data. | Anyone, any branch, any time. |
 
 Until November 2026 the live site ran on `terrific-avocet-835`. It moved to the production deployment so that
 nothing users touch lives on a development deployment; see "The move to the production deployment" below.

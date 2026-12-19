@@ -25,7 +25,7 @@ import { sessionForToken } from "./booking/tokens";
 import { allow } from "./rateLimit";
 import { publicId } from "./developer/keys";
 import { movedTo } from "./environment";
-import { DEMO_UNSAFE, internalEnvironment, isPresenter, presenterEnvironment, type PresenterEnvironment } from "./presenter/identity";
+import { DEMO_UNSAFE, forwardingFetch, internalEnvironment, isPresenter, presenterEnvironment, type PresenterEnvironment } from "./presenter/identity";
 import { internalGate, type InternalGate } from "./presenter/internalGate";
 import { hasCapability, type Capability as InternalCapability, type InternalRole } from "./presenter/roles";
 import { linkForStatementToken } from "./finance/statementLinks";
@@ -970,7 +970,7 @@ export async function forwardIfMoved(request: Request, body?: string): Promise<R
   });
   const hasBody = request.method !== "GET" && request.method !== "HEAD";
   try {
-    const answer = await fetch(`${target}${url.pathname}${url.search}`, { method: request.method, headers, body: hasBody ? (body ?? (await request.text())) : undefined, redirect: "manual" });
+    const answer = await forwardingFetch()(`${target}${url.pathname}${url.search}`, { method: request.method, headers, body: hasBody ? (body ?? (await request.text())) : undefined, redirect: "manual" });
     const out = new Headers();
     answer.headers.forEach((value, name) => {
       if (!HOP_HEADERS.has(name.toLowerCase()) && name.toLowerCase() !== "content-encoding") out.set(name, value);
