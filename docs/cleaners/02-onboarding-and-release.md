@@ -119,7 +119,7 @@ provider}` and index `by_operation`; new tables `payHolds`, `payReleaseBatches`,
 - Older editors that send `saveDraft` without `revision` still work (no conflict check).
 - `teamPay.confirmPaid` and `cancelPayment` only add refusals for payments that carry a provider record; payments
   recorded as before are unaffected.
-- Rollback: revert the three commits. The added fields and tables are ignored by the previous code; drafts with
+- Rollback: revert the five commits `06fba6e9`..`ff91d6c8` on this branch (or do not merge it). The added fields and tables are ignored by the previous code; drafts with
   `rules` keep their content; pins are simply unread. Remove the hourly cron with the code.
 
 ## 6. Verification
