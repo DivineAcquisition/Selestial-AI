@@ -127,14 +127,21 @@ describe("Cleaners", () => {
   const tile = (count: number) => ({ count, definition: "From the record." });
   const directory = (rows: unknown[], total = rows.length) => ({ "workforce:directory": { overview: { total, ready: tile(total), onboarding: tile(0), attention: tile(0), working: tile(0) }, attention: [], rows, filters: { stages: [], crews: [], areas: [], skills: [], subcontractors: [] }, capped: false } });
 
-  it("has one toolbar row (search, then filters, then cards or table) and one Add menu for managers only", () => {
+  it("has one toolbar row (search, then filters, then cards or table), one primary Invite cleaner and a More menu, for managers only", () => {
     answers = directory([], 2);
     const html = page(<CleanersScreen />, "q=maria");
     inOrder(html, 'type="search"', "Filters", 'aria-label="Show cleaners as"');
     expect(html).toContain('value="maria"');
-    expect(html).toContain('aria-label="Add cleaners"');
+    expect(html).toContain("Invite cleaner<");
+    expect(html).toContain('aria-label="More"');
+    expect(html.match(/ui-btn-primary/g)).toHaveLength(1);
     expect(html).not.toContain("Import cleaners<");
-    expect(page(<CleanersScreen />, "", "office")).not.toContain('aria-label="Add cleaners"');
+    expect(html).toContain('aria-label="Cleaners"');
+    const office = page(<CleanersScreen />, "", "office");
+    expect(office).not.toContain('aria-label="More"');
+    expect(office).not.toContain("Invite cleaner<");
+    // Team Pay is the Owner's: its link is not shown to anyone else.
+    expect(office).not.toContain("Team Pay");
   });
 
   it("says Nobody matches when the search hides everyone, and offers to clear it", () => {

@@ -9,6 +9,7 @@ crons.interval("file intake: retry stuck checks, delete old quarantined files", 
 crons.interval("drafts: delete unsaved edits kept longer than 14 days", { hours: 24 }, internal.drafts.purge, {});
 crons.interval("received email: restart stalled processing, remove content past retention", { hours: 1 }, internal.emailInbound.sweep, {});
 crons.interval("custom email domains: read verification from the email service", { hours: 1 }, internal.emailDomains.sweep, {});
+crons.interval("team pay: open the review reminder when a review day comes (never pays)", { hours: 1 }, internal.payRelease.remindSweep, {});
 crons.interval("expire unanswered offers", { minutes: 5 }, internal.assignments.expireDue, {});
 crons.interval("expire undecided approvals", { minutes: 15 }, internal.approvals.expireDue, {});
 crons.interval("objectives: re-read due objectives from the records (catches missed events and deadlines)", { minutes: 15 }, internal.objectives.sweep, {});

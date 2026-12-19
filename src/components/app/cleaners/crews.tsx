@@ -17,7 +17,7 @@ import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/
 import { Modal } from "@/components/app/modal";
 import { PageHeader } from "@/components/app/shell";
 import { useNow } from "@/components/app/use-now";
-import { ArrowLeft, CalendarIcon, Check, Crown, PenLine, Plus, Search, Sparkles, TriangleAlert, Users, X } from "@/components/icons";
+import { CalendarIcon, Check, Crown, PenLine, Plus, Search, Sparkles, TriangleAlert, Users, X } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -30,6 +30,7 @@ import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { Avatar, ReadinessBadge } from "./bits";
 import { CLEANERS_PATH, profilePath } from "./state";
+import { CleanersNav } from "./local-nav";
 import { Checkbox, Select } from "@/components/ui/selection";
 
 type Crew = FunctionReturnType<typeof api.crews.list>[number];
@@ -60,12 +61,8 @@ export function CrewsScreen() {
   const teams = crews?.filter((crew) => crew.kind === "temporary") ?? [];
   return (
     <>
-      <Link href={CLEANERS_PATH} className="mb-3 inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-strong">
-        <ArrowLeft className="size-4" aria-hidden />
-        Cleaners
-      </Link>
       <PageHeader
-        title="Crews"
+        title="Cleaners"
         lead="Permanent crews with a lead, and the team put together for each job. Being in a crew never means someone is free: each person is checked for each job."
         actions={
           manager ? (
@@ -76,6 +73,7 @@ export function CrewsScreen() {
           ) : null
         }
       />
+      <CleanersNav />
       {creating ? <CrewDialog onClose={() => setCreating(false)} /> : null}
       {editing ? <CrewDialog crew={editing} onClose={() => setEditing(null)} /> : null}
 

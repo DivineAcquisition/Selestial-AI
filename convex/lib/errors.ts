@@ -11,7 +11,7 @@ export const NOT_ALLOWED = "Not allowed.";
  * Never put provider responses, tokens or stack text in `message`.
  */
 /** "gone": the company behind a page or a workspace is being deleted, or was. "recent_sign_in": the change needs the person to confirm it's them (convex/lib/recentSignIn.ts). */
-export type UserErrorCode = "invalid" | "not_found" | "not_allowed" | "limit" | "billing_locked" | "gone" | "plan" | "recent_sign_in";
+export type UserErrorCode = "invalid" | "not_found" | "not_allowed" | "limit" | "billing_locked" | "gone" | "plan" | "recent_sign_in" | "conflict";
 /** A plan allowance that was reached: what, how many are in use, the allowance, and the plan's public name. No price. */
 export type PlanLimitData = { what: string; used: number; limit: number; plan: string };
 export type UserErrorData = { code: UserErrorCode; message: string; limit?: PlanLimitData };

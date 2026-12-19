@@ -545,6 +545,9 @@ export const confirmPaid = ownerMutation({
     if (payment.status === "paid") return { already: true };
     if (payment.status !== "started") throw userError("This payment was canceled.");
     if (!args.confirmedPaid) throw userError("Confirm that the cleaner was paid.");
+    // A provider payout is confirmed only once the provider accepted it: never on a reservation, an unanswered
+    // submission or one it has no record of. Arrival in the bank is still the Owner's to confirm.
+    if (payment.provider && payment.provider.state !== "submitted" && payment.provider.state !== "arrived") throw userError("This payout hasn't been accepted by the provider yet. Check its status first.");
     if (startOfLocalDate(args.paidOn, ctx.company.timezone) > Date.now()) throw userError("The day paid can't be in the future.");
     const now = Date.now();
     await ctx.db.patch(payment._id, { status: "paid", paidOn: args.paidOn, paidAt: now, updatedAt: now });
@@ -565,6 +568,8 @@ export const cancelPayment = ownerMutation({
     const payment = await owned(ctx, args.paymentId);
     if (payment.status === "canceled") return { already: true };
     if (payment.status === "paid") throw userError("A confirmed payment can't be canceled. If it was recorded by mistake, add an adjustment on a future job and explain why.");
+    // A payout the provider may have sent can't be undone here: canceling it would make the jobs payable twice.
+    if (payment.provider && payment.provider.state !== "reserved" && payment.provider.state !== "not_found") throw userError("This payout was sent to the provider. Check its status; a failed or returned payout makes the jobs owed again by itself.");
     const reason = args.reason.trim();
     if (!reason) throw userError("Say why, so the history makes sense.");
     const now = Date.now();

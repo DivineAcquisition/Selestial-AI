@@ -809,6 +809,12 @@ export default defineSchema({
     updatedAt: v.optional(v.number()),
     /** Added by a migration and not released yet: no onboarding follow-up or offer reaches them until the Owner releases the team (convex/migration.ts). */
     migration: v.optional(migrationMarkValidator),
+    /**
+     * The published onboarding version (rules and content) this person's journey follows. Set when they are
+     * added; moved only by the Owner's explicit "apply to existing people". Absent: added before versioned
+     * rules, and following the company's baseline version (lib/cleaners/records.ts).
+     */
+    onboardingVersion: v.optional(v.number()),
   })
     .index("by_company_status", ["companyId", "status"])
     .index("by_company_subcontractor", ["companyId", "subcontractorId"]),

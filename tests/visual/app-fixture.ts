@@ -674,13 +674,22 @@ export const planMomentsData = {
   operateTrialDays: null,
   catalog: {
     plans: [
-      { id: "essentials", name: "Launch", monthlyCents: 14_900 },
-      { id: "operate", name: "Operate", monthlyCents: 34_900 },
+      { id: "essentials", name: "Launch", monthlyCents: 14_900, summary: "For a smaller team getting established.", onSale: true, details: { credits: 1_500, limits: { office_users: 2, active_cleaners: 5, locations: 1 }, objectives: 3, objectivesBuilt: false, features: ["Client inbox triage"] } },
+      { id: "operate", name: "Operate", monthlyCents: 34_900, summary: "Delegate your daily operations.", onSale: true, details: { credits: 5_000, limits: { office_users: 5, active_cleaners: 25, locations: 1 }, objectives: 10, objectivesBuilt: false, features: ["Client inbox triage", "Creative Studio"] } },
     ],
     agents: [
       { agent: "sales", name: "Sales", released: true, essentials: true, operate: true, expand: true, recruiter: false },
       { agent: "dispatch", name: "Dispatch", released: true, essentials: true, operate: true, expand: true, recruiter: false },
       { agent: "recruiter", name: "Recruiter", released: true, essentials: true, operate: true, expand: true, recruiter: true },
+      { agent: "retention", name: "Retention", released: true, essentials: false, operate: true, expand: true, recruiter: false },
+      { agent: "marketing", name: "Marketing", released: true, essentials: false, operate: true, expand: true, recruiter: false },
+      { agent: "customer-care", name: "Care", released: true, essentials: false, operate: true, expand: true, recruiter: false },
+      { agent: "prospector", name: "Prospector", released: true, essentials: false, operate: true, expand: true, recruiter: false },
+    ],
+    bothInclude: ["Approvals before anything reaches a customer", "Agent Controls"],
+    features: [
+      { feature: "client_triage", name: "Client inbox triage", built: true, expandOnly: false, here: true },
+      { feature: "creative_studio", name: "Creative Studio", built: true, expandOnly: false, here: false },
     ],
   },
   account: {

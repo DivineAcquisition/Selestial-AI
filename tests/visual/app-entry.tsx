@@ -9,7 +9,7 @@ import { useEffect, useState } from "react";
 import { RunDetail } from "@/components/app/agent-runtime/runs";
 import { AgentLockGate, UpgradeProvider, useUpgrade } from "@/components/app/billing/entitlements";
 import { TeamOnPlan } from "@/components/app/billing/team-on-plan";
-import { CurrentPlan, IntentDialog } from "@/components/app/settings/billing";
+import { Comparison, CurrentPlan, IntentDialog } from "@/components/app/settings/billing";
 import { ContinueAfterUpgrade } from "@/components/app/billing/continue-after-upgrade";
 import { CreditsNotice } from "@/components/app/billing/credits-notice";
 import { EarlyOfferNote } from "@/components/app/billing/early-offer";
@@ -245,6 +245,12 @@ function AgentArtScreen() {
 
 const SCREENS: Record<string, () => React.ReactNode> = {
   "agent-art": () => <AgentArtScreen />,
+  "plan-compare": () => (
+    <div className="grid max-w-5xl gap-4">
+      <PageHeader title="Plan & usage" />
+      <Comparison catalog={planMomentsData.catalog as never} current={"essentials" as never} canBuy trialDays={null} holiday={false} free={false} />
+    </div>
+  ),
   "spot-places": () => (
     <div className="grid max-w-4xl gap-4 sm:grid-cols-2">
       <EmptyState art="knowledge" title="Start your company's knowledge" detail="Add what your agents should know: your services, policies and how you work." />
