@@ -490,4 +490,20 @@ describe("Marketing execution", () => {
     expect(await refusal(other.as.mutation(api.marketingSpend.authorize, { companyId: other.companyId, campaignId, terms: terms(), summary: "x" }))).toBe("Not found.");
     expect(await other.as.query(api.marketingExecution.campaign, { companyId: other.companyId, campaignId })).toBeNull();
   });
+
+  it("never lets another company pause a running campaign", async () => {
+    const s = await setup(t);
+    const other = await setup(t, "owner-other", "Other Co");
+    await connectAds(s);
+    const campaignId = await approvedCampaign(s);
+    await createdPaused(s, campaignId);
+    await authorize(s, campaignId);
+    await s.as.mutation(api.marketingExecution.campaignStep, { companyId: s.companyId, campaignId, kind: "activate" });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    await runAdsJob(s, "ENABLED", 2500);
+    const before = (await t.run((ctx) => ctx.db.query("marketingActions").collect())).length;
+    expect(await refusal(other.as.mutation(api.marketingExecution.pauseCampaign, { companyId: other.companyId, campaignId }))).toBe("Not found.");
+    expect((await t.run((ctx) => ctx.db.query("marketingActions").collect())).length).toBe(before);
+    expect((await campaignOf(s, campaignId))!.execution).toMatchObject({ state: "active" });
+  });
 });
