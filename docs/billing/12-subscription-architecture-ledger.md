@@ -223,6 +223,12 @@ condition ("page and waitlist verified"):
   exemptions and puts Launch on `/pricing`.
 - Still not built: client inbox triage (shown "Coming soon"), the over-limit selection at checkout, the Phase 4 Plan tab.
 
+### December 19: Prospector on Operate in Autumn
+
+- With the Owner's approval, `agent_prospector` was added in live Autumn to `operate`, `operate_early` and
+  `operate_founding_partner` (`plans.update`, in place, prices unchanged). Autumn now matches catalog `2026-12-18.2`
+  with no drift.
+
 ### December 18: the rest of the repricing
 
 - **Prices:** Recruiter $49 with 500 credits (was $39 and 650), its introductory month $39 (was $29), Expand $699 with
