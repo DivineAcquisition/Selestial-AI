@@ -165,7 +165,7 @@ function SaveCard({ companyId, setupId, locked, submitLabel, note, wide }: { com
           {problem}
         </p>
       ) : null}
-      <Button className={wide ? "mt-4 h-11 w-full text-[15px]" : "mt-4"} size={wide ? undefined : "sm"} type="submit" loading={busy} disabled={!stripe}>
+      <Button className={wide ? "mt-4 h-11 w-full text-[15px]" : "mt-4"} size={wide ? undefined : "sm"} variant={wide ? "primary" : undefined} type="submit" loading={busy} disabled={!stripe}>
         {checkOnly ? "Check card status" : submitLabel}
       </Button>
     </form>

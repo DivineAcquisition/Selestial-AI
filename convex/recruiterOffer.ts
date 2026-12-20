@@ -12,6 +12,8 @@ import { internalAction, internalMutation, internalQuery, type MutationCtx, type
 import { startIntent } from "./billing";
 import { accountFor, billingState, customerIdFor } from "./lib/billing/access";
 import { attach, attachBody } from "./lib/billing/autumn";
+import { cardStatus } from "./lib/billing/card";
+import { isOwner } from "./lib/roles";
 import { AUTUMN, isFreeAutumnPlan, isFullPlan, PLANS, RECRUITER_FREE, RECRUITER_INTRO } from "./lib/billing/catalog";
 import { syncAccount } from "./lib/billing/reserve";
 import { areaBuilders, type MemberAccess } from "./lib/builders";
@@ -144,6 +146,7 @@ export const state = companyQuery({
     const open = intents.find((row) => row.offer !== "recruiter_free" && (row.offer === "recruiter_intro" || (row.kind === "plan_change" && row.planId === "recruiter")) && (row.stage === "previewing" || row.stage === "awaiting_confirmation" || row.stage === "card_needed" || row.stage === "checking_card" || row.stage === "submitting" || row.stage === "payment_needed"));
     const onRecruiter = account?.plan === "recruiter";
     const onFree = onRecruiter && isFreeAutumnPlan(account?.autumnPlanId);
+    const freeAvailable = billing.connected && recruiterFreeOn() && !account?.plan;
     const startingFree = intents.find((row) => row.offer === "recruiter_free" && (row.stage === "submitting" || row.stage === "previewing" || row.stage === "awaiting_confirmation" || row.stage === "card_needed" || row.stage === "checking_card"));
     return {
       role: ctx.role,
@@ -154,7 +157,12 @@ export const state = companyQuery({
       /** On Recruiter Free: the paid plans are offered as upgrades. */
       free: onFree,
       /** Recruiter Free can be started here: switched on, and the company has no plan yet. */
-      freeAvailable: billing.connected && recruiterFreeOn() && !account?.plan,
+      freeAvailable,
+      /**
+       * Owner only, and only while Recruiter Free can be started: the card on file (brand, last four, expiry), so the
+       * paywall can check that card and ask before a new one replaces it as the default.
+       */
+      card: isOwner(ctx.role) && freeAvailable ? { status: cardStatus(account?.card, now), details: account?.card ? { brand: account.card.brand, last4: account.card.last4, expMonth: account.card.expMonth, expYear: account.card.expYear } : null } : null,
       /** Recruiter Free is being started (no payment): shown as "starting", never offered twice. */
       startingFree: !onRecruiter && startingFree !== undefined,
       /** That free start's purchase: it waits for a card on file and its $1.00 check (convex/billingCardCheck.ts). */
