@@ -75,7 +75,8 @@ import { QualityStandardsScreen } from "@/components/app/screens/quality/standar
 import { QualityInsightsScreen } from "@/components/app/screens/quality/insights";
 import { CareRequestsScreen } from "@/components/app/screens/care/requests";
 import { CareFollowUpsScreen } from "@/components/app/screens/care/follow-ups";
-import { answers, effectiveAccess, nextRunStep, planChangeScreens, planMoments, planScreens, planMomentsData } from "./app-fixture";
+import { answers, checkoutScreens, effectiveAccess, nextRunStep, planChangeScreens, planMoments, planScreens, planMomentsData } from "./app-fixture";
+import { CreditCheckout } from "@/components/app/billing/checkout/credit-checkout";
 import { inboxAnswers } from "./inbox-fixture";
 import { performanceAnswers, type PerformanceVariant } from "./performance-fixture";
 import { PerformanceScreen } from "@/components/app/performance/performance-screen";
@@ -128,7 +129,9 @@ if (PLAN_ANSWERS[screen]) (window as HarnessWindow).__answers!["billing:entitlem
 if (planMoments[screen]) Object.assign((window as HarnessWindow).__answers!, planMoments[screen]);
 if (screen === "plan-moments") window.sessionStorage.setItem("selestial.upgrade-from:company_visual", "/app/agents/sales");
 // Plan & Usage: the team on a Launch plan, and the two confirmations a plan change opens (./app-fixture.ts planChangeScreens).
-if (screen === "plan-team" || screen === "plan-upgrade" || screen === "plan-downgrade") Object.assign((window as HarnessWindow).__answers!, planChangeScreens[screen]);
+if (screen === "plan-team" || screen === "plan-upgrade" || screen === "plan-downgrade" || screen === "plan-topup") Object.assign((window as HarnessWindow).__answers!, planChangeScreens[screen]);
+// Buy AI credits at each point a purchase can be in (./app-fixture.ts checkoutScreens).
+if (screen.startsWith("checkout-") && screen in checkoutScreens) Object.assign((window as HarnessWindow).__answers!, checkoutScreens[screen as keyof typeof checkoutScreens]);
 // The Inbox answers from its own made-up records (./inbox-fixture.ts).
 Object.assign((window as HarnessWindow).__answers!, inboxAnswers());
 // Performance answers from the Convex test backend's own answers (./performance-fixture.ts); Home's switch reads overview:landing.
@@ -139,6 +142,25 @@ Object.assign((window as HarnessWindow).__answers!, performanceAnswers(performan
 const PROSPECTOR_STAGES: Record<string, keyof typeof prospectorAnswers> = { "prospector-first": "first", "prospector-hours": "hours", "prospector-which": "setup", "prospector-review": "review", "prospector-running": "running", "prospector-results": "results", "prospector-visit": "visit", "prospector-manage": "manage" };
 if (PROSPECTOR_STAGES[screen]) Object.assign((window as HarnessWindow).__answers!, prospectorAnswers[PROSPECTOR_STAGES[screen]] as Record<string, unknown>);
 const prospectorCampaign = (prospectorAnswers.running as { id: string }).id;
+// Prospector's overview behind the real agent gate (components/app/billing/entitlements.tsx), as an Operate company
+// that has it: the band above the page title, the readiness and knowledge cards under it, in the page's column.
+if (screen === "prospector-overview") {
+  const operate = planScreens.operate as { agents: { agent: string; state: string }[] };
+  Object.assign((window as HarnessWindow).__answers!, prospectorAnswers.results as Record<string, unknown>, {
+    "billing:entitlements": { ...operate, agents: operate.agents.map((row) => (row.agent === "prospector" ? { ...row, state: "included" } : row)) },
+    "agentReadiness:forAgent": {
+      agent: "prospector",
+      name: "Prospector",
+      status: "ready",
+      headline: "Prospector is ready. Every action on its list can run.",
+      checks: [{ key: "plan", label: "On your plan", state: "ok", words: "Operate includes Prospector.", action: null }],
+      canNow: ["Find commercial accounts", "Research each account and its people", "Send first emails you approved"],
+      blockers: [],
+    },
+    "agentOutcomes:recent": [],
+  });
+}
+
 const role = (params.get("role") ?? "owner") as Role;
 if (params.get("theme") === "dark") document.documentElement.classList.add("dark");
 
@@ -300,6 +322,18 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   "plan-team": () => <div className="grid max-w-3xl gap-4"><PageHeader title="Plan & usage" /><TeamOnPlan onIntent={() => undefined} /></div>,
   "plan-upgrade": () => <div className="grid max-w-xl gap-4"><PageHeader title="Plan & usage" /><IntentDialog intentId={"intent_upgrade" as never} onClose={() => undefined} openedByClick={false} /></div>,
   "plan-downgrade": () => <div className="grid max-w-xl gap-4"><PageHeader title="Plan & usage" /><IntentDialog intentId={"intent_downgrade" as never} onClose={() => undefined} openedByClick={false} /></div>,
+  "plan-topup": () => <div className="grid max-w-xl gap-4"><PageHeader title="Plan & usage" /><IntentDialog intentId={"intent_topup" as never} onClose={() => undefined} openedByClick={false} /></div>,
+  "checkout-ready": () => <div className="grid max-w-xl gap-4"><PageHeader title="AI credits" /><CreditCheckout intentId={"intent_topup" as never} onClose={() => undefined} /></div>,
+  "checkout-preparing": () => <div className="grid max-w-xl gap-4"><PageHeader title="AI credits" /><CreditCheckout intentId={"intent_topup" as never} onClose={() => undefined} /></div>,
+  "checkout-no-card": () => <div className="grid max-w-xl gap-4"><PageHeader title="AI credits" /><CreditCheckout intentId={"intent_topup" as never} onClose={() => undefined} /></div>,
+  "checkout-processing": () => <div className="grid max-w-xl gap-4"><PageHeader title="AI credits" /><CreditCheckout intentId={"intent_topup" as never} onClose={() => undefined} /></div>,
+  "checkout-bank": () => <div className="grid max-w-xl gap-4"><PageHeader title="AI credits" /><CreditCheckout intentId={"intent_topup" as never} onClose={() => undefined} /></div>,
+  "checkout-checking": () => <div className="grid max-w-xl gap-4"><PageHeader title="AI credits" /><CreditCheckout intentId={"intent_topup" as never} onClose={() => undefined} /></div>,
+  "checkout-paid": () => <div className="grid max-w-xl gap-4"><PageHeader title="AI credits" /><CreditCheckout intentId={"intent_topup" as never} onClose={() => undefined} /></div>,
+  "checkout-done": () => <div className="grid max-w-xl gap-4"><PageHeader title="AI credits" /><CreditCheckout intentId={"intent_topup" as never} onClose={() => undefined} /></div>,
+  "checkout-failed": () => <div className="grid max-w-xl gap-4"><PageHeader title="AI credits" /><CreditCheckout intentId={"intent_topup" as never} onClose={() => undefined} /></div>,
+  "checkout-form-choice": () => <div className="grid max-w-xl gap-4"><PageHeader title="AI credits" /><CreditCheckout intentId={"intent_topup" as never} onClose={() => undefined} /></div>,
+  "checkout-form": () => <div className="grid max-w-xl gap-4"><PageHeader title="AI credits" /><CreditCheckout intentId={"intent_topup" as never} onClose={() => undefined} /></div>,
   "staff-access": () => <div className="grid max-w-3xl gap-4"><PageHeader title="Harbor Clean Co." lead="Staff › Finance" /><EffectiveAccess companyId={"company_visual" as never} /></div>,
   home: () => <HomeScreen />,
   "prospector-first": () => <ProspectorHome />,
@@ -308,6 +342,7 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   "prospector-review": () => <CampaignScreen id={prospectorCampaign as never} />,
   "prospector-running": () => <CampaignScreen id={prospectorCampaign as never} />,
   "prospector-results": () => <ProspectorHome />,
+  "prospector-overview": () => <AgentLockGate><ProspectorHome /></AgentLockGate>,
   "prospector-example": () => <ProspectorExample />,
   "prospector-guide": () => <ProspectorGuide />,
   performance: () => <PerformanceScreen />,

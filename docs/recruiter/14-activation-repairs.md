@@ -62,8 +62,10 @@ the value said briefly. `/app/recruiter-start` now shows, for a company that can
 - progress, success and failure in the checkout's status style ("Verifying your card…", "Your card is verified",
   "Your card couldn't be verified" with "Try another card", which opens the form, since the card on file just failed).
 
-The summary and receipt layouts tried on December 20 are gone; the original light art with its stars stayed. Once
-PR #373 merges, the summary, method row and status here can be built from its shared parts.
+The summary and receipt layouts tried on December 20 are gone; the original light art with its stars stayed. Since
+PR #373 merged, the order summary, status and wording are its shared parts (`billing/checkout/parts.tsx`,
+`checkout/format.ts`). The payment method step stays the paywall's own, because a saved card here goes straight on
+to the free start and its card check, where `PaymentMethodRow` only saves the card.
 
 The plan is Recruiter Free ($0, 150 credits). Recruiter's $49 a month (500 credits) is the upgrade the Owner chooses
 later: nothing on this page starts or schedules a paid plan, and there is no trial that turns into $49 (there has been

@@ -13,6 +13,7 @@ import { AgentDock } from "@/components/app/agent-dock";
 import { LockedGate, PaymentWarning } from "@/components/app/billing/locked";
 import { PlanScopeNotice } from "@/components/app/billing/plan-scope";
 import { CreditsNotice } from "@/components/app/billing/credits-notice";
+import { CheckoutProvider } from "@/components/app/billing/checkout/provider";
 import { UpgradeProvider, useEntitlements } from "@/components/app/billing/entitlements";
 import { ClosingGate } from "@/components/app/closing";
 import { ChatBoundary } from "@/components/app/chat/boundary";
@@ -413,6 +414,7 @@ function WorkspaceInner({ companyId, role, userId, businesses, onSwitch, support
       <UnhandledFailures />
       <TutorialHost welcome={!support}>
       <UpgradeProvider>
+      <CheckoutProvider>
       <NavOwnerProvider>
       <ChatProvider userId={userId} companyId={companyId}>
         <HelpProvider enabled={!support}>
@@ -449,6 +451,7 @@ function WorkspaceInner({ companyId, role, userId, businesses, onSwitch, support
         </HelpProvider>
       </ChatProvider>
       </NavOwnerProvider>
+      </CheckoutProvider>
       </UpgradeProvider>
       </TutorialHost>
     </CompanyProvider>

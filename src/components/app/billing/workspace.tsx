@@ -384,7 +384,8 @@ function InvoiceCenter({ moreOnStripe, onPaid }: { moreOnStripe: boolean; onPaid
   const { results: shown, status, loadMore: showOlder } = usePaginatedQuery(api.billingWorkspace.invoicePage, { companyId }, { initialNumItems: PAGE });
   const loadMore = useMutation(api.billingWorkspace.loadMoreInvoices);
   const { busy, error, run } = useRun();
-  const [open, setOpen] = useState<string | null>(null);
+  // A purchase's receipt links here with ?invoice=<Stripe invoice id>; the drawer only ever shows this company's own invoices.
+  const [open, setOpen] = useState<string | null>(() => (typeof window === "undefined" ? null : (new URLSearchParams(window.location.search).get("invoice")?.match(/^in_\w{1,64}$/)?.[0] ?? null)));
   const more = status === "CanLoadMore" || status === "LoadingMore" || (status === "Exhausted" && moreOnStripe);
   return (
     <Panel title="Invoice history">

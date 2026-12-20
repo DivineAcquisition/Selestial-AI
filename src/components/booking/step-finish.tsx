@@ -25,6 +25,7 @@ import { TrustRow } from "./step-start";
 import { moneyExact } from "./theme";
 
 import { Checkbox, ChoiceChips, RadioButtonGroup, Select } from "@/components/ui/selection";
+import { useStill } from "@/components/still";
 
 // ── Details and agreement ────────────────────────────────────────────────────────────────────────
 
@@ -669,6 +670,8 @@ export function ConfirmationStep() {
   const [access, setAccess] = useState("");
   const [saved, setSaved] = useState<string | null>(null);
   const [change, setChange] = useState("");
+  // Inside a still (src/components/still.tsx) the title is not the page's heading.
+  const Title = useStill() ? "p" : "h1";
   if (!view) return null;
   const status = view.status;
   const confirmed = status === "confirmed";
@@ -691,7 +694,7 @@ export function ConfirmationStep() {
               <Pill tone={tone.pill}>{tone.label}</Pill>
             </div>
             <Editable id="copy:confirmation" label="the confirmation words">
-              <h1 data-editable-text className="text-xl font-bold tracking-tight @3xl:text-3xl">{title}</h1>
+              <Title data-editable-text className="text-xl font-bold tracking-tight @3xl:text-3xl">{title}</Title>
               <p data-editable-text className="mx-auto mt-2 max-w-md text-xs text-[color:var(--bk-muted-text)] @3xl:text-base">{body}</p>
             </Editable>
           </div>
