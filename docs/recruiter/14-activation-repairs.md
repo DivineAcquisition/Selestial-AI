@@ -39,10 +39,14 @@ needs a verified Recruiter subscription, and preactivation is never shown as an 
 
 ## The Recruiter Free paywall
 
-The Owner's direction (December 19, 2026): the paywall is Stripe's card form and nothing else. `/app/recruiter-start`
-now shows, for a company that can start Recruiter Free (`src/components/app/recruiter/free-paywall.tsx`):
+The Owner's direction (December 19 and 20, 2026): the paywall is Stripe's card form, in the custom paywall art, with
+the value said briefly. `/app/recruiter-start` now shows, for a company that can start Recruiter Free
+(`src/components/app/recruiter/free-paywall.tsx`):
 
-- the title "Start Recruiter free" and one price line: "Free, then $49/month only if you upgrade.";
+- the paywall art (`PaywallArt`): eyebrow "Recruiter Free", "The art of hiring before you're short.", and the price
+  line "Free, then $49/month only if you upgrade";
+- three short value lines: screens every applicant and books the interviews; prepares the application form and the
+  agreement or offer letter for each role; 150 Selestial Credits a month for its AI work;
 - Stripe's Payment Element (`CardForm` in its new `bare` mode; the number never reaches Selestial);
 - one line: "No charge today. We place a temporary $1 authorization to verify your card and request its release right away.";
 - one button: "Verify card and start free".
