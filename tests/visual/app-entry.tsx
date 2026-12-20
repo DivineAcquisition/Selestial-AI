@@ -139,6 +139,25 @@ Object.assign((window as HarnessWindow).__answers!, performanceAnswers(performan
 const PROSPECTOR_STAGES: Record<string, keyof typeof prospectorAnswers> = { "prospector-first": "first", "prospector-hours": "hours", "prospector-which": "setup", "prospector-review": "review", "prospector-running": "running", "prospector-results": "results", "prospector-visit": "visit", "prospector-manage": "manage" };
 if (PROSPECTOR_STAGES[screen]) Object.assign((window as HarnessWindow).__answers!, prospectorAnswers[PROSPECTOR_STAGES[screen]] as Record<string, unknown>);
 const prospectorCampaign = (prospectorAnswers.running as { id: string }).id;
+// Prospector's overview behind the real agent gate (components/app/billing/entitlements.tsx), as an Operate company
+// that has it: the band above the page title, the readiness and knowledge cards under it, in the page's column.
+if (screen === "prospector-overview") {
+  const operate = planScreens.operate as { agents: { agent: string; state: string }[] };
+  Object.assign((window as HarnessWindow).__answers!, prospectorAnswers.results as Record<string, unknown>, {
+    "billing:entitlements": { ...operate, agents: operate.agents.map((row) => (row.agent === "prospector" ? { ...row, state: "included" } : row)) },
+    "agentReadiness:forAgent": {
+      agent: "prospector",
+      name: "Prospector",
+      status: "ready",
+      headline: "Prospector is ready. Every action on its list can run.",
+      checks: [{ key: "plan", label: "On your plan", state: "ok", words: "Operate includes Prospector.", action: null }],
+      canNow: ["Find commercial accounts", "Research each account and its people", "Send first emails you approved"],
+      blockers: [],
+    },
+    "agentOutcomes:recent": [],
+  });
+}
+
 const role = (params.get("role") ?? "owner") as Role;
 if (params.get("theme") === "dark") document.documentElement.classList.add("dark");
 
@@ -308,6 +327,7 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   "prospector-review": () => <CampaignScreen id={prospectorCampaign as never} />,
   "prospector-running": () => <CampaignScreen id={prospectorCampaign as never} />,
   "prospector-results": () => <ProspectorHome />,
+  "prospector-overview": () => <AgentLockGate><ProspectorHome /></AgentLockGate>,
   "prospector-example": () => <ProspectorExample />,
   "prospector-guide": () => <ProspectorGuide />,
   performance: () => <PerformanceScreen />,
