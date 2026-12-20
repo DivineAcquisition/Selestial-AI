@@ -254,7 +254,7 @@ function bookingView(step: BookingStep): SessionView {
       },
     ],
     selection: booked ? { serviceKey: BOOKING.service.key, addOns: [], answers } : null,
-    quote: booked ? { serviceKey: BOOKING.service.key, outcome: priced.quote.outcome, grandTotalCents: priced.grandTotalCents, dueNowCents: priced.dueNowCents, balanceCents: priced.balanceCents, elapsedMinutes: priced.quote.elapsedMinutes } : null,
+    quote: booked ? { serviceKey: BOOKING.service.key, outcome: priced.quote.outcome, grandTotalCents: priced.grandTotalCents, dueNowCents: priced.dueNowCents, balanceCents: priced.balanceCents, elapsedMinutes: priced.quote.time.elapsedMinutes } : null,
     schedule: booked ? { ...BOOKING.when, windowMinutes: 0, preferredOnly: false } : null,
     address: booked ? BOOKING.place : null,
     payment: { required: false, state: "not_required", canPayByCard: false, testMode: false, paymentId: null, problem: null },
