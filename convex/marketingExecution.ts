@@ -116,6 +116,10 @@ export const pauseCampaign = managerMutation({
   windDown: true,
   args: { campaignId: v.id("marketingCampaigns") },
   handler: async (ctx, args) => {
+    // systemPause trusts the campaign's own company (Stop Advertising and the sweep pass their own), so a person's
+    // pause checks here that the campaign is this company's.
+    const campaign = await ctx.db.get(args.campaignId);
+    if (!campaign || campaign.companyId !== ctx.companyId) notFound();
     const result = await systemPause(ctx, args.campaignId, "person", "Paused by someone on your team.", byMember(ctx));
     if (!result.ok) throw userError(result.why);
     return result;
