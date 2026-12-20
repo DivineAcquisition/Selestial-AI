@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useId, useRef, useState, useSyncExternalStore } from "react";
 
+import { AgentOverviewBand, AgentOverviewCards } from "@/components/app/agent-overview";
 import { Hand, Menu, ScheduleIcon } from "@/components/icons";
 import { PageHeader as SharedPageHeader, useLayoutVariable } from "@/components/app/layout";
 import { Sheet, SheetPopup, SheetTitle } from "@/components/ui/sheet";
@@ -133,7 +134,9 @@ export function PageHeader({ title, lead, actions, eyebrow, crumbs }: { title: s
   return (
     <>
       <ReturnBanner />
+      <AgentOverviewBand />
       <SharedPageHeader title={title} lead={lead} actions={actions} eyebrow={eyebrow} crumbs={crumbs} className="mb-5" />
+      <AgentOverviewCards />
     </>
   );
 }

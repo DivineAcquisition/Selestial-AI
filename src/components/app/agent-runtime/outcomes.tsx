@@ -15,10 +15,10 @@ type Row = FunctionReturnType<typeof api.agentOutcomes.recent>[number];
 
 const STATE: Record<Row["state"], { icon: typeof CheckCircle2; className: string; words: string }> = {
   proposed: { icon: CircleDashed, className: "text-muted-foreground", words: "Proposed" },
-  authorized: { icon: CircleDashed, className: "text-[#6838ef]", words: "Approved" },
-  attempted: { icon: Hourglass, className: "text-[#6838ef]", words: "In progress" },
-  completed: { icon: Hourglass, className: "text-[#6838ef]", words: "Done, checking" },
-  awaiting_evidence: { icon: Hourglass, className: "text-[#6838ef]", words: "Waiting" },
+  authorized: { icon: CircleDashed, className: "text-[#6838ef] dark:text-[#C3B6FE]", words: "Approved" },
+  attempted: { icon: Hourglass, className: "text-[#6838ef] dark:text-[#C3B6FE]", words: "In progress" },
+  completed: { icon: Hourglass, className: "text-[#6838ef] dark:text-[#C3B6FE]", words: "Done, checking" },
+  awaiting_evidence: { icon: Hourglass, className: "text-[#6838ef] dark:text-[#C3B6FE]", words: "Waiting" },
   verified: { icon: CheckCircle2, className: "text-success", words: "Verified" },
   not_achieved: { icon: MinusCircle, className: "text-muted-foreground", words: "Not yet" },
   unverifiable: { icon: CircleDashed, className: "text-muted-foreground", words: "Couldn't check" },
@@ -37,7 +37,7 @@ export function OutcomesCard({ agent, className }: { agent: Agent; className?: s
   const list = useHighlights(new Map((rows ?? []).map(row => [row.id, row.id + "/" + row.state])));
   if (!rows || rows.length === 0) return null;
   return (
-    <section aria-label="What happened" className={cn("rounded-2xl border border-[#e7e3f5] bg-white p-4 sm:p-5", className)}>
+    <section aria-label="What happened" className={cn("rounded-2xl border border-[#e7e3f5] dark:border-border bg-card p-4 sm:p-5", className)}>
       <h2 className="font-medium text-strong">What happened</h2>
       <p className="mt-0.5 text-xs text-muted-foreground">Each result is checked against your records. A booking after a message is shown as related, not as caused by it.</p>
       <ol ref={list} className="mt-3 grid gap-2.5">

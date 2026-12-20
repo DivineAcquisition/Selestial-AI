@@ -193,6 +193,7 @@ const SCREENS = [
   ["prospector-review", "/app/agents/prospector/campaigns/c", "prospector-review", "step=when"],
   ["prospector-running", "/app/agents/prospector/campaigns/c", "prospector-running"],
   ["prospector-results", "/app/agents/prospector", "prospector-results"],
+  ["prospector-overview", "/app/agents/prospector", "prospector-overview"],
   ["prospector-visit", "/c/visit/visual", "prospector-visit"],
   ["prospector-manage", "/c/visit/manage/visual", "prospector-manage"],
 ].filter(([name]) => !only.length || only.some((pick) => name.startsWith(pick)));
