@@ -58,6 +58,21 @@ export const SEEN = {
 
 export type SeenTab = (typeof SEEN.tabs)[number]["id"];
 
+/** Thursday 9:00 AM in Austin: the visit Maya books and Priya later covers. */
+const AT = Date.UTC(2027, 0, 7, 15, 0);
+
+/** That visit as Dispatch holds it: 215 minutes (the engine's time for Maya's clean), one cleaner, $75 pay, answer by Wednesday 8 PM. */
+export const COVER_JOB = {
+  startsAt: AT,
+  endsAt: AT + 215 * 60_000,
+  serviceType: "Standard clean",
+  arrivalWindowMinutes: 0,
+  requiredCrew: 1,
+  payCents: 7500,
+  respondBy: Date.UTC(2027, 0, 7, 2, 0),
+  timezone: "America/Chicago",
+} as const;
+
 /* ---------- A cleaner covers a job ---------- */
 
 /** Priya's cover offer, in the words the offer page uses (src/components/cleaner/offer-page.tsx). */
@@ -67,17 +82,17 @@ export const OFFER = {
   greeting: "Hi Priya. A job needs cover. Can you take it?",
   rows: [
     { label: "When", value: "Thu, Jan 7 at 9:00 AM" },
-    { label: "How long", value: "About 3 hours" },
+    { label: "How long", value: "about 3.6 hours" },
     { label: "The place", value: "3 bedrooms · 2 bathrooms · Dog at home" },
-    { label: "Area", value: "Oak Street, 78704" },
+    { label: "Area", value: "Austin 78704" },
     { label: "Your role", value: "Solo job" },
-    { label: "Estimated pay", value: "$75" },
+    { label: "Estimated pay", value: "$75.00" },
   ],
   service: "Standard clean · what's included",
   scope: "Kitchen, bathrooms, bedrooms and living areas.\nFloors vacuumed and mopped, beds made, trash out.",
   needs: "Needs: pets OK",
   hidden: "The street address and how to get in are shown after you accept.",
-  deadline: "Answer by 8:00 PM tonight",
+  deadline: "Answer by Wed, Jan 6, 8:00 PM",
   left: "about 2 hours left",
   decline: "Decline",
   accept: "Accept job",
@@ -85,7 +100,8 @@ export const OFFER = {
 
 /** The text that brought her there, and the owner's note once she accepted. */
 export const COVER_TEXTS = {
-  offerText: `${EXAMPLE_COMPANY}: Hi Priya, can you cover a clean Thu 9:00 AM near Oak Street? About 3 hours. Tap to see it and answer:`,
+  /** The cover offer text as Dispatch words it (convex/lib/dispatch/sms.ts): the area, never the street. */
+  offerText: `${EXAMPLE_COMPANY}: cover needed. Standard clean, Thu, Jan 7 at 9:00 AM, about 3.6 hours. Austin 78704. Solo job. Est. pay $75.00. Answer by 8:00 PM Wed, Jan 6:`,
   link: "selestial.io/c/offer/…",
   /** The "agent acted" email (convex/lib/notify/catalog.ts): sent when an agent set to Act and notify me acts on its own. */
   ownerChannel: "Email",
@@ -123,9 +139,6 @@ export const BOOKING_COMPANY = {
   texting: null,
 } as const;
 
-/** Thursday 9:00 AM in Austin: the visit Maya books and Priya later covers. */
-const AT = Date.UTC(2027, 0, 7, 15, 0);
-
 /**
  * Maya books Thursday's clean on Alpha Cleaning's form: the same visit the cover story follows. The price is
  * not written here: the screen works it out with the booking engine from the Standard clean template.
@@ -140,12 +153,18 @@ export const BOOKING = {
   when: { startsAt: AT, date: "2027-01-07", label: "Thursday, January 7", windowLabel: "Starts at 9:00 AM" },
   place: { line1: "214 Oak Street", city: "Austin", region: "TX", postalCode: "78704" },
   reference: "B7C41E09",
+  /**
+   * The open times she sees: your hours, the notice and the time between starts are the booking defaults
+   * (convex/lib/booking/settings.ts, capacity.ts), counted from Monday noon. One day is full and one time taken.
+   */
+  calendar: { now: Date.UTC(2027, 0, 4, 18, 0), full: ["2027-01-13"], taken: [Date.UTC(2027, 0, 7, 14, 0)] },
   stepsLabel: "Steps of the booking",
   steps: [
-    { id: "location", label: "Her details", caption: "Maya’s ZIP code is one you serve, so the form asks who she is." },
-    { id: "size", label: "Her home", caption: "Three bedrooms and two bathrooms: the size your prices use." },
-    { id: "service", label: "Her price", caption: "The price for her home, worked out from the Standard clean you set. Then she picks an open time." },
-    { id: "confirmation", label: "Booked", caption: "Booked once she adds the address, and the visit goes on your schedule." },
+    { id: "location", screen: "location", label: "Her details", caption: "Maya’s ZIP code is one you serve, so the form asks who she is." },
+    { id: "size", screen: "size", label: "Her home", caption: "Three bedrooms and two bathrooms: the size your prices use." },
+    { id: "service", screen: "service", label: "Her price", caption: "The price for her home, worked out from the Standard clean you set." },
+    { id: "time", screen: "service", label: "Her time", caption: "Open times come from your hours and your cleaners’ availability. Thursday at 9:00 AM is held while she finishes." },
+    { id: "confirmation", screen: "confirmation", label: "Booked", caption: "Booked once she adds the address, and the visit goes on your schedule." },
   ],
 } as const;
 
@@ -157,7 +176,7 @@ export type BookingStep = (typeof BOOKING.steps)[number]["id"];
 export const DAY_STEPS = [
   { id: "accepted", label: "6:12 PM · Wednesday", title: "She accepts" },
   { id: "checklist", label: "9:04 AM · checked in", title: "She works the checklist" },
-  { id: "submitted", label: "12:10 PM · done", title: "She reports the job done" },
+  { id: "submitted", label: "12:40 PM · done", title: "She reports the job done" },
 ] as const;
 
 /** Priya's confirmation, in the offer page's accepted words. */
@@ -176,7 +195,7 @@ export function visitDetail(stage: "checklist" | "submitted") {
     scope: "Kitchen, bathrooms, bedrooms and living areas",
     instructions: null,
     when: "Thu, Jan 7 at 9:00 AM",
-    duration: "About 3 hours",
+    duration: "about 3.6 hours",
     mustFinishBy: null,
     place: ["3 bedrooms", "2 bathrooms", "Dog at home"],
     startsAt: AT,

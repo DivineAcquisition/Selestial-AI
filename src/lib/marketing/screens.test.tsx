@@ -8,13 +8,16 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { EVENT_INFO } from "../../../convex/lib/notify/catalog";
+import { areaWords, arrivalWords, durationWords, offerSms, roleWords } from "../../../convex/lib/dispatch/sms";
+import { money } from "../../../convex/lib/dispatch/pay";
+import { whenWords } from "../../../convex/lib/dispatch/workflow";
 import { exampleQuote } from "../../components/marketing/scenario-outputs";
 import { price, quoteInputFor } from "../../../convex/lib/booking/logic";
 import { templateById } from "../../../convex/lib/services/templates";
 import { HERO_JOB, HOME_SECTIONS, LEVEL_WORDS } from "./content";
 import { SITE_NAV } from "./nav";
 import { SCENARIOS } from "./scenarios";
-import { BOOKING, BOOKING_COMPANY, CONFIRMED, COVER_TEXTS, EXAMPLE_COMPANY, HIRING, OFFER, QUOTE_TEXTS, SEEN, visitDetail, WHY } from "./screens";
+import { BOOKING, BOOKING_COMPANY, CONFIRMED, COVER_JOB, COVER_TEXTS, EXAMPLE_COMPANY, HIRING, OFFER, QUOTE_TEXTS, SEEN, visitDetail, WHY } from "./screens";
 
 const source = (path: string) => readFileSync(join(process.cwd(), path), "utf8");
 const step = <T extends (typeof HIRING.steps)[number]["id"]>(id: T) => HIRING.steps.find((item) => item.id === id) as Extract<(typeof HIRING.steps)[number], { id: T }>;
@@ -60,11 +63,28 @@ describe("the screens continue the homepage's one job", () => {
     const when = OFFER.rows.find((row) => row.label === "When")!.value;
     expect(when).toBe(visitDetail("checklist").when);
     expect(when).toMatch(/^Thu, .* at 9:00 AM$/);
-    expect(OFFER.rows.find((row) => row.label === "Area")!.value).toContain("Oak Street");
+    // An offer names the area, never the street: the street comes after she accepts.
+    expect(OFFER.rows.find((row) => row.label === "Area")!.value).not.toContain("Oak Street");
+    expect(COVER_TEXTS.offerText).not.toContain("Oak Street");
     expect(visitDetail("submitted").address.line1).toBe(cancellation.output.kind === "assignment" ? cancellation.output.address : "");
     expect(HERO_JOB.steps.map((item) => item.text)).toContain("Priya accepted by text");
     expect(COVER_TEXTS.ownerTitle).toBe(HERO_JOB.title.replace(/\.$/, ""));
     expect(WHY.steps.at(-1)!.detail).toBe("Priya accepted. The visit is covered.");
+  });
+
+  it("the offer's words are Dispatch's own, for this visit", () => {
+    const tz = COVER_JOB.timezone;
+    const property = { address: { line1: visitDetail("checklist").address.line1, city: "Austin", region: "TX", postalCode: "78704" } };
+    const row = (label: string) => OFFER.rows.find((item) => item.label === label)!.value;
+    expect(row("When")).toBe(arrivalWords(COVER_JOB, tz));
+    expect(row("How long")).toBe(durationWords(COVER_JOB));
+    expect(visitDetail("checklist").duration).toBe(durationWords(COVER_JOB));
+    expect(row("Area")).toBe(areaWords(property as never));
+    expect(row("Your role")).toBe(roleWords("lead", 1));
+    expect(row("Estimated pay")).toBe(money(COVER_JOB.payCents));
+    expect(OFFER.deadline).toBe(`Answer by ${whenWords(COVER_JOB.respondBy, tz)}`);
+    const sms = offerSms({ company: { name: EXAMPLE_COMPANY, timezone: tz }, job: COVER_JOB, property: property as never, assignment: { payCents: COVER_JOB.payCents, respondBy: COVER_JOB.respondBy, role: "lead" }, backup: true });
+    expect(`${COVER_TEXTS.offerText} {link}`).toBe(sms);
   });
 
   it("the owner's note is the email an agent on Act and notify me sends", () => {
@@ -102,6 +122,8 @@ describe("the screens continue the homepage's one job", () => {
     expect(Object.keys(answers).length).toBeGreaterThan(0);
     const priced = price(spec, quoteInputFor(spec, { home: BOOKING.home, selection: { serviceKey: BOOKING.service.key, addOns: [], answers } }), { taxRateBps: 0, taxable: false, policy: null });
     expect(priced.quote.outcome).toBe("firm");
+    // Dispatch's visit lasts as long as the engine says Maya's clean takes.
+    expect(priced.quote.time.elapsedMinutes * 60_000).toBe(COVER_JOB.endsAt - COVER_JOB.startsAt);
     expect(priced.grandTotalCents).toBe(exampleQuote(0).totalCents);
     expect(BOOKING.customer.email).toMatch(/@example\.com$/);
     expect(BOOKING.customer.phone).toMatch(/^\+151255501\d\d$/);
@@ -153,11 +175,27 @@ describe("the section", () => {
     expect(html).not.toMatch(/<(main|h1|h2)[\s>]/);
   });
 
+  it("the open times are made the way the booking queries make them", async () => {
+    const { bookingCalendar } = await import("../../components/marketing/their-screens");
+    const { days, slots } = bookingCalendar();
+    const day = (date: string) => days.days.find((item) => item.date === date);
+    // Notice of a day from Monday noon; no hours set, so Monday to Saturday, 8 AM to 6 PM.
+    expect(days.days[0].date).toBe("2027-01-05");
+    expect(day("2027-01-10")!.available).toBe(false);
+    expect(day("2027-01-13")!.available).toBe(false);
+    expect(day(BOOKING.when.date)!.available).toBe(true);
+    const thursday = slots(BOOKING.when.date);
+    // A 215-minute clean fits starts from 8 AM to 2 PM, each hour.
+    expect(thursday.map((slot) => slot.label)).toEqual(["8:00 AM", "9:00 AM", "10:00 AM", "11:00 AM", "12:00 PM", "1:00 PM", "2:00 PM"]);
+    expect(thursday.find((slot) => slot.startsAt === BOOKING.when.startsAt)).toMatchObject({ available: true, windowLabel: BOOKING.when.windowLabel });
+    expect(thursday.filter((slot) => !slot.available).map((slot) => slot.label)).toEqual(["8:00 AM"]);
+  });
+
   it("the booking form opens at each of Maya's steps, as a still with no landmarks of its own", async () => {
     const { BookingScreen } = await import("../../components/marketing/their-screens");
     const { Still } = await import("../../components/still");
     const at = (step: (typeof BOOKING.steps)[number]["id"]) => renderToStaticMarkup(<Still><BookingScreen step={step} /></Still>);
-    expect(BOOKING.steps.map((step) => step.id)).toEqual(["location", "size", "service", "confirmation"]);
+    expect(BOOKING.steps.map((step) => step.id)).toEqual(["location", "size", "service", "time", "confirmation"]);
     const details = at("location");
     expect(details).toContain(`we serve ${BOOKING.customer.postalCode}`);
     expect(details).toContain(BOOKING.customer.email);
@@ -165,6 +203,15 @@ describe("the section", () => {
     const service = at("service");
     expect(service).toContain("Standard clean");
     expect(service).toContain("$185");
+    const time = at("time");
+    expect(time).toContain("Pick your date &amp; time");
+    expect(time).toContain("Times shown are open right now and held for you while you finish.");
+    expect(time).toMatch(/aria-pressed="true" aria-label="January 7"/);
+    expect(time).toContain('aria-label="January 13, full"');
+    expect(time).toMatch(/aria-pressed="true" aria-label="Starts at 9:00 AM"/);
+    expect(time).toContain('aria-label="Starts at 8:00 AM, taken"');
+    expect(time).toContain("The visit itself takes about 3.5 hours.");
+    expect(time).toContain(BOOKING.when.label);
     const booked = at("confirmation");
     expect(booked).toContain("Your clean is booked.");
     expect(booked).toContain(BOOKING.when.label);
@@ -188,5 +235,6 @@ describe("the section", () => {
     const booked = renderToStaticMarkup(<BookingScreen step="confirmation" />);
     expect(booked).toContain("<main");
     expect(booked).toContain("<h1");
+    expect(renderToStaticMarkup(<BookingScreen step="time" />)).toMatch(/<h2[^>]*>.*Pick your date/);
   });
 });
