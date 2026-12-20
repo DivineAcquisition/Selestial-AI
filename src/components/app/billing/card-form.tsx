@@ -2,7 +2,10 @@
 
 import { usePaymentConfirmation } from "@/lib/app/payment-confirmation";
 import { Elements, PaymentElement, useElements, useStripe } from "@stripe/react-stripe-js";
-import { loadStripe, type Stripe } from "@stripe/stripe-js";
+// The pure entry loads Stripe.js on the first loadStripe call, not when this module is imported: every app page imports
+// the checkout, and only the pages that show a payment form should fetch Stripe.js.
+import type { Stripe } from "@stripe/stripe-js";
+import { loadStripe } from "@stripe/stripe-js/pure";
 import { useMutation, useQuery } from "convex/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
