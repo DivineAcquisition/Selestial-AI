@@ -20,6 +20,7 @@ import { isNonProduction } from "../environment";
 import { demoAutumnFetch } from "../presenter/demoAutumn";
 import { blocksExternal, simulatesBilling } from "../presenter/identity";
 import { AUTUMN } from "./catalog";
+import { ORDER_METADATA_KEY } from "./checkout";
 
 export type AutumnEnv = "sandbox" | "production";
 const BASE = "https://api.useautumn.com";
@@ -98,7 +99,8 @@ type RawBreakdown = { plan_id: string | null; included_grant: number; prepaid_gr
 type RawBalance = { feature_id: string; granted: number; remaining: number; usage: number; unlimited: boolean; next_reset_at: number | null; breakdown?: RawBreakdown[] };
 type RawSubscription = { plan_id: string; status: "active" | "trialing" | "scheduled" | "past_due" | "expired"; trial_ends_at?: number | null; past_due: boolean; canceled_at: number | null; expires_at: number | null; started_at: number | null; current_period_start: number | null; current_period_end: number | null; add_on?: boolean };
 export type RawCustomer = { id: string; env?: string; /** The Stripe customer Autumn charges for this company. */ stripe_id?: string | null; subscriptions?: RawSubscription[]; purchases?: { plan_id: string; expires_at: number | null; started_at: number | null; quantity?: number }[]; balances?: Record<string, RawBalance | null>; invoices?: RawInvoice[] };
-export type RawInvoice = { id: string; plan_ids: string[]; status: string; total: number; currency: string; created_at: number; hosted_invoice_url: string | null };
+/** `stripe_id` and `metadata` (the attach's own metadata, copied by Autumn) identify the purchase an invoice paid for. */
+export type RawInvoice = { id: string; plan_ids: string[]; status: string; total: number; currency: string; created_at: number; hosted_invoice_url: string | null; stripe_id?: string | null; metadata?: Record<string, unknown> | null };
 
 export function getOrCreateCustomer(customerId: string, name: string) {
   return call<RawCustomer>("/v1/customers.get_or_create", { customer_id: customerId, name: name.slice(0, 200) });
@@ -223,14 +225,19 @@ export type PreviewData = {
   outgoing?: { plan_id: string; effective_at: number | null }[];
   requires_payment_method?: boolean;
   redirect_to_checkout?: boolean;
+  /** Only when Autumn calculated tax (a Stripe customer with a location): `status` "complete" makes `total` final. */
+  tax?: { total?: number; status?: string } | null;
 };
 
 /**
  * The body for a plan change or a top-up. On every plan change, usage so far this cycle carries over to
  * the new plan's allowance, so switching plans can never hand out a fresh allowance.
  */
-export function attachBody(input: { customerId: string; planId: string; successUrl: string; quantity?: number; featureId?: string; schedule?: "immediate" | "end_of_cycle"; trialDays?: number }) {
+export function attachBody(input: { customerId: string; planId: string; successUrl: string; quantity?: number; featureId?: string; schedule?: "immediate" | "end_of_cycle"; trialDays?: number; orderId?: string }) {
   return {
+    // The purchase's own id, which Autumn copies onto the Stripe invoice it creates: the invoice is matched to
+    // exactly this purchase (lib/billing/checkout.ts). Keys starting "autumn_" are Autumn's; this one isn't.
+    ...(input.orderId ? { metadata: { [ORDER_METADATA_KEY]: input.orderId } } : {}),
     // A card-required trial: Autumn collects the card on its payment page and bills when the trial ends ("bill"),
     // unless the plan is cancelled first. `on_end` is always sent: left out it defaults silently.
     ...(input.trialDays ? { free_trial: { duration_length: input.trialDays, duration_type: "day", card_required: true, on_end: "bill" }, long_lived_checkout: true } : {}),

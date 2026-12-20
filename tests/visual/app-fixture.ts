@@ -580,6 +580,75 @@ export const effectiveAccess = {
 const DAY_MS = 86_400_000;
 const RENEWS = Date.UTC(2027, 0, 3, 15, 0);
 const card = { status: "valid", details: { brand: "visa", last4: "4242", expMonth: 8, expYear: 2029 } };
+/**
+ * The Buy AI credits checkout at each point a purchase can be in (components/app/billing/checkout). A made-up company
+ * and the synthetic test card Visa 4242; amounts are the approved $50 pack, as a test fixture only.
+ */
+const topUpPreview = { currency: "usd", dueNowCents: 5_000, nextCycleCents: null, nextCycleAt: null, effectiveAt: null, activates: "on_payment", lines: [{ label: "1,000 Selestial Credits", cents: 5_000 }], lostAgents: [], lostFeatures: [], subtotalCents: 5_000, taxCents: 0 };
+const packs = [
+  { credits: 185, priceCents: 1_000, bonusPercent: 10 },
+  { credits: 480, priceCents: 2_500, bonusPercent: 15 },
+  { credits: 1_000, priceCents: 5_000, bonusPercent: 20 },
+  { credits: 2_090, priceCents: 10_000, bonusPercent: 25 },
+];
+function creditCheckout(stage: string, state: string, extra: Record<string, unknown> = {}, view: Record<string, unknown> = {}) {
+  return {
+    "billing:intent": {
+      id: "intent_topup",
+      kind: "top_up",
+      planId: null,
+      quantity: 1000,
+      stage,
+      preview: topUpPreview,
+      url: null,
+      problem: null,
+      offer: null,
+      trialDays: null,
+      promo: null,
+      terms: null,
+      change: null,
+      card,
+      payInvoiceId: null,
+      ...extra,
+      checkout: {
+        state,
+        origin: "usage",
+        companyName: "Brightside Cleaning",
+        env: "sandbox",
+        reference: "SEL-7Q2K9XWA",
+        createdAt: NOW - 60_000,
+        sinceMs: 60_000,
+        paidAt: null,
+        fulfilledAt: null,
+        automatic: false,
+        reconciling: false,
+        paidWith: { brand: "visa", last4: "4242" },
+        methodKey: "visa:4242",
+        taxConfirmed: true,
+        invoice: null,
+        credits: { available: 240, included: 240, purchased: 0, purchasedExpiresAt: null, syncedAt: NOW - 30_000 },
+        messagingRemaining: null,
+        packs,
+        autoReload: { enabled: false, credits: null, belowCredits: null },
+        ...view,
+      },
+    },
+    "billing:openPurchases": [],
+    "earlyOffer:mine": { kind: "none" },
+  };
+}
+export const checkoutScreens = {
+  "checkout-ready": creditCheckout("awaiting_confirmation", "ready"),
+  "checkout-preparing": creditCheckout("previewing", "preparing", { preview: null }),
+  "checkout-no-card": creditCheckout("awaiting_confirmation", "ready", { card: { status: "none", details: null } }, { methodKey: "none" }),
+  "checkout-processing": creditCheckout("submitting", "submitting"),
+  "checkout-bank": creditCheckout("payment_needed", "bank_action", { url: "https://invoice.stripe.test/confirm", problem: "Your bank asked you to approve this payment." }),
+  "checkout-checking": creditCheckout("submitting", "checking", { problem: "We couldn’t confirm this with billing yet, so we don’t know whether it went through. We’re checking again, and you won’t be charged twice for it." }),
+  "checkout-paid": creditCheckout("done", "paid_pending", {}, { paidAt: NOW - 20_000 }),
+  "checkout-done": creditCheckout("done", "fulfilled", {}, { paidAt: NOW - 20_000, fulfilledAt: NOW - 5_000, invoice: { stripeId: "in_test_redacted", url: "https://invoice.stripe.test/credits", cents: 5_000, currency: "usd", status: "paid" }, credits: { available: 1_240, included: 240, purchased: 1_000, purchasedExpiresAt: null, syncedAt: NOW - 5_000 } }),
+  "checkout-failed": creditCheckout("failed", "failed", { problem: "Your card was declined. Nothing was charged." }),
+};
+
 export const planChangeScreens = {
   "plan-team": {
     "subscriptions:teamOnPlan": {
@@ -617,6 +686,8 @@ export const planChangeScreens = {
     "earlyOffer:mine": { kind: "none" },
     "billing:planChangeEffects": null,
   },
+  // The same purchase as checkout-ready, reached through the plan page's IntentDialog (it hands credit purchases to the checkout).
+  "plan-topup": creditCheckout("awaiting_confirmation", "ready"),
   "plan-downgrade": {
     "billing:intent": {
       id: "intent_downgrade",

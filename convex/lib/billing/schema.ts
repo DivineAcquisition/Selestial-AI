@@ -10,7 +10,7 @@ import { v } from "convex/values";
 import { literals } from "../statuses";
 import { PLAN_IDS, STORED_AGENT_IDS } from "./catalog";
 import { TASK_IDS } from "./rateCards";
-import { RETURN_PAGE_KEYS } from "./returns";
+import { CHECKOUT_ORIGINS, RETURN_PAGE_KEYS } from "./returns";
 import { addressValidator, detailsValidator, invoiceFields, methodValidator } from "./workspace";
 import { CANCEL_REASONS, OFFER_IDS, STAY_NEEDS } from "./retention";
 
@@ -137,7 +137,7 @@ export const billingTables = {
     /** Balance changes other than usage, as Autumn's ledger lists them: monthly grants, top-ups, plan changes, adjustments. */
     ledger: v.optional(v.array(v.object({ id: v.string(), at: v.number(), kind: v.string(), label: v.string(), change: v.union(v.number(), v.null()), after: v.union(v.number(), v.null()) }))),
     /** Recent invoices as Autumn lists them. Amounts in cents. */
-    invoices: v.array(v.object({ id: v.string(), status: v.string(), cents: v.number(), currency: v.string(), createdAt: v.number(), url: v.union(v.string(), v.null()), /** Autumn's plan ids on the invoice. Missing on rows stored before they were kept. */ planIds: v.optional(v.array(v.string())) })),
+    invoices: v.array(v.object({ id: v.string(), status: v.string(), cents: v.number(), currency: v.string(), createdAt: v.number(), url: v.union(v.string(), v.null()), /** Autumn's plan ids on the invoice. Missing on rows stored before they were kept. */ planIds: v.optional(v.array(v.string())), /** Stripe's invoice id, which the invoice center opens by. */ stripeId: v.optional(v.string()) })),
     syncedAt: v.number(),
     syncProblem: v.optional(v.string()),
     /** Stripe's customer under Autumn's, once the server found and checked it (convex/retention.ts). Never from a request. */
@@ -323,6 +323,10 @@ export const billingTables = {
         lines: v.array(v.object({ label: v.string(), cents: v.number() })),
         lostAgents: v.array(v.string()),
         lostFeatures: v.array(v.string()),
+        /** Before tax, in cents, when Autumn reported it. */
+        subtotalCents: v.optional(v.number()),
+        /** Tax in cents, only when Autumn's preview reported its tax calculation complete. Unset: not confirmed. */
+        taxCents: v.optional(v.number()),
       }),
     ),
     /** Where to send the Owner: Stripe Checkout, a payment page, or the billing portal. */
@@ -354,9 +358,25 @@ export const billingTables = {
     flowId: v.optional(v.id("cancelFlows")),
     /** The Selestial page the Owner returns to from a payment page (lib/billing/returns.ts). Unset: Plan & usage. */
     returnTo: v.optional(literals(RETURN_PAGE_KEYS)),
+    /** Where the Owner started this purchase, so the checkout returns them there (lib/billing/checkout.ts). */
+    origin: v.optional(literals(CHECKOUT_ORIGINS)),
+    /** Purchased credits Autumn showed granted when the Owner confirmed: the grant for this pack is counted from here. */
+    grantBaseline: v.optional(v.number()),
+    /** When Autumn's own paid invoice for this purchase was found (lib/billing/checkout.ts matchInvoices). */
+    paidAt: v.optional(v.number()),
+    /** When the grant it bought was seen: purchased credits, the messaging funds ledger row, or the plan on Autumn's record. */
+    fulfilledAt: v.optional(v.number()),
+    /** Paid invoices exist that it or an identical purchase could own, and nothing says which: left for support, never guessed. */
+    reconcile: v.optional(v.literal("ambiguous")),
+    /** The payment method shown when the Owner confirmed: brand and last four only. */
+    confirmedMethod: v.optional(v.object({ brand: v.string(), last4: v.string() })),
+    /** Checkout steps already counted (billing.checkout_* events), so a retry or a second tab never counts one twice. */
+    funnel: v.optional(v.array(v.string())),
     createdAt: v.number(),
     updatedAt: v.number(),
-  }).index("by_company_created", ["companyId", "createdAt"]),
+  })
+    .index("by_company_created", ["companyId", "createdAt"])
+    .index("by_reconcile", ["reconcile", "updatedAt"]),
 
   /**
    * The Owner changing the card on file in Selestial's own page (convex/billingCardUpdate.ts): a SetupIntent on

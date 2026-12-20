@@ -12,6 +12,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { AiFeatures } from "@/components/app/billing/ai-features";
 import { CardForm, CARD_SETUP_PARAM } from "@/components/app/billing/card-form";
+import { CreditCheckout } from "@/components/app/billing/checkout/credit-checkout";
+import { DEFAULT_CARD_USES, PaymentMethodRow } from "@/components/app/billing/checkout/parts";
+import { OpenPurchases, useCreditCheckout } from "@/components/app/billing/checkout/provider";
 import { PayInvoice } from "@/components/app/billing/pay-invoice";
 import { BillingWorkspace } from "@/components/app/billing/workspace";
 import { CancelFlowDialog, usd } from "@/components/app/billing/cancel-flow";
@@ -147,6 +150,7 @@ function ConnectedView({ data }: { data: Connected }) {
           ))}
         </ul>
       ) : null}
+      <OpenPurchases />
       <Tabs />
       {intentId ? <IntentDialog key={intentId} intentId={intentId} openedByClick={intent?.clicked ?? false} onClose={() => setIntentId(null)} /> : null}
       {tab === "plan" ? (
@@ -407,7 +411,10 @@ function RetentionLine({ status }: { status: ReturnType<typeof useQuery<typeof a
 function TopUps({ data, onIntent }: { data: Connected; onIntent: (id: Id<"billingIntents">) => void }) {
   const { companyId } = useCompany();
   const topUp = useMutation(api.billing.startTopUp);
+  const checkout = useCreditCheckout();
   const { busy, error, run } = useRun();
+  // In the workspace the pack opens in the credit checkout, in place; elsewhere (previews) in the purchase dialog.
+  const buy = (credits: number) => run(async () => (checkout ? checkout.buyCredits("billing", credits) : onIntent(await topUp({ companyId, credits, origin: "billing" }))));
   return (
     <section id="top-ups" className="scroll-mt-24">
       <Panel title="Buy credits">
@@ -425,7 +432,7 @@ function TopUps({ data, onIntent }: { data: Connected; onIntent: (id: Id<"billin
                     <span className="rounded-full bg-brand-500/10 px-2 py-0.5 text-xs font-medium text-brand-600 ring-1 ring-brand-500/25">+{pack.bonusPercent}% bonus</span>
                   </div>
                   <p className="mt-1 text-sm text-strong">{pack.credits.toLocaleString("en-US")} credits</p>
-                  <Button className="mt-3" size="sm" variant="outline" loading={busy} disabled={!data.account?.plan} onClick={() => void run(async () => onIntent(await topUp({ companyId, credits: pack.credits })))}>
+                  <Button className="mt-3" size="sm" variant="outline" loading={busy} disabled={!data.account?.plan} onClick={() => void buy(pack.credits)}>
                     Buy {pack.credits.toLocaleString("en-US")} credits
                   </Button>
                 </li>
@@ -795,7 +802,8 @@ export function IntentDialog({ intentId, onClose, openedByClick = true }: { inte
   const dismiss = useMutation(api.billing.dismissIntent);
   const offer = useQuery(api.earlyOffer.mine, { companyId });
   const { busy, error, run } = useRun();
-  const [changingCard, setChangingCard] = useState(false);
+  // false, "consent" (the Owner is told a new card becomes the default), or true (Stripe's card form is open).
+  const [changingCard, setChangingCard] = useState<boolean | "consent">(false);
   const hostedCard = useHostedCardPage(companyId);
   const openHostedCard = hostedCard.open;
   const fallbackCard = useCallback(() => {
@@ -809,11 +817,13 @@ export function IntentDialog({ intentId, onClose, openedByClick = true }: { inte
   };
   if (intent === undefined) return null;
   if (intent === null) return null;
+  // Credits are bought in the credit checkout: the same purchase, its own dialog (components/app/billing/checkout).
+  if (intent.kind === "top_up") return <TopUpCheckout intentId={intentId} onClose={onClose} />;
   const preview = intent.preview;
-  const what = intent.kind === "messaging_top_up" ? `Add ${formatUnits(intent.quantity ?? 0)} to your messaging balance` : intent.kind === "top_up" ? `Add ${n(intent.quantity ?? 0)} credits` : intent.kind === "plan_change" ? (intent.planId === "recruiter" ? (intent.offer === "recruiter_intro" ? `Start Recruiter: ${money(RECRUITER_INTRO.firstMonthCents)} for your first month` : intent.offer === "recruiter_free" ? "Start Recruiter Free" : "Start Recruiter") : `Move to ${planName(intent.planId) ?? "the new plan"}`) : intent.kind === "cancel" ? "End the plan at renewal" : intent.kind === "uncancel" ? "Keep the plan" : "Billing portal";
-  const purchase = intent.kind === "top_up" || intent.kind === "messaging_top_up" || intent.kind === "plan_change";
+  const what = intent.kind === "messaging_top_up" ? `Add ${formatUnits(intent.quantity ?? 0)} to your messaging balance` : intent.kind === "plan_change" ? (intent.planId === "recruiter" ? (intent.offer === "recruiter_intro" ? `Start Recruiter: ${money(RECRUITER_INTRO.firstMonthCents)} for your first month` : intent.offer === "recruiter_free" ? "Start Recruiter Free" : "Start Recruiter") : `Move to ${planName(intent.planId) ?? "the new plan"}`) : intent.kind === "cancel" ? "End the plan at renewal" : intent.kind === "uncancel" ? "Keep the plan" : "Billing portal";
+  const purchase = intent.kind === "messaging_top_up" || intent.kind === "plan_change";
   const dueNow = preview ? money(preview.dueNowCents) : "";
-  const payLabel = intent.kind === "top_up" ? `Purchase credits · ${dueNow}` : intent.kind === "messaging_top_up" ? `Add funds · ${dueNow}` : intent.kind === "plan_change" ? (preview && preview.dueNowCents > 0 ? `Confirm ${intent.change?.fromName ? "upgrade" : "purchase"} · ${dueNow}` : "Confirm change") : "Confirm and pay";
+  const payLabel = intent.kind === "messaging_top_up" ? `Add ${formatUnits(intent.quantity ?? 0)} · Pay ${dueNow}` : intent.kind === "plan_change" ? (preview && preview.dueNowCents > 0 ? `Confirm ${intent.change?.fromName ? "upgrade" : "purchase"} · ${dueNow}` : "Confirm change") : "Confirm and pay";
   const card = intent.card?.details && intent.card.status === "valid" ? intent.card.details : null;
   return (
     <div role="dialog" aria-label={what} className="rounded-2xl border border-brand-500/40 bg-card p-4 sm:p-5">
@@ -824,7 +834,7 @@ export function IntentDialog({ intentId, onClose, openedByClick = true }: { inte
       {intent.stage === "card_needed" ? (
         <div className="mt-2 grid gap-2 text-sm">
           <p role="status" className="text-strong">{intent.problem}</p>
-          {changingCard ? (
+          {changingCard === true ? (
             <CardForm companyId={companyId} title="Add a card" onClose={() => setChangingCard(false)} onFallback={() => (intent.url ? window.location.assign(intent.url) : fallbackCard())} />
           ) : (
             <div className="flex flex-wrap items-center gap-2">
@@ -896,27 +906,8 @@ export function IntentDialog({ intentId, onClose, openedByClick = true }: { inte
             </p>
             <p className="text-xs text-muted-foreground">Takes effect {preview.effectiveAt ? day(preview.effectiveAt) : "once the payment is confirmed"}.{preview.nextCycleCents !== null ? ` Then ${money(preview.nextCycleCents)} from ${day(preview.nextCycleAt)}.` : ""} Any sales tax is added on the invoice.</p>
           </div>
-          {purchase && preview.dueNowCents > 0 ? (
-            changingCard ? (
-              <CardForm companyId={companyId} title="Pay with a different card" onClose={() => setChangingCard(false)} onFallback={fallbackCard} />
-            ) : (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border px-3 py-2">
-                <div>
-                  <p className="text-xs text-muted-foreground">Payment method</p>
-                  {card ? (
-                    <p className="font-medium text-strong">
-                      {card.brand === "link" ? "Stripe Link" : card.brand === "bank" ? `Bank account •••• ${card.last4}` : `${card.brand.charAt(0).toUpperCase()}${card.brand.slice(1)} ending in ${card.last4}`}
-                    </p>
-                  ) : (
-                    <p className="text-strong">{intent.card?.status === "expired" ? "Your card on file has expired." : "No card on file yet."} Add one here, or on the next step.</p>
-                  )}
-                </div>
-                <Button size="sm" variant="ghost" onClick={() => setChangingCard(true)}>
-                  {card ? "Use a different card" : "Add a card"}
-                </Button>
-              </div>
-            )
-          ) : null}
+          {/* The method billing charges, and a new card only with agreement that it becomes the default (never silently). */}
+          {purchase && preview.dueNowCents > 0 ? <PaymentMethodRow companyId={companyId} method={intent.card} onFallback={fallbackCard} /> : null}
           {intent.terms ? (
             <details className="mt-1 rounded-lg border border-border bg-[#f8f9fc] px-3 py-2 text-sm">
               <summary className="cursor-pointer font-medium text-strong focus-visible:outline-2 focus-visible:outline-[#6838ef]">What you&apos;re agreeing to</summary>
@@ -950,12 +941,24 @@ export function IntentDialog({ intentId, onClose, openedByClick = true }: { inte
       {intent.stage === "payment_needed" && intent.payInvoiceId ? (
         <div className="mt-2 grid gap-2 text-sm">
           <p className="text-strong">{intent.problem ? null : "Your payment needs one more step."} Pay it here with your card on file, approve it with your bank if asked, or add a different card first.</p>
-          {changingCard ? (
+          {changingCard === true ? (
             <CardForm companyId={companyId} title="Pay with a different card" onClose={() => setChangingCard(false)} onFallback={() => setChangingCard(false)} />
+          ) : changingCard === "consent" ? (
+            <div role="group" aria-label="Change the default payment method" className="grid gap-2 rounded-xl border border-warning/40 bg-warning/10 px-3 py-2">
+              <p className="text-strong">A card you add here becomes your default for {DEFAULT_CARD_USES}{card ? `, in place of the card ending in ${card.last4}` : ""}.</p>
+              <div className="flex flex-wrap gap-2">
+                <Button size="sm" variant="primary" onClick={() => setChangingCard(true)}>
+                  Make a new card my default
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => setChangingCard(false)}>
+                  Keep the current card
+                </Button>
+              </div>
+            </div>
           ) : (
             <div className="flex flex-wrap items-center gap-2">
               <PayInvoice invoiceId={intent.payInvoiceId} label={preview ? `Pay ${money(preview.dueNowCents)}` : "Pay now"} />
-              <Button size="sm" variant="ghost" onClick={() => setChangingCard(true)}>
+              <Button size="sm" variant="ghost" onClick={() => setChangingCard("consent")}>
                 Use a different card
               </Button>
             </div>
@@ -1002,6 +1005,17 @@ export function IntentDialog({ intentId, onClose, openedByClick = true }: { inte
   );
 }
 
+
+/** A credit purchase reached through IntentDialog: shown in the workspace's credit checkout, or on its own outside it. */
+function TopUpCheckout({ intentId, onClose }: { intentId: Id<"billingIntents">; onClose: () => void }) {
+  const host = useCreditCheckout();
+  useEffect(() => {
+    if (!host) return;
+    host.show(intentId);
+    onClose();
+  }, [host, intentId, onClose]);
+  return host ? null : <CreditCheckout intentId={intentId} onClose={onClose} />;
+}
 
 export function OwnerOnly({ what }: { what: string }) {
   return (

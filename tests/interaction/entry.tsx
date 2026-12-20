@@ -2,6 +2,7 @@
  * The interaction harness's page: real screens and dialogs, mounted in a real browser over fixtures, with
  * "convex/react" and "next/*" replaced by the stand-ins in ./mocks (see run.mjs). `?screen=` picks one.
  */
+import { checkoutAnswers, CreditCheckoutDemo } from "./credit-checkout";
 import { prepareWorkspace, WorkspaceDemo } from "./workspaces";
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -140,9 +141,12 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   modal: () => <ModalDemo />,
   recovery: () => <RecoveryDemo />,
   leave: () => <LeaveDemo />,
+  "credit-checkout": () => <CreditCheckoutDemo />,
 };
 
 const screen = new URLSearchParams(window.location.search).get("screen") ?? "sales";
+// The credit checkout reads its own made-up purchase (./credit-checkout.tsx).
+if (screen === "credit-checkout") Object.assign((window as Window & { __answers?: Record<string, unknown> }).__answers ?? {}, checkoutAnswers);
 const role = (new URLSearchParams(window.location.search).get("role") ?? "owner") as "owner" | "manager" | "office";
 const render = SCREENS[screen];
 const host = document.getElementById("root");

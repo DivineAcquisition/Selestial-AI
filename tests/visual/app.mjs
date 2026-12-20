@@ -142,6 +142,17 @@ const SCREENS = [
   ["plan-team", "/app/settings/billing", "plan-team"],
   ["plan-upgrade", "/app/settings/billing", "plan-upgrade"],
   ["plan-downgrade", "/app/settings/billing", "plan-downgrade"],
+  ["plan-topup", "/app/settings/billing", "plan-topup"],
+  // Buy AI credits, in place from Usage, at each point a purchase can be in.
+  ["checkout-ready", "/app/settings/billing", "checkout-ready", "tab=usage"],
+  ["checkout-preparing", "/app/settings/billing", "checkout-preparing", "tab=usage"],
+  ["checkout-no-card", "/app/settings/billing", "checkout-no-card", "tab=usage"],
+  ["checkout-processing", "/app/settings/billing", "checkout-processing", "tab=usage"],
+  ["checkout-bank", "/app/settings/billing", "checkout-bank", "tab=usage"],
+  ["checkout-checking", "/app/settings/billing", "checkout-checking", "tab=usage"],
+  ["checkout-paid", "/app/settings/billing", "checkout-paid", "tab=usage"],
+  ["checkout-done", "/app/settings/billing", "checkout-done", "tab=usage"],
+  ["checkout-failed", "/app/settings/billing", "checkout-failed", "tab=usage"],
   // The Inbox (made-up records in ./inbox-fixture.ts): the list on its own, a text conversation with a draft to OK,
   // one with a failed send, an unknown number, a blocked provider, and business email.
   ["inbox-list", "/app/inbox", "inbox"],
