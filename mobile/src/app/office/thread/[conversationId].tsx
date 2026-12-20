@@ -10,7 +10,8 @@ import { useEffect, useRef, useState } from "react";
 import { FlatList, KeyboardAvoidingView, Platform, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-import { Bubble, Button, Composer, Notice, PageHeader, Pill, T } from "../../../components/ui";
+import { Glass } from "../../../components/glass";
+import { Bubble, Button, Composer, Docked, Notice, PageHeader, Pill, T } from "../../../components/ui";
 import { useRun } from "../../../components/useRun";
 import { api, type Id } from "../../../lib/convex";
 import { time } from "../../../lib/format";
@@ -50,59 +51,66 @@ export default function Thread() {
   return (
     <SafeAreaView edges={["bottom"]} style={{ flex: 1, backgroundColor: theme.color.canvas }}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined} keyboardVerticalOffset={90}>
-        <FlatList
-          data={thread?.items ?? []}
-          keyExtractor={(item) => item.id}
-          contentContainerStyle={{ padding: space.lg, gap: space.md }}
-          ListHeaderComponent={
+        <Docked
+          dock={
             thread ? (
-              <View style={{ gap: space.md, marginBottom: space.sm }}>
-                <PageHeader title={thread.name} lead={`${thread.ownerWords}${thread.optedOut ? " · opted out of texts" : ""}`} size="section" />
-                {thread.drafts.map((d) => (
-                  <Button key={d.approvalId} title={`Review ${d.agent}'s draft`} variant="ai" icon="sparkles" onPress={() => router.push(`/office/approval/${d.approvalId}`)} />
-                ))}
-              </View>
-            ) : (
-              <T muted>Loading…</T>
-            )
+              thread.blocked ? (
+                <Glass edge="top" style={{ padding: space.lg }}>
+                  <Notice tone="warning" title={thread.blocked} />
+                </Glass>
+              ) : (
+                <Composer label={`Text ${thread.firstName ?? thread.name}`} value={body} onChangeText={setBody} onSend={() => void submit()} busy={busy === "send"} disabled={!body.trim()} above={error ? <Notice tone="danger" title={error} /> : undefined} />
+              )
+            ) : null
           }
-          renderItem={({ item }) =>
-            item.kind === "note" ? (
-              <Bubble kind="note" sender={item.by} footer={<T variant="meta" faint>{time(item.at, office.timezone)}</T>}>
-                {item.body}
-              </Bubble>
-            ) : (
-              <Bubble
-                kind={item.direction === "in" ? "incoming" : item.byKind === "member" ? (item.mine ? "mine" : "person") : "agent"}
-                sender={item.direction === "out" ? item.by : null}
-                footer={
-                  <>
-                    <T variant="meta" faint>
-                      {time(item.at, office.timezone)}
-                    </T>
-                    {item.status ? <Pill label={item.status.label} tone={item.problem ? "danger" : "neutral"} /> : null}
-                    {item.problem ? (
-                      <T variant="support" color={theme.color.danger}>
-                        {item.problem}
-                      </T>
-                    ) : null}
-                  </>
-                }
-              >
-                {item.body}
-              </Bubble>
-            )
-          }
-        />
-        {thread ? (
-          thread.blocked ? (
-            <View style={{ padding: space.lg, borderTopWidth: 1, borderColor: theme.color.line, backgroundColor: theme.color.surface }}>
-              <Notice tone="warning" title={thread.blocked} />
-            </View>
-          ) : (
-            <Composer label={`Text ${thread.firstName ?? thread.name}`} value={body} onChangeText={setBody} onSend={() => void submit()} busy={busy === "send"} disabled={!body.trim()} above={error ? <Notice tone="danger" title={error} /> : undefined} />
-          )
-        ) : null}
+        >
+          {(pad) => (
+            <FlatList
+              data={thread?.items ?? []}
+              keyExtractor={(item) => item.id}
+              contentContainerStyle={{ padding: space.lg, paddingBottom: pad, gap: space.md }}
+              ListHeaderComponent={
+                thread ? (
+                  <View style={{ gap: space.md, marginBottom: space.sm }}>
+                    <PageHeader title={thread.name} lead={`${thread.ownerWords}${thread.optedOut ? " · opted out of texts" : ""}`} size="section" />
+                    {thread.drafts.map((d) => (
+                      <Button key={d.approvalId} title={`Review ${d.agent}'s draft`} variant="ai" icon="sparkles" onPress={() => router.push(`/office/approval/${d.approvalId}`)} />
+                    ))}
+                  </View>
+                ) : (
+                  <T muted>Loading…</T>
+                )
+              }
+              renderItem={({ item }) =>
+                item.kind === "note" ? (
+                  <Bubble kind="note" sender={item.by} footer={<T variant="meta" faint>{time(item.at, office.timezone)}</T>}>
+                    {item.body}
+                  </Bubble>
+                ) : (
+                  <Bubble
+                    kind={item.direction === "in" ? "incoming" : item.byKind === "member" ? (item.mine ? "mine" : "person") : "agent"}
+                    sender={item.direction === "out" ? item.by : null}
+                    footer={
+                      <>
+                        <T variant="meta" faint>
+                          {time(item.at, office.timezone)}
+                        </T>
+                        {item.status ? <Pill label={item.status.label} tone={item.problem ? "danger" : "neutral"} /> : null}
+                        {item.problem ? (
+                          <T variant="support" color={theme.color.danger}>
+                            {item.problem}
+                          </T>
+                        ) : null}
+                      </>
+                    }
+                  >
+                    {item.body}
+                  </Bubble>
+                )
+              }
+            />
+          )}
+        </Docked>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );

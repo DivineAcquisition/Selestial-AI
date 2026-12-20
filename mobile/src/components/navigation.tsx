@@ -1,9 +1,10 @@
-/** Navigation chrome in the workspace's look: a white tab bar on a hairline, violet for the open tab, Inter labels. */
+/** Navigation chrome in the workspace's look: a glass tab bar that content scrolls under, violet for the open tab, Inter labels. */
 import { Ionicons } from "@expo/vector-icons";
 import type { ColorValue } from "react-native";
 import { StyleSheet } from "react-native";
 
 import { font, type Theme } from "../lib/theme";
+import { Glass } from "./glass";
 
 type Glyph = keyof typeof Ionicons.glyphMap;
 
@@ -22,7 +23,9 @@ export function tabOptions(theme: Theme, bottom: number) {
     tabBarActiveTintColor: theme.color.brand,
     tabBarInactiveTintColor: theme.color.textTertiary,
     tabBarLabelStyle: { fontFamily: font.medium, fontSize: 11, lineHeight: 14, letterSpacing: 0.1, marginTop: 1 },
-    tabBarStyle: { backgroundColor: theme.color.surface, borderTopColor: theme.color.line, borderTopWidth: StyleSheet.hairlineWidth, height: 54 + bottom },
+    // The bar floats over the screen (Screen pads for it), so content passes under the glass.
+    tabBarStyle: { position: "absolute", backgroundColor: "transparent", borderTopWidth: 0, elevation: 0, height: 54 + bottom },
+    tabBarBackground: () => <Glass edge="top" style={StyleSheet.absoluteFill} />,
   } as const;
 }
 

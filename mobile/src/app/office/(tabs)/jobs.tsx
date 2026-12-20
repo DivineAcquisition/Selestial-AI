@@ -7,8 +7,8 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useMemo, useState } from "react";
 import { ScrollView, View } from "react-native";
 
-import { TabHeader } from "../../../components/AppHeader";
-import { Card, Chip, Empty, Pill, Row, Screen, Skeleton } from "../../../components/ui";
+import { TabHeader, TabScreen } from "../../../components/AppHeader";
+import { Card, Chip, Empty, Pill, Row, Skeleton } from "../../../components/ui";
 import { api, type Id } from "../../../lib/convex";
 import { addDays, day as dayWords, startOfDay, timeRange } from "../../../lib/format";
 import { useMinute, useOffice } from "../../../lib/session";
@@ -58,7 +58,7 @@ export default function Jobs() {
   }, [data, filter, home, selected, today]);
 
   return (
-    <Screen>
+    <TabScreen>
       <TabHeader title="Jobs" lead={data ? `${data.visits.length} ${data.visits.length === 1 ? "visit" : "visits"} · ${selected === today ? "today" : dayWords(selected, tz)}` : null} />
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -space.lg }} contentContainerStyle={{ gap: space.sm, paddingHorizontal: space.lg }}>
         {days.map((d) => (
@@ -99,6 +99,6 @@ export default function Jobs() {
           })}
         </Card>
       )}
-    </Screen>
+    </TabScreen>
   );
 }

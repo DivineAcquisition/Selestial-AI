@@ -8,9 +8,9 @@ import { router } from "expo-router";
 import { useState } from "react";
 import { Alert, View } from "react-native";
 
-import { TabHeader } from "../../../components/AppHeader";
+import { TabHeader, TabScreen } from "../../../components/AppHeader";
 import { VisitRow } from "../../../components/cleaner";
-import { Button, Card, Chip, Detail, Divider, Empty, Heading, Notice, OfflineBanner, Pill, Row, Screen, Skeleton, T } from "../../../components/ui";
+import { Button, Card, Chip, Detail, Divider, Empty, Heading, Notice, OfflineBanner, Pill, Row, Skeleton, T } from "../../../components/ui";
 import { useRun } from "../../../components/useRun";
 import { api, type Id } from "../../../lib/convex";
 import { duration, relative } from "../../../lib/format";
@@ -59,7 +59,7 @@ export default function Schedule() {
   const time = home?.time.filter((t) => t.corrections.length > 0 || t.flagged || t.open) ?? [];
 
   return (
-    <Screen>
+    <TabScreen>
       <TabHeader title="Schedule" />
       {!online ? <OfflineBanner /> : null}
       {error ? <Notice tone="danger" title={error} /> : null}
@@ -146,6 +146,6 @@ export default function Schedule() {
           ) : null}
         </>
       )}
-    </Screen>
+    </TabScreen>
   );
 }

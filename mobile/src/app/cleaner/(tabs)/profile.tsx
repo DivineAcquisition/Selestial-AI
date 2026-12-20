@@ -7,8 +7,8 @@ import { router } from "expo-router";
 import { useEffect, useState } from "react";
 import { Linking, View } from "react-native";
 
-import { TabHeader } from "../../../components/AppHeader";
-import { Avatar, Button, Card, Heading, Notice, Pill, Row, Screen, Skeleton, T, type Tone } from "../../../components/ui";
+import { TabHeader, TabScreen } from "../../../components/AppHeader";
+import { Avatar, Button, Card, Heading, Notice, Pill, Row, Skeleton, T, type Tone } from "../../../components/ui";
 import { api, type Id } from "../../../lib/convex";
 import { phone } from "../../../lib/format";
 import { askPermission, permission, type PushPermission } from "../../../lib/push";
@@ -31,7 +31,7 @@ export default function Profile() {
   const openMyWork = () => void openWeb(`/work/${cleaner.companyId}`);
 
   return (
-    <Screen>
+    <TabScreen>
       <TabHeader title="Profile" />
       {data === undefined ? (
         <Skeleton lines={4} />
@@ -103,6 +103,6 @@ export default function Profile() {
         <Button title="Sign out" icon="log-out-outline" variant="ghost" onPress={() => void session.signOut()} />
       </Card>
       {cleaner.ended ? <Notice title="Your work with this company has ended" /> : null}
-    </Screen>
+    </TabScreen>
   );
 }

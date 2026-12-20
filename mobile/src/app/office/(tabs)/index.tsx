@@ -6,8 +6,8 @@
 import { useQuery } from "convex/react";
 import { router } from "expo-router";
 
-import { TabHeader } from "../../../components/AppHeader";
-import { Button, Card, Divider, Empty, Figure, Heading, Notice, Row, Screen, Segments, Skeleton, T } from "../../../components/ui";
+import { TabHeader, TabScreen } from "../../../components/AppHeader";
+import { Button, Card, Divider, Empty, Figure, Heading, Notice, Row, Segments, Skeleton, T } from "../../../components/ui";
 import { api, type Id } from "../../../lib/convex";
 import { greeting, longDay, money, relative } from "../../../lib/format";
 import { useMinute, useOffice } from "../../../lib/session";
@@ -25,7 +25,7 @@ export default function OwnerHome() {
   const visits = home ? (home.book.visits === 1 ? "1 visit" : `${home.book.visits} visits`) : "";
 
   return (
-    <Screen>
+    <TabScreen>
       <TabHeader title={`${greeting(now, office.timezone)}${home?.memberFirstName ? `, ${home.memberFirstName}` : ""}`} lead={longDay(now, office.timezone)} />
       {office.closing ? <Notice tone="warning" title="This company is closing" body="Records are read-only while it closes." /> : null}
       {office.locked ? <Notice tone="warning" title="Billing needs attention" body="The Owner can fix this in Plan & Usage on the web." /> : null}
@@ -91,6 +91,6 @@ export default function OwnerHome() {
           )}
         </>
       ) : null}
-    </Screen>
+    </TabScreen>
   );
 }

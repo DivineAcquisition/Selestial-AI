@@ -7,6 +7,7 @@ import { useSignIn, useSSO } from "@clerk/expo";
 import { useState } from "react";
 import { Image, KeyboardAvoidingView, Platform, StyleSheet, View } from "react-native";
 
+import { AUTH_GLOW, BorderBeam, Rise } from "../components/glass";
 import { Button, Field, Notice, PageHeader, Screen, T } from "../components/ui";
 import { CONFIG } from "../lib/env";
 import { space, useTheme } from "../lib/theme";
@@ -123,46 +124,51 @@ export default function SignIn() {
 
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-      <Screen edges={["top", "bottom"]}>
-        <View style={{ alignItems: "flex-start", gap: space.xl, marginTop: space.xxl }}>
-          <Image source={theme.dark ? require("../../assets/images/logo-white.png") : require("../../assets/images/logo-violet.png")} style={{ width: 124, height: 30, resizeMode: "contain" }} accessibilityLabel="Selestial" />
-          <PageHeader
-            title={step === "trust" || step === "second" ? "Confirm it's you" : "Sign in"}
-            lead={
-              step === "code"
-                ? `We sent a 6-digit code to ${email.trim()}.`
-                : step === "trust" || step === "second"
-                  ? "This phone is new to your account. Enter the code we just emailed you."
-                  : "Use the email your company invited, the same sign-in as the Selestial web app."
-            }
-          />
-        </View>
-        {error ? <Notice tone="danger" title={error} /> : null}
-        {step === "start" || step === "password" ? (
-          <>
-            <Field label="Email" value={email} onChangeText={setEmail} autoCapitalize="none" autoComplete="email" keyboardType="email-address" textContentType="username" inputMode="email" />
-            {step === "password" ? (
-              <>
-                <Field label="Password" value={password} onChangeText={setPassword} secureTextEntry autoComplete="current-password" textContentType="password" onSubmitEditing={withPassword} />
-                <Button title="Sign in" onPress={withPassword} busy={fetching} disabled={!email.trim() || !password} />
-                <Button title="Email me a code instead" variant="ghost" onPress={sendCode} disabled={fetching || !email.trim()} />
-              </>
-            ) : (
-              <>
-                <Button title="Email me a code" onPress={sendCode} busy={fetching} disabled={!email.includes("@")} />
-                <Button title="Use my password" variant="outline" onPress={() => setStep("password")} disabled={fetching} />
-              </>
-            )}
-            <OrLine />
-            <Button title="Continue with Google" variant="outline" icon="logo-google" onPress={google} disabled={fetching} />
-          </>
-        ) : (
-          <>
-            <Field label="Code" value={code} onChangeText={setCode} keyboardType="number-pad" autoComplete="one-time-code" textContentType="oneTimeCode" maxLength={8} onSubmitEditing={verify} />
-            <Button title="Continue" onPress={verify} busy={fetching} disabled={code.trim().length < 6} />
-            <Button title="Start over" variant="ghost" onPress={() => void restart()} disabled={fetching} />
-          </>
-        )}
+      <Screen edges={["top", "bottom"]} backdrop={theme.dark ? AUTH_GLOW.dark : AUTH_GLOW.light}>
+        <Image source={theme.dark ? require("../../assets/images/logo-white.png") : require("../../assets/images/logo-violet.png")} style={{ width: 124, height: 30, resizeMode: "contain", marginTop: space.xxl }} accessibilityLabel="Selestial" />
+        {/* The web's sign-in card; a light runs round it only while a request to Clerk is under way. */}
+        <Rise>
+          <BorderBeam active={fetching} rounded={CARD_RADIUS}>
+            <View style={[styles.card, { backgroundColor: theme.color.surface, borderColor: theme.color.line, boxShadow: theme.dark ? theme.elevation.md : "0px 1px 2px rgba(33, 26, 53, 0.04), 0px 24px 48px -32px rgba(33, 26, 53, 0.22)" }]}>
+                <PageHeader
+                  title={step === "trust" || step === "second" ? "Confirm it's you" : "Sign in"}
+                  lead={
+                    step === "code"
+                      ? `We sent a 6-digit code to ${email.trim()}.`
+                      : step === "trust" || step === "second"
+                        ? "This phone is new to your account. Enter the code we just emailed you."
+                        : "Use the email your company invited, the same sign-in as the Selestial web app."
+                  }
+                />
+              {error ? <Notice tone="danger" title={error} /> : null}
+              {step === "start" || step === "password" ? (
+                <>
+                  <Field label="Email" value={email} onChangeText={setEmail} autoCapitalize="none" autoComplete="email" keyboardType="email-address" textContentType="username" inputMode="email" />
+                  {step === "password" ? (
+                    <>
+                      <Field label="Password" value={password} onChangeText={setPassword} secureTextEntry autoComplete="current-password" textContentType="password" onSubmitEditing={withPassword} />
+                      <Button title="Sign in" onPress={withPassword} busy={fetching} disabled={!email.trim() || !password} />
+                      <Button title="Email me a code instead" variant="ghost" onPress={sendCode} disabled={fetching || !email.trim()} />
+                    </>
+                  ) : (
+                    <>
+                      <Button title="Email me a code" onPress={sendCode} busy={fetching} disabled={!email.includes("@")} />
+                      <Button title="Use my password" variant="outline" onPress={() => setStep("password")} disabled={fetching} />
+                    </>
+                  )}
+                  <OrLine />
+                  <Button title="Continue with Google" variant="outline" icon="logo-google" onPress={google} disabled={fetching} />
+                </>
+              ) : (
+                <>
+                  <Field label="Code" value={code} onChangeText={setCode} keyboardType="number-pad" autoComplete="one-time-code" textContentType="oneTimeCode" maxLength={8} onSubmitEditing={verify} />
+                  <Button title="Continue" onPress={verify} busy={fetching} disabled={code.trim().length < 6} />
+                  <Button title="Start over" variant="ghost" onPress={() => void restart()} disabled={fetching} />
+                </>
+              )}
+            </View>
+          </BorderBeam>
+        </Rise>
         <T variant="support" faint>
           New to Selestial? Accept the invitation your company sent{CONFIG.webOrigin ? ` on ${new URL(CONFIG.webOrigin).host}` : " on the web"}, then sign in here. {CONFIG.appEnv === "development" ? "Development build: test accounts only." : "Preview build."}
         </T>
@@ -170,3 +176,8 @@ export default function SignIn() {
     </KeyboardAvoidingView>
   );
 }
+
+const CARD_RADIUS = 20;
+const styles = StyleSheet.create({
+  card: { borderRadius: CARD_RADIUS, borderWidth: StyleSheet.hairlineWidth, padding: space.xl, gap: space.lg },
+});

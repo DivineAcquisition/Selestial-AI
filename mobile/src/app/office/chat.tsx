@@ -10,7 +10,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, KeyboardAvoidingView, Platform, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-import { Bubble, Button, Chip, Composer, Empty, Notice, Pill, T } from "../../components/ui";
+import { Bubble, Button, Chip, Composer, Docked, Empty, Notice, Pill, T } from "../../components/ui";
 import { useRun } from "../../components/useRun";
 import { api, type Id } from "../../lib/convex";
 import { time } from "../../lib/format";
@@ -73,54 +73,61 @@ export default function Chat() {
             {agents && available.length === 0 ? <Notice tone="warning" title="No agents are available to you right now." /> : null}
           </View>
         ) : null}
-        <FlatList
-          data={thread?.messages ?? []}
-          keyExtractor={(m) => m.id}
-          contentContainerStyle={{ padding: space.lg, gap: space.md, flexGrow: 1 }}
-          ListEmptyComponent={threadId && thread === undefined ? <T muted>Loading…</T> : <Empty icon="sparkles-outline" title={agent ? `Ask ${agentName}` : "Ask Selestial"} body="Ask about today's visits, coverage, a customer, or what needs doing. Anything consequential it wants to do comes to you as a decision first." />}
-          renderItem={({ item }) => (
-            <View style={{ gap: space.sm }}>
-              <Bubble
-                kind={item.role === "user" ? "mine" : "agent"}
-                side={item.role === "user" ? "right" : "left"}
-                sender={item.role === "user" ? null : agentName}
-                footer={
-                  <>
-                    <T variant="meta" faint>
-                      {time(item.createdAt, office.timezone)}
-                    </T>
-                    {item.run && item.run.status !== "done" ? <Pill label={item.run.status.replace(/_/g, " ")} tone={item.run.status === "failed" ? "danger" : "accent"} /> : null}
-                  </>
-                }
-              >
-                {item.text}
-              </Bubble>
-              {item.run?.steps
-                .filter((s) => s.approval)
-                .map((s) => (
-                  <Button key={s.id} title={`${s.approval!.status === "pending" ? "Decide: " : ""}${s.approval!.summary}`} variant="ai" icon="hand-left-outline" compact onPress={() => router.push(`/office/approval/${s.approval!.id}`)} />
-                ))}
-            </View>
-          )}
-        />
-        <Composer
-          label="Message"
-          value={text}
-          onChangeText={setText}
-          onSend={() => void submit()}
-          busy={busy === "send"}
-          disabled={!agent || !text.trim()}
-          placeholder={agent ? `Ask ${agentName}…` : "Message"}
-          above={
-            error || (thread && !thread.available) || (working && thread) ? (
-              <View style={{ gap: space.sm }}>
-                {error ? <Notice tone="danger" title={error} /> : null}
-                {thread && !thread.available ? <Notice tone="warning" title={thread.why ?? "This agent isn't available right now."} /> : null}
-                {working && thread ? <Button title="Stop" compact variant="destructive-outline" icon="stop-circle-outline" busy={busy === "stop"} onPress={() => void run("stop", () => stop({ companyId, threadId: thread.id }))} /> : null}
-              </View>
-            ) : undefined
+        <Docked
+          dock={
+            <Composer
+              label="Message"
+              value={text}
+              onChangeText={setText}
+              onSend={() => void submit()}
+              busy={busy === "send"}
+              disabled={!agent || !text.trim()}
+              placeholder={agent ? `Ask ${agentName}…` : "Message"}
+              above={
+                error || (thread && !thread.available) || (working && thread) ? (
+                  <View style={{ gap: space.sm }}>
+                    {error ? <Notice tone="danger" title={error} /> : null}
+                    {thread && !thread.available ? <Notice tone="warning" title={thread.why ?? "This agent isn't available right now."} /> : null}
+                    {working && thread ? <Button title="Stop" compact variant="destructive-outline" icon="stop-circle-outline" busy={busy === "stop"} onPress={() => void run("stop", () => stop({ companyId, threadId: thread.id }))} /> : null}
+                  </View>
+                ) : undefined
+              }
+            />
           }
-        />
+        >
+          {(pad) => (
+            <FlatList
+              data={thread?.messages ?? []}
+              keyExtractor={(m) => m.id}
+              contentContainerStyle={{ padding: space.lg, paddingBottom: pad, gap: space.md, flexGrow: 1 }}
+              ListEmptyComponent={threadId && thread === undefined ? <T muted>Loading…</T> : <Empty icon="sparkles-outline" title={agent ? `Ask ${agentName}` : "Ask Selestial"} body="Ask about today's visits, coverage, a customer, or what needs doing. Anything consequential it wants to do comes to you as a decision first." />}
+              renderItem={({ item }) => (
+                <View style={{ gap: space.sm }}>
+                  <Bubble
+                    kind={item.role === "user" ? "mine" : "agent"}
+                    side={item.role === "user" ? "right" : "left"}
+                    sender={item.role === "user" ? null : agentName}
+                    footer={
+                      <>
+                        <T variant="meta" faint>
+                          {time(item.createdAt, office.timezone)}
+                        </T>
+                        {item.run && item.run.status !== "done" ? <Pill label={item.run.status.replace(/_/g, " ")} tone={item.run.status === "failed" ? "danger" : "accent"} live={item.run.status === "running"} /> : null}
+                      </>
+                    }
+                  >
+                    {item.text}
+                  </Bubble>
+                  {item.run?.steps
+                    .filter((s) => s.approval)
+                    .map((s) => (
+                      <Button key={s.id} title={`${s.approval!.status === "pending" ? "Decide: " : ""}${s.approval!.summary}`} variant="ai" icon="hand-left-outline" compact onPress={() => router.push(`/office/approval/${s.approval!.id}`)} />
+                    ))}
+                </View>
+              )}
+            />
+          )}
+        </Docked>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );

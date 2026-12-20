@@ -71,6 +71,12 @@ export type Theme = {
   color: Roles;
   /** Box shadows by step; `none` where the theme draws edges instead (dark panels). */
   elevation: { xs: string; sm: string; md: string; lg: string; focus: string };
+  /**
+   * Glass where the platform has no live blur (Android, iOS before 26): a near-opaque tint, a hairline edge, a light
+   * catch along the top and a soft sheen, as the web's `bg-background/95 backdrop-blur` bars. On iOS 26 the system's
+   * own Liquid Glass is drawn instead.
+   */
+  glass: { fill: string; edge: string; highlight: string; sheen: string };
 };
 
 const light: Theme = {
@@ -124,6 +130,12 @@ const light: Theme = {
     lg: "0px 4px 8px rgba(16, 24, 40, 0.05), 0px 12px 28px rgba(16, 24, 40, 0.09)",
     focus: "0px 0px 0px 3px rgba(104, 56, 239, 0.16)",
   },
+  glass: {
+    fill: "rgba(255, 255, 255, 0.94)",
+    edge: "rgba(23, 21, 32, 0.09)",
+    highlight: "inset 0px 1px 0px rgba(255, 255, 255, 0.9)",
+    sheen: "linear-gradient(180deg, rgba(255, 255, 255, 0.5) 0%, rgba(255, 255, 255, 0) 70%)",
+  },
 };
 
 const dark: Theme = {
@@ -176,6 +188,12 @@ const dark: Theme = {
     md: "0px 2px 4px rgba(0, 0, 0, 0.32), 0px 6px 12px rgba(0, 0, 0, 0.3)",
     lg: "0px 4px 8px rgba(0, 0, 0, 0.36), 0px 12px 28px rgba(0, 0, 0, 0.42)",
     focus: "0px 0px 0px 3px rgba(142, 109, 246, 0.32)",
+  },
+  glass: {
+    fill: "rgba(11, 10, 17, 0.92)",
+    edge: "rgba(255, 255, 255, 0.09)",
+    highlight: "inset 0px 1px 0px rgba(255, 255, 255, 0.05)",
+    sheen: "linear-gradient(180deg, rgba(255, 255, 255, 0.04) 0%, rgba(255, 255, 255, 0) 70%)",
   },
 };
 

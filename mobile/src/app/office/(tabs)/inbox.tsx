@@ -4,8 +4,8 @@ import { router } from "expo-router";
 import { useMemo, useState } from "react";
 import { ScrollView } from "react-native";
 
-import { TabHeader } from "../../../components/AppHeader";
-import { Avatar, Card, Chip, Empty, Notice, Row, Screen, Skeleton } from "../../../components/ui";
+import { TabHeader, TabScreen } from "../../../components/AppHeader";
+import { Avatar, Card, Chip, Empty, Notice, Row, Skeleton } from "../../../components/ui";
 import { api, type Id } from "../../../lib/convex";
 import { relative } from "../../../lib/format";
 import { useMinute, useOffice } from "../../../lib/session";
@@ -22,7 +22,7 @@ export default function Inbox() {
   const rows = useMemo(() => (data?.rows ?? []).filter((r) => (r.views as string[]).includes(view)).sort((a, b) => b.lastAt - a.lastAt), [data, view]);
 
   return (
-    <Screen>
+    <TabScreen>
       <TabHeader title="Inbox" lead="The company's text conversations." />
       {data === undefined ? (
         <Skeleton lines={4} />
@@ -55,6 +55,6 @@ export default function Inbox() {
         </>
       )}
       {data && !data.ai.available && data.ai.why ? <Notice title={data.ai.why} /> : null}
-    </Screen>
+    </TabScreen>
   );
 }

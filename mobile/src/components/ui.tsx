@@ -10,9 +10,9 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Children, createContext, Fragment, isValidElement, useContext, useEffect, useState, type ReactNode } from "react";
 import {
-  AccessibilityInfo,
   ActivityIndicator,
   Animated,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -25,9 +25,12 @@ import {
   type TextStyle,
   type ViewStyle,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { BottomTabBarHeightContext } from "expo-router/tabs";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { useReducedMotion } from "../lib/a11y";
 import { control, radius, space, TOUCH, type, useTheme, type Theme } from "../lib/theme";
+import { Glass, PulseDot, useSpotlight } from "./glass";
 
 export type IconName = keyof typeof Ionicons.glyphMap;
 export type Tone = "neutral" | "accent" | "info" | "success" | "warning" | "danger";
@@ -49,22 +52,47 @@ const HIT = { top: 6, bottom: 6, left: 6, right: 6 };
 
 // ---------- Layout ----------
 
-export function Screen({ children, refreshing, onRefresh, scroll = true, edges = ["top"] }: { children: ReactNode; refreshing?: boolean; onRefresh?: () => void; scroll?: boolean; edges?: ("top" | "bottom")[] }) {
+/** The pinned top bar's height below the status bar: a 44 row and 8 under it. */
+export const BAR_HEIGHT = 52;
+
+/**
+ * A screen on the canvas. Inside a tab it leaves room for the glass tab bar, which content scrolls under. With `bar`
+ * (the app header on a tab's first screen), that row is pinned at the top on glass that appears once content scrolls
+ * beneath it, as the web's sticky headers do.
+ */
+export function Screen({ children, refreshing, onRefresh, scroll = true, edges = ["top"], bar, backdrop }: { children: ReactNode; refreshing?: boolean; onRefresh?: () => void; scroll?: boolean; edges?: ("top" | "bottom")[]; bar?: ReactNode; backdrop?: string }) {
   const theme = useTheme();
+  const insets = useSafeAreaInsets();
+  const tabBar = useContext(BottomTabBarHeightContext) ?? 0;
+  const [under, setUnder] = useState(false);
+  const top = bar ? insets.top + BAR_HEIGHT : 0;
+  // iOS insets the content so pull-to-refresh appears below the bar; Android pads it and offsets the spinner.
+  const ios = Platform.OS === "ios";
   const body = scroll ? (
     <ScrollView
-      contentContainerStyle={{ paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: space.xxxl * 2, gap: space.lg }}
-      refreshControl={onRefresh ? <RefreshControl refreshing={refreshing ?? false} onRefresh={onRefresh} tintColor={theme.color.brand} /> : undefined}
+      contentInset={ios && top ? { top } : undefined}
+      contentOffset={ios && top ? { x: 0, y: -top } : undefined}
+      automaticallyAdjustContentInsets={false}
+      scrollIndicatorInsets={{ top, bottom: tabBar }}
+      onScroll={bar ? (event) => setUnder(event.nativeEvent.contentOffset.y + (ios ? top : 0) > 2) : undefined}
+      scrollEventThrottle={bar ? 32 : undefined}
+      contentContainerStyle={{ paddingHorizontal: space.lg, paddingTop: space.sm + (ios ? 0 : top), paddingBottom: tabBar + space.xxxl * (tabBar ? 1 : 2), gap: space.lg }}
+      refreshControl={onRefresh ? <RefreshControl refreshing={refreshing ?? false} onRefresh={onRefresh} tintColor={theme.color.brand} progressViewOffset={top} /> : undefined}
       keyboardShouldPersistTaps="handled"
     >
       {children}
     </ScrollView>
   ) : (
-    <View style={{ flex: 1, paddingHorizontal: space.lg, paddingTop: space.sm, gap: space.lg }}>{children}</View>
+    <View style={{ flex: 1, paddingHorizontal: space.lg, paddingTop: space.sm + top, paddingBottom: tabBar, gap: space.lg }}>{children}</View>
   );
   return (
-    <SafeAreaView edges={edges} style={{ flex: 1, backgroundColor: theme.color.canvas }}>
+    <SafeAreaView edges={bar ? edges.filter((edge) => edge !== "top") : edges} style={{ flex: 1, backgroundColor: theme.color.canvas, backgroundImage: backdrop }}>
       {body}
+      {bar ? (
+        <Glass edge="bottom" shown={under} style={[styles.bar, { height: top, paddingTop: insets.top }]}>
+          {bar}
+        </Glass>
+      ) : null}
     </SafeAreaView>
   );
 }
@@ -153,9 +181,16 @@ export function Card({ children, style, onPress, accessibilityLabel, list, tone 
     children
   );
   if (!onPress) return <View style={base}>{content}</View>;
+  return <PressableCard style={base} onPress={onPress} accessibilityLabel={accessibilityLabel} tone={tone === "brand" ? "brand" : "neutral"}>{content}</PressableCard>;
+}
+
+/** A tappable card: where the finger lands, a soft light gathers (the web's Magic Card, for touch). */
+function PressableCard({ children, style, onPress, accessibilityLabel, tone }: { children: ReactNode; style: StyleProp<ViewStyle>; onPress: () => void; accessibilityLabel?: string; tone: "neutral" | "brand" }) {
+  const spot = useSpotlight(tone);
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={accessibilityLabel} style={({ pressed }) => [base, pressed && { backgroundColor: theme.color.surfaceSecondary }]}>
-      {content}
+    <Pressable onPress={onPress} onPressIn={spot.onPressIn} onPressOut={spot.onPressOut} accessibilityRole="button" accessibilityLabel={accessibilityLabel} style={style}>
+      {spot.layer}
+      {children}
     </Pressable>
   );
 }
@@ -389,12 +424,13 @@ export function Row({ title, subtitle, meta, icon, iconTone = "neutral", leading
 // ---------- Status ----------
 
 /** A square soft badge: status in words, colour repeating it. */
-export function Pill({ label, tone = "neutral", icon }: { label: string; tone?: Tone; icon?: IconName }) {
+/** A status badge. `live` adds the working dot, for an agent that is working right now. */
+export function Pill({ label, tone = "neutral", icon, live }: { label: string; tone?: Tone; icon?: IconName; live?: boolean }) {
   const theme = useTheme();
   const { bg, fg } = toneColors(theme, tone);
   return (
     <View style={[styles.badge, { backgroundColor: bg }]}>
-      {icon ? <Ionicons name={icon} size={12} color={fg} /> : null}
+      {live ? <PulseDot color={fg} /> : icon ? <Ionicons name={icon} size={12} color={fg} /> : null}
       <Text style={[type.metaStrong, { color: fg }]} numberOfLines={1}>
         {label}
       </Text>
@@ -419,20 +455,6 @@ export function Chip({ label, selected, onPress, count }: { label: string; selec
       {count ? <Text style={[type.metaStrong, { color: selected ? theme.color.brandOnSoft : theme.color.textTertiary }]}>{count}</Text> : null}
     </Pressable>
   );
-}
-
-function useReducedMotion(): boolean {
-  const [reduced, setReduced] = useState(false);
-  useEffect(() => {
-    let live = true;
-    void AccessibilityInfo.isReduceMotionEnabled().then((value) => live && setReduced(value));
-    const sub = AccessibilityInfo.addEventListener("reduceMotionChanged", setReduced);
-    return () => {
-      live = false;
-      sub.remove();
-    };
-  }, []);
-  return reduced;
 }
 
 /** Shown only while the first data loads; never as a stand-in for real content. */
@@ -543,7 +565,7 @@ export function Composer({ label, value, onChangeText, onSend, busy, disabled, p
   const [focused, setFocused] = useState(false);
   const off = disabled || busy;
   return (
-    <View style={[styles.composer, { backgroundColor: theme.color.surface, borderColor: theme.color.line }]}>
+    <Glass edge="top" style={styles.composer}>
       {above}
       <View style={{ flexDirection: "row", alignItems: "flex-end", gap: space.sm }}>
         <TextInput
@@ -568,6 +590,22 @@ export function Composer({ label, value, onChangeText, onSend, busy, disabled, p
         >
           {busy ? <ActivityIndicator size="small" color={theme.color.textOnBrand} /> : <Ionicons name="arrow-up" size={20} color={theme.color.textOnBrand} />}
         </Pressable>
+      </View>
+    </Glass>
+  );
+}
+
+/**
+ * A list with a glass composer docked over its foot: the list scrolls under the composer, and `pad` is the room the
+ * list leaves at its end so the last message clears it.
+ */
+export function Docked({ dock, children }: { dock: ReactNode; children: (pad: number) => ReactNode }) {
+  const [height, setHeight] = useState(0);
+  return (
+    <View style={{ flex: 1 }}>
+      {children(height + space.lg)}
+      <View style={{ position: "absolute", left: 0, right: 0, bottom: 0 }} onLayout={(event) => setHeight(event.nativeEvent.layout.height)}>
+        {dock}
       </View>
     </View>
   );
@@ -613,6 +651,7 @@ export function Bubble({ kind, sender, children, footer, side }: { kind: BubbleK
 
 export const styles = StyleSheet.create({
   rowBetween: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.md },
+  bar: { position: "absolute", top: 0, left: 0, right: 0, paddingHorizontal: space.lg, justifyContent: "center" },
   card: { borderRadius: radius.card, borderWidth: StyleSheet.hairlineWidth, padding: space.lg, gap: space.md, overflow: "hidden" },
   cardList: { paddingHorizontal: 0, paddingVertical: space.xs, gap: 0 },
   band: { flexDirection: "row", gap: space.sm, borderRadius: radius.control, paddingHorizontal: space.md, paddingVertical: space.sm + 2 },
@@ -632,7 +671,7 @@ export const styles = StyleSheet.create({
   emptyIcon: { width: 40, height: 40, borderRadius: radius.row, alignItems: "center", justifyContent: "center", marginBottom: space.xs },
   notice: { flexDirection: "row", gap: space.sm + 2, borderRadius: radius.row, paddingHorizontal: space.md + 2, paddingVertical: space.md },
   input: { minHeight: control.lg, borderRadius: radius.control, borderWidth: 1, paddingHorizontal: space.md, paddingVertical: space.sm + 2 },
-  composer: { paddingHorizontal: space.lg, paddingTop: space.md, paddingBottom: space.md, gap: space.sm, borderTopWidth: StyleSheet.hairlineWidth },
+  composer: { paddingHorizontal: space.lg, paddingTop: space.md, paddingBottom: space.md, gap: space.sm },
   composerInput: { flex: 1, minHeight: control.lg, maxHeight: 132, borderRadius: radius.row, borderWidth: 1, paddingHorizontal: space.md, paddingTop: 11, paddingBottom: 11 },
   send: { width: control.lg, height: control.lg, borderRadius: radius.row, alignItems: "center", justifyContent: "center" },
   bubble: { borderRadius: radius.card, paddingHorizontal: space.md + 2, paddingVertical: space.sm + 2 },

@@ -6,9 +6,9 @@ import { useQuery } from "convex/react";
 import { router } from "expo-router";
 import { View } from "react-native";
 
-import { TabHeader } from "../../../components/AppHeader";
+import { TabHeader, TabScreen } from "../../../components/AppHeader";
 import { VisitRow } from "../../../components/cleaner";
-import { Button, Card, Count, Detail, Empty, Heading, Notice, OfflineBanner, Pill, Row, Screen, Skeleton, T } from "../../../components/ui";
+import { Button, Card, Count, Detail, Empty, Heading, Notice, OfflineBanner, Pill, Row, Skeleton, T } from "../../../components/ui";
 import { api, type Id } from "../../../lib/convex";
 import { greeting, longDay } from "../../../lib/format";
 import { summary } from "../../../lib/offline/rules";
@@ -31,7 +31,7 @@ export default function Today() {
   const offer = home?.offers[0];
 
   return (
-    <Screen>
+    <TabScreen>
       <TabHeader title={`${greeting(now, cleaner.timezone)}, ${cleaner.cleanerFirstName}`} lead={longDay(now, cleaner.timezone)} />
       {!online ? <OfflineBanner waiting={queued.waiting} /> : null}
       {queued.attention ? <Notice tone="warning" title={`${queued.attention} saved ${queued.attention === 1 ? "change needs" : "changes need"} you`} body="Open the visit to see what the server said." /> : null}
@@ -113,6 +113,6 @@ export default function Today() {
           </Card>
         </>
       ) : null}
-    </Screen>
+    </TabScreen>
   );
 }

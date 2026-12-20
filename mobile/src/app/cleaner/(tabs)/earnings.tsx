@@ -6,8 +6,8 @@
 import { useQuery } from "convex/react";
 import { View } from "react-native";
 
-import { TabHeader } from "../../../components/AppHeader";
-import { Band, Card, Empty, Figure, Heading, Notice, Pill, Row, Screen, Segments, Skeleton, T, type Tone } from "../../../components/ui";
+import { TabHeader, TabScreen } from "../../../components/AppHeader";
+import { Band, Card, Empty, Figure, Heading, Notice, Pill, Row, Segments, Skeleton, T, type Tone } from "../../../components/ui";
 import { api, type Id } from "../../../lib/convex";
 import { money, shortDate } from "../../../lib/format";
 import { useCleaner, useMinute } from "../../../lib/session";
@@ -21,7 +21,7 @@ export default function Earnings() {
   const data = useQuery(api.myWork.earnings, { companyId: cleaner.companyId as Id<"companies">, asOf: now });
 
   return (
-    <Screen>
+    <TabScreen>
       <TabHeader title="Earnings" lead={data ? `${shortDate(data.from)} – ${shortDate(data.to)}` : null} />
       {data === undefined ? (
         <Skeleton lines={4} />
@@ -93,6 +93,6 @@ export default function Earnings() {
           ) : null}
         </>
       )}
-    </Screen>
+    </TabScreen>
   );
 }

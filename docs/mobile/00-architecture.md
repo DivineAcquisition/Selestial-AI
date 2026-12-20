@@ -55,6 +55,15 @@ Mobile tables are included in company deletion and data export.
     a violet edge when chosen. No rounded pills.
   - Conversations follow the web inbox: a person's reply in Deep Plum, an agent's or Selestial's in Soft Lavender with
     the sender named, incoming on the neutral fill, internal notes warm with a lock. The composer is 16pt.
+  - Glass and light (`src/components/glass.tsx`), the app's versions of the Magic UI pieces the web uses (Magic
+    Card, Border Beam, Blur Fade) and of its `backdrop-blur` bars and `.auth-glass` panels. Magic UI is a web
+    library, so these are drawn natively. Glass is for chrome content passes under: the tab bar, the top bar on a
+    tab's first screen (it appears once content scrolls under it) and the conversation composer. On iOS 26 it is
+    the system's Liquid Glass (`expo-glass-effect`); elsewhere a near-opaque tint with an edge, a light catch and a
+    sheen, since live blur would need another native module. Agents opens on the web's dark aura with a glass panel
+    of what the agents are doing. A tapped card gathers a soft light under the finger. A violet light runs round the
+    sign-in card only while a request is under way, and a dot pulses only on an agent that is working. Reduce
+    Motion stops every loop; Reduce Transparency makes glass solid.
   - Every tap target reaches 44pt (compact controls use hit slop).
 - **Session** (`src/lib/session.tsx`):
   - Reads the contexts, restores the last choice per person from secure storage, and notices when the open context is

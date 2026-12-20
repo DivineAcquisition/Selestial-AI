@@ -4,7 +4,7 @@ import { Image, Pressable, View } from "react-native";
 
 import { useSession } from "../lib/session";
 import { radius, space, useTheme } from "../lib/theme";
-import { Avatar, IconButton, PageHeader } from "./ui";
+import { Avatar, IconButton, PageHeader, Screen } from "./ui";
 import { useNotices } from "./useNotices";
 
 /** Brand, notifications and the account button (company and role switcher) at the top of each tab's first screen. */
@@ -34,13 +34,17 @@ export function useCompanyLine(): { eyebrow: string | null; onPress?: () => void
   return { eyebrow, onPress: many ? () => router.push("/choose") : undefined, label: `${eyebrow}${many ? ". Switch company or role" : ""}` };
 }
 
-/** The top of a tab: the app header, then the screen's title with the company and role above it. */
+/** A tab's first screen: the app header pinned on glass at the top, content scrolling under it and the tab bar. */
+export function TabScreen({ children, refreshing, onRefresh }: { children: ReactNode; refreshing?: boolean; onRefresh?: () => void }) {
+  return (
+    <Screen bar={<AppHeader />} refreshing={refreshing} onRefresh={onRefresh}>
+      {children}
+    </Screen>
+  );
+}
+
+/** The top of a tab's content: the screen's title with the company and role above it. */
 export function TabHeader({ title, lead, action }: { title: string; lead?: string | null; action?: ReactNode }) {
   const company = useCompanyLine();
-  return (
-    <View style={{ gap: space.md }}>
-      <AppHeader />
-      <PageHeader title={title} lead={lead} eyebrow={company.eyebrow} onEyebrowPress={company.onPress} eyebrowLabel={company.label} action={action} />
-    </View>
-  );
+  return <PageHeader title={title} lead={lead} eyebrow={company.eyebrow} onEyebrowPress={company.onPress} eyebrowLabel={company.label} action={action} />;
 }

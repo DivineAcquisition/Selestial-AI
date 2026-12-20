@@ -248,7 +248,13 @@ deployment to allow the seed.
   native rendering: fonts, shadows and the tab bar on iOS and Android still need a look on a simulator or phone. The
   sign-in, company chooser, My Work connect, agent chat and text-conversation screens were not rendered (the scratch
   copy has no sign-in and no seeded conversations); they use the same components.
-- **Unit tests (Jest):** offline rules, push routing, portal-link parsing, and time helpers.
+- **Glass and light (web render, not a phone):** the glass tab and top bars, the Agents aura, the docked composer in
+  agent chat and the sign-in card (idle and with its light running, using a stand-in for Clerk) were rendered the same
+  way, in light and dark. A web render can't show iOS 26 Liquid Glass or how the tint looks on Android; that needs a
+  simulator or phone. These changes are JavaScript only (`expo-glass-effect` was already in the native builds), so
+  the Android development build `8147c85c` runs them from the dev server with no new build.
+- **Unit tests (Jest):** offline rules, push routing, portal-link parsing, time helpers, and that every glass and aura
+  gradient parses (React Native silently draws nothing for one it can't read).
 - **Backend integration (Vitest + convex-test, synthetic data, no network):** the whole two-phone path above runs
   against the real functions, from the seed through the Owner's view of the submitted evidence. Also covered: access
   restriction, device registration and revocation, push delivery with a stubbed Expo, and the environment contract.
