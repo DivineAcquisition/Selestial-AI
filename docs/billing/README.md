@@ -29,6 +29,7 @@ The code is in `convex/lib/billing/` and `convex/billing.ts`. The Owner's screen
 
 The December 8, 2026 audit (what works, what is blocked, open questions, live cutover) is [08-audit-2026-12.md](08-audit-2026-12.md).
 Payments inside Selestial (billing workspace, checkout, disputes, automatic top-ups, receipts, Staff › Finance, the sandbox check) are in [11-native-billing.md](11-native-billing.md).
+Buying AI credits in place (the checkout dialog, its states, how a payment is matched to its purchase, the transaction inventory and what is unverified) is in [15-in-app-checkout.md](15-in-app-checkout.md).
 
 Messaging (texts and business email, paid from a prepaid messaging balance) is described in
 [03-messaging-billing.md](03-messaging-billing.md), with the phase 1 audit in [02-messaging-audit.md](02-messaging-audit.md).

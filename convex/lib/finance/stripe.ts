@@ -283,6 +283,24 @@ export function createPlatformSetupIntent(input: { customerId: string; setupId: 
   );
 }
 
+export type RawCheckoutSession = {
+  id: string;
+  livemode?: boolean;
+  status?: "open" | "complete" | "expired" | null;
+  payment_status?: "paid" | "unpaid" | "no_payment_required" | null;
+  customer?: string | { id: string } | null;
+  expires_at?: number | null;
+  invoice?: string | { id: string } | null;
+};
+
+/**
+ * A Checkout Session on Selestial's own account, read only. Autumn creates it for a credit pack paid in Stripe's
+ * embedded form (lib/billing/checkoutForm.ts); Selestial reads whether it completed, and never creates one.
+ */
+export function getPlatformCheckoutSession(sessionId: string) {
+  return call<RawCheckoutSession>("GET", `/v1/checkout/sessions/${encodeURIComponent(sessionId)}`, {});
+}
+
 export function getPlatformSetupIntent(setupIntentId: string) {
   return call<RawSetupIntent>("GET", `/v1/setup_intents/${encodeURIComponent(setupIntentId)}`, {});
 }

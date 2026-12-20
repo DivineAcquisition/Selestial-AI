@@ -30,7 +30,8 @@ export type ChargeState = (typeof CHARGE_STATES)[number];
 export const CHARGE_SETTLEMENTS = ["none", "pending_confirm", "pending_release", "pending_track", "confirmed", "released", "tracked", "unverified", "unbilled"] as const;
 export type ChargeSettlement = (typeof CHARGE_SETTLEMENTS)[number];
 
-export const TOP_UP_STATES = ["payment_needed", "paid", "failed", "refunded", "partly_refunded", "disputed", "dispute_won"] as const;
+/** confirming: Autumn accepted the purchase without a payment page; it counts as paid only once its paid invoice is read back. */
+export const TOP_UP_STATES = ["payment_needed", "confirming", "paid", "failed", "refunded", "partly_refunded", "disputed", "dispute_won"] as const;
 
 export const messagingTables = {
   /**

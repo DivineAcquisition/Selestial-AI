@@ -29,6 +29,7 @@ import {
   useState,
 } from "react";
 
+import { AgentOverviewProvider } from "@/components/app/agent-overview";
 import { AgentPageBand } from "@/components/app/billing/agent-card";
 import { PaywallArt, Star } from "@/components/app/billing/paywall-art";
 import { rememberUpgradeFrom } from "@/components/app/billing/continue-after-upgrade";
@@ -497,22 +498,27 @@ export function AgentLockGate({ children }: { children: React.ReactNode }) {
   if (!access || !isLocked(access)) {
     // On the agent's own overview, what it can do now and what stops more (components/app/agent-runtime/readiness.tsx).
     if (access && pathname.replace(/\/+$/, "") === `/app/agents/${agent}`) {
+      // Placed by the page's own header (components/app/agent-overview.tsx): the band above its title, the cards under
+      // it, in the page's column. Drawn here, above the page, they sat over its title with a different inset.
       const operations = (
-        <>
-          <div className="grid gap-3 px-4 pt-4 sm:px-6">
-            <AgentPageBand agent={agent} />
-            <ReadinessCard agent={agent as Readiness["agent"]} />
-            <OutcomesCard agent={agent as Readiness["agent"]} />
-            <KnowledgeCard
-              agent={agent as Readiness["agent"]}
-              name={
-                AGENT_PROFILES[agent as Readiness["agent"]]?.name ??
-                "This agent"
-              }
-            />
-          </div>
+        <AgentOverviewProvider
+          band={<AgentPageBand agent={agent} />}
+          cards={
+            <>
+              <ReadinessCard agent={agent as Readiness["agent"]} />
+              <OutcomesCard agent={agent as Readiness["agent"]} />
+              <KnowledgeCard
+                agent={agent as Readiness["agent"]}
+                name={
+                  AGENT_PROFILES[agent as Readiness["agent"]]?.name ??
+                  "This agent"
+                }
+              />
+            </>
+          }
+        >
           {children}
-        </>
+        </AgentOverviewProvider>
       );
       const entry = agentById(agent);
       if (support || entry?.workflow !== "built" || entry.id === "prospector")

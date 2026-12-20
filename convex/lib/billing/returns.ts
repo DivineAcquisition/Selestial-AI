@@ -8,10 +8,24 @@
  */
 export const RETURN_PAGES = {
   billing: "/app/settings/billing",
+  invoices: "/app/settings/billing?tab=billing",
+  usage: "/app/settings/billing?tab=usage",
+  messaging: "/app/settings/billing?tab=messaging",
   recruiter_start: "/app/recruiter-start",
 } as const;
 export type ReturnPage = keyof typeof RETURN_PAGES;
-export const RETURN_PAGE_KEYS = ["billing", "recruiter_start"] as const satisfies readonly ReturnPage[];
+export const RETURN_PAGE_KEYS = ["billing", "invoices", "usage", "messaging", "recruiter_start"] as const satisfies readonly ReturnPage[];
+
+/**
+ * Where an Owner started a purchase. It decides the page a hosted payment returns to (never a browser-supplied
+ * address) and the "Return to …" words on the receipt. A low-credit prompt opens the checkout in place, so its
+ * hosted fallback returns to AI credits, where the purchase's confirmation is shown.
+ */
+export const CHECKOUT_ORIGINS = ["usage", "billing", "low_balance", "messaging", "plan"] as const;
+export type CheckoutOrigin = (typeof CHECKOUT_ORIGINS)[number];
+export function returnPageFor(origin: CheckoutOrigin | undefined): ReturnPage {
+  return origin === "usage" || origin === "low_balance" ? "usage" : origin === "messaging" ? "messaging" : origin === "billing" ? "invoices" : "billing";
+}
 
 const FALLBACK_ORIGIN = "https://app.selestial.io";
 
@@ -25,5 +39,5 @@ export function purchaseReturnUrl(origin: string | null, page: ReturnPage | unde
   const key = page ?? "billing";
   const path = RETURN_PAGES[key] ?? RETURN_PAGES.billing;
   const recruiter = key === "recruiter_start" && companyId ? `&checkout=returned&company=${encodeURIComponent(companyId)}` : "";
-  return `${base}${path}?billing=returned&purchase=${encodeURIComponent(intentId)}${recruiter}`;
+  return `${base}${path}${path.includes("?") ? "&" : "?"}billing=returned&purchase=${encodeURIComponent(intentId)}${recruiter}`;
 }

@@ -59,6 +59,8 @@ export function fakeStripe() {
       subscriptions: new Map<string, PlatformSub>(),
       /** SetupIntents for changing the card on file (convex/billingCardUpdate.ts). */
       setupIntents: new Map<string, { id: string; customer: string; status: "requires_payment_method" | "succeeded"; client_secret: string; payment_method: string | null; metadata: Record<string, string> }>(),
+      /** Checkout Sessions Autumn made for Stripe's embedded form (lib/billing/checkoutForm.ts), read only by Selestial. */
+      checkoutSessions: new Map<string, { id: string; customer: string; status: "open" | "complete" | "expired"; payment_status: "paid" | "unpaid"; livemode: boolean; expires_at: number; invoice: string | null }>(),
       /** Card-check holds on Selestial's own account (convex/billingCardCheck.ts): manual-capture payment intents. */
       holds: new Map<string, { id: string; customer: string; payment_method: string; amount: number; status: "requires_capture" | "canceled" | "requires_action"; metadata: Record<string, string> }>(),
       /** How the bank answers a hold on a payment method: approved unless set here. */
@@ -130,6 +132,10 @@ export function fakeStripe() {
   function handlePlatform(method: string, path: string, form: URLSearchParams): { status: number; body: unknown } | null {
     let match: RegExpMatchArray | null;
     const p = state.platform;
+    if (method === "GET" && (match = path.match(/^\/v1\/checkout\/sessions\/([^/]+)$/))) {
+      const session = p.checkoutSessions.get(match[1]);
+      return session ? { status: 200, body: { object: "checkout.session", ...session } } : { status: 404, body: { error: { code: "resource_missing", message: "No such checkout session" } } };
+    }
     if (method === "GET" && path === "/v1/customers/search") {
       const wanted = /'([^']+)'$/.exec(form.get("query") ?? "")?.[1];
       return { status: 200, body: { data: [...p.customers.values()].filter((c) => Object.values(c.metadata).includes(wanted ?? "-")) } };
@@ -477,6 +483,20 @@ export function fakeStripe() {
       state.platform.cards.set(id, { id, customer: row.customer, card: { brand: card.brand ?? "visa", last4: card.last4, exp_month: card.expMonth, exp_year: card.expYear, fingerprint: "fp_secret" } });
       Object.assign(row, { status: "succeeded", payment_method: id });
       return id;
+    },
+    /** The Checkout Session behind a client secret Autumn handed out, open and unpaid, for `customerId`. */
+    checkoutSession(clientSecret: string, customerId: string, fields: { livemode?: boolean } = {}) {
+      const id = clientSecret.split("_secret_")[0];
+      state.platform.checkoutSessions.set(id, { id, customer: customerId, status: "open", payment_status: "unpaid", livemode: fields.livemode ?? false, expires_at: Math.floor(Date.now() / 1000) + 86_400, invoice: null });
+      return id;
+    },
+    /** The Owner paid in the form: Stripe completes the session, paid, with the invoice Autumn's purchase made. */
+    completeCheckoutSession(sessionId: string, invoiceId: string | null = null) {
+      Object.assign(state.platform.checkoutSessions.get(sessionId)!, { status: "complete", payment_status: "paid", invoice: invoiceId });
+    },
+    /** Nobody paid: Stripe expires the session. */
+    expireCheckoutSession(sessionId: string) {
+      Object.assign(state.platform.checkoutSessions.get(sessionId)!, { status: "expired" });
     },
     /** A Selestial invoice on the platform account, as Autumn would have made it. Times in milliseconds. */
     platformInvoice(customerId: string, fields: { status?: "open" | "paid" | "void" | "draft"; cents: number; createdAt: number; label?: string; payBehavior?: "decline" | "requires_action" | "processing" | "lost_answer"; reason?: string; id?: string }) {

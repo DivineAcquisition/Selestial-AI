@@ -36,6 +36,7 @@ export const CHARGE_STATE_WORDS: Record<string, string> = {
 
 export const TOP_UP_STATE_WORDS: Record<string, string> = {
   payment_needed: "Waiting for payment",
+  confirming: "Confirming payment",
   paid: "Paid",
   failed: "Payment failed",
   refunded: "Refunded",
