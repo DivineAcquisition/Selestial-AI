@@ -82,20 +82,23 @@ const server = createServer((request, response) => {
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 const base = `http://127.0.0.1:${server.address().port}`;
 
-const SCREENS = ["free-start", "confirm", "bank-approval", "role", "completed"];
+// A screen name with "@dark" is drawn in the dark theme.
+const ONLY = process.env.SCREENS ? process.env.SCREENS.split(",") : null;
+const SCREENS = ["free-start", "confirm", "bank-approval", "role", "completed", "paywall-art", "paywall-summary", "paywall-receipt", "paywall-art@dark", "paywall-summary@dark", "paywall-receipt@dark"].filter((name) => !ONLY || ONLY.includes(name));
 const SIZES = [["390", { width: 390, height: 844 }], ["1440", { width: 1440, height: 900 }]];
 const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
 const problems = [];
 for (const screen of SCREENS) {
   for (const [size, viewport] of SIZES) {
-    const context = await browser.newContext({ viewport, deviceScaleFactor: 2, timezoneId: "America/New_York" });
+    const [name, theme] = screen.split("@");
+    const context = await browser.newContext({ viewport, deviceScaleFactor: 2, timezoneId: "America/New_York", colorScheme: theme === "dark" ? "dark" : "light" });
     const page = await context.newPage();
     page.on("pageerror", (error) => problems.push(`${screen}@${size}: ${error.message}`));
-    await page.goto(`${base}/app/recruiter-start?screen=${screen}`, { waitUntil: "networkidle" });
+    await page.goto(`${base}/app/recruiter-start?screen=${name}${theme ? `&theme=${theme}` : ""}`, { waitUntil: "networkidle" });
     await page.waitForTimeout(400);
     const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     if (wide > 1) problems.push(`${screen}@${size}: ${wide}px wider than the viewport`);
-    await page.screenshot({ path: path.join(shots, `${screen}-${size}.png`), fullPage: true });
+    await page.screenshot({ path: path.join(shots, `${name}${theme ? `-${theme}` : ""}-${size}.png`), fullPage: true });
     if (screen === "bank-approval") problems.push(...(await page.evaluate(() => (window.__calls ?? []).filter((c) => c.name === "billingCardCheck:authenticated").length === 1 ? [] : ["bank-approval: the server wasn't asked to read the bank's answer"])).map((p) => `${p}@${size}`));
     await context.close();
   }

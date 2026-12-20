@@ -10,6 +10,7 @@ import { CompanyProvider } from "@/components/app/company";
 import { IntentDialog } from "@/components/app/settings/billing";
 import { Completed, GuidedSetup } from "@/components/app/recruiter/onboarding";
 import { RecruiterStart } from "@/components/app/recruiter-start";
+import { FreeStartPaywall, type PaywallLayout } from "@/components/app/recruiter/free-paywall";
 
 import type { Id } from "../../convex/_generated/dataModel";
 
@@ -60,6 +61,9 @@ const emailStatus = { planned: true, emails: [{ kind: "setup", status: "delivere
 
 const screen = new URLSearchParams(window.location.search).get("screen") ?? "free-start";
 const w = window as HarnessWindow;
+// The paywall layouts side by side: ?screen=paywall-art|paywall-summary|paywall-receipt, and ?theme=dark.
+const layout = screen.startsWith("paywall-") ? (screen.slice("paywall-".length) as PaywallLayout) : null;
+if (new URLSearchParams(window.location.search).get("theme") === "dark") document.documentElement.classList.add("dark");
 w.__answers = {
   "recruiterOffer:state": offerState,
   "setup:state": { required: false, recruiterRequired: false, recruiter: null },
@@ -78,9 +82,14 @@ w.__afterCall = { "billingCardUpdate:start": () => "setup_1" };
 function Page() {
   return (
     <CompanyProvider company={{ companyId, name: "Harbor Cleaning", timezone: "America/New_York", role: "owner", userId: "user_1" }}>
-      <div className="min-h-screen bg-[#f8f9fc] px-4 py-8 sm:px-8">
+      <div className="min-h-screen bg-[#f8f9fc] px-4 py-8 sm:px-8 dark:bg-[#07061a]">
         <div className="mx-auto max-w-6xl">
           {screen === "free-start" ? <RecruiterStart /> : null}
+          {layout ? (
+            <div className="mx-auto max-w-3xl">
+              <FreeStartPaywall companyId={companyId} monthlyCents={terms.monthlyCents} freeCredits={terms.freeCredits} layout={layout} />
+            </div>
+          ) : null}
           {screen === "confirm" || screen === "bank-approval" ? (
             <div className="mx-auto max-w-xl">
               <IntentDialog intentId={intentId} onClose={() => undefined} />
