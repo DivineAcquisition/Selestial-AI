@@ -9,10 +9,12 @@ import { describe, expect, it } from "vitest";
 
 import { EVENT_INFO } from "../../../convex/lib/notify/catalog";
 import { exampleQuote } from "../../components/marketing/scenario-outputs";
+import { price, quoteInputFor } from "../../../convex/lib/booking/logic";
+import { templateById } from "../../../convex/lib/services/templates";
 import { HERO_JOB, HOME_SECTIONS, LEVEL_WORDS } from "./content";
 import { SITE_NAV } from "./nav";
 import { SCENARIOS } from "./scenarios";
-import { BOOKING_COMPANY, CONFIRMED, COVER_TEXTS, EXAMPLE_COMPANY, HIRING, OFFER, QUOTE_TEXTS, SEEN, visitDetail, WHY } from "./screens";
+import { BOOKING, BOOKING_COMPANY, CONFIRMED, COVER_TEXTS, EXAMPLE_COMPANY, HIRING, OFFER, QUOTE_TEXTS, SEEN, visitDetail, WHY } from "./screens";
 
 const source = (path: string) => readFileSync(join(process.cwd(), path), "utf8");
 const step = <T extends (typeof HIRING.steps)[number]["id"]>(id: T) => HIRING.steps.find((item) => item.id === id) as Extract<(typeof HIRING.steps)[number], { id: T }>;
@@ -80,6 +82,31 @@ describe("the screens continue the homepage's one job", () => {
     expect(QUOTE_TEXTS.times).toEqual(["Friday, 9:00 AM", "Friday, 1:00 PM"]);
   });
 
+  it("Maya books that visit: Standard clean, 3 bedrooms and 2 bathrooms, Thursday at 9 AM, at $185 from the engine", async () => {
+    const visit = visitDetail("checklist");
+    expect(BOOKING.customer.firstName).toBe(visit.customerFirstName);
+    expect(BOOKING.place.line1).toBe(visit.address.line1);
+    expect(BOOKING.customer.postalCode).toBe(visit.address.postalCode);
+    expect(BOOKING.when.startsAt).toBe(visit.startsAt);
+    expect(visit.place).toEqual([`${BOOKING.home.bedrooms} bedrooms`, `${BOOKING.home.bathrooms} bathrooms`, "Dog at home"]);
+    const { bookingAnswers, bookingService } = await import("../../components/marketing/their-screens");
+    const template = templateById(BOOKING.service.templateId)!.spec;
+    const spec = bookingService();
+    expect(spec.name).toBe(visit.serviceType);
+    // The one change from the template: no first-clean charge, a setting the owner controls.
+    expect(spec.modifiers.firstClean.enabled).toBe(false);
+    expect({ ...spec, modifiers: { ...spec.modifiers, firstClean: template.modifiers.firstClean } }).toEqual(template);
+    // Without her answer the engine has no firm price; with it, the price the quote walkthrough shows.
+    expect(price(spec, quoteInputFor(spec, { home: BOOKING.home, selection: null }), { taxRateBps: 0, taxable: false, policy: null }).quote.outcome).toBe("incomplete");
+    const answers = bookingAnswers(spec);
+    expect(Object.keys(answers).length).toBeGreaterThan(0);
+    const priced = price(spec, quoteInputFor(spec, { home: BOOKING.home, selection: { serviceKey: BOOKING.service.key, addOns: [], answers } }), { taxRateBps: 0, taxable: false, policy: null });
+    expect(priced.quote.outcome).toBe("firm");
+    expect(priced.grandTotalCents).toBe(exampleQuote(0).totalCents);
+    expect(BOOKING.customer.email).toMatch(/@example\.com$/);
+    expect(BOOKING.customer.phone).toMatch(/^\+151255501\d\d$/);
+  });
+
   it("one fictional company, never Selestial's own look", () => {
     expect(EXAMPLE_COMPANY).toBe("Alpha Cleaning");
     expect(BOOKING_COMPANY.name).toBe(EXAMPLE_COMPANY);
@@ -126,6 +153,27 @@ describe("the section", () => {
     expect(html).not.toMatch(/<(main|h1|h2)[\s>]/);
   });
 
+  it("the booking form opens at each of Maya's steps, as a still with no landmarks of its own", async () => {
+    const { BookingScreen } = await import("../../components/marketing/their-screens");
+    const { Still } = await import("../../components/still");
+    const at = (step: (typeof BOOKING.steps)[number]["id"]) => renderToStaticMarkup(<Still><BookingScreen step={step} /></Still>);
+    expect(BOOKING.steps.map((step) => step.id)).toEqual(["location", "size", "service", "confirmation"]);
+    const details = at("location");
+    expect(details).toContain(`we serve ${BOOKING.customer.postalCode}`);
+    expect(details).toContain(BOOKING.customer.email);
+    expect(at("size")).toMatch(/aria-checked="true"[^>]*>3</);
+    const service = at("service");
+    expect(service).toContain("Standard clean");
+    expect(service).toContain("$185");
+    const booked = at("confirmation");
+    expect(booked).toContain("Your clean is booked.");
+    expect(booked).toContain(BOOKING.when.label);
+    expect(booked).toContain(BOOKING.when.windowLabel);
+    expect(booked).toContain(BOOKING.place.line1);
+    expect(booked).toContain(BOOKING.reference);
+    for (const step of BOOKING.steps) expect(at(step.id)).not.toMatch(/<(main|h1|h2)[\s>]/);
+  });
+
   it("the shared frames draw their landmarks and headings everywhere else", async () => {
     const { Page, Card } = await import("../../components/cleaner/shell");
     const html = renderToStaticMarkup(
@@ -136,5 +184,9 @@ describe("the section", () => {
     expect(html).toMatch(/^<main /);
     expect(html).toContain("<h1");
     expect(html).toContain("<h2");
+    const { BookingScreen } = await import("../../components/marketing/their-screens");
+    const booked = renderToStaticMarkup(<BookingScreen step="confirmation" />);
+    expect(booked).toContain("<main");
+    expect(booked).toContain("<h1");
   });
 });

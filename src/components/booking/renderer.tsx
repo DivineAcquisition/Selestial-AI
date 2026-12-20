@@ -146,12 +146,14 @@ export type SurfaceProps = {
   editor?: EditorHooks;
   /** The builder can ask to show a step; `n` changes on every ask, so asking twice works. */
   showStep?: { step: StepId; n: number } | null;
+  /** The step to open on, when it is one of this session's steps. Absent: the first step still to do. */
+  startAt?: StepId;
   className?: string;
 };
 
-export function BookingSurface({ def, company, heroUrl, token, view, actions, preview = false, editor, showStep, className }: SurfaceProps) {
+export function BookingSurface({ def, company, heroUrl, token, view, actions, preview = false, editor, showStep, startAt, className }: SurfaceProps) {
   const steps = useMemo<StepId[]>(() => view?.steps ?? def.steps.map((s) => s.id), [view?.steps, def.steps]);
-  const [step, setStep] = useState<StepId>(() => resumeStep(view, steps));
+  const [step, setStep] = useState<StepId>(() => (startAt && steps.includes(startAt) ? startAt : resumeStep(view, steps)));
   // When the record moves on its own (a payment confirmed by Stripe), the page follows it.
   const [seenStatus, setSeenStatus] = useState(view?.status);
   if (view?.status !== seenStatus) {

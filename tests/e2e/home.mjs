@@ -191,6 +191,27 @@ async function open(path = "/", options = {}) {
     const frozen = await panel.locator("[inert]").count();
     check(`customers and cleaners: ${id} shows its screens`, (await panel.getByRole("heading", { name: title }).count()) === 1 && figures >= 1 && captions === figures && frozen === figures, `${figures} figures, ${captions} captions, ${frozen} frozen`);
   }
+  // The booking form steps through Maya's booking: her details, her home, her price, booked.
+  await seen.locator('[data-seen="booking"]').click();
+  const form = seen.locator('[role="tabpanel"]');
+  const steps = await form.getByRole("group", { name: "Steps of the booking" }).getByRole("button").allInnerTexts();
+  check("booking form: four steps to step through", steps.join("|") === "1. Her details|2. Her home|3. Her price|4. Booked", steps.join("|"));
+  const detailsShown = (await form.locator("[inert]").innerText()).includes("we serve 78704");
+  await form.getByRole("button", { name: "3. Her price" }).click();
+  const priceText = await form.locator("[inert]").innerText();
+  await form.getByRole("button", { name: "4. Booked" }).click();
+  const bookedText = await form.locator("[inert]").innerText();
+  check("booking form: details, then the engine's $185, then booked for Thursday at 214 Oak Street", detailsShown && priceText.includes("Standard clean") && priceText.includes("$185") && bookedText.includes("Your clean is booked.") && bookedText.includes("Thursday, January 7") && bookedText.includes("214 Oak Street"), `${detailsShown} / ${priceText.slice(0, 80)} / ${bookedText.slice(0, 80)}`);
+  const formFocusable = await form.evaluate((root) => {
+    let count = 0;
+    for (const node of root.querySelectorAll("[inert] a, [inert] button, [inert] input, [inert] textarea")) {
+      node.focus();
+      if (document.activeElement === node) count += 1;
+    }
+    return count;
+  });
+  check("booking form: nothing inside it can be focused", formFocusable === 0, `${formFocusable} focusable`);
+  await seen.locator('[data-seen="hiring"]').click();
   // Nothing inside a still can take focus: a visitor cannot tab into a fake Accept button.
   const reachable = await seen.evaluate((root) => {
     let count = 0;

@@ -123,6 +123,34 @@ export const BOOKING_COMPANY = {
   texting: null,
 } as const;
 
+/** Thursday 9:00 AM in Austin: the visit Maya books and Priya later covers. */
+const AT = Date.UTC(2027, 0, 7, 15, 0);
+
+/**
+ * Maya books Thursday's clean on Alpha Cleaning's form: the same visit the cover story follows. The price is
+ * not written here: the screen works it out with the booking engine from the Standard clean template.
+ */
+export const BOOKING = {
+  address: "alphacleaning.example/book",
+  customer: { firstName: "Maya", lastName: "Reyes", email: "maya@example.com", phone: "+15125550187", postalCode: "78704" },
+  home: { bedrooms: 3, bathrooms: 2 },
+  service: { key: "standard", templateId: "res-standard" },
+  /** Her answer to each question the service needs before it has a firm price. */
+  answer: "Someone will be home to let the team in.",
+  when: { startsAt: AT, date: "2027-01-07", label: "Thursday, January 7", windowLabel: "Starts at 9:00 AM" },
+  place: { line1: "214 Oak Street", city: "Austin", region: "TX", postalCode: "78704" },
+  reference: "B7C41E09",
+  stepsLabel: "Steps of the booking",
+  steps: [
+    { id: "location", label: "Her details", caption: "Maya’s ZIP code is one you serve, so the form asks who she is." },
+    { id: "size", label: "Her home", caption: "Three bedrooms and two bathrooms: the size your prices use." },
+    { id: "service", label: "Her price", caption: "The price for her home, worked out from the Standard clean you set. Then she picks an open time." },
+    { id: "confirmation", label: "Booked", caption: "Booked once she adds the address, and the visit goes on your schedule." },
+  ],
+} as const;
+
+export type BookingStep = (typeof BOOKING.steps)[number]["id"];
+
 /* ---------- A cleaner's day ---------- */
 
 /** The three task links of Priya's Thursday, as their pages title them. */
@@ -139,8 +167,6 @@ export const CONFIRMED = {
   body: "The address, instructions, checklist and check-in are on your job page. We also texted you the link.",
   open: "Open your job",
 } as const;
-
-const AT = Date.UTC(2027, 0, 7, 15, 0);
 
 /** Thursday's visit as the cleaner's job page reads it (the shape of api.links.job's detail). */
 export function visitDetail(stage: "checklist" | "submitted") {

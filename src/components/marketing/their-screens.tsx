@@ -6,7 +6,8 @@
  * - The cover offer and its confirmation use the cleaner link pages' shell (src/components/cleaner/shell.tsx)
  *   with the offer page's words; the checklist and the finished report are the real visit page (VisitView).
  * - The quote is the real QuotePreview, the same fixture the walkthrough uses.
- * - The booking form is the real BookingSurface, in a fictional company's colors, as the form builder previews it.
+ * - The booking form is the real BookingSurface, in a fictional company's colors, opened at four of Maya's steps
+ *   with a price the booking engine works out from the Standard clean template.
  * - The applicant's pages use the applicant pages' frame (ApplyFrame) and the same shell, with their words.
  *
  * Every screen is a still: frozen with `inert`, captioned in words, and backed by no request. One task is shown
@@ -15,7 +16,7 @@
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 import { BookingSurface } from "@/components/booking/renderer";
-import type { BookingActions } from "@/components/booking/context";
+import type { BookingActions, SessionView } from "@/components/booking/context";
 import { Action, Card, Notice, Page, Row } from "@/components/cleaner/shell";
 import { VisitActionsProvider, type VisitActions } from "@/components/cleaner/visit-actions";
 import { VisitView, type VisitData } from "@/components/cleaner/visit-page";
@@ -27,8 +28,11 @@ import { Face } from "@/components/marketing/showcase";
 import { QuotePreview } from "@/components/sales/quote-preview";
 import { Check, Mail } from "@/components/icons";
 import { cn } from "@/lib/utils";
-import { BOOKING_COMPANY, CONFIRMED, COVER_TEXTS, DAY_STEPS, EXAMPLE_COMPANY, HIRING, OFFER, QUOTE_TEXTS, SEEN, visitDetail, type SeenTab } from "@/lib/marketing/screens";
+import { BOOKING, BOOKING_COMPANY, CONFIRMED, COVER_TEXTS, DAY_STEPS, EXAMPLE_COMPANY, HIRING, OFFER, QUOTE_TEXTS, SEEN, visitDetail, type BookingStep, type SeenTab } from "@/lib/marketing/screens";
 import { defaultDefinition } from "../../../convex/lib/booking/definition";
+import { price, quoteInputFor, sizePlan, stepsFor } from "../../../convex/lib/booking/logic";
+import { templateById } from "../../../convex/lib/services/templates";
+import type { Spec } from "../../../convex/lib/services/spec";
 
 /* ---------- Nothing behind the screens: every action answers that this is an example ---------- */
 
@@ -174,11 +178,132 @@ function QuoteScreen() {
 
 const BOOKING_DEFINITION = (() => {
   const definition = defaultDefinition("residential");
-  return { ...definition, theme: { ...definition.theme, brandColor: BOOKING_COMPANY.brandColor, accentColor: BOOKING_COMPANY.accentColor } };
+  return {
+    ...definition,
+    theme: { ...definition.theme, brandColor: BOOKING_COMPANY.brandColor, accentColor: BOOKING_COMPANY.accentColor },
+    services: { ...definition.services, offered: [{ serviceKey: BOOKING.service.key, displayName: "", blurb: "", benefits: [], badge: "", hidden: false }] },
+  };
 })();
 
-function BookingScreen() {
-  return <BookingSurface def={BOOKING_DEFINITION} company={BOOKING_COMPANY} heroUrl={null} token={null} view={null} actions={bookingActions} preview className="min-h-full" />;
+/**
+ * Maya's session as the booking page reads it (the shape of api.bookingSessions.view), at one step. The offer is
+ * priced by the booking engine (convex/lib/booking/logic.ts) from Alpha Cleaning's Standard clean, as the server
+ * prices a published service, so the figure on screen is the engine's and not a number typed here.
+ */
+/** Maya's answers: one to each question the service needs before it has a firm price. */
+export function bookingAnswers(spec: { questions: { id: string; required: boolean }[] }): Record<string, string> {
+  return Object.fromEntries(spec.questions.filter((question) => question.required).map((question) => [question.id, BOOKING.answer]));
+}
+
+/**
+ * Alpha Cleaning's Standard clean: the template with its first-clean charge turned off (an owner's choice in
+ * Services), so a first visit costs what the quote walkthrough shows for the same home.
+ */
+export function bookingService(): Spec {
+  const spec = templateById(BOOKING.service.templateId)!.spec;
+  return { ...spec, modifiers: { ...spec.modifiers, firstClean: { ...spec.modifiers.firstClean, enabled: false } } };
+}
+
+function bookingView(step: BookingStep): SessionView {
+  const spec = bookingService();
+  const plan = sizePlan([spec], [], null);
+  const home = BOOKING.home;
+  const answers = bookingAnswers(spec);
+  const priced = price(spec, quoteInputFor(spec, { home, selection: { serviceKey: BOOKING.service.key, addOns: [], answers }, postalCode: BOOKING.customer.postalCode }), { taxRateBps: 0, taxable: false, policy: null });
+  const included = spec.included.map((item) => (item.section ? `${item.section}: ${item.label}` : item.label));
+  const booked = step === "confirmation";
+  const { firstName, lastName, email, phone, postalCode } = BOOKING.customer;
+  return {
+    status: booked ? "confirmed" : "active",
+    test: false,
+    stepReached: step,
+    steps: stepsFor(BOOKING_DEFINITION, { mode: BOOKING_DEFINITION.behavior.mode, sizeNeeded: plan.needed, outOfArea: false, request: false, pays: false }),
+    request: false,
+    requestWords: null,
+    outOfArea: false,
+    postalCode,
+    contact: { firstName, lastName, email, phone, textOk: false, textVersion: null },
+    size: plan,
+    home,
+    offers: [
+      {
+        serviceKey: BOOKING.service.key,
+        serviceName: spec.name,
+        summary: spec.summary,
+        name: spec.name,
+        blurb: spec.summary,
+        benefits: included.slice(0, 6),
+        badge: "",
+        featured: false,
+        included,
+        excluded: spec.excluded,
+        per: priced.quote.per,
+        outcome: priced.quote.outcome,
+        grandTotalCents: priced.grandTotalCents,
+        dueNowCents: priced.dueNowCents,
+        balanceCents: priced.balanceCents,
+        fromCents: null,
+        reasons: priced.quote.reasons,
+        missing: priced.quote.missing,
+        request: null,
+        extras: [],
+        conditions: [],
+        frequencies: [],
+        questions: [],
+        unitWord: null,
+      },
+    ],
+    selection: booked ? { serviceKey: BOOKING.service.key, addOns: [], answers } : null,
+    quote: booked ? { serviceKey: BOOKING.service.key, outcome: priced.quote.outcome, grandTotalCents: priced.grandTotalCents, dueNowCents: priced.dueNowCents, balanceCents: priced.balanceCents, elapsedMinutes: priced.quote.elapsedMinutes } : null,
+    schedule: booked ? { ...BOOKING.when, windowMinutes: 0, preferredOnly: false } : null,
+    address: booked ? BOOKING.place : null,
+    payment: { required: false, state: "not_required", canPayByCard: false, testMode: false, paymentId: null, problem: null },
+    confirmation: { confirmedAt: booked ? BOOKING.when.startsAt : null, requestedAt: null, reference: BOOKING.reference, visitScheduled: booked },
+    versionNotice: null,
+  } as unknown as SessionView;
+}
+
+export function BookingScreen({ step }: { step: BookingStep }) {
+  return <BookingSurface def={BOOKING_DEFINITION} company={BOOKING_COMPANY} heroUrl={null} token={null} view={bookingView(step)} actions={bookingActions} startAt={step} preview className="min-h-full" />;
+}
+
+function BookingSteps() {
+  const [shown, setShown] = useState(0);
+  const base = useId();
+  const step = BOOKING.steps[shown];
+  return (
+    <div className="grid gap-5">
+      <div role="group" aria-label={BOOKING.stepsLabel} className="flex flex-wrap justify-center gap-1.5">
+        {BOOKING.steps.map((item, index) => (
+          <button
+            key={item.id}
+            type="button"
+            aria-pressed={index === shown}
+            aria-controls={`${base}-booking`}
+            onClick={() => setShown(index)}
+            className={cn("min-h-11 rounded-full border px-3.5 text-[13px] font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef]", index === shown ? "border-[#6838ef]/40 bg-[#F1ECFF] text-[#3B1D9C]" : "border-border bg-white text-[#4d4862]")}
+          >
+            {index + 1}. {item.label}
+          </button>
+        ))}
+      </div>
+      <div id={`${base}-booking`}>
+        <BrowserWindow
+          address={BOOKING.address}
+          caption={
+            <>
+              <span className="font-semibold text-[#100D1C]">
+                {shown + 1}. {step.label}.
+              </span>{" "}
+              {step.caption}
+            </>
+          }
+        >
+          <BookingScreen key={step.id} step={step.id} />
+        </BrowserWindow>
+      </div>
+    </div>
+  );
 }
 
 function ConfirmedScreen() {
@@ -362,13 +487,7 @@ const SCALE: Partial<Record<SeenTab, number>> = { day: 0.86, hiring: 0.74, cover
 function Screens({ tab }: { tab: SeenTab }) {
   const [shown, setShown] = useState(0);
   const base = useId();
-  if (tab === "booking") {
-    return (
-      <BrowserWindow address="alphacleaning.example/book" caption={`${EXAMPLE_COMPANY}’s booking form, in its own colors. The first step asks for a ZIP code, then shows prices from the services you set.`}>
-        <BookingScreen />
-      </BrowserWindow>
-    );
-  }
+  if (tab === "booking") return <BookingSteps />;
   const screens = screensFor(tab);
   const many = screens.length > 1;
   return (
