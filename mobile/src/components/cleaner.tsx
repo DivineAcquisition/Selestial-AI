@@ -32,7 +32,7 @@ export function visitStatus(v: VisitSummary): [string, Tone] {
   if (v.returned) return ["Sent back to you", "warning"];
   if (v.submitted) return v.incomplete ? ["Submitted incomplete", "warning"] : ["Submitted", "success"];
   if (v.state !== "active") return STATE_WORDS[v.state];
-  if (v.checkedIn) return ["In progress", "accent"];
+  if (v.checkedIn) return ["In progress", "info"];
   return STATE_WORDS.active;
 }
 
@@ -42,6 +42,7 @@ export function VisitRow({ visit }: { visit: VisitSummary }) {
   return (
     <Row
       icon={visit.checkedIn && !visit.submitted ? "play-circle-outline" : "calendar-clear-outline"}
+      iconTone={visit.checkedIn && !visit.submitted ? "info" : "neutral"}
       title={visit.serviceType}
       subtitle={[visit.when, where || null, visit.returned].filter(Boolean).join("\n")}
       right={<Pill label={label} tone={tone} />}

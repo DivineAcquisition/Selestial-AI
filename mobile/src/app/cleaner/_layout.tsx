@@ -4,6 +4,7 @@ import { useCallback, useMemo } from "react";
 import { useReplay } from "../../lib/offline/useQueue";
 import { useSession } from "../../lib/session";
 import { useTheme } from "../../lib/theme";
+import { stackOptions } from "../../components/navigation";
 
 export { RouteError as ErrorBoundary } from "../../components/RouteError";
 
@@ -20,7 +21,7 @@ export default function CleanerLayout() {
   const onLost = useCallback(() => void leave("lost"), [leave]);
   useReplay(scope, onLost);
   return (
-    <Stack key={companyId ?? "none"} screenOptions={{ headerShown: true, headerTintColor: theme.color.accent, headerStyle: { backgroundColor: theme.color.background }, headerTitleStyle: { color: theme.color.text }, headerShadowVisible: false, headerBackButtonDisplayMode: "minimal" }}>
+    <Stack key={companyId ?? "none"} screenOptions={stackOptions(theme)}>
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
       <Stack.Screen name="visit/[assignmentId]" options={{ title: "Visit" }} />
     </Stack>

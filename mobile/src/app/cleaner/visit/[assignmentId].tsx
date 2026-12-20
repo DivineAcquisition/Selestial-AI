@@ -10,7 +10,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useState } from "react";
 import { Alert, Linking, Platform, View } from "react-native";
 
-import { Button, Card, Divider, Field, Heading, HeroCard, Notice, OfflineBanner, Pill, Row, Screen, Skeleton, T } from "../../../components/ui";
+import { Button, Card, Detail, Divider, Field, Heading, Notice, OfflineBanner, PageHeader, Pill, Row, Screen, Skeleton, T, type Tone } from "../../../components/ui";
 import { useRun } from "../../../components/useRun";
 import { BeforeArrival, Checklist, Issues, Photos, TimeSection, type ChecklistItem, type ServerPhoto } from "../../../components/visit";
 import { locationFix, pickPhoto } from "../../../lib/capture";
@@ -22,7 +22,7 @@ import { replay } from "../../../lib/offline/replay";
 import type { ChecklistState, PhotoKind } from "../../../lib/offline/rules";
 import { useOnline, useQueuedOps } from "../../../lib/offline/useQueue";
 import { useCleaner, useMinute, useSession } from "../../../lib/session";
-import { space, useTheme } from "../../../lib/theme";
+import { space } from "../../../lib/theme";
 
 export { RouteError as ErrorBoundary } from "../../../components/RouteError";
 
@@ -33,7 +33,6 @@ export default function Visit() {
   const cleaner = useCleaner();
   const session = useSession();
   const client = useConvex();
-  const theme = useTheme();
   const now = useMinute();
   const online = useOnline();
   const companyId = cleaner.companyId as Id<"companies">;
@@ -67,9 +66,8 @@ export default function Visit() {
   if (!data.detail)
     return (
       <Screen edges={[]}>
-        <T variant="title">{data.past.serviceType}</T>
-        <T muted>{data.past.when}</T>
         <Pill label={STATE_WORDS[data.state]} />
+        <PageHeader title={data.past.serviceType} lead={data.past.when} />
         <Card>
           <T>{duration(data.past.time.netMinutes)} worked</T>
         </Card>
@@ -133,6 +131,8 @@ export default function Visit() {
       { text: "Submit", onPress: () => void send() },
     ]);
 
+  const status: [string, Tone] = submittedNow ? ["Submitted", "success"] : onBreak ? ["On break", "warning"] : onSite ? ["On site", "info"] : checkedIn ? ["Checked out", "neutral"] : [STATE_WORDS[data.state], "neutral"];
+
   const address = d.address ? [d.address.line1, d.address.line2, d.address.city, d.address.region, d.address.postalCode].filter(Boolean).join(", ") : null;
   const directions = () => {
     if (!d.address) return;
@@ -144,25 +144,15 @@ export default function Visit() {
   return (
     <Screen edges={[]}>
       {!online ? <OfflineBanner waiting={unsent} /> : null}
-      <HeroCard>
-        <View style={{ gap: space.xs }}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
-            <T variant="metaStrong" color={theme.color.textOnAccent} style={{ flex: 1 }}>
-              {d.when} · {d.duration}
-            </T>
-            <Pill label={submittedNow ? "Submitted" : onBreak ? "On break" : onSite ? "On site" : checkedIn ? "Checked out" : STATE_WORDS[data.state]} />
-          </View>
-          <T variant="title" color={theme.color.textOnAccent}>
-            {d.serviceType}
-          </T>
-          <T color={theme.color.textOnAccent}>{[d.customerFirstName, ...d.place].filter(Boolean).join(" · ")}</T>
-          {d.mustFinishBy ? (
-            <T variant="meta" color={theme.color.textOnAccent}>
-              Finish by {d.mustFinishBy}
-            </T>
-          ) : null}
-        </View>
-      </HeroCard>
+      <View style={{ gap: space.sm }}>
+        <Pill label={status[0]} tone={status[1]} icon={onSite && !submittedNow ? "radio-button-on" : undefined} />
+        <PageHeader title={d.serviceType} lead={[d.customerFirstName, d.address?.city].filter(Boolean).join(" · ") || null} />
+      </View>
+      <Card>
+        <Detail icon="time-outline">{`${d.when} · ${d.duration}`}</Detail>
+        {d.place.length > 0 ? <Detail icon="home-outline">{d.place.join(" · ")}</Detail> : null}
+        {d.mustFinishBy ? <Detail icon="flag-outline">{`Finish by ${d.mustFinishBy}`}</Detail> : null}
+      </Card>
 
       {d.returned ? <Notice tone="warning" title="The office sent this back to you" body={d.returned.note} /> : null}
       {done ? <Notice tone="success" title={done} /> : null}
@@ -185,14 +175,14 @@ export default function Visit() {
       {canWork && onSite ? (
         <View style={{ flexDirection: "row", gap: space.sm }}>
           <View style={{ flex: 1 }}>
-            <Button title={onBreak ? "End break" : "Start break"} icon="cafe-outline" variant="secondary" onPress={() => void run("break", () => setBreak({ ...ids, on: !onBreak }))} busy={busy === "break"} disabled={!online} />
+            <Button title={onBreak ? "End break" : "Start break"} icon="cafe-outline" variant="outline" onPress={() => void run("break", () => setBreak({ ...ids, on: !onBreak }))} busy={busy === "break"} disabled={!online} />
           </View>
           <View style={{ flex: 1 }}>
             <Button title="Check out" icon="log-out-outline" onPress={() => void punch("out", (fix) => checkOut({ ...ids, ...(fix ?? {}) }))} busy={busy === "out"} disabled={!online || onBreak} />
           </View>
         </View>
       ) : null}
-      {canWork && !onSite ? <Button title="Back on site" icon="return-down-back-outline" variant="secondary" onPress={() => void punch("back", (fix) => backOnSite({ ...ids, ...(fix ?? {}) }))} busy={busy === "back"} disabled={!online} /> : null}
+      {canWork && !onSite ? <Button title="Back on site" icon="return-down-back-outline" variant="outline" onPress={() => void punch("back", (fix) => backOnSite({ ...ids, ...(fix ?? {}) }))} busy={busy === "back"} disabled={!online} /> : null}
 
       <Checklist items={items} ops={ops} photos={d.photos.item as ServerPhoto[]} canWork={canWork} why={!active ? null : !checkedIn ? "Check in to start the checklist." : submittedNow ? "Submitted. The checklist is locked." : null} onTick={(item, next, reason) => void tick(item, next, reason)} onPhoto={(itemId) => void addPhoto("item", itemId)} />
 
@@ -262,7 +252,7 @@ export default function Visit() {
       <Card>
         <T variant="bodyStrong">Safety</T>
         <T muted>{d.safety.guidance}</T>
-        {d.safety.phone ? <Button title={`Call ${d.safety.phone}`} icon="call-outline" variant="secondary" onPress={() => void Linking.openURL(`tel:${d.safety.phone}`)} /> : null}
+        {d.safety.phone ? <Button title={`Call ${d.safety.phone}`} icon="call-outline" variant="outline" onPress={() => void Linking.openURL(`tel:${d.safety.phone}`)} /> : null}
       </Card>
     </Screen>
   );

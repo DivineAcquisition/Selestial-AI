@@ -8,7 +8,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
 
-import { Button, Card, Chip, Field, Heading, Notice, Pill, Row, Screen, Skeleton, T } from "../../../components/ui";
+import { Band, Button, Card, Chip, Field, Notice, PageHeader, Pill, Row, Screen, Skeleton, T } from "../../../components/ui";
 import { useRun } from "../../../components/useRun";
 import { api, type Id } from "../../../lib/convex";
 import { longDay, relative, time } from "../../../lib/format";
@@ -51,24 +51,30 @@ export default function ApprovalScreen() {
 
   return (
     <Screen edges={[]}>
-      <View style={{ gap: space.xs }}>
-        <T variant="title" accessibilityRole="header">
-          {decision?.title ?? approval.summary}
-        </T>
-        <T muted>{decision ? `${decision.agentName} · ${decision.department}` : "Decision"}</T>
-        <View style={{ flexDirection: "row", gap: space.sm }}>
-          <Pill label={pending ? "Waiting" : approval.status} tone={pending ? "warning" : "neutral"} />
-          {decision ? <Pill label={`Due ${relative(decision.deadline, now)}`} tone="accent" /> : null}
+      <View style={{ gap: space.sm }}>
+        <PageHeader title={decision?.title ?? approval.summary} eyebrow={decision ? `${decision.agentName} · ${decision.department}` : "Decision"} size="section" />
+        <View style={{ flexDirection: "row", gap: space.sm, flexWrap: "wrap" }}>
+          <Pill label={pending ? "Waiting for you" : approval.status} tone={pending ? "accent" : "neutral"} />
+          {decision && pending ? <Pill label={`Due ${relative(decision.deadline, now)}`} tone={decision.deadline < now ? "danger" : "neutral"} icon="time-outline" /> : null}
         </View>
       </View>
-      {done ? <Notice tone="success" title={done} action={<Button title="Back" compact variant="secondary" onPress={() => router.back()} />} /> : null}
+      {done ? <Notice tone="success" title={done} action={<Button title="Back" compact variant="outline" onPress={() => router.back()} />} /> : null}
       {error ? <Notice tone="danger" title={error} /> : null}
 
       {decision ? (
-        <Card>
+        <Card tone={pending && decision.deadline < now ? "attention" : undefined}>
           <T>{decision.situation}</T>
-          {decision.recommended ? <Row icon="bulb-outline" title="Proposed" subtitle={decision.recommended} /> : null}
-          {decision.authorizes ? <Row icon="key-outline" title="Approving lets it" subtitle={decision.authorizes} /> : null}
+          {decision.recommended ? <Row icon="bulb-outline" iconTone="accent" title="Proposed" subtitle={decision.recommended} /> : null}
+          {decision.authorizes ? (
+            <Band icon="key-outline">
+              <T variant="supportStrong">
+                Approving lets it
+              </T>
+              <T variant="support" muted>
+                {decision.authorizes}
+              </T>
+            </Band>
+          ) : null}
           {decision.ifWaiting ? <Row icon="time-outline" title="If nobody decides" subtitle={decision.ifWaiting} /> : null}
           {decision.context.map((c) => (
             <Row key={`${c.label}:${c.value}`} title={c.label} subtitle={c.value} onPress={c.ref?.kind === "job" ? () => router.push(`/office/job/${c.ref!.id}`) : undefined} />
@@ -78,7 +84,7 @@ export default function ApprovalScreen() {
         <Card>
           <T>{approval.summary}</T>
           {approval.decidedAt ? (
-            <T variant="meta" muted>
+            <T variant="support" muted>
               Decided {longDay(approval.decidedAt, office.timezone)} at {time(approval.decidedAt, office.timezone)}
             </T>
           ) : null}
@@ -93,12 +99,12 @@ export default function ApprovalScreen() {
             {mode === "none" ? (
               <View style={{ gap: space.sm }}>
                 <Button title={decision?.carriesOut ? "Approve and carry out" : "Approve"} icon="checkmark" onPress={() => void answer("approved")} busy={busy === "approved"} />
-                <Button title="Change it" variant="secondary" onPress={() => setMode("change")} />
-                <Button title="Skip" variant="secondary" onPress={() => setMode("skip")} />
+                <Button title="Change it" variant="outline" onPress={() => setMode("change")} />
+                <Button title="Skip" variant="ghost" onPress={() => setMode("skip")} />
               </View>
             ) : (
               <Card>
-                <Heading>{mode === "change" ? "What should change?" : "Why skip it?"}</Heading>
+                <T variant="card">{mode === "change" ? "What should change?" : "Why skip it?"}</T>
                 <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm }}>
                   {reasons.map((r) => (
                     <Chip key={r.code} label={r.label} selected={reason === r.code} onPress={() => setReason(reason === r.code ? null : r.code)} />

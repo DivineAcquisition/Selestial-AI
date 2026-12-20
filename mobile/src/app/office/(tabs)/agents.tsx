@@ -6,8 +6,8 @@
 import { useQuery } from "convex/react";
 import { router } from "expo-router";
 
-import { AppHeader } from "../../../components/AppHeader";
-import { Button, Card, Empty, Heading, Pill, Row, Screen, Skeleton, T } from "../../../components/ui";
+import { TabHeader } from "../../../components/AppHeader";
+import { Avatar, Button, Card, Empty, Heading, Pill, Row, Screen, Skeleton } from "../../../components/ui";
 import { api, type Id } from "../../../lib/convex";
 import { relative } from "../../../lib/format";
 import { openRef } from "../../../lib/refs";
@@ -26,13 +26,10 @@ export default function Agents() {
 
   return (
     <Screen>
-      <AppHeader />
-      <T variant="display" accessibilityRole="header">
-        Agents
-      </T>
-      <Button title="Ask Selestial" icon="chatbubble-ellipses-outline" onPress={() => router.push("/office/chat")} />
+      <TabHeader title="Agents" lead="What your agents are doing, and what they need from you." />
+      <Button title="Ask Selestial" icon="sparkles" variant="ai" onPress={() => router.push("/office/chat")} />
 
-      <Heading>Waiting for your decision</Heading>
+      <Heading count={approvals.length}>Waiting for your decision</Heading>
       {decisions === undefined ? (
         <Skeleton lines={1} />
       ) : approvals.length === 0 ? (
@@ -40,9 +37,9 @@ export default function Agents() {
           <Empty icon="checkmark-done-outline" title="No proposals waiting" />
         </Card>
       ) : (
-        <Card>
+        <Card list>
           {approvals.map((d) => (
-            <Row key={d.ref.id} icon="hand-left-outline" title={d.title} subtitle={`${d.agentName} · ${d.recommended ?? d.situation}`} meta={relative(d.deadline, now)} onPress={() => openRef(d.ref)} />
+            <Row key={d.ref.id} icon="hand-left-outline" iconTone="accent" title={d.title} subtitle={`${d.agentName} · ${d.recommended ?? d.situation}`} meta={relative(d.deadline, now)} onPress={() => openRef(d.ref)} />
           ))}
         </Card>
       )}
@@ -55,13 +52,13 @@ export default function Agents() {
           <Empty icon="sparkles-outline" title="No agents for your access" body="The Owner chooses which agents each person can use." />
         </Card>
       ) : (
-        <Card>
+        <Card list>
           {agents.map((a) => {
             const [label, tone] = ACTIVITY[a.activity];
             return (
               <Row
                 key={a.agent}
-                icon="sparkles-outline"
+                leading={<Avatar name={a.name} size={36} tone={a.available ? "brand" : "neutral"} />}
                 title={a.name}
                 subtitle={a.available ? a.responsibility : (a.why ?? "Not available on this plan.")}
                 right={<Pill label={a.available ? label : "Off"} tone={a.available ? tone : "neutral"} />}
@@ -80,9 +77,9 @@ export default function Agents() {
           <Empty icon="chatbubbles-outline" title="No conversations yet" body="Ask an agent something and it shows up here." />
         </Card>
       ) : (
-        <Card>
+        <Card list>
           {threads.slice(0, 10).map((t) => (
-            <Row key={t.id} icon={t.unread ? "ellipse" : "chatbubble-outline"} title={t.title} subtitle={t.preview} meta={relative(t.lastAt, now)} onPress={() => router.push({ pathname: "/office/chat", params: { agent: t.agent, threadId: t.id } })} />
+            <Row key={t.id} icon="chatbubble-ellipses-outline" iconTone="accent" unread={t.unread} title={t.title} subtitle={t.preview} meta={relative(t.lastAt, now)} onPress={() => router.push({ pathname: "/office/chat", params: { agent: t.agent, threadId: t.id } })} />
           ))}
         </Card>
       )}

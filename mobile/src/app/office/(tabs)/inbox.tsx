@@ -4,8 +4,8 @@ import { router } from "expo-router";
 import { useMemo, useState } from "react";
 import { ScrollView } from "react-native";
 
-import { AppHeader } from "../../../components/AppHeader";
-import { Card, Chip, Empty, Notice, Row, Screen, Skeleton, T } from "../../../components/ui";
+import { TabHeader } from "../../../components/AppHeader";
+import { Avatar, Card, Chip, Empty, Notice, Row, Screen, Skeleton } from "../../../components/ui";
 import { api, type Id } from "../../../lib/convex";
 import { relative } from "../../../lib/format";
 import { useMinute, useOffice } from "../../../lib/session";
@@ -23,17 +23,14 @@ export default function Inbox() {
 
   return (
     <Screen>
-      <AppHeader />
-      <T variant="display" accessibilityRole="header">
-        Inbox
-      </T>
+      <TabHeader title="Inbox" lead="The company's text conversations." />
       {data === undefined ? (
         <Skeleton lines={4} />
       ) : (
         <>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm }}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -space.lg }} contentContainerStyle={{ gap: space.sm, paddingHorizontal: space.lg }}>
             {views.map((v) => (
-              <Chip key={v.view} label={`${v.label}${data.counts[v.view] ? ` ${data.counts[v.view]}` : ""}`} selected={v.view === view} onPress={() => setView(v.view)} />
+              <Chip key={v.view} label={v.label} count={data.counts[v.view] || undefined} selected={v.view === view} onPress={() => setView(v.view)} />
             ))}
           </ScrollView>
           {rows.length === 0 ? (
@@ -41,11 +38,12 @@ export default function Inbox() {
               <Empty icon="chatbubbles-outline" title="Nothing here" body={view === "needs_you" ? "Conversations waiting on a person show up here." : "No conversations in this view."} />
             </Card>
           ) : (
-            <Card>
+            <Card list>
               {rows.map((r) => (
                 <Row
                   key={r.conversationId}
-                  icon={r.unread ? "ellipse" : r.drafts ? "create-outline" : "chatbubble-outline"}
+                  leading={<Avatar name={r.name} />}
+                  unread={r.unread}
                   title={r.name}
                   subtitle={[r.preview ? `${r.preview.direction === "out" ? "You: " : ""}${r.preview.text}` : null, r.drafts ? `${r.drafts} draft${r.drafts === 1 ? "" : "s"} to review` : null, r.blocked].filter(Boolean).join("\n") || r.ownerWords}
                   meta={relative(r.lastAt, now)}

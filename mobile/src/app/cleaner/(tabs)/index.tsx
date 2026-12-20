@@ -6,20 +6,19 @@ import { useQuery } from "convex/react";
 import { router } from "expo-router";
 import { View } from "react-native";
 
-import { AppHeader, CompanyLine } from "../../../components/AppHeader";
+import { TabHeader } from "../../../components/AppHeader";
 import { VisitRow } from "../../../components/cleaner";
-import { Button, Card, Empty, Heading, HeroCard, Notice, OfflineBanner, Row, Screen, Skeleton, T } from "../../../components/ui";
+import { Button, Card, Count, Detail, Empty, Heading, Notice, OfflineBanner, Pill, Row, Screen, Skeleton, T } from "../../../components/ui";
 import { api, type Id } from "../../../lib/convex";
 import { greeting, longDay } from "../../../lib/format";
 import { summary } from "../../../lib/offline/rules";
 import { useOnline, useQueuedOps } from "../../../lib/offline/useQueue";
 import { useCleaner, useMinute } from "../../../lib/session";
-import { space, useTheme } from "../../../lib/theme";
+import { space } from "../../../lib/theme";
 import { openWeb, webAvailable } from "../../../lib/web";
 
 export default function Today() {
   const cleaner = useCleaner();
-  const theme = useTheme();
   const now = useMinute();
   const online = useOnline();
   const companyId = cleaner.companyId as Id<"companies">;
@@ -33,14 +32,7 @@ export default function Today() {
 
   return (
     <Screen>
-      <AppHeader />
-      <View style={{ gap: space.xs }}>
-        <T variant="display" accessibilityRole="header">
-          {greeting(now, cleaner.timezone)}, {cleaner.cleanerFirstName}
-        </T>
-        <T muted>{longDay(now, cleaner.timezone)}</T>
-        <CompanyLine />
-      </View>
+      <TabHeader title={`${greeting(now, cleaner.timezone)}, ${cleaner.cleanerFirstName}`} lead={longDay(now, cleaner.timezone)} />
       {!online ? <OfflineBanner waiting={queued.waiting} /> : null}
       {queued.attention ? <Notice tone="warning" title={`${queued.attention} saved ${queued.attention === 1 ? "change needs" : "changes need"} you`} body="Open the visit to see what the server said." /> : null}
       {cleaner.ended || home?.ended ? <Notice tone="warning" title="Your work with this company has ended" body="You can still see your past visits and pay." /> : null}
@@ -48,31 +40,29 @@ export default function Today() {
       {home === undefined ? (
         <Skeleton lines={3} />
       ) : next ? (
-        <HeroCard>
+        <Card>
           <View style={{ gap: space.sm }}>
-            <T variant="metaStrong" color={theme.color.textOnAccent}>
-              {inVisit ? "You're on a visit" : "Next visit"}
-            </T>
-            <T variant="title" color={theme.color.textOnAccent}>
-              {next.serviceType}
-            </T>
-            <T color={theme.color.textOnAccent}>{[next.when, next.customerFirstName, next.street, next.city].filter(Boolean).join(" · ")}</T>
-            <Button title={inVisit ? "Continue visit" : "Open visit"} variant="secondary" icon="arrow-forward" onPress={() => router.push(`/cleaner/visit/${next.assignmentId}`)} />
+            <Pill label={inVisit ? "You're on a visit" : "Next visit"} tone={inVisit ? "info" : "neutral"} icon={inVisit ? "play-circle" : "calendar-clear-outline"} />
+            <T variant="section">{next.serviceType}</T>
+            <View style={{ gap: space.xs }}>
+              <Detail icon="time-outline">{next.when}</Detail>
+              {next.customerFirstName || next.street || next.city ? <Detail icon="location-outline">{[next.customerFirstName, next.street, next.city].filter(Boolean).join(" · ")}</Detail> : null}
+            </View>
           </View>
-        </HeroCard>
+          <Button title={inVisit ? "Continue visit" : "Open visit"} icon="arrow-forward" onPress={() => router.push(`/cleaner/visit/${next.assignmentId}`)} />
+        </Card>
       ) : offer ? (
-        <HeroCard>
+        <Card>
           <View style={{ gap: space.sm }}>
-            <T variant="metaStrong" color={theme.color.textOnAccent}>
-              New offer · answer {offer.respondByWords}
-            </T>
-            <T variant="title" color={theme.color.textOnAccent}>
-              {offer.serviceType}
-            </T>
-            <T color={theme.color.textOnAccent}>{[offer.when, offer.duration, offer.area].filter(Boolean).join(" · ")}</T>
-            <Button title="See the offer" variant="secondary" icon="arrow-forward" onPress={() => router.push("/cleaner/schedule")} />
+            <Pill label={`New offer · answer ${offer.respondByWords}`} tone="accent" icon="mail-unread-outline" />
+            <T variant="section">{offer.serviceType}</T>
+            <View style={{ gap: space.xs }}>
+              <Detail icon="time-outline">{[offer.when, offer.duration].filter(Boolean).join(" · ")}</Detail>
+              {offer.area ? <Detail icon="location-outline">{offer.area}</Detail> : null}
+            </View>
           </View>
-        </HeroCard>
+          <Button title="See the offer" icon="arrow-forward" onPress={() => router.push("/cleaner/schedule")} />
+        </Card>
       ) : (
         <Card>
           <Empty icon="sunny-outline" title="Nothing booked today" body="New offers from the office show up here and in Schedule." />
@@ -80,15 +70,15 @@ export default function Today() {
       )}
 
       {home && home.offers.length > (next ? 0 : 1) ? (
-        <Card onPress={() => router.push("/cleaner/schedule")} accessibilityLabel={`${home.offers.length} offers to answer`}>
-          <Row icon="mail-unread-outline" title={`${home.offers.length} ${home.offers.length === 1 ? "offer" : "offers"} to answer`} subtitle="Accept or decline in Schedule" />
+        <Card list>
+          <Row icon="mail-unread-outline" iconTone="accent" title={`${home.offers.length} ${home.offers.length === 1 ? "offer" : "offers"} to answer`} subtitle="Accept or decline in Schedule" right={<Count value={home.offers.length} />} onPress={() => router.push("/cleaner/schedule")} accessibilityLabel={`${home.offers.length} offers to answer. Opens Schedule`} />
         </Card>
       ) : null}
 
       {home && home.today.length > 0 ? (
         <>
           <Heading>Today</Heading>
-          <Card>
+          <Card list>
             {home.today.map((v) => (
               <VisitRow key={v.assignmentId} visit={v} />
             ))}
@@ -98,8 +88,8 @@ export default function Today() {
 
       {home && home.requests.length > 0 ? (
         <>
-          <Heading>The office asked</Heading>
-          <Card>
+          <Heading count={home.requests.length}>The office asked</Heading>
+          <Card list>
             {home.requests.map((r) => (
               <Row
                 key={r.id}
@@ -116,7 +106,7 @@ export default function Today() {
       {home && home.unfinished.length > 0 ? (
         <>
           <Heading>Still to finish</Heading>
-          <Card>
+          <Card list>
             {home.unfinished.map((v) => (
               <VisitRow key={v.assignmentId} visit={v} />
             ))}

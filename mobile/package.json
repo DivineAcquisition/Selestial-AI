@@ -4,6 +4,7 @@
   "main": "expo-router/entry",
   "dependencies": {
     "@clerk/expo": "^4.18.11",
+    "@expo-google-fonts/inter": "^0.4.3",
     "@expo/ui": "~58.2.0",
     "@expo/vector-icons": "^15.0.2",
     "convex": "1.51.2",
@@ -21,7 +22,6 @@
     "expo-haptics": "~58.0.8",
     "expo-image": "~58.0.19",
     "expo-image-picker": "~58.0.10",
-    "expo-linear-gradient": "~58.0.4",
     "expo-linking": "~58.0.17",
     "expo-location": "~58.0.24",
     "expo-network": "~58.0.6",

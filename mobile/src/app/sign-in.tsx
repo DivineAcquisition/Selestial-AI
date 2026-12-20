@@ -5,11 +5,11 @@
  */
 import { useSignIn, useSSO } from "@clerk/expo";
 import { useState } from "react";
-import { Image, KeyboardAvoidingView, Platform, View } from "react-native";
+import { Image, KeyboardAvoidingView, Platform, StyleSheet, View } from "react-native";
 
-import { Button, Divider, Field, Notice, Screen, T } from "../components/ui";
+import { Button, Field, Notice, PageHeader, Screen, T } from "../components/ui";
 import { CONFIG } from "../lib/env";
-import { space } from "../lib/theme";
+import { space, useTheme } from "../lib/theme";
 
 type Step = "start" | "password" | "code" | "trust" | "second";
 
@@ -17,6 +17,20 @@ function clerkWords(error: unknown): string {
   const first = (error as { errors?: { longMessage?: string; message?: string }[] } | null)?.errors?.[0];
   const text = first?.longMessage ?? first?.message ?? (error instanceof Error ? error.message : "");
   return text || "That didn't work. Check the details and try again.";
+}
+
+/** A hairline with "or" in the middle, between the email ways in and Google. */
+function OrLine() {
+  const theme = useTheme();
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: space.md }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <View style={{ flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: theme.color.line }} />
+      <T variant="meta" faint>
+        or
+      </T>
+      <View style={{ flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: theme.color.line }} />
+    </View>
+  );
 }
 
 export default function SignIn() {
@@ -29,6 +43,7 @@ export default function SignIn() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const fetching = busy || fetchStatus === "fetching";
+  const theme = useTheme();
 
   const after = async () => {
     // Clerk's sign-in status decides what comes next; the session is only set once it's complete.
@@ -109,18 +124,18 @@ export default function SignIn() {
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       <Screen edges={["top", "bottom"]}>
-        <View style={{ alignItems: "flex-start", gap: space.lg, marginTop: space.xxl }}>
-          <Image source={require("../../assets/images/logo-violet.png")} style={{ width: 132, height: 32, resizeMode: "contain" }} accessibilityLabel="Selestial" />
-          <T variant="display" accessibilityRole="header">
-            {step === "trust" || step === "second" ? "Confirm it's you" : "Sign in"}
-          </T>
-          <T muted>
-            {step === "code"
-              ? `We sent a 6-digit code to ${email.trim()}.`
-              : step === "trust" || step === "second"
-                ? "This phone is new to your account. Enter the code we just emailed you."
-                : "Use the email your company invited, the same sign-in as the Selestial web app."}
-          </T>
+        <View style={{ alignItems: "flex-start", gap: space.xl, marginTop: space.xxl }}>
+          <Image source={theme.dark ? require("../../assets/images/logo-white.png") : require("../../assets/images/logo-violet.png")} style={{ width: 124, height: 30, resizeMode: "contain" }} accessibilityLabel="Selestial" />
+          <PageHeader
+            title={step === "trust" || step === "second" ? "Confirm it's you" : "Sign in"}
+            lead={
+              step === "code"
+                ? `We sent a 6-digit code to ${email.trim()}.`
+                : step === "trust" || step === "second"
+                  ? "This phone is new to your account. Enter the code we just emailed you."
+                  : "Use the email your company invited, the same sign-in as the Selestial web app."
+            }
+          />
         </View>
         {error ? <Notice tone="danger" title={error} /> : null}
         {step === "start" || step === "password" ? (
@@ -135,11 +150,11 @@ export default function SignIn() {
             ) : (
               <>
                 <Button title="Email me a code" onPress={sendCode} busy={fetching} disabled={!email.includes("@")} />
-                <Button title="Use my password" variant="secondary" onPress={() => setStep("password")} disabled={fetching} />
+                <Button title="Use my password" variant="outline" onPress={() => setStep("password")} disabled={fetching} />
               </>
             )}
-            <Divider />
-            <Button title="Continue with Google" variant="secondary" icon="logo-google" onPress={google} disabled={fetching} />
+            <OrLine />
+            <Button title="Continue with Google" variant="outline" icon="logo-google" onPress={google} disabled={fetching} />
           </>
         ) : (
           <>
@@ -148,7 +163,7 @@ export default function SignIn() {
             <Button title="Start over" variant="ghost" onPress={() => void restart()} disabled={fetching} />
           </>
         )}
-        <T variant="meta" muted>
+        <T variant="support" faint>
           New to Selestial? Accept the invitation your company sent{CONFIG.webOrigin ? ` on ${new URL(CONFIG.webOrigin).host}` : " on the web"}, then sign in here. {CONFIG.appEnv === "development" ? "Development build: test accounts only." : "Preview build."}
         </T>
       </Screen>

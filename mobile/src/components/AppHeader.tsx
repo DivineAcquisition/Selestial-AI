@@ -1,9 +1,10 @@
 import { router } from "expo-router";
+import type { ReactNode } from "react";
 import { Image, Pressable, View } from "react-native";
 
 import { useSession } from "../lib/session";
-import { radius, space, TOUCH, useTheme } from "../lib/theme";
-import { IconButton, T } from "./ui";
+import { radius, space, useTheme } from "../lib/theme";
+import { Avatar, IconButton, PageHeader } from "./ui";
 import { useNotices } from "./useNotices";
 
 /** Brand, notifications and the account button (company and role switcher) at the top of each tab's first screen. */
@@ -11,41 +12,35 @@ export function AppHeader() {
   const theme = useTheme();
   const { active, name } = useSession();
   const { unread } = useNotices();
-  const initial = (name ?? active?.company ?? "?").trim().charAt(0).toUpperCase();
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: space.md }}>
-      <Image source={theme.dark ? require("../../assets/images/logo-white.png") : require("../../assets/images/logo-violet.png")} style={{ width: 112, height: 28, resizeMode: "contain" }} accessibilityLabel="Selestial" />
+    <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: 44 }}>
+      <Image source={theme.dark ? require("../../assets/images/logo-white.png") : require("../../assets/images/logo-violet.png")} style={{ width: 104, height: 26, resizeMode: "contain" }} accessibilityLabel="Selestial" />
       <View style={{ flex: 1 }} />
-      <IconButton icon="notifications-outline" label="Notifications" badge={unread} onPress={() => router.push("/notifications")} />
-      <Pressable
-        onPress={() => router.push("/choose")}
-        accessibilityRole="button"
-        accessibilityLabel={`Account and company: ${active?.company ?? "none"}. Switch company or role.`}
-        style={{ width: TOUCH, height: TOUCH, borderRadius: radius.pill, backgroundColor: theme.color.accentSoft, alignItems: "center", justifyContent: "center" }}
-      >
-        <T variant="bodyStrong" color={theme.color.accentStrong}>
-          {initial}
-        </T>
+      <IconButton icon="notifications-outline" label="Notifications" count={unread} onPress={() => router.push("/notifications")} />
+      <Pressable onPress={() => router.push("/choose")} accessibilityRole="button" accessibilityLabel={`Account and company: ${active?.company ?? "none"}. Switch company or role.`} hitSlop={4} style={({ pressed }) => ({ borderRadius: radius.round, opacity: pressed ? 0.7 : 1 })}>
+        <Avatar name={name ?? active?.company ?? "?"} size={36} tone="brand" />
       </Pressable>
     </View>
   );
 }
 
-/** The company and role line under the header; tapping it switches. */
-export function CompanyLine() {
-  const theme = useTheme();
+/** Words for the open company and role, shown as a screen's eyebrow; tapping it switches when there is more than one. */
+export function useCompanyLine(): { eyebrow: string | null; onPress?: () => void; label: string } {
   const { active, contexts } = useSession();
-  if (!active) return null;
+  if (!active) return { eyebrow: null, label: "" };
   const role = active.kind === "cleaner" ? "My Work" : { owner: "Owner", manager: "Manager", office: "Office" }[active.role];
+  const eyebrow = `${active.company} · ${role}`;
+  const many = contexts.length > 1;
+  return { eyebrow, onPress: many ? () => router.push("/choose") : undefined, label: `${eyebrow}${many ? ". Switch company or role" : ""}` };
+}
+
+/** The top of a tab: the app header, then the screen's title with the company and role above it. */
+export function TabHeader({ title, lead, action }: { title: string; lead?: string | null; action?: ReactNode }) {
+  const company = useCompanyLine();
   return (
-    <Pressable onPress={() => router.push("/choose")} disabled={contexts.length < 2} accessibilityRole="button" accessibilityLabel={`${active.company}, ${role}${contexts.length > 1 ? ". Switch" : ""}`} style={{ flexDirection: "row", gap: space.sm, alignItems: "center", minHeight: 32 }}>
-      <T variant="metaStrong" color={theme.color.accentStrong}>
-        {active.company}
-      </T>
-      <T variant="meta" muted>
-        · {role}
-        {contexts.length > 1 ? " · Switch" : ""}
-      </T>
-    </Pressable>
+    <View style={{ gap: space.md }}>
+      <AppHeader />
+      <PageHeader title={title} lead={lead} eyebrow={company.eyebrow} onEyebrowPress={company.onPress} eyebrowLabel={company.label} action={action} />
+    </View>
   );
 }

@@ -3,6 +3,7 @@
  * shows the server's own words. Checklist ticks and photos go through the offline queue; everything else here (time,
  * issues, delays, corrections) is sent at the moment it happens and needs a connection.
  */
+import { Ionicons } from "@expo/vector-icons";
 import { useMutation } from "convex/react";
 import { Image } from "expo-image";
 import { useState } from "react";
@@ -14,7 +15,7 @@ import { discard } from "../lib/offline/queue";
 import { label as opLabel, type ChecklistState, type Op } from "../lib/offline/rules";
 import { useMinute } from "../lib/session";
 import { radius, space, useTheme } from "../lib/theme";
-import { Button, Card, Chip, Divider, Field, Heading, Notice, Pill, Row, T, type Tone } from "./ui";
+import { Button, Card, Chip, Divider, Field, Figure, Heading, Notice, Pill, Row, T, type Tone } from "./ui";
 import { useRun } from "./useRun";
 
 type Ids = { companyId: Id<"companies">; assignmentId: Id<"assignments"> };
@@ -22,7 +23,7 @@ type Ids = { companyId: Id<"companies">; assignmentId: Id<"assignments"> };
 export type ChecklistItem = { id: string; section: string | null; label: string; requiresPhoto: boolean; state: ChecklistState; skipReason: string | null; by: string | null; at: number | null };
 export type ServerPhoto = { id: string; url: string | null; mine: boolean; by: string; itemId: string | null; uploadedAt: number };
 
-const OP_TONE: Record<Op["state"], Tone> = { waiting: "warning", sending: "accent", received: "success", conflict: "danger", failed: "danger" };
+const OP_TONE: Record<Op["state"], Tone> = { waiting: "warning", sending: "info", received: "success", conflict: "danger", failed: "danger" };
 
 /** The newest queued tick for an item, if any is still worth showing. */
 function latestTick(ops: readonly Op[], itemId: string): Op | undefined {
@@ -48,15 +49,13 @@ export function Checklist({ items, ops, photos, canWork, why, onTick, onPhoto }:
   if (items.length === 0) return null;
   return (
     <>
-      <Heading>
-        Checklist · {done} of {items.length}
-      </Heading>
+      <Heading action={<Pill label={`${done} of ${items.length}`} tone={done === items.length ? "success" : "neutral"} />}>Checklist</Heading>
       {why ? <Notice title={why} /> : null}
       <Card>
         {sections.map((section) => (
           <View key={section || "_"} style={{ gap: space.xs }}>
             {section ? (
-              <T variant="metaStrong" muted>
+              <T variant="metaStrong" color={theme.color.brandLabel} style={{ marginTop: space.xs }}>
                 {section}
               </T>
             ) : null}
@@ -74,7 +73,7 @@ export function Checklist({ items, ops, photos, canWork, why, onTick, onPhoto }:
                   onTick(item, "done");
                 };
                 return (
-                  <View key={item.id} style={{ gap: space.xs, paddingVertical: space.xs }}>
+                  <View key={item.id} style={{ gap: 0 }}>
                     <Pressable
                       onPress={canWork ? tick : undefined}
                       disabled={!canWork}
@@ -83,18 +82,20 @@ export function Checklist({ items, ops, photos, canWork, why, onTick, onPhoto }:
                       accessibilityLabel={`${item.label}${item.requiresPhoto ? ", needs a photo" : ""}${shown === "skipped" ? ", skipped" : ""}`}
                       style={{ flexDirection: "row", alignItems: "center", gap: space.md, minHeight: 48 }}
                     >
-                      <View style={{ width: 26, height: 26, borderRadius: 8, borderWidth: 2, borderColor: shown === "done" ? theme.color.accent : theme.color.line, backgroundColor: shown === "done" ? theme.color.accent : "transparent", alignItems: "center", justifyContent: "center" }}>
-                        {shown === "done" ? <T color={theme.color.textOnAccent}>✓</T> : shown === "skipped" ? <T muted>–</T> : null}
+                      <View style={{ width: 24, height: 24, borderRadius: radius.badge, borderWidth: 1.5, borderColor: shown === "done" ? theme.color.brand : shown === "skipped" ? theme.color.lineStrong : theme.color.lineField, backgroundColor: shown === "done" ? theme.color.brand : shown === "skipped" ? theme.color.surfaceSecondary : theme.color.field, alignItems: "center", justifyContent: "center", opacity: canWork ? 1 : 0.6 }}>
+                        {shown === "done" ? <Ionicons name="checkmark" size={16} color={theme.color.textOnBrand} /> : shown === "skipped" ? <Ionicons name="remove" size={16} color={theme.color.textTertiary} /> : null}
                       </View>
                       <View style={{ flex: 1 }}>
-                        <T style={shown === "skipped" ? { textDecorationLine: "line-through" } : undefined}>{item.label}</T>
+                        <T color={shown === "skipped" ? theme.color.textTertiary : undefined} style={shown === "skipped" ? { textDecorationLine: "line-through" } : undefined}>
+                          {item.label}
+                        </T>
                         {item.requiresPhoto ? (
-                          <T variant="meta" muted>
+                          <T variant="support" muted>
                             {hasPhoto ? "Photo added" : "Needs a photo"}
                           </T>
                         ) : null}
                         {shown === "skipped" && (pending?.skipReason ?? item.skipReason) ? (
-                          <T variant="meta" muted>
+                          <T variant="support" muted>
                             Skipped: {pending?.skipReason ?? item.skipReason}
                           </T>
                         ) : null}
@@ -121,8 +122,8 @@ export function Checklist({ items, ops, photos, canWork, why, onTick, onPhoto }:
                           </View>
                         </View>
                       ) : (
-                        <Pressable onPress={() => setSkipping(item.id)} accessibilityRole="button" accessibilityLabel={`Can't do ${item.label}`} hitSlop={8}>
-                          <T variant="meta" color={theme.color.accent}>
+                        <Pressable onPress={() => setSkipping(item.id)} accessibilityRole="button" accessibilityLabel={`Can't do ${item.label}`} hitSlop={8} style={{ alignSelf: "flex-start", marginLeft: 36, marginTop: -6, marginBottom: space.sm }}>
+                          <T variant="supportStrong" color={theme.color.brandLabel}>
                             Can&apos;t do this
                           </T>
                         </Pressable>
@@ -142,8 +143,8 @@ function Thumb({ uri, caption, onLongPress }: { uri: string | null; caption: str
   const theme = useTheme();
   return (
     <Pressable onLongPress={onLongPress} accessibilityLabel={caption} accessibilityHint={onLongPress ? "Long press to remove" : undefined} style={{ width: 92, gap: 4 }}>
-      {uri ? <Image source={{ uri }} style={{ width: 92, height: 92, borderRadius: radius.md, backgroundColor: theme.color.surfaceMuted }} contentFit="cover" /> : <View style={{ width: 92, height: 92, borderRadius: radius.md, backgroundColor: theme.color.surfaceMuted }} />}
-      <T variant="meta" muted numberOfLines={2}>
+      {uri ? <Image source={{ uri }} style={{ width: 92, height: 92, borderRadius: radius.row, backgroundColor: theme.color.surfaceSecondary }} contentFit="cover" /> : <View style={{ width: 92, height: 92, borderRadius: radius.row, backgroundColor: theme.color.surfaceSecondary }} />}
+      <T variant="support" muted numberOfLines={2}>
         {caption}
       </T>
     </Pressable>
@@ -156,7 +157,7 @@ export function Photos({ title, kind, required, photos, ops, canAdd, why, onAdd,
   return (
     <Card>
       <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
-        <T variant="bodyStrong" style={{ flex: 1 }}>
+        <T variant="card" style={{ flex: 1 }}>
           {title}
         </T>
         {required ? <Pill label={`${photos.length} of ${required}`} tone={photos.length >= required ? "success" : "warning"} /> : <Pill label={`${photos.length}`} />}
@@ -175,11 +176,11 @@ export function Photos({ title, kind, required, photos, ops, canAdd, why, onAdd,
         </View>
       ) : null}
       {why ? (
-        <T variant="meta" muted>
+        <T variant="support" muted>
           {why}
         </T>
       ) : null}
-      <Button title={`Add ${kind === "issue" ? "a photo of the issue" : `${kind} photo`}`} icon="camera-outline" variant="secondary" onPress={onAdd} disabled={!canAdd} />
+      <Button title={`Add ${kind === "issue" ? "a photo of the issue" : `${kind} photo`}`} icon="camera-outline" variant="outline" onPress={onAdd} disabled={!canAdd} />
     </Card>
   );
 }
@@ -220,23 +221,23 @@ export function Issues({ ids, reports, online, onPhoto, canPhoto }: { ids: Ids; 
       {reports.map((r) => (
         <Card key={r.id}>
           <View style={{ flexDirection: "row", gap: space.sm, alignItems: "center" }}>
-            <T variant="bodyStrong" style={{ flex: 1 }}>
+            <T variant="card" style={{ flex: 1 }}>
               {r.categoryLabel ?? "Report"}
             </T>
-            <Pill label={r.statusWords} tone={r.urgency === "urgent" ? "danger" : "accent"} />
+            <Pill label={r.statusWords} tone={r.urgency === "urgent" ? "danger" : "info"} />
           </View>
           <T>{r.text}</T>
           {r.meanwhile ? (
-            <T variant="meta" muted>
+            <T variant="support" muted>
               Meanwhile: {r.meanwhile}
             </T>
           ) : null}
-          {r.decisionNote ? <T variant="meta">Office: {r.decisionNote}</T> : null}
+          {r.decisionNote ? <T variant="support">Office: {r.decisionNote}</T> : null}
         </Card>
       ))}
       {open ? (
         <Card>
-          <T variant="bodyStrong">What&apos;s happening?</T>
+          <T variant="card">What&apos;s happening?</T>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm }}>
             {ISSUE_CATEGORIES.map(([key, words]) => (
               <Chip key={key} label={words} selected={category === key} onPress={() => setCategory(key)} />
@@ -245,11 +246,11 @@ export function Issues({ ids, reports, online, onPhoto, canPhoto }: { ids: Ids; 
           <Field label="Tell the office" value={text} onChangeText={setText} multiline />
           {error ? <Notice tone="danger" title={error} /> : null}
           <Button title="Send to the office" icon="send" onPress={() => void send()} busy={busy === "issue"} disabled={!online || !category || text.trim().length < 3} accessibilityHint={online ? undefined : "Needs a connection"} />
-          <Button title="Add a photo of it" icon="camera-outline" variant="secondary" onPress={onPhoto} disabled={!canPhoto} />
+          <Button title="Add a photo of it" icon="camera-outline" variant="outline" onPress={onPhoto} disabled={!canPhoto} />
           <Button title="Cancel" variant="ghost" onPress={() => setOpen(false)} />
         </Card>
       ) : (
-        <Button title="Report an issue" icon="alert-circle-outline" variant="secondary" onPress={() => setOpen(true)} />
+        <Button title="Report an issue" icon="alert-circle-outline" variant="outline" onPress={() => setOpen(true)} />
       )}
     </>
   );
@@ -295,7 +296,7 @@ export function BeforeArrival({ ids, late, online, onReleased }: { ids: Ids; lat
       {error ? <Notice tone="danger" title={error} /> : null}
       {mode === "late" ? (
         <Card>
-          <T variant="bodyStrong">How late will you be?</T>
+          <T variant="card">How late will you be?</T>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm }}>
             {ETA_CHOICES.map((m) => (
               <Chip key={m} label={`${m} min`} selected={eta === m} onPress={() => setEta(m)} />
@@ -307,18 +308,18 @@ export function BeforeArrival({ ids, late, online, onReleased }: { ids: Ids; lat
         </Card>
       ) : mode === "cannot" ? (
         <Card>
-          <T variant="bodyStrong">Why can&apos;t you make it?</T>
+          <T variant="card">Why can&apos;t you make it?</T>
           <Field label="Reason" value={reason} onChangeText={setReason} multiline />
-          <Button title="Give the visit back" variant="danger" onPress={sendCannot} busy={busy === "cannot"} disabled={!online || reason.trim().length < 3} />
+          <Button title="Give the visit back" variant="destructive" onPress={sendCannot} busy={busy === "cannot"} disabled={!online || reason.trim().length < 3} />
           <Button title="Cancel" variant="ghost" onPress={() => setMode(null)} />
         </Card>
       ) : (
         <View style={{ flexDirection: "row", gap: space.sm }}>
           <View style={{ flex: 1 }}>
-            <Button title="Running late" icon="time-outline" variant="secondary" onPress={() => setMode("late")} disabled={!online} />
+            <Button title="Running late" icon="time-outline" variant="outline" onPress={() => setMode("late")} disabled={!online} />
           </View>
           <View style={{ flex: 1 }}>
-            <Button title="Can't make it" icon="close-circle-outline" variant="secondary" onPress={() => setMode("cannot")} disabled={!online} />
+            <Button title="Can't make it" icon="close-circle-outline" variant="outline" onPress={() => setMode("cannot")} disabled={!online} />
           </View>
         </View>
       )}
@@ -328,7 +329,7 @@ export function BeforeArrival({ ids, late, online, onReleased }: { ids: Ids; lat
 
 type TimeEntry = { id: string; kind: "work" | "break"; startedAt: number; endedAt: number | null; flag: "checkout_missing" | "overlap" | null };
 type Correction = { id: string; kind: "work" | "break"; entryId: string | null; reason: string; status: "pending" | "approved" | "declined" | "withdrawn"; note: string | null; at: number };
-const CORRECTION_TONE: Record<Correction["status"], [string, Tone]> = { pending: ["Waiting for the office", "accent"], approved: ["Approved", "success"], declined: ["Declined", "danger"], withdrawn: ["Withdrawn", "neutral"] };
+const CORRECTION_TONE: Record<Correction["status"], [string, Tone]> = { pending: ["Waiting for the office", "info"], approved: ["Approved", "success"], declined: ["Declined", "danger"], withdrawn: ["Withdrawn", "neutral"] };
 
 export function TimeSection({ ids, timezone, startsAt, time: t, online }: { ids: Ids; timezone: string; startsAt: number; time: { workMinutes: number; breakMinutes: number; netMinutes: number; entries: TimeEntry[]; corrections: Correction[] }; online: boolean }) {
   const request = useMutation(api.myWork.requestTimeCorrection);
@@ -366,18 +367,16 @@ export function TimeSection({ ids, timezone, startsAt, time: t, online }: { ids:
     <>
       <Heading>Your time</Heading>
       <Card>
-        <T>
-          {duration(t.netMinutes)} worked{t.breakMinutes ? ` · ${duration(t.breakMinutes)} on break` : ""}
-        </T>
+        <Figure label="Worked" value={duration(t.netMinutes)} detail={t.breakMinutes ? `${duration(t.breakMinutes)} on break` : null} size="figure" icon="time-outline" />
         {t.entries.map((e) => (
-          <Row key={e.id} icon={e.kind === "break" ? "cafe-outline" : "time-outline"} title={`${e.kind === "break" ? "Break" : "Work"} · ${time(e.startedAt, timezone)} – ${e.endedAt ? time(e.endedAt, timezone) : "now"}`} subtitle={e.flag === "checkout_missing" ? "Check-out missing" : e.flag === "overlap" ? "Overlaps another entry" : null} />
+          <Row key={e.id} icon={e.kind === "break" ? "cafe-outline" : "log-in-outline"} iconTone={e.flag ? "warning" : "neutral"} title={`${e.kind === "break" ? "Break" : "Work"} · ${time(e.startedAt, timezone)} – ${e.endedAt ? time(e.endedAt, timezone) : "now"}`} subtitle={e.flag === "checkout_missing" ? "Check-out missing" : e.flag === "overlap" ? "Overlaps another entry" : null} />
         ))}
         {t.corrections.map((c) => (
           <View key={c.id} style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
             <View style={{ flex: 1 }}>
-              <T variant="meta">{c.reason}</T>
+              <T variant="support">{c.reason}</T>
               {c.note ? (
-                <T variant="meta" muted>
+                <T variant="support" muted>
                   Office: {c.note}
                 </T>
               ) : null}
@@ -390,7 +389,7 @@ export function TimeSection({ ids, timezone, startsAt, time: t, online }: { ids:
         {open ? (
           <View style={{ gap: space.sm }}>
             <Divider />
-            <T variant="bodyStrong">Which time is wrong?</T>
+            <T variant="card">Which time is wrong?</T>
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm }}>
               {t.entries.map((e) => (
                 <Chip key={e.id} label={`${e.kind === "break" ? "Break" : "Work"} ${time(e.startedAt, timezone)}`} selected={entryId === e.id} onPress={() => pick(e)} />

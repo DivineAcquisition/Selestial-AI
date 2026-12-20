@@ -7,8 +7,8 @@ import { router } from "expo-router";
 import { useEffect, useState } from "react";
 import { Linking, View } from "react-native";
 
-import { AppHeader, CompanyLine } from "../../../components/AppHeader";
-import { Button, Card, Heading, Notice, Pill, Row, Screen, Skeleton, T, type Tone } from "../../../components/ui";
+import { TabHeader } from "../../../components/AppHeader";
+import { Avatar, Button, Card, Heading, Notice, Pill, Row, Screen, Skeleton, T, type Tone } from "../../../components/ui";
 import { api, type Id } from "../../../lib/convex";
 import { phone } from "../../../lib/format";
 import { askPermission, permission, type PushPermission } from "../../../lib/push";
@@ -16,7 +16,7 @@ import { useCleaner, useMinute, useSession } from "../../../lib/session";
 import { space } from "../../../lib/theme";
 import { openWeb, webAvailable } from "../../../lib/web";
 
-const STATUS: Record<string, [string, Tone]> = { onboarding: ["Getting set up", "accent"], ready: ["Ready for work", "success"], paused: ["Paused", "warning"], suspended: ["Suspended", "danger"], ended: ["Ended", "neutral"] };
+const STATUS: Record<string, [string, Tone]> = { onboarding: ["Getting set up", "info"], ready: ["Ready for work", "success"], paused: ["Paused", "warning"], suspended: ["Suspended", "danger"], ended: ["Ended", "neutral"] };
 
 export default function Profile() {
   const cleaner = useCleaner();
@@ -32,54 +32,58 @@ export default function Profile() {
 
   return (
     <Screen>
-      <AppHeader />
-      <T variant="display" accessibilityRole="header">
-        Profile
-      </T>
-      <CompanyLine />
+      <TabHeader title="Profile" />
       {data === undefined ? (
         <Skeleton lines={4} />
       ) : (
         <>
           <Card>
-            <View style={{ gap: space.xs }}>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
-                <T variant="title" style={{ flex: 1 }}>
-                  {data.name}
+            <View style={{ flexDirection: "row", alignItems: "center", gap: space.md }}>
+              <Avatar name={data.name} size={48} tone="brand" />
+              <View style={{ flex: 1, gap: space.xxs }}>
+                <T variant="section">{data.name}</T>
+                <T variant="support" muted>
+                  {{ employee: "Employee", contractor: "Contractor", subcontractor: "Subcontractor" }[data.engagement]} · {data.company}
                 </T>
-                <Pill label={STATUS[data.status][0]} tone={STATUS[data.status][1]} />
               </View>
-              <T muted>{{ employee: "Employee", contractor: "Contractor", subcontractor: "Subcontractor" }[data.engagement]} · {data.company}</T>
+              <Pill label={STATUS[data.status][0]} tone={STATUS[data.status][1]} />
             </View>
+          </Card>
+          <Card list>
             <Row icon="mail-outline" title={data.email ?? "No email on file"} subtitle="Email" />
             <Row icon="call-outline" title={data.phone ? phone(data.phone) : "No phone on file"} subtitle="Phone" />
-            <T variant="meta" muted>
-              To change these, ask the office or update them in My Work on the web.
-            </T>
           </Card>
+          <T variant="support" faint>
+            To change these, ask the office or update them in My Work on the web.
+          </T>
 
           {data.journey ? (
             <>
-              <Heading>{data.journey.total ? `Getting set up · ${data.journey.finished} of ${data.journey.total}` : "Getting set up"}</Heading>
+              <Heading action={data.journey.total ? <Pill label={`${data.journey.finished} of ${data.journey.total} done`} tone={data.journey.finished === data.journey.total ? "success" : "neutral"} /> : undefined}>Getting set up</Heading>
               <Card>
-                <T variant="bodyStrong">{data.journey.title}</T>
-                <T muted>{data.journey.body}</T>
+                <View style={{ gap: space.xs }}>
+                  <T variant="card">{data.journey.title}</T>
+                  <T variant="support" muted>
+                    {data.journey.body}
+                  </T>
+                </View>
                 {data.journey.steps.map((s) => (
                   <Row
                     key={s.id}
                     icon={s.state === "done" ? "checkmark-circle" : s.locked ? "lock-closed-outline" : "ellipse-outline"}
+                    iconTone={s.state === "done" ? "success" : "neutral"}
                     title={`${s.number}. ${s.title}`}
                     subtitle={[s.stateWords, s.changes ? `Changes asked: ${s.changes}` : null, s.blocksWork ? "Needed before you can work" : null].filter(Boolean).join("\n")}
                     onPress={web && !s.locked ? openMyWork : undefined}
                   />
                 ))}
-                {web ? <Button title="Finish steps on the web" icon="open-outline" variant="secondary" onPress={openMyWork} accessibilityHint="Opens My Work in the browser" /> : null}
+                {web ? <Button title="Finish steps on the web" icon="open-outline" variant="outline" onPress={openMyWork} accessibilityHint="Opens My Work in the browser" /> : null}
               </Card>
             </>
           ) : null}
 
           {data.safetyPhone ? (
-            <Card>
+            <Card list>
               <Row icon="shield-checkmark-outline" title="Safety line" subtitle={phone(data.safetyPhone)} onPress={() => void Linking.openURL(`tel:${data.safetyPhone}`)} />
             </Card>
           ) : null}
@@ -93,9 +97,9 @@ export default function Profile() {
         ) : push === "denied" ? (
           <Row icon="notifications-off-outline" title="Notifications are off" subtitle="Turn them on in the phone's Settings" onPress={() => void Linking.openSettings()} />
         ) : push ? (
-          <Button title="Turn on notifications" icon="notifications-outline" variant="secondary" onPress={() => void askPermission().then(setPush)} />
+          <Button title="Turn on notifications" icon="notifications-outline" variant="outline" onPress={() => void askPermission().then(setPush)} />
         ) : null}
-        {session.contexts.length > 1 ? <Button title="Switch company or role" icon="swap-horizontal" variant="secondary" onPress={() => router.push("/choose")} /> : null}
+        {session.contexts.length > 1 ? <Button title="Switch company or role" icon="swap-horizontal" variant="outline" onPress={() => router.push("/choose")} /> : null}
         <Button title="Sign out" icon="log-out-outline" variant="ghost" onPress={() => void session.signOut()} />
       </Card>
       {cleaner.ended ? <Notice title="Your work with this company has ended" /> : null}

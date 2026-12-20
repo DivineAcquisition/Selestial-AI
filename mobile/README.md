@@ -242,6 +242,12 @@ deployment to allow the seed.
 ## What was verified where
 
 - **Static analysis:** typecheck, lint, Expo doctor (20/20), bundle export for iOS and Android, and the bundle scan.
+- **The look (web render, not a phone):** after the restyle to the workspace's design system, every tab and the visit,
+  decision and notification screens were rendered with react-native-web from a scratch copy whose data hooks return
+  real backend output for the synthetic seed, in light and dark, at 390×844. That checks layout and colour, not
+  native rendering: fonts, shadows and the tab bar on iOS and Android still need a look on a simulator or phone. The
+  sign-in, company chooser, My Work connect, agent chat and text-conversation screens were not rendered (the scratch
+  copy has no sign-in and no seeded conversations); they use the same components.
 - **Unit tests (Jest):** offline rules, push routing, portal-link parsing, and time helpers.
 - **Backend integration (Vitest + convex-test, synthetic data, no network):** the whole two-phone path above runs
   against the real functions, from the seed through the Owner's view of the submitted evidence. Also covered: access

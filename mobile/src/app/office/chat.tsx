@@ -10,12 +10,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, KeyboardAvoidingView, Platform, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-import { Button, Chip, Field, Notice, Pill, T } from "../../components/ui";
+import { Bubble, Button, Chip, Composer, Empty, Notice, Pill, T } from "../../components/ui";
 import { useRun } from "../../components/useRun";
 import { api, type Id } from "../../lib/convex";
 import { time } from "../../lib/format";
 import { useOffice } from "../../lib/session";
-import { radius, space, useTheme } from "../../lib/theme";
+import { space, useTheme } from "../../lib/theme";
 
 type Agent = "sales" | "recruiter" | "dispatch" | "retention" | "quality" | "customer-care" | "marketing" | "prospector";
 
@@ -45,6 +45,8 @@ export default function Chat() {
   const activeRun = thread?.messages.map((m) => m.run).filter(Boolean).at(-1);
   const working = activeRun && (activeRun.status === "queued" || activeRun.status === "running");
 
+  const agentName = available.find((a) => a.agent === agent)?.name ?? agents?.find((a) => a.agent === agent)?.name ?? "Agent";
+
   const submit = () =>
     run("send", async () => {
       if (!agent || !text.trim()) return;
@@ -56,11 +58,13 @@ export default function Chat() {
     });
 
   return (
-    <SafeAreaView edges={["bottom"]} style={{ flex: 1, backgroundColor: theme.color.background }}>
+    <SafeAreaView edges={["bottom"]} style={{ flex: 1, backgroundColor: theme.color.canvas }}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined} keyboardVerticalOffset={90}>
         {!threadId ? (
-          <View style={{ padding: space.xl, gap: space.md }}>
-            <T muted>Who should answer?</T>
+          <View style={{ paddingHorizontal: space.lg, paddingTop: space.lg, gap: space.sm }}>
+            <T variant="supportStrong" muted>
+              Who should answer?
+            </T>
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm }}>
               {available.map((a) => (
                 <Chip key={a.agent} label={a.name} selected={a.agent === agent} onPress={() => setAgent(a.agent)} />
@@ -72,36 +76,51 @@ export default function Chat() {
         <FlatList
           data={thread?.messages ?? []}
           keyExtractor={(m) => m.id}
-          contentContainerStyle={{ padding: space.xl, gap: space.md }}
-          ListEmptyComponent={threadId && thread === undefined ? <T muted>Loading…</T> : <T muted>Ask about today&apos;s visits, coverage, a customer, or what needs doing.</T>}
+          contentContainerStyle={{ padding: space.lg, gap: space.md, flexGrow: 1 }}
+          ListEmptyComponent={threadId && thread === undefined ? <T muted>Loading…</T> : <Empty icon="sparkles-outline" title={agent ? `Ask ${agentName}` : "Ask Selestial"} body="Ask about today's visits, coverage, a customer, or what needs doing. Anything consequential it wants to do comes to you as a decision first." />}
           renderItem={({ item }) => (
-            <View style={{ alignSelf: item.role === "user" ? "flex-end" : "flex-start", maxWidth: "88%", gap: space.xs }}>
-              <View style={{ backgroundColor: item.role === "user" ? theme.color.accent : theme.color.surface, borderRadius: radius.lg, padding: space.md, borderWidth: item.role === "user" ? 0 : 1, borderColor: theme.color.line }}>
-                <T color={item.role === "user" ? theme.color.textOnAccent : undefined}>{item.text}</T>
-              </View>
+            <View style={{ gap: space.sm }}>
+              <Bubble
+                kind={item.role === "user" ? "mine" : "agent"}
+                side={item.role === "user" ? "right" : "left"}
+                sender={item.role === "user" ? null : agentName}
+                footer={
+                  <>
+                    <T variant="meta" faint>
+                      {time(item.createdAt, office.timezone)}
+                    </T>
+                    {item.run && item.run.status !== "done" ? <Pill label={item.run.status.replace(/_/g, " ")} tone={item.run.status === "failed" ? "danger" : "accent"} /> : null}
+                  </>
+                }
+              >
+                {item.text}
+              </Bubble>
               {item.run?.steps
                 .filter((s) => s.approval)
                 .map((s) => (
-                  <Button key={s.id} title={`${s.approval!.status === "pending" ? "Decide: " : ""}${s.approval!.summary}`} variant="secondary" compact onPress={() => router.push(`/office/approval/${s.approval!.id}`)} />
+                  <Button key={s.id} title={`${s.approval!.status === "pending" ? "Decide: " : ""}${s.approval!.summary}`} variant="ai" icon="hand-left-outline" compact onPress={() => router.push(`/office/approval/${s.approval!.id}`)} />
                 ))}
-              {item.run && item.run.status !== "done" ? <Pill label={item.run.status.replace(/_/g, " ")} tone={item.run.status === "failed" ? "danger" : "accent"} /> : null}
-              <T variant="meta" muted>
-                {time(item.createdAt, office.timezone)}
-              </T>
             </View>
           )}
         />
-        <View style={{ padding: space.lg, gap: space.sm, borderTopWidth: 1, borderColor: theme.color.line, backgroundColor: theme.color.surface }}>
-          {error ? <Notice tone="danger" title={error} /> : null}
-          {thread && !thread.available ? <Notice tone="warning" title={thread.why ?? "This agent isn't available right now."} /> : null}
-          <Field label="Message" value={text} onChangeText={setText} multiline placeholder={agent ? `Ask ${available.find((a) => a.agent === agent)?.name ?? "the agent"}…` : "Message"} />
-          <View style={{ flexDirection: "row", gap: space.sm }}>
-            {working && thread ? <Button title="Stop" variant="danger" icon="stop-circle-outline" busy={busy === "stop"} onPress={() => void run("stop", () => stop({ companyId, threadId: thread.id }))} /> : null}
-            <View style={{ flex: 1 }}>
-              <Button title="Send" icon="send" onPress={() => void submit()} busy={busy === "send"} disabled={!agent || !text.trim()} />
-            </View>
-          </View>
-        </View>
+        <Composer
+          label="Message"
+          value={text}
+          onChangeText={setText}
+          onSend={() => void submit()}
+          busy={busy === "send"}
+          disabled={!agent || !text.trim()}
+          placeholder={agent ? `Ask ${agentName}…` : "Message"}
+          above={
+            error || (thread && !thread.available) || (working && thread) ? (
+              <View style={{ gap: space.sm }}>
+                {error ? <Notice tone="danger" title={error} /> : null}
+                {thread && !thread.available ? <Notice tone="warning" title={thread.why ?? "This agent isn't available right now."} /> : null}
+                {working && thread ? <Button title="Stop" compact variant="destructive-outline" icon="stop-circle-outline" busy={busy === "stop"} onPress={() => void run("stop", () => stop({ companyId, threadId: thread.id }))} /> : null}
+              </View>
+            ) : undefined
+          }
+        />
       </KeyboardAvoidingView>
     </SafeAreaView>
   );

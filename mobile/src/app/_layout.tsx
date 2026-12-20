@@ -6,10 +6,15 @@ import { ClerkProvider, useAuth } from "@clerk/expo";
 import { tokenCache } from "@clerk/expo/token-cache";
 import { ConvexReactClient, useConvex, useQuery } from "convex/react";
 import { ConvexProviderWithClerk } from "convex/react-clerk";
+import { Inter_400Regular } from "@expo-google-fonts/inter/400Regular";
+import { Inter_500Medium } from "@expo-google-fonts/inter/500Medium";
+import { Inter_600SemiBold } from "@expo-google-fonts/inter/600SemiBold";
+import { useFonts } from "expo-font";
 import * as Notifications from "expo-notifications";
 import { router, Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useRef } from "react";
+import { ActivityIndicator, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
@@ -21,7 +26,7 @@ import { configureNotifications, registerThisDevice } from "../lib/push";
 import { resolvePush, type PushData } from "../lib/pushRoutes";
 import { contextKey, SessionProvider, useSession } from "../lib/session";
 import { log } from "../lib/telemetry";
-import { useTheme } from "../lib/theme";
+import { font, useTheme } from "../lib/theme";
 
 export { RouteError as ErrorBoundary } from "../components/RouteError";
 
@@ -30,11 +35,17 @@ const convex = problems.length ? null : new ConvexReactClient(CONFIG.convexUrl, 
 
 export default function Root() {
   const theme = useTheme();
+  // Inter, the workspace's typeface, ships inside the app. If it can't load, the system font stands in.
+  const [fontsLoaded, fontError] = useFonts({ [font.regular]: Inter_400Regular, [font.medium]: Inter_500Medium, [font.semibold]: Inter_600SemiBold });
   return (
-    <GestureHandlerRootView style={{ flex: 1, backgroundColor: theme.color.background }}>
+    <GestureHandlerRootView style={{ flex: 1, backgroundColor: theme.color.canvas }}>
       <SafeAreaProvider>
         <StatusBar style={theme.dark ? "light" : "dark"} />
-        {!convex ? (
+        {!fontsLoaded && !fontError ? (
+          <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }} accessibilityLabel="Loading">
+            <ActivityIndicator color={theme.color.brand} />
+          </View>
+        ) : !convex ? (
           <ConfigProblem problems={problems} />
         ) : (
           <ClerkProvider publishableKey={CONFIG.clerkKey} tokenCache={tokenCache}>

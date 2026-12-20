@@ -8,7 +8,7 @@ import { useMutation } from "convex/react";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 
-import { Button, Field, Notice, Screen, T } from "../components/ui";
+import { Button, Field, Notice, PageHeader, Screen } from "../components/ui";
 import { useRun } from "../components/useRun";
 import { api } from "../lib/convex";
 import { portalToken } from "../lib/portalLink";
@@ -60,10 +60,7 @@ export default function Connect() {
 
   return (
     <Screen edges={["top", "bottom"]}>
-      <T variant="display" accessibilityRole="header">
-        Connect My Work
-      </T>
-      <T muted>Use the portal link your company sent you. Your sign-in ({email ?? "this account"}) must use the same email the company has for you, or confirm a code on the portal page first.</T>
+      <PageHeader title="Connect My Work" lead={`Use the portal link your company sent you. Your sign-in (${email ?? "this account"}) must use the same email the company has for you, or confirm a code on the portal page first.`} />
       {connectedTo ? <Notice tone="success" title="Connected" body="Opening My Work…" /> : null}
       {error || linkProblem ? <Notice tone="danger" title={(error ?? linkProblem)!} /> : null}
       {!fromLink && !connectedTo ? (
@@ -71,7 +68,7 @@ export default function Connect() {
           <Field label="Portal link" value={pasted} onChangeText={takePasted} autoCapitalize="none" autoCorrect={false} placeholder="https://…/c/portal/…" />
           <Button
             title="Paste from clipboard"
-            variant="secondary"
+            variant="outline"
             icon="clipboard-outline"
             onPress={() =>
               void Clipboard.getStringAsync().then((value) => {

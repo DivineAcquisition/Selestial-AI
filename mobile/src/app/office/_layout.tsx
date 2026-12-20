@@ -2,6 +2,7 @@ import { Stack } from "expo-router";
 
 import { useSession } from "../../lib/session";
 import { useTheme } from "../../lib/theme";
+import { stackOptions } from "../../components/navigation";
 
 export { RouteError as ErrorBoundary } from "../../components/RouteError";
 
@@ -10,7 +11,7 @@ export default function OfficeLayout() {
   const { active } = useSession();
   const theme = useTheme();
   return (
-    <Stack key={active?.companyId ?? "none"} screenOptions={{ headerShown: true, headerTintColor: theme.color.accent, headerStyle: { backgroundColor: theme.color.background }, headerTitleStyle: { color: theme.color.text }, headerShadowVisible: false, headerBackButtonDisplayMode: "minimal" }}>
+    <Stack key={active?.companyId ?? "none"} screenOptions={stackOptions(theme)}>
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
       <Stack.Screen name="job/[jobId]" options={{ title: "Visit" }} />
       <Stack.Screen name="approval/[approvalId]" options={{ title: "Decision" }} />

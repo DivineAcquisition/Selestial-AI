@@ -7,8 +7,8 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useMemo, useState } from "react";
 import { ScrollView, View } from "react-native";
 
-import { AppHeader } from "../../../components/AppHeader";
-import { Card, Chip, Empty, Pill, Row, Screen, Skeleton, T } from "../../../components/ui";
+import { TabHeader } from "../../../components/AppHeader";
+import { Card, Chip, Empty, Pill, Row, Screen, Skeleton } from "../../../components/ui";
 import { api, type Id } from "../../../lib/convex";
 import { addDays, day as dayWords, startOfDay, timeRange } from "../../../lib/format";
 import { useMinute, useOffice } from "../../../lib/session";
@@ -59,16 +59,13 @@ export default function Jobs() {
 
   return (
     <Screen>
-      <AppHeader />
-      <T variant="display" accessibilityRole="header">
-        Jobs
-      </T>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm }}>
+      <TabHeader title="Jobs" lead={data ? `${data.visits.length} ${data.visits.length === 1 ? "visit" : "visits"} · ${selected === today ? "today" : dayWords(selected, tz)}` : null} />
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -space.lg }} contentContainerStyle={{ gap: space.sm, paddingHorizontal: space.lg }}>
         {days.map((d) => (
           <Chip key={d} label={d === today ? "Today" : dayWords(d, tz)} selected={d === selected} onPress={() => setSelected(d)} />
         ))}
       </ScrollView>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm }}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -space.lg, marginTop: -space.sm }} contentContainerStyle={{ gap: space.sm, paddingHorizontal: space.lg }}>
         {FILTERS.map((f) => (
           <Chip key={f.id} label={f.label} selected={f.id === filter} onPress={() => setFilter(f.id)} />
         ))}
@@ -80,7 +77,7 @@ export default function Jobs() {
           <Empty icon="calendar-clear-outline" title={filter === "all" ? "No visits this day" : "No visits match"} body={filter === "all" ? "Visits booked for this day show up here." : "Try another filter."} />
         </Card>
       ) : (
-        <Card>
+        <Card list>
           {visits.map((v) => {
             const [assignment, aTone] = words(ASSIGNMENT_WORDS, v.field.dims.assignment);
             const [execution, eTone] = words(EXECUTION_WORDS, v.field.dims.execution);

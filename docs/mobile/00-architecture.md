@@ -42,6 +42,20 @@ Mobile tables are included in company deletion and data export.
 
 ## The app
 
+- **Look** (`src/lib/theme.ts`, `src/components/ui.tsx`, `src/components/navigation.tsx`):
+  - The workspace's design system (`docs/design-system/`), not a separate mobile style. Colour roles for light and
+    dark are the values in `src/app/globals.css`; type is Inter on the web's scale (page 26, section 18, card 16,
+    body 15, ui 14, support 13, meta 12), shipped in the app (Regular, Medium and SemiBold only).
+  - Radii 8 (buttons, fields, chips), 6 (badges), 11 (rows, notices) and 14 (cards). Cards are white with a quiet
+    edge and the smallest shadow; lists inside them run edge to edge with hairlines.
+  - One filled violet action per view; `outline` is the usual second action; `ai` (pale lavender) for asking an
+    agent; `destructive` and `destructive-outline` for giving something up. Pressed states are neutral.
+  - Status is a square soft badge in words. Lavender (`accent`) is kept for what waits on a decision and for agent
+    work; work under way is `info`. Counts are 20pt lavender squares. Filter chips are outlined, Soft Lavender with
+    a violet edge when chosen. No rounded pills.
+  - Conversations follow the web inbox: a person's reply in Deep Plum, an agent's or Selestial's in Soft Lavender with
+    the sender named, incoming on the neutral fill, internal notes warm with a lock. The composer is 16pt.
+  - Every tap target reaches 44pt (compact controls use hit slop).
 - **Session** (`src/lib/session.tsx`):
   - Reads the contexts, restores the last choice per person from secure storage, and notices when the open context is
     gone.

@@ -8,9 +8,9 @@ import { router } from "expo-router";
 import { useState } from "react";
 import { Alert, View } from "react-native";
 
-import { AppHeader } from "../../../components/AppHeader";
+import { TabHeader } from "../../../components/AppHeader";
 import { VisitRow } from "../../../components/cleaner";
-import { Button, Card, Chip, Divider, Empty, Heading, Notice, OfflineBanner, Pill, Row, Screen, Skeleton, T } from "../../../components/ui";
+import { Button, Card, Chip, Detail, Divider, Empty, Heading, Notice, OfflineBanner, Pill, Row, Screen, Skeleton, T } from "../../../components/ui";
 import { useRun } from "../../../components/useRun";
 import { api, type Id } from "../../../lib/convex";
 import { duration, relative } from "../../../lib/format";
@@ -24,7 +24,7 @@ const VIEWS = [
   { key: "past", label: "Past" },
 ] as const;
 
-const CORRECTION_WORDS = { pending: ["Waiting for the office", "accent"], approved: ["Approved", "success"], declined: ["Declined", "danger"], withdrawn: ["Withdrawn", "neutral"] } as const;
+const CORRECTION_WORDS = { pending: ["Waiting for the office", "info"], approved: ["Approved", "success"], declined: ["Declined", "danger"], withdrawn: ["Withdrawn", "neutral"] } as const;
 
 export default function Schedule() {
   const cleaner = useCleaner();
@@ -60,10 +60,7 @@ export default function Schedule() {
 
   return (
     <Screen>
-      <AppHeader />
-      <T variant="display" accessibilityRole="header">
-        Schedule
-      </T>
+      <TabHeader title="Schedule" />
       {!online ? <OfflineBanner /> : null}
       {error ? <Notice tone="danger" title={error} /> : null}
       {result ? <Notice tone="success" title={result} /> : null}
@@ -72,7 +69,7 @@ export default function Schedule() {
         <Skeleton lines={4} />
       ) : (
         <>
-          <Heading>Offers</Heading>
+          <Heading count={home.offers.length}>Offers</Heading>
           {home.offers.length === 0 ? (
             <Card>
               <Empty icon="mail-open-outline" title="No offers right now" body="When the office offers you a visit, it shows up here." />
@@ -80,36 +77,38 @@ export default function Schedule() {
           ) : (
             home.offers.map((o) => (
               <Card key={o.assignmentId}>
-                <View style={{ gap: space.xs }}>
+                <View style={{ gap: space.sm }}>
                   <View style={{ flexDirection: "row", gap: space.sm, alignItems: "center", flexWrap: "wrap" }}>
-                    <T variant="bodyStrong">{o.serviceType}</T>
+                    <Pill label={`Answer ${o.respondByWords}`} tone="accent" icon="time-outline" />
                     {o.backup ? <Pill label="Backup" tone="warning" /> : null}
-                    <Pill label={`Answer ${o.respondByWords}`} tone="accent" />
                   </View>
-                  <T>{[o.when, o.duration].join(" · ")}</T>
-                  <T muted>{[...o.place, o.area].filter(Boolean).join(" · ")}</T>
-                  <T variant="meta" muted>
-                    {o.role} · estimated pay {o.estimatedPay}
-                  </T>
+                  <T variant="section">{o.serviceType}</T>
+                  <View style={{ gap: space.xs }}>
+                    <Detail icon="calendar-clear-outline">{[o.when, o.duration].join(" · ")}</Detail>
+                    {o.area ? <Detail icon="location-outline">{o.area}</Detail> : null}
+                    {o.place.length ? <Detail icon="home-outline">{o.place.join(" · ")}</Detail> : null}
+                    <Detail icon="wallet-outline">{`${o.role} · estimated pay ${o.estimatedPay}`}</Detail>
+                  </View>
                 </View>
-                <View style={{ flexDirection: "row", gap: space.sm, marginTop: space.md }}>
+                <View style={{ flexDirection: "row", gap: space.sm }}>
                   <View style={{ flex: 1 }}>
                     <Button title="Accept" icon="checkmark" onPress={() => void respond(o.assignmentId, true)} busy={busy === `accept:${o.assignmentId}`} disabled={!online || cleaner.ended} accessibilityHint={online ? undefined : "Needs a connection"} />
                   </View>
                   <View style={{ flex: 1 }}>
-                    <Button title="Decline" variant="secondary" onPress={() => confirmDecline(o.assignmentId)} busy={busy === `decline:${o.assignmentId}`} disabled={!online} />
+                    <Button title="Decline" variant="outline" onPress={() => confirmDecline(o.assignmentId)} busy={busy === `decline:${o.assignmentId}`} disabled={!online} />
                   </View>
                 </View>
               </Card>
             ))
           )}
 
-          <View style={{ flexDirection: "row", gap: space.sm }}>
+          <Heading>Visits</Heading>
+          <View style={{ flexDirection: "row", gap: space.sm, marginTop: -space.xs }}>
             {VIEWS.map((v) => (
-              <Chip key={v.key} label={`${v.label}${home[v.key].length ? ` ${home[v.key].length}` : ""}`} selected={view === v.key} onPress={() => setView(v.key)} />
+              <Chip key={v.key} label={v.label} count={home[v.key].length || undefined} selected={view === v.key} onPress={() => setView(v.key)} />
             ))}
           </View>
-          <Card>
+          <Card list={list.length > 0}>
             {list.length === 0 ? <Empty icon="calendar-clear-outline" title={`No ${VIEWS.find((v) => v.key === view)?.label.toLowerCase()} visits`} /> : list.map((v) => <VisitRow key={v.assignmentId} visit={v} />)}
           </Card>
 
@@ -122,15 +121,16 @@ export default function Schedule() {
                     {index > 0 ? <Divider /> : null}
                     <Row
                       icon={t.flagged ? "alert-circle-outline" : "time-outline"}
+                      iconTone={t.flagged ? "warning" : "neutral"}
                       title={t.when ?? "Visit"}
                       subtitle={`${duration(t.netMinutes)} worked${t.breakMinutes ? ` · ${duration(t.breakMinutes)} break` : ""}${t.open ? " · still checked in" : ""}${t.flagged ? " · needs a look" : ""}`}
                       onPress={() => router.push(`/cleaner/visit/${t.assignmentId}`)}
                     />
                     {t.corrections.map((c) => (
-                      <View key={c.id} style={{ flexDirection: "row", alignItems: "center", gap: space.sm, paddingLeft: space.xl }}>
+                      <View key={c.id} style={{ flexDirection: "row", alignItems: "center", gap: space.sm, paddingLeft: 44, paddingBottom: space.xs }}>
                         <View style={{ flex: 1, gap: 2 }}>
-                          <T variant="meta">{c.reason}</T>
-                          <T variant="meta" muted>
+                          <T variant="support">{c.reason}</T>
+                          <T variant="support" muted>
                             {relative(c.at, now)}
                             {c.note ? ` · ${c.note}` : ""}
                           </T>

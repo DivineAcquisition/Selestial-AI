@@ -8,7 +8,7 @@ import { useEffect, useState } from "react";
 import { Linking } from "react-native";
 
 import { useNotices } from "../components/useNotices";
-import { Button, Card, Empty, Heading, Notice, Row, Screen, Skeleton } from "../components/ui";
+import { Button, Card, Empty, Notice, PageHeader, Row, Screen, Skeleton } from "../components/ui";
 import { relative } from "../lib/format";
 import { askPermission, permission, registerThisDevice, type PushPermission } from "../lib/push";
 import { hrefFor, parseTarget } from "../lib/pushRoutes";
@@ -43,7 +43,7 @@ export default function Notifications() {
 
   return (
     <Screen edges={["top", "bottom"]}>
-      <Heading action={<Button title="Done" variant="ghost" compact onPress={() => router.back()} />}>Notifications</Heading>
+      <PageHeader title="Notifications" lead={data && data.unread > 0 ? `${data.unread} unread` : null} action={<Button title="Done" variant="ghost" compact onPress={() => router.back()} />} />
       {status && status !== "granted" ? (
         <Notice
           tone="accent"
@@ -61,8 +61,8 @@ export default function Notifications() {
         </Card>
       ) : (
         <>
-          {data.unread > 0 ? <Button title={`Mark all ${data.unread} read`} variant="ghost" compact onPress={() => void markAll()} /> : null}
-          <Card>
+          {data.unread > 0 ? <Button title="Mark all read" icon="checkmark-done-outline" variant="outline" compact onPress={() => void markAll()} /> : null}
+          <Card list>
             {data.notices.map((notice) => {
               const target = parseTarget(notice.target);
               return (
@@ -71,7 +71,9 @@ export default function Notifications() {
                   icon={KIND_ICON[notice.kind]}
                   title={notice.title}
                   subtitle={notice.body}
-                  meta={`${notice.read ? "" : "● "}${relative(notice.at, now)}`}
+                  iconTone={notice.kind === "urgent_issue" ? "danger" : notice.kind === "approval" ? "accent" : "neutral"}
+                  meta={relative(notice.at, now)}
+                  unread={!notice.read}
                   onPress={() => {
                     if (!notice.read) void markRead(notice.id);
                     if (target) router.push(hrefFor(target) as never);

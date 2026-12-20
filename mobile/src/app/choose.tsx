@@ -4,7 +4,7 @@
  */
 import { router } from "expo-router";
 
-import { Button, Card, Empty, Notice, Row, Screen, T } from "../components/ui";
+import { Avatar, Button, Card, Empty, Notice, PageHeader, Pill, Row, Screen } from "../components/ui";
 import { useSession, contextKey, type MobileContext } from "../lib/session";
 
 const ROLE = { owner: "Owner", manager: "Manager", office: "Office" } as const;
@@ -23,10 +23,7 @@ export default function Choose() {
   };
   return (
     <Screen edges={["top", "bottom"]}>
-      <T variant="display" accessibilityRole="header">
-        {active ? "Switch" : "Where to?"}
-      </T>
-      <T muted>{[name, email].filter(Boolean).join(" · ")}</T>
+      <PageHeader title={active ? "Switch" : "Where to?"} lead={[name, email].filter(Boolean).join(" · ")} />
       {lost ? <Notice tone="warning" title={lost} body="Anything this phone was holding for it has been removed." /> : null}
       {contexts.length === 0 ? (
         <Card>
@@ -38,21 +35,21 @@ export default function Choose() {
           />
         </Card>
       ) : (
-        <Card>
+        <Card list>
           {contexts.map((ctx) => (
             <Row
               key={contextKey(ctx)}
-              icon={ctx.kind === "cleaner" ? "sparkles-outline" : "business-outline"}
+              leading={<Avatar name={ctx.company} size={36} tone={active && contextKey(active) === contextKey(ctx) ? "brand" : "neutral"} />}
               title={ctx.company}
               subtitle={describe(ctx)}
-              meta={active && contextKey(active) === contextKey(ctx) ? "Open" : null}
+              right={active && contextKey(active) === contextKey(ctx) ? <Pill label="Open" tone="accent" /> : undefined}
               onPress={() => void pick(ctx)}
             />
           ))}
         </Card>
       )}
       {contexts.length > 0 ? <Button title="Connect another My Work link" variant="ghost" onPress={() => router.push("/connect")} /> : null}
-      <Button title="Sign out" variant="secondary" icon="log-out-outline" onPress={() => void signOut()} />
+      <Button title="Sign out" variant="ghost" icon="log-out-outline" onPress={() => void signOut()} />
     </Screen>
   );
 }
