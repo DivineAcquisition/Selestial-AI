@@ -98,3 +98,16 @@ export function duration(minutes: number): string {
   const m = Math.round(minutes % 60);
   return h ? `${h} h${m ? ` ${m} min` : ""}` : `${m} min`;
 }
+
+/** "Dec 2" from a "YYYY-MM-DD" date key (a calendar date, so no timezone shift). */
+export function shortDate(key: string): string {
+  const [y, m, d] = key.split("-").map(Number);
+  if (!y || !m || !d) return key;
+  return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: y === new Date().getFullYear() ? undefined : "numeric", timeZone: "UTC" }).format(Date.UTC(y, m - 1, d));
+}
+
+/** "(212) 555-0142" for a US number in E.164; anything else as stored. */
+export function phone(value: string): string {
+  const us = /^\+1(\d{3})(\d{3})(\d{4})$/.exec(value);
+  return us ? `(${us[1]}) ${us[2]}-${us[3]}` : value;
+}

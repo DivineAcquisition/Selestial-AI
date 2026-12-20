@@ -10,6 +10,7 @@ import { Linking, View } from "react-native";
 import { AppHeader, CompanyLine } from "../../../components/AppHeader";
 import { Button, Card, Heading, Notice, Pill, Row, Screen, Skeleton, T, type Tone } from "../../../components/ui";
 import { api, type Id } from "../../../lib/convex";
+import { phone } from "../../../lib/format";
 import { askPermission, permission, type PushPermission } from "../../../lib/push";
 import { useCleaner, useMinute, useSession } from "../../../lib/session";
 import { space } from "../../../lib/theme";
@@ -51,7 +52,7 @@ export default function Profile() {
               <T muted>{{ employee: "Employee", contractor: "Contractor", subcontractor: "Subcontractor" }[data.engagement]} · {data.company}</T>
             </View>
             <Row icon="mail-outline" title={data.email ?? "No email on file"} subtitle="Email" />
-            <Row icon="call-outline" title={data.phone ?? "No phone on file"} subtitle="Phone" />
+            <Row icon="call-outline" title={data.phone ? phone(data.phone) : "No phone on file"} subtitle="Phone" />
             <T variant="meta" muted>
               To change these, ask the office or update them in My Work on the web.
             </T>
@@ -59,9 +60,7 @@ export default function Profile() {
 
           {data.journey ? (
             <>
-              <Heading>
-                Getting set up · {data.journey.finished} of {data.journey.total}
-              </Heading>
+              <Heading>{data.journey.total ? `Getting set up · ${data.journey.finished} of ${data.journey.total}` : "Getting set up"}</Heading>
               <Card>
                 <T variant="bodyStrong">{data.journey.title}</T>
                 <T muted>{data.journey.body}</T>
@@ -81,7 +80,7 @@ export default function Profile() {
 
           {data.safetyPhone ? (
             <Card>
-              <Row icon="shield-checkmark-outline" title="Safety line" subtitle={data.safetyPhone} onPress={() => void Linking.openURL(`tel:${data.safetyPhone}`)} />
+              <Row icon="shield-checkmark-outline" title="Safety line" subtitle={phone(data.safetyPhone)} onPress={() => void Linking.openURL(`tel:${data.safetyPhone}`)} />
             </Card>
           ) : null}
         </>

@@ -9,7 +9,7 @@ import { View } from "react-native";
 import { AppHeader } from "../../../components/AppHeader";
 import { Card, Divider, Empty, Heading, HeroCard, Notice, Pill, Row, Screen, Skeleton, Stat, T, type Tone } from "../../../components/ui";
 import { api, type Id } from "../../../lib/convex";
-import { money } from "../../../lib/format";
+import { money, shortDate } from "../../../lib/format";
 import { useCleaner, useMinute } from "../../../lib/session";
 import { space, useTheme } from "../../../lib/theme";
 
@@ -34,7 +34,7 @@ export default function Earnings() {
           <HeroCard>
             <View style={{ gap: space.sm }}>
               <T variant="metaStrong" color={theme.color.textOnAccent}>
-                Earned · {data.from} – {data.to}
+                Earned · {shortDate(data.from)} – {shortDate(data.to)}
               </T>
               <T variant="money" color={theme.color.textOnAccent}>
                 {money(data.totals.earnedCents)}
