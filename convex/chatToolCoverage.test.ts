@@ -108,9 +108,8 @@ describe("Company Chat tools are classified", () => {
     const offered = toolsFor("owner", { plan: "essentials" }).map((tool) => tool.name);
     for (const tools of Object.values(lanes)) for (const tool of tools) expect(offered, tool.name).not.toContain(tool.name);
     for (const tools of Object.values(lanes)) for (const tool of tools) expect(specialistBlock({ plan: "essentials" }, tool), tool.name).not.toBeNull();
-    // Operate gets Retention, Care, Marketing and (since its general release) Prospector; Quality stays Expand's.
+    // Operate gets Retention, Care, Marketing, Prospector (since its general release) and Quality (December 19, 2026).
     const operate = toolsFor("owner", { plan: "operate" }).map((tool) => tool.name);
-    for (const tool of [...RETENTION_TOOLS, ...CARE_TOOLS, ...MARKETING_TOOLS, ...PROSPECTOR_TOOLS]) expect(operate, tool.name).toContain(tool.name);
-    for (const tool of QUALITY_TOOLS) expect(operate, tool.name).not.toContain(tool.name);
+    for (const tool of [...RETENTION_TOOLS, ...CARE_TOOLS, ...MARKETING_TOOLS, ...PROSPECTOR_TOOLS, ...QUALITY_TOOLS]) expect(operate, tool.name).toContain(tool.name);
   });
 });

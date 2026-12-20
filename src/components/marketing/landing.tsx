@@ -128,7 +128,7 @@ function WorksWith() {
 /** The early-user bonus agent, beside the plan it comes with, only while the backend offers the early price. */
 function BonusNote({ pricing }: { pricing: PricingView }) {
   const early = pricing.cards.some((card) => card.offer?.kind === "early");
-  if (!early || BONUS_AGENTS.length === 0) return null;
+  if (!early || BONUS_AGENTS.length === 0 || !HERO.badge) return null;
   const agent = BONUS_AGENTS[0];
   return (
     <p className="mt-6 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-[#4d4862]">

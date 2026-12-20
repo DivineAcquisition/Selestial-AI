@@ -71,13 +71,19 @@ export const HERO = {
   primaryCta: PRIMARY_CTA.short,
   primaryNote: "Bring a real job or quote.",
   secondaryCta: "Try the demo",
-  /** The early-user bonus agent, from the billing catalog. Shown beside the plan it comes with, not in the hero. */
-  badge: {
-    label: "Early-user bonus",
-    text: `${agentDisplayName(BONUS_AGENTS[0])} reviews each finished visit’s checklist and photos`,
-    short: `${agentDisplayName(BONUS_AGENTS[0])} reviews job photos`,
-    href: `/agents/${BONUS_AGENTS[0]}`,
-  },
+  /**
+   * The early-user bonus agent, from the billing catalog. Shown beside the plan it comes with, not in the hero. Null when
+   * the plan on sale already includes every bonus agent (Quality joined Operate on December 19, 2026), so nothing is
+   * promised as a bonus that every buyer gets anyway.
+   */
+  badge: BONUS_AGENTS.length
+    ? {
+        label: "Early-user bonus",
+        text: `${agentDisplayName(BONUS_AGENTS[0])} reviews each finished visit’s checklist and photos`,
+        short: `${agentDisplayName(BONUS_AGENTS[0])} reviews job photos`,
+        href: `/agents/${BONUS_AGENTS[0]}`,
+      }
+    : null,
   /**
    * Cleaning companies that run on Selestial, named at the Owner's direction (December 11, 2026).
    * Each logo is the company's own: Bay Area Cleaning Pros' from its site's header, NovaraCleaning's from its owner.
@@ -517,12 +523,15 @@ export const PRICING = {
         note: `For the first ${PLAN_FACTS.early.places} companies. While places last.`,
       },
       tagline: "Early-user plan",
-      bonus: {
-        id: BONUS_AGENTS[0],
-        name: bonusNames[0],
-        title: "Early-user bonus",
-        does: "Reviews each finished visit’s checklist and photos against your standard and asks the cleaner for anything missing. Yours to keep after the 12 months.",
-      },
+      // No bonus while the plan on sale includes every bonus agent (Quality joined Operate on December 19, 2026).
+      bonus: BONUS_AGENTS.length
+        ? {
+            id: BONUS_AGENTS[0],
+            name: bonusNames[0],
+            title: "Early-user bonus",
+            does: "Reviews each finished visit’s checklist and photos against your standard and asks the cleaner for anything missing. Yours to keep after the 12 months.",
+          }
+        : null,
       agents: INCLUDED_AGENTS.map((id) => ({ id, does: AGENT_SUMMARY[id].does })),
       platform: [
         "Booking pages for your website, priced from your own services",
@@ -542,7 +551,7 @@ export const PRICING = {
   faqs: [
     {
       q: "Which agents are included?",
-      a: `Operate includes ${listNames(includedNames)}, all released today. Early users on the ${PLAN_FACTS.early.price} price also get ${listNames(bonusNames)} at no extra cost, and keep it after the ${PLAN_FACTS.early.months} months. Onboarding new cleaners to readiness is part of Recruiter, and staffing their visits is part of Dispatch. Marketing prepares campaigns and posts for your approval, and ads spend only inside an ad-spend authorization you give.`,
+      a: `Operate includes ${listNames(includedNames)}, all released today. ${bonusNames.length ? `Early users on the ${PLAN_FACTS.early.price} price also get ${listNames(bonusNames)} at no extra cost, and keep it after the ${PLAN_FACTS.early.months} months. ` : ""}Onboarding new cleaners to readiness is part of Recruiter, and staffing their visits is part of Dispatch. Marketing prepares campaigns and posts for your approval, and ads spend only inside an ad-spend authorization you give.`,
     },
     { q: "Can I change plans later?", a: "Yes. Moving up takes effect straight away: you see what is due today, worked out by our billing provider for the rest of your month, before you pay. Moving down takes effect at your next renewal, and you see exactly what changes first." },
     { q: "What if my team is bigger than a plan allows?", a: "Each plan supports a number of office users and active cleaners. If you choose a plan while over its allowance, you pick who stays active. Nobody is deleted: their records, history and documents stay, and you can make them active again on a larger plan." },
@@ -660,7 +669,7 @@ export const FOOTER = {
   name: "Selestial",
   tagline: TAGLINE,
   note: "Product pictures on this site are examples with fictional names, figures and records.",
-  availability: `${PLAN_FACTS.name} includes ${listNames(includedNames)}. ${listNames(bonusNames)} ${bonusNames.length === 1 ? "is" : "are"} included for early users.`,
+  availability: `${PLAN_FACTS.name} includes ${listNames(includedNames)}.${bonusNames.length ? ` ${listNames(bonusNames)} ${bonusNames.length === 1 ? "is" : "are"} included for early users.` : ""}`,
 } as const;
 
 /** The agents as the "How the agents actually work" ads show them (src/components/app/billing/agent-card.tsx). */

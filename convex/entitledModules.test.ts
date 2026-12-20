@@ -77,12 +77,12 @@ const WRITES = {
   prospector: (s: Awaited<ReturnType<typeof onPlan>>) => s.as.mutation(api.prospector.start, { companyId: s.companyId }),
 } as const;
 
-/** Written out by hand: which plans may change each workspace's records today. Prospector is released on Operate and Expand. */
+/** Written out by hand: which plans may change each workspace's records today. Prospector and Quality are on Operate and Expand. */
 const EXPECTED: Record<keyof typeof WRITES, Record<Plan, boolean>> = {
   retention: { recruiter: false, essentials: false, operate: true, expand: true },
   care: { recruiter: false, essentials: false, operate: true, expand: true },
-  quality: { recruiter: false, essentials: false, operate: false, expand: true },
-  qualityComms: { recruiter: false, essentials: false, operate: false, expand: true },
+  quality: { recruiter: false, essentials: false, operate: true, expand: true },
+  qualityComms: { recruiter: false, essentials: false, operate: true, expand: true },
   marketing: { recruiter: false, essentials: false, operate: true, expand: true },
   googleAds: { recruiter: false, essentials: false, operate: true, expand: true },
   creative: { recruiter: false, essentials: false, operate: true, expand: true },
