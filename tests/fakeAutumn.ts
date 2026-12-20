@@ -64,6 +64,8 @@ export function fakeAutumn() {
     refuseOnce: [] as string[],
     /** Purchases sent to the payment page and not paid yet, by customer. */
     checkouts: new Map<string, Record<string, unknown>>(),
+    /** Client secrets of Checkout Sessions made for Stripe's embedded form (attach with redirect_mode "elements"). */
+    formSecrets: [] as string[],
     calls: [] as { path: string; body: Record<string, unknown>; key: string | null }[],
     /** Balance history entries; null answers 404, as for a customer without history yet. */
     ledger: null as unknown[] | null,
@@ -321,6 +323,12 @@ export function fakeAutumn() {
         // A free plan needs no card; a card-required trial does, like any paid plan.
         if (!customer.cardOnFile && prices[(body.plan_id as PlanId)] !== 0) {
           state.checkouts.set(customerId, body);
+          // redirect_mode "elements": Autumn makes the Checkout Session for Stripe's embedded form and returns its client secret.
+          if (body.redirect_mode === "elements") {
+            const secret = `cs_test_fakeform${state.formSecrets.length + 1}_secret_abc123`;
+            state.formSecrets.push(secret);
+            return json(200, { customer_id: customerId, payment_url: null, client_secret: secret });
+          }
           return json(200, { customer_id: customerId, payment_url: "https://checkout.stripe.test/session", required_action: { code: "payment_method_required", reason: "Add a card." } });
         }
         return json(200, purchase(customer, body));

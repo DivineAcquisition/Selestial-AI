@@ -135,7 +135,13 @@ export const KEY_CHECKS: readonly Check[] = [
       const result = await read(f, "Stripe", "https://api.stripe.com/v1/balance", { Authorization: `Bearer ${secret}` });
       if (result.state !== "passed") return result;
       if (!publishable) return warn(`Stripe accepted the ${live ? "live" : "test"} secret key, but STRIPE_PUBLISHABLE_KEY isn't set, so the pay page can't take cards.`);
-      return mismatch ? fail(`Stripe accepted the secret key, but STRIPE_PUBLISHABLE_KEY is a ${live ? "test" : "live"} key while the secret is ${live ? "live" : "test"}. Both must be the same mode.`) : pass(`Stripe accepted the ${live ? "live" : "test"} secret key (read only), and the publishable key is the same mode.`);
+      if (mismatch) return fail(`Stripe accepted the secret key, but STRIPE_PUBLISHABLE_KEY is a ${live ? "test" : "live"} key while the secret is ${live ? "live" : "test"}. Both must be the same mode.`);
+      // Autumn charges through this same Stripe account: its sandbox goes with Stripe's test mode, its live key with live.
+      // In-app card forms stay off while they differ (lib/billing/card.ts cardReadable), so say why.
+      const autumn = val(env, "AUTUMN_SECRET_KEY");
+      const autumnLive = autumn ? /^am_sk_live_/.test(autumn) : null;
+      if (autumnLive !== null && /^am_sk_(live|test)_/.test(autumn!) && autumnLive !== live) return warn(`Stripe's keys are ${live ? "live" : "test"} keys, but AUTUMN_SECRET_KEY is Autumn's ${autumnLive ? "live" : "sandbox"} key. In-app card forms stay off until both are the same mode.`);
+      return pass(`Stripe accepted the ${live ? "live" : "test"} secret key (read only), and the publishable key is the same mode.`);
     },
   },
   {

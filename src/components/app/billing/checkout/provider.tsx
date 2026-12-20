@@ -103,7 +103,7 @@ export function BuyCreditsButton({ origin, pack, children = "Buy credits", varia
   );
 }
 
-const STATE_WORDS: Record<string, string> = { submitting: "Processing payment", bank_action: "Your bank needs confirmation", checking: "Checking payment", paid_pending: "Payment received, updating" };
+const STATE_WORDS: Record<string, string> = { submitting: "Processing payment", pay_form: "Waiting for your card details", bank_action: "Your bank needs confirmation", checking: "Checking payment", paid_pending: "Payment received, updating" };
 
 /**
  * Purchases where money may be moving, even when their dialog was closed. Shown on Billing and Usage so the Owner checks

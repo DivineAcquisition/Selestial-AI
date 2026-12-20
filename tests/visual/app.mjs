@@ -46,6 +46,8 @@ await build({
       { find: /^next\/link$/, replacement: path.join(mocks, "next-link.tsx") },
       { find: /^next\/image$/, replacement: path.join(mocks, "next-image.tsx") },
       { find: /^@clerk\/nextjs$/, replacement: path.join(here, "mocks/clerk.tsx") },
+      { find: /^@stripe\/react-stripe-js\/checkout$/, replacement: path.join(here, "mocks/stripe-checkout.tsx") },
+      { find: /^@stripe\/stripe-js\/pure$/, replacement: path.join(here, "mocks/stripe-pure.ts") },
     ],
   },
   build: { outDir: out, emptyOutDir: false, minify: false, sourcemap: false, rollupOptions: { input: path.join(here, "app-entry.tsx"), output: { entryFileNames: "app.js", format: "es" } } },
@@ -153,6 +155,8 @@ const SCREENS = [
   ["checkout-paid", "/app/settings/billing", "checkout-paid", "tab=usage"],
   ["checkout-done", "/app/settings/billing", "checkout-done", "tab=usage"],
   ["checkout-failed", "/app/settings/billing", "checkout-failed", "tab=usage"],
+  ["checkout-form-choice", "/app/settings/billing", "checkout-form-choice", "tab=usage"],
+  ["checkout-form", "/app/settings/billing", "checkout-form", "tab=usage"],
   // The Inbox (made-up records in ./inbox-fixture.ts): the list on its own, a text conversation with a draft to OK,
   // one with a failed send, an unknown number, a blocked provider, and business email.
   ["inbox-list", "/app/inbox", "inbox"],

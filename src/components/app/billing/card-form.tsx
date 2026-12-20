@@ -29,6 +29,8 @@ const variables = { colorPrimary: "#6838ef", borderRadius: "10px", fontFamily: "
 /* Stripe's card fields follow the workspace theme: its night theme in dark, so they don't sit as a white box. */
 const appearance = { theme: "stripe" as const, variables };
 const darkAppearance = { theme: "night" as const, variables };
+/** The same look for every Stripe form in the app: the card form here and the checkout's payment form. */
+export const stripeAppearance = (dark: boolean) => (dark ? darkAppearance : appearance);
 
 /**
  * Changes the card on file inside Selestial (convex/billingCardUpdate.ts). Stripe's Payment Element collects the card

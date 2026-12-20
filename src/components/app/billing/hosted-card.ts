@@ -8,10 +8,11 @@ import type { Id } from "../../../../convex/_generated/dataModel";
 import { messageOf } from "@/lib/app/request-error";
 
 /**
- * Stripe's hosted card page, for when the card form on the page can't be used. Opening it creates a billing intent;
+ * Stripe's hosted card page, for when the card form on the page can't be used, or (`purpose: "portal"`) Stripe's
+ * customer billing portal, opened through Autumn for the company's own Stripe customer. Opening it creates a billing intent;
  * this follows that intent to its link and goes there, and says so when it can't, instead of doing nothing.
  */
-export function useHostedCardPage(companyId: Id<"companies">) {
+export function useHostedCardPage(companyId: Id<"companies">, purpose: "payment_method" | "portal" = "payment_method") {
   const portal = useMutation(api.billing.openBillingPortal);
   const [intentId, setIntentId] = useState<Id<"billingIntents"> | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
@@ -25,11 +26,11 @@ export function useHostedCardPage(companyId: Id<"companies">) {
   const open = useCallback(() => {
     setFailed(null);
     went.current = false;
-    portal({ companyId, purpose: "payment_method" }).then(
+    portal({ companyId, purpose }).then(
       (id) => setIntentId(id as Id<"billingIntents">),
       (caught: unknown) => setFailed(messageOf(caught)),
     );
-  }, [companyId, portal]);
+  }, [companyId, portal, purpose]);
   const waiting = intentId !== null && !intent?.url && !intent?.problem && !failed;
   return { open, waiting, problem: failed ?? intent?.problem ?? null, url: intent?.url ?? null };
 }

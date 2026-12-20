@@ -478,10 +478,10 @@ function Billing({ data, onIntent }: { data: Connected; onIntent: (id: Id<"billi
       ) : card ? (
         <CardOnFile card={card} busy={busy} onUpdate={updateCard} />
       ) : null}
-      <p className="text-sm text-muted-foreground">Billing contact and receipts are in the secure billing portal.</p>
+      <p className="text-sm text-muted-foreground">Cards, billing contact, invoices and receipts are also in Stripe&rsquo;s secure customer portal.</p>
       <div className="mt-2 flex flex-wrap gap-2">
         <Button size="sm" variant="outline" loading={busy} disabled={!data.account} onClick={() => void run(async () => onIntent(await portal({ companyId, purpose: "portal" })))}>
-          Open billing portal
+          Manage billing in Stripe
         </Button>
         {/* The card line above has its own button once the card is known. */}
         {!card || card.status === "unknown" ? (

@@ -75,6 +75,14 @@ describe("key checks", () => {
     expect(calls).toHaveLength(0);
   });
 
+  it("says when Stripe's keys and Autumn's key are different modes, since Autumn charges through the same Stripe account", async () => {
+    const same = await byKey({ STRIPE_SECRET_KEY: "sk_test_abc", STRIPE_PUBLISHABLE_KEY: "pk_test_abc", AUTUMN_SECRET_KEY: "am_sk_test_abc" }, provider(200).fetcher);
+    expect(same.stripe.state).toBe("passed");
+    const crossed = await byKey({ STRIPE_SECRET_KEY: "sk_test_abc", STRIPE_PUBLISHABLE_KEY: "pk_test_abc", AUTUMN_SECRET_KEY: "am_sk_live_abc" }, provider(200).fetcher);
+    expect(crossed.stripe.state).toBe("warning");
+    expect(crossed.stripe.detail).toContain("Autumn's live key");
+  });
+
   it("reads Hunter's free account endpoint: the plan, credits left, and whether Prospector may use it yet", async () => {
     const account = { data: { plan_name: "Free", reset_date: "2027-01-08", requests: { credits: { used: 12, available: 50 } } } };
     const { fetcher, calls } = provider(200, account);

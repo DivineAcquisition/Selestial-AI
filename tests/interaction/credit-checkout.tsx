@@ -23,6 +23,7 @@ export const checkoutAnswers = {
     change: null,
     card: { status: "valid", details: { brand: "visa", last4: "4242", expMonth: 8, expYear: 2029 } },
     payInvoiceId: null,
+    form: null,
     checkout: {
       state: "ready",
       origin: "usage",
@@ -38,6 +39,7 @@ export const checkoutAnswers = {
       paidWith: null,
       methodKey: "visa:4242",
       taxConfirmed: true,
+      formAvailable: false,
       invoice: null,
       credits: { available: 240, included: 240, purchased: 0, purchasedExpiresAt: null, syncedAt: 0 },
       messagingRemaining: null,
@@ -49,6 +51,15 @@ export const checkoutAnswers = {
       ],
       autoReload: { enabled: false, credits: null, belowCredits: null },
     },
+  },
+};
+
+/** No card on file, with Stripe's embedded form for Autumn's Checkout Session available (sandbox only). */
+export const noCardFormAnswers = {
+  "billing:intent": {
+    ...checkoutAnswers["billing:intent"],
+    card: { status: "none", details: null },
+    checkout: { ...checkoutAnswers["billing:intent"].checkout, methodKey: "none", formAvailable: true },
   },
 };
 

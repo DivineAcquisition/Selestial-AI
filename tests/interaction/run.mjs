@@ -554,6 +554,23 @@ await check("credit checkout: a phone gets the whole screen without sideways scr
   await settles(async () => (await calls(page)).filter((call) => call.name === "billing:switchTopUp").map((call) => call.args.credits), [480], "the pack switch sent");
 }, { viewport: { width: 320, height: 640 }, reducedMotion: "reduce" });
 
+await check("credit checkout with no card: Stripe's form is announced, saved as the default in words, and Continue asks for it once; a card can be saved first instead", async (page) => {
+  await page.goto(`${base}?screen=credit-checkout-form`);
+  const dialog = page.getByRole("dialog", { name: "Buy AI credits" });
+  await dialog.waitFor();
+  const method = dialog.getByRole("region", { name: "Payment method" });
+  truthy((await method.innerText()).includes("Stripe’s secure payment form"), "where the card is entered is said");
+  truthy((await method.innerText()).includes("saved as your default for renewals, messaging funds, texting fees, automatic reloads and future purchases"), "that it becomes the default is said");
+  // Nothing is asked of billing until the Owner continues: no session, no card form.
+  same((await calls(page)).filter((call) => call.name === "billing:confirmIntent" || call.name.startsWith("billingCardUpdate")).length, 0, "calls before Continue");
+  await dialog.getByRole("button", { name: "Continue to payment" }).click();
+  await settles(async () => (await calls(page)).filter((call) => call.name === "billing:confirmIntent").map((call) => [call.args.expectedTotalCents, call.args.expectedMethod, call.args.payInForm]), [[5000, "none", true]], "what Continue sends");
+  // "Save a card first" keeps Selestial's card form (Stripe's Payment Element), which opens on its own with no card.
+  await dialog.getByRole("button", { name: "Save a card first instead" }).click();
+  await settles(async () => (await calls(page)).filter((call) => call.name === "billingCardUpdate:start").length, 1, "the card form opens");
+  truthy(await dialog.getByRole("button", { name: "Pay $50.00" }).isDisabled(), "Pay waits for the card");
+});
+
 // --- Forms: retries, money, choices, stored numbers ---------------------------------------------------
 
 await check("calendar task: an empty task sends nothing; a retry after a failure reuses its key; the next task gets a new one", async (page) => {

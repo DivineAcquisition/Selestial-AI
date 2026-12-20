@@ -131,7 +131,7 @@ export function allocateGrants(claims: GrantClaim[], grantedNow: number): Set<st
   return done;
 }
 
-export type CheckoutState = "preparing" | "ready" | "card_needed" | "submitting" | "bank_action" | "checking" | "paid_pending" | "fulfilled" | "failed" | "refunded";
+export type CheckoutState = "preparing" | "ready" | "card_needed" | "submitting" | "pay_form" | "bank_action" | "checking" | "paid_pending" | "fulfilled" | "failed" | "refunded";
 
 export type StateInput = {
   kind: string;
@@ -147,6 +147,8 @@ export type StateInput = {
   /** The plan (or scheduled plan) on Autumn's record is the one bought. Plans only. */
   planObserved?: boolean;
   refunded?: boolean;
+  /** Stripe's embedded form for Autumn's Checkout Session is open for this purchase (lib/billing/checkoutForm.ts). */
+  payForm?: boolean;
 };
 
 /**
@@ -171,6 +173,7 @@ export function checkoutState(input: StateInput): CheckoutState {
     case "submitting":
       return (input.attempts ?? 0) > 0 ? "checking" : "submitting";
     case "payment_needed":
+      if (input.payForm) return "pay_form";
       return input.url || input.payInvoice ? "bank_action" : "checking";
     case "failed":
       return input.unconfirmed ? "checking" : "failed";
@@ -182,7 +185,7 @@ export function checkoutState(input: StateInput): CheckoutState {
 }
 
 /** States where money may be moving: the purchase is listed in Billing and nothing new should be bought on top of it. */
-export const UNRESOLVED_STATES: ReadonlySet<CheckoutState> = new Set(["submitting", "bank_action", "checking", "paid_pending"]);
+export const UNRESOLVED_STATES: ReadonlySet<CheckoutState> = new Set(["submitting", "pay_form", "bank_action", "checking", "paid_pending"]);
 
 /** A short, readable reference for support. Not a secret: it only names the purchase inside the company's own account. */
 export function purchaseReference(id: string): string {

@@ -609,6 +609,7 @@ function creditCheckout(stage: string, state: string, extra: Record<string, unkn
       change: null,
       card,
       payInvoiceId: null,
+      form: null,
       ...extra,
       checkout: {
         state,
@@ -625,6 +626,7 @@ function creditCheckout(stage: string, state: string, extra: Record<string, unkn
         paidWith: { brand: "visa", last4: "4242" },
         methodKey: "visa:4242",
         taxConfirmed: true,
+        formAvailable: false,
         invoice: null,
         credits: { available: 240, included: 240, purchased: 0, purchasedExpiresAt: null, syncedAt: NOW - 30_000 },
         messagingRemaining: null,
@@ -647,6 +649,9 @@ export const checkoutScreens = {
   "checkout-paid": creditCheckout("done", "paid_pending", {}, { paidAt: NOW - 20_000 }),
   "checkout-done": creditCheckout("done", "fulfilled", {}, { paidAt: NOW - 20_000, fulfilledAt: NOW - 5_000, invoice: { stripeId: "in_test_redacted", url: "https://invoice.stripe.test/credits", cents: 5_000, currency: "usd", status: "paid" }, credits: { available: 1_240, included: 240, purchased: 1_000, purchasedExpiresAt: null, syncedAt: NOW - 5_000 } }),
   "checkout-failed": creditCheckout("failed", "failed", { problem: "Your card was declined. Nothing was charged." }),
+  // No card on file, with Stripe's embedded form for Autumn's Checkout Session switched on (sandbox only).
+  "checkout-form-choice": creditCheckout("awaiting_confirmation", "ready", { card: { status: "none", details: null } }, { methodKey: "none", formAvailable: true, paidWith: null }),
+  "checkout-form": creditCheckout("payment_needed", "pay_form", { card: { status: "none", details: null }, form: { clientSecret: "cs_test_redacted_secret_redacted", publishableKey: "pk_test_redacted", submitted: false } }, { methodKey: "none", formAvailable: true, paidWith: null }),
 };
 
 export const planChangeScreens = {

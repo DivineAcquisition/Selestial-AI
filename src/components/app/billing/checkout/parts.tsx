@@ -8,7 +8,8 @@
 import { useState } from "react";
 
 import { CardForm } from "@/components/app/billing/card-form";
-import { AlertTriangle, CheckCircle2, Loader } from "@/components/icons";
+import { useHostedCardPage } from "@/components/app/billing/hosted-card";
+import { AlertTriangle, CheckCircle2, ExternalLink, Loader } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -126,6 +127,33 @@ export function CheckoutStatus({ tone, title, children, busy = false }: { tone: 
         <p className="font-semibold text-strong">{title}</p>
         {children ? <div className="mt-0.5 text-muted-foreground">{children}</div> : null}
       </div>
+    </div>
+  );
+}
+
+/**
+ * "Manage billing in Stripe": Stripe's customer portal for this company, opened through Autumn (convex/billing.ts
+ * openBillingPortal). What it offers (cards, billing details, invoices, plan controls) is what the portal is set up to
+ * allow in Stripe; Selestial adds nothing to it.
+ */
+export function ManageBillingLink({ companyId, className }: { companyId: Id<"companies">; className?: string }) {
+  const portal = useHostedCardPage(companyId, "portal");
+  return (
+    <div className={cn("grid justify-items-center gap-1 text-center", className)}>
+      <Button size="sm" variant="link" loading={portal.waiting} onClick={portal.open}>
+        Manage billing in Stripe
+        <ExternalLink aria-hidden className="size-3.5" />
+      </Button>
+      {portal.waiting ? (
+        <p role="status" className="text-xs text-muted-foreground">
+          Opening Stripe&rsquo;s billing portal…
+        </p>
+      ) : null}
+      {portal.problem ? (
+        <p role="alert" className="text-xs text-destructive-foreground">
+          {portal.problem}
+        </p>
+      ) : null}
     </div>
   );
 }

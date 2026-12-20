@@ -372,6 +372,13 @@ export const billingTables = {
     confirmedMethod: v.optional(v.object({ brand: v.string(), last4: v.string() })),
     /** Checkout steps already counted (billing.checkout_* events), so a retry or a second tab never counts one twice. */
     funnel: v.optional(v.array(v.string())),
+    /** The Owner chose to pay in Stripe's embedded form (no card on file): Autumn is asked for its Checkout Session, not a link. */
+    payInForm: v.optional(v.boolean()),
+    /**
+     * The Checkout Session Autumn created for it (lib/billing/checkoutForm.ts). The client secret is handed only to
+     * the Owner's checkout while the session is open, and is cleared once Stripe answers.
+     */
+    form: v.optional(v.object({ sessionId: v.string(), clientSecret: v.optional(v.string()), openedAt: v.number(), submittedAt: v.optional(v.number()), checks: v.optional(v.number()) })),
     createdAt: v.number(),
     updatedAt: v.number(),
   })

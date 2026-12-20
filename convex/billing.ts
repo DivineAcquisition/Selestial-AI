@@ -36,6 +36,8 @@ import type { Projection } from "./lib/billing/projection";
 import { TASKS } from "./lib/billing/rateCards";
 import { AUTO_TOP_UP_BELOW, AUTO_TOP_UP_MAX_PER_MONTH, creditAutoTopUpWording, monthStart } from "./lib/billing/autoTopUp";
 import { cardReadable, cardStatus } from "./lib/billing/card";
+import { stripeConfig } from "./lib/finance/stripe";
+import { checkoutFormAvailable, formOpen } from "./lib/billing/checkoutForm";
 import { reserveExecution, syncAccount } from "./lib/billing/reserve";
 import { purchaseReturnUrl, returnPageFor, type CheckoutOrigin, type ReturnPage } from "./lib/billing/returns";
 import { allocateGrants, checkoutState, matchInvoices, purchaseReference, UNRESOLVED_STATES, type OpenPurchase } from "./lib/billing/checkout";
@@ -452,9 +454,9 @@ async function closePaidIntents(ctx: MutationCtx, companyId: Id<"companies">, en
 }
 
 /** Checkout steps, counted once per purchase (the billing.checkout_* events). Sandbox and live are told apart by `env`; nothing about the card or amount is kept. */
-export const FUNNEL_STEPS = ["opened", "preview_ready", "method_needed", "submitted", "bank_action", "payment_verified", "fulfilled", "failed", "recovered"] as const;
+export const FUNNEL_STEPS = ["opened", "preview_ready", "method_needed", "submitted", "form_opened", "bank_action", "payment_verified", "fulfilled", "failed", "recovered"] as const;
 type FunnelStep = (typeof FUNNEL_STEPS)[number];
-async function funnelStep(ctx: MutationCtx, intent: Doc<"billingIntents">, step: FunnelStep, extra: Record<string, string> = {}) {
+export async function funnelStep(ctx: MutationCtx, intent: Doc<"billingIntents">, step: FunnelStep, extra: Record<string, string> = {}) {
   const fresh = await ctx.db.get(intent._id);
   if (!fresh || (fresh.funnel ?? []).includes(step)) return;
   await ctx.db.patch(fresh._id, { funnel: [...(fresh.funnel ?? []), step] });
@@ -667,6 +669,11 @@ export const confirmIntent = ownerMutation({
     expectedTotalCents: v.optional(v.number()),
     /** The payment method the Owner was shown ("visa:4242", or "none"). If the method on file changed since, nothing is confirmed. */
     expectedMethod: v.optional(v.string()),
+    /**
+     * Pay in Stripe's embedded form for the Checkout Session Autumn creates (lib/billing/checkoutForm.ts): credit packs
+     * only, with no card on file, where every key is the sandbox's. Without it, a pack is charged to the card on file.
+     */
+    payInForm: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
     const intent = await ctx.db.get(args.intentId);
@@ -677,6 +684,8 @@ export const confirmIntent = ownerMutation({
     if (args.expectedTotalCents !== undefined && args.expectedTotalCents !== intent.preview?.dueNowCents) throw userError("The total changed while you were reviewing it. Nothing was charged. Check the new total before you pay.");
     const payingAccount = await accountFor(ctx, ctx.companyId, intent.env);
     if (args.expectedMethod !== undefined && args.expectedMethod !== methodKey(payingAccount?.card, Date.now())) throw userError("Your payment method changed while you were reviewing this. Nothing was charged. Check the method shown before you pay.");
+    // The embedded form is for a first card: a returning customer's pack is charged to the card they already saved.
+    if (args.payInForm && (intent.kind !== "top_up" || !checkoutFormAvailable(intent.env) || methodKey(payingAccount?.card, Date.now()) !== "none")) throw userError("Paying in the form isn't available for this purchase. Nothing was charged. Close this and start again.");
     if (intent.kind === "top_up") {
       // Eligibility is decided again: a pack taken off sale, a plan that ended or a move to the free plan since the preview.
       if (!topUpPacks().some((pack) => pack.planId === intent.planId)) throw userError("This credit pack isn't on sale any more. Nothing was charged.");
@@ -726,7 +735,7 @@ export const confirmIntent = ownerMutation({
       }
     }
     const shown = payingAccount?.card && methodKey(payingAccount.card, Date.now()) !== "none" ? { brand: payingAccount.card.brand, last4: payingAccount.card.last4 } : undefined;
-    await ctx.db.patch(intent._id, { stage: "submitting", updatedAt: Date.now(), ...(intent.kind === "top_up" ? { grantBaseline: payingAccount?.credits?.purchased.granted ?? 0 } : {}), ...(shown ? { confirmedMethod: shown } : {}) });
+    await ctx.db.patch(intent._id, { stage: "submitting", updatedAt: Date.now(), ...(intent.kind === "top_up" ? { grantBaseline: payingAccount?.credits?.purchased.granted ?? 0 } : {}), ...(shown ? { confirmedMethod: shown } : {}), ...(args.payInForm ? { payInForm: true } : {}) });
     await recordEvent(ctx, { companyId: ctx.companyId, type: `billing.${intent.kind}_confirmed`, actor: byMember(ctx), subject: { table: "billingIntents", id: intent._id }, data: { dueNowCents: intent.preview?.dueNowCents ?? null } });
     if (intent.kind === "top_up" || intent.kind === "messaging_top_up" || intent.kind === "plan_change") await funnelStep(ctx, intent, "submitted");
     await ctx.scheduler.runAfter(0, internal.billing.runIntent, { intentId: intent._id });
@@ -1061,7 +1070,12 @@ export const runIntent = internalAction({
         return;
       }
     }
-    const answer = await attach(body, `intent:${intent._id}`);
+    // A pack paid in Stripe's embedded form: Autumn creates the Checkout Session and returns its client secret, not a link.
+    const answer = await attach(intent.payInForm ? { ...body, redirect_mode: "elements" } : body, `intent:${intent._id}`);
+    if (answer.kind === "ok" && intent.payInForm && answer.data.client_secret && !answer.data.payment_url) {
+      if (await ctx.runMutation(internal.billingCheckoutForm.opened, { intentId: intent._id, clientSecret: answer.data.client_secret })) return;
+      return answered("failed", { problem: "Stripe's payment form couldn't be opened. Nothing was charged. Try again, or add a card first." });
+    }
     if (answer.kind === "ok") {
       // Plans and credits count only once Autumn reports them; the sync below, or the webhook, does that.
       // A Stripe invoice that still needs paying (a declined card, or the bank asking the Owner) can be paid in Selestial
@@ -1328,7 +1342,11 @@ export const intent = ownerQuery({
     const now = Date.now();
     const card = account ? { status: cardStatus(account.card, now), details: account.card ? { brand: account.card.brand, last4: account.card.last4, expMonth: account.card.expMonth, expYear: account.card.expYear } : null } : null;
     const payInvoiceId = row.stage === "payment_needed" && row.stripeInvoiceId && cardReadable(row.env) ? row.stripeInvoiceId : null;
-    return { id: row._id, kind: row.kind, planId: row.kind === "top_up" ? null : (row.planId ?? null), quantity: row.quantity ?? null, stage: row.stage, preview: row.preview ?? null, url: row.url ?? null, problem: row.problem ?? null, offer: row.offer ?? null, trialDays: row.trialDays ?? null, promo: row.promo ?? null, terms, change, card, payInvoiceId, checkout: await checkoutView(ctx, row, account, payInvoiceId !== null, now) };
+    // Stripe's embedded form for Autumn's Checkout Session: its client secret only while the session is open, and only
+    // while every key is still the sandbox's. The publishable key comes from the server, matched to the secret key's mode.
+    const publishableKey = stripeConfig()?.publishableKey ?? null;
+    const form = formOpen(row, now) && checkoutFormAvailable(row.env) && publishableKey ? { clientSecret: row.form!.clientSecret!, publishableKey, submitted: row.form!.submittedAt !== undefined } : null;
+    return { id: row._id, kind: row.kind, planId: row.kind === "top_up" ? null : (row.planId ?? null), quantity: row.quantity ?? null, stage: row.stage, preview: row.preview ?? null, url: row.url ?? null, problem: row.problem ?? null, offer: row.offer ?? null, trialDays: row.trialDays ?? null, promo: row.promo ?? null, terms, change, card, payInvoiceId, form, checkout: await checkoutView(ctx, row, account, payInvoiceId !== null, now) };
   },
 });
 
@@ -1340,7 +1358,7 @@ export const intent = ownerQuery({
 async function checkoutView(ctx: QueryCtx & { company: Doc<"companies"> }, row: Doc<"billingIntents">, account: Doc<"billingAccounts"> | null, payInvoice: boolean, now: number) {
   const ledger = row.kind === "messaging_top_up" ? await ctx.db.query("messagingTopUps").withIndex("by_intent", (q) => q.eq("intentId", row._id)).first() : null;
   const planObserved = row.kind === "plan_change" && !!row.planId && (account?.plan === row.planId || account?.autumnPlanId === row.planId || account?.subscription.scheduledPlan === row.planId);
-  const state = checkoutState({ kind: row.kind, stage: row.stage, attempts: row.attempts, unconfirmed: row.unconfirmed, reconcile: row.reconcile, paidAt: row.paidAt, fulfilledAt: row.fulfilledAt, url: row.url ?? null, payInvoice, planObserved, refunded: ledger?.status === "refunded" || ledger?.status === "partly_refunded" });
+  const state = checkoutState({ kind: row.kind, stage: row.stage, attempts: row.attempts, unconfirmed: row.unconfirmed, reconcile: row.reconcile, paidAt: row.paidAt, fulfilledAt: row.fulfilledAt, url: row.url ?? null, payInvoice, planObserved, refunded: ledger?.status === "refunded" || ledger?.status === "partly_refunded", payForm: formOpen(row, now) && checkoutFormAvailable(row.env) && row.form?.submittedAt === undefined });
   const invoice = row.invoiceId ? (account?.invoices.find((entry) => entry.id === row.invoiceId) ?? null) : null;
   const policy = account?.controls.autoTopUp;
   return {
@@ -1361,6 +1379,8 @@ async function checkoutView(ctx: QueryCtx & { company: Doc<"companies"> }, row: 
     /** The method on file right now, as the purchase would be charged ("visa:4242" or "none"). */
     methodKey: methodKey(account?.card, now),
     taxConfirmed: row.preview?.taxCents !== undefined,
+    /** A first card can be entered in Stripe's embedded form for Autumn's Checkout Session (sandbox only, lib/billing/checkoutForm.ts). */
+    formAvailable: row.kind === "top_up" && checkoutFormAvailable(row.env),
     invoice: invoice ? { stripeId: invoice.stripeId ?? null, url: invoice.url, cents: invoice.cents, currency: invoice.currency, status: invoice.status } : null,
     credits:
       row.kind === "top_up" && account?.credits

@@ -41,7 +41,10 @@ describe("checkoutState: never a success it can't prove", () => {
 
   it("shows a refund over everything else, and lists only moving states as unresolved", () => {
     expect(checkoutState({ kind: "messaging_top_up", stage: "done", paidAt: T0, fulfilledAt: T0, refunded: true })).toBe("refunded");
-    expect([...UNRESOLVED_STATES].sort()).toEqual(["bank_action", "checking", "paid_pending", "submitting"]);
+    expect([...UNRESOLVED_STATES].sort()).toEqual(["bank_action", "checking", "paid_pending", "pay_form", "submitting"]);
+    // Stripe's embedded form open for this purchase: paid in the form, not by a link, and never "paid" until proven.
+    expect(checkoutState({ kind: "top_up", stage: "payment_needed", payForm: true })).toBe("pay_form");
+    expect(checkoutState({ kind: "top_up", stage: "payment_needed", payForm: true, paidAt: T0 })).toBe("paid_pending");
     expect(checkoutState({ kind: "top_up", stage: "previewing" })).toBe("preparing");
     expect(checkoutState({ kind: "top_up", stage: "awaiting_confirmation" })).toBe("ready");
   });

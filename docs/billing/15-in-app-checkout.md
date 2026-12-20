@@ -121,20 +121,28 @@ the invoice in Billing (`?tab=billing&invoice=in_…`), or Stripe's hosted invoi
 - `src/components/app/billing/checkout/{format.ts,parts.tsx,credit-checkout.tsx,provider.tsx}` (new)
 - `src/components/app/settings/billing.tsx`, `src/components/app/billing/{usage,credits-notice,workspace}.tsx`, `src/components/app/gate.tsx`
 - `tests/fakeAutumn.ts` (invoice metadata and Stripe ids, tax, deferred settlement), `tests/interaction/*`, `tests/visual/*`
+- Stripe-native checkout (§8): `convex/lib/billing/checkoutForm.ts`, `convex/billingCheckoutForm.ts` and its test (new),
+  `convex/lib/finance/stripe.ts` (read a Checkout Session), `convex/lib/keyHealth.ts`, `checkout/session-form.tsx` (new),
+  `billing/{card-form,pay-invoice,hosted-card}.tsx`, `tests/fakeStripe.ts`, `tests/visual/mocks/stripe-{checkout,pure}.ts*` (new)
+- `card-form.tsx` and `pay-invoice.tsx` import `@stripe/stripe-js/pure`. Every app page now imports the checkout, and
+  the main entry would load Stripe.js on import. Stripe.js now loads when a payment form is shown.
 
 Schema changes are additive and optional: new optional fields on `billingIntents` and invoices, the index
-`by_reconcile`, and a new messaging status `confirming`. No migration is needed.
+`by_reconcile`, the purchase fields `payInForm` and `form`, and a new messaging status `confirming`. No migration is needed.
 
 ## 6. Tests
 
 | Check | Result |
 |---|---|
 | `convex/lib/billing/checkout.test.ts`: states, matching, grant allocation | 16 passed |
+| `convex/billingCheckoutForm.test.ts`: Stripe's embedded form for Autumn's Checkout Session (§8) | 7 passed |
+| `convex/keyHealth.test.ts`: Stripe's keys and Autumn's key in different modes | passed |
 | `convex/billingCheckout.test.ts`: happy path with order metadata; **premature success**; stale total or method refused; tax change at submission; pack switch; **ambiguous matching** with staff incident; tagged twins matched; **messaging not inferred**; cross-company | 10 passed |
 | `convex/billing.test.ts`, `messagingBilling.test.ts`, `billingAllowance.test.ts`, `reliabilityChecks.test.ts` | passed |
-| Full Vitest suite | 679 files, 5,830 passed, 25 skipped (same skips as `main`) |
-| Browser (`tests/interaction/run.mjs`): dialog named and described, Tab stays inside, **no card call before consent**, Pay sends the total and method shown, Escape closes; 320×640 full-screen sheet, no sideways scroll, reduced motion, keyboard pack choice | 2 passed; full browser run 88 of 88 |
-| Visual (`tests/visual/app.mjs plan-topup checkout-`): every state, light and dark, 1440/1366/1024/390/320 | no overflow, no page error |
+| Full Vitest suite | 680 files, 5,838 passed, 25 skipped (same skips as `main`) |
+| Browser (`tests/interaction/run.mjs`): dialog named and described, Tab stays inside, **no card call before consent**, Pay sends the total and method shown, Escape closes; 320×640 full-screen sheet, no sideways scroll, reduced motion, keyboard pack choice | 2 passed; full browser run 89 of 89 |
+| Browser: no card on file with the embedded form available. The Payment method region names Stripe's form and the new default; Continue sends `payInForm` with the total and method shown; "Save a card first instead" opens the card form, and Pay waits for it | passed |
+| Visual (`VISUAL_SIZES=all tests/visual/app.mjs checkout-`): every state including the embedded form, light and dark, twelve widths 320–2560 | no overflow, no page error |
 | `npm run lint`, `npm run typecheck`, `npm run build` (local, deploy keys unset) | 0 errors (15 warnings, all in files not changed here), clean, built |
 
 One unrelated browser check ("builder canvas: a phone gets the Outline…") counted the hidden, lazily loaded canvas and
@@ -146,6 +154,8 @@ sheet in each state, 1440, 768, 390 and 320 wide, and dark). All use made-up com
 
 ## 7. Not verified
 
+- **Stripe's embedded form (§8)**: `redirect_mode: "elements"` on Autumn API 2.6.0, the real Payment Element for the
+  session, and `checkout.confirm` with a bank step were not run. The form screenshots use a labelled stand-in.
 - **No Autumn sandbox or Stripe test keys exist in this environment.** Nothing ran against Autumn or Stripe test mode.
   There is no sandbox evidence: no real invoice, PaymentIntent or webhook was observed.
 - **Autumn echoing attach `metadata` on the invoice**, and the attach answer's `invoice.stripe_id`, are from Autumn's
@@ -163,7 +173,80 @@ sheet in each state, 1440, 768, 390 and 320 wide, and dark). All use made-up com
 - **Rollover**: an intent attached before deploy and retried after it is resent under the same Idempotency-Key with a
   body that now has `metadata`. Autumn may answer 409 (handled as a replay).
 
-## 8. Rollout and rollback
+## 8. Stripe-native checkout
+
+Every payment form in the checkout is Stripe's own: Stripe.js with the publishable key the server hands out, the
+Payment Element, and Stripe's customer portal. Autumn stays the billing authority. Selestial never creates a Checkout
+Session, PaymentIntent or invoice for a purchase, so there is one session, one invoice and one charge.
+
+| Requirement | How it is met | Where |
+|---|---|---|
+| Payment Element shown automatically when there is no valid method | With no card on file, the checkout opens Stripe's Payment Element at once: the card form (a SetupIntent on Autumn's Stripe customer) by default, or Stripe's embedded Checkout form where that is switched on (below). Pay is not offered without one. | `checkout/parts.tsx` `PaymentMethodRow`, `checkout/session-form.tsx` |
+| A new payment method can be entered in every applicable checkout | "Change" on the method row opens the Payment Element after the Owner agrees that the new card becomes the default (credit packs, plan changes, messaging funds, "Use a different card" on a payment that needs action). | `parts.tsx`, `settings/billing.tsx` |
+| Embedded Stripe Checkout Sessions, where Autumn supports them | Autumn's attach takes `redirect_mode: "elements"`: Autumn creates the Checkout Session itself and returns its `client_secret` in place of a hosted link. The checkout mounts Stripe's Checkout Elements (`CheckoutElementsProvider` and `PaymentElement`) for that session. It is used for a credit pack with no card on file. A returning customer is charged to the saved card, with no form. | `convex/lib/billing/checkoutForm.ts`, `convex/billingCheckoutForm.ts`, `billing.ts` `runIntent` |
+| "Manage billing in Stripe" | A link in the checkout and the button under Billing open Stripe's customer portal through Autumn (`billing.open_customer_portal`). The portal shows only the controls configured for it in Stripe. Selestial adds none. | `parts.tsx` `ManageBillingLink`, `settings/billing.tsx` |
+| Saved-card purchasing for returning customers | Unchanged. A card on file is charged by Autumn with one click. The embedded form is refused for a customer who has a card, so a returning customer never re-enters it. | `confirmIntent` (`payInForm` check) |
+| Bank authentication and payment recovery | Autumn's own invoice is confirmed in place with Stripe.js `handleNextAction` (3-D Secure) or on Stripe's hosted invoice page. In the embedded form, Stripe asks the bank itself. A declined card is reported in words, and the Owner can change it and pay again in the same form, or retry the purchase from "Payment didn't go through". | `pay-invoice.tsx`, `session-form.tsx`, `credit-checkout.tsx` |
+| Publishable and backend keys in the same Stripe environment | A publishable key is handed out only if its mode matches the secret key's (`stripeConfig`). In-app forms need Stripe's mode to match Autumn's (`cardReadable`). Key health now also warns when Stripe's keys and Autumn's key differ in mode. The embedded form needs all three to be the sandbox's. | `lib/finance/stripe.ts`, `lib/billing/card.ts`, `lib/keyHealth.ts`, `checkoutForm.ts` |
+| No duplicate charges, invoices or subscriptions | One attach per purchase under `Idempotency-Key: intent:<id>`. The form is Autumn's session, never a second one. An open form is an open purchase, so a second click shows it instead of buying again. Paid is read from Stripe's session (complete and paid, for this customer and this mode) and then from Autumn's invoice. The browser's word is never used. | `billingCheckoutForm.ts` `check` |
+
+### The embedded form, step by step
+
+1. No card on file, and the form is available: the checkout says the card will be entered in Stripe's secure form and
+   saved as the default (there is no earlier default to change). "Save a card first instead" keeps the card form.
+2. "Continue to payment" confirms the total and method shown (`confirmIntent` with `payInForm`). The server re-checks
+   eligibility, the approved pack price and the total before it sends one attach with `redirect_mode: "elements"`.
+3. Autumn answers with the session's client secret. It is stored on the purchase and handed only to its Owner's
+   checkout while the session is open (23 hours, under Stripe's 24). It is cleared as soon as Stripe answers, and never
+   written to events or logs.
+4. The Owner pays in Stripe's form (`checkout.confirm`). The browser then only asks the server to check:
+   `billingCheckoutForm.check` reads `GET /v1/checkout/sessions/:id` every 15 seconds for up to 10 minutes, and once more when
+   Stripe would expire it. A complete, paid session for this customer moves the purchase to "Checking payment". The
+   credits are "added" only after Autumn's paid invoice and the grant are read back, as for every purchase. An expired
+   session ends it with "Nothing was charged". A session for another customer or the other mode is withdrawn
+   (`billing.checkout_form_mismatch`) and is never treated as paid.
+
+**Switch:** `BILLING_CHECKOUT_FORM=sandbox` on a sandbox backend (Autumn `am_sk_test_`, Stripe `sk_test_`/`pk_test_`).
+It is ignored with any live key. It is off by default, so the default experience (card form, then a one-click charge)
+does not change.
+
+### Limits, and the Stripe-native alternative used
+
+- **Autumn API version.** Autumn documents `redirect_mode: "elements"` and `client_secret` for the current API. Selestial
+  pins `2.6.0`. If 2.6.0 ignores the mode, Autumn returns its hosted link as before, and the checkout shows "Continue to
+  confirm with your bank" (Stripe-hosted Checkout made by Autumn). Nothing is charged twice either way. This is why
+  the switch is sandbox-only until a sandbox run proves the answer.
+- **Fully embedded Checkout (`ui_mode: embedded`)** is not offered by Autumn. Autumn documents no `ui_mode` pass-through, and
+  a Selestial-made session would be a second chargeable object. Stripe's Checkout Elements (custom UI) on Autumn's own
+  session is the supported embedded path.
+- **Autumn's `setup_payment`** can also return an Elements client secret. Selestial keeps its existing SetupIntent card form,
+  which already uses the Payment Element and makes the card the default only after Stripe confirms it.
+- **The customer portal** is Stripe-hosted (a redirect), as Autumn provides it. Which subscription controls it shows
+  (cancel, switch plan, update card) is configured in Stripe's portal settings. That configuration was not read or changed.
+- **3-D Secure on a saved-card charge** comes back from Autumn as `required_action` with a hosted invoice link that
+  expires after about 10 minutes. The in-place `handleNextAction` path is used when Stripe's invoice can be read with
+  the platform key, and the hosted link otherwise.
+
+### Evidence
+
+Screenshots: `after-form-choice-{desktop,mobile}.png` (no card, form available), `after-form-{desktop,mobile,320,dark-desktop}.png`
+(the form open), and every other `after-*` state with the "Manage billing in Stripe" link. **In the form screenshots,
+Stripe's Payment Element is a labelled stand-in** (`tests/visual/mocks/stripe-checkout.tsx`). Stripe draws that frame
+only with a real sandbox publishable key and an open session, and neither exists in this environment.
+
+Sandbox transaction evidence: **none yet.** The Stripe account connected to this workspace (live and test mode) was
+listed, read-only. No Autumn sandbox key exists here, so no purchase could go through Autumn. Creating test objects
+directly in Stripe would not prove the Selestial flow, so nothing was created. Backend behaviour is covered against
+the stand-ins (`convex/billingCheckoutForm.test.ts`, 7 tests: the Elements attach and form hand-out, fulfilment only
+after Autumn's paid invoice, **an open session never reported as paid**, expiry with nothing charged, a session that
+isn't this purchase's, a returning customer kept on the saved card, and the switch and key-mode checks).
+
+To produce sandbox evidence, on a sandbox backend with Autumn's sandbox key, Stripe test keys and
+`BILLING_CHECKOUT_FORM=sandbox`: buy a pack with no card using 4242 4242 4242 4242; again with 4000 0025 0000 3155 (bank
+step); once with 4000 0000 0000 9995 (declined, then a good card in the same form); then a returning purchase with the saved
+card. Record the redacted session, invoice and `billing.checkout_*` events for each.
+
+## 9. Rollout and rollback
 
 Stop before production. After review:
 
@@ -172,7 +255,10 @@ Stop before production. After review:
    4000 0025 0000 3155 (bank step) and 4000 0000 0000 9995 (declined). Confirm the invoice carries
    `metadata.selestial_order`, and that the dialog moves preparing → submitting → paid → fulfilled only after the
    invoice and the grant. Capture redacted evidence.
-3. Watch `billing.checkout_*` and `billing.reconcile_ambiguous` for a week before any live switch.
+3. Turn on `BILLING_CHECKOUT_FORM=sandbox` there and run the §8 evidence script. If Autumn 2.6.0 answers with a
+   hosted link instead of a client secret, leave it off until the API version is raised and reviewed.
+4. Watch `billing.checkout_*` and `billing.reconcile_ambiguous` for a week before any live switch. The embedded form
+   stays sandbox-only in code. Using it live is a separate change and review.
 
 Rollback: revert the code but **keep the schema additions** (`convex/lib/billing/schema.ts`,
 `convex/lib/messagingBilling/schema.ts`). Convex refuses a schema that existing rows no longer match. Once a purchase

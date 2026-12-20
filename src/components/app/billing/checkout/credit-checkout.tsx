@@ -27,13 +27,14 @@ import { cn } from "@/lib/utils";
 import { api } from "../../../../../convex/_generated/api";
 import type { Id } from "../../../../../convex/_generated/dataModel";
 import { credits, day, methodName, ORIGIN_LABEL, price } from "./format";
-import { CheckoutStatus, OrderSummary, PaymentMethodRow, type SummaryRow } from "./parts";
+import { CheckoutStatus, DEFAULT_CARD_USES, ManageBillingLink, OrderSummary, PaymentMethodRow, type SummaryRow } from "./parts";
+import { CheckoutSessionForm } from "./session-form";
 
 type Intent = NonNullable<ReturnType<typeof useQuery<typeof api.billing.intent>>>;
 type Checkout = Intent["checkout"];
 
 /** States in which money may be moving: closing then keeps the purchase listed, it is never dismissed. */
-const MOVING = new Set<Checkout["state"]>(["submitting", "bank_action", "checking", "paid_pending"]);
+const MOVING = new Set<Checkout["state"]>(["submitting", "pay_form", "bank_action", "checking", "paid_pending"]);
 
 /**
  * The dialog for one credit purchase. Picking another pack before paying replaces the purchase being reviewed with a
@@ -98,6 +99,10 @@ function Body({ intent, onSwitch, onDone }: { intent: Intent; onSwitch: (id: Id<
   const note = useMutation(api.billing.noteCheckout);
   const quietly = useQuietly();
   const hostedCard = useHostedCardPage(companyId);
+  // No card on file and Stripe's embedded form is available: the card is entered in Stripe's form for Autumn's own
+  // Checkout Session, unless the Owner chooses to save a card first. A saved card is always charged as it is.
+  const [saveFirst, setSaveFirst] = useState(false);
+  const inForm = checkout.formAvailable && checkout.methodKey === "none" && !saveFirst;
   const pay = useRun();
   const pick = useRun();
   const quantity = intent.quantity ?? 0;
@@ -171,7 +176,19 @@ function Body({ intent, onSwitch, onDone }: { intent: Intent; onSwitch: (id: Id<
 
       {state === "ready" || state === "card_needed" ? (
         <>
-          <PaymentMethodRow companyId={companyId} method={intent.card} onFallback={hostedCard.open} disabled={pay.busy} />
+          {inForm ? (
+            <section aria-labelledby="pay-in-form" className="grid gap-1 rounded-xl border border-border p-4 text-sm">
+              <h3 id="pay-in-form" className="font-medium text-strong">
+                Payment method
+              </h3>
+              <p className="text-muted-foreground">No card is saved yet. You&rsquo;ll enter one in Stripe&rsquo;s secure payment form next; it is saved as your default for {DEFAULT_CARD_USES}.</p>
+              <Button size="sm" variant="link" className="justify-self-start px-0" onClick={() => setSaveFirst(true)}>
+                Save a card first instead
+              </Button>
+            </section>
+          ) : (
+            <PaymentMethodRow companyId={companyId} method={intent.card} onFallback={hostedCard.open} disabled={pay.busy} />
+          )}
           {hostedCard.waiting ? <p role="status" className="text-sm text-muted-foreground">Opening Stripe&rsquo;s secure card page…</p> : null}
           {hostedCard.problem ? <p role="alert" className="text-sm text-destructive-foreground">{hostedCard.problem}</p> : null}
           <div className="grid gap-2">
@@ -180,18 +197,18 @@ function Body({ intent, onSwitch, onDone }: { intent: Intent; onSwitch: (id: Id<
               variant="primary"
               className="w-full"
               loading={pay.busy}
-              disabled={!preview || checkout.methodKey === "none" || pick.busy}
+              disabled={!preview || (checkout.methodKey === "none" && !inForm) || pick.busy}
               onClick={() =>
                 void pay.run(async () => {
                   if (!preview) return;
                   // What the Owner sees is what they agree to: a total or method that changed since is refused, nothing charged.
-                  await confirm({ companyId, intentId: intent.id, expectedTotalCents: preview.dueNowCents, expectedMethod: checkout.methodKey });
+                  await confirm({ companyId, intentId: intent.id, expectedTotalCents: preview.dueNowCents, expectedMethod: checkout.methodKey, ...(inForm ? { payInForm: true } : {}) });
                 })
               }
             >
-              {preview ? `Pay ${price(preview.dueNowCents, preview.currency)}` : "Pay"}
+              {inForm ? "Continue to payment" : preview ? `Pay ${price(preview.dueNowCents, preview.currency)}` : "Pay"}
             </Button>
-            {checkout.methodKey === "none" ? <p className="text-center text-xs text-muted-foreground">Add a card above to pay.</p> : null}
+            {checkout.methodKey === "none" && !inForm ? <p className="text-center text-xs text-muted-foreground">Add a card above to pay.</p> : null}
             <p className="text-center text-xs text-muted-foreground">One-time purchase. Your plan stays the same.</p>
             <p className="flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
               <ShieldCheck aria-hidden className="size-3.5" />
@@ -213,6 +230,17 @@ function Body({ intent, onSwitch, onDone }: { intent: Intent; onSwitch: (id: Id<
         <CheckoutStatus tone="progress" busy title="Processing payment…">
           You can close this. The purchase stays under Open purchases in Billing until billing confirms it.
         </CheckoutStatus>
+      ) : null}
+      {state === "pay_form" && intent.form ? (
+        <section aria-labelledby="stripe-form" className="grid gap-3">
+          <h3 id="stripe-form" className="text-sm font-medium text-strong">
+            Pay with a card
+          </h3>
+          <CheckoutSessionForm intentId={intent.id} clientSecret={intent.form.clientSecret} publishableKey={intent.form.publishableKey} payLabel={preview ? `Pay ${price(preview.dueNowCents, preview.currency)}` : "Pay"} />
+          <p className="text-xs text-muted-foreground">You can close this and finish later from Open purchases in Billing. Nothing is charged until you pay here.</p>
+        </section>
+      ) : state === "pay_form" ? (
+        <CheckoutStatus tone="progress" busy title="Opening Stripe’s secure payment form…" />
       ) : null}
       {state === "bank_action" ? (
         <CheckoutStatus tone="warning" title="Your bank needs confirmation">
@@ -254,6 +282,7 @@ function Body({ intent, onSwitch, onDone }: { intent: Intent; onSwitch: (id: Id<
         </Button>
       ) : null}
       <FormError message={pick.error} />
+      {state !== "preparing" ? <ManageBillingLink companyId={companyId} /> : null}
     </div>
   );
 }

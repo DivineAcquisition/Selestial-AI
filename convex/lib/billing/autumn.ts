@@ -212,7 +212,7 @@ export function setMessagingAutoTopUp(input: { customerId: string; enabled: bool
 
 // ── Plans, top-ups and the billing portal ────────────────────────────────────────────────────────
 
-export type AttachData = { customer_id: string; payment_url: string | null; required_action?: { code: string; reason?: string }; invoice?: { status: string; total: number; currency: string; hosted_invoice_url: string | null; /** Stripe's invoice id, when Autumn names it. */ stripe_id?: string | null } };
+export type AttachData = { customer_id: string; payment_url: string | null; /** Only with redirect_mode "elements": the Checkout Session Autumn created, for Stripe's embedded form. */ client_secret?: string | null; required_action?: { code: string; reason?: string }; invoice?: { status: string; total: number; currency: string; hosted_invoice_url: string | null; /** Stripe's invoice id, when Autumn names it. */ stripe_id?: string | null } };
 export type PreviewData = {
   currency: string;
   total: number;
@@ -244,7 +244,7 @@ export function attachBody(input: { customerId: string; planId: string; successU
     customer_id: input.customerId,
     plan_id: input.planId,
     success_url: input.successUrl,
-    redirect_mode: "if_required",
+    redirect_mode: "if_required" as "if_required" | "elements",
     ...(input.quantity !== undefined ? { feature_quantities: [{ feature_id: input.featureId ?? AUTUMN.credits, quantity: input.quantity }] } : { carry_over_usages: { enabled: true, feature_ids: [AUTUMN.credits] } }),
     ...(input.schedule ? { plan_schedule: input.schedule } : {}),
   };
