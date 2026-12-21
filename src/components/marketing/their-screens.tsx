@@ -13,7 +13,9 @@
  * Every screen is a still: frozen with `inert`, captioned in words, and backed by no request. One task is shown
  * at a time; on a phone a task with several screens shows one screen at a time, so nothing scrolls sideways.
  */
-import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { ConvexProvider, type ConvexReactClient } from "convex/react";
+import { getFunctionName, type FunctionReference } from "convex/server";
 
 import { BookingSurface } from "@/components/booking/renderer";
 import type { BookingActions, SessionView } from "@/components/booking/context";
@@ -31,6 +33,11 @@ import { cn } from "@/lib/utils";
 import { BOOKING, BOOKING_COMPANY, CONFIRMED, COVER_TEXTS, DAY_STEPS, EXAMPLE_COMPANY, HIRING, OFFER, QUOTE_TEXTS, SEEN, visitDetail, type BookingStep, type SeenTab } from "@/lib/marketing/screens";
 import { defaultDefinition } from "../../../convex/lib/booking/definition";
 import { price, quoteInputFor, sizePlan, stepsFor } from "../../../convex/lib/booking/logic";
+import { candidateStarts, slotOf } from "../../../convex/lib/booking/capacity";
+import { SCHEDULING_DEFAULTS } from "../../../convex/lib/booking/settings";
+import { localParts } from "../../../convex/lib/availability";
+import { addLocalDays, startOfLocalDay } from "../../../convex/lib/time";
+import type { StepId } from "../../../convex/lib/booking/definition";
 import { templateById } from "../../../convex/lib/services/templates";
 import type { Spec } from "../../../convex/lib/services/spec";
 
@@ -209,14 +216,16 @@ function bookingView(step: BookingStep): SessionView {
   const plan = sizePlan([spec], [], null);
   const home = BOOKING.home;
   const answers = bookingAnswers(spec);
-  const priced = price(spec, quoteInputFor(spec, { home, selection: { serviceKey: BOOKING.service.key, addOns: [], answers }, postalCode: BOOKING.customer.postalCode }), { taxRateBps: 0, taxable: false, policy: null });
+  const priced = bookingPrice();
   const included = spec.included.map((item) => (item.section ? `${item.section}: ${item.label}` : item.label));
   const booked = step === "confirmation";
+  // From her time onward she has chosen the clean and a time is held.
+  const chosen = step === "time" || booked;
   const { firstName, lastName, email, phone, postalCode } = BOOKING.customer;
   return {
     status: booked ? "confirmed" : "active",
     test: false,
-    stepReached: step,
+    stepReached: screenOf(step),
     steps: stepsFor(BOOKING_DEFINITION, { mode: BOOKING_DEFINITION.behavior.mode, sizeNeeded: plan.needed, outOfArea: false, request: false, pays: false }),
     request: false,
     requestWords: null,
@@ -253,9 +262,9 @@ function bookingView(step: BookingStep): SessionView {
         unitWord: null,
       },
     ],
-    selection: booked ? { serviceKey: BOOKING.service.key, addOns: [], answers } : null,
-    quote: booked ? { serviceKey: BOOKING.service.key, outcome: priced.quote.outcome, grandTotalCents: priced.grandTotalCents, dueNowCents: priced.dueNowCents, balanceCents: priced.balanceCents, elapsedMinutes: priced.quote.time.elapsedMinutes } : null,
-    schedule: booked ? { ...BOOKING.when, windowMinutes: 0, preferredOnly: false } : null,
+    selection: chosen ? { serviceKey: BOOKING.service.key, addOns: [], answers } : null,
+    quote: chosen ? { serviceKey: BOOKING.service.key, outcome: priced.quote.outcome, grandTotalCents: priced.grandTotalCents, dueNowCents: priced.dueNowCents, balanceCents: priced.balanceCents, elapsedMinutes: priced.quote.time.elapsedMinutes, windowMinutes: WINDOW_MINUTES, crew: priced.quote.time.crewSize, inputHash: "example" } : null,
+    schedule: chosen ? { ...BOOKING.when, windowMinutes: WINDOW_MINUTES, preferredOnly: false } : null,
     address: booked ? BOOKING.place : null,
     payment: { required: false, state: "not_required", canPayByCard: false, testMode: false, paymentId: null, problem: null },
     confirmation: { confirmedAt: booked ? BOOKING.when.startsAt : null, requestedAt: null, reference: BOOKING.reference, visitScheduled: booked },
@@ -263,8 +272,95 @@ function bookingView(step: BookingStep): SessionView {
   } as unknown as SessionView;
 }
 
+/** The booking page each of Maya's steps is drawn on: picking a time is the second half of the service step. */
+function screenOf(step: BookingStep): StepId {
+  return BOOKING.steps.find((item) => item.id === step)!.screen;
+}
+
+/** Arrival windows: the Standard clean template starts at a set time, with no window. */
+const WINDOW_MINUTES = 0;
+const HOUR = 60 * 60_000;
+
+/**
+ * The open days and times the picker reads (api.bookingSessions.days and .slots), made the way those queries make
+ * them: the company's hours (none set, so the fallback Monday to Saturday), the default notice, horizon and time
+ * between starts, and the engine's length for her clean. One day is marked full and one time taken.
+ */
+export function bookingCalendar() {
+  const tz = BOOKING_COMPANY_TIMEZONE;
+  const elapsedMinutes = bookingPrice().quote.time.elapsedMinutes;
+  const { now, full, taken } = BOOKING.calendar;
+  const earliest = now + SCHEDULING_DEFAULTS.noticeHours * HOUR;
+  const until = addLocalDays(startOfLocalDay(now, tz), SCHEDULING_DEFAULTS.horizonDays + 1, tz);
+  const starts = (date: string) => candidateStarts({ date, hours: [], slotMinutes: SCHEDULING_DEFAULTS.slotMinutes, earliest, need: { elapsedMinutes }, timezone: tz });
+  const days: { date: string; available: boolean }[] = [];
+  for (let day = startOfLocalDay(earliest, tz); day < until; day = addLocalDays(day, 1, tz)) {
+    const date = localParts(day + 12 * HOUR, tz).day;
+    days.push({ date, available: starts(date).length > 0 && !(full as readonly string[]).includes(date) });
+  }
+  const slots = (date: string) => starts(date).map((at) => ({ ...slotOf(at, WINDOW_MINUTES, tz, !(taken as readonly number[]).includes(at)), preferredOnly: false }));
+  return { days: { capacity: true, days }, slots };
+}
+
+const BOOKING_COMPANY_TIMEZONE = "America/Chicago";
+
+/** Maya's price, from the engine. */
+function bookingPrice() {
+  const spec = bookingService();
+  return price(spec, quoteInputFor(spec, { home: BOOKING.home, selection: { serviceKey: BOOKING.service.key, addOns: [], answers: bookingAnswers(spec) }, postalCode: BOOKING.customer.postalCode }), { taxRateBps: 0, taxable: false, policy: null });
+}
+
+/**
+ * A read-only stand-in for the Convex client, for the stills alone: it answers the picker's two reads from
+ * bookingCalendar() and nothing else. It has no connection, so nothing can be written or sent through it.
+ */
+const stillConvex = (() => {
+  const calendar = bookingCalendar();
+  const answer = (name: string, args: { date?: string }) => (name === "bookingSessions:days" ? calendar.days : name === "bookingSessions:slots" && args.date ? calendar.slots(args.date) : undefined);
+  return {
+    watchQuery: (query: FunctionReference<"query">, args: { date?: string }) => ({
+      localQueryResult: () => answer(getFunctionName(query), args),
+      onUpdate: () => () => undefined,
+      journal: () => undefined,
+    }),
+  } as unknown as ConvexReactClient;
+})();
+
+/**
+ * Scrolls the still so the element `selector` names sits `above` pixels under the page's sticky header. For her
+ * time, that is the arrival time she picked, with the times around it and her date and time under them.
+ */
+function ScrolledTo({ selector, above = 12, children }: { selector: string | null; above?: number; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const root = ref.current?.closest("[inert]");
+    if (!(root instanceof HTMLElement)) return;
+    const target = selector ? root.querySelector(selector) : null;
+    if (!target) {
+      root.scrollTop = 0;
+      return;
+    }
+    const header = root.querySelector("header")?.getBoundingClientRect().height ?? 0;
+    root.scrollTop += target.getBoundingClientRect().top - root.getBoundingClientRect().top - header - above;
+  }, [selector, above]);
+  return (
+    <div ref={ref} className="min-h-full">
+      {children}
+    </div>
+  );
+}
+
+/** The arrival time she picked, in the picker. */
+const PICKED_TIME = `#bk-schedule button[aria-pressed="true"][aria-label^="Starts at"]`;
+
 export function BookingScreen({ step }: { step: BookingStep }) {
-  return <BookingSurface def={BOOKING_DEFINITION} company={BOOKING_COMPANY} heroUrl={null} token={null} view={bookingView(step)} actions={bookingActions} startAt={step} preview className="min-h-full" />;
+  return (
+    <ConvexProvider client={stillConvex}>
+      <ScrolledTo selector={step === "time" ? PICKED_TIME : null} above={112}>
+        <BookingSurface def={BOOKING_DEFINITION} company={BOOKING_COMPANY} heroUrl={null} token={step === "time" ? "example" : null} view={bookingView(step)} actions={bookingActions} startAt={screenOf(step)} preview className="min-h-full" />
+      </ScrolledTo>
+    </ConvexProvider>
+  );
 }
 
 function BookingSteps() {

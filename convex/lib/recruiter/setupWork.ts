@@ -15,6 +15,7 @@ import { userError } from "../errors";
 import { recordEvent, type Actor } from "../events";
 import { bookingSettingsOf, slugify } from "../booking/settings";
 import { siteOrigin } from "../dispatch/links";
+import { noticeIfReady } from "./roleSets";
 import type { MemberAccess } from "../builders";
 import type { Role } from "../roles";
 import { businessSettingsOf } from "../settings/business";
@@ -483,6 +484,8 @@ export async function publishSetup(ctx: SetupCtx, setup: Doc<"recruiterSetups">,
     await recordEvent(ctx, { companyId: ctx.company._id, type: "hiring_need.opened", actor: actorOf(ctx), subject: { table: "hiringNeeds", id: need._id }, data: { via: via.via, from: "setup" } });
     await recordEvent(ctx, { companyId: ctx.company._id, type: "hiring_need.public_apply_on", actor: actorOf(ctx), subject: { table: "hiringNeeds", id: need._id }, data: { slug } });
     await bump(ctx, (await ctx.db.get(setup._id))!);
+    // A role of the role list: the Owner is told once every role in it is live (lib/recruiter/roleSets.ts).
+    if (need.roleKey) await noticeIfReady(ctx, ctx.company._id);
     const changeId = await record(ctx, (await ctx.db.get(setup._id))!, via, { kind: "publish", summary: [`Published the application (version ${published.version})`, `Opened "${need.title}" for applicants`], needId: need._id, formId: form._id, fromRev });
     return { ok: true, version: published.version, slug, changeId };
   } catch (error) {

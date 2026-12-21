@@ -34,6 +34,7 @@ import { liveTaskByKey, openTask, setTaskState } from "../taskState";
 import type { Agent } from "../statuses";
 import { BATCH_LIMIT, type Snapshot, type TemplateId } from "./plan";
 import type { Blocker, Output } from "./schema";
+import { engagementFromFacts, UNCONFIRMED_PROVENANCE } from "../recruiter/roleDefinition";
 
 export type Step = { at: number; words: string; kind: "done" | "info" | "failed" | "waiting" };
 export type Env = {
@@ -293,9 +294,22 @@ async function summarizeInquiries(env: Env, runs: Doc<"salesRuns">[], steps: Ste
 
 // ── Recruiter ───────────────────────────────────────────────────────────────────────────────────────
 
-/** The role draft, from templates and the Owner's confirmed facts. Pay is never set here. */
+/**
+ * The role draft, from templates and the Owner's confirmed facts, or why the Owner must say first. Pay is never set
+ * here. A company with both employees and contractors, or one that hasn't said, is asked to describe each role
+ * (lib/recruiter/roleDefinition.ts): a mixed workforce is never turned into a single employee vacancy.
+ */
+/** What the Owner must say before a role can be drafted from facts, or null when the facts are enough. */
+export function roleQuestionFor(s: Snapshot): string | null {
+  const known = engagementFromFacts(s.facts.workforce);
+  return "ask" in known ? known.ask : null;
+}
+
 export function roleDraftFor(s: Snapshot) {
-  const contractor = s.facts.workforce.includes("contractors") && !s.facts.workforce.includes("employees");
+  const known = engagementFromFacts(s.facts.workforce);
+  if ("ask" in known) throw new Error("roleDraftFor needs a known engagement: ask the Owner first (roleQuestionFor).");
+  const contractor = known.engagement === "contractor";
+  const confirmed = known.confirmed;
   const kinds = s.facts.categories.length ? s.facts.categories : ["residential"];
   const what = kinds.map((value) => CATEGORY_CHOICES.find((c) => c.value === value)?.label.toLowerCase() ?? value).join(", ");
   const questions = [
@@ -311,6 +325,7 @@ export function roleDraftFor(s: Snapshot) {
     requiredAvailability: "Tell us the days and hours you can usually work.",
     engagement: contractor ? ("contractor" as const) : ("employee" as const),
     openings: 1,
+    confirmed,
     questions,
     criteria: [
       { key: "experience", label: "Paid cleaning experience", field: "experienceYears", test: { kind: "person_reviews" as const }, fixed: false },
@@ -336,15 +351,27 @@ async function roleDraft(env: Env): Promise<Result> {
       };
     }
   }
+  const ask = roleQuestionFor(s);
+  if (ask) {
+    return {
+      kind: "blocked",
+      state: "waiting_info",
+      statusLine: "Recruiter needs to know who you're hiring.",
+      blocker: { kind: "information", words: ask, action: { label: "Describe your roles", href: "/app/agents/recruiter/hiring-setup#roles" } },
+      steps: [step(now, ask, "waiting")],
+      outputs: [],
+    };
+  }
   const draft = roleDraftFor(s);
   const needId = await draftNeed(ctx, env.company._id, env.access.member, draft, agentActor("recruiter"));
+  if (!draft.confirmed) await ctx.db.patch(needId, { provenance: UNCONFIRMED_PROVENANCE });
   await notePrepared(ctx, env.company._id, { hiringNeedId: needId });
   return {
     kind: "done",
     state: "ready_for_review",
     statusLine: "Your application form is ready.",
     steps: [
-      step(now, `Drafted the role “${draft.title}” as ${draft.engagement === "contractor" ? "independent contractor" : "employee"} work, ${env.snapshot.facts.workforce.length ? "from how you said your cleaners work" : "by default, since you haven't said how your cleaners work: change it on the role if they are contractors"}.`),
+      step(now, draft.confirmed ? `Drafted the role “${draft.title}” as ${draft.engagement === "contractor" ? "independent contractor" : "employee"} work, from how you said your cleaners work.` : `Drafted the role “${draft.title}”. You haven't said whether it's for employees or contractors, or how many people: choose both on the role before it can open.`),
       step(now, `Built its application form with ${plural(draft.questions.length, "screening question")} and ${plural(draft.criteria.length, "requirement")} a person reviews.`),
       step(now, "Left pay unset: you approve pay for the role yourself.", "info"),
     ],

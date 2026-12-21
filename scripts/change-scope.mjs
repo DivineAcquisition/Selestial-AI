@@ -44,6 +44,7 @@ export const DOCS_READ_BY_CODE = new Map([
   ["docs/billing/07-plan-simulation.md", "the billing simulation report, checked by convex/lib/billing/simulator.test.ts"],
   ["docs/economics/06-plan-margin-simulation.md", "the platform margin simulation report, checked by convex/lib/economics/platformSimulator.test.ts"],
   ["docs/operations/", "the runbooks, read and cross-checked by scripts/runbooks.test.mjs"],
+  ["docs/agents/capability-matrix.md", "the agent capability matrix, checked by convex/lib/controls/matrix.test.ts"],
 ]);
 const readByCode = (p) => {
   for (const [key, why] of DOCS_READ_BY_CODE) if (key.endsWith("/") ? p.startsWith(key) : p === key) return why;

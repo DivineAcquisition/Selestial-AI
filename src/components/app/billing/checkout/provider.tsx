@@ -9,7 +9,7 @@
  */
 import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
-import { createContext, useCallback, useContext, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
@@ -113,6 +113,16 @@ export function OpenPurchases() {
   const { companyId, role } = useCompany();
   const rows = useQuery(api.billing.openPurchases, role === "owner" ? { companyId } : "skip");
   const host = useCreditCheckout();
+  const refresh = useMutation(api.billing.refresh);
+  const { busy, error, run } = useRun();
+  // An open purchase on screen: billing's record is read again once, so one paid since the last read closes here.
+  const asked = useRef(false);
+  const open = (rows?.length ?? 0) > 0;
+  useEffect(() => {
+    if (!open || asked.current) return;
+    asked.current = true;
+    refresh({ companyId }).catch(() => undefined);
+  }, [open, companyId, refresh]);
   if (!rows?.length) return null;
   return (
     <section aria-label="Open purchases" className="rounded-xl border border-warning/40 bg-warning/10 px-4 py-3">
@@ -135,6 +145,13 @@ export function OpenPurchases() {
           </li>
         ))}
       </ul>
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <Button size="sm" variant="outline" loading={busy} onClick={() => void run(async () => void (await refresh({ companyId })))}>
+          Check again
+        </Button>
+        <span className="text-xs text-muted-foreground">If one stays here, contact Selestial support with its reference.</span>
+      </div>
+      {error ? <FormError message={error} /> : null}
     </section>
   );
 }

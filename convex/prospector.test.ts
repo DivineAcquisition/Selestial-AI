@@ -1150,6 +1150,56 @@ describe("Prospector · sending from the company's own mailbox", () => {
     expect((await conversationOf(opportunity._id)).filter((row) => row.direction === "in").map((row) => row.body)).toEqual([expect.stringContaining("quote"), "Also, Thursday works for us."]);
   });
 
+  // The brief's reply table, through the inbound mutation (agent ownership and reliability brief, section 4): what is
+  // stored, suppressed, cancelled and handed to Sales. The parser's side is in lib/prospector/replyTable.test.ts.
+  const suppressionsOf = (address: string) => t.run(async (ctx) => (await ctx.db.query("suppressions").collect()).filter((row) => row.address === address));
+  it.each([
+    ["Don’t send me any more quotes", "unsubscribe"],
+    ["Please don't email me again", "unsubscribe"],
+    ["Stop please", "unsubscribe"],
+  ])("an opt-out (%s) is honoured at once: suppressed, nothing left queued, no lead", async (text, category) => {
+    const { key } = await mapleWrittenTo();
+    expect(await replyTo(key, text)).toMatchObject({ taken: true, category });
+    const maple = await threadOf("Maple Offices");
+    expect(maple.sequence).toMatchObject({ state: "stopped", stopReason: "opted_out" });
+    expect(maple.org.stage).toBe("do_not_contact");
+    expect(maple.messages.filter((row) => ["draft", "awaiting_approval", "queued"].includes(row.state))).toHaveLength(0);
+    expect(await suppressionsOf("jordan.reyes@maple-offices.example")).toHaveLength(1);
+    expect(await opportunities()).toHaveLength(0);
+  });
+
+  it.each(["No walkthrough please", "We don’t need a quote."])("a refusal (%s) is never a lead or an appointment", async (text) => {
+    const { key } = await mapleWrittenTo();
+    const result = await replyTo(key, text);
+    expect(["not_interested", "needs_review"]).toContain(result.category);
+    const maple = await threadOf("Maple Offices");
+    expect(maple.org.owner).toBe("prospector");
+    expect(maple.sequence.state).toBe("stopped");
+    expect(await opportunities()).toHaveLength(0);
+  });
+
+  it("reads 'Can you stop by on Friday?' as a walkthrough for Sales, once, however often the webhook repeats it", async () => {
+    const { key } = await mapleWrittenTo();
+    expect(await replyTo(key, "Can you stop by on Friday?", { providerId: "same-delivery" })).toMatchObject({ category: "walkthrough" });
+    expect(await replyTo(key, "Can you stop by on Friday?", { providerId: "same-delivery" })).toMatchObject({ why: "duplicate" });
+    expect(await suppressionsOf("jordan.reyes@maple-offices.example")).toHaveLength(0);
+    const maple = await threadOf("Maple Offices");
+    expect(maple.org).toMatchObject({ owner: "sales", stage: "handed_off" });
+    expect(await opportunities()).toHaveLength(1);
+  });
+
+  it("an opt-out after the handoff is still honoured on the address Prospector wrote to", async () => {
+    const { key } = await mapleWrittenTo();
+    await replyTo(key, "Could you send over a quote?");
+    expect(await opportunities()).toHaveLength(1);
+    await replyTo(key, "Actually, please remove us from your list.");
+    expect(await suppressionsOf("jordan.reyes@maple-offices.example")).toHaveLength(1);
+    const maple = await threadOf("Maple Offices");
+    const contact = await t.run((ctx) => ctx.db.get(maple.sequence.contactId));
+    expect(contact!.state).toBe("opted_out");
+    expect(await opportunities()).toHaveLength(1);
+  });
+
   it("answers interest from approved records once approved, in the same thread, and hands off when Sales has what it needs", async () => {
     const { s, key } = await mapleWrittenTo();
     // The Owner chose Ask me first for answers in Agent Controls.

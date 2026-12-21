@@ -5,10 +5,11 @@
  * notice isn't sent, and the row says why.
  */
 import { recipientsAt } from "../compliance/recipients";
-import type { Doc } from "../../_generated/dataModel";
+import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { platformSender } from "../email/senders";
 import { documentWords, noticeFacts, readyWords } from "../recruiter/onboarding";
+import { roleFacts } from "../recruiter/roleSets";
 import { activationEmail, agentActedEmail, agentApprovalEmail, alertEmail, dispatchEscalationEmail, inboxReconnectEmail, paymentFailureEmail, recruiterReadyEmail, securityEmail, supportEmail, weeklyDigestEmail, welcomeEmail, type SecurityChange } from "../email/templates/platform";
 import { AGENT_FACES, money, timeOf, when, type AgentId, type Email, type MemberRole } from "../email/templates/shared";
 import { outcomeWords } from "../dispatch/coverRule";
@@ -864,6 +865,8 @@ async function activation(ctx: MutationCtx, company: Doc<"companies">, kind: "fi
  * exact document in this company after sign-in.
  */
 async function recruiterReady(ctx: MutationCtx, company: Doc<"companies">, ref: string | undefined, c: Context, followUp: string | null): Promise<Built> {
+  const setId = ref ? ctx.db.normalizeId("hiringRoleSets", ref) : null;
+  if (setId) return recruiterRolesReady(ctx, company, setId, c);
   const id = ref ? ctx.db.normalizeId("recruiterOnboardings", ref) : null;
   const row = id ? await ctx.db.get(id) : null;
   if (!row || row.companyId !== company._id) return { problem: "Recruiter's setup record no longer exists." };
@@ -885,6 +888,34 @@ async function recruiterReady(ctx: MutationCtx, company: Doc<"companies">, ref: 
     finished: row.status === "complete",
     inboxConnected: facts.inboxConnected,
     because: followUp === "document" ? "you set up this role in Recruiter (sent once, when its document is ready)" : "you started this Recruiter setup (sent once when it finishes, and again only when you ask)",
+  });
+}
+
+/**
+ * The role list's notice (lib/recruiter/roleSets.ts): each role's own application link and agreement draft, read now.
+ * An agreement is never attached or linked publicly: the Owner opens its preview signed in.
+ */
+async function recruiterRolesReady(ctx: MutationCtx, company: Doc<"companies">, setId: Id<"hiringRoleSets">, c: Context): Promise<Built> {
+  const set = await ctx.db.get(setId);
+  if (!set || set.companyId !== company._id) return { problem: "The role list no longer exists." };
+  const roles = await roleFacts(ctx, company, set);
+  if (!roles.length) return { problem: "None of the roles exist any more, so the email wasn't sent." };
+  const live = roles.filter((role) => role.link.url);
+  const heading = live.length === roles.length ? (roles.length === 1 ? "Your role's application is live" : `Your ${roles.length} roles' applications are live`) : "Your Recruiter roles";
+  return alertEmail({
+    ...c,
+    eyebrow: "Recruiter",
+    subject: heading,
+    heading,
+    body: `Each role has its own application and its own agreement draft. Share each link with the people that role is for.`,
+    tone: "info",
+    facts: roles.flatMap((role) => [
+      { label: `${role.title} (${role.openings} ${role.engagement === "employee" ? (role.openings === 1 ? "employee" : "employees") : role.openings === 1 ? "contractor" : "contractors"}${role.schedule ? `, ${role.schedule}` : ""})`, value: role.link.url ?? `Not live: ${role.link.why ?? "not published yet"}` },
+      { label: `${role.title}: ${role.engagement === "employee" ? "offer letter" : "contractor agreement"}`, value: role.agreement ? "Draft ready for review in Selestial. Sign in to see it; nothing is signed or sent until you choose." : "Not drafted yet" },
+    ]),
+    note: "Nothing was sent to applicants. Agreements are never attached to this email or reachable from an application link.",
+    button: { label: "Open your roles", path: "/app/agents/recruiter/hiring-setup#roles" },
+    because: "Selestial sends this once, when every role you set up together has a live application.",
   });
 }
 

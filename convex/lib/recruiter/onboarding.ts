@@ -334,6 +334,15 @@ export async function prepareAgreement(ctx: PrepCtx, row: Doc<"recruiterOnboardi
   return draftRoleAgreement(ctx, need, row.answers, row.agreementId ?? null, "Recruiter setup");
 }
 
+/**
+ * The agreement draft for one role of the role list (convex/recruiterRoles.ts). `agreementId` is the draft this role
+ * already has, if any. The same work as the guided setup's (draftRoleAgreement): no document until the Owner chose
+ * employee or contractor, and a draft of another company is never touched.
+ */
+export function prepareAgreementFor(ctx: PrepCtx, need: Doc<"hiringNeeds">, agreementId: Id<"agreements"> | null, answers: RoleAnswers): Promise<Outcome & { agreementId?: Id<"agreements"> }> {
+  return draftRoleAgreement(ctx, need, answers, agreementId, "the role list");
+}
+
 /** The answers a role's document is made from, for a role prepared outside the guided setup. */
 export type RoleAnswers = Pick<Doc<"recruiterOnboardings">["answers"], "payWords" | "payFrequency" | "governingState">;
 

@@ -9,6 +9,7 @@
 import type { Agent } from "../statuses";
 import type { Priority } from "../setup/schema";
 import type { Blocker, TaskState } from "./schema";
+import { engagementFromFacts } from "../recruiter/roleDefinition";
 
 /** The owner's focus in their own terms. Setup's priorities map onto these. */
 export const FOCUS: Record<Priority, { words: string; agent: Agent; lead: string }> = {
@@ -201,7 +202,13 @@ export const TEMPLATES: Record<TemplateId, Template> = {
     ],
     authority: () => ({ action: null, words: "Internal preparation. Opening the role and setting pay are always yours." }),
     estimate: () => NONE,
-    gate: () => null,
+    // A role already on record is kept as it is. Without one, a mixed or unknown workforce is the Owner's to describe,
+    // role by role (lib/recruiter/roleDefinition.ts); saving the roles wakes this (convex/recruiterRoles.ts).
+    gate: (s) => {
+      if (s.recruiter.openNeedId || s.recruiter.draftNeedId) return null;
+      const known = engagementFromFacts(s.facts.workforce);
+      return "ask" in known ? { state: "waiting_info" as const, statusLine: "Recruiter needs to know who you're hiring.", blocker: { kind: "information" as const, words: known.ask, action: { label: "Describe your roles", href: "/app/agents/recruiter/hiring-setup#roles" } } } : null;
+    },
     queuedLine: "Waiting to draft your role.",
   },
   "recruiter.applicant_review": {
