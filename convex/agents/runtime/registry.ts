@@ -71,6 +71,7 @@ const testTools = new Map<Agent, AgentTool[]>();
 export function setTestTools(agent: Agent, tools: AgentTool[] | null): void {
   if (tools) testTools.set(agent, tools);
   else testTools.delete(agent);
+  lentCache.clear();
 }
 
 function ownTools(agent: Agent): AgentTool[] {
@@ -94,7 +95,8 @@ export function lentTools(agent: Agent): AgentTool[] {
   const out: AgentTool[] = [];
   for (const other of Object.keys(AGENT_TOOLS) as Agent[]) {
     if (other === agent) continue;
-    for (const tool of AGENT_TOOLS[other]) {
+    // A test's tools for another agent are lent like that agent's own (empty outside tests).
+    for (const tool of [...(testTools.get(other) ?? []), ...AGENT_TOOLS[other]]) {
       if (tool.agent === "any" || own.has(tool.name) || seen.has(tool.name) || NOT_LENT.has(tool.name)) continue;
       seen.add(tool.name);
       out.push(tool);

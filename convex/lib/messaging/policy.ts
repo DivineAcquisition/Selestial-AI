@@ -18,6 +18,7 @@ import type { Agent } from "../statuses";
 import { clock } from "../time";
 import { conversationAt, emailOwnerBlocks, highlevelEmailRoute, highlevelGaps, highlevelWaits, ownerBlocks, quoGaps, smsRouteFor } from "../quo/route";
 import { recipientTimezone, SENDING_FLOOR } from "./recipientTime";
+import { agentsStopped } from "../../agents/runtime/settings";
 
 type Ctx = QueryCtx | MutationCtx;
 
@@ -147,6 +148,14 @@ export async function checkSend(ctx: Ctx, input: PolicyInput): Promise<PolicyAns
   // a person's own STOP/HELP/START and a code they asked for still go: they are the person's, not the company's.
   if (company.messagingPause && !input.reply && !input.requestedCode) {
     return no("messaging_paused", "Texting is paused by the owner. This message waits and goes when texting is resumed.", input.now + PAUSE_RECHECK_MS);
+  }
+
+  // An emergency stop (the Owner's "Stop all agents", or Selestial's) refuses every agent's message at the moment it
+  // would go, whether the runtime or an older workflow wrote it, queued or retried. Refused, not held: resuming never
+  // sends a backlog of messages written before the stop. A person's own sends and answers to STOP/HELP/START still go,
+  // and so does a text that only follows someone else's action (origin "dispatch" naming no agent).
+  if (AGENT_ORIGINS.includes(input.origin) && (input.agent || input.origin !== "dispatch") && !input.reply && (await agentsStopped(ctx, input.companyId))) {
+    return no("agent_paused", "All agents are stopped for this company, so no agent's message is sent. A person can still send.");
   }
 
   if (AGENT_ORIGINS.includes(input.origin) && input.agent && company.pausedAgents.includes(input.agent)) {

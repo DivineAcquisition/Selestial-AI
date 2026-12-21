@@ -7,6 +7,7 @@ import { presenterEnvironment } from "./presenter/identity";
 import { capabilityOf } from "./controls/capabilities";
 import { actionDef, initialLevel, PERSON_ONLY, rank, type Level } from "./permissionCatalog";
 import { runtimeTakes } from "../agents/runtime/takeover";
+import { agentsStopped } from "../agents/runtime/settings";
 import type { Agent } from "./statuses";
 
 export type Authority =
@@ -39,6 +40,9 @@ export async function authorityFor(ctx: QueryCtx | MutationCtx, companyId: Id<"c
   const company = await ctx.db.get(companyId);
   if (!company) return { kind: "unknown" };
   if (company.pausedAgents.includes(def.agent)) return { kind: "paused" };
+  // An emergency stop (the Owner's "Stop all agents", or Selestial's) holds every agent action, in the older workflows
+  // as in the runtime: to an automatic path the agent reads as paused. A query only shows levels, so it is not affected.
+  if ("scheduler" in ctx && (await agentsStopped(ctx, companyId))) return { kind: "paused" };
   if (await runtimeHandles(ctx, companyId, def.agent, action)) return { kind: "paused" };
   // Not on the company's plan (or the plan ended): the agent records, a person acts (lib/billing/access.ts agentMayAct).
   const may = await agentMayAct(ctx, company, def.agent);

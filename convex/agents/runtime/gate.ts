@@ -26,6 +26,7 @@ import { actionDef, type Level } from "../../lib/permissionCatalog";
 import { redact, redactText } from "./redact";
 import { lentCall, toolFor, USE_AGENT_TOOL } from "./registry";
 import type { Decision } from "./schema";
+import type { Agent } from "../../lib/statuses";
 import { personStopReason } from "./person";
 import { bumpUsage, dayOf, forPerson, settingsOf, stopReason } from "./settings";
 import { objectiveStopReason } from "../../lib/objectives/guard";
@@ -54,6 +55,8 @@ export type StepFields = {
   approvalId?: Id<"approvals">;
   amountCents?: number;
   display?: Display[];
+  toolAgent?: Agent;
+  recipientKey?: string;
 };
 
 /** What a step shows on screen, redacted like the rest of the log. Too large to keep whole: not kept. */
@@ -84,6 +87,8 @@ export async function logStep(ctx: MutationCtx, run: Doc<"agentRuns">, fields: S
     output: fields.output === undefined ? undefined : redact(fields.output),
     frozenInput: fields.frozenInput,
     ...(fields.bindsTo ? { bindsTo: fields.bindsTo.slice(0, 200) } : {}),
+    ...(fields.toolAgent ? { toolAgent: fields.toolAgent } : {}),
+    ...(fields.recipientKey ? { recipientKey: fields.recipientKey } : {}),
     idempotencyKey: fields.idempotencyKey,
     approvalId: fields.approvalId,
     amountCents: fields.amountCents,
@@ -156,6 +161,97 @@ async function identicalCalls(ctx: MutationCtx, run: Doc<"agentRuns">, tool: str
   return recent.filter((step) => step.tool === tool && step.input === same).length;
 }
 
+/** The agent whose tool this is: the run's own agent for its own and shared tools, the lending agent for a borrowed one. */
+export function ownerOf(run: Pick<Doc<"agentRuns">, "agent">, tool: Pick<AgentTool, "agent">): Agent {
+  return tool.agent === "any" ? run.agent : tool.agent;
+}
+
+/**
+ * A one-way fingerprint of a recipient (FNV-1a over the trimmed, lower-cased address), so an approval is bound to who
+ * it reaches without the step keeping the address itself.
+ */
+export function recipientKey(recipient: string | undefined): string | undefined {
+  const text = recipient?.trim().toLowerCase();
+  if (!text) return undefined;
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return `r1:${hash.toString(16).padStart(8, "0")}:${text.length}`;
+}
+
+export const SEND_CAP_WHY = "Today's send limit for this agent is reached. It sends again tomorrow.";
+
+/**
+ * Why a send would pass a daily send cap, or null. A borrowed send is held to the borrowing agent's cap and to the
+ * cap of the agent whose tool it is: a general tool never gets past a limit the specialist is held to.
+ */
+export async function sendCapReason(ctx: MutationCtx, companyId: Id<"companies">, agents: Agent[], now: number): Promise<string | null> {
+  for (const agent of new Set(agents)) {
+    const settings = await settingsOf(ctx, companyId, agent);
+    if (settings?.dailySendCap === undefined) continue;
+    const usage = await ctx.db
+      .query("agentDailyUsage")
+      .withIndex("by_company_agent_day", (q) => q.eq("companyId", companyId).eq("agent", agent).eq("day", dayOf(now)))
+      .unique();
+    if ((usage?.sends ?? 0) >= settings.dailySendCap) return agent === agents[0] ? SEND_CAP_WHY : `Today's send limit for the agent whose tool this is is reached. It sends again tomorrow.`;
+  }
+  return null;
+}
+
+/** Counts one executed call, and for a send one allowance from each distinct agent taking part. */
+export async function countExecuted(ctx: MutationCtx, run: Doc<"agentRuns">, owner: Agent, send: boolean, now: number): Promise<void> {
+  await bumpUsage(ctx, run.companyId, run.agent, now, { executed: 1, ...(send ? { sends: 1 } : {}) });
+  if (send && owner !== run.agent) await bumpUsage(ctx, run.companyId, owner, now, { sends: 1, borrowedSends: 1 });
+}
+
+export type ActionAuthority =
+  | { ok: true; level: Level; perActionCents?: number; perDayCents?: number }
+  | { ok: false; decision: Decision; why: string; status: string; level?: Level };
+
+/**
+ * The level for a tool's catalog action as the agent whose tool it is holds it, read now. Shared by the gate and by
+ * carrying out an approval, so an approval never runs under rules the gate would refuse.
+ */
+export async function actionAuthority(ctx: ToolCtx, run: Doc<"agentRuns">, tool: AgentTool): Promise<ActionAuthority> {
+  if (!tool.action) return { ok: true, level: "execute" };
+  const def = actionDef(tool.action);
+  // The action belongs to the agent whose tool this is: the run's own, or the one it used it from.
+  if (!def || def.agent !== ownerOf(run, tool)) return { ok: false, decision: "refused", why: "That action does not belong to this agent.", status: "refused" };
+  const authority = await authorityFor(ctx, run.companyId, tool.action);
+  if (authority.kind !== "level") {
+    const why = authority.kind === "person_only" ? "Only a person can do this." : authority.kind === "paused" ? "This agent is paused." : authority.kind === "unavailable" ? authority.why : "That action is not allowed.";
+    return { ok: false, decision: authority.kind === "paused" ? "blocked" : "refused", why, status: "refused" };
+  }
+  if (authority.level === "off") return { ok: false, decision: "refused", why: "The owner has this action switched off.", status: "refused", level: "off" };
+  return { ok: true, level: authority.level, perActionCents: authority.perActionCents, perDayCents: authority.perDayCents };
+}
+
+/** Why work handed over under a contract may not take this action, or null. */
+export function outsideContract(run: Pick<Doc<"agentRuns">, "allowedActions">, tool: Pick<AgentTool, "action">): string | null {
+  return run.allowedActions && tool.action && !run.allowedActions.includes(tool.action) ? "This work was handed over for a narrower purpose, and this action is not part of it." : null;
+}
+
+async function lenderStop(ctx: MutationCtx, company: Doc<"companies">, owner: Agent): Promise<string | null> {
+  if (company.pausedAgents.includes(owner)) return "The agent whose tool this is is paused, so its tools are not used by other agents either.";
+  if ((await settingsOf(ctx, company._id, owner))?.switchedOff === true) return "The agent whose tool this is is switched off, so its tools are not used by other agents either.";
+  return null;
+}
+
+/** Why a tool can't be used for this run now: the stops for the run's agent, the person, the objective and the tool's owner. */
+export async function stopFor(ctx: MutationCtx, company: Doc<"companies">, run: Doc<"agentRuns">, tool: Pick<AgentTool, "agent">): Promise<string | null> {
+  const owner = ownerOf(run, tool);
+  return (
+    (await stopReason(ctx, company, run.agent, forPerson(run))) ??
+    // A borrowed tool's own agent paused or switched off by the Owner: its tools are not used by others either. (Not
+    // taking events on its own is no denial: that is the rollout default, not the Owner's choice.)
+    (owner !== run.agent ? await lenderStop(ctx, company, owner) : null) ??
+    (await personStopReason(ctx, run, owner === run.agent ? [run.agent] : [run.agent, owner])) ??
+    (await objectiveStopReason(ctx, run))
+  );
+}
+
 /**
  * One tool call, start to finish. Throws only for a failure inside `execute`; the loop records it and the whole
  * transaction (including any partial write) is undone.
@@ -183,14 +279,12 @@ export async function runToolCall(ctx: MutationCtx, runId: Id<"agentRuns">, call
     tool = lent.tool;
     rawInput = lent.input;
   }
-  const base = { tool: tool.name, callId: call.id, action: tool.action, risk: tool.risk, idempotencyKey: key };
+  const base = { tool: tool.name, callId: call.id, action: tool.action, risk: tool.risk, idempotencyKey: key, toolAgent: ownerOf(run, tool) };
 
   // 2. Stop. The person a run works for is read again here: removed, or without access to this agent's work (or to
   // the agent whose tool this is), and nothing more is done for them (person.ts).
-  const stop =
-    (await stopReason(ctx, company, run.agent, forPerson(run))) ??
-    (await personStopReason(ctx, run, tool.agent === "any" || tool.agent === run.agent ? [run.agent] : [run.agent, tool.agent])) ??
-    (await objectiveStopReason(ctx, run));
+  const owner = ownerOf(run, tool);
+  const stop = await stopFor(ctx, company, run, tool);
   if (stop) {
     await logStep(ctx, run, { ...base, idempotencyKey: undefined, decision: "blocked", why: stop, input: rawInput });
     return answer({ status: "blocked", why: stop }, true);
@@ -237,38 +331,20 @@ export async function runToolCall(ctx: MutationCtx, runId: Id<"agentRuns">, call
 
   // 4b. A run started under a contract (a handoff) takes only the actions the contract lists. Internal writes that
   // name no catalog action (its own memory) stay allowed.
-  if (run.allowedActions && tool.action && !run.allowedActions.includes(tool.action)) {
-    const why = "This work was handed over for a narrower purpose, and this action is not part of it.";
+  const contract = outsideContract(run, tool);
+  if (contract) {
+    const why = contract;
     await logStep(ctx, run, { ...base, decision: "refused", why, input });
     return answer({ status: "refused", why }, true);
   }
 
   // 5. Authority.
-  let level: Level = "execute";
-  let perActionCents: number | undefined;
-  let perDayCents: number | undefined;
-  if (tool.action) {
-    const def = actionDef(tool.action);
-    // The action belongs to the agent whose tool this is: the run's own, or the one it used it from.
-    if (!def || def.agent !== (tool.agent === "any" ? run.agent : tool.agent)) {
-      await logStep(ctx, run, { ...base, decision: "refused", why: "The action is not this agent's.", input });
-      return answer({ status: "refused", why: "That action does not belong to this agent." }, true);
-    }
-    const authority = await authorityFor(tctx, run.companyId, tool.action);
-    if (authority.kind !== "level") {
-      const why = authority.kind === "person_only" ? "Only a person can do this." : authority.kind === "paused" ? "This agent is paused." : authority.kind === "unavailable" ? authority.why : "That action is not allowed.";
-      await logStep(ctx, run, { ...base, decision: authority.kind === "paused" ? "blocked" : "refused", why, input });
-      return answer({ status: "refused", why }, true);
-    }
-    level = authority.level;
-    perActionCents = authority.perActionCents;
-    perDayCents = authority.perDayCents;
+  const authority = await actionAuthority(tctx, run, tool);
+  if (!authority.ok) {
+    await logStep(ctx, run, { ...base, decision: authority.decision, why: authority.why, input, ...(authority.level ? { level: authority.level } : {}) });
+    return answer({ status: authority.status, why: authority.why }, true);
   }
-  if (level === "off") {
-    const why = "The owner has this action switched off.";
-    await logStep(ctx, run, { ...base, decision: "refused", level, why, input });
-    return answer({ status: "refused", why }, true);
-  }
+  const { level, perActionCents, perDayCents } = authority;
 
   // 6. Review.
   const review: Review = tool.review ? await tool.review(tctx, input) : { summary: tool.description };
@@ -280,15 +356,10 @@ export async function runToolCall(ctx: MutationCtx, runId: Id<"agentRuns">, call
   // 7. Holds.
   const now = Date.now();
   if (tool.risk === "external_send") {
-    const settings = await settingsOf(ctx, run.companyId, run.agent);
-    const usage = await ctx.db
-      .query("agentDailyUsage")
-      .withIndex("by_company_agent_day", (q) => q.eq("companyId", run.companyId).eq("agent", run.agent).eq("day", dayOf(now)))
-      .unique();
-    if (settings?.dailySendCap !== undefined && (usage?.sends ?? 0) >= settings.dailySendCap) {
-      const why = "Today's send limit for this agent is reached. It sends again tomorrow.";
-      await logStep(ctx, run, { ...base, decision: "refused", level, why, input });
-      return answer({ status: "refused", why }, true);
+    const capped = await sendCapReason(ctx, run.companyId, [run.agent, owner], now);
+    if (capped) {
+      await logStep(ctx, run, { ...base, decision: "refused", level, why: capped, input });
+      return answer({ status: "refused", why: capped }, true);
     }
   }
   const hold = holdReason({
@@ -309,7 +380,7 @@ export async function runToolCall(ctx: MutationCtx, runId: Id<"agentRuns">, call
   }
   if (level === "propose" || hold) {
     const why = hold ?? "The owner asked to approve this first.";
-    const stepId = await logStep(ctx, run, { ...base, decision: "proposed", level, why, input, frozenInput: JSON.stringify(input), bindsTo: review.bindsTo, amountCents: review.amountCents });
+    const stepId = await logStep(ctx, run, { ...base, decision: "proposed", level, why, input, frozenInput: JSON.stringify(input), bindsTo: review.bindsTo, amountCents: review.amountCents, recipientKey: recipientKey(review.recipient) });
     const approvalId = await requestApproval(ctx, {
       companyId: run.companyId,
       action: tool.action!,
@@ -336,7 +407,7 @@ export async function runToolCall(ctx: MutationCtx, runId: Id<"agentRuns">, call
   }
   const reported = level === "execute_and_report";
   await logStep(ctx, run, { ...base, decision: reported ? "executed_reported" : "executed", level, input, output: outputOf(done), amountCents: review.amountCents, display: done.display });
-  await bumpUsage(ctx, run.companyId, run.agent, now, { executed: 1, ...(tool.risk === "external_send" ? { sends: 1 } : {}) });
+  await countExecuted(ctx, run, owner, tool.risk === "external_send", now);
   await recordEvent(ctx, {
     companyId: run.companyId,
     type: reported ? "agent_runtime.acted_reported" : "agent_runtime.acted",
