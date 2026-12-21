@@ -15,6 +15,8 @@ import { checkNumber } from "./lib/demo/sequence/telnyxNumber";
 
 const CALL = Date.UTC(2027, 2, 4, 19, 0); // Thursday 2:00 PM in New York.
 const LONG = 60_000;
+// The first test in a file also loads the whole backend, which takes longer than the usual five seconds on a busy machine.
+vi.setConfig({ testTimeout: 30_000 });
 const HOOK = "https://deployment.convex.site.test/webhooks/telnyx";
 
 const b64 = (bytes: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(bytes)));

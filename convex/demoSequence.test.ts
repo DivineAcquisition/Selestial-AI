@@ -14,6 +14,8 @@ import { setMetaTransportForTests } from "./lib/meta/capi";
 
 const THURSDAY_2PM = Date.UTC(2027, 2, 4, 19, 0);
 const LONG = 60_000;
+// The first test in a file also loads the whole backend, which takes longer than the usual five seconds on a busy machine.
+vi.setConfig({ testTimeout: 30_000 });
 
 describe("messages around a booked sales call", () => {
   let undo = () => {};
