@@ -66,6 +66,22 @@ const OOO_SUBJECT = /(out of (the )?office|automatic reply|auto(matic)?[- ]?repl
 const OOO_TEXT = /(out of (the )?office|\bon (vacation|holiday|leave|pto|parental leave|maternity leave)\b|away from (the |my )?(office|desk)|limited access to (my )?e-?mail|(will|i'?ll) be (back|returning)|(back|returning) (in the office )?(on|monday|tuesday|wednesday|thursday|friday|next)|i am currently (away|out))/i;
 const AUTOMATED = /(this is an automated|automated (message|response|reply)|do not reply to this (e-?mail|message)|automatically generated|we (have )?received your (e-?mail|message|request|inquiry)|ticket (number|#|id)|your (request|ticket|case) (has been|was|is) (received|created|logged)|thank you for (contacting|your e-?mail|reaching out)[^.\n]{0,80}(will|shall) (respond|reply|get back|be in touch))/i;
 const UNSUBSCRIBE = /(\bunsubscribe\b|\bremove me\b|\btake (me|us) off\b|\bopt(ed)?[- ]?out\b|\bstop (e-?mailing|contacting|sending|writing)\b|\bdo not (contact|e-?mail|write)\b|\bdon'?t (contact|e-?mail|write to) (me|us)\b|\bno more e-?mails?\b|\bremove (us|my (e-?mail|address))\b|\boff your (mailing )?list\b|\bstop[\s.!]*$)/i;
+/**
+ * Asked not to be written to in other words: "don't send me any more quotes", "please don't email me again", "Stop
+ * please". Read after apostrophes are made plain, so a phone's curly ’ counts the same.
+ */
+const DONT_WRITE = /(\b(don'?t|do not|never) (send|e-?mail|message|text|contact|write( to)?|reach out to) (me|us)\b|\b(don'?t|do not) send (me |us )?any ?more\b|\bno (more|further) (quotes|e-?mails?|messages|outreach|offers|contact)\b)/i;
+/** The whole reply is a STOP, however politely: "Stop please", "STOP.", "Please stop". */
+const STOP_ALONE = /^\s*(please[\s,]+)?stop([\s,]+(please|it|now|this|all|thanks|thank you))*[\s.!]*$/i;
+/** A no to one thing, which is never read as asking for it: "no walkthrough please", "we don't need a quote". */
+const NO_WALKTHROUGH = /\b(no|not|without|skip( the)?|(don'?t|do not) (want|need)( a| any)?|no need for( a)?)\s+(a\s+|any\s+)?(walk-?through|walk through|site (visit|walk|survey|tour)|visit|tour)s?\b/i;
+const NO_QUOTE = /(\b(no|(don'?t|do not) (want|need)|not (looking for|interested in)|no need for)\s+(a\s+|any\s+)?(quotes?|pricing|prices?|estimates?|bids?|proposals?)\b|\b(quote|pricing|estimate)s? (isn'?t|is not|aren'?t|are not|not) (needed|necessary|required)\b|\bno quote needed\b)/i;
+
+/** Curly and other look-alike apostrophes as a plain one, so "don’t" reads like "don't". */
+export function plainApostrophes(text: string): string {
+  return text.replace(/[\u2018\u2019\u02bc\u2032\u0060\u00b4]/g, "'");
+}
+
 /** The whole subject is the request: what a mail program's Unsubscribe button sends, or a person typing it. */
 const OPT_OUT_SUBJECT = /^\s*(re:\s*)?(unsubscribe|remove me|remove|stop|opt[- ]?out)[\s.!]*$/i;
 const NOT_INTERESTED = /(\bnot interested\b|\bno,? thanks?\b|\bno thank you\b|\bwe(?:'re| are) (all )?(set|good|covered)\b|\balready (have|use|work with) (a |an |our )?(cleaning|janitorial|cleaner|cleaners|company|service|vendor|provider|contract|team)\b|\bhappy with (our|the) (current|existing)\b|\b(we )?(don'?t|do not) need\b|\bno need\b|\bnot (a )?(good )?fit\b|\bpass on this\b|\bnot looking\b|\bin-?house\b)/i;
@@ -98,11 +114,16 @@ const OUR_LINES = /(this is a business offer from|if you'?d rather not hear from
 
 /** The person's own words: the quoted earlier email is already cut; any of Prospector's own lines left are dropped. */
 export function theirWords(text: string): string {
-  return text
+  return plainApostrophes(text)
     .split("\n")
     .filter((line) => !OUR_LINES.test(line))
     .join("\n")
     .trim();
+}
+
+/** Asked not to be written to, in any of the ways the rules know. */
+function optsOut(words: string): boolean {
+  return UNSUBSCRIBE.test(words) || DONT_WRITE.test(words) || STOP_ALONE.test(words);
 }
 
 const reading = (category: ReplyCategory, why: string, extra: Partial<Reading> = {}): Reading => ({ category, why, wantsPerson: false, answerable: null, ...extra });
@@ -114,7 +135,7 @@ const reading = (category: ReplyCategory, why: string, extra: Partial<Reading> =
  */
 export function readReply(input: { text: string; subject: string; from: string; automatic: boolean; asked?: boolean }): Reading {
   const words = theirWords(input.text);
-  const subject = input.subject ?? "";
+  const subject = plainApostrophes(input.subject ?? "");
   const sender = bareAddress(input.from) ?? input.from.toLowerCase();
 
   // What a mail server or a mail program wrote is not the person speaking.
@@ -123,17 +144,22 @@ export function readReply(input: { text: string; subject: string; from: string; 
   // program's own Unsubscribe button (the List-Unsubscribe mailto) sends subject "unsubscribe" in an email marked
   // automatic, often "automatically generated"; a person may ask to be taken off the list inside an out-of-office
   // note. Words alone count only from a person, so an auto-responder's footer ("unsubscribe from these alerts") doesn't.
-  if (OPT_OUT_SUBJECT.test(subject) || (!input.automatic && UNSUBSCRIBE.test(words))) return reading("unsubscribe", "Asked not to be contacted.");
+  if (OPT_OUT_SUBJECT.test(subject) || (!input.automatic && optsOut(words))) return reading("unsubscribe", "Asked not to be contacted.");
   if (OOO_SUBJECT.test(subject) || (OOO_TEXT.test(words) && (input.automatic || words.length < 600))) return reading("out_of_office", "An out-of-office reply.");
   if (input.automatic || AUTOMATED.test(words)) return reading("automated", "An automatic reply, not the person.");
 
   // Opting out wins over anything else in the message: the law is the same however it's asked.
-  if (UNSUBSCRIBE.test(words)) return reading("unsubscribe", "Asked not to be contacted.");
+  if (optsOut(words)) return reading("unsubscribe", "Asked not to be contacted.");
   if (!words) return reading("needs_review", "The reply has no words of their own (perhaps only an attachment).");
   if (words.length > 2000) return reading("needs_review", "A long reply: a person reads it rather than the rules.");
 
-  const walkthrough = WALKTHROUGH.test(words);
-  const pricing = PRICING.test(words);
+  // A no to a walkthrough or a quote is set aside before asking whether they want one, so "no walkthrough, just send
+  // a quote" asks only for the quote and "we don't need a quote" asks for nothing.
+  const refusedWalkthrough = NO_WALKTHROUGH.test(words);
+  const refusedQuote = NO_QUOTE.test(words);
+  const asks = words.replace(new RegExp(NO_WALKTHROUGH.source, "gi"), " ").replace(new RegExp(NO_QUOTE.source, "gi"), " ");
+  const walkthrough = WALKTHROUGH.test(asks);
+  const pricing = PRICING.test(asks);
   const wantsPerson = PERSON.test(words);
   const servicesQ = SERVICES_Q.test(words);
   const credentialsQ = CREDENTIALS_Q.test(words) && QUESTION.test(words);
@@ -153,10 +179,15 @@ export function readReply(input: { text: string; subject: string; from: string; 
     const named = referredAddress(input.text, [sender]);
     return !named && WRONG_CONTACT.test(words) && !POINTS_ELSEWHERE.test(words) ? reading("wrong_contact", "Not the right person, and named nobody else.") : reading("referral", "Pointed to someone else.");
   }
-  if (WRONG_CONTACT.test(words) && !walkthrough && !pricing && !saysInterested) return reading("wrong_contact", "Not the right person, and named nobody else.");
+  if (WRONG_CONTACT.test(words) && !walkthrough && !pricing && !saysInterested) {
+    // "Wrong person, contact our facilities manager" points somewhere: a referral, which a person checks before anyone new is written to.
+    return POINTS_ELSEWHERE.test(words) ? reading("referral", "Pointed to someone else.") : reading("wrong_contact", "Not the right person, and named nobody else.");
+  }
 
   if (walkthrough) return reading("walkthrough", "Asked about a walkthrough.", { wantsPerson });
-  if (pricing) return reading("pricing", "Asked about pricing.", { wantsPerson });
+  if (pricing) return reading("pricing", refusedWalkthrough ? "Asked for a quote, and said no to a walkthrough." : "Asked about pricing.", { wantsPerson });
+  // Said no to the walkthrough or the quote and asked for nothing else: a clear no, never a lead.
+  if ((refusedWalkthrough || refusedQuote) && !servicesQ && !credentialsQ && !saysInterested && !wantsPerson) return reading("not_interested", refusedWalkthrough ? "Said no to a walkthrough." : "Said they don't need a quote.");
   if (servicesQ || credentialsQ) return reading("more_info", "Asked for more information.", { wantsPerson, answerable: credentialsQ ? "credentials" : "services" });
   if (interested || wantsPerson) return reading(question ? "more_info" : "interested", wantsPerson ? "Asked to talk." : question ? "Interested, with a question Sales answers." : "Said they're interested.", { wantsPerson });
   // Prospector asked about the space, timing and who decides, and they told it: the conversation goes on.
