@@ -2,7 +2,7 @@
 
 import { motion } from "motion/react";
 import { useCalm } from "@/components/motion/preferences";
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import { StatusPill, type StatusTone } from "@/components/app/agentic/status";
 import { AlertTriangle, CheckCircle2, CircleDashed, CircleSlash, Clock, Loader2, NotebookPenIcon, Plus } from "@/components/icons";
@@ -92,11 +92,23 @@ export function TrendChart({ weeks }: { weeks: Week[] }) {
   const [hover, setHover] = useState<number | null>(null);
   const titleId = useId();
   const max = niceMax(Math.max(...weeks.flatMap((w) => [w.collectedCents, w.invoicedCents])));
-  const W = 640;
+  // Drawn at the width it is shown at, so its labels stay their real size on a phone instead of shrinking
+  // with a scaled picture. 640 until the first measurement.
+  const box = useRef<HTMLDivElement>(null);
+  const [W, setW] = useState(640);
+  useEffect(() => {
+    const node = box.current;
+    if (!node || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(([entry]) => setW(Math.max(280, Math.round(entry.contentRect.width))));
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
   const plotW = W - PAD.left - PAD.right;
   const plotH = H - PAD.top - PAD.bottom;
   const band = plotW / weeks.length;
   const bar = Math.min(18, (band - 14) / 2);
+  // Where eight week labels would touch, every other one is shown, always including the latest week.
+  const labelEvery = band < 46 ? 2 : 1;
   const y = (cents: number) => PAD.top + plotH - (cents / max) * plotH;
   const ticks = [0, max / 4, max / 2, (3 * max) / 4, max];
   const empty = weeks.every((w) => w.collectedCents === 0 && w.invoicedCents === 0);
@@ -112,7 +124,7 @@ export function TrendChart({ weeks }: { weeks: Week[] }) {
         </span>
         <span className="ml-auto">US dollars per week, Monday to Sunday</span>
       </div>
-      <div className="relative">
+      <div ref={box} className="relative">
         <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full overflow-visible" role="img" aria-labelledby={titleId} onMouseLeave={() => setHover(null)}>
           <title id={titleId}>Invoiced and collected per week for the last eight weeks</title>
           {ticks.map((tick) => (
@@ -140,9 +152,11 @@ export function TrendChart({ weeks }: { weeks: Week[] }) {
                   <motion.path d={path(cx - bar - 1, inv)} fill="color-mix(in oklab, var(--fin-chart) 12%, transparent)" stroke="var(--fin-chart)" strokeWidth={1.5} initial={reduced ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.4, delay: i * 0.03 }} />
                 ) : null}
                 {col > 0 ? <motion.path d={path(cx + 1, col)} fill="var(--fin-chart)" initial={reduced ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.4, delay: i * 0.03 + 0.05 }} /> : null}
-                <text x={cx} y={H - 6} textAnchor="middle" className={cn("text-2xs", hover === i ? "fill-foreground" : "fill-muted-foreground")}>
-                  {week.label}
-                </text>
+                {(weeks.length - 1 - i) % labelEvery === 0 || hover === i ? (
+                  <text x={cx} y={H - 6} textAnchor="middle" className={cn("text-2xs", hover === i ? "fill-foreground" : "fill-muted-foreground")}>
+                    {week.label}
+                  </text>
+                ) : null}
               </g>
             );
           })}
@@ -164,8 +178,10 @@ export function TrendChart({ weeks }: { weeks: Week[] }) {
         ) : null}
         {empty ? <p className="absolute inset-x-0 top-1/3 text-center text-sm text-muted-foreground">No money invoiced or collected in these eight weeks yet.</p> : null}
       </div>
-      <table className="sr-only">
-        <caption>Invoiced and collected per week, US dollars</caption>
+      {/* Hidden in a div: a table ignores the overflow that sr-only relies on, and would widen a phone page. */}
+      <div className="sr-only">
+        <table>
+          <caption>Invoiced and collected per week, US dollars</caption>
         <thead>
           <tr>
             <th scope="col">Week of</th>
@@ -183,6 +199,7 @@ export function TrendChart({ weeks }: { weeks: Week[] }) {
           ))}
         </tbody>
       </table>
+      </div>
     </div>
   );
 }

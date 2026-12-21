@@ -46,7 +46,7 @@ export function claudeChatModel(apiKey: string, entry: ModelEntry, options: { fe
         const text = message.content.map((block) => (block.type === "text" ? block.text : "")).join("");
         const toolCalls = message.content.flatMap((block) => (block.type === "tool_use" ? [{ id: block.id, name: block.name, input: block.input }] : []));
         const stop = message.stop_reason === "refusal" ? "refusal" : message.stop_reason === "max_tokens" ? "max_tokens" : toolCalls.length > 0 ? "tool_use" : "end";
-        return { stop, text, toolCalls, content: message.content, usage: { inputTokens: message.usage.input_tokens + (message.usage.cache_read_input_tokens ?? 0) + (message.usage.cache_creation_input_tokens ?? 0), outputTokens: message.usage.output_tokens }, model: message.model };
+        return { stop, text, toolCalls, content: message.content, usage: { inputTokens: message.usage.input_tokens + (message.usage.cache_read_input_tokens ?? 0) + (message.usage.cache_creation_input_tokens ?? 0), outputTokens: message.usage.output_tokens, cacheReadTokens: message.usage.cache_read_input_tokens ?? 0, cacheWriteTokens: message.usage.cache_creation_input_tokens ?? 0 }, model: message.model };
       } catch (error) {
         if (error instanceof Anthropic.APIUserAbortError) throw new ModelError("Stopped.", false);
         if (error instanceof Anthropic.AuthenticationError || error instanceof Anthropic.PermissionDeniedError) throw new ModelError("Company Chat isn’t available right now. Please try again later.", false);

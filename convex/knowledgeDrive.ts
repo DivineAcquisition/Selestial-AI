@@ -9,20 +9,26 @@
  *   person keeps or archives them. Reconnected and read again: they are used again.
  *
  * Nothing here pastes Drive text into Chat or an agent. Agents read only approved entries.
+ *
+ * Spreadsheets sent from Integrations › Google Sheets (googleSheets.useAsKnowledge) are choices like any other, read
+ * with the Sheets connection. An Owner may trust a choice (`setTrusted`, lib/knowledge/trust.ts): what is read from it
+ * is then approved without review.
  */
 import { v } from "convex/values";
 
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
-import { internalMutation, type MutationCtx } from "./_generated/server";
-import { companyQuery, managerMutation } from "./lib/builders";
+import { internalMutation, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { companyQuery, managerMutation, ownerMutation } from "./lib/builders";
 import { notFound, userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { activeConnection } from "./lib/google/connection";
+import { GOOGLE_SHEET } from "./lib/google/drive";
 import { enqueue } from "./lib/google/jobs";
 import { MAX_FOLDER_FILES, MAX_PDF_PAGES, pageBlocks } from "./lib/knowledge/extract";
 import { EXTRACTION_METHODS, SOURCE_GONE } from "./lib/knowledge/schema";
-import { applyPlain, askGoAhead, markAwaiting, releaseHolds, saveReady, stopSource } from "./knowledgeSources";
+import { applyPlain, askGoAhead, markAwaiting, plainSections, releaseHolds, saveReady, stopSource } from "./knowledgeSources";
+import { approveTrusted, retireMissing, trustHolds, trustOf } from "./lib/knowledge/trust";
 import { isManager } from "./lib/roles";
 
 /** How often a person may ask for the same Drive choice to be read again. */
@@ -91,8 +97,30 @@ export async function stopDriveChoice(ctx: MutationCtx, resource: Pick<Doc<"goog
 }
 
 /** Google was disconnected: every Drive source of that connection stops, and its text is purged, in scheduled steps. */
-export async function stopDriveConnection(ctx: MutationCtx, connection: Pick<Doc<"googleConnections">, "_id" | "companyId">): Promise<void> {
-  await ctx.scheduler.runAfter(0, internal.knowledgeDrive.stopMore, { connectionId: connection._id, status: "disconnected", note: "Google Drive was disconnected. Reconnect it and pick the file again to use it.", cursor: null });
+export async function stopDriveConnection(ctx: MutationCtx, connection: Pick<Doc<"googleConnections">, "_id" | "companyId" | "feature">): Promise<void> {
+  const note = connection.feature === "sheets" ? "Google Sheets was disconnected. Reconnect it and choose the spreadsheet again to use it." : "Google Drive was disconnected. Reconnect it and pick the file again to use it.";
+  await ctx.scheduler.runAfter(0, internal.knowledgeDrive.stopMore, { connectionId: connection._id, status: "disconnected", note, cursor: null });
+}
+
+/**
+ * The Google connections knowledge is read through: Drive (files and folders picked in Company Knowledge) and Sheets
+ * (spreadsheets chosen under Integrations › Google Sheets and sent to knowledge). Each reads with its own token.
+ */
+export const KNOWLEDGE_FEATURES = ["drive", "sheets"] as const;
+
+export async function knowledgeConnections(ctx: QueryCtx | MutationCtx, companyId: Id<"companies">): Promise<Doc<"googleConnections">[]> {
+  const out: Doc<"googleConnections">[] = [];
+  for (const feature of KNOWLEDGE_FEATURES) {
+    const connection = await activeConnection(ctx, companyId, feature);
+    if (connection) out.push(connection);
+  }
+  return out;
+}
+
+/** The knowledge choices read through the given connections. */
+export async function knowledgeChoices(ctx: QueryCtx | MutationCtx, companyId: Id<"companies">, connections: Doc<"googleConnections">[]): Promise<Doc<"googleResources">[]> {
+  const ids = new Set(connections.map((c) => String(c._id)));
+  return (await ctx.db.query("googleResources").withIndex("by_company_kind", (q) => q.eq("companyId", companyId).eq("kind", "drive_source")).take(100)).filter((r) => ids.has(String(r.connectionId)));
 }
 
 // ── For the Drive worker (googleExecutors.knowledgeImport) ─────────────────────────────────────────
@@ -152,18 +180,29 @@ export const fileRead = internalMutation({
   handler: async (ctx, args) => {
     const source = await ctx.db.get(args.sourceId);
     if (!source || source.status !== "processing") return null;
-    const previous = await ctx.db.query("knowledgeExtractions").withIndex("by_company_source", (q) => q.eq("companyId", source.companyId).eq("sourceId", source._id)).order("desc").first();
+    const recent = await ctx.db.query("knowledgeExtractions").withIndex("by_company_source", (q) => q.eq("companyId", source.companyId).eq("sourceId", source._id)).order("desc").take(10);
+    const previous = recent[0] ?? null;
     const changed = previous !== null && previous.revision !== args.revision;
+    // How its entries were last drafted, even when the latest reading wasn't drafted (read again after it came back).
+    const drafted = recent.find((x) => x.drafted !== undefined)?.drafted;
     const extractionId = await saveReady(ctx, source, { revision: args.revision, method: args.method, text: args.text, sections: [], warnings: args.warnings, byModel: false, uncertain: false });
     await ctx.db.patch(source._id, { revision: args.revision, modifiedAt: Date.now() });
     const released = await releaseHolds(ctx, (await ctx.db.get(source._id))!);
+    const trusted = (await trustOf(ctx, source)) !== null;
     // Drafts split by headings are kept in step for free. Drafts Selestial organized cost a credit, so the person decides.
-    if (changed && previous?.drafted === "plain") await applyPlain(ctx, (await ctx.db.get(source._id))!, (await ctx.db.get(extractionId))!, {});
-    else if (changed && previous?.drafted === "selestial") {
+    // A trusted source that was never drafted is split by headings at once: free, and what the Owner asked for.
+    const plain = (changed && drafted === "plain") || (trusted && drafted === undefined && !previous?.drafting);
+    let approved = 0;
+    if (plain) {
+      const fresh = (await ctx.db.get(source._id))!;
+      await applyPlain(ctx, fresh, (await ctx.db.get(extractionId))!, {});
+      if (trusted) await retireMissing(ctx, fresh, plainSections(args.text, fresh.label).map((s) => s.title));
+    } else if (changed && drafted === "selestial") {
       await ctx.db.patch(source._id, { statusNote: "Changed in Google Drive since its drafts were made. Draft again to prepare the changes; approved entries keep their current words until you approve the new versions." });
       await askGoAhead(ctx, (await ctx.db.get(source._id))!, { needs: "drafting", credits: 1, revision: args.revision });
     }
-    await recordEvent(ctx, { companyId: source.companyId, type: "knowledge.source_synced", actor: { kind: "system" }, subject: { table: "knowledgeSources", id: source._id }, data: { changed, released } });
+    if (trusted) approved = await approveTrusted(ctx, (await ctx.db.get(source._id))!);
+    await recordEvent(ctx, { companyId: source.companyId, type: "knowledge.source_synced", actor: { kind: "system" }, subject: { table: "knowledgeSources", id: source._id }, data: { changed, released, ...(trusted ? { approved } : {}) } });
     return null;
   },
 });
@@ -218,18 +257,64 @@ export const syncNow = managerMutation({
   fullPlan: true,
   args: { resourceId: v.optional(v.id("googleResources")) },
   handler: async (ctx, args) => {
-    const connection = await activeConnection(ctx, ctx.companyId, "drive");
-    if (!connection || connection.status !== "connected") throw userError(connection?.status === "expired" ? "Google Drive needs to be reconnected. The Owner reconnects it under Settings › Integrations." : "Google Drive isn't connected. The Owner connects it under Settings › Integrations.");
-    const rows = (await ctx.db.query("googleResources").withIndex("by_company_kind", (q) => q.eq("companyId", ctx.companyId).eq("kind", "drive_source")).take(100)).filter((r) => r.connectionId === connection._id);
+    const all = await knowledgeConnections(ctx, ctx.companyId);
+    const connections = all.filter((c) => c.status === "connected");
+    if (!connections.length) throw userError(all.some((c) => c.status === "expired") ? "Google needs to be reconnected. The Owner reconnects it under Settings › Integrations." : "Google Drive isn't connected. The Owner connects it under Settings › Integrations.");
+    const rows = await knowledgeChoices(ctx, ctx.companyId, connections);
     const chosen = args.resourceId ? rows.filter((r) => r._id === args.resourceId) : rows;
     if (args.resourceId && !chosen.length) notFound();
     let queued = 0;
     for (const resource of chosen) {
-      const result = await enqueue(ctx, { companyId: ctx.companyId, connectionId: connection._id, kind: "knowledge_import", key: syncKey(resource._id), payload: { resourceId: resource._id }, requestedBy: ctx.member._id });
+      const result = await enqueue(ctx, { companyId: ctx.companyId, connectionId: resource.connectionId, kind: "knowledge_import", key: syncKey(resource._id), payload: { resourceId: resource._id }, requestedBy: ctx.member._id });
       if (!result.repeated) queued += 1;
     }
     await recordEvent(ctx, { companyId: ctx.companyId, type: "knowledge.drive_sync_requested", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId }, data: { choices: chosen.length } });
     return { queued, choices: chosen.length };
+  },
+});
+
+/**
+ * The Owner trusts a Drive or Sheets knowledge choice, or stops trusting it (convex/lib/knowledge/trust.ts). Trusted:
+ * what is read from it is approved without review, now and each time it changes. Untrusted: changes wait for review
+ * again; what is already approved keeps working.
+ */
+export const setTrusted = ownerMutation({
+  args: { resourceId: v.id("googleResources"), trusted: v.boolean() },
+  handler: async (ctx, args) => {
+    if (ctx.support) throw userError("Only the company's Owner can trust a source.", "not_allowed");
+    const resource = await ctx.db.get(args.resourceId);
+    if (!resource || resource.companyId !== ctx.companyId || resource.kind !== "drive_source") notFound();
+    if (args.trusted && resource!.access === "lost") throw userError("Selestial can't open this source right now. Pick it again first.");
+    await ctx.db.patch(resource!._id, args.trusted ? { trustedBy: ctx.member._id, trustedAt: Date.now() } : { trustedBy: undefined, trustedAt: undefined });
+    let sources = 0;
+    if (args.trusted) {
+      // Each file is brought up to date in its own step: a folder can hold many files, each with many entries.
+      for (const source of await ctx.db.query("knowledgeSources").withIndex("by_drive_resource", (q) => q.eq("drive.resourceId", resource!._id)).take(MAX_FOLDER_FILES * 2)) {
+        if (source.kind !== "drive" || source.status !== "ready") continue;
+        await ctx.scheduler.runAfter(0, internal.knowledgeDrive.applyTrust, { sourceId: source._id });
+        sources += 1;
+      }
+    }
+    await recordEvent(ctx, { companyId: ctx.companyId, type: args.trusted ? "knowledge.source_trusted" : "knowledge.source_untrusted", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId }, data: { sources } });
+    return { sources };
+  },
+});
+
+/** One file of a source the Owner just trusted: drafted by headings if it never was (free), then what waits is approved. */
+export const applyTrust = internalMutation({
+  args: { sourceId: v.id("knowledgeSources") },
+  handler: async (ctx, args) => {
+    const source = await ctx.db.get(args.sourceId);
+    if (!source || source.status !== "ready" || !(await trustOf(ctx, source))) return null;
+    const recent = await ctx.db.query("knowledgeExtractions").withIndex("by_company_source", (q) => q.eq("companyId", source.companyId).eq("sourceId", source._id)).order("desc").take(10);
+    const extraction = recent[0];
+    // Never drafted at all: split by headings now. Drafted by Selestial before: those entries are left as they are.
+    if (extraction && extraction.status === "ready" && extraction.text && !extraction.drafting && !recent.some((x) => x.drafted !== undefined)) {
+      await applyPlain(ctx, source, extraction, {});
+      await retireMissing(ctx, source, plainSections(extraction.text, source.label).map((s) => s.title));
+    }
+    await approveTrusted(ctx, (await ctx.db.get(source._id))!);
+    return null;
   },
 });
 
@@ -238,8 +323,10 @@ export const overview = companyQuery({
   args: {},
   handler: async (ctx) => {
     if (!isManager(ctx.role)) return null;
-    const connection = await activeConnection(ctx, ctx.companyId, "drive");
-    const resources = connection ? (await ctx.db.query("googleResources").withIndex("by_company_kind", (q) => q.eq("companyId", ctx.companyId).eq("kind", "drive_source")).take(100)).filter((r) => r.connectionId === connection._id) : [];
+    const connections = await knowledgeConnections(ctx, ctx.companyId);
+    const connection = connections.find((c) => c.feature === "drive") ?? null;
+    const sheets = connections.find((c) => c.feature === "sheets") ?? null;
+    const resources = await knowledgeChoices(ctx, ctx.companyId, connections);
     const reading = new Set<string>();
     for (const status of ["queued", "running", "uncertain"] as const) {
       for (const job of await ctx.db.query("googleJobs").withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", status)).take(200)) {
@@ -247,20 +334,33 @@ export const overview = companyQuery({
       }
     }
     const sources = (await ctx.db.query("knowledgeSources").withIndex("by_company_updated", (q) => q.eq("companyId", ctx.companyId)).take(1000)).filter((s) => s.kind === "drive");
-    return {
-      connected: connection?.status === "connected",
-      status: connection?.status ?? "not_connected",
-      email: connection?.email ?? null,
-      canChoose: ctx.role === "owner",
-      choices: resources.map((r) => ({
+    const choices = [];
+    for (const r of resources) {
+      const trustedBy = await trustHolds(ctx, r);
+      const truster = trustedBy ? await ctx.db.get(trustedBy) : null;
+      choices.push({
         id: r._id,
         label: r.label,
         folder: r.detail === "application/vnd.google-apps.folder",
+        spreadsheet: r.detail === GOOGLE_SHEET,
+        from: r.connectionId === sheets?._id ? ("sheets" as const) : ("drive" as const),
         access: r.access,
         note: r.accessNote ?? null,
         reading: r.access === "unverified" || reading.has(r._id),
         files: sources.filter((s) => s.drive?.resourceId === r._id && s.status !== "removed").length,
-      })),
+        trusted: trustedBy !== null,
+        trustedByName: truster?.name ?? null,
+        trustedAt: trustedBy ? (r.trustedAt ?? null) : null,
+      });
+    }
+    return {
+      connected: connection?.status === "connected",
+      status: connection?.status ?? "not_connected",
+      email: connection?.email ?? null,
+      sheetsConnected: sheets?.status === "connected",
+      canChoose: ctx.role === "owner",
+      canTrust: ctx.role === "owner" && !ctx.support,
+      choices,
     };
   },
 });

@@ -217,7 +217,9 @@ export const setControls = ownerMutation({
 
 /** A confirmed purchase came back from Autumn: recorded once per intent, and held messages released if it is paid. */
 export const purchaseAnswered = internalMutation({
-  args: { intentId: v.id("billingIntents"), paid: v.boolean(), url: v.optional(v.string()), problem: v.optional(v.string()) },
+  // `paid` is sent only by the billing sync, once Autumn's own paid invoice for this purchase was found
+  // (convex/billing.ts closePaidIntents). `confirming`: Autumn accepted it without a payment page, not yet proven paid.
+  args: { intentId: v.id("billingIntents"), paid: v.boolean(), confirming: v.optional(v.boolean()), url: v.optional(v.string()), problem: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const intent = await ctx.db.get(args.intentId);
     if (!intent || intent.kind !== "messaging_top_up" || !intent.quantity) return;
@@ -226,7 +228,7 @@ export const purchaseAnswered = internalMutation({
       .withIndex("by_intent", (q) => q.eq("intentId", intent._id))
       .first();
     const now = Date.now();
-    const status = args.paid ? ("paid" as const) : args.problem ? ("failed" as const) : ("payment_needed" as const);
+    const status = args.paid ? ("paid" as const) : args.problem ? ("failed" as const) : args.confirming ? ("confirming" as const) : ("payment_needed" as const);
     // The invoice that paid for it is kept with it, so a refund or dispute of that invoice takes the funds back
     // (platform review P4-046: only automatic top-ups had it, so a refunded purchase kept its funds).
     if (existing) {
@@ -235,7 +237,11 @@ export const purchaseAnswered = internalMutation({
     } else {
       await ctx.db.insert("messagingTopUps", { companyId: intent.companyId, env: intent.env, source: "manual", amount: intent.quantity, cents: intent.quantity / UNITS_PER_CENT, status, intentId: intent._id, memberId: intent.memberId, invoiceId: intent.invoiceId, invoiceUrl: args.url, problem: args.problem, applied: [], clawedBack: 0, createdAt: now, updatedAt: now });
     }
-    if (args.paid) await ctx.scheduler.runAfter(0, internal.messagingBilling.releaseHeld, { companyId: intent.companyId });
+    if (args.paid) {
+      // The ledger row is the messaging grant's own record: the purchase is fulfilled once it reads paid.
+      if (intent.fulfilledAt === undefined) await ctx.db.patch(intent._id, { fulfilledAt: now });
+      await ctx.scheduler.runAfter(0, internal.messagingBilling.releaseHeld, { companyId: intent.companyId });
+    }
   },
 });
 

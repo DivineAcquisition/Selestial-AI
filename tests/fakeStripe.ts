@@ -38,7 +38,12 @@ export type PlatformSub = {
 
 export type Loss = { path: RegExp; when: "before" | "after"; times?: number };
 
-export function fakeStripe() {
+/**
+ * `cardForEveryCompany`: any company's Stripe customer, looked up by Autumn's id, already exists with a valid card that
+ * takes a hold. For suites about something else that start a plan, the way production has a card-reading Stripe key
+ * (a new Recruiter start is never attached without its card check: docs/recruiter/14-activation-repairs.md).
+ */
+export function fakeStripe(options: { cardForEveryCompany?: boolean } = {}) {
   const state = {
     accounts: new Map<string, { id: string; charges_enabled: boolean; payouts_enabled: boolean; details_submitted: boolean; currently_due: string[]; disabled_reason: string | null; name: string }>(),
     intents: new Map<string, Intent>(),
@@ -46,6 +51,8 @@ export function fakeStripe() {
     /** Invoices on the platform's own account (the Selestial plan), by id: what `GET /v1/invoices/:id` answers. */
     invoices: new Map<string, { id: string; status: "draft" | "open" | "paid" | "void" | "uncollectible"; customer: string; created?: number; total?: number; amount_remaining?: number; number?: string; lines?: { data: { description: string; amount: number; quantity?: number }[] }; invoice_pdf?: string; hosted_invoice_url?: string; billing_reason?: string; post_payment_credit_notes_amount?: number; total_discount_amounts?: { amount: number }[]; tax?: number; subtotal?: number; amount_paid?: number; paidWith?: string; payBehavior?: "decline" | "requires_action" | "processing" | "lost_answer"; pi?: { id: string; status: string; client_secret: string } }>(),
     replies: new Map<string, { status: number; body: unknown }>(),
+    /** Stripe has no default customer portal configuration in this mode, so a portal session without one is refused. */
+    portalUnconfigured: false,
     calls: [] as { method: string; path: string; key: string | null; account: string | null }[],
     losses: [] as Loss[],
     /**
@@ -59,8 +66,12 @@ export function fakeStripe() {
       subscriptions: new Map<string, PlatformSub>(),
       /** SetupIntents for changing the card on file (convex/billingCardUpdate.ts). */
       setupIntents: new Map<string, { id: string; customer: string; status: "requires_payment_method" | "succeeded"; client_secret: string; payment_method: string | null; metadata: Record<string, string> }>(),
+      /** Customer billing portal sessions Selestial opened (convex/billing.ts runIntent, "portal"). */
+      portalSessions: [] as { id: string; customer: string; returnUrl: string | null; configuration: string | null }[],
+      /** Checkout Sessions Autumn made for Stripe's embedded form (lib/billing/checkoutForm.ts), read only by Selestial. */
+      checkoutSessions: new Map<string, { id: string; customer: string; status: "open" | "complete" | "expired"; payment_status: "paid" | "unpaid"; livemode: boolean; expires_at: number; invoice: string | null }>(),
       /** Card-check holds on Selestial's own account (convex/billingCardCheck.ts): manual-capture payment intents. */
-      holds: new Map<string, { id: string; customer: string; payment_method: string; amount: number; status: "requires_capture" | "canceled" | "requires_action"; metadata: Record<string, string> }>(),
+      holds: new Map<string, { id: string; customer: string; payment_method: string; amount: number; status: "requires_capture" | "canceled" | "requires_action" | "requires_payment_method"; metadata: Record<string, string>; client_secret?: string }>(),
       /** How the bank answers a hold on a payment method: approved unless set here. */
       cardAnswers: new Map<string, "insufficient_funds" | "authentication_required">(),
       coupons: new Map<string, { id: string; percent_off: number; duration: string; duration_in_months: number | null; applies_to: { products: string[] }; max_redemptions: number; metadata: Record<string, string> }>(),
@@ -130,9 +141,22 @@ export function fakeStripe() {
   function handlePlatform(method: string, path: string, form: URLSearchParams): { status: number; body: unknown } | null {
     let match: RegExpMatchArray | null;
     const p = state.platform;
+    if (method === "GET" && (match = path.match(/^\/v1\/checkout\/sessions\/([^/]+)$/))) {
+      const session = p.checkoutSessions.get(match[1]);
+      return session ? { status: 200, body: { object: "checkout.session", ...session } } : { status: 404, body: { error: { code: "resource_missing", message: "No such checkout session" } } };
+    }
     if (method === "GET" && path === "/v1/customers/search") {
       const wanted = /'([^']+)'$/.exec(form.get("query") ?? "")?.[1];
-      return { status: 200, body: { data: [...p.customers.values()].filter((c) => Object.values(c.metadata).includes(wanted ?? "-")) } };
+      const found = [...p.customers.values()].filter((c) => Object.values(c.metadata).includes(wanted ?? "-"));
+      if (!found.length && options.cardForEveryCompany && wanted?.startsWith("company_")) {
+        const customerId = next("cus");
+        p.customers.set(customerId, { id: customerId, metadata: { autumn_id: wanted } });
+        const pm = next("pm");
+        p.cards.set(pm, { id: pm, customer: customerId, card: { brand: "visa", last4: "4242", exp_month: 12, exp_year: 2034, fingerprint: "fp_secret" } });
+        p.customers.get(customerId)!.defaultPaymentMethod = pm;
+        found.push(p.customers.get(customerId)!);
+      }
+      return { status: 200, body: { data: found } };
     }
     if (method === "GET" && (match = path.match(/^\/v1\/charges\/(ch_\w+)$/)) && p.charges.has(match[1])) {
       const charge = p.charges.get(match[1])!;
@@ -246,6 +270,14 @@ export function fakeStripe() {
       }
       return { status: 200, body: { id: customer.id, object: "customer" } };
     }
+    if (method === "POST" && path === "/v1/billing_portal/sessions") {
+      const customer = form.get("customer") ?? "";
+      if (!p.customers.has(customer)) return { status: 400, body: { error: { code: "resource_missing", message: "No such customer" } } };
+      if (state.portalUnconfigured) return { status: 400, body: { error: { code: "invalid_request_error", message: "No configuration provided and your live mode default configuration has not been created." } } };
+      const id = next("bps");
+      p.portalSessions.push({ id, customer, returnUrl: form.get("return_url") ?? null, configuration: form.get("configuration") ?? null });
+      return { status: 200, body: { id, object: "billing_portal.session", customer, url: `https://billing.stripe.com/p/session/test_${id}` } };
+    }
     if (method === "POST" && path === "/v1/setup_intents") {
       const customer = form.get("customer") ?? "";
       if (!p.customers.has(customer)) return { status: 400, body: { error: { code: "resource_missing", message: "No such customer" } } };
@@ -301,7 +333,13 @@ export function fakeStripe() {
       const metadata: Record<string, string> = {};
       for (const [key, value] of form) if (key.startsWith("metadata[")) metadata[key.slice(9, -1)] = value;
       if (answer === "insufficient_funds") return { status: 402, body: { error: { type: "card_error", code: "card_declined", decline_code: "insufficient_funds", message: "Your card has insufficient funds.", payment_intent: { id, status: "requires_payment_method" } } } };
-      if (answer === "authentication_required") return { status: 402, body: { error: { type: "card_error", code: "authentication_required", message: "Your card was declined. This transaction requires authentication." } } };
+      // Off-session, a bank that wants the cardholder refuses; with the cardholder present (use_stripe_sdk) it asks them.
+      if (answer === "authentication_required" && form.get("off_session") === "true") return { status: 402, body: { error: { type: "card_error", code: "authentication_required", message: "Your card was declined. This transaction requires authentication." } } };
+      if (answer === "authentication_required") {
+        const asking = { id, customer: pm.customer, payment_method: pmId, amount: Number(form.get("amount")), status: "requires_action" as const, metadata, client_secret: `${id}_secret_test` };
+        p.holds.set(id, asking);
+        return { status: 200, body: { ...asking, object: "payment_intent" } };
+      }
       const hold = { id, customer: pm.customer, payment_method: pmId, amount: Number(form.get("amount")), status: "requires_capture" as const, metadata };
       p.holds.set(id, hold);
       return { status: 200, body: { ...hold, object: "payment_intent" } };
@@ -409,6 +447,11 @@ export function fakeStripe() {
   return {
     state,
     fetch,
+    /** The cardholder finished (or failed) the bank's approval step for a hold, as Stripe.js would leave it. */
+    authenticateHold(intentId: string, approved: boolean) {
+      const hold = state.platform.holds.get(intentId)!;
+      hold.status = approved ? "requires_capture" : "requires_payment_method";
+    },
     /** Stripe finished onboarding the account. */
     activate(accountId: string) {
       const a = state.accounts.get(accountId)!;
@@ -477,6 +520,20 @@ export function fakeStripe() {
       state.platform.cards.set(id, { id, customer: row.customer, card: { brand: card.brand ?? "visa", last4: card.last4, exp_month: card.expMonth, exp_year: card.expYear, fingerprint: "fp_secret" } });
       Object.assign(row, { status: "succeeded", payment_method: id });
       return id;
+    },
+    /** The Checkout Session behind a client secret Autumn handed out, open and unpaid, for `customerId`. */
+    checkoutSession(clientSecret: string, customerId: string, fields: { livemode?: boolean } = {}) {
+      const id = clientSecret.split("_secret_")[0];
+      state.platform.checkoutSessions.set(id, { id, customer: customerId, status: "open", payment_status: "unpaid", livemode: fields.livemode ?? false, expires_at: Math.floor(Date.now() / 1000) + 86_400, invoice: null });
+      return id;
+    },
+    /** The Owner paid in the form: Stripe completes the session, paid, with the invoice Autumn's purchase made. */
+    completeCheckoutSession(sessionId: string, invoiceId: string | null = null) {
+      Object.assign(state.platform.checkoutSessions.get(sessionId)!, { status: "complete", payment_status: "paid", invoice: invoiceId });
+    },
+    /** Nobody paid: Stripe expires the session. */
+    expireCheckoutSession(sessionId: string) {
+      Object.assign(state.platform.checkoutSessions.get(sessionId)!, { status: "expired" });
     },
     /** A Selestial invoice on the platform account, as Autumn would have made it. Times in milliseconds. */
     platformInvoice(customerId: string, fields: { status?: "open" | "paid" | "void" | "draft"; cents: number; createdAt: number; label?: string; payBehavior?: "decline" | "requires_action" | "processing" | "lost_answer"; reason?: string; id?: string }) {

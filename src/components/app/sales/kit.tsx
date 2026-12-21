@@ -1,6 +1,7 @@
 "use client";
 
 import { BroomIcon, CalendarIcon, Check, ClipboardList, ListChecks, MapPin, PriceTagIcon, ScrollTextIcon, SendIcon, User, Wallet, type LucideIcon } from "@/components/icons";
+import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { focusWithin, markBase, markOff, markOn, restingSurface, selectedSurface } from "@/components/ui/selection/tokens";
 
@@ -104,19 +105,18 @@ export function ReadyLine({ label, state, detail }: { label: string; state: Read
   );
 }
 
+/** A small status in Sales. Drawn with the shared Badge, so it matches every other status chip in the workspace. */
 export function Chip({ tone = "neutral", children }: { tone?: "neutral" | "brand" | "success" | "warning" | "danger"; children: React.ReactNode }) {
-  const styles = {
-    neutral: "border-border bg-muted text-muted-foreground",
-    brand: "border-brand-500/30 bg-brand-500/8 text-brand-700 dark:text-brand-300",
-    success: "border-success/30 bg-success/8 text-success-foreground",
-    warning: "border-warning/30 bg-warning/10 text-warning-foreground",
-    danger: "border-destructive/30 bg-destructive/8 text-destructive-foreground",
-  } as const;
-  return <span className={cn("inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-2xs font-medium whitespace-nowrap", styles[tone])}>{children}</span>;
+  const variant = { neutral: "outline", brand: "outline", success: "success", warning: "warning", danger: "error" } as const;
+  return (
+    <Badge variant={variant[tone]} className={tone === "brand" ? "border-transparent bg-brand-soft text-brand-pressed" : undefined}>
+      {children}
+    </Badge>
+  );
 }
 
 export function fieldClass(extra?: string) {
-  return cn("min-h-10 w-full rounded-lg border border-border bg-card px-3 text-sm text-strong placeholder:text-placeholder focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-500 disabled:opacity-60", extra);
+  return cn("min-h-10 w-full rounded-lg border border-field bg-card px-3 text-sm text-strong placeholder:text-placeholder focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-500 disabled:opacity-60", extra);
 }
 
 export const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;

@@ -8,6 +8,7 @@
 import { ArrowLeft, ArrowRight, ArrowUpRight, Check, Phone } from "@phosphor-icons/react";
 import { createContext, useContext, type ReactNode } from "react";
 
+import { useStill } from "@/components/still";
 import { cn } from "@/lib/utils";
 
 // ── Editing hooks: the builder's preview makes regions selectable; the live page ignores them ──────
@@ -106,11 +107,13 @@ export function BookingHeader({ company, progress, header }: { company: CompanyF
 // ── Headings ─────────────────────────────────────────────────────────────────────────────────────
 
 export function StepHeading({ id, title, subtitle, icon, size = "md", eyebrow }: { id: string; title: string; subtitle: string; icon?: ReactNode; size?: "md" | "lg"; eyebrow?: ReactNode }) {
+  // Inside a still (src/components/still.tsx) the heading is drawn as plain text.
+  const Title = useStill() ? "p" : "h1";
   return (
     <Editable id={id} label="the heading" className="mb-8 text-center @3xl:mb-10">
       {icon ? <div className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-full bg-[var(--bk-muted)] @3xl:mb-6 @3xl:h-16 @3xl:w-16">{icon}</div> : null}
       {eyebrow}
-      <h1 data-editable-text className={cn("font-semibold tracking-[-0.03em]", size === "lg" ? "text-3xl @3xl:text-4xl @5xl:text-5xl" : "text-2xl @3xl:text-3xl")}>{title}</h1>
+      <Title data-editable-text className={cn("font-semibold tracking-[-0.03em]", size === "lg" ? "text-3xl @3xl:text-4xl @5xl:text-5xl" : "text-2xl @3xl:text-3xl")}>{title}</Title>
       {subtitle ? <p data-editable-text className="mx-auto mt-2 max-w-xl text-sm leading-relaxed text-[color:var(--bk-muted-text)] @3xl:text-base">{subtitle}</p> : null}
     </Editable>
   );

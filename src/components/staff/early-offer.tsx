@@ -2,7 +2,7 @@
 
 /**
  * Staff › Operations › Billing: the early-user offer (convex/earlyOffer.ts). How many of the 25 places are
- * used, which companies hold them, when each moves to $299 and whether that move is on Autumn's record, and a
+ * used, which companies hold them, when each moves to $349 and whether that move is on Autumn's record, and a
  * way to give back a place that was reserved and never paid. Releasing needs the billing.adjust capability; a
  * paid place can never be released.
  */
@@ -32,9 +32,9 @@ const STATE: Record<Row["state"], { label: string; variant: "success" | "info" |
 };
 
 function moveWords(row: Row): string {
-  if (row.state === "ended") return row.endReason === "cancelled" ? `Cancelled ${day(row.endedAt)}` : `Moved to $299 ${day(row.endedAt)}`;
+  if (row.state === "ended") return row.endReason === "cancelled" ? `Cancelled ${day(row.endedAt)}` : `Moved to $349 ${day(row.endedAt)}`;
   if (row.state !== "claimed") return "—";
-  const when = `$299 from ${day(row.offerEndsAt)}`;
+  const when = `$349 from ${day(row.offerEndsAt)}`;
   if (row.switch === "scheduled") return `${when} · scheduled in Autumn`;
   if (row.switch === "failing") return `${when} · failing: ${row.switchProblem ?? "see incident"}`;
   if (row.switch === "requested") return `${when} · asked, not yet confirmed`;
@@ -49,7 +49,7 @@ export function EarlyOfferPanel() {
   const canRelease = me?.capabilities.includes("billing.adjust") ?? false;
   const shown = data.rows.filter((row) => row.state !== "released");
   return (
-    <Panel title="Early-user offer">
+    <Panel flush title="Early-user offer">
       <div className="grid gap-4 px-4 py-4 sm:px-5">
         <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1">
           <p className="text-2xl font-semibold tabular-nums text-strong">
@@ -59,7 +59,7 @@ export function EarlyOfferPanel() {
             {data.claimed} paid · {data.used - data.claimed} reserved awaiting payment · {data.env === "sandbox" ? "Sandbox" : "Production"}
           </p>
         </div>
-        <p className="text-xs text-muted-foreground">$199 a month for 12 months, then $299, for the first 25 companies whose first payment succeeds. A paid place stays used after cancellation.</p>
+        <p className="text-xs text-muted-foreground">$199 a month for 12 months, then $349, for the first 25 companies whose first payment succeeds. A paid place stays used after cancellation.</p>
         {shown.length === 0 ? (
           <p className="text-sm text-muted-foreground">No company holds or has reserved a place yet.</p>
         ) : (
@@ -71,7 +71,7 @@ export function EarlyOfferPanel() {
                   <th scope="col" className="px-4 py-1.5 font-medium sm:px-0">Company</th>
                   <th scope="col" className="py-1.5 font-medium">State</th>
                   <th scope="col" className="py-1.5 font-medium">Paid</th>
-                  <th scope="col" className="py-1.5 font-medium">Moves to $299</th>
+                  <th scope="col" className="py-1.5 font-medium">Moves to $349</th>
                   <th scope="col" className="py-1.5 font-medium"><span className="sr-only">Actions</span></th>
                 </tr>
               </thead>
@@ -145,7 +145,7 @@ export function TeamSetupPanel() {
   const waiting = data.rows.filter((row) => row.state === "waiting");
   const finished = data.rows.filter((row) => row.state !== "waiting").slice(0, 10);
   return (
-    <Panel title="Team setup">
+    <Panel flush title="Team setup">
       <div className="grid gap-3 px-4 py-4 sm:px-5">
         <p className="text-xs text-muted-foreground">Holiday trial companies get their setup done by Selestial&apos;s team. Reach out to the Owner, set the company up with them, then mark it done.</p>
         {waiting.length === 0 ? <p className="text-sm text-muted-foreground">No company is waiting for a setup.</p> : null}

@@ -114,7 +114,8 @@ function MoneyStrip({ data, onOverdue, onOutstanding }: { data: Overview; onOver
   ];
   return (
     <section aria-label="Money summary" className="overflow-hidden rounded-2xl border border-border bg-card">
-      <div className="grid grid-cols-2 lg:grid-cols-4">
+      {/* One column on the narrowest phones, where two full dollar amounts side by side would not fit. */}
+      <div className="grid grid-cols-1 min-[380px]:grid-cols-2 lg:grid-cols-4">
         {cells.map((cell, i) => {
           const body = (
             <>
@@ -134,7 +135,7 @@ function MoneyStrip({ data, onOverdue, onOutstanding }: { data: Overview; onOver
               <span className="sr-only">{cell.define}</span>
             </>
           );
-          const frame = cn("relative block px-4 py-4 text-left sm:px-5 sm:py-5", i % 2 === 1 && "border-l border-border", i >= 2 && "border-t border-border lg:border-t-0", i === 2 && "lg:border-l", cell.tone === "brand" && "bg-[radial-gradient(120%_120%_at_0%_0%,color-mix(in_oklab,var(--color-brand-500)_9%,transparent),transparent_60%)]");
+          const frame = cn("relative block px-4 py-4 text-left sm:px-5 sm:py-5", i % 2 === 1 && "border-border min-[380px]:border-l", i === 1 && "border-t border-border min-[380px]:border-t-0", i >= 2 && "border-t border-border lg:border-t-0", i === 2 && "lg:border-l", cell.tone === "brand" && "bg-[radial-gradient(120%_120%_at_0%_0%,color-mix(in_oklab,var(--color-brand-500)_9%,transparent),transparent_60%)]");
           return (
             <div key={cell.key} className={cn(frame, cell.onClick && "group transition-colors hover:bg-muted/40")}>
               {cell.onClick ? <button type="button" onClick={cell.onClick} aria-label={`Show ${cell.label.toLowerCase()} invoices`} className="absolute inset-0 z-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500" /> : null}
@@ -243,7 +244,7 @@ function Attention({ findings, checkedAt, nav, hasInvoices }: { findings: Findin
   return (
     <section aria-labelledby="attention-title" className="rounded-2xl border border-border bg-card">
       <header className="flex items-center gap-2.5 border-b border-border px-4 py-3.5 sm:px-5">
-        <span className="grid size-8 place-items-center rounded-xl bg-gradient-to-br from-brand-400 to-brand-600 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.3)]">
+        <span className="grid size-8 place-items-center rounded-lg bg-brand-soft text-brand-pressed">
           <Sparkles className="size-4" aria-hidden />
         </span>
         <div className="min-w-0">
@@ -257,9 +258,9 @@ function Attention({ findings, checkedAt, nav, hasInvoices }: { findings: Findin
       </header>
       {findings.length === 0 ? (
         hasInvoices ? (
-          <EmptyState inline icon={CircleDollarSign} title="Nothing needs you right now" detail="No overdue invoices, failed payments, visits waiting for an invoice, team pay or expenses to review." />
+          <EmptyState caughtUp inline icon={CircleDollarSign} title="Nothing needs you right now" detail="No overdue invoices, failed payments, visits waiting for an invoice, team pay or expenses to review." />
         ) : (
-          <EmptyState inline icon={FileText} title="Start with an invoice" detail="Create one from a completed visit or for any customer. It stays a draft until you issue it." action={<Button onClick={nav.newInvoice}>New invoice</Button>} />
+          <EmptyState art="pricing" inline icon={FileText} title="Start with an invoice" detail="Create one from a completed visit or for any customer. It stays a draft until you issue it." action={<Button onClick={nav.newInvoice}>New invoice</Button>} />
         )
       ) : (
         <ul className="divide-y divide-border">

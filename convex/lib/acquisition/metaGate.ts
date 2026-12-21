@@ -7,10 +7,10 @@
  */
 import { billingState } from "../billing/access";
 import { metaConfig } from "../meta/capi";
-import { isPresenterDemo } from "../presenter/identity";
+import { isPresenterDemo, isSandbox } from "../presenter/identity";
 
 export function mayRecordMetaEvent(): boolean {
-  if (isPresenterDemo()) return false;
+  if (isPresenterDemo() || isSandbox()) return false;
   const billing = billingState();
   if (!billing.connected) return false;
   return billing.env === "production" || metaConfig().testEventCode !== null;

@@ -258,12 +258,27 @@ export const addChoices = internalMutation({
 });
 
 export const addUsage = internalMutation({
-  args: { runId: v.id("chatRuns"), inputTokens: v.number(), outputTokens: v.number(), model: v.string(), provider: v.string(), providerModel: v.string() },
+  args: {
+    runId: v.id("chatRuns"),
+    /** Every input token the step read, cached or not. */
+    inputTokens: v.number(),
+    outputTokens: v.number(),
+    /** The parts of inputTokens read from and written to the prompt cache, when the provider reports them. */
+    cacheReadTokens: v.optional(v.number()),
+    cacheWriteTokens: v.optional(v.number()),
+    model: v.string(),
+    provider: v.string(),
+    providerModel: v.string(),
+  },
   handler: async (ctx, args) => {
     const run = await ctx.db.get(args.runId);
     if (!run) return null;
     const rates = chatEntryFor(args.provider, args.providerModel)?.rates ?? { inputPerMTok: null, outputPerMTok: null };
-    await recordUsage(ctx, { companyId: run.companyId, memberId: run.initiatedBy, feature: "chat", capability: "chat", model: { provider: args.provider as never, model: args.providerModel, rates }, runId: run._id, units: { inputTokens: args.inputTokens, outputTokens: args.outputTokens }, outcome: "ok" });
+    // The cost record keeps the provider's own split, so a cached read is priced as one (lib/ai/registry.ts estimateMicros).
+    const cacheReadTokens = Math.max(0, args.cacheReadTokens ?? 0);
+    const cacheWriteTokens = Math.max(0, args.cacheWriteTokens ?? 0);
+    const units = { inputTokens: Math.max(0, args.inputTokens - cacheReadTokens - cacheWriteTokens), outputTokens: args.outputTokens, cacheReadTokens, cacheWriteTokens };
+    await recordUsage(ctx, { companyId: run.companyId, memberId: run.initiatedBy, feature: "chat", capability: "chat", model: { provider: args.provider as never, model: args.providerModel, rates }, runId: run._id, units, outcome: "ok" });
     await ctx.db.patch(run._id, { model: args.model, usage: { inputTokens: run.usage.inputTokens + args.inputTokens, outputTokens: run.usage.outputTokens + args.outputTokens }, heartbeatAt: Date.now() });
     const month = monthOf(run.startedAt);
     const row = await usageRow(ctx, run.companyId, month);
@@ -563,7 +578,7 @@ export const execute = internalAction({
         }
         await chain;
         await flush();
-        await ctx.runMutation(internal.chatRuns.addUsage, { runId: args.runId, inputTokens: reply.usage.inputTokens, outputTokens: reply.usage.outputTokens, model: `${model.name}:${reply.model}`, provider: label.split(":")[0], providerModel: label.startsWith("openrouter:") ? label.slice("openrouter:".length) : reply.model });
+        await ctx.runMutation(internal.chatRuns.addUsage, { runId: args.runId, inputTokens: reply.usage.inputTokens, outputTokens: reply.usage.outputTokens, cacheReadTokens: reply.usage.cacheReadTokens, cacheWriteTokens: reply.usage.cacheWriteTokens, model: `${model.name}:${reply.model}`, provider: label.split(":")[0], providerModel: label.startsWith("openrouter:") ? label.slice("openrouter:".length) : reply.model });
         if (stopped) {
           status = "stopped";
           break;

@@ -3,8 +3,9 @@
 /**
  * Creative Studio › Content plan: the month's organic posts, drafted by Marketing or written by a person, each
  * checked against the same rules as the ads (confirmed claims only, generated media labelled, real photos only with
- * the customer's permission). Selestial never posts: a person approves a post, posts it themselves, and marks it
- * posted with the link if they like.
+ * the customer's permission). A person approves a post; then it is published through a connected Facebook Page,
+ * Instagram account or Google Business Profile (marketing/publishing.tsx, under Agent Controls), or posted by hand and
+ * marked posted with the link.
  */
 import { useMutation, useQuery } from "convex/react";
 import { useMemo, useState } from "react";
@@ -23,6 +24,7 @@ import { cn } from "@/lib/utils";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { CONTENT_CHANNEL_WORDS, CONTENT_CHANNELS, CONTENT_FORMATS, CONTENT_PILLAR_WORDS, CONTENT_PILLARS, type ContentChannel } from "../../../../convex/lib/marketing/spec";
+import { PublishPost, PublishResults } from "../marketing/publishing";
 import { CopyButton, plural, RunTrace, type ContentPlan as Plan } from "../marketing/shared";
 
 /** What the plan needs to know about a Creative Studio asset. */
@@ -42,7 +44,7 @@ type Format = (typeof CONTENT_FORMATS)[number];
 type Pillar = (typeof CONTENT_PILLARS)[number];
 
 const FORMAT_WORDS: Record<Format, string> = { photo: "Photo", carousel: "Carousel", video: "Video", text: "Text only" };
-const STATE_WORDS: Record<Item["state"], string> = { draft: "Draft", approved: "Approved, not posted", posted: "Posted by you", skipped: "Skipped", archived: "Archived" };
+const STATE_WORDS: Record<Item["state"], string> = { draft: "Draft", approved: "Approved, not posted", posted: "Posted", skipped: "Skipped", archived: "Archived" };
 const STATE_TONE: Record<Item["state"], string> = {
   draft: "border-border bg-muted text-strong",
   approved: "border-success/30 bg-success/10 text-success-foreground",
@@ -143,7 +145,7 @@ export function ContentPlanView({ assets, month, onMonth }: { assets: PlanAsset[
       {!plan.access.ok ? <p className="rounded-xl border border-warning/40 bg-warning/5 px-3.5 py-3 text-sm text-strong">{plan.access.reason}</p> : null}
       <p className="flex items-start gap-2 rounded-xl border border-border bg-muted/40 px-3.5 py-2.5 text-xs text-muted-foreground">
         <Hand className="mt-0.5 size-3.5 shrink-0 text-strong" aria-hidden />
-        <span>Selestial never posts for you. Approve a post, post it yourself on the channel, then mark it posted here. A change to an approved post sends it back to draft, so what was approved is what goes out.</span>
+        <span>Approve a post, then publish it to a place you connected (see Publishing), or post it yourself and mark it posted here. A change to an approved post sends it back to draft, so what was approved is what goes out.</span>
       </p>
       {plan.run && (live || plan.run.state === "failed" || plan.run.state === "blocked") ? (
         <RunTrace title={`Content plan for ${monthWords(month)}`} state={plan.run.state} steps={plan.run.steps} error={plan.run.error} result={plan.run.result} cancelling={cancelling.busy} onCancel={plan.canEdit ? () => void cancelling.run(() => cancel({ companyId, runId: plan.run!.id })) : undefined} />
@@ -176,7 +178,7 @@ export function ContentPlanView({ assets, month, onMonth }: { assets: PlanAsset[
           )}
         </>
       ) : (
-        <EmptyState title={`No posts planned for ${monthWords(month)}`} detail="Marketing can draft a month of posts from your services, confirmed claims and Creative Studio, or you can add posts yourself. Real-results posts use only your real photos, with the customer's permission." action={
+        <EmptyState art="calendar" title={`No posts planned for ${monthWords(month)}`} detail="Marketing can draft a month of posts from your services, confirmed claims and Creative Studio, or you can add posts yourself. Real-results posts use only your real photos, with the customer's permission." action={
                               canEdit ? (
                                 <Button size="sm" variant="outline" onClick={() => setEditing("new")}>
                                   <Plus className="size-4" aria-hidden /> Add a post
@@ -196,6 +198,7 @@ function PostCard({ item, canEdit, onEdit }: { item: Item; canEdit: boolean; onE
   const setState = useMutation(api.marketingContent.setItemState);
   const { busy, error, run } = useRun();
   const [posting, setPosting] = useState(false);
+  const [publishing, setPublishing] = useState(false);
   const editable = item.state === "draft" || item.state === "approved";
   return (
     <article className="grid gap-2.5 rounded-2xl border border-border bg-card p-4">
@@ -231,7 +234,9 @@ function PostCard({ item, canEdit, onEdit }: { item: Item; canEdit: boolean; onE
           ))}
         </ul>
       ) : null}
-      {item.state === "posted" && item.postedUrl ? (
+      <PublishResults results={item.published} />
+      {item.scheduledFor && item.state === "approved" ? <p className="text-xs text-muted-foreground">Scheduled to publish {new Date(item.scheduledFor).toLocaleString()}.</p> : null}
+      {item.state === "posted" && item.postedUrl && !item.published.length ? (
         <a href={item.postedUrl} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1 text-xs font-medium text-brand-300 underline-offset-2 hover:underline">
           <ExternalLink className="size-3.5" aria-hidden /> The post, as you shared it
         </a>
@@ -249,9 +254,14 @@ function PostCard({ item, canEdit, onEdit }: { item: Item; canEdit: boolean; onE
           </Button>
         ) : null}
         {canEdit && item.state === "approved" ? (
-          <Button size="xs" onClick={() => setPosting(true)}>
-            I posted it
-          </Button>
+          <>
+            <Button size="xs" onClick={() => setPublishing(true)}>
+              Publish…
+            </Button>
+            <Button size="xs" variant="outline" onClick={() => setPosting(true)}>
+              I posted it
+            </Button>
+          </>
         ) : null}
         {canEdit && editable ? (
           <Button size="xs" variant="ghost" loading={busy} onClick={() => void run(() => setState({ companyId, itemId: item.id, state: "skipped" }))}>
@@ -271,6 +281,7 @@ function PostCard({ item, canEdit, onEdit }: { item: Item; canEdit: boolean; onE
       </div>
       <FormError message={error} />
       <MarkPosted open={posting} item={item} onClose={() => setPosting(false)} />
+      {publishing ? <PublishPost open itemId={item.id} onClose={() => setPublishing(false)} /> : null}
     </article>
   );
 }

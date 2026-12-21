@@ -12,7 +12,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { owned } from "./lib/access";
 import { companyMutation, companyQuery, managerMutation, ownerMutation, type MemberAccess } from "./lib/builders";
-import { companyDefinitions } from "./lib/cleaners/records";
+import { cleanerDefinitions, companyDefinitions } from "./lib/cleaners/records";
 import { ENGAGEMENTS, requirementEffectValidator, requirementKindValidator, engagementValidator } from "./lib/cleaners/schema";
 import { DAY, DEFAULT_DEFINITIONS, type Definition } from "./lib/cleaners/settings";
 import { syncHandoffRequirement } from "./lib/cleaners/handoff";
@@ -206,8 +206,9 @@ async function rowFor(ctx: (QueryCtx | MutationCtx) & { companyId: Id<"companies
   )[0] ?? null;
 }
 
-async function definitionFor(ctx: (QueryCtx | MutationCtx) & { company: Doc<"companies"> }, key: string): Promise<Definition> {
-  const def = (await companyDefinitions(ctx, ctx.company)).find((row) => row.key === key);
+/** The requirement as it applies to this person: their pinned version's rule, for their relationship type. */
+async function definitionFor(ctx: (QueryCtx | MutationCtx) & { company: Doc<"companies"> }, cleaner: Doc<"cleaners">, key: string): Promise<Definition> {
+  const def = (await cleanerDefinitions(ctx, ctx.company, cleaner)).find((row) => row.key === key);
   if (!def) throw userError("That requirement is no longer in the template.");
   return def;
 }
@@ -230,7 +231,7 @@ export const review = companyMutation({
   },
   handler: async (ctx, args) => {
     const cleaner = await owned(ctx, args.cleanerId);
-    const def = await definitionFor(ctx, args.key);
+    const def = await definitionFor(ctx, cleaner, args.key);
     if (!mayReview(ctx.role, def)) notAllowed();
     if (cleaner.status === "ended") throw userError("This engagement has ended. Its record is kept as it was.");
     const row = await rowFor(ctx, cleaner._id, args.key);
@@ -263,7 +264,7 @@ export const submitFor = managerMutation({
   args: { cleanerId: v.id("cleaners"), key: v.string(), text: v.optional(v.string()), storageIds: v.optional(v.array(v.id("_storage"))) },
   handler: async (ctx, args) => {
     const cleaner = await owned(ctx, args.cleanerId);
-    const def = await definitionFor(ctx, args.key);
+    const def = await definitionFor(ctx, cleaner, args.key);
     if (!mayReview(ctx.role, def)) notAllowed();
     const row = await rowFor(ctx, cleaner._id, args.key);
     if (!row) throw userError(`${def.label} is not part of ${cleaner.name}'s onboarding.`);
@@ -318,7 +319,7 @@ export const fileUrl = companyQuery({
   args: { cleanerId: v.id("cleaners"), key: v.string(), index: v.number() },
   handler: async (ctx, args) => {
     const cleaner = await owned(ctx, args.cleanerId);
-    const def = await definitionFor(ctx, args.key);
+    const def = await definitionFor(ctx, cleaner, args.key);
     if (!mayReview(ctx.role, def)) notAllowed();
     const row = await rowFor(ctx, cleaner._id, args.key);
     const file = row?.evidence?.files?.[args.index];

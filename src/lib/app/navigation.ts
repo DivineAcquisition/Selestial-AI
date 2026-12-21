@@ -58,7 +58,6 @@ const LIVE: Availability = { status: "live" };
 const PLANNED: Availability = { status: "planned" };
 /** Not built, with a page that says what it will be (a coming-soon agent). */
 const COMING_SOON_PAGE: Availability = { status: "planned", notice: true };
-const interim = (servedBy: string, missing: string): Availability => ({ status: "interim", servedBy, missing });
 
 // ── Routes ──────────────────────────────────────────────────────────────────────────────────────────
 
@@ -252,16 +251,18 @@ export const SHARED_ITEMS: readonly NavItem[] = [
 
 /**
  * Destinations reached from Home rather than the sidebar. Reports was folded into Home on December 9, 2026 (the
- * owner's proposal): Home's "This week" opens it, and it keeps its id, its address and who may open it.
+ * owner's proposal), and became Performance on December 18, 2026 (docs/performance/00-architecture.md): Home's
+ * Today / Performance switch and its "This week" both open it. It keeps its id, its address and who may open it,
+ * and it is still not a sidebar destination.
  */
 export const HOME_ITEMS: readonly NavItem[] = [
   {
     id: "reports",
-    label: "Reports",
+    label: "Performance",
     section: "home",
-    purpose: "Business results and agent performance.",
+    purpose: "Revenue, sales, retention, capacity and agent outcomes, from the same calculations as Home.",
     path: `${APP_ROOT}/reports`,
-    availability: interim(`${APP_ROOT}/insights`, "Everything beyond the weekly measures: agent performance, longer periods, breakdowns."),
+    availability: LIVE,
     minimumRole: "office",
   },
 ];
@@ -331,12 +332,13 @@ export const INTEGRATION_PAGES: readonly { path: string; label: string; purpose:
   { path: `${APP_ROOT}/settings/integrations/quo`, label: "Quo", purpose: "Connect the company's own Quo (formerly OpenPhone) account: numbers, agents, the test text and recovery." },
 ];
 
-/** Pages inside Company knowledge. The first four are its navigation; the rest are reached from them. They have no sidebar entry of their own. */
+/** Pages inside Company knowledge. Needs review, Agent usage, Sources and Decision review are its navigation; the rest are reached from them. They have no sidebar entry of their own. */
 export const KNOWLEDGE_PAGES: readonly { path: string; label: string; purpose: string }[] = [
   { path: `${APP_ROOT}/knowledge/review`, label: "Needs review", purpose: "New entries and changes to approve, sources that went away, conflicts, unanswered questions and Playbook differences." },
   { path: `${APP_ROOT}/knowledge/usage`, label: "Agent usage", purpose: "Which approved entries Chat and each agent cited, and where they found nothing to use." },
   { path: `${APP_ROOT}/knowledge/sources`, label: "Sources", purpose: "Uploads, pasted text, Google Drive files and web pages, with what was read from each. Owners and Managers." },
   { path: `${APP_ROOT}/knowledge/sources/[id]`, label: "Source", purpose: "One source: what was read, the go-ahead for AI reading, drafting entries from it, and removing it." },
+  { path: `${APP_ROOT}/knowledge/decisions`, label: "Decision review", purpose: "The Sales agent's quote reminders as they were decided, what each came to, a replay that sends nothing, corrections for review, and history brought in for measuring. Owners and Managers." },
   { path: `${APP_ROOT}/knowledge/test`, label: "Test what Selestial knows", purpose: "Ask as Chat or an agent would be asked and see the answer from approved knowledge, with its sources; keep questions to re-check after changes." },
   { path: `${APP_ROOT}/knowledge/new`, label: "Teach Selestial", purpose: "Every way to add knowledge: write, Chat, upload, paste, Google Drive, a web page, templates, and voice notes (not read yet)." },
   { path: `${APP_ROOT}/knowledge/[id]`, label: "Entry", purpose: "One entry: its approved words, the draft being worked on, who uses it, where it applies, its source and its versions." },
@@ -369,7 +371,7 @@ export const SALES_WORKSPACE_TAB = { booking: "internal-booking", proposal: "quo
 export const SETUP_PAGES: readonly { path: string; label: string; purpose: string }[] = [
   { path: `${APP_ROOT}/setup`, label: "Set up your company", purpose: "The Owner chooses one outcome, confirms a few essentials, adds only the context that outcome needs, builds the workspace with one action, and reviews the first useful result before opening the workspace." },
   { path: `${APP_ROOT}/setup/business`, label: "Your business setup", purpose: "What Selestial prepared from the Owner's answers: service drafts with suggested prices, booking forms, agreements and job standards, each with its status, what is missing and the next step. The answers it used can be changed here." },
-  { path: `${APP_ROOT}/recruiter-start`, label: "Start Recruiter", purpose: "An Owner arriving from a booked demo's confirmation page links the booking to the company, then sees whether the $29 introductory Recruiter month is available, being paid or active, pays through the same purchase as Plan & Usage, and goes on to Recruiter's hiring setup." },
+  { path: `${APP_ROOT}/recruiter-start`, label: "Start Recruiter", purpose: "An Owner arriving from a booked demo's confirmation page links the booking to the company, then sees whether the $39 introductory Recruiter month is available, being paid or active, pays through the same purchase as Plan & Usage, and goes on to Recruiter's hiring setup." },
   { path: `${APP_ROOT}/founding-partner`, label: "Founding Partner", purpose: "An Owner arriving from a Founding Partner invitation activates complimentary Operate for the company, then sees when it started and when it ends." },
   { path: `${APP_ROOT}/founding`, label: "Founding Access", purpose: "An Owner arriving from the Founding Access page links their claim to the company, sees whether founding access is claimed, processing, ready to pay or needs attention, and pays through the same purchase as Plan & Usage." },
   { path: `${APP_ROOT}/first-work`, label: "Your first work", purpose: "Where setup lands: what is prepared, what waits for a decision, what agents sent, and one next step." },
@@ -428,12 +430,21 @@ export const MARKETING_PAGES: readonly { path: string; label: string; purpose: s
   { path: `${APP_ROOT}/agents/marketing/campaigns/[campaignId]`, label: "Campaign", purpose: "One campaign: its seven stages, Marketing's drafts as they run, versions, approval, the launch package the Owner uses to launch it by hand, the launch record and its results." },
 ];
 
+/** Pages inside Prospector that are not tabs: its Overview links to each (docs/prospector/05-campaigns.md). */
+export const PROSPECTOR_PAGES: readonly { path: string; label: string; purpose: string }[] = [
+  { path: `${APP_ROOT}/agents/prospector/campaigns/[id]`, label: "Campaign", purpose: "One campaign: who, which businesses, the ask and the schedule while it is set up; then its status, sender, today's allowance, the next send, results and Pause." },
+  { path: `${APP_ROOT}/agents/prospector/example`, label: "Example campaign", purpose: "A made-up campaign showing what Prospector does. Nothing is searched, charged or sent." },
+  { path: `${APP_ROOT}/agents/prospector/guide`, label: "Send your first campaign", purpose: "The steps from the first search to a booked walkthrough, and what Prospector never does." },
+  { path: `${APP_ROOT}/agents/prospector/walkthroughs`, label: "Walkthrough hours", purpose: "Who goes to walkthroughs, how long they take, and the hours a prospect can book from Prospector's email." },
+];
+
 /** Pages inside Cleaners. They have no sidebar entry of their own: the directory links to them. */
 export const CLEANER_PAGES: readonly { path: string; label: string; purpose: string }[] = [
   { path: `${APP_ROOT}/cleaners/[id]/[[...section]]`, label: "Cleaner", purpose: "One person's profile, each section at its own address: overview, availability and jobs, onboarding and documents, skills and equipment, performance and coaching, pay, and activity." },
   { path: `${APP_ROOT}/cleaners/import`, label: "Import cleaners", purpose: "Bring in a list, with every row reviewed for duplicates before anything is written." },
-  { path: `${APP_ROOT}/cleaners/onboarding`, label: "Onboarding checklist", purpose: "What each kind of worker needs, what an unmet item holds up, who reviews it and how long it stays valid." },
-  { path: `${APP_ROOT}/cleaners/onboarding/setup`, label: "Guided onboarding", purpose: "What a new cleaner sees from their link: agreement, supplies, how jobs work, expectations, pay methods and training, versioned, with a cleaner-view preview." },
+  { path: `${APP_ROOT}/cleaners/onboarding`, label: "Onboarding", purpose: "Progress: everyone onboarding, grouped by who acts next, and whether an open item holds up all work, one kind of job or only pay. Setup: one draft of every step's content and rule, previewed as the worker sees it, reviewed and published once." },
+  { path: `${APP_ROOT}/cleaners/onboarding/setup`, label: "Onboarding setup", purpose: "The earlier address of the setup editor. Opens Onboarding on Setup, and ?step= on that step." },
+  { path: `${APP_ROOT}/cleaners/onboarding/checklist`, label: "Live checklist", purpose: "The rules in force today, changed immediately, for rare corrections. Future hires are changed through Setup instead." },
   { path: `${APP_ROOT}/cleaners/crews`, label: "Crews", purpose: "Permanent crews with a lead, the team for each upcoming job, and a crew builder that checks each person for one job." },
   { path: `${APP_ROOT}/cleaners/subcontractors`, label: "Subcontractor companies", purpose: "Companies that supply their own cleaners: their contact, their workers, and the contact's access to their own workers." },
 ];
@@ -537,15 +548,15 @@ export const AGENTS: readonly AgentNav[] = [
     description: "Your AI commercial acquisition agent",
     responsibility: "Finds suitable commercial accounts, writes to the people who buy cleaning, answers basic questions and hands qualified interest to Sales.",
     backendAgent: "prospector",
-    // Coming soon (the Owner's decision of December 7, 2026): built and tested, not released. Its name opens the
-    // coming-soon page; each tab's address leads there too, so the sidebar lists none of them. Released, it has
-    // Overview, Accounts, Conversations and Activity, all LIVE. The rules tab reads "Playbook" like every agent's;
+    // Released December 17, 2026 (docs/prospector/04-launch.md). The rules tab reads "Playbook" like every agent's;
     // its page is "Adjust strategy" (the owner's words), at the strategy address.
+    workflow: "built",
+    overview: LIVE,
     tabs: [
-      ["accounts", "Accounts", COMING_SOON_PAGE],
-      ["conversations", "Conversations", COMING_SOON_PAGE],
-      ["activity", "Activity", COMING_SOON_PAGE],
-      ["strategy", "Playbook", COMING_SOON_PAGE],
+      ["accounts", "Accounts", LIVE],
+      ["conversations", "Conversations", LIVE],
+      ["activity", "Activity", LIVE],
+      ["strategy", "Playbook", LIVE],
     ],
   }),
   agent({
@@ -688,7 +699,7 @@ export const EXISTING_ROUTES: readonly { pattern: string; today: string; becomes
   { pattern: `${APP_ROOT}/agents/marketing/lead-sources`, today: "Redirects to Marketing › Results, the sources view (December 5, 2026).", becomes: "Removed once old links have had time to move." },
   { pattern: `${APP_ROOT}/agents/marketing/performance`, today: "Redirects to Marketing › Results (December 5, 2026).", becomes: "Removed once old links have had time to move." },
   { pattern: `${APP_ROOT}/agents/marketing/playbook`, today: "Redirects to Marketing › Playbook (setup), where the playbook is (December 5, 2026).", becomes: "Removed once old links have had time to move." },
-  { pattern: `${APP_ROOT}/insights`, today: "Reports: the week's measures. Reached from Home's \"This week\" since December 9, 2026; it is no longer in the sidebar.", becomes: "Reports, at /app/reports, with a redirect from here." },
+  { pattern: `${APP_ROOT}/insights`, today: "Redirects to Performance at /app/reports (December 18, 2026), keeping its query.", becomes: "Removed once old links have had time to move." },
   {
     pattern: `${APP_ROOT}/departments/[department]`,
     today: "A workspace per department. Nothing links to it now that Dispatch has its own screens.",

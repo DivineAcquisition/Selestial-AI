@@ -56,7 +56,7 @@ beforeEach(() => {
 describe("the Company knowledge workspace", () => {
   it("has All knowledge, Needs review, Agent usage and Sources, with Teach Selestial", () => {
     // "Library" is the sidebar group that holds Knowledge and Agreements, so Knowledge's own list is "All knowledge" (December 9, 2026).
-    expect(KNOWLEDGE_TABS.map((t) => t.label)).toEqual(["All knowledge", "Needs review", "Agent usage", "Sources"]);
+    expect(KNOWLEDGE_TABS.map((t) => t.label)).toEqual(["All knowledge", "Needs review", "Agent usage", "Sources", "Decision review"]);
     data["knowledgeBase:workspace"] = workspace();
     const html = as("owner", <KnowledgeLayout>x</KnowledgeLayout>);
     for (const label of ["Company knowledge", "Teach Selestial", "Use a template", "All knowledge", "Needs review", "Agent usage", "Sources"]) expect(html, label).toContain(label);

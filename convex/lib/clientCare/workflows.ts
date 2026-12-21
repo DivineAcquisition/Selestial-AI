@@ -39,6 +39,7 @@ import { careSettings, CATEGORY_WORDS } from "./settings";
 import { prepareStep, routeStep, stepsOf, type NewStep } from "./steps";
 import { compose, numbered, placeName, type Voice } from "./words";
 import { agentConsult, workContext } from "../knowledge/use";
+import { onTriage } from "./triage";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -120,6 +121,7 @@ export async function advance(ctx: Ctx, company: Doc<"companies">, requestId: Id
     request = (await ctx.db.get(requestId))!;
     w.request = request;
   }
+  if (onTriage(company)) return triage(ctx, w);
   if (!settings.requestTypes.includes(request.category)) return handOff(ctx, w, "owner", `Care's Playbook leaves ${CATEGORY_WORDS[request.category].toLowerCase()} to people.`, compose(w.voice, "Thanks for your message. I've passed it to the team, who'll get back to you."), true);
   if (request.ask.serious) return complaint(ctx, w);
   switch (request.category) {
@@ -145,6 +147,22 @@ export async function advance(ctx: Ctx, company: Doc<"companies">, requestId: Id
       await knowledgeForPerson(ctx, w);
       return handOff(ctx, w, "owner", "A message Care doesn't have a workflow for.", compose(w.voice, "Thanks for your message. I've passed it to the team, who'll get back to you."), true);
   }
+}
+
+/**
+ * Launch's client inbox triage (lib/clientCare/triage.ts): a visit question is answered from the booking records, a
+ * reschedule or a single skipped visit goes to Dispatch, and everything else goes to a person. The client is told
+ * where their request went each time. No change is made to a visit, a plan, an invoice or the client's details here.
+ */
+async function triage(ctx: Ctx, w: W) {
+  const { request } = w;
+  const passed = (team: string) => compose(w.voice, `Thanks for your message. I've passed it to ${team}, who'll get back to you.`);
+  if (request.ask.serious || request.category === "complaint") return handOff(ctx, w, "owner", "A complaint: the office handles it on Launch.", passed("the team"), true);
+  if (request.category === "appointment") return appointment(ctx, w);
+  const visitChange = request.category === "reschedule" || (request.category === "cancellation" && request.ask.cancel === "skip_visit");
+  if (visitChange) return handOff(ctx, w, "dispatch", `${CATEGORY_WORDS[request.category]}: Dispatch decides the new arrangement and confirms it with ${request.authority.name}.`, passed("our scheduling team"), false);
+  if (request.category === "general") await knowledgeForPerson(ctx, w);
+  return handOff(ctx, w, "owner", `${CATEGORY_WORDS[request.category]}: on Launch a person answers this.`, passed("the team"), true);
 }
 
 // ── Answers to Care's own questions ─────────────────────────────────────────────────────────────

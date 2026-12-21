@@ -25,6 +25,21 @@ Code: `convex/clientCare.ts` (screens), `convex/clientCareWork.ts` (the worker),
 | The Care & Retention inbox | **Care reads it.** The reading switch moved to Care Setup; with no Care setting yet, Retention's earlier setting carries over. Retention no longer reads it. |
 | Pilot | **Novara Cleaning.** |
 
+## Client inbox triage on Launch (built December 17, 2026)
+
+Launch has no Care agent; its clients' messages go through **client inbox triage** (`PLAN_FEATURES.client_triage`,
+`convex/lib/clientCare/triage.ts`), which uses Care's reading and workflows with three actions only:
+
+| Request | What triage does |
+| --- | --- |
+| A question about a visit | Answers from the booking record (`care.answer_question`), exactly as Care does. |
+| A reschedule, or skipping one visit | Hands it to Dispatch as a task (`care.hand_off`) and tells the client it's with the scheduling team (`care.acknowledge`). Nothing moves until a person does it. |
+| Anything else (preferences, access, billing, extras, plan changes, complaints, other messages) | Hands it to the office, with any approved company knowledge that may answer it written on the request, and tells the client. |
+
+Every other `care.*` action stays refused on Launch (`lib/authority.ts`), and the send-time check
+(`lib/messagingBilling/ledger.ts`) lets a Launch company's Care reply go only as triage's. It is not sold as Care and not
+counted as an agent. On the Recruiter plan alone, requests are still only recorded for a person.
+
 ## Phase 1: implementation map
 
 ### Reused as is

@@ -15,7 +15,7 @@ export const RESOURCE_KINDS = ["drive_source", "drive_output", "calendar_sync", 
 export const resourceKindValidator = literals(RESOURCE_KINDS);
 export const JOB_STATUS = ["queued", "running", "done", "failed", "uncertain", "cancelled"] as const;
 export const jobStatusValidator = literals(JOB_STATUS);
-export const JOB_KINDS = ["drive_upload", "doc_export", "sheet_export", "calendar_sync", "calendar_event", "review_reply", "ads_campaign", "ads_activate", "conversion", "lsa_poll", "gmail_watch", "calendar_watch", "business_watch", "knowledge_import", "route_proposal", "busy_refresh", "reviews_sync", "ads_snapshot", "travel_refresh", "marketing_results", "marketing_keywords", "applicant_file"] as const;
+export const JOB_KINDS = ["drive_upload", "doc_export", "sheet_export", "calendar_sync", "calendar_event", "review_reply", "ads_campaign", "ads_activate", "conversion", "lsa_poll", "gmail_watch", "calendar_watch", "business_watch", "knowledge_import", "route_proposal", "busy_refresh", "reviews_sync", "ads_snapshot", "travel_refresh", "marketing_results", "marketing_keywords", "applicant_file", "marketing_post", "marketing_ads"] as const;
 export const jobKindValidator = literals(JOB_KINDS);
 
 export const googleTables = {
@@ -91,6 +91,12 @@ export const googleTables = {
     cursor: v.optional(v.string()),
     /** For a Business Profile location: Google's page where a customer leaves a review (metadata.newReviewUri). */
     reviewUri: v.optional(v.string()),
+    /**
+     * For a knowledge source (drive_source): the Owner who trusts it, so what is read from it is approved without a
+     * review each time it changes. Honoured only while that member is still an active Owner (convex/lib/knowledge/trust.ts).
+     */
+    trustedBy: v.optional(v.id("members")),
+    trustedAt: v.optional(v.number()),
     addedBy: v.id("members"),
     createdAt: v.number(),
   })
@@ -256,6 +262,8 @@ export const googleTables = {
     activatedBy: v.optional(v.id("members")),
     problem: v.optional(v.string()),
     createdBy: v.optional(v.id("members")),
+    /** Made for a Marketing campaign by its step (convex/marketingExecution.ts), which follows what Google confirms. */
+    marketing: v.optional(v.object({ campaignId: v.id("marketingCampaigns"), actionId: v.id("marketingActions") })),
     createdAt: v.number(),
     updatedAt: v.number(),
   }).index("by_company_updated", ["companyId", "updatedAt"]),

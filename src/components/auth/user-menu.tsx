@@ -4,7 +4,8 @@ import { useClerk, useUser } from "@clerk/nextjs";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
-import { KeyIcon, PlayCircle, SignOutIcon } from "@/components/icons";
+import { KeyIcon, MoonIcon, PlayCircle, SignOutIcon } from "@/components/icons";
+import { saveTheme, useDarkTheme } from "@/components/theme/preferences";
 import { clearLocalDrafts } from "@/lib/app/local-drafts";
 import { TUTORIAL_DEMO_EMAIL, TUTORIAL_DEMO_NAME, tutorialDemoEnabled } from "@/lib/app/tutorial-demo";
 import { AUTH } from "@/lib/auth/routes";
@@ -52,6 +53,7 @@ function ClerkUserMenu() {
   const [open, setOpen] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const root = useRef<HTMLDivElement>(null);
+  const dark = useDarkTheme();
 
   useEffect(() => {
     if (!open) return;
@@ -95,6 +97,22 @@ function ClerkUserMenu() {
             <PlayCircle className="size-4 text-muted-foreground" aria-hidden />
             Help &amp; Support
           </Link>
+          <button
+            type="button"
+            role="menuitemcheckbox"
+            aria-checked={dark}
+            onClick={() => saveTheme(dark ? "light" : "dark")}
+            className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm text-strong hover:bg-muted focus-visible:bg-muted focus-visible:outline-none"
+          >
+            <MoonIcon className="size-4 text-muted-foreground" aria-hidden />
+            <span className="flex-1">Dark theme</span>
+            <span
+              aria-hidden
+              className={`relative inline-flex h-4.5 w-8 shrink-0 rounded-full transition-colors ${dark ? "bg-brand-500" : "bg-overlay/15"}`}
+            >
+              <span className={`absolute top-0.5 size-3.5 rounded-full bg-white shadow-sm transition-transform ${dark ? "translate-x-4" : "translate-x-0.5"}`} />
+            </span>
+          </button>
           <button
             type="button"
             role="menuitem"

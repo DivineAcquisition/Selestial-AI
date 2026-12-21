@@ -1,0 +1,2626 @@
+{
+  "recordedAt": 1803916800000,
+  "first": {
+    "prospectorCampaigns:home": {
+      "campaigns": [],
+      "canManage": true,
+      "isOwner": true,
+      "legacy": false,
+      "readiness": {
+        "can": {
+          "book": false,
+          "draft": true,
+          "find": true,
+          "import": true,
+          "send": false,
+          "verify": true
+        },
+        "checkedAt": 1803916800001,
+        "checks": [
+          {
+            "area": "discovery",
+            "checkedAt": 1803916800001,
+            "label": "Finding businesses",
+            "next": null,
+            "owner": "nobody",
+            "reason": "Prospector searches Hunter for businesses in your service area. Finding businesses costs no credits.",
+            "status": "ready"
+          },
+          {
+            "area": "verification",
+            "checkedAt": 1803916800001,
+            "label": "Verifying email addresses",
+            "next": null,
+            "owner": "nobody",
+            "reason": "Every address is checked with Hunter before anything is written to it, at 1 credit each.",
+            "status": "ready"
+          },
+          {
+            "area": "drafting",
+            "checkedAt": 1803916800001,
+            "label": "Writing emails",
+            "next": {
+              "href": "/app/agents/prospector",
+              "label": "Start outreach"
+            },
+            "owner": "manager",
+            "reason": "Start a campaign to choose what Prospector may offer.",
+            "status": "needs_setup"
+          },
+          {
+            "area": "sending",
+            "checkedAt": 1803916800001,
+            "label": "Sending from your mailbox",
+            "next": {
+              "href": "/app/settings/integrations?tool=gmail&return=%2Fapp%2Fagents%2Fprospector",
+              "label": "Connect your Gmail"
+            },
+            "owner": "owner",
+            "reason": "Connect the Gmail account outreach should come from and give it the Outreach purpose. Prospector never sends from a shared Selestial address.",
+            "status": "needs_setup"
+          },
+          {
+            "area": "replies",
+            "checkedAt": 1803916800001,
+            "label": "Catching replies",
+            "next": null,
+            "owner": "nobody",
+            "reason": "Replies come back to a private reply address Prospector reads, so it stops follow-ups and hands interest to Sales.",
+            "status": "ready"
+          },
+          {
+            "area": "destination",
+            "checkedAt": 1803916800001,
+            "label": "Where the links go",
+            "next": null,
+            "owner": "manager",
+            "reason": "Chosen in a campaign's setup: a walkthrough, a quote request, or both.",
+            "status": "unknown"
+          }
+        ],
+        "works": "You can find businesses, import a list and review matches. Connect the Gmail account outreach should come from and give it the Outreach purpose. Prospector never sends from a shared Selestial address."
+      },
+      "settingsStatus": "not_started",
+      "workspace": {
+        "ok": true
+      }
+    }
+  },
+  "hours": {
+    "salesWalkthroughs:get": {
+      "canManage": true,
+      "members": [
+        {
+          "id": "0000000000000000000010001members",
+          "name": "owner-c",
+          "role": "owner"
+        }
+      ],
+      "openNextTwoWeeks": 132,
+      "ready": {
+        "ok": true
+      },
+      "saved": true,
+      "schedule": {
+        "bufferMinutes": 15,
+        "durationMinutes": 45,
+        "enabled": true,
+        "exceptions": [],
+        "horizonDays": 14,
+        "hours": [
+          {
+            "end": 1020,
+            "start": 540,
+            "weekday": 1
+          },
+          {
+            "end": 1020,
+            "start": 540,
+            "weekday": 2
+          },
+          {
+            "end": 1020,
+            "start": 540,
+            "weekday": 3
+          },
+          {
+            "end": 1020,
+            "start": 540,
+            "weekday": 4
+          },
+          {
+            "end": 1020,
+            "start": 540,
+            "weekday": 5
+          }
+        ],
+        "memberId": "0000000000000000000010001members",
+        "minNoticeHours": 24
+      },
+      "timezone": "America/Chicago"
+    }
+  },
+  "setup": {
+    "prospectorCampaigns:home": {
+      "campaigns": [
+        {
+          "approved": false,
+          "chosen": 2,
+          "id": "0000000010025prospectorCampaigns",
+          "name": "Austin offices",
+          "next": {
+            "href": "/app/settings/integrations?tool=gmail&return=%2Fapp%2Fagents%2Fprospector",
+            "label": "Fix sending"
+          },
+          "pausedReason": null,
+          "status": "draft",
+          "step": "when",
+          "updatedAt": 1803916800001
+        }
+      ],
+      "canManage": true,
+      "isOwner": true,
+      "legacy": false,
+      "readiness": {
+        "can": {
+          "book": true,
+          "draft": true,
+          "find": true,
+          "import": true,
+          "send": false,
+          "verify": true
+        },
+        "checkedAt": 1803916800001,
+        "checks": [
+          {
+            "area": "discovery",
+            "checkedAt": 1803916800001,
+            "label": "Finding businesses",
+            "next": null,
+            "owner": "nobody",
+            "reason": "Prospector searches Hunter for businesses in your service area. Finding businesses costs no credits.",
+            "status": "ready"
+          },
+          {
+            "area": "verification",
+            "checkedAt": 1803916800001,
+            "label": "Verifying email addresses",
+            "next": null,
+            "owner": "nobody",
+            "reason": "Every address is checked with Hunter before anything is written to it, at 1 credit each.",
+            "status": "ready"
+          },
+          {
+            "area": "drafting",
+            "checkedAt": 1803916800001,
+            "label": "Writing emails",
+            "next": null,
+            "note": "AI writing is priced but not switched on in this build; emails are written by Prospector's rules.",
+            "owner": "nobody",
+            "reason": "Emails offer your 1 published commercial service and use one researched fact when there is one.",
+            "status": "ready"
+          },
+          {
+            "area": "sending",
+            "checkedAt": 1803916800001,
+            "label": "Sending from your mailbox",
+            "next": {
+              "href": "/app/settings/integrations?tool=gmail&return=%2Fapp%2Fagents%2Fprospector",
+              "label": "Connect your Gmail"
+            },
+            "owner": "owner",
+            "reason": "Connect the Gmail account outreach should come from and give it the Outreach purpose. Prospector never sends from a shared Selestial address.",
+            "status": "needs_setup"
+          },
+          {
+            "area": "replies",
+            "checkedAt": 1803916800001,
+            "label": "Catching replies",
+            "next": null,
+            "owner": "nobody",
+            "reason": "Replies come back to a private reply address Prospector reads, so it stops follow-ups and hands interest to Sales.",
+            "status": "ready"
+          },
+          {
+            "area": "destination",
+            "checkedAt": 1803916800001,
+            "label": "Where the links go",
+            "next": null,
+            "owner": "manager",
+            "reason": "Chosen in a campaign's setup: a walkthrough, a quote request, or both.",
+            "status": "unknown"
+          }
+        ],
+        "works": "You can find businesses, import a list and review matches. Connect the Gmail account outreach should come from and give it the Outreach purpose. Prospector never sends from a shared Selestial address."
+      },
+      "settingsStatus": "active",
+      "workspace": {
+        "ok": true
+      }
+    },
+    "prospectorCampaigns:campaign": {
+      "approval": null,
+      "archivedAt": null,
+      "ask": "walkthrough",
+      "askWords": "Schedule a walkthrough",
+      "canManage": true,
+      "estimate": {
+        "cap": 1000,
+        "perBusiness": 5,
+        "remaining": 990
+      },
+      "exclusions": [],
+      "firstOrganizationId": "000010031prospectorOrganizations",
+      "guidance": "",
+      "id": "0000000010025prospectorCampaigns",
+      "isOwner": true,
+      "keepFinding": {
+        "on": false,
+        "weeklyTarget": 10
+      },
+      "launchedAt": null,
+      "linksReady": true,
+      "mailbox": null,
+      "name": "Austin offices",
+      "nextSendAt": null,
+      "options": {
+        "roles": [
+          {
+            "key": "facilities_manager",
+            "label": "Facilities manager"
+          },
+          {
+            "key": "property_manager",
+            "label": "Property manager"
+          },
+          {
+            "key": "community_manager",
+            "label": "Community manager"
+          },
+          {
+            "key": "regional_manager",
+            "label": "Regional or area manager"
+          },
+          {
+            "key": "office_manager",
+            "label": "Office manager"
+          },
+          {
+            "key": "general_manager",
+            "label": "General manager"
+          },
+          {
+            "key": "operations_manager",
+            "label": "Operations manager"
+          },
+          {
+            "key": "owner_operator",
+            "label": "Owner or operator"
+          },
+          {
+            "key": "purchasing",
+            "label": "Purchasing or procurement"
+          }
+        ],
+        "targets": [
+          {
+            "key": "property_management",
+            "label": "Property managers"
+          },
+          {
+            "key": "multifamily",
+            "label": "Apartment communities"
+          },
+          {
+            "key": "office",
+            "label": "Offices"
+          },
+          {
+            "key": "fitness",
+            "label": "Gyms and studios"
+          },
+          {
+            "key": "restaurant",
+            "label": "Restaurants and cafés"
+          },
+          {
+            "key": "retail",
+            "label": "Retail and shopping centers"
+          },
+          {
+            "key": "warehouse",
+            "label": "Warehouses and distribution"
+          },
+          {
+            "key": "industrial",
+            "label": "Industrial and other facilities"
+          },
+          {
+            "key": "hospitality",
+            "label": "Hotels and hospitality"
+          },
+          {
+            "key": "medical",
+            "label": "Medical offices"
+          },
+          {
+            "key": "education",
+            "label": "Schools and community buildings"
+          },
+          {
+            "key": "vacation_rental",
+            "label": "Short-term rental operators"
+          },
+          {
+            "key": "dental",
+            "label": "Dental practices"
+          },
+          {
+            "key": "childcare",
+            "label": "Daycare and childcare"
+          },
+          {
+            "key": "dealership",
+            "label": "Dealerships"
+          },
+          {
+            "key": "worship",
+            "label": "Places of worship"
+          },
+          {
+            "key": "coworking",
+            "label": "Coworking spaces"
+          }
+        ]
+      },
+      "otherLive": null,
+      "pausedReason": null,
+      "places": [
+        "Austin, TX"
+      ],
+      "postalAddress": "100 Congress Ave, Austin, TX 78701",
+      "readiness": {
+        "can": {
+          "book": true,
+          "draft": true,
+          "find": true,
+          "import": true,
+          "send": false,
+          "verify": true
+        },
+        "checkedAt": 1803916800001,
+        "checks": [
+          {
+            "area": "discovery",
+            "checkedAt": 1803916800001,
+            "label": "Finding businesses",
+            "next": null,
+            "owner": "nobody",
+            "reason": "Prospector searches Hunter for businesses in your service area. Finding businesses costs no credits.",
+            "status": "ready"
+          },
+          {
+            "area": "verification",
+            "checkedAt": 1803916800001,
+            "label": "Verifying email addresses",
+            "next": null,
+            "owner": "nobody",
+            "reason": "Every address is checked with Hunter before anything is written to it, at 1 credit each.",
+            "status": "ready"
+          },
+          {
+            "area": "drafting",
+            "checkedAt": 1803916800001,
+            "label": "Writing emails",
+            "next": null,
+            "note": "AI writing is priced but not switched on in this build; emails are written by Prospector's rules.",
+            "owner": "nobody",
+            "reason": "Emails offer your 1 published commercial service and use one researched fact when there is one.",
+            "status": "ready"
+          },
+          {
+            "area": "sending",
+            "checkedAt": 1803916800001,
+            "label": "Sending from your mailbox",
+            "next": {
+              "href": "/app/settings/integrations?tool=gmail&return=%2Fapp%2Fagents%2Fprospector%2Fcampaigns%2F0000000010025prospectorCampaigns%3Fstep%3Dwhen",
+              "label": "Connect your Gmail"
+            },
+            "owner": "owner",
+            "reason": "Connect the Gmail account outreach should come from and give it the Outreach purpose. Prospector never sends from a shared Selestial address.",
+            "status": "needs_setup"
+          },
+          {
+            "area": "replies",
+            "checkedAt": 1803916800001,
+            "label": "Catching replies",
+            "next": null,
+            "owner": "nobody",
+            "reason": "Replies come back to a private reply address Prospector reads, so it stops follow-ups and hands interest to Sales.",
+            "status": "ready"
+          },
+          {
+            "area": "destination",
+            "checkedAt": 1803916800001,
+            "label": "Where the links go",
+            "next": null,
+            "owner": "nobody",
+            "reason": "The link opens your walkthrough times. A chosen time is saved on Calendar for Sales.",
+            "status": "ready"
+          }
+        ],
+        "works": "You can find businesses, import a list and review matches. Connect the Gmail account outreach should come from and give it the Outreach purpose. Prospector never sends from a shared Selestial address."
+      },
+      "results": [
+        {
+          "count": 0,
+          "key": "enrolled",
+          "label": "Enrolled",
+          "records": []
+        },
+        {
+          "count": 0,
+          "key": "first_sent",
+          "label": "First emails sent",
+          "records": []
+        },
+        {
+          "count": 0,
+          "key": "follow_ups_sent",
+          "label": "Follow-ups sent",
+          "records": []
+        },
+        {
+          "count": 0,
+          "key": "replies",
+          "label": "Human replies",
+          "records": []
+        },
+        {
+          "count": 0,
+          "key": "qualified",
+          "label": "Qualified interest",
+          "records": []
+        },
+        {
+          "count": 0,
+          "key": "quote_requests",
+          "label": "Quote requests",
+          "records": []
+        },
+        {
+          "count": 0,
+          "key": "walkthrough_requests",
+          "label": "Walkthrough requests",
+          "records": []
+        },
+        {
+          "count": 0,
+          "key": "walkthroughs",
+          "label": "Confirmed walkthroughs",
+          "records": []
+        },
+        {
+          "count": 0,
+          "key": "handoffs",
+          "label": "Sales handoffs",
+          "records": []
+        }
+      ],
+      "review": {
+        "blockers": [
+          "Connect the Gmail inbox Prospector sends from."
+        ],
+        "destination": "book",
+        "hash": "12ebe566",
+        "recipients": 2,
+        "sender": null,
+        "words": "Approve this email and start outreach to 2 selected businesses. Up to 15 new businesses per day."
+      },
+      "reviewMode": "first_then_limits",
+      "roles": [],
+      "schedule": {
+        "dailyNew": 15,
+        "followUpDays": [
+          3,
+          7
+        ],
+        "followUps": 2,
+        "monthlyCreditCap": 1000,
+        "sendEndHour": 17,
+        "sendStartHour": 8,
+        "total": 50
+      },
+      "senderName": "Juniper Commercial Cleaning",
+      "source": "find",
+      "status": "draft",
+      "step": "when",
+      "targets": [
+        "office"
+      ],
+      "timezone": "America/Chicago",
+      "version": 3,
+      "walkthroughs": {
+        "durationMinutes": 45,
+        "ok": true
+      }
+    },
+    "prospectorCampaigns:audience": {
+      "chosen": 2,
+      "counts": {
+        "duplicate": 0,
+        "excluded": 0,
+        "needs_research": 0,
+        "ready": 2,
+        "unverifiable": 0
+      },
+      "labels": {
+        "duplicate": "Already known",
+        "excluded": "Excluded",
+        "needs_research": "Needs research",
+        "ready": "Ready to email",
+        "unverifiable": "Can't verify"
+      },
+      "page": 0,
+      "pages": 1,
+      "rows": [
+        {
+          "bucket": "ready",
+          "buyer": "Avery Kim, Office Manager",
+          "checkedAt": 1803916800001,
+          "fit": "Fits your strategy and has a verified work address.",
+          "id": "000010031prospectorOrganizations",
+          "inPlaces": true,
+          "name": "Cedar Suites",
+          "next": "Chosen for this campaign",
+          "place": "Austin, TX",
+          "siteType": "Offices",
+          "source": "Prospector's search",
+          "state": "selected",
+          "verification": "Verified",
+          "website": "cedar-suites.example"
+        },
+        {
+          "bucket": "ready",
+          "buyer": "Jordan Reyes, Facilities Manager",
+          "checkedAt": 1803916800001,
+          "fit": "Fits your strategy and has a verified work address.",
+          "id": "000010030prospectorOrganizations",
+          "inPlaces": true,
+          "name": "Maple Offices",
+          "next": "Chosen for this campaign",
+          "place": "Austin, TX",
+          "siteType": "Offices",
+          "source": "Prospector's search",
+          "state": "selected",
+          "verification": "Verified",
+          "website": "maple-offices.example"
+        }
+      ],
+      "total": 2
+    },
+    "prospectorCampaigns:drafts": {
+      "emails": [
+        {
+          "body": "Hi Avery,\n\nI'm getting in touch with a few offices around Austin. We provide Office cleaning in Austin for offices.\n\nWould it help to walk through the space together and see what you'd like covered each week?\n\nSchedule a walkthrough: https://app.selestial.test/c/visit/JWos5-ZG7wbhcpGPXw8Exw.xlgxiUJ_ySm0pSCFh0NBaytUco3wH_7g6FUvP49wjwc\n\nJuniper Commercial Cleaning\n\n—\nThis is a business offer from Juniper Commercial Cleaning, 100 Congress Ave, Austin, TX 78701. If you'd rather not hear from us, reply \"unsubscribe\" or use https://deployment.convex.site.test/prospector/unsubscribe?t=00000000000000000000000000000000 and we won't write again.",
+          "business": "Cedar Suites",
+          "edited": false,
+          "facts": [],
+          "first": true,
+          "needsReview": "No business-specific detail was found, so this email opens generally. Read it before it goes.",
+          "organizationId": "000010031prospectorOrganizations",
+          "parts": {
+            "closing": "Would it help to walk through the space together and see what you'd like covered each week?",
+            "offer": "We provide Office cleaning in Austin for offices.",
+            "opening": "I'm getting in touch with a few offices around Austin.",
+            "subject": "Office cleaning for Cedar Suites"
+          },
+          "problems": [],
+          "recipient": {
+            "email": "avery.kim@cedar-suites.example",
+            "name": "Avery Kim",
+            "title": "Office Manager"
+          },
+          "sender": null,
+          "stale": false,
+          "subject": "Office cleaning for Cedar Suites",
+          "why": "No business-specific fact was found, so the opening is general. It offers Office cleaning, which you publish.",
+          "words": 44,
+          "writer": "rules"
+        },
+        {
+          "body": "Hi Jordan,\n\nI'm getting in touch with a few offices around Austin. We provide Office cleaning in Austin for offices.\n\nWould it help to walk through the space together and see what you'd like covered each week?\n\nSchedule a walkthrough: https://app.selestial.test/c/visit/JWos5-ZG7wbhcpGPXw8Exw.xlgxiUJ_ySm0pSCFh0NBaytUco3wH_7g6FUvP49wjwc\n\nJuniper Commercial Cleaning\n\n—\nThis is a business offer from Juniper Commercial Cleaning, 100 Congress Ave, Austin, TX 78701. If you'd rather not hear from us, reply \"unsubscribe\" or use https://deployment.convex.site.test/prospector/unsubscribe?t=00000000000000000000000000000000 and we won't write again.",
+          "business": "Maple Offices",
+          "edited": false,
+          "facts": [],
+          "first": false,
+          "needsReview": "No business-specific detail was found, so this email opens generally. Read it before it goes.",
+          "organizationId": "000010030prospectorOrganizations",
+          "parts": {
+            "closing": "Would it help to walk through the space together and see what you'd like covered each week?",
+            "offer": "We provide Office cleaning in Austin for offices.",
+            "opening": "I'm getting in touch with a few offices around Austin.",
+            "subject": "Office cleaning for Maple Offices"
+          },
+          "problems": [],
+          "recipient": {
+            "email": "jordan.reyes@maple-offices.example",
+            "name": "Jordan Reyes",
+            "title": "Facilities Manager"
+          },
+          "sender": null,
+          "stale": false,
+          "subject": "Office cleaning for Maple Offices",
+          "why": "No business-specific fact was found, so the opening is general. It offers Office cleaning, which you publish.",
+          "words": 44,
+          "writer": "rules"
+        }
+      ],
+      "preview": {
+        "quote": null,
+        "walkthrough": {
+          "mode": "book",
+          "url": "https://app.selestial.test/c/visit/JWos5-ZG7wbhcpGPXw8Exw.xlgxiUJ_ySm0pSCFh0NBaytUco3wH_7g6FUvP49wjwc"
+        }
+      }
+    },
+    "id": "0000000010025prospectorCampaigns"
+  },
+  "review": {
+    "prospectorCampaigns:home": {
+      "campaigns": [
+        {
+          "approved": false,
+          "chosen": 2,
+          "id": "0000000010025prospectorCampaigns",
+          "name": "Austin offices",
+          "next": {
+            "href": "/app/agents/prospector/campaigns/0000000010025prospectorCampaigns?step=ask",
+            "label": "Review first email"
+          },
+          "pausedReason": null,
+          "status": "draft",
+          "step": "when",
+          "updatedAt": 1803916800001
+        }
+      ],
+      "canManage": true,
+      "isOwner": true,
+      "legacy": false,
+      "readiness": {
+        "can": {
+          "book": true,
+          "draft": true,
+          "find": true,
+          "import": true,
+          "send": true,
+          "verify": true
+        },
+        "checkedAt": 1803916800001,
+        "checks": [
+          {
+            "area": "discovery",
+            "checkedAt": 1803916800001,
+            "label": "Finding businesses",
+            "next": null,
+            "owner": "nobody",
+            "reason": "Prospector searches Hunter for businesses in your service area. Finding businesses costs no credits.",
+            "status": "ready"
+          },
+          {
+            "area": "verification",
+            "checkedAt": 1803916800001,
+            "label": "Verifying email addresses",
+            "next": null,
+            "owner": "nobody",
+            "reason": "Every address is checked with Hunter before anything is written to it, at 1 credit each.",
+            "status": "ready"
+          },
+          {
+            "area": "drafting",
+            "checkedAt": 1803916800001,
+            "label": "Writing emails",
+            "next": null,
+            "note": "AI writing is priced but not switched on in this build; emails are written by Prospector's rules.",
+            "owner": "nobody",
+            "reason": "Emails offer your 1 published commercial service and use one researched fact when there is one.",
+            "status": "ready"
+          },
+          {
+            "area": "sending",
+            "checkedAt": 1803916800001,
+            "label": "Sending from your mailbox",
+            "next": null,
+            "note": "Whether Google has finished reviewing Selestial's permission to send from Gmail isn't something this screen can confirm. Until it has, Google may show a warning when you connect and may limit volume.",
+            "owner": "nobody",
+            "reason": "Emails go from outreach@juniper-cleaning.example, within your daily limit and sending hours, and every one is checked again just before it goes.",
+            "status": "ready"
+          },
+          {
+            "area": "replies",
+            "checkedAt": 1803916800001,
+            "label": "Catching replies",
+            "next": null,
+            "owner": "nobody",
+            "reason": "Replies come back to a private reply address Prospector reads, so it stops follow-ups and hands interest to Sales.",
+            "status": "ready"
+          },
+          {
+            "area": "destination",
+            "checkedAt": 1803916800001,
+            "label": "Where the links go",
+            "next": null,
+            "owner": "manager",
+            "reason": "Chosen in a campaign's setup: a walkthrough, a quote request, or both.",
+            "status": "unknown"
+          }
+        ],
+        "works": "You can find businesses, import a list and review matches."
+      },
+      "settingsStatus": "active",
+      "workspace": {
+        "ok": true
+      }
+    },
+    "prospectorCampaigns:campaign": {
+      "approval": null,
+      "archivedAt": null,
+      "ask": "walkthrough",
+      "askWords": "Schedule a walkthrough",
+      "canManage": true,
+      "estimate": {
+        "cap": 1000,
+        "perBusiness": 5,
+        "remaining": 990
+      },
+      "exclusions": [],
+      "firstOrganizationId": "000010031prospectorOrganizations",
+      "guidance": "",
+      "id": "0000000010025prospectorCampaigns",
+      "isOwner": true,
+      "keepFinding": {
+        "on": false,
+        "weeklyTarget": 10
+      },
+      "launchedAt": null,
+      "linksReady": true,
+      "mailbox": {
+        "address": "outreach@juniper-cleaning.example",
+        "ok": true,
+        "words": "Sending from outreach@juniper-cleaning.example, your own mailbox."
+      },
+      "name": "Austin offices",
+      "nextSendAt": null,
+      "options": {
+        "roles": [
+          {
+            "key": "facilities_manager",
+            "label": "Facilities manager"
+          },
+          {
+            "key": "property_manager",
+            "label": "Property manager"
+          },
+          {
+            "key": "community_manager",
+            "label": "Community manager"
+          },
+          {
+            "key": "regional_manager",
+            "label": "Regional or area manager"
+          },
+          {
+            "key": "office_manager",
+            "label": "Office manager"
+          },
+          {
+            "key": "general_manager",
+            "label": "General manager"
+          },
+          {
+            "key": "operations_manager",
+            "label": "Operations manager"
+          },
+          {
+            "key": "owner_operator",
+            "label": "Owner or operator"
+          },
+          {
+            "key": "purchasing",
+            "label": "Purchasing or procurement"
+          }
+        ],
+        "targets": [
+          {
+            "key": "property_management",
+            "label": "Property managers"
+          },
+          {
+            "key": "multifamily",
+            "label": "Apartment communities"
+          },
+          {
+            "key": "office",
+            "label": "Offices"
+          },
+          {
+            "key": "fitness",
+            "label": "Gyms and studios"
+          },
+          {
+            "key": "restaurant",
+            "label": "Restaurants and cafés"
+          },
+          {
+            "key": "retail",
+            "label": "Retail and shopping centers"
+          },
+          {
+            "key": "warehouse",
+            "label": "Warehouses and distribution"
+          },
+          {
+            "key": "industrial",
+            "label": "Industrial and other facilities"
+          },
+          {
+            "key": "hospitality",
+            "label": "Hotels and hospitality"
+          },
+          {
+            "key": "medical",
+            "label": "Medical offices"
+          },
+          {
+            "key": "education",
+            "label": "Schools and community buildings"
+          },
+          {
+            "key": "vacation_rental",
+            "label": "Short-term rental operators"
+          },
+          {
+            "key": "dental",
+            "label": "Dental practices"
+          },
+          {
+            "key": "childcare",
+            "label": "Daycare and childcare"
+          },
+          {
+            "key": "dealership",
+            "label": "Dealerships"
+          },
+          {
+            "key": "worship",
+            "label": "Places of worship"
+          },
+          {
+            "key": "coworking",
+            "label": "Coworking spaces"
+          }
+        ]
+      },
+      "otherLive": null,
+      "pausedReason": null,
+      "places": [
+        "Austin, TX"
+      ],
+      "postalAddress": "100 Congress Ave, Austin, TX 78701",
+      "readiness": {
+        "can": {
+          "book": true,
+          "draft": true,
+          "find": true,
+          "import": true,
+          "send": true,
+          "verify": true
+        },
+        "checkedAt": 1803916800001,
+        "checks": [
+          {
+            "area": "discovery",
+            "checkedAt": 1803916800001,
+            "label": "Finding businesses",
+            "next": null,
+            "owner": "nobody",
+            "reason": "Prospector searches Hunter for businesses in your service area. Finding businesses costs no credits.",
+            "status": "ready"
+          },
+          {
+            "area": "verification",
+            "checkedAt": 1803916800001,
+            "label": "Verifying email addresses",
+            "next": null,
+            "owner": "nobody",
+            "reason": "Every address is checked with Hunter before anything is written to it, at 1 credit each.",
+            "status": "ready"
+          },
+          {
+            "area": "drafting",
+            "checkedAt": 1803916800001,
+            "label": "Writing emails",
+            "next": null,
+            "note": "AI writing is priced but not switched on in this build; emails are written by Prospector's rules.",
+            "owner": "nobody",
+            "reason": "Emails offer your 1 published commercial service and use one researched fact when there is one.",
+            "status": "ready"
+          },
+          {
+            "area": "sending",
+            "checkedAt": 1803916800001,
+            "label": "Sending from your mailbox",
+            "next": null,
+            "note": "Whether Google has finished reviewing Selestial's permission to send from Gmail isn't something this screen can confirm. Until it has, Google may show a warning when you connect and may limit volume.",
+            "owner": "nobody",
+            "reason": "Emails go from outreach@juniper-cleaning.example, within your daily limit and sending hours, and every one is checked again just before it goes.",
+            "status": "ready"
+          },
+          {
+            "area": "replies",
+            "checkedAt": 1803916800001,
+            "label": "Catching replies",
+            "next": null,
+            "owner": "nobody",
+            "reason": "Replies come back to a private reply address Prospector reads, so it stops follow-ups and hands interest to Sales.",
+            "status": "ready"
+          },
+          {
+            "area": "destination",
+            "checkedAt": 1803916800001,
+            "label": "Where the links go",
+            "next": null,
+            "owner": "nobody",
+            "reason": "The link opens your walkthrough times. A chosen time is saved on Calendar for Sales.",
+            "status": "ready"
+          }
+        ],
+        "works": "You can find businesses, import a list and review matches."
+      },
+      "results": [
+        {
+          "count": 0,
+          "key": "enrolled",
+          "label": "Enrolled",
+          "records": []
+        },
+        {
+          "count": 0,
+          "key": "first_sent",
+          "label": "First emails sent",
+          "records": []
+        },
+        {
+          "count": 0,
+          "key": "follow_ups_sent",
+          "label": "Follow-ups sent",
+          "records": []
+        },
+        {
+          "count": 0,
+          "key": "replies",
+          "label": "Human replies",
+          "records": []
+        },
+        {
+          "count": 0,
+          "key": "qualified",
+          "label": "Qualified interest",
+          "records": []
+        },
+        {
+          "count": 0,
+          "key": "quote_requests",
+          "label": "Quote requests",
+          "records": []
+        },
+        {
+          "count": 0,
+          "key": "walkthrough_requests",
+          "label": "Walkthrough requests",
+          "records": []
+        },
+        {
+          "count": 0,
+          "key": "walkthroughs",
+          "label": "Confirmed walkthroughs",
+          "records": []
+        },
+        {
+          "count": 0,
+          "key": "handoffs",
+          "label": "Sales handoffs",
+          "records": []
+        }
+      ],
+      "review": {
+        "blockers": [],
+        "destination": "book",
+        "hash": "e37d21b3",
+        "recipients": 2,
+        "sender": "Juniper Commercial Cleaning <outreach@juniper-cleaning.example>",
+        "words": "Approve this email and start outreach to 2 selected businesses. Up to 15 new businesses per day."
+      },
+      "reviewMode": "first_then_limits",
+      "roles": [],
+      "schedule": {
+        "dailyNew": 15,
+        "followUpDays": [
+          3,
+          7
+        ],
+        "followUps": 2,
+        "monthlyCreditCap": 1000,
+        "sendEndHour": 17,
+        "sendStartHour": 8,
+        "total": 50
+      },
+      "senderName": "Juniper Commercial Cleaning",
+      "source": "find",
+      "status": "draft",
+      "step": "when",
+      "targets": [
+        "office"
+      ],
+      "timezone": "America/Chicago",
+      "version": 3,
+      "walkthroughs": {
+        "durationMinutes": 45,
+        "ok": true
+      }
+    },
+    "prospectorCampaigns:audience": {
+      "chosen": 2,
+      "counts": {
+        "duplicate": 0,
+        "excluded": 0,
+        "needs_research": 0,
+        "ready": 2,
+        "unverifiable": 0
+      },
+      "labels": {
+        "duplicate": "Already known",
+        "excluded": "Excluded",
+        "needs_research": "Needs research",
+        "ready": "Ready to email",
+        "unverifiable": "Can't verify"
+      },
+      "page": 0,
+      "pages": 1,
+      "rows": [
+        {
+          "bucket": "ready",
+          "buyer": "Avery Kim, Office Manager",
+          "checkedAt": 1803916800001,
+          "fit": "Fits your strategy and has a verified work address.",
+          "id": "000010031prospectorOrganizations",
+          "inPlaces": true,
+          "name": "Cedar Suites",
+          "next": "Chosen for this campaign",
+          "place": "Austin, TX",
+          "siteType": "Offices",
+          "source": "Prospector's search",
+          "state": "selected",
+          "verification": "Verified",
+          "website": "cedar-suites.example"
+        },
+        {
+          "bucket": "ready",
+          "buyer": "Jordan Reyes, Facilities Manager",
+          "checkedAt": 1803916800001,
+          "fit": "Fits your strategy and has a verified work address.",
+          "id": "000010030prospectorOrganizations",
+          "inPlaces": true,
+          "name": "Maple Offices",
+          "next": "Chosen for this campaign",
+          "place": "Austin, TX",
+          "siteType": "Offices",
+          "source": "Prospector's search",
+          "state": "selected",
+          "verification": "Verified",
+          "website": "maple-offices.example"
+        }
+      ],
+      "total": 2
+    },
+    "prospectorCampaigns:drafts": {
+      "emails": [
+        {
+          "body": "Hi Avery,\n\nI'm getting in touch with a few offices around Austin. We provide Office cleaning in Austin for offices.\n\nWould it help to walk through the space together and see what you'd like covered each week?\n\nSchedule a walkthrough: https://app.selestial.test/c/visit/JWos5-ZG7wbhcpGPXw8Exw.xlgxiUJ_ySm0pSCFh0NBaytUco3wH_7g6FUvP49wjwc\n\nJuniper Commercial Cleaning\n\n—\nThis is a business offer from Juniper Commercial Cleaning, 100 Congress Ave, Austin, TX 78701. If you'd rather not hear from us, reply \"unsubscribe\" or use https://deployment.convex.site.test/prospector/unsubscribe?t=00000000000000000000000000000000 and we won't write again.",
+          "business": "Cedar Suites",
+          "edited": false,
+          "facts": [],
+          "first": true,
+          "needsReview": "No business-specific detail was found, so this email opens generally. Read it before it goes.",
+          "organizationId": "000010031prospectorOrganizations",
+          "parts": {
+            "closing": "Would it help to walk through the space together and see what you'd like covered each week?",
+            "offer": "We provide Office cleaning in Austin for offices.",
+            "opening": "I'm getting in touch with a few offices around Austin.",
+            "subject": "Office cleaning for Cedar Suites"
+          },
+          "problems": [],
+          "recipient": {
+            "email": "avery.kim@cedar-suites.example",
+            "name": "Avery Kim",
+            "title": "Office Manager"
+          },
+          "sender": "Juniper Commercial Cleaning <outreach@juniper-cleaning.example>",
+          "stale": false,
+          "subject": "Office cleaning for Cedar Suites",
+          "why": "No business-specific fact was found, so the opening is general. It offers Office cleaning, which you publish.",
+          "words": 44,
+          "writer": "rules"
+        },
+        {
+          "body": "Hi Jordan,\n\nI'm getting in touch with a few offices around Austin. We provide Office cleaning in Austin for offices.\n\nWould it help to walk through the space together and see what you'd like covered each week?\n\nSchedule a walkthrough: https://app.selestial.test/c/visit/JWos5-ZG7wbhcpGPXw8Exw.xlgxiUJ_ySm0pSCFh0NBaytUco3wH_7g6FUvP49wjwc\n\nJuniper Commercial Cleaning\n\n—\nThis is a business offer from Juniper Commercial Cleaning, 100 Congress Ave, Austin, TX 78701. If you'd rather not hear from us, reply \"unsubscribe\" or use https://deployment.convex.site.test/prospector/unsubscribe?t=00000000000000000000000000000000 and we won't write again.",
+          "business": "Maple Offices",
+          "edited": false,
+          "facts": [],
+          "first": false,
+          "needsReview": "No business-specific detail was found, so this email opens generally. Read it before it goes.",
+          "organizationId": "000010030prospectorOrganizations",
+          "parts": {
+            "closing": "Would it help to walk through the space together and see what you'd like covered each week?",
+            "offer": "We provide Office cleaning in Austin for offices.",
+            "opening": "I'm getting in touch with a few offices around Austin.",
+            "subject": "Office cleaning for Maple Offices"
+          },
+          "problems": [],
+          "recipient": {
+            "email": "jordan.reyes@maple-offices.example",
+            "name": "Jordan Reyes",
+            "title": "Facilities Manager"
+          },
+          "sender": "Juniper Commercial Cleaning <outreach@juniper-cleaning.example>",
+          "stale": false,
+          "subject": "Office cleaning for Maple Offices",
+          "why": "No business-specific fact was found, so the opening is general. It offers Office cleaning, which you publish.",
+          "words": 44,
+          "writer": "rules"
+        }
+      ],
+      "preview": {
+        "quote": null,
+        "walkthrough": {
+          "mode": "book",
+          "url": "https://app.selestial.test/c/visit/JWos5-ZG7wbhcpGPXw8Exw.xlgxiUJ_ySm0pSCFh0NBaytUco3wH_7g6FUvP49wjwc"
+        }
+      }
+    },
+    "id": "0000000010025prospectorCampaigns"
+  },
+  "running": {
+    "prospectorCampaigns:home": {
+      "campaigns": [
+        {
+          "approved": true,
+          "chosen": 2,
+          "id": "0000000010025prospectorCampaigns",
+          "name": "Austin offices",
+          "next": {
+            "href": "/app/agents/prospector/campaigns/0000000010025prospectorCampaigns",
+            "label": "View campaign"
+          },
+          "pausedReason": null,
+          "status": "active",
+          "step": "when",
+          "updatedAt": 1803916800001
+        }
+      ],
+      "canManage": true,
+      "isOwner": true,
+      "legacy": false,
+      "readiness": {
+        "can": {
+          "book": true,
+          "draft": true,
+          "find": true,
+          "import": true,
+          "send": true,
+          "verify": true
+        },
+        "checkedAt": 1803916800001,
+        "checks": [
+          {
+            "area": "discovery",
+            "checkedAt": 1803916800001,
+            "label": "Finding businesses",
+            "next": null,
+            "owner": "nobody",
+            "reason": "Prospector searches Hunter for businesses in your service area. Finding businesses costs no credits.",
+            "status": "ready"
+          },
+          {
+            "area": "verification",
+            "checkedAt": 1803916800001,
+            "label": "Verifying email addresses",
+            "next": null,
+            "owner": "nobody",
+            "reason": "Every address is checked with Hunter before anything is written to it, at 1 credit each.",
+            "status": "ready"
+          },
+          {
+            "area": "drafting",
+            "checkedAt": 1803916800001,
+            "label": "Writing emails",
+            "next": null,
+            "note": "AI writing is priced but not switched on in this build; emails are written by Prospector's rules.",
+            "owner": "nobody",
+            "reason": "Emails offer your 1 published commercial service and use one researched fact when there is one.",
+            "status": "ready"
+          },
+          {
+            "area": "sending",
+            "checkedAt": 1803916800001,
+            "label": "Sending from your mailbox",
+            "next": null,
+            "note": "Whether Google has finished reviewing Selestial's permission to send from Gmail isn't something this screen can confirm. Until it has, Google may show a warning when you connect and may limit volume.",
+            "owner": "nobody",
+            "reason": "Emails go from outreach@juniper-cleaning.example, within your daily limit and sending hours, and every one is checked again just before it goes.",
+            "status": "ready"
+          },
+          {
+            "area": "replies",
+            "checkedAt": 1803916800001,
+            "label": "Catching replies",
+            "next": null,
+            "owner": "nobody",
+            "reason": "Replies come back to a private reply address Prospector reads, so it stops follow-ups and hands interest to Sales.",
+            "status": "ready"
+          },
+          {
+            "area": "destination",
+            "checkedAt": 1803916800001,
+            "label": "Where the links go",
+            "next": null,
+            "owner": "manager",
+            "reason": "Chosen in a campaign's setup: a walkthrough, a quote request, or both.",
+            "status": "unknown"
+          }
+        ],
+        "works": "You can find businesses, import a list and review matches."
+      },
+      "settingsStatus": "active",
+      "workspace": {
+        "ok": true
+      }
+    },
+    "prospectorCampaigns:campaign": {
+      "approval": {
+        "at": 1803916800001,
+        "by": "0000000000000000000010001members",
+        "current": true,
+        "dailyNew": 15,
+        "hash": "e37d21b3",
+        "recipients": 2,
+        "sender": "Juniper Commercial Cleaning <outreach@juniper-cleaning.example>",
+        "version": 3,
+        "words": "Approve this email and start outreach to 2 selected businesses. Up to 15 new businesses per day."
+      },
+      "archivedAt": null,
+      "ask": "walkthrough",
+      "askWords": "Schedule a walkthrough",
+      "canManage": true,
+      "estimate": {
+        "cap": 1000,
+        "perBusiness": 5,
+        "remaining": 990
+      },
+      "exclusions": [],
+      "firstOrganizationId": "000010031prospectorOrganizations",
+      "guidance": "",
+      "id": "0000000010025prospectorCampaigns",
+      "isOwner": true,
+      "keepFinding": {
+        "on": false,
+        "weeklyTarget": 10
+      },
+      "launchedAt": 1803916800001,
+      "linksReady": true,
+      "mailbox": {
+        "address": "outreach@juniper-cleaning.example",
+        "ok": true,
+        "words": "Sending from outreach@juniper-cleaning.example, your own mailbox."
+      },
+      "name": "Austin offices",
+      "nextSendAt": 1803916860000,
+      "options": {
+        "roles": [
+          {
+            "key": "facilities_manager",
+            "label": "Facilities manager"
+          },
+          {
+            "key": "property_manager",
+            "label": "Property manager"
+          },
+          {
+            "key": "community_manager",
+            "label": "Community manager"
+          },
+          {
+            "key": "regional_manager",
+            "label": "Regional or area manager"
+          },
+          {
+            "key": "office_manager",
+            "label": "Office manager"
+          },
+          {
+            "key": "general_manager",
+            "label": "General manager"
+          },
+          {
+            "key": "operations_manager",
+            "label": "Operations manager"
+          },
+          {
+            "key": "owner_operator",
+            "label": "Owner or operator"
+          },
+          {
+            "key": "purchasing",
+            "label": "Purchasing or procurement"
+          }
+        ],
+        "targets": [
+          {
+            "key": "property_management",
+            "label": "Property managers"
+          },
+          {
+            "key": "multifamily",
+            "label": "Apartment communities"
+          },
+          {
+            "key": "office",
+            "label": "Offices"
+          },
+          {
+            "key": "fitness",
+            "label": "Gyms and studios"
+          },
+          {
+            "key": "restaurant",
+            "label": "Restaurants and cafés"
+          },
+          {
+            "key": "retail",
+            "label": "Retail and shopping centers"
+          },
+          {
+            "key": "warehouse",
+            "label": "Warehouses and distribution"
+          },
+          {
+            "key": "industrial",
+            "label": "Industrial and other facilities"
+          },
+          {
+            "key": "hospitality",
+            "label": "Hotels and hospitality"
+          },
+          {
+            "key": "medical",
+            "label": "Medical offices"
+          },
+          {
+            "key": "education",
+            "label": "Schools and community buildings"
+          },
+          {
+            "key": "vacation_rental",
+            "label": "Short-term rental operators"
+          },
+          {
+            "key": "dental",
+            "label": "Dental practices"
+          },
+          {
+            "key": "childcare",
+            "label": "Daycare and childcare"
+          },
+          {
+            "key": "dealership",
+            "label": "Dealerships"
+          },
+          {
+            "key": "worship",
+            "label": "Places of worship"
+          },
+          {
+            "key": "coworking",
+            "label": "Coworking spaces"
+          }
+        ]
+      },
+      "otherLive": null,
+      "pausedReason": null,
+      "places": [
+        "Austin, TX"
+      ],
+      "postalAddress": "100 Congress Ave, Austin, TX 78701",
+      "readiness": {
+        "can": {
+          "book": true,
+          "draft": true,
+          "find": true,
+          "import": true,
+          "send": true,
+          "verify": true
+        },
+        "checkedAt": 1803916800001,
+        "checks": [
+          {
+            "area": "discovery",
+            "checkedAt": 1803916800001,
+            "label": "Finding businesses",
+            "next": null,
+            "owner": "nobody",
+            "reason": "Prospector searches Hunter for businesses in your service area. Finding businesses costs no credits.",
+            "status": "ready"
+          },
+          {
+            "area": "verification",
+            "checkedAt": 1803916800001,
+            "label": "Verifying email addresses",
+            "next": null,
+            "owner": "nobody",
+            "reason": "Every address is checked with Hunter before anything is written to it, at 1 credit each.",
+            "status": "ready"
+          },
+          {
+            "area": "drafting",
+            "checkedAt": 1803916800001,
+            "label": "Writing emails",
+            "next": null,
+            "note": "AI writing is priced but not switched on in this build; emails are written by Prospector's rules.",
+            "owner": "nobody",
+            "reason": "Emails offer your 1 published commercial service and use one researched fact when there is one.",
+            "status": "ready"
+          },
+          {
+            "area": "sending",
+            "checkedAt": 1803916800001,
+            "label": "Sending from your mailbox",
+            "next": null,
+            "note": "Whether Google has finished reviewing Selestial's permission to send from Gmail isn't something this screen can confirm. Until it has, Google may show a warning when you connect and may limit volume.",
+            "owner": "nobody",
+            "reason": "Emails go from outreach@juniper-cleaning.example, within your daily limit and sending hours, and every one is checked again just before it goes.",
+            "status": "ready"
+          },
+          {
+            "area": "replies",
+            "checkedAt": 1803916800001,
+            "label": "Catching replies",
+            "next": null,
+            "owner": "nobody",
+            "reason": "Replies come back to a private reply address Prospector reads, so it stops follow-ups and hands interest to Sales.",
+            "status": "ready"
+          },
+          {
+            "area": "destination",
+            "checkedAt": 1803916800001,
+            "label": "Where the links go",
+            "next": null,
+            "owner": "nobody",
+            "reason": "The link opens your walkthrough times. A chosen time is saved on Calendar for Sales.",
+            "status": "ready"
+          }
+        ],
+        "works": "You can find businesses, import a list and review matches."
+      },
+      "results": [
+        {
+          "count": 2,
+          "key": "enrolled",
+          "label": "Enrolled",
+          "records": [
+            {
+              "at": 1803916800001,
+              "detail": "Chosen by your team",
+              "name": "Cedar Suites",
+              "organizationId": "000010031prospectorOrganizations"
+            },
+            {
+              "at": 1803916800001,
+              "detail": "Chosen by your team",
+              "name": "Maple Offices",
+              "organizationId": "000010030prospectorOrganizations"
+            }
+          ]
+        },
+        {
+          "count": 0,
+          "key": "first_sent",
+          "label": "First emails sent",
+          "records": []
+        },
+        {
+          "count": 0,
+          "key": "follow_ups_sent",
+          "label": "Follow-ups sent",
+          "records": []
+        },
+        {
+          "count": 0,
+          "key": "replies",
+          "label": "Human replies",
+          "records": []
+        },
+        {
+          "count": 0,
+          "key": "qualified",
+          "label": "Qualified interest",
+          "records": []
+        },
+        {
+          "count": 0,
+          "key": "quote_requests",
+          "label": "Quote requests",
+          "records": []
+        },
+        {
+          "count": 0,
+          "key": "walkthrough_requests",
+          "label": "Walkthrough requests",
+          "records": []
+        },
+        {
+          "count": 0,
+          "key": "walkthroughs",
+          "label": "Confirmed walkthroughs",
+          "records": []
+        },
+        {
+          "count": 0,
+          "key": "handoffs",
+          "label": "Sales handoffs",
+          "records": []
+        }
+      ],
+      "review": {
+        "blockers": [],
+        "destination": "book",
+        "hash": "e37d21b3",
+        "recipients": 2,
+        "sender": "Juniper Commercial Cleaning <outreach@juniper-cleaning.example>",
+        "words": "Approve this email and start outreach to 2 selected businesses. Up to 15 new businesses per day."
+      },
+      "reviewMode": "first_then_limits",
+      "roles": [],
+      "schedule": {
+        "dailyNew": 15,
+        "followUpDays": [
+          3,
+          7
+        ],
+        "followUps": 2,
+        "monthlyCreditCap": 1000,
+        "sendEndHour": 17,
+        "sendStartHour": 8,
+        "total": 50
+      },
+      "senderName": "Juniper Commercial Cleaning",
+      "source": "find",
+      "status": "active",
+      "step": "when",
+      "targets": [
+        "office"
+      ],
+      "timezone": "America/Chicago",
+      "version": 3,
+      "walkthroughs": {
+        "durationMinutes": 45,
+        "ok": true
+      }
+    },
+    "prospectorCampaigns:audience": {
+      "chosen": 2,
+      "counts": {
+        "duplicate": 0,
+        "excluded": 0,
+        "needs_research": 0,
+        "ready": 2,
+        "unverifiable": 0
+      },
+      "labels": {
+        "duplicate": "Already known",
+        "excluded": "Excluded",
+        "needs_research": "Needs research",
+        "ready": "Ready to email",
+        "unverifiable": "Can't verify"
+      },
+      "page": 0,
+      "pages": 1,
+      "rows": [
+        {
+          "bucket": "ready",
+          "buyer": "Avery Kim, Office Manager",
+          "checkedAt": 1803916800001,
+          "fit": "Fits your strategy and has a verified work address.",
+          "id": "000010031prospectorOrganizations",
+          "inPlaces": true,
+          "name": "Cedar Suites",
+          "next": "Enrolled",
+          "place": "Austin, TX",
+          "siteType": "Offices",
+          "source": "Prospector's search",
+          "state": "enrolled",
+          "verification": "Verified",
+          "website": "cedar-suites.example"
+        },
+        {
+          "bucket": "ready",
+          "buyer": "Jordan Reyes, Facilities Manager",
+          "checkedAt": 1803916800001,
+          "fit": "Fits your strategy and has a verified work address.",
+          "id": "000010030prospectorOrganizations",
+          "inPlaces": true,
+          "name": "Maple Offices",
+          "next": "Enrolled",
+          "place": "Austin, TX",
+          "siteType": "Offices",
+          "source": "Prospector's search",
+          "state": "enrolled",
+          "verification": "Verified",
+          "website": "maple-offices.example"
+        }
+      ],
+      "total": 2
+    },
+    "prospectorCampaigns:drafts": {
+      "emails": [
+        {
+          "body": "Hi Avery,\n\nI'm getting in touch with a few offices around Austin. We provide Office cleaning in Austin for offices.\n\nWould it help to walk through the space together and see what you'd like covered each week?\n\nSchedule a walkthrough: https://app.selestial.test/c/visit/JWos5-ZG7wbhcpGPXw8Exw.xlgxiUJ_ySm0pSCFh0NBaytUco3wH_7g6FUvP49wjwc\n\nJuniper Commercial Cleaning\n\n—\nThis is a business offer from Juniper Commercial Cleaning, 100 Congress Ave, Austin, TX 78701. If you'd rather not hear from us, reply \"unsubscribe\" or use https://deployment.convex.site.test/prospector/unsubscribe?t=00000000000000000000000000000000 and we won't write again.",
+          "business": "Cedar Suites",
+          "edited": false,
+          "facts": [],
+          "first": true,
+          "needsReview": "No business-specific detail was found, so this email opens generally. Read it before it goes.",
+          "organizationId": "000010031prospectorOrganizations",
+          "parts": {
+            "closing": "Would it help to walk through the space together and see what you'd like covered each week?",
+            "offer": "We provide Office cleaning in Austin for offices.",
+            "opening": "I'm getting in touch with a few offices around Austin.",
+            "subject": "Office cleaning for Cedar Suites"
+          },
+          "problems": [],
+          "recipient": {
+            "email": "avery.kim@cedar-suites.example",
+            "name": "Avery Kim",
+            "title": "Office Manager"
+          },
+          "sender": "Juniper Commercial Cleaning <outreach@juniper-cleaning.example>",
+          "stale": false,
+          "subject": "Office cleaning for Cedar Suites",
+          "why": "No business-specific fact was found, so the opening is general. It offers Office cleaning, which you publish.",
+          "words": 44,
+          "writer": "rules"
+        },
+        {
+          "body": "Hi Jordan,\n\nI'm getting in touch with a few offices around Austin. We provide Office cleaning in Austin for offices.\n\nWould it help to walk through the space together and see what you'd like covered each week?\n\nSchedule a walkthrough: https://app.selestial.test/c/visit/JWos5-ZG7wbhcpGPXw8Exw.xlgxiUJ_ySm0pSCFh0NBaytUco3wH_7g6FUvP49wjwc\n\nJuniper Commercial Cleaning\n\n—\nThis is a business offer from Juniper Commercial Cleaning, 100 Congress Ave, Austin, TX 78701. If you'd rather not hear from us, reply \"unsubscribe\" or use https://deployment.convex.site.test/prospector/unsubscribe?t=00000000000000000000000000000000 and we won't write again.",
+          "business": "Maple Offices",
+          "edited": false,
+          "facts": [],
+          "first": false,
+          "needsReview": "No business-specific detail was found, so this email opens generally. Read it before it goes.",
+          "organizationId": "000010030prospectorOrganizations",
+          "parts": {
+            "closing": "Would it help to walk through the space together and see what you'd like covered each week?",
+            "offer": "We provide Office cleaning in Austin for offices.",
+            "opening": "I'm getting in touch with a few offices around Austin.",
+            "subject": "Office cleaning for Maple Offices"
+          },
+          "problems": [],
+          "recipient": {
+            "email": "jordan.reyes@maple-offices.example",
+            "name": "Jordan Reyes",
+            "title": "Facilities Manager"
+          },
+          "sender": "Juniper Commercial Cleaning <outreach@juniper-cleaning.example>",
+          "stale": false,
+          "subject": "Office cleaning for Maple Offices",
+          "why": "No business-specific fact was found, so the opening is general. It offers Office cleaning, which you publish.",
+          "words": 44,
+          "writer": "rules"
+        }
+      ],
+      "preview": {
+        "quote": null,
+        "walkthrough": {
+          "mode": "book",
+          "url": "https://app.selestial.test/c/visit/JWos5-ZG7wbhcpGPXw8Exw.xlgxiUJ_ySm0pSCFh0NBaytUco3wH_7g6FUvP49wjwc"
+        }
+      }
+    },
+    "id": "0000000010025prospectorCampaigns"
+  },
+  "visit": {
+    "prospectorPublic:page": {
+      "alsoQuote": false,
+      "company": {
+        "name": "Juniper Commercial Cleaning",
+        "services": [
+          "Office cleaning"
+        ],
+        "timezone": "America/Chicago"
+      },
+      "durationMinutes": 45,
+      "mode": "book",
+      "options": {
+        "buildingTypes": [
+          "Office",
+          "Medical or dental office",
+          "Property or common areas",
+          "Gym or fitness studio",
+          "Retail store",
+          "School or daycare",
+          "Warehouse or industrial",
+          "Restaurant",
+          "Other",
+          "Not sure"
+        ],
+        "frequencies": [
+          "Daily",
+          "A few times a week",
+          "Weekly",
+          "Every two weeks",
+          "Monthly",
+          "One time",
+          "Not sure"
+        ],
+        "sizes": [
+          "Under 5,000 sq ft",
+          "5,000 to 20,000 sq ft",
+          "20,000 to 50,000 sq ft",
+          "Over 50,000 sq ft",
+          "Not sure"
+        ]
+      },
+      "preview": false,
+      "purpose": "walkthrough",
+      "slots": [
+        1804005000000,
+        1804006800000,
+        1804008600000,
+        1804010400000,
+        1804012200000,
+        1804014000000,
+        1804015800000,
+        1804017600000,
+        1804019400000,
+        1804021200000,
+        1804023000000,
+        1804024800000,
+        1804086000000,
+        1804087800000,
+        1804089600000,
+        1804091400000,
+        1804093200000,
+        1804095000000,
+        1804096800000,
+        1804098600000,
+        1804100400000,
+        1804102200000,
+        1804104000000,
+        1804105800000,
+        1804107600000,
+        1804109400000,
+        1804111200000,
+        1804172400000,
+        1804174200000,
+        1804176000000,
+        1804177800000,
+        1804179600000,
+        1804181400000,
+        1804183200000,
+        1804185000000,
+        1804186800000,
+        1804188600000,
+        1804190400000,
+        1804192200000,
+        1804194000000,
+        1804195800000,
+        1804197600000,
+        1804258800000,
+        1804260600000,
+        1804262400000,
+        1804264200000,
+        1804266000000,
+        1804267800000,
+        1804269600000,
+        1804271400000,
+        1804273200000,
+        1804275000000,
+        1804276800000,
+        1804278600000,
+        1804280400000,
+        1804282200000,
+        1804284000000,
+        1804518000000,
+        1804519800000,
+        1804521600000,
+        1804523400000,
+        1804525200000,
+        1804527000000,
+        1804528800000,
+        1804530600000,
+        1804532400000,
+        1804534200000,
+        1804536000000,
+        1804537800000,
+        1804539600000,
+        1804541400000,
+        1804543200000,
+        1804604400000,
+        1804606200000,
+        1804608000000,
+        1804609800000,
+        1804611600000,
+        1804613400000,
+        1804615200000,
+        1804617000000,
+        1804618800000,
+        1804620600000,
+        1804622400000,
+        1804624200000,
+        1804626000000,
+        1804627800000,
+        1804629600000,
+        1804690800000,
+        1804692600000,
+        1804694400000,
+        1804696200000,
+        1804698000000,
+        1804699800000,
+        1804701600000,
+        1804703400000,
+        1804705200000,
+        1804707000000,
+        1804708800000,
+        1804710600000,
+        1804712400000,
+        1804714200000,
+        1804716000000,
+        1804777200000,
+        1804779000000,
+        1804780800000,
+        1804782600000,
+        1804784400000,
+        1804786200000,
+        1804788000000,
+        1804789800000,
+        1804791600000,
+        1804793400000,
+        1804795200000,
+        1804797000000,
+        1804798800000,
+        1804800600000,
+        1804802400000,
+        1804863600000,
+        1804865400000,
+        1804867200000,
+        1804869000000,
+        1804870800000,
+        1804872600000,
+        1804874400000,
+        1804876200000,
+        1804878000000,
+        1804879800000,
+        1804881600000,
+        1804883400000,
+        1804885200000,
+        1804887000000,
+        1804888800000
+      ],
+      "state": "open"
+    }
+  },
+  "manage": {
+    "prospectorPublic:manage": {
+      "business": "Maple Offices",
+      "canChange": true,
+      "company": {
+        "name": "Juniper Commercial Cleaning",
+        "services": [
+          "Office cleaning"
+        ],
+        "timezone": "America/Chicago"
+      },
+      "confirmed": true,
+      "endsAt": 1804011300000,
+      "purpose": "walkthrough",
+      "site": "200 Lamar Blvd, Austin, TX 78701",
+      "slots": [
+        1804005000000,
+        1804006800000,
+        1804008600000,
+        1804010400000,
+        1804012200000,
+        1804014000000,
+        1804015800000,
+        1804017600000,
+        1804019400000,
+        1804021200000,
+        1804023000000,
+        1804024800000,
+        1804086000000,
+        1804087800000,
+        1804089600000,
+        1804091400000,
+        1804093200000,
+        1804095000000,
+        1804096800000,
+        1804098600000,
+        1804100400000,
+        1804102200000,
+        1804104000000,
+        1804105800000,
+        1804107600000,
+        1804109400000,
+        1804111200000,
+        1804172400000,
+        1804174200000,
+        1804176000000,
+        1804177800000,
+        1804179600000,
+        1804181400000,
+        1804183200000,
+        1804185000000,
+        1804186800000,
+        1804188600000,
+        1804190400000,
+        1804192200000,
+        1804194000000,
+        1804195800000,
+        1804197600000,
+        1804258800000,
+        1804260600000,
+        1804262400000,
+        1804264200000,
+        1804266000000,
+        1804267800000,
+        1804269600000,
+        1804271400000,
+        1804273200000,
+        1804275000000,
+        1804276800000,
+        1804278600000,
+        1804280400000,
+        1804282200000,
+        1804284000000,
+        1804518000000,
+        1804519800000,
+        1804521600000,
+        1804523400000,
+        1804525200000,
+        1804527000000,
+        1804528800000,
+        1804530600000,
+        1804532400000,
+        1804534200000,
+        1804536000000,
+        1804537800000,
+        1804539600000,
+        1804541400000,
+        1804543200000,
+        1804604400000,
+        1804606200000,
+        1804608000000,
+        1804609800000,
+        1804611600000,
+        1804613400000,
+        1804615200000,
+        1804617000000,
+        1804618800000,
+        1804620600000,
+        1804622400000,
+        1804624200000,
+        1804626000000,
+        1804627800000,
+        1804629600000,
+        1804690800000,
+        1804692600000,
+        1804694400000,
+        1804696200000,
+        1804698000000,
+        1804699800000,
+        1804701600000,
+        1804703400000,
+        1804705200000,
+        1804707000000,
+        1804708800000,
+        1804710600000,
+        1804712400000,
+        1804714200000,
+        1804716000000,
+        1804777200000,
+        1804779000000,
+        1804780800000,
+        1804782600000,
+        1804784400000,
+        1804786200000,
+        1804788000000,
+        1804789800000,
+        1804791600000,
+        1804793400000,
+        1804795200000,
+        1804797000000,
+        1804798800000,
+        1804800600000,
+        1804802400000,
+        1804863600000,
+        1804865400000,
+        1804867200000,
+        1804869000000,
+        1804870800000,
+        1804872600000,
+        1804874400000,
+        1804876200000,
+        1804878000000,
+        1804879800000,
+        1804881600000,
+        1804883400000,
+        1804885200000,
+        1804887000000,
+        1804888800000
+      ],
+      "startsAt": 1804008600000,
+      "state": "routed"
+    }
+  },
+  "results": {
+    "prospectorCampaigns:home": {
+      "campaigns": [
+        {
+          "approved": true,
+          "chosen": 2,
+          "id": "0000000010025prospectorCampaigns",
+          "name": "Austin offices",
+          "next": {
+            "href": "/app/agents/prospector/campaigns/0000000010025prospectorCampaigns",
+            "label": "View campaign"
+          },
+          "pausedReason": null,
+          "status": "active",
+          "step": "when",
+          "updatedAt": 1803916800001
+        }
+      ],
+      "canManage": true,
+      "isOwner": true,
+      "legacy": false,
+      "readiness": {
+        "can": {
+          "book": true,
+          "draft": true,
+          "find": true,
+          "import": true,
+          "send": true,
+          "verify": true
+        },
+        "checkedAt": 1803916800001,
+        "checks": [
+          {
+            "area": "discovery",
+            "checkedAt": 1803916800001,
+            "label": "Finding businesses",
+            "next": null,
+            "owner": "nobody",
+            "reason": "Prospector searches Hunter for businesses in your service area. Finding businesses costs no credits.",
+            "status": "ready"
+          },
+          {
+            "area": "verification",
+            "checkedAt": 1803916800001,
+            "label": "Verifying email addresses",
+            "next": null,
+            "owner": "nobody",
+            "reason": "Every address is checked with Hunter before anything is written to it, at 1 credit each.",
+            "status": "ready"
+          },
+          {
+            "area": "drafting",
+            "checkedAt": 1803916800001,
+            "label": "Writing emails",
+            "next": null,
+            "note": "AI writing is priced but not switched on in this build; emails are written by Prospector's rules.",
+            "owner": "nobody",
+            "reason": "Emails offer your 1 published commercial service and use one researched fact when there is one.",
+            "status": "ready"
+          },
+          {
+            "area": "sending",
+            "checkedAt": 1803916800001,
+            "label": "Sending from your mailbox",
+            "next": null,
+            "note": "Whether Google has finished reviewing Selestial's permission to send from Gmail isn't something this screen can confirm. Until it has, Google may show a warning when you connect and may limit volume.",
+            "owner": "nobody",
+            "reason": "Emails go from outreach@juniper-cleaning.example, within your daily limit and sending hours, and every one is checked again just before it goes.",
+            "status": "ready"
+          },
+          {
+            "area": "replies",
+            "checkedAt": 1803916800001,
+            "label": "Catching replies",
+            "next": null,
+            "owner": "nobody",
+            "reason": "Replies come back to a private reply address Prospector reads, so it stops follow-ups and hands interest to Sales.",
+            "status": "ready"
+          },
+          {
+            "area": "destination",
+            "checkedAt": 1803916800001,
+            "label": "Where the links go",
+            "next": null,
+            "owner": "manager",
+            "reason": "Chosen in a campaign's setup: a walkthrough, a quote request, or both.",
+            "status": "unknown"
+          }
+        ],
+        "works": "You can find businesses, import a list and review matches."
+      },
+      "settingsStatus": "active",
+      "workspace": {
+        "ok": true
+      }
+    },
+    "prospectorCampaigns:campaign": {
+      "approval": {
+        "at": 1803916800001,
+        "by": "0000000000000000000010001members",
+        "current": true,
+        "dailyNew": 15,
+        "hash": "e37d21b3",
+        "recipients": 2,
+        "sender": "Juniper Commercial Cleaning <outreach@juniper-cleaning.example>",
+        "version": 3,
+        "words": "Approve this email and start outreach to 2 selected businesses. Up to 15 new businesses per day."
+      },
+      "archivedAt": null,
+      "ask": "walkthrough",
+      "askWords": "Schedule a walkthrough",
+      "canManage": true,
+      "estimate": {
+        "cap": 1000,
+        "perBusiness": 5,
+        "remaining": 990
+      },
+      "exclusions": [],
+      "firstOrganizationId": "000010031prospectorOrganizations",
+      "guidance": "",
+      "id": "0000000010025prospectorCampaigns",
+      "isOwner": true,
+      "keepFinding": {
+        "on": false,
+        "weeklyTarget": 10
+      },
+      "launchedAt": 1803916800001,
+      "linksReady": true,
+      "mailbox": {
+        "address": "outreach@juniper-cleaning.example",
+        "ok": true,
+        "words": "Sending from outreach@juniper-cleaning.example, your own mailbox."
+      },
+      "name": "Austin offices",
+      "nextSendAt": null,
+      "options": {
+        "roles": [
+          {
+            "key": "facilities_manager",
+            "label": "Facilities manager"
+          },
+          {
+            "key": "property_manager",
+            "label": "Property manager"
+          },
+          {
+            "key": "community_manager",
+            "label": "Community manager"
+          },
+          {
+            "key": "regional_manager",
+            "label": "Regional or area manager"
+          },
+          {
+            "key": "office_manager",
+            "label": "Office manager"
+          },
+          {
+            "key": "general_manager",
+            "label": "General manager"
+          },
+          {
+            "key": "operations_manager",
+            "label": "Operations manager"
+          },
+          {
+            "key": "owner_operator",
+            "label": "Owner or operator"
+          },
+          {
+            "key": "purchasing",
+            "label": "Purchasing or procurement"
+          }
+        ],
+        "targets": [
+          {
+            "key": "property_management",
+            "label": "Property managers"
+          },
+          {
+            "key": "multifamily",
+            "label": "Apartment communities"
+          },
+          {
+            "key": "office",
+            "label": "Offices"
+          },
+          {
+            "key": "fitness",
+            "label": "Gyms and studios"
+          },
+          {
+            "key": "restaurant",
+            "label": "Restaurants and cafés"
+          },
+          {
+            "key": "retail",
+            "label": "Retail and shopping centers"
+          },
+          {
+            "key": "warehouse",
+            "label": "Warehouses and distribution"
+          },
+          {
+            "key": "industrial",
+            "label": "Industrial and other facilities"
+          },
+          {
+            "key": "hospitality",
+            "label": "Hotels and hospitality"
+          },
+          {
+            "key": "medical",
+            "label": "Medical offices"
+          },
+          {
+            "key": "education",
+            "label": "Schools and community buildings"
+          },
+          {
+            "key": "vacation_rental",
+            "label": "Short-term rental operators"
+          },
+          {
+            "key": "dental",
+            "label": "Dental practices"
+          },
+          {
+            "key": "childcare",
+            "label": "Daycare and childcare"
+          },
+          {
+            "key": "dealership",
+            "label": "Dealerships"
+          },
+          {
+            "key": "worship",
+            "label": "Places of worship"
+          },
+          {
+            "key": "coworking",
+            "label": "Coworking spaces"
+          }
+        ]
+      },
+      "otherLive": null,
+      "pausedReason": null,
+      "places": [
+        "Austin, TX"
+      ],
+      "postalAddress": "100 Congress Ave, Austin, TX 78701",
+      "readiness": {
+        "can": {
+          "book": true,
+          "draft": true,
+          "find": true,
+          "import": true,
+          "send": true,
+          "verify": true
+        },
+        "checkedAt": 1803916800001,
+        "checks": [
+          {
+            "area": "discovery",
+            "checkedAt": 1803916800001,
+            "label": "Finding businesses",
+            "next": null,
+            "owner": "nobody",
+            "reason": "Prospector searches Hunter for businesses in your service area. Finding businesses costs no credits.",
+            "status": "ready"
+          },
+          {
+            "area": "verification",
+            "checkedAt": 1803916800001,
+            "label": "Verifying email addresses",
+            "next": null,
+            "owner": "nobody",
+            "reason": "Every address is checked with Hunter before anything is written to it, at 1 credit each.",
+            "status": "ready"
+          },
+          {
+            "area": "drafting",
+            "checkedAt": 1803916800001,
+            "label": "Writing emails",
+            "next": null,
+            "note": "AI writing is priced but not switched on in this build; emails are written by Prospector's rules.",
+            "owner": "nobody",
+            "reason": "Emails offer your 1 published commercial service and use one researched fact when there is one.",
+            "status": "ready"
+          },
+          {
+            "area": "sending",
+            "checkedAt": 1803916800001,
+            "label": "Sending from your mailbox",
+            "next": null,
+            "note": "Whether Google has finished reviewing Selestial's permission to send from Gmail isn't something this screen can confirm. Until it has, Google may show a warning when you connect and may limit volume.",
+            "owner": "nobody",
+            "reason": "Emails go from outreach@juniper-cleaning.example, within your daily limit and sending hours, and every one is checked again just before it goes.",
+            "status": "ready"
+          },
+          {
+            "area": "replies",
+            "checkedAt": 1803916800001,
+            "label": "Catching replies",
+            "next": null,
+            "owner": "nobody",
+            "reason": "Replies come back to a private reply address Prospector reads, so it stops follow-ups and hands interest to Sales.",
+            "status": "ready"
+          },
+          {
+            "area": "destination",
+            "checkedAt": 1803916800001,
+            "label": "Where the links go",
+            "next": null,
+            "owner": "nobody",
+            "reason": "The link opens your walkthrough times. A chosen time is saved on Calendar for Sales.",
+            "status": "ready"
+          }
+        ],
+        "works": "You can find businesses, import a list and review matches."
+      },
+      "results": [
+        {
+          "count": 2,
+          "key": "enrolled",
+          "label": "Enrolled",
+          "records": [
+            {
+              "at": 1803916800001,
+              "detail": "Chosen by your team",
+              "name": "Cedar Suites",
+              "organizationId": "000010031prospectorOrganizations"
+            },
+            {
+              "at": 1803916800001,
+              "detail": "Chosen by your team",
+              "name": "Maple Offices",
+              "organizationId": "000010030prospectorOrganizations"
+            }
+          ]
+        },
+        {
+          "count": 0,
+          "key": "first_sent",
+          "label": "First emails sent",
+          "records": []
+        },
+        {
+          "count": 0,
+          "key": "follow_ups_sent",
+          "label": "Follow-ups sent",
+          "records": []
+        },
+        {
+          "count": 0,
+          "key": "replies",
+          "label": "Human replies",
+          "records": []
+        },
+        {
+          "count": 0,
+          "key": "qualified",
+          "label": "Qualified interest",
+          "records": []
+        },
+        {
+          "count": 0,
+          "key": "quote_requests",
+          "label": "Quote requests",
+          "records": []
+        },
+        {
+          "count": 1,
+          "key": "walkthrough_requests",
+          "label": "Walkthrough requests",
+          "records": [
+            {
+              "at": 1803916800001,
+              "detail": "Chose a time",
+              "name": "Cedar Suites",
+              "organizationId": "000010031prospectorOrganizations"
+            }
+          ]
+        },
+        {
+          "count": 1,
+          "key": "walkthroughs",
+          "label": "Confirmed walkthroughs",
+          "records": [
+            {
+              "at": 1804008600000,
+              "detail": "Saved on your calendar",
+              "name": "Cedar Suites",
+              "organizationId": "000010031prospectorOrganizations"
+            }
+          ]
+        },
+        {
+          "count": 1,
+          "key": "handoffs",
+          "label": "Sales handoffs",
+          "records": [
+            {
+              "at": 1803916800001,
+              "detail": "Sourced by Prospector",
+              "name": "Cedar Suites",
+              "organizationId": "000010031prospectorOrganizations"
+            }
+          ]
+        }
+      ],
+      "review": {
+        "blockers": [],
+        "destination": "book",
+        "hash": "e37d21b3",
+        "recipients": 2,
+        "sender": "Juniper Commercial Cleaning <outreach@juniper-cleaning.example>",
+        "words": "Approve this email and start outreach to 2 selected businesses. Up to 15 new businesses per day."
+      },
+      "reviewMode": "first_then_limits",
+      "roles": [],
+      "schedule": {
+        "dailyNew": 15,
+        "followUpDays": [
+          3,
+          7
+        ],
+        "followUps": 2,
+        "monthlyCreditCap": 1000,
+        "sendEndHour": 17,
+        "sendStartHour": 8,
+        "total": 50
+      },
+      "senderName": "Juniper Commercial Cleaning",
+      "source": "find",
+      "status": "active",
+      "step": "when",
+      "targets": [
+        "office"
+      ],
+      "timezone": "America/Chicago",
+      "version": 3,
+      "walkthroughs": {
+        "durationMinutes": 45,
+        "ok": true
+      }
+    },
+    "prospectorCampaigns:audience": {
+      "chosen": 2,
+      "counts": {
+        "duplicate": 1,
+        "excluded": 0,
+        "needs_research": 0,
+        "ready": 1,
+        "unverifiable": 0
+      },
+      "labels": {
+        "duplicate": "Already known",
+        "excluded": "Excluded",
+        "needs_research": "Needs research",
+        "ready": "Ready to email",
+        "unverifiable": "Can't verify"
+      },
+      "page": 0,
+      "pages": 1,
+      "rows": [
+        {
+          "bucket": "ready",
+          "buyer": "Jordan Reyes, Facilities Manager",
+          "checkedAt": 1803916800001,
+          "fit": "Fits your strategy and has a verified work address.",
+          "id": "000010030prospectorOrganizations",
+          "inPlaces": true,
+          "name": "Maple Offices",
+          "next": "Enrolled",
+          "place": "Austin, TX",
+          "siteType": "Offices",
+          "source": "Prospector's search",
+          "state": "enrolled",
+          "verification": "Verified",
+          "website": "maple-offices.example"
+        }
+      ],
+      "total": 2
+    },
+    "prospectorCampaigns:drafts": {
+      "emails": [
+        {
+          "body": "Hi Avery,\n\nI'm getting in touch with a few offices around Austin. We provide Office cleaning in Austin for offices.\n\nWould it help to walk through the space together and see what you'd like covered each week?\n\nSchedule a walkthrough: https://app.selestial.test/c/visit/JWos5-ZG7wbhcpGPXw8Exw.xlgxiUJ_ySm0pSCFh0NBaytUco3wH_7g6FUvP49wjwc\n\nJuniper Commercial Cleaning\n\n—\nThis is a business offer from Juniper Commercial Cleaning, 100 Congress Ave, Austin, TX 78701. If you'd rather not hear from us, reply \"unsubscribe\" or use https://deployment.convex.site.test/prospector/unsubscribe?t=00000000000000000000000000000000 and we won't write again.",
+          "business": "Cedar Suites",
+          "edited": false,
+          "facts": [],
+          "first": true,
+          "needsReview": "No business-specific detail was found, so this email opens generally. Read it before it goes.",
+          "organizationId": "000010031prospectorOrganizations",
+          "parts": {
+            "closing": "Would it help to walk through the space together and see what you'd like covered each week?",
+            "offer": "We provide Office cleaning in Austin for offices.",
+            "opening": "I'm getting in touch with a few offices around Austin.",
+            "subject": "Office cleaning for Cedar Suites"
+          },
+          "problems": [],
+          "recipient": {
+            "email": "avery.kim@cedar-suites.example",
+            "name": "Avery Kim",
+            "title": "Office Manager"
+          },
+          "sender": "Juniper Commercial Cleaning <outreach@juniper-cleaning.example>",
+          "stale": false,
+          "subject": "Office cleaning for Cedar Suites",
+          "why": "No business-specific fact was found, so the opening is general. It offers Office cleaning, which you publish.",
+          "words": 44,
+          "writer": "rules"
+        },
+        {
+          "body": "Hi Jordan,\n\nI'm getting in touch with a few offices around Austin. We provide Office cleaning in Austin for offices.\n\nWould it help to walk through the space together and see what you'd like covered each week?\n\nSchedule a walkthrough: https://app.selestial.test/c/visit/JWos5-ZG7wbhcpGPXw8Exw.xlgxiUJ_ySm0pSCFh0NBaytUco3wH_7g6FUvP49wjwc\n\nJuniper Commercial Cleaning\n\n—\nThis is a business offer from Juniper Commercial Cleaning, 100 Congress Ave, Austin, TX 78701. If you'd rather not hear from us, reply \"unsubscribe\" or use https://deployment.convex.site.test/prospector/unsubscribe?t=00000000000000000000000000000000 and we won't write again.",
+          "business": "Maple Offices",
+          "edited": false,
+          "facts": [],
+          "first": false,
+          "needsReview": "No business-specific detail was found, so this email opens generally. Read it before it goes.",
+          "organizationId": "000010030prospectorOrganizations",
+          "parts": {
+            "closing": "Would it help to walk through the space together and see what you'd like covered each week?",
+            "offer": "We provide Office cleaning in Austin for offices.",
+            "opening": "I'm getting in touch with a few offices around Austin.",
+            "subject": "Office cleaning for Maple Offices"
+          },
+          "problems": [],
+          "recipient": {
+            "email": "jordan.reyes@maple-offices.example",
+            "name": "Jordan Reyes",
+            "title": "Facilities Manager"
+          },
+          "sender": "Juniper Commercial Cleaning <outreach@juniper-cleaning.example>",
+          "stale": false,
+          "subject": "Office cleaning for Maple Offices",
+          "why": "No business-specific fact was found, so the opening is general. It offers Office cleaning, which you publish.",
+          "words": 44,
+          "writer": "rules"
+        }
+      ],
+      "preview": {
+        "quote": null,
+        "walkthrough": {
+          "mode": "book",
+          "url": "https://app.selestial.test/c/visit/JWos5-ZG7wbhcpGPXw8Exw.xlgxiUJ_ySm0pSCFh0NBaytUco3wH_7g6FUvP49wjwc"
+        }
+      }
+    },
+    "id": "0000000010025prospectorCampaigns"
+  }
+}

@@ -148,8 +148,8 @@ function SetupForm({ view, savedHere, onSaved }: { view: SetupView; savedHere: b
 
   const panels = {
     want: (
-      <Panel title="What you want">
-        <div className="grid gap-4 p-4">
+      <Panel flush title="What you want">
+        <div className="grid gap-4 p-4 sm:p-5">
           <Group label="Goals" hint="Yours to choose. Marketing never picks one for you.">
             <ChoiceChips aria-label="Goals" density="compact" value={form.goals} onValueChange={(goals) => set({ goals })} options={GOALS.map((value) => ({ value, label: GOAL_WORDS[value] }))} />
           </Group>
@@ -168,8 +168,8 @@ function SetupForm({ view, savedHere, onSaved }: { view: SetupView; savedHere: b
       </Panel>
     ),
     where: (
-      <Panel title="Where you work">
-        <div className="grid gap-4 p-4 sm:grid-cols-2">
+      <Panel flush title="Where you work">
+        <div className="grid gap-4 p-4 sm:grid-cols-2 sm:p-5">
           <Field label="ZIP codes" hint={fromRecords && g.postalCodes.length ? "From your service area." : "Separate with commas."} className="sm:col-span-2">
             <TextArea rows={2} value={form.postalCodes} onChange={(event) => set({ postalCodes: event.target.value })} />
           </Field>
@@ -183,8 +183,8 @@ function SetupForm({ view, savedHere, onSaved }: { view: SetupView; savedHere: b
       </Panel>
     ),
     voice: (
-      <Panel title="How you sound">
-        <div className="grid gap-4 p-4">
+      <Panel flush title="How you sound">
+        <div className="grid gap-4 p-4 sm:p-5">
           <Field label="Voice" hint="A few words or sentences: friendly and direct, local, no hype.">
             <TextArea value={form.voice} onChange={(event) => set({ voice: event.target.value })} maxLength={600} />
           </Field>
@@ -196,8 +196,8 @@ function SetupForm({ view, savedHere, onSaved }: { view: SetupView; savedHere: b
     ),
     limits: (
       <div className="grid gap-4">
-        <Panel title="Discount limits">
-          <div className="grid gap-4 p-4 sm:grid-cols-2">
+        <Panel flush title="Discount limits">
+          <div className="grid gap-4 p-4 sm:grid-cols-2 sm:p-5">
             <Field label="Largest dollar discount" hint="Per first clean. Offers above it can't be approved.">
               <TextInput inputMode="decimal" value={form.maxDollarOff} onChange={(event) => set({ maxDollarOff: event.target.value })} />
             </Field>
@@ -206,10 +206,10 @@ function SetupForm({ view, savedHere, onSaved }: { view: SetupView; savedHere: b
             </Field>
           </div>
         </Panel>
-        <Panel title="Budget and targets">
-          <div className="grid gap-4 p-4 sm:grid-cols-2">
+        <Panel flush title="Budget and targets">
+          <div className="grid gap-4 p-4 sm:grid-cols-2 sm:p-5">
             <p className="text-xs text-muted-foreground sm:col-span-2">All optional. Leave any blank to decide later: weekly reviews then report what each campaign cost without judging it against a target.</p>
-            <Field label="Monthly ad budget you plan" hint="You set spend in the ad platform. Selestial never spends or changes a budget.">
+            <Field label="Monthly ad budget you plan" hint="For planning. Ads spend only in your ad account, or inside an ad-spend authorization the Owner gives a campaign.">
               <TextInput inputMode="decimal" value={form.monthlyBudget} onChange={(event) => set({ monthlyBudget: event.target.value })} />
             </Field>
             <Field label="Target cost per qualified lead" hint="Optional. Weekly reviews compare to it.">
@@ -233,7 +233,7 @@ function SetupForm({ view, savedHere, onSaved }: { view: SetupView; savedHere: b
       <div className="grid gap-5">
         <HowItWorks
           does={["Prepares campaigns, offers and content from what you set here", "Checks every draft against your discount limits and confirmed claims", "Reviews launched campaigns each week against your records"]}
-          comesToYou={["Every launch: Marketing never turns a campaign on or posts by itself", "Every dollar: Selestial never spends or changes an ad budget", "Any claim an ad makes, confirmed by you in your own words"]}
+          comesToYou={["Every post and campaign step, unless you let Marketing act in Agent Controls", "Every dollar: ads spend only inside an ad-spend authorization the Owner gives", "Any claim an ad makes, confirmed by you in your own words"]}
         />
         {!view.access.ok ? <p className="rounded-xl border border-warning/40 bg-warning/5 px-3.5 py-3 text-sm text-strong">{view.access.reason}</p> : null}
         {view.setup?.confirmedAt ? (
@@ -260,8 +260,8 @@ function SetupForm({ view, savedHere, onSaved }: { view: SetupView; savedHere: b
               content: (
                 <div className="grid gap-4">
                   <MarketingResearch />
-                  <Panel title="What has worked for companies like yours">
-                    <div className="grid gap-2 p-4">
+                  <Panel flush title="What has worked for companies like yours">
+                    <div className="grid gap-2 p-4 sm:p-5">
                       <p className="text-xs text-muted-foreground">From your answers when Marketing was set up. Drafts lean on it; it is not evidence from your records, and it never becomes a claim in an ad.</p>
                       <ul className="grid list-disc gap-1 pl-5 text-sm text-foreground">
                         {view.playbook.map((line) => (
@@ -343,8 +343,8 @@ function Claims({ view, canEdit }: { view: SetupView; canEdit: boolean }) {
   const claims = view.setup?.claims ?? [];
   const suggestions = view.suggested.claimSuggestions.filter((s) => !claims.some((c) => c.text.toLowerCase() === s.text.toLowerCase()));
   return (
-    <Panel title="Claims your ads may make">
-      <div className="grid gap-4 p-4">
+    <Panel flush title="Claims your ads may make">
+      <div className="grid gap-4 p-4 sm:p-5">
         <p className="flex items-start gap-2 text-sm text-muted-foreground">
           <ShieldCheck className="mt-0.5 size-4 shrink-0 text-strong" aria-hidden />
           An ad may say you are insured, bonded, licensed, background-checked, guaranteed or rated only once you confirm it here, in your own words. Marketing never writes testimonials, before-and-after results or certifications you didn&apos;t confirm.

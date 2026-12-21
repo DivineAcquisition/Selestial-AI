@@ -46,6 +46,13 @@ export const partnerTables = {
     payoutProblem: v.optional(v.string()),
     payoutCheckedAt: v.optional(v.number()),
     emailOptOut: v.optional(v.boolean()),
+    /**
+     * This partner's own commission rate in basis points (2500 = 25%), used in place of the program's rate. Set for
+     * Founding Partners (convex/foundingPartners.ts); absent for everyone else.
+     */
+    rateBps: v.optional(v.number()),
+    /** The Founding Partner grant that set this partner up, when it was one. */
+    foundingGrantId: v.optional(v.id("foundingPartnerGrants")),
     createdAt: v.number(),
     updatedAt: v.number(),
   })

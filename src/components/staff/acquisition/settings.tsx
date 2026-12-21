@@ -29,7 +29,7 @@ function Connections({ data }: { data: Settings }) {
   const check = useMutation(api.acquisitionWorkspace.checkGhl);
   const { run, busy, error } = useRun();
   return (
-    <Panel title="Calendars and sync">
+    <Panel flush title="Calendars and sync">
       <div className="grid gap-4 p-5">
         <p className="text-sm text-muted-foreground">
           Bookings come from iClosed: the access site’s /ai-team calendar and the main site’s Book a call page. Each booking is filed on the prospect. Bookings made earlier on the GoHighLevel calendar keep their GHL ids; GHL sync continues only until GoHighLevel is retired in Growth settings.

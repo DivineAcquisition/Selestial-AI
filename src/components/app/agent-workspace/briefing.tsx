@@ -11,8 +11,7 @@ import { linkTo } from "@/lib/app/navigation-helpers";
 import { api } from "../../../../convex/_generated/api";
 import { useCompany } from "../company";
 import { useNow } from "../use-now";
-import { AgentOrb, type Activity } from "../agent-chat/orb";
-import { cn } from "@/lib/utils";
+import type { Activity } from "../agent-chat/orb";
 
 export type Entry = { title: string; detail?: string | null; href: string; at?: number | null; action?: string; urgent?: boolean };
 export type Brief = {
@@ -33,126 +32,176 @@ export type BriefProps = {
   operations: string;
 };
 
-function Rows({ entries, recent, operations }: { entries: Entry[]; recent?: boolean; operations: string }) {
+function initials(title: string): string {
+  return title
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((w) => w[0])
+    .join("")
+    .toUpperCase();
+}
+
+function order(entries: Entry[], recent?: boolean): Entry[] {
+  return recent
+    ? entries.filter((row, i) => entries.findIndex((other) => other.href === row.href && other.detail === row.detail) === i)
+    : [...entries].sort((a, b) => Number(!!b.urgent) - Number(!!a.urgent));
+}
+
+/**
+ * What waits on the owner: one row per decision, the person or record first, what the agent needs and by when, and the
+ * one action. Urgency is a word chip, not a coloured row, so a long queue stays calm to scan.
+ */
+function Decisions({ entries, operations }: { entries: Entry[]; operations: string }) {
   const now = useNow();
   const { timezone } = useCompany();
   const [expanded, setExpanded] = useState(false);
-  const limit = recent ? 3 : 2;
-  if (!entries.length) return null;
-  const ordered = recent
-    ? entries.filter((row, i) => entries.findIndex((other) => other.href === row.href && other.detail === row.detail) === i)
-    : [...entries].sort((a, b) => Number(!!b.urgent) - Number(!!a.urgent));
+  const limit = 4;
+  const ordered = order(entries);
   const rows = expanded ? ordered : ordered.slice(0, limit);
   const moreUrgent = ordered.slice(limit).filter((row) => row.urgent).length;
   return (
-    <section className="mt-6">
-      <div className="mb-1 flex items-center justify-between gap-3">
-        <h2 className="text-base font-semibold tracking-tight text-strong">{recent ? "Recent activity" : "Needs your decision"}</h2>
-        <div className="flex items-center gap-3 text-sm text-muted-foreground">
-          {!recent && <span>{entries.length}</span>}
-          {recent ? (
-            <Link className="text-brand-300 hover:underline" href={operations}>
-              View all
-            </Link>
-          ) : (
-            entries.length > limit && (
-              <button className="text-brand-300 hover:underline" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-                {expanded ? "Show less" : moreUrgent ? "View all · " + moreUrgent + " more urgent" : "View all"}
-              </button>
-            )
-          )}
-        </div>
+    <section aria-labelledby="brief-decisions" className="min-w-0">
+      <div className="mb-2 flex items-center justify-between gap-3">
+        <h2 id="brief-decisions" className="flex items-center gap-2 type-card text-strong">
+          Needs your decision
+          {entries.length ? <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-md bg-brand-soft px-1.5 type-meta font-semibold text-brand-pressed dark:text-brand-200">{entries.length}</span> : null}
+        </h2>
+        {entries.length > limit ? (
+          <button className="type-support font-medium text-brand-300 hover:underline" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+            {expanded ? "Show less" : moreUrgent ? "View all · " + moreUrgent + " more urgent" : "View all " + entries.length}
+          </button>
+        ) : null}
       </div>
-      <ul className="divide-y divide-border">
-        {rows.map(({ title, detail, href, at, action, urgent }, i) => (
-          <li key={href + i}>
-            <Link href={href} className="group flex items-center gap-3 rounded-lg py-3 text-sm focus-visible:outline-brand-500">
-              {recent ? (
-                <CheckCircle2 aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-              ) : (
-                <span
-                  aria-hidden
-                  className={cn(
-                    "grid size-9 shrink-0 place-items-center rounded-full text-xs font-medium",
-                    // One tone for people, amber only when the decision is urgent: colour carries meaning, not order.
-                    urgent ? "bg-warning/10 text-warning-foreground" : "bg-brand-500/10 text-brand-300",
-                  )}
-                >
-                  {title
-                    .split(/\s+/)
-                    .slice(0, 2)
-                    .map((w) => w[0])
-                    .join("")
-                    .toUpperCase()}
+      {entries.length === 0 ? (
+        <p className="flex items-center gap-2 rounded-xl border border-dashed border-line px-4 py-4 type-support text-muted-foreground">
+          <CheckCircle2 aria-hidden className="size-4 shrink-0 text-status-success" />
+          Nothing is waiting on you.{" "}
+          <Link className="font-medium text-brand-300 hover:underline" href={operations}>
+            See the work
+          </Link>
+        </p>
+      ) : (
+        <ul className="overflow-hidden rounded-xl border border-(--panel-border) bg-card shadow-(--elevation-xs)">
+          {rows.map(({ title, detail, href, at, action, urgent }, i) => (
+            <li key={href + i} className="border-line-subtle not-first:border-t">
+              <Link
+                href={href}
+                className="group flex items-center gap-3 px-3.5 py-3 transition-colors duration-(--duration-fast) ease-standard hover:bg-state-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500"
+              >
+                <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full bg-surface-secondary text-xs font-semibold text-fg-secondary">
+                  {initials(title)}
                 </span>
-              )}
-              <span className="min-w-0 flex-1 wrap-anywhere">
-                <span className="block font-medium text-strong group-hover:text-brand-300">
-                  {urgent && <span className="text-warning-foreground">Urgent · </span>}
-                  {title}
+                <span className="min-w-0 flex-1 wrap-anywhere">
+                  <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                    <span className="type-ui font-semibold text-strong">{title}</span>
+                    {urgent ? <span className="rounded-md bg-status-warning-soft px-1.5 py-0.5 type-meta font-semibold text-status-warning">Urgent</span> : null}
+                  </span>
+                  <span className="mt-0.5 block type-support text-muted-foreground">
+                    {detail}
+                    {at ? <span className="text-fg-tertiary">{detail ? " · " : ""}{whenLabel(at, now, timezone)}</span> : null}
+                  </span>
                 </span>
-                {detail && <span className="mt-0.5 text-xs leading-5 text-muted-foreground">{detail}</span>}
-                {at && !recent ? <span className="text-xs text-muted-foreground"> · {whenLabel(at, now, timezone)}</span> : null}
-              </span>
-              {recent ? (
-                at && <span className="max-w-28 text-right text-xs text-muted-foreground">{ago(at, now, timezone)}</span>
-              ) : (
-                <span className="flex shrink-0 items-center gap-1 rounded-lg border border-border bg-card px-3 py-2 text-xs font-medium group-hover:border-brand-500/50">
+                <span className="flex shrink-0 items-center gap-1 rounded-lg border border-control bg-card px-2.5 py-1.5 type-support font-medium text-strong transition-colors group-hover:border-brand-500/50">
                   {action ?? "Review"} <ArrowRight aria-hidden className="size-3.5" />
                 </span>
-              )}
-            </Link>
-          </li>
-        ))}
-      </ul>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   );
 }
 
-export function Briefing({ data, agent, activity, composer, ask, create, operations }: BriefProps & { data?: Brief }) {
+/** What the agent finished lately, as a timeline: each step a dot on one line, newest first. */
+function Recent({ entries, operations }: { entries: Entry[]; operations: string }) {
+  const now = useNow();
+  const { timezone } = useCompany();
+  const rows = order(entries, true).slice(0, 6);
   return (
-    <div className="mx-auto w-full max-w-3xl pt-5 sm:pt-[clamp(1rem,3.5vh,3rem)]">
-      <div className="mb-4 text-center sm:mb-6">
-        <AgentOrb agent={agent} size="xl" className="size-14 ring-4 ring-brand-500/10" activity={activity} />
+    <section aria-labelledby="brief-recent" className="min-w-0">
+      <div className="mb-2 flex items-center justify-between gap-3">
+        <h2 id="brief-recent" className="type-card text-strong">Recent activity</h2>
+        <Link className="type-support font-medium text-brand-300 hover:underline" href={operations}>
+          View all
+        </Link>
+      </div>
+      {rows.length === 0 ? (
+        <p className="type-support text-muted-foreground">Finished work shows here as it happens.</p>
+      ) : (
+        <ol className="relative grid gap-0.5 before:absolute before:top-3 before:bottom-3 before:left-[0.6875rem] before:w-px before:bg-line">
+          {rows.map(({ title, detail, href, at }, i) => (
+            <li key={href + i} className="relative">
+              <Link href={href} className="group grid grid-cols-[1.5rem_minmax(0,1fr)] gap-x-2.5 rounded-lg py-2 pe-2 transition-colors duration-(--duration-fast) hover:bg-state-hover focus-visible:outline-2 focus-visible:outline-brand-500">
+                <span aria-hidden className="relative z-[1] mt-0.5 grid size-[1.375rem] place-items-center rounded-full border border-line bg-card">
+                  <CheckCircle2 className="size-3.5 text-status-success" />
+                </span>
+                <span className="min-w-0 wrap-anywhere">
+                  <span className="block type-ui font-medium text-strong group-hover:text-brand-300">{title}</span>
+                  {detail ? <span className="block type-support text-muted-foreground">{detail}</span> : null}
+                  {at ? <span className="mt-0.5 block type-meta text-fg-tertiary">{ago(at, now, timezone)}</span> : null}
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
+  );
+}
+
+/**
+ * An agent's home (Pattern B in docs/design-system/02-components-and-layout.md), laid out like a chat start page:
+ * one centred column with what the agent is on about, the composer to hand it work and a few shortcuts under it,
+ * then what waits on the owner and what the agent finished lately. Every row is a real record.
+ */
+export function Briefing({ data, composer, ask, create, operations }: BriefProps & { data?: Brief }) {
+  return (
+    <div className="mx-auto grid w-full max-w-3xl gap-10 pt-8 pb-6 sm:pt-14">
+      <div className="grid gap-5">
+        {/* The workspace header above already names the agent with its portrait and state; the brief opens on the work. */}
         {data ? (
-          <>
-            <h1 className="mt-4 text-2xl font-semibold tracking-tight text-strong sm:text-[2rem] sm:leading-tight">{data.title}</h1>
-            <p className="mt-1.5 text-sm text-muted-foreground sm:text-base">{data.summary}</p>
-          </>
+          <div className="text-center">
+            <h1 className="font-heading type-page text-balance text-strong">{data.title}</h1>
+            <p className="mt-1.5 type-body text-balance text-muted-foreground">{data.summary}</p>
+          </div>
         ) : (
-          <Skeleton className="mx-auto mt-5 h-12 w-2/3" />
+          <div className="grid justify-items-center gap-2">
+            <Skeleton className="h-8 w-2/3" />
+            <Skeleton className="h-4 w-1/2" />
+          </div>
+        )}
+        <div className="min-w-0">
+          {composer}
+          {data && data.shortcuts.length ? (
+            <div className="mt-3 flex flex-wrap justify-center gap-2">
+              {data.shortcuts.slice(0, 3).map(({ label, icon: Icon, href, prompt, create: starts }) => (
+                <Button
+                  key={label}
+                  size="sm"
+                  variant="outline"
+                  className="rounded-full"
+                  render={href ? <Link href={href} /> : undefined}
+                  onClick={starts ? create : prompt ? () => ask(prompt) : undefined}
+                >
+                  <Icon aria-hidden className="text-brand-300" />
+                  {label}
+                </Button>
+              ))}
+            </div>
+          ) : null}
+        </div>
+        {data?.warning && (
+          <p role="status" className="flex flex-wrap items-center justify-center gap-x-2 rounded-xl bg-status-warning-soft px-4 py-3 text-center type-support text-status-warning">
+            {data.warning}
+            <Link className="font-semibold underline underline-offset-2" href={data.fix ?? operations}>
+              Review setup
+            </Link>
+          </p>
         )}
       </div>
-      {composer}
-      {data && (
-        <>
-          <div className="mt-2 flex flex-wrap justify-center gap-2">
-            {data.shortcuts.slice(0, 3).map(({ label, icon: Icon, href, prompt, create: starts }) => (
-              <Button
-                key={label}
-                size="sm"
-                variant="outline"
-                className="h-10 bg-card px-3"
-                render={href ? <Link href={href} /> : undefined}
-                onClick={starts ? create : prompt ? () => ask(prompt) : undefined}
-              >
-                <Icon aria-hidden className="text-brand-300" />
-                {label}
-              </Button>
-            ))}
-          </div>
-          {data.warning && (
-            <p className="mt-4 rounded-xl bg-warning/10 px-4 py-3 text-sm text-warning-foreground">
-              {data.warning}{" "}
-              <Link className="font-medium underline" href={data.fix ?? operations}>
-                Review setup
-              </Link>
-            </p>
-          )}
-          <Rows entries={data.decisions} operations={operations} />
-          <Rows entries={data.recent} operations={operations} recent />
-        </>
-      )}
+      {data ? <Decisions entries={data.decisions} operations={operations} /> : <Skeleton className="h-40 rounded-xl" />}
+      {data ? <Recent entries={data.recent} operations={operations} /> : <Skeleton className="h-48 rounded-xl" />}
     </div>
   );
 }

@@ -12,6 +12,8 @@ import { ConnectionNotice } from "@/components/app/connection-notice";
 import { AgentDock } from "@/components/app/agent-dock";
 import { LockedGate, PaymentWarning } from "@/components/app/billing/locked";
 import { PlanScopeNotice } from "@/components/app/billing/plan-scope";
+import { CreditsNotice } from "@/components/app/billing/credits-notice";
+import { CheckoutProvider } from "@/components/app/billing/checkout/provider";
 import { UpgradeProvider, useEntitlements } from "@/components/app/billing/entitlements";
 import { ClosingGate } from "@/components/app/closing";
 import { ChatBoundary } from "@/components/app/chat/boundary";
@@ -48,6 +50,8 @@ import { journeyArgs } from "@/lib/attribution/browser";
 import { tutorialDemoEnabled } from "@/lib/app/tutorial-demo";
 import { presenterDemoBuild } from "@/lib/app/presenter-demo";
 import { DemoIndicator, PresenterConsole, PresenterStart, usePresenterStatus, usePresenting, useRecording } from "@/components/app/presenter/presenter";
+import { SandboxConsole, SandboxIndicator, useInternalProbe, useInternalTouch, useSandboxMember } from "@/components/app/presenter/sandbox";
+import { sandboxBuild } from "@/lib/app/internal-build";
 import { LANDING_PATH, SETUP_PAGES } from "@/lib/app/navigation";
 import { detectedTimeZone } from "@/lib/app/timezones";
 import { ReturnToRecruiterSetup, ReturnToSetup } from "@/components/app/setup/return-bar";
@@ -343,6 +347,9 @@ function WorkspaceInner({ companyId, role, userId, businesses, onSwitch, support
   // The presenter demo (src/components/app/presenter): its strip always, its console unless recording.
   const presenting = usePresenting() && !support;
   const [recording] = useRecording();
+  // The sandbox (src/components/app/presenter/sandbox.tsx): its strip and its small panel, for people with a role there.
+  const sandboxMember = useSandboxMember() && !support;
+  useInternalTouch(presenting || sandboxMember);
   // The Founding Access claim page is part of setup: it links the claim before setup starts, so it is
   // shown full screen, like setup, and an Owner in setup is not sent away from it (and its claim) first.
   // A Founding Partner activation is part of setup in the same way: it comes before setup, full screen.
@@ -377,12 +384,14 @@ function WorkspaceInner({ companyId, role, userId, businesses, onSwitch, support
       {role === "owner" ? <PaymentWarning companyId={companyId} /> : null}
       <DocumentNotice companyId={companyId} />
       <PlanScopeNotice pathname={pathname} />
+      <CreditsNotice pathname={pathname} />
     </>
   );
   const banner = (
     <>
       <ConnectionNotice />
       {presenting ? <DemoIndicator /> : null}
+      {sandboxMember ? <SandboxIndicator /> : null}
       {handoff && !support ? <ReturnToSetup /> : null}
       {recruiterHandoff && !support ? <ReturnToRecruiterSetup /> : null}
       {own}
@@ -405,6 +414,7 @@ function WorkspaceInner({ companyId, role, userId, businesses, onSwitch, support
       <UnhandledFailures />
       <TutorialHost welcome={!support}>
       <UpgradeProvider>
+      <CheckoutProvider>
       <NavOwnerProvider>
       <ChatProvider userId={userId} companyId={companyId}>
         <HelpProvider enabled={!support}>
@@ -427,6 +437,7 @@ function WorkspaceInner({ companyId, role, userId, businesses, onSwitch, support
                     <AgentChatPanel />
                     <HelpPanel />
                     {presenting ? <PresenterConsole /> : null}
+                    {sandboxMember ? <SandboxConsole /> : null}
                   </>
                 )
               }
@@ -440,6 +451,7 @@ function WorkspaceInner({ companyId, role, userId, businesses, onSwitch, support
         </HelpProvider>
       </ChatProvider>
       </NavOwnerProvider>
+      </CheckoutProvider>
       </UpgradeProvider>
       </TutorialHost>
     </CompanyProvider>
@@ -513,23 +525,48 @@ function Companies({ userId, whenEmpty, children }: { userId: string; whenEmpty?
   const router = useRouter();
   const mine = useQuery(api.companies.mine, {});
   useConfirmVerifiedAccount(Boolean(mine && mine.length > 0));
+  // A link that names its company (?company=<id>: a checkout return, an email's link to one agreement) opens in
+  // that company, whichever was last open. Only a company the person belongs to is ever chosen; any other is
+  // refused on screen, never swapped silently for another company's workspace.
+  const [requested, setRequested] = useState<string | null>(() => {
+    try {
+      return window.location.pathname.startsWith("/app") ? new URLSearchParams(window.location.search).get("company") : null;
+    } catch {
+      return null;
+    }
+  });
+  const [declined, setDeclined] = useState(false);
   const [chosen, setChosen] = useState<string | null>(() => {
     try {
-      // A Recruiter checkout returns with the company it was bought for, so the purchase is confirmed for that
-      // company even when another was last open. Only a company the person belongs to is ever chosen.
-      const fromReturn = window.location.pathname === "/app/recruiter-start" ? new URLSearchParams(window.location.search).get("company") : null;
-      if (fromReturn) {
-        window.localStorage.setItem(STORED, fromReturn);
-        return fromReturn;
-      }
       return window.localStorage.getItem(STORED);
     } catch {
       return null;
     }
   });
+  const member = Boolean(requested && mine?.some((row) => row.companyId === requested));
+  useEffect(() => {
+    if (!member || !requested) return;
+    try {
+      window.localStorage.setItem(STORED, requested);
+    } catch {
+      // Not remembered across visits; this visit still opens it (`current` below reads `requested`).
+    }
+  }, [member, requested]);
   if (mine === undefined) return <Loading />;
   if (mine.length === 0) return <CheckMembership whenEmpty={whenEmpty} />;
-  const current = mine.find((row) => row.companyId === chosen) ?? mine[0];
+  if (requested && !member && !declined) {
+    return (
+      <main className="mx-auto max-w-md px-5 py-20 text-center">
+        <h1 className="text-xl font-semibold text-strong">This link is for another business</h1>
+        <p role="alert" className="my-3 text-sm text-muted-foreground">You&rsquo;re signed in, but not as a member of the business this link belongs to. Sign in with the account that received it, or continue to your own workspace.</p>
+        <div className="flex items-center justify-center gap-4">
+          <button type="button" className="min-h-11 rounded-xl bg-brand-500 px-4 text-sm font-medium text-white" onClick={() => { setDeclined(true); setRequested(null); router.push(LANDING_PATH); }}>Continue to my workspace</button>
+          <LeaveAccount />
+        </div>
+      </main>
+    );
+  }
+  const current = mine.find((row) => row.companyId === (member ? requested : chosen)) ?? mine[0];
   // Switching company changes the whole workspace, so it lands on Home: a page for one company's
   // record means nothing in another.
   const switchTo = (companyId: string) => {
@@ -538,6 +575,7 @@ function Companies({ userId, whenEmpty, children }: { userId: string; whenEmpty?
     } catch {
       // Not remembered across visits, but the switch still happens.
     }
+    setRequested(null);
     setChosen(companyId);
     router.push(LANDING_PATH);
   };
@@ -651,6 +689,7 @@ function SignedIn({ children }: { children: React.ReactNode }) {
   if (!isAuthenticated) return <SessionNotAccepted />;
   if (supportSessionId) return <SupportWorkspace key={userId} sessionId={supportSessionId as Id<"supportSessions">} userId={userId}>{children}</SupportWorkspace>;
   if (presenterDemoBuild()) return <PresenterGuard userId={userId}>{children}</PresenterGuard>;
+  if (sandboxBuild()) return <SandboxGuard userId={userId}>{children}</SandboxGuard>;
   return <Companies key={userId} userId={userId}>{children}</Companies>;
 }
 
@@ -670,6 +709,19 @@ function PresenterGuard({ userId, children }: { userId: string; children: React.
       {children}
     </Companies>
   );
+}
+
+/**
+ * A sandbox build (src/lib/app/internal-build.ts). As with the demo, the backend decides: off the sandbox it says
+ * "off" and the workspace opens as anywhere else; on the sandbox only people with a role there get in.
+ */
+function SandboxGuard({ userId, children }: { userId: string; children: React.ReactNode }) {
+  const probe = useInternalProbe();
+  if (probe === undefined) return <Loading />;
+  if (probe.kind === "off") return <Companies key={userId} userId={userId}>{children}</Companies>;
+  if (probe.kind === "unsafe") return <NotSetUp title="The sandbox is closed" body="Its backend is not configured safely, so it opens for nobody until that is fixed. A Founder can see why in the Convex dashboard." />;
+  if (!("member" in probe) || !probe.member) return <NotSetUp title="This is a private sandbox" body="Only invited Founders and Developers can open it. If you should have access, ask a Founder to invite your work email." />;
+  return <Companies key={userId} userId={userId}>{children}</Companies>;
 }
 
 /** The local tutorial demo is already accepted by the record: there is no sign-in service in that process. */

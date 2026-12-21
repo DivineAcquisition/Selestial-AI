@@ -7,6 +7,8 @@
  * which happens only after billing has verified the subscription (a return from checkout proves nothing). It never
  * repeats anything that was refused before: it is a link, not a replay.
  */
+import { GiftArt } from "@/components/brand/illustrations";
+import { AURA_BUTTON, AuraStrip } from "@/components/app/billing/paywall-art";
 import Link from "next/link";
 import { useSyncExternalStore } from "react";
 
@@ -40,10 +42,21 @@ export function ContinueAfterUpgrade() {
   const { companyId } = useCompany();
   const entitlements = useEntitlements();
   // Read from this tab's session on the client only; the server render shows nothing.
-  const from = useSyncExternalStore(noChanges, () => readFrom(companyId), () => null);
+  const from = useSyncExternalStore(
+    noChanges,
+    () => readFrom(companyId),
+    () => null,
+  );
   const agent = from ? AGENT_PAGE.exec(from)?.[1] : null;
-  const access = agent ? entitlements?.agents.find((row) => row.agent === agent) : null;
-  if (!from || !access || (access.state !== "included" && access.state !== "awaiting_setup")) return null;
+  const access = agent
+    ? entitlements?.agents.find((row) => row.agent === agent)
+    : null;
+  if (
+    !from ||
+    !access ||
+    (access.state !== "included" && access.state !== "awaiting_setup")
+  )
+    return null;
   const forget = () => {
     try {
       window.sessionStorage.removeItem(KEY(companyId));
@@ -52,13 +65,26 @@ export function ContinueAfterUpgrade() {
     }
   };
   return (
-    <section role="status" aria-live="polite" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#e2d9ff] bg-[#f6f3ff] px-4 py-3 sm:px-5">
-      <p className="text-sm text-strong">
-        <span className="font-semibold">{access.name} is now on your plan.</span> {access.state === "awaiting_setup" ? "A short setup comes first, using what Selestial already knows about your business." : "Pick up where you left off."}
-      </p>
-      <Link href={from} onClick={forget} className="inline-flex h-8 items-center rounded-lg bg-[#6838ef] px-3 text-sm font-medium text-white hover:bg-[#5126c7] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef]">
-        Continue to {access.name}
-      </Link>
-    </section>
+    <AuraStrip role="status" aria-live="polite" className="py-4 pr-12 pl-5 sm:pl-6">
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+        <GiftArt className="size-16 shrink-0" />
+        <div className="min-w-0 flex-1">
+          <p className="font-heading text-lg leading-tight font-bold tracking-tight">
+            Welcome aboard.{" "}
+            <span className="bg-[linear-gradient(95deg,#D6CCFF,#9A88FC_50%,#C3B6FE)] bg-clip-text text-transparent">
+              {access.name} is now on your plan.
+            </span>
+          </p>
+          <p className="mt-1 text-sm text-white/75">
+            {access.state === "awaiting_setup"
+              ? "A short setup comes first, using what Selestial already knows about your business."
+              : "Pick up where you left off."}
+          </p>
+        </div>
+        <Link href={from} onClick={forget} className={AURA_BUTTON}>
+          Continue to {access.name}
+        </Link>
+      </div>
+    </AuraStrip>
   );
 }

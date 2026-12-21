@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { money } from "@/lib/app/format";
 import { EmptyState } from "@/components/app/agentic";
+import { SegmentedControl } from "@/components/ui/selection";
 import { useStableQuery } from "@/lib/app/stable-query";
 
 import { api } from "../../../../../convex/_generated/api";
@@ -35,7 +36,7 @@ export function QualityInsightsScreen() {
   const rates = useQuery(api.quality.cleanerRates, role === "office" ? "skip" : { companyId });
   return (
     <>
-      <PageHeader title="Insights" lead="Patterns in reviewed findings, how well visits are documented, each cleaner's visit pass rate, what corrections cost, and the changes Quality proposes. Counts with their denominators." actions={<div className="flex gap-1" role="group" aria-label="Period">{([30, 90] as const).map((d) => <Button key={d} size="sm" variant={days === d ? "secondary" : "ghost"} aria-pressed={days === d} onClick={() => setDays(d)}>{d} days</Button>)}</div>} />
+      <PageHeader title="Insights" lead="Patterns in reviewed findings, how well visits are documented, each cleaner's visit pass rate, what corrections cost, and the changes Quality proposes. Counts with their denominators." actions={<SegmentedControl label="Period" hideLabel density="compact" value={String(days) as "30" | "90"} options={[{ id: "30", label: "30 days" }, { id: "90", label: "90 days" }]} onChange={(d) => setDays(d === "30" ? 30 : 90)} />} />
       {data === undefined ? (
         <Skeleton className="h-64 rounded-2xl" aria-busy="true" />
       ) : (
@@ -47,32 +48,32 @@ export function QualityInsightsScreen() {
             <Stat label="Time to first action" value={duration(data.timing.firstActionMs)} hint={`Median across ${data.timing.firstActionCount} cases`} />
             <Stat label="Time to verification" value={duration(data.timing.verificationMs)} hint={`Median across ${data.timing.verificationCount} corrections`} />
           </div>
-          <Panel title="Confirmed issue patterns">
+          <Panel flush title="Confirmed issue patterns">
             {data.patterns.length ? (
               <ul className="divide-y divide-border">
-                {data.patterns.map((p) => <li key={`${p.category}:${p.area}`} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm"><span><span className="font-medium text-strong">{p.categoryWords}</span>{p.area ? ` · ${p.area}` : ""}</span><span className="text-muted-foreground tabular-nums">{p.cases} {p.cases === 1 ? "case" : "cases"} at {p.properties} {p.properties === 1 ? "property" : "properties"}, of {p.denominator} visits reported done</span></li>)}
+                {data.patterns.map((p) => <li key={`${p.category}:${p.area}`} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm sm:px-5"><span><span className="font-medium text-strong">{p.categoryWords}</span>{p.area ? ` · ${p.area}` : ""}</span><span className="text-muted-foreground tabular-nums">{p.cases} {p.cases === 1 ? "case" : "cases"} at {p.properties} {p.properties === 1 ? "property" : "properties"}, of {p.denominator} visits reported done</span></li>)}
               </ul>
-            ) : <p className="p-4 text-sm text-muted-foreground">No reviewed findings in this period.</p>}
+            ) : <p className="p-4 text-sm text-muted-foreground sm:p-5">No reviewed findings in this period.</p>}
           </Panel>
           <div className="grid gap-5 lg:grid-cols-2">
-            <Panel title="Corrections">
-              <ul className="grid gap-1.5 p-4 text-sm">
+            <Panel flush title="Corrections">
+              <ul className="grid gap-1.5 p-4 text-sm sm:p-5">
                 <li>{data.corrections.count} prepared · {data.corrections.verified} verified by Quality · {data.corrections.notVerified} not verified</li>
                 <li>Customer: {data.corrections.customerConfirmed} confirmed · {data.corrections.customerDissatisfied} not resolved · {data.corrections.noResponse} no response</li>
                 {role === "owner" ? <li>Crew cost: estimated {money(data.corrections.estimatedCents ?? 0)}, recorded {money(data.corrections.actualCents ?? 0)}{data.corrections.unknownCost ? ` · ${data.corrections.unknownCost} with no reliable estimate` : ""}</li> : <li className="text-muted-foreground">Costs are shown to the Owner.</li>}
               </ul>
             </Panel>
-            <Panel title="Repeat issues">
-              {data.repeats.length ? <ul className="grid gap-1.5 p-4 text-sm">{data.repeats.map((r) => <li key={`${r.category}:${r.area}`}>{r.category}{r.area ? ` · ${r.area}` : ""}: {r.cases} cases at {r.properties} {r.properties === 1 ? "property" : "properties"}</li>)}</ul> : <p className="p-4 text-sm text-muted-foreground">No reviewed issue repeated at the same property in this period.</p>}
+            <Panel flush title="Repeat issues">
+              {data.repeats.length ? <ul className="grid gap-1.5 p-4 text-sm sm:p-5">{data.repeats.map((r) => <li key={`${r.category}:${r.area}`}>{r.category}{r.area ? ` · ${r.area}` : ""}: {r.cases} cases at {r.properties} {r.properties === 1 ? "property" : "properties"}</li>)}</ul> : <p className="p-4 text-sm text-muted-foreground sm:p-5">No reviewed issue repeated at the same property in this period.</p>}
             </Panel>
           </div>
-          <Panel title="Cleaners: visit pass rate">
+          <Panel flush title="Cleaners: visit pass rate">
             {role === "office" ? (
-              <p className="p-4 text-sm text-muted-foreground">Shown to managers and the Owner.</p>
+              <p className="p-4 text-sm text-muted-foreground sm:p-5">Shown to managers and the Owner.</p>
             ) : rates === undefined ? (
               <Skeleton className="m-4 h-24 rounded-xl" />
             ) : (
-              <div className="grid gap-3 p-4">
+              <div className="grid gap-3 p-4 sm:p-5">
                 <p className="text-xs text-muted-foreground">{rates.note}</p>
                 {rates.rows.length ? (
                   <ul className="divide-y divide-border rounded-xl border border-border">
@@ -88,8 +89,8 @@ export function QualityInsightsScreen() {
               </div>
             )}
           </Panel>
-          <Panel title="Proposed improvements">
-            <div className="grid gap-3 p-4">
+          <Panel flush title="Proposed improvements">
+            <div className="grid gap-3 p-4 sm:p-5">
               {data.improvements.length ? data.improvements.map((i) => (
                 <div key={i.id} className="grid gap-2 rounded-xl border border-border bg-background p-3.5">
                   <div className="flex flex-wrap items-center gap-2">
@@ -108,8 +109,8 @@ export function QualityInsightsScreen() {
                     </div>
                   ) : null}
                 </div>
-              )) : <EmptyState title="No proposals yet" detail="Quality proposes a change only from findings a person reviewed, when the same issue repeats often enough to be worth acting on." />}
-              <FormError message={error} />
+              )) : <EmptyState art="pricing" title="No proposals yet" detail="Quality proposes a change only from findings a person reviewed, when the same issue repeats often enough to be worth acting on." />}
+              {error ? <div className="px-4 py-3 sm:px-5"><FormError message={error} /></div> : null}
             </div>
           </Panel>
         </div>

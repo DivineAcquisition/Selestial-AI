@@ -7,7 +7,7 @@ import { readdirSync, readFileSync, statSync, existsSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
-import { inNextServer, installFirewall } from "./lib/presenter/identity";
+import { forwardingFetch, inNextServer, installFirewall } from "./lib/presenter/identity";
 
 const ROOT = path.join(process.cwd(), "convex");
 const TARGET = path.join(ROOT, "lib/presenter/identity.ts");
@@ -87,6 +87,41 @@ describe("the presenter firewall", () => {
       for (const [key, value] of [["CONVEX_CLOUD_URL", saved.url], ["PRESENTER_DEMO", saved.flag], ["DEMO_DEPLOYMENT", saved.name]] as const) {
         if (value === undefined) delete process.env[key];
         else process.env[key] = value;
+      }
+    }
+  });
+
+  it("lets a backend that used to be live keep forwarding to production, except on the demo", async () => {
+    const calls: string[] = [];
+    const plain = (async (input: unknown) => {
+      calls.push(String(input));
+      return new Response("ok");
+    }) as typeof fetch;
+    const target = { fetch: plain };
+    installFirewall(target);
+    const keys = ["CONVEX_CLOUD_URL", "PRESENTER_DEMO", "DEMO_DEPLOYMENT", "SANDBOX", "SANDBOX_DEPLOYMENT"] as const;
+    const saved = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
+    try {
+      for (const key of keys) delete process.env[key];
+      // An unsafe sandbox refuses its own requests, but production's forwarded traffic still goes through.
+      process.env.CONVEX_CLOUD_URL = "https://terrific-avocet-835.convex.cloud";
+      process.env.SANDBOX = "on";
+      process.env.SANDBOX_DEPLOYMENT = "someone-else";
+      await expect(target.fetch("https://api.stripe.com")).rejects.toThrow(/never reaches an outside service/);
+      expect(forwardingFetch(target)).toBe(plain);
+      expect(await (await forwardingFetch(target)("https://stoic-gazelle-731.convex.site/unsubscribe")).text()).toBe("ok");
+      // The demo forwards nothing.
+      delete process.env.SANDBOX;
+      delete process.env.SANDBOX_DEPLOYMENT;
+      process.env.CONVEX_CLOUD_URL = "https://juniper-demo-123.convex.cloud";
+      process.env.PRESENTER_DEMO = "on";
+      process.env.DEMO_DEPLOYMENT = "juniper-demo-123";
+      await expect(forwardingFetch(target)("https://stoic-gazelle-731.convex.site/unsubscribe")).rejects.toThrow(/never reaches an outside service/);
+      expect(calls).toEqual(["https://stoic-gazelle-731.convex.site/unsubscribe"]);
+    } finally {
+      for (const key of keys) {
+        if (saved[key] === undefined) delete process.env[key];
+        else process.env[key] = saved[key];
       }
     }
   });

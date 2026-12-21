@@ -62,7 +62,7 @@ export function TodayObjectives({ agent }: { agent?: "recruiter" } = {}) {
             onChange={(event) => setText(event.target.value)}
             maxLength={600}
             placeholder="For example: I need three weekday cleaners in Baltimore within 21 days"
-            className="h-10 min-w-0 flex-1 rounded-lg border border-input bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+            className="h-10 min-w-0 flex-1 rounded-lg border border-field bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
           />
           <Button type="submit" variant="primary" disabled={!text.trim()}>
             {!agent && starters.via === "chat" ? "Plan it with Selestial AI" : "Plan it with Recruiter"}

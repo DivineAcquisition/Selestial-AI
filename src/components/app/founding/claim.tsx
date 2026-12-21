@@ -45,7 +45,7 @@ function Answers({ companyId }: { companyId: Id<"companies"> }) {
   const save = useMutation(api.founding.saveProfile);
   const { busy, error, run } = useRun();
   const [values, setValues] = useState({ currentSoftware: "", teamSize: "", priority: "" });
-  const select = "h-11 w-full rounded-lg border border-border bg-background px-3 text-[15px] text-strong";
+  const select = "h-11 w-full rounded-lg border border-field bg-background px-3 text-[15px] text-strong";
   return (
     <form
       className="grid gap-4 rounded-2xl border border-border bg-card p-6"

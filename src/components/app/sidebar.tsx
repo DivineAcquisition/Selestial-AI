@@ -134,10 +134,10 @@ function useSidebarStore(): SidebarStore {
 // ── Badges ──────────────────────────────────────────────────────────────────────────────────────────
 
 const BADGE: Record<Badge["kind"], { icon: LucideIcon; tone: string; word: string }> = {
-  urgent: { icon: SirenIcon, tone: "border-destructive/40 bg-destructive/10 text-destructive-foreground", word: "Urgent" },
-  decision: { icon: Hand, tone: "border-warning/50 bg-warning/15 text-warning-foreground", word: "Needs your decision" },
-  attention: { icon: CircleDashed, tone: "border-info/40 bg-info/10 text-info-foreground", word: "To look at" },
-  working: { icon: LightningIcon, tone: "border-border bg-muted text-muted-foreground", word: "In progress" },
+  urgent: { icon: SirenIcon, tone: "bg-status-danger-soft text-status-danger", word: "Urgent" },
+  decision: { icon: Hand, tone: "bg-status-warning-soft text-status-warning", word: "Needs your decision" },
+  attention: { icon: CircleDashed, tone: "bg-status-info-soft text-status-info", word: "To look at" },
+  working: { icon: LightningIcon, tone: "bg-surface-secondary text-fg-secondary", word: "In progress" },
 };
 
 /**
@@ -149,7 +149,7 @@ function NavBadge({ badge }: { badge: Badge }) {
   const look = BADGE[badge.kind];
   const Icon = look.icon;
   return (
-    <span title={badge.label} className={cn("inline-flex max-w-full min-w-0 items-center gap-1 rounded-full border px-1.5 py-0.5 text-2xs leading-none font-semibold", look.tone)}>
+    <span title={badge.label} className={cn("inline-flex max-w-full min-w-0 items-center gap-1 rounded-md px-1.5 py-1 text-2xs leading-none font-medium", look.tone)}>
       <Icon className="size-3 shrink-0" aria-hidden />
       <span className="sr-only">{look.word}: </span>
       <span className="min-w-0 truncate">{badge.label}</span>
@@ -171,8 +171,10 @@ function NotBuilt({ quiet }: { quiet?: boolean }) {
  *
  * A work tab sits on a guide line drawn through the centre of the mark column, and its name starts where
  * an agent's name starts. The numbers live here once: MARK is the mark column, INSET the child inset.
+ * A row's height is the density's navigation row (--density-nav: 36px comfortable, 32px compact), its label the
+ * navigation type (14/20 at 520).
  */
-const row = "flex min-h-9 w-full min-w-0 items-center gap-2.5 rounded-lg px-2 py-1.5 text-sm font-medium";
+const row = "flex min-h-(--density-nav) w-full min-w-0 items-center gap-2.5 rounded-lg px-2 py-1.5 type-nav";
 const MARK = "flex size-6 shrink-0 items-center justify-center";
 /** The guide line sits under the middle of the mark column (8px padding + 12px). */
 const GUIDE = "ml-5 border-l border-border";
@@ -180,7 +182,7 @@ const GUIDE = "ml-5 border-l border-border";
 const INSET = "pl-[1.3125rem]";
 // Rows read in the sidebar's ink (darker than secondary text); the open page is filled lavender with a violet bar,
 // a stronger label and a violet icon, so it is found at a glance without relying on colour alone.
-const linked = "text-sidebar-foreground hover:bg-overlay/[0.05] hover:text-strong focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500 [&_svg]:text-muted-foreground hover:[&_svg]:text-strong";
+const linked = "text-sidebar-foreground transition-colors duration-(--duration-fast) ease-standard hover:bg-state-hover hover:text-strong focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500 [&_svg]:text-muted-foreground hover:[&_svg]:text-strong";
 const current = "relative bg-brand-950 font-semibold text-brand-300 before:absolute before:inset-y-2 before:-left-3 before:w-[3px] before:rounded-r-full before:bg-brand-500";
 const arrow =
   "inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-strong focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500";
@@ -240,7 +242,7 @@ function ItemRow({ item, active, badge, onNavigate, onOpen, expanded, launcher }
 
 /** A work tab, or any link listed inside a group. Same height, same inset, everywhere. */
 function ChildRow({ href, label, on, onNavigate, trailing, ariaLabel, muted }: { href: string | null; label: string; on?: boolean; onNavigate?: () => void; trailing?: React.ReactNode; ariaLabel?: string; muted?: boolean }) {
-  const classes = cn("relative flex min-h-8 min-w-0 items-center gap-2 rounded-md py-1 pr-2 text-xs", INSET);
+  const classes = cn("relative flex min-h-8 min-w-0 items-center gap-2 rounded-md py-1.5 pr-2 text-xs", INSET);
   if (href === null) {
     return (
       <span className={cn(classes, "text-muted-foreground/70")} aria-disabled="true">
@@ -262,7 +264,8 @@ function ChildRow({ href, label, on, onNavigate, trailing, ariaLabel, muted }: {
         on ? cn(current, "before:absolute before:inset-y-1.5 before:-left-px before:w-0.5 before:rounded-full before:bg-brand-500") : muted ? cn(linked, "text-muted-foreground/80") : linked,
       )}
     >
-      <span className="min-w-0 flex-1 truncate">{label}</span>
+      {/* A long name wraps to a second line beside its badge instead of being cut; past two lines the tooltip has it. */}
+      <span title={label} className="line-clamp-2 min-w-0 flex-1 leading-[1.125rem] break-words">{label}</span>
       {trailing}
     </Link>
   );
@@ -543,7 +546,7 @@ function DepartmentTabs({ selected, onSelect, panelId, tabId, holdsCurrent }: { 
     <div
       role="tablist"
       aria-label="Department"
-      className="grid grid-cols-3 gap-0.5 rounded-xl border border-border bg-muted p-0.5"
+      className="flex gap-0.5 rounded-xl border border-border bg-muted p-0.5"
       onKeyDown={(event) => {
         const keys: Record<string, number> = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: DEPARTMENTS.length - 1 };
         if (!(event.key in keys)) return;
@@ -568,8 +571,8 @@ function DepartmentTabs({ selected, onSelect, panelId, tabId, holdsCurrent }: { 
             tabIndex={on ? 0 : -1}
             onClick={() => onSelect(department.id)}
             className={cn(
-              "relative min-h-8 min-w-0 truncate rounded-[10px] px-1.5 text-xs font-semibold focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500",
-              on ? "bg-card text-strong shadow-sm ring-1 ring-border" : "text-muted-foreground hover:text-strong",
+              "relative min-h-8 min-w-0 flex-auto truncate rounded-[10px] px-2 text-xs font-medium focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500",
+              on ? "bg-card text-strong shadow-(--elevation-sm) ring-1 ring-border" : "text-muted-foreground hover:text-strong",
             )}
           >
             {department.label}
@@ -588,7 +591,7 @@ function DepartmentTabs({ selected, onSelect, panelId, tabId, holdsCurrent }: { 
 
 // ── The sidebar ─────────────────────────────────────────────────────────────────────────────────────
 
-const heading = "px-2 text-xs font-semibold text-muted-foreground";
+const heading = "px-2 text-xs font-medium text-fg-tertiary";
 
 /**
  * Keeps the open page's link on screen. It scrolls only when that link is out of view, and only when

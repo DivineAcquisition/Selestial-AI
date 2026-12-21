@@ -21,7 +21,7 @@ import { Field, FormError, TextArea, TextInput, useRun } from "@/components/app/
 import { ConfirmInbox } from "@/components/app/integrations/confirm-inbox";
 import { TimeZonePicker, zoneHint } from "@/components/app/setup/time-zone";
 import { Button } from "@/components/ui/button";
-import { Checkbox, SegmentedControl } from "@/components/ui/selection";
+import { Checkbox, SegmentedControl, Select } from "@/components/ui/selection";
 import { detectedTimeZone } from "@/lib/app/timezones";
 
 import { api } from "../../../../convex/_generated/api";
@@ -151,6 +151,16 @@ const KINDS = [
   { id: "", label: "Something else" },
 ] as const;
 
+const PAY_FREQUENCY_OPTIONS = [
+  { value: "weekly", label: "Weekly" },
+  { value: "biweekly", label: "Every two weeks" },
+  { value: "semimonthly", label: "Twice a month" },
+  { value: "monthly", label: "Monthly" },
+] as const;
+type PayFrequency = (typeof PAY_FREQUENCY_OPTIONS)[number]["value"];
+const isPayFrequency = (value: string): value is PayFrequency => PAY_FREQUENCY_OPTIONS.some((option) => option.value === value);
+const STATE_OPTIONS = "AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY".split(" ").map((code) => ({ value: code, label: code }));
+
 function RoleStage({ details, revision, heading }: { details: Details; revision: number; heading: React.RefObject<HTMLHeadingElement | null> }) {
   const { companyId } = useCompany();
   const save = useMutation(api.recruiterOnboarding.saveRole);
@@ -166,7 +176,10 @@ function RoleStage({ details, revision, heading }: { details: Details; revision:
   const [equipment, setEquipment] = useState(role?.equipment ?? "");
   const [rate, setRate] = useState(role?.pay ? (role.pay.kind === "share" ? String(role.pay.shareBps / 100) : String(role.pay.hourlyCents / 100)) : "");
   const [payWords, setPayWords] = useState(details.answers.payWords ?? "");
-  const [payFrequency, setPayFrequency] = useState(details.answers.payFrequency ?? "");
+  // A schedule from the list only. An older answer in someone's own words isn't preselected as a choice.
+  const savedFrequency = details.answers.payFrequency ?? "";
+  const [payFrequency, setPayFrequency] = useState<PayFrequency | "">(isPayFrequency(savedFrequency) ? savedFrequency : "");
+  const [governingState, setGoverningState] = useState(details.answers.governingState ?? "");
   const [payLater, setPayLater] = useState(details.answers.later.includes("Pay"));
 
   if (locked && role) {
@@ -204,6 +217,7 @@ function RoleStage({ details, revision, heading }: { details: Details; revision:
             pay,
             payWords: payLater ? "" : payWords,
             payFrequency: payLater ? "" : payFrequency,
+            governingState,
             later: payLater ? ["Pay"] : [],
           }),
         );
@@ -224,7 +238,7 @@ function RoleStage({ details, revision, heading }: { details: Details; revision:
         <TextInput value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} />
       </Field>
       <SegmentedControl
-        label="How you'll work together"
+        label="How you'll work together (required)"
         value={engagement}
         onChange={(value) => setEngagement(value)}
         options={[
@@ -262,15 +276,18 @@ function RoleStage({ details, revision, heading }: { details: Details; revision:
             <Field label={engagement === "employee" ? "Hourly rate ($)" : "Share of each job (%)"} hint={engagement ? "Only what you set is used." : "Choose contractor or employee first."}>
               <TextInput type="number" step="0.01" min={0} inputMode="decimal" value={rate} onChange={(e) => setRate(e.target.value)} disabled={!engagement} />
             </Field>
-            <Field label="How often pay is issued" hint="Optional. For example: weekly on Fridays.">
-              <TextInput value={payFrequency} onChange={(e) => setPayFrequency(e.target.value)} maxLength={120} />
+            <Field label="How often pay is issued" hint={savedFrequency && !isPayFrequency(savedFrequency) ? `You wrote "${savedFrequency}". Choose a schedule, or write it in the document yourself.` : "Optional. Anything else, you write in the document yourself."}>
+              <Select value={payFrequency} onValueChange={(value) => setPayFrequency(value ?? "")} options={PAY_FREQUENCY_OPTIONS} placeholder="Decide later" emptyLabel="Decide later" />
             </Field>
-            <Field label="Or describe pay in your own words" hint="Optional, for other arrangements." className="sm:col-span-2">
+            <Field label="Notes about pay, for you" hint="Optional. Kept as your note: it isn't copied into the agreement or offer letter." className="sm:col-span-2">
               <TextInput value={payWords} onChange={(e) => setPayWords(e.target.value)} maxLength={300} />
             </Field>
           </div>
         )}
       </fieldset>
+      <Field label="Which state's law governs the agreement" hint="Usually the state where the work is done. Not taken from your business address: choose it, or decide later.">
+        <Select value={governingState} onValueChange={(value) => setGoverningState(value ?? "")} options={STATE_OPTIONS} placeholder="Decide later" emptyLabel="Decide later" searchable="auto" />
+      </Field>
       <FormError message={error} />
       <div className="flex justify-end">
         <Button type="submit" variant="default" size="lg" loading={busy}>
@@ -374,7 +391,7 @@ function ReviewStage({ state, details, heading }: { state: Live; details: Detail
         <Section title="Role" action={{ label: "Change", stage: "role" }}>
           {role ? (
             <p className="text-sm text-strong">
-              {role.title} · {role.engagement === "employee" ? "Employee" : "Independent contractor"} · {role.openings} opening{role.openings === 1 ? "" : "s"} · {role.location}
+              {role.title} · {role.engagement === "employee" ? "Employee" : role.engagement === "contractor" ? "Independent contractor" : "Employee or contractor: undecided"} · {role.openings} opening{role.openings === 1 ? "" : "s"} · {role.location}
               <span className="block text-muted-foreground">{role.payWords ?? details.answers.payWords ?? "Pay: you'll decide later"}</span>
             </p>
           ) : (
@@ -636,31 +653,57 @@ export function RecruiterChecklist({ state, compact = false }: { state: Live; co
 
 export function Completed({ state }: { state: Live }) {
   const url = state.checklist.application.url;
+  const live = state.checklist.application.live && Boolean(url);
+  const agreement = state.checklist.agreement;
+  const docLabel = agreement?.title.startsWith("Employee Offer Letter") ? "offer letter" : "agreement";
+  const formId = state.checklist.application.formId;
   const { state: copyState, copied, copy } = useCopy();
   return (
     <div className="grid gap-6">
       <div className={`${card} relative grid gap-5 overflow-hidden`}>
         <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-40 bg-[radial-gradient(90%_100%_at_50%_0%,#eee8ff_0%,rgba(238,232,255,0)_75%)]" />
         <div className="relative grid justify-items-center gap-3 text-center">
-          <LiveBurst />
-          <h2 className="font-heading text-2xl tracking-tight text-strong sm:text-3xl">{state.checklist.application.live ? "Recruiter is live" : "Recruiter is set up"}</h2>
-          <p className="max-w-md text-[15px] text-muted-foreground">Share your application link to start collecting applicants. Recruiter keeps track of every applicant and tells you when something needs you.</p>
+          {live ? <LiveBurst /> : null}
+          {/* "Live" only when the address really opens the published application (checked on the server). */}
+          <h2 className="font-heading text-2xl tracking-tight text-strong sm:text-3xl">{live ? "Your application is live" : "Recruiter is set up"}</h2>
+          <p className="max-w-md text-[15px] text-muted-foreground">{live ? "Share your application link to start collecting applicants. Recruiter keeps track of every applicant and tells you when something needs you." : "Your application isn't open to the public yet. Finish publishing it in Recruiter to get a link to share."}</p>
         </div>
-        {url ? (
-          <div className="relative flex flex-col gap-2 rounded-xl border border-[#d9d2f3] bg-[#f8f9fc] p-3 sm:flex-row sm:items-center">
-            <LinkIcon aria-hidden className="hidden size-5 shrink-0 text-[#6838ef] sm:block" />
-            <p className="min-w-0 flex-1 truncate font-mono text-sm text-strong">{url.replace(/^https?:\/\//, "")}</p>
-            <Button variant="default" size="sm" onClick={() => void copy(url)}>
-              <Copy aria-hidden />
-              {copyState === "failed" ? "Couldn’t copy" : copied ? "Link copied" : "Copy application link"}
-            </Button>
+        {live && url ? (
+          <div className="relative grid gap-3 rounded-xl border border-[#d9d2f3] bg-[#f8f9fc] p-3">
+            <div className="flex min-w-0 items-center gap-2">
+              <LinkIcon aria-hidden className="size-5 shrink-0 text-[#6838ef]" />
+              <p className="min-w-0 flex-1 truncate font-mono text-sm text-strong">{url.replace(/^https?:\/\//, "")}</p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="default" size="sm" onClick={() => void copy(url)}>
+                <Copy aria-hidden />
+                {copyState === "failed" ? "Couldn’t copy" : copied ? "Link copied" : "Copy link"}
+              </Button>
+              <Button variant="outline" size="sm" render={<a href={url} target="_blank" rel="noopener noreferrer" />}>
+                Open application
+              </Button>
+            </div>
             <span aria-live="polite" className="sr-only">{copied ? "Application link copied." : copyState === "failed" ? "The link couldn’t be copied. Select it and copy it yourself." : ""}</span>
           </div>
         ) : null}
+        <div className="relative flex flex-wrap gap-2">
+          {agreement ? (
+            <Button variant="outline" size="sm" render={<Link href={`/app/agreements/${agreement.agreementId}`} />}>
+              <FileText aria-hidden />
+              Review {docLabel}
+            </Button>
+          ) : null}
+          {formId ? (
+            <Button variant="outline" size="sm" render={<Link href={`/app/agents/recruiter/forms/${formId}`} />}>
+              Edit screening questions
+            </Button>
+          ) : null}
+        </div>
         <div className="relative">
           <Preparing state={state} />
         </div>
       </div>
+      <SetupEmailStatus />
       <RecruiterChecklist state={state} />
       <div className="flex flex-wrap justify-end gap-3">
         <Button variant="default" size="lg" render={<Link href="/app/agents/recruiter" />}>
@@ -668,6 +711,49 @@ export function Completed({ state }: { state: Live }) {
         </Button>
       </div>
     </div>
+  );
+}
+
+/**
+ * What happened to the setup email, from its own record: "Sent" means the email service accepted it, and only
+ * "Delivered" means it arrived. The Owner can have it sent again to themselves, a few times, spaced out.
+ */
+function SetupEmailStatus() {
+  const { companyId } = useCompany();
+  const status = useQuery(api.recruiterOnboarding.emailStatus, { companyId });
+  const resend = useMutation(api.recruiterOnboarding.resendEmail);
+  const { busy, error, run } = useRun();
+  const [asked, setAsked] = useState(false);
+  if (!status) return null;
+  const latest = status.emails.at(-1);
+  return (
+    <section aria-labelledby="setup-email" className={`${card} grid gap-3`}>
+      <div className="flex items-center gap-2">
+        <EnvelopeSimple aria-hidden className="size-5 text-[#6838ef]" />
+        <h3 id="setup-email" className="text-base font-semibold text-strong">Setup email</h3>
+      </div>
+      {latest ? (
+        <ul className="grid gap-1.5 text-sm">
+          {status.emails.map((email, index) => (
+            <li key={index} className="flex flex-wrap items-baseline justify-between gap-2">
+              <span className="text-strong">{email.kind === "document" ? "Document ready" : email.kind === "resend" ? "Sent again" : "Your recap"} to {email.to}</span>
+              <span role="status" className={email.status === "failed" || email.status === "not_sent" ? "text-destructive-foreground" : "text-muted-foreground"}>{email.words}</span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-sm text-muted-foreground">{status.planned ? "The recap email went to the Owner who started setup." : "The recap email goes once everything has finished preparing."}</p>
+      )}
+      {status.canResend ? (
+        <div className="flex flex-wrap items-center gap-3">
+          <Button variant="outline" size="sm" loading={busy} disabled={Boolean(status.resendAfter) || asked} onClick={() => void run(async () => { await resend({ companyId }); setAsked(true); })}>
+            Send it to me again
+          </Button>
+          {status.resendAfter ? <span className="text-xs text-muted-foreground">You can ask again after {new Date(status.resendAfter).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}.</span> : null}
+        </div>
+      ) : null}
+      <FormError message={error} />
+    </section>
   );
 }
 

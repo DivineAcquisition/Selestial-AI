@@ -19,10 +19,10 @@
  *                (lib/recruiter/interviews.ts).
  *   Onboarding   offers, agreements and a readiness checklist a person approves (lib/recruiter/settings.ts).
  *
- * BILLING: Recruiter is its own plan ($39/month, convex/lib/billing/catalog.ts PLANS.recruiter). That is the price
+ * BILLING: Recruiter is its own plan ($49/month, convex/lib/billing/catalog.ts PLANS.recruiter). That is the price
  * the page leads with (the owner's brief of December 8, 2026). The introductory month stays configured and is
- * still mentioned, never as the headline price: companies new to Recruiter pay $29 for their first month, then
- * $39 a month (RECRUITER_INTRO; convex/lib/demo/intro.ts). Messaging is paid from a separate prepaid balance and
+ * still mentioned, never as the headline price: companies new to Recruiter pay $39 for their first month, then
+ * $49 a month (RECRUITER_INTRO; convex/lib/demo/intro.ts). Messaging is paid from a separate prepaid balance and
  * AI work beyond the plan's credit allowance from credit top-ups, so the hero says both are billed separately.
  * Recruiter has a Recruiter-only entry,
  * /app/recruiter-start (convex/recruiterOffer.ts), which checks everything on the server: account creation or
@@ -35,8 +35,8 @@ import { AUTH, withNext } from "@/lib/auth/routes";
 import { BOOK_CALL_PATH } from "@/lib/marketing/content";
 
 /** Must match convex/lib/billing/catalog.ts: PLANS.recruiter.monthlyCents and RECRUITER_INTRO.firstMonthCents (tested). */
-export const RECRUITER_PRICE = "$39";
-export const RECRUITER_INTRO_PRICE = "$29";
+export const RECRUITER_PRICE = "$49";
+export const RECRUITER_INTRO_PRICE = "$39";
 export const RECRUITER_PRICE_LINE = `${RECRUITER_PRICE}/month`;
 /** The introductory month, said as a secondary note: never the headline price. */
 /** Not every company can have it (once per company, new subscribers only), so the page never promises it: the server confirms it before payment. */
@@ -295,7 +295,7 @@ export const FAQ = {
     },
     {
       q: "What does Recruiter cost, and what’s included?",
-      a: "Recruiter is $39 a month until you cancel. Companies new to Recruiter pay $29 for their first month, once per company. That covers Recruiter’s hiring workspace: application forms, the hiring inbox, screening, prepared communication, interviews and onboarding through readiness. AI work uses Selestial Credits — the Recruiter allowance will be published before checkout opens. Emails from your own connected Gmail have no Selestial delivery charge; emails sent through Selestial and text messages are charged from a prepaid messaging balance at the published rates below.",
+      a: "Recruiter is $49 a month until you cancel. Companies new to Recruiter pay $39 for their first month, once per company. That covers Recruiter’s hiring workspace: application forms, the hiring inbox, screening, prepared communication, interviews and onboarding through readiness. AI work uses Selestial Credits — the Recruiter allowance will be published before checkout opens. Emails from your own connected Gmail have no Selestial delivery charge; emails sent through Selestial and text messages are charged from a prepaid messaging balance at the published rates below.",
     },
     {
       q: "Can I upgrade later?",

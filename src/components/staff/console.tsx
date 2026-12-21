@@ -112,7 +112,7 @@ function StaffCheck({ children }: { children: React.ReactNode }) {
 function StaffTwoStep({ age, interim }: { age: number | null; interim: boolean }) {
   return (
     <main className="grid min-h-dvh place-items-center bg-muted/50 p-6">
-      <Panel className="w-full max-w-md">
+      <Panel flush className="w-full max-w-md">
         <div className="grid gap-3 p-6">
           <h1 className="text-lg font-semibold text-strong">Confirm it&apos;s you</h1>
           {age === null ? (

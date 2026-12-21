@@ -7,7 +7,7 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { publishedOf, type PublishedOnboarding } from "./onboarding";
 import { readiness, type ReadinessFacts, type RequirementRow } from "./readiness";
-import { cleanersSettings, definitionsOf, type Definition } from "./settings";
+import { cleanersSettings, definitionsOf, fromSnapshot, resolveFor, type Definition } from "./settings";
 
 type Ctx = QueryCtx | MutationCtx;
 
@@ -40,11 +40,81 @@ export function withOnboarding(definitions: Definition[], onboarding: PublishedO
 }
 
 export async function companyDefinitions(ctx: Ctx, company: Doc<"companies">): Promise<Definition[]> {
+  return withOnboarding(await liveDefinitions(ctx, company), await companyOnboarding(ctx, company._id));
+}
+
+/** The rules in force for people joining now, before the published content's version floors are added. */
+export async function liveDefinitions(ctx: Ctx, company: Doc<"companies">): Promise<Definition[]> {
   const rows = await ctx.db
     .query("requirementDefinitions")
     .withIndex("by_company_key", (q) => q.eq("companyId", company._id))
     .take(200);
-  return withOnboarding(definitionsOf(company, rows), await companyOnboarding(ctx, company._id));
+  return definitionsOf(company, rows);
+}
+
+// ── Versions a person can be pinned to ───────────────────────────────────────────────────────────
+
+/** The rules and content one person's journey follows. */
+export type JourneyRules = { definitions: Definition[]; onboarding: PublishedOnboarding };
+
+export type OnboardingVersions = {
+  current: JourneyRules;
+  /** The version people added before rules were versioned follow, once a later publish recorded it. */
+  baseline: number | null;
+  byVersion: Map<number, JourneyRules>;
+};
+
+function onboardingOfRow(row: Doc<"onboardingConfigs">): PublishedOnboarding {
+  return { version: row.version, content: row.content, reack: row.reack, publishedAt: row.publishedAt ?? null };
+}
+
+/**
+ * A pinned version's rules, with steps added since that were given to this person on purpose: those count by
+ * today's rules (a requirement only ever counts for someone who has its row). A step the pinned version had keeps
+ * that version's rule, even if it was changed or removed later.
+ */
+function rulesAt(row: Doc<"onboardingConfigs">, live: Definition[]): JourneyRules {
+  const onboarding = onboardingOfRow(row);
+  const pinned = fromSnapshot(row.rules ?? []);
+  const known = new Set((row.rules ?? []).map((rule) => rule.key));
+  return { definitions: withOnboarding([...pinned, ...live.filter((def) => !known.has(def.key))], onboarding), onboarding };
+}
+
+/** The company's current rules and every recent version someone can be pinned to. */
+export async function onboardingVersions(ctx: Ctx, company: Doc<"companies">, extra: number[] = []): Promise<OnboardingVersions> {
+  const rows = await ctx.db
+    .query("onboardingConfigs")
+    .withIndex("by_company_version", (q) => q.eq("companyId", company._id))
+    .order("desc")
+    .take(50);
+  for (const version of new Set(extra)) {
+    if (rows.some((row) => row.version === version)) continue;
+    const row = (await ctx.db.query("onboardingConfigs").withIndex("by_company_version", (q) => q.eq("companyId", company._id).eq("version", version)).take(1))[0];
+    if (row) rows.push(row);
+  }
+  const live = await liveDefinitions(ctx, company);
+  const onboarding = publishedOf(rows);
+  const current = { definitions: withOnboarding(live, onboarding), onboarding };
+  const byVersion = new Map<number, JourneyRules>();
+  for (const row of rows) if (row.status !== "draft" && row.rules && row.version !== onboarding.version) byVersion.set(row.version, rulesAt(row, live));
+  const baseline = rows.find((row) => row.baseline && row.status !== "draft")?.version ?? null;
+  return { current, baseline, byVersion };
+}
+
+/** The version a person follows: their pin, or the baseline for people added before pins, or the current one. */
+export function pinOf(cleaner: Pick<Doc<"cleaners">, "onboardingVersion">, versions: Pick<OnboardingVersions, "current" | "baseline">): number {
+  return cleaner.onboardingVersion ?? versions.baseline ?? versions.current.onboarding.version;
+}
+
+export function rulesFor(cleaner: Pick<Doc<"cleaners">, "onboardingVersion">, versions: OnboardingVersions): JourneyRules {
+  const pin = pinOf(cleaner, versions);
+  return pin === versions.current.onboarding.version ? versions.current : (versions.byVersion.get(pin) ?? versions.current);
+}
+
+/** One person's rules, resolved for their relationship type: what review, expiry and readiness use for them. */
+export async function cleanerDefinitions(ctx: Ctx, company: Doc<"companies">, cleaner: Doc<"cleaners">): Promise<Definition[]> {
+  const versions = await onboardingVersions(ctx, company, cleaner.onboardingVersion !== undefined ? [cleaner.onboardingVersion] : []);
+  return rulesFor(cleaner, versions).definitions.map((def) => resolveFor(def, cleaner.engagement));
 }
 
 /** Every cleaner in the company except the ended ones, unless asked. */
@@ -78,7 +148,9 @@ async function grouped<T extends { cleanerId: Id<"cleaners"> }>(rows: T[]): Prom
 }
 
 export type CompanyFacts = {
+  /** The current rules. A person pinned to an earlier version is read through `versions` (rulesFor). */
   definitions: Definition[];
+  versions: OnboardingVersions;
   requirements: Map<string, Doc<"workerRequirements">[]>;
   windows: Map<string, Doc<"availabilityWindows">[]>;
   agreements: Map<string, ReadinessFacts["agreements"]>;
@@ -99,8 +171,8 @@ async function endedSuppliersOf(ctx: Ctx, companyId: Id<"companies">): Promise<M
 
 /** The requirement rows, weekly windows and linked agreements of every cleaner in the company. */
 export async function companyFacts(ctx: Ctx, company: Doc<"companies">): Promise<CompanyFacts> {
-  const onboarding = await companyOnboarding(ctx, company._id);
-  const definitions = await companyDefinitions(ctx, company);
+  const versions = await onboardingVersions(ctx, company);
+  const { onboarding, definitions } = versions.current;
   const requirementRows = await ctx.db
     .query("workerRequirements")
     .withIndex("by_company_cleaner", (q) => q.eq("companyId", company._id))
@@ -124,7 +196,7 @@ export async function companyFacts(ctx: Ctx, company: Doc<"companies">): Promise
     list.push({ docType: agreement.docType, state });
     agreements.set(link.recordId, list);
   }
-  return { definitions, requirements: await grouped(requirementRows), windows: await grouped(windowRows), agreements, endedSuppliers: await endedSuppliersOf(ctx, company._id), onboarding };
+  return { definitions, versions, requirements: await grouped(requirementRows), windows: await grouped(windowRows), agreements, endedSuppliers: await endedSuppliersOf(ctx, company._id), onboarding };
 }
 
 /** The facts readiness needs about one cleaner. */
@@ -152,12 +224,13 @@ export function agreementTypeFor(def: Pick<Definition, "kind" | "agreementDocTyp
 }
 
 function forWorker(definitions: Definition[], engagement: Doc<"cleaners">["engagement"], onboarding: PublishedOnboarding): Definition[] {
-  return definitions.map((def) => (def.kind === "agreement" ? { ...def, agreementDocType: agreementTypeFor(def, engagement, onboarding) } : def));
+  return definitions.map((def) => resolveFor(def, engagement)).map((def) => (def.kind === "agreement" ? { ...def, agreementDocType: agreementTypeFor(def, engagement, onboarding) } : def));
 }
 
 export function readinessOf(cleaner: Doc<"cleaners">, facts: CompanyFacts, company: Doc<"companies">, now: number, service: { name: string; skills: string[] } | null = null) {
+  const own = rulesFor(cleaner, facts.versions);
   return readiness({
-    definitions: forWorker(facts.definitions, cleaner.engagement, facts.onboarding),
+    definitions: forWorker(own.definitions, cleaner.engagement, own.onboarding),
     rows: (facts.requirements.get(cleaner._id) ?? []).map(toRow),
     facts: readinessFacts(cleaner, facts),
     now,
@@ -168,8 +241,8 @@ export function readinessOf(cleaner: Doc<"cleaners">, facts: CompanyFacts, compa
 
 /** The same, for one cleaner, reading only that cleaner's rows. Used by Dispatch, the portal and mutations. */
 export async function cleanerReadiness(ctx: Ctx, company: Doc<"companies">, cleaner: Doc<"cleaners">, now: number, service: { name: string; skills: string[] } | null = null) {
-  const onboarding = await companyOnboarding(ctx, company._id);
-  const definitions = await companyDefinitions(ctx, company);
+  const versions = await onboardingVersions(ctx, company, cleaner.onboardingVersion !== undefined ? [cleaner.onboardingVersion] : []);
+  const { onboarding, definitions } = rulesFor(cleaner, versions);
   const rows = await ctx.db
     .query("workerRequirements")
     .withIndex("by_company_cleaner", (q) => q.eq("companyId", company._id).eq("cleanerId", cleaner._id))
@@ -192,6 +265,7 @@ export async function cleanerReadiness(ctx: Ctx, company: Doc<"companies">, clea
   }
   const facts: CompanyFacts = {
     definitions,
+    versions,
     requirements: new Map([[cleaner._id, rows]]),
     windows: new Map([[cleaner._id, windows]]),
     agreements: new Map([[cleaner._id, agreements]]),

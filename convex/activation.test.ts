@@ -15,6 +15,7 @@ import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { NOT_ALLOWED, NOT_FOUND } from "./lib/errors";
 import { mockNotices } from "./lib/messaging/email";
+import { billing } from "../tests/setupBilling";
 import { planFor, type Snapshot } from "./lib/activation/plan";
 
 /** Runs the background work as the server would, with time moving forward, and no page open. */
@@ -286,6 +287,51 @@ describe("Activation", () => {
     const role = (await byTemplate(t, activationId))["recruiter.role_draft"];
     expect(role.outputs[0]).toMatchObject({ created: false, state: "draft, not published", ref: { id: needId } });
     expect(await as.query(api.hiringNeeds.list, { companyId })).toHaveLength(1);
+  });
+
+  it("asks a company with both employees and contractors to describe each role, then picks up the roles it saves", async () => {
+    const t = start();
+    const { as, companyId } = await company(t, "owner-a", "Alpha Cleaning");
+    billing.seed(companyId, { plan: "expand", grant: 300 });
+    await t.action(internal.billing.syncCompany, { companyId });
+    await confirmSetup(as, companyId, "recruiter", { "workforce.arrangement": ["employees", "contractors"] });
+    // The hiring brief is never one employee vacancy for a mixed workforce.
+    expect(await refusal(as.mutation(api.setup.prepareHiringBrief, { companyId }))).toMatch(/both employees and contractors/);
+    const { activationId } = await as.mutation(api.activation.start, { companyId, source: "setup" });
+    await drain(t);
+    let role = (await byTemplate(t, activationId))["recruiter.role_draft"];
+    expect(role).toMatchObject({ state: "waiting_info", blocker: { kind: "information", action: { href: "/app/agents/recruiter/hiring-setup#roles" } } });
+    expect(await as.query(api.hiringNeeds.list, { companyId })).toHaveLength(0);
+
+    // The Owner describes both roles. The waiting work wakes and keeps them as they are, making no third.
+    const base = { location: "Austin, TX", days: [0, 1, 2, 3, 4], requirements: [] };
+    await as.mutation(api.recruiterRoles.save, {
+      companyId,
+      revision: 0,
+      roles: [
+        { ...base, key: "evening", title: "Evening Office Cleaner", engagement: "contractor", openings: 3, serviceTypes: ["commercial"], shift: "evening", payBasis: "per_job" },
+        { ...base, key: "daytime", title: "House Cleaner", engagement: "employee", openings: 1, serviceTypes: ["residential"], shift: "daytime", payBasis: "hourly" },
+      ],
+    });
+    await drain(t);
+    role = (await byTemplate(t, activationId))["recruiter.role_draft"];
+    expect(role.state).toBe("ready_for_review");
+    expect(role.outputs[0]).toMatchObject({ created: false });
+    const needs = await as.query(api.hiringNeeds.list, { companyId });
+    expect(needs.map((n: { engagement: string }) => n.engagement).sort()).toEqual(["contractor", "employee"]);
+  });
+
+  it("drafts a role when the kind of worker wasn't said, but leaves that choice to the Owner before it can open", async () => {
+    const t = start();
+    const { as, companyId } = await company(t, "owner-a", "Alpha Cleaning");
+    await confirmSetup(as, companyId, "recruiter");
+    const { activationId } = await as.mutation(api.activation.start, { companyId, source: "setup" });
+    await drain(t);
+    const role = (await byTemplate(t, activationId))["recruiter.role_draft"];
+    expect(role.state).toBe("ready_for_review");
+    expect(role.steps.map((s) => s.words).join(" ")).toMatch(/haven't said whether it's for employees or contractors/);
+    const [need] = await as.query(api.hiringNeeds.list, { companyId });
+    expect(await refusal(as.mutation(api.hiringNeeds.setStatus, { companyId, needId: need._id, status: "open" }))).toMatch(/Choose contractor or employee/);
   });
 
   it("checks coverage through Dispatch's own workflow and lists only real readiness gaps", async () => {

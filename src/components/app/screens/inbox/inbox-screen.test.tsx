@@ -18,7 +18,7 @@ vi.mock("@/components/app/use-now", () => ({ useNow: () => Date.UTC(2026, 10, 22
 vi.mock("next/navigation", () => ({ usePathname: () => "/app/inbox", useRouter: () => ({ replace: () => undefined, push: () => undefined }), useSearchParams: () => new URLSearchParams(search) }));
 
 const { ConversationsScreen } = await import("../inbox");
-const { visibleRows } = await import("./list");
+const { rowReason, visibleRows } = await import("./list");
 const { shortAgo, snoozeChoices, waited, phone, initials } = await import("./shared");
 
 const T = Date.UTC(2026, 10, 22, 15, 0);
@@ -80,7 +80,8 @@ const thread = {
   drafts: [{ approvalId: "a1", agent: "Dispatch", summary: "Move the visit to 10:00 AM", body: "Yes! Ana can be there at 10:00 AM Tuesday.", at: T - 30 * 60_000, segments: 1 }],
   here: [{ name: "Dana Cruz", typing: true }],
   assists: [{ id: "x1", kind: "summary", label: "Summarize the conversation", state: "done", text: "Maria asked to move Tuesday's visit to 10:00 AM.", problem: null, at: T - 60_000 }],
-  context: [{ kind: "customer", id: "k1", name: "Maria Lopez", email: "maria@example.test", address: null, upcoming: { id: "j1", at: T + 2 * 86400_000, title: "Standard clean" }, last: null, owedCents: 12_500, since: T - 90 * 86400_000, open: "/app/clients/k1" }],
+  context: [{ kind: "customer", id: "k1", name: "Maria Lopez", email: "maria@example.test", address: null, upcoming: { id: "j1", at: T + 2 * 86400_000, when: "Tue, Nov 24 · 9:00 AM – 11:00 AM", words: "Tuesday, November 24, between 9:00 AM and 11:00 AM", title: "Standard clean" }, last: null, owedCents: 12_500, since: "Aug 26, 2026", open: "/app/clients/k1", relationship: "active", quote: { id: "q1", state: "Sent", tone: "info", total: "$180", first: "$320", expires: "Tue, Dec 1" }, booking: null, offers: null, stage: null }],
+  timezone: "America/Chicago",
   readAt: T - 2 * 3600_000,
   me: "m1",
   canDecide: true,
@@ -90,24 +91,22 @@ const thread = {
 };
 
 describe("Inbox screen", () => {
-  it("shows views with counts, the list with what each conversation waits for, and one conversation in full", () => {
+  it("shows the queue with its count, the list with what each conversation waits for, and one conversation in full", () => {
     data["inbox:overview"] = overview;
     data["inbox:thread"] = thread;
     search = "c=s1";
     const page = html(<ConversationsScreen />);
     keep("inbox", page);
     for (const text of [
-      // views and the list
-      "Needs you",
-      "Agents handling",
-      "Answered in Quo",
+      // the heading's count, the queue and the list
+      "2 conversations need you",
+      "View: Needs you, 2 conversations. Choose another view",
       "Maria Lopez",
-      "(unread)",
-      "Waiting 40 min",
+      // each row leads with one reason, in order; everything else is in its spoken description
       "Draft to OK",
-      "@ you",
+      "unread, an agent draft to OK, waiting 40 min, answered by Agents, Dana Cruz has it open",
       "Not delivered:",
-      "Opted out",
+      "last text not delivered, you were mentioned, answered by Quo",
       // the conversation
       "Dispatch agent",
       "Delivered",
@@ -120,6 +119,8 @@ describe("Inbox screen", () => {
       "The carrier refused the text.",
       "Send again",
       "Dispatch agent drafted a reply",
+      "Waiting for OK",
+      "1 segment · about",
       "Approve and send",
       "Edit first",
       "Skip",
@@ -131,9 +132,20 @@ describe("Inbox screen", () => {
       "Saved replies",
       "Writing help",
       "Attach a photo",
+      "Internal note",
       "Sending takes this conversation for you",
       // details
+      "Answered by Agents",
       "Answered by: Agents",
+      "Open client",
+      "Balance due",
+      // record facts, already in words on the company's clock
+      // the visit's day and time on their own lines in the narrow column
+      "Tue, Nov 24\n9:00 AM – 11:00 AM",
+      "$180 a visit, first visit $320",
+      "Sent · good until Tue, Dec 1",
+      // the next visit's time can go into a reply in one click
+      "Put the next visit&#x27;s time in the reply: Tuesday, November 24, between 9:00 AM and 11:00 AM",
       "Take over conversation",
       "Pause agent replies",
       "Assign to",
@@ -146,7 +158,26 @@ describe("Inbox screen", () => {
     // A @name in a note is highlighted when it names a teammate.
     expect(page).toMatch(/<mark[^>]*>@Dana<\/mark>/);
     // The phone's view opens the conversation, not the list, when one is in the address.
-    expect(page).toMatch(/class="[^"]*\bhidden\b[^"]*" aria-label="Conversations"/);
+    expect(page).toMatch(/aria-label="Conversations" class="[^"]*\bhidden\b/);
+    // The row's single reason: the draft to OK, not "Waiting" and "@ you" as well.
+    expect(page).not.toContain(">Waiting 40 min<");
+    expect(page).not.toContain(">@ you<");
+    // Message text is the body size (type-body, 15/22) at every width, with the time inside the bubble.
+    expect(page).toMatch(/data-bubble="in"[^>]*>[\s\S]*?type-body/);
+    expect(page).not.toMatch(/leading-snug[^"]*sm:text-sm/);
+    expect(page).not.toContain("text-[15px]");
+    // The heading sits in the list pane: the name, Texts or Email, the verified count.
+    expect(page).toMatch(/aria-label="Conversations"[\s\S]*<h1[^>]*>Inbox<\/h1>[\s\S]*role="tablist"/);
+    // A person's reply, an automated one and a note are drawn apart; notes are marked private.
+    expect(page).toContain('data-bubble="human"');
+    expect(page).toContain('data-bubble="automated"');
+    expect(page).toContain('data-bubble="in"');
+    expect(page).toContain("data-note");
+    // The visit card leads with its day and time, its state beside it, then its one link.
+    expect(page).toMatch(/data-card-kind="visit"[\s\S]*Tue, Nov 24 · 9:00 AM[\s\S]*Confirmed[\s\S]*Open the visit/);
+    // No column of views takes width from the conversation; the frame's tracks are fixed from 68rem on.
+    expect(page).not.toContain("@[84rem]/main:grid-cols");
+    expect(page).toContain("@[68rem]/main:grid-cols-[clamp(17.5rem,25cqi,21rem)_minmax(0,1fr)_clamp(16.25rem,23cqi,20rem)]");
   });
 
   it("on a phone with no conversation chosen, the list shows and the thread waits", () => {
@@ -155,8 +186,8 @@ describe("Inbox screen", () => {
     search = "";
     const page = html(<ConversationsScreen />);
     keep("inbox-list", page);
-    expect(page).toMatch(/class="[^"]*\bhidden\b[^"]*" aria-label="Conversation"/);
-    expect(page).not.toMatch(/class="[^"]*\bhidden\b[^"]*" aria-label="Conversations"/);
+    expect(page).toMatch(/aria-label="Conversation" class="[^"]*\bhidden\b/);
+    expect(page).not.toMatch(/aria-label="Conversations" class="[^"]*\bhidden\b/);
   });
 
   it("a teammate who isn't a Manager sees drafts waiting but can't decide them; opted-out and closed states say what happens", () => {
@@ -178,6 +209,19 @@ describe("Inbox screen", () => {
 });
 
 describe("Inbox helpers", () => {
+  it("a row leads with one reason, in a fixed order: can't send, not delivered, draft, mention, waiting", () => {
+    const base = overview.rows[0] as unknown as Parameters<typeof rowReason>[0];
+    const at = (over: Record<string, unknown>) => rowReason({ ...base, waitingSince: null, drafts: 0, mentionsMe: false, optedOut: false, blocked: null, preview: { direction: "in", text: "Hi", at: T }, ...over } as never, T)?.label ?? null;
+    expect(at({ optedOut: true, blocked: "No number", drafts: 1, mentionsMe: true, waitingSince: T - 60_000 })).toBe("Opted out");
+    expect(at({ blocked: "No number", drafts: 1 })).toBe("Can’t send");
+    expect(at({ preview: { direction: "out", text: "x", at: T, failed: true }, drafts: 1 })).toBe("Not delivered");
+    expect(at({ drafts: 2, mentionsMe: true })).toBe("2 drafts to OK");
+    expect(at({ mentionsMe: true, waitingSince: T - 60_000 })).toBe("@ you");
+    expect(at({ waitingSince: T - 40 * 60_000 })).toBe("Waiting 40 min");
+    expect(at({ waitingSince: T - 40 * 60_000, done: true })).toBeNull();
+    expect(at({})).toBeNull();
+  });
+
   const rows = overview.rows as unknown as Parameters<typeof visibleRows>[0];
   it("a view shows its own rows; search looks across every view", () => {
     // Needs you: the longest wait first.

@@ -74,7 +74,7 @@ function Body({ customerId, onOpenInvoice }: { customerId: Id<"customers">; onOp
         </Button>
       </div>
       {data.lines.length === 0 ? (
-        <EmptyState inline icon={FileText} title="Nothing on the statement yet" detail="Issued invoices, payments, refunds and credits for this customer will appear here." />
+        <EmptyState art="pricing" inline icon={FileText} title="Nothing on the statement yet" detail="Issued invoices, payments, refunds and credits for this customer will appear here." />
       ) : (
         <div className="overflow-x-auto rounded-xl border border-border">
           <table className="w-full text-sm">

@@ -117,7 +117,7 @@ export function FindingsPanel() {
       </p>
       <div className="flex flex-wrap gap-1.5" role="group" aria-label="Show findings for">
         {FILTERS.filter((id) => id === "all" || id === "you" || data.agents.includes(id as never)).map((id) => (
-          <button key={id} type="button" aria-pressed={filter === id} onClick={() => setFilter(id)} className={cn("rounded-full border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-brand-500", filter === id ? "border-brand-500 bg-brand-500 text-white" : "border-border bg-card text-strong hover:bg-muted")}>
+          <button key={id} type="button" aria-pressed={filter === id} onClick={() => setFilter(id)} className={cn("rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-brand-500", filter === id ? "border-brand-500 bg-brand-500 text-white" : "border-border bg-card text-strong hover:bg-muted")}>
             {id === "all" ? "Everything" : id === "you" ? "For you" : AGENT[id].name} <span className="tabular-nums opacity-80">{count(id)}</span>
           </button>
         ))}

@@ -60,7 +60,8 @@ function header(o: StartedOverview): { state: string; tone: "warning" | "success
 
 const STAGE_ORDER = ["new", "suitable", "researched", "ready", "contacted", "replied", "handed_off", "finished", "set_aside", "do_not_contact"] as const;
 
-export function ProspectorOverviewScreen() {
+/** `before`: what goes above the Overview (the company's campaigns, for one set up before campaigns). */
+export function ProspectorOverviewScreen({ before }: { before?: React.ReactNode } = {}) {
   const { companyId } = useCompany();
   const overview = useStableQuery(api.prospector.overview, { companyId });
   if (!overview) {
@@ -76,10 +77,10 @@ export function ProspectorOverviewScreen() {
     );
   }
   if (!overview.started) return <ProspectorOnboarding />;
-  return <Started overview={overview} />;
+  return <Started overview={overview} before={before} />;
 }
 
-function Started({ overview: o }: { overview: StartedOverview }) {
+function Started({ overview: o, before }: { overview: StartedOverview; before?: React.ReactNode }) {
   const { companyId, timezone, role } = useCompany();
   const now = useNow();
   const findMore = useMutation(api.prospector.findMore);
@@ -131,6 +132,7 @@ function Started({ overview: o }: { overview: StartedOverview }) {
       />
       <FormError message={error} />
       <div className="grid gap-5">
+        {before}
         <section className="relative overflow-hidden rounded-2xl border border-border bg-card">
           <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-[radial-gradient(120%_140%_at_0%_0%,color-mix(in_oklab,var(--color-brand-500)_12%,transparent),transparent_70%)]" />
           <div className="relative flex items-start gap-3 p-4 sm:gap-4 sm:p-5">

@@ -35,8 +35,8 @@ function Spend() {
   const { run, busy, error } = useRun();
   const [form, setForm] = useState(() => ({ channel: "meta", campaignId: "", from: new Date(Date.now() - 30 * DAY).toISOString().slice(0, 10), to: new Date().toISOString().slice(0, 10), amount: "", currency: "USD", note: "" }));
   return (
-    <Panel title="Acquisition spend">
-      <div className="grid gap-3 p-4">
+    <Panel flush title="Acquisition spend">
+      <div className="grid gap-3 p-4 sm:p-5">
         <p className="text-xs text-muted-foreground">Entered by hand until an ads account is connected. CAC uses only what is recorded here.</p>
         <form
           className="grid gap-2 sm:grid-cols-[repeat(3,minmax(0,1fr))]"
@@ -142,8 +142,8 @@ function Report({ env, days }: { env: "production" | "sandbox"; days: number }) 
         ) : null}
         <p className="border-t border-border px-5 py-2.5 text-xs text-muted-foreground">{data.mrr.basis}</p>
       </Panel>
-      <Panel title={`MRR movements, last ${days} days`}>
-        <div className="grid gap-3 p-4 sm:grid-cols-3 lg:grid-cols-6">
+      <Panel flush title={`MRR movements, last ${days} days`}>
+        <div className="grid gap-3 p-4 sm:grid-cols-3 lg:grid-cols-6 sm:p-5">
           <StatTile label="New" value={money(m.new.cents)} hint={`${m.new.count} accounts`} tone="success" />
           <StatTile label="Expansion" value={money(m.expansion.cents)} hint={`${m.expansion.count}`} tone="success" />
           <StatTile label="Reactivation" value={money(m.reactivation.cents)} hint={`${m.reactivation.count}`} />
@@ -155,8 +155,8 @@ function Report({ env, days }: { env: "production" | "sandbox"; days: number }) 
           {m.ledgerSince ? `From the MRR ledger, recording since ${formatWhen(m.ledgerSince)}. A subscription first seen by the ledger counts as its starting point (${m.baseline.count} so far), not as new.` : "The MRR ledger hasn't recorded anything yet; it runs daily."}
         </p>
       </Panel>
-      <Panel title={`Cash, last ${days} days`}>
-        <dl className="grid gap-3 p-4 text-sm sm:grid-cols-2 lg:grid-cols-5">
+      <Panel flush title={`Cash, last ${days} days`}>
+        <dl className="grid gap-3 p-4 text-sm sm:grid-cols-2 lg:grid-cols-5 sm:p-5">
           <div>
             <dt className="text-xs text-muted-foreground">Subscription payments</dt>
             <dd className="font-heading text-lg text-strong tabular-nums">{perCurrency(data.cash.subscription)}</dd>
@@ -180,8 +180,8 @@ function Report({ env, days }: { env: "production" | "sandbox"; days: number }) 
         </dl>
         <p className="border-t border-border px-5 py-2.5 text-xs text-muted-foreground">Cash collected in the window, from billing&apos;s revenue events. It is not MRR: annual payments, top-ups and timing all differ. {data.cash.cancellations} cancellation{data.cash.cancellations === 1 ? "" : "s"} recorded.</p>
       </Panel>
-      <Panel title="Known costs and contribution">
-        <div className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4">
+      <Panel flush title="Known costs and contribution">
+        <div className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4 sm:p-5">
           <StatTile label="Serving customers (AI + messaging)" value={data.costs.servingCents === null ? "Unavailable" : money(data.costs.servingCents)} />
           <StatTile label="Growth messages" value={money(data.costs.growthMessagingCents)} hint={data.costs.uncostedMessages ? `${data.costs.uncostedMessages} sent without a cost from the provider yet` : "Selestial's own cost"} />
           <StatTile label="Growth AI" value={money(data.costs.growthAiCents)} hint="Selestial's own cost" />
@@ -189,8 +189,8 @@ function Report({ env, days }: { env: "production" | "sandbox"; days: number }) 
         </div>
         <p className="border-t border-border px-5 py-2.5 text-xs text-muted-foreground">{data.costs.basis} Growth activity is never charged to any customer&apos;s messaging balance.</p>
       </Panel>
-      <Panel title="Acquisition cost">
-        <div className="grid gap-3 p-4 sm:grid-cols-3">
+      <Panel flush title="Acquisition cost">
+        <div className="grid gap-3 p-4 sm:grid-cols-3 sm:p-5">
           <StatTile label="Recorded spend (USD)" value={data.spend.cents === null ? "None recorded" : money(data.spend.cents)} hint={`${data.spend.entries} ${data.spend.entries === 1 ? "entry" : "entries"}`} />
           <StatTile label="New paying customers" value={data.newCustomers} />
           <StatTile label="CAC" value={data.spend.cac.cents === null ? "—" : money(data.spend.cac.cents)} hint={data.spend.cac.why ?? "Recorded spend over new paying customers in the window"} />

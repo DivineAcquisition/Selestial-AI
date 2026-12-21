@@ -22,7 +22,7 @@ Retired items that still exist live stay listed: `agent_team_coordinator`, and t
 1. **Drift check (read-only):**
 
    ```
-   AUTUMN_SECRET_KEY=… SELESTIAL_ESSENTIALS_CREDITS=1500 SELESTIAL_OPERATE_CREDITS=5000 SELESTIAL_EXPAND_CREDITS=10000 node scripts/billing-catalog-check.mjs
+   AUTUMN_SECRET_KEY=… SELESTIAL_ESSENTIALS_CREDITS=1500 SELESTIAL_OPERATE_CREDITS=5000 SELESTIAL_EXPAND_CREDITS=7500 node scripts/billing-catalog-check.mjs
    ```
 
    It lists additions, changes and blocking problems. It exits 1 on any of these:
@@ -47,6 +47,37 @@ the `feature_client_triage` flag on Essentials, Operate and Expand. Nothing is c
 staff move Essentials to `public` in Staff › Subscriptions › Releases (it needs "checkout verified").
 
 ## Last run
+
+December 19, 2026, against live Autumn (catalog `2026-12-18.2`), with the Owner's approval: `agent_prospector` added to
+`operate` (version 2), `operate_early` and `operate_founding_partner` (version 1), the three lines the December 18 drift
+check had left. `plans.update` sent each plan's existing items unchanged plus Prospector, and its price unchanged; each
+was updated in place, and no migration was drafted. The drift check then reported no changes. Then, with the Owner's
+approval, the one Operate subscription (the Owner's test company, on Operate version 1 with its own item changes) got
+`agent_prospector` the same way as on December 15: `billing.update` with `customize.add_items`, `no_billing_changes: true`
+and `proration_behavior: "none"`, after `billing.preview_update` showed $0, no invoice, no usage reset and no
+processor change. It returned no payment link. Its flags now match the `operate` plan exactly; credits untouched
+(5,000 a month, same reset date). The app already gave it Prospector: it reads agent access from the verified plan.
+
+### December 18
+
+Against live Autumn (catalog `2026-12-18.2`), with the Owner's approval: Recruiter $49 and 500
+credits (was $39 and 650), the Recruiter introductory month $39 and 500 (was $29 and 650), Expand $699 and 7,500 (was
+$499 and 10,000). `plans.update` set each price and allowance; none of the three had a subscription, so each was updated
+in place (still version 1). The code was merged first (#361); the Owner asked for Autumn before its production build
+finished. The drift check then reported no price or allowance change. Its only remaining lines are Prospector on
+`operate`, `operate_early` and `operate_founding_partner`, planned with Prospector's release and left for the Owner's
+approval. The one Operate subscription (the Owner's test company) stays on Operate version 1.
+
+### December 17
+
+December 17, 2026, against live Autumn (catalog `2026-12-17.1`), with the Owner's decision: Launch (`essentials`) $149
+(was $129) and Operate $349 (was $299); credits unchanged; the early-user price stays $199 for 12 months, then $349.
+The site changed first (deployed 16:17 UTC); then `plans.update` set each price. Operate had one subscription (granted
+without billing, nothing charged), so Autumn made Operate version 2 and left it on version 1; Launch had none and was
+updated in place. The drift check then reported no changes, and `billing.preview_attach` showed $149 and $349 for a
+company with no plan. A price change is a `plans.update`, never a push: the drift check still refuses an in-place edit.
+
+### Before
 
 December 15, 2026, against live Autumn, approved by the Owner. No catalog change; one migration run and one subscription
 corrected.

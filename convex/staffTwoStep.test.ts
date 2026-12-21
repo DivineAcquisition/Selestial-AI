@@ -68,6 +68,22 @@ describe("staff two-step verification", () => {
     expect(needsRecentVerification(undefined, false)).toBe(false);
   });
 
+  it("marks a stale confirmation for a sensitive write as recent_sign_in, so the console asks for the code and retries", () => {
+    const identity = (fva: unknown) => ({ ...person("x"), fva }) as never;
+    const codeOf = (work: () => void) => {
+      try {
+        work();
+      } catch (caught) {
+        return (caught as { data?: { code?: string } }).data?.code;
+      }
+      return null;
+    };
+    expect(codeOf(() => requireStaffSecondFactor(identity([60, RECENT_VERIFICATION_MINUTES + 1]), "recent"))).toBe("recent_sign_in");
+    expect(codeOf(() => requireStaffSecondFactor(identity([RECENT_VERIFICATION_MINUTES + 1, -1]), "recent", "interim_reverify"))).toBe("recent_sign_in");
+    expect(codeOf(() => requireStaffSecondFactor(identity([STAFF_VERIFIED_SESSION_MINUTES + 1, -1]), "session", "interim_reverify"))).toBe("not_allowed");
+    expect(codeOf(() => requireStaffSecondFactor(identity([2, -1]), "recent"))).toBe("not_allowed");
+  });
+
   it("parses the claim as the sign-in service sends it (an array, or a JSON string)", () => {
     const identity = (fva: unknown) => ({ ...person("x"), fva }) as never;
     expect(() => requireStaffSecondFactor(identity("[2,3]"), "recent")).not.toThrow();

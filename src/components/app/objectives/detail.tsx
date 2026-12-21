@@ -267,7 +267,7 @@ export function ObjectiveDetail({ objectiveId }: { objectiveId: Id<"objectives">
                 </Button>
                 <label className="flex items-center gap-1.5 text-sm">
                   <span className="text-muted-foreground">or until</span>
-                  <input type="date" className="h-8 rounded-lg border border-input bg-background px-2 text-sm" value={pauseUntil} onChange={(event) => setPauseUntil(event.target.value)} aria-label="Pause until this date" />
+                  <input type="date" className="h-8 rounded-lg border border-field bg-background px-2 text-sm" value={pauseUntil} onChange={(event) => setPauseUntil(event.target.value)} aria-label="Pause until this date" />
                 </label>
                 {pauseUntil ? (
                   <Button size="sm" loading={busy === "pauseUntil"} disabled={busy !== null} onClick={() => void act("pauseUntil", () => pause({ companyId, objectiveId, until: pauseUntil }), "Paused. It resumes by itself on the date you chose.")}>

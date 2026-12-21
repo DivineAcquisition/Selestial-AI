@@ -99,6 +99,7 @@ export const STAFF_NAV: StaffNavGroup[] = [
       { href: "/staff/subscriptions", label: "Subscriptions", hint: "Plans, recurring revenue, the Expand and Enterprise waitlists, and plan releases", icon: Wallet, keywords: "subscriptions plans essentials operate expand enterprise waitlist release launch mrr churn upgrades downgrades invitation founding partner complimentary comp grant" },
       { href: "/staff/finance", label: "Finance", hint: "Recurring revenue, cash collected, refunds, disputes, tax, catalog and payments to check", icon: Wallet, keywords: "revenue mrr arr cash refunds disputes chargebacks fees net tax stripe autumn catalog reconciliation invoices timeline" },
       { href: "/staff/economics", label: "Account economics", hint: "Revenue, provider costs and margin per company", icon: BarChart3, keywords: "margin cost of service unit economics profitability provider costs allocations" },
+      { href: "/staff/platform-economics", label: "Platform economics", hint: "Plan margins, AI cost by agent and model, the cost governor", icon: BarChart3, keywords: "gross margin plans offers credits rate card simulation cost governor agents models routing unit economics" },
       { href: "/staff/tracking", label: "Tracking", hint: "Pixels, attribution and event health", icon: Activity, keywords: "meta pixel attribution events" },
     ],
   },
@@ -117,6 +118,7 @@ export const STAFF_NAV: StaffNavGroup[] = [
     items: [
       { href: "/staff/ai", label: "AI models", hint: "Which model each task runs on", icon: Brain, keywords: "llm claude model routing" },
       { href: "/staff/intelligence", label: "Intelligence", hint: "Situations, handoffs and decisions across companies", icon: Lightbulb, keywords: "situations capacity handoffs decisions agents runtime runs" },
+      { href: "/staff/learning", label: "Learning", hint: "Evaluation runs, industry guidance and offline experiments", icon: Lightbulb, keywords: "evaluation harness replay baseline candidate guidance experiments datasets release rollback training privacy" },
       { href: "/staff/people", label: "Staff", hint: "Who is staff, roles and capabilities", icon: Users, keywords: "people team roles permissions capabilities" },
     ],
   },

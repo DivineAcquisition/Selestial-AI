@@ -28,7 +28,12 @@ export type ModelReply = {
   toolCalls: ToolCall[];
   /** The assistant turn exactly as returned, to send back on the next request in this run. */
   content: unknown;
-  usage: { inputTokens: number; outputTokens: number };
+  /**
+   * `inputTokens` is every input token the model read, cached or not (budgets count it). `cacheReadTokens` and
+   * `cacheWriteTokens`, when the provider reports them, are the parts of it read from or written to the prompt cache,
+   * which are priced differently (lib/ai/registry.ts estimateMicros).
+   */
+  usage: { inputTokens: number; outputTokens: number; cacheReadTokens?: number; cacheWriteTokens?: number };
   model: string;
 };
 

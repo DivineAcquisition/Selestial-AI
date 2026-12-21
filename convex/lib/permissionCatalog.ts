@@ -115,15 +115,26 @@ export const ACTIONS: readonly ActionDef[] = [
   action("care.apply_fee", "customer-care", "Apply a late-change fee the client's agreement or Care's Playbook sets", "propose", { money: true }),
   action("care.hand_off", "customer-care", "Hand a request to Sales, Dispatch, Quality, Retention or Revenue", "execute", { outsider: false }),
 
-  // Marketing (convex/lib/marketing). None of these reaches anyone outside the company. Approving a campaign,
-  // launching it, setting or changing an ad budget and posting to a social account are never actions: a person
-  // does each of them, and Selestial has no code that does them for Marketing (convex/marketingReadOnly.test.ts).
+  // Marketing (convex/lib/marketing). Drafting, reading and research reach no one outside the company. Since the
+  // Owner's decision of December 18, 2026, Marketing may also publish and run ads, each its own permission so that
+  // approving a post never authorizes spend and connecting an account never authorizes a launch (docs/marketing/
+  // 02-execution.md). Every one of them starts on Ask me first or Off, in every company. Anything that spends also
+  // needs the Owner's written ad-spend authorization for that campaign (convex/marketingSpend.ts): a level alone
+  // never authorizes spending, and raising the total an authorization allows is always the Owner's.
   action("marketing.draft_campaign", "marketing", "Draft a campaign: audience, offer, message, ad copy and its launch package (nothing is published or spent)", "execute", { outsider: false }),
-  action("marketing.draft_content_plan", "marketing", "Draft a month of organic posts for you to approve and post yourself", "execute", { outsider: false }),
+  action("marketing.draft_content_plan", "marketing", "Draft a month of organic posts for you to approve (publishing them is a separate permission)", "execute", { outsider: false }),
   action("marketing.read_results", "marketing", "Read results from connected Meta and Google ad accounts (read-only: nothing in either account changes)", "execute", { outsider: false }),
   action("marketing.review_results", "marketing", "Review launched campaigns each week and recommend what to keep, change or stop (you decide)", "execute", { outsider: false }),
   action("marketing.gather_research", "marketing", "Gather research from your records, reviews, keyword ideas, your website and what you upload", "execute", { outsider: false }),
   action("marketing.hand_off", "marketing", "Hand a capacity, lead or customer question to Sales, Dispatch, Retention, Quality, Care or Recruiter", "execute", { outsider: false }),
+  action("marketing.schedule_post", "marketing", "Schedule an approved post to publish on your connected Facebook Page, Instagram account or Google Business Profile", "propose"),
+  action("marketing.publish_post", "marketing", "Publish an approved post now on your connected Facebook Page, Instagram account or Google Business Profile", "propose"),
+  action("marketing.create_paused_campaign", "marketing", "Create an approved campaign in your connected ad account, paused (nothing runs or spends)", "propose", { outsider: false }),
+  action("marketing.pause_paid_campaign", "marketing", "Pause a running campaign Selestial created (stops spending)", "propose", { outsider: false }),
+  // Spending. Off until the Owner turns each on, and never past the campaign's ad-spend authorization.
+  action("marketing.activate_paid_campaign", "marketing", "Turn on a paused campaign so it starts spending, within the budget you authorized for it", "propose", { money: true, initial: "off" }),
+  action("marketing.resume_paid_campaign", "marketing", "Turn a paused campaign back on, within the budget you authorized for it", "propose", { money: true, initial: "off" }),
+  action("marketing.adjust_budget", "marketing", "Change a running campaign's daily budget inside the range you authorized for it", "propose", { money: true, initial: "off" }),
 
   // Prospector (convex/lib/prospector; docs/prospector/01-decisions.md). Research and contact finding reach no one
   // outside the company. Every email to a business is an outsider action and starts on Ask me first; the Owner's

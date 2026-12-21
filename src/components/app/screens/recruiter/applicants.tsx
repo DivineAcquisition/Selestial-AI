@@ -1,5 +1,6 @@
 "use client";
 
+import { ApplicantArt } from "@/components/brand/illustrations";
 import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -8,10 +9,12 @@ import { useState, type ReactNode } from "react";
 import { useCompany } from "@/components/app/company";
 import { FormError, TextInput, useRun } from "@/components/app/form";
 import { Select } from "@/components/ui/selection";
+import { focusRing, trayGroup, trayItem } from "@/components/ui/selection/tokens";
 import { PageHeader, Panel } from "@/components/app/shell";
 import { useNow } from "@/components/app/use-now";
 import { Mail, MessageSquareText, Paperclip, Plus, X } from "@/components/icons";
 import { ActionMenu } from "@/components/app/clients/menu";
+import { ClientMark } from "@/components/app/clients/bits";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -129,9 +132,9 @@ export function ApplicantsScreen() {
 
   const searchBox = <TextInput type="search" aria-label="Search applicants by name or role" placeholder="Search by name or role" value={search} onChange={(event) => setSearch(event.target.value)} className="h-9 w-full sm:w-56" />;
   const viewTabs = (
-    <div role="tablist" aria-label="Applicant views" className="flex flex-wrap gap-1.5">
+    <div role="tablist" aria-label="Applicant views" className={trayGroup}>
       {VIEWS.map((entry) => (
-        <button key={entry.id} type="button" role="tab" aria-selected={view === entry.id} onClick={() => setView(entry.id)} className={cn("rounded-full border px-3 py-1 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-brand-500", view === entry.id ? "border-brand-500 bg-brand-500/10 font-medium text-strong" : "border-border text-muted-foreground hover:text-strong")}>
+        <button key={entry.id} type="button" role="tab" aria-selected={view === entry.id} onClick={() => setView(entry.id)} className={cn(trayItem(view === entry.id, "default"), focusRing)}>
           {entry.label}
         </button>
       ))}
@@ -208,9 +211,9 @@ export function ApplicantsScreen() {
       {header}
       {toolbar(layoutToggle)}
       {importing}
-      <Panel className="mb-5">
+      <div className="mb-5">
         <PipelineFlow rows={live} counts={counts} selected={step} onSelect={(index) => setStep(step === index ? null : index)} />
-      </Panel>
+      </div>
       <div className={cn("grid grid-cols-[minmax(0,1fr)] items-start gap-5", openId && tab !== "documents" ? "@4xl/main:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]" : "")}>
         <Panel
           className={openId && tab === "documents" ? "hidden" : undefined}
@@ -224,33 +227,44 @@ export function ApplicantsScreen() {
             </div>
           }
         >
-          <div className="grid grid-cols-1 gap-2 border-b border-border px-4 py-2.5 sm:px-5 @2xl/main:grid-cols-3">
-            <Select value={roleFilter} onValueChange={(next) => setRoleFilter(next ?? "")} options={roles.map((value) => ({ value, label: value }))} emptyLabel="Any role" placeholder="Any role" aria-label="Filter by role" />
-            <Select value={sourceFilter} onValueChange={(next) => setSourceFilter(next ?? "")} options={sources.map((value) => ({ value, label: SOURCE_WORDS[value] }))} emptyLabel="Any source" placeholder="Any source" aria-label="Filter by source" />
-            <Select value={whoFilter} onValueChange={(next) => setWhoFilter(next ?? "")} options={WHO} emptyLabel="Any next step" placeholder="Any next step" aria-label="Filter by who acts next" />
+          <div className="grid grid-cols-2 gap-2 border-b border-border px-4 py-2.5 sm:px-5 @2xl/main:grid-cols-[repeat(3,minmax(0,13rem))]">
+            <Select density="compact" value={roleFilter} onValueChange={(next) => setRoleFilter(next ?? "")} options={roles.map((value) => ({ value, label: value }))} emptyLabel="Any role" placeholder="Any role" aria-label="Filter by role" />
+            <Select density="compact" value={sourceFilter} onValueChange={(next) => setSourceFilter(next ?? "")} options={sources.map((value) => ({ value, label: SOURCE_WORDS[value] }))} emptyLabel="Any source" placeholder="Any source" aria-label="Filter by source" />
+            <div className="col-span-2 @2xl/main:col-span-1">
+            <Select density="compact" value={whoFilter} onValueChange={(next) => setWhoFilter(next ?? "")} options={WHO} emptyLabel="Any next step" placeholder="Any next step" aria-label="Filter by who acts next" />
+            </div>
           </div>
           {list.length === 0 ? (
-            <p className="px-5 py-10 text-center text-sm text-muted-foreground">{rows.length === 0 ? "No applications yet. Recruiter files them from the hiring inbox, or add one by hand." : "Nobody matches."}</p>
+            <div className="grid justify-items-center gap-2 px-5 py-10 text-center">
+              {rows.length === 0 ? <ApplicantArt className="size-20" /> : null}
+              <p className="text-sm text-muted-foreground">{rows.length === 0 ? "No applications yet. Recruiter files them from the hiring inbox, or add one by hand." : "Nobody matches."}</p>
+            </div>
           ) : (
             <ul className="divide-y divide-border">
               {list.map((row) => (
                 <li key={row.applicationId}>
-                  <button type="button" onClick={() => setOpen(row.applicationId)} aria-current={openId === row.applicationId} className={cn("grid w-full gap-1 px-4 py-3 text-left text-sm hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500 sm:px-5", openId === row.applicationId && "bg-brand-500/5")}>
-                    <span className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-medium text-strong">{row.detailsRemoved ? "Details removed" : (row.name ?? "Name not known")}</span>
+                  <button type="button" onClick={() => setOpen(row.applicationId)} aria-current={openId === row.applicationId} className={cn("grid w-full grid-cols-[2rem_minmax(0,1fr)] items-start gap-x-3 gap-y-1.5 px-4 py-3 text-left text-sm transition-colors duration-(--duration-fast) ease-standard hover:bg-state-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500 sm:grid-cols-[2rem_minmax(0,1fr)_auto] sm:px-5", openId === row.applicationId && "bg-brand-soft hover:bg-brand-soft")}>
+                    <ClientMark name={row.detailsRemoved ? "?" : (row.name ?? "?")} type="person" size="sm" />
+                    <span className="grid min-w-0 gap-0.5">
+                      <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                        <span className="font-medium break-words text-strong">{row.detailsRemoved ? "Details removed" : (row.name ?? "Name not known")}</span>
+                        <span className="rounded-md bg-surface-secondary px-1.5 py-px text-2xs font-medium text-fg-secondary">{STAGE_WORDS[row.stage]}</span>
+                      </span>
+                      <span className="text-xs text-muted-foreground">
+                        {row.role ?? (row.roleSeen ? `“${row.roleSeen}” (not matched to a role)` : "No role yet")} · {SOURCE_WORDS[row.source]} · applied {new Intl.DateTimeFormat("en-US", { timeZone: timezone, month: "short", day: "numeric" }).format(row.appliedAt)}
+                        {row.closure ? ` · ${CLOSURE_WORDS[row.closure.reason]}` : ""}
+                      </span>
+                      {row.nextAction ? (
+                        <span className="text-xs text-fg-secondary">
+                          <span className="text-muted-foreground">Next:</span> {row.nextAction.what}
+                          {row.nextAction.dueAt ? <span className="text-muted-foreground"> · {until(row.nextAction.dueAt, now).text}</span> : null}
+                        </span>
+                      ) : null}
+                      {row.contact.bounced ? <span className="text-xs font-medium text-destructive-foreground">An email to this address bounced.</span> : null}
+                    </span>
+                    <span className="col-start-2 justify-self-start sm:col-start-3 sm:row-start-1 sm:justify-self-end">
                       <WhoActs row={row} />
                     </span>
-                    <span className="text-xs text-muted-foreground">
-                      {row.role ?? (row.roleSeen ? `“${row.roleSeen}” (not matched to a role)` : "No role yet")} · {SOURCE_WORDS[row.source]} · {STAGE_WORDS[row.stage]}
-                      {row.closure ? ` · ${CLOSURE_WORDS[row.closure.reason]}` : ""}
-                    </span>
-                    {row.nextAction ? (
-                      <span className="text-xs text-muted-foreground">
-                        Next: {row.nextAction.what}
-                        {row.nextAction.dueAt ? ` · ${until(row.nextAction.dueAt, now).text}` : ""}
-                      </span>
-                    ) : null}
-                    {row.contact.bounced ? <span className="text-xs font-medium text-destructive-foreground">An email to this address bounced.</span> : null}
                   </button>
                 </li>
               ))}

@@ -1,0 +1,28 @@
+Subject: Your Residential Cleaner application is live
+
+Selestial
+
+RECRUITER · SPARKLE & SHINE CLEANING
+
+Your Residential Cleaner application is live
+
+Your application is ready to share, and your contractor agreement draft is ready for review. Connect your hiring inbox to collect applicants who contact you by email.
+
+Application: https://apply.example/apply/sparkle-shine/residential-cleaner
+Contractor agreement: Draft ready for review. Nothing is signed or sent until you choose.
+Hiring inbox: Not connected yet
+
+Open your application:
+https://apply.example/apply/sparkle-shine/residential-cleaner
+
+Signed-in members only: Review your contractor agreement: https://app.selestial.test/app/agreements/sample-agreement?company=sample-company
+
+Open Recruiter: https://app.selestial.test/app/agents/recruiter?company=sample-company
+
+Note: Nothing was sent to applicants, and nothing is approved or signed. Recruiter asks you before it sends anything unless you chose otherwise.
+
+—
+
+You're getting this because you're the Owner of Sparkle & Shine Cleaning and you started this Recruiter setup (sent once when it finishes, and again only when you ask).
+Notification settings: https://app.selestial.test/app/settings/notifications
+Selestial · Software for cleaning companies

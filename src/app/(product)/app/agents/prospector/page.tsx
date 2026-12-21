@@ -1,14 +1,10 @@
 import type { Metadata } from "next";
 
-import { ComingSoonAgentPage } from "@/components/app/coming-soon/agent-page";
-import { COMING_SOON } from "@/lib/app/coming-soon";
+import { ProspectorHome } from "@/components/app/prospector/home";
 
-export const metadata: Metadata = { title: "Prospector · Coming soon" };
+export const metadata: Metadata = { title: "Prospector" };
 
-/**
- * Prospector is coming soon (the Owner's decision of December 7, 2026). Its screens are built and tested
- * (@/components/app/prospector); at release this page renders <ProspectorOverviewScreen /> again.
- */
+/** Prospector's opening screen: campaigns first (docs/prospector/05-campaigns.md); the Overview for companies set up before them. */
 export default function Page() {
-  return <ComingSoonAgentPage agent={COMING_SOON.prospector!} />;
+  return <ProspectorHome />;
 }

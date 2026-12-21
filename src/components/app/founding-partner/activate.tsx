@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 
 import { useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
+import { IntentDialog } from "@/components/app/settings/billing";
 import { Logo } from "@/components/brand/logo";
 import { Button } from "@/components/ui/button";
 
@@ -130,6 +131,9 @@ export function FoundingPartnerActivation() {
             <Button variant="outline" render={<Link href="/app/settings/billing" />}>
               Plan & Usage
             </Button>
+            <Button variant="outline" render={<Link href="/app/referrals" />}>
+              Your referral link (25%)
+            </Button>
           </div>
         </Card>
         <p className="text-sm text-muted-foreground">Your feedback shapes what we build next. Reply to your invitation email any time: it reaches the team directly.</p>
@@ -137,9 +141,12 @@ export function FoundingPartnerActivation() {
     );
   } else if (status?.state === "activating" || outcome?.status === "activating") {
     body = (
-      <Card tone="wait" title="Activating your Founding Partner access">
-        <p>Billing is setting up Operate for {name}. This usually takes a few seconds, and this page updates on its own. Nothing is charged.</p>
-      </Card>
+      <>
+        <Card tone="wait" title="Activating your Founding Partner access">
+          <p>Billing is setting up Operate for {name}. Every plan needs a card on file: we place a $1.00 hold to check it and release it right away. Nothing is charged, and this page updates on its own.</p>
+        </Card>
+        {status?.intentId ? <IntentDialog intentId={status.intentId} onClose={() => undefined} /> : null}
+      </>
     );
   } else if (status?.state === "ended" || status?.state === "converted") {
     body = (
@@ -171,6 +178,13 @@ export function FoundingPartnerActivation() {
         <section className="grid gap-3 rounded-2xl border border-border bg-card p-6">
           <h2 className="font-heading text-xl tracking-tight text-strong">Activate for {name}</h2>
           <p className="text-[15px] leading-relaxed text-muted-foreground">Your {preview.months} months start now, when you activate. There&apos;s nothing to pay and no card to add.</p>
+          <p className="text-sm leading-relaxed text-muted-foreground">
+            Activating also sets up your Selestial Partners referral account straight away: you earn 25% on the subscriptions of cleaning companies you refer. By activating you agree to the{" "}
+            <a href="/partners/terms" target="_blank" rel="noreferrer" className="text-brand-300 underline">
+              partner terms
+            </a>
+            .
+          </p>
           <div>
             <Button
               variant="primary"

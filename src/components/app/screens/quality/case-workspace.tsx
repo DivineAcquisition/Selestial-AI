@@ -115,7 +115,7 @@ function Finding({ finding, canManage }: { finding: CaseDetail["findings"][numbe
             <TextArea value={statement} onChange={(e) => setStatement(e.target.value)} />
           </Field>
           <Field label="Kind">
-            <select className="h-10 rounded-lg border border-input bg-background px-3 text-sm" value={category} onChange={(e) => setCategory(e.target.value as typeof category)}>
+            <select className="h-10 rounded-lg border border-field bg-background px-3 text-sm" value={category} onChange={(e) => setCategory(e.target.value as typeof category)}>
               {CATEGORIES.map(([id, label]) => (
                 <option key={id} value={id}>{label}</option>
               ))}
@@ -203,7 +203,7 @@ function CorrectionForm({ detail }: { detail: CaseDetail }) {
           <TextInput value={areas} onChange={(e) => setAreas(e.target.value)} />
         </Field>
         <Field label="Scope">
-          <select className="h-10 rounded-lg border border-input bg-background px-3 text-sm" value={scope} onChange={(e) => setScope(e.target.value as "targeted" | "full")}>
+          <select className="h-10 rounded-lg border border-field bg-background px-3 text-sm" value={scope} onChange={(e) => setScope(e.target.value as "targeted" | "full")}>
             <option value="targeted">Targeted: just the areas</option>
             <option value="full">Full service again</option>
           </select>
@@ -260,7 +260,7 @@ function Actions({ detail }: { detail: CaseDetail }) {
       {manage && detail.people.crew.length && !detail.serious ? (
         <Section title="Ask a cleaner on the visit">
           <div className="grid gap-2">
-            <select aria-label="Cleaner to ask" className="h-10 rounded-lg border border-input bg-background px-3 text-sm" value={cleaner} onChange={(e) => setCleaner(e.target.value)}>
+            <select aria-label="Cleaner to ask" className="h-10 rounded-lg border border-field bg-background px-3 text-sm" value={cleaner} onChange={(e) => setCleaner(e.target.value)}>
               {detail.people.crew.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
             <TextArea placeholder="One focused question. Say what is needed, not what anyone said." value={question} onChange={(e) => setQuestion(e.target.value)} />
@@ -368,7 +368,7 @@ function Outcome({ detail }: { detail: CaseDetail }) {
           <p className="text-sm text-strong"><CheckCircle2 className="mr-1 inline size-4" aria-hidden />{detail.card.closed.words}</p>
         ) : detail.can.manage ? (
           <div className="grid gap-2">
-            <select aria-label="How the case ends" className="h-10 rounded-lg border border-input bg-background px-3 text-sm" value={code} onChange={(e) => setCode(e.target.value as typeof code)}>
+            <select aria-label="How the case ends" className="h-10 rounded-lg border border-field bg-background px-3 text-sm" value={code} onChange={(e) => setCode(e.target.value as typeof code)}>
               {(detail.serious ? [["serious_decided", "The Owner's decision is recorded"] as const] : CLOSURES).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
             </select>
             <TextArea placeholder="What actually happened (optional)" value={note} onChange={(e) => setNote(e.target.value)} />

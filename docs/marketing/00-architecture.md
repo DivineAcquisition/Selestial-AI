@@ -1,8 +1,11 @@
 # Marketing agent: what it is built on
 
-**Philosophy.** Marketing creates demand the company can profitably serve. **Marketing prepares the work; the
-Owner launches it.** Selestial never publishes an ad, turns a campaign on, changes an advertising budget or posts
-to a social account. Connected ad reporting is read-only and asks for no more access than reading needs.
+**Philosophy.** Marketing creates demand the company can profitably serve. **Marketing prepares the work; a person
+approves it.** Since the Owner's decision of December 18, 2026, Marketing may also publish approved posts and run
+approved Google Search campaigns, only where the company connected an account, as Agent Controls allow, and, for
+spending, only inside the Owner's ad-spend authorization (`docs/marketing/02-execution.md`). Connected ad reporting is
+still read-only and asks for no more access than reading needs. Sections below that say Selestial never publishes or
+launches describe the system before that decision.
 
 The agent lives in `convex/marketing.ts`, `convex/marketingWork.ts`, `convex/marketingResults.ts`,
 `convex/marketingMeta.ts` and `convex/lib/marketing/`. The screens are under `/app/agents/marketing`.
@@ -95,7 +98,7 @@ another agent's records.
 |---|---|
 | Plans | Marketing is on **Operate and Expand**. Creative Studio is on both too, because it is Marketing's work. |
 | Credits | A new rate card, `2026-12a`: the `2026-11d` rates unchanged, plus `campaign_generation` at **10 credits** (one campaign's content, or one month's content plan). Put in force by setting `BILLING_RATE_CARD=2026-12a`. |
-| Google write code | Kept, walled off from Marketing, and enforced by a test. |
+| Google write code | Kept, walled off from Marketing, and enforced by a test. Superseded on December 18, 2026: reached only through `marketingExecution.ts` (see 02-execution.md). |
 | Meta | The adapter is built (read-only, unverified), with a manual and CSV fallback that works today. |
 | Research | Reuse research briefs. Use the company's own records. Use Meta Ad Library longevity, clearly labeled. Use Google keyword ideas, Google reviews, a website and booking-page check, and Owner uploads. |
 | Approval | Owners and Managers approve campaigns and content. Office can read. |
@@ -242,7 +245,8 @@ settings. 512 KB and 500 rows at most.
 - Research: `convex/marketingResearch.ts`, `convex/lib/marketing/siteCheck.ts`, and the `marketing_keywords` executor in `convex/googleExecutors.ts`
 - Meta lead files: `convex/marketingLeads.ts`, `convex/lib/marketing/leads.ts`
 - Screens: a campaign's reviews (`reviews.tsx`), research in Marketing Setup (`research.tsx`), lead import (`leads.tsx`)
-- The wall around Google's write code: `convex/marketingReadOnly.test.ts`
+- Publishing, paid steps and the ad-spend authorization: `docs/marketing/02-execution.md`, `convex/marketingExecution.ts`, `convex/marketingSpend.ts`, `convex/marketingPublishing.ts`, `convex/lib/marketing/execution.ts`
+- The boundaries around write code: `convex/marketingBoundaries.test.ts`
 - Visual check and screenshots: `tests/visual/marketing.mjs`, `docs/screenshots/marketing/`
 - What was delivered, what is unverified and how to switch it on: `docs/marketing/01-handoff.md`
 - Tests: `convex/marketing.test.ts` (workspace, mocked writer), `convex/lib/marketing/marketing.test.ts` (pure rules), `convex/marketingResults.test.ts` and `convex/lib/marketing/reporting.test.ts` (reporting against fake Google and Meta; mocked, not live), `convex/marketingLearning.test.ts` and `convex/lib/marketing/learningRules.test.ts` (reviews, research, lead files; fake sites and fake Google; mocked, not live)

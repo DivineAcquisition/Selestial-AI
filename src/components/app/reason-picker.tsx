@@ -108,8 +108,8 @@ export function ReasonPicker({
                 setRemember(false);
               }}
               className={cn(
-                "inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-brand-500/50",
-                on ? "border-brand-500 bg-brand-500/[0.08] text-strong" : "border-border bg-background text-muted-foreground hover:border-brand-500/40 hover:text-strong",
+                "inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-brand-500/50",
+                on ? "border-brand-500 bg-brand-subtle text-strong" : "border-border bg-background text-muted-foreground hover:border-brand-500/40 hover:text-strong",
                 reason.suggested && !on ? "border-dashed border-brand-500/40" : null,
               )}
             >

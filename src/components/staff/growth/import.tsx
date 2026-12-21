@@ -144,8 +144,8 @@ function Review({ importId }: { importId: Id<"growthImports"> }) {
         <StatTile label="Can't be added" value={data.state === "mapping" ? "—" : data.counts.invalid} tone={data.counts.invalid ? "danger" : "neutral"} />
       </div>
       {editable ? (
-        <Panel title="2. Map the columns">
-          <div className="grid gap-3 p-4">
+        <Panel flush title="2. Map the columns">
+          <div className="grid gap-3 p-4 sm:p-5">
             <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
               {data.headers.map((h) => (
                 <label key={h} className="grid gap-1 text-sm">

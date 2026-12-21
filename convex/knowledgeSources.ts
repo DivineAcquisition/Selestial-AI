@@ -28,6 +28,8 @@ import { byMember, recordEvent } from "./lib/events";
 import { detectFormat, ExtractError, extractLocal, MAX_PDF_PAGES, MAX_RECORDING_BYTES, MAX_SOURCE_BYTES, MAX_RECORDING_SECONDS, minuteBlocks, pageBlocks, pdfPageCount, recordingType, splitSections } from "./lib/knowledge/extract";
 import { organize, ORGANIZE_MAX_PARTS, ORGANIZE_PART_CHARS, readDocument, type DocumentFile, type DraftEntry } from "./lib/knowledge/model";
 import { policyFindings } from "./lib/knowledge/policy";
+import { isTable, splitTable } from "./lib/knowledge/table";
+import { approveTrusted } from "./lib/knowledge/trust";
 import { EXTRACTION_METHODS, SOURCE_GONE, type ExtractionMethod, type HoldReason, type SourceStatus } from "./lib/knowledge/schema";
 import { closeReviews, collectionFor, createEntry, ensureWorkspace, holdEntry, LIMITS, openReview, rebuildPassages, saveDraft, submitDraft, versionOf } from "./lib/knowledge/store";
 import { isManager } from "./lib/roles";
@@ -773,6 +775,8 @@ export const draft = managerMutation({
     if (args.how === "plain") {
       await settleGoAhead(ctx, source, { resolution: "Split into drafts without Selestial.", by: ctx.member._id, needs: ["drafting"] });
       const made = await applyPlain(ctx, source, extraction, { memberId: ctx.member._id });
+      // From a trusted Google source, the drafts go live now, as its later changes will.
+      await approveTrusted(ctx, source);
       return { ok: true as const, made, charged: 0 };
     }
     const opened = await openExecution(ctx, {
@@ -842,18 +846,27 @@ async function placeDraft(
   return "new";
 }
 
+/**
+ * What a reading splits into, without Selestial: one section per top heading (per sheet, for a spreadsheet). A sheet
+ * becomes a reference entry, and one too long for an entry is split between rows into numbered parts.
+ */
+export function plainSections(text: string, label: string): { title: string; body: string; kind?: Doc<"knowledgeEntries">["kind"] }[] {
+  return splitSections(text, label.replace(/\.[a-z0-9]{1,6}$/i, "")).flatMap((section) => (isTable(section.body) ? splitTable(section).map((part) => ({ ...part, kind: "reference" as const })) : [section]));
+}
+
 /** Splits what was read at its headings into drafts, free. Sections that match an entry from this source update it. */
 export async function applyPlain(ctx: MutationCtx, source: Doc<"knowledgeSources">, extraction: Doc<"knowledgeExtractions">, by: { memberId?: Id<"members"> }): Promise<number> {
   await ensureWorkspace(ctx, source.companyId);
   const collection = source.collectionId ? await ctx.db.get(source.collectionId) : null;
   const target = collection && collection.archivedAt === undefined ? collection : await firstCollection(ctx, source.companyId);
-  const sections = splitSections(extraction.text ?? "", source.label.replace(/\.[a-z0-9]{1,6}$/i, ""));
+  const sections = plainSections(extraction.text ?? "", source.label);
   const existing = await fromSourceByTitle(ctx, source);
   let made = 0;
   for (const section of sections) {
     const outcome = await placeDraft(ctx, source, existing, {
       title: section.title,
       body: section.body,
+      kind: section.kind,
       collectionId: target._id,
       author: by.memberId ? { kind: "member", memberId: by.memberId } : { kind: "source", sourceId: source._id },
       provenance: { sourceId: source._id, extractionId: extraction._id, revision: extraction.revision },
@@ -1007,6 +1020,7 @@ export const organizeDone = internalMutation({
     if (args.cut) warnings.push("The text was long, so only its first part was drafted. Split the file to draft the rest.");
     for (const item of args.leftOut.slice(0, 10)) warnings.push(`Left out: ${item.what.slice(0, 120)} (${item.why.slice(0, 120)})`);
     await ctx.db.patch(extraction._id, { drafting: false, drafted: "selestial", warnings: warnings.slice(0, 40), updatedAt: Date.now() });
+    await approveTrusted(ctx, source);
     await recordEvent(ctx, { companyId: extraction.companyId, type: "knowledge.source_synced", actor: { kind: "system" }, subject: { table: "knowledgeSources", id: source._id }, data: { drafts: args.entries.length } });
     return null;
   },

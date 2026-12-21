@@ -1,5 +1,23 @@
 # Plans, credits and billing
 
+## Prices today (December 18, 2026)
+
+The Owner's December 2026 repricing (Scenario B, with the Owner's December 17 choices for Operate's credits and the
+early-user price; docs/economics/08-pricing-recommendations.md). Launch and Operate went live in Autumn on December 17,
+Recruiter and Expand on December 18.
+
+| Plan | Price a month | Credits a month | Autumn plan id |
+| --- | --- | --- | --- |
+| Recruiter Free | $0 | 150 | `recruiter_free` |
+| Recruiter | $49 (was $39) | 500 (was 650) | `recruiter` |
+| Recruiter, first month | $39 (was $29), then $49 | 500 | `recruiter_intro` |
+| Launch | $149 (was $129), no discount | 1,500 | `essentials` |
+| Operate | $349 (was $299) | 5,000 | `operate` |
+| Operate, early-user (25 places) | $199 for 12 months, then $349 | 5,000 | `operate_early` |
+| Expand (internal, not on sale) | $699 (was $499) | 7,500 (was 10,000) | `expand` |
+
+The rest of this page was written earlier and quotes the prices of its day.
+
 Selestial sells two monthly plans, **Operate ($299)** and **Expand ($499)**, through
 [Autumn](https://docs.useautumn.com), with Stripe as Autumn's payment layer. Autumn is the authority on
 which plan a company has and how many credits it holds. Selestial keeps the mapping and a read-only copy
@@ -11,6 +29,7 @@ The code is in `convex/lib/billing/` and `convex/billing.ts`. The Owner's screen
 
 The December 8, 2026 audit (what works, what is blocked, open questions, live cutover) is [08-audit-2026-12.md](08-audit-2026-12.md).
 Payments inside Selestial (billing workspace, checkout, disputes, automatic top-ups, receipts, Staff › Finance, the sandbox check) are in [11-native-billing.md](11-native-billing.md).
+Buying AI credits in place (the checkout dialog, its states, how a payment is matched to its purchase, the transaction inventory and what is unverified) is in [15-in-app-checkout.md](15-in-app-checkout.md).
 
 Messaging (texts and business email, paid from a prepaid messaging balance) is described in
 [03-messaging-billing.md](03-messaging-billing.md), with the phase 1 audit in [02-messaging-audit.md](02-messaging-audit.md).
@@ -327,7 +346,11 @@ environment (`billingAccounts.env`), so sandbox data never counts in production.
 - **Creative Studio's monthly caps** are now a provider-cost ceiling (150 images, 15 videos), with credits
   as the main limit.
 
-## Holiday offer (until January 31, 2027)
+## Holiday offer (ended December 18, 2026)
+
+**Ended early by the Owner on December 18, 2026, with the Operate trial it was built on** (see
+10-self-serve-starts.md). Every plan now starts with a card on file and a $1.00 hold, and is charged from day one.
+What follows is the record of how it ran from December 11.
 
 The Owner's decision of December 11, 2026 (`HOLIDAY_OFFER` in `convex/lib/billing/catalog.ts`). Until January 31,
 2027 at 11:59 PM Central (February 1, 06:00 UTC):
@@ -349,7 +372,7 @@ change needed. `HOLIDAY_OFFER=off` ends it sooner.
 ## Early-user offer
 
 The Owner's terms of November 22, 2026: **$199 a month for the first 12 months, for the first 25 companies
-whose first plan payment succeeds, then $299.** No trial, except during the holiday offer below. Code: `convex/lib/billing/earlyOffer.ts` (the rule),
+whose first plan payment succeeds, then $299.** No trial (the holiday offer below, the only exception, ended December 18, 2026). Code: `convex/lib/billing/earlyOffer.ts` (the rule),
 `convex/earlyOffer.ts` (sweep, month-12 move, Owner and staff views).
 
 **Why a separate plan, not a coupon.** Autumn rewards (coupons with `duration: { type: "months", length: 12 }`,

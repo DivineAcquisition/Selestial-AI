@@ -209,7 +209,7 @@ export function SalesOverviewScreen() {
         <OverviewPart id="sales-needs" title="Needs you" lead="Messages Sales is holding for your review, and opportunities whose next step is yours. Nothing here is sent until you say so." action={<Link href={`${SALES_PATH}/pipeline`} className="text-xs font-medium text-brand-300 underline-offset-4 hover:underline">Open the pipeline</Link>}>
           <ReviewQueue onOpen={open} />
           {overview.attention.length === 0 ? (
-            <EmptyState title="No opportunity is waiting on a person." />
+            <EmptyState caughtUp title="No opportunity is waiting on a person." />
           ) : (
             <ul className="grid gap-2 lg:grid-cols-2">
               {overview.attention.map((card) => (

@@ -85,7 +85,7 @@ function HealthPanel({ health }: { health: Health }) {
   return (
     // min-w-0: the wide event table scrolls inside its panel instead of widening the page on a phone.
     <div className="grid min-w-0 gap-4 [&>*]:min-w-0">
-      <Panel title="Meta delivery">
+      <Panel flush title="Meta delivery">
         <div className="grid gap-4 px-4 py-4 sm:px-5">
           <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
             <Fact label="Delivery" value={health.delivering ? (health.testMode ? "On (Test Events)" : "On") : "Off"} ok={health.delivering} />
@@ -204,7 +204,7 @@ function FunnelPanel({ funnel, month, onMonth }: { funnel: Funnel; month: string
   const a = funnel.appointments;
   const cost = (cents: number | null) => (cents === null ? (funnel.spend ? "—" : "Enter spend") : money(cents, funnel.spend?.currency ?? "usd"));
   return (
-    <Panel title="Campaign funnel" className="mt-4">
+    <Panel flush title="Campaign funnel" className="mt-4">
       <div className="grid gap-4 px-4 py-4 sm:px-5">
         <div className="flex flex-wrap items-end gap-3">
           <label className="grid gap-1 text-xs text-muted-foreground">
@@ -288,7 +288,7 @@ function FunnelPanel({ funnel, month, onMonth }: { funnel: Funnel; month: string
 
 function ReportPanel({ report }: { report: FunctionReturnType<typeof api.acquisition.report> }) {
   return (
-    <Panel title={`New paying companies · last ${report.days} days`} className="mt-4">
+    <Panel flush title={`New paying companies · last ${report.days} days`} className="mt-4">
       <div className="grid gap-4 px-4 py-4 sm:px-5">
         <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
           <Fact label="New paying companies" value={String(report.newPayingCompanies)} ok={null} />

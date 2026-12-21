@@ -1,8 +1,10 @@
 "use client";
 
+import { Menu } from "@base-ui/react/menu";
 import { forwardRef } from "react";
 
-import { Clock, Search, SparklesIcon, TriangleAlert } from "@/components/icons";
+import { Check, ChevronDown, Clock, Search, SparklesIcon, TriangleAlert } from "@/components/icons";
+import { overlayCollisionPadding } from "@/components/ui/selection/tokens";
 import { cn } from "@/lib/utils";
 
 import { avatarTone, initials, phone, shortAgo, waited, type Overview, type Row, type View } from "./shared";
@@ -10,55 +12,58 @@ import { avatarTone, initials, phone, shortAgo, waited, type Overview, type Row,
 /** Views whose count is a call to act: shown loud. The rest are places to look. */
 const LOUD: ReadonlySet<View> = new Set(["needs_you", "review"]);
 
-/** The views, as a vertical rail on a wide screen and a row of chips above the list on a narrow one. */
-export function ViewRail({ views, counts, view, onView, layout }: { views: Overview["views"]; counts: Overview["counts"]; view: View; onView: (view: View) => void; layout: "rail" | "chips" }) {
-  if (layout === "chips") {
-    return (
-      <nav aria-label="Inbox views" className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 [scrollbar-width:none]">
-        {views.map(({ view: id, label }) => (
-          <button
-            key={id}
-            type="button"
-            onClick={() => onView(id)}
-            aria-current={id === view ? "page" : undefined}
-            className={cn(
-              "inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-brand-500",
-              id === view ? "border-brand-500/50 bg-brand-500/10 text-strong" : "border-border bg-card text-muted-foreground hover:text-strong",
-            )}
-          >
-            {label}
-            <Count n={counts[id]} loud={LOUD.has(id)} active={id === view} />
-          </button>
-        ))}
-      </nav>
-    );
-  }
+/**
+ * The queue being read, with its count, above the search. Every view is one keyboard-operable menu away (arrow keys,
+ * Enter, Escape), in the same order and with the same counts as before; there is no column of views to take width
+ * from the conversation. While a search is typed the list is every view's, and the trigger says so.
+ */
+export function QueueMenu({ views, counts, view, onView, searching }: { views: Overview["views"]; counts: Overview["counts"]; view: View; onView: (view: View) => void; searching: boolean }) {
+  const label = views.find((v) => v.view === view)?.label ?? "Conversations";
   return (
-    <nav aria-label="Inbox views" className="grid content-start gap-0.5">
-      {views.map(({ view: id, label }) => (
-        <button
-          key={id}
-          type="button"
-          onClick={() => onView(id)}
-          aria-current={id === view ? "page" : undefined}
-          className={cn(
-            "flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm transition-colors focus-visible:outline-2 focus-visible:outline-brand-500",
-            id === view ? "bg-brand-500/10 font-medium text-strong" : "text-muted-foreground hover:bg-muted hover:text-strong",
-            (id === "snoozed" || id === "done") && "mt-0",
-            id === "snoozed" && "mt-3",
-          )}
-        >
-          <span className="truncate">{label}</span>
-          <Count n={counts[id]} loud={LOUD.has(id)} active={id === view} />
-        </button>
-      ))}
-    </nav>
+    <Menu.Root>
+      <Menu.Trigger
+        aria-label={searching ? `Search results across every view. Views: ${label} chosen` : `View: ${label}, ${counts[view]} conversation${counts[view] === 1 ? "" : "s"}. Choose another view`}
+        className="group inline-flex h-8 min-w-0 max-w-full items-center gap-1.5 rounded-lg px-2 text-left text-sm font-semibold text-strong transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-brand-500/60 data-[popup-open]:bg-muted"
+      >
+        <span className="truncate">{searching ? "Search: every view" : label}</span>
+        {!searching ? <Count n={counts[view]} loud={LOUD.has(view)} active /> : null}
+        <ChevronDown aria-hidden className="size-4 shrink-0 text-muted-foreground transition-transform duration-150 group-data-[popup-open]:rotate-180 motion-reduce:transition-none" />
+      </Menu.Trigger>
+      <Menu.Portal>
+        <Menu.Positioner side="bottom" align="start" sideOffset={4} collisionPadding={overlayCollisionPadding()} className="z-popover">
+          <Menu.Popup className="min-w-56 origin-[var(--transform-origin)] rounded-xl border border-border bg-popover p-1 text-sm text-popover-foreground shadow-lg shadow-black/10 outline-none transition-[opacity,scale] duration-150 data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0 motion-reduce:transition-none">
+            <Menu.RadioGroup value={view} onValueChange={(next) => onView(next as View)}>
+              {views.map(({ view: id, label: words }) => (
+                <Menu.RadioItem
+                  key={id}
+                  value={id}
+                  closeOnClick
+                  className={cn(
+                    "flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-left outline-none data-[highlighted]:bg-muted",
+                    (id === "snoozed") && "mt-1 border-t border-border pt-2",
+                    id === view ? "font-medium text-strong" : "text-muted-foreground",
+                  )}
+                >
+                  <span className="grid size-4 shrink-0 place-items-center">
+                    <Menu.RadioItemIndicator>
+                      <Check aria-hidden className="size-3.5 text-brand-300" />
+                    </Menu.RadioItemIndicator>
+                  </span>
+                  <span className="flex-1 truncate">{words}</span>
+                  <Count n={counts[id]} loud={LOUD.has(id)} active={id === view} />
+                </Menu.RadioItem>
+              ))}
+            </Menu.RadioGroup>
+          </Menu.Popup>
+        </Menu.Positioner>
+      </Menu.Portal>
+    </Menu.Root>
   );
 }
 
 function Count({ n, loud, active }: { n: number; loud: boolean; active: boolean }) {
   if (!n) return null;
-  return <span className={cn("min-w-5 rounded-full px-1.5 text-center text-2xs leading-5 tabular-nums", loud ? "bg-brand-500 text-white" : active ? "bg-brand-500/15 text-strong" : "bg-muted text-muted-foreground")}>{n > 99 ? "99+" : n}</span>;
+  return <span className={cn("min-w-5 shrink-0 rounded-full px-1.5 text-center text-2xs leading-5 font-medium tabular-nums", loud ? "bg-brand-500 text-white" : active ? "bg-brand-500/15 text-strong" : "bg-muted text-muted-foreground")}>{n > 99 ? "99+" : n}</span>;
 }
 
 export function SearchBox({ value, onChange }: { value: string; onChange: (value: string) => void }) {
@@ -72,17 +77,63 @@ export function SearchBox({ value, onChange }: { value: string; onChange: (value
         value={value}
         onChange={(event) => onChange(event.target.value)}
         placeholder="Search names, numbers, words"
-        className="h-9 w-full rounded-lg border border-field bg-(--field-bg) ps-8 pe-8 text-base sm:text-sm text-strong placeholder:text-placeholder focus-visible:border-brand-500/60 focus-visible:outline-2 focus-visible:outline-brand-500/30"
+        className="h-9 w-full rounded-lg border border-transparent bg-(--inbox-fill) ps-8 pe-8 text-base text-strong transition-colors duration-150 placeholder:text-muted-foreground hover:border-field focus-visible:border-brand-500/60 focus-visible:bg-card focus-visible:outline-2 focus-visible:outline-brand-500/25 motion-reduce:transition-none sm:text-[13px]"
       />
-      <kbd className="pointer-events-none absolute end-2 top-1/2 hidden -translate-y-1/2 rounded border border-border px-1 text-2xs text-muted-foreground sm:block">/</kbd>
+      <kbd className="pointer-events-none absolute end-2 top-1/2 hidden -translate-y-1/2 rounded border border-border bg-card px-1 text-2xs text-muted-foreground sm:block">/</kbd>
     </label>
   );
 }
 
-/** One conversation in the list: who, the last words, and what it is waiting for. */
-export const ConversationRow = forwardRef<HTMLButtonElement, { row: Row; selected: boolean; now: number; onOpen: () => void }>(function ConversationRow({ row, selected, now, onOpen }, ref) {
+type Reason = { label: string; tone: keyof typeof CHIP_TONES; icon?: "clock" | "alert" | "draft" };
+
+/**
+ * The one thing a row leads with, in a fixed order: what stops sending, then a text that didn't go, then an agent's
+ * draft to OK, then a mention, then a person waiting. The rest is in the row's spoken description, the open
+ * conversation and its details; the composer still names every send restriction.
+ */
+export function rowReason(row: Row, now: number): Reason | null {
+  if (row.optedOut) return { label: "Opted out", tone: "bad" };
+  if (row.blocked) return { label: "Can’t send", tone: "warning", icon: "alert" };
+  if (row.preview && "failed" in row.preview && row.preview.failed) return { label: "Not delivered", tone: "bad", icon: "alert" };
+  if (row.drafts > 0) return { label: row.drafts === 1 ? "Draft to OK" : `${row.drafts} drafts to OK`, tone: "brand", icon: "draft" };
+  if (row.mentionsMe) return { label: "@ you", tone: "brand" };
+  if (row.waitingSince !== null && !row.done) return { label: `Waiting ${waited(row.waitingSince, now)}`, tone: now - row.waitingSince > 15 * 60_000 ? "warning" : "neutral", icon: "clock" };
+  return null;
+}
+
+/** Who answers a row, in a word, as the list query says it (no agent or role it doesn't name). */
+function ownerOf(row: Row): string {
+  if (row.ownerIsMe) return "You";
+  if (row.owner === "agents") return row.agentsPaused ? "Agents paused" : "Agents";
+  if (row.owner === "external") return "Quo";
+  if (row.owner === "review") return "Needs review";
+  return row.ownerWords;
+}
+
+/** Everything a row knows, said once for a screen reader: the visible row shows only the leading reason. */
+function describe(row: Row, now: number): string {
+  const parts: string[] = [];
+  if (row.unread) parts.push("unread");
+  if (row.optedOut) parts.push("opted out");
+  if (row.blocked) parts.push(`can’t send: ${row.blocked}`);
+  if (row.preview && "failed" in row.preview && row.preview.failed) parts.push("last text not delivered");
+  if (row.drafts > 0) parts.push(row.drafts === 1 ? "an agent draft to OK" : `${row.drafts} agent drafts to OK`);
+  if (row.mentionsMe) parts.push("you were mentioned");
+  if (row.waitingSince !== null && !row.done) parts.push(`waiting ${waited(row.waitingSince, now)}`);
+  if (row.snoozedUntil) parts.push("snoozed");
+  parts.push(`answered by ${ownerOf(row)}`);
+  if (row.here.length) parts.push(`${row.here.map((h) => h.name).join(", ")} ${row.here.length === 1 ? "has" : "have"} it open`);
+  return parts.join(", ");
+}
+
+/**
+ * One conversation in the list: who, when, the last words, and the one reason it may need a person. Unread, selected
+ * and waiting are separate marks (a dot and weight, a fill, a chip), so any of them can show with the others.
+ */
+export const ConversationRow = forwardRef<HTMLButtonElement, { row: Row; selected: boolean; now: number; onOpen: () => void; implicit?: boolean }>(function ConversationRow({ row, selected, now, onOpen, implicit = false }, ref) {
   const typing = row.here.find((h) => h.typing);
-  const late = row.waitingSince !== null && now - row.waitingSince > 15 * 60_000;
+  const reason = rowReason(row, now);
+  const failed = row.preview && "failed" in row.preview && row.preview.failed;
   return (
     <button
       ref={ref}
@@ -90,58 +141,43 @@ export const ConversationRow = forwardRef<HTMLButtonElement, { row: Row; selecte
       onClick={onOpen}
       aria-current={selected ? "true" : undefined}
       data-conversation={row.conversationId}
+      data-unread={row.unread || undefined}
       className={cn(
-        "group relative grid w-full grid-cols-[auto_1fr] gap-x-3 rounded-xl px-3 py-2.5 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-brand-500/50",
-        selected ? "bg-brand-500/[0.08] ring-1 ring-brand-500/25" : "hover:bg-muted/70",
+        "group relative grid min-h-(--density-inbox-row) w-full grid-cols-[auto_minmax(0,1fr)] content-center gap-x-3 rounded-lg px-2.5 py-2.5 text-left outline-none transition-colors duration-(--duration-fast) ease-standard focus-visible:ring-2 focus-visible:ring-brand-500/60 motion-reduce:transition-none",
+        // Chosen: Soft Lavender, the one selected colour; hover is neutral. On a phone with none open, none is.
+        selected ? (implicit ? "hover:bg-(--inbox-hover) @3xl/main:bg-(--inbox-selected)" : "bg-(--inbox-selected)") : "hover:bg-(--inbox-hover)",
       )}
     >
-      {row.unread ? <span aria-hidden className="absolute start-1 top-1/2 size-1.5 -translate-y-1/2 rounded-full bg-brand-500" /> : null}
       <Avatar name={row.known ? row.name : ""} seed={row.address} here={row.here.length > 0} />
       <span className="min-w-0">
         <span className="flex items-baseline justify-between gap-2">
-          <span className={cn("truncate text-sm text-strong", row.unread ? "font-semibold" : "font-medium")}>
-            {row.known ? row.name : phone(row.address)}
-            {row.unread ? <span className="sr-only"> (unread)</span> : null}
+          <span className={cn("flex min-w-0 items-center gap-1.5 text-sm leading-5 text-strong", row.unread ? "font-semibold" : "font-medium")}>
+            {row.unread ? <span aria-hidden className="size-2 shrink-0 rounded-full bg-brand-500" /> : null}
+            <span className="truncate">{row.known ? row.name : phone(row.address)}</span>
           </span>
-          <span className={cn("shrink-0 text-2xs tabular-nums", row.unread ? "font-medium text-brand-300" : "text-muted-foreground")}>{shortAgo(row.lastAt, now)}</span>
+          <span data-row-time className={cn("shrink-0 type-meta", row.unread ? "font-semibold text-strong" : "text-fg-tertiary")}>{shortAgo(row.lastAt, now)}</span>
         </span>
-        <span className="mt-0.5 block truncate text-xs text-muted-foreground">
+        <span className={cn("mt-0.5 block truncate text-xs", row.unread ? "text-strong/80" : "text-muted-foreground")}>
           {typing ? (
             <span className="italic text-brand-300">{typing.name} is typing…</span>
           ) : row.preview ? (
             <>
-              {row.preview.direction === "out" ? <span className={cn("me-1", "failed" in row.preview && row.preview.failed ? "text-destructive-foreground" : "")}>{"failed" in row.preview && row.preview.failed ? "Not delivered:" : "You:"}</span> : null}
+              {row.preview.direction === "out" ? <span className={cn("me-1", failed ? "font-medium text-destructive-foreground" : "")}>{failed ? "Not delivered:" : "You:"}</span> : null}
               {row.preview.text || "Photo"}
             </>
           ) : (
             "No texts yet"
           )}
         </span>
-        <span className="mt-1.5 flex flex-wrap items-center gap-1">
-          {row.waitingSince !== null && !row.done ? (
-            <Chip tone={late ? "warning" : "neutral"}>
-              <Clock aria-hidden className="size-3" />
-              Waiting {waited(row.waitingSince, now)}
+        {reason ? (
+          <span className="mt-1 flex items-center gap-1.5" aria-hidden>
+            <Chip tone={reason.tone}>
+              {reason.icon === "clock" ? <Clock aria-hidden className="size-3" /> : reason.icon === "alert" ? <TriangleAlert aria-hidden className="size-3" /> : reason.icon === "draft" ? <SparklesIcon aria-hidden className="size-3" /> : null}
+              {reason.label}
             </Chip>
-          ) : null}
-          {row.drafts > 0 ? (
-            <Chip tone="brand">
-              <SparklesIcon aria-hidden className="size-3" />
-              {row.drafts === 1 ? "Draft to OK" : `${row.drafts} drafts to OK`}
-            </Chip>
-          ) : null}
-          {row.mentionsMe ? <Chip tone="brand">@ you</Chip> : null}
-          <Chip tone={row.owner === "review" ? "warning" : "neutral"}>{row.ownerIsMe ? "You" : row.owner === "agents" ? (row.agentsPaused ? "Agents paused" : "Agents") : row.owner === "external" ? "Quo" : row.owner === "review" ? "Needs review" : row.ownerWords}</Chip>
-          {row.snoozedUntil ? <Chip tone="neutral">Snoozed</Chip> : null}
-          {row.optedOut ? <Chip tone="bad">Opted out</Chip> : null}
-          {row.blocked ? (
-            <Chip tone="warning">
-              <TriangleAlert aria-hidden className="size-3" />
-              <span className="sr-only">{row.blocked}</span>
-              Can&apos;t send
-            </Chip>
-          ) : null}
-        </span>
+          </span>
+        ) : null}
+        <span className="sr-only">{`, ${describe(row, now)}`}</span>
       </span>
     </button>
   );
@@ -161,7 +197,7 @@ export function Chip({ tone, children, className }: { tone: keyof typeof CHIP_TO
 
 export function Avatar({ name, seed, here, size = "md" }: { name: string; seed: string; here?: boolean; size?: "sm" | "md" | "lg" }) {
   return (
-    <span className={cn("relative grid shrink-0 place-items-center rounded-full font-semibold", avatarTone(seed), size === "sm" ? "size-6 text-2xs" : size === "lg" ? "size-11 text-sm" : "size-9 text-xs")} aria-hidden>
+    <span className={cn("relative grid shrink-0 place-items-center rounded-full font-semibold", avatarTone(seed), size === "sm" ? "size-6 text-2xs" : size === "lg" ? "size-12 text-sm" : "size-[2.375rem] text-xs")} aria-hidden>
       {name ? initials(name) : "#"}
       {here ? <span className="absolute -end-0.5 -bottom-0.5 size-2.5 rounded-full border-2 border-card bg-success" /> : null}
     </span>

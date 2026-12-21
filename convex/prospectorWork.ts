@@ -32,7 +32,9 @@ import { openCharge, recordProviderCost, releaseStale, settleCharge } from "./li
 import { choosePerson, eligibility, mapVerification, needsVerification, originOf, roleFromTitle, rolesFor, splitName, titlesFor } from "./lib/prospector/contacts";
 import { checkFit, domainOf, knownRecords, nameKeyOf, WEBMAIL, type Verdict } from "./lib/prospector/fit";
 import { mailboxView, outreachMailboxOf } from "./lib/prospector/mailbox";
-import { openSequenceOf, prepareFirstEmail } from "./lib/prospector/outreach";
+import { openSequenceOf, prepareFirstEmail, type Prepared } from "./lib/prospector/outreach";
+import { activeRateCard, priceOf } from "./lib/billing/rateCards";
+import { approvalCurrent, judge, prepareCampaignEmail } from "./lib/prospector/campaigns";
 import { apolloDiscover, apolloEnrichCompany, apolloPeople, apolloSelestialAuth, apolloToken, type ApolloAuth } from "./lib/prospector/providers/apollo";
 import { dataAxleDiscover } from "./lib/prospector/providers/dataAxle";
 import { hunterDiscover, hunterDomainSearch, hunterEmailFinder, hunterEnrichCompany, hunterPersonEnrich, hunterVerify } from "./lib/prospector/providers/hunter";
@@ -43,7 +45,7 @@ import { readSite, type SiteRead } from "./lib/prospector/research";
 import { finishRun, leaseRun, LEASE_MS, MAX_ATTEMPTS, nextAttemptAfter, withStep } from "./lib/prospector/runs";
 import { stateCode } from "./lib/prospector/schedule";
 import { monthOf, settingsOf } from "./lib/prospector/settings";
-import { isSegment, PROGRESS_WORDS, providerStateValidator, providerValidator, SEGMENT_DEFS, VERIFICATION_TTL_DAYS, type ProgressKey, type Provider, type Role } from "./lib/prospector/spec";
+import { GENERAL_RELEASE_AT, isSegment, PROGRESS_WORDS, providerStateValidator, providerValidator, SEGMENT_DEFS, VERIFICATION_TTL_DAYS, type ProgressKey, type Provider, type Role } from "./lib/prospector/spec";
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -171,6 +173,11 @@ export const plan = internalMutation({
     const settings = await settingsOf(ctx, run.companyId);
     if (!company || !settings) {
       await finishRun(ctx, run._id, { status: "cancelled", result: "Prospector is no longer set up for this company." });
+      return null;
+    }
+    // A batch queued before the general release never resumes on its own (lib/prospector/spec.ts GENERAL_RELEASE_AT).
+    if (run.queuedAt < GENERAL_RELEASE_AT) {
+      await finishRun(ctx, run._id, { status: "cancelled", result: "This batch was queued before Prospector's general release, so it was not resumed. Start a new batch from the Overview." });
       return null;
     }
     const state = agentState(company, settings);
@@ -479,7 +486,18 @@ async function prepareStep(ctx: MutationCtx, run: Run, company: Doc<"companies">
       await ctx.db.patch(org._id, { stage: "researched", doneStep: "verify", nextAction: suppressed ? SUPPRESSED : "The address is no longer verified; it is checked again first.", updatedAt: now });
       continue;
     }
-    const prepared = await prepareFirstEmail(ctx, { company, settings, org, contact, now });
+    // Campaigns (docs/prospector/05-campaigns.md): once a company uses them, or for a search started for one, a first
+    // email is prepared only for a business enrolled in an active campaign whose approval covers its current version.
+    let prepared: Prepared;
+    if (settings.campaignsAt !== undefined || run.campaignId !== undefined) {
+      const enrolled = await campaignEnrollment(ctx, run, company, org, now);
+      if (!enrolled) {
+        await ctx.db.patch(org._id, { doneStep: "prepare", nextAction: "Ready. Choose it in a campaign to email it.", updatedAt: now });
+        continue;
+      }
+      prepared = await prepareCampaignEmail(ctx, { company, settings, campaign: enrolled.campaign, org, contact, now });
+      await ctx.db.patch(enrolled.enrollment._id, prepared.kind === "held" ? { reason: prepared.words.slice(0, 200), updatedAt: now } : { sequenceId: prepared.sequenceId, reason: undefined, updatedAt: now });
+    } else prepared = await prepareFirstEmail(ctx, { company, settings, org, contact, now });
     if (prepared.kind === "held") await ctx.db.patch(org._id, { doneStep: "prepare", nextAction: prepared.words.slice(0, 200), updatedAt: now });
     else {
       await ctx.db.patch(org._id, { doneStep: "prepare", updatedAt: now });
@@ -487,6 +505,34 @@ async function prepareStep(ctx: MutationCtx, run: Run, company: Doc<"companies">
     }
   }
   return { kind: "continue" };
+}
+
+/**
+ * The campaign enrollment a ready business is prepared under, if any: one a person made, or, for a search the Owner
+ * set to "Keep finding matches", one made now inside the campaign's current approval and total. Never otherwise.
+ */
+async function campaignEnrollment(ctx: MutationCtx, run: Run, company: Doc<"companies">, org: Org, now: number): Promise<{ campaign: Doc<"prospectorCampaigns">; enrollment: Doc<"prospectorEnrollments"> } | null> {
+  const rows = await ctx.db
+    .query("prospectorEnrollments")
+    .withIndex("by_company_org", (q) => q.eq("companyId", company._id).eq("organizationId", org._id))
+    .take(10);
+  for (const row of rows) {
+    if (row.state !== "enrolled" || row.sequenceId) continue;
+    const campaign = await ctx.db.get(row.campaignId);
+    if (campaign && campaign.status === "active" && approvalCurrent(campaign)) return { campaign, enrollment: row };
+  }
+  if (!run.autoEnroll || !run.campaignId || rows.length) return null;
+  const campaign = await ctx.db.get(run.campaignId);
+  if (!campaign || campaign.status !== "active" || !approvalCurrent(campaign) || !campaign.keepFinding.on) return null;
+  const enrolled = await ctx.db
+    .query("prospectorEnrollments")
+    .withIndex("by_campaign_state", (q) => q.eq("campaignId", campaign._id).eq("state", "enrolled"))
+    .take(campaign.schedule.total + 1);
+  if (enrolled.length >= campaign.schedule.total) return null;
+  const verdict = await judge(ctx, campaign, org, null, now);
+  if (verdict.bucket !== "ready") return null;
+  const id = await ctx.db.insert("prospectorEnrollments", { companyId: company._id, campaignId: campaign._id, organizationId: org._id, state: "enrolled", auto: true, createdAt: now, updatedAt: now });
+  return { campaign, enrollment: (await ctx.db.get(id))! };
 }
 
 /** The last two steps mirror the outreach this batch prepared; the send path moves them on as emails go. */
@@ -706,6 +752,17 @@ export const openPaid = internalMutation({
     const company = run ? await ctx.db.get(run.companyId) : null;
     const settings = run ? await settingsOf(ctx, run.companyId) : null;
     if (!run || !company || !settings) return { ok: false, reason: "Prospector is no longer set up." };
+    // A search the Owner authorized with a credit ceiling stops at it, as at the monthly limit.
+    if (run.creditCeiling !== undefined) {
+      const receipts = await ctx.db
+        .query("prospectorReceipts")
+        .withIndex("by_run", (q) => q.eq("runId", run._id))
+        .take(2000);
+      const committed = receipts.filter((row) => row.key !== args.key).reduce((sum, row) => sum + row.credits + row.reservedCredits, 0);
+      const card = activeRateCard();
+      const price = card ? priceOf(card, args.task, 1) : null;
+      if (committed + (price ?? 0) > run.creditCeiling) return { ok: false, reason: `This search reached the ${run.creditCeiling} credits you authorized for it. Start another search to go further.` };
+    }
     const opened = await openCharge(ctx, {
       company,
       cap: settings.limits.monthlyCreditCap,

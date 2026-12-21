@@ -10,7 +10,7 @@ import { v } from "convex/values";
 import { literals } from "../statuses";
 import { PLAN_IDS, STORED_AGENT_IDS } from "./catalog";
 import { TASK_IDS } from "./rateCards";
-import { RETURN_PAGE_KEYS } from "./returns";
+import { CHECKOUT_ORIGINS, RETURN_PAGE_KEYS } from "./returns";
 import { addressValidator, detailsValidator, invoiceFields, methodValidator } from "./workspace";
 import { CANCEL_REASONS, OFFER_IDS, STAY_NEEDS } from "./retention";
 
@@ -137,7 +137,7 @@ export const billingTables = {
     /** Balance changes other than usage, as Autumn's ledger lists them: monthly grants, top-ups, plan changes, adjustments. */
     ledger: v.optional(v.array(v.object({ id: v.string(), at: v.number(), kind: v.string(), label: v.string(), change: v.union(v.number(), v.null()), after: v.union(v.number(), v.null()) }))),
     /** Recent invoices as Autumn lists them. Amounts in cents. */
-    invoices: v.array(v.object({ id: v.string(), status: v.string(), cents: v.number(), currency: v.string(), createdAt: v.number(), url: v.union(v.string(), v.null()), /** Autumn's plan ids on the invoice. Missing on rows stored before they were kept. */ planIds: v.optional(v.array(v.string())) })),
+    invoices: v.array(v.object({ id: v.string(), status: v.string(), cents: v.number(), currency: v.string(), createdAt: v.number(), url: v.union(v.string(), v.null()), /** Autumn's plan ids on the invoice. Missing on rows stored before they were kept. */ planIds: v.optional(v.array(v.string())), /** Stripe's invoice id, which the invoice center opens by. */ stripeId: v.optional(v.string()) })),
     syncedAt: v.number(),
     syncProblem: v.optional(v.string()),
     /** Stripe's customer under Autumn's, once the server found and checked it (convex/retention.ts). Never from a request. */
@@ -304,7 +304,13 @@ export const billingTables = {
     planId: v.optional(v.string()),
     quantity: v.optional(v.number()),
     memberId: v.id("members"),
-    stage: v.union(v.literal("previewing"), v.literal("awaiting_confirmation"), v.literal("submitting"), v.literal("done"), v.literal("payment_needed"), v.literal("failed")),
+    /**
+     * card_needed: confirmed, waiting for a card on file before the $1.00 check (convex/billingCardCheck.ts).
+     * checking_card: the $1.00 hold is being placed and released; the plan is attached only once it passes.
+     */
+    stage: v.union(v.literal("previewing"), v.literal("awaiting_confirmation"), v.literal("card_needed"), v.literal("checking_card"), v.literal("submitting"), v.literal("done"), v.literal("payment_needed"), v.literal("failed")),
+    /** The $1.00 card check this plan start waits on, or passed (convex/billingCardCheck.ts). */
+    cardCheckId: v.optional(v.id("billingCardChecks")),
     /** What Autumn says the change costs and when it takes effect. Amounts in cents. */
     preview: v.optional(
       v.object({
@@ -317,6 +323,10 @@ export const billingTables = {
         lines: v.array(v.object({ label: v.string(), cents: v.number() })),
         lostAgents: v.array(v.string()),
         lostFeatures: v.array(v.string()),
+        /** Before tax, in cents, when Autumn reported it. */
+        subtotalCents: v.optional(v.number()),
+        /** Tax in cents, only when Autumn's preview reported its tax calculation complete. Unset: not confirmed. */
+        taxCents: v.optional(v.number()),
       }),
     ),
     /** Where to send the Owner: Stripe Checkout, a payment page, or the billing portal. */
@@ -340,7 +350,7 @@ export const billingTables = {
      * when the Owner confirms, and the purchase is previewed again at the full price.
      */
     offer: v.optional(v.union(v.literal("early"), v.literal("recruiter_intro"), v.literal("recruiter_free"), v.literal("founding_partner"))),
-    /** Days of the card-required Operate trial sent with this purchase (lib/billing/catalog.ts OPERATE_TRIAL). Unset: no trial. */
+    /** Days of the Operate trial sent with this purchase. The trial was retired on December 18, 2026: kept for older purchases. */
     trialDays: v.optional(v.number()),
     /** A promotion this purchase was made under, e.g. "holiday-2026" (lib/billing/catalog.ts HOLIDAY_OFFER). Unset: none. */
     promo: v.optional(v.string()),
@@ -348,9 +358,32 @@ export const billingTables = {
     flowId: v.optional(v.id("cancelFlows")),
     /** The Selestial page the Owner returns to from a payment page (lib/billing/returns.ts). Unset: Plan & usage. */
     returnTo: v.optional(literals(RETURN_PAGE_KEYS)),
+    /** Where the Owner started this purchase, so the checkout returns them there (lib/billing/checkout.ts). */
+    origin: v.optional(literals(CHECKOUT_ORIGINS)),
+    /** Purchased credits Autumn showed granted when the Owner confirmed: the grant for this pack is counted from here. */
+    grantBaseline: v.optional(v.number()),
+    /** When Autumn's own paid invoice for this purchase was found (lib/billing/checkout.ts matchInvoices). */
+    paidAt: v.optional(v.number()),
+    /** When the grant it bought was seen: purchased credits, the messaging funds ledger row, or the plan on Autumn's record. */
+    fulfilledAt: v.optional(v.number()),
+    /** Paid invoices exist that it or an identical purchase could own, and nothing says which: left for support, never guessed. */
+    reconcile: v.optional(v.literal("ambiguous")),
+    /** The payment method shown when the Owner confirmed: brand and last four only. */
+    confirmedMethod: v.optional(v.object({ brand: v.string(), last4: v.string() })),
+    /** Checkout steps already counted (billing.checkout_* events), so a retry or a second tab never counts one twice. */
+    funnel: v.optional(v.array(v.string())),
+    /** The Owner chose to pay in Stripe's embedded form (no card on file): Autumn is asked for its Checkout Session, not a link. */
+    payInForm: v.optional(v.boolean()),
+    /**
+     * The Checkout Session Autumn created for it (lib/billing/checkoutForm.ts). The client secret is handed only to
+     * the Owner's checkout while the session is open, and is cleared once Stripe answers.
+     */
+    form: v.optional(v.object({ sessionId: v.string(), clientSecret: v.optional(v.string()), openedAt: v.number(), submittedAt: v.optional(v.number()), checks: v.optional(v.number()) })),
     createdAt: v.number(),
     updatedAt: v.number(),
-  }).index("by_company_created", ["companyId", "createdAt"]),
+  })
+    .index("by_company_created", ["companyId", "createdAt"])
+    .index("by_reconcile", ["reconcile", "updatedAt"]),
 
   /**
    * The Owner changing the card on file in Selestial's own page (convex/billingCardUpdate.ts): a SetupIntent on
@@ -358,29 +391,49 @@ export const billingTables = {
    * only while the form is open; the card is made the default only after Stripe itself says it was saved.
    */
   /**
-   * The $1.00 card check at the start of the Operate trial (convex/billingCardCheck.ts): one per trial purchase.
-   * A hold is placed on the saved card and released at once. A declined card ends the trial before anything is used.
+   * The $1.00 card check before a plan starts (convex/billingCardCheck.ts): one per plan purchase. A hold is placed on
+   * the card on file and released at once; the plan is attached only once it passes. Rows from before December 18, 2026
+   * were checks on Operate trials already running.
    */
   billingCardChecks: defineTable({
     companyId: v.id("companies"),
     env: envValidator,
-    /** The trial purchase this check is for. */
+    /** The plan purchase this check is for. */
     intentId: v.id("billingIntents"),
     stripeCustomerId: v.string(),
     status: v.union(
       v.literal("pending"), // waiting to place the hold (or to try again after Stripe was unreachable)
       v.literal("releasing"), // the hold was approved; releasing it
       v.literal("passed"), // approved and released
-      v.literal("declined"), // the card was declined; the trial is being ended
-      v.literal("trial_ended"), // declined, and Autumn ended the trial
-      v.literal("needs_authentication"), // the bank wants the Owner present (3-D Secure): the trial is kept
+      v.literal("declined"), // the card was declined: the plan is not started
+      v.literal("trial_ended"), // before December 18, 2026: declined, and Autumn ended the trial
+      v.literal("needs_authentication"), // the bank wants the Owner present (3-D Secure)
       v.literal("skipped"), // the saved payment method can't take a hold (a bank account), or there is none
-      v.literal("unverified"), // Stripe couldn't be reached after every try: the trial is kept
+      v.literal("unverified"), // Stripe couldn't be reached after every try
+      v.literal("authenticating"), // a new Recruiter start: the bank asked the Owner to approve the hold, on the page, now
     ),
     cents: v.number(),
     paymentIntentId: v.optional(v.string()),
     attempts: v.number(),
     problem: v.optional(v.string()),
+    /**
+     * A new Recruiter start (docs/recruiter/14-activation-repairs.md): the hold is placed with the Owner present, the bank
+     * may ask them to approve it on the page, and only an approved hold starts the plan (no "the first payment asks the
+     * bank" exception). Absent on older rows and on other plans.
+     */
+    strict: v.optional(v.boolean()),
+    /** The saved payment method the hold was placed on (a Stripe id, never card data). */
+    paymentMethodId: v.optional(v.string()),
+    /** The card on file when the check opened ("visa 4242 08/30"): a different card later means a new check. */
+    cardKey: v.optional(v.string()),
+    /** While `authenticating`: Stripe's client secret for the bank's step, shown only to the Owner, cleared after. */
+    clientSecret: v.optional(v.string()),
+    /** While `authenticating`: when the wait for the bank's approval ends and the hold is cancelled. */
+    authExpiresAt: v.optional(v.number()),
+    /** What became of the hold after the check: released, already released, or not confirmed yet (tried again later). */
+    releaseOutcome: v.optional(v.union(v.literal("released"), v.literal("already_released"), v.literal("unconfirmed"))),
+    releaseAttempts: v.optional(v.number()),
+    releasedAt: v.optional(v.number()),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
@@ -542,7 +595,7 @@ export const billingTables = {
     claimedAt: v.optional(v.number()),
     /** The subscription's start, as Autumn reported it; the 12 months count from here. */
     startedAt: v.optional(v.number()),
-    /** The end of the 12th month: the price is $299 from here. */
+    /** The end of the 12th month: the price is $349 from here. */
     offerEndsAt: v.optional(v.number()),
     /** The move to "operate" at the end of the 12th billing period: asked of Autumn, then seen on its record. */
     switchRequestedAt: v.optional(v.number()),
@@ -692,4 +745,7 @@ export const cancellationTables = {
     .index("by_env_accepted", ["env", "acceptedAt"]),
 };
 
-export const DEFAULT_CONTROLS = { alertPercents: [50, 80, 100], autoTopUp: { enabled: false } };
+/** Credit alert levels (the Owner's pricing brief, December 2026). Accounts still on the earlier default, never changed by an Owner, use these. */
+export const DEFAULT_ALERT_PERCENTS = [70, 85, 95, 100];
+export const EARLIER_DEFAULT_ALERT_PERCENTS = [50, 80, 100];
+export const DEFAULT_CONTROLS = { alertPercents: DEFAULT_ALERT_PERCENTS, autoTopUp: { enabled: false } };

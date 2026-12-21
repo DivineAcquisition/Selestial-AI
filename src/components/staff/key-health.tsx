@@ -61,12 +61,12 @@ export function KeyHealthPage() {
       {data === undefined ? (
         <Skeleton className="h-48" />
       ) : data.allowed === false ? (
-        <Panel>
-          <p className="p-4 text-sm text-muted-foreground">Key health is for admins: each check calls every outside provider with this backend&apos;s keys. Ask an admin to run it.</p>
+        <Panel flush>
+          <p className="p-4 text-sm text-muted-foreground sm:p-5">Key health is for admins: each check calls every outside provider with this backend&apos;s keys. Ask an admin to run it.</p>
         </Panel>
       ) : !latest ? (
-        <Panel>
-          <p className="p-4 text-sm text-muted-foreground">No check has run on this backend yet. Check all keys to see which work.</p>
+        <Panel flush>
+          <p className="p-4 text-sm text-muted-foreground sm:p-5">No check has run on this backend yet. Check all keys to see which work.</p>
         </Panel>
       ) : (
         <div className="grid gap-4">

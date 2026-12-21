@@ -25,7 +25,9 @@ import { sessionForToken } from "./booking/tokens";
 import { allow } from "./rateLimit";
 import { publicId } from "./developer/keys";
 import { movedTo } from "./environment";
-import { DEMO_UNSAFE, isPresenter, presenterEnvironment, presenterGate, type PresenterEnvironment } from "./presenter/identity";
+import { DEMO_UNSAFE, forwardingFetch, internalEnvironment, isPresenter, presenterEnvironment, type PresenterEnvironment } from "./presenter/identity";
+import { internalGate, type InternalGate } from "./presenter/internalGate";
+import { hasCapability, type Capability as InternalCapability, type InternalRole } from "./presenter/roles";
 import { linkForStatementToken } from "./finance/statementLinks";
 import { linkAllows, notePortalAction, portalLinkForToken, portalLinkState, type PortalAction, type PortalLinkState } from "./cleaners/portal";
 import { isManager, isOwner, roleOf, type Role } from "./roles";
@@ -370,49 +372,93 @@ export function signedInMutation<V extends AnyValidators, R>(def: {
 // ── The presenter demo (convex/lib/presenter, docs/presenter/00-architecture.md) ──────────────────
 
 /**
- * For an authorized presenter on the presenter demo backend only. Anywhere else (production, the test backend,
- * a backend whose demo settings are unsafe) it is "Not found.", as if it did not exist, and so is anyone who is
- * not on the deployment's DEMO_PRESENTERS list with a confirmed email.
+ * For an authorized person on the presenter demo backend only (a bootstrap Founder or someone on its internalAccess
+ * list, lib/presenter/internalGate.ts). Anywhere else (production, the test backend, the sandbox, a backend whose
+ * settings are unsafe) it is "Not found.", as if it did not exist. `capability` names what the function does
+ * (lib/presenter/roles.ts); a role without it is refused on the backend, whatever the studio shows.
  */
 function requirePresenterDemo() {
   if (presenterEnvironment().state !== "demo") notFound();
 }
 
-export function presenterQuery<V extends AnyValidators, R>(def: { args: V; handler: (ctx: QueryCtx & SignedIn, args: ObjectType<V>) => R }): RegisteredQuery<"public", ObjectType<V>, R> {
+export type Presenting = SignedIn & { role: InternalRole };
+
+function admitted(gate: InternalGate, capability: InternalCapability): InternalRole {
+  if (gate.gate !== null || gate.role === null) notFound();
+  if (!hasCapability(gate.role, capability)) notAllowed();
+  return gate.role;
+}
+
+export function presenterQuery<V extends AnyValidators, R>(def: { args: V; capability?: InternalCapability; handler: (ctx: QueryCtx & Presenting, args: ObjectType<V>) => R }): RegisteredQuery<"public", ObjectType<V>, R> {
   return query({
     args: def.args,
     handler: async (ctx: QueryCtx, args: ObjectType<V>) => {
       requirePresenterDemo();
-      return def.handler({ ...ctx, ...signedIn(await requireIdentity(ctx)) }, args);
+      const who = signedIn(await requireIdentity(ctx));
+      const role = admitted(await internalGate(ctx.db, who), def.capability ?? "present");
+      return def.handler({ ...ctx, ...who, role }, args);
     },
   } as any);
 }
 
-export function presenterMutation<V extends AnyValidators, R>(def: { args: V; handler: (ctx: MutationCtx & SignedIn, args: ObjectType<V>) => R }): RegisteredMutation<"public", ObjectType<V>, R> {
+export function presenterMutation<V extends AnyValidators, R>(def: { args: V; capability?: InternalCapability; handler: (ctx: MutationCtx & Presenting, args: ObjectType<V>) => R }): RegisteredMutation<"public", ObjectType<V>, R> {
   return mutation({
     args: def.args,
     handler: async (ctx: MutationCtx, args: ObjectType<V>) => {
       requirePresenterDemo();
-      return def.handler({ ...ctx, ...signedIn(await requireIdentity(ctx)) }, args);
+      const who = signedIn(await requireIdentity(ctx));
+      const role = admitted(await internalGate(ctx.db, who), def.capability ?? "present");
+      return def.handler({ ...ctx, ...who, role }, args);
     },
   } as any);
 }
 
 /**
- * An action for an authorized presenter on the presenter demo backend: a reset, which builds the fictional
- * company through the product's own functions as the presenter (the functions it calls check the presenter
- * again, each one), and advancing a scenario. The only public action Selestial registers.
+ * An action for an authorized person on the presenter demo backend: a reset, which builds the fictional company
+ * through the product's own functions as the presenter (the functions it calls check the presenter again, each
+ * one), and advancing a scenario.
  */
-export function presenterAction<V extends AnyValidators, R>(def: { args: V; handler: (ctx: ActionCtx & SignedIn, args: ObjectType<V>) => Promise<R> }): RegisteredAction<"public", ObjectType<V>, Promise<R>> {
+export function presenterAction<V extends AnyValidators, R>(def: { args: V; capability?: InternalCapability; handler: (ctx: ActionCtx & Presenting, args: ObjectType<V>) => Promise<R> }): RegisteredAction<"public", ObjectType<V>, Promise<R>> {
   return action({
     args: def.args,
     handler: async (ctx: ActionCtx, args: ObjectType<V>) => {
       requirePresenterDemo();
       const identity = await ctx.auth.getUserIdentity();
-      if (!identity || !isPresenter(identity)) notFound();
-      return def.handler({ ...ctx, ...signedIn(identity) }, args);
+      if (!identity) notFound();
+      const who = signedIn(identity);
+      const gate: InternalGate = await ctx.runQuery(internal.internalAccess.gateFor, { email: who.email, emailVerified: who.emailVerified });
+      const role = admitted(gate, def.capability ?? "present");
+      return def.handler({ ...ctx, ...who, role }, args);
     },
   } as any) as RegisteredAction<"public", ObjectType<V>, Promise<R>>;
+}
+
+/**
+ * For an authorized person on either internal backend, the demo or the sandbox (access, health, live-AI limits).
+ * "Not found." everywhere else, production included.
+ */
+export type InsideInternal = Presenting & { kind: "demo" | "sandbox"; bootstrap: boolean };
+
+async function insideInternal(ctx: QueryCtx, capability: InternalCapability): Promise<InsideInternal> {
+  if (internalEnvironment().kind === "off") notFound();
+  const who = signedIn(await requireIdentity(ctx));
+  const gate = await internalGate(ctx.db, who);
+  const role = admitted(gate, capability);
+  return { ...who, role, kind: gate.kind as "demo" | "sandbox", bootstrap: gate.gate === null && "bootstrap" in gate ? gate.bootstrap : false };
+}
+
+export function internalEnvQuery<V extends AnyValidators, R>(def: { args: V; capability: InternalCapability; handler: (ctx: QueryCtx & InsideInternal, args: ObjectType<V>) => R }): RegisteredQuery<"public", ObjectType<V>, R> {
+  return query({
+    args: def.args,
+    handler: async (ctx: QueryCtx, args: ObjectType<V>) => def.handler({ ...ctx, ...(await insideInternal(ctx, def.capability)) }, args),
+  } as any);
+}
+
+export function internalEnvMutation<V extends AnyValidators, R>(def: { args: V; capability: InternalCapability; handler: (ctx: MutationCtx & InsideInternal, args: ObjectType<V>) => R }): RegisteredMutation<"public", ObjectType<V>, R> {
+  return mutation({
+    args: def.args,
+    handler: async (ctx: MutationCtx, args: ObjectType<V>) => def.handler({ ...ctx, ...(await insideInternal(ctx, def.capability)) }, args),
+  } as any);
 }
 
 /**
@@ -420,17 +466,47 @@ export function presenterAction<V extends AnyValidators, R>(def: { args: V; hand
  * presenter console. It answers on every backend and never throws, so production's app never breaks on it: off
  * the demo it says only "off". A backend whose demo settings are unsafe tells its reason to a presenter only.
  */
-export function presenterProbe<R>(def: { handler: (ctx: QueryCtx, probe: { environment: PresenterEnvironment; presenter: SignedIn | null }) => R }): RegisteredQuery<"public", Record<string, never>, R> {
+export function presenterProbe<R>(def: { handler: (ctx: QueryCtx, probe: { environment: PresenterEnvironment; presenter: Presenting | null }) => R }): RegisteredQuery<"public", Record<string, never>, R> {
   return query({
     args: {},
     handler: async (ctx: QueryCtx) => {
       const environment = presenterEnvironment();
       if (environment.state === "off") return def.handler(ctx, { environment: { state: "off" }, presenter: null });
       const identity = await ctx.auth.getUserIdentity();
-      const presenter = identity && isPresenter(identity) ? signedIn(identity) : null;
+      const who = identity ? signedIn(identity) : null;
+      // On an unsafe backend nobody is admitted, but a bootstrap Founder may still read why.
+      const gate = environment.state === "demo" && who ? await internalGate(ctx.db, who) : null;
+      const founder = who !== null && environment.state === "unsafe" && isPresenter(who);
+      const presenter: Presenting | null = who && gate?.gate === null && gate.role ? { ...who, role: gate.role } : who && founder ? { ...who, role: "founder" } : null;
       // Someone who isn't a presenter learns nothing about the configuration.
       if (!presenter && environment.state === "unsafe") return def.handler(ctx, { environment: { state: "unsafe", reason: "" }, presenter: null });
       return def.handler(ctx, { environment, presenter });
+    },
+  } as any);
+}
+
+/**
+ * Which internal backend this is (demo or sandbox) and the signed-in person's own role on it, for the app to decide
+ * whether to show the sandbox indicator and Content Studio. It answers on every backend and never throws: off the
+ * demo and the sandbox it says only "off", and a backend whose settings are unsafe says only that. The handler is
+ * given the caller's own gate and nothing else, so it can tell a person only about themselves.
+ */
+export type InternalProbe =
+  | { kind: "off" }
+  | { kind: "unsafe"; signedIn: boolean }
+  | { kind: "demo" | "sandbox"; signedIn: boolean; role: InternalRole | null };
+
+export function internalProbe<R>(def: { handler: (probe: InternalProbe) => R }): RegisteredQuery<"public", Record<string, never>, R> {
+  return query({
+    args: {},
+    handler: async (ctx: QueryCtx) => {
+      const current = internalEnvironment();
+      if (current.kind === "off") return def.handler({ kind: "off" });
+      const identity = await ctx.auth.getUserIdentity();
+      if (current.kind === "unsafe") return def.handler({ kind: "unsafe", signedIn: identity !== null });
+      const gate = identity ? await internalGate(ctx.db, signedIn(identity)) : null;
+      const role = gate && gate.gate === null && gate.role ? gate.role : null;
+      return def.handler({ kind: current.kind, signedIn: identity !== null, role });
     },
   } as any);
 }
@@ -448,10 +524,13 @@ export function signedInAction<V extends AnyValidators, R>(def: {
     handler: async (ctx: ActionCtx, args: ObjectType<V>) => {
       const identity = await ctx.auth.getUserIdentity();
       if (!identity) notFound();
-      // The presenter demo admits only its presenters, as requireIdentity does for queries and mutations.
-      const gate = presenterGate(identity);
-      if (gate === "closed") throw userError(DEMO_UNSAFE, "not_allowed");
-      if (gate === "not_presenter") notFound();
+      // The demo and the sandbox admit only their own people, as requireIdentity does for queries and mutations.
+      if (internalEnvironment().kind !== "off") {
+        const who = signedIn(identity);
+        const gate: InternalGate = await ctx.runQuery(internal.internalAccess.gateFor, { email: who.email, emailVerified: who.emailVerified });
+        if (gate.gate === "closed") throw userError(DEMO_UNSAFE, "not_allowed");
+        if (gate.gate === "not_member") notFound();
+      }
       return def.handler({ ...ctx, identity }, args);
     },
   } as any);
@@ -481,6 +560,9 @@ export function bootstrapEmails(): string[] {
 
 export async function staffFor(ctx: QueryCtx, who: SignedIn): Promise<Doc<"staff"> | "bootstrap" | null> {
   if (!who.emailVerified || !who.email) return null;
+  // On the demo and the sandbox the staff console reaches every workspace on the backend, other presenters'
+  // included: only a Founder may hold it there (lib/presenter/roles.ts). Elsewhere nothing changes.
+  if (internalEnvironment().kind !== "off" && (await internalGate(ctx.db, who)).role !== "founder") return null;
   const rows = await ctx.db
     .query("staff")
     .withIndex("by_email", (q) => q.eq("email", who.email))
@@ -888,7 +970,7 @@ export async function forwardIfMoved(request: Request, body?: string): Promise<R
   });
   const hasBody = request.method !== "GET" && request.method !== "HEAD";
   try {
-    const answer = await fetch(`${target}${url.pathname}${url.search}`, { method: request.method, headers, body: hasBody ? (body ?? (await request.text())) : undefined, redirect: "manual" });
+    const answer = await forwardingFetch()(`${target}${url.pathname}${url.search}`, { method: request.method, headers, body: hasBody ? (body ?? (await request.text())) : undefined, redirect: "manual" });
     const out = new Headers();
     answer.headers.forEach((value, name) => {
       if (!HOP_HEADERS.has(name.toLowerCase()) && name.toLowerCase() !== "content-encoding") out.set(name, value);
@@ -1048,6 +1130,23 @@ export function apiRoute(def: { maxBodyBytes: number; handler: (ctx: ActionCtx, 
       status: answer.status,
       headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Selestial-Request-Id": requestId, ...(answer.headers ?? {}) },
     });
+  });
+}
+
+/**
+ * A POST that only another part of Selestial calls, holding the secret named by `secretEnv` (at least 32 characters)
+ * as a bearer token. While `open()` is false, or for a wrong or missing secret, it answers a plain 404, so the route
+ * cannot be told apart from one that does not exist. The handler gets the parsed JSON body (null if it was not JSON).
+ */
+export function sharedSecretRoute(def: { secretEnv: string; open: () => boolean; handler: (ctx: ActionCtx, body: Record<string, unknown> | null) => Promise<unknown> }): PublicHttpAction {
+  return httpAction(async (ctx, request) => {
+    const headers = { "Content-Type": "application/json", "Cache-Control": "no-store" };
+    const secret = process.env[def.secretEnv]?.trim() ?? "";
+    const given = (request.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
+    if (!def.open() || secret.length < 32 || !sameSecret(given, secret)) return new Response(JSON.stringify({ ok: false, words: "Not found." }), { status: 404, headers });
+    const parsed: unknown = await request.json().catch(() => null);
+    const body = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : null;
+    return new Response(JSON.stringify(await def.handler(ctx, body)), { status: 200, headers });
   });
 }
 

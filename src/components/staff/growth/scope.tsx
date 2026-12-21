@@ -155,8 +155,8 @@ export function GrowthScope({ prospectId }: { prospectId: Id<"prospects"> }) {
         lead="Sold with the subscription; there is no separate implementation fee by default. Reviewed by staff before it is presented."
       />
       {!plan ? (
-        <Panel title="Start the plan">
-          <div className="grid gap-3 p-4 text-sm">
+        <Panel flush title="Start the plan">
+          <div className="grid gap-3 p-4 text-sm sm:p-5">
             <p className="text-muted-foreground">The draft starts from what is on record: their current software, bottleneck, triage focus and the call brief. Every line can be changed.</p>
             <Button size="sm" className="w-fit" disabled={busy} onClick={() => void run(() => start({ prospectId }))}>
               Draft the plan
@@ -168,8 +168,8 @@ export function GrowthScope({ prospectId }: { prospectId: Id<"prospects"> }) {
           <Panel title={plan.state === "draft" ? "Draft" : "The plan"} flush>
             <Editor key={`${plan.id}-${plan.state}`} plan={plan} editable={plan.state === "draft"} />
           </Panel>
-          <Panel title="Review">
-            <div className="grid gap-3 p-4 text-sm">
+          <Panel flush title="Review">
+            <div className="grid gap-3 p-4 text-sm sm:p-5">
               {plan.state === "draft" ? (
                 <Button size="sm" className="w-fit" disabled={busy} onClick={() => void run(() => submit({ scopeId: plan.id }))}>
                   Send for review
@@ -220,8 +220,8 @@ export function GrowthScope({ prospectId }: { prospectId: Id<"prospects"> }) {
           </Panel>
         </>
       )}
-      <Panel title="Implementation status">
-        <div className="flex flex-wrap items-center gap-2 p-4 text-sm">
+      <Panel flush title="Implementation status">
+        <div className="flex flex-wrap items-center gap-2 p-4 text-sm sm:p-5">
           {data.prospect.implementation === "blocked" ? (
             <Button size="sm" variant="outline" disabled={busy} onClick={() => void run(() => setImpl({ prospectId, status: "none" }))}>
               Mark unblocked

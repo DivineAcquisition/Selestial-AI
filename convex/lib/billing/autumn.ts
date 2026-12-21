@@ -18,8 +18,9 @@
  */
 import { isNonProduction } from "../environment";
 import { demoAutumnFetch } from "../presenter/demoAutumn";
-import { blocksExternal, isPresenterDemo } from "../presenter/identity";
+import { blocksExternal, simulatesBilling } from "../presenter/identity";
 import { AUTUMN } from "./catalog";
+import { ORDER_METADATA_KEY } from "./checkout";
 
 export type AutumnEnv = "sandbox" | "production";
 const BASE = "https://api.useautumn.com";
@@ -28,7 +29,8 @@ const TIMEOUT_MS = 10_000;
 
 export function autumnConfig(): { secretKey: string; env: AutumnEnv } | null {
   // The presenter demo bills nothing: it answers from convex/lib/presenter/demoAutumn.ts, whatever key is set.
-  if (isPresenterDemo()) return { secretKey: "am_sk_test_presenter_demo", env: "sandbox" };
+  // The sandbox too, until a Founder turns Autumn on there (lib/presenter/sandboxIntegrations.ts).
+  if (simulatesBilling()) return { secretKey: "am_sk_test_presenter_demo", env: "sandbox" };
   if (blocksExternal()) return null;
   const secretKey = process.env.AUTUMN_SECRET_KEY?.trim() ?? "";
   if (secretKey.startsWith("am_sk_test_")) return { secretKey, env: "sandbox" };
@@ -55,7 +57,7 @@ async function call<T>(path: string, body: Record<string, unknown>, options: { i
   if (!config) return { kind: "unavailable", status: null, message: "Billing isn’t available right now." };
   let response: Response;
   try {
-    response = await (isPresenterDemo() ? demoAutumnFetch : (transport ?? fetch))(`${BASE}${path}`, {
+    response = await (simulatesBilling() ? demoAutumnFetch : (transport ?? fetch))(`${BASE}${path}`, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${config.secretKey}`,
@@ -97,10 +99,15 @@ type RawBreakdown = { plan_id: string | null; included_grant: number; prepaid_gr
 type RawBalance = { feature_id: string; granted: number; remaining: number; usage: number; unlimited: boolean; next_reset_at: number | null; breakdown?: RawBreakdown[] };
 type RawSubscription = { plan_id: string; status: "active" | "trialing" | "scheduled" | "past_due" | "expired"; trial_ends_at?: number | null; past_due: boolean; canceled_at: number | null; expires_at: number | null; started_at: number | null; current_period_start: number | null; current_period_end: number | null; add_on?: boolean };
 export type RawCustomer = { id: string; env?: string; /** The Stripe customer Autumn charges for this company. */ stripe_id?: string | null; subscriptions?: RawSubscription[]; purchases?: { plan_id: string; expires_at: number | null; started_at: number | null; quantity?: number }[]; balances?: Record<string, RawBalance | null>; invoices?: RawInvoice[] };
-export type RawInvoice = { id: string; plan_ids: string[]; status: string; total: number; currency: string; created_at: number; hosted_invoice_url: string | null };
+/** `stripe_id` and `metadata` (the attach's own metadata, copied by Autumn) identify the purchase an invoice paid for. */
+export type RawInvoice = { id: string; plan_ids: string[]; status: string; total: number; currency: string; created_at: number; hosted_invoice_url: string | null; stripe_id?: string | null; metadata?: Record<string, unknown> | null };
 
+/**
+ * The customer's record. Autumn includes the customer's invoices only when they are asked for (`expand`); without it
+ * the record has none, and no purchase could ever be matched to the invoice that paid it.
+ */
 export function getOrCreateCustomer(customerId: string, name: string) {
-  return call<RawCustomer>("/v1/customers.get_or_create", { customer_id: customerId, name: name.slice(0, 200) });
+  return call<RawCustomer>("/v1/customers.get_or_create", { customer_id: customerId, name: name.slice(0, 200), expand: ["invoices"] });
 }
 
 export function getCustomer(customerId: string, expand: string[] = []) {
@@ -209,7 +216,7 @@ export function setMessagingAutoTopUp(input: { customerId: string; enabled: bool
 
 // ── Plans, top-ups and the billing portal ────────────────────────────────────────────────────────
 
-export type AttachData = { customer_id: string; payment_url: string | null; required_action?: { code: string; reason?: string }; invoice?: { status: string; total: number; currency: string; hosted_invoice_url: string | null; /** Stripe's invoice id, when Autumn names it. */ stripe_id?: string | null } };
+export type AttachData = { customer_id: string; payment_url: string | null; /** Only with redirect_mode "elements": the Checkout Session Autumn created, for Stripe's embedded form. */ client_secret?: string | null; required_action?: { code: string; reason?: string }; invoice?: { status: string; total: number; currency: string; hosted_invoice_url: string | null; /** Stripe's invoice id, when Autumn names it. */ stripe_id?: string | null } };
 export type PreviewData = {
   currency: string;
   total: number;
@@ -222,21 +229,26 @@ export type PreviewData = {
   outgoing?: { plan_id: string; effective_at: number | null }[];
   requires_payment_method?: boolean;
   redirect_to_checkout?: boolean;
+  /** Only when Autumn calculated tax (a Stripe customer with a location): `status` "complete" makes `total` final. */
+  tax?: { total?: number; status?: string } | null;
 };
 
 /**
  * The body for a plan change or a top-up. On every plan change, usage so far this cycle carries over to
  * the new plan's allowance, so switching plans can never hand out a fresh allowance.
  */
-export function attachBody(input: { customerId: string; planId: string; successUrl: string; quantity?: number; featureId?: string; schedule?: "immediate" | "end_of_cycle"; trialDays?: number }) {
+export function attachBody(input: { customerId: string; planId: string; successUrl: string; quantity?: number; featureId?: string; schedule?: "immediate" | "end_of_cycle"; trialDays?: number; orderId?: string }) {
   return {
+    // The purchase's own id, which Autumn copies onto the Stripe invoice it creates: the invoice is matched to
+    // exactly this purchase (lib/billing/checkout.ts). Keys starting "autumn_" are Autumn's; this one isn't.
+    ...(input.orderId ? { metadata: { [ORDER_METADATA_KEY]: input.orderId } } : {}),
     // A card-required trial: Autumn collects the card on its payment page and bills when the trial ends ("bill"),
     // unless the plan is cancelled first. `on_end` is always sent: left out it defaults silently.
     ...(input.trialDays ? { free_trial: { duration_length: input.trialDays, duration_type: "day", card_required: true, on_end: "bill" }, long_lived_checkout: true } : {}),
     customer_id: input.customerId,
     plan_id: input.planId,
     success_url: input.successUrl,
-    redirect_mode: "if_required",
+    redirect_mode: "if_required" as "if_required" | "elements",
     ...(input.quantity !== undefined ? { feature_quantities: [{ feature_id: input.featureId ?? AUTUMN.credits, quantity: input.quantity }] } : { carry_over_usages: { enabled: true, feature_ids: [AUTUMN.credits] } }),
     ...(input.schedule ? { plan_schedule: input.schedule } : {}),
   };
@@ -254,14 +266,18 @@ export function updateSubscription(input: { customerId: string; planId: string; 
   return call<AttachData>("/v1/billing.update", { customer_id: input.customerId, plan_id: input.planId, cancel_action: input.cancelAction }, { idempotencyKey });
 }
 
-export function openPortal(customerId: string, returnUrl: string) {
-  return call<{ url: string }>("/v1/billing.open_customer_portal", { customer_id: customerId, return_url: returnUrl });
+export function openPortal(customerId: string, returnUrl: string, configurationId?: string | null) {
+  return call<{ url: string }>("/v1/billing.open_customer_portal", { customer_id: customerId, return_url: returnUrl, ...(configurationId ? { configuration_id: configurationId } : {}) });
 }
 
 export function setupPayment(customerId: string, successUrl: string) {
   return call<{ url: string }>("/v1/billing.setup_payment", { customer_id: customerId, success_url: successUrl });
 }
 
+/**
+ * The customer's latest invoices, newest first. Unlike the invoices on the customer record, these carry the attach
+ * `metadata` (Selestial's order id), so a purchase is matched to its own invoice exactly.
+ */
 export function listInvoices(customerId: string) {
   return call<{ list: RawInvoice[]; next_cursor: string | null }>("/v1/invoices.list", { customer_id: customerId, limit: 24 });
 }

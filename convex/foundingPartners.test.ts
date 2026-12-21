@@ -155,7 +155,9 @@ describe("Founding Partners", () => {
     const { token } = await invited(t);
     expect(await t.query(api.foundingPartners.preview, { token })).toMatchObject({ state: "invited", firstName: "Pat", companyName: "Partner Luxe Cleaning", months: 6, monthlyCredits: 5000, emailHint: "p•••@example.com" });
     const [id, signature] = token.split(".");
-    expect(await t.query(api.foundingPartners.preview, { token: `${id}.${signature.slice(0, -1)}A` })).toEqual({ state: "not_found" });
+    // Change the signature's first character: the last one carries base64 padding bits, and may already be the one swapped in.
+    const tampered = `${id}.${signature[0] === "A" ? "B" : "A"}${signature.slice(1)}`;
+    expect(await t.query(api.foundingPartners.preview, { token: tampered })).toEqual({ state: "not_found" });
     expect(await t.query(api.foundingPartners.preview, { token: "nonsense" })).toEqual({ state: "not_found" });
   });
 
@@ -195,9 +197,58 @@ describe("Founding Partners", () => {
     // Tracked for staff, and never revenue.
     const list = await ops.query(api.foundingPartners.list, {});
     expect(list.grants[0]).toMatchObject({ state: "active", workspaceName: "Partner Luxe Cleaning", billingPlan: AUTUMN.foundingPartnerPlan, mrrCents: 0, activatedAt: grant.activatedAt, endsAt: grant.endsAt });
-    expect(list.summary).toMatchObject({ active: 1, complimentaryValueCents: 299_00 });
+    expect(list.summary).toMatchObject({ active: 1, complimentaryValueCents: 349_00 });
     const finance = await ops.query(api.staffFinance.overview, {});
     expect(finance).toMatchObject({ connected: true, subscriptions: { mrrCents: 0, paying: 0, complimentary: 1 } });
+
+    // Their referral account was set up on activation: active at once, at the Founding Partner rate, no review.
+    const partner = (await t.run((ctx) => ctx.db.query("partners").withIndex("by_user", (q) => q.eq("userId", INVITEE)).first()))!;
+    expect(partner).toMatchObject({ status: "active", rateBps: FOUNDING_PARTNER.partnerRateBps, foundingGrantId: grantId, source: "customer", termsVersion: 1 });
+    expect(list.grants[0].partner).toEqual({ code: partner.code, status: "active", rateBps: 2500 });
+    expect(await t.run((ctx) => ctx.db.query("partners").collect())).toHaveLength(1);
+  });
+
+  it("makes an applicant's existing partner account active at the Founding Partner rate, keeping its code", async () => {
+    const t = start();
+    const { token } = await invited(t);
+    const nathan = await owner(t);
+    const applicantId = await nathan.as.mutation(api.partners.join, { name: "Pat Partner", kind: "individual", channels: ["social"], country: "US", acceptTerms: 1 });
+    const before = (await t.run((ctx) => ctx.db.get(applicantId)))!;
+    expect(before.status).toBe("applied");
+    expect(await nathan.as.mutation(api.foundingPartners.activate, { companyId: nathan.companyId, token })).toEqual({ status: "activating" });
+    await settle(t);
+    expect(await t.run((ctx) => ctx.db.get(applicantId))).toMatchObject({ status: "active", rateBps: 2500, code: before.code });
+    expect(await t.run((ctx) => ctx.db.query("partners").collect())).toHaveLength(1);
+  });
+
+  it("invites for the length staff choose, and lets staff change it before and after activation", async () => {
+    const t = start();
+    const ops = await staff(t);
+    expect(await refusal(ops.mutation(api.foundingPartners.invite, { ...INVITE, months: 0, confirmVersion: FOUNDING_PARTNER.version }))).toMatch(/1 to 24 months/);
+    expect(await refusal(ops.mutation(api.foundingPartners.invite, { ...INVITE, months: 2.5, confirmVersion: FOUNDING_PARTNER.version }))).toMatch(/1 to 24 months/);
+    const preview = await ops.query(api.foundingPartners.previewEmail, { ...INVITE, months: 3 });
+    if (preview.problem !== null) throw new Error(preview.problem);
+    expect(preview.text).toContain("3 months of Selestial Operate");
+    const grantId = await ops.mutation(api.foundingPartners.invite, { ...INVITE, months: 3, confirmVersion: FOUNDING_PARTNER.version });
+    await settle(t);
+    expect((await grantOf(t, grantId)).months).toBe(3);
+    expect(mockEmailOutbox.at(-1)!.text).toContain("3 months of Selestial Operate");
+
+    // Before activation: what activating gives.
+    await ops.mutation(api.foundingPartners.changeLength, { grantId, months: 9, reason: "Agreed a longer pilot" });
+    const token = (await grantTokenFor((await grantOf(t, grantId)).publicId))!;
+    const nathan = await owner(t);
+    await nathan.as.mutation(api.foundingPartners.activate, { companyId: nathan.companyId, token });
+    await settle(t);
+    const active = await grantOf(t, grantId);
+    expect(active).toMatchObject({ state: "active", months: 9, endsAt: addMonths(active.activatedAt!, 9) });
+
+    // After activation: the end moves from the activation date; one already past is refused.
+    await ops.mutation(api.foundingPartners.changeLength, { grantId, months: 12, reason: "Extended" });
+    expect(await grantOf(t, grantId)).toMatchObject({ months: 12, endsAt: addMonths(active.activatedAt!, 12) });
+    vi.setSystemTime(addMonths(active.activatedAt!, 2) + DAY);
+    expect(await refusal(ops.mutation(api.foundingPartners.changeLength, { grantId, months: 1, reason: "Shorter" }))).toMatch(/already passed/);
+    expect((await grantOf(t, grantId)).log.some((row) => row.what.startsWith("Length changed from 9 to 12 months: Extended"))).toBe(true);
   });
 
   it("refuses a company already paying for a plan, and a second grant for one company", async () => {

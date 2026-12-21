@@ -3,7 +3,8 @@
 /**
  * Marketing's Overview: what is open, what the records say is worth marketing now, and what Marketing has been
  * doing. Every card rests on the company's own records and says so; a card with too little evidence is not shown,
- * and an empty company sees what to do first instead of invented opportunities. Nothing here launches anything.
+ * and an empty company sees what to do first instead of invented opportunities. Stop Advertising (marketing/execution.tsx)
+ * pauses every campaign Selestial runs.
  */
 import { AskList, OverviewPart, WEEK_MS } from "@/components/app/agentic/overview-parts";
 import { useMutation } from "convex/react";
@@ -27,6 +28,7 @@ import { cn } from "@/lib/utils";
 import { api } from "../../../../convex/_generated/api";
 import type { Goal, ServiceKind } from "../../../../convex/lib/marketing/spec";
 import { MarketingChat } from "./chat";
+import { StopAdvertising } from "./execution";
 import { BasisTag, CampaignStatePill, campaignPath, Figure, MARKETING_LEAD, MARKETING_PATH, ManualLaunchNote, OpenLink, PlatformPill, plural, reasonOf, isPaused, RunTrace, type MarketingOverview, type RunStep } from "./shared";
 
 const VERDICT_WORDS: Record<string, string> = { too_early: "Too early to judge", no_data: "No results yet", keep: "Keep it running", improve: "Improve it", stop: "Consider stopping it" };
@@ -140,6 +142,8 @@ export function MarketingOverviewScreen() {
           </div>
         </section>
 
+        <StopAdvertising />
+
         {!overview.setup.done ? (
           <a href={`${MARKETING_PATH}/setup`} className="group flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-brand-500/40 bg-brand-500/[0.06] px-4 py-3.5 hover:border-brand-500/70 focus-visible:outline-2 focus-visible:outline-brand-500">
             <span className="flex items-start gap-3">
@@ -160,14 +164,14 @@ export function MarketingOverviewScreen() {
           </p>
         ) : null}
 
-        <OverviewPart id="marketing-needs" title="Needs you" lead="Campaigns waiting for your approval, weekly reviews to read, and what your records say is worth marketing. Nothing launches until you do it.">
+        <OverviewPart id="marketing-needs" title="Needs you" lead="Campaigns waiting for your approval, weekly reviews to read, and what your records say is worth marketing. Nothing goes out unless you approve it or Agent Controls allow it.">
           <div className="grid items-start gap-5 lg:grid-cols-2">
-          <Panel title={`Campaigns waiting for approval · ${waitingCampaigns.length}`} action={<OpenLink href={`${MARKETING_PATH}/campaigns`}>All campaigns</OpenLink>}>
+          <Panel flush title={`Campaigns waiting for approval · ${waitingCampaigns.length}`} action={<OpenLink href={`${MARKETING_PATH}/campaigns`}>All campaigns</OpenLink>}>
             {waitingCampaigns.length ? (
               <ul className="divide-y divide-border">
                 {waitingCampaigns.map((c) => (
                   <li key={c.id}>
-                    <a href={campaignPath(c.id)} className="grid gap-1.5 px-4 py-3 hover:bg-muted/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+                    <a href={campaignPath(c.id)} className="grid gap-1.5 px-4 py-3 hover:bg-muted/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:px-5">
                       <span className="min-w-0">
                         <span className="block truncate text-sm font-semibold text-strong">{c.name}</span>
                         <span className="block truncate text-xs text-muted-foreground">
@@ -185,16 +189,16 @@ export function MarketingOverviewScreen() {
                 ))}
               </ul>
             ) : (
-              <p className="px-4 py-6 text-sm text-muted-foreground">No campaign is waiting for approval.</p>
+              <p className="px-4 py-6 text-sm text-muted-foreground sm:px-5">No campaign is waiting for approval.</p>
             )}
           </Panel>
 
-          <Panel title="Weekly reviews waiting for you">
+          <Panel flush title="Weekly reviews waiting for you">
             {overview.reviews.length ? (
               <ul className="divide-y divide-border">
                 {overview.reviews.map((r) => (
                   <li key={r.id}>
-                    <a href={campaignPath(r.campaignId)} className="grid gap-0.5 px-4 py-3 hover:bg-muted/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500">
+                    <a href={campaignPath(r.campaignId)} className="grid gap-0.5 px-4 py-3 hover:bg-muted/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500 sm:px-5">
                       <span className="text-sm font-semibold text-strong">
                         {r.campaign}: {VERDICT_WORDS[r.verdict] ?? r.verdict}
                       </span>
@@ -206,12 +210,12 @@ export function MarketingOverviewScreen() {
                 ))}
               </ul>
             ) : (
-              <p className="px-4 py-6 text-sm text-muted-foreground">No review is open. Each launched campaign gets one every Monday once it has a week of results.</p>
+              <p className="px-4 py-6 text-sm text-muted-foreground sm:px-5">No review is open. Each launched campaign gets one every Monday once it has a week of results.</p>
             )}
           </Panel>
           </div>
-        <Panel title="What your records say is worth marketing now">
-          <div className="grid gap-3 p-4">
+        <Panel flush title="What your records say is worth marketing now">
+          <div className="grid gap-3 p-4 sm:p-5">
             {overview.opportunities.length ? (
               <ul className="grid gap-3 lg:grid-cols-2">
                 {overview.opportunities.map((card) => (
@@ -258,7 +262,7 @@ export function MarketingOverviewScreen() {
                 ))}
               </ul>
             ) : (
-              <EmptyState title={anyCampaign ? "Nothing new stands out" : "Build your first campaign"} detail={anyCampaign ? "No card has enough evidence in your records right now. Cards appear when your schedule, services, areas or reviews show something worth acting on." : "Your records don't show enough yet for Marketing to point at one opportunity. Start with the goal you have in mind; every stage is filled in from your services and areas where it can be, and stays yours to edit."} action={
+              <EmptyState art="megaphone" title={anyCampaign ? "Nothing new stands out" : "Build your first campaign"} detail={anyCampaign ? "No card has enough evidence in your records right now. Cards appear when your schedule, services, areas or reviews show something worth acting on." : "Your records don't show enough yet for Marketing to point at one opportunity. Start with the goal you have in mind; every stage is filled in from your services and areas where it can be, and stays yours to edit."} action={
                                                     canWork ? (
                                                       <Button size="sm" loading={busy} onClick={() => void start()}>
                                                         <Plus className="size-4" aria-hidden /> Build my first campaign
@@ -290,12 +294,12 @@ export function MarketingOverviewScreen() {
         </div>
 
           <div className="grid items-start gap-5 lg:grid-cols-2">
-          <Panel title={`Campaigns · ${otherCampaigns.length}`} action={<OpenLink href={`${MARKETING_PATH}/campaigns`}>All campaigns</OpenLink>}>
+          <Panel flush title={`Campaigns · ${otherCampaigns.length}`} action={<OpenLink href={`${MARKETING_PATH}/campaigns`}>All campaigns</OpenLink>}>
             {otherCampaigns.length ? (
               <ul className="divide-y divide-border">
                 {otherCampaigns.map((c) => (
                   <li key={c.id}>
-                    <a href={campaignPath(c.id)} className="grid gap-1.5 px-4 py-3 hover:bg-muted/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+                    <a href={campaignPath(c.id)} className="grid gap-1.5 px-4 py-3 hover:bg-muted/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:px-5">
                       <span className="min-w-0">
                         <span className="block truncate text-sm font-semibold text-strong">{c.name}</span>
                         <span className="block truncate text-xs text-muted-foreground">
@@ -317,8 +321,8 @@ export function MarketingOverviewScreen() {
             )}
           </Panel>
 
-          <Panel title="Posts this month" action={<OpenLink href={`${MARKETING_PATH}/content-creative?view=plan&month=${overview.content.month}`}>Content plan</OpenLink>}>
-            <div className="grid grid-cols-3 gap-3 p-4">
+          <Panel flush title="Posts this month" action={<OpenLink href={`${MARKETING_PATH}/content-creative?view=plan&month=${overview.content.month}`}>Content plan</OpenLink>}>
+            <div className="grid grid-cols-3 gap-3 p-4 sm:p-5">
               <Figure label="Planned" value={String(overview.content.planned)} />
               <Figure label="Approved" value={String(overview.content.approved)} />
               <Figure label="Posted by you" value={String(overview.content.posted)} />
@@ -342,7 +346,7 @@ export function MarketingOverviewScreen() {
               ))}
             </div>
           ) : (
-            <EmptyState title="No work in the last 7 days" detail="When Marketing drafts a campaign or plans a month of posts, every step shows here as it happens, with what it cost." />
+            <EmptyState art="chart" title="No work in the last 7 days" detail="When Marketing drafts a campaign or plans a month of posts, every step shows here as it happens, with what it cost." />
           )}
         </OverviewPart>
 

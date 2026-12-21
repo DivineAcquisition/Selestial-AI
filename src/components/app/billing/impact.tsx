@@ -617,7 +617,7 @@ function Activity({ view, agent, onAgent }: { view: View; agent: string | null; 
         </h3>
         <label className="flex items-center gap-2 text-xs text-muted-foreground">
           Agent
-          <select value={agent ?? ""} onChange={(event) => onAgent(event.target.value || null)} className="h-8 rounded-lg border border-border bg-background px-2 text-sm text-strong">
+          <select value={agent ?? ""} onChange={(event) => onAgent(event.target.value || null)} className="h-8 rounded-lg border border-field bg-background px-2 text-sm text-strong">
             <option value="">All agents</option>
             {agents.map((row) => (
               <option key={row.agent} value={row.agent}>

@@ -48,12 +48,21 @@ async function mergeBase(env, fetchImpl) {
   }
 }
 
+/** The only branch the presenter demo is built from (docs/environments/05-release.md). */
+export const DEMO_RELEASE_BRANCH = "release/demo";
+
 /** Decides. Returns { exit, why }. Exported for tests; `deps` replace git and the network. */
 export async function decideIgnore(env, { ensure = ensureCommit, diff = (base, head) => {
   const result = git(["diff", "--name-status", "-M", "-z", base, head]);
   return result.status === 0 ? parseNameStatus(result.stdout) : null;
 }, fetchImpl = globalThis.fetch } = {}) {
   if ((env.SELESTIAL_FORCE_BUILD ?? "").trim() === "1") return { exit: BUILD, why: "SELESTIAL_FORCE_BUILD=1" };
+  // The demo site is a stable version for recordings: it builds its production branch (release/demo) only, never a
+  // preview of an unfinished branch (docs/environments/05-release.md).
+  if ((env.NEXT_PUBLIC_PRESENTER_DEMO ?? "").trim().toLowerCase() === "on" && env.VERCEL_ENV !== "production") return { exit: SKIP, why: "the demo builds only its release branch; previews are built by the sandbox and the main project" };
+  // Its production builds come from release/demo alone, whatever branch the project tracks: a push to main never moves the demo.
+  const ref = (env.VERCEL_GIT_COMMIT_REF ?? "").trim();
+  if ((env.NEXT_PUBLIC_PRESENTER_DEMO ?? "").trim().toLowerCase() === "on" && ref && ref !== DEMO_RELEASE_BRANCH) return { exit: SKIP, why: `the demo builds only ${DEMO_RELEASE_BRANCH}, not ${ref}` };
   const head = env.VERCEL_GIT_COMMIT_SHA?.trim();
   if (!isSha(head)) return { exit: BUILD, why: "the commit being built is unknown" };
   let base = env.VERCEL_GIT_PREVIOUS_SHA?.trim();

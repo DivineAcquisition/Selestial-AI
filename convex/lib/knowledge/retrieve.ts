@@ -133,7 +133,8 @@ export async function retrieve(ctx: QueryCtx, input: { companyId: Id<"companies"
     if (!entry || entry.companyId !== input.companyId) continue;
     // Read again now: the passage must still be the live version's, for this reader and this work.
     if (!allowed(entry, input.reader, context, now) || hit.version !== entry.liveVersion) continue;
-    if ((perEntry.get(entry._id) ?? 0) >= 2) continue;
+    // A spreadsheet's rows are many short facts: a lookup may need a few of its passages, not two.
+    if ((perEntry.get(entry._id) ?? 0) >= (entry.kind === "reference" ? 4 : 2)) continue;
     perEntry.set(entry._id, (perEntry.get(entry._id) ?? 0) + 1);
     const collection = await ctx.db.get(entry.collectionId);
     const source = entry.sourceId && !entry.detachedAt ? await ctx.db.get(entry.sourceId) : null;

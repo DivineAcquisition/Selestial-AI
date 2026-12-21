@@ -1,7 +1,7 @@
 import type { MetadataRoute } from "next";
 import { headers } from "next/headers";
 
-import { presenterDemoBuild } from "@/lib/app/presenter-demo";
+import { internalBuild } from "@/lib/app/internal-build";
 import { robotsFor } from "@/lib/seo/crawlers";
 
 /**
@@ -11,5 +11,5 @@ import { robotsFor } from "@/lib/seo/crawlers";
  */
 export default async function robots(): Promise<MetadataRoute.Robots> {
   const host = (await headers()).get("host") ?? "";
-  return robotsFor({ host, env: process.env, presenterDemo: presenterDemoBuild() });
+  return robotsFor({ host, env: process.env, presenterDemo: internalBuild() !== null });
 }

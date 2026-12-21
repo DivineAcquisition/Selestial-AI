@@ -17,16 +17,37 @@ around them: who has read what, notes, presence, saved replies, Snooze and Done,
 | Agent drafts in the thread | `convex/lib/inbox/drafts.ts` |
 | Writing help | `convex/lib/inbox/assist.ts`, `runAssist` in `convex/inbox.ts` |
 | Pictures | `convex/lib/inbox/media.ts`, `convex/inboxMedia.ts` |
-| Screen | `src/components/app/screens/inbox.tsx` and `src/components/app/screens/inbox/` |
-| Tests | `convex/lib/inbox/inbox.test.ts`, `convex/inbox.test.ts`, `src/components/app/screens/inbox/inbox-screen.test.tsx` |
+| Screen | `src/components/app/screens/inbox.tsx` and `src/components/app/screens/inbox/` (the shared frame is `inbox/frame.tsx`; Email is `src/components/app/screens/email-inbox.tsx`) |
+| Tests | `convex/lib/inbox/inbox.test.ts`, `convex/inbox.test.ts`, `src/components/app/screens/inbox/inbox-screen.test.tsx`, and in a browser `node tests/visual/app.mjs <dir> inbox inbox-checks` (made-up records in `tests/visual/inbox-fixture.ts`) |
 
 ## 1. Layout
 
-- **Wide screen, three panes**: the list (search and views), the conversation, and the details pane (who the
-  person is, their next and last visit, what they owe, who answers them). From 84rem of page width the views get
-  their own rail on the left. Below 68rem the details pane opens from a button in the conversation's header.
-- **Phone (390px)**: one pane at a time. Opening a conversation puts it in the address (`?c=`), so the phone's Back
-  returns to the list, and a link opens the same conversation. The view is in the address too (`?view=`).
+Texts and Email share one frame (`InboxFrame`), sized from the page's own width (`@container/main`: what is left
+after the sidebar, the gutters and an open chat panel), never from the screen's. Each keeps its own queries,
+actions and composer.
+
+| Page width | Panes |
+|---|---|
+| below 48rem | One: the list, or the open conversation when the address has one (`?c=`, `?thread=`) |
+| 48rem to 68rem | The list (19rem) and the conversation; details open in a sheet from the header |
+| 68rem and up | The list (19rem), the conversation, and details (17rem). The side tracks stay the same past 84rem, so the conversation grows smoothly instead of losing width at a breakpoint |
+
+- **The heading** sits at the top of the list pane, not above the frame: "Inbox", the Texts and Email switch, the
+  verified count and Ask AI. The frame is the page, as in a messaging app.
+- **Quieter reading** (`[data-inbox-frame]` in `globals.css`): inside the frame only, weights are 400, 500 and 600,
+  panel and control edges are lighter, supporting text is #646b7a (AA on white and on the incoming bubble), and
+  fields are found by their fill. The rest of the app keeps the operator tokens.
+- **The queue**: the view being read and its count sit above the search, and every view is one keyboard-operable
+  menu away (`QueueMenu`). There is no column of views. A search is labelled as looking across every view.
+- **Rows** lead with one reason, in a fixed order (`rowReason`): opted out, can't send, not delivered, a draft to
+  OK, a mention, waiting. Everything else a row knows is in its spoken description. Unread (dot and weight),
+  selected (fill and edge mark) and waiting (the chip) are separate marks.
+- **Height**: the frame fills the page from under the header to above the team console, from the app's layout
+  variables, once; only the list, the messages and the details scroll. On a short screen it keeps a 26rem minimum.
+- **Phone (390px)**: one pane at a time. Opening a conversation pushes it into the address (`?c=` for texts,
+  `?tab=email&thread=` for email), so the phone's Back returns to the list where it was left, and a link opens the
+  same conversation. The view is in the address too (`?view=`). A conversation that is mounted but not on screen
+  (behind the list, or in a background tab) is never marked read and never shows anyone's presence (`useShown`).
 - **Dark mode** uses the app's theme tokens (the brand scale flips in the light theme, so brand text is
   `text-brand-300`); the person's own bubbles use literal shades so they look the same in both.
 - **Keyboard**: `J`/`K` next and previous, `R` reply, `N` note, `E` done, `S` snooze until tomorrow morning,
@@ -58,17 +79,23 @@ last look. Opening a conversation marks it read only while it is on screen and t
 ## 3. The conversation
 
 Texts and notes in time order, with a day heading where the day changes and a "New" line at the first text you
-haven't read. Texts from the same side within five minutes are grouped, so the time and status show once.
+haven't read. Texts from the same side within five minutes are grouped under one sender label.
 
-- **Bubbles**: theirs on the left; yours on the right in the brand colour; an agent's on the right with the agent's
-  name; Selestial's own notices in a plain bubble.
+- **Bubbles** (14px/20px at every width): theirs on the left on a pale neutral; a person's reply on the right in
+  the brand colour with white text; an agent's or Selestial's own automatic text on the right in a pale tint of it,
+  with the sender named above. Each bubble carries its time, and its delivery once known, inside at its foot; a
+  delivery that failed says so outside, with the reason and Send again. Notes carry a lock and a warm tint.
+- **Following**: the thread opens at the newest text and follows new ones, late-loading photos and a growing
+  composer only while the reader is within 80px of the bottom. Scrolled up, their place is kept and "Jump to latest"
+  says how many texts arrived.
 - **Delivery**: every business text shows its state from the messaging lifecycle (`messageState`): Queued, Sending,
   Delivered, Failed, Recipient opted out, and the rest. A refusal or failure shows its reason under the text.
 - **Send again**: only on a person's own text that failed or was refused for a reason that can pass now (not an
   opt-out). It sends the same words as a new text with a new key; nothing that may have gone is resent.
 - **Rich cards** (`cardFor`): a business text about a record shows that record as it is now: a visit (day, time,
   cleaner, state), a job offer (open, accepted, declined, expired), an invoice (amount still owed), a booking or
-  quote. The card has a link to the record. Each card keeps a plain-words fallback.
+  quote. The day and time or the amount leads, the state sits beside it, then the card's one link. Each kind has
+  its own mark. Nothing on a card is read out of a text's words. Each card keeps a plain-words fallback.
 - **Notes** are for the team only and never sent. `@First` or `@Full Name` names a teammate: they get an
   `inbox_mention` notice by their own notice settings (never the writer), and the conversation shows in their
   Needs you until they read it. A note can be removed by its writer or a Manager.
@@ -96,7 +123,15 @@ The draft shows at the end of the thread with its segment count:
   (`sendInstead`), so the agent never also sends its own.
 - **Skip**: skipped, nothing sent.
 
-Only an Owner or Manager decides; others see that the draft waits for one.
+Only an Owner or Manager decides; others see that the draft waits for one. The draft is drawn apart from every sent
+text (a dashed edge, "Waiting for OK", the agent's name, its segments and, where metering is on, what it costs to
+send). While its words are being edited it can't be approved from its card. If it is decided elsewhere meanwhile
+(Approvals, a teammate), the composer says so and "Send my version" is held: the person keeps their words as a new
+reply or discards them. Once an edited reply has gone, the draft leaves the thread at once.
+
+**The composer** keeps a reply and an internal note apart: each has its own unsent words per conversation (kept in
+memory while the Inbox is open, never in the browser's storage), so switching mode or conversation can never send a
+note's words as a text. A note only ever goes to `addNote`.
 
 **Writing help** (`assist`): suggest a reply, make it shorter, make it friendlier, write it in Spanish, or summarize
 the conversation. Nothing is ever sent by it. The answer appears above the composer with **Use this**, which puts the
@@ -142,7 +177,25 @@ conversation is refused with words, and the screen shows the channel and says RC
 the number. When Telnyx RCS is set up for a company, the provider sets `channel: "rcs"` and the composer, delivery
 states and read receipts already have a place to show it.
 
-## 8. Records and rights
+## 8. The details column
+
+`inbox.thread` returns one entry per record the number is on (`contextOf`, using `lib/inbox/records.ts`). Every time in it is already words on the company's clock, so readers in different places see the same times:
+
+- **Client:** next and last visit, balance due, latest quote, latest booking. A client whose relationship is `prospect` reads as a Lead.
+- **Cleaner:** next accepted visit and open job offers.
+- **Applicant:** the latest application's stage and when they applied.
+
+The next visit also carries `words`. The composer's calendar button puts them into a reply. They are made from the job's start and end, never from a message.
+
+For email, `managedEmail.thread` gives:
+
+- `ownerName`;
+- the company `timezone`;
+- the addresses a reply may go to: the one they wrote from, and the one on the linked record when it differs.
+
+`reply` sends to one of those addresses, checked on the server, through the same send policy.
+
+## 9. Records and rights
 
 | Table | Holds | Export | Erasure | Support session |
 |---|---|---|---|---|

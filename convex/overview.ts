@@ -21,6 +21,14 @@ import { liveTaskByKey } from "./lib/taskState";
 import { isManager } from "./lib/roles";
 import { AGENTS, type Agent } from "./lib/statuses";
 import { addLocalDays, clock, startOfLocalDay, when } from "./lib/time";
+import { localParts } from "./lib/availability";
+import { memberMayUse } from "./lib/areas";
+import { holds } from "./lib/finance/authority";
+import { definitionOf } from "./lib/metrics/contract";
+import { cohortOf } from "./lib/metrics/conversion";
+import { inquiriesIn, PlaceCache, planHistories, READ_CAP, revenueRows, visitsIn } from "./lib/metrics/read";
+import { cashBetween, summarizeRevenue } from "./lib/metrics/revenue";
+import { clientStates, planStateOn } from "./lib/metrics/retention";
 
 type Ctx = QueryCtx & MemberAccess;
 
@@ -66,7 +74,7 @@ export type Visit = {
 
 const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 
-async function visitsBetween(ctx: Ctx, from: number, to: number): Promise<Visit[]> {
+export async function visitsBetween(ctx: Ctx, from: number, to: number): Promise<Visit[]> {
   const jobs = await ctx.db
     .query("jobs")
     .withIndex("by_company_start", (q) => q.eq("companyId", ctx.companyId).gte("startsAt", from).lt("startsAt", to))
@@ -588,16 +596,32 @@ export type Measure = {
   key: string;
   label: string;
   why: string;
-  /** not_set_up: the part of the product that would know this is not built or not connected. */
-  state: "measured" | "not_set_up";
-  kind: "count" | "cents";
+  /**
+   * not_set_up: the part of the product that would know this is not built or not connected.
+   * restricted: the person's access does not include it; no value is sent.
+   * incomplete: the read was cut short; the value is a lower bound and is not compared.
+   */
+  state: "measured" | "not_set_up" | "restricted" | "incomplete";
+  kind: "count" | "cents" | "rate";
   value: number | null;
   previous: number | null;
+  /** For a rate: the counts it is made of, summed before dividing. */
+  numerator?: number | null;
+  denominator?: number | null;
+  previousNumerator?: number | null;
+  previousDenominator?: number | null;
+  /** The measure's definition in the shared contract (convex/lib/metrics/contract.ts), when it has one. */
+  definition?: { id: string; version: number };
   /** What the number leaves out, in words. */
   limitation: string | null;
 };
 
-/** The compact weekly view: the last seven days against the seven before. */
+/**
+ * The compact weekly view: the last seven days against the seven before. Calculated by the same library as the
+ * Performance dashboard (convex/lib/metrics), from complete indexed reads: an inquiry is found by when it arrived, so a
+ * later update never moves it out of its week, and a read that would be cut short says so instead of passing for a
+ * total. Cash is the Owner's (Finance); anyone else gets "restricted" and no figure.
+ */
 export const week = companyQuery({
   args: { asOf: v.number() },
   handler: async (ctx, args) => {
@@ -605,67 +629,100 @@ export const week = companyQuery({
     const tomorrowStart = addLocalDays(startOfLocalDay(args.asOf, tz), 1, tz);
     const thisFrom = addLocalDays(tomorrowStart, -7, tz);
     const lastFrom = addLocalDays(tomorrowStart, -14, tz);
-    // Inquiries the Sales agent filed in a period (deals a person entered by hand are not inquiries).
-    const inquiriesBetween = async (from: number, to: number) =>
-      (
-        await ctx.db
-          .query("salesOpportunities")
-          .withIndex("by_company_updated", (q) => q.eq("companyId", ctx.companyId).gte("updatedAt", from))
-          .take(2000)
-      ).filter((row) => row.intake !== undefined && row.createdAt >= from && row.createdAt < to);
-    const completedBetween = async (from: number, to: number) =>
-      ctx.db
-        .query("jobs")
-        .withIndex("by_company_status_start", (q) => q.eq("companyId", ctx.companyId).eq("status", "completed").gte("startsAt", from).lt("startsAt", to))
-        .take(1000);
-    const [thisWeek, lastWeek] = [await completedBetween(thisFrom, tomorrowStart), await completedBetween(lastFrom, thisFrom)];
-    // A correction visit's price is a pay basis, not revenue.
-    const revenue = (jobs: Doc<"jobs">[]) => jobs.reduce((sum, job) => sum + (job.recovery ? 0 : (job.priceCents ?? 0)), 0);
-    const unpriced = thisWeek.filter((job) => job.priceCents === undefined).length;
+    const thisWeek = { from: thisFrom, to: tomorrowStart };
+    const lastWeek = { from: lastFrom, to: thisFrom };
+    const places = new PlaceCache(ctx, ctx.companyId);
+    const none = new Set<string>();
+    const completedRead = await visitsIn(ctx, ctx.companyId, "completed", thisWeek.from, thisWeek.to);
+    const completedPrevRead = await visitsIn(ctx, ctx.companyId, "completed", lastWeek.from, lastWeek.to);
+    const done = summarizeRevenue(await revenueRows(completedRead.rows, places, none));
+    const donePrev = summarizeRevenue(await revenueRows(completedPrevRead.rows, places, none));
+    const visitsComplete = completedRead.complete && completedPrevRead.complete;
+    const cut = (what: string) => `More than ${READ_CAP.toLocaleString("en-US")} ${what}: the figure is the first ${READ_CAP.toLocaleString("en-US")} and is not compared.`;
+
     const upcoming = await visitsBetween(ctx, args.asOf, addLocalDays(tomorrowStart, 7, tz));
     const gaps = upcoming.filter((visit) => isUnstaffed(visit.state)).length;
-    const recurringRunning =
-      (await ctx.db.query("servicePlans").withIndex("by_company_state", (q) => q.eq("companyId", ctx.companyId).eq("state", "active")).take(1000)).filter((plan) => plan.kind === "recurring").length +
-      (await ctx.db.query("recurringPlans").withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", "active")).take(1000)).length;
+
+    // Conversion: a cohort rate, booked out of eligible, with the comparison cohort observed for the same time.
+    const inquiries = await inquiriesIn(ctx, ctx.companyId, thisWeek);
+    const inquiriesPrev = await inquiriesIn(ctx, ctx.companyId, lastWeek);
+    const cohort = cohortOf(inquiries.rows, args.asOf);
+    const cohortPrev = cohortOf(inquiriesPrev.rows, lastWeek.to + Math.max(0, args.asOf - thisWeek.to));
+
+    // Recurring: distinct clients, from both plan systems. Plan counts are a separate diagnostic.
+    const plans = await planHistories(ctx, ctx.companyId);
+    const today = localParts(args.asOf, tz).day;
+    const clientsNow = [...clientStates(plans.rows, today).values()].filter((state) => state === "active").length;
+    const plansNow = plans.rows.filter((plan) => planStateOn(plan, today) === "active").length;
+
     let openIssues = 0;
     for (const status of ["needs_context", "needs_attention", "action_underway", "waiting_on_customer", "monitoring"] as const) {
-      openIssues += (await ctx.db.query("retentionCases").withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", status)).take(500)).filter((row) => row.kind === "recovery").length;
+      openIssues += (await ctx.db.query("retentionCases").withIndex("by_company_status", (q) => q.eq("companyId", ctx.companyId).eq("status", status)).take(READ_CAP)).filter((row) => row.kind === "recovery").length;
     }
-    const notSetUp = (key: string, label: string, why: string, limitation: string, kind: "count" | "cents" = "count"): Measure => ({ key, label, why, state: "not_set_up", kind, value: null, previous: null, limitation });
 
+    // Cash: the Owner's Finance figure, from the Finance records themselves.
+    let cashMeasure: Measure;
+    if (!(holds(ctx.role, "read") && memberMayUse(ctx.member, ctx.role, "finance"))) {
+      cashMeasure = { key: "cash", label: "Cash collected", why: "Money actually received, less refunds.", state: "restricted", kind: "cents", value: null, previous: null, limitation: "Finance figures are the Owner's." };
+    } else {
+      const payments = await ctx.db.query("payments").withIndex("by_company_succeeded", (q) => q.eq("companyId", ctx.companyId).gte("succeededAt", lastWeek.from).lt("succeededAt", thisWeek.to)).take(READ_CAP + 1);
+      const refunds = await ctx.db.query("refunds").withIndex("by_company_settled", (q) => q.eq("companyId", ctx.companyId).gte("settledAt", lastWeek.from).lt("settledAt", thisWeek.to)).take(READ_CAP + 1);
+      const pay = payments.slice(0, READ_CAP).map((p) => ({ id: p._id, amountCents: p.amountCents, status: p.status, succeededAt: p.succeededAt ?? null }));
+      const ref = refunds.slice(0, READ_CAP).map((r) => ({ id: r._id, amountCents: r.amountCents, status: r.status, settledAt: r.settledAt ?? null }));
+      const stripe = await ctx.db.query("stripeAccounts").withIndex("by_company", (q) => q.eq("companyId", ctx.companyId)).first();
+      const square = await ctx.db.query("squareConnections").withIndex("by_company", (q) => q.eq("companyId", ctx.companyId)).first();
+      const anyPayment = await ctx.db.query("payments").withIndex("by_company_succeeded", (q) => q.eq("companyId", ctx.companyId).gt("succeededAt", 0)).first();
+      const ready = Boolean(stripe?.accountId) || square?.status === "ready" || anyPayment !== null;
+      const now = cashBetween(pay, ref, thisWeek.from, thisWeek.to);
+      const before = cashBetween(pay, ref, lastWeek.from, lastWeek.to);
+      const complete = payments.length <= READ_CAP && refunds.length <= READ_CAP;
+      cashMeasure = ready
+        ? { key: "cash", label: "Cash collected", why: "Money actually received, less refunds, by the day each settled.", state: complete ? "measured" : "incomplete", kind: "cents", value: now.netCents, previous: complete ? before.netCents : null, definition: { id: "net_collections", version: definitionOf("net_collections").version }, limitation: complete ? (now.pendingCount ? `${plural(now.pendingCount, "payment")} still processing ${now.pendingCount === 1 ? "is" : "are"} not counted.` : null) : cut("payments") }
+        : { key: "cash", label: "Cash collected", why: "Money actually received.", state: "not_set_up", kind: "cents", value: null, previous: null, limitation: "No payment processor is connected and no payment has been recorded. A payment recorded by hand counts." };
+    }
+
+    const left: string[] = [];
+    if (done.unpricedVisits) left.push(`${plural(done.unpricedVisits, "completed visit")} without a price ${done.unpricedVisits === 1 ? "is" : "are"} left out`);
+    if (done.correctionVisits) left.push(`${plural(done.correctionVisits, "correction visit")} ${done.correctionVisits === 1 ? "is" : "are"} not revenue`);
     const measures: Measure[] = [
-      { key: "completed_visits", label: "Completed visits", why: "Work actually delivered.", state: "measured", kind: "count", value: thisWeek.length, previous: lastWeek.length, limitation: null },
+      { key: "completed_visits", label: "Completed visits", why: "Work actually delivered.", state: visitsComplete ? "measured" : "incomplete", kind: "count", value: done.completedVisits, previous: visitsComplete ? donePrev.completedVisits : null, definition: { id: "completed_visits", version: definitionOf("completed_visits").version }, limitation: visitsComplete ? null : cut("completed visits") },
       {
         key: "completed_revenue",
         label: "Completed service revenue",
         why: "Value of work actually delivered. This is not cash collected.",
-        state: "measured",
+        state: visitsComplete ? "measured" : "incomplete",
         kind: "cents",
-        value: revenue(thisWeek),
-        previous: revenue(lastWeek),
-        limitation: unpriced > 0 ? `${plural(unpriced, "completed visit")} ${unpriced === 1 ? "has" : "have"} no price, so ${unpriced === 1 ? "it is" : "they are"} left out.` : null,
+        value: done.revenueCents,
+        previous: visitsComplete ? donePrev.revenueCents : null,
+        definition: { id: "completed_revenue", version: definitionOf("completed_revenue").version },
+        limitation: visitsComplete ? (left.length ? `${left.join("; ")}.` : null) : cut("completed visits"),
       },
-      { key: "coverage_gaps", label: "Coverage gaps", why: "Visits in the next seven days short of an accepted cleaner.", state: "measured", kind: "count", value: gaps, previous: null, limitation: null },
+      { key: "coverage_gaps", label: "Coverage gaps", why: "Visits in the next seven days short of an accepted cleaner.", state: "measured", kind: "count", value: gaps, previous: null, limitation: upcoming.length >= 300 ? "Only the next 300 visits were checked." : null },
       {
         key: "conversion",
-        label: "Inquiries booked",
-        why: "Inquiries received in the period that became a confirmed booking. A booking is a confirmed visit, not a quote sent or accepted.",
-        state: "measured",
-        kind: "count",
-        value: (await inquiriesBetween(thisFrom, tomorrowStart)).filter((row) => row.stage === "won").length,
-        previous: (await inquiriesBetween(lastFrom, thisFrom)).filter((row) => row.stage === "won").length,
-        limitation: `Out of ${plural((await inquiriesBetween(thisFrom, tomorrowStart)).length, "inquiry", "inquiries")} received. An inquiry still open may yet book.`,
+        label: "Inquiry conversion",
+        why: "Inquiries received in the period that reached a confirmed booking. A quote sent or accepted is not a booking.",
+        state: inquiries.complete && inquiriesPrev.complete ? "measured" : "incomplete",
+        kind: "rate",
+        value: cohort.eligible ? cohort.booked / cohort.eligible : null,
+        previous: cohortPrev.eligible ? cohortPrev.booked / cohortPrev.eligible : null,
+        numerator: cohort.booked,
+        denominator: cohort.eligible,
+        previousNumerator: cohortPrev.booked,
+        previousDenominator: cohortPrev.eligible,
+        definition: { id: "inquiry_conversion", version: definitionOf("inquiry_conversion").version },
+        limitation: `${cohort.booked} booked of ${plural(cohort.eligible, "eligible inquiry", "eligible inquiries")}.${cohort.open ? ` ${plural(cohort.open, "inquiry", "inquiries")} still open may yet book.` : ""}`,
       },
-      notSetUp("cash", "Cash collected", "Money actually received.", "Payments are not connected.", "cents"),
+      cashMeasure,
       {
         key: "recurring",
-        label: "Recurring plans running",
-        why: "Size of the repeat customer base.",
-        state: "measured",
+        label: "Recurring clients",
+        why: "Distinct clients with an active recurring plan today.",
+        state: plans.complete ? "measured" : "incomplete",
         kind: "count",
-        value: recurringRunning,
+        value: clientsNow,
         previous: null,
-        limitation: "Plans running now, from both plan systems. Paused plans are not counted, and a plan is not a customer: one customer can have several.",
+        limitation: `${plural(plansNow, "active plan")} across both plan systems; one client can have several. Paused clients are not counted.`,
       },
       {
         key: "issues",
@@ -705,5 +762,20 @@ export const agents = companyQuery({
       });
     }
     return { timezone: ctx.company.timezone, canPause: ctx.role === "owner", agents: out };
+  },
+});
+
+/**
+ * Where Home opens for this person: Today, or the Performance dashboard if they chose it as their own starting view
+ * (convex/performance.ts saveView). Read here, outside the Reporting area, so a member without Reporting still gets
+ * Today and no switch, rather than a refusal. Another member's choice never moves this one.
+ */
+export const landing = companyQuery({
+  args: {},
+  handler: async (ctx) => {
+    const reporting = memberMayUse(ctx.member, ctx.role, "reporting");
+    if (!reporting) return { landing: "today" as const, performance: false };
+    const row = await ctx.db.query("performanceViews").withIndex("by_company_member", (q) => q.eq("companyId", ctx.companyId).eq("memberId", ctx.member._id)).unique();
+    return { landing: row?.landing ?? ("today" as const), performance: true };
   },
 });

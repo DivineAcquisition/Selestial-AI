@@ -17,6 +17,8 @@ import { ERASURE_REPORT_AFTER } from "../knowledge/schema";
 import { environment } from "../environment";
 import { isInternalCompany } from "../../intelligence/internal";
 import { parseFingerprint, WATCHED_KINDS } from "../failures";
+import { monthOf } from "../economics/governorStore";
+import { bpsText, centsText, microsToCents } from "../economics/margin";
 
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
@@ -599,7 +601,7 @@ const UNMATCHED_PLAN_FAILURE = "stripe.invoice.payment_failed.unmatched";
 const EARLY_SWITCH_DUE = 7 * DAY;
 
 /**
- * An early-user company whose move from $199 to $299 is failing, not yet on Autumn's record a week before
+ * An early-user company whose move from $199 to $349 is failing, not yet on Autumn's record a week before
  * month 12 ends, or past month 12 and still on $199. Never silent: the company would otherwise keep paying
  * a price the offer does not give.
  */
@@ -624,8 +626,8 @@ async function earlyOfferSwitch(ctx: QueryCtx, source: Related, now: number): Pr
     provider: "autumn",
     severity: late ? "critical" : "high",
     state: row.switchProblem || late ? "needs_staff" : "recovering",
-    title: late ? "Early-user company is still on $199 after month 12" : "Early-user price is not yet set to move to $299",
-    impact: late ? `The 12 months at $199 ended on ${endsOn}, and Autumn still bills $199. The Owner was told the price would be $299 from that date.` : `The 12 months at $199 end on ${endsOn}. The move to $299 at the end of that billing period is not on Autumn's record yet.`,
+    title: late ? "Early-user company is still on $199 after month 12" : "Early-user price is not yet set to move to $349",
+    impact: late ? `The 12 months at $199 ended on ${endsOn}, and Autumn still bills $199. The Owner was told the price would be $349 from that date.` : `The 12 months at $199 end on ${endsOn}. The move to $349 at the end of that billing period is not on Autumn's record yet.`,
     nextAction: row.switchProblem ? "Read the problem, then check the customer in Autumn: the plan should show Operate scheduled for the end of the 12th period. The hourly sweep asks again." : "Check that the “early-user offer” job is running, and the customer in Autumn.",
     diagnostics: [row.switchProblem, `attempts ${row.switchAttempts ?? 0}`, row.switchRequestedAt ? `asked ${new Date(row.switchRequestedAt).toISOString()}` : "not asked yet"].filter(Boolean).join(" · "),
     source,
@@ -716,7 +718,7 @@ const aiBilling: Detector = {
         out.push(...open.map((row) => ref("billingDisputes", row._id)));
       }
     }
-    // Early-user companies whose move to $299 is failing or late (convex/earlyOffer.ts).
+    // Early-user companies whose move to $349 is failing or late (convex/earlyOffer.ts).
     for (const env of ["sandbox", "production"] as const) {
       const claimed = await ctx.db
         .query("earlyOffers")
@@ -1192,9 +1194,34 @@ const planPayments: Detector = {
       .query("billingRequests")
       .withIndex("by_status_updated", (q) => q.eq("status", "processing").lt("updatedAt", now - PAYMENT_PROCESSING_AFTER))
       .take(50);
-    return [...unknown, ...slow].filter((row) => row.kind === "pay_invoice").map((row) => ref("billingRequests", row._id));
+    // Credit packs and messaging funds left reconciling: two identical purchases and paid invoices nobody can tell apart.
+    const ambiguous = await ctx.db
+      .query("billingIntents")
+      .withIndex("by_reconcile", (q) => q.eq("reconcile", "ambiguous"))
+      .take(50);
+    return [...[...unknown, ...slow].filter((row) => row.kind === "pay_invoice").map((row) => ref("billingRequests", row._id)), ...ambiguous.map((row) => ref("billingIntents", row._id))];
   },
   async evaluate(ctx, source, now) {
+    if (source.table === "billingIntents") {
+      const intent = await load(ctx, "billingIntents", source);
+      if (!intent || intent.reconcile !== "ambiguous" || intent.paidAt !== undefined) return null;
+      return {
+        key: `purchase_reconcile_ambiguous:${intent.companyId}`,
+        kind: "purchase_reconcile_ambiguous",
+        area: "billing",
+        companyId: intent.companyId,
+        provider: "autumn",
+        severity: "high",
+        state: "needs_staff",
+        title: "A purchase can't be matched to one payment",
+        impact: "Two identical purchases and their paid invoices can't be told apart, so neither was marked paid or granted from Selestial's side. The Owner sees “Checking your payment” and is asked not to buy again.",
+        nextAction: "In Autumn and Stripe, compare the company's invoices and credit grants with its purchases in Staff › Finance. Credits are Autumn's balance: correct the balance there only if a payment has no grant, never twice.",
+        diagnostics: `purchase ${intent._id}, ${intent.kind}${intent.quantity ? ` × ${intent.quantity}` : ""}, created ${new Date(intent.createdAt).toISOString()}`,
+        source,
+        since: intent.updatedAt,
+        attempts: 0,
+      };
+    }
     const row = await load(ctx, "billingRequests", source);
     if (!row || row.kind !== "pay_invoice") return null;
     if (row.status === "unconfirmed" && row.updatedAt < now - PAYMENT_UNKNOWN_AFTER) {
@@ -1349,6 +1376,63 @@ const scheduledFunctions: Detector = {
   },
 };
 
+// ── A company's AI cost ───────────────────────────────────────────────────────────────────────────
+
+/**
+ * The cost governor (lib/economics/governor.ts) keeps each paying company's AI cost for the month against a budget:
+ * what the plan's price allows at a 75% gross margin after card fees. At 85% of it staff hear, so they can look at
+ * the account before the margin is gone; past 100%, sooner. Nothing is limited and the company is never told: the
+ * next move is a person's (suggest a credit pack or a larger plan, or find automation running in a loop).
+ * Only rows the governor kept are read, so this finds nothing while COST_GOVERNOR=off.
+ */
+const USAGE_WATCH_BPS = 8_500;
+const USAGE_OVER_BPS = 10_000;
+
+const usageCost: Detector = {
+  check: "usage_cost",
+  everyMinutes: 60,
+  async scan(ctx, now) {
+    const rows = await ctx.db
+      .query("costGovernorMonths")
+      .withIndex("by_month_threshold", (q) => q.eq("month", monthOf(now)).gte("highestThresholdBps", USAGE_WATCH_BPS))
+      .take(200);
+    return rows.map((row) => ref("costGovernorMonths", row._id));
+  },
+  async evaluate(ctx, source, now) {
+    const row = await load(ctx, "costGovernorMonths", source);
+    if (!row || row.month !== monthOf(now) || row.budgetCents === null || row.budgetCents <= 0) return null;
+    const spentCents = microsToCents(row.knownMicros);
+    const usedBps = Math.floor((spentCents * 10_000) / row.budgetCents);
+    if (usedBps < USAGE_WATCH_BPS) return null;
+    if (await isInternalCompany(ctx, row.companyId)) return null;
+    const over = usedBps >= USAGE_OVER_BPS;
+    // When it crossed the threshold it is at now: kept by the governor, so a staff close holds until a higher one.
+    const events = await ctx.db
+      .query("costGovernorEvents")
+      .withIndex("by_company_month", (q) => q.eq("companyId", row.companyId).eq("month", row.month))
+      .take(200);
+    const crossed = events.filter((event) => event.kind === "threshold" && event.thresholdBps !== null && event.thresholdBps <= usedBps).map((event) => event.at);
+    const since = crossed.length > 0 ? Math.max(...crossed) : row.updatedAt;
+    const unknown = row.unknownCalls > 0 ? ` ${many(row.unknownCalls, "call has", "calls have")} no known price, so the real cost is higher.` : "";
+    return {
+      key: `usage_cost_high:${row.companyId}:${row.month}`,
+      kind: "usage_cost_high",
+      area: "billing",
+      companyId: row.companyId,
+      severity: over ? "high" : "medium",
+      state: "needs_staff",
+      title: over ? `AI cost is past this month's budget (${bpsText(usedBps)})` : `AI cost is at ${bpsText(usedBps)} of this month's budget`,
+      impact: `This company's AI cost so far in ${row.month} is ${centsText(spentCents)} against a budget of ${centsText(row.budgetCents)}, what its plan price allows at a 75% gross margin.${unknown} Nothing is limited and the company has not been told.`,
+      nextAction:
+        "Review the account in Staff › Platform economics. If the use is real and expected, suggest a credit pack or a larger plan to the Owner. If agents or automation repeat the same work, check their schedules. Close this with a note once reviewed; it opens again if the cost crosses a higher threshold.",
+      diagnostics: `month ${row.month}, ${row.knownMicros} micros known, ${row.unknownCalls} unknown-cost calls, plan revenue ${row.revenueCents ?? "none"} cents, governor threshold ${row.highestThresholdBps ?? "none"} bps. ESTIMATED: list price, discounts not seen.`,
+      source,
+      since,
+      attempts: 0,
+    };
+  },
+};
+
 export const DETECTORS: readonly Detector[] = [
   agentWork,
   chatRuns,
@@ -1372,6 +1456,7 @@ export const DETECTORS: readonly Detector[] = [
   planPayments,
   fileChecks,
   scheduledFunctions,
+  usageCost,
 ];
 
 export function detectorFor(check: Check): Detector {

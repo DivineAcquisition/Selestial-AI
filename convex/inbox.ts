@@ -28,6 +28,7 @@ import { admitFile, fileUrl } from "./lib/files/intake";
 import { checkAssist, inboxWriter, KIND_WORDS, needsDraft, type AssistInput } from "./lib/inbox/assist";
 import { cardFor, type Card } from "./lib/inbox/cards";
 import { draftsFor, waitingDrafts } from "./lib/inbox/drafts";
+import { bookingFact, dateWords, offerFact, quoteFact, stageFact, visitFact, type BookingFact, type OfferFact, type QuoteFact, type StageFact, type VisitFact } from "./lib/inbox/records";
 import { OUTBOUND_MAX, OUTBOUND_TYPES, OUTBOUND_WORDS } from "./lib/inbox/media";
 import { ASSIST_KINDS } from "./lib/inbox/schema";
 import { countViews, fillReply, mentionsIn, stateOf, VIEW_WORDS, VIEWS, viewsOf, type Facts, type View } from "./lib/inbox/views";
@@ -244,6 +245,105 @@ type ThreadItem =
     }
   | { kind: "note"; id: string; at: number; body: string; by: string; mine: boolean; mentions: string[] };
 
+/** One record in the details column. Fields a kind has no use for are null. */
+type ContextRecord = {
+  kind: RecipientRecord["kind"];
+  id: string;
+  name: string;
+  email: string | null;
+  address: string | null;
+  open: string | null;
+  /** A client the team hasn't served yet reads as a lead. */
+  relationship: "prospect" | "active" | "paused" | "former" | null;
+  upcoming: VisitFact | null;
+  last: VisitFact | null;
+  owedCents: number;
+  since: string | null;
+  quote: QuoteFact | null;
+  booking: BookingFact | null;
+  offers: OfferFact | null;
+  stage: StageFact | null;
+};
+
+const EMPTY = { email: null, address: null, open: null, relationship: null, upcoming: null, last: null, owedCents: 0, since: null, quote: null, booking: null, offers: null, stage: null } as const;
+
+async function contextOf(ctx: QueryCtx & MemberAccess, p: RecipientRecord, now: number, timezone: string): Promise<ContextRecord[]> {
+  const companyId = ctx.companyId;
+  if (p.kind === "customer") {
+    const customer = await ctx.db.get(p.id as Id<"customers">);
+    if (!customer) return [];
+    const jobs = await ctx.db
+      .query("jobs")
+      .withIndex("by_company_customer", (q) => q.eq("companyId", companyId).eq("customerId", customer._id))
+      .order("desc")
+      .take(6);
+    const upcoming = jobs.filter((j) => j.startsAt >= now - 6 * 3600_000 && j.status !== "cancelled").sort((a, b) => a.startsAt - b.startsAt)[0] ?? null;
+    const last = jobs.filter((j) => j.startsAt < now).sort((a, b) => b.startsAt - a.startsAt)[0] ?? null;
+    const invoices = await ctx.db
+      .query("invoices")
+      .withIndex("by_company_customer", (q) => q.eq("companyId", companyId).eq("customerId", customer._id))
+      .order("desc")
+      .take(10);
+    // What is still owed on invoices that were sent: the same sum as the invoice card (lib/inbox/cards.ts).
+    const owed = invoices.filter((i) => i.status !== "draft" && i.status !== "void" && i.status !== "paid").reduce((sum, i) => sum + Math.max(0, i.totals.totalCents - i.totals.creditedCents - i.totals.paidCents + i.totals.refundedCents), 0);
+    const quote = await ctx.db
+      .query("salesQuotes")
+      .withIndex("by_company_customer", (q) => q.eq("companyId", companyId).eq("customerId", customer._id))
+      .order("desc")
+      .first();
+    const booking = await ctx.db
+      .query("bookings")
+      .withIndex("by_company_customer", (q) => q.eq("companyId", companyId).eq("customerId", customer._id))
+      .order("desc")
+      .first();
+    return [
+      {
+        ...EMPTY,
+        kind: "customer",
+        id: customer._id,
+        name: customer.name,
+        email: customer.email ?? null,
+        open: `/app/clients/${customer._id}`,
+        relationship: customer.relationship ?? null,
+        upcoming: upcoming ? visitFact(upcoming, timezone) : null,
+        last: last ? visitFact(last, timezone) : null,
+        owedCents: owed,
+        since: dateWords(customer.createdAt ?? customer._creationTime, timezone),
+        quote: quote ? quoteFact(quote, now, timezone) : null,
+        // A booking that already became a visit is said by the visit.
+        booking: booking && !(booking.jobId && upcoming && booking.jobId === upcoming._id) ? bookingFact(booking, timezone) : null,
+      },
+    ];
+  }
+  if (p.kind === "cleaner") {
+    const cleanerId = p.id as Id<"cleaners">;
+    const accepted = await ctx.db
+      .query("assignments")
+      .withIndex("by_company_cleaner_status_start", (q) => q.eq("companyId", companyId).eq("cleanerId", cleanerId).eq("status", "accepted").gte("jobStartsAt", now - 6 * 3600_000))
+      .take(1);
+    const offered = await ctx.db
+      .query("assignments")
+      .withIndex("by_company_cleaner_status_start", (q) => q.eq("companyId", companyId).eq("cleanerId", cleanerId).eq("status", "offered").gte("jobStartsAt", now))
+      .take(10);
+    const nextJob = accepted[0] ? await ctx.db.get(accepted[0].jobId) : null;
+    const offers = [];
+    for (const o of offered.slice(0, 5)) {
+      const job = await ctx.db.get(o.jobId);
+      if (job) offers.push({ startsAt: job.startsAt, endsAt: job.endsAt, respondBy: o.respondBy });
+    }
+    return [{ ...EMPTY, kind: "cleaner", id: p.id, name: p.name, email: p.email, open: `/app/cleaners/${p.id}`, upcoming: nextJob ? visitFact(nextJob, timezone) : null, offers: offered.length ? { ...offerFact(offers, timezone), count: offered.length } : null }];
+  }
+  if (p.kind === "applicant") {
+    const application = await ctx.db
+      .query("applications")
+      .withIndex("by_company_applicant", (q) => q.eq("companyId", companyId).eq("applicantId", p.id as Id<"applicants">))
+      .order("desc")
+      .first();
+    return [{ ...EMPTY, kind: "applicant", id: p.id, name: p.name, email: p.email, open: `/app/agents/recruiter/applicants?q=${encodeURIComponent(p.name)}`, stage: application && !application.redactedAt ? stageFact(application, timezone) : null }];
+  }
+  return [{ ...EMPTY, kind: p.kind, id: p.id, name: p.name, email: p.email }];
+}
+
 export const thread = companyQuery({
   args: { conversationId: v.id("smsConversations") },
   handler: async (ctx, args) => {
@@ -343,31 +443,10 @@ export const thread = companyQuery({
       .withIndex("by_member_conversation", (q) => q.eq("memberId", me).eq("conversationId", row._id))
       .first();
 
-    // The records the person is about: their latest visits and open invoices, for the side panel.
-    const context = [];
-    for (const p of people.slice(0, 3)) {
-      if (p.kind === "customer") {
-        const customer = await ctx.db.get(p.id as Id<"customers">);
-        if (!customer) continue;
-        const jobs = await ctx.db
-          .query("jobs")
-          .withIndex("by_company_customer", (q) => q.eq("companyId", ctx.companyId).eq("customerId", customer._id))
-          .order("desc")
-          .take(6);
-        const upcoming = jobs.filter((j) => j.startsAt >= now - 6 * 3600_000 && j.status !== "cancelled").sort((a, b) => a.startsAt - b.startsAt)[0] ?? null;
-        const last = jobs.filter((j) => j.startsAt < now).sort((a, b) => b.startsAt - a.startsAt)[0] ?? null;
-        const invoices = await ctx.db
-          .query("invoices")
-          .withIndex("by_company_customer", (q) => q.eq("companyId", ctx.companyId).eq("customerId", customer._id))
-          .order("desc")
-          .take(10);
-        // What is still owed on invoices that were sent: the same sum as the invoice card (lib/inbox/cards.ts).
-        const owed = invoices.filter((i) => i.status !== "draft" && i.status !== "void" && i.status !== "paid").reduce((sum, i) => sum + Math.max(0, i.totals.totalCents - i.totals.creditedCents - i.totals.paidCents + i.totals.refundedCents), 0);
-        context.push({ kind: "customer" as const, id: customer._id as string, name: customer.name, email: customer.email ?? null, address: null as string | null, upcoming: upcoming ? { id: upcoming._id as string, at: upcoming.startsAt, title: upcoming.serviceType } : null, last: last ? { id: last._id as string, at: last.startsAt, title: last.serviceType } : null, owedCents: owed, since: customer.createdAt ?? customer._creationTime, open: `/app/clients/${customer._id}` });
-      } else {
-        context.push({ kind: p.kind, id: p.id, name: p.name, email: p.email, address: null as string | null, upcoming: null, last: null, owedCents: 0, since: null as number | null, open: p.kind === "cleaner" ? `/app/cleaners/${p.id}` : p.kind === "applicant" ? `/app/agents/recruiter/applicants?q=${encodeURIComponent(p.name)}` : null });
-      }
-    }
+    // The records the person is about, for the details column: a client's visits, balance, quote and booking; a
+    // cleaner's next visit and open offers; an applicant's stage. Times are words on the company's clock.
+    const context: ContextRecord[] = [];
+    for (const p of people.slice(0, 3)) context.push(...(await contextOf(ctx, p, now, timezone)));
 
     return {
       conversationId: row._id,
@@ -392,6 +471,8 @@ export const thread = companyQuery({
       here: present.filter((p) => p.memberId !== me).map((p) => ({ name: names.get(p.memberId) ?? "A teammate", typing: p.typing })),
       assists: assists.map((a) => ({ id: a._id, kind: a.kind, label: KIND_WORDS[a.kind], state: a.state, text: a.text ?? null, problem: a.problem ?? null, at: a.createdAt })),
       context,
+      /** The company's clock: every time in the details column is already in words on it. */
+      timezone,
       readAt: read?.readAt ?? 0,
       me,
       canDecide: isManager(ctx.role),

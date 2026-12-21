@@ -14,16 +14,16 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { accountFor, agentVerdict, billingState, BLOCK_WORDS, customerIdFor, featureVerdict, verifiedPlan } from "./lib/billing/access";
-import { attach, attachBody, finalizeLock, openPortal, previewAttach, setupPayment, updateSubscription, type RawInvoice } from "./lib/billing/autumn";
+import { attach, attachBody, finalizeLock, openPortal, previewAttach, setupPayment, updateSubscription, type PreviewData, type RawInvoice } from "./lib/billing/autumn";
 import { AGENT_CATALOG, AGENT_IDS, agentReleased, APPROVED_INCLUDED_CREDITS, AUTUMN, BOTH_PLANS_INCLUDE, CREDIT_PACKS, type CreditPack, EARLY_OFFER, FREE_CAP_WORDS, FULL_PLANS, HOLIDAY_OFFER, isComplimentaryAutumnPlan, isFreeAutumnPlan, isFullPlan, isNoChargeAutumnPlan, lostOnChange, PLAN_FEATURES, PLAN_IDS, planIncludesAgent, planIncludesFeature, PLANS, RECRUITER_INTRO, RETIRED_AGENT_NAMES, type PlanFeature, type PlanId } from "./lib/billing/catalog";
-import { isUpgrade } from "./lib/subscriptions/plans";
+import { isUpgrade, OBJECTIVES, PLAN_LIMITS } from "./lib/subscriptions/plans";
 import { assertMaySubscribe, maySubscribe, releaseStates } from "./lib/subscriptions/release";
 import { afterPlanStored } from "./lib/subscriptions/sync";
 import { offerFor, onAccountSynced, releasePlace, reservePlace } from "./lib/billing/earlyOffer";
 import { returnAllowance } from "./lib/billing/allowance";
 import { HOLD_MS, noteExecution } from "./lib/billing/executions";
 import { changedOfferWords, offerKey, operateOffer, sameOffer } from "./lib/billing/operateOffer";
-import { latestCardCheck, openTrialCardCheck } from "./billingCardCheck";
+import { CARD_WAIT_MS, CHECK_UNAVAILABLE_WORDS, cardCheckRequired, coveredStart, latestCardCheck, resumeCardWaits } from "./billingCardCheck";
 import { openTeamSetup } from "./teamSetup";
 import { remaining as remainingRenewals } from "./lib/billing/retention";
 import { introFor, onRecruiterSynced, recruiterCredits, releaseIntro, reserveIntro } from "./lib/demo/intro";
@@ -36,9 +36,15 @@ import type { Projection } from "./lib/billing/projection";
 import { TASKS } from "./lib/billing/rateCards";
 import { AUTO_TOP_UP_BELOW, AUTO_TOP_UP_MAX_PER_MONTH, creditAutoTopUpWording, monthStart } from "./lib/billing/autoTopUp";
 import { cardReadable, cardStatus } from "./lib/billing/card";
+import { createPlatformPortalSession, stripeConfig } from "./lib/finance/stripe";
+import { portalConfiguration, stripePortalUrl } from "./lib/billing/portal";
+import { checkoutFormAvailable, formOpen } from "./lib/billing/checkoutForm";
 import { reserveExecution, syncAccount } from "./lib/billing/reserve";
-import { purchaseReturnUrl, type ReturnPage } from "./lib/billing/returns";
-import { blockValidator, DEFAULT_CONTROLS, envValidator, storedCardValidator } from "./lib/billing/schema";
+import { purchaseReturnUrl, returnPageFor, type CheckoutOrigin, type ReturnPage } from "./lib/billing/returns";
+import { allocateGrants, checkoutState, matchInvoices, purchaseReference, UNRESOLVED_STATES, type OpenPurchase } from "./lib/billing/checkout";
+import { CHECKOUT_ORIGINS } from "./lib/billing/returns";
+import { literals } from "./lib/statuses";
+import { blockValidator, DEFAULT_ALERT_PERCENTS, DEFAULT_CONTROLS, EARLIER_DEFAULT_ALERT_PERCENTS, envValidator, storedCardValidator } from "./lib/billing/schema";
 import { companyQuery, ownerMutation, ownerQuery } from "./lib/builders";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
@@ -269,7 +275,7 @@ export const storeAccount = internalMutation({
     const enterprise = billingState().connected ? await enterpriseSynced(ctx, args.companyId, reported.autumnPlanId ?? null) : { counts: true };
     const projection: Projection = enterprise.counts ? reported : { ...reported, plan: null };
     const rawInvoices = JSON.parse(args.invoices) as RawInvoice[];
-    const invoices = rawInvoices.slice(0, 24).map((row) => ({ id: row.id, status: row.status, cents: Math.round(Number(row.total) * 100), currency: row.currency, createdAt: row.created_at, url: row.hosted_invoice_url ?? null, planIds: (row.plan_ids ?? []).slice(0, 10) }));
+    const invoices = rawInvoices.slice(0, 24).map((row) => ({ id: row.id, status: row.status, cents: Math.round(Number(row.total) * 100), currency: row.currency, createdAt: row.created_at, url: row.hosted_invoice_url ?? null, planIds: (row.plan_ids ?? []).slice(0, 10), ...(typeof row.stripe_id === "string" && /^in_\w+$/.test(row.stripe_id) ? { stripeId: row.stripe_id } : {}) }));
     const now = Date.now();
     let account = await accountFor(ctx, args.companyId, args.env);
     const before = account ? { plan: account.plan, endsAt: account.subscription.endsAt } : null;
@@ -300,8 +306,8 @@ export const storeAccount = internalMutation({
     await usageAlerts(ctx, account);
     if (billingState().connected) await maybeAutoTopUp(ctx, account, projection, now);
     await closePaidIntents(ctx, args.companyId, args.env, projection, rawInvoices, now);
-    // The trial's card gets a $1.00 hold, released at once; a declined card ends the trial (convex/billingCardCheck.ts).
-    if (billingState().connected) await openTrialCardCheck(ctx, { companyId: args.companyId, env: args.env, projection, stripeCustomerId: account.stripeCustomerId ?? null, now });
+    // A plan start that was waiting for a card goes on to its $1.00 check once the card is here (convex/billingCardCheck.ts).
+    if (billingState().connected) await resumeCardWaits(ctx, { companyId: args.companyId, env: args.env, account, now });
     if (billingState().connected) await subscriptionNotices(ctx, args.companyId, args.env, before, projection, now);
     // A trial counts only once Autumn itself shows it running. Opening the payment page does not.
     if (billingState().connected && projection.plan && projection.subscription.trialEndsAt) {
@@ -322,7 +328,7 @@ export const storeAccount = internalMutation({
     }
     // Founding Partner: the complimentary months start only here, once Autumn shows the plan active; a move away ends them.
     if (billingState().connected) await onGrantSynced(ctx, { companyId: args.companyId, env: args.env, projection, now });
-    // The booked-demo introductory Recruiter month: claimed only here, once Autumn shows the $29 plan paid and active.
+    // The booked-demo introductory Recruiter month: claimed only here, once Autumn shows the $39 plan paid and active.
     if (billingState().connected) {
       const intro = await onRecruiterSynced(ctx, { companyId: args.companyId, env: args.env, projection, now });
       if (intro) await recordEvent(ctx, { companyId: args.companyId, type: `billing.recruiter_intro_${intro}`, actor: { kind: "system" }, subject: { table: "companies", id: args.companyId }, data: { source: "autumn" } });
@@ -375,8 +381,11 @@ async function subscriptionNotices(ctx: MutationCtx, companyId: Id<"companies">,
   }
 }
 
-/** A payment page stays open for a day at most; a purchase older than that is not waiting on one. */
-const PAYMENT_WINDOW = 24 * 60 * MINUTE;
+/**
+ * How far back purchases are still matched to their invoices: as far back as Billing lists them as open
+ * (`openPurchases`). An invoice that shows up late, or was missed by an earlier sync, still closes its purchase.
+ */
+const OPEN_PURCHASE_WINDOW = 7 * 24 * 60 * MINUTE;
 
 /**
  * Purchases that left for the payment page, or whose outcome billing never confirmed, are closed here once
@@ -388,46 +397,74 @@ async function closePaidIntents(ctx: MutationCtx, companyId: Id<"companies">, en
   const recent = (
     await ctx.db
       .query("billingIntents")
-      .withIndex("by_company_created", (q) => q.eq("companyId", companyId).gt("createdAt", now - PAYMENT_WINDOW))
+      .withIndex("by_company_created", (q) => q.eq("companyId", companyId).gt("createdAt", now - OPEN_PURCHASE_WINDOW))
       .order("desc")
-      .take(30)
+      .take(60)
   )
     .filter((row) => row.env === env)
     .reverse();
   const claimed = new Set(recent.map((row) => row.invoiceId).filter((id): id is string => id !== undefined));
   const isTopUp = (row: Doc<"billingIntents">) => row.kind === "top_up" || row.kind === "messaging_top_up";
-  const invoiceFor = (intent: Doc<"billingIntents">) => {
-    // A messaging top-up is charged exactly its amount ($1 per 10,000 units) plus any tax, never less; a credit pack its price.
-    const least = intent.kind === "messaging_top_up" ? (intent.quantity ?? 0) / 10_000 : intent.kind === "top_up" ? (CREDIT_PACKS.find((pack) => pack.planId === intent.planId)?.priceCents ?? 0) / 100 : 0;
-    const found = invoices.filter((row) => row.status === "paid" && (row.plan_ids ?? []).includes(intent.planId ?? "") && row.created_at >= intent.createdAt && Number(row.total) >= least && !claimed.has(row.id)).sort((a, b) => a.created_at - b.created_at)[0];
-    if (found) claimed.add(found.id);
-    return found ?? null;
-  };
-  for (const intent of recent) {
-    if (intent.stage !== "done" || !isTopUp(intent) || intent.invoiceId !== undefined) continue;
-    const invoice = invoiceFor(intent);
-    if (invoice) {
-      await ctx.db.patch(intent._id, { invoiceId: invoice.id });
-      // The top-up it bought carries the invoice too, so a refund of it is matched (platform review P4-046).
-      if (intent.kind === "messaging_top_up") {
-        const topUp = await ctx.db.query("messagingTopUps").withIndex("by_intent", (q) => q.eq("intentId", intent._id)).first();
-        if (topUp && !topUp.invoiceId) await ctx.db.patch(topUp._id, { invoiceId: invoice.id });
+  // Purchases still owed an invoice: charged directly ("done") without one yet, waiting on a payment page, or sent
+  // with no answer. Matched by the order id on the invoice first, never by guesswork when two could own it.
+  const waiting = recent.filter((row) => isTopUp(row) && row.invoiceId === undefined && (row.stage === "done" || row.stage === "payment_needed" || (row.stage === "failed" && row.unconfirmed)));
+  const open: OpenPurchase[] = waiting.map((row) => ({ id: row._id, kind: row.kind as OpenPurchase["kind"], planId: row.planId ?? null, quantity: row.quantity ?? null, createdAt: row.createdAt, chargedDirectly: row.stage === "done", stripeInvoiceId: row.stripeInvoiceId ?? null, confirmedCents: row.preview?.dueNowCents ?? null }));
+  const { matches, ambiguous, how } = matchInvoices(open, invoices, claimed);
+  for (const intent of waiting) {
+    const invoice = matches.get(intent._id);
+    if (!invoice) {
+      if (ambiguous.has(intent._id) && intent.reconcile !== "ambiguous") {
+        // Left open for support (an Operations incident lists it): the payment is not guessed, and nothing is granted twice.
+        await ctx.db.patch(intent._id, { reconcile: "ambiguous", updatedAt: now });
+        await recordEvent(ctx, { companyId, type: "billing.reconcile_ambiguous", actor: { kind: "system" }, subject: { table: "billingIntents", id: intent._id }, data: { kind: intent.kind, planId: intent.planId ?? null } });
+      }
+      continue;
+    }
+    const closing = intent.stage !== "done";
+    await ctx.db.patch(intent._id, { invoiceId: invoice.id, paidAt: intent.paidAt ?? now, reconcile: undefined, ...(closing ? { stage: "done" as const, url: undefined, problem: undefined, unconfirmed: undefined } : {}), updatedAt: now });
+    await funnelStep(ctx, { ...intent, paidAt: now }, "payment_verified", { match: how.get(intent._id) ?? "unique" });
+    if (closing) await recordEvent(ctx, { companyId, type: `billing.${intent.kind}_done`, actor: { kind: "system" }, subject: { table: "billingIntents", id: intent._id }, data: { planId: intent.planId ?? null, source: "autumn" } });
+    if (closing && intent.stage === "failed") await funnelStep(ctx, intent, "recovered");
+    // The funds it bought are recorded paid only now, with their invoice, so a refund of it is matched (platform review P4-046).
+    if (intent.kind === "messaging_top_up") {
+      const topUp = await ctx.db.query("messagingTopUps").withIndex("by_intent", (q) => q.eq("intentId", intent._id)).first();
+      if (topUp && !topUp.invoiceId) await ctx.db.patch(topUp._id, { invoiceId: invoice.id });
+      await ctx.scheduler.runAfter(0, internal.messagingFunds.purchaseAnswered, { intentId: intent._id, paid: true, url: invoice.hosted_invoice_url ?? undefined });
+    }
+  }
+  // A credit pack is added once Autumn's purchased-credit grant shows it, counted from what was granted when the Owner confirmed.
+  const packs = (
+    await Promise.all(recent.filter((row) => row.kind === "top_up").map((row) => ctx.db.get(row._id)))
+  ).filter((row): row is Doc<"billingIntents"> => row !== null && row.kind === "top_up");
+  const granted = projection.credits?.purchased.granted;
+  if (granted !== undefined) {
+    const done = allocateGrants(packs.map((row) => ({ id: row._id, quantity: row.quantity ?? 0, createdAt: row.createdAt, baseline: row.grantBaseline ?? null, fulfilled: row.fulfilledAt !== undefined, paid: row.paidAt !== undefined })), granted);
+    for (const row of packs) {
+      if (row.fulfilledAt !== undefined || row.paidAt === undefined) continue;
+      // A purchase from before baselines were kept has only its invoice as evidence; it is treated as before.
+      if (done.has(row._id) || row.grantBaseline === undefined) {
+        await ctx.db.patch(row._id, { fulfilledAt: now });
+        await funnelStep(ctx, row, "fulfilled");
       }
     }
   }
   for (const intent of recent) {
+    if (intent.kind !== "plan_change") continue;
     if (intent.stage !== "payment_needed" && !(intent.stage === "failed" && intent.unconfirmed)) continue;
-    let invoice: RawInvoice | null = null;
-    if (intent.kind === "plan_change") {
-      if (projection.plan !== intent.planId && projection.subscription.scheduledPlan !== intent.planId) continue;
-    } else if (isTopUp(intent)) {
-      invoice = invoiceFor(intent);
-      if (!invoice) continue;
-    } else continue;
-    await ctx.db.patch(intent._id, { stage: "done", url: undefined, problem: undefined, unconfirmed: undefined, invoiceId: invoice?.id, updatedAt: now });
+    if (projection.plan !== intent.planId && projection.subscription.scheduledPlan !== intent.planId) continue;
+    await ctx.db.patch(intent._id, { stage: "done", url: undefined, problem: undefined, unconfirmed: undefined, updatedAt: now });
     await recordEvent(ctx, { companyId, type: `billing.${intent.kind}_done`, actor: { kind: "system" }, subject: { table: "billingIntents", id: intent._id }, data: { planId: intent.planId ?? null, source: "autumn" } });
-    if (intent.kind === "messaging_top_up") await ctx.scheduler.runAfter(0, internal.messagingFunds.purchaseAnswered, { intentId: intent._id, paid: true, url: invoice?.hosted_invoice_url ?? undefined });
   }
+}
+
+/** Checkout steps, counted once per purchase (the billing.checkout_* events). Sandbox and live are told apart by `env`; nothing about the card or amount is kept. */
+export const FUNNEL_STEPS = ["opened", "preview_ready", "method_needed", "submitted", "form_opened", "bank_action", "payment_verified", "fulfilled", "failed", "recovered"] as const;
+type FunnelStep = (typeof FUNNEL_STEPS)[number];
+export async function funnelStep(ctx: MutationCtx, intent: Doc<"billingIntents">, step: FunnelStep, extra: Record<string, string> = {}) {
+  const fresh = await ctx.db.get(intent._id);
+  if (!fresh || (fresh.funnel ?? []).includes(step)) return;
+  await ctx.db.patch(fresh._id, { funnel: [...(fresh.funnel ?? []), step] });
+  await recordEvent(ctx, { companyId: fresh.companyId, type: `billing.checkout_${step}`, actor: { kind: "system" }, subject: { table: "billingIntents", id: fresh._id }, data: { kind: fresh.kind, env: fresh.env, automatic: fresh.automatic === true, origin: fresh.origin ?? null, ...extra } });
 }
 
 async function usageAlerts(ctx: MutationCtx, account: Doc<"billingAccounts">) {
@@ -436,7 +473,9 @@ async function usageAlerts(ctx: MutationCtx, account: Doc<"billingAccounts">) {
   const period = String(credits.nextResetAt ?? "");
   const used = Math.round((100 * (credits.included.granted - credits.included.remaining)) / credits.included.granted);
   const sent = account.alertsSent.period === period ? account.alertsSent.percents : [];
-  const crossed = account.controls.alertPercents.filter((percent) => used >= percent && !sent.includes(percent));
+  // An account still on the earlier default (never set by an Owner) alerts at the current levels.
+  const levels = account.controls.alertPercents.join() === EARLIER_DEFAULT_ALERT_PERCENTS.join() ? DEFAULT_ALERT_PERCENTS : account.controls.alertPercents;
+  const crossed = levels.filter((percent) => used >= percent && !sent.includes(percent));
   if (!crossed.length) {
     if (account.alertsSent.period !== period) await ctx.db.patch(account._id, { alertsSent: { period, percents: [] } });
     return;
@@ -529,11 +568,11 @@ export function topUpPacks(): CreditPack[] {
   return CREDIT_PACKS.filter((pack) => sizes.has(pack.credits));
 }
 
-export async function startIntent(ctx: MutationCtx & { companyId: Id<"companies">; member: Doc<"members"> }, fields: { kind: Doc<"billingIntents">["kind"]; planId?: string; quantity?: number; stage: "previewing" | "submitting"; offer?: "early" | "recruiter_intro" | "recruiter_free" | "founding_partner"; trialDays?: number; promo?: string; flowId?: Id<"cancelFlows">; returnTo?: ReturnPage }) {
+export async function startIntent(ctx: MutationCtx & { companyId: Id<"companies">; member: Doc<"members"> }, fields: { kind: Doc<"billingIntents">["kind"]; planId?: string; quantity?: number; stage: "previewing" | "submitting"; offer?: "early" | "recruiter_intro" | "recruiter_free" | "founding_partner"; trialDays?: number; promo?: string; flowId?: Id<"cancelFlows">; returnTo?: ReturnPage; origin?: CheckoutOrigin }) {
   const state = connectedOrRefuse();
   if (!(await allow(ctx, `billing:${ctx.companyId}`, 20, 10 * MINUTE))) throw userError("That is a lot of billing requests in a few minutes. Wait a moment and try again.", "limit");
   const now = Date.now();
-  const intentId = await ctx.db.insert("billingIntents", { companyId: ctx.companyId, env: state.env, kind: fields.kind, planId: fields.planId, quantity: fields.quantity, memberId: ctx.member._id, stage: fields.stage, createdAt: now, updatedAt: now, ...(fields.offer ? { offer: fields.offer } : {}), ...(fields.trialDays ? { trialDays: fields.trialDays } : {}), ...(fields.promo ? { promo: fields.promo } : {}), ...(fields.flowId ? { flowId: fields.flowId } : {}), ...(fields.returnTo ? { returnTo: fields.returnTo } : {}) });
+  const intentId = await ctx.db.insert("billingIntents", { companyId: ctx.companyId, env: state.env, kind: fields.kind, planId: fields.planId, quantity: fields.quantity, memberId: ctx.member._id, stage: fields.stage, createdAt: now, updatedAt: now, ...(fields.offer ? { offer: fields.offer } : {}), ...(fields.trialDays ? { trialDays: fields.trialDays } : {}), ...(fields.promo ? { promo: fields.promo } : {}), ...(fields.flowId ? { flowId: fields.flowId } : {}), ...(fields.returnTo ? { returnTo: fields.returnTo } : {}), ...(fields.origin ? { origin: fields.origin } : {}) });
   await recordEvent(ctx, { companyId: ctx.companyId, type: `billing.${fields.kind}_started`, actor: byMember(ctx), subject: { table: "billingIntents", id: intentId }, data: { planId: fields.planId ?? null, quantity: fields.quantity ?? null } });
   await ctx.scheduler.runAfter(0, internal.billing.runIntent, { intentId });
   return intentId;
@@ -576,27 +615,87 @@ export const acceptEnterprise = ownerMutation({
 });
 
 export const startTopUp = ownerMutation({
-  args: { credits: v.number() },
+  /** `origin`: where the Owner opened the checkout, so it returns them there (lib/billing/returns.ts). */
+  args: { credits: v.optional(v.number()), origin: v.optional(literals(CHECKOUT_ORIGINS)) },
   handler: async (ctx, args) => {
     const state = connectedOrRefuse();
-    const pack = topUpPacks().find((row) => row.credits === args.credits);
+    // Opened without a pack (Usage, the low-credit notice): the middle pack on sale is selected, and the Owner can change it before paying.
+    const packs = topUpPacks();
+    const pack = args.credits === undefined ? packs[Math.floor(packs.length / 2)] : packs.find((row) => row.credits === args.credits);
     if (!pack) throw userError("That top-up is not offered.");
     const account = await accountFor(ctx, ctx.companyId, state.env);
     if (!account?.plan) throw userError("Top-ups add credits to an active plan. Choose a plan first.");
     // Recruiter Free has its monthly allowance only: more credits come with a paid plan.
     if (isFreeAutumnPlan(account.autumnPlanId)) throw userError(FREE_CAP_WORDS);
-    return startIntent(ctx, { kind: "top_up", planId: pack.planId, quantity: pack.credits, stage: "previewing" });
+    return startIntent(ctx, { kind: "top_up", planId: pack.planId, quantity: pack.credits, stage: "previewing", ...(args.origin ? { origin: args.origin } : {}) });
+  },
+});
+
+/**
+ * The Owner picks a different pack before paying. The purchase they were reviewing was never confirmed, so it is
+ * closed (nothing was sent) and the new pack is previewed as its own purchase, from the same place.
+ */
+export const switchTopUp = ownerMutation({
+  args: { intentId: v.id("billingIntents"), credits: v.number() },
+  handler: async (ctx, args) => {
+    const state = connectedOrRefuse();
+    const intent = await ctx.db.get(args.intentId);
+    if (!intent || intent.companyId !== ctx.companyId || intent.kind !== "top_up") throw userError("That request was not found.", "not_found");
+    if (intent.stage !== "previewing" && intent.stage !== "awaiting_confirmation" && intent.stage !== "failed") throw userError("This purchase was already sent, so its pack can't be changed. It shows in Billing until billing confirms it.");
+    if (intent.stage === "failed" && intent.unconfirmed) throw userError("We're still checking the earlier payment. Wait for it before buying another pack.");
+    const pack = topUpPacks().find((row) => row.credits === args.credits);
+    if (!pack) throw userError("That top-up is not offered.");
+    const account = await accountFor(ctx, ctx.companyId, state.env);
+    if (!account?.plan) throw userError("Top-ups add credits to an active plan. Choose a plan first.");
+    if (isFreeAutumnPlan(account.autumnPlanId)) throw userError(FREE_CAP_WORDS);
+    if (intent.dismissedAt === undefined) await ctx.db.patch(intent._id, { dismissedAt: Date.now() });
+    return startIntent(ctx, { kind: "top_up", planId: pack.planId, quantity: pack.credits, stage: "previewing", ...(intent.origin ? { origin: intent.origin } : {}) });
+  },
+});
+
+/** The checkout's own steps the server can't see (it was opened; a payment method was needed). Counted once per purchase. */
+export const noteCheckout = ownerMutation({
+  args: { intentId: v.id("billingIntents"), step: v.union(v.literal("opened"), v.literal("method_needed")) },
+  whileLocked: true,
+  handler: async (ctx, args) => {
+    const intent = await ctx.db.get(args.intentId);
+    if (!intent || intent.companyId !== ctx.companyId) return null;
+    await funnelStep(ctx, intent, args.step);
+    return null;
   },
 });
 
 /** The Owner confirms the exact charge and date they were shown. */
 export const confirmIntent = ownerMutation({
-  args: { intentId: v.id("billingIntents") },
+  args: {
+    intentId: v.id("billingIntents"),
+    /** The total the Owner was shown, in cents. Sent by the checkout: if the purchase's total is anything else, nothing is confirmed. */
+    expectedTotalCents: v.optional(v.number()),
+    /** The payment method the Owner was shown ("visa:4242", or "none"). If the method on file changed since, nothing is confirmed. */
+    expectedMethod: v.optional(v.string()),
+    /**
+     * Pay in Stripe's embedded form for the Checkout Session Autumn creates (lib/billing/checkoutForm.ts): credit packs
+     * only, with no card on file, where every key is the sandbox's. Without it, a pack is charged to the card on file.
+     */
+    payInForm: v.optional(v.boolean()),
+  },
   handler: async (ctx, args) => {
     const intent = await ctx.db.get(args.intentId);
     if (!intent || intent.companyId !== ctx.companyId) throw userError("That request was not found.", "not_found");
     if (intent.stage !== "awaiting_confirmation") throw userError(intent.stage === "submitting" || intent.stage === "done" ? "This was already confirmed." : "This is no longer waiting to be confirmed.");
     if (Date.now() - intent.updatedAt > 30 * MINUTE) throw userError("This price is more than 30 minutes old. Start again to see the current one.");
+    // What the Owner agreed to is checked against the purchase itself: a total or a method that changed is never paid on old consent.
+    if (args.expectedTotalCents !== undefined && args.expectedTotalCents !== intent.preview?.dueNowCents) throw userError("The total changed while you were reviewing it. Nothing was charged. Check the new total before you pay.");
+    const payingAccount = await accountFor(ctx, ctx.companyId, intent.env);
+    if (args.expectedMethod !== undefined && args.expectedMethod !== methodKey(payingAccount?.card, Date.now())) throw userError("Your payment method changed while you were reviewing this. Nothing was charged. Check the method shown before you pay.");
+    // The embedded form is for a first card: a returning customer's pack is charged to the card they already saved.
+    if (args.payInForm && (intent.kind !== "top_up" || !checkoutFormAvailable(intent.env) || methodKey(payingAccount?.card, Date.now()) !== "none")) throw userError("Paying in the form isn't available for this purchase. Nothing was charged. Close this and start again.");
+    if (intent.kind === "top_up") {
+      // Eligibility is decided again: a pack taken off sale, a plan that ended or a move to the free plan since the preview.
+      if (!topUpPacks().some((pack) => pack.planId === intent.planId)) throw userError("This credit pack isn't on sale any more. Nothing was charged.");
+      if (!payingAccount?.plan) throw userError("Credit packs add to an active plan, and this company has none now. Nothing was charged.");
+      if (isFreeAutumnPlan(payingAccount.autumnPlanId)) throw userError(FREE_CAP_WORDS);
+    }
     // Checked again at the moment of confirmation: a plan withdrawn since the preview is never bought.
     if (intent.kind === "plan_change" && (intent.planId === "essentials" || intent.planId === "operate" || intent.planId === "expand")) {
       const account = await accountFor(ctx, ctx.companyId, intent.env);
@@ -635,12 +734,14 @@ export const confirmIntent = ownerMutation({
       // anything is charged (used already, another checkout open, or the booking was cancelled meanwhile).
       const account = await accountFor(ctx, ctx.companyId, intent.env);
       if (!(await reserveIntro(ctx, { companyId: ctx.companyId, env: intent.env, intentId: intent._id, account, now: Date.now() }))) {
-        await ctx.db.patch(intent._id, { stage: "failed", problem: "The $29 introductory month isn't available for this company any more, so nothing was charged. Open the page again to see what's available.", updatedAt: Date.now() });
+        await ctx.db.patch(intent._id, { stage: "failed", problem: "The $39 introductory month isn't available for this company any more, so nothing was charged. Open the page again to see what's available.", updatedAt: Date.now() });
         return null;
       }
     }
-    await ctx.db.patch(intent._id, { stage: "submitting", updatedAt: Date.now() });
+    const shown = payingAccount?.card && methodKey(payingAccount.card, Date.now()) !== "none" ? { brand: payingAccount.card.brand, last4: payingAccount.card.last4 } : undefined;
+    await ctx.db.patch(intent._id, { stage: "submitting", updatedAt: Date.now(), ...(intent.kind === "top_up" ? { grantBaseline: payingAccount?.credits?.purchased.granted ?? 0 } : {}), ...(shown ? { confirmedMethod: shown } : {}), ...(args.payInForm ? { payInForm: true } : {}) });
     await recordEvent(ctx, { companyId: ctx.companyId, type: `billing.${intent.kind}_confirmed`, actor: byMember(ctx), subject: { table: "billingIntents", id: intent._id }, data: { dueNowCents: intent.preview?.dueNowCents ?? null } });
+    if (intent.kind === "top_up" || intent.kind === "messaging_top_up" || intent.kind === "plan_change") await funnelStep(ctx, intent, "submitted");
     await ctx.scheduler.runAfter(0, internal.billing.runIntent, { intentId: intent._id });
     return null;
   },
@@ -698,7 +799,7 @@ export const resumePlan = ownerMutation({
     if (pending) throw userError("A change to this plan is still being confirmed. Try again in a moment.");
     if (!account?.plan || (!account.subscription.endsAt && !account.subscription.scheduledPlan)) throw userError("Nothing is scheduled to change.");
     // The move to the full price after the early-user year is part of the offer the company accepted; it is not undone here.
-    if (!account.subscription.endsAt && account.autumnPlanId === AUTUMN.recruiterIntroPlan && account.subscription.scheduledAutumnPlanId === AUTUMN.plans.recruiter) throw userError("The move to Recruiter's regular $39 a month after your introductory month is part of the offer, so it can't be undone. Nothing else is scheduled to change.");
+    if (!account.subscription.endsAt && account.autumnPlanId === AUTUMN.recruiterIntroPlan && account.subscription.scheduledAutumnPlanId === AUTUMN.plans.recruiter) throw userError("The move to Recruiter's regular $49 a month after your introductory month is part of the offer, so it can't be undone. Nothing else is scheduled to change.");
     if (!account.subscription.endsAt && account.autumnPlanId === AUTUMN.earlyPlan && account.subscription.scheduledAutumnPlanId === AUTUMN.plans.operate) throw userError("The move to the full Operate price at the end of your early-user year is part of the offer, so it can't be undone. Nothing else is scheduled to change.");
     const flow = args.flowId ? await ctx.db.get(args.flowId) : null;
     return startIntent(ctx, { kind: "uncancel", planId: account.autumnPlanId ?? account.plan, stage: "submitting", flowId: flow && flow.companyId === ctx.companyId ? flow._id : undefined });
@@ -792,7 +893,7 @@ export const intentFor = internalQuery({
     if (!intent) return null;
     const account = await accountFor(ctx, intent.companyId, intent.env);
     const company = await ctx.db.get(intent.companyId);
-    return { intent, plan: account?.plan ?? null, bonuses: company?.agentBonuses ?? [] };
+    return { intent, plan: account?.plan ?? null, bonuses: company?.agentBonuses ?? [], stripeCustomerId: account?.stripeCustomerId ?? null };
   },
 });
 
@@ -825,24 +926,70 @@ export const intentAnswered = internalMutation({
       if (account) await notify(ctx, account, "auto_top_up_failed", args.stage === "payment_needed" ? "An automatic credit top-up couldn't be charged to the card on file. Pay it under Billing, or update the card. Automatic top-ups wait until it is settled." : "An automatic credit top-up didn't go through. Nothing was charged. Check the card on file and the top-up settings.");
     }
     if (args.stage === "done" || args.stage === "failed") await recordEvent(ctx, { companyId: intent.companyId, type: `billing.${intent.kind}_${args.stage}`, actor: { kind: "system" }, subject: { table: "billingIntents", id: intent._id }, data: { planId: intent.planId ?? null } });
+    if (intent.kind === "top_up" || intent.kind === "messaging_top_up" || intent.kind === "plan_change") {
+      if (args.stage === "awaiting_confirmation") await funnelStep(ctx, intent, "preview_ready");
+      if (args.stage === "payment_needed") await funnelStep(ctx, intent, "bank_action");
+      if (args.stage === "failed") await funnelStep(ctx, intent, "failed");
+    }
   },
 });
 
 const cents = (major: number | undefined | null) => Math.round(Number(major ?? 0) * 100);
+
+/** The payment method on file as the checkout names it: "visa:4242", or "none" when there is no usable one. */
+export function methodKey(card: Doc<"billingAccounts">["card"] | undefined, now: number): string {
+  return card && cardStatus(card, now) === "valid" ? `${card.brand}:${card.last4}` : "none";
+}
 const stripeInvoiceOf = (invoice: { stripe_id?: string | null } | undefined) => (invoice?.stripe_id && /^in_\w+$/.test(invoice.stripe_id) ? invoice.stripe_id : null);
+
+/** Autumn's preview, as the Owner is shown it and as the purchase is checked against at submission. Amounts in cents. */
+function previewOf(data: PreviewData, target: string, lost: { agents: string[]; features: string[] }) {
+  const incoming = data.incoming?.find((row) => row.plan_id === target);
+  return {
+    currency: data.currency,
+    dueNowCents: cents(data.total),
+    nextCycleCents: data.next_cycle ? cents(data.next_cycle.total) : null,
+    nextCycleAt: data.next_cycle?.starts_at ?? null,
+    effectiveAt: incoming?.effective_at ?? null,
+    activates: data.plan_activates ?? "on_payment",
+    lines: (data.line_items ?? []).slice(0, 10).map((row) => ({ label: String(row.display_name ?? row.description ?? "Charge").slice(0, 120), cents: cents(row.total) })),
+    lostAgents: lost.agents,
+    lostFeatures: lost.features,
+    ...(typeof data.subtotal === "number" ? { subtotalCents: cents(data.subtotal) } : {}),
+    // Tax is shown as a number only when Autumn says its calculation is complete; otherwise it is "not confirmed".
+    ...(data.tax?.status === "complete" && typeof data.tax.total === "number" ? { taxCents: cents(data.tax.total) } : {}),
+  };
+}
+
+/** What a preview charges before tax: the approved pack price is checked against this, so confirmed tax on top never refuses a pack. */
+const beforeTax = (preview: { dueNowCents: number; taxCents?: number }) => preview.dueNowCents - (preview.taxCents ?? 0);
+
+/** The total changed between the Owner's confirmation and the purchase. Nothing was sent; the new total goes back to them. */
+export const totalChanged = internalMutation({
+  args: { intentId: v.id("billingIntents"), preview: v.string() },
+  handler: async (ctx, args) => {
+    const intent = await ctx.db.get(args.intentId);
+    if (!intent || intent.stage !== "submitting") return;
+    const preview = JSON.parse(args.preview) as NonNullable<Doc<"billingIntents">["preview"]>;
+    const before = intent.preview ? `${(intent.preview.dueNowCents / 100).toFixed(2)} ${intent.preview.currency.toUpperCase()}` : "the earlier total";
+    const now = `${(preview.dueNowCents / 100).toFixed(2)} ${preview.currency.toUpperCase()}`;
+    await ctx.db.patch(intent._id, { stage: "awaiting_confirmation", preview, problem: `The total changed from ${before} to ${now} after you reviewed it. Nothing was charged. Check the new total before you pay.`, grantBaseline: undefined, confirmedMethod: undefined, updatedAt: Date.now() });
+    await recordEvent(ctx, { companyId: intent.companyId, type: "billing.total_changed_before_charge", actor: { kind: "system" }, subject: { table: "billingIntents", id: intent._id }, data: { kind: intent.kind } });
+  },
+});
 
 export const runIntent = internalAction({
   args: { intentId: v.id("billingIntents") },
   handler: async (ctx, args): Promise<void> => {
     const found = await ctx.runQuery(internal.billing.intentFor, { intentId: args.intentId });
     if (!found) return;
-    const { intent, plan, bonuses } = found;
+    const { intent, plan, bonuses, stripeCustomerId } = found;
     const customerId = customerIdFor(intent.companyId);
     // A fixed Selestial page chosen on the server (lib/billing/returns.ts); a browser never supplies the address.
     // A Recruiter purchase returns to Recruiter's own page, for the same company, which waits for billing to
     // confirm the payment and then opens the guided setup. The return itself proves nothing: only sync does.
     const recruiterPurchase = intent.offer === "recruiter_intro" || (intent.kind === "plan_change" && intent.planId === "recruiter");
-    const returnUrl = purchaseReturnUrl(appOrigin(), intent.returnTo ?? (recruiterPurchase ? "recruiter_start" : "billing"), intent._id, intent.companyId);
+    const returnUrl = purchaseReturnUrl(appOrigin(), intent.returnTo ?? (recruiterPurchase ? "recruiter_start" : intent.origin ? returnPageFor(intent.origin) : "billing"), intent._id, intent.companyId);
     const answered = async (stage: "awaiting_confirmation" | "done" | "payment_needed" | "failed", extra: { preview?: string; url?: string; problem?: string; stripeInvoiceId?: string } = {}): Promise<void> => {
       await ctx.runMutation(internal.billing.intentAnswered, { intentId: intent._id, stage, ...extra });
     };
@@ -857,8 +1004,21 @@ export const runIntent = internalAction({
     // The customer must exist in Autumn before anything is attached to it.
     if (!(await syncAccount(ctx, intent.companyId))) return intent.stage === "submitting" && (intent.attempts ?? 0) > 0 ? unknown() : failed({ kind: "unavailable" });
 
-    if (intent.kind === "portal" || intent.kind === "payment_method") {
-      const answer = intent.kind === "portal" ? await openPortal(customerId, returnUrl) : await setupPayment(customerId, returnUrl);
+    if (intent.kind === "portal") {
+      // Stripe's billing portal for the company's own Stripe customer on Selestial's account, opened by Selestial with
+      // the secret key that matches this environment. Autumn's portal link is the fallback (no customer known yet,
+      // keys of another mode, or Stripe refusing, for example with no portal configuration saved for this mode).
+      const configuration = portalConfiguration();
+      if (stripeCustomerId && cardReadable(intent.env)) {
+        const direct = await createPlatformPortalSession({ customerId: stripeCustomerId, returnUrl, configuration });
+        if (direct.kind === "ok" && stripePortalUrl(direct.data.url)) return answered("done", { url: direct.data.url });
+        console.warn(`billing: Stripe's portal could not be opened directly (${direct.kind === "ok" ? "unexpected link" : direct.kind}); using Autumn's`);
+      }
+      const answer = await openPortal(customerId, returnUrl, configuration);
+      return answer.kind === "ok" ? answered("done", { url: answer.data.url }) : failed(answer as never);
+    }
+    if (intent.kind === "payment_method") {
+      const answer = await setupPayment(customerId, returnUrl);
       return answer.kind === "ok" ? answered("done", { url: answer.data.url }) : failed(answer as never);
     }
     if (intent.kind === "cancel" || intent.kind === "uncancel") {
@@ -879,28 +1039,17 @@ export const runIntent = internalAction({
     const toPlan = intent.kind === "plan_change" && (PLAN_IDS as readonly string[]).includes(intent.planId ?? "") ? (intent.planId as PlanId) : null;
     const downgrade = plan !== null && toPlan !== null && plan !== toPlan && !isUpgrade(plan, toPlan);
     const topUp = intent.kind === "top_up" || intent.kind === "messaging_top_up";
-    const body = attachBody({ customerId, planId: target, successUrl: returnUrl, quantity: topUp ? intent.quantity : undefined, featureId: intent.kind === "messaging_top_up" ? AUTUMN.messaging : undefined, schedule: intent.kind === "plan_change" ? (downgrade ? "end_of_cycle" : "immediate") : undefined, trialDays: intent.kind === "plan_change" ? intent.trialDays : undefined });
+    const body = attachBody({ customerId, planId: target, successUrl: returnUrl, quantity: topUp ? intent.quantity : undefined, featureId: intent.kind === "messaging_top_up" ? AUTUMN.messaging : undefined, schedule: intent.kind === "plan_change" ? (downgrade ? "end_of_cycle" : "immediate") : undefined, trialDays: intent.kind === "plan_change" ? intent.trialDays : undefined, orderId: intent._id });
 
     if (intent.stage === "previewing") {
       const answer = await previewAttach(body);
       if (answer.kind !== "ok") return failed(answer as never);
       const data = answer.data;
-      const incoming = data.incoming?.find((row) => row.plan_id === target);
       const lost = downgrade && plan && toPlan ? lostOnChange(plan, toPlan, bonuses) : { agents: [], features: [] };
-      const preview = {
-        currency: data.currency,
-        dueNowCents: cents(data.total),
-        nextCycleCents: data.next_cycle ? cents(data.next_cycle.total) : null,
-        nextCycleAt: data.next_cycle?.starts_at ?? null,
-        effectiveAt: incoming?.effective_at ?? null,
-        activates: data.plan_activates ?? "on_payment",
-        lines: (data.line_items ?? []).slice(0, 10).map((row) => ({ label: String(row.display_name ?? row.description ?? "Charge").slice(0, 120), cents: cents(row.total) })),
-        lostAgents: lost.agents,
-        lostFeatures: lost.features,
-      };
+      const preview = previewOf(data, target, lost);
       // A credit pack is sold only at its approved price: if Autumn would charge anything else, nothing is offered.
       const pack = intent.kind === "top_up" ? CREDIT_PACKS.find((row) => row.planId === intent.planId) : undefined;
-      if (intent.kind === "top_up" && (!pack || preview.dueNowCents !== pack.priceCents)) return answered("failed", { problem: "This credit pack can't be bought right now. Nothing was charged. Please contact support@selestial.io." });
+      if (intent.kind === "top_up" && (!pack || beforeTax(preview) !== pack.priceCents)) return answered("failed", { problem: "This credit pack can't be bought right now. Nothing was charged. Please contact support@selestial.io." });
       // An automatic top-up was agreed in advance (convex/lib/billing/autoTopUp.ts): at the approved price, it goes ahead.
       if (intent.automatic) {
         await ctx.runMutation(internal.billing.autoTopUpConfirm, { intentId: intent._id, preview: JSON.stringify(preview) });
@@ -910,15 +1059,60 @@ export const runIntent = internalAction({
       return answered("awaiting_confirmation", { preview: JSON.stringify(preview), ...(intent.problem ? { problem: intent.problem } : {}) });
     }
     if (intent.stage !== "submitting") return;
-    const answer = await attach(body, `intent:${intent._id}`);
+    // The amount, currency and approved price are asked for again at the moment of purchase, before anything is
+    // sent. If they differ from what the Owner confirmed, nothing is bought: the new total goes back to them.
+    // An automatic top-up was previewed just now; a purchase sent again after a lost answer must stay the same request.
+    if (topUp && !intent.automatic && !(intent.attempts ?? 0) && intent.preview) {
+      const again = await previewAttach(body);
+      if (again.kind !== "ok") return failed(again as never);
+      const fresh = previewOf(again.data, target, { agents: [], features: [] });
+      const pack = intent.kind === "top_up" ? CREDIT_PACKS.find((row) => row.planId === intent.planId) : undefined;
+      if (intent.kind === "top_up" && (!pack || beforeTax(fresh) !== pack.priceCents)) return answered("failed", { problem: "This credit pack can't be bought right now. Nothing was charged. Please contact support@selestial.io." });
+      if (fresh.dueNowCents !== intent.preview.dueNowCents || fresh.currency !== intent.preview.currency || (fresh.taxCents ?? null) !== (intent.preview.taxCents ?? null)) {
+        await ctx.runMutation(internal.billing.totalChanged, { intentId: intent._id, preview: JSON.stringify(fresh) });
+        return;
+      }
+    }
+    // Every plan start, free ones included, needs a card on file that takes a $1.00 hold, released at once, before
+    // Autumn attaches anything (convex/billingCardCheck.ts). A move down at renewal charges nothing now and isn't checked.
+    // A purchase sent again because its answer was lost goes through the gate again: the gate answers from the check it
+    // already passed (never a second hold), so a retry count is never a way past it.
+    // A new Recruiter start (coveredStart) is never attached unchecked: where the check can't run here, it is refused.
+    const strict = coveredStart(intent, plan);
+    if (strict && !cardCheckRequired(intent.env)) return answered("failed", { problem: CHECK_UNAVAILABLE_WORDS });
+    if (intent.kind === "plan_change" && !downgrade && cardCheckRequired(intent.env)) {
+      const gate = await ctx.runMutation(internal.billingCardCheck.gate, { intentId: intent._id, strict });
+      if (gate.kind === "stop") return;
+      if (gate.kind === "fail") return answered("failed", { problem: gate.problem });
+      if (gate.kind === "card_needed") {
+        // Autumn's hosted add-card page, returning here. Without it the Owner still has Selestial's own card form.
+        const page = await setupPayment(customerId, returnUrl);
+        await ctx.runMutation(internal.billingCardCheck.waitForCard, { intentId: intent._id, expired: gate.expired, ...(page.kind === "ok" ? { url: page.data.url } : {}) });
+        return;
+      }
+    }
+    // A pack paid in Stripe's embedded form: Autumn creates the Checkout Session and returns its client secret, not a link.
+    const answer = await attach(intent.payInForm ? { ...body, redirect_mode: "elements" } : body, `intent:${intent._id}`);
+    if (answer.kind === "ok" && intent.payInForm && answer.data.client_secret && !answer.data.payment_url) {
+      if (await ctx.runMutation(internal.billingCheckoutForm.opened, { intentId: intent._id, clientSecret: answer.data.client_secret })) return;
+      return answered("failed", { problem: "Stripe's payment form couldn't be opened. Nothing was charged. Try again, or add a card first." });
+    }
     if (answer.kind === "ok") {
       // Plans and credits count only once Autumn reports them; the sync below, or the webhook, does that.
       // A Stripe invoice that still needs paying (a declined card, or the bank asking the Owner) can be paid in Selestial
       // (convex/billingWorkspace.ts payInvoice): it is Autumn's own invoice, so Autumn sees the payment as usual.
-      if (answer.data.payment_url) await answered("payment_needed", { url: answer.data.payment_url, problem: answer.data.required_action?.reason, ...(stripeInvoiceOf(answer.data.invoice) ? { stripeInvoiceId: stripeInvoiceOf(answer.data.invoice)! } : {}) });
-      else await answered("done");
+      // "done" is the legacy internal stage for "Autumn accepted it without a payment page". It is not proof of
+      // payment: the Owner is told "paid" only once Autumn's paid invoice for this purchase is read back, and
+      // "added" only once the grant shows (lib/billing/checkout.ts). Stripe's invoice id is kept to match it exactly.
+      const stripeInvoiceId = stripeInvoiceOf(answer.data.invoice);
+      if (answer.data.payment_url) await answered("payment_needed", { url: answer.data.payment_url, problem: answer.data.required_action?.reason, ...(stripeInvoiceId ? { stripeInvoiceId } : {}) });
+      else await answered("done", stripeInvoiceId ? { stripeInvoiceId } : {});
+      // Recorded before the sync, which marks it paid once the invoice is found: never paid on the answer alone.
+      if (intent.kind === "messaging_top_up") await ctx.runMutation(internal.messagingFunds.purchaseAnswered, { intentId: intent._id, paid: false, confirming: !answer.data.payment_url, url: answer.data.payment_url ?? answer.data.invoice?.hosted_invoice_url ?? undefined });
       await syncAccount(ctx, intent.companyId);
-      if (intent.kind === "messaging_top_up") await ctx.runMutation(internal.messagingFunds.purchaseAnswered, { intentId: intent._id, paid: !answer.data.payment_url, url: answer.data.payment_url ?? answer.data.invoice?.hosted_invoice_url ?? undefined });
+      // Charged without a payment page: Autumn's invoice can land after this read, so it is read again. A purchase sent
+      // to Stripe's page is read when the Owner comes back from it, and by billing's webhook.
+      if (topUp && !answer.data.payment_url) await ctx.scheduler.runAfter(PURCHASE_CHECKS[0], internal.billing.checkPurchase, { intentId: intent._id, step: 0 });
       return;
     }
     if (answer.kind === "replayed") {
@@ -926,8 +1120,9 @@ export const runIntent = internalAction({
       // Autumn already has this exact purchase from an earlier try whose answer was lost. Whether it was paid
       // is read from Autumn's record: the sync closes it as soon as its paid invoice is there.
       await answered("payment_needed", { problem: "Billing already has this purchase. It shows here as soon as the payment is confirmed." });
-      if (intent.kind === "messaging_top_up") await ctx.runMutation(internal.messagingFunds.purchaseAnswered, { intentId: intent._id, paid: false });
+      if (intent.kind === "messaging_top_up") await ctx.runMutation(internal.messagingFunds.purchaseAnswered, { intentId: intent._id, paid: false, confirming: true });
       await syncAccount(ctx, intent.companyId);
+      await ctx.scheduler.runAfter(PURCHASE_CHECKS[0], internal.billing.checkPurchase, { intentId: intent._id, step: 0 });
       return;
     }
     // A timeout, 429 or 5xx after the purchase was sent: it may have gone through.
@@ -937,13 +1132,45 @@ export const runIntent = internalAction({
   },
 });
 
+/**
+ * After a purchase is sent, Autumn's record is read again at these waits until the purchase is confirmed (or plainly
+ * not paid): Autumn writes the paid invoice and the credits only once Stripe reports the payment, which can lag the
+ * attach. Each check only reads; nothing is sent to billing again.
+ */
+const PURCHASE_CHECKS = [1, 3, 10, 30, 120].map((minutes) => minutes * MINUTE);
+
+/** A purchase still waiting on evidence of payment or of its credits, or null when there is nothing left to check. */
+export const purchaseAwaiting = internalQuery({
+  args: { intentId: v.id("billingIntents") },
+  handler: async (ctx, args) => {
+    const row = await ctx.db.get(args.intentId);
+    if (!row || (row.kind !== "top_up" && row.kind !== "messaging_top_up")) return null;
+    if (row.fulfilledAt !== undefined || (row.stage === "failed" && !row.unconfirmed)) return null;
+    if (row.stage !== "done" && row.stage !== "payment_needed" && row.stage !== "failed") return null;
+    return { companyId: row.companyId };
+  },
+});
+
+export const checkPurchase = internalAction({
+  args: { intentId: v.id("billingIntents"), step: v.number() },
+  handler: async (ctx, args): Promise<void> => {
+    const before = await ctx.runQuery(internal.billing.purchaseAwaiting, { intentId: args.intentId });
+    if (!before) return;
+    await syncAccount(ctx, before.companyId);
+    const after = await ctx.runQuery(internal.billing.purchaseAwaiting, { intentId: args.intentId });
+    const next = args.step + 1;
+    if (after && next < PURCHASE_CHECKS.length) await ctx.scheduler.runAfter(PURCHASE_CHECKS[next], internal.billing.checkPurchase, { intentId: args.intentId, step: next });
+  },
+});
+
 /** An automatic top-up's price checked out: it is sent, as if the Owner had confirmed it, under its own key. */
 export const autoTopUpConfirm = internalMutation({
   args: { intentId: v.id("billingIntents"), preview: v.string() },
   handler: async (ctx, args) => {
     const intent = await ctx.db.get(args.intentId);
     if (!intent?.automatic || intent.stage !== "previewing") return;
-    await ctx.db.patch(intent._id, { stage: "submitting", preview: JSON.parse(args.preview), updatedAt: Date.now() });
+    const account = await accountFor(ctx, intent.companyId, intent.env);
+    await ctx.db.patch(intent._id, { stage: "submitting", preview: JSON.parse(args.preview), grantBaseline: account?.credits?.purchased.granted ?? 0, updatedAt: Date.now() });
     await ctx.scheduler.runAfter(0, internal.billing.runIntent, { intentId: intent._id });
   },
 });
@@ -1170,7 +1397,88 @@ export const intent = ownerQuery({
     const account = state.connected ? await accountFor(ctx, ctx.companyId, state.env) : null;
     const now = Date.now();
     const card = account ? { status: cardStatus(account.card, now), details: account.card ? { brand: account.card.brand, last4: account.card.last4, expMonth: account.card.expMonth, expYear: account.card.expYear } : null } : null;
-    return { id: row._id, kind: row.kind, planId: row.kind === "top_up" ? null : (row.planId ?? null), quantity: row.quantity ?? null, stage: row.stage, preview: row.preview ?? null, url: row.url ?? null, problem: row.problem ?? null, offer: row.offer ?? null, trialDays: row.trialDays ?? null, promo: row.promo ?? null, terms, change, card, payInvoiceId: row.stage === "payment_needed" && row.stripeInvoiceId && cardReadable(row.env) ? row.stripeInvoiceId : null };
+    // The $1.00 check this purchase waits on, in words the dialog can act on: never the secret itself (billingCardCheck.authentication).
+    const check = row.cardCheckId ? await ctx.db.get(row.cardCheckId) : null;
+    const cardCheck = check && check.companyId === ctx.companyId ? { status: check.status, strict: check.strict === true, authExpiresAt: check.status === "authenticating" ? (check.authExpiresAt ?? null) : null } : null;
+    // A new Recruiter start needs the check before anything is attached, and says so before the Owner confirms.
+    const strictStart = coveredStart(row, account?.plan ?? null);
+    const payInvoiceId = row.stage === "payment_needed" && row.stripeInvoiceId && cardReadable(row.env) ? row.stripeInvoiceId : null;
+    // Stripe's embedded form for Autumn's Checkout Session: its client secret only while the session is open, and only
+    // while every key is still the sandbox's. The publishable key comes from the server, matched to the secret key's mode.
+    const publishableKey = stripeConfig()?.publishableKey ?? null;
+    const form = formOpen(row, now) && checkoutFormAvailable(row.env) && publishableKey ? { clientSecret: row.form!.clientSecret!, publishableKey, submitted: row.form!.submittedAt !== undefined } : null;
+    return { id: row._id, kind: row.kind, planId: row.kind === "top_up" ? null : (row.planId ?? null), quantity: row.quantity ?? null, stage: row.stage, preview: row.preview ?? null, url: row.url ?? null, problem: row.problem ?? null, offer: row.offer ?? null, trialDays: row.trialDays ?? null, promo: row.promo ?? null, terms, change, card, cardCheck, cardCheckDisclosure: strictStart, payInvoiceId, form, checkout: await checkoutView(ctx, row, account, payInvoiceId !== null, now) };
+  },
+});
+
+/**
+ * What the checkout shows about a purchase, from evidence (lib/billing/checkout.ts): its customer-visible state, the
+ * company it is for, the balance it adds to, the invoice that paid it, and a support reference. Never another
+ * company's: the caller already checked the purchase is this company's, and the invoice is read from its own account.
+ */
+async function checkoutView(ctx: QueryCtx & { company: Doc<"companies"> }, row: Doc<"billingIntents">, account: Doc<"billingAccounts"> | null, payInvoice: boolean, now: number) {
+  const ledger = row.kind === "messaging_top_up" ? await ctx.db.query("messagingTopUps").withIndex("by_intent", (q) => q.eq("intentId", row._id)).first() : null;
+  const planObserved = row.kind === "plan_change" && !!row.planId && (account?.plan === row.planId || account?.autumnPlanId === row.planId || account?.subscription.scheduledPlan === row.planId);
+  const state = checkoutState({ kind: row.kind, stage: row.stage, attempts: row.attempts, unconfirmed: row.unconfirmed, reconcile: row.reconcile, paidAt: row.paidAt, fulfilledAt: row.fulfilledAt, url: row.url ?? null, payInvoice, planObserved, refunded: ledger?.status === "refunded" || ledger?.status === "partly_refunded", payForm: formOpen(row, now) && checkoutFormAvailable(row.env) && row.form?.submittedAt === undefined });
+  const invoice = row.invoiceId ? (account?.invoices.find((entry) => entry.id === row.invoiceId) ?? null) : null;
+  const policy = account?.controls.autoTopUp;
+  return {
+    state,
+    origin: row.origin ?? null,
+    companyName: ctx.company.name,
+    env: row.env,
+    reference: purchaseReference(row._id),
+    createdAt: row.createdAt,
+    sinceMs: now - row.updatedAt,
+    paidAt: row.paidAt ?? null,
+    fulfilledAt: row.fulfilledAt ?? null,
+    automatic: row.automatic === true,
+    /** Two identical purchases could own the same payment: support reconciles it, and nothing is bought again meanwhile. */
+    reconciling: row.reconcile === "ambiguous",
+    /** The method the Owner confirmed with: brand and last four. */
+    paidWith: row.confirmedMethod ?? null,
+    /** The method on file right now, as the purchase would be charged ("visa:4242" or "none"). */
+    methodKey: methodKey(account?.card, now),
+    taxConfirmed: row.preview?.taxCents !== undefined,
+    /** A first card can be entered in Stripe's embedded form for Autumn's Checkout Session (sandbox only, lib/billing/checkoutForm.ts). */
+    formAvailable: row.kind === "top_up" && checkoutFormAvailable(row.env),
+    invoice: invoice ? { stripeId: invoice.stripeId ?? null, url: invoice.url, cents: invoice.cents, currency: invoice.currency, status: invoice.status } : null,
+    credits:
+      row.kind === "top_up" && account?.credits
+        ? { available: account.credits.remaining, included: account.credits.included.remaining, purchased: account.credits.purchased.remaining, purchasedExpiresAt: account.credits.purchased.expiresAt, syncedAt: account.syncedAt }
+        : null,
+    messagingRemaining: row.kind === "messaging_top_up" ? (account?.messaging?.remaining ?? null) : null,
+    /** Packs the Owner can switch to before paying: the same ones Billing sells, at their approved prices. */
+    packs: row.kind === "top_up" && !isFreeAutumnPlan(account?.autumnPlanId) ? topUpPacks().map((pack) => ({ credits: pack.credits, priceCents: pack.priceCents, bonusPercent: pack.bonusPercent })) : [],
+    autoReload: row.kind === "top_up" && policy ? { enabled: policy.enabled, credits: policy.credits ?? null, belowCredits: policy.belowCredits ?? null } : null,
+  };
+}
+
+/**
+ * Purchases where money may be moving, whether or not their dialog was closed: Billing and AI credits list them, so
+ * closing a checkout never hides a charge, and the Owner can check one again instead of buying it twice.
+ */
+export const openPurchases = ownerQuery({
+  whileLocked: true,
+  args: {},
+  handler: async (ctx) => {
+    const state = billingState();
+    if (!state.connected) return [];
+    const now = Date.now();
+    const account = await accountFor(ctx, ctx.companyId, state.env);
+    const rows = await ctx.db
+      .query("billingIntents")
+      .withIndex("by_company_created", (q) => q.eq("companyId", ctx.companyId).gt("createdAt", now - OPEN_PURCHASE_WINDOW))
+      .order("desc")
+      .take(50);
+    const out = [];
+    for (const row of rows) {
+      if (row.env !== state.env || (row.kind !== "top_up" && row.kind !== "messaging_top_up" && row.kind !== "plan_change")) continue;
+      const view = await checkoutView(ctx, row, account, row.stage === "payment_needed" && !!row.stripeInvoiceId && cardReadable(row.env), now);
+      if (!UNRESOLVED_STATES.has(view.state)) continue;
+      out.push({ id: row._id, kind: row.kind, quantity: row.quantity ?? null, planName: row.planId && (PLAN_IDS as readonly string[]).includes(row.planId) ? PLANS[row.planId as PlanId].name : null, state: view.state, reference: view.reference, createdAt: row.createdAt, totalCents: row.preview?.dueNowCents ?? null, currency: row.preview?.currency ?? "usd" });
+    }
+    return out.slice(0, 10);
   },
 });
 
@@ -1262,7 +1570,23 @@ export const planAndUsage = ownerQuery({
       // Plans on sale, plus the one this company is on (a plan no longer sold is kept, never offered).
       // Plans this company may start now (their release state: lib/subscriptions/release.ts), plus the one it is on (a plan
       // no longer sold is kept, never offered). Expand's price reaches only a company on Expand or invited to it.
-      plans: PLAN_IDS.filter((id) => buyable.has(id) || id === plan).map((id) => ({ id, name: PLANS[id].name, monthlyCents: PLANS[id].monthlyCents, positioning: PLANS[id].positioning, summary: PLANS[id].summary, onSale: buyable.has(id) })),
+      plans: PLAN_IDS.filter((id) => buyable.has(id) || id === plan).map((id) => ({
+        id,
+        name: PLANS[id].name,
+        monthlyCents: PLANS[id].monthlyCents,
+        positioning: PLANS[id].positioning,
+        summary: PLANS[id].summary,
+        onSale: buyable.has(id),
+        // What the plan holds, so a plan card can say what changes against the plan a company is on: the month's
+        // included credits, its team limits, its running objectives, and its features that work today.
+        details: {
+          credits: id === "recruiter" ? recruiterCredits() : APPROVED_INCLUDED_CREDITS[id],
+          limits: PLAN_LIMITS[id],
+          objectives: id === "recruiter" ? null : OBJECTIVES.limits[id],
+          objectivesBuilt: OBJECTIVES.built,
+          features: (Object.keys(PLAN_FEATURES) as PlanFeature[]).filter((feature) => PLAN_FEATURES[feature].built && planIncludesFeature(id, feature)).map((feature) => PLAN_FEATURES[feature].name),
+        },
+      })),
       bothInclude: [...BOTH_PLANS_INCLUDE],
       agents: AGENT_IDS.map((agent) => ({ agent, name: AGENT_CATALOG[agent].name, department: AGENT_CATALOG[agent].department, released: agentReleased(agent), essentials: planIncludesAgent("essentials", agent), operate: planIncludesAgent("operate", agent), expand: planIncludesAgent("expand", agent), recruiter: planIncludesAgent("recruiter", agent), here: agentVerdict(ctx.company, agent).ok })),
       features: (Object.keys(PLAN_FEATURES) as PlanFeature[]).map((feature) => ({ feature, name: PLAN_FEATURES[feature].name, built: PLAN_FEATURES[feature].built, expandOnly: !planIncludesFeature("operate", feature), here: plan ? planIncludesFeature(plan, feature) && PLAN_FEATURES[feature].built : false })),
@@ -1348,7 +1672,7 @@ export const planAndUsage = ownerQuery({
       })(),
       topUps: { packs: (isFreeAutumnPlan(account?.autumnPlanId) ? [] : topUpPacks()).map((pack) => ({ credits: pack.credits, priceCents: pack.priceCents, bonusPercent: pack.bonusPercent })), validity: "Purchased credits are used after the month's included credits run out. They do not reset or expire on a date, and can be used only while the company has an active plan.", consumption: "Included credits first, then purchased credits." },
       // A purchase still in progress is reopened for the Owner, unless they closed it or it has sat untouched for half an hour.
-      pendingIntent: intents.find((row) => (row.stage === "previewing" || row.stage === "awaiting_confirmation" || row.stage === "submitting" || row.stage === "payment_needed") && row.dismissedAt === undefined && now - row.updatedAt < 30 * MINUTE)?._id ?? null,
+      pendingIntent: intents.find((row) => (row.stage === "previewing" || row.stage === "awaiting_confirmation" || row.stage === "card_needed" || row.stage === "checking_card" || row.stage === "submitting" || row.stage === "payment_needed") && row.dismissedAt === undefined && now - row.updatedAt < (row.stage === "card_needed" ? CARD_WAIT_MS : 30 * MINUTE))?._id ?? null,
     };
   },
 });

@@ -15,6 +15,7 @@ export const AGENT_FACES = {
   retention: { name: "Retention", image: "retention" },
   "customer-care": { name: "Care", image: "customer-care" },
   quality: { name: "Quality", image: "quality" },
+  marketing: { name: "Marketing", image: "marketing" },
 } as const;
 export type AgentId = keyof typeof AGENT_FACES;
 
@@ -22,11 +23,16 @@ export type AgentId = keyof typeof AGENT_FACES;
  * Image addresses for an email, from the app's own address. Email needs absolute addresses and PNG
  * (Outlook doesn't show WebP). With no address, the images are left out and the text still reads.
  */
+/** The spot illustrations exported for email (public/email/art). */
+export type EmailArt = "all-clear" | "knowledge" | "pricing" | "standard" | "connect" | "messages" | "chart" | "calendar" | "applicant" | "launch" | "gift";
+
 export function emailAssets(origin: string | null | undefined) {
   const base = webAddress(origin)?.replace(/\/+$/, "") ?? null;
   return {
     mark: base ? `${base}/email/selestial-mark.png` : null,
     agent: (agent: AgentId) => (base ? `${base}/email/agents/${AGENT_FACES[agent].image}.png` : null),
+    /** A spot illustration, exported as PNG from components/brand/illustrations.tsx. */
+    art: (name: EmailArt) => (base ? `${base}/email/art/${name}.png` : null),
   };
 }
 

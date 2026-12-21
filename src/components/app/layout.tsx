@@ -181,16 +181,17 @@ export function WithInspector({ inspector, inspectorLabel, children, className, 
  * A page's title, its one-line purpose, and its actions. The title and description always start at the
  * same place. Actions go secondary first and the primary action last, so the primary is always at the
  * end of the row: the far right on a wide screen. On a narrow screen the actions drop below the title
- * and wrap, still in that order.
+ * and wrap, still in that order. size "compact" is for a page inside a dense workspace (a three-pane screen, a
+ * settings sub-page): the section size, 18/26, instead of the 26/34 page title.
  */
-export function PageHeader({ title, lead, actions, eyebrow, crumbs, className }: { title: React.ReactNode; lead?: React.ReactNode; actions?: React.ReactNode; eyebrow?: React.ReactNode; crumbs?: readonly { label: string; href?: string | null }[]; className?: string }) {
+export function PageHeader({ title, lead, actions, eyebrow, crumbs, className, size = "page" }: { title: React.ReactNode; lead?: React.ReactNode; actions?: React.ReactNode; eyebrow?: React.ReactNode; crumbs?: readonly { label: string; href?: string | null }[]; className?: string; size?: "page" | "compact" }) {
   return (
     <header className={cn("flex flex-wrap items-end justify-between gap-x-6 gap-y-3", className)}>
       <div className="min-w-0 flex-[1_1_20rem]">
         {crumbs && crumbs.length > 0 ? <Breadcrumbs crumbs={crumbs} /> : null}
         {eyebrow ? <p className="mb-1 text-xs font-semibold text-brand-300">{eyebrow}</p> : null}
-        <h1 className="font-heading text-[1.625rem] leading-8 break-words text-strong">{title}</h1>
-        {lead ? <p className="mt-1 max-w-2xl text-sm text-muted-foreground">{lead}</p> : null}
+        <h1 className={cn("font-heading break-words text-strong", size === "compact" ? "type-section" : "type-page")}>{title}</h1>
+        {lead ? <p className={cn("max-w-2xl text-muted-foreground", size === "compact" ? "mt-0.5 type-support" : "mt-1 type-ui")}>{lead}</p> : null}
       </div>
       {actions ? <div className="flex max-w-full flex-wrap items-center gap-2">{actions}</div> : null}
     </header>

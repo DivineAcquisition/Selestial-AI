@@ -28,7 +28,9 @@ import { doNotContact, REVIEW_WAIT, reviewState } from "./gate";
 import { COMMERCIAL_CATEGORIES } from "./settings";
 import { optOutUrl } from "./optout";
 import { nextWindow, zoneFor } from "./schedule";
-import { ANGLES, DEFAULTS, type Angle } from "./spec";
+import { ANGLES, DEFAULTS, GENERAL_RELEASE_AT, type Angle } from "./spec";
+import { threadLinks } from "./campaigns";
+import { renderFollowUp } from "./write";
 
 const DAY = 24 * 60 * 60 * 1000;
 export const APPROVAL_DAYS = 7;
@@ -257,7 +259,8 @@ export async function closeReview(ctx: MutationCtx, approval: Pick<Doc<"approval
     .withIndex("by_company", (q) => q.eq("companyId", approval.companyId))
     .first();
   if (!settings) return;
-  const approvedNow = outcome !== null && settings.firstEmailApprovedAt === undefined;
+  // A review approved before the general release doesn't count (lib/prospector/gate.ts reviewState): this one replaces it.
+  const approvedNow = outcome !== null && (settings.firstEmailApprovedAt === undefined || settings.firstEmailApprovedAt < GENERAL_RELEASE_AT);
   if (settings.firstReviewApprovalId === approval._id || approvedNow) {
     await ctx.db.patch(settings._id, {
       ...(settings.firstReviewApprovalId === approval._id ? { firstReviewApprovalId: undefined } : {}),
@@ -317,6 +320,46 @@ export async function prepareFollowUp(
   ).find((row) => row.direction === "out" && row.step === step && row.state !== "cancelled" && row.state !== "failed");
   if (existing?.state === "queued") return { kind: "queued", message: existing };
   if (existing) return existing.state === "awaiting_approval" ? { kind: "awaiting_approval" } : { kind: "held", words: "This follow-up is already on its way." };
+
+  // A campaign's follow-up: rendered like its first email, with the same thread's links, never new ones.
+  if (sequence.campaignId) {
+    const campaign = await ctx.db.get(sequence.campaignId);
+    if (!campaign || campaign.status === "archived") return { kind: "held", words: "Its campaign was archived." };
+    const first = (
+      await ctx.db
+        .query("prospectorMessages")
+        .withIndex("by_sequence", (q) => q.eq("sequenceId", sequence._id))
+        .take(20)
+    ).find((row) => row.direction === "out" && row.step === 1);
+    if (!settings.senderName || !settings.postalAddress) return { kind: "held", words: "The follow-up is missing your business name and postal address." };
+    const links = await threadLinks(ctx, company, sequence);
+    const unsubscribe = optOutUrl(sequence.replyKey);
+    const written = renderFollowUp({ org: org.name, step, subject: first?.subject ?? `Cleaning for ${org.name}`, firstName: contact.name, ask: campaign.ask, links, sender: { name: settings.senderName, postalAddress: settings.postalAddress }, ...(unsubscribe ? { unsubscribeUrl: unsubscribe } : {}) });
+    const missingParts = missingEssentials(written.body, { name: settings.senderName, postalAddress: settings.postalAddress });
+    if (missingParts.length) return { kind: "held", words: `The follow-up is missing ${missingParts.join(" and ")}.` };
+    const askFirst = input.level === "propose" || campaign.reviewMode === "every_email";
+    const id = await ctx.db.insert("prospectorMessages", {
+      companyId: company._id,
+      sequenceId: sequence._id,
+      organizationId: org._id,
+      contactId: contact._id,
+      direction: "out",
+      step,
+      kind: "follow_up",
+      subject: written.subject,
+      body: written.body,
+      state: askFirst ? "awaiting_approval" : "queued",
+      to: contact.email,
+      claims: [],
+      factIds: [],
+      createdAt: now,
+    });
+    if (askFirst) {
+      await askToSend(ctx, { companyId: company._id, sequenceId: sequence._id, org, contact, to: contact.email, subject: written.subject, body: written.body, step, now });
+      return { kind: "awaiting_approval" };
+    }
+    return { kind: "queued", message: (await ctx.db.get(id))! };
+  }
 
   // A follow-up makes no claim and states no fact: it only refers back to the first email.
   const { services } = await offerOf(ctx, settings);

@@ -32,7 +32,7 @@ export function KnowledgeLibrary() {
   if (!frame) return <Skeleton className="h-72 rounded-2xl" />;
   if (!frame.started)
     return (
-      <EmptyState title="Start your company's knowledge" action={
+      <EmptyState art="knowledge" title="Start your company's knowledge" action={
                   <div className="grid justify-items-center gap-2">
                     <Button size="sm" disabled={busy} onClick={() => run(() => start({ companyId }))}>
                       Set up Company knowledge

@@ -13,6 +13,7 @@ import { useCallback, useState, type ReactNode } from "react";
 import { ActionMenu, type MenuAction } from "@/components/app/clients/menu";
 import { Plus, Search } from "@/components/icons";
 import { Button } from "@/components/ui/button";
+import { focusRing, trayGroup, trayItem } from "@/components/ui/selection/tokens";
 import { cn } from "@/lib/utils";
 
 import { EmptyState } from "./empty";
@@ -46,7 +47,7 @@ export type ListView<T extends string = string> = { id: T; label: string; count?
 /** The views of one list, as tabs. Each says how many it holds when the count is known. */
 export function ViewTabs<T extends string>({ label, views, value, onChange }: { label: string; views: readonly ListView<T>[]; value: T; onChange: (next: T) => void }) {
   return (
-    <div role="tablist" aria-label={label} className="flex flex-wrap gap-1.5">
+    <div role="tablist" aria-label={label} className={trayGroup}>
       {views.map((entry) => (
         <button
           key={entry.id}
@@ -55,10 +56,10 @@ export function ViewTabs<T extends string>({ label, views, value, onChange }: { 
           aria-selected={value === entry.id}
           title={entry.hint}
           onClick={() => onChange(entry.id)}
-          className={cn("inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-brand-500", value === entry.id ? "border-brand-500 bg-brand-500/10 font-medium text-strong" : "border-border text-muted-foreground hover:text-strong")}
+          className={cn(trayItem(value === entry.id, "default"), "gap-1.5", focusRing)}
         >
           {entry.label}
-          {entry.count !== undefined ? <span className="text-xs tabular-nums opacity-80">{entry.count}</span> : null}
+          {entry.count !== undefined ? <span className="text-xs font-normal tabular-nums text-muted-foreground">{entry.count}</span> : null}
         </button>
       ))}
     </div>
@@ -79,9 +80,9 @@ export function ListSearch({ label, placeholder, value, onChange, className }: {
 /** Two or more ways to lay out the same rows (list, board, cards, table). */
 export function LayoutToggle<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: readonly { id: T; label: string }[]; onChange: (next: T) => void }) {
   return (
-    <div role="radiogroup" aria-label={label} className="inline-flex shrink-0 rounded-lg border border-border p-0.5">
+    <div role="radiogroup" aria-label={label} className={cn(trayGroup, "shrink-0 flex-nowrap")}>
       {options.map((entry) => (
-        <button key={entry.id} type="button" role="radio" aria-checked={value === entry.id} onClick={() => onChange(entry.id)} data-testid={`layout-${entry.id}`} className={cn("h-8 rounded-md px-3 text-sm", value === entry.id ? "bg-brand-500/10 font-medium text-strong" : "text-muted-foreground hover:text-strong")}>
+        <button key={entry.id} type="button" role="radio" aria-checked={value === entry.id} onClick={() => onChange(entry.id)} data-testid={`layout-${entry.id}`} className={cn(trayItem(value === entry.id, "default"), focusRing)}>
           {entry.label}
         </button>
       ))}

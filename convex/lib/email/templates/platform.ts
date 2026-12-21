@@ -5,8 +5,8 @@
  * deadline, and an empty value is left out rather than filled. Buttons open a page where the person
  * decides; nothing is approved, accepted or changed by opening a link.
  */
-import { action, agentStatus, alert, checklist, digestSection, divider, eyebrow, facts, lead, oneLine, paragraph, renderEmail, stats, textLink, title, type Block } from "../kit";
-import { AGENT_FACES, appLink, count, dayOf, emailAssets, firstName, listWords, memberFooter, money, timeOf, when, type AgentId, type Email, type MemberRole } from "./shared";
+import { action, agentStatus, alert, checklist, digestSection, divider, eyebrow, facts, illustration, lead, oneLine, paragraph, renderEmail, stats, textLink, title, type Block } from "../kit";
+import { AGENT_FACES, appLink, count, dayOf, emailAssets, firstName, listWords, memberFooter, money, timeOf, when, type AgentId, type Email, type EmailArt, type MemberRole } from "./shared";
 
 type Recipient = { origin?: string | null; companyName: string; timezone?: string; role: MemberRole; unsubscribeUrl?: string | null };
 
@@ -30,6 +30,7 @@ export function welcomeEmail(input: Recipient & { ownerName?: string | null; ste
     subject: `${company} is set up on Selestial`,
     preheader: left ? `Your agents start on review. ${count(left, "step")} left to get going.` : "Your agents start on review. Everything's in place.",
     blocks: [
+      illustration(emailAssets(input.origin).art("launch")),
       eyebrow("Welcome to Selestial"),
       title(first ? `Welcome, ${first}` : "Welcome"),
       lead(`${company} is set up. Your agents start on review: nothing reaches a customer or a cleaner until you approve it.`),
@@ -346,12 +347,15 @@ export function alertEmail(input: Recipient & {
   button: { label: string; path: string };
   essential?: boolean;
   because?: string;
+  /** An illustration above the heading, for the notices that have one. */
+  art?: EmailArt;
 }): Email {
   return finish({
     origin: input.origin,
     subject: input.subject,
     preheader: input.body,
     blocks: [
+      input.art ? illustration(emailAssets(input.origin).art(input.art)) : { html: "", text: "" },
       eyebrow(`${input.eyebrow} · ${oneLine(input.companyName)}`),
       title(input.heading),
       lead(input.body),
@@ -360,6 +364,51 @@ export function alertEmail(input: Recipient & {
       action({ label: input.button.label, url: appLink(input.origin, input.button.path) ?? "" }),
     ],
     footer: memberFooter({ ...input, essential: input.essential, because: input.because }),
+  });
+}
+
+// ── Recruiter: the role's application and documents are ready ───────────────────────────────────
+
+/**
+ * The Owner's recap when Recruiter's setup for a role has finished, or the one follow-up when the role's document
+ * was finished later. The application's public address is written out as a real link (in the HTML and in the
+ * plain text), and the document link opens that exact document in that company after sign-in. Every line comes
+ * from the records as they are when it is written; nothing here says a link works unless it does.
+ */
+export function recruiterReadyEmail(input: Recipient & {
+  subject: string;
+  heading: string;
+  body: string;
+  /** The live application's public address. Null when it isn't live: then no link to it is written. */
+  applicationUrl: string | null;
+  /** The role's document, opened in the right company: /app/agreements/<id>?company=<companyId>. */
+  document: { label: string; path: string; status: string } | null;
+  /** The app page that finishes setup, or Recruiter itself. */
+  recruiterPath: string;
+  finished: boolean;
+  inboxConnected: boolean;
+  because: string;
+}): Email {
+  const doc = input.document;
+  return finish({
+    origin: input.origin,
+    subject: input.subject,
+    preheader: input.body,
+    blocks: [
+      eyebrow(`Recruiter · ${oneLine(input.companyName)}`),
+      title(input.heading),
+      lead(input.body),
+      facts([
+        { label: "Application", value: input.applicationUrl ?? "Not published yet" },
+        ...(doc ? [{ label: doc.label, value: doc.status }] : []),
+        { label: "Hiring inbox", value: input.inboxConnected ? "Connected" : "Not connected yet" },
+      ]),
+      input.applicationUrl ? action({ label: "Open your application", url: input.applicationUrl, showAddress: true }) : action({ label: input.finished ? "Open Recruiter" : "Finish setting up Recruiter", url: appLink(input.origin, input.recruiterPath) ?? "" }),
+      doc ? textLink({ label: `Review your ${doc.label.toLowerCase()}`, url: appLink(input.origin, doc.path) ?? "", before: "Signed-in members only:" }) : { html: "", text: "" },
+      input.applicationUrl ? textLink({ label: "Open Recruiter", url: appLink(input.origin, input.recruiterPath) ?? "" }) : { html: "", text: "" },
+      alert({ tone: "info", title: "Nothing was sent to applicants, and nothing is approved or signed. Recruiter asks you before it sends anything unless you chose otherwise." }),
+    ],
+    footer: memberFooter({ ...input, because: input.because }),
   });
 }
 

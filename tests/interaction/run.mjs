@@ -447,7 +447,13 @@ await check("save: a failed save says so, keeps the edits, and a second press se
   await page.getByText("Your edits are still here.").waitFor();
   truthy(await page.getByText("Not saved. Your changes are still here.").isVisible(), "the status line should say nothing was saved");
   same((await calls(page)).length, 1, "calls after the failure");
-  await page.getByRole("button", { name: "Save the Playbook" }).dblclick();
+  // Two presses on Save itself, in one task, so both arrive before React paints the disabled button: the case the
+  // double-submit guard is for. A real double-click can land its second press elsewhere once the page has repainted
+  // (the save in this harness answers at once), which made this check depend on the runner's speed.
+  await page.getByRole("button", { name: "Save the Playbook" }).evaluate((button) => {
+    button.click();
+    button.click();
+  });
   await page.getByText("Saved. Sales uses it from its next step.").waitFor();
   same((await calls(page)).length, 2, "calls after a double-click on Save");
 });
@@ -527,6 +533,66 @@ await check("preview dialog: named and described, Tab stays inside, the close bu
   await dialog.getByRole("button", { name: /close/i }).click();
   await dialog.waitFor({ state: "hidden" });
   truthy(await opener.evaluate((node) => node === document.activeElement), "focus should return after the close button");
+});
+
+// --- Buy AI credits ------------------------------------------------------------------------------------
+
+await check("credit checkout: named, Tab stays inside, a new card becomes the default only after agreeing, Pay sends what was shown", async (page) => {
+  await page.goto(`${base}?screen=credit-checkout`);
+  const dialog = page.getByRole("dialog", { name: "Buy AI credits" });
+  await dialog.waitFor();
+  const described = await dialog.evaluate((node) => document.getElementById(node.getAttribute("aria-describedby") ?? "")?.textContent);
+  same(described, "Alpha Cleaning · One-time purchase", "the dialog's description");
+  for (let i = 0; i < 8; i += 1) {
+    await tab(page, i >= 4);
+    truthy(await dialog.evaluate((node) => node.contains(document.activeElement)), `Tab ${i + 1} left the dialog`);
+  }
+  // Exactly what billing charges, and the pack chosen.
+  truthy(await dialog.getByText("Visa •••• 4242").isVisible(), "the method on file is shown");
+  same(await dialog.getByRole("button", { pressed: true }).innerText(), "1,000 credits\n$50.00", "the selected pack");
+  // Change asks first: nothing is opened or saved until the Owner agrees the card becomes the default.
+  await dialog.getByRole("button", { name: /Change payment method/ }).click();
+  truthy(await dialog.getByText(/becomes the default for renewals, messaging funds, texting fees, automatic reloads and future purchases/).isVisible(), "the consequence is said first");
+  same((await calls(page)).filter((call) => call.name.startsWith("billingCardUpdate")).length, 0, "card calls before agreeing");
+  await dialog.getByRole("button", { name: "Keep Visa •••• 4242" }).click();
+  same((await calls(page)).filter((call) => call.name.startsWith("billingCardUpdate")).length, 0, "card calls after keeping the card");
+  await dialog.getByRole("button", { name: /Change payment method/ }).click();
+  await dialog.getByRole("button", { name: "Make a new card my default" }).click();
+  await settles(async () => (await calls(page)).filter((call) => call.name === "billingCardUpdate:start").length, 1, "the card form opens once agreed");
+  // Pay sends the total and method that were on screen, so a change since is refused with nothing charged.
+  await dialog.getByRole("button", { name: "Pay $50.00" }).click();
+  await settles(async () => (await calls(page)).filter((call) => call.name === "billing:confirmIntent").map((call) => [call.args.expectedTotalCents, call.args.expectedMethod]), [[5000, "visa:4242"]], "what Pay sends");
+  await page.keyboard.press("Escape");
+  await settles(() => page.evaluate(() => document.body.getAttribute("data-closed")), "1", "Escape closes the checkout");
+});
+
+await check("credit checkout: a phone gets the whole screen without sideways scrolling, and a pack is chosen by keyboard", async (page) => {
+  await page.goto(`${base}?screen=credit-checkout`);
+  const dialog = page.getByRole("dialog", { name: "Buy AI credits" });
+  await dialog.waitFor();
+  const box = await dialog.boundingBox();
+  same([Math.round(box.width), Math.round(box.height)], [320, 640], "the sheet's size");
+  same(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "no sideways scrolling");
+  await dialog.getByRole("button", { name: /480 credits/ }).focus();
+  await page.keyboard.press("Enter");
+  await settles(async () => (await calls(page)).filter((call) => call.name === "billing:switchTopUp").map((call) => call.args.credits), [480], "the pack switch sent");
+}, { viewport: { width: 320, height: 640 }, reducedMotion: "reduce" });
+
+await check("credit checkout with no card: Stripe's form is announced, saved as the default in words, and Continue asks for it once; a card can be saved first instead", async (page) => {
+  await page.goto(`${base}?screen=credit-checkout-form`);
+  const dialog = page.getByRole("dialog", { name: "Buy AI credits" });
+  await dialog.waitFor();
+  const method = dialog.getByRole("region", { name: "Payment method" });
+  truthy((await method.innerText()).includes("Stripe’s secure payment form"), "where the card is entered is said");
+  truthy((await method.innerText()).includes("saved as your default for renewals, messaging funds, texting fees, automatic reloads and future purchases"), "that it becomes the default is said");
+  // Nothing is asked of billing until the Owner continues: no session, no card form.
+  same((await calls(page)).filter((call) => call.name === "billing:confirmIntent" || call.name.startsWith("billingCardUpdate")).length, 0, "calls before Continue");
+  await dialog.getByRole("button", { name: "Continue to payment" }).click();
+  await settles(async () => (await calls(page)).filter((call) => call.name === "billing:confirmIntent").map((call) => [call.args.expectedTotalCents, call.args.expectedMethod, call.args.payInForm]), [[5000, "none", true]], "what Continue sends");
+  // "Save a card first" keeps Selestial's card form (Stripe's Payment Element), which opens on its own with no card.
+  await dialog.getByRole("button", { name: "Save a card first instead" }).click();
+  await settles(async () => (await calls(page)).filter((call) => call.name === "billingCardUpdate:start").length, 1, "the card form opens");
+  truthy(await dialog.getByRole("button", { name: "Pay $50.00" }).isDisabled(), "Pay waits for the card");
 });
 
 // --- Forms: retries, money, choices, stored numbers ---------------------------------------------------
@@ -694,11 +760,25 @@ await check("all workflows: Office is told who sees it, and nothing is asked of 
 /** The step on the canvas with this title. */
 const onCanvas = (page, title) => page.getByTestId("builder-canvas").locator(".react-flow__node").filter({ has: page.getByText(title, { exact: true }) });
 
+/** Where a locator is once it has stopped moving: the canvas fits the workflow to the view a few frames after the steps
+ * first paint, and a step's box read before that can sit below the canvas (CI on main, December 18, 2026). */
+async function settledBox(locator) {
+  let last = await locator.boundingBox();
+  for (let i = 0; i < 40; i++) {
+    await locator.page().waitForTimeout(50);
+    const now = await locator.boundingBox();
+    if (now && last && ["x", "y", "width", "height"].every((k) => Math.abs(now[k] - last[k]) < 0.5)) return now;
+    last = now;
+  }
+  throw new Error("the step kept moving on the canvas");
+}
+
 /** Drags a palette item onto the canvas, just under a step (or into open space with `at`). */
 async function dropUnder(page, item, under) {
-  const target = await onCanvas(page, under).boundingBox();
   const canvas = page.getByTestId("builder-canvas");
+  const target = await settledBox(onCanvas(page, under));
   const box = await canvas.boundingBox();
+  if (target.y + target.height + 24 > box.y + box.height) throw new Error(`“${under}” ends too low on the canvas to drop under it`);
   await page.getByRole("button", { name: `Add ${item}` }).dragTo(canvas, { targetPosition: { x: target.x - box.x + target.width / 2, y: target.y - box.y + target.height + 24 } });
 }
 
@@ -757,7 +837,10 @@ await check("builder canvas: a phone gets the Outline, with every step's setting
   await open(page, "sales", "#workflows");
   const panel = page.locator('[role="tabpanel"]:not([hidden])');
   await panel.getByRole("list", { name: "The builder’s steps" }).waitFor();
-  same(await page.getByTestId("builder-canvas").count(), 0, "no canvas on a phone");
+  // The canvas may still load inside its hidden column (the column is display: none below @3xl), so what is checked is
+  // that none is shown, not that none was mounted: counting nodes raced the lazily loaded canvas.
+  await page.waitForTimeout(300);
+  same(await page.getByTestId("builder-canvas").filter({ visible: true }).count(), 0, "no canvas on a phone");
   truthy(await panel.getByRole("textbox", { name: "Wait before reminder 1" }).isVisible(), "a wait's time in the Outline");
   truthy(await page.getByRole("button", { name: "Add Wait" }).isVisible(), "the palette on a phone");
   same(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, "fits the phone's width");
@@ -1791,6 +1874,19 @@ await check("leaving: closing the tab with unsaved edits asks the browser to con
   await second.getByRole("textbox", { name: "Greeting" }).fill("Unsaved words");
   await second.close({ runBeforeUnload: true });
   await settles(() => seen, ["beforeunload"], "the browser's own confirmation");
+});
+
+// Every setup and playbook screen this harness can draw opens without a page error at a desk and a phone width; with a
+// screenshots folder, each is saved, so a layout review can see all of them, not only the ones a check walks through.
+await check("setup and playbook screens open at desk and phone widths", async (page) => {
+  for (const screen of ["sales", "retention", "dispatch", "quality", "care", "marketing", "recruiter", "pricing", "coverage", "payments-setup", "standards", "all-workflows"]) {
+    for (const width of [1366, 390]) {
+      await page.setViewportSize({ width, height: width > 500 ? 900 : 844 });
+      await open(page, screen);
+      await page.waitForTimeout(150);
+      if (shots) await page.screenshot({ path: path.join(shots, `gallery-${screen}-${width}.png`), fullPage: true });
+    }
+  }
 });
 
 const { checkWorkspaces } = await import("./check-workspaces.mjs");

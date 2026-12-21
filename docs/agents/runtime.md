@@ -17,18 +17,26 @@ workflows handle everything as before.
 3. **Gate.** `runtime/gate.ts` `runToolCall` checks these in order:
    - the tool is this agent's own, or another agent's it calls through `use_agent_tool` (then it runs as that
      agent's tool from here on);
-   - no stop reason applies (global kill switch, company kill switch, paused agent, rollout flag);
+   - no stop reason applies (global kill switch, company kill switch, paused agent, rollout flag), and for a borrowed
+     tool, the lending agent is neither paused nor switched off by the Owner;
    - the input passes the tool's schema;
    - the call has not already run (idempotency key `run:callId`);
    - the action's level, from `lib/authority.ts`;
    - the tool's own review (consent, STOP, quiet hours, hard rules on wording, the company's pricing);
-   - the daily send cap;
+   - the daily send cap: the run's agent's and, for a borrowed tool, the lending agent's (each counts the send; the
+     lending agent's row also counts it in `borrowedSends`, so unique sends are the sum of `sends` less `borrowedSends`);
    - the money limits, and whether the recipient is on the run's record.
 
    The result is one of: **refused**, **proposed** (an approval with the exact frozen input), **executed**, or
    **executed and reported**. Every step is logged in `agentRunSteps`, redacted.
-4. **Approval.** A proposal waits in Approvals. Approving carries out exactly the frozen input once, after the stop
-   reasons, schema and review are checked again (`runtime/approvals.ts`). The run then resumes with the outcome.
+4. **Approval.** A proposal waits in Approvals. Approving carries out exactly the frozen input once, with the gate's
+   own policy read again at that moment (`runtime/approvals.ts`, shared helpers in `gate.ts`): the exact tool it was
+   proposed with (the step's `toolAgent`, action and risk; an older step that can't be tied to its tool is refused with
+   `TOOL_CHANGED`), the stop reasons for both agents, the person, the objective, the plan, the hand-off contract, the
+   action's owner and level (an approval satisfies Ask me first once; it never overrides Off, a pause or an unavailable
+   action), what the tool needs connected, both agents' send caps, the schema, and the review, bound to the preview
+   (`bindsTo`), the recipient (`recipientKey`, a fingerprint, never the address) and the amount the person saw.
+   The run then resumes with the outcome.
    A decline with a note becomes a `rejection` memory.
 
 ## Permission levels
@@ -165,15 +173,18 @@ An agent's lane is what it usually works on, not a limit:
 - **Any agent's tools.** Every agent has `use_agent_tool`, which lists the other agents' own tools (`lentTools` in
   `runtime/registry.ts`). The gate unwraps the call and runs that tool exactly as its own agent would: its input
   check, its review, the catalog action it names and the Owner's level for it, that agent's pause and plan, the send
-  cap, and the same approvals. An approved step is carried out by the same tool (`anyToolFor`). Each agent's
+  cap, and the same approvals. An approved step is carried out by the same agent's tool of that name (the step's
+  `toolAgent`), never a same-named tool a later deploy gives another agent. A borrowed send is held to both agents'
+  daily send caps, and a lending agent paused or switched off lends nothing. Each agent's
   `prepare_configuration_plan` is not lent, because a plan is made from one agent's own setup actions.
 - **Selestial's actions for everyone:** `use_app_action` for all eight agents, Marketing and Prospector included.
 - **The prompt** describes each lane as "usually" and drops the rule "act only with your own tools". Agent chat and
   Selestial AI hand-offs no longer tell the agent to send anything outside its lane elsewhere.
 - **What stays fixed** is enforced in code, not by lane: the Owner's level for each action, approvals and their
   previews, consent and STOP, money and price decisions to the Owner, the person's role and area, the plan, pauses and
-  kill switches, and the narrower scope of a hand-off contract (`allowedActions`). Marketing's own code still never
-  reaches an ad launch or a post (`marketingReadOnly.test.ts`); launching and spending stay with the Owner.
+  kill switches, and the narrower scope of a hand-off contract (`allowedActions`). Marketing publishes and runs
+  campaigns only through `convex/marketingExecution.ts`, under Agent Controls and, for spending, the Owner's ad-spend
+  authorization (`marketingBoundaries.test.ts`, docs/marketing/02-execution.md).
 
 ## Safety
 
@@ -195,6 +206,21 @@ An agent's lane is what it usually works on, not a limit:
   - global: the `AGENT_RUNTIME_PAUSED` environment variable;
   - company: Settings › Agents › Stop all agents;
   - per agent: pause (as before), or turn the runtime off.
+
+  The global and company stops (`agentsStopped` in `runtime/settings.ts`) stop all agent work, not only the runtime:
+  `takeover.ts` reads them before the runtime switch, so turning the runtime off never hands work back to the older
+  workflows during a stop; `lib/authority.ts` reads every agent as paused to an automatic path; and the sending policy
+  (`lib/messaging/policy.ts`) refuses any agent's message at the moment it would go, queued and retried ones included.
+  Refused, not held, so resuming sends no backlog. A person's own sends, answers to STOP/HELP/START, inbound records,
+  suppressions and texts that only follow someone else's action (origin `dispatch` naming no agent) are not stopped.
+  A message already handed to a provider before the stop is recorded as sent; it is not recalled.
+
+  | Runtime | Stop | Who does automatic work |
+  |---|---|---|
+  | on (default or switched on) | none | runtime, or the workflow when the runtime can't work (credits, plan, daily cap) |
+  | switched off | none | workflow |
+  | any | company or global | nobody (`stopped`); workflows read the agent as paused; agent messages refused at send |
+  | any | agent paused | nobody for that agent; the policy refuses its messages (`agent_paused`) |
 
 ## Memory
 

@@ -2,9 +2,12 @@
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { agentMayAct } from "./billing/access";
+import { triageAllows } from "./clientCare/triage";
+import { presenterEnvironment } from "./presenter/identity";
 import { capabilityOf } from "./controls/capabilities";
 import { actionDef, initialLevel, PERSON_ONLY, rank, type Level } from "./permissionCatalog";
 import { runtimeTakes } from "../agents/runtime/takeover";
+import { agentsStopped } from "../agents/runtime/settings";
 import type { Agent } from "./statuses";
 
 export type Authority =
@@ -37,10 +40,16 @@ export async function authorityFor(ctx: QueryCtx | MutationCtx, companyId: Id<"c
   const company = await ctx.db.get(companyId);
   if (!company) return { kind: "unknown" };
   if (company.pausedAgents.includes(def.agent)) return { kind: "paused" };
+  // An emergency stop (the Owner's "Stop all agents", or Selestial's) holds every agent action, in the older workflows
+  // as in the runtime: to an automatic path the agent reads as paused. A query only shows levels, so it is not affected.
+  if ("scheduler" in ctx && (await agentsStopped(ctx, companyId))) return { kind: "paused" };
   if (await runtimeHandles(ctx, companyId, def.agent, action)) return { kind: "paused" };
   // Not on the company's plan (or the plan ended): the agent records, a person acts (lib/billing/access.ts agentMayAct).
   const may = await agentMayAct(ctx, company, def.agent);
-  if (!may.ok) return { kind: "unavailable", why: `${may.words} A person can still do this.` };
+  // Launch's client inbox triage (lib/clientCare/triage.ts) may answer, acknowledge and hand off with Care's workflows,
+  // though its plan doesn't include Care. Nothing else opens, and an unsafe presenter demo backend still takes no step.
+  const triage = !may.ok && def.agent === "customer-care" && triageAllows(company, action) && presenterEnvironment().state !== "unsafe";
+  if (!may.ok && !triage) return { kind: "unavailable", why: `${may.words} A person can still do this.` };
   const row = await ctx.db
     .query("permissions")
     .withIndex("by_company_action", (q) => q.eq("companyId", companyId).eq("action", action))

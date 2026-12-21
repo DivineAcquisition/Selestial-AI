@@ -1,6 +1,9 @@
 /** The Cleaners workspace's rules for a company: the Owner's values over the defaults here. */
 import type { Doc } from "../../_generated/dataModel";
-import type { Engagement, RequirementEffect, RequirementKind } from "./schema";
+import type { Engagement, RequirementEffect, RequirementKind, ruleOverridesValidator, ruleSnapshotValidator } from "./schema";
+
+export type RuleOverrides = typeof ruleOverridesValidator.type;
+export type RuleSnapshot = typeof ruleSnapshotValidator.type;
 
 export const HOUR = 60 * 60 * 1000;
 export const DAY = 24 * HOUR;
@@ -57,10 +60,64 @@ export type Definition = {
   versionFloor?: number;
   /** For an acknowledgment shown as a guide: which guide of the onboarding content it shows. */
   guide?: "jobGuide" | "expectations";
+  /** Settings for one relationship type over the ones above. Read through `resolveFor`, never directly. */
+  overrides?: RuleOverrides;
   order: number;
   /** True when this is the code's default, not a row the Owner saved. */
   isDefault: boolean;
 };
+
+/**
+ * The requirement as it applies to one relationship type: its own settings with that type's override on top.
+ * Every reader that decides something for a person (readiness, review, expiry) goes through this, so a change
+ * the Owner made for contractors can never reach an employee.
+ */
+export function resolveFor(def: Definition, engagement: Engagement): Definition {
+  const own = def.overrides?.[engagement];
+  if (!own) return def;
+  return {
+    ...def,
+    effect: own.effect ?? def.effect,
+    reviewer: own.reviewer ?? def.reviewer,
+    validForDays: own.validForDays === undefined ? def.validForDays : own.validForDays === 0 ? undefined : own.validForDays,
+    forServices: own.forServices ?? def.forServices,
+  };
+}
+
+/** A definition as kept in a version's snapshot, and back. */
+export function toSnapshot(def: Definition, status: "active" | "retired" = "active"): RuleSnapshot {
+  return {
+    key: def.key,
+    label: def.label,
+    description: def.description,
+    kind: def.kind,
+    effect: def.effect,
+    appliesTo: def.appliesTo,
+    reviewer: def.reviewer,
+    validForDays: def.validForDays,
+    providedBy: def.providedBy,
+    forServices: def.forServices,
+    cleanerCompletes: def.cleanerCompletes,
+    agreementDocType: def.agreementDocType,
+    wordsChangedAt: def.wordsChangedAt,
+    officeReview: def.officeReview,
+    guide: def.guide,
+    overrides: def.overrides,
+    order: def.order,
+    status,
+  };
+}
+
+export function fromSnapshot(rules: RuleSnapshot[]): Definition[] {
+  return rules
+    .filter((rule) => rule.status === "active")
+    .map((rule): Definition => {
+      const def: Definition & { status?: string } = { ...rule, isDefault: false };
+      delete def.status;
+      return upgrade(def);
+    })
+    .sort((a, b) => a.order - b.order || a.key.localeCompare(b.key));
+}
 
 const ALL: Engagement[] = ["employee", "contractor", "subcontractor"];
 const DIRECT: Engagement[] = ["employee", "contractor"];
@@ -147,6 +204,7 @@ export function definitionsOf(company: Pick<Doc<"companies">, "name" | "recruite
         wordsChangedAt: row.wordsChangedAt,
         officeReview: row.officeReview,
         guide: row.guide,
+        overrides: row.overrides,
         order: row.order,
         isDefault: false,
       }))

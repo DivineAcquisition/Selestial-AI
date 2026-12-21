@@ -124,8 +124,8 @@ export function CareOverviewScreen() {
 
         <OverviewPart id="care-needs" title="Needs you" lead="Urgent requests first, then decisions, approvals and requests a person has to step into." action={<OpenLink href={`${CARE_PATH}/requests?status=waiting_owner`}>All waiting for you</OpenLink>}>
           {overview.urgent.length ? (
-            <Panel title={`Urgent · ${overview.urgent.length}`}>
-              <div className="grid gap-3 p-4">
+            <Panel flush title={`Urgent · ${overview.urgent.length}`}>
+              <div className="grid gap-3 p-4 sm:p-5">
                 {overview.urgent.map((card) => (
                   <RequestCard key={card.id} card={card} now={now} timezone={timezone} onOpen={open} />
                 ))}
@@ -133,7 +133,7 @@ export function CareOverviewScreen() {
             </Panel>
           ) : null}
           <div className="grid gap-3">
-            {overview.decisions.length ? overview.decisions.map((card) => <RequestCard key={card.id} card={card} now={now} timezone={timezone} onOpen={open} />) : <EmptyState title="Nothing needs you" detail="When a request needs a decision, an approval or a person to step in, it appears here with what Care found and what is missing." />}
+            {overview.decisions.length ? overview.decisions.map((card) => <RequestCard key={card.id} card={card} now={now} timezone={timezone} onOpen={open} />) : <EmptyState caughtUp title="Nothing needs you" detail="When a request needs a decision, an approval or a person to step in, it appears here with what Care found and what is missing." />}
           </div>
         </OverviewPart>
 
@@ -203,7 +203,7 @@ export function CareOverviewScreen() {
               )}
             />
           ) : (
-            <EmptyState title="Nothing in the last 7 days" detail="Care starts when a client texts the company's number, or emails the Care & Retention inbox once reading is on in Care's Playbook." />
+            <EmptyState art="messages" title="Nothing in the last 7 days" detail="Care starts when a client texts the company's number, or emails the Care & Retention inbox once reading is on in Care's Playbook." />
           )}
         </OverviewPart>
 

@@ -123,7 +123,7 @@ export function PreferencesView({ data: mine, timezone, busy, error, onToggle, o
               return (
                 <li key={row.id} className="flex items-start justify-between gap-3 px-4 py-3 sm:px-5">
                   <div className="min-w-0">
-                    <p className="truncate text-sm text-strong">{row.subject ?? "Notice being written"}</p>
+                    <p title={row.subject ?? undefined} className="line-clamp-2 text-sm break-words text-strong">{row.subject ?? "Notice being written"}</p>
                     <p className="text-xs text-muted-foreground">
                       {when(row.at)}
                       {row.problem && row.status !== "delivered" && row.status !== "sent" ? ` · ${row.problem}` : ""}

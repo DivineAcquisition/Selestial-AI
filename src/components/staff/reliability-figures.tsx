@@ -123,7 +123,7 @@ export function ReliabilityFigures() {
       <div className="grid gap-5 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] [&>*]:min-w-0">
         <ErrorTrend trend={data.trend} capped={data.trendCapped} />
         <div className="grid gap-5 [&>*]:min-w-0">
-          <Panel title="Open incidents by severity">
+          <Panel flush title="Open incidents by severity">
             <ul className="flex flex-wrap gap-2 px-4 py-3 sm:px-5">
               {SEVERITY.map((row) => (
                 <li key={row.key}>
@@ -151,7 +151,7 @@ export function ReliabilityFigures() {
               <p className="px-4 py-3 text-sm text-muted-foreground sm:px-5">No provider check has run in the last day.</p>
             )}
           </Panel>
-          <Panel title="Deployment">
+          <Panel flush title="Deployment">
             <dl className="grid gap-2 px-4 py-3 text-sm sm:px-5">
               <div className="flex justify-between gap-3">
                 <dt className="text-muted-foreground">Backend</dt>

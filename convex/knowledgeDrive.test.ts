@@ -310,6 +310,28 @@ describe("Google Drive as a knowledge source", () => {
     expect((await sources(s)).length).toBe(0);
   });
 
+  it("puts a trusted folder's free drafts live at once, while paid reading still waits for a go-ahead", async () => {
+    const s = await journey();
+    const companyId = s.owner.companyId;
+    await s.owner.as.mutation(api.knowledgeDrive.setTrusted, { companyId, resourceId: s.resourceId, trusted: true });
+    await settle(s.t);
+    // The Doc and the Sheet were split by headings (free) and approved in the Owner's name.
+    expect((await find(s, "nobody home lockout")).passages[0]).toMatchObject({ title: "Lockouts", sourceLabel: "Policies" });
+    expect((await find(s, "inside oven minutes")).passages[0]).toMatchObject({ title: "Sheet: Add-ons", kind: "reference" });
+    // Trust never spends credits: the scanned PDF still waits in Needs review for a person's go-ahead.
+    expect((await byLabel(s, "Training scan.pdf")).status).toBe("awaiting_confirmation");
+    expect(await s.t.run(async (ctx) => (await ctx.db.query("aiExecutions").collect()).length)).toBe(0);
+    expect((await s.managerAs.query(api.knowledgeDrive.overview, { companyId }))!.choices[0]).toMatchObject({ trusted: true, from: "drive", folder: true });
+    // An unfinished template line is never approved for the Owner, trusted or not.
+    drive["doc-policies-01"] = { ...drive["doc-policies-01"], version: "2", body: () => "## Lockouts\nWait [FILL IN] minutes, call twice, then leave a note.\n\n## Supplies\nWe bring all supplies and equipment." };
+    vi.setSystemTime(NOW + 5 * 60_000);
+    await s.managerAs.mutation(api.knowledgeDrive.syncNow, { companyId });
+    await runImports(s.t);
+    expect((await find(s, "nobody home lockout")).passages[0].text).toContain("15 minutes");
+    const lockouts = (await s.managerAs.query(api.knowledgeSources.source, { companyId, sourceId: (await byLabel(s, "Policies")).id })).entries.find((e) => e.title === "Lockouts")!;
+    expect((await s.managerAs.query(api.knowledgeBase.entry, { companyId, entryId: lockouts.id })).state.key).toBe("changes");
+  });
+
   it("lets only Owners and Managers sync, and never shows Drive sources to Office", async () => {
     const s = await journey();
     const office = await addMember(s.t, s.owner.as, s.owner.companyId, "office-d", "office");

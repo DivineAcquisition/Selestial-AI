@@ -108,11 +108,12 @@ export function requireStaffSecondFactor(identity: UserIdentity, level: StaffVer
   const limit = level === "recent" ? RECENT_VERIFICATION_MINUTES : STAFF_VERIFIED_SESSION_MINUTES;
   if (age < 0 && mode === "interim_reverify") {
     const first = firstFactorAge(identity);
-    if (first === null || first < 0 || first > limit) throw userError(level === "recent" ? "Confirm it's you with the code we email you (this action needs it in the last ten minutes)." : "Confirm it's you with the code we email you to keep using the staff console.", "not_allowed");
+    // A recent-confirmation refusal carries "recent_sign_in", so the console asks for the code and sends the request again.
+    if (first === null || first < 0 || first > limit) throw level === "recent" ? userError("Confirm it's you with the code we email you (this action needs it in the last ten minutes).", "recent_sign_in") : userError("Confirm it's you with the code we email you to keep using the staff console.", "not_allowed");
     return;
   }
   if (age < 0) throw userError("The staff console needs two-step verification. Turn it on in your account security settings, then sign in again.", "not_allowed");
-  if (age > limit) throw userError(level === "recent" ? `Confirm it's you with your second factor (last confirmed ${age} minutes ago).` : "Confirm it's you with your second factor to keep using the staff console.", "not_allowed");
+  if (age > limit) throw level === "recent" ? userError(`Confirm it's you with your second factor (last confirmed ${age} minutes ago).`, "recent_sign_in") : userError("Confirm it's you with your second factor to keep using the staff console.", "not_allowed");
 }
 
 /** The company's Selestial Support member, made once. It cannot sign in and is never sent a notice. */

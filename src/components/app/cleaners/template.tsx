@@ -59,20 +59,20 @@ export function TemplateScreen() {
   const shown = data?.definitions.filter((def) => tab === "all" || def.appliesTo.includes(tab)) ?? [];
   return (
     <>
-      <Link href={CLEANERS_PATH} className="mb-3 inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-strong">
+      <Link href={`${CLEANERS_PATH}/onboarding?view=setup`} className="mb-3 inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-strong">
         <ArrowLeft className="size-4" aria-hidden />
-        Cleaners
+        Onboarding setup
       </Link>
-      <Link href={`${CLEANERS_PATH}/onboarding/setup`} className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-brand-500/30 bg-brand-500/5 px-4 py-3 text-sm hover:border-brand-500/60">
-        <span>
-          <span className="font-semibold text-strong">Guided onboarding setup</span>
-          <span className="block text-muted-foreground">Agreement, supplies, job-day guide, expectations, pay methods and training, with a cleaner-view preview.</span>
-        </span>
-        <span aria-hidden>→</span>
-      </Link>
+      <p role="note" className="mb-4 rounded-2xl border border-warning/50 bg-warning/8 px-4 py-3 text-sm text-strong">
+        <span className="font-semibold">Changes here apply at once,</span> to everyone the checklist covers, with no draft, preview or review. To change what new cleaners see, use{" "}
+        <Link href={`${CLEANERS_PATH}/onboarding?view=setup`} className="font-medium text-brand-300 underline underline-offset-4">
+          Onboarding setup
+        </Link>
+        . To resolve one person&apos;s item, open their profile instead.
+      </p>
       <PageHeader
-        title="Onboarding checklist"
-        lead="What each kind of worker needs, and what an unmet item holds up. Only what is needed before work stops someone being offered jobs; nothing else does."
+        title="Live checklist"
+        lead="The rules in force today, for rare corrections. What each kind of worker needs, and what an unmet item holds up."
         actions={
           owner ? (
             <>

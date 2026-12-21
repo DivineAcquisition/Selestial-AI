@@ -97,6 +97,16 @@ export function agentStatus(input: { agent: string; state: string; tone?: Tone; 
   };
 }
 
+/**
+ * One of Selestial's spot illustrations above the heading (public/email/art, drawn in components/brand/illustrations.tsx).
+ * Decorative: an empty alt, so a reader that shows no images loses nothing. Left out when there's no address.
+ */
+export function illustration(url: string | null | undefined): Block {
+  const src = webAddress(url);
+  if (!src) return { html: "", text: "" };
+  return { html: `<img src="${escapeHtml(src)}" width="96" height="96" alt="" style="display:block;width:96px;height:96px;border:0;margin:0 0 12px;">`, text: "" };
+}
+
 export function eyebrow(text: string): Block {
   return { html: p(`font-size:12px;line-height:16px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:${TOKENS.secondary};`, escapeHtml(text), "sx-sub"), text: text.toUpperCase() };
 }

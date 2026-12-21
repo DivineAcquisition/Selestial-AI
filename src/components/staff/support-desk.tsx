@@ -314,7 +314,7 @@ export function DeskCards({ cards }: { cards: DeskRequest["messages"][number]["c
  */
 export function EscalationSummary({ escalation, now }: { escalation: NonNullable<DeskRequest["escalation"]>; now: number }) {
   return (
-    <Panel title="Sent from the support assistant">
+    <Panel flush title="Sent from the support assistant">
       <div className="grid gap-3 p-4 text-sm sm:p-5">
         <p className="text-xs text-muted-foreground">
           The person reviewed and sent this summary {ago(escalation.at, now)}. Check it yourself: the assistant can be wrong.
@@ -431,7 +431,7 @@ function RequestDetail({ requestId }: { requestId: Id<"supportRequests"> }) {
             {resolved ? <p className="border-t border-border px-4 py-3 text-sm text-muted-foreground sm:px-5">Resolved. Reopen it to reply.</p> : <StaffReply requestId={requestId} />}
           </Panel>
 
-          <Panel title="Internal notes">
+          <Panel flush title="Internal notes">
             <div className="grid gap-3 p-4 sm:p-5">
               <p className="flex items-center gap-1.5 text-xs text-warning-foreground">
                 <Lock className="size-3.5" aria-hidden /> Staff only. Never shown to the company, in exports, emails or to the assistant.
@@ -452,7 +452,7 @@ function RequestDetail({ requestId }: { requestId: Id<"supportRequests"> }) {
             </div>
           </Panel>
 
-          <Panel title="History">
+          <Panel flush title="History">
             <ol className="grid gap-1.5 p-4 text-xs sm:p-5">
               {data.history.map((row) => (
                 <li key={row.id} className="flex justify-between gap-3">
@@ -472,8 +472,8 @@ function RequestDetail({ requestId }: { requestId: Id<"supportRequests"> }) {
             <Actions data={data} />
           </Panel>
 
-          <Panel title="Account">
-            <div className="grid gap-3 p-4 text-sm">
+          <Panel flush title="Account">
+            <div className="grid gap-3 p-4 text-sm sm:p-5">
               {company ? null : <p className="text-muted-foreground">The company was deleted.</p>}
               <dl className="grid gap-3">
                 {company ? (
@@ -508,8 +508,8 @@ function RequestDetail({ requestId }: { requestId: Id<"supportRequests"> }) {
             </div>
           </Panel>
 
-          <Panel title="Sent with it">
-            <div className="grid gap-2 p-4 text-sm">
+          <Panel flush title="Sent with it">
+            <div className="grid gap-2 p-4 text-sm sm:p-5">
               <dl className="grid gap-2">
                 <Detail label="Page">{request.context.page}</Detail>
                 <Detail label="Browser">{request.context.browser}</Detail>
@@ -522,8 +522,8 @@ function RequestDetail({ requestId }: { requestId: Id<"supportRequests"> }) {
             </div>
           </Panel>
 
-          <Panel title="Account status">
-            <div className="grid gap-4 p-4 text-sm">
+          <Panel flush title="Account status">
+            <div className="grid gap-4 p-4 text-sm sm:p-5">
               <div className="grid gap-2">
                 <h3 className="text-xs font-semibold text-strong">When it was sent</h3>
                 {data.snapshot ? <SnapshotView snapshot={data.snapshot} heading="Recorded with the request" /> : <p className="text-xs text-muted-foreground">No account status came with it: the person took it off, it came by email, or its area has none.</p>}
@@ -539,8 +539,8 @@ function RequestDetail({ requestId }: { requestId: Id<"supportRequests"> }) {
           </Panel>
 
           {incident || data.openIssues.length ? (
-            <Panel title="Issues">
-              <dl className="grid gap-2 p-4 text-sm">
+            <Panel flush title="Issues">
+              <dl className="grid gap-2 p-4 text-sm sm:p-5">
                 {incident ? (
                   <Detail label="Linked incident">
                     {incident.reference} · {incident.title}
@@ -565,8 +565,8 @@ function RequestDetail({ requestId }: { requestId: Id<"supportRequests"> }) {
           ) : null}
 
           {data.fixes.length ? (
-            <Panel title="Fixes on this request">
-              <ul className="grid gap-3 p-4 text-sm">
+            <Panel flush title="Fixes on this request">
+              <ul className="grid gap-3 p-4 text-sm sm:p-5">
                 {data.fixes.map((fix) => (
                   <li key={fix.id} className="grid gap-0.5">
                     <span className="font-medium text-strong">{fix.title}</span>
@@ -583,8 +583,8 @@ function RequestDetail({ requestId }: { requestId: Id<"supportRequests"> }) {
           ) : null}
 
           {data.earlier.length || data.sessions.length ? (
-            <Panel title="Before this">
-              <dl className="grid gap-2 p-4 text-sm">
+            <Panel flush title="Before this">
+              <dl className="grid gap-2 p-4 text-sm sm:p-5">
                 {data.earlier.length ? (
                   <Detail label="Earlier requests">
                     <ul className="grid gap-1">

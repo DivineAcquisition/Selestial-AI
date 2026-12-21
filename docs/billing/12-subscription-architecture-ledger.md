@@ -223,3 +223,44 @@ condition ("page and waitlist verified"):
   exemptions and puts Launch on `/pricing`.
 - Still not built: client inbox triage (shown "Coming soon"), the over-limit selection at checkout, the Phase 4 Plan tab.
 
+### December 19: Prospector on Operate in Autumn
+
+- With the Owner's approval, `agent_prospector` was added in live Autumn to `operate`, `operate_early` and
+  `operate_founding_partner` (`plans.update`, in place, prices unchanged). Autumn now matches catalog `2026-12-18.2`
+  with no drift.
+
+### December 18: the rest of the repricing
+
+- **Prices:** Recruiter $49 with 500 credits (was $39 and 650), its introductory month $39 (was $29), Expand $699 with
+  7,500 credits (was $499 and 10,000). Operate keeps 5,000 credits and the early-user price stays $199 for 12 months,
+  then $349. In code (#361, catalog `2026-12-18.2`) and in live Autumn (`plans.update`, in place: none of the three had a
+  subscription). The early-user price now shows only on Operate's plan card; Launch shows $149 with no discount.
+- **No trial; a card and a $1.00 hold before every plan:** the Owner retired the Operate trial and ended the holiday
+  offer with it. Every plan start, Recruiter Free and Founding Partner included, now needs a card on file that takes a
+  $1.00 hold (released at once) before Autumn attaches anything; a paid plan is then charged from day one
+  (`convex/billingCardCheck.ts`, `10-self-serve-starts.md`). `OPERATE_TRIAL` and `HOLIDAY_OFFER` no longer do anything;
+  `PLAN_CARD_CHECK=off` turns the check off. No Autumn change: no purchase sends `free_trial` any more.
+
+### December 17: new prices and the over-limit rule
+
+- **Prices:** Launch $149 and Operate $349 for new subscriptions (were $129 and $299); credits unchanged; early-user
+  $199 for 12 months then $349. In code (`8cf68e3`, catalog `2026-12-17.1`) and in live Autumn (`plans.update`; Operate
+  version 2). The Owner chose "move everyone at renewal": the only Operate subscription was granted without billing and
+  has no renewal, and Launch had none, so nobody's bill changed and no notice was needed.
+- **Over a plan's limits:** the Owner kept the rule live since #338: nobody is set inactive, and no one can be added
+  until the company is under the limit. The earlier "Owner picks who stays active" flow is not built and won't be.
+  `planHolds` and `limitSelections` stay unused.
+- **Client inbox triage built** (B4): Launch answers visit questions from the record, passes reschedules and single
+  skipped visits to Dispatch, and brings the rest to the office, telling the client each time. Only `care.answer_question`,
+  `care.acknowledge` and `care.hand_off` open (`lib/clientCare/triage.ts`, `lib/authority.ts`, the send check in
+  `lib/messagingBilling/ledger.ts`). `client_triage.built` is now true. Tests: `convex/clientTriage.test.ts`.
+- **Phase 4 (part):** credit alerts at 70/85/95/100% (an account still on the earlier 50/80/100 default, never changed by
+  an Owner, uses the new levels) now reach the Owner as a `credits_running_low` notice, in the app and by email, once per
+  level per month. A Launch company can upgrade to Operate from the Plan tab ("Upgrade to Operate", starting now; it
+  read "Move to Operate at renewal" before). The pricing page's "Get Started with Launch" opens Launch's checkout preview
+  after sign-up, as Operate's already did. Locked agents already show their upgrade (entitlements, from main).
+  Not done: a redesigned Plan tab with workforce utilization.
+- **Phase 7 (December 18):** release pack in `14-release-pack.md` (what is live, testing, Autumn changes, margins,
+  release and rollback, known gaps). The visual harness gained `plan-team`, `plan-upgrade` and `plan-downgrade` beside
+  the paywall screens; all render in both themes from 1440 to 320 wide.
+

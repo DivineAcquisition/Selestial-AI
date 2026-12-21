@@ -7,7 +7,7 @@ import { company, NOW, refusal, start, staffWith, type T } from "../tests/harnes
 import { billing } from "../tests/setupBilling";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import { EARLY_OFFER, HOLIDAY_OFFER } from "./lib/billing/catalog";
+import { EARLY_OFFER } from "./lib/billing/catalog";
 import { NOT_FOUND } from "./lib/errors";
 import { checkedAttribution, DAY_MS, enrollmentState, FOUNDING_OFFER, remaining, windowFrom } from "./lib/founding/offer";
 
@@ -43,7 +43,7 @@ const foundingNotices = (t: T, companyId: Id<"companies">) => t.run(async (ctx) 
 
 describe("the founding offer, as data", () => {
   it("is the billing rule's own terms, not new ones", () => {
-    expect(FOUNDING_OFFER.billing).toMatchObject({ autumnPlanId: "operate_early", renewsOntoAutumnPlanId: "operate", foundingMonthlyCents: 199_00, foundingMonths: 12, renewalMonthlyCents: 299_00, trial: false });
+    expect(FOUNDING_OFFER.billing).toMatchObject({ autumnPlanId: "operate_early", renewsOntoAutumnPlanId: "operate", foundingMonthlyCents: 199_00, foundingMonths: 12, renewalMonthlyCents: 349_00, trial: false });
     expect(FOUNDING_OFFER.capacity).toBe(EARLY_OFFER.places);
     expect(FOUNDING_OFFER.bonusAgents).toEqual(["quality"]);
   });
@@ -100,21 +100,12 @@ describe("founding enrollment", () => {
     expect(status.campaign).toEqual({ status: "open", ...window, displayTimezone: FOUNDING_OFFER.displayTimezone });
   });
 
-  it("says when the holiday offer can be started, for the access pages", async () => {
+  it("shows no holiday offer on the access pages: it ended with the trial on December 18, 2026", async () => {
     const t = start();
-    vi.setSystemTime(Date.UTC(2026, 11, 15, 12));
-    // The trial is off by default: no holiday offer to show.
-    expect((await t.query(api.founding.status, {})).holiday).toBeNull();
+    vi.setSystemTime(Date.UTC(2026, 11, 20, 12));
     vi.stubEnv("OPERATE_TRIAL", "on");
-    expect((await t.query(api.founding.status, {})).holiday).toEqual({ trialDays: HOLIDAY_OFFER.trialDays, endsAt: HOLIDAY_OFFER.endsAt });
-    // Without the early-user price the trial leads to $299, so the page doesn't show the offer.
-    vi.stubEnv("EARLY_OFFER", "");
-    expect((await t.query(api.founding.status, {})).holiday).toBeNull();
+    vi.stubEnv("HOLIDAY_OFFER", "on");
     vi.stubEnv("EARLY_OFFER", "on");
-    vi.stubEnv("HOLIDAY_OFFER", "off");
-    expect((await t.query(api.founding.status, {})).holiday).toBeNull();
-    vi.stubEnv("HOLIDAY_OFFER", "");
-    vi.setSystemTime(HOLIDAY_OFFER.endsAt);
     expect((await t.query(api.founding.status, {})).holiday).toBeNull();
   });
 

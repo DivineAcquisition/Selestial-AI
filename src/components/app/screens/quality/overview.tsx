@@ -143,8 +143,8 @@ export function QualityOverviewScreen() {
         </section>
 
         {overview.problems.length ? (
-          <Panel title="Connections and work that need attention">
-            <ul className="grid gap-2 p-4">
+          <Panel flush title="Connections and work that need attention">
+            <ul className="grid gap-2 p-4 sm:p-5">
               {overview.problems.map((p) => (
                 <li key={p.words} className="flex flex-wrap items-start gap-2 rounded-xl border border-warning/40 bg-warning/5 px-3.5 py-3 text-sm">
                   <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning-foreground" aria-hidden />
@@ -158,7 +158,7 @@ export function QualityOverviewScreen() {
 
         <OverviewPart id="quality-needs" title="Needs you" lead="Cases and visit reviews waiting on a person. Nothing is decided until you say so." action={<OpenLink href={`${QUALITY_PATH}/cases`}>All cases</OpenLink>}>
           <div className="grid gap-3">
-            {overview.needsAttention.length ? overview.needsAttention.map((card) => <CaseCardView key={card.id} card={card} now={now} timezone={timezone} onOpen={open} />) : <EmptyState title="Nothing needs a decision" detail="When a review, a report or a conversation needs a person, it appears here with what was found and what is missing." />}
+            {overview.needsAttention.length ? overview.needsAttention.map((card) => <CaseCardView key={card.id} card={card} now={now} timezone={timezone} onOpen={open} />) : <EmptyState caughtUp title="Nothing needs a decision" detail="When a review, a report or a conversation needs a person, it appears here with what was found and what is missing." />}
           </div>
           <Panel title={`Visit reviews waiting on a decision · ${overview.reviews.length}`} action={<OpenLink href={`${QUALITY_PATH}/reviews`}>Reviews</OpenLink>}>
             <ul className="divide-y divide-border">
@@ -205,8 +205,8 @@ export function QualityOverviewScreen() {
                 }) : <li className="px-4 py-6 text-sm text-muted-foreground">Nothing is waiting on a cleaner or a customer.</li>}
               </ul>
             </Panel>
-            <Panel title="Running now">
-              <div className="grid gap-3 p-4">
+            <Panel flush title="Running now">
+              <div className="grid gap-3 p-4 sm:p-5">
                 <p className="text-xs text-muted-foreground">
                   {overview.work.counts.running} running · {overview.work.counts.queued} queued · {overview.work.counts.blocked} waiting · {overview.work.counts.failed} could not finish
                 </p>
@@ -218,11 +218,11 @@ export function QualityOverviewScreen() {
 
         <OverviewPart id="quality-done" title="Completed" lead="Cases closed and work finished in the last 7 days. Each opens the case or visit it concerned.">
           <div className="grid gap-3">
-            {closedWeek.length ? closedWeek.map((card) => <CaseCardView key={card.id} card={card} now={now} timezone={timezone} onOpen={open} />) : <EmptyState title="No case closed in the last 7 days" detail="A case closes with what actually happened, never just because time passed." />}
+            {closedWeek.length ? closedWeek.map((card) => <CaseCardView key={card.id} card={card} now={now} timezone={timezone} onOpen={open} />) : <EmptyState art="chart" title="No case closed in the last 7 days" detail="A case closes with what actually happened, never just because time passed." />}
           </div>
-          <Panel title="What Quality finished">
-            <div className="grid gap-3 p-4">
-              {finished.length ? <ShowMore className="grid gap-3" items={finished} noun="results" itemKey={(r) => r.id} render={(r) => <RunCard run={r} now={now} timezone={timezone} onCase={open} onVisit={openVisit} />} /> : <EmptyState title="No finished work in the last 7 days" detail="Quality starts when a crew reports a visit done, evidence arrives, or a concern is reported." />}
+          <Panel flush title="What Quality finished">
+            <div className="grid gap-3 p-4 sm:p-5">
+              {finished.length ? <ShowMore className="grid gap-3" items={finished} noun="results" itemKey={(r) => r.id} render={(r) => <RunCard run={r} now={now} timezone={timezone} onCase={open} onVisit={openVisit} />} /> : <EmptyState art="chart" title="No finished work in the last 7 days" detail="Quality starts when a crew reports a visit done, evidence arrives, or a concern is reported." />}
             </div>
           </Panel>
         </OverviewPart>

@@ -91,7 +91,7 @@ export function HomeHeader({ firstName, now, timezone, connected, decisions }: P
   return (
     <header className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
       <div className="min-w-0">
-        <h1 id="live-team-title" className="min-w-0 font-heading text-[1.625rem] leading-8 break-words text-strong">
+        <h1 id="live-team-title" className="min-w-0 font-heading type-display break-words text-strong">
           {greeting(now, timezone)}
           {firstName ? ", " + firstName : ""}.
         </h1>

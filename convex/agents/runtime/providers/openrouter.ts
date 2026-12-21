@@ -23,7 +23,7 @@ type OpenAiMessage =
 type Completion = {
   model?: string;
   choices?: { finish_reason?: string | null; message?: { content?: string | null; refusal?: string | null; tool_calls?: { id: string; function: { name: string; arguments: string } }[] } }[];
-  usage?: { prompt_tokens?: number; completion_tokens?: number };
+  usage?: { prompt_tokens?: number; completion_tokens?: number; prompt_tokens_details?: { cached_tokens?: number; cache_write_tokens?: number } };
   error?: { message?: string; code?: number | string };
 };
 
@@ -81,7 +81,15 @@ export function fromOpenRouter(body: Completion, fallbackModel: string): LLMRepl
   });
   const finish = choice.finish_reason ?? "stop";
   const stop: LLMReply["stop"] = finish === "content_filter" || choice.message.refusal ? "refusal" : finish === "length" ? "max_tokens" : toolCalls.length ? "tool_use" : "end";
-  return { stop, text, toolCalls, usage: { inputTokens: body.usage?.prompt_tokens ?? 0, outputTokens: body.usage?.completion_tokens ?? 0 }, model: `openrouter:${body.model ?? fallbackModel}` };
+  return { stop, text, toolCalls, usage: { inputTokens: body.usage?.prompt_tokens ?? 0, outputTokens: body.usage?.completion_tokens ?? 0, ...cacheUsage(body.usage?.prompt_tokens_details) }, model: `openrouter:${body.model ?? fallbackModel}` };
+}
+
+/** The cached part of the prompt, only when OpenRouter reports it: an absent count stays absent rather than zero. */
+function cacheUsage(details: { cached_tokens?: number; cache_write_tokens?: number } | undefined) {
+  return {
+    ...(details?.cached_tokens !== undefined ? { cacheReadTokens: details.cached_tokens } : {}),
+    ...(details?.cache_write_tokens !== undefined ? { cacheWriteTokens: details.cache_write_tokens } : {}),
+  };
 }
 
 export function openRouterProvider(options: Options): LLMProvider {

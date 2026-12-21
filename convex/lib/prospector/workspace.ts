@@ -293,7 +293,7 @@ export async function accountRecord(ctx: QueryCtx, companyId: Id<"companies">, o
 
 // ── Conversations ─────────────────────────────────────────────────────────────────────────────────────
 
-const PEOPLE: readonly ReplyCategory[] = ["interested", "more_info", "pricing", "walkthrough", "referral", "not_now", "not_interested", "unsubscribe", "needs_review"];
+const PEOPLE: readonly ReplyCategory[] = ["interested", "more_info", "pricing", "walkthrough", "referral", "not_now", "not_interested", "unsubscribe", "needs_review", "has_provider", "renewal_later", "wrong_contact", "complaint"];
 
 /** Replies from people, newest first, with what Prospector did. Mail programs' and mail servers' notes are left out. */
 export async function listConversations(ctx: QueryCtx, companyId: Id<"companies">, args: { include?: "people" | "all"; limit?: number }) {

@@ -23,7 +23,7 @@ describe("holiday offer words", () => {
     expect(TRIAL_SIGNUP_PATH).toBe(OPERATE_SIGNUP_PATH);
     expect(holidayLastDay()).toBe("January 31, 2027");
     expect(copy.cta).toBe("Start your 7-day free trial");
-    expect(copy.body).toMatch(/\$199\/month for your first 12 months, then \$299\/month, for the first 25 companies/);
+    expect(copy.body).toMatch(/\$199\/month for your first 12 months, then \$349\/month, for the first 25 companies/);
     expect(copy.points.join(" ")).toMatch(/\$1\.00 hold/);
     expect(copy.points.join(" ")).toMatch(/\$199\/month from day 8/);
     expect(copy.placesLeft(21)).toBe("21 of 25 early-user places left");

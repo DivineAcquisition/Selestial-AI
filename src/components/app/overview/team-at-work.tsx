@@ -32,25 +32,28 @@ export function presenceLine(agent: TeamAgent, now: number, timezone: string): s
   return `${first.title} — ${workLine(first, now, timezone)}`;
 }
 
-/** Where an agent's open work sits: in its own hands, with someone outside, or with you. */
+/**
+ * Where an agent's open work sits: in its own hands, with someone outside, or with you. One quiet line with a dot
+ * per state; a state with nothing in it is left out rather than shown as a grey zero.
+ */
 function Flow({ counts }: { counts: TeamAgent["counts"] }) {
   const stages = [
-    { label: "In progress", count: counts.open, on: "border-success/40 bg-success/10 text-success-foreground" },
-    { label: "Waiting on a response", count: counts.waiting, on: "border-info/40 bg-info/10 text-info-foreground" },
-    { label: "With you", count: counts.needsDecision, on: "border-warning/50 bg-warning/15 text-warning-foreground" },
-  ];
+    { label: "in progress", count: counts.open, dot: "bg-status-success" },
+    { label: "waiting on a reply", count: counts.waiting, dot: "bg-status-info" },
+    { label: "with you", count: counts.needsDecision, dot: "bg-status-warning" },
+  ].filter((stage) => stage.count > 0);
+  if (stages.length === 0) return null;
   return (
-    <ol className="mt-1.5 flex flex-wrap items-center gap-1" aria-label="Where this agent's work stands">
-      {stages.map((stage, index) => (
-        <li key={stage.label} className="flex items-center gap-1">
-          {index > 0 ? <span className="h-px w-2 bg-border" aria-hidden /> : null}
-          <span className={cn("inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-2xs font-medium", stage.count > 0 ? stage.on : "border-border text-muted-foreground")}>
-            <span className="tabular-nums">{stage.count}</span>
-            {stage.label}
+    <ul className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-fg-secondary" aria-label="Where this agent's work stands">
+      {stages.map((stage) => (
+        <li key={stage.label} className="inline-flex items-center gap-1.5">
+          <span aria-hidden className={cn("size-1.5 rounded-full", stage.dot)} />
+          <span>
+            <span className="font-medium text-strong tabular-nums">{stage.count}</span> {stage.label}
           </span>
         </li>
       ))}
-    </ol>
+    </ul>
   );
 }
 

@@ -146,7 +146,7 @@ export function ClientsScreen() {
                   {RESIDENTIAL_VIEWS.map((v) => {
                     const count = overview?.counts[v.id as keyof Overview["counts"]];
                     return (
-                      <button key={v.id} type="button" aria-pressed={view === v.id} title={"detail" in v ? v.detail : undefined} onClick={() => update({ view: v.id })} className={cn("rounded-full border px-3 py-1 text-xs font-medium transition-colors", view === v.id ? "border-brand-500 bg-brand-500/[0.08] text-strong" : "border-border text-muted-foreground hover:border-brand-500/40")}>
+                      <button key={v.id} type="button" aria-pressed={view === v.id} title={"detail" in v ? v.detail : undefined} onClick={() => update({ view: v.id })} className={cn("rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors duration-(--duration-fast)", view === v.id ? "border-brand-500 bg-brand-subtle text-strong" : "border-border text-muted-foreground hover:bg-state-hover hover:text-strong")}>
                         {v.label}
                         {count !== undefined ? <span className="ml-1 tabular-nums opacity-70">{count}</span> : null}
                       </button>
@@ -205,8 +205,8 @@ function AttentionStrip({ overview, active, onPick }: { overview: Overview | und
     <div role="group" aria-label="Needs attention" className="flex flex-wrap items-center gap-2">
       <span className="text-xs font-medium text-muted-foreground">Needs attention</span>
       {items.map((item) => (
-        <button key={item.kind} type="button" aria-pressed={active === item.kind} title={item.detail} onClick={() => onPick(item.kind as Attention)} className={cn("flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-brand-500/50", active === item.kind ? "border-warning bg-warning/15 text-strong" : "border-warning/40 bg-warning/[0.07] text-strong hover:bg-warning/15")}>
-          <span className="font-semibold tabular-nums">{item.count}</span>
+        <button key={item.kind} type="button" aria-pressed={active === item.kind} title={item.detail} onClick={() => onPick(item.kind as Attention)} className={cn("flex h-8 items-center gap-2 rounded-lg border px-3 type-ui text-strong transition-colors duration-(--duration-fast) focus-visible:outline-2 focus-visible:outline-brand-500/50", active === item.kind ? "border-brand-500 bg-brand-subtle" : "border-control bg-card hover:bg-state-hover")}>
+          <span className="font-semibold text-status-warning tabular-nums">{item.count}</span>
           {item.label}
         </button>
       ))}
@@ -344,7 +344,7 @@ function DirectoryTable({ state, view, canManage, owners, onQuickView, openId, o
         {filtered ? (
           <NoMatches who="nobody" detail="Try fewer words or clear a filter. Search covers names, contacts, emails, phones and addresses." onClear={onClear} />
         ) : view === "prospects" ? (
-          <EmptyState title="No prospects" detail="A lead from Google, or a client you add as a prospect, waits here until a visit is booked." />
+          <EmptyState art="target" title="No prospects" detail="A lead from Google, or a client you add as a prospect, waits here until a visit is booked." />
         ) : view === "archived" ? (
           <EmptyState title="Nothing archived" detail="Archived clients keep their history and can be restored." />
         ) : view === "all" ? (
@@ -398,10 +398,10 @@ function DirectoryTable({ state, view, canManage, owners, onQuickView, openId, o
             <th scope="col" className={cn("py-2 font-medium", canManage ? "pl-2" : "pl-4")}>
               Client
             </th>
-            <th scope="col" className="px-2 py-2 font-medium">
+            <th scope="col" className="px-2 py-2 font-medium whitespace-nowrap">
               Relationship
             </th>
-            <th scope="col" className="px-2 py-2 font-medium">
+            <th scope="col" className="px-2 py-2 font-medium whitespace-nowrap">
               Attention
             </th>
             <th scope="col" className="px-2 py-2 font-medium">
@@ -410,7 +410,7 @@ function DirectoryTable({ state, view, canManage, owners, onQuickView, openId, o
             <th scope="col" className="hidden px-2 py-2 font-medium @5xl/main:table-cell">
               {view === "residential_one_time" ? "Latest service" : view === "residential_recurring" ? "Plan" : "Services"}
             </th>
-            <th scope="col" className="px-2 py-2 font-medium">
+            <th scope="col" className="px-2 py-2 font-medium whitespace-nowrap">
               {view === "str" ? "Next turnover" : "Next service"}
             </th>
             <th scope="col" className="hidden px-2 py-2 font-medium @5xl/main:table-cell">
@@ -430,7 +430,7 @@ function DirectoryTable({ state, view, canManage, owners, onQuickView, openId, o
                 </td>
               ) : null}
               <td className={cn("py-2.5", canManage ? "pl-2" : "pl-4")}>
-                <div className="flex items-start gap-3">
+                <div className="flex max-w-[17rem] items-start gap-3">
                   <ClientMark name={row.name} type={row.type} size="sm" />
                   <div className="min-w-0">
                     <Link href={clientPath(row.customerId)} onClick={open} className="font-medium text-strong underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500/50">
@@ -448,11 +448,11 @@ function DirectoryTable({ state, view, canManage, owners, onQuickView, openId, o
               <td className="px-2 py-2.5">
                 <RelationshipBadge relationship={row.relationship} />
               </td>
-              <td className="max-w-[14rem] px-2 py-2.5">{row.attention ? <span className="text-sm text-warning-foreground">{row.attention.text}</span> : <span className="text-xs text-muted-foreground">—</span>}</td>
-              <td className="px-2 py-2.5">
+              <td className="min-w-[8.5rem] max-w-[14rem] px-2 py-2.5">{row.attention ? <span className="text-sm text-warning-foreground">{row.attention.text}</span> : <span className="text-xs text-muted-foreground">—</span>}</td>
+              <td className="min-w-[8.5rem] px-2 py-2.5">
                 <PropertiesCell row={row} view={view} />
               </td>
-              <td className="hidden px-2 py-2.5 @5xl/main:table-cell">
+              <td className="hidden min-w-[8rem] px-2 py-2.5 @5xl/main:table-cell">
                 <ServicesCell row={row} view={view} timezone={timezone} />
               </td>
               <td className="px-2 py-2.5">
@@ -531,7 +531,8 @@ function PropertiesCell({ row, view }: { row: Row; view: DirectoryView }) {
   const facts = view === "str" && d ? [d.beds ? `${d.beds} beds` : null, d.laundry === "on_site" ? "laundry on site" : d.laundry === "off_site" ? "laundry off site" : null].filter(Boolean).join(" · ") : view.startsWith("residential") && d ? [d.bedrooms ? `${d.bedrooms} bd` : null, d.bathrooms ? `${d.bathrooms} ba` : null].filter(Boolean).join(" · ") : "";
   return (
     <div className="grid gap-0.5">
-      <span className="text-strong whitespace-nowrap">{p.main.name}</span>
+      {/* A long street name wraps inside its column rather than running into the next one. */}
+      <span className="text-strong break-words">{p.main.name}</span>
       <span className="text-xs text-muted-foreground">
         {p.main.city}
         {count > 1 ? ` · ${count} ${noun === "property" ? "properties" : `${noun}s`}` : ""}

@@ -3,6 +3,7 @@
 import { cloneElement, isValidElement, useId, useRef, useState } from "react";
 
 import { FieldControlContext, isComposite, joinIds } from "@/components/ui/selection/field-context";
+import { announcePlanLimit } from "@/lib/app/plan-limit";
 import { useRecentSignIn } from "@/lib/app/recent-sign-in";
 import { messageOf } from "@/lib/app/request-error";
 import { cn } from "@/lib/utils";
@@ -26,6 +27,7 @@ export function useRun() {
       return await confirmingIfNeeded(work);
     } catch (caught) {
       setError(messageOf(caught));
+      announcePlanLimit(caught);
       return undefined;
     } finally {
       pending.current = false;

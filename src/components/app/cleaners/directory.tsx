@@ -17,7 +17,7 @@ import { useDetail } from "@/components/app/detail-panel";
 import { RecordSplit, useOpenRecord } from "@/components/app/agentic/record-split";
 import { PageHeader } from "@/components/app/shell";
 import { useNow } from "@/components/app/use-now";
-import { Building2, CalendarIcon, Check, ChevronDown, ClipboardList, Clock, Eye, FunnelIcon, Hand, MessageSquareText, Plus, Sparkles, TriangleAlert, Upload, Users, X } from "@/components/icons";
+import { CalendarIcon, Check, ChevronDown, Clock, Eye, FunnelIcon, Hand, Plus, Sparkles, TriangleAlert, Upload, UserPlusIcon, Users, X } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/selection";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -30,6 +30,8 @@ import type { Id } from "../../../../convex/_generated/dataModel";
 import { AddCleanerDialog } from "./add";
 import { Avatar, Chips, ENGAGEMENT_SHORT, Progress, ReadinessLine, StatusBadge, STATUS_WORDS, type EngagementStatus } from "./bits";
 import { CleanerRecord } from "./drawer";
+import { InviteCleanerDialog } from "./invite";
+import { CleanersNav } from "./local-nav";
 import { InviteManyDialog } from "./onboarding-review";
 import { CLEANERS_PATH, useDirectoryState, type DirectoryState } from "./state";
 import { SetupHelpCard } from "@/components/app/tutorials/setup-help";
@@ -50,8 +52,10 @@ const TILES = [
 ] as const;
 
 function Overview({ overview, active, onFocus }: { overview: Directory["overview"]; active?: string; onFocus: (focus: string | undefined) => void }) {
+  // One ruled strip rather than four tall cards: each cell still filters the directory, and its definition
+  // stays one hover (or one screen-reader phrase) away.
   return (
-    <section aria-label="Workforce overview" className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+    <section aria-label="Workforce overview" className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-line-subtle bg-line-subtle shadow-(--elevation-xs) @3xl/main:grid-cols-4">
       {TILES.map(({ key, label, focus, tone, Icon }) => {
         const tile = overview[key];
         const on = active === focus;
@@ -60,21 +64,22 @@ function Overview({ overview, active, onFocus }: { overview: Directory["overview
             key={key}
             type="button"
             aria-pressed={on}
+            title={tile.definition}
             onClick={() => onFocus(on ? undefined : focus)}
             className={cn(
-              "group relative flex min-h-32 flex-col rounded-2xl border bg-card p-4 text-left transition-[border-color,box-shadow] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 sm:p-5",
-              on ? "border-brand-500 shadow-[0_0_0_3px_rgba(104,56,239,0.12)]" : "border-border hover:border-brand-500/40",
+              "grid min-w-0 content-start gap-2 bg-card px-4 py-3 text-left transition-colors duration-(--duration-fast) ease-standard focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500",
+              on ? "bg-brand-soft shadow-[inset_0_-2px_0_var(--color-brand-500)]" : "hover:bg-state-hover",
             )}
           >
-            <span className="flex items-center justify-between gap-2">
-              <span className="text-sm font-medium text-strong">{label}</span>
-              <span className={cn("grid size-8 shrink-0 place-items-center rounded-lg", tone)}>
-                <Icon className="size-4" aria-hidden />
+            <span className="flex min-w-0 items-center gap-2">
+              <span className={cn("grid size-6 shrink-0 place-items-center rounded-md", tone)}>
+                <Icon className="size-3.5" aria-hidden />
               </span>
+              <span className="min-w-0 text-xs font-medium text-fg-secondary">{label}</span>
+              {on ? <span className="ms-auto shrink-0 rounded-full bg-brand-500 px-1.5 py-px text-2xs font-semibold text-white">Filtering</span> : null}
             </span>
-            <span className="mt-2 font-heading text-3xl leading-none tabular-nums text-strong">{tile.count}</span>
-            <span className="mt-2 text-xs leading-relaxed text-muted-foreground">{tile.definition}</span>
-            {on ? <span className="absolute top-3 right-12 rounded-full bg-brand-500 px-1.5 py-px text-2xs font-semibold text-white">Filtering</span> : null}
+            <span className="text-2xl leading-none font-semibold tabular-nums text-strong">{tile.count}</span>
+            <span className="sr-only">{tile.definition}</span>
           </button>
         );
       })}
@@ -405,6 +410,7 @@ export function CleanersScreen() {
   const [availOpen, setAvailOpen] = useState(false);
   const [adding, setAdding] = useState(false);
   const [inviting, setInviting] = useState(false);
+  const [invitingOne, setInvitingOne] = useState(false);
   const data = useStableQuery(api.workforce.directory, now ? { companyId, asOf: now, includeEnded: state.ended === "1" } : "skip");
   const avail = parseAvail(state.avail);
   const slot = avail ? { from: zonedInstant(avail.date, avail.from, timezone), to: zonedInstant(avail.date, avail.to, timezone) } : null;
@@ -444,36 +450,27 @@ export function CleanersScreen() {
         actions={
           <>
             <AskAbout prompt="Who is free and ready to work this week, and who needs attention?" />
-            <Button variant="ghost" size="sm" render={<Link href={`${CLEANERS_PATH}/crews`} />}>
-              <Users aria-hidden />
-              Crews
-            </Button>
-            <Button variant="ghost" size="sm" render={<Link href={`${CLEANERS_PATH}/subcontractors`} />}>
-              <Building2 aria-hidden />
-              Subcontractors
-            </Button>
-            <Button variant="ghost" size="sm" render={<Link href={`${CLEANERS_PATH}/onboarding`} />}>
-              <ClipboardList aria-hidden />
-              Onboarding checklist
-            </Button>
             {manager ? (
               <>
-                <Button variant="outline" size="sm" disabled={!data} onClick={() => setInviting(true)}>
-                  <MessageSquareText aria-hidden />
-                  Invite to portal
-                </Button>
                 <AddMenu
-                  label="Add cleaners"
+                  label="More"
+                  variant="outline"
                   actions={[
-                    { label: "Add one by hand", onSelect: () => setAdding(true) },
+                    { label: "Add manually", onSelect: () => setAdding(true) },
                     { label: "Import from a file", href: `${CLEANERS_PATH}/import` },
+                    data ? { label: "Send portal links to several people", onSelect: () => setInviting(true) } : null,
                   ]}
                 />
+                <Button variant="primary" size="sm" onClick={() => setInvitingOne(true)}>
+                  <UserPlusIcon aria-hidden />
+                  Invite cleaner
+                </Button>
               </>
             ) : null}
           </>
         }
       />
+      <CleanersNav />
       {manager ? <SetupHelpCard tutorialId="setup-cleaners" placement="cleaners.directory" className="mb-5" /> : null}
 
       {!data ? (
@@ -491,7 +488,7 @@ export function CleanersScreen() {
           </div>
         </div>
       ) : data.overview.total === 0 && !state.ended ? (
-        <EmptyWorkforce manager={manager} onAdd={() => setAdding(true)} />
+        <EmptyWorkforce manager={manager} onAdd={() => setInvitingOne(true)} />
       ) : (
         <div className="grid gap-5">
           <Overview overview={data.overview} active={state.focus} onFocus={(focus) => update({ focus })} />
@@ -561,7 +558,7 @@ export function CleanersScreen() {
                 {avail && free === undefined ? <Skeleton className="h-10 rounded-xl" /> : null}
                 {rows.length === 0 ? (
                   avail ? (
-                    <EmptyState title="Nobody is free then" detail="No active cleaner has given hours for that whole window without time away or other work. Try a shorter window or another day." />
+                    <EmptyState art="calendar" title="Nobody is free then" detail="No active cleaner has given hours for that whole window without time away or other work. Try a shorter window or another day." />
                   ) : (
                     <NoMatches who="nobody" detail="Try fewer filters, or search for part of a name." onClear={() => update({ q: undefined, focus: undefined, ...Object.fromEntries(chips.map((chip) => [chip.key, undefined])) })} />
                   )
@@ -597,6 +594,7 @@ export function CleanersScreen() {
       )}
 
       {inviting && data ? <InviteManyDialog people={data.rows.map((row) => ({ cleanerId: row.cleanerId, name: row.name, status: row.status, hasPhone: row.hasPhone }))} onClose={() => setInviting(false)} /> : null}
+      {invitingOne ? <InviteCleanerDialog onClose={() => setInvitingOne(false)} onAddManually={() => { setInvitingOne(false); setAdding(true); }} onDone={(cleanerId) => { setInvitingOne(false); open(cleanerId); }} /> : null}
       {adding ? <AddCleanerDialog onClose={() => setAdding(false)} onAdded={(cleanerId) => { setAdding(false); open(cleanerId); }} /> : null}
     </>
   );
@@ -631,14 +629,14 @@ function EmptyWorkforce({ manager, onAdd }: { manager: boolean; onAdd: () => voi
     <EmptyState
       icon={Users}
       className="py-14"
-      title="Add your first cleaner"
+      title="Invite your first cleaner"
       detail={manager ? "Add people one at a time, or import a list. Each person gets your onboarding checklist, and nobody is offered work until a person makes them active and every requirement for work is met." : "An Owner or Manager adds cleaners. Each person gets your onboarding checklist, and nobody is offered work until a person makes them active and every requirement for work is met."}
       action={
         manager ? (
           <>
             <Button variant="primary" onClick={onAdd}>
               <Plus aria-hidden />
-              Add cleaner
+              Invite cleaner
             </Button>
             <Button variant="outline" render={<Link href={`${CLEANERS_PATH}/import`} />}>
               <Upload aria-hidden />

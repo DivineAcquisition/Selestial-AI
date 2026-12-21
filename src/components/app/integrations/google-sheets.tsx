@@ -5,8 +5,11 @@
  *
  * Connect Google Sheets → Choose spreadsheet → Choose worksheet → Preview rows → Map fields → Confirm import.
  * The last three are the same review, duplicate checks and held import as an uploaded file (Company › Move to
- * Selestial), so a worksheet and a CSV are treated alike. Each import is one time and reviewed: nothing syncs, and
- * nothing is written to the sheet. The server is convex/googleSheets.ts.
+ * Selestial), so a worksheet and a CSV are treated alike. Each import is one time and reviewed, and nothing is
+ * written to the sheet. The server is convex/googleSheets.ts.
+ *
+ * A chosen spreadsheet can also be sent to Company Knowledge (KnowledgeBlock): there it is read every day into
+ * reference entries agents look rows up in, reviewed like any Drive file unless the Owner trusts it.
  */
 import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
@@ -22,12 +25,14 @@ import { ImportStep } from "@/components/app/migration/step-import";
 import { OrganizeStep } from "@/components/app/migration/step-organize";
 import { ReviewStep } from "@/components/app/migration/step-review";
 import { PageHeader, Panel } from "@/components/app/shell";
-import { ChevronDown, Info, Loader2, RefreshCw, TableIcon as Table, TriangleAlert } from "@/components/icons";
+import { BookOpen, ChevronDown, Info, Loader2, RefreshCw, TableIcon as Table, TriangleAlert } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button-variants";
 import { Select } from "@/components/ui/selection";
 import { Skeleton } from "@/components/ui/skeleton";
 import { pickerConfig, pickFromDrive } from "@/lib/app/google-picker";
+import { sourcePath } from "@/lib/app/knowledge";
 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -56,7 +61,7 @@ export function GoogleSheetsScreen() {
 
   return (
     <div className="grid gap-5">
-      <PageHeader title="Google Sheets" lead="Import business records from a spreadsheet you choose. Each import is one time and reviewed before anything is created; Selestial never writes to your sheet." crumbs={[{ label: "Settings", href: "/app/settings" }, { label: "Connected apps", href: "/app/settings/integrations" }, { label: "Google Sheets" }]} />
+      <PageHeader title="Google Sheets" lead="Import business records from a spreadsheet you choose, or send it to Company Knowledge so agents can look up its rows. Imports are one time and reviewed before anything is created; Selestial never writes to your sheet." crumbs={[{ label: "Settings", href: "/app/settings" }, { label: "Connected apps", href: "/app/settings/integrations" }, { label: "Google Sheets" }]} />
       {result === "confirm" && pending ? (
         <ConfirmGoogle token={pending} describe={googleResultWords} />
       ) : result ? (
@@ -72,7 +77,7 @@ export function GoogleSheetsScreen() {
 function Body({ status, companyId }: { status: Status; companyId: Id<"companies"> }) {
   if (!status.available)
     return (
-      <Panel title="Not available yet">
+      <Panel flush title="Not available yet">
         <p className="p-4 text-sm text-muted-foreground sm:p-5">Selestial&apos;s team is finishing Google setup for your account. You can still upload a CSV exported from your sheet in Company › Move to Selestial.</p>
       </Panel>
     );
@@ -107,7 +112,7 @@ function Connection({ status }: { status: Status }) {
   };
 
   return (
-    <Panel title="Connection" action={<Badge variant={words.variant}>{words.label}</Badge>}>
+    <Panel flush title="Connection" action={<Badge variant={words.variant}>{words.label}</Badge>}>
       <div className="grid gap-3 p-4 text-sm sm:p-5">
         {status.account ? (
           <p className="text-strong">
@@ -267,6 +272,8 @@ function SourceCard({ source, companyId, owner, onChooseAgain }: { source: Sourc
         </div>
       ) : null}
 
+      {source.status === "ready" || source.knowledge ? <KnowledgeBlock source={source} companyId={companyId} owner={owner} /> : null}
+
       {worksheet && source.status === "ready" ? (
         source.previewing ? (
           <Skeleton className="h-40 rounded-lg" />
@@ -283,6 +290,87 @@ function SourceCard({ source, companyId, owner, onChooseAgain }: { source: Sourc
           </div>
         ) : null
       ) : null}
+      <FormError message={error} />
+    </div>
+  );
+}
+
+const KNOWLEDGE_WORDS: Record<string, string> = {
+  processing: "Being read",
+  ready: "Read",
+  awaiting_confirmation: "Waiting for a go-ahead",
+  deleted: "Deleted in Google",
+  access_lost: "Can't be opened",
+  disconnected: "Disconnected",
+  failed: "Couldn't be read",
+  temporary_error: "Will try again",
+};
+
+/**
+ * The same spreadsheet as Company Knowledge: every worksheet read into reference entries agents can look rows up in
+ * (prices, service areas, staff, checklists), read again every day. Trusted, changes go live without review.
+ */
+function KnowledgeBlock({ source, companyId, owner }: { source: Source; companyId: Id<"companies">; owner: boolean }) {
+  const send = useMutation(api.googleSheets.useAsKnowledge);
+  const trust = useMutation(api.knowledgeDrive.setTrusted);
+  const stop = useMutation(api.google.removeResource);
+  const { busy, error, run } = useRun();
+  const [trusted, setTrusted] = useState(false);
+  const k = source.knowledge;
+  return (
+    <div className="grid gap-2 rounded-lg border border-border bg-muted/40 p-3 text-sm">
+      <div className="flex flex-wrap items-center gap-2">
+        <BookOpen className="size-4 text-brand-300" aria-hidden />
+        <span className="font-medium text-strong">Company Knowledge</span>
+        {k ? (
+          <>
+            <Badge variant={k.access === "lost" ? "warning" : k.status === "ready" ? "success" : "outline"}>{k.access === "unverified" ? "Checking" : k.access === "lost" ? "Can't be reached" : k.status ? (KNOWLEDGE_WORDS[k.status] ?? k.status) : "Being read"}</Badge>
+            {k.trusted ? <Badge variant="success">Used without review</Badge> : null}
+          </>
+        ) : null}
+      </div>
+      {k ? (
+        <>
+          <p className="text-xs text-muted-foreground">
+            Every worksheet is read into reference entries agents can look rows up in, and read again every day.{" "}
+            {k.trusted ? "Changes go live for agents as soon as they are read." : "Changes wait in Needs review; approved rows keep working until you approve the new ones."}
+            {k.syncedAt ? ` Last read ${when(k.syncedAt)}.` : ""}
+            {k.note && k.access === "lost" ? ` ${k.note}` : ""}
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            {k.sourceId ? (
+              <Link className={buttonVariants({ size: "xs", variant: "secondary" })} href={sourcePath(k.sourceId)}>
+                Open in Company Knowledge
+              </Link>
+            ) : null}
+            {owner ? (
+              <>
+                <Button size="xs" variant="ghost" disabled={busy || k.access === "lost"} onClick={() => void run(() => trust({ companyId, resourceId: k.resourceId, trusted: !k.trusted }))}>
+                  {k.trusted ? "Review changes again" : "Use without review"}
+                </Button>
+                <Button size="xs" variant="ghost" disabled={busy} onClick={() => void run(() => stop({ companyId, resourceId: k.resourceId }))}>
+                  Stop using as knowledge
+                </Button>
+              </>
+            ) : null}
+          </div>
+        </>
+      ) : owner ? (
+        <>
+          <p className="text-xs text-muted-foreground">Let agents look up rows from this spreadsheet while they work: price lists, service areas, staff rosters, checklists. Every worksheet is read; each agent sees it only if its entries allow that agent.</p>
+          <label className="flex items-start gap-2 text-xs text-strong">
+            <input type="checkbox" className="mt-0.5" checked={trusted} disabled={busy} onChange={(e) => setTrusted(e.target.checked)} />
+            <span>Use without review: what is read, now and when the sheet changes, is approved in your name. Leave it off to approve each change in Needs review.</span>
+          </label>
+          <div>
+            <Button size="xs" variant="secondary" disabled={busy} onClick={() => void run(() => send({ companyId, sourceId: source.id, trusted }))}>
+              Use as knowledge
+            </Button>
+          </div>
+        </>
+      ) : (
+        <p className="text-xs text-muted-foreground">The Owner can send this spreadsheet to Company Knowledge, so agents can look rows up in it.</p>
+      )}
       <FormError message={error} />
     </div>
   );
@@ -362,7 +450,7 @@ function ReviewAndImport({ companyId }: { companyId: Id<"companies"> }) {
   const leave = (step: string) => router.push(`/app/migration?step=${step}`);
   return (
     <MigrationProvider view={view} companyId={companyId} initialStep="review" leave={leave}>
-      <Panel title="Review and import">
+      <Panel flush title="Review and import">
         <div className="grid gap-6 p-4 sm:p-5">
           <details className="group rounded-xl border border-border [&_summary::-webkit-details-marker]:hidden">
             <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 px-4 text-sm font-medium text-strong focus-visible:outline-2 focus-visible:outline-brand-500">

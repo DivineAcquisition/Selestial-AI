@@ -21,7 +21,7 @@ export function TeamSecuritySetting() {
   if (role !== "owner" || !settings) return null;
   const on = settings.requireTwoStep;
   return (
-    <Panel title="Team sign-in">
+    <Panel flush title="Team sign-in">
       <div className="grid gap-3 p-4 text-sm sm:p-5">
         <p className="text-muted-foreground">
           {on

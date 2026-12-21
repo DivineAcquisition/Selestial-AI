@@ -10,7 +10,10 @@ import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
 import { useId, useState } from "react";
 
-import { AgentAvatar, AGENT_NAME } from "@/components/app/agent";
+import Image from "next/image";
+
+import { AGENT_NAME, agentPortrait } from "@/components/app/agent";
+import { AgentBand } from "@/components/app/billing/agent-card";
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, useRun } from "@/components/app/form";
 import { Modal } from "@/components/app/modal";
@@ -76,9 +79,13 @@ export function AgentSummary({ agent, owner, busy, onTogglePause, children }: { 
   const now = useNow();
   const l = agent.levels;
   return (
-    <li className="rounded-2xl border border-border bg-card">
-      <div className="flex flex-wrap items-start gap-3 p-4 sm:p-5">
-        <AgentAvatar agent={agent.agent} size="md" />
+    <li className="overflow-hidden rounded-2xl bg-card ring-1 ring-[#7B57FA]/12 dark:ring-white/10">
+      {/* The agent's band and portrait tile, as on its card (components/app/billing/agent-card.tsx). */}
+      <AgentBand agent={agent.agent} className="h-10" />
+      <div className="flex flex-wrap items-start gap-3 px-4 pt-3 pb-4 sm:px-5 sm:pb-5">
+        <span className="relative z-10 -mt-7 shrink-0 rounded-2xl bg-white p-1 shadow-[0_10px_24px_-12px_rgba(16,13,28,0.45)] dark:bg-[#17142a]">
+          <Image src={agentPortrait(agent.agent)} alt="" width={96} height={96} className="size-12 rounded-full object-cover" />
+        </span>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="text-sm font-semibold text-strong">{AGENT_NAME[agent.agent]}</h3>

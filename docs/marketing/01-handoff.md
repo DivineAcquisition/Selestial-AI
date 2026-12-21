@@ -7,10 +7,13 @@ and the production build. Every provider in those tests is a fake. **No live Goo
 call has been made**, and Meta's access needs approvals Selestial doesn't have yet. The code being there doesn't make
 it production-ready: the activation steps at the end still have to happen.
 
-**What holds everywhere.** Marketing prepares the work, and a person launches it. Selestial never publishes an ad,
-turns a campaign on, changes a budget or posts to a social account. Connected reporting only reads. A test
-(`convex/marketingReadOnly.test.ts`) fails the build if Marketing's code names Google's campaign-creation,
-activation or budget functions, a Meta write permission, or a write endpoint.
+**What holds everywhere.** Marketing prepares the work, and a person approves it. Since the Owner's decision of
+December 18, 2026 (`docs/marketing/02-execution.md`), Marketing may publish approved posts to accounts the company
+connected, and may create, turn on, pause and re-budget approved Google Search campaigns. Each is its own permission in
+Agent Controls (publishing starts on Ask me first, spending on Off), and spending also needs the Owner's ad-spend
+authorization. Connected reporting still only reads. `convex/marketingBoundaries.test.ts` fails the build if any
+Marketing code other than `convex/marketingExecution.ts` reaches a write path, if a worker skips the claim, or if
+anything builds a Meta campaign or budget.
 
 ## 1. What each phase did
 
@@ -144,7 +147,8 @@ Marketing's own tests:
 - `convex/marketing.test.ts`: the workspace and the mocked writer.
 - `convex/marketingResults.test.ts`: reporting against fake Google and Meta.
 - `convex/marketingLearning.test.ts`: reviews, handoffs, research and lead import.
-- `convex/marketingReadOnly.test.ts`: the wall.
+- `convex/marketingBoundaries.test.ts`: the boundaries (replaced `marketingReadOnly.test.ts`).
+- `convex/marketingExecution.test.ts` and `convex/lib/marketing/execution.rules.test.ts`: publishing, paid steps and the ad-spend authorization, against fake providers.
 - `convex/lib/marketing/*.test.ts`: the pure rules.
 - `src/components/app/marketing/marketing.test.tsx`: the screens, including that rendering makes no change.
 - `src/lib/app/navigation.test.ts`: the navigation and redirects.

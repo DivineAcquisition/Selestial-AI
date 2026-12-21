@@ -36,9 +36,11 @@ const readKey = (resourceId: Id<"googleResources">) => syncKey(resourceId);
 export const importKnowledge = ownerMutation({
   args: { resourceId: v.id("googleResources") },
   handler: async (ctx, args) => {
-    const connection = await requireFeature(ctx, ctx.companyId, "drive");
     const resource = await ctx.db.get(args.resourceId);
     if (!resource || resource.companyId !== ctx.companyId || resource.kind !== "drive_source") notFound();
+    // A spreadsheet sent to knowledge from Google Sheets is read with that connection; a Drive pick with Drive's.
+    const owner = await ctx.db.get(resource!.connectionId);
+    const connection = await requireFeature(ctx, ctx.companyId, owner?.feature === "sheets" ? "sheets" : "drive");
     return enqueue(ctx, { companyId: ctx.companyId, connectionId: connection._id, kind: "knowledge_import", key: readKey(resource._id), payload: { resourceId: resource._id }, requestedBy: ctx.member._id });
   },
 });
@@ -198,7 +200,9 @@ export const exportSchedule = managerMutation({
 export const sources = companyQuery({
   args: {},
   handler: async (ctx) => {
-    const rows = await ctx.db.query("googleResources").withIndex("by_company_kind", (q) => q.eq("companyId", ctx.companyId).eq("kind", "drive_source")).take(100);
+    // Drive's own picks: spreadsheets sent to knowledge from Google Sheets are listed on that page and in Company Knowledge.
+    const drive = await activeConnection(ctx, ctx.companyId, "drive");
+    const rows = drive ? (await ctx.db.query("googleResources").withIndex("by_company_kind", (q) => q.eq("companyId", ctx.companyId).eq("kind", "drive_source")).take(100)).filter((r) => r.connectionId === drive._id) : [];
     // Reads still to happen or under way, so the page says "being read" only while that is true.
     const reading = new Set<string>();
     for (const status of ["queued", "running", "uncertain"] as const) {

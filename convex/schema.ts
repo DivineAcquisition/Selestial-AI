@@ -11,12 +11,14 @@ import { calendarTables } from "./lib/calendar/schema";
 import { cleanersSettingsValidator, cleanersTables, engagementValidator } from "./lib/cleaners/schema";
 import { googleTables } from "./lib/google/schema";
 import { aiTables } from "./lib/ai/schema";
+import { governorTables } from "./lib/economics/schema";
 import { knowledgeTables } from "./lib/knowledge/schema";
 import { billingTables, cancellationTables } from "./lib/billing/schema";
 import { demoTables } from "./lib/demo/schema";
 import { presenterTables } from "./lib/presenter/schema";
 import { messagingTables } from "./lib/messagingBilling/schema";
 import { impactTables } from "./lib/impact/schema";
+import { performanceTables } from "./lib/metrics/schema";
 import { bookingTables } from "./lib/booking/schema";
 import { chatTables } from "./lib/chat/schema";
 import { complianceTables } from "./lib/compliance/schema";
@@ -67,6 +69,7 @@ import { subscriptionTables } from "./lib/subscriptions/schema";
 import { workflowKeyValidator, workflowTables } from "./lib/workflows/schema";
 import { testTagValidator } from "./lib/workflows/testTag";
 import { intelligenceTables } from "./intelligence/schema";
+import { learningTables } from "./lib/learning/schema";
 import { highlevelTables } from "./lib/highlevel/schema";
 import { migrationMarkValidator, migrationTables } from "./lib/migration/schema";
 import { retentionSettingsValidator, retentionTables } from "./lib/retention/schema";
@@ -217,6 +220,12 @@ export const proposalValidator = v.union(
   v.object({ kind: v.literal("prospector_outreach"), sequenceId: v.id("prospectorSequences"), stamp: v.string(), firstReview: v.optional(v.boolean()) }),
   /** Hand one interested business to Sales with everything Prospector learned, if it is still Prospector's. */
   v.object({ kind: v.literal("prospector_handoff"), organizationId: v.id("prospectorOrganizations"), sequenceId: v.id("prospectorSequences") }),
+  // Marketing (convex/marketingExecution.ts carries it out).
+  /**
+   * Carry out one external step Marketing prepared (publish a post, create a paused campaign, turn one on or off,
+   * change its budget), exactly as prepared, if nothing it rests on has changed. `ownerOnly`: it spends more.
+   */
+  v.object({ kind: v.literal("marketing_action"), actionId: v.id("marketingActions"), stamp: v.string(), ownerOnly: v.optional(v.boolean()) }),
   /** A tool call the agent runtime proposed: carried out once, exactly as frozen on its step (convex/agents/runtime/approvals.ts). */
   v.object({ kind: v.literal("agent_runtime"), runId: v.id("agentRuns"), stepId: v.id("agentRunSteps"), tool: v.string(), urgent: v.optional(v.boolean()), ownerOnly: v.optional(v.boolean()) }),
 );
@@ -371,6 +380,8 @@ export default defineSchema({
   ...complianceTables,
   // ── Business texting setup (convex/lib/texting/schema.ts) ────────────────────────────────────────
   ...textingTables,
+  // ── The cost governor (convex/lib/economics/governor.ts): internal margin control, never an entitlement ──
+  ...governorTables,
   /** Key health runs (convex/keyHealth.ts): whether each provider key works. Verdicts and short words only, never a key. */
   keyChecks: defineTable({
     startedAt: v.number(),
@@ -807,6 +818,12 @@ export default defineSchema({
     updatedAt: v.optional(v.number()),
     /** Added by a migration and not released yet: no onboarding follow-up or offer reaches them until the Owner releases the team (convex/migration.ts). */
     migration: v.optional(migrationMarkValidator),
+    /**
+     * The published onboarding version (rules and content) this person's journey follows. Set when they are
+     * added; moved only by the Owner's explicit "apply to existing people". Absent: added before versioned
+     * rules, and following the company's baseline version (lib/cleaners/records.ts).
+     */
+    onboardingVersion: v.optional(v.number()),
   })
     .index("by_company_status", ["companyId", "status"])
     .index("by_company_subcontractor", ["companyId", "subcontractorId"]),
@@ -1545,6 +1562,7 @@ export default defineSchema({
   ...planTables,
   ...objectiveTables,
   ...intelligenceTables,
+  ...learningTables,
   ...agentChatTables,
   ...migrationTables,
   // ── Cleaners: subcontractors, requirements, crews, portal, follow-ups, coaching, personnel ──────
@@ -1562,6 +1580,7 @@ export default defineSchema({
   ...presenterTables,
   ...messagingTables,
   ...impactTables,
+  ...performanceTables,
   // Services (convex/lib/services/schema.ts).
   ...servicesTables,
 

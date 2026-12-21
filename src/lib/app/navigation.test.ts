@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import { AGENT_PROFILES, DEPARTMENTS as BACKEND_DEPARTMENTS } from "../../../convex/lib/departments";
 import { AGENTS as BACKEND_AGENTS } from "../../../convex/lib/statuses";
-import { AGENT_IDS, AGENT_RUN_PAGES, OBJECTIVE_PAGES, AGREEMENT_PAGES, KNOWLEDGE_PAGES, BOOKING_PAGES, MARKETING_PAGES, RECRUITER_PAGES, AGENTS, CLEANER_PAGES, CLIENT_PAGES, SALES_PAGES, SALES_WORKSPACE_TAB, SETUP_PAGES, HELP_PAGES, APP_ROOT, BADGE_KINDS, CHAT_PAGES, SERVICES_PAGES, FINANCE_PAGES, DEFAULT_DEPARTMENT, DEPARTMENT_IDS, DEPARTMENTS, EXISTING_ROUTES, FOOTER_ITEMS, HOME_ITEMS, LANDING_PATH, NAV_GROUPS, NAV_ITEMS, PERSISTENT_ITEMS, SETTINGS_PAGES, INTEGRATION_PAGES, DEVELOPER_PAGES, SHARED_ITEMS, SIDEBAR_SECTIONS, type Badge } from "./navigation";
+import { AGENT_IDS, AGENT_RUN_PAGES, OBJECTIVE_PAGES, AGREEMENT_PAGES, KNOWLEDGE_PAGES, BOOKING_PAGES, MARKETING_PAGES, PROSPECTOR_PAGES, RECRUITER_PAGES, AGENTS, CLEANER_PAGES, CLIENT_PAGES, SALES_PAGES, SALES_WORKSPACE_TAB, SETUP_PAGES, HELP_PAGES, APP_ROOT, BADGE_KINDS, CHAT_PAGES, SERVICES_PAGES, FINANCE_PAGES, DEFAULT_DEPARTMENT, DEPARTMENT_IDS, DEPARTMENTS, EXISTING_ROUTES, FOOTER_ITEMS, HOME_ITEMS, LANDING_PATH, NAV_GROUPS, NAV_ITEMS, PERSISTENT_ITEMS, SETTINGS_PAGES, INTEGRATION_PAGES, DEVELOPER_PAGES, SHARED_ITEMS, SIDEBAR_SECTIONS, type Badge } from "./navigation";
 import {
   activeFor,
   agentsIn,
@@ -88,7 +88,8 @@ describe("the navigation definition", () => {
   };
   it.each(AGENTS)("keeps $label links, active ownership, role visibility and release gates", agent => {
     const root = "/app/agents/" + agent.id;
-    const released = agent.id !== "prospector";
+    // Every agent is released (Prospector on December 17, 2026).
+    const released = true;
     expect(linkTo(agent.id)).toBe(released ? root : null);
     expect(activeFor(root)).toMatchObject({agent:agent.id,tab:null});
     expect(agent.tabs.map(tab => tab.id)).toEqual(tabs[agent.id].split(" "));
@@ -224,7 +225,7 @@ describe("what is available today", () => {
       .filter((row) => row.destination.availability.status === "live" || (row.destination.availability.status === "planned" && row.destination.availability.notice))
       .map((row) => row.destination.path);
     for (const pattern of APP_PAGES) {
-      const known = live.includes(pattern) || EXISTING_ROUTES.some((route) => route.pattern === pattern) || SETTINGS_PAGES.some((page) => page.path === pattern) || CHAT_PAGES.some((page) => page.path === pattern) || AGREEMENT_PAGES.some((page) => page.path === pattern) || KNOWLEDGE_PAGES.some((page) => page.path === pattern) || SERVICES_PAGES.some((page) => page.path === pattern) || FINANCE_PAGES.some((page) => page.path === pattern) || CLEANER_PAGES.some((page) => page.path === pattern) || BOOKING_PAGES.some((page) => page.path === pattern) || RECRUITER_PAGES.some((page) => page.path === pattern) || MARKETING_PAGES.some((page) => page.path === pattern) || CLIENT_PAGES.some((page) => page.path === pattern) || SALES_PAGES.some((page) => page.path === pattern) || SETUP_PAGES.some((page) => page.path === pattern) || HELP_PAGES.some((page) => page.path === pattern) || INTEGRATION_PAGES.some((page) => page.path === pattern) || DEVELOPER_PAGES.some((page) => page.path === pattern) || AGENT_RUN_PAGES.some((page) => page.path === pattern) || OBJECTIVE_PAGES.some((page) => page.path === pattern);
+      const known = live.includes(pattern) || EXISTING_ROUTES.some((route) => route.pattern === pattern) || SETTINGS_PAGES.some((page) => page.path === pattern) || CHAT_PAGES.some((page) => page.path === pattern) || AGREEMENT_PAGES.some((page) => page.path === pattern) || KNOWLEDGE_PAGES.some((page) => page.path === pattern) || SERVICES_PAGES.some((page) => page.path === pattern) || FINANCE_PAGES.some((page) => page.path === pattern) || CLEANER_PAGES.some((page) => page.path === pattern) || BOOKING_PAGES.some((page) => page.path === pattern) || RECRUITER_PAGES.some((page) => page.path === pattern) || MARKETING_PAGES.some((page) => page.path === pattern) || PROSPECTOR_PAGES.some((page) => page.path === pattern) || CLIENT_PAGES.some((page) => page.path === pattern) || SALES_PAGES.some((page) => page.path === pattern) || SETUP_PAGES.some((page) => page.path === pattern) || HELP_PAGES.some((page) => page.path === pattern) || INTEGRATION_PAGES.some((page) => page.path === pattern) || DEVELOPER_PAGES.some((page) => page.path === pattern) || AGENT_RUN_PAGES.some((page) => page.path === pattern) || OBJECTIVE_PAGES.some((page) => page.path === pattern);
       expect(known, `${pattern} is a page that the navigation does not account for`).toBe(true);
     }
     for (const route of EXISTING_ROUTES) expect(APP_PAGES, route.pattern).toContain(route.pattern);
@@ -254,8 +255,8 @@ describe("what is available today", () => {
       for (const backendAgent of department.agents) expect(AGENTS.find((agent) => agent.backendAgent === backendAgent)?.department, backendAgent).toBe(department.id);
     }
     expect(BACKEND_DEPARTMENTS.flatMap((row) => row.agents).sort()).toEqual([...BACKEND_AGENTS].sort());
-    // Prospector is coming soon (the Owner's decision of December 7, 2026).
-    expect(AGENTS.filter((agent) => agent.workflow === "built").map((agent) => agent.id)).toEqual(["marketing", "sales", "retention", "dispatch", "quality", "customer-care", "recruiter"]);
+    // Every agent is built and released (Prospector since December 17, 2026).
+    expect(AGENTS.filter((agent) => agent.workflow === "built").map((agent) => agent.id)).toEqual(["marketing", "prospector", "sales", "retention", "dispatch", "quality", "customer-care", "recruiter"]);
     // Beneath an agent that is not released, the sidebar lists only tabs that open a real page, never a row
     // of links to the same coming-soon page. A released agent lists every tab.
     for (const agent of AGENTS) {
@@ -264,8 +265,8 @@ describe("what is available today", () => {
       else for (const tab of listed) expect(hrefFor(tab), `${agent.id}.${tab.id}`).not.toBeNull();
     }
     expect(disclosedTabs(AGENTS.find((agent) => agent.id === "marketing")!).map((tab) => tab.id)).toEqual(["campaigns", "content-creative", "results", "setup"]);
-    // Prospector's tabs all lead to its coming-soon page, so none is listed beneath it.
-    expect(disclosedTabs(AGENTS.find((agent) => agent.id === "prospector")!)).toEqual([]);
+    // Prospector, released, lists every tab.
+    expect(disclosedTabs(AGENTS.find((agent) => agent.id === "prospector")!).map((tab) => tab.id)).toEqual(["accounts", "conversations", "activity", "strategy"]);
     // The plan carries no numbers or states of its own: badges get their values from the record.
     expect(JSON.stringify({ AGENTS, NAV_ITEMS })).not.toMatch(/"count"|"badge"|"status":"(working|active)"/);
   });
@@ -346,7 +347,8 @@ describe("navigation behavior", () => {
       finance: { path: "/app/finance", minimumRole: "owner" },
     } as const;
     for (const [id, look] of Object.entries(was)) expect(NAV_ITEMS.find((item) => item.id === id), id).toMatchObject(look);
-    expect(linkTo("reports")).toBe("/app/insights");
+    // December 18, 2026: Reports became Performance at its own address; /app/insights redirects there.
+    expect(linkTo("reports")).toBe("/app/reports");
     // Library is a heading in the sidebar, not a page: its items keep their own addresses and trails.
     expect(breadcrumbsFor("/app/knowledge/review")).toEqual([
       { label: "Library", href: null },
@@ -358,8 +360,8 @@ describe("navigation behavior", () => {
     ]);
     expect(activeFor("/app/agreements/templates")).toMatchObject({ item: "agreements" });
     expect(activeFor("/app/knowledge")).toMatchObject({ item: "knowledge" });
-    // Nothing moved address, so no old link needs a redirect; /app/insights still says what it is.
-    expect(EXISTING_ROUTES.find((route) => route.pattern === "/app/insights")?.today).toContain("Home");
+    // The interim page is now a redirect, written down with what replaced it.
+    expect(EXISTING_ROUTES.find((route) => route.pattern === "/app/insights")?.today).toContain("Performance");
   });
 
   it("puts Chat next to Inbox, for every department, with its conversations and history highlighting it", () => {
@@ -398,11 +400,11 @@ describe("navigation behavior", () => {
     expect(activeFor("/app/clients")).toMatchObject({ item: "customers" });
     expect(activeFor("/app/clients/abc123def456/properties")).toMatchObject({ item: "customers" });
     expect(activeFor("/app/cleaners")).toMatchObject({ item: "cleaners" });
-    // A page that stands in for exactly one destination highlights that destination. Reports is reached from Home.
-    expect(activeFor("/app/insights")).toMatchObject({ item: "reports" });
-    expect(breadcrumbsFor("/app/insights")).toEqual([
+    // Performance (the reports destination) is reached from Home, and its trail starts there.
+    expect(activeFor("/app/reports")).toMatchObject({ item: "reports" });
+    expect(breadcrumbsFor("/app/reports")).toEqual([
       { label: "Home", href: "/app" },
-      { label: "Reports", href: "/app/insights" },
+      { label: "Performance", href: "/app/reports" },
     ]);
     // Dispatch's own screens highlight Dispatch and the tab; the visit panel's address does not change that.
     expect(activeFor("/app/agents/dispatch")).toMatchObject({ agent: "dispatch", tab: null, department: "operations" });
@@ -437,7 +439,7 @@ describe("navigation behavior", () => {
     expect(linkTo("dispatch.live-jobs")).toBe("/app/agents/dispatch/live-jobs");
     expect(linkTo("dispatch.action-links")).toBe("/app/agents/dispatch/action-links");
     expect(linkTo("dispatch.playbook")).toBe("/app/agents/dispatch/playbook");
-    expect(linkTo("reports")).toBe("/app/insights");
+    expect(linkTo("reports")).toBe("/app/reports");
     expect(linkTo("finance")).toBe("/app/finance");
     expect(linkTo("dispatch")).toBe("/app/agents/dispatch");
     expect(linkTo("quality")).toBe("/app/agents/quality");

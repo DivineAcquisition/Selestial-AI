@@ -4,7 +4,11 @@
  * what the Convex functions return (convex/overview.ts, convex/clients.ts, convex/lib/eventWords.ts) so the real
  * screens draw them as they would draw live answers.
  */
+import { DEFAULT_SMS_QUIET, SMS_CATEGORIES, preferenceView, smsOn } from "../../convex/lib/notify/preferences";
 import { entitlementsOf } from "../../convex/lib/billing/entitlements";
+import { CHAT_MODELS, DEFAULT_CHAT_MODEL, MAKER_NAMES } from "../../convex/lib/ai/chatModels";
+import { healthOf, noticeOf } from "../../convex/lib/integrationHealth";
+import type { IntegrationId } from "../../convex/lib/integrations";
 
 export const NOW = Date.UTC(2026, 11, 14, 15, 0); // Monday 9:00 in Chicago
 const MIN = 60_000;
@@ -147,7 +151,306 @@ const clients = [
 
 const company = { plan: undefined } as unknown as Parameters<typeof entitlementsOf>[0];
 
+// Settings › Integrations (convex/integrations.ts overview): a mix of every card state, with health and notices worked
+// out by the same helpers the query uses. Invented accounts only.
+const cards: Record<string, { state: "connected" | "in_progress" | "ready" | "not_set_up"; detail: string | null }> = {
+  stripe: { state: "connected", detail: "Harbor Clean Co." },
+  square: { state: "ready", detail: null },
+  gmail: { state: "connected", detail: "office@harborclean.example.com" },
+  "google-drive": { state: "ready", detail: null },
+  "google-calendar": { state: "in_progress", detail: "owner@harborclean.example.com · choose what Selestial may use" },
+  "google-business-profile": { state: "ready", detail: null },
+  "google-ads": { state: "not_set_up", detail: null },
+  "google-local-services-ads": { state: "not_set_up", detail: null },
+  "google-sheets": { state: "ready", detail: null },
+  "texting-number": { state: "connected", detail: "(312) 555-0142" },
+  quo: { state: "ready", detail: null },
+  highlevel: { state: "not_set_up", detail: null },
+  "quickbooks-online": { state: "in_progress", detail: "Reconnect needed" },
+};
+const integrationsOverview = {
+  publicApi: "https://api.example.com",
+  live: Object.fromEntries(
+    Object.entries(cards).map(([key, card]) => {
+      const health = healthOf(card, key === "gmail" ? { failures: 0, lastSuccessAt: NOW - 4 * MIN } : undefined);
+      return [key, { ...card, health, notice: noticeOf(key as IntegrationId, health), lastSuccessAt: key === "gmail" ? NOW - 4 * MIN : null }];
+    }),
+  ),
+  requested: [{ integrationId: "xero", requestedAt: NOW - 3 * 24 * HOUR }],
+};
+
+// Sales › Pipeline (convex/pipeline.ts list): invented deals across every stage. Estimates are in cents.
+const deal = (n: number, title: string, segment: string, stage: string, extra: Record<string, unknown> = {}) => ({
+  _id: id("opp", n), title, segment, stage, milestone: null, milestoneWords: null, customer: title.split(",")[0], owner: "Rae Owner",
+  nextAction: null, nextActionAt: null, estimateCents: null, followUps: "on", source: "Website", draftId: null, agent: true, nextBy: null, updatedAt: NOW - n * HOUR, ...extra,
+});
+const pipelineList = {
+  opportunities: [
+    deal(1, "Priya Shah, biweekly home clean", "residential", "quoting", { milestone: "quote_sent", milestoneWords: "Quote sent", estimateCents: 16400, nextAction: "Follow up if no reply", nextActionAt: NOW + 20 * HOUR, nextBy: "Sales" }),
+    deal(2, "Northwind Offices, 3 floors", "office", "quoting", { milestone: "proposal_sent", milestoneWords: "Proposal sent", estimateCents: 420000, nextAction: "Call if no answer by Friday", nextActionAt: NOW + 4 * 24 * HOUR, agent: false, owner: "Jo Park" }),
+    deal(3, "Dana Reed, move-out clean", "residential", "qualifying", { nextAction: "Ask for square footage", nextActionAt: NOW + 2 * HOUR, nextBy: "Sales" }),
+    deal(4, "Lakeview Dental Group, weekly", "commercial", "new", { source: "Phone", nextAction: "Call to qualify", nextActionAt: NOW - 3 * HOUR, agent: false }),
+    deal(5, "Harbor Lofts unit 4B, turnovers", "str", "new", { source: "Referral", nextAction: "Reply with turnover checklist", nextActionAt: NOW + 6 * HOUR }),
+    deal(6, "Marcus Reed, standard clean", "residential", "won", { milestoneWords: "Booked", estimateCents: 14000 }),
+    deal(7, "Okafor household, deep clean", "residential", "won", { milestoneWords: "Booked", estimateCents: 26000 }),
+    deal(8, "Elm Street duplex", "residential", "lost", { estimateCents: 18000, followUps: "paused" }),
+  ],
+  last30: { quotes: 12, proposalsSent: 4, proposalsAccepted: 2, bookingsConfirmed: 9, bookingsWaiting: 3 },
+};
+
+// Dispatch › Board (convex/dispatchViews.ts jobRow): invented visits today, one in each state a dispatcher meets.
+const job = (n: number, customer: string, serviceType: string, city: string, startHour: number, hours: number, group: string, crew: { name: string; role?: string; checkedIn?: boolean }[], extra: Record<string, unknown> = {}) => {
+  const startsAt = NOW + (startHour - 9) * HOUR;
+  const required = (extra.requiredCrew as number | undefined) ?? Math.max(crew.length, 1);
+  return {
+    jobId: id("job", n), customer, serviceType, postalCode: "60614", city, status: group === "in_progress" ? "in_progress" : group === "closed" ? "completed" : "scheduled",
+    startsAt, endsAt: startsAt + hours * HOUR, arrivalEndsAt: startsAt + 30 * MIN, hardDeadlineAt: null, place: ["3 beds, 2 baths", "1,800 sq ft"],
+    requiredCrew: required, acceptedCrew: crew.length, openPlaces: required - crew.length, offersOut: 0, hasLead: crew.some((row) => row.role === "lead"), group,
+    pendingApprovalIds: [], coverage: [], completionReportedAt: null, task: null,
+    crew: crew.map((row, k) => ({ assignmentId: id("asg", `${n}_${k}`), cleanerId: id("cleaner", row.name.split(" ")[0].toLowerCase()), name: row.name, role: row.role ?? null, payCents: 9000, checkedInAt: row.checkedIn ? startsAt + 5 * MIN : null, checkInHasPosition: row.checkedIn ? true : null, late: null, contactStage: null, completion: null })),
+    offers: [], ended: [], ...extra,
+  };
+};
+const boardJobs = [
+  job(1, "Grace Chen", "Standard clean", "Chicago", 8, 2, "closed", [{ name: "Maria Lopez", role: "lead", checkedIn: true }], { status: "completed" }),
+  job(2, "Lakeview Dental Group", "Office clean", "Chicago", 9, 3, "in_progress", [{ name: "Ana Silva", role: "lead", checkedIn: true }, { name: "Jo Park", checkedIn: true }]),
+  job(3, "Hannah Morales", "Deep clean", "Evanston", 11, 4, "offers_out", [], { requiredCrew: 1, openPlaces: 1, offersOut: 1, offers: [{ assignmentId: "asg_3_o", cleanerId: "cleaner_grace", name: "Grace Kim", role: null, kind: "initial", offeredAt: NOW - 40 * MIN, respondBy: NOW + 2 * HOUR, payCents: 14000, text: { status: "delivered" } }] }),
+  job(4, "Marcus Reed", "Standard clean", "Chicago", 13, 2, "fully_staffed", [{ name: "Jo Park", role: "lead" }]),
+  job(5, "Northshore Rentals, Unit 4B", "Turnover clean", "Wilmette", 14, 2, "needs_staffing", [], { requiredCrew: 1, openPlaces: 1 }),
+  job(6, "Okafor household", "Deep clean", "Skokie", 15, 3, "awaiting_approval", [{ name: "Ana Silva", role: "lead" }], { requiredCrew: 2, openPlaces: 1, pendingApprovalIds: ["appr_6"] }),
+];
+
+// My notifications and Activity history. Invented people and events, for layout only.
+const myNotifications = {
+  email: "owner@harbor.example",
+  blocked: null,
+  categories: preferenceView(null, "owner").map((category) => ({ ...category, text: smsOn(null, category.category), textable: SMS_CATEGORIES.includes(category.category) })),
+  textQuiet: DEFAULT_SMS_QUIET,
+  recent: [
+    { id: "n1", event: "approval_needed", category: "approvals", subject: "Sales wants to send a quote to Dana Reed", status: "delivered", problem: null, complained: false, at: NOW - 2 * HOUR },
+    { id: "n2", event: "dispatch_escalation", category: "escalations", subject: "Nobody has taken Thursday's 9:00 AM visit yet", status: "sent", problem: null, complained: false, at: NOW - 9 * HOUR },
+    { id: "n3", event: "agent_acted", category: "activity", subject: "Retention sent a check-in to Sam Ortiz", status: "failed", problem: "The mailbox is full", complained: false, at: NOW - 30 * HOUR },
+  ],
+};
+const activityRows = [
+  { id: "a1", at: NOW - 1 * HOUR, type: "company.business_settings_changed", actor: "Avery Lane", actorKind: "member", text: "changed the service area to add Towson and Parkville.", described: true },
+  { id: "a2", at: NOW - 3 * HOUR, type: "notifications.changed", actor: "Avery Lane", actorKind: "member", text: "turned off activity emails.", described: true },
+  { id: "a3", at: NOW - 26 * HOUR, type: "agent.settings_changed", actor: "Dispatch", actorKind: "agent", text: "", described: false },
+  { id: "a4", at: NOW - 50 * HOUR, type: "member.invited", actor: "Avery Lane", actorKind: "member", text: "invited Jordan Kim as a Manager.", described: true },
+];
+
+// Recruiter applicants: the same invented people as the Recruiter unit tests.
+const applicant = (id: string, name: string, stage: string, extra: Record<string, unknown> = {}) => ({
+  applicationId: id,
+  applicantId: `p${id}`,
+  name,
+  role: "House Cleaner",
+  roleSeen: "House Cleaner",
+  roleStatus: "open",
+  source: "indeed",
+  stage,
+  appliedAt: NOW - 2 * 24 * HOUR,
+  contact: { status: "direct", words: "Email address given in the application.", address: `${name.split(" ")[0].toLowerCase()}@example.test`, bounced: false },
+  completion: { invitedAt: NOW - 2 * 24 * HOUR, startedAt: NOW - 24 * HOUR, submittedAt: stage === "invited" ? null : NOW - 12 * HOUR },
+  nextAction: { by: "recruiter", what: "Send a reminder if the form is not finished", dueAt: NOW + 24 * HOUR },
+  withPerson: false,
+  waitingOnReply: false,
+  closure: null,
+  detailsRemoved: false,
+  ...extra,
+});
+const applicantRows = [
+  applicant("a1", "Maria Lopez", "invited", { nextAction: { by: "applicant", what: "Finish the application form", dueAt: NOW + 24 * HOUR }, waitingOnReply: true }),
+  applicant("a2", "Dana Cole", "screening", { withPerson: true, nextAction: { by: "owner", what: "Decide whether to interview", dueAt: NOW + 24 * HOUR } }),
+  applicant("a3", "Lee Wong", "interview", { nextAction: { by: "recruiter", what: "Confirm the interview time" } }),
+  applicant("a4", "Sam Ortiz with a much longer name than usual", "received", { contact: { status: "relay", words: "Only a job-board relay address so far.", address: "x@indeedemail.com", bounced: false } }),
+  applicant("a5", "Ava Chen", "offer_sent"),
+  applicant("a6", "Noah Kim", "onboarding_handoff"),
+];
+
+// Sales quotes and proposals. Invented customers and amounts, for layout only.
+const quote = (id: string, customer: string, status: string, cents: number, service: string, cadence: string | null, daysAgo: number) => ({ _id: id, draftId: `d${id}`, customer, kind: cadence ? "recurring" : "one_time", status, totalCents: cents, firstCents: cadence ? cents + 9000 : null, service, cadence, expiresAt: NOW + (7 - daysAgo) * 24 * HOUR, createdAt: NOW - daysAgo * 24 * HOUR, by: "Jordan" });
+const quotes = [
+  quote("q1", "Dana Whitfield", "saved", 14000, "Standard clean", "Every 2 weeks", 1),
+  quote("q2", "Marcus and Priya Okonkwo-Hernandez", "sent", 32000, "Deep clean", null, 2),
+  quote("q3", "Lena Brooks", "awaiting_approval", 21000, "Move-out clean", null, 3),
+  quote("q4", "Theo Grant", "accepted", 12000, "Standard clean", "Every week", 6),
+  quote("q5", "Rosa Diaz", "expired", 18000, "Deep clean", null, 12),
+  quote("q6", "Ivy Chen", "declined", 9500, "Standard clean", null, 15),
+];
+const proposals = [
+  { _id: "pr1", title: "Nightly janitorial, two floors", customer: "Acme Offices", template: "office", sites: 1, version: 2, status: "sent", statusWords: "Sent", setupId: null, draftId: "dp1" },
+  { _id: "pr2", title: "Turnover cleaning, 6 units", customer: "Harbor Stays", template: "str", sites: 6, version: 1, status: "changes_requested", statusWords: "Changes requested", setupId: null, draftId: "dp2" },
+];
+
+// Cleaners directory. Invented people, for layout only.
+const cleaner = (id: string, name: string, status: string, state: string, extra: Record<string, unknown> = {}) => ({
+  cleanerId: id,
+  name,
+  initials: name.split(" ").map((part) => part[0]).slice(0, 2).join(""),
+  photoUrl: null,
+  engagement: "employee",
+  engagementWords: "Employee",
+  subcontractor: null,
+  status,
+  statusWords: { onboarding: "Onboarding", ready: "Active", paused: "Paused" }[status] ?? status,
+  readiness: { state, summary: state === "ready" ? "Ready for assignments" : "Not ready yet", nextStep: state === "onboarding" ? "Upload a photo ID" : null, blockers: state === "blocked" ? ["Background check", "Signed agreement", "Payout account"] : [], progress: { met: state === "ready" ? 6 : 3, total: 6 }, payoutReady: state === "ready" },
+  stage: state === "onboarding" ? { key: "id", label: "Photo ID" } : null,
+  serviceAreas: ["21201", "21211"],
+  skills: ["Deep clean", "Move-out"],
+  crews: [],
+  week: "Mon–Fri",
+  next: state === "ready" ? { jobId: `j${id}`, startsAt: NOW + 20 * HOUR, label: "Dana Reed · Standard clean" } : null,
+  offersWaiting: 0,
+  workingToday: state === "ready",
+  attention: state === "blocked" ? 1 : 0,
+  hasPhone: true,
+  createdAt: NOW - 90 * 24 * HOUR,
+  ...extra,
+});
+const cleanerRows = [
+  cleaner("k1", "Ana Ruiz", "ready", "ready", { crews: [{ crewId: "cr1", name: "North team", role: "lead", kind: "permanent" }] }),
+  cleaner("k2", "Bea Thompson-Okafor", "ready", "ready", { offersWaiting: 2, week: "Mon, Wed, Fri" }),
+  cleaner("k3", "Chris Lee", "onboarding", "onboarding", { week: "No weekly hours yet" }),
+  cleaner("k4", "Dee Morgan", "ready", "blocked", { engagement: "contractor", engagementWords: "Independent contractor" }),
+  cleaner("k5", "Eli Park", "paused", "not_active"),
+];
+const tile = (count: number, definition: string) => ({ count, definition });
+const cleanerDirectory = {
+  overview: { total: 5, ready: tile(2, "Ready for assignments today."), onboarding: tile(1, "Still finishing onboarding."), attention: tile(1, "Something needs you."), working: tile(2, "Have a visit today.") },
+  attention: [{ id: "at1", cleanerId: "k4", cleanerName: "Dee Morgan", kind: "missing_requirements", severity: "decide", title: "Dee Morgan can't take visits yet", detail: "Background check, signed agreement and payout account are missing.", section: "onboarding", evidence: [{ label: "Background check", requirementKey: "background" }] }],
+  rows: cleanerRows,
+  filters: { stages: [{ key: "id", label: "Photo ID" }], crews: [{ id: "cr1", name: "North team" }], areas: ["21201", "21211"], skills: ["Deep clean", "Move-out"], subcontractors: [] },
+  capped: false,
+};
+
+// Calendar: one Monday in Chicago. Invented visits, interviews and a deadline, for layout only.
+const at = (hour: number, minute = 0) => NOW + (hour - 9) * HOUR + minute * 60_000;
+const calVisit = (key: string, title: string, detail: string, start: number, hours: number, status: string, statusLabel: string, people: { id: string; name: string; state: "accepted" | "offered" | "assigned" | "away" }[], extra: Record<string, unknown> = {}) => ({
+  key,
+  source: { table: "jobs", id: key },
+  kind: "visit",
+  layer: "jobs",
+  timing: "appointment",
+  title,
+  detail,
+  startsAt: start,
+  endsAt: start + hours * HOUR,
+  allDay: null,
+  arrivalEndsAt: null,
+  timezone: "America/Chicago",
+  status,
+  statusLabel,
+  resources: people.map((person) => ({ kind: "cleaner", ...person })),
+  customerId: `c-${key}`,
+  customerName: title,
+  propertyId: `p-${key}`,
+  agent: null,
+  problems: [],
+  href: null,
+  googleChange: null,
+  version: 1,
+  ...extra,
+});
+const ana = { id: "k1", name: "Ana Ruiz", state: "accepted" as const };
+const bea = { id: "k2", name: "Bea Thompson-Okafor", state: "accepted" as const };
+const calendarItems = [
+  calVisit("v1", "Dana Reed", "Standard clean · Roland Park", at(8), 2.5, "in_progress", "In progress", [ana]),
+  calVisit("v2", "Marcus and Priya Okonkwo-Hernandez", "Deep clean · Hampden", at(9, 30), 3, "fully_staffed", "Fully staffed", [bea, { id: "k6", name: "Cam Diaz", state: "accepted" }]),
+  calVisit("v3", "Theo Grant", "Recurring visit · Mount Vernon", at(11), 2, "offer_sent", "Offer sent", [{ id: "k3", name: "Chris Lee", state: "offered" }], { agent: "dispatch" }),
+  calVisit("v4", "Harbor Stays unit 4B", "Turnover · Fells Point", at(13), 1.5, "booked", "Booked · nobody assigned", [], { problems: ["Nobody is assigned and the visit starts in 4 hours."] }),
+  calVisit("v5", "Lena Brooks", "Move-out clean · Canton", at(14), 3, "fully_staffed", "Fully staffed", [ana]),
+  calVisit("v6", "Rosa Diaz", "Standard clean · Federal Hill", at(10) + 24 * HOUR, 2, "fully_staffed", "Fully staffed", [bea]),
+  calVisit("v7", "Ivy Chen", "Deep clean · Remington", at(13) + 2 * 24 * HOUR, 3, "partly_staffed", "Partly staffed", [ana]),
+  { ...calVisit("i1", "Interview: Maria Lopez", "House Cleaner · video call", at(15, 30), 0.5, "scheduled", "Scheduled", []), source: { table: "interviews", id: "i1" }, kind: "interview", layer: "hiring", resources: [], customerId: null, customerName: null, propertyId: null, agent: "recruiter" },
+];
+const calendarRange = {
+  timezone: "America/Chicago",
+  role: "owner",
+  layers: ["jobs", "hiring", "sales", "quality", "availability", "business", "deadlines", "external"],
+  shown: ["jobs", "hiring", "sales", "quality", "availability", "business", "deadlines"],
+  items: calendarItems,
+  resources: {
+    cleaners: [ana, bea, { id: "k3", name: "Chris Lee" }, { id: "k6", name: "Cam Diaz" }].map((person) => ({ id: person.id, name: person.name, windows: [1, 2, 3, 4, 5].map((weekday) => ({ weekday, startMinute: 8 * 60, endMinute: 17 * 60 })) })),
+    cleanersLimited: false,
+    crews: [],
+    members: [],
+  },
+  limits: [],
+  external: null,
+  waiting: { googleChanges: [], interviews: [], corrections: [] },
+  bufferMinutes: 30,
+  asOf: NOW,
+};
+
+// Finance overview: invented invoices and payments for layout only. No provider was called.
+const WEEK = 7 * 24 * HOUR;
+const financeOverview = {
+  period: { id: "this_month", label: "December 2026", from: NOW - 13 * 24 * HOUR, to: NOW },
+  metrics: {
+    collected: { cents: 1_284_000, count: 41, feesCents: 37_600, feesMissing: 0 },
+    refunded: { cents: 12_000, count: 1 },
+    invoiced: { cents: 1_452_000, count: 47 },
+    outstanding: { cents: 318_500, count: 9, processingCents: 24_000 },
+    overdue: { cents: 96_000, count: 3 },
+  },
+  trend: [8, 7, 6, 5, 4, 3, 2, 1].map((back, index) => ({ from: NOW - back * WEEK, label: new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" }).format(new Date(NOW - back * WEEK)), collectedCents: [210000, 248000, 196000, 272000, 301000, 288000, 254000, 319000][index], invoicedCents: [236000, 251000, 228000, 290000, 312000, 296000, 281000, 334000][index] })),
+  upcoming: [
+    { id: "iv1", invoiceId: "iv1", number: "INV-1042", invoiceNumber: "INV-1042", customer: "Dana Reed", requestedCents: 14000, amountCents: 14000, dueAt: NOW + 2 * 24 * HOUR, stateWords: "Sent" },
+    { id: "iv2", invoiceId: "iv2", number: "INV-1043", invoiceNumber: "INV-1043", customer: "Acme Offices", requestedCents: 186000, amountCents: 186000, dueAt: NOW + 6 * 24 * HOUR, stateWords: "Sent" },
+  ],
+  teamPay: { reviewCents: 84_000, reviewCount: 12, reviewMissing: 0, approvedUnpaidCents: 126_000, approvedCount: 18, startedCents: 0, paidInPeriodCents: 412_000, paidInPeriodCount: 9 },
+  expenses: { spentCents: 64_300, spentCount: 14, reviewCount: 2, owedBackCents: 8_900 },
+  findings: [],
+  activity: [
+    { id: "ac1", invoiceId: "iv3", title: "Payment received", customer: "Theo Grant", amountCents: 12000, at: NOW - 2 * HOUR, by: "Card" },
+    { id: "ac2", invoiceId: "iv4", title: "Invoice sent", customer: "Lena Brooks", amountCents: 21000, at: NOW - 5 * HOUR, by: "Jordan" },
+  ],
+  stripe: { testMode: false },
+  checkedAt: NOW,
+  hasInvoices: true,
+};
+
+// Recruiter interviews: invented applicants, for layout only.
+const interview = (id: string, applicant: string, status: string, startsAt: number | null, extra: Record<string, unknown> = {}) => ({ interviewId: id, applicationId: `a-${id}`, applicant, status, startsAt, endsAt: startsAt === null ? null : startsAt + 30 * 60_000, interviewer: startsAt === null ? null : "Avery Lane", how: startsAt === null ? null : "Phone", reschedules: 0, reminderQueuedAt: null, feedback: null, inCalendar: false, ...extra });
+const interviewBoard = {
+  interviews: [
+    interview("i1", "Lee Wong", "confirmed", NOW + 3 * HOUR),
+    interview("i2", "Maria Lopez", "confirmed", NOW + 27 * HOUR, { how: "Video call", inCalendar: true }),
+    interview("i3", "Dana Cole", "awaiting_slots", null),
+    interview("i4", "Sam Ortiz with a much longer name than usual", "proposed", NOW + 50 * HOUR, { reschedules: 1 }),
+  ],
+  slots: [
+    { slotId: "sl1", interviewerId: "m1", startsAt: NOW + 48 * HOUR, endsAt: NOW + 48 * HOUR + 30 * 60_000, status: "open" },
+    { slotId: "sl2", interviewerId: "m1", startsAt: NOW + 49 * HOUR, endsAt: NOW + 49 * HOUR + 30 * 60_000, status: "open" },
+  ],
+  offerable: 2,
+  calendar: null,
+  timezone: "America/Chicago",
+};
+
 export const answers: Record<string, unknown> = {
+  "interviews:board": interviewBoard,
+  "members:list": [{ id: "m1", name: "Avery Lane", email: "avery@harbor.example", role: "owner", status: "active" }],
+  "finance:overview": financeOverview,
+  "financeMessages:queue": { waiting: [], recent: [], remindersOn: true, checkedAt: NOW },
+  "calendar:range": calendarRange,
+  "workforce:directory": cleanerDirectory,
+  "sales:quotes": quotes,
+  "sales:drafts": [],
+  "proposals:list": proposals,
+  "applications:list": applicantRows,
+  "notifications:mine": myNotifications,
+  "settings:activity": activityRows,
+  "dispatchViews:boardPage": boardJobs,
+  "dispatchViews:rangeTotal": { total: boardJobs.length, atLeast: false },
+  "pipeline:list": pipelineList,
+  // Chat (convex/chat.ts): a new chat with no history. Every listed model is shown as available.
+  "chat:recent": { pinned: [], recent: [] },
+  "chat:models": { defaultKey: DEFAULT_CHAT_MODEL, options: CHAT_MODELS.map((option) => ({ key: option.key, label: option.label, maker: option.maker, makerName: MAKER_NAMES[option.maker], cost: option.cost, bestFor: option.bestFor, available: true, why: null })) },
+  "chat:usage": { month: "2026-12", plan: "full", answers: 12, cap: 500, tokens: 48_000, resetsAt: Date.UTC(2027, 0, 1) },
+  "knowledgeBase:workspace": { started: true, collections: [], archivedCollections: [], approved: 14, total: 16, needsReview: 2, blocking: 0, canApprove: true, canManageSources: true, role: "owner", readers: [], kinds: [], accessLevels: [] },
+  "integrations:overview": integrationsOverview,
   "overview:team": { departments },
   "overview:today": {
     lastChangeAt: NOW - 8 * MIN,
@@ -182,6 +485,9 @@ export const answers: Record<string, unknown> = {
     ],
   },
   "billing:planScope": { recruiterOnly: false },
+  // Home's "agents working" section: no batch of first tasks has run, so an Owner sees the card that starts one.
+  // Without an answer the section stayed on its loading skeleton in every Home capture.
+  "activation:current": { activation: null, focus: null },
   "billing:entitlements": entitlementsOf(company),
   "overview:sidebar": {
     decisions: decisions.length,
@@ -265,3 +571,210 @@ export const effectiveAccess = {
   },
   releases: RELEASES,
 };
+
+/**
+ * Plan & Usage › Plan for a Launch company: the team against its limits (subscriptions.teamOnPlan), and the two
+ * confirmations a plan change opens (billing.intent): moving up to Operate now, and moving down to Launch at renewal
+ * with what changes (billing.planChangeEffects). Amounts are made up in the shape billing returns them.
+ */
+const DAY_MS = 86_400_000;
+const RENEWS = Date.UTC(2027, 0, 3, 15, 0);
+const card = { status: "valid", details: { brand: "visa", last4: "4242", expMonth: 8, expYear: 2029 } };
+/**
+ * The Buy AI credits checkout at each point a purchase can be in (components/app/billing/checkout). A made-up company
+ * and the synthetic test card Visa 4242; amounts are the approved $50 pack, as a test fixture only.
+ */
+const topUpPreview = { currency: "usd", dueNowCents: 5_000, nextCycleCents: null, nextCycleAt: null, effectiveAt: null, activates: "on_payment", lines: [{ label: "1,000 Selestial Credits", cents: 5_000 }], lostAgents: [], lostFeatures: [], subtotalCents: 5_000, taxCents: 0 };
+const packs = [
+  { credits: 185, priceCents: 1_000, bonusPercent: 10 },
+  { credits: 480, priceCents: 2_500, bonusPercent: 15 },
+  { credits: 1_000, priceCents: 5_000, bonusPercent: 20 },
+  { credits: 2_090, priceCents: 10_000, bonusPercent: 25 },
+];
+function creditCheckout(stage: string, state: string, extra: Record<string, unknown> = {}, view: Record<string, unknown> = {}) {
+  return {
+    "billing:intent": {
+      id: "intent_topup",
+      kind: "top_up",
+      planId: null,
+      quantity: 1000,
+      stage,
+      preview: topUpPreview,
+      url: null,
+      problem: null,
+      offer: null,
+      trialDays: null,
+      promo: null,
+      terms: null,
+      change: null,
+      card,
+      payInvoiceId: null,
+      form: null,
+      ...extra,
+      checkout: {
+        state,
+        origin: "usage",
+        companyName: "Brightside Cleaning",
+        env: "sandbox",
+        reference: "SEL-7Q2K9XWA",
+        createdAt: NOW - 60_000,
+        sinceMs: 60_000,
+        paidAt: null,
+        fulfilledAt: null,
+        automatic: false,
+        reconciling: false,
+        paidWith: { brand: "visa", last4: "4242" },
+        methodKey: "visa:4242",
+        taxConfirmed: true,
+        formAvailable: false,
+        invoice: null,
+        credits: { available: 240, included: 240, purchased: 0, purchasedExpiresAt: null, syncedAt: NOW - 30_000 },
+        messagingRemaining: null,
+        packs,
+        autoReload: { enabled: false, credits: null, belowCredits: null },
+        ...view,
+      },
+    },
+    "billing:openPurchases": [],
+    "earlyOffer:mine": { kind: "none" },
+  };
+}
+export const checkoutScreens = {
+  "checkout-ready": creditCheckout("awaiting_confirmation", "ready"),
+  "checkout-preparing": creditCheckout("previewing", "preparing", { preview: null }),
+  "checkout-no-card": creditCheckout("awaiting_confirmation", "ready", { card: { status: "none", details: null } }, { methodKey: "none" }),
+  "checkout-processing": creditCheckout("submitting", "submitting"),
+  "checkout-bank": creditCheckout("payment_needed", "bank_action", { url: "https://invoice.stripe.test/confirm", problem: "Your bank asked you to approve this payment." }),
+  "checkout-checking": creditCheckout("submitting", "checking", { problem: "We couldn’t confirm this with billing yet, so we don’t know whether it went through. We’re checking again, and you won’t be charged twice for it." }),
+  "checkout-paid": creditCheckout("done", "paid_pending", {}, { paidAt: NOW - 20_000 }),
+  "checkout-done": creditCheckout("done", "fulfilled", {}, { paidAt: NOW - 20_000, fulfilledAt: NOW - 5_000, invoice: { stripeId: "in_test_redacted", url: "https://invoice.stripe.test/credits", cents: 5_000, currency: "usd", status: "paid" }, credits: { available: 1_240, included: 240, purchased: 1_000, purchasedExpiresAt: null, syncedAt: NOW - 5_000 } }),
+  "checkout-failed": creditCheckout("failed", "failed", { problem: "Your card was declined. Nothing was charged." }),
+  // No card on file, with Stripe's embedded form for Autumn's Checkout Session switched on (sandbox only).
+  "checkout-form-choice": creditCheckout("awaiting_confirmation", "ready", { card: { status: "none", details: null } }, { methodKey: "none", formAvailable: true, paidWith: null }),
+  "checkout-form": creditCheckout("payment_needed", "pay_form", { card: { status: "none", details: null }, form: { clientSecret: "cs_test_redacted_secret_redacted", publishableKey: "pk_test_redacted", submitted: false } }, { methodKey: "none", formAvailable: true, paidWith: null }),
+};
+
+export const planChangeScreens = {
+  "plan-team": {
+    "subscriptions:teamOnPlan": {
+      plan: "essentials",
+      planName: "Launch",
+      status: "in_force",
+      exemptSince: null,
+      rows: [
+        { resource: "office_users", label: "office users", hint: "People who sign in to Selestial for your company, you included.", used: 2, limit: 2 },
+        { resource: "active_cleaners", label: "active cleaners", hint: "Cleaners onboarding or ready for work. Paused and former cleaners don't count.", used: 4, limit: 5 },
+        { resource: "locations", label: "locations", hint: "Each place your company runs from, with its own team and service area.", used: 1, limit: 1 },
+      ],
+      objectives: { running: 1, limit: 3 },
+      next: { plan: "operate", name: "Operate", open: true, limits: { office_users: 5, active_cleaners: 25, locations: 1 }, objectives: 10 },
+    },
+  },
+  "plan-upgrade": {
+    "billing:intent": {
+      id: "intent_upgrade",
+      kind: "plan_change",
+      planId: "operate",
+      quantity: null,
+      stage: "awaiting_confirmation",
+      preview: { currency: "usd", dueNowCents: 13_333, nextCycleCents: 34_900, nextCycleAt: RENEWS, effectiveAt: null, lines: [{ label: "Operate, Dec 14 – Jan 3 (prorated)", cents: 23_267 }, { label: "Unused time on Launch", cents: -9_934 }], lostAgents: [], lostFeatures: [] },
+      url: null,
+      problem: null,
+      offer: null,
+      trialDays: null,
+      promo: null,
+      terms: { planName: "Operate", regularMonthlyCents: 34_900, includedCredits: 5_000, agents: ["Sales", "Retention", "Recruiter", "Dispatch", "Marketing", "Care"], firstMonthlyCents: 34_900, discountMonths: null, trialDays: null, messagingSeparate: true },
+      change: { fromName: "Launch", fromMonthlyCents: 14_900, toName: "Operate", toMonthlyCents: 34_900, gains: [{ agent: "retention", name: "Retention" }, { agent: "marketing", name: "Marketing" }, { agent: "customer-care", name: "Care" }] },
+      card,
+      payInvoiceId: null,
+    },
+    "earlyOffer:mine": { kind: "none" },
+    "billing:planChangeEffects": null,
+  },
+  // The same purchase as checkout-ready, reached through the plan page's IntentDialog (it hands credit purchases to the checkout).
+  "plan-topup": creditCheckout("awaiting_confirmation", "ready"),
+  "plan-downgrade": {
+    "billing:intent": {
+      id: "intent_downgrade",
+      kind: "plan_change",
+      planId: "essentials",
+      quantity: null,
+      stage: "awaiting_confirmation",
+      preview: { currency: "usd", dueNowCents: 0, nextCycleCents: 14_900, nextCycleAt: RENEWS, effectiveAt: RENEWS, lines: [{ label: "Nothing is charged today", cents: 0 }], lostAgents: ["Retention", "Marketing", "Care"], lostFeatures: [] },
+      url: null,
+      problem: null,
+      offer: null,
+      trialDays: null,
+      promo: null,
+      terms: { planName: "Launch", regularMonthlyCents: 14_900, includedCredits: 1_500, agents: ["Sales", "Recruiter", "Dispatch"], firstMonthlyCents: 14_900, discountMonths: null, trialDays: null, messagingSeparate: true },
+      change: { fromName: "Operate", fromMonthlyCents: 34_900, toName: "Launch", toMonthlyCents: 14_900, gains: [] },
+      card,
+      payInvoiceId: null,
+    },
+    "earlyOffer:mine": { kind: "none" },
+    "billing:planChangeEffects": {
+      toName: "Launch",
+      lines: [
+        "Retention isn't part of Launch: it stops taking on new work. Its 2 open tasks stay where they are for a person to finish. Its records stay readable and exportable.",
+        "Marketing isn't part of Launch: it stops taking on new work. It has no open work. Its records stay readable and exportable.",
+        "Care isn't part of Launch: it stops taking on new work. Its 1 open task stays where it is for a person to finish. Its records stay readable and exportable.",
+        "You have 8 active cleaners; Launch allows 5. Nobody is removed or set inactive, but you can't add more until you're under 5.",
+        "You have 3 office users; Launch allows 2. Nobody is removed or set inactive, but you can't add more until you're under 2.",
+      ],
+    },
+  },
+} as const;
+
+/** Answers for the plan-moment screens: credits running low or used up, the Recruiter plan's scope, the waitlist. */
+export const planMoments: Record<string, Record<string, unknown>> = {
+  "notices-empty": {
+    "billing:creditIndicator": { state: "empty", message: "No credits left.", available: 0, reserved: 0, low: true },
+    "billing:planScope": { recruiterOnly: true, upgradeTo: "Operate" },
+  },
+  "notices-low": {
+    "billing:creditIndicator": { state: "ok", message: "", available: 120, reserved: 0, low: true },
+  },
+  "waitlist-joined": {
+    "waitlist:mine": [{ plan: "expand", invited: false }],
+  },
+  "plan-moments": {
+    "earlyOffer:mine": { kind: "none" },
+    "cancellation:status": null,
+  },
+};
+
+/** Plan & Usage's own answer, for the plan card: Launch, renewing, with most of the month's credits left. */
+export const planMomentsData = {
+  connected: true,
+  plan: "essentials",
+  operateTrialDays: null,
+  catalog: {
+    plans: [
+      { id: "essentials", name: "Launch", monthlyCents: 14_900, summary: "For a smaller team getting established.", onSale: true, details: { credits: 1_500, limits: { office_users: 2, active_cleaners: 5, locations: 1 }, objectives: 3, objectivesBuilt: false, features: ["Client inbox triage"] } },
+      { id: "operate", name: "Operate", monthlyCents: 34_900, summary: "Delegate your daily operations.", onSale: true, details: { credits: 5_000, limits: { office_users: 5, active_cleaners: 25, locations: 1 }, objectives: 10, objectivesBuilt: false, features: ["Client inbox triage", "Creative Studio"] } },
+    ],
+    agents: [
+      { agent: "sales", name: "Sales", released: true, essentials: true, operate: true, expand: true, recruiter: false },
+      { agent: "dispatch", name: "Dispatch", released: true, essentials: true, operate: true, expand: true, recruiter: false },
+      { agent: "recruiter", name: "Recruiter", released: true, essentials: true, operate: true, expand: true, recruiter: true },
+      { agent: "retention", name: "Retention", released: true, essentials: false, operate: true, expand: true, recruiter: false },
+      { agent: "marketing", name: "Marketing", released: true, essentials: false, operate: true, expand: true, recruiter: false },
+      { agent: "customer-care", name: "Care", released: true, essentials: false, operate: true, expand: true, recruiter: false },
+      { agent: "prospector", name: "Prospector", released: true, essentials: false, operate: true, expand: true, recruiter: false },
+    ],
+    bothInclude: ["Approvals before anything reaches a customer", "Agent Controls"],
+    features: [
+      { feature: "client_triage", name: "Client inbox triage", built: true, expandOnly: false, here: true },
+      { feature: "creative_studio", name: "Creative Studio", built: true, expandOnly: false, here: false },
+    ],
+  },
+  account: {
+    plan: "essentials",
+    free: false,
+    reserved: 40,
+    credits: { granted: 1_500, used: 610, remaining: 890, nextResetAt: RENEWS },
+    subscription: { periodEnd: RENEWS, endsAt: null, trialEndsAt: null, pastDue: false, scheduledPlan: null, scheduledAt: null, scheduledAutumnPlanId: null },
+  },
+  teamSetup: null,
+};
+void DAY_MS;

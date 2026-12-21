@@ -297,7 +297,7 @@ function DrivePanel({ companyId, manager }: { companyId: Id<"companies">; manage
   const [note, setNote] = useState<string | null>(null);
   const { role } = useCompany();
   return (
-    <Panel title="Your documents">
+    <Panel flush title="Your documents">
       <div className="grid gap-3 px-4 py-4 sm:px-5">
         <ul className="grid gap-2">
           {(sources ?? []).map((s) => (
@@ -340,7 +340,7 @@ function CalendarPanel({ companyId, manager }: { companyId: Id<"companies">; man
   const [note, setNote] = useState<string | null>(null);
   const when = (at: number | null) => (at === null ? "no time" : new Date(at).toLocaleString([], { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }));
   return (
-    <Panel title="Your calendar">
+    <Panel flush title="Your calendar">
       <div className="grid gap-3 px-4 py-4 sm:px-5">
         <p className="text-sm text-muted-foreground">Visits, interviews and Calendar’s own events stay up to date on your calendar; a private event shows only as Busy. If one is moved or deleted in Google, Selestial asks you before changing anything. Busy times on the calendars you chose are avoided when Selestial offers times, and flagged when someone schedules over them.</p>
         {(busyTimes ?? []).some((row) => row.problem) ? <p className="text-xs text-muted-foreground">One of your calendars couldn’t be read. Check it’s still shared with this Google account.</p> : null}
@@ -405,7 +405,7 @@ function ReviewsPanel({ companyId, manager }: { companyId: Id<"companies">; mana
   const { busy, error, run } = useRun();
   const [texts, setTexts] = useState<Record<string, string>>({});
   return (
-    <Panel title="Your reviews" action={manager ? <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void run(() => syncNow({ companyId }))}>Check for new reviews</Button> : undefined}>
+    <Panel flush title="Your reviews" action={manager ? <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void run(() => syncNow({ companyId }))}>Check for new reviews</Button> : undefined}>
       <div className="grid gap-3 px-4 py-4 sm:px-5">
         <p className="text-xs text-muted-foreground">Retention drafts a reply to each new review. A reply is posted publicly only after an Owner or Manager approves its exact text. The review invitation on Retention’s feedback page is shown to every customer the same way, whatever they thought of the visit.</p>
         {reviews?.length === 0 ? <p className="text-sm text-muted-foreground">No reviews read yet.</p> : null}
@@ -451,7 +451,7 @@ function LeadsPanel({ companyId, owner }: { companyId: Id<"companies">; owner: b
   const [shown, setShown] = useState<{ key: string; webhookUrl: string } | null>(null);
   if (!leads) return null;
   return (
-    <Panel title="Leads">
+    <Panel flush title="Leads">
       <div className="grid gap-3 px-4 py-4 sm:px-5">
         <p className="text-sm text-muted-foreground">New leads from your Google lead forms and Local Services Ads go straight to Sales. A returning customer is recognized, not added twice.</p>
         {owner ? (
@@ -567,7 +567,7 @@ function AdsPanel({ companyId, owner, manager, accounts }: { companyId: Id<"comp
   const refresh = useMutation(api.googleAds.refreshResults);
   const { busy, error, run } = useRun();
   return (
-    <Panel title="Google Ads" action={manager && accounts.length ? <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void run(async () => { for (const a of accounts) await refresh({ companyId, accountId: a.id }); })}>Read results now</Button> : undefined}>
+    <Panel flush title="Google Ads" action={manager && accounts.length ? <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void run(async () => { for (const a of accounts) await refresh({ companyId, accountId: a.id }); })}>Read results now</Button> : undefined}>
       <div className="grid gap-3 px-4 py-4 sm:px-5">
         {accounts.length > 0 && snapshots?.length === 0 ? <p className="text-xs text-muted-foreground">Results are read every six hours. None have been read yet.</p> : null}
         {(snapshots ?? []).map((s) => (
@@ -624,7 +624,7 @@ function ConversionsPanel({ companyId, owner }: { companyId: Id<"companies">; ow
   const [personalization, setPersonalization] = useState(false);
   if (!settings) return null;
   return (
-    <Panel title="Booked-visit reporting">
+    <Panel flush title="Booked-visit reporting">
       <div className="grid gap-3 px-4 py-4 sm:px-5">
         <p className="text-sm text-muted-foreground">When someone who clicked your ad books a visit, Google Ads is told, so your ads find more customers like them. It starts once you confirm your customers’ consent.</p>
         <p className="text-sm text-strong">{settings.consent ? "Reporting is on." : "Reporting is off."}</p>

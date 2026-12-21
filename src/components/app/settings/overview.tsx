@@ -1,6 +1,8 @@
 "use client";
 
 import { MotionOptions } from "@/components/motion/preferences";
+import { DensityOptions } from "@/components/density/preferences";
+import { ThemeOptions } from "@/components/theme/preferences";
 import { useQuery } from "convex/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -224,7 +226,9 @@ export function SettingsOverview() {
         </section>
       ) : null}
 
+      <ThemeOptions />
       <MotionOptions />
+      <DensityOptions />
       <p className="text-sm text-muted-foreground">Every settings page is in the Settings menu. Search it by what you want to change, like &ldquo;quiet hours&rdquo; or &ldquo;invoices&rdquo;; it also finds settings kept in other workspaces, like Dispatch&apos;s rules.</p>
     </div>
   );

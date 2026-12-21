@@ -3,12 +3,13 @@
  *
  * The demo confirmation page and the booked-demo introductory Recruiter offer, end to end: Cal.com's signed
  * webhook (convex/demoBookings.ts), the confirmation key, reschedules and cancellations, the call-preparation
- * answer, linking the booking to a company, and the $29-then-$39 purchase against the Autumn stand-in.
+ * answer, linking the booking to a company, and the $39-then-$49 purchase against the Autumn stand-in.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { addMember, company, NOW, person, refusal, start, staffWith, type T } from "../tests/harness";
 import { billing } from "../tests/setupBilling";
+import { useCardStandIn } from "../tests/cardStandIn";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { agentVerdict, featureVerdict } from "./lib/billing/access";
@@ -113,6 +114,8 @@ const attaches = () => billing.state.calls.filter((call) => call.path === "/v1/b
 const introOf = (t: T, companyId: Id<"companies">) => t.run(async (ctx) => (await ctx.db.query("recruiterIntros").collect()).find((row) => row.companyId === companyId) ?? null);
 
 describe("demo confirmation and the Recruiter introductory month", () => {
+  // A new Recruiter start needs a card the $1.00 check can read (convex/billingCardCheck.ts coveredStart).
+  useCardStandIn();
   beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime(NOW);
@@ -292,13 +295,13 @@ describe("demo confirmation and the Recruiter introductory month", () => {
     });
   });
 
-  describe("the $29 introductory month", () => {
-    it("charges $29 as its own plan, turns Recruiter on only from Autumn's record, and moves to $39 after the first month", async () => {
+  describe("the $39 introductory month", () => {
+    it("charges $39 as its own plan, turns Recruiter on only from Autumn's record, and moves to $49 after the first month", async () => {
       const t = start();
       const owner = await linked(t, "bk_buy001");
-      expect(await owner.as.query(api.recruiterOffer.state, { companyId: owner.companyId })).toMatchObject({ eligibility: "eligible", active: false, terms: { firstMonthCents: 2900, monthlyCents: 3900, credits: 300 } });
+      expect(await owner.as.query(api.recruiterOffer.state, { companyId: owner.companyId })).toMatchObject({ eligibility: "eligible", active: false, terms: { firstMonthCents: 3900, monthlyCents: 4900, credits: 300 } });
       const { preview } = await buy(t, owner);
-      expect(preview).toMatchObject({ dueNowCents: 2900 });
+      expect(preview).toMatchObject({ dueNowCents: 3900 });
       expect(attaches().map((call) => call.body.plan_id)).toEqual(["recruiter_intro"]);
       expect(await introOf(t, owner.companyId)).toMatchObject({ state: "claimed" });
       expect(await owner.as.query(api.recruiterOffer.state, { companyId: owner.companyId })).toMatchObject({ active: true, introMonth: true, eligibility: "subscribed", progress: { kind: "not_started" } });
@@ -310,7 +313,7 @@ describe("demo confirmation and the Recruiter introductory month", () => {
       expect(agentVerdict(company_, "recruiter").ok).toBe(true);
       expect(agentVerdict(company_, "dispatch")).toMatchObject({ ok: false, block: "plan" });
       expect(featureVerdict(company_, "advanced_approvals")).toMatchObject({ ok: false });
-      // The move to $39 is asked once, for the end of the first month, and seen on Autumn's record.
+      // The move to $49 is asked once, for the end of the first month, and seen on Autumn's record.
       await t.mutation(internal.recruiterOffer.sweep, {});
       await settle(t);
       expect(attaches()[1]).toMatchObject({ key: expect.stringMatching(/^recruiter-switch:/), body: { plan_id: "recruiter", plan_schedule: "end_of_cycle" } });
@@ -320,7 +323,7 @@ describe("demo confirmation and the Recruiter introductory month", () => {
       await settle(t);
       expect(attaches()).toHaveLength(2);
       const customer = billing.renew(owner.companyId);
-      expect(customer.invoices.at(-1)).toMatchObject({ plan_ids: ["recruiter"], total: 39 });
+      expect(customer.invoices.at(-1)).toMatchObject({ plan_ids: ["recruiter"], total: 49 });
       await t.action(internal.billing.syncCompany, { companyId: owner.companyId });
       expect(await introOf(t, owner.companyId)).toMatchObject({ state: "ended", endReason: "moved_to_full_price" });
       // Once per company: never again.
@@ -353,11 +356,11 @@ describe("demo confirmation and the Recruiter introductory month", () => {
       expect(await owner.as.query(api.recruiterOffer.state, { companyId: owner.companyId })).toMatchObject({ eligibility: "eligible", active: false });
     });
 
-    it("still offers the $29 month after a cancelled booking, and a cancelled demo after purchase leaves Recruiter alone", async () => {
+    it("still offers the $39 month after a cancelled booking, and a cancelled demo after purchase leaves Recruiter alone", async () => {
       const t = start();
       const owner = await linked(t, "bk_cancel1");
       await cal(t, "BOOKING_CANCELLED", { uid: "bk_cancel1" });
-      // A booked call is no longer needed for the $29 first month (December 2, 2026).
+      // A booked call is no longer needed for the $39 first month (December 2, 2026).
       expect(await owner.as.query(api.recruiterOffer.state, { companyId: owner.companyId })).toMatchObject({ eligibility: "eligible" });
       expect(await view(t, owner.key)).toMatchObject({ state: "cancelled", offer: { state: "available" } });
 
@@ -388,7 +391,7 @@ describe("demo confirmation and the Recruiter introductory month", () => {
       expect(await refusal(owner.as.mutation(api.recruiterOffer.start, { companyId: owner.companyId }))).toMatch(/isn't open yet/);
     });
 
-    it("tells an Essentials company Recruiter is included, and never offers it Recruiter at $39", async () => {
+    it("tells an Essentials company Recruiter is included, and never offers it Recruiter at $49", async () => {
       const t = start();
       const essentials = await company(t, "owner-essentials", "Essentials Cleaning");
       billing.seed(essentials.companyId, { plan: "essentials" });
@@ -401,7 +404,7 @@ describe("demo confirmation and the Recruiter introductory month", () => {
   });
 
   describe("starting from the landing page", () => {
-    it("gives an Owner with no booking the $29 first month, skips the full setup, and never charges $39 to someone who can get $29", async () => {
+    it("gives an Owner with no booking the $39 first month, skips the full setup, and never charges $49 to someone who can get $39", async () => {
       const t = start();
       const owner = await company(t, "owner-direct", "Direct Cleaning");
       billing.seed(owner.companyId, { plan: null, cardOnFile: true });
@@ -410,9 +413,9 @@ describe("demo confirmation and the Recruiter introductory month", () => {
       await owner.as.mutation(api.recruiterOffer.enter, { companyId: owner.companyId });
       expect(await owner.as.query(api.setup.state, { companyId: owner.companyId })).toMatchObject({ required: false });
       expect(await owner.as.query(api.recruiterOffer.state, { companyId: owner.companyId })).toMatchObject({ eligibility: "eligible", regular: false, booking: null });
-      expect(await refusal(owner.as.mutation(api.recruiterOffer.startRegular, { companyId: owner.companyId }))).toMatch(/\$29 first month/);
+      expect(await refusal(owner.as.mutation(api.recruiterOffer.startRegular, { companyId: owner.companyId }))).toMatch(/\$39 first month/);
       const { preview } = await buy(t, owner);
-      expect(preview).toMatchObject({ dueNowCents: 2900 });
+      expect(preview).toMatchObject({ dueNowCents: 3900 });
       expect(attaches().map((call) => call.body.plan_id)).toEqual(["recruiter_intro"]);
       expect(await introOf(t, owner.companyId)).toMatchObject({ state: "claimed" });
       expect(await owner.as.query(api.recruiterOffer.state, { companyId: owner.companyId })).toMatchObject({ active: true, introMonth: true });
@@ -420,7 +423,7 @@ describe("demo confirmation and the Recruiter introductory month", () => {
       expect(await refusal(owner.as.mutation(api.recruiterOffer.startRegular, { companyId: owner.companyId }))).toMatch(/isn't open yet/);
     });
 
-    it("charges $39 to a company that had Recruiter before", async () => {
+    it("charges $49 to a company that had Recruiter before", async () => {
       const t = start();
       const owner = await company(t, "owner-again", "Again Cleaning");
       billing.seed(owner.companyId, { plan: null, cardOnFile: true, invoices: [{ id: "inv_old", plan_ids: ["recruiter"], status: "paid", total: 39, currency: "usd", created_at: NOW - 90 * DAY, hosted_invoice_url: null }] });
@@ -428,7 +431,7 @@ describe("demo confirmation and the Recruiter introductory month", () => {
       expect(await owner.as.query(api.recruiterOffer.state, { companyId: owner.companyId })).toMatchObject({ eligibility: "not_new", regular: true });
       const intentId = await owner.as.mutation(api.recruiterOffer.startRegular, { companyId: owner.companyId });
       await settle(t);
-      expect((await owner.as.query(api.billing.intent, { companyId: owner.companyId, intentId }))!.preview).toMatchObject({ dueNowCents: 3900 });
+      expect((await owner.as.query(api.billing.intent, { companyId: owner.companyId, intentId }))!.preview).toMatchObject({ dueNowCents: 4900 });
     });
   });
 

@@ -27,6 +27,9 @@ import { v } from "convex/values";
 
 import { literals } from "../statuses";
 import {
+  CAMPAIGN_ASKS,
+  CAMPAIGN_STATES,
+  CAMPAIGN_STEPS,
   CONFIDENCES,
   CONTACT_STATES,
   customSegmentValidator,
@@ -136,6 +139,12 @@ export const prospectorTables = {
     firstEmailApprovedAt: v.optional(v.number()),
     firstEmailApprovedBy: v.optional(v.id("members")),
     firstReviewApprovalId: v.optional(v.id("approvals")),
+    /**
+     * When the company's first campaign was created (docs/prospector/05-campaigns.md). From then on a first email is
+     * prepared only for a business enrolled in an approved, active campaign. Absent: a company set up before
+     * campaigns, which keeps working exactly as it was confirmed until it creates one.
+     */
+    campaignsAt: v.optional(v.number()),
     createdAt: v.number(),
     updatedAt: v.number(),
   }).index("by_company", ["companyId"]),
@@ -311,6 +320,12 @@ export const prospectorTables = {
     blockedReason: v.optional(v.string()),
     result: v.optional(v.string()),
     startedBy: v.union(v.object({ kind: v.literal("member"), memberId: v.id("members") }), v.object({ kind: v.literal("agent") }), v.object({ kind: v.literal("chat"), memberId: v.id("members") })),
+    /** The campaign this search was started for. Its businesses are offered for selection; none is written to unless enrolled. */
+    campaignId: v.optional(v.id("prospectorCampaigns")),
+    /** "Keep finding matches": the Owner authorized enrolling new eligible matches from this run, within the campaign's approval. */
+    autoEnroll: v.optional(v.boolean()),
+    /** The credits the Owner authorized for this search. Paid steps stop at it, as at the monthly cap. */
+    creditCeiling: v.optional(v.number()),
     queuedAt: v.number(),
     startedAt: v.optional(v.number()),
     finishedAt: v.optional(v.number()),
@@ -409,7 +424,8 @@ export const prospectorTables = {
     settledAt: v.optional(v.number()),
   })
     .index("by_company_key", ["companyId", "key"])
-    .index("by_status_at", ["status", "at"]),
+    .index("by_status_at", ["status", "at"])
+    .index("by_run", ["runId"]),
 
   /** Exact credits reserved and used this month. The cap is checked and the reservation made in one transaction. */
   prospectorSpend: defineTable({
@@ -445,10 +461,13 @@ export const prospectorTables = {
     angle: v.string(),
     factIds: v.array(v.id("prospectorFacts")),
     approvalId: v.optional(v.id("approvals")),
+    /** The campaign that enrolled this business. Its state is read again before every email (lib/prospector/gate.ts). */
+    campaignId: v.optional(v.id("prospectorCampaigns")),
     startedAt: v.number(),
     endedAt: v.optional(v.number()),
     updatedAt: v.number(),
   })
+    .index("by_campaign_state", ["campaignId", "state"])
     .index("by_organization", ["organizationId"])
     .index("by_company_state", ["companyId", "state", "nextSendAt"])
     .index("by_state_next", ["state", "nextSendAt"])
@@ -515,6 +534,201 @@ export const prospectorTables = {
     importedBy: v.id("members"),
     createdAt: v.number(),
   }).index("by_company_key", ["companyId", "key"]),
+
+  /**
+   * A campaign: the Owner-visible unit of outreach (docs/prospector/05-campaigns.md). A name, who it is for (a saved
+   * cohort in prospectorEnrollments), what the email asks for and where its links go, when it sends, and the Owner's
+   * approval bound to one version. Targeting, limits and sending hours are the company's Prospector strategy, so only
+   * one campaign is active (or paused) at a time per company; drafts are unlimited within a bound.
+   */
+  prospectorCampaigns: defineTable({
+    companyId: v.id("companies"),
+    name: v.string(),
+    status: literals(CAMPAIGN_STATES),
+    /** The setup screen last reached, so setup resumes there after a refresh or the mailbox's OAuth round trip. */
+    step: literals(CAMPAIGN_STEPS),
+    /** How the businesses come in: Prospector's search of the service area, or the company's own list. */
+    source: v.union(v.literal("find"), v.literal("upload")),
+    /** Cities or ZIP codes inside the service area the Owner wants first. Businesses elsewhere are shown, not offered. */
+    places: v.array(v.string()),
+    /** The kinds of business and the roles to write to. Copied into the company's strategy when searched or launched. */
+    targets: v.array(v.string()),
+    roles: v.array(roleValidator),
+    /** Business names or website domains never to include in this campaign. */
+    exclusions: v.array(v.string()),
+    ask: literals(CAMPAIGN_ASKS),
+    /** The Owner's plain-English direction for the writing ("Focus on after-hours cleaning. Don't mention discounts."). */
+    guidance: v.string(),
+    /** "every_email": each first email and follow-up waits for approval. "first_then_limits": the Owner approves the first, the rest go within the limits. */
+    reviewMode: v.union(v.literal("every_email"), v.literal("first_then_limits")),
+    /** Opt-in only: a weekly search that enrolls new eligible matches inside this campaign's approval and the shared budget. */
+    keepFinding: v.object({ on: v.boolean(), weeklyTarget: v.number() }),
+    /** When it sends: applied to the company's limits when the Owner launches it (one campaign is active at a time). */
+    schedule: v.object({
+      dailyNew: v.number(),
+      total: v.number(),
+      followUps: v.number(),
+      followUpDays: v.array(v.number()),
+      sendStartHour: v.number(),
+      sendEndHour: v.number(),
+      monthlyCreditCap: v.number(),
+    }),
+    /** The business whose first email the Owner reviews and approves at launch. */
+    firstOrganizationId: v.optional(v.id("prospectorOrganizations")),
+    /** Bumped by every change to content, audience, schedule or links. An approval names exactly one version. */
+    version: v.number(),
+    approval: v.optional(
+      v.object({
+        version: v.number(),
+        /** The fingerprint of what the Owner saw (lib/prospector/campaigns.ts approvalHash). */
+        hash: v.string(),
+        by: v.id("members"),
+        at: v.number(),
+        recipients: v.number(),
+        dailyNew: v.number(),
+        sender: v.string(),
+        words: v.string(),
+      }),
+    ),
+    /** Research runs started for this campaign, newest last (bounded). */
+    runIds: v.array(v.id("prospectorRuns")),
+    /** Uploaded lists added to this campaign. */
+    importIds: v.array(v.id("prospectorImports")),
+    /** Why it is paused, when it is: a person's pause, or a change waiting for approval. */
+    pausedReason: v.optional(v.string()),
+    /** Controlled test emails to the Owner's own inbox today (never outreach). */
+    tests: v.optional(v.object({ day: v.string(), count: v.number() })),
+    createdBy: v.id("members"),
+    launchedAt: v.optional(v.number()),
+    pausedAt: v.optional(v.number()),
+    archivedAt: v.optional(v.number()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_company_status", ["companyId", "status", "updatedAt"])
+    .index("by_company_updated", ["companyId", "updatedAt"])
+    .index("by_status", ["status", "updatedAt"]),
+
+  /** One business in one campaign's cohort: chosen, left out, enrolled (written to within the approval), or stopped. */
+  prospectorEnrollments: defineTable({
+    companyId: v.id("companies"),
+    campaignId: v.id("prospectorCampaigns"),
+    organizationId: v.id("prospectorOrganizations"),
+    state: v.union(v.literal("selected"), v.literal("excluded"), v.literal("enrolled"), v.literal("stopped")),
+    reason: v.optional(v.string()),
+    sequenceId: v.optional(v.id("prospectorSequences")),
+    /** Added by "Keep finding matches" rather than by a person. */
+    auto: v.optional(v.boolean()),
+    by: v.optional(v.id("members")),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_campaign_state", ["campaignId", "state", "updatedAt"])
+    .index("by_campaign_org", ["campaignId", "organizationId"])
+    .index("by_company_org", ["companyId", "organizationId"]),
+
+  /**
+   * A previewed first email for one business in a campaign, at one version: the written parts only (subject, opening,
+   * offer, closing). Greeting, links, signature and footer are rendered from records each time (lib/prospector/write.ts).
+   */
+  prospectorDrafts: defineTable({
+    companyId: v.id("companies"),
+    campaignId: v.id("prospectorCampaigns"),
+    version: v.number(),
+    organizationId: v.id("prospectorOrganizations"),
+    contactId: v.id("prospectorContacts"),
+    subject: v.string(),
+    opening: v.string(),
+    offer: v.string(),
+    closing: v.string(),
+    writer: v.union(v.literal("rules"), v.literal("ai")),
+    angle: v.string(),
+    factIds: v.array(v.id("prospectorFacts")),
+    /** Why this email, in words, with the evidence it used. */
+    reason: v.string(),
+    /** Set when there is no business-specific evidence: never sent without a person reading it. */
+    needsReview: v.optional(v.string()),
+    edited: v.boolean(),
+    editedBy: v.optional(v.id("members")),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_campaign_org", ["campaignId", "organizationId", "version"])
+    .index("by_company_updated", ["companyId", "updatedAt"]),
+
+  /**
+   * A link in a Prospector email: an opaque public id (the token is `<publicId>.<signature>`, lib/sales/links.ts kind
+   * "prospect"), scoped to one purpose and one thread. Nothing about the person is in the address. Opening it changes
+   * nothing about outreach; only a submitted form does.
+   */
+  prospectorLinks: defineTable({
+    companyId: v.id("companies"),
+    publicId: v.string(),
+    purpose: v.union(v.literal("walkthrough"), v.literal("quote")),
+    campaignId: v.optional(v.id("prospectorCampaigns")),
+    sequenceId: v.optional(v.id("prospectorSequences")),
+    organizationId: v.optional(v.id("prospectorOrganizations")),
+    contactId: v.optional(v.id("prospectorContacts")),
+    /** A preview link for the Owner ("Open as recipient") or a test email: shows the page, files nothing. */
+    preview: v.boolean(),
+    expiresAt: v.number(),
+    revokedAt: v.optional(v.number()),
+    /** Observed page opens. Mail scanners open links too, so this is never read as interest. */
+    opens: v.number(),
+    firstOpenedAt: v.optional(v.number()),
+    createdAt: v.number(),
+  })
+    .index("by_publicId", ["publicId"])
+    .index("by_sequence", ["sequenceId"])
+    .index("by_company_created", ["companyId", "createdAt"]),
+
+  /**
+   * A request a prospect submitted from a Prospector link: a quote request or a walkthrough at a chosen time. Kept once
+   * per form submission (`clientKey`). Received and routed to Sales in the same transaction; a walkthrough's time is
+   * held by this row from the moment it is received.
+   */
+  prospectorRequests: defineTable({
+    companyId: v.id("companies"),
+    linkId: v.id("prospectorLinks"),
+    purpose: v.union(v.literal("walkthrough"), v.literal("quote")),
+    clientKey: v.string(),
+    campaignId: v.optional(v.id("prospectorCampaigns")),
+    organizationId: v.optional(v.id("prospectorOrganizations")),
+    sequenceId: v.optional(v.id("prospectorSequences")),
+    /** received: kept, holding its time, not yet with Sales. routed: Sales has it. needs_attention: routing failed again and a person was asked. */
+    state: v.union(v.literal("received"), v.literal("routed"), v.literal("needs_attention"), v.literal("cancelled")),
+    attempts: v.optional(v.number()),
+    contact: v.object({ name: v.string(), email: v.string(), phone: v.optional(v.string()), title: v.optional(v.string()) }),
+    business: v.object({
+      name: v.string(),
+      line1: v.string(),
+      city: v.string(),
+      state: v.string(),
+      postalCode: v.string(),
+      buildingType: v.string(),
+      size: v.string(),
+      frequency: v.string(),
+      notes: v.optional(v.string()),
+    }),
+    /** Whether the person who submitted is the person Prospector wrote to. */
+    sameAsRecipient: v.boolean(),
+    walkthrough: v.optional(v.object({ startsAt: v.number(), endsAt: v.number(), memberId: v.id("members"), assessmentId: v.optional(v.id("assessments")) })),
+    opportunityId: v.optional(v.id("salesOpportunities")),
+    customerId: v.optional(v.id("customers")),
+    propertyId: v.optional(v.id("properties")),
+    /** The public id behind the requester's own manage link (lib/sales/links.ts kind "prospect_booking"). */
+    manageId: v.string(),
+    problem: v.optional(v.string()),
+    history: v.array(v.object({ at: v.number(), what: v.string() })),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_link_key", ["linkId", "clientKey"])
+    .index("by_link", ["linkId", "createdAt"])
+    .index("by_manage", ["manageId"])
+    .index("by_company_created", ["companyId", "createdAt"])
+    .index("by_company_walkthrough", ["companyId", "walkthrough.startsAt"])
+    .index("by_state_created", ["state", "createdAt"]),
 
   prospectorExclusions: defineTable({
     companyId: v.id("companies"),

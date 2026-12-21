@@ -5,8 +5,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { AnnouncementBar } from "@/components/marketing/announcement-bar";
-import { HomeScreen } from "@/components/marketing/home-screen";
-import { ANNOUNCEMENT, HOME_SCREEN } from "@/lib/marketing/content";
+import { HeroJob } from "@/components/marketing/home-screen";
+import { ANNOUNCEMENT, HERO_JOB } from "@/lib/marketing/content";
 
 describe("the announcement bar", () => {
   const html = renderToStaticMarkup(<AnnouncementBar />);
@@ -33,15 +33,18 @@ describe("the announcement bar", () => {
 });
 
 describe("the hero picture", () => {
-  const html = renderToStaticMarkup(<HomeScreen />);
+  const html = renderToStaticMarkup(<HeroJob />);
 
-  it("is drawn waiting for the owner on the server, so it reads without JavaScript", () => {
-    expect(html).toContain("Needs you");
-    expect(html).not.toContain(`>${HOME_SCREEN.approved.label}<`);
+  it("states the result before the steps that led to it, on the server and without motion", () => {
+    expect(html.indexOf(HERO_JOB.title)).toBeGreaterThan(-1);
+    for (const step of HERO_JOB.steps) expect(html.indexOf(step.text), step.id).toBeGreaterThan(html.indexOf(HERO_JOB.title));
+    expect(html).toContain(HERO_JOB.visit);
     expect(html).toContain("Example with fictional records");
+    expect(html).not.toMatch(/animate-|transition/);
   });
 
-  it("keeps the approved words hidden from screen readers until they apply", () => {
-    expect(html).toMatch(new RegExp(`aria-hidden="true"[^>]*>${HOME_SCREEN.approved.detail}`));
+  it("makes no choice for the visitor and has nothing to press", () => {
+    expect(html).not.toContain("<button");
+    expect(html).not.toContain("Approved");
   });
 });

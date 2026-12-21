@@ -14,6 +14,15 @@ import { literals } from "../statuses";
 
 // ── Segments ─────────────────────────────────────────────────────────────────────────────────────────
 
+/**
+ * Prospector's general release (the Owner's decision of December 18, 2026). Work from before it (a research batch
+ * queued, an email prepared or approved, the first-email review approved) never resumes on its own: a batch is
+ * cancelled and an email waits for a fresh approval, so nothing dormant goes out because the release flag changed.
+ * Before this time production refused every Prospector write, so only test backends can hold such work.
+ */
+export const GENERAL_RELEASE_AT = Date.UTC(2026, 11, 18);
+export const DORMANT_WORDS = "Prepared before Prospector's general release, so it waits for you to approve it again before it goes.";
+
 export const SEGMENTS = [
   "property_management",
   "multifamily",
@@ -27,6 +36,12 @@ export const SEGMENTS = [
   "medical",
   "education",
   "vacation_rental",
+  // Added at the general release (December 18, 2026), each its own preset.
+  "dental",
+  "childcare",
+  "dealership",
+  "worship",
+  "coworking",
 ] as const;
 export type Segment = (typeof SEGMENTS)[number];
 
@@ -163,19 +178,19 @@ export const SEGMENT_DEFS: Record<Segment, SegmentDef> = {
     managed: false,
   },
   medical: {
-    label: "Medical and dental offices",
+    label: "Medical offices",
     blurb: "Clinics and practices. Medical-grade cleaning only if you publish it.",
     roles: ["office_manager", "operations_manager", "owner_operator"],
     angles: ["walkthrough_proposal", "scope_review", "backup_coverage"],
-    keywords: ["medical office", "dental office", "dentist", "clinic", "chiropractor", "veterinary"],
+    keywords: ["medical office", "clinic", "chiropractor", "physical therapy", "veterinary"],
     managed: true,
   },
   education: {
-    label: "Schools, childcare and community",
-    blurb: "Private schools, childcare centers, churches and community buildings.",
+    label: "Schools and community buildings",
+    blurb: "Private schools, learning centers and community buildings.",
     roles: ["facilities_manager", "operations_manager", "office_manager"],
     angles: ["walkthrough_proposal", "backup_coverage"],
-    keywords: ["school", "childcare", "daycare", "preschool", "church", "community center"],
+    keywords: ["school", "private school", "learning center", "tutoring center", "community center"],
     managed: false,
   },
   vacation_rental: {
@@ -184,6 +199,46 @@ export const SEGMENT_DEFS: Record<Segment, SegmentDef> = {
     roles: ["operations_manager", "owner_operator", "property_manager"],
     angles: ["turnover_support", "backup_coverage", "more_locations"],
     keywords: ["vacation rental", "short-term rental", "vacation rental management", "property management"],
+    managed: false,
+  },
+  dental: {
+    label: "Dental practices",
+    blurb: "Dentists, orthodontists and oral surgeons. Clinical-area cleaning only if you publish it.",
+    roles: ["office_manager", "owner_operator", "operations_manager"],
+    angles: ["walkthrough_proposal", "scope_review", "backup_coverage"],
+    keywords: ["dental office", "dentist", "dental practice", "orthodontist", "oral surgery"],
+    managed: true,
+  },
+  childcare: {
+    label: "Daycare and childcare",
+    blurb: "Daycare centers, preschools and early-learning centers.",
+    roles: ["owner_operator", "general_manager", "operations_manager"],
+    angles: ["walkthrough_proposal", "backup_coverage", "more_locations"],
+    keywords: ["daycare", "childcare", "child care center", "preschool", "early learning"],
+    managed: false,
+  },
+  dealership: {
+    label: "Dealerships",
+    blurb: "Car, truck and equipment dealerships: showrooms, offices and service lounges.",
+    roles: ["general_manager", "operations_manager", "facilities_manager"],
+    angles: ["walkthrough_proposal", "more_locations", "scope_review"],
+    keywords: ["car dealership", "auto dealer", "dealership", "motorcycle dealer", "rv dealer"],
+    managed: false,
+  },
+  worship: {
+    label: "Places of worship",
+    blurb: "Churches, synagogues, mosques and temples, and their halls and offices.",
+    roles: ["facilities_manager", "office_manager", "operations_manager"],
+    angles: ["walkthrough_proposal", "backup_coverage"],
+    keywords: ["church", "synagogue", "mosque", "temple", "religious organization"],
+    managed: false,
+  },
+  coworking: {
+    label: "Coworking spaces",
+    blurb: "Shared offices and flexible workspaces with members in and out all day.",
+    roles: ["general_manager", "operations_manager", "facilities_manager"],
+    angles: ["walkthrough_proposal", "backup_coverage", "more_locations"],
+    keywords: ["coworking", "coworking space", "shared office", "flexible workspace", "executive suites"],
     managed: false,
   },
 };
@@ -389,6 +444,16 @@ export type Operation = (typeof OPERATIONS)[number];
  * answering: the prospect wrote back with interest and Prospector is answering and asking what Sales needs
  * (decision 5). No follow-ups go in this state; it ends at the handoff.
  */
+/** A campaign (docs/prospector/05-campaigns.md). */
+export const CAMPAIGN_STATES = ["draft", "active", "paused", "archived"] as const;
+export type CampaignState = (typeof CAMPAIGN_STATES)[number];
+/** The four setup screens: who to contact, which businesses, what the email asks for, when it sends. */
+export const CAMPAIGN_STEPS = ["who", "which", "ask", "when"] as const;
+export type CampaignStep = (typeof CAMPAIGN_STEPS)[number];
+/** What the email asks the recipient to do. */
+export const CAMPAIGN_ASKS = ["walkthrough", "quote", "both"] as const;
+export type CampaignAsk = (typeof CAMPAIGN_ASKS)[number];
+
 export const SEQUENCE_STATES = ["awaiting_approval", "scheduled", "active", "answering", "stopped", "completed"] as const;
 export type SequenceState = (typeof SEQUENCE_STATES)[number];
 /**
@@ -415,6 +480,11 @@ export const REPLY_CATEGORIES = [
   "automated",
   "delivery_failure",
   "needs_review",
+  // Added at the general release (December 18, 2026): finer readings of a no, a later and a wrong address.
+  "has_provider",
+  "renewal_later",
+  "wrong_contact",
+  "complaint",
 ] as const;
 export type ReplyCategory = (typeof REPLY_CATEGORIES)[number];
 export const replyCategoryValidator = literals(REPLY_CATEGORIES);
@@ -432,6 +502,10 @@ export const REPLY_WORDS: Record<ReplyCategory, string> = {
   automated: "Automated reply",
   delivery_failure: "Didn't deliver",
   needs_review: "Needs a person",
+  has_provider: "Already has a cleaning provider",
+  renewal_later: "Contract renews later",
+  wrong_contact: "Not the right contact",
+  complaint: "Complained",
 };
 
 /** Positive replies: the ones that count toward "qualified positive replies" once qualified. */

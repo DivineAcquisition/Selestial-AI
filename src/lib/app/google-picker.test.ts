@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { pickerConfig, pickerViews } from "./google-picker";
+import { pickerConfig, pickerViews, sendOriginToGoogle } from "./google-picker";
 
 /** Google's picker classes, recording what each view was asked for. */
 function fakePicker() {
@@ -77,5 +77,29 @@ describe("pickerConfig", () => {
     expect(pickerConfig({ ...good, NEXT_PUBLIC_GOOGLE_CLOUD_PROJECT_NUMBER: "selestial-prod" })).toBeNull();
     expect(pickerConfig({ ...good, NEXT_PUBLIC_GOOGLE_CLOUD_PROJECT_NUMBER: "987654321" })).toBeNull();
     expect(pickerConfig({ ...good, NEXT_PUBLIC_GOOGLE_CLIENT_ID: undefined })).toBeNull();
+  });
+});
+
+describe("sendOriginToGoogle", () => {
+  /** Just enough of a document: a head that keeps what is appended, queried by the one selector used. */
+  function fakeDocument() {
+    const head: { name: string; content: string; attrs: Record<string, string> }[] = [];
+    return {
+      head: { appendChild: (el: (typeof head)[number]) => (head.push(el), el) },
+      createElement: () => {
+        const el = { name: "", content: "", attrs: {} as Record<string, string>, setAttribute: (k: string, v: string) => void (el.attrs[k] = v) };
+        return el;
+      },
+      querySelector: () => head.find((el) => el.name === "referrer" && "data-google-picker" in el.attrs) ?? null,
+      added: head,
+    };
+  }
+
+  it("gives the page the app's own referrer policy once, so Google sees the origin the key is restricted to", () => {
+    const doc = fakeDocument();
+    sendOriginToGoogle(doc as never);
+    sendOriginToGoogle(doc as never);
+    expect(doc.added).toHaveLength(1);
+    expect(doc.added[0]).toMatchObject({ name: "referrer", content: "strict-origin-when-cross-origin" });
   });
 });

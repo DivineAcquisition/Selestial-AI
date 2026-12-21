@@ -68,6 +68,16 @@ export async function companyKilled(ctx: Ctx, companyId: Id<"companies">): Promi
 }
 
 /**
+ * Whether every agent's work is stopped for this company: Selestial's global stop (AGENT_RUNTIME_PAUSED) or the Owner's
+ * "Stop all agents". It covers the runtime and the older automatic workflows alike (lib/authority.ts), and the last check
+ * before any agent's message is sent (lib/messaging/policy.ts). Records, inbound messages, suppressions and a person's
+ * own work are not stopped.
+ */
+export async function agentsStopped(ctx: Ctx, companyId: Id<"companies">): Promise<boolean> {
+  return globallyPaused() || (await companyKilled(ctx, companyId));
+}
+
+/**
  * Selestial's own ceiling on model spend for agent work: $20 a day per company, across every agent (the owner's
  * decision, December 10, 2026). Runs that stop early cost model time but no credits, and each Owner's per-agent
  * budget is optional, so this keeps any one company's spend bounded. The Owner's budgets still apply under it.
@@ -102,15 +112,16 @@ export async function usageToday(ctx: Ctx, companyId: Id<"companies">, agent: Ag
     .unique();
 }
 
-export async function bumpUsage(ctx: MutationCtx, companyId: Id<"companies">, agent: Agent, now: number, add: Partial<Record<"costMicros" | "sends" | "runs" | "proposed" | "executed", number>>): Promise<void> {
+export async function bumpUsage(ctx: MutationCtx, companyId: Id<"companies">, agent: Agent, now: number, add: Partial<Record<"costMicros" | "sends" | "borrowedSends" | "runs" | "proposed" | "executed", number>>): Promise<void> {
   const row = await usageToday(ctx, companyId, agent, now);
   if (!row) {
-    await ctx.db.insert("agentDailyUsage", { companyId, agent, day: dayOf(now), costMicros: add.costMicros ?? 0, sends: add.sends ?? 0, runs: add.runs ?? 0, proposed: add.proposed ?? 0, executed: add.executed ?? 0 });
+    await ctx.db.insert("agentDailyUsage", { companyId, agent, day: dayOf(now), costMicros: add.costMicros ?? 0, sends: add.sends ?? 0, ...(add.borrowedSends ? { borrowedSends: add.borrowedSends } : {}), runs: add.runs ?? 0, proposed: add.proposed ?? 0, executed: add.executed ?? 0 });
     return;
   }
   await ctx.db.patch(row._id, {
     costMicros: row.costMicros + (add.costMicros ?? 0),
     sends: row.sends + (add.sends ?? 0),
+    ...(add.borrowedSends ? { borrowedSends: (row.borrowedSends ?? 0) + add.borrowedSends } : {}),
     runs: row.runs + (add.runs ?? 0),
     proposed: row.proposed + (add.proposed ?? 0),
     executed: row.executed + (add.executed ?? 0),

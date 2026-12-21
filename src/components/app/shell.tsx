@@ -1,11 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useId, useRef, useState, useSyncExternalStore } from "react";
 
+import { AgentOverviewBand, AgentOverviewCards } from "@/components/app/agent-overview";
 import { Hand, Menu, ScheduleIcon } from "@/components/icons";
 import { PageHeader as SharedPageHeader, useLayoutVariable } from "@/components/app/layout";
 import { Sheet, SheetPopup, SheetTitle } from "@/components/ui/sheet";
+import { ThemeToggle } from "@/components/theme/preferences";
 import { linkTo } from "@/lib/app/navigation-helpers";
 import { cn } from "@/lib/utils";
 
@@ -52,7 +54,7 @@ export function AppShell({
   return (
     // data-app-text scopes the operator type, colour and edge tokens (globals.css, "The operator application").
     <div data-app-text className="flex min-h-dvh bg-background">
-      <aside aria-label="Navigation" className="sticky top-0 hidden h-dvh w-(--app-sidebar-width) shrink-0 border-r border-border bg-card lg:block">
+      <aside data-rec="sidebar" aria-label="Navigation" className="sticky top-0 hidden h-dvh w-(--app-sidebar-width) shrink-0 border-r border-line-subtle bg-card lg:block">
         {sidebar()}
       </aside>
 
@@ -66,7 +68,7 @@ export function AppShell({
       {/* With the chat panel open beside the page on a wide screen, the page makes room for it instead of sitting under it. */}
       <div className="flex min-w-0 flex-1 flex-col xl:pr-(--app-panel-width)">
         <div ref={chrome} className="sticky top-0 z-header">
-          <header className="flex h-(--app-header-height) items-center gap-2 border-b border-border bg-background/90 px-app-gutter backdrop-blur">
+          <header className="flex h-(--app-header-height) items-center gap-2 border-b border-line-subtle bg-background/90 px-app-gutter backdrop-blur">
             <button type="button" onClick={() => setMenu(true)} aria-label="Open menu" className="-ml-1 inline-flex size-10 shrink-0 items-center justify-center rounded-lg text-strong hover:bg-muted focus-visible:outline-2 focus-visible:outline-brand-500 lg:hidden">
               <Menu className="size-5" aria-hidden />
             </button>
@@ -74,10 +76,10 @@ export function AppShell({
               {company}
             </span>
             <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
-              {assistant}
-              {notices}
+              <span data-rec="assistant" className="contents">{assistant}</span>
+              <span data-rec="notices" className="contents">{notices}</span>
               {schedule ? (
-                <Link href={schedule} aria-label="Calendar" className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 text-sm font-medium text-strong hover:border-brand-500/50 focus-visible:outline-2 focus-visible:outline-brand-500">
+                <Link href={schedule} aria-label="Calendar" className={HEADER_LINK}>
                   <ScheduleIcon className="size-4" aria-hidden />
                   <span className="hidden sm:inline">Calendar</span>
                 </Link>
@@ -86,22 +88,26 @@ export function AppShell({
                 <Link
                   href={approvals}
                   aria-label={`Approvals, ${decisionCount ?? 0} waiting`}
-                  className={cn(
-                    "inline-flex h-9 items-center gap-1.5 rounded-lg border px-2.5 text-sm font-medium focus-visible:outline-2 focus-visible:outline-brand-500",
-                    decisionCount ? "border-warning/60 bg-warning/10 text-warning-foreground" : "border-border bg-card text-strong hover:border-brand-500/50",
-                  )}
+                  className={HEADER_LINK}
                 >
                   <Hand className="size-4" aria-hidden />
                   <span className="hidden sm:inline">Approvals</span>
-                  <span className="tabular-nums" aria-hidden>
+                  <span
+                    className={cn(
+                      "inline-flex h-5 min-w-5 items-center justify-center rounded-md px-1.5 type-meta",
+                      decisionCount ? "bg-brand-soft text-brand-pressed dark:text-brand-200" : "bg-surface-secondary text-fg-tertiary",
+                    )}
+                    aria-hidden
+                  >
                     {decisionCount ?? 0}
                   </span>
                 </Link>
               ) : null}
-              {userSlot}
+              <ThemeToggle className="max-sm:hidden" />
+              <span data-rec="user" className="contents">{userSlot}</span>
             </div>
           </header>
-          {banner}
+          <div data-rec="banner">{banner}</div>
         </div>
         {/*
           The bottom keeps room for the team console, and for a bar fixed to the bottom when a page has one.
@@ -110,20 +116,65 @@ export function AppShell({
         */}
         <main className="@container/main mx-auto w-full max-w-(--app-width-wide) flex-1 px-app-gutter pt-5 pb-[calc(var(--app-dock-clearance)+var(--app-bottom-bar))] sm:pt-6">{children}</main>
       </div>
-      {dock}
+      <div data-rec="dock" className="contents">{dock}</div>
       {panel}
     </div>
   );
 }
 
+/*
+ * The header's links (Calendar, Approvals) are quiet outlined controls, the same as an outline button: waiting
+ * decisions are a lavender count beside the word rather than an orange button, so the header never shouts.
+ */
+const HEADER_LINK =
+  "inline-flex h-9 items-center gap-1.5 rounded-lg border border-control bg-card px-2.5 type-button text-strong shadow-(--elevation-xs) transition-colors duration-(--duration-fast) ease-standard hover:bg-state-hover focus-visible:outline-2 focus-visible:outline-brand-500 dark:shadow-none";
+
 /** A page's title, purpose and actions. The shared header (layout.tsx) with the space every page puts under it. */
 export function PageHeader({ title, lead, actions, eyebrow, crumbs }: { title: string; lead?: string; actions?: React.ReactNode; eyebrow?: React.ReactNode; crumbs?: readonly { label: string; href?: string | null }[] }) {
-  return <SharedPageHeader title={title} lead={lead} actions={actions} eyebrow={eyebrow} crumbs={crumbs} className="mb-5" />;
+  return (
+    <>
+      <ReturnBanner />
+      <AgentOverviewBand />
+      <SharedPageHeader title={title} lead={lead} actions={actions} eyebrow={eyebrow} crumbs={crumbs} className="mb-5" />
+      <AgentOverviewCards />
+    </>
+  );
+}
+
+/**
+ * "Back to …" when a guided step sent the person here to fix something (`?return=/app/…`). Only a path inside the app
+ * is honoured, never another site. Read after the page has drawn, so a statically rendered page stays static.
+ */
+export function safeReturnPath(value: string | null | undefined): string | null {
+  if (!value || value.length > 300 || !value.startsWith("/app/") || value.startsWith("//") || /[\\\s]/.test(value)) return null;
+  return value;
+}
+
+const noSubscribe = () => () => undefined;
+
+function ReturnBanner() {
+  const search = useSyncExternalStore(
+    noSubscribe,
+    () => window.location.search,
+    () => "",
+  );
+  const back = safeReturnPath(new URLSearchParams(search).get("return"));
+  if (!back) return null;
+  return (
+    <p className="mb-3 rounded-xl border border-brand-500/30 bg-brand-500/[0.06] px-3.5 py-2 text-sm text-foreground">
+      When you&apos;re done here,{" "}
+      <Link className="font-medium text-brand-300 hover:underline" href={back}>
+        go back to where you were
+      </Link>
+      . It checks again when you return.
+    </p>
+  );
 }
 
 export function Panel({ title, action, children, className, flush }: { title?: string; action?: React.ReactNode; children: React.ReactNode; className?: string; flush?: boolean }) {
   return (
-    <section className={cn("min-w-0 rounded-2xl border border-border bg-card", className)}>
+    // data-surface lets content inside drop a frame of its own (an empty state), so a box never sits in a box.
+    <section data-surface="panel" className={cn("min-w-0 rounded-2xl border border-border bg-card", className)}>
       {title || action ? (
         <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3 sm:px-5">
           {title ? <h2 className="font-heading text-base tracking-tight text-strong">{title}</h2> : <span />}
@@ -131,6 +182,29 @@ export function Panel({ title, action, children, className, flush }: { title?: s
         </header>
       ) : null}
       <div className={cn("min-w-0 [overflow-wrap:anywhere]", flush ? "" : "p-4 sm:p-5")}>{children}</div>
+    </section>
+  );
+}
+
+/**
+ * A section whose content is already cards or tiles: a heading on the page, not another box around them, so a
+ * card never sits inside a card. Use Panel when the content is rows or a form that needs a surface of its own.
+ */
+export function PageSection({ title, meta, lead, action, children, className }: { title: string; meta?: React.ReactNode; lead?: React.ReactNode; action?: React.ReactNode; children: React.ReactNode; className?: string }) {
+  const id = useId();
+  return (
+    <section aria-labelledby={id} className={cn("min-w-0", className)}>
+      <header className="mb-3 flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
+        <div className="min-w-0">
+          <h2 id={id} className="flex items-baseline gap-2 font-heading type-section text-strong">
+            {title}
+            {meta ? <span className="font-sans type-meta font-normal text-muted-foreground tabular-nums">{meta}</span> : null}
+          </h2>
+          {lead ? <p className="mt-0.5 max-w-3xl text-sm text-pretty text-muted-foreground">{lead}</p> : null}
+        </div>
+        {action}
+      </header>
+      {children}
     </section>
   );
 }

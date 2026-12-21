@@ -401,6 +401,36 @@ describe("Selestial business email", () => {
     expect(mockEmails.filter((row) => row.to === MARIA && row.result === "accepted")).toHaveLength(2);
   });
 
+  it("replies to one address the conversation already knows: the one they wrote from, or the one on their record", async () => {
+    const s = await setup();
+    await inviteMaria(s);
+    const [thread] = await s.as.query(api.managedEmail.threads, { companyId: s.companyId });
+    // Maria answered from another address: the conversation is with that one, her application keeps hers.
+    await s.t.run(async (ctx) => ctx.db.patch(thread.id as Id<"emailThreads">, { counterpart: "maria.work@example.org" }));
+    await s.as.mutation(api.managedEmail.takeOver, { companyId: s.companyId, threadId: thread.id });
+    const view = await s.as.query(api.managedEmail.thread, { companyId: s.companyId, threadId: thread.id });
+    expect(view.recipients.map((r) => r.address)).toEqual(["maria.work@example.org", MARIA]);
+    expect(view.recipients[1].label).toBe("On the application");
+    // The thread names who has it, and reads its times on the company's clock.
+    expect(view.ownerName).not.toBe("A person");
+    expect(view.mine).toBe(true);
+    expect(view.timezone).toBeTruthy();
+
+    // Anything else is refused before it is queued; nothing is sent.
+    const before = mockEmails.length;
+    await expect(s.as.mutation(api.managedEmail.reply, { companyId: s.companyId, threadId: thread.id, body: "Hi", clientKey: "reply-key-0101", to: "someone.else@example.com" })).rejects.toThrow(/isn't one this conversation can reply to/);
+    await flush(s.t);
+    expect(mockEmails.length).toBe(before);
+
+    // The address on her application, chosen: one email, to that address only, through the same send policy.
+    const answer = await s.as.mutation(api.managedEmail.reply, { companyId: s.companyId, threadId: thread.id, body: "Weekdays work. Talk soon!", clientKey: "reply-key-0102", to: MARIA.toUpperCase() });
+    await flush(s.t);
+    expect(answer).toMatchObject({ problem: null });
+    const message = await s.t.run(async (ctx) => ctx.db.get(answer.messageId));
+    expect(message?.to).toBe(MARIA);
+    expect(mockEmails.filter((row) => row.to === "maria.work@example.org")).toHaveLength(0);
+  });
+
   it("sends the Owner's test only to the Owner, free, and marks it once their reply comes back", async () => {
     const s = await setup();
     await recruiterPlan(s);

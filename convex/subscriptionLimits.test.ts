@@ -30,7 +30,7 @@ async function onPlan(t: T, subject: string, name: string, plan: "essentials" | 
 type Made = Awaited<ReturnType<typeof company>>;
 const addCleaner = (made: Made, name: string) => made.as.mutation(api.cleaners.create, { companyId: made.companyId, name, engagement: "contractor" });
 
-const FULL = "You’ve reached your current allowance of five active cleaners on Launch. Operate supports up to 25, alongside three additional AI agents. You can upgrade in Plan & Usage.";
+const FULL = "You’ve reached your current allowance of five active cleaners on Launch. Operate supports up to 25, alongside four additional AI agents. You can upgrade in Plan & Usage.";
 
 describe("the team limits", () => {
   beforeEach(() => {
@@ -53,6 +53,9 @@ describe("the team limits", () => {
     const ids: Id<"cleaners">[] = [];
     for (let i = 0; i < 5; i += 1) ids.push(await addCleaner(owner, `Cleaner ${i}`));
     expect(await refusal(addCleaner(owner, "Cleaner 6"))).toBe(FULL);
+    // The refusal also carries the allowance, so the app can explain the next step (src/lib/app/plan-limit.ts).
+    const caught = await addCleaner(owner, "Cleaner 6").then(() => null, (error: { data?: unknown }) => error.data);
+    expect(caught).toMatchObject({ code: "plan", limit: { what: "active cleaners", used: 5, limit: 5, plan: "Launch" } });
     expect(await t.run(async (ctx) => (await ctx.db.query("cleaners").collect()).length)).toBe(5);
     // Through the workforce screen too.
     expect(await refusal(owner.as.mutation(api.workforce.add, { companyId: owner.companyId, person: { name: "Cleaner 7", engagement: "contractor" } }))).toBe(FULL);
@@ -96,7 +99,7 @@ describe("the team limits", () => {
     const owner = await onPlan(t, "owner-seat", "Seat Cleaning", "essentials");
     await owner.as.mutation(api.invitations.create, { companyId: owner.companyId, email: "mia@example.com", name: "Mia", role: "manager" });
     expect(await refusal(owner.as.mutation(api.invitations.create, { companyId: owner.companyId, email: "noah@example.com", name: "Noah", role: "office" }))).toBe(
-      "You’ve reached your current allowance of two office users on Launch. Operate supports up to 5, alongside three additional AI agents. You can upgrade in Plan & Usage.",
+      "You’ve reached your current allowance of two office users on Launch. Operate supports up to 5, alongside four additional AI agents. You can upgrade in Plan & Usage.",
     );
     // Once Mia's invitation has run out, her seat is free again.
     await t.run(async (ctx) => {
@@ -104,5 +107,19 @@ describe("the team limits", () => {
     });
     await owner.as.mutation(api.invitations.create, { companyId: owner.companyId, email: "noah@example.com", name: "Noah", role: "office" });
     delete process.env.ACTION_LINK_SECRET;
+  });
+
+  it("shows the team against the plan on Plan & Usage, with the next plan only while it is open", async () => {
+    const t = start();
+    const exempt = await onPlan(t, "owner-team-old", "Older Cleaning", "operate");
+    await launchEssentials(t);
+    const owner = await onPlan(t, "owner-team", "Team Cleaning", "essentials");
+    for (let i = 0; i < 4; i += 1) await addCleaner(owner, `Cleaner ${i}`);
+    const team = await owner.as.query(api.subscriptions.teamOnPlan, { companyId: owner.companyId });
+    expect(team).toMatchObject({ plan: "essentials", planName: "Launch", status: "in_force", next: { plan: "operate", name: "Operate", open: true, limits: { active_cleaners: 25 } } });
+    expect(team.rows.find((row) => row.resource === "active_cleaners")).toMatchObject({ used: 4, limit: 5 });
+    expect(team.rows.find((row) => row.resource === "office_users")).toMatchObject({ used: 1, limit: 2 });
+    // A company on Operate since before the launch sees its limits for reference only; Expand is a waitlist, never "open".
+    expect(await exempt.as.query(api.subscriptions.teamOnPlan, { companyId: exempt.companyId })).toMatchObject({ status: "exempt", next: { plan: "expand", open: false } });
   });
 });

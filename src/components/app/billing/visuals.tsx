@@ -1,5 +1,6 @@
 "use client";
 
+import { Aura, Star } from "@/components/app/billing/paywall-art";
 import { MotionConfig, motion } from "motion/react";
 import { useCalm } from "@/components/motion/preferences";
 import Link from "next/link";
@@ -121,12 +122,21 @@ export function HeroStat({ label, value, hint, tone }: { label: string; value: s
   );
 }
 
-/** The tinted band and soft glow every hero card shares. */
-export function HeroCard({ children, className, glow = true }: { children: React.ReactNode; className?: string; glow?: boolean }) {
+/** The tinted band and soft glow every hero card shares. With `aura`, the top is the ads' lavender aura with a few stars. */
+export function HeroCard({ children, className, glow = true, aura = false }: { children: React.ReactNode; className?: string; glow?: boolean; aura?: boolean }) {
   return (
-    <section className={cn("relative overflow-hidden rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6", className)}>
-      <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-brand-500/10 to-transparent" />
-      {glow ? <div aria-hidden className="pointer-events-none absolute -top-24 -right-16 size-64 rounded-full bg-brand-500/10 blur-3xl" /> : null}
+    <section className={cn("relative isolate overflow-hidden rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6", aura && "pt-0 [clip-path:inset(0_round_1rem)] sm:pt-0", className)}>
+      {aura ? (
+        <Aura className="-mx-5 mb-5 h-16 sm:-mx-6 sm:mb-6 sm:h-20">
+          <Star className="top-[22%] left-[78%] size-7 text-white drop-shadow-[0_0_12px_rgba(255,255,255,0.8)]" />
+          <Star className="top-[58%] left-[70%] size-3 text-white/85" />
+          <Star className="top-[30%] left-[88%] size-2.5 text-white/75" />
+          <Star className="top-[50%] left-[16%] size-2 text-white/60" />
+        </Aura>
+      ) : (
+        <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-brand-500/10 to-transparent" />
+      )}
+      {glow && !aura ? <div aria-hidden className="pointer-events-none absolute -top-24 -right-16 size-64 rounded-full bg-brand-500/10 blur-3xl" /> : null}
       <div className="relative">{children}</div>
     </section>
   );

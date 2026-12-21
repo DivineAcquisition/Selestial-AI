@@ -17,7 +17,7 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { mayRun } from "../../intelligence/router";
 import type { Agent } from "../../lib/statuses";
-import { companyKilled, companySpentToday, COMPANY_DAILY_CAP_MICROS, globallyPaused, runtimeEnabled } from "./settings";
+import { agentsStopped, companySpentToday, COMPANY_DAILY_CAP_MICROS, runtimeEnabled } from "./settings";
 
 export { eventsOnByDefault } from "./settings";
 
@@ -35,10 +35,14 @@ export const RUNTIME_ACTIONS: Record<Agent, readonly string[]> = {
 
 export type Takeover = "runtime" | "workflow" | "stopped";
 
-/** Who does this agent's automatic work now: the runtime, the older workflow, or nobody (a kill switch). */
+/**
+ * Who does this agent's automatic work now: the runtime, the older workflow, or nobody (a kill switch). The stops come
+ * first: an emergency stop holds the older workflows too, so switching the runtime off never hands work back to them
+ * while everything is meant to be stopped.
+ */
 export async function whoWorks(ctx: QueryCtx | MutationCtx, company: Doc<"companies">, agent: Agent): Promise<Takeover> {
+  if (await agentsStopped(ctx, company._id)) return "stopped";
   if (!(await runtimeEnabled(ctx, company._id, agent))) return "workflow";
-  if (globallyPaused() || (await companyKilled(ctx, company._id))) return "stopped";
   if ((await companySpentToday(ctx, company._id)) >= COMPANY_DAILY_CAP_MICROS) return "workflow";
   return (await mayRun(ctx, company._id, agent)).ok ? "runtime" : "workflow";
 }

@@ -66,7 +66,8 @@ describe("structured data", () => {
 
   it("gives agent pages and guides the breadcrumb their pages show", () => {
     const [page, crumbs] = agentPageGraph(AGENT_PAGES.prospector, ORIGIN);
-    expect(page.name).toContain("(coming soon)");
+    // Released December 17, 2026: no "(coming soon)" in its name any more.
+    expect(page.name).not.toContain("(coming soon)");
     expect((crumbs.itemListElement as { name: string }[]).map((item) => item.name)).toEqual(["Agents", "Prospector"]);
     const guide = releaseDefaults(Date.now())[0];
     const [article] = docGraph(guide, "https://docs.example.test", ORIGIN);

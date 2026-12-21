@@ -29,9 +29,10 @@ import { platformSender } from "./lib/email/senders";
 import { foundingPartnerEndingEmail, foundingPartnerInvitationEmail } from "./lib/email/templates/foundingPartner";
 import { notFound, userError } from "./lib/errors";
 import { recordEvent } from "./lib/events";
-import { grantForCompany, grantForToken, grantLinksConfigured, grantPath, grantTokenFor, LIVE_STATES, logged, newGrantPublicId, receiptState } from "./lib/foundingPartners/grants";
+import { addMonths, grantForCompany, grantForToken, grantLinksConfigured, grantPath, grantTokenFor, LIVE_STATES, logged, newGrantPublicId, receiptState } from "./lib/foundingPartners/grants";
 import type { DeliveryState, GrantState } from "./lib/foundingPartners/schema";
 import { appOrigin, emailHint } from "./lib/invitations";
+import { setUpFoundingPartnerAccount } from "./partners";
 import { allow } from "./lib/rateLimit";
 import { isEmail, text } from "./lib/text";
 
@@ -59,9 +60,18 @@ const inviteArgs = {
   cc: v.array(v.string()),
   replyTo: v.optional(v.string()),
   senderName: v.optional(v.string()),
+  /** How many months of Operate, 1 to 24. Left out: the offer's default (6). */
+  months: v.optional(v.number()),
 };
 
-type InviteInput = { email: string; contactName: string; companyName: string; cc: string[]; replyTo?: string; senderName?: string };
+type InviteInput = { email: string; contactName: string; companyName: string; cc: string[]; replyTo?: string; senderName?: string; months?: number };
+
+/** A length in whole months within the offer's limits, or a refusal in words. */
+function checkedMonths(months: number | undefined): number {
+  const value = months ?? FOUNDING_PARTNER.months;
+  if (!Number.isInteger(value) || value < FOUNDING_PARTNER.minMonths || value > FOUNDING_PARTNER.maxMonths) throw userError(`Choose a length from ${FOUNDING_PARTNER.minMonths} to ${FOUNDING_PARTNER.maxMonths} months.`);
+  return value;
+}
 
 /** The invitation's fields, checked. Refuses rather than tidying anything that would change who receives it. */
 function checkedInvite(args: InviteInput) {
@@ -76,7 +86,7 @@ function checkedInvite(args: InviteInput) {
   const replyTo = args.replyTo?.trim() ? normalized(args.replyTo) : undefined;
   if (replyTo && !isEmail(replyTo)) throw userError("Replies need to go to an email address.");
   const senderName = args.senderName?.trim() ? text(args.senderName, "The signature", 80) : undefined;
-  return { email, contactName, companyName, cc, replyTo, senderName };
+  return { email, contactName, companyName, cc, replyTo, senderName, months: checkedMonths(args.months) };
 }
 
 /** What stops an invitation from being sent at all on this deployment, in words, or null when it can go. */
@@ -103,13 +113,13 @@ export const previewEmail = staffQuery({
       if (error instanceof ConvexError) return { problem: (error.data as { message?: string }).message ?? "Check the details." } as const;
       throw error;
     }
-    const mail = foundingPartnerInvitationEmail({ origin: appOrigin(), ...input, months: FOUNDING_PARTNER.months, monthlyCredits: monthlyCredits(), url: `${appOrigin() ?? "https://app.selestial.io"}/invite/partner/PREVIEW-LINK`, senderName: input.senderName ?? ctx.staff.name });
+    const mail = foundingPartnerInvitationEmail({ origin: appOrigin(), ...input, monthlyCredits: monthlyCredits(), url: `${appOrigin() ?? "https://app.selestial.io"}/invite/partner/PREVIEW-LINK`, senderName: input.senderName ?? ctx.staff.name });
     const existing = await ctx.db
       .query("foundingPartnerGrants")
       .withIndex("by_email", (q) => q.eq("email", input.email))
       .take(20);
     const live = existing.find((row) => LIVE_STATES.includes(row.state));
-    return { problem: null, subject: mail.subject, preheader: mail.preheader, html: mail.html, text: mail.text, blocked: sendingProblem(), duplicate: live ? { state: live.state, invitedAt: live.invitedAt } : null, terms: { months: FOUNDING_PARTNER.months, credits: monthlyCredits(), version: FOUNDING_PARTNER.version } };
+    return { problem: null, subject: mail.subject, preheader: mail.preheader, html: mail.html, text: mail.text, blocked: sendingProblem(), duplicate: live ? { state: live.state, invitedAt: live.invitedAt } : null, terms: { months: input.months, credits: monthlyCredits(), version: FOUNDING_PARTNER.version } };
   },
 });
 
@@ -135,7 +145,6 @@ export const invite = staffMutation({
     const grantId = await ctx.db.insert("foundingPartnerGrants", {
       offerId: FOUNDING_PARTNER.offerId,
       offerVersion: FOUNDING_PARTNER.version,
-      months: FOUNDING_PARTNER.months,
       ...input,
       senderName: input.senderName ?? ctx.staff.name,
       publicId: newGrantPublicId(),
@@ -143,7 +152,7 @@ export const invite = staffMutation({
       invitedAt: now,
       invitedBy: ctx.staff._id,
       delivery: { state: "queued", at: now, sendNumber: 1, attempts: 0, cc: input.cc },
-      log: [{ at: now, what: `Invited ${input.contactName} (${input.companyName}): ${FOUNDING_PARTNER.months} months of Operate at no charge, offer ${FOUNDING_PARTNER.version}.`, by: ctx.staff.email }],
+      log: [{ at: now, what: `Invited ${input.contactName} (${input.companyName}): ${input.months} months of Operate at no charge, offer ${FOUNDING_PARTNER.version}.`, by: ctx.staff.email }],
       updatedAt: now,
     });
     await ctx.scheduler.runAfter(0, internal.foundingPartners.deliver, { grantId, sendNumber: 1 });
@@ -185,6 +194,36 @@ export const revoke = staffMutation({
   },
 });
 
+/**
+ * Changes how many months a grant runs. Before activation it changes what activating gives; once active the end date
+ * moves to the same day that many months after activation. A length that would end it before now is refused (it would
+ * end at once); a later end clears the reminder so a new one goes 30 days before the new end. Recorded with the reason.
+ */
+export const changeLength = staffMutation({
+  capability: "billing.adjust",
+  args: { grantId: v.id("foundingPartnerGrants"), months: v.number(), reason: v.string() },
+  handler: async (ctx, args) => {
+    const grant = await ctx.db.get(args.grantId);
+    if (!grant) notFound();
+    if (grant.state !== "invited" && grant.state !== "activating" && grant.state !== "active") throw userError("Only an invitation or a grant that is still running can change length.");
+    if (grant.endRequestedAt !== undefined) throw userError("This grant is already ending; its length can't change now.");
+    const months = checkedMonths(args.months);
+    const reason = text(args.reason, "The reason", 300);
+    if (months === grant.months) return null;
+    const now = Date.now();
+    const what = `Length changed from ${grant.months} to ${months} months: ${reason}`;
+    if (grant.state === "active" && grant.activatedAt !== undefined) {
+      const endsAt = addMonths(grant.activatedAt, months);
+      if (endsAt <= now) throw userError(`${months} months from activation has already passed. Choose a longer length.`);
+      const remindAgain = grant.reminderSentAt !== undefined && endsAt - now > FOUNDING_PARTNER.reminderDays * DAY;
+      await ctx.db.patch(grant._id, { months, endsAt, ...(remindAgain ? { reminderSentAt: undefined } : {}), log: logged(grant, now, `${what} Now ends ${new Date(endsAt).toISOString().slice(0, 10)}.`, ctx.staff.email), updatedAt: now });
+      return null;
+    }
+    await ctx.db.patch(grant._id, { months, log: logged(grant, now, what, ctx.staff.email), updatedAt: now });
+    return null;
+  },
+});
+
 const STATE_WORDS: Record<GrantState, string> = {
   invited: "Invited",
   activating: "Activating",
@@ -207,6 +246,12 @@ export const list = staffQuery({
         const company = row.companyId ? await ctx.db.get(row.companyId) : null;
         const account = row.companyId && billing.connected ? await accountFor(ctx, row.companyId, billing.env) : null;
         const inviter = await ctx.db.get(row.invitedBy);
+        const partner = row.userId
+          ? await ctx.db
+              .query("partners")
+              .withIndex("by_user", (q) => q.eq("userId", row.userId!))
+              .first()
+          : null;
         return {
           _id: row._id,
           state: row.state,
@@ -234,6 +279,8 @@ export const list = staffQuery({
           revokedAt: row.revokedAt ?? null,
           revokeReason: row.revokeReason ?? null,
           billingPlan: account ? (account.autumnPlanId ?? null) : null,
+          /** Their Selestial Partners referral account, set up at activation. */
+          partner: partner ? { code: partner.code, status: partner.status, rateBps: partner.rateBps ?? null } : null,
           /** Always zero: a complimentary grant is never recurring revenue. */
           mrrCents: 0,
           log: row.log.slice(-20).reverse(),
@@ -253,7 +300,7 @@ export const list = staffQuery({
         /** What the active grants would bill at Operate's price: shown as value given, never as revenue. */
         complimentaryValueCents: count("active") * PLANS.operate.monthlyCents,
       },
-      terms: { months: FOUNDING_PARTNER.months, credits: monthlyCredits(), version: FOUNDING_PARTNER.version },
+      terms: { months: FOUNDING_PARTNER.months, minMonths: FOUNDING_PARTNER.minMonths, maxMonths: FOUNDING_PARTNER.maxMonths, credits: monthlyCredits(), version: FOUNDING_PARTNER.version, partnerRateBps: FOUNDING_PARTNER.partnerRateBps },
       blocked: sendingProblem(),
     };
   },
@@ -326,10 +373,14 @@ export const activate = ownerMutation({
         .query("billingIntents")
         .withIndex("by_company_created", (q) => q.eq("companyId", ctx.companyId).gt("createdAt", now - DAY))
         .take(30)
-    ).some((row) => row.env === billing.env && row.kind === "plan_change" && (row.stage === "previewing" || row.stage === "awaiting_confirmation" || row.stage === "submitting" || row.stage === "payment_needed"));
+    ).some((row) => row.env === billing.env && row.kind === "plan_change" && (row.stage === "previewing" || row.stage === "awaiting_confirmation" || row.stage === "card_needed" || row.stage === "checking_card" || row.stage === "submitting" || row.stage === "payment_needed"));
     if (busy) return { status: "busy" };
     const intentId = await startIntent(ctx, { kind: "plan_change", planId: FOUNDING_PARTNER.plan, stage: "submitting", offer: "founding_partner" });
     await ctx.db.patch(grant._id, { state: "activating", companyId: ctx.companyId, env: billing.env, userId, intentId, activationRequestedAt: now, log: logged(grant, now, `Activation requested for ${ctx.company.name}.`, email), updatedAt: now });
+    // Their Selestial Partners referral account, at once, at the Founding Partner rate (the activation page says so).
+    const referral = await setUpFoundingPartnerAccount(ctx, { userId, issuer: ctx.identity.issuer, email, name: ctx.identity.name ?? grant.contactName, grantId: grant._id, rateBps: FOUNDING_PARTNER.partnerRateBps });
+    const fresh = await ctx.db.get(grant._id);
+    if (fresh) await ctx.db.patch(grant._id, { log: logged(fresh, now, referral.active ? `Referral account ${referral.created ? "created" : "set"}: active at ${FOUNDING_PARTNER.partnerRateBps / 100}%.` : `Referral account rate set to ${FOUNDING_PARTNER.partnerRateBps / 100}%; it stays as staff left it until they review it.`) });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "billing.founding_partner_activation_requested", actor: { kind: "member", memberId: ctx.member._id }, subject: { table: "foundingPartnerGrants", id: grant._id }, data: { version: grant.offerVersion, months: grant.months } });
     return { status: "activating" };
   },
@@ -341,7 +392,9 @@ export const mine = ownerQuery({
   handler: async (ctx) => {
     const grant = await grantForCompany(ctx, ctx.companyId);
     if (!grant) return null;
-    return { state: grant.state, months: grant.months, monthlyCredits: monthlyCredits(), activatedAt: grant.activatedAt ?? null, endsAt: grant.endsAt ?? null, endedAt: grant.endedAt ?? null, companyName: grant.companyName };
+    // While activating: the purchase, which waits for a card on file and its $1.00 check (convex/billingCardCheck.ts).
+    const intent = grant.state === "activating" && grant.intentId ? await ctx.db.get(grant.intentId) : null;
+    return { state: grant.state, months: grant.months, monthlyCredits: monthlyCredits(), activatedAt: grant.activatedAt ?? null, endsAt: grant.endsAt ?? null, endedAt: grant.endedAt ?? null, companyName: grant.companyName, intentId: intent && intent.companyId === ctx.companyId ? intent._id : null };
   },
 });
 

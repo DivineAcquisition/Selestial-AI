@@ -14,30 +14,31 @@ const REPORT = path.resolve(__dirname, "../../../docs/billing/07-plan-simulation
 describe("proposed plans", () => {
   it("is the live catalog now: Essentials exists but is not on sale by default; Operate's approved 5,000 credits kept", () => {
     expect(PLANS_ON_SALE).toEqual(["operate"]);
-    expect(PLANS.essentials).toMatchObject({ name: "Launch", monthlyCents: 129_00 });
+    expect(PLANS.essentials).toMatchObject({ name: "Launch", monthlyCents: 149_00 });
     const operate = PROPOSED_PLANS.find((plan) => plan.id === "operate")!;
     expect(operate).toMatchObject({ monthlyCredits: 5_000, creditsStatus: "approved", liveCredits: 5_000 });
     // Operate's agents are what it sells today, never a list made up to match the proposal.
-    // Prospector moved to Expand (the Owner's decision of December 14, 2026): Operate's existing subscribers keep it as a grant.
-    expect(operate.agents?.map((agent) => AGENT_CATALOG[agent].name)).toEqual(["Sales", "Retention", "Recruiter", "Dispatch", "Marketing", "Care"]);
+    // Prospector is on Operate and Expand since its general release (the Owner's decision of December 18, 2026).
+    expect(operate.agents?.map((agent) => AGENT_CATALOG[agent].name)).toEqual(["Sales", "Retention", "Recruiter", "Dispatch", "Marketing", "Care", "Prospector"]);
   });
 
-  it("takes entitlements from the live catalog: Essentials' three agents, Expand's eight with Prospector coming soon", () => {
+  it("takes entitlements from the live catalog: Essentials' three agents, Expand's eight with Prospector released", () => {
     expect(PROPOSED_PLANS.find((plan) => plan.id === "essentials")!.agents?.map((agent) => AGENT_CATALOG[agent].name)).toEqual(["Sales", "Recruiter", "Dispatch"]);
     expect(PROPOSED_PLANS.find((plan) => plan.id === "expand")!.agents).toHaveLength(8);
-    expect(PROPOSED_PLANS.find((plan) => plan.id === "expand")).toMatchObject({ monthlyCredits: 10_000, creditsStatus: "provisional", liveCredits: 10_000 });
+    expect(PROPOSED_PLANS.find((plan) => plan.id === "expand")).toMatchObject({ monthlyCredits: 7_500, creditsStatus: "provisional", liveCredits: 7_500 });
   });
 
   it("reports only what still differs from the live catalog", () => {
     const rows = auditProposal();
     const words = rows.map((row) => `${row.plan}|${row.severity}|${row.words}`);
-    // Absorbed by the live catalog: Essentials exists and its agents are decided; Expand's allowance is the live 10,000;
-    // Operate counts six released agents and no longer lists Prospector; nothing says "four AI agents" any more.
+    // Absorbed by the live catalog: Essentials exists and its agents are decided; Expand's allowance is the live 7,500;
+    // Operate counts seven released agents, Prospector included; nothing says "four AI agents" any more.
     expect(rows.filter((row) => row.severity === "blocking")).toEqual([]);
     expect(rows.filter((row) => row.severity === "decision")).toEqual([]);
     expect(words.some((w) => w.includes("four AI agents"))).toBe(false);
     expect(words.some((w) => w.startsWith("operate|note") && w.includes("Prospector"))).toBe(false);
-    expect(words.some((w) => w.startsWith("expand|note") && w.includes("Prospector, coming soon"))).toBe(true);
+    // Prospector was released December 17, 2026: nothing is listed as coming soon any more.
+    expect(words.some((w) => w.includes("coming soon"))).toBe(false);
     expect(words.some((w) => w.startsWith("expand|note") && w.includes("kept provisionally"))).toBe(true);
     expect(words.some((w) => w.startsWith("essentials|note") && w.includes("not on sale by default"))).toBe(true);
   });
@@ -59,7 +60,7 @@ describe("workload simulator", () => {
     expect(simulate("expand", "normal", "legacy").credits.hypothetical).toBeGreaterThan(0);
   });
 
-  it("25% more activity fits Essentials and Operate; Expand's provisional 10,000 runs short, and the report says so", () => {
+  it("25% more activity fits Essentials and Operate; Expand's provisional 7,500 runs short, and the report says so", () => {
     expect(simulate("essentials", "headroom", "legacy").credits.fits).toBe(true);
     expect(simulate("operate", "headroom", "legacy").credits.fits).toBe(true);
     // A finding to present before Expand is released (the Owner's brief, section 13), never hidden by lowering usage.
@@ -129,7 +130,7 @@ describe("workload simulator", () => {
     }
     const combined = simulate("expand", "normal", "routed", undefined, allLevers());
     expect(economics(combined, 499).grossMargin).toBeGreaterThan(today);
-    expect(combined.credits.allowance).toBe(10_000);
+    expect(combined.credits.allowance).toBe(7_500);
     // Credits charged are the same whatever the levers do to Selestial's cost.
     expect(combined.credits.total).toBe(simulate("expand", "normal", "routed").credits.total - 0.3 * 600 * 2);
   });

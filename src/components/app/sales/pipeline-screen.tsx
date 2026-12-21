@@ -102,20 +102,24 @@ export function PipelineScreen() {
           />
         }
       />
-      <dl className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-5">
-        {[
-          ["Quotes saved", stats.quotes],
-          ["Proposals sent", stats.proposalsSent],
-          ["Proposals accepted", stats.proposalsAccepted],
-          ["Bookings confirmed", stats.bookingsConfirmed],
-          ["Bookings waiting", stats.bookingsWaiting],
-        ].map(([label, value]) => (
-          <div key={label as string} className="rounded-2xl border border-border bg-card px-4 py-3">
-            <dt className="text-xs text-muted-foreground">{label} · 30 days</dt>
-            <dd className="font-heading text-2xl text-strong tabular-nums">{value}</dd>
-          </div>
-        ))}
-      </dl>
+      {/* One strip of the month's counts, the period said once, rather than five cards each saying it. */}
+      <section aria-labelledby="pipeline-30" className="mb-4">
+        <h2 id="pipeline-30" className="mb-1.5 type-meta font-medium text-fg-tertiary">Last 30 days</h2>
+        <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-line-subtle bg-line-subtle shadow-(--elevation-xs) sm:grid-cols-5">
+          {[
+            ["Quotes saved", stats.quotes],
+            ["Proposals sent", stats.proposalsSent],
+            ["Proposals accepted", stats.proposalsAccepted],
+            ["Bookings confirmed", stats.bookingsConfirmed],
+            ["Bookings waiting", stats.bookingsWaiting],
+          ].map(([label, value]) => (
+            <div key={label as string} className="min-w-0 bg-card px-4 py-2.5 last:col-span-2 sm:last:col-span-1">
+              <dt className="truncate type-support text-fg-secondary">{label}</dt>
+              <dd className="font-heading text-xl font-semibold text-strong tabular-nums">{value}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
       {adding ? (
         <form
           className="mb-4 grid gap-3 rounded-2xl border border-border bg-card p-4 sm:grid-cols-[2fr_1fr_1fr_auto]"
@@ -165,7 +169,7 @@ export function PipelineScreen() {
         }
         search={<ListSearch label="Search deals" placeholder="Search deal, customer, owner or source" value={query} onChange={setQuery} />}
       />
-      {data.opportunities.length === 0 ? <EmptyState className="mb-3" title="No deals yet" detail="A deal lands here when the Sales agent files an inquiry from a text, a call or your booking form, or when you add one from Add." /> : null}
+      {data.opportunities.length === 0 ? <EmptyState art="target" className="mb-3" title="No deals yet" detail="A deal lands here when the Sales agent files an inquiry from a text, a call or your booking form, or when you add one from Add." /> : null}
       {hidden ? (
         <NoMatches
           detail={query.trim() ? `No ${kind === "all" ? "" : `${SEGMENTS[kind].toLowerCase()} `}deal matches "${query.trim()}". Search covers the deal, customer, owner, source and next step.` : `No ${SEGMENTS[kind as keyof typeof SEGMENTS].toLowerCase()} deals on the board.`}
@@ -182,7 +186,7 @@ export function PipelineScreen() {
         onClose={close}
         record={openId ? <DealRecord deal={data.opportunities.find((row) => row._id === openId) ?? null} id={openId} now={now} /> : null}
         list={
-          <div className={cn("grid gap-3 overflow-x-auto pb-2", openId ? "grid-flow-col auto-cols-[minmax(16rem,1fr)]" : "lg:grid-cols-[repeat(5,minmax(16rem,1fr))]")}>
+          <div className={cn("grid gap-3 overflow-x-auto pb-2", openId ? "grid-flow-col auto-cols-[minmax(16rem,1fr)]" : "lg:grid-cols-[repeat(5,minmax(12.5rem,1fr))]")}>
             {STAGES.map((stage) => {
               const rows = shown.filter((o) => o.stage === stage.id);
               return (
@@ -204,7 +208,7 @@ export function PipelineScreen() {
                     // The server checks the stage's condition whoever moves the card; a refusal is shown above.
                     if (row && row.stage !== stage.id) void moveTo(row._id, stage.id);
                   }}
-                  className={cn("flex min-w-64 flex-col gap-2 rounded-2xl border p-2.5 transition-colors", over === stage.id ? "border-brand-500 bg-brand-500/5" : "border-border bg-muted/30")}
+                  className={cn("flex min-w-0 flex-col gap-2 rounded-2xl border p-2.5 transition-colors", over === stage.id ? "border-brand-500 bg-brand-500/5" : "border-border bg-muted/30")}
                 >
                   <h2 id={`stage-${stage.id}`} className="flex items-center justify-between px-1 text-sm font-semibold text-strong">
                     {stage.label} <span className="text-xs font-normal text-muted-foreground tabular-nums">{rows.length}</span>
@@ -248,29 +252,29 @@ export function PipelineScreen() {
                           </p>
                         ) : null}
                         {stage.id !== "won" && stage.id !== "lost" ? (
-                          <div className="flex flex-wrap gap-1.5">
+                          <div className="flex flex-wrap items-center gap-1 border-t border-line-subtle pt-2">
                             {row.agent ? (
-                              <Button size="sm" variant="outline" onClick={() => open(row._id)}>
+                              <Button size="xs" variant="outline" onClick={() => open(row._id)}>
                                 Open conversation
                               </Button>
                             ) : null}
                             {row.draftId ? (
-                              <Button size="sm" variant="outline" asChild>
+                              <Button size="xs" variant="outline" asChild>
                                 <Link href={`/app/agents/sales/book/${row.draftId}?from=pipeline`}>Open workspace</Link>
                               </Button>
                             ) : (
                               <>
-                                <Button size="sm" variant="outline" asChild>
+                                <Button size="xs" variant="outline" asChild>
                                   <Link href={`/app/agents/sales/new?mode=booking&opportunity=${row._id}&from=pipeline`}>Book</Link>
                                 </Button>
                                 {row.segment !== "residential" ? (
-                                  <Button size="sm" variant="outline" asChild>
+                                  <Button size="xs" variant="outline" asChild>
                                     <Link href={`/app/agents/sales/new?mode=proposal&opportunity=${row._id}&from=pipeline`}>Proposal</Link>
                                   </Button>
                                 ) : null}
                               </>
                             )}
-                            <Button size="sm" variant="ghost" onClick={() => run(() => takeOver({ companyId, opportunityId: row._id as Id<"salesOpportunities">, resume: row.followUps === "paused" }))}>
+                            <Button size="xs" variant="ghost" onClick={() => run(() => takeOver({ companyId, opportunityId: row._id as Id<"salesOpportunities">, resume: row.followUps === "paused" }))}>
                               {row.followUps === "paused" ? (row.agent ? "Hand back to the agent" : "Resume reminders") : "Take over"}
                             </Button>
                             <label className="sr-only" htmlFor={`stage-of-${row._id}`}>

@@ -8,21 +8,29 @@ How it is built: `02-architecture.md`. What was verified: `03-verification.md`. 
 
 ## Where it stands
 
-**Coming soon.** By the Owner's decision of December 7, 2026, Prospector is not released. The build stays in the product, switched off:
+**Released on December 17, 2026**, by the Owner's decision. It had been held as coming soon since December 7.
+**General release on December 18, 2026:** on **Operate and Expand** (not Launch or Recruiter), with no price change.
 
-- **The backend.** `AGENT_PROFILES.prospector.built` is false (`convex/lib/departments.ts`), so the billing catalog treats it as not released. Every Prospector function refuses with "not released yet": onboarding, research, sending, replies and Chat. No plan or purchase turns it on. An email approved before the switch stays unsent (`convex/prospector.test.ts`, "while coming soon").
-- **The app.** Its name in the sidebar opens a coming-soon page with an early-access request (`src/lib/app/coming-soon.ts`), and its four tab addresses lead there. Settings › Gmail no longer offers the Outreach purpose, and Chat offers no Prospector starters.
-- **The public site.** `/agents/prospector` says "Coming soon", with the same words as the in-app page. The Help page "Let Prospector open commercial conversations" is kept as a draft.
-- **Still on, on purpose.** The opt-out page for recipients (`/p/unsubscribe`) keeps working, whatever the release state.
-- **Its tests.** They switch Prospector on for their own file with `releaseAgentForTests` (`convex/lib/billing/catalog.ts`), so the workflows stay tested as they will run.
-
-**To release it:**
-
-1. Set `built: true`.
-2. In `src/lib/app/navigation.ts`, mark the overview and tabs `LIVE` and add `workflow: "built"`.
-3. Remove `COMING_SOON.prospector`, take `"prospector"` out of `PLANNED_AGENT_IDS`, and delete its `SOON_EXTRAS` entry. Then move that entry back into the public site's released list with `status: "live"`.
-4. Point the five pages under `src/app/(product)/app/agents/prospector` back at their screens. Each page says which one.
-5. Publish the Help page, restore its Chat starters, and update the tests that name the released agents.
+- **The backend.** `AGENT_PROFILES.prospector.built` is true (`convex/lib/departments.ts`), and
+  `AGENT_CATALOG.prospector.plans` is `["operate", "expand"]`. Its functions run for companies whose plan includes it.
+- **Nothing dormant revives** (`GENERAL_RELEASE_AT` in `convex/lib/prospector/spec.ts`). A research batch queued before
+  the release is cancelled when the worker reaches it. An email prepared or approved before it waits for a fresh
+  approval. A first-email review approved before it doesn't carry over. Only test backends could hold such work, since
+  production refused every Prospector write until the release.
+- **Industry presets.** Offices, property managers, apartment communities, medical offices, dental practices, gyms,
+  daycare and childcare, schools and community buildings, restaurants, retail, dealerships, warehouses, industrial
+  facilities, hotels, short-term rental operators, places of worship and coworking spaces, plus the Owner's own
+  categories.
+- **Reply readings.** The rules reader adds four finer readings: *already has a cleaning provider* and *contract renews
+  later* (cool down like a no or a not-now), *not the right contact* (stops, a person decides who to write to) and
+  *complaint* (opted out at once, and a person reads it; Prospector never answers a complaint).
+- **The app.** Its sidebar entry and four tabs open their screens; Settings › Gmail offers the Outreach purpose again;
+  Chat has Prospector starters.
+- **The public site.** `/agents/prospector` is a released agent page. It says plainly that verified-address lookups and
+  sending switch on as Selestial's provider approvals complete.
+- **The Help page** "Let Prospector open commercial conversations" is published.
+- **Its tests** keep the not-released gate tested by holding Prospector back for those tests only
+  (`releaseAgentForTests("prospector", false)` in `convex/lib/billing/publicCatalog.ts`).
 
 The build is complete and tested end to end against fixtures. It runs on the existing stack (Next.js, Clerk, Convex, Autumn billing, the coss/Base UI design system), and adds no database, CRM or deployment.
 
@@ -150,3 +158,27 @@ When a window is full, the screen says so: Accounts asks you to search, and the 
 - **Isolation:** every Prospector table is per company and read only through company-scoped builders. Another company gets nothing, and office staff can read but not act.
 - **Separation from Growth:** Selestial's own Growth system shares no records, senders, credentials, conversations, suppressions, charges, campaigns or permissions with Prospector. This is tested.
 - **No accidental sending:** no test reaches a real provider or person. Non-production backends send only to `TEST_RECIPIENTS`, and the presenter demo sends nothing.
+
+## Campaigns go-live matrix
+
+Added 2026-12-19 with campaigns (`05-campaigns.md`). "Works now" means works in production today with no outside step;
+everything else names what unblocks it. No row is marked working because a mock or a test passed: each is read at
+runtime by `lib/prospector/readiness.ts` and shown in the app as Ready, Limited, Needs setup, Waiting on Selestial or
+Unknown.
+
+| Capability | Code | Production today | Unblocked by |
+| --- | --- | --- | --- |
+| Draft a campaign (who, which, ask, when), save and resume | Built, tested | Works now | — |
+| Import a list into a campaign | Built, tested | Works now (adding rows is free) | — |
+| See an example, the guide | Built | Works now (fixture only) | — |
+| Find businesses (paid search with a ceiling) | Built, tested on the fixture card | Refused: no published price | Rate card 2026-12p **and** Hunter, Apollo or Data Axle approval |
+| Verify contacts | Existing | Refused: no price, no approved verifier | Rate card 2026-12p **and** Hunter approval |
+| Write the emails | Rules writer built, tested | Works now | AI writer: an approved rate for `prospector_message_draft` |
+| Approve & start outreach | Built, tested | Refused until a mailbox can send and businesses are verified | A connected Outreach mailbox; Google verification of `gmail.send` for scale |
+| Send, follow up, stop on reply | Existing, now held by campaign state | Not reachable until the rows above | As above |
+| Walkthrough booking from the email | Built, tested | Works once hours are set **and** `ACTION_LINK_SECRET` and `LINK_ORIGIN` are set (confirm on the deployment) | Owner sets hours under Prospector › Walkthrough hours |
+| Walkthrough or quote request | Built, tested | As above, without hours | — |
+| Hand to Sales, "Sourced by Prospector", walkthrough counted | Built, tested | Works when a request arrives | — |
+| Keep finding matches | Built, tested by its gate only | Refused with search | As "Find businesses" |
+| Confirmation email to the prospect | Not built | — | A transactional path that isn't cold outreach (decision 1) |
+| Test send to the Owner's inbox | Not built | — | Out of scope: would send a real email |

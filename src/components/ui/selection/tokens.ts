@@ -40,13 +40,18 @@ export const restingSurface = "border-border bg-card hover:border-[color-mix(in_
 export const popupSurface =
   "max-h-[min(22rem,var(--available-height))] min-w-[var(--anchor-width)] max-w-[min(32rem,calc(100vw-1.5rem))] overflow-y-auto overscroll-contain rounded-xl border border-(--raised-border) bg-popover p-1 text-popover-foreground shadow-[var(--raised-shadow)] outline-none origin-[var(--transform-origin)] transition-[opacity,scale] duration-150 motion-reduce:transition-none data-[ending-style]:scale-[0.98] data-[ending-style]:opacity-0 data-[starting-style]:scale-[0.98] data-[starting-style]:opacity-0";
 
-/** One option in a popup list. The check sits on the left so long labels never push it out of view. */
+/**
+ * One option in a popup list. The check sits on the left so long labels never push it out of view. The highlighted
+ * option is tinted with the accent on public pages; inside the workspace --option-highlight makes it a neutral grey,
+ * so lavender is kept for what is selected.
+ */
 export const optionRow =
-  "relative grid cursor-default grid-cols-[1rem_minmax(0,1fr)] items-start gap-x-2 rounded-lg px-2 py-2 text-sm text-strong outline-none select-none data-[highlighted]:bg-[color-mix(in_srgb,var(--sel-accent,var(--brand))_9%,transparent)] data-[disabled]:cursor-not-allowed data-[disabled]:text-muted-foreground";
+  "relative grid cursor-default grid-cols-[1rem_minmax(0,1fr)] items-start gap-x-2 rounded-lg px-2 py-2 text-sm text-strong outline-none select-none data-[highlighted]:bg-[var(--option-highlight,color-mix(in_srgb,var(--sel-accent,var(--brand))_9%,transparent))] data-[disabled]:cursor-not-allowed data-[disabled]:text-muted-foreground";
 
 /** The square or round mark for checkboxes, radios and selection cards. */
 export const markBase = "grid size-[1.125rem] shrink-0 place-items-center border transition-colors duration-100 motion-reduce:transition-none";
-export const markOff = "border-field bg-(--field-bg)";
+/** An empty mark keeps a stronger edge than a text field (--mark-border in the workspace), so it never fades out. */
+export const markOff = "border-[var(--mark-border,var(--field-border))] bg-(--field-bg)";
 export const markOn = "border-[var(--sel-accent,var(--brand))] bg-[var(--sel-accent,var(--brand))] text-white";
 
 /** Space between fields in a form, and between a label and its control. */
@@ -67,3 +72,17 @@ export function overlayCollisionPadding(): { top: number; right: number; bottom:
   return { top: 12 + chrome, right: 12, bottom: 12, left: 12 };
 }
 
+
+/**
+ * A view switch: one tray with the chosen option raised on it. The segmented radio group uses it, and so do the
+ * few tab lists that switch a view in place (Home's days, the applicant views), so every switcher looks the same.
+ * Every option keeps the same weight, so choosing one never shifts the others.
+ */
+export const trayGroup = "inline-flex max-w-full flex-wrap gap-0.5 justify-self-start rounded-lg border border-border bg-muted p-0.5";
+export function trayItem(on: boolean, density: Density = "compact"): string {
+  return [
+    "inline-flex cursor-pointer items-center rounded-md font-medium transition-[background-color,color,box-shadow] duration-150 motion-reduce:transition-none",
+    density === "compact" ? "min-h-[max(1.5rem,calc(var(--spacing-control-sm)-6px))] px-2.5 text-xs" : "min-h-[max(1.75rem,calc(var(--spacing-control-md)-6px))] px-3 py-1 text-sm",
+    on ? "bg-card text-strong shadow-(--elevation-xs) ring-1 ring-border dark:bg-white/10" : "text-muted-foreground hover:bg-card/60 hover:text-strong dark:hover:bg-white/5",
+  ].join(" ");
+}

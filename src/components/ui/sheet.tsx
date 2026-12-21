@@ -118,7 +118,7 @@ export function SheetPopup({
       <SheetViewport side={side} variant={variant}>
         <SheetPrimitive.Popup
           className={cn(
-            "relative flex max-h-full min-h-0 w-full min-w-0 flex-col border-overlay/[0.08] bg-ink-900 not-dark:bg-clip-padding text-popover-foreground shadow-[0_32px_80px_-24px_var(--shadow-deep)] transition-[opacity,translate] duration-200 ease-in-out will-change-transform before:pointer-events-none before:absolute before:inset-0 before:shadow-[0_1px_--theme(--color-black/4%)] data-ending-style:opacity-0 data-starting-style:opacity-0 max-sm:before:hidden dark:before:shadow-[0_-1px_--theme(--color-white/8%)]",
+            "relative flex max-h-full min-h-0 w-full min-w-0 flex-col border-overlay/[0.08] bg-ink-900 not-dark:bg-clip-padding text-popover-foreground shadow-[var(--overlay-shadow,0_32px_80px_-24px_var(--shadow-deep))] transition-[opacity,translate] duration-200 ease-in-out will-change-transform before:pointer-events-none before:absolute before:inset-0 before:shadow-[0_1px_--theme(--color-black/4%)] data-ending-style:opacity-0 data-starting-style:opacity-0 max-sm:before:hidden dark:before:shadow-[0_-1px_--theme(--color-white/8%)]",
             side === "bottom" &&
               "row-start-2 border-t data-ending-style:translate-y-8 data-starting-style:translate-y-8",
             side === "top" &&

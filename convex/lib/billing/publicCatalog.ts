@@ -11,7 +11,7 @@ import { AGENT_PROFILES } from "../departments";
 
 /**
  * Essentials (the Owner's pricing brief of December 2026, docs/billing/12-subscription-architecture-ledger.md) is the
- * entry into the full platform: Sales, Recruiter and Dispatch, $129 a month, 1,500 credits. It is listed first because
+ * entry into the full platform: Sales, Recruiter and Dispatch, $149 a month, 1,500 credits. It is listed first because
  * screens list plans in this order, cheapest full plan first.
  */
 export const PLAN_IDS = ["essentials", "operate", "expand", "recruiter"] as const;
@@ -30,10 +30,11 @@ export function planOnSale(plan: PlanId): boolean {
 }
 
 /**
+ * Launch $149 and Operate $349 from December 17, 2026 (the Owner's decision; earlier $129 and $299).
  * The prices a prospective customer may be shown, in cents a month. Expand's is not here: it is internal
  * (catalog.ts PLANS) and never public (convex/lib/subscriptions/plans.ts priceVisible).
  */
-export const PUBLIC_MONTHLY_CENTS = { essentials: 129_00, operate: 299_00, recruiter: 39_00 } as const satisfies Partial<Record<PlanId, number>>;
+export const PUBLIC_MONTHLY_CENTS = { essentials: 149_00, operate: 349_00, recruiter: 49_00 } as const satisfies Partial<Record<PlanId, number>>;
 export type PublicPricedPlan = keyof typeof PUBLIC_MONTHLY_CENTS;
 
 /** Each plan's name and its one-line descriptions in the app. Its price is in PUBLIC_MONTHLY_CENTS when public. */
@@ -63,7 +64,7 @@ export const PLAN_WORDS: Record<PlanId, { name: string; positioning: string; sum
 /**
  * The holiday offer (the Owner's decision of December 11, 2026). Until January 31, 2027 at 11:59 PM Central:
  *   - the card-required Operate trial is 7 days instead of 14, with the same $1.00 card check;
- *   - a company that can have the early-user price gets it after the trial ($199 a month for 12 months, then $299,
+ *   - a company that can have the early-user price gets it after the trial ($199 a month for 12 months, then $349,
  *     while places last), so the trial and that price go together; any other company gets Operate after the trial;
  *   - Selestial's own team sets the company up with the Owner (a team setup, convex/teamSetup.ts).
  * After `endsAt` the trial is 14 days again and the early-user price goes back to its own, without a trial, with no
@@ -99,10 +100,10 @@ export const AGENT_CATALOG: Record<AgentId, { name: string; department: "growth"
   // docs/care/00-architecture.md). On Essentials that front door is client inbox triage (PLAN_FEATURES.client_triage,
   // the Owner's decision of December 12, 2026), not the Care agent: full Care stays on Operate and Expand.
   "customer-care": { name: "Care", department: "operations", plans: ["operate", "expand"] },
-  // Expand only (the Owner's decision of December 14, 2026): no Operate company has it, including those that subscribed
-  // while Operate listed it as coming soon; it was never released, so nobody loses work. Charged in Selestial Credits
-  // under a monthly cap the Owner sets (docs/prospector/01-decisions.md).
-  prospector: { name: "Prospector", department: "growth", plans: ["expand"] },
+  // Operate and Expand (the Owner's general-release decision of December 18, 2026, which supersedes Expand only of
+  // December 14). Launch and Recruiter don't include it. Charged in Selestial Credits under a monthly cap the Owner sets
+  // (docs/prospector/01-decisions.md). Prices did not change.
+  prospector: { name: "Prospector", department: "growth", plans: ["operate", "expand"] },
 };
 
 /**
@@ -115,7 +116,7 @@ export const AGENT_CATALOG: Record<AgentId, { name: string; department: "growth"
  *   quality, customer-care   released: each follows its own built flag in lib/departments.
  *   marketing   released December 5, 2026: campaign drafts, launch packages, content plans and read-only results
  *               (docs/marketing/00-architecture.md). It follows its built flag in lib/departments.
- *   prospector  coming soon (December 7, 2026): built and tested, not released. It follows its built flag in lib/departments.
+ *   prospector  released December 17, 2026 (docs/prospector/04-launch.md). It follows its built flag in lib/departments.
  */
 const RELEASED: Record<AgentId, boolean> = {
   dispatch: AGENT_PROFILES.dispatch.built,
@@ -127,8 +128,8 @@ const RELEASED: Record<AgentId, boolean> = {
   quality: AGENT_PROFILES.quality.built,
   // Released with its workflows on November 25, 2026 (docs/care/00-architecture.md).
   "customer-care": AGENT_PROFILES["customer-care"].built,
-  // Commercial acquisition (docs/prospector/02-architecture.md). Coming soon: built and tested, not released
-  // (the Owner's decision of December 7, 2026). It follows its built flag in lib/departments.
+  // Commercial acquisition (docs/prospector/02-architecture.md). Released December 17, 2026, by the Owner's decision.
+  // It follows its built flag in lib/departments.
   prospector: AGENT_PROFILES.prospector.built,
 };
 
@@ -137,12 +138,26 @@ const RELEASED: Record<AgentId, boolean> = {
  * only. Nothing outside a test calls this, and no Convex function exposes it.
  */
 const releasedForTests = new Set<AgentId>();
+/** A released agent's tests of the not-released gate (Prospector's "while not released") hold it back for the test only. */
+const withheldForTests = new Set<AgentId>();
 export function releaseAgentForTests(agent: AgentId, released = true): void {
-  if (released) releasedForTests.add(agent);
-  else releasedForTests.delete(agent);
+  if (released) {
+    releasedForTests.add(agent);
+    withheldForTests.delete(agent);
+  } else {
+    releasedForTests.delete(agent);
+    withheldForTests.add(agent);
+  }
+}
+
+/** Back to the catalog's own answer for every agent, after a test released or withheld one. */
+export function resetAgentReleasesForTests(): void {
+  releasedForTests.clear();
+  withheldForTests.clear();
 }
 
 export function agentReleased(agent: AgentId): boolean {
+  if (withheldForTests.has(agent)) return false;
   return RELEASED[agent] || releasedForTests.has(agent);
 }
 

@@ -82,6 +82,11 @@
 
   /* Motion. Fast enough to feel like feedback rather than an animation. */
   --ease-out-quint: cubic-bezier(0.16, 1, 0.3, 1);
+  /* Design-system easing (December 15): ease-standard for state changes, ease-enter for things arriving,
+     ease-exit for things leaving. Durations are the --duration-* variables: duration-(--duration-fast). */
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-enter: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
 }
 
 /* shadcn's semantic tokens, mapped onto the DA palette above. */
@@ -172,6 +177,37 @@
   --color-control: var(--control-border);
   /* Placeholder text: clearly lighter than a typed value, still 4.5:1 on a field. */
   --color-placeholder: var(--placeholder);
+  /* Design-system roles (December 15): bg-surface-secondary, text-fg-tertiary, border-line-subtle, bg-state-hover... */
+  --color-surface-canvas: var(--surface-canvas);
+  --color-surface: var(--surface-primary);
+  --color-surface-secondary: var(--surface-secondary);
+  --color-surface-tertiary: var(--surface-tertiary);
+  --color-surface-inverse: var(--surface-inverse);
+  --color-fg-heading: var(--fg-heading);
+  --color-fg: var(--fg-primary);
+  --color-fg-secondary: var(--fg-secondary);
+  --color-fg-tertiary: var(--fg-tertiary);
+  --color-fg-disabled: var(--fg-disabled);
+  --color-fg-inverse: var(--fg-inverse);
+  --color-line-subtle: var(--line-subtle);
+  --color-line: var(--line-default);
+  --color-line-strong: var(--line-strong);
+  --color-line-field: var(--line-field);
+  --color-state-hover: var(--state-hover);
+  --color-state-active: var(--state-active);
+  --color-state-selected: var(--state-selected);
+  --color-brand-hover: var(--brand-hover);
+  --color-brand-pressed: var(--brand-pressed);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-subtle: var(--brand-subtle);
+  --color-status-success: var(--status-success);
+  --color-status-success-soft: var(--status-success-soft);
+  --color-status-warning: var(--status-warning);
+  --color-status-warning-soft: var(--status-warning-soft);
+  --color-status-danger: var(--status-danger);
+  --color-status-danger-soft: var(--status-danger-soft);
+  --color-status-info: var(--status-info);
+  --color-status-info-soft: var(--status-info-soft);
   @keyframes ob-scan {
   from {
     transform: translateX(-100%);
@@ -1809,6 +1845,147 @@
 }
 
 /*
+ * ---------- Design-system tokens (December 15) ----------
+ *
+ * One named palette for the signed-in workspace, written as roles rather than colours: surfaces, foreground grades,
+ * edges, interaction states, status, elevation, motion and density. docs/design-system/ explains each. They are new
+ * names, so the public site, booking pages and portals, which never use them, are unchanged; the operator block
+ * below maps the older shadcn names (muted-foreground, border, panel-border...) onto them so existing components
+ * follow without a rewrite.
+ *
+ * Contrast on white / Canvas / Surface secondary: fg-secondary 7.3 / 6.9 / 6.7; fg-tertiary 5.4 / 5.1 / 4.9;
+ * status colours 5.6-6.3 on white and at least 4.6 on Soft Lavender; field edge 3.2 on white (a field's own fill)
+ * and 3.1 on Canvas. fg-disabled (2.8) is for disabled controls only, which WCAG exempts.
+ */
+:root {
+  --surface-canvas: #f8f9fc;
+  --surface-primary: #ffffff;
+  --surface-secondary: #f4f5f7;
+  --surface-tertiary: #eceef2;
+  --surface-inverse: #211a35;
+
+  --fg-heading: #171520;
+  --fg-primary: #211a35;
+  --fg-secondary: #505766;
+  --fg-tertiary: #626b7a;
+  --fg-disabled: #949baa;
+  --fg-inverse: #ffffff;
+
+  --line-subtle: #eceef2;
+  --line-default: #dfe2e8;
+  --line-strong: #c8cdd7;
+  --line-field: #898f9e;
+  --line-focus: #6838ef;
+
+  --state-hover: #f2f3f6;
+  --state-active: #e9ebf0;
+  --state-selected: #eee8ff;
+
+  --brand-hover: #582bd9;
+  --brand-pressed: #5126c7;
+  --brand-soft: #eee8ff;
+  --brand-subtle: #f6f3ff;
+
+  --status-success: #087653;
+  --status-success-soft: #e7f5ef;
+  --status-warning: #995800;
+  --status-warning-soft: #fdf3e3;
+  --status-danger: #c52b36;
+  --status-danger-soft: #fdecec;
+  --status-info: #245cbe;
+  --status-info-soft: #eaf1fc;
+
+  --elevation-xs: 0 1px 2px rgb(16 24 40 / 0.04);
+  --elevation-sm: 0 1px 2px rgb(16 24 40 / 0.04), 0 2px 4px rgb(16 24 40 / 0.03);
+  --elevation-md: 0 2px 4px rgb(16 24 40 / 0.04), 0 6px 12px rgb(16 24 40 / 0.06);
+  --elevation-lg: 0 4px 8px rgb(16 24 40 / 0.05), 0 12px 28px rgb(16 24 40 / 0.09);
+  --elevation-xl: 0 8px 16px rgb(16 24 40 / 0.06), 0 24px 48px rgb(16 24 40 / 0.12);
+  --elevation-focus: 0 0 0 3px rgb(104 56 239 / 0.16);
+
+  --duration-instant: 80ms;
+  --duration-fast: 120ms;
+  --duration-normal: 180ms;
+  --duration-slow: 260ms;
+  --duration-panel: 320ms;
+
+  /* Density: comfortable is the default; html[data-density="compact"] is the saved alternative. */
+  --density-nav: 2.25rem;
+  --density-row: 3.25rem;
+  --density-pad: 1.5rem;
+  --density-control: 2.5rem;
+  --density-inbox-row: 4.5rem;
+}
+
+.dark {
+  --surface-canvas: #07070b;
+  --surface-primary: #0b0a11;
+  --surface-secondary: #100f18;
+  --surface-tertiary: #16151f;
+  --surface-inverse: #f6f4ff;
+
+  --fg-heading: #ffffff;
+  --fg-primary: #e4e4ea;
+  --fg-secondary: #a8a8b2;
+  --fg-tertiary: #9a9aa3;
+  --fg-disabled: #5f5e6b;
+  --fg-inverse: #211a35;
+
+  --line-subtle: rgba(255, 255, 255, 0.06);
+  --line-default: rgba(255, 255, 255, 0.09);
+  --line-strong: rgba(255, 255, 255, 0.16);
+  --line-field: #6b6a78;
+  --line-focus: #8e6df6;
+
+  --state-hover: rgba(255, 255, 255, 0.04);
+  --state-active: rgba(255, 255, 255, 0.07);
+  --state-selected: rgba(104, 56, 239, 0.2);
+
+  --brand-hover: #7a4ff2;
+  --brand-pressed: #5126c7;
+  --brand-soft: rgba(104, 56, 239, 0.2);
+  --brand-subtle: rgba(104, 56, 239, 0.1);
+
+  --status-success: #52d6a4;
+  --status-success-soft: rgba(82, 214, 164, 0.12);
+  --status-warning: #f0b45c;
+  --status-warning-soft: rgba(240, 180, 92, 0.12);
+  --status-danger: #f87171;
+  --status-danger-soft: rgba(248, 113, 113, 0.12);
+  --status-info: #7aa7ff;
+  --status-info-soft: rgba(122, 167, 255, 0.12);
+
+  --elevation-xs: 0 1px 2px rgb(0 0 0 / 0.3);
+  --elevation-sm: 0 1px 2px rgb(0 0 0 / 0.32), 0 2px 4px rgb(0 0 0 / 0.2);
+  --elevation-md: 0 2px 4px rgb(0 0 0 / 0.32), 0 6px 12px rgb(0 0 0 / 0.3);
+  --elevation-lg: 0 4px 8px rgb(0 0 0 / 0.36), 0 12px 28px rgb(0 0 0 / 0.42);
+  --elevation-xl: 0 8px 16px rgb(0 0 0 / 0.4), 0 24px 48px rgb(0 0 0 / 0.5);
+  --elevation-focus: 0 0 0 3px rgb(142 109 246 / 0.32);
+}
+
+html[data-density="compact"] {
+  --density-nav: 2rem;
+  --density-row: 2.5rem;
+  --density-pad: 1rem;
+  --density-control: 2.125rem;
+  --density-inbox-row: 4rem;
+}
+
+/* The saved compact density also tightens the operator app's control heights (40 to 34, 32 to 28). */
+html[data-density="compact"]:has([data-app-text]) {
+  --spacing-control-md: 2.125rem;
+  --spacing-control-sm: 1.75rem;
+}
+
+/* Reduced motion keeps state changes and drops their movement. */
+html[data-motion="reduced"] {
+  --duration-instant: 0ms;
+  --duration-fast: 0ms;
+  --duration-normal: 0ms;
+  --duration-slow: 0ms;
+  --duration-panel: 0ms;
+}
+
+/*
  * ---------- The operator application ----------
  *
  * The signed-in workspace (AppShell, and the setup flow before it) marks the page with data-app-text. The rules
@@ -1821,35 +1998,71 @@
  * text cut at every size: the shipped InterVariable.woff2 has only a weight axis, so the old 'opsz' 32 setting
  * never changed a glyph.
  *
- *   Type        supporting text (text-xs) 13/18; badges and timestamps (text-2xs) 12/16; body 14/20 at 440;
- *               medium 540, semibold 620, bold 700; headings 600 with near-neutral tracking.
- *   Colour      secondary text #585f72 (6.4:1 on white, 5.3:1 on Soft Lavender). Primary text stays Deep Plum.
- *   Edges       quiet dividers stay Mist #e4e7ef; panel edges #dfe2ea; button edges #c9cedb; fields #8a90a0
- *               (3.2:1 on white, 3.0:1 on Cloud White: an input is found without relying on its fill).
- *   Radius      8px controls (rounded-lg), 11px rows and cards (rounded-xl), 14px panels and dialogs (rounded-2xl).
+ *   Type        (December 15) Inter's weight axis is continuous, so the grades are the brief's own numbers rather
+ *               than the 400/500/600 steps: body 450, medium 550 (buttons, labels), semibold 620 (titles), bold 650.
+ *               Headings 620 with tighter tracking as they grow; the page title is 26/34 at 640 (PageHeader). The
+ *               named scale is the type-* utilities at the end of this file. Supporting text (text-xs) 13/18,
+ *               badges and timestamps (text-2xs) 12/16.
+ *   Colour      secondary text #505766 (fg-secondary, 7.3:1 on white); quieter metadata #626b7a (fg-tertiary).
+ *               Primary text stays Deep Plum, headings #171520. Status colours are the deeper AA set (success
+ *               #087653, warning #995800, danger #c52b36, info #245cbe); info is blue, so purple means brand only.
+ *   Edges       dividers #eceef2 (line-subtle); panel and card edges #dfe2e8 (line-default); button edges #c8cdd7
+ *               (line-strong); fields #898f9e (3.2:1 on white: an input is found without relying on its fill).
+ *   Radius      (December 15, Phase 2) 6.4px controls (rounded-lg), 9px rows and cards (rounded-xl), 11.5px panels
+ *               and dialogs (rounded-2xl). Tightened from 8/11/14 toward Vercel Geist's materials (6px for surfaces on
+ *               the page, 12px for menus and dialogs): the rounder scale made dense operational screens read soft.
  *
  * The dark theme is tuned separately below. Brand colours are unchanged in both.
  */
 :root:has([data-app-text]) {
-  --radius: 0.5rem;
+  --radius: 0.4rem;
   --text-xs: 0.8125rem;
   --text-xs--line-height: 1.125rem;
-  --font-weight-normal: 440;
-  --font-weight-medium: 540;
+  --font-weight-normal: 450;
+  --font-weight-medium: 550;
   --font-weight-semibold: 620;
-  --font-weight-bold: 700;
+  --font-weight-bold: 650;
+}
 
-  --muted-foreground: #585f72;
+:root:not(.dark):has([data-app-text]) {
+  --background: var(--surface-canvas);
+  --page: var(--surface-canvas);
+  --muted: var(--surface-secondary);
+  --muted-foreground: var(--fg-secondary);
   --sidebar-foreground: #3f4454;
-  --color-silver: #585f72;
-  --color-dim: #585f72;
-  --panel-border: #dfe2ea;
-  --panel-shadow: 0 1px 2px rgba(33, 26, 53, 0.04);
+  --color-silver: var(--fg-secondary);
+  --color-dim: var(--fg-secondary);
+  --placeholder: var(--fg-tertiary);
+  --border: var(--line-default);
+  --hairline: var(--line-subtle);
+  --sidebar-border: var(--line-default);
+  --panel-border: var(--line-default);
+  --panel-shadow: var(--elevation-xs);
+  --raised-border: var(--line-default);
+  --raised-shadow: var(--elevation-lg);
   --field-bg: #ffffff;
-  --field-border: #8a90a0;
-  --field-border-hover: #5d6478;
-  --control-border: #c9cedb;
-  --input: #8a90a0;
+  /* Text fields, selects and search boxes share one light rim, darker on hover and violet on focus. Checkbox and
+     radio marks keep the stronger --line-field through --mark-border, so an empty box is still easy to see. */
+  --field-border: var(--line-strong);
+  --field-border-hover: #a3a9b6;
+  --mark-border: var(--line-field);
+  --control-border: var(--line-strong);
+  --input: var(--line-strong);
+  --destructive: var(--status-danger);
+  --destructive-foreground: var(--status-danger);
+  --success: var(--status-success);
+  --success-foreground: var(--status-success);
+  --warning: var(--status-warning);
+  --warning-foreground: var(--status-warning);
+  --info: var(--status-info);
+  --info-foreground: var(--status-info);
+  --color-flag-good: var(--status-success);
+  --color-flag-warning: var(--status-warning);
+  --color-flag-critical: var(--status-danger);
+  --overlay-shadow: var(--elevation-xl);
+  --outline-shadow: var(--elevation-xs);
+  --button-hover: var(--brand-hover);
+  --option-highlight: var(--state-active);
 }
 
 :root.dark:has([data-app-text]) {
@@ -1864,31 +2077,56 @@
   --panel-sheen-soft: transparent;
   --panel-shadow: none;
   --field-bg: #100f18;
-  --field-border: #6b6a78;
-  --field-border-hover: #8d8c99;
+  --field-border: rgba(255, 255, 255, 0.16);
+  --field-border-hover: rgba(255, 255, 255, 0.28);
+  --mark-border: #6b6a78;
   --control-border: rgba(255, 255, 255, 0.18);
-  --input: #6b6a78;
+  --input: rgba(255, 255, 255, 0.16);
+  --info: var(--status-info);
+  --info-foreground: var(--status-info);
+  --option-highlight: rgba(255, 255, 255, 0.08);
 }
 
 @layer base {
   :root:has([data-app-text]) body {
-    font-weight: 440;
+    font-weight: 450;
   }
 
-  /* Headings: 600, with only a touch of negative tracking at the page-title size. */
+  /* Headings: 620, tracking tightening as the size grows. */
   :root:has([data-app-text]) :is(h1, h2, h3, h4, h5, h6, .font-heading, .font-display) {
-    font-weight: 600;
+    font-weight: 620;
     letter-spacing: -0.01em;
   }
 
   :root:has([data-app-text]) h1 {
-    letter-spacing: -0.016em;
+    font-weight: 640;
+    letter-spacing: -0.02em;
   }
 
   /* Numbers that are compared line up wherever they are. */
   :root:has([data-app-text]) [data-numeric] {
     font-variant-numeric: tabular-nums;
   }
+}
+
+/*
+ * ---------- The Inbox ----------
+ *
+ * The Inbox takes the workspace's type and edges as they are (December 15: the third pass's lighter 400/500/600
+ * weights and fainter edges are gone). Inside its frame only (data-inbox-frame, src/components/app/screens/inbox/
+ * frame.tsx) three surfaces are named: the incoming bubble and filled search (Surface secondary), a row's hover
+ * (neutral) and the open conversation (Soft Lavender, the one selected colour).
+ */
+[data-inbox-frame] {
+  --inbox-fill: var(--surface-secondary);
+  --inbox-hover: var(--state-hover);
+  --inbox-selected: var(--state-selected);
+}
+
+:root.dark [data-inbox-frame] {
+  --inbox-fill: rgba(255, 255, 255, 0.06);
+  --inbox-hover: rgba(255, 255, 255, 0.04);
+  --inbox-selected: rgba(104, 56, 239, 0.2);
 }
 
 /* ---------- Workflow canvas (AI Elements on React Flow) ----------
@@ -2694,11 +2932,12 @@ html[data-calm="true"] .work-hero-halo-on {
 /* ---------- Sign-in screens ----------
    A calm page with one focused form, and beside it a dark panel that shows the work as it happens.
    The panel's colours are literal: it is Deep Plum in both themes, like a console. */
+/* The ads' page: near-white with a lavender haze, strongest at the top right. */
 .auth-page {
-  background-color: #f8f9fc;
+  background-color: #fcfbff;
   background-image:
-    radial-gradient(60rem 36rem at 105% -10%, rgba(104, 56, 239, 0.1), transparent 60%),
-    radial-gradient(40rem 28rem at -10% 110%, rgba(104, 56, 239, 0.06), transparent 60%);
+    radial-gradient(60rem 36rem at 105% -10%, rgba(156, 125, 255, 0.3), transparent 62%),
+    radial-gradient(40rem 28rem at -10% 110%, rgba(201, 184, 255, 0.28), transparent 62%);
 }
 
 .auth-card {
@@ -2715,22 +2954,21 @@ html[data-calm="true"] .work-hero-halo-on {
   isolation: isolate;
   overflow: hidden;
   color: #e9e4ff;
+  /* The ads' dark aura (src/components/app/billing/paywall-art.tsx AURA_DARK). */
   background:
-    radial-gradient(34rem 24rem at 85% 0%, rgba(104, 56, 239, 0.55), transparent 62%),
-    radial-gradient(28rem 22rem at 0% 100%, rgba(81, 38, 199, 0.5), transparent 60%),
-    #1a1430;
+    radial-gradient(38% 55% at 56% 32%, rgba(76, 52, 214, 0.95) 0%, rgba(52, 34, 160, 0.6) 45%, transparent 78%),
+    radial-gradient(22% 60% at 104% 22%, #d6c9ff 0%, rgba(168, 140, 255, 0.75) 40%, transparent 85%),
+    radial-gradient(30% 40% at 100% 100%, rgba(110, 72, 240, 0.55) 0%, transparent 80%),
+    linear-gradient(90deg, #06051a 0%, #0c0a2a 45%, #120e3a 100%);
 }
 
+/* A soft blur over the aura so its edges melt, as in the ads. */
 .auth-panel::before {
   content: "";
   position: absolute;
   inset: 0;
   z-index: -1;
-  background-image:
-    linear-gradient(rgba(233, 228, 255, 0.06) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(233, 228, 255, 0.06) 1px, transparent 1px);
-  background-size: 32px 32px;
-  mask-image: radial-gradient(ellipse at 60% 30%, #000 20%, transparent 75%);
+  backdrop-filter: blur(24px);
 }
 
 .auth-glass {
@@ -3204,7 +3442,7 @@ textarea.bk-input {
  *   --app-panel-width    the chat panel's width while it is open beside the page (0 when closed).
  */
 :root {
-  --app-sidebar-width: 17rem;
+  --app-sidebar-width: 16rem; /* 256px: within the 240-264px enterprise range (was 272px) */
   --app-header-height: 3.5rem;
   --app-chrome-height: var(--app-header-height);
   --app-gutter: 0.75rem;
@@ -3485,4 +3723,135 @@ html[data-calm="true"] .agent-bar {
 .site-headlines :is(h1, h2),
 .site-headlines [data-headline] {
   text-transform: capitalize;
+}
+
+/*
+ * The homepage's headlines are questions and sentences written in sentence case (the homepage brief of December 19,
+ * 2026), so the homepage alone opts out of the rule above. Remove this rule to bring the homepage back in line.
+ */
+.site-headlines .home-page :is(h1, h2),
+.site-headlines .home-page [data-headline] {
+  text-transform: none;
+}
+
+/*
+ * ---------- The type scale (December 15) ----------
+ *
+ * One utility per job, each setting size, line height, weight and tracking together so a screen cannot drift into a
+ * size the scale does not have. Inter's weight axis is continuous; these are its own weights, not rounded ones.
+ *
+ *   type-display   30/38 650 -0.03em    Home's greeting, a dashboard's one number-led heading
+ *   type-page      26/34 640 -0.02em    a page title (PageHeader)
+ *   type-section   18/26 620 -0.015em   a section in a page
+ *   type-card      16/24 600 -0.01em    a card or panel title
+ *   type-body      15/22 440 -0.003em   long-form reading: messages, notes, the agent's replies
+ *   type-ui        14/20 480 -0.005em   interface text
+ *   type-nav       14/20 520 -0.005em   navigation
+ *   type-button    14/20 550 0          buttons
+ *   type-table     14/20 460 0          table cells, with tabular numbers
+ *   type-support   13/18 450 0          supporting text and help
+ *   type-meta      12/16 480 0.005em    timestamps, counts and badges, tabular numbers
+ */
+@utility type-display {
+  font-size: 1.875rem;
+  line-height: 2.375rem;
+  font-weight: 650;
+  letter-spacing: -0.03em;
+}
+@utility type-page {
+  font-size: 1.625rem;
+  line-height: 2.125rem;
+  font-weight: 640;
+  letter-spacing: -0.02em;
+}
+@utility type-section {
+  font-size: 1.125rem;
+  line-height: 1.625rem;
+  font-weight: 620;
+  letter-spacing: -0.015em;
+}
+@utility type-card {
+  font-size: 1rem;
+  line-height: 1.5rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+@utility type-body {
+  font-size: 0.9375rem;
+  line-height: 1.375rem;
+  font-weight: 440;
+  letter-spacing: -0.003em;
+}
+@utility type-ui {
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  font-weight: 480;
+  letter-spacing: -0.005em;
+}
+@utility type-nav {
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  font-weight: 520;
+  letter-spacing: -0.005em;
+}
+@utility type-button {
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  font-weight: 550;
+  letter-spacing: 0;
+}
+@utility type-table {
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  font-weight: 460;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+@utility type-support {
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+  font-weight: 450;
+  letter-spacing: 0;
+}
+@utility type-meta {
+  font-size: 0.75rem;
+  line-height: 1rem;
+  font-weight: 480;
+  letter-spacing: 0.005em;
+  font-variant-numeric: tabular-nums;
+}
+
+/*
+ * Recording mode in the presenter demo (src/components/app/presenter/recording.tsx). The Content Studio sets these
+ * attributes on <html> only while a presenter records; nothing in production sets them. They change what is shown,
+ * never what is allowed: every control still checks on the backend.
+ */
+html[data-rec-hide~="sidebar"] {
+  --app-sidebar-width: 0px;
+}
+html[data-rec-hide~="sidebar"] [data-rec="sidebar"],
+html[data-rec-hide~="banner"] [data-rec="banner"],
+html[data-rec-hide~="notices"] [data-rec="notices"],
+html[data-rec-hide~="dock"] [data-rec="dock"],
+html[data-rec-hide~="assistant"] [data-rec="assistant"],
+html[data-rec-hide~="user"] [data-rec="user"] {
+  display: none !important;
+}
+html[data-rec-motion="reduced"] *,
+html[data-rec-motion="reduced"] *::before,
+html[data-rec-motion="reduced"] *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+  scroll-behavior: auto !important;
+}
+@keyframes rec-click {
+  from {
+    transform: translate(-50%, -50%) scale(0.4);
+    opacity: 0.9;
+  }
+  to {
+    transform: translate(-50%, -50%) scale(1.6);
+    opacity: 0;
+  }
 }

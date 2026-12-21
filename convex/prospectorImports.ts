@@ -64,7 +64,7 @@ async function suppressed(ctx: QueryCtx, companyId: Id<"companies">, email: stri
 }
 
 export const importRows = managerMutation({
-  args: { key: v.string(), fileName: v.string(), target: v.optional(v.string()), rows: v.array(rowValidator), dryRun: v.boolean() },
+  args: { key: v.string(), fileName: v.string(), target: v.optional(v.string()), rows: v.array(rowValidator), dryRun: v.boolean(), campaignId: v.optional(v.id("prospectorCampaigns")) },
   handler: async (ctx, args) => {
     requireWorkspace(ctx.company);
     if (args.rows.length > MAX_ROWS) throw userError(`A list can have at most ${MAX_ROWS} rows. Split it and upload the rest separately.`);
@@ -221,6 +221,11 @@ export const importRows = managerMutation({
       }
     }
     await recordEvent(ctx, { companyId: ctx.companyId, type: "prospector.list_imported", actor: byMember(ctx), subject: { table: "prospectorImports", id: importId }, data: { rows: summary.rows, kept: summary.kept, duplicates, skipped: summary.skipped.length } });
+    // A list uploaded for a campaign is offered there for choosing (docs/prospector/05-campaigns.md). Uploading chooses nobody.
+    if (args.campaignId) {
+      const campaign = await ctx.db.get(args.campaignId);
+      if (campaign && campaign.companyId === ctx.companyId && campaign.status !== "archived") await ctx.db.patch(campaign._id, { importIds: [...campaign.importIds, importId].slice(-20), source: "upload", step: "which", updatedAt: now });
+    }
     // A batch waiting for businesses to research goes on now.
     await wakeBlocked(ctx, ctx.companyId);
     return { importId, ...summary, already: false };

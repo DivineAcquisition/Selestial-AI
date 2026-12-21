@@ -36,6 +36,7 @@ export const NOTICE_EVENT_TYPES = new Set([
   "assignment.completion_submitted",
   "billing.past_due",
   "billing.zero_balance",
+  "billing.usage_alert",
   "payment.failed",
   // An agent acted on its own at "Execute and report" (Act and notify me).
   "dispatch.reported",
@@ -43,6 +44,7 @@ export const NOTICE_EVENT_TYPES = new Set([
   "retention.reported",
   "recruiter.reported",
   "customer-care.reported",
+  "marketing.reported",
   // The same, when the agent runtime acted at Act and notify me (convex/agents/runtime/gate.ts).
   "agent_runtime.acted_reported",
   // HighLevel stopped working (convex/highlevel.ts).
@@ -188,6 +190,11 @@ export async function noticesForEvent(ctx: MutationCtx, event: Recorded): Promis
       await notifyMembers(ctx, { ...base, event: "plan_payment_failed", key: period, facts: { planName: planWords(account), failedAt: at } });
       return;
     }
+    case "billing.usage_alert": {
+      const percent = typeof event.data?.percent === "number" ? event.data.percent : 0;
+      await notifyMembers(ctx, { ...base, event: "credits_running_low", key: `${new Date(at).toISOString().slice(0, 7)}:${percent}`, facts: { percent } });
+      return;
+    }
     case "billing.zero_balance": {
       await notifyMembers(ctx, { ...base, event: "credits_exhausted", key: new Date(at).toISOString().slice(0, 10) });
       return;
@@ -268,7 +275,8 @@ export async function noticesForEvent(ctx: MutationCtx, event: Recorded): Promis
     case "sales.reported":
     case "retention.reported":
     case "recruiter.reported":
-    case "customer-care.reported": {
+    case "customer-care.reported":
+    case "marketing.reported": {
       if (event.actor.kind !== "agent") return;
       const data = event.data ?? {};
       // A step that didn't go through moves its case to Needs attention, which sends its own notice.

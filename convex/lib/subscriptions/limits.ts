@@ -123,7 +123,7 @@ export function limitWords(plan: PlanId, resource: LimitedResource, limit: numbe
   return `${reached} ${next.name} supports up to ${next.limit}${next.extraAgents ? `, alongside ${numberWord(next.extraAgents)} additional AI agents` : ""}. You can upgrade in Plan & Usage.`;
 }
 
-export type Room = { ok: true } | { ok: false; resource: LimitedResource; limit: number; used: number; plan: PlanId; words: string };
+export type Room = { ok: true } | { ok: false; resource: LimitedResource; limit: number; used: number; plan: PlanId; words: string; enterprise?: true };
 
 /** The plan one step up, for the words at a limit. */
 const NEXT_PLAN: Partial<Record<PlanId, "operate" | "expand">> = { essentials: "operate", operate: "expand" };
@@ -151,7 +151,7 @@ export async function roomFor(ctx: Ctx, company: Doc<"companies">, resource: Lim
   if (used + adding <= limit) return { ok: true };
   if (state.enterprise) {
     const words = RESOURCE_WORDS[resource];
-    return { ok: false, resource, limit, used, plan: state.plan, words: `You’ve reached your Enterprise contract’s allowance of ${limit} ${limit === 1 ? words.one : words.many}. Write to Selestial to change your contract.` };
+    return { ok: false, resource, limit, used, plan: state.plan, enterprise: true, words: `You’ve reached your Enterprise contract’s allowance of ${limit} ${limit === 1 ? words.one : words.many}. Write to Selestial to change your contract.` };
   }
   return { ok: false, resource, limit, used, plan: state.plan, words: limitWords(state.plan, resource, limit, await upgradeHint(ctx, state.plan, resource)) };
 }
@@ -159,7 +159,10 @@ export async function roomFor(ctx: Ctx, company: Doc<"companies">, resource: Lim
 /** Throws the limit words when there is no room. Call it before writing anything. */
 export async function assertRoom(ctx: Ctx, company: Doc<"companies">, resource: LimitedResource, adding = 1): Promise<void> {
   const room = await roomFor(ctx, company, resource, adding);
-  if (!room.ok) throw userError(room.words, "plan");
+  if (room.ok) return;
+  // An Enterprise contract changes by writing to Selestial, not by upgrading: its words alone, no upgrade prompt.
+  const words = RESOURCE_WORDS[resource];
+  throw userError(room.words, "plan", room.enterprise ? undefined : { what: words.many, used: room.used, limit: room.limit, plan: PLAN_NAMES[room.plan] });
 }
 
 /**
@@ -189,7 +192,9 @@ export async function objectiveRoom(ctx: Ctx, company: Doc<"companies">, adding 
 /** Throws the objective-limit words when no more can run. */
 export async function assertObjectiveRoom(ctx: Ctx, company: Doc<"companies">): Promise<void> {
   const room = await objectiveRoom(ctx, company);
-  if (!room.ok) throw userError(room.words, "plan");
+  if (room.ok) return;
+  const state = await limitStateOf(ctx, company);
+  throw userError(room.words, "plan", state.enterprise || !state.plan ? undefined : { what: "objectives running", used: room.used, limit: room.limit, plan: PLAN_NAMES[state.plan] });
 }
 
 /** The cleaner statuses that count as active (RESOURCE_WORDS.active_cleaners). */

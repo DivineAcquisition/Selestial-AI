@@ -24,6 +24,8 @@
  * POST /webhooks/google/calendar  Calendar push notifications, checked against each channel's own secret token.
  * POST /webhooks/google/pubsub    Gmail and Business Profile notifications through Pub/Sub, with Google's signed OIDC token.
  * POST /webhooks/google/leads     Google Ads lead form leads, with the company's lead key.
+ * POST /webhooks/pay-release-test  the test payout provider's events (development only). Refused unless
+ *                               PAY_RELEASE_TEST_ADAPTER is "on" and signed with PAY_RELEASE_TEST_WEBHOOK_SECRET.
  * POST /notify/unsubscribe       a mail program's own Unsubscribe button on a notice (List-Unsubscribe-Post), with the signed token.
  * GET  /notify/unsubscribe       the same address opened in a browser: sent on to the app's page, which asks first.
  * POST /prospector/unsubscribe   the Unsubscribe button on a Prospector email (List-Unsubscribe-Post), with the thread's key.
@@ -48,6 +50,7 @@ import { retentionInvoiceOf } from "./lib/billing/retention";
 import { parseCalEvent, verifyCalSignature } from "./lib/demo/booking";
 import { ghlSecretHash, parseGhlEvent } from "./lib/demo/ghl";
 import { iclosedSecretOk, parseIclosedEvent } from "./lib/demo/iclosed";
+import { signatureValid } from "./lib/finance/release";
 import { apiRoute, oauthCallback, oneClickUnsubscribe, providerWebhook, selfCheckRoute, signedFileRoute } from "./lib/builders";
 import { evidenceRequestValid } from "./lib/texting/evidence";
 import { siteOrigin } from "./lib/dispatch/links";
@@ -79,8 +82,14 @@ import { parseInvoiceEvent } from "./lib/billing/lock";
 import { verifySignature } from "./lib/quo/api";
 import { fileRequestValid as supportFileRequestValid, opensInline } from "./lib/support/attachments";
 import { fileResponse } from "./lib/files/intake";
+import { checkRoute as checkSandboxAi, recordRoute as recordSandboxAi } from "./sandboxAi";
 
 const http = httpRouter();
+
+// The sandbox's live-AI budget, asked by the backend's own network door (lib/presenter/sandboxAi.ts). 404 on every
+// other backend and without SANDBOX_AI_SECRET.
+http.route({ path: "/sandbox/ai/check", method: "POST", handler: checkSandboxAi });
+http.route({ path: "/sandbox/ai/record", method: "POST", handler: recordSandboxAi });
 
 http.route({
   path: "/webhooks/resend",
@@ -112,6 +121,27 @@ const unsubscribeRoute = oneClickUnsubscribe({
     await ctx.runMutation(internal.notifications.oneClick, { token });
   },
   page: (token) => `${siteOrigin()}/n/unsubscribe#${token}`,
+});
+// Team Pay's test payout provider (convex/payRelease.ts). No live provider exists; see that file.
+// Refused unless PAY_RELEASE_TEST_ADAPTER is "on" and the body is signed with PAY_RELEASE_TEST_WEBHOOK_SECRET.
+http.route({
+  path: "/webhooks/pay-release-test",
+  method: "POST",
+  handler: providerWebhook({
+    verify: async (request, body) =>
+      process.env.PAY_RELEASE_TEST_ADAPTER === "on" && (await signatureValid(process.env.PAY_RELEASE_TEST_WEBHOOK_SECRET, body, request.headers.get("x-selestial-test-signature"))),
+    handler: async (ctx, body) => {
+      let parsed: { id?: unknown; type?: unknown; operationKey?: unknown };
+      try {
+        parsed = JSON.parse(body);
+      } catch {
+        return 400;
+      }
+      if (typeof parsed.id !== "string" || typeof parsed.type !== "string" || typeof parsed.operationKey !== "string") return 400;
+      // Applied once per event id, in order, and only to the company that owns the payout.
+      await ctx.runMutation(internal.payRelease.applyProviderEvent, { eventId: parsed.id, type: parsed.type, operationKey: parsed.operationKey });
+    },
+  }),
 });
 http.route({ path: "/notify/unsubscribe", method: "POST", handler: unsubscribeRoute });
 http.route({ path: "/notify/unsubscribe", method: "GET", handler: unsubscribeRoute });
@@ -743,6 +773,16 @@ http.route({
   path: "/oauth/meta/callback",
   method: "GET",
   handler: oauthCallback({ handler: (ctx, params) => ctx.runAction(internal.marketingMeta.callback, { state: params.get("state"), code: params.get("code"), error: params.get("error") }) }),
+});
+
+/**
+ * Meta publishing for Marketing: the Owner's browser back from Meta's publishing consent, on its own path so it is
+ * never confused with the read-only reporting sign-in. Nothing is connected here (convex/marketingPublishing.ts).
+ */
+http.route({
+  path: "/oauth/meta/pages/callback",
+  method: "GET",
+  handler: oauthCallback({ handler: (ctx, params) => ctx.runAction(internal.marketingPublishing.callback, { state: params.get("state"), code: params.get("code"), error: params.get("error") }) }),
 });
 
 /** Calendar push: the channel id and token are checked against the stored channel; anything else is ignored. */

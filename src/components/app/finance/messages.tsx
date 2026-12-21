@@ -51,8 +51,9 @@ export function ReadyForYou({ onReview, onOpenInvoice }: { onReview: () => void;
   const sendable = ready.filter((d) => d.canSend?.ok);
   return (
     <section aria-labelledby="ready-title" className="rounded-2xl border border-border bg-card">
-      <header className="flex items-start gap-2.5 border-b border-border px-4 py-3.5 sm:px-5">
-        <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-brand-400 to-brand-600 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.3)]">
+      {/* The rule under the header only when something sits below it; an empty rail is the header alone. */}
+      <header className={cn("flex items-start gap-2.5 px-4 py-3.5 sm:px-5", (ready.length > 0 || queue.recent.length > 0) && "border-b border-border")}>
+        <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-brand-soft text-brand-pressed">
           <Sparkles className="size-4" aria-hidden />
         </span>
         <div className="min-w-0 flex-1">
@@ -105,7 +106,7 @@ export function ReadyForYou({ onReview, onOpenInvoice }: { onReview: () => void;
         </>
       ) : null}
       {queue.recent.length ? (
-        <div className="border-t border-border px-4 py-3 sm:px-5">
+        <div className={cn("px-4 py-3 sm:px-5", ready.length > 0 && "border-t border-border")}>
           <p className={eyebrow}>Sent recently</p>
           <ul className="mt-2 grid gap-1.5">
             {queue.recent.slice(0, 4).map((row) => (
@@ -230,7 +231,7 @@ function ReviewBody({ onOpenInvoice }: { onOpenInvoice: (id: Id<"invoices">) => 
       {!queue ? (
         <Skeleton className="h-64 rounded-2xl" />
       ) : queue.waiting.length === 0 ? (
-        <EmptyState inline icon={CheckCircle2} title="Nothing waiting" detail="Selestial will prepare reminders as invoices come due. You can also prepare one from any invoice." />
+        <EmptyState caughtUp inline icon={CheckCircle2} title="Nothing waiting" detail="Selestial will prepare reminders as invoices come due. You can also prepare one from any invoice." />
       ) : (
         queue.waiting.map((draft) => <DraftCard key={draft.id} draft={draft} onOpenInvoice={onOpenInvoice} />)
       )}

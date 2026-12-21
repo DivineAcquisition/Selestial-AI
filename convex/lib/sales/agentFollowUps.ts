@@ -21,6 +21,7 @@ import { workflowsOn } from "../dispatch/coverRule";
 import { businessSettingsOf } from "../settings/business";
 import type { FollowUpPurpose } from "./agentSchema";
 import { currentQuote, isOpen, type Opp } from "./agentOpportunity";
+import { reminderProblem } from "./decide";
 import { quoteRuleFor, stepDueAt } from "./quoteRule";
 import type { QuotePin } from "./quoteSteps";
 import { salesSettings } from "./settings";
@@ -130,27 +131,18 @@ export async function stopFollowUps(ctx: MutationCtx, opportunity: Pick<Doc<"sal
  * conversation and the opportunity as they are at that moment, never as they were when it was planned.
  */
 export async function dueProblem(ctx: Ctx, opportunity: Opp, followUp: Doc<"salesFollowUps">): Promise<string | null> {
-  const stage = opportunity.agent.stage;
-  if (opportunity.agent.takeover) return "A person took over the conversation.";
-  if (stage === "won") return "The booking was confirmed.";
-  if (stage === "closed_lost") return "The opportunity was closed.";
-  if ((opportunity.lastInboundAt ?? 0) > (followUp.basis.lastInboundAt ?? 0)) return "The customer replied after this reminder was planned.";
-  if (opportunity.agent.next?.by === "owner") return "The opportunity is waiting on a person's decision.";
-  const purpose = followUp.purpose;
-  if (purpose === "requested_date" || purpose === "deferred") return stage === "deferred" ? null : "The opportunity was picked back up before the date.";
-  if (!isOpen(stage)) return "The opportunity is no longer open.";
-  // The reminder about booking details after the quote was accepted (it names that quote) goes while the booking is
-  // pending; the agent reads what is still missing when it runs (platform review P2-031: it was always stopped).
-  const bookingDetails = stage === "booking_pending" && followUp.basis.quoteId !== undefined;
-  if (purpose === "missing_info" && stage !== "new" && stage !== "qualifying" && !bookingDetails) return "The missing details arrived.";
-  if (purpose === "quote") {
-    const quote = await currentQuote(ctx, opportunity);
-    if (stage !== "quote_sent" || !quote || quote.status !== "sent") return "The quote is no longer waiting on the customer.";
-    if (followUp.basis.quoteId !== undefined && quote._id !== followUp.basis.quoteId) return "The quote was revised after this reminder was planned.";
-    if (quote.expiresAt <= Date.now()) return "The quote expired.";
-  }
-  if ((purpose === "agreement" || purpose === "deposit") && stage !== "booking_pending") return "The booking step is no longer waiting.";
-  return null;
+  // The quote is read only for a quote reminder, as before; the decision itself is lib/sales/decide.ts, shared with replay.
+  const quote = followUp.purpose === "quote" ? await currentQuote(ctx, opportunity) : null;
+  return reminderProblem({
+    stage: opportunity.agent.stage,
+    takeover: Boolean(opportunity.agent.takeover),
+    nextBy: opportunity.agent.next?.by ?? null,
+    lastInboundAt: opportunity.lastInboundAt ?? null,
+    open: isOpen(opportunity.agent.stage),
+    followUp: { purpose: followUp.purpose, basis: { lastInboundAt: followUp.basis.lastInboundAt, ...(followUp.basis.quoteId !== undefined ? { quoteId: followUp.basis.quoteId } : {}) } },
+    quote: quote ? { id: quote._id, status: quote.status, expiresAt: quote.expiresAt } : null,
+    now: Date.now(),
+  });
 }
 
 export async function ownedFollowUp(ctx: Ctx, companyId: Id<"companies">, followUpId: Id<"salesFollowUps">): Promise<Doc<"salesFollowUps"> | null> {

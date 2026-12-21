@@ -484,7 +484,7 @@ function Domains({ view, owner }: { view: Overview; owner: boolean }) {
               <TextInput value={domain} onChange={(event) => setDomain(event.target.value)} placeholder="yourcompany.com" />
             </Field>
             <Field label="Used for">
-              <select className="block min-h-10 w-full rounded-lg border border-border bg-card px-3 text-sm text-strong" value={team} onChange={(event) => setTeam(event.target.value as Team)}>
+              <select className="block min-h-10 w-full rounded-lg border border-field bg-card px-3 text-sm text-strong" value={team} onChange={(event) => setTeam(event.target.value as Team)}>
                 <option value="hiring">Hiring</option>
                 <option value="team">Everything else</option>
               </select>
