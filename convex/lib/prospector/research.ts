@@ -15,8 +15,8 @@ const ROBOT_NAMES = ["selestialprospector", "*"];
 
 type Rule = { allow: boolean; path: string };
 
-/** The rules that apply to Prospector: its own group if there is one, otherwise "*". */
-export function robotsRules(text: string): Rule[] {
+/** The rules that apply to Prospector (or the reader named): its own group if there is one, otherwise "*". */
+export function robotsRules(text: string, names: readonly string[] = ROBOT_NAMES): Rule[] {
   const groups: { agents: string[]; rules: Rule[] }[] = [];
   let current: { agents: string[]; rules: Rule[] } | null = null;
   let lastWasAgent = false;
@@ -39,7 +39,7 @@ export function robotsRules(text: string): Rule[] {
       current.rules.push({ allow: key === "allow", path: value });
     } else lastWasAgent = false;
   }
-  for (const name of ROBOT_NAMES) {
+  for (const name of names) {
     const group = groups.find((g) => g.agents.some((agent) => agent === name || (name !== "*" && agent.startsWith(name))));
     if (group) return group.rules;
   }

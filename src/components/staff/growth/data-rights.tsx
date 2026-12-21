@@ -34,6 +34,7 @@ const ERASE_RESULT = {
   started: "Erasure started. Their records are blanked now; their history follows in the background (progress below).",
   resumed: "Erasure resumed. It picks up where it stopped, and anything found since is added.",
   already_erased: "Already erased. Nothing in Growth or Partners still has this address, so nothing changed.",
+  calls_erased: "The messages, replies and research around their booked sales calls were deleted. Nothing else in Growth or Partners has this address.",
   nothing_found: "Nothing in Growth or Partners has this address, so there was nothing to erase and nothing was kept.",
 } as const;
 
