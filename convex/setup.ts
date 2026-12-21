@@ -19,6 +19,9 @@ import { AGENT_IDS, isFullPlan, PLANS, type AgentId } from "./lib/billing/catalo
 import { accessContextFor, eligiblePlanFor, entitlementsOf } from "./lib/billing/entitlements";
 import { buildable, outcomeAccess, outcomeOf, selectable, OUTCOMES, type OutcomeAccess } from "./lib/setup/outcomes";
 import { fulfilledOf, resolveOutcomes } from "./lib/activation/outcomes";
+import { planToActivate, previewFor } from "./lib/setup/preview";
+import { startPlanChangeFor } from "./billing";
+import { roleOf } from "./lib/roles";
 import { MAX_TASKS } from "./lib/activation/plan";
 import { CATEGORY_CHOICES, FACTS, factsOf, isFactKey, stateFact } from "./lib/setup/facts";
 import { checkedNeed } from "./hiringNeeds";
@@ -404,6 +407,9 @@ export const build = ownerMutation({
         ...(started.kind === "empty" ? { activationNote: "No agent work was needed for this outcome yet." } : {}),
         updatedAt: now,
       },
+      // The preview turns into real drafts once: the first build after it records the conversion; later builds only
+      // add new work to the same batch (above), so a second tab, a refresh or a late checkout return never doubles it.
+      ...(fresh.preview && fresh.preview.convertedAt === undefined ? { preview: { ...fresh.preview, convertedAt: now, ...(activationId ? { activationId } : {}) } } : {}),
       milestones: {
         ...fresh.milestones,
         ...(fresh.milestones.contextConfirmedAt === undefined ? { contextConfirmedAt: now } : {}),
@@ -777,5 +783,79 @@ export const prepareHiringBrief = ownerMutation({
     await recordEvent(ctx, { companyId: ctx.companyId, type: "hiring_need.prepared", actor: byMember(ctx), subject: { table: "hiringNeeds", id: needId } });
     await markPrepared(ctx, setup, { hiringNeedId: needId });
     return { needId, already: false };
+  },
+});
+
+// ── Preview and plan (Phase 3: docs/setup/multi-agent-onboarding.md) ─────────────────────────────────────────────
+// What the team can prepare, shown before anything is built and before any plan is bought. Made from confirmed
+// answers by fixed templates (lib/setup/preview.ts): no model, no paid call, no business record, nothing sent.
+
+/** How long a preview is offered as current before it is shown again from the latest answers. */
+const PREVIEW_DAYS = 14;
+
+/** The private preview for this setup, and the plan to activate first, if the verified plan doesn't open the first outcome. */
+export const preview = companyQuery({
+  args: {},
+  handler: async (ctx) => {
+    // The Owner's answers (pay, how a role is engaged) are theirs: other members see nothing here.
+    if (roleOf(ctx.member.role) !== "owner") return null;
+    const setup = await setupOf(ctx, ctx.companyId);
+    if (!setup?.priority) return null;
+    const { known } = await knownOf(ctx, ctx.company, setup);
+    const { access } = await scopeOf(ctx, ctx.company);
+    const content = previewFor({ company: ctx.company.name, priority: setup.priority, secondary: setup.secondary, answers: known.answers, facts: known.facts, access });
+    const activate = planToActivate(access, setup.priority);
+    const record = setup.preview && setup.preview.revision === setup.revision && setup.preview.expiresAt > Date.now() ? setup.preview : null;
+    return {
+      ...content,
+      /** A plan anyone can buy today that opens the first outcome; null when the verified plan already does. */
+      activate,
+      /** Whether Build can run now: the verified plan opens the first outcome and its agent isn't paused. */
+      ready: buildable(access, setup.priority),
+      /** Converted into real drafts already (a build ran after it). */
+      converted: setup.preview?.convertedAt !== undefined,
+      current: record !== null,
+    };
+  },
+});
+
+/**
+ * The Owner saw the preview for this revision of their answers. Recorded once per revision, with when it stops being
+ * offered as current; recording it again for the same revision changes nothing.
+ */
+export const openPreview = ownerMutation({
+  args: {},
+  handler: async (ctx) => {
+    const setup = await setupOf(ctx, ctx.companyId);
+    if (!setup?.priority) return null;
+    const now = Date.now();
+    if (setup.preview && setup.preview.revision === setup.revision && setup.preview.expiresAt > now && setup.preview.convertedAt === undefined) return setup.preview.revision;
+    if (setup.preview?.convertedAt !== undefined && setup.preview.revision === setup.revision) return setup.preview.revision;
+    const { access } = await scopeOf(ctx, ctx.company);
+    const plan = planToActivate(access, setup.priority);
+    await ctx.db.patch(setup._id, { preview: { revision: setup.revision, createdAt: now, expiresAt: now + PREVIEW_DAYS * 24 * 60 * 60 * 1000, ...(plan ? { plan: plan.id } : {}) }, updatedAt: now });
+    await recordEvent(ctx, { companyId: ctx.companyId, type: "setup.preview_opened", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId }, data: { outcome: setup.priority, plan: plan?.id ?? null } });
+    return setup.revision;
+  },
+});
+
+/**
+ * Starts the plan the preview needs, from setup: the same plan purchase as Plan & Usage (billing.startPlanChange: the
+ * real price, offer, card check and every rule), returning to setup. Refused when the verified plan already opens the
+ * first outcome, so an entitled Owner is never asked to pay, or to verify a card, again.
+ */
+export const startPlan = ownerMutation({
+  args: {},
+  handler: async (ctx): Promise<Id<"billingIntents">> => {
+    const setup = await setupOf(ctx, ctx.companyId);
+    if (!setup?.priority) throw userError("Choose what you'd like Selestial to help with first.");
+    const { access } = await scopeOf(ctx, ctx.company);
+    if (buildable(access, setup.priority)) throw userError("Your plan already includes this. Build your workspace.");
+    const plan = planToActivate(access, setup.priority);
+    if (!plan || (plan.id !== "essentials" && plan.id !== "operate" && plan.id !== "expand")) throw userError("No plan you can choose today includes this. Choose another outcome to start with.");
+    const intentId = await startPlanChangeFor(ctx, { plan: plan.id, from: "setup" });
+    const fresh = (await ctx.db.get(setup._id))!;
+    await ctx.db.patch(setup._id, { preview: { ...(fresh.preview ?? { revision: fresh.revision, createdAt: Date.now(), expiresAt: Date.now() + PREVIEW_DAYS * 24 * 60 * 60 * 1000 }), plan: plan.id, intentId }, updatedAt: Date.now() });
+    return intentId;
   },
 });

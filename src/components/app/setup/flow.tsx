@@ -35,7 +35,10 @@ import type { Priority } from "../../../../convex/lib/setup/schema";
 import { STATUS_WORDS, useAutosave, type Patch } from "./autosave";
 import { compareRows } from "./compare";
 import { ResultPanel } from "./build-panel";
-import { BuildStep, ContextStep, contextBlocked, contextNeeded, EssentialsStep, OutcomeStep, StepHeading, type Form } from "./steps";
+import { BuildStep, ContextStep, contextBlocked, contextNeeded, EssentialsStep, OutcomeStep, PlanStep, StepHeading, TeamPreviewPanel, type Form } from "./steps";
+import { IntentDialog } from "@/components/app/settings/billing";
+import { useConfirmationPolling } from "@/components/app/billing/use-billing-refresh";
+import type { Id } from "../../../../convex/_generated/dataModel";
 import { dropFirstRequest, readFirstRequest } from "@/lib/app/first-request";
 
 type View = FunctionReturnType<typeof api.setup.state>;
@@ -132,6 +135,20 @@ function Flow({ view, setup, onReload }: { view: View; setup: Setup; onReload: (
   const handoff = useMutation(api.setup.handoff);
   const questions = useQuery(api.setup.questions, { companyId });
   const status = useQuery(api.setup.buildStatus, { companyId });
+  const teamPreview = useQuery(api.setup.preview, { companyId });
+  const openPreview = useMutation(api.setup.openPreview);
+  const startPlan = useMutation(api.setup.startPlan);
+  const [intentId, setIntentId] = useState<Id<"billingIntents"> | null>(null);
+  // Back from a payment page: the return proves nothing, so setup waits for billing to confirm, then builds once.
+  const [returnedFromCheckout] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("checkout") === "returned");
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("checkout") !== "returned") return;
+    for (const key of ["checkout", "billing", "purchase", "company"]) params.delete(key);
+    const rest = params.toString();
+    window.history.replaceState(null, "", `${window.location.pathname}${rest ? `?${rest}` : ""}`);
+  }, []);
+  const confirming = useConfirmationPolling(companyId, returnedFromCheckout && teamPreview?.ready === false);
 
   // A link can open a stage directly ("Return to setup", Home); otherwise setup resumes where it was.
   const [stepId, setStepId] = useState<StageId>(() => {
@@ -230,6 +247,14 @@ function Flow({ view, setup, onReload }: { view: View; setup: Setup; onReload: (
     document.getElementById("step-heading")?.focus();
   }, [stepId]);
 
+  // The preview is recorded once per revision of the answers when the Owner reaches it (setup.openPreview).
+  const previewSeen = useRef<number | null>(null);
+  useEffect(() => {
+    if (stepId !== "build" || status?.started || !teamPreview || previewSeen.current === setup.revision) return;
+    previewSeen.current = setup.revision;
+    quietly(openPreview({ companyId }), "setup.openPreview");
+  }, [stepId, status?.started, teamPreview, setup.revision, openPreview, companyId, quietly]);
+
   const records = questions?.records ?? null;
   const index = ORDER.indexOf(stepId);
   const info = PRIORITY_INFO.find((item) => item.id === form.priority);
@@ -240,6 +265,49 @@ function Flow({ view, setup, onReload }: { view: View; setup: Setup; onReload: (
     const ok = await autosave.flush({ step: to, ...extra, ...(outcomePatch ? { patch: outcomePatch } : {}) });
     if (ok) setStepId(to);
     return ok;
+  }
+
+  // After a plan started from setup is verified, the build runs once by itself (a second tab finds it built).
+  const activatedKey = `selestial:setup-activated:${companyId}`;
+  const autoBuilt = useRef(false);
+  useEffect(() => {
+    if (autoBuilt.current || status === undefined || status?.started || teamPreview?.ready !== true) return;
+    let pending = false;
+    try {
+      pending = window.sessionStorage.getItem(activatedKey) !== null;
+    } catch {
+      pending = returnedFromCheckout;
+    }
+    if (!pending && !returnedFromCheckout) return;
+    autoBuilt.current = true;
+    try {
+      window.sessionStorage.removeItem(activatedKey);
+    } catch {
+      // Nothing to clear.
+    }
+    void startBuild();
+    // startBuild is stable enough for a one-time call; the ref keeps it to one.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status, teamPreview?.ready, returnedFromCheckout, activatedKey]);
+
+  async function activate() {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      if (!(await autosave.flush({ step: "build", confirmContext: true }))) return;
+      const id = await startPlan({ companyId });
+      try {
+        window.sessionStorage.setItem(activatedKey, String(Date.now()));
+      } catch {
+        // Without storage, the return from checkout still builds once (?checkout=returned).
+      }
+      setIntentId(id);
+    } catch (caught) {
+      setError(messageOf(caught));
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function startBuild() {
@@ -440,7 +508,11 @@ function Flow({ view, setup, onReload }: { view: View; setup: Setup; onReload: (
                   ) : null}
                 </>
               ) : (
-                <BuildStep preview={status && !status.started ? status : undefined} outcome={form.priority} />
+                <>
+                  <TeamPreviewPanel preview={teamPreview} onEdit={() => void go(contextNeeded(form.priority, form, records, Boolean(view.prepared.service)) ? "context" : "essentials")} />
+                  {teamPreview?.activate && !teamPreview.ready ? <PlanStep plan={teamPreview.activate} returning={returnedFromCheckout && !confirming.exhausted} /> : null}
+                  {teamPreview?.activate && !teamPreview.ready ? null : <BuildStep preview={status && !status.started ? status : undefined} outcome={form.priority} />}
+                </>
               )
             ) : null}
             {stepId === "result" && form.priority ? (
@@ -499,6 +571,11 @@ function Flow({ view, setup, onReload }: { view: View; setup: Setup; onReload: (
               Open my workspace
               <ArrowRight aria-hidden />
             </Button>
+          ) : stepId === "build" && !built && teamPreview?.activate && !teamPreview.ready ? (
+            <Button variant="primary" size="lg" onClick={() => void activate()} disabled={busy || !form.priority} loading={busy}>
+              Activate {teamPreview.activate.name}
+              <ArrowRight aria-hidden />
+            </Button>
           ) : stepId === "build" && !built ? (
             <Button variant="primary" size="lg" onClick={() => void startBuild()} disabled={busy || !form.priority} loading={busy}>
               <Rocket aria-hidden />
@@ -512,6 +589,8 @@ function Flow({ view, setup, onReload }: { view: View; setup: Setup; onReload: (
           )}
         </div>
       </footer>
+
+      {intentId ? <IntentDialog intentId={intentId} onClose={() => setIntentId(null)} /> : null}
 
       <Modal open={leaving} onClose={() => setLeaving(false)} title="Save and exit setup?" description="Everything you entered is saved.">
         <div className="grid gap-3 text-sm">

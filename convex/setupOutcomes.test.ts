@@ -477,3 +477,115 @@ describe("outcome resolution, without a database", () => {
     ]);
   });
 });
+
+describe("the private preview and the plan step", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+  });
+
+  const baltimore = { "hiring.now": "now", "hiring.role": "residential_cleaner", "hiring.openings": "3", "hiring.engagement": "contractor", "hiring.days": ["weekdays"], "hiring.payBasis": "share", "hiring.payAmount": "45", "hiring.payFrequency": "weekly" };
+
+  /** A new company with no plan where one is required: what a new Owner sees in production. */
+  async function prospect() {
+    vi.stubEnv("AGENT_PLAN_REQUIRED", "on");
+    vi.stubEnv("PLAN_CARD_CHECK", "off");
+    const t = start();
+    const owner = await company(t, "owner-a", "Novara Cleaning");
+    billing.seed(owner.companyId, { plan: null, cardOnFile: false });
+    await sync(t, owner.companyId);
+    let revision = await choose(owner.as, owner.companyId, "recruiter", ["sales"], { "workforce.arrangement": ["employees", "contractors"] });
+    ({ revision } = await owner.as.mutation(api.setup.save, { companyId: owner.companyId, expectedRevision: revision, step: "build", answers: baltimore }));
+    return { t, ...owner, revision };
+  }
+
+  it("Baltimore: a private preview of the role, application and contractor agreement, and a commercial quote request, before any plan", async () => {
+    const { t, as, companyId } = await prospect();
+    const preview = (await as.query(api.setup.preview, { companyId }))!;
+    expect(preview.primary).toMatchObject({ outcome: "recruiter", label: "Preview", title: "Residential cleaner · 3 openings" });
+    const text = JSON.stringify(preview);
+    expect(text).toContain("Independent contractor agreement: Residential cleaner");
+    expect(text).toContain("Pay: 45% of the job price, paid weekly");
+    expect(text).toContain("Weekdays");
+    expect(text).not.toMatch(/Example/);
+    // Only company decisions: no start date (a per-hire detail), and employee or contractor is already chosen.
+    expect(preview.primary?.decisions).toEqual(["Which state's law governs the agreement"]);
+    // The commercial quote request gets its own short preview beside the hiring one.
+    expect(preview.others.find((row) => row.outcome === "sales")).toMatchObject({ state: "prepared", line: expect.stringMatching(/^Preview: quote request form asking for .*business name and type of space; a walkthrough time, or a quote by email\. Prices stay yours to approve\.$/) });
+    // The plan the preview needs, named from the plan on sale; nothing can be built yet.
+    expect(preview.activate).toMatchObject({ id: "operate", name: "Operate" });
+    expect(preview.ready).toBe(false);
+    // Nothing was created: no role, no agreement, no service, no message.
+    for (const table of ["hiringNeeds", "agreements", "services", "activations"] as const) expect((await t.run((ctx) => ctx.db.query(table).collect())).filter((row) => row.companyId === companyId), table).toEqual([]);
+    // Only Selestial's own notices to members (the welcome), never a message to an applicant or customer.
+    expect((await t.run((ctx) => ctx.db.query("messages").collect())).filter((row) => row.companyId === companyId && row.purpose !== "member_notice")).toEqual([]);
+  });
+
+  it("keeps the preview on the setup through checkout and turns it into drafts once, after the plan is verified", async () => {
+    const { t, as, companyId } = await prospect();
+    await as.mutation(api.setup.openPreview, { companyId });
+    expect(await refusal(as.mutation(api.setup.build, { companyId }))).toMatch(/needs Operate/);
+    const intentId = await as.mutation(api.setup.startPlan, { companyId });
+    const intent = (await t.run((ctx) => ctx.db.get(intentId)))!;
+    // The same plan purchase as Plan & Usage, returning to setup.
+    expect(intent).toMatchObject({ kind: "plan_change", planId: "operate", returnTo: "setup" });
+    let setup = (await t.run((ctx) => ctx.db.query("companySetups").collect())).find((row) => row.companyId === companyId)!;
+    expect(setup.preview).toMatchObject({ plan: "operate", intentId });
+    // Billing verifies the plan (a return from checkout alone proves nothing).
+    billing.seed(companyId, { plan: "operate", grant: 1000 });
+    await sync(t, companyId);
+    const ready = (await as.query(api.setup.preview, { companyId }))!;
+    expect(ready).toMatchObject({ ready: true, activate: null });
+    // An entitled Owner is never sent to buy again.
+    expect(await refusal(as.mutation(api.setup.startPlan, { companyId }))).toMatch(/already includes this/);
+    await as.mutation(api.setup.build, { companyId });
+    await drain(t);
+    setup = (await t.run((ctx) => ctx.db.query("companySetups").collect())).find((row) => row.companyId === companyId)!;
+    const converted = setup.preview!.convertedAt!;
+    expect(converted).toBeGreaterThan(0);
+    // Two tabs, a refresh or a late return: building again neither converts again nor doubles the drafts.
+    await as.mutation(api.setup.build, { companyId });
+    await drain(t, 3);
+    setup = (await t.run((ctx) => ctx.db.query("companySetups").collect())).find((row) => row.companyId === companyId)!;
+    expect(setup.preview!.convertedAt).toBe(converted);
+    const needs = (await t.run((ctx) => ctx.db.query("hiringNeeds").collect())).filter((row) => row.companyId === companyId);
+    expect(needs).toHaveLength(1);
+    expect(needs[0]).toMatchObject({ status: "draft", title: "Residential cleaner", openings: 3, engagement: "contractor" });
+    // Nothing reached an applicant or a customer.
+    const outbound = (await t.run((ctx) => ctx.db.query("messages").collect())).filter((row) => row.companyId === companyId && row.purpose !== "member_notice");
+    expect(outbound).toEqual([]);
+  });
+
+  it("shows the preview only to the Owner", async () => {
+    const { t, as, companyId } = await prospect();
+    const { addMember } = await import("../tests/harness");
+    const manager = await addMember(t, as, companyId, "manager-1", "manager");
+    expect(await manager.query(api.setup.preview, { companyId })).toBeNull();
+  });
+});
+
+describe("the preview without a database", () => {
+  const operate = outcomeAccess(AGENT_IDS.map((agent) => agentAccessFor({ plan: "operate" }, agent)), []);
+
+  it("leaves employee or contractor as a decision, never a default, and never shows a price", async () => {
+    const { previewFor } = await import("./lib/setup/preview");
+    const undecided = previewFor({ company: "Novara Cleaning", priority: "recruiter", secondary: ["marketing"], answers: { "hiring.openings": "2", "hiring.engagement": "undecided" }, facts: { "workforce.arrangement": ["employees", "contractors"] }, access: operate });
+    const text = JSON.stringify(undecided);
+    expect(text).toContain("Employee or contractor: your decision");
+    expect(text).not.toMatch(/Independent contractor agreement|Employee offer letter/);
+    expect(undecided.primary?.decisions).toEqual(expect.arrayContaining(["Employee or independent contractor, for this role", "How this role is paid, and how much"]));
+    expect(undecided.others.find((row) => row.outcome === "marketing")).toMatchObject({ state: "set_up_later" });
+    const sales = previewFor({ company: "Novara Cleaning", priority: "sales", secondary: [], answers: {}, facts: { "services.categories": ["commercial"] }, access: operate });
+    expect(sales.primary?.title).toBe("Commercial quote request");
+    expect(JSON.stringify(sales)).not.toMatch(/\$\d/);
+  });
+
+  it("returns to setup, for the company the purchase was for", async () => {
+    const { purchaseReturnUrl } = await import("./lib/billing/returns");
+    expect(purchaseReturnUrl("https://app.selestial.io", "setup", "intent_1", "company_1")).toBe("https://app.selestial.io/app/setup?billing=returned&purchase=intent_1&checkout=returned&company=company_1");
+  });
+});

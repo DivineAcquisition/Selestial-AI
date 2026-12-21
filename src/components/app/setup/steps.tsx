@@ -719,6 +719,104 @@ type Preview = Extract<NonNullable<FunctionReturnType<typeof api.setup.buildStat
 
 const KIND_WORDS: Record<string, string> = { services: "Service drafts", booking: "Booking form preview", agreements: "Agreement drafts", standards: "Job standards" };
 
+type TeamPreview = NonNullable<FunctionReturnType<typeof api.setup.preview>>;
+
+const OTHER_WORDS: Record<TeamPreview["others"][number]["state"], string> = { prepared: "Prepared with your build", set_up_later: "Set up later", needs_plan: "Needs a plan", paused: "Paused" };
+
+/**
+ * Screen 5, "Here's what your team can prepare": the first outcome's private preview, made from the Owner's own
+ * answers (labeled Preview, never Example), with the decisions still open and an Edit details action; the other
+ * chosen outcomes in a compact list. Nothing here is a record, a published page or a sent message.
+ */
+export function TeamPreviewPanel({ preview, onEdit }: { preview: TeamPreview | null | undefined; onEdit: () => void }) {
+  if (preview === undefined) return <Skeleton className="h-64 rounded-2xl" />;
+  if (!preview) return null;
+  const { primary, others } = preview;
+  return (
+    <section className="grid gap-3" aria-labelledby="team-preview">
+      <h2 id="team-preview" className="text-base font-semibold text-strong">
+        Here’s what your team can prepare
+      </h2>
+      {primary ? (
+        <article className="grid gap-4 rounded-2xl border border-brand-500/30 bg-[#fbfaff] p-4 sm:p-5">
+          <header className="flex flex-wrap items-start gap-3">
+            <AgentAvatar agent={OUTCOME_AGENT[primary.outcome]} size="sm" />
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-medium text-muted-foreground">{OUTCOMES[primary.outcome].title}</p>
+              <h3 className="text-lg font-semibold text-strong">{primary.title}</h3>
+            </div>
+            <span className="rounded-full bg-[#eee8ff] px-2.5 py-1 text-xs font-semibold text-[#5126c7]">{primary.label}</span>
+          </header>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {primary.sections.map((section) => (
+              <div key={section.heading} className="rounded-xl border border-border bg-white px-3.5 py-3">
+                <h4 className="text-xs font-semibold text-muted-foreground">{section.heading}</h4>
+                <ul className="mt-1.5 grid gap-1 text-sm text-strong">
+                  {section.lines.map((line) => (
+                    <li key={line}>{line}</li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+          {primary.decisions.length ? (
+            <div className="rounded-xl bg-amber-50 px-3.5 py-3 text-sm">
+              <p className="font-medium text-strong">{primary.decisions.length === 1 ? "1 decision for you" : `${primary.decisions.length} decisions for you`}</p>
+              <ul className="mt-1 grid gap-0.5 text-muted-foreground">
+                {primary.decisions.map((item) => (
+                  <li key={item}>{item}</li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs text-muted-foreground">{primary.after}</p>
+            <Button variant="outline" size="sm" onClick={onEdit}>
+              <PenLine aria-hidden />
+              Edit details
+            </Button>
+          </div>
+        </article>
+      ) : null}
+      {others.length ? (
+        <ul className="grid gap-1.5" aria-label="Your other choices">
+          {others.map((row) => (
+            <li key={row.outcome} className="flex items-start gap-3 rounded-xl border border-border bg-white px-3.5 py-2.5 text-sm">
+              <AgentAvatar agent={OUTCOME_AGENT[row.outcome]} size="xs" />
+              <span className="min-w-0">
+                <span className="block font-medium text-strong">
+                  {row.title} <span className="text-xs font-normal text-muted-foreground">· {OTHER_WORDS[row.state]}</span>
+                </span>
+                <span className="block text-xs text-muted-foreground">{row.line}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </section>
+  );
+}
+
+/**
+ * The plan step, shown only when the verified plan doesn't open the first outcome: which plan, and that the next
+ * dialog is the real purchase (price, taxes, renewal, credits and any card check, from billing). An Owner whose plan
+ * already includes it never sees this, and is never asked to verify a card again.
+ */
+export function PlanStep({ plan, returning }: { plan: { name: string; monthlyCents: number | null }; returning: boolean }) {
+  return (
+    <section className="grid gap-1.5 rounded-2xl border border-border bg-white px-4 py-3.5 text-sm" aria-labelledby="plan-step">
+      <h2 id="plan-step" className="font-semibold text-strong">
+        {returning ? `Confirming ${plan.name}…` : `Activate ${plan.name} to build this`}
+      </h2>
+      <p className="text-muted-foreground">
+        {returning
+          ? "Billing is confirming your plan. Your preview and answers are saved; this page continues once it's confirmed."
+          : `Next you'll see ${plan.name}'s price${plan.monthlyCents ? ` (${(plan.monthlyCents / 100).toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 })} a month before any offer)` : ""}, taxes, what's due today, when it renews, its included credits, and how you'll pay, before you agree to anything. A temporary $1 card check may be held and released; it is never charged.`}
+      </p>
+    </section>
+  );
+}
+
 export function BuildStep({ preview, outcome }: { preview: Preview | null | undefined; outcome: Priority }) {
   if (!preview) return <Skeleton className="h-48 rounded-2xl" />;
   const items = [...preview.configure.map((kind) => ({ key: kind, agent: "sales" as AgentId, title: KIND_WORDS[kind] ?? kind, note: null as string | null })), ...preview.tasks.map((task) => ({ key: task.template, agent: task.agent as AgentId, title: task.title, note: task.startsBlocked ? task.blocker : null }))];

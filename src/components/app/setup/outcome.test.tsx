@@ -42,3 +42,29 @@ describe("Setup: what you want help with", () => {
     expect(page).toContain("set up the rest later");
   });
 });
+
+describe("Setup: here's what your team can prepare", () => {
+  it("shows the Owner's own preview, labeled Preview, with decisions and the plan to activate", async () => {
+    const { TeamPreviewPanel, PlanStep } = await import("./steps");
+    const { previewFor } = await import("../../../../convex/lib/setup/preview");
+    const access = accessOn("operate");
+    const content = previewFor({ company: "Novara Cleaning", priority: "recruiter", secondary: ["sales", "quality"], answers: { "hiring.role": "residential_cleaner", "hiring.openings": "3", "hiring.engagement": "contractor", "hiring.days": ["weekdays"], "hiring.payBasis": "share", "hiring.payAmount": "45", "hiring.payFrequency": "weekly" }, facts: { "company.location": "Baltimore, MD", "services.categories": ["residential", "commercial"] }, access });
+    const page = renderToStaticMarkup(
+      <>
+        <TeamPreviewPanel preview={{ ...content, activate: { id: "operate", name: "Operate", monthlyCents: 34900 }, ready: false, converted: false, current: true }} onEdit={() => undefined} />
+        <PlanStep plan={{ name: "Operate", monthlyCents: 34900 }} returning={false} />
+      </>,
+    );
+    if (process.env.VISUAL_OUT) writeFileSync(`${process.env.VISUAL_OUT}/setup-preview.html`, page);
+    expect(page).toContain("Here’s what your team can prepare");
+    expect(page).toContain(">Preview<");
+    expect(page).not.toContain("Example");
+    expect(page).toContain("Independent contractor agreement: Residential cleaner");
+    expect(page).toContain("Pay: 45% of the job price, paid weekly");
+    expect(page).toContain("1 decision for you");
+    expect(page).toContain("Check completed cleans");
+    expect(page).toContain("Activate Operate to build this");
+    expect(page).toContain("$349 a month before any offer");
+    expect(page).toContain("never charged");
+  });
+});
