@@ -302,10 +302,18 @@ export function agreementGaps(missing: string[]): { perHire: string[]; decisions
 export async function prepareAgreement(ctx: PrepCtx, row: Doc<"recruiterOnboardings">): Promise<Outcome & { agreementId?: Id<"agreements"> }> {
   const { need } = await roleOfRow(ctx, row);
   if (!need || !need.title) return { state: "needs_info", words: "Waiting for the role", missing: ["Tell us about the role you're hiring for."] };
+  return prepareAgreementFor(ctx, need, row.agreementId ?? null, row.answers);
+}
+
+/**
+ * The agreement draft for one role (prepareAgreement's work, shared with the role list in convex/recruiterRoles.ts).
+ * `agreementId` is the draft this role already has, if any; a draft of another company is never touched.
+ */
+export async function prepareAgreementFor(ctx: PrepCtx, need: Doc<"hiringNeeds">, agreementId: Id<"agreements"> | null, answers: Doc<"recruiterOnboardings">["answers"]): Promise<Outcome & { agreementId?: Id<"agreements"> }> {
   const docType = agreementTypeFor(need.engagement);
-  const terms = agreementTerms(ctx.company, need, row.answers);
-  let agreement = row.agreementId ? await ctx.db.get(row.agreementId) : null;
-  if (agreement && agreement.companyId !== row.companyId) agreement = null;
+  const terms = agreementTerms(ctx.company, need, answers);
+  let agreement = agreementId ? await ctx.db.get(agreementId) : null;
+  if (agreement && agreement.companyId !== need.companyId) agreement = null;
   let kept = false;
   if (agreement && agreement.docType !== docType) {
     // The role changed between contractor and employee. An untouched draft is set aside; an edited one is kept.
@@ -315,7 +323,7 @@ export async function prepareAgreement(ctx: PrepCtx, row: Doc<"recruiterOnboardi
   if (!agreement) {
     const templates = await ctx.db
       .query("agreementTemplates")
-      .withIndex("by_company_doctype", (q) => q.eq("companyId", row.companyId).eq("docType", docType))
+      .withIndex("by_company_doctype", (q) => q.eq("companyId", need.companyId).eq("docType", docType))
       .take(50);
     const template = templates.find((t) => t.docType === docType && t.status === "approved" && t.defaultFor.length > 0) ?? templates.find((t) => t.docType === docType && t.status === "approved");
     const built = template ? await kitFromTemplate(ctx, template) : null;
