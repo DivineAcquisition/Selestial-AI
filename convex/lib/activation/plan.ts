@@ -9,6 +9,7 @@
 import type { Agent } from "../statuses";
 import type { Priority } from "../setup/schema";
 import type { Blocker, TaskState } from "./schema";
+import { engagementFromFacts } from "../recruiter/roleDefinition";
 
 /** The owner's focus in their own terms. Setup's priorities map onto these. */
 export const FOCUS: Record<Priority, { words: string; agent: Agent; lead: string }> = {
@@ -217,7 +218,14 @@ export const TEMPLATES: Record<TemplateId, Template> = {
     ],
     authority: () => ({ action: null, words: "Internal preparation. Opening the role and setting pay are always yours." }),
     estimate: () => NONE,
-    gate: () => null,
+    // A role already on record is kept as it is. Without one, a mixed or unknown workforce is the Owner's to describe,
+    // role by role (lib/recruiter/roleDefinition.ts); saving the roles wakes this (convex/recruiterRoles.ts).
+    // The Owner's choice for this role in setup comes first (roleAsk).
+    gate: (s) => {
+      if (s.recruiter.openNeedId || s.recruiter.draftNeedId) return null;
+      const ask = roleAsk(s);
+      return ask ? { state: "waiting_info" as const, statusLine: "Recruiter needs to know who you're hiring.", blocker: { kind: "information" as const, words: ask, action: { label: "Describe your roles", href: "/app/agents/recruiter/hiring-setup#roles" } } } : null;
+    },
     queuedLine: "Waiting to draft your role.",
   },
   "recruiter.applicant_review": {
@@ -502,3 +510,18 @@ export const NOT_BUILT = [
   { name: "Quality", words: "Inspection checklists are not built as an agent workflow yet." },
   { name: "Business Development", words: "Account research is not built yet." },
 ];
+
+/**
+ * What the Owner must say before the first role can be drafted, or null when what they said is enough. Their choice for
+ * this role in setup (hiring.engagement) comes first; "a subcontractor company" and "I haven't decided" are asked about,
+ * never drafted as either. Otherwise the business-wide facts decide (lib/recruiter/roleDefinition.ts engagementFromFacts):
+ * a mixed workforce describes each role, and is never turned into a single employee vacancy.
+ */
+export function roleAsk(s: Snapshot): string | null {
+  const chosen = s.role?.engagement;
+  if (chosen === "employee" || chosen === "contractor") return null;
+  if (chosen === "subcontractor_company") return "You said this role is filled by a subcontractor company. Tell Recruiter whether it's for employees or independent contractors, so it gets the right application and agreement.";
+  if (chosen === "undecided") return "Choose employee or independent contractor for this role, so it gets the right application and agreement.";
+  const known = engagementFromFacts(s.facts.workforce);
+  return "ask" in known ? known.ask : null;
+}

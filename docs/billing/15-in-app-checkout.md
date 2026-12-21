@@ -265,3 +265,52 @@ Rollback: revert the code but **keep the schema additions** (`convex/lib/billing
 has written `paidAt`, `origin` or a `confirming` messaging row, reverting the schema too would fail the deploy. Older
 code ignores the optional fields. A `confirming` messaging row left behind becomes `paid` at the next sync that matches
 its invoice; check for any that stay `confirming` after a rollback. No data migration is needed in either direction.
+
+## 10. Production fix: purchases stuck at "Checking payment", and the portal link
+
+**What Owners saw after the release.** Open purchases (credit packs and messaging funds) stayed at "Checking
+payment" with a support reference, and "Manage billing in Stripe" opened a Stripe page that did not look like
+Selestial's own billing portal.
+
+**Why purchases stayed at "Checking payment".** A purchase is called paid only when Autumn's own paid invoice for it
+is read back (§4). That evidence never arrived:
+
+- The sync read invoices from Autumn's customer record (`customers.get_or_create`). Autumn includes invoices there
+  only when asked for (`expand: ["invoices"]`), and it never was. With no invoices to match, no purchase could ever
+  be confirmed. Before this release that went unnoticed, because "done" was shown as done without evidence.
+- Only Autumn's invoice list (`invoices.list`) carries the attach `metadata`, the order id the exact match uses.
+- Purchases were matched only for 24 hours, but Billing lists open purchases for 7 days. A purchase whose invoice
+  appeared after a day stayed open for the rest of the week.
+- After the purchase there was one read of Autumn's record. Autumn writes the invoice only after Stripe reports the
+  payment, which can come later than that read.
+
+**The fix.**
+
+| Change | Where |
+|---|---|
+| The sync reads Autumn's invoice list (with order ids) and asks the record for its invoices as a fallback | `convex/lib/billing/reserve.ts`, `convex/lib/billing/autumn.ts` |
+| Purchases are matched for as long as they are listed (7 days) | `convex/billing.ts` (`OPEN_PURCHASE_WINDOW`) |
+| After a purchase is sent, Autumn's record is read again at 1, 3, 10, 30 and 120 minutes, until it is confirmed. These are reads only, and nothing is sent again. | `convex/billing.ts` (`checkPurchase`) |
+| Open purchases read billing again when shown, and offer "Check again" for packs and messaging funds alike | `src/components/app/billing/checkout/provider.tsx` |
+
+None of these changes infers payment. A purchase with no matching paid invoice stays "Checking payment" and keeps
+its support reference. The purchases already stuck close at the next sync once their invoices are read. Opening
+Billing is enough to trigger that sync.
+
+**The portal.** The link went to whatever page Autumn's `billing.open_customer_portal` returned. It now opens Stripe's
+customer billing portal directly. The session is created on Selestial's own Stripe account for the company's verified
+Stripe customer (`POST /v1/billing_portal/sessions`, the same customer the card on file is read from), with the secret
+key whose mode matches the billing environment. Only a `https://billing.stripe.com/` link is followed.
+
+Autumn's portal stays as the fallback in three cases: the Stripe customer isn't known yet, the keys are for the other
+mode, or Stripe refuses. The usual refusal is that no portal configuration has been saved for that mode.
+`STRIPE_PORTAL_CONFIGURATION` (optional, `bpc_…`) names a configuration made in Stripe's dashboard, and both routes
+use it.
+
+What the portal looks like comes from Stripe's own settings on Selestial's account:
+
+- Dashboard → Settings → Billing → Customer portal (the features offered).
+- Settings → Business → Branding (the name, icon and colours).
+
+Tests: `convex/billingOpenPurchases.test.ts`. They use stand-ins that answer as the real APIs do: the record has
+invoices only on `expand`, and only the list carries metadata. No sandbox transaction has been run.

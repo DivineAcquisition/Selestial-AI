@@ -11,7 +11,7 @@
 import { internal } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
 import type { ActionCtx } from "../../_generated/server";
-import { finalizeLock, getOrCreateCustomer, listLedger, lockCredits, type RawLedgerEntry } from "./autumn";
+import { finalizeLock, getOrCreateCustomer, listInvoices, listLedger, lockCredits, type RawLedgerEntry } from "./autumn";
 import { readCard, type CardRead } from "./card";
 import { FREE_CAP_WORDS } from "./catalog";
 import type { Block } from "./schema";
@@ -32,6 +32,9 @@ export async function syncAccount(ctx: ActionCtx, companyId: Id<"companies">): P
     return false;
   }
   const projection = projectCustomer(answer.data, Date.now());
+  // Invoices from Autumn's invoice list, which carries each purchase's order id; the record's own copy only when the list can't be read.
+  const listed = await listInvoices(target.customerId);
+  const invoices = listed.kind === "ok" && Array.isArray(listed.data.list) ? listed.data.list : (answer.data.invoices ?? []);
   // Balance history is optional: Autumn is still rolling it out, so its absence never fails a sync.
   const history = await listLedger(target.customerId);
   const ledger = history.kind === "ok" ? JSON.stringify((history.data.list ?? []).map(ledgerRow)) : undefined;
@@ -43,7 +46,7 @@ export async function syncAccount(ctx: ActionCtx, companyId: Id<"companies">): P
     read = { kind: "unknown" };
   }
   const card = read.kind === "known" ? { card: read.card, ...(read.stripeCustomerId ? { stripeCustomerId: read.stripeCustomerId } : {}) } : {};
-  await ctx.runMutation(internal.billing.storeAccount, { companyId, env: target.env, customerId: target.customerId, projection: JSON.stringify(projection), invoices: JSON.stringify(answer.data.invoices ?? []), ledger, ...card });
+  await ctx.runMutation(internal.billing.storeAccount, { companyId, env: target.env, customerId: target.customerId, projection: JSON.stringify(projection), invoices: JSON.stringify(invoices), ledger, ...card });
   return true;
 }
 

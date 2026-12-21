@@ -285,6 +285,7 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("toolRuns", "Agent tool calls."),
   del("hiringNeeds", "Open roles."),
   del("recruiterSetups", "Recruiter setup workspaces."),
+  del("hiringRoleSets", "The list of roles set up together, and the email about them."),
   del("recruiterSetupChanges", "Changes made through the Recruiter setup workspace."),
   del("configurationPlans", "Setup plans prepared in chat: goals, approvals and progress."),
   del("configurationPlanSteps", "The steps of those plans, with their inputs and results."),

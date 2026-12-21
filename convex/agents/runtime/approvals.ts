@@ -1,8 +1,12 @@
 /**
  * What a person's decision on a runtime proposal sets in motion (called from convex/approvals.ts).
  *
- *   approved: the frozen input is carried out exactly once, after the kill switches, the plan, the input schema and
- *             the tool's own review are checked again at this moment (a STOP that arrived meanwhile still refuses it).
+ *   approved: the frozen input is carried out exactly once, with the same policy the gate applies, read again at this
+ *             moment: the exact tool it was proposed with (its agent, action and risk), the kill switches, both agents'
+ *             pauses and runtime switches, the person, the objective, the plan, a handoff's contract, the action's level
+ *             (an approval satisfies Ask me first once; it never overrides Off, a pause or an unavailable action), what
+ *             the tool needs connected, both agents' daily send caps, the input schema, and the tool's own review with
+ *             the preview, recipient and amount the person saw. A STOP that arrived meanwhile still refuses it.
  *             The idempotency key is the approval's, so approving twice, or a retry, never does it twice.
  *   changed / skipped / expired: it never runs. A skip with a reason is remembered, so the agent learns from it.
  *
@@ -14,18 +18,33 @@ import { agentVerdict } from "../../lib/billing/access";
 import { check, InputError } from "../../lib/chat/fields";
 import { recordEvent, type Actor } from "../../lib/events";
 import { remember } from "../memory/store";
-import { logStep, toolCtx } from "./gate";
+import { actionAuthority, countExecuted, logStep, outsideContract, ownerOf, recipientKey, sendCapReason, stopFor, toolCtx } from "./gate";
+import type { AgentTool } from "./tool";
 import { salesSettings } from "../../lib/sales/settings";
-import { anyToolFor } from "./registry";
+import { anyToolFor, toolFor } from "./registry";
 import { noteDecision } from "./runs";
-import { personStopReason } from "./person";
-import { bumpUsage, forPerson, stopReason } from "./settings";
-import { objectiveStopReason } from "../../lib/objectives/guard";
 
 export type CarriedOut = { ok: boolean; detail: string };
 
 /** Why an approved preview was not carried out: what it would change is no longer what the person saw. */
 export const STALE_APPROVAL = "This was changed after the approval was asked for, so nothing was changed, to keep the newer edits. Ask again to see the new preview.";
+/** Why an approval was not carried out: the person it would reach is not the one the approval was asked for. */
+export const RECIPIENT_CHANGED = "The recipient changed after the approval was asked for, so nothing was sent. Ask again to see who it goes to now.";
+/** Why an approval was not carried out: the tool it names is not the one it was proposed with (a registry change). */
+export const TOOL_CHANGED = "The tool this was proposed with has changed since it was asked for, so nothing was done. Ask again to see it as it is now.";
+
+/**
+ * The tool a proposed step named: the step's tool agent's own tool of that name. A step from before the tool agent was
+ * kept resolves as it always did (the run's own tool, else one it borrows); the caller then checks its action and risk.
+ */
+function proposedTool(run: Doc<"agentRuns">, step: Doc<"agentRunSteps">, name: string): AgentTool | undefined {
+  if (step.toolAgent === undefined) return anyToolFor(run.agent, name);
+  const tool = toolFor(step.toolAgent, name);
+  if (!tool) return undefined;
+  // A shared tool belongs to the run's own agent; another agent's tool must really be that agent's.
+  if (tool.agent === "any") return step.toolAgent === run.agent ? tool : undefined;
+  return tool.agent === step.toolAgent ? tool : undefined;
+}
 
 export function isRuntimeProposal(approval: Pick<Doc<"approvals">, "proposal">): boolean {
   return approval.proposal?.kind === "agent_runtime";
@@ -54,18 +73,20 @@ export async function afterRuntimeDecision(ctx: MutationCtx, approval: Doc<"appr
   }
 
   const company = (await ctx.db.get(run.companyId))!;
-  const tool = anyToolFor(run.agent, proposal.tool);
   const refuse = async (detail: string) => {
     await settleStep(ctx, step, { decision: "refused", why: `Approved, but not carried out: ${detail}` });
     await noteDecision(ctx, run._id, approval._id, `"${approval.summary}" was approved but could not be carried out: ${detail}`);
     return save(ctx, approval, { ok: false, detail });
   };
+  // The exact tool the proposal was made with: the agent whose tool it was, by name. A registry change can never swap
+  // in a same-named tool of another agent; an older step that doesn't name the agent must still match on action and risk.
+  const tool = proposedTool(run, step, proposal.tool);
   if (!tool) return refuse("The tool is no longer available.");
+  if (tool.action !== step.action || tool.risk !== step.risk) return refuse(TOOL_CHANGED);
+  const owner = ownerOf(run, tool);
   // Who the work is for is read again too: approving a step for someone who has since left does not do it for them.
-  const stop =
-    (await stopReason(ctx, company, run.agent, forPerson(run))) ??
-    (await personStopReason(ctx, run, tool.agent === "any" || tool.agent === run.agent ? [run.agent] : [run.agent, tool.agent])) ??
-    (await objectiveStopReason(ctx, run));
+  // The kill switches, both agents' pauses and runtime switches, the person and the objective, as the gate reads them.
+  const stop = await stopFor(ctx, company, run, tool);
   if (stop) return refuse(stop);
   // The plan, checked again as the run's own checkpoint does: an approval made under a plan the company has since
   // left (a downgrade, a lapsed trial) carries out nothing. Prospector is sold apart and checks its own allowance.
@@ -88,12 +109,28 @@ export async function afterRuntimeDecision(ctx: MutationCtx, approval: Doc<"appr
   if (already) return save(ctx, approval, { ok: true, detail: "Already carried out." });
 
   const tctx = toolCtx(ctx, company, run, key, decidedBy.kind === "member" ? decidedBy.memberId : undefined);
+  // The same policy the gate applies, read now: a handoff's contract, the action's owner and level (an approval
+  // satisfies Ask me first once; it never overrides Off, a pause, an unavailable action or a plan that left), what the
+  // tool needs connected, and today's send caps of both agents.
+  const contract = outsideContract(run, tool);
+  if (contract) return refuse(contract);
+  const authority = await actionAuthority(tctx, run, tool);
+  if (!authority.ok) return refuse(authority.why);
+  if (tool.available && !(await tool.available(ctx, company))) return refuse("What this tool needs is not connected or not switched on.");
+  const now = Date.now();
+  if (tool.risk === "external_send") {
+    const capped = await sendCapReason(ctx, run.companyId, [run.agent, owner], now);
+    if (capped) return refuse(capped);
+  }
   if (tool.review) {
     const review = await tool.review(tctx, input);
     // The person approved the hold; only what can never happen stops it now.
     if (review.refuse) return refuse(review.refuse);
     // An approved preview applies only while what it would change is what the person saw.
     if (step.bindsTo !== undefined && review.bindsTo !== undefined && review.bindsTo.slice(0, 200) !== step.bindsTo) return refuse(STALE_APPROVAL);
+    // And only to the recipient and amount the person saw.
+    if (step.recipientKey !== undefined && recipientKey(review.recipient) !== step.recipientKey) return refuse(RECIPIENT_CHANGED);
+    if (step.amountCents !== undefined && review.amountCents !== undefined && review.amountCents !== step.amountCents) return refuse(STALE_APPROVAL);
   }
   const done = await tool.execute(tctx, input);
   if (!done.ok) return refuse(done.why);
@@ -103,8 +140,8 @@ export async function afterRuntimeDecision(ctx: MutationCtx, approval: Doc<"appr
     await ctx.db.patch(company._id, { sales: { ...company.sales, firstBatchDecidedAt: Date.now() } });
   }
   await settleStep(ctx, step, { why: "Approved by a person." });
-  await logStep(ctx, run, { tool: tool.name, callId: step.callId ?? "approval", action: tool.action, risk: tool.risk, decision: "executed", level: "approved", input, output: done, idempotencyKey: key, approvalId: approval._id, amountCents: step.amountCents });
-  await bumpUsage(ctx, run.companyId, run.agent, Date.now(), { executed: 1, ...(tool.risk === "external_send" ? { sends: 1 } : {}) });
+  await logStep(ctx, run, { tool: tool.name, callId: step.callId ?? "approval", action: tool.action, risk: tool.risk, decision: "executed", level: "approved", input, output: done, idempotencyKey: key, approvalId: approval._id, amountCents: step.amountCents, toolAgent: owner });
+  await countExecuted(ctx, run, owner, tool.risk === "external_send", now);
   await recordEvent(ctx, { companyId: run.companyId, type: "agent_runtime.approved_done", actor: decidedBy, subject: { table: "agentRuns", id: run._id }, data: { tool: tool.name, approvalId: approval._id } });
   await noteDecision(ctx, run._id, approval._id, `A person approved "${approval.summary}" and it was carried out: ${done.summary}`);
   return save(ctx, approval, { ok: true, detail: done.summary });

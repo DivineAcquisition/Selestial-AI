@@ -32,8 +32,9 @@ import { createDraft } from "../services/workflow";
 import { TEMPLATES as SERVICE_TEMPLATES } from "../services/templates";
 import { liveTaskByKey, openTask, setTaskState } from "../taskState";
 import type { Agent } from "../statuses";
-import { BATCH_LIMIT, type Snapshot, type TemplateId } from "./plan";
+import { BATCH_LIMIT, roleAsk, type Snapshot, type TemplateId } from "./plan";
 import type { Blocker, Output } from "./schema";
+import { engagementFromFacts, UNCONFIRMED_PROVENANCE } from "../recruiter/roleDefinition";
 
 export type Step = { at: number; words: string; kind: "done" | "info" | "failed" | "waiting" };
 export type Env = {
@@ -293,23 +294,33 @@ async function summarizeInquiries(env: Env, runs: Doc<"salesRuns">[], steps: Ste
 
 // ── Recruiter ───────────────────────────────────────────────────────────────────────────────────────
 
-/** The role draft, from templates and the Owner's confirmed facts. Pay is never set here. */
 /** Role titles setup offers, as the role is named. */
 const ROLE_TITLES: Record<string, string> = { residential_cleaner: "Residential cleaner", commercial_cleaner: "Commercial cleaner", turnover_cleaner: "Turnover cleaner", team_lead: "Cleaning team lead" };
 const DAY_WORDS: Record<string, string> = { weekdays: "weekdays", weekends: "weekends", evenings: "evenings", overnight: "overnight" };
 
+/** Employee or contractor as the Owner chose it for this role in setup (lib/setup/path.ts hiring.engagement), if they did. */
+function chosenEngagement(s: Snapshot): "employee" | "contractor" | null {
+  const value = s.role?.engagement;
+  return value === "employee" || value === "contractor" ? value : null;
+}
+
+/** What the Owner must say before a role can be drafted, or null: the planner's own rule (lib/activation/plan.ts roleAsk). */
+export function roleQuestionFor(s: Snapshot): string | null {
+  return roleAsk(s);
+}
+
 /**
- * The first role, drafted from what the Owner stated in setup (lib/activation/snapshot.ts role). Employee or contractor is
- * taken only from the Owner's choice for this role: a business that uses both, a subcontractor company and "I haven't
- * decided" all leave it unchosen. hiringNeeds needs a stored value, so the draft stores one, and its provenance says
- * whether the Owner chose it; Recruiter reads that (lib/recruiter/onboarding.ts engagementChosen) and asks before any
- * agreement is prepared. Before December 2026 every setup role was "Cleaner", one opening, and a mixed team was an employee.
+ * The role draft, from templates, the Owner's answers for this role in setup (title, openings, days, pay as words in
+ * provenance; never an approved rate) and their confirmed facts. Before December 2026 every setup role was "Cleaner"
+ * with one opening.
  */
 export function roleDraftFor(s: Snapshot) {
   const role = s.role ?? { title: null, openings: null, engagement: null, days: [], pay: null, payFrequency: null };
-  const chosen = role.engagement === "employee" || role.engagement === "contractor" ? role.engagement : null;
-  // Without a choice for the role, the business-wide mix decides only the stored placeholder, never the provenance.
-  const contractor = chosen ? chosen === "contractor" : s.facts.workforce.includes("contractors") && !s.facts.workforce.includes("employees");
+  const chosen = chosenEngagement(s);
+  const known = chosen ? { engagement: chosen, confirmed: true } : engagementFromFacts(s.facts.workforce);
+  if ("ask" in known) throw new Error("roleDraftFor needs a known engagement: ask the Owner first (roleQuestionFor).");
+  const contractor = known.engagement === "contractor";
+  const confirmed = known.confirmed;
   const kinds = s.facts.categories.length ? s.facts.categories : ["residential"];
   const what = kinds.map((value) => CATEGORY_CHOICES.find((c) => c.value === value)?.label.toLowerCase() ?? value).join(", ");
   const questions = [
@@ -319,13 +330,17 @@ export function roleDraftFor(s: Snapshot) {
     ...(kinds.includes("commercial") ? [{ key: "evenings", label: "Can you work evenings after business hours?", kind: "yes_no" as const, required: false }] : []),
   ];
   const days = role.days.map((day) => DAY_WORDS[day]).filter(Boolean);
-  const provenance = [
-    ...(role.title ? [{ field: "title", source: "owner" as const }] : []),
-    ...(role.openings !== null ? [{ field: "openings", source: "owner" as const, ...(role.openings === 0 ? { note: "No current opening: a pipeline of applicants." } : {}) }] : []),
-    ...(chosen ? [{ field: "engagement", source: "owner" as const }] : [{ field: "engagement_unchosen", source: "suggested" as const, note: role.engagement === "subcontractor_company" ? "The Owner named a subcontractor company: decide how this role is engaged." : "The Owner hasn't chosen employee or independent contractor for this role." }]),
-    ...(days.length ? [{ field: "requiredAvailability", source: "owner" as const }] : []),
-    ...(role.pay ? [{ field: "pay", source: "owner" as const, note: `${role.pay}${role.payFrequency ? `, paid ${role.payFrequency}` : ""}. Not an approved rate until pay is approved for the role.` }] : []),
-  ];
+  // Recorded only when the Owner chose this role's engagement in setup: what they stated, field by field. Openings they
+  // didn't state stay unrecorded, so the role can't be opened until they say (lib/recruiter/setup.ts roleBlockers).
+  const provenance = chosen
+    ? [
+        ...(role.title ? [{ field: "title", source: "owner" as const }] : [{ field: "title", source: "suggested" as const, note: "Prepared by setup. Rename it if it isn't right." }]),
+        ...(role.openings !== null ? [{ field: "openings", source: "owner" as const, ...(role.openings === 0 ? { note: "No current opening: a pipeline of applicants." } : {}) }] : []),
+        { field: "engagement", source: "owner" as const },
+        ...(days.length ? [{ field: "requiredAvailability", source: "owner" as const }] : []),
+        ...(role.pay ? [{ field: "pay", source: "owner" as const, note: `${role.pay}${role.payFrequency ? `, paid ${role.payFrequency}` : ""}. Not an approved rate until pay is approved for the role.` }] : []),
+      ]
+    : null;
   return {
     title: role.title ? (ROLE_TITLES[role.title] ?? "Cleaner") : "Cleaner",
     responsibilities: `Clean ${what} for ${s.companyName} to the company's checklist, arrive on time, and report anything unusual at a visit.`,
@@ -334,6 +349,7 @@ export function roleDraftFor(s: Snapshot) {
     engagement: contractor ? ("contractor" as const) : ("employee" as const),
     // A pipeline without a current opening is stored as one opening (a role always has at least one); provenance says so.
     openings: role.openings && role.openings > 0 ? role.openings : 1,
+    confirmed,
     provenance,
     questions,
     criteria: [
@@ -360,17 +376,29 @@ async function roleDraft(env: Env): Promise<Result> {
       };
     }
   }
+  const ask = roleQuestionFor(s);
+  if (ask) {
+    return {
+      kind: "blocked",
+      state: "waiting_info",
+      statusLine: "Recruiter needs to know who you're hiring.",
+      blocker: { kind: "information", words: ask, action: { label: "Describe your roles", href: "/app/agents/recruiter/hiring-setup#roles" } },
+      steps: [step(now, ask, "waiting")],
+      outputs: [],
+    };
+  }
   const { provenance, ...draft } = roleDraftFor(s);
   const needId = await draftNeed(ctx, env.company._id, env.access.member, draft, agentActor("recruiter"));
-  // What the Owner stated, and that employee or contractor is still theirs to choose when they didn't (engagementChosen).
-  await ctx.db.patch(needId, { provenance });
+  // What the Owner stated for this role; without an answer and without confirmed facts, the choice stays open on the role.
+  if (provenance) await ctx.db.patch(needId, { provenance });
+  else if (!draft.confirmed) await ctx.db.patch(needId, { provenance: UNCONFIRMED_PROVENANCE });
   await notePrepared(ctx, env.company._id, { hiringNeedId: needId });
   return {
     kind: "done",
     state: "ready_for_review",
     statusLine: "Your application form is ready.",
     steps: [
-      step(now, `Drafted the role “${draft.title}” as ${draft.engagement === "contractor" ? "independent contractor" : "employee"} work, ${env.snapshot.facts.workforce.length ? "from how you said your cleaners work" : "by default, since you haven't said how your cleaners work: change it on the role if they are contractors"}.`),
+      step(now, draft.confirmed ? `Drafted the role “${draft.title}” as ${draft.engagement === "contractor" ? "independent contractor" : "employee"} work, from how you said your cleaners work.` : `Drafted the role “${draft.title}”. You haven't said whether it's for employees or contractors, or how many people: choose both on the role before it can open.`),
       step(now, `Built its application form with ${plural(draft.questions.length, "screening question")} and ${plural(draft.criteria.length, "requirement")} a person reviews.`),
       step(now, "Left pay unset: you approve pay for the role yourself.", "info"),
     ],

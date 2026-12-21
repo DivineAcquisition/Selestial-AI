@@ -102,8 +102,12 @@ export type RawCustomer = { id: string; env?: string; /** The Stripe customer Au
 /** `stripe_id` and `metadata` (the attach's own metadata, copied by Autumn) identify the purchase an invoice paid for. */
 export type RawInvoice = { id: string; plan_ids: string[]; status: string; total: number; currency: string; created_at: number; hosted_invoice_url: string | null; stripe_id?: string | null; metadata?: Record<string, unknown> | null };
 
+/**
+ * The customer's record. Autumn includes the customer's invoices only when they are asked for (`expand`); without it
+ * the record has none, and no purchase could ever be matched to the invoice that paid it.
+ */
 export function getOrCreateCustomer(customerId: string, name: string) {
-  return call<RawCustomer>("/v1/customers.get_or_create", { customer_id: customerId, name: name.slice(0, 200) });
+  return call<RawCustomer>("/v1/customers.get_or_create", { customer_id: customerId, name: name.slice(0, 200), expand: ["invoices"] });
 }
 
 export function getCustomer(customerId: string, expand: string[] = []) {
@@ -262,14 +266,18 @@ export function updateSubscription(input: { customerId: string; planId: string; 
   return call<AttachData>("/v1/billing.update", { customer_id: input.customerId, plan_id: input.planId, cancel_action: input.cancelAction }, { idempotencyKey });
 }
 
-export function openPortal(customerId: string, returnUrl: string) {
-  return call<{ url: string }>("/v1/billing.open_customer_portal", { customer_id: customerId, return_url: returnUrl });
+export function openPortal(customerId: string, returnUrl: string, configurationId?: string | null) {
+  return call<{ url: string }>("/v1/billing.open_customer_portal", { customer_id: customerId, return_url: returnUrl, ...(configurationId ? { configuration_id: configurationId } : {}) });
 }
 
 export function setupPayment(customerId: string, successUrl: string) {
   return call<{ url: string }>("/v1/billing.setup_payment", { customer_id: customerId, success_url: successUrl });
 }
 
+/**
+ * The customer's latest invoices, newest first. Unlike the invoices on the customer record, these carry the attach
+ * `metadata` (Selestial's order id), so a purchase is matched to its own invoice exactly.
+ */
 export function listInvoices(customerId: string) {
   return call<{ list: RawInvoice[]; next_cursor: string | null }>("/v1/invoices.list", { customer_id: customerId, limit: 24 });
 }

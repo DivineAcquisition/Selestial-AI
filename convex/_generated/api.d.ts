@@ -953,6 +953,8 @@ import type * as lib_recruiter_onboardingSchema from "../lib/recruiter/onboardin
 import type * as lib_recruiter_outbox from "../lib/recruiter/outbox.js";
 import type * as lib_recruiter_reminderRule from "../lib/recruiter/reminderRule.js";
 import type * as lib_recruiter_retention from "../lib/recruiter/retention.js";
+import type * as lib_recruiter_roleDefinition from "../lib/recruiter/roleDefinition.js";
+import type * as lib_recruiter_roleSets from "../lib/recruiter/roleSets.js";
 import type * as lib_recruiter_screening from "../lib/recruiter/screening.js";
 import type * as lib_recruiter_secrets from "../lib/recruiter/secrets.js";
 import type * as lib_recruiter_settings from "../lib/recruiter/settings.js";
@@ -1230,6 +1232,7 @@ import type * as recruiterMigration from "../recruiterMigration.js";
 import type * as recruiterOffer from "../recruiterOffer.js";
 import type * as recruiterOnboarding from "../recruiterOnboarding.js";
 import type * as recruiterPossible from "../recruiterPossible.js";
+import type * as recruiterRoles from "../recruiterRoles.js";
 import type * as recruiterSetup from "../recruiterSetup.js";
 import type * as recruiterTools from "../recruiterTools.js";
 import type * as rehearsal from "../rehearsal.js";
@@ -2262,6 +2265,8 @@ declare const fullApi: ApiFromModules<{
   "lib/recruiter/outbox": typeof lib_recruiter_outbox;
   "lib/recruiter/reminderRule": typeof lib_recruiter_reminderRule;
   "lib/recruiter/retention": typeof lib_recruiter_retention;
+  "lib/recruiter/roleDefinition": typeof lib_recruiter_roleDefinition;
+  "lib/recruiter/roleSets": typeof lib_recruiter_roleSets;
   "lib/recruiter/screening": typeof lib_recruiter_screening;
   "lib/recruiter/secrets": typeof lib_recruiter_secrets;
   "lib/recruiter/settings": typeof lib_recruiter_settings;
@@ -2539,6 +2544,7 @@ declare const fullApi: ApiFromModules<{
   recruiterOffer: typeof recruiterOffer;
   recruiterOnboarding: typeof recruiterOnboarding;
   recruiterPossible: typeof recruiterPossible;
+  recruiterRoles: typeof recruiterRoles;
   recruiterSetup: typeof recruiterSetup;
   recruiterTools: typeof recruiterTools;
   rehearsal: typeof rehearsal;

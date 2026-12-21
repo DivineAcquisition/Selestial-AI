@@ -25,6 +25,7 @@ import { roleOf } from "./lib/roles";
 import { MAX_TASKS } from "./lib/activation/plan";
 import { CATEGORY_CHOICES, FACTS, factsOf, isFactKey, stateFact } from "./lib/setup/facts";
 import { checkedNeed } from "./hiringNeeds";
+import { engagementFromFacts, UNCONFIRMED_PROVENANCE } from "./lib/recruiter/roleDefinition";
 import { allowedQuestions, checkAnswer, contextFor, isKnownStep, QUESTIONS, UNSURE, KEPT_ANSWERS, normalizeStep, progress, stepsFor, unanswered, type Known } from "./lib/setup/path";
 import { buildPlan, buildSentence, fromCard, fromTask, leadHeadline, missingConnections, ordered, planSummary, summarize, type BuildItem } from "./lib/setup/build";
 import { safeSetupPath, setupDestination } from "./lib/setup/routes";
@@ -770,16 +771,19 @@ export const prepareHiringBrief = ownerMutation({
     const arrangement = list("workforce.arrangement");
     const location = typeof value("company.location") === "string" && value("company.location") ? (value("company.location") as string) : "To be confirmed";
     const kinds = categories.map((c) => CATEGORY_CHOICES.find((choice) => choice.value === c)?.label.toLowerCase()).filter(Boolean);
+    // Both employees and contractors, a subcontractor company, or nothing said: never one employee vacancy by default.
+    const known = engagementFromFacts(arrangement);
+    if ("ask" in known) throw userError(`${known.ask} Set up your roles in Recruiter › Hiring setup.`);
     const brief = checkedNeed({
       title: categories.length === 1 && categories[0] === "commercial" ? "Commercial cleaner" : "Cleaner",
       responsibilities: `Clean ${kinds.length ? kinds.join(", ") : "clients' homes and businesses"} for ${ctx.company.name}, following each visit's checklist and leaving every place ready for the client.`,
       serviceTypes: categories,
       location,
       requiredAvailability: "To be confirmed: the days and hours you need covered.",
-      engagement: arrangement.includes("contractors") && !arrangement.includes("employees") ? "contractor" : "employee",
+      engagement: known.engagement,
       openings: 1,
     });
-    const needId = await ctx.db.insert("hiringNeeds", { companyId: ctx.companyId, ...brief, status: "draft", createdBy: ctx.member._id, createdAt: Date.now() });
+    const needId = await ctx.db.insert("hiringNeeds", { companyId: ctx.companyId, ...brief, ...(known.confirmed ? {} : { provenance: UNCONFIRMED_PROVENANCE }), status: "draft", createdBy: ctx.member._id, createdAt: Date.now() });
     await recordEvent(ctx, { companyId: ctx.companyId, type: "hiring_need.prepared", actor: byMember(ctx), subject: { table: "hiringNeeds", id: needId } });
     await markPrepared(ctx, setup, { hiringNeedId: needId });
     return { needId, already: false };

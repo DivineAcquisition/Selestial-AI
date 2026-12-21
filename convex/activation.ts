@@ -246,15 +246,17 @@ async function insertTasks(ctx: MutationCtx, companyId: Id<"companies">, activat
 }
 
 /**
- * Adds the work for priorities the Owner asked for to the same batch: only tasks it doesn't already have, only ones
- * that can start now, and never past MAX_TASKS. A finished batch starts running again for them; nothing already done
- * is redone.
+ * Adds the work for priorities the Owner asked for to the same batch, and reconciles what the batch has against what
+ * its priorities need: every call, whether or not the priorities changed, so a retry after the Owner supplied what was
+ * missing adds what an earlier call could not. Only tasks it doesn't already have, never a template another worker
+ * makes (`exclude`), never past MAX_TASKS. Work that can start now is queued; work that waits on something the Owner
+ * can give (information, a connection, resuming a paused agent) is added as waiting, with its one next step, so it
+ * shows and is woken when that arrives (reevaluate). A finished batch starts running again for queued work; nothing
+ * already done is redone, and blocked tasks already in the batch are checked again.
  *
  * Asked for and done are kept apart: `secondary` is what the Owner asked for, and `outstanding` is what the planner
- * could serve but the batch holds no task for yet (no room, or it couldn't start then). Every call re-checks the
- * outstanding work, even when the selection is unchanged, so a prerequisite that has since cleared (a resumed agent,
- * an imported record, room after earlier work) gets its task. Before December 2026 a secondary priority was saved even
- * when no task was inserted, and asking again with the same selection returned at once, so its work never came.
+ * could serve but the batch still holds no task for (the plan leaves it out, or the batch is full). Both are
+ * re-checked by every call and by reevaluate, never inferred from the request.
  */
 export async function extendActivation(
   ctx: MutationCtx & { companyId: Id<"companies">; company: Doc<"companies">; member: Doc<"members"> },
@@ -265,7 +267,10 @@ export async function extendActivation(
   const activation = await ctx.db.get(activationId);
   if (!activation || activation.companyId !== ctx.companyId || activation.status === "canceled") return [];
   const wanted = [...new Set([...activation.secondary, ...secondary])].filter((value) => value !== activation.focus).slice(0, MAX_REQUESTED);
-  return addRequested(ctx, ctx.company, ctx.member._id, activation, wanted, exclude);
+  const added = await addRequested(ctx, ctx.company, ctx.member._id, activation, wanted, exclude);
+  // What waited may be in place now (the Owner filled in what was missing and pressed Build again): checked again.
+  await ctx.scheduler.runAfter(0, internal.activation.reevaluate, { companyId: ctx.companyId });
+  return added;
 }
 
 /** At most this many priorities beside the focus: every other outcome card, so a selection is never cut short. */
@@ -279,28 +284,78 @@ function outstandingIn(focus: Priority, requested: readonly Priority[], have: Re
   });
 }
 
+/** The reconciliation itself, shared by extendActivation (the Owner's Build) and reevaluate (a wake). */
 async function addRequested(ctx: MutationCtx, company: Doc<"companies">, memberId: Id<"members">, activation: Doc<"activations">, wanted: Priority[], exclude: string[]): Promise<string[]> {
-  const existing = await tasksOf(ctx, activation._id);
-  const have = new Set(existing.map((t) => t.template));
   const now = Date.now();
+  const added = await missingWork(ctx, company, activation, wanted, exclude, now);
+  const queued = added.filter((t) => t.state === "queued");
   const snapshot = await snapshotOf(ctx, company, now);
-  const room = Math.max(0, MAX_TASKS - existing.length);
-  const added = planFor(activation.focus, wanted, snapshot)
-    .filter((t) => !have.has(t.template) && !exclude.includes(t.template) && t.state === "queued")
-    .slice(0, room);
-  for (const t of added) have.add(t.template);
+  const have = new Set([...(await tasksOf(ctx, activation._id)).map((t) => t.template), ...added.map((t) => t.template)]);
   const outstanding = outstandingIn(activation.focus, wanted, have, exclude, snapshot);
   const changed = wanted.length !== activation.secondary.length || wanted.some((value) => !activation.secondary.includes(value));
   const sameOutstanding = (activation.outstanding ?? []).length === outstanding.length && outstanding.every((value) => (activation.outstanding ?? []).includes(value));
   if (changed || !sameOutstanding || added.length) {
-    await ctx.db.patch(activation._id, { secondary: wanted, outstanding, ...(added.length && activation.status !== "running" ? { status: "running", finishedAt: undefined } : {}), updatedAt: now });
+    await ctx.db.patch(activation._id, {
+      secondary: wanted,
+      outstanding,
+      ...(queued.length && activation.status !== "running" ? { status: "running", finishedAt: undefined } : !queued.length && added.length && activation.status === "completed" ? { status: "partial" } : {}),
+      updatedAt: now,
+    });
   }
-  if (!added.length) return [];
-  await insertTasks(ctx, company._id, activation._id, added, exclude, now);
-  await recordEvent(ctx, { companyId: company._id, type: "activation.extended", actor: { kind: "member", memberId }, subject: { table: "companies", id: company._id }, data: { added: added.map((t) => t.template).join(", "), secondary: wanted.join(", "), outstanding: outstanding.join(", ") } });
-  await ctx.scheduler.runAfter(0, internal.activation.tick, { activationId: activation._id });
+  if (added.length) {
+    await insertTasks(ctx, company._id, activation._id, added, exclude, now);
+    const fresh = (await ctx.db.get(activation._id))!;
+    for (const row of await tasksOf(ctx, activation._id)) if (added.some((t) => t.template === row.template) && (row.state === "waiting_info" || row.state === "waiting_connection")) await noticeTask(ctx, fresh, row);
+    await recordEvent(ctx, { companyId: company._id, type: "activation.extended", actor: { kind: "member", memberId }, subject: { table: "companies", id: company._id }, data: { added: added.map((t) => t.template).join(", "), secondary: wanted.join(", "), outstanding: outstanding.join(", ") } });
+  }
+  if (queued.length) await ctx.scheduler.runAfter(0, internal.activation.tick, { activationId: activation._id });
   return added.map((t) => t.template);
 }
+
+/**
+ * Tasks the batch's priorities need that it doesn't have: any that can start now, and, for the priorities added to the
+ * batch, any that wait on something the Owner can give. The focus's own blocked supporting work stays out, as setup
+ * left it out when the batch started (startActivation's trimBlocked).
+ */
+async function missingWork(ctx: MutationCtx, company: Doc<"companies">, activation: Doc<"activations">, wanted: Priority[], exclude: string[], now: number) {
+  const existing = await tasksOf(ctx, activation._id);
+  const have = new Set(existing.map((t) => t.template));
+  const snapshot = await snapshotOf(ctx, company, now);
+  const room = Math.max(0, MAX_TASKS - existing.length);
+  const focusOnly = new Set(planFor(activation.focus, [], snapshot).map((t) => t.template));
+  return planFor(activation.focus, wanted, snapshot)
+    .filter((t) => !have.has(t.template) && !exclude.includes(t.template) && (t.state === "queued" || (BLOCKED_STATES.includes(t.state) && !focusOnly.has(t.template))))
+    .slice(0, room);
+}
+
+/**
+ * Repairs batches recorded before extendActivation reconciled: a priority saved on the batch whose work was never
+ * added (it could not start at that moment, and pressing Build again returned early). One company at a time, and a dry
+ * run by default: it reports what it would add and changes nothing. Run for real only after review. Safe to repeat.
+ */
+export const repairMissingWork = internalMutation({
+  args: { companyId: v.id("companies"), dryRun: v.optional(v.boolean()) },
+  handler: async (ctx, args) => {
+    const dryRun = args.dryRun !== false;
+    const company = await ctx.db.get(args.companyId);
+    const activation = await latest(ctx, args.companyId);
+    if (!company || !activation || activation.status === "canceled") return { dryRun, activationId: null, missing: [] as string[] };
+    const setup = await ctx.db
+      .query("companySetups")
+      .withIndex("by_company", (q) => q.eq("companyId", args.companyId))
+      .first();
+    const exclude = setup?.build?.activationId === activation._id ? setup.build.exclude : [];
+    const now = Date.now();
+    const missing = await missingWork(ctx, company, activation, activation.secondary, exclude, now);
+    if (dryRun || !missing.length) return { dryRun, activationId: activation._id, missing: missing.map((t) => t.template) };
+    await ctx.db.patch(activation._id, { ...(missing.some((t) => t.state === "queued") && activation.status !== "running" ? { status: "running", finishedAt: undefined } : {}), updatedAt: now });
+    await insertTasks(ctx, args.companyId, activation._id, missing, exclude, now);
+    await recordEvent(ctx, { companyId: args.companyId, type: "activation.repaired", actor: SYSTEM, subject: { table: "companies", id: args.companyId }, data: { added: missing.map((t) => t.template).join(", ") } });
+    await ctx.scheduler.runAfter(0, internal.activation.tick, { activationId: activation._id });
+    await ctx.scheduler.runAfter(0, internal.activation.reevaluate, { companyId: args.companyId });
+    return { dryRun, activationId: activation._id, missing: missing.map((t) => t.template) };
+  },
+});
 
 // ── Running ─────────────────────────────────────────────────────────────────────────────────────────
 

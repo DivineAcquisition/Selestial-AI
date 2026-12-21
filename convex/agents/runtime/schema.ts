@@ -141,6 +141,17 @@ export const agentRuntimeTables = {
     frozenInput: v.optional(v.string()),
     /** What the approved preview was bound to (Review.bindsTo): approving applies only while it is still the same. */
     bindsTo: v.optional(v.string()),
+    /**
+     * The agent whose tool this step called: the run's own agent, or the one whose tool it used through use_agent_tool.
+     * An approval carries out only that agent's tool of this name, so a later registry change can never swap it.
+     * Absent on steps from before it was kept (approvals.ts checks the action and risk instead).
+     */
+    toolAgent: v.optional(agentValidator),
+    /**
+     * A one-way fingerprint of the recipient the proposal was reviewed for (never the address itself). An approval
+     * applies only while the tool's review still names the same recipient.
+     */
+    recipientKey: v.optional(v.string()),
     idempotencyKey: v.optional(v.string()),
     approvalId: v.optional(v.id("approvals")),
     /** Money the call moved (or would move), for the per-day limit and the metrics. */
@@ -219,7 +230,16 @@ export const agentRuntimeTables = {
     /** UTC day, "2026-12-09". */
     day: v.string(),
     costMicros: v.number(),
+    /**
+     * Sends counted against this agent's daily send cap: its own, and those another agent made with its tools
+     * (use_agent_tool), which count against both agents' caps. An allowance, not a count of messages delivered.
+     */
     sends: v.number(),
+    /**
+     * Of `sends`, those another agent made with this agent's tools: already counted on the borrowing agent's row too,
+     * so the company's unique sends for the day are the sum of `sends` less the sum of this.
+     */
+    borrowedSends: v.optional(v.number()),
     runs: v.number(),
     proposed: v.number(),
     executed: v.number(),

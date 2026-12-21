@@ -195,11 +195,21 @@ async function open(path = "/", options = {}) {
   await seen.locator('[data-seen="booking"]').click();
   const form = seen.locator('[role="tabpanel"]');
   const steps = await form.getByRole("group", { name: "Steps of the booking" }).getByRole("button").allInnerTexts();
-  check("booking form: four steps to step through", steps.join("|") === "1. Her details|2. Her home|3. Her price|4. Booked", steps.join("|"));
+  check("booking form: five steps to step through", steps.join("|") === "1. Her details|2. Her home|3. Her price|4. Her time|5. Booked", steps.join("|"));
   const detailsShown = (await form.locator("[inert]").innerText()).includes("we serve 78704");
   await form.getByRole("button", { name: "3. Her price" }).click();
   const priceText = await form.locator("[inert]").innerText();
-  await form.getByRole("button", { name: "4. Booked" }).click();
+  await form.getByRole("button", { name: "4. Her time" }).click();
+  await page.waitForTimeout(300);
+  const picked = form.locator('[inert] #bk-schedule button[aria-pressed="true"][aria-label="Starts at 9:00 AM"]');
+  const pickedShown = await picked.evaluate((node) => {
+    const root = node.closest("[inert]").getBoundingClientRect();
+    const box = node.getBoundingClientRect();
+    return box.top >= root.top && box.bottom <= root.bottom;
+  });
+  const timeText = (await form.locator("[inert] #bk-schedule").textContent()) ?? "";
+  check("booking form: her time is picked on the real calendar, Thursday at 9:00 AM held", pickedShown && timeText.includes("Pick your date") && timeText.includes("Thursday, January 7") && timeText.includes("Starts at 9:00 AM"), `${pickedShown} / ${timeText.replace(/\s+/g, " ").slice(-200)}`);
+  await form.getByRole("button", { name: "5. Booked" }).click();
   const bookedText = await form.locator("[inert]").innerText();
   check("booking form: details, then the engine's $185, then booked for Thursday at 214 Oak Street", detailsShown && priceText.includes("Standard clean") && priceText.includes("$185") && bookedText.includes("Your clean is booked.") && bookedText.includes("Thursday, January 7") && bookedText.includes("214 Oak Street"), `${detailsShown} / ${priceText.slice(0, 80)} / ${bookedText.slice(0, 80)}`);
   const formFocusable = await form.evaluate((root) => {

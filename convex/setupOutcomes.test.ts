@@ -306,12 +306,26 @@ describe("the first role, from what the Owner stated", () => {
     expect(need.provenance?.find((row) => row.field === "pay")?.note).toMatch(/^\$22\.50 an hour, paid biweekly/);
   });
 
-  it("a mixed workforce, a subcontractor company or no decision leaves employee or contractor unchosen", async () => {
+  it("a mixed workforce, a subcontractor company or no decision is asked about, never drafted as either", async () => {
     for (const engagement of ["undecided", "subcontractor_company"]) {
-      const { need, chosen } = await roleFor({ "hiring.now": "now", "hiring.openings": "2", "hiring.engagement": engagement }, ["employees", "contractors"]);
-      expect(chosen, engagement).toBe(false);
-      expect(need.provenance?.find((row) => row.field === "engagement_unchosen")?.note, engagement).toBeTruthy();
+      const { t, as, companyId } = await onPlan("operate");
+      let revision = await choose(as, companyId, "recruiter", ["sales"], { "workforce.arrangement": ["employees", "contractors"] });
+      ({ revision } = await as.mutation(api.setup.save, { companyId, expectedRevision: revision, step: "context", answers: { "hiring.now": "now", "hiring.openings": "2", "hiring.engagement": engagement } }));
+      await as.mutation(api.setup.build, { companyId });
+      await drain(t);
+      expect((await t.run((ctx) => ctx.db.query("hiringNeeds").collect())).filter((row) => row.companyId === companyId), engagement).toEqual([]);
+      const task = (await tasksOf(t, companyId)).find((row) => row.template === "recruiter.role_draft")!;
+      expect(task, engagement).toMatchObject({ state: "waiting_info", blocker: { action: { label: "Describe your roles" } } });
+      expect(task.blocker?.words, engagement).toMatch(/employee.*independent contractor|independent contractor/i);
     }
+  });
+
+  it("without an answer for the role, a mixed workforce is asked about too (the base rule)", async () => {
+    const { t, as, companyId } = await onPlan("operate");
+    await choose(as, companyId, "recruiter", [], { "workforce.arrangement": ["employees", "contractors"] });
+    await as.mutation(api.setup.build, { companyId });
+    await drain(t);
+    expect((await t.run((ctx) => ctx.db.query("hiringNeeds").collect())).filter((row) => row.companyId === companyId)).toEqual([]);
   });
 
   it("checks counts and amounts on the server, against the unit chosen with them", async () => {
