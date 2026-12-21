@@ -49,6 +49,7 @@ export const EXAMPLE_RECORDS = "Example with fictional records";
  */
 export const HOME_SECTIONS = {
   demo: "see-it-work",
+  seen: "what-they-see",
   control: "control",
   agents: "agents",
   coordination: "how-it-works",
@@ -58,6 +59,7 @@ export const HOME_SECTIONS = {
   connections: "connections",
   pricing: "pricing",
   faq: "faq",
+  why: "why-it-acted",
   final: "early-access",
 } as const;
 

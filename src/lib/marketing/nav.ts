@@ -40,11 +40,12 @@ export const SITE_NAV: { menus: NavMenu[]; pricing: { href: string; label: strin
     {
       id: "platform",
       label: "How it works",
-      sections: [HOME_SECTIONS.demo, HOME_SECTIONS.control, HOME_SECTIONS.results, HOME_SECTIONS.platform],
+      sections: [HOME_SECTIONS.demo, HOME_SECTIONS.seen, HOME_SECTIONS.control, HOME_SECTIONS.results, HOME_SECTIONS.platform, HOME_SECTIONS.why],
       columns: [
         {
           items: [
             { href: `/#${HOME_SECTIONS.demo}`, label: "Try the demo", description: "Pick a message and see what Selestial does with it. Fictional records.", icon: "play" },
+            { href: `/#${HOME_SECTIONS.seen}`, label: "What customers and cleaners see", description: "The texts and pages they get, in your name. Fictional company.", icon: "play" },
             { href: `/#${HOME_SECTIONS.control}`, label: "What still needs you", description: "You set the rules; discounts and exceptions come to you.", icon: "control" },
             { href: `/#${HOME_SECTIONS.results}`, label: "Your weekly summary", description: "What got booked, what got covered and what’s waiting.", icon: "platform" },
             { href: `/#${HOME_SECTIONS.platform}`, label: "The workspace", description: "Services, booking, inbox, cleaners, schedule and money.", icon: "platform" },

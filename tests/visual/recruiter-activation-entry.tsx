@@ -1,6 +1,6 @@
 /**
  * Recruiter activation screens (docs/recruiter/14-activation-repairs.md), for tests/visual/recruiter-activation.mjs:
- * the Free start paywall (Stripe's card form, stood in by ./mocks/react-stripe-js.tsx), the confirmation with its card-check disclosure, the bank's approval step, the role
+ * the Free start paywall (with and without a card on file; Stripe's card form, stood in by ./mocks/react-stripe-js.tsx), the confirmation with its card-check disclosure, the bank's approval step, the role
  * interview, and the finished setup with its links and email status. Made-up records only; Stripe.js is a stand-in
  * that opens nothing (./mocks/stripe-js.ts). `?screen=` picks the screen.
  */
@@ -10,7 +10,6 @@ import { CompanyProvider } from "@/components/app/company";
 import { IntentDialog } from "@/components/app/settings/billing";
 import { Completed, GuidedSetup } from "@/components/app/recruiter/onboarding";
 import { RecruiterStart } from "@/components/app/recruiter-start";
-import { FreeStartPaywall, type PaywallLayout } from "@/components/app/recruiter/free-paywall";
 
 import type { Id } from "../../convex/_generated/dataModel";
 
@@ -61,11 +60,11 @@ const emailStatus = { planned: true, emails: [{ kind: "setup", status: "delivere
 
 const screen = new URLSearchParams(window.location.search).get("screen") ?? "free-start";
 const w = window as HarnessWindow;
-// The paywall layouts side by side: ?screen=paywall-art|paywall-summary|paywall-receipt, and ?theme=dark.
-const layout = screen.startsWith("paywall-") ? (screen.slice("paywall-".length) as PaywallLayout) : null;
+// ?theme=dark draws the screen in the dark theme.
 if (new URLSearchParams(window.location.search).get("theme") === "dark") document.documentElement.classList.add("dark");
 w.__answers = {
-  "recruiterOffer:state": offerState,
+  // free-start: nothing on file yet, so Stripe's form is open. free-start-card(-consent): a valid card on file.
+  "recruiterOffer:state": { ...offerState, card: screen.startsWith("free-start-c") ? { status: "valid", details: { brand: "visa", last4: "4242", expMonth: 8, expYear: 2030 } } : { status: "none", details: null } },
   "setup:state": { required: false, recruiterRequired: false, recruiter: null },
   "recruiterOnboarding:state": screen === "role" ? settingUp : screen === "completed" ? done : { exists: false, verified: false, owner: true },
   "recruiterOnboarding:emailStatus": emailStatus,
@@ -84,12 +83,7 @@ function Page() {
     <CompanyProvider company={{ companyId, name: "Harbor Cleaning", timezone: "America/New_York", role: "owner", userId: "user_1" }}>
       <div className="min-h-screen bg-[#f8f9fc] px-4 py-8 sm:px-8 dark:bg-[#07061a]">
         <div className="mx-auto max-w-6xl">
-          {screen === "free-start" ? <RecruiterStart /> : null}
-          {layout ? (
-            <div className="mx-auto max-w-3xl">
-              <FreeStartPaywall companyId={companyId} monthlyCents={terms.monthlyCents} freeCredits={terms.freeCredits} layout={layout} />
-            </div>
-          ) : null}
+          {screen.startsWith("free-start") ? <RecruiterStart /> : null}
           {screen === "confirm" || screen === "bank-approval" ? (
             <div className="mx-auto max-w-xl">
               <IntentDialog intentId={intentId} onClose={() => undefined} />

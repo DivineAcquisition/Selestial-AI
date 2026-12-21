@@ -262,7 +262,7 @@ function Body({ companyId, state, owner, busy, cameForFree = false, onStart, onS
       </Card>
     );
   // The free start already under way (back from Stripe's page, or another tab): the same paywall picks it up.
-  if (state.startingFree && state.freeIntentId && owner) return <FreeStartPaywall key={state.freeIntentId} companyId={companyId} monthlyCents={state.terms.monthlyCents} freeCredits={state.terms.freeCredits} resumeIntentId={state.freeIntentId} />;
+  if (state.startingFree && state.freeIntentId && owner) return <FreeStartPaywall key={state.freeIntentId} companyId={companyId} monthlyCents={state.terms.monthlyCents} freeCredits={state.terms.freeCredits} card={state.card} resumeIntentId={state.freeIntentId} />;
   if (state.startingFree)
     return (
       <Card title="Starting Recruiter Free">
@@ -306,7 +306,7 @@ function Body({ companyId, state, owner, busy, cameForFree = false, onStart, onS
       </Card>
     );
   // The paywall art, Recruiter's value in three lines, Stripe's card form and the $1 line (free-paywall.tsx).
-  if (state.freeAvailable) return <FreeStartPaywall companyId={companyId} monthlyCents={state.terms.monthlyCents} freeCredits={state.terms.freeCredits} />;
+  if (state.freeAvailable) return <FreeStartPaywall companyId={companyId} monthlyCents={state.terms.monthlyCents} freeCredits={state.terms.freeCredits} card={state.card} />;
   if (state.eligibility !== "eligible" && state.regular)
     return (
       <Card title={`Start Recruiter — ${usd(state.terms.monthlyCents)}/month`} tone="accent">

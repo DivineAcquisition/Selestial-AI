@@ -2,7 +2,10 @@
 
 import { usePaymentConfirmation } from "@/lib/app/payment-confirmation";
 import { Elements, PaymentElement, useElements, useStripe } from "@stripe/react-stripe-js";
-import { loadStripe, type Stripe } from "@stripe/stripe-js";
+// The pure entry loads Stripe.js on the first loadStripe call, not when this module is imported: every app page imports
+// the checkout, and only the pages that show a payment form should fetch Stripe.js.
+import type { Stripe } from "@stripe/stripe-js";
+import { loadStripe } from "@stripe/stripe-js/pure";
 import { useMutation, useQuery } from "convex/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
@@ -26,6 +29,8 @@ const variables = { colorPrimary: "#6838ef", borderRadius: "10px", fontFamily: "
 /* Stripe's card fields follow the workspace theme: its night theme in dark, so they don't sit as a white box. */
 const appearance = { theme: "stripe" as const, variables };
 const darkAppearance = { theme: "night" as const, variables };
+/** The same look for every Stripe form in the app: the card form here and the checkout's payment form. */
+export const stripeAppearance = (dark: boolean) => (dark ? darkAppearance : appearance);
 
 /**
  * Changes the card on file inside Selestial (convex/billingCardUpdate.ts). Stripe's Payment Element collects the card
@@ -165,7 +170,7 @@ function SaveCard({ companyId, setupId, locked, submitLabel, note, wide }: { com
           {problem}
         </p>
       ) : null}
-      <Button className={wide ? "mt-4 h-11 w-full text-[15px]" : "mt-4"} size={wide ? undefined : "sm"} type="submit" loading={busy} disabled={!stripe}>
+      <Button className={wide ? "mt-4 h-11 w-full text-[15px]" : "mt-4"} size={wide ? undefined : "sm"} variant={wide ? "primary" : undefined} type="submit" loading={busy} disabled={!stripe}>
         {checkOnly ? "Check card status" : submitLabel}
       </Button>
     </form>

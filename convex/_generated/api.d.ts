@@ -88,6 +88,7 @@ import type * as availability from "../availability.js";
 import type * as billing from "../billing.js";
 import type * as billingCardCheck from "../billingCardCheck.js";
 import type * as billingCardUpdate from "../billingCardUpdate.js";
+import type * as billingCheckoutForm from "../billingCheckoutForm.js";
 import type * as billingDisputes from "../billingDisputes.js";
 import type * as billingLock from "../billingLock.js";
 import type * as billingUsage from "../billingUsage.js";
@@ -1396,6 +1397,7 @@ declare const fullApi: ApiFromModules<{
   billing: typeof billing;
   billingCardCheck: typeof billingCardCheck;
   billingCardUpdate: typeof billingCardUpdate;
+  billingCheckoutForm: typeof billingCheckoutForm;
   billingDisputes: typeof billingDisputes;
   billingLock: typeof billingLock;
   billingUsage: typeof billingUsage;

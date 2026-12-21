@@ -47,15 +47,31 @@ the value said briefly. `/app/recruiter-start` now shows, for a company that can
   line "Free, then $49/month only if you upgrade";
 - three short value lines: screens every applicant and books the interviews; prepares the application form and the
   agreement or offer letter for each role; 150 Selestial Credits a month for its AI work;
-- Stripe's Payment Element (`CardForm` in its new `bare` mode; the number never reaches Selestial);
+- the order summary, laid out like the in-place credit checkout (PR #373's `checkout/parts.tsx`): "Recruiter Free
+  $0.00/month", "Recruiter upgrade, only if you choose it later $49.00/month", "Total due today (USD) $0.00";
+- the payment method, the same way as that checkout:
+  - a valid card on file (Owner only: brand, last four and expiry, from `recruiterOffer.state.card`) is shown and is
+    the card checked. Its "Change" first says that billing charges the default card and that a new card becomes the
+    default for renewals, messaging funds, texting fees, automatic reloads and future purchases, in place of it
+    ("Make a new card my default" / "Keep Visa •••• 4242"). A new card never silently replaces the default;
+  - with no usable card (none, expired, or not read yet), Stripe's Payment Element (`CardForm` in `bare` mode) is open
+    from the start, with the line "The card you save becomes the payment method for …". The number never reaches
+    Selestial;
 - one line: "No charge today. We place a temporary $1 authorization to verify your card and request its release right away.";
-- one button: "Verify card and start free".
+- one solid button, "Verify card and start free", and under it "Payments securely processed by Stripe";
+- progress, success and failure in the checkout's status style ("Verifying your card…", "Your card is verified",
+  "Your card couldn't be verified" with "Try another card", which opens the form, since the card on file just failed).
+
+The summary and receipt layouts tried on December 20 are gone; the original light art with its stars stayed. Since
+PR #373 merged, the order summary, status and wording are its shared parts (`billing/checkout/parts.tsx`,
+`checkout/format.ts`). The payment method step stays the paywall's own, because a saved card here goes straight on
+to the free start and its card check, where `PaymentMethodRow` only saves the card.
 
 The plan is Recruiter Free ($0, 150 credits). Recruiter's $49 a month (500 credits) is the upgrade the Owner chooses
 later: nothing on this page starts or schedules a paid plan, and there is no trial that turns into $49 (there has been
 no trial on any plan since the catalog of December 18, `billing/catalog.plan.ts` 2026-12-18.2).
 
-What the button does, in order: the card is saved with a SetupIntent (`billingCardUpdate`); the free start is created
+What the button does, in order: the card on file is used, or the new card is saved with a SetupIntent (`billingCardUpdate`); the free start is created
 (`recruiterOffer.startFree`); once Autumn has priced it at $0 it is confirmed (the Owner's click is the confirmation;
 any price above $0 is never confirmed from this page and is shown as a problem); the $1 check below runs, with the
 bank's approval in the page when asked; Recruiter Free starts only after the check passes. A company with no Stripe

@@ -84,7 +84,8 @@ const base = `http://127.0.0.1:${server.address().port}`;
 
 // A screen name with "@dark" is drawn in the dark theme.
 const ONLY = process.env.SCREENS ? process.env.SCREENS.split(",") : null;
-const SCREENS = ["free-start", "confirm", "bank-approval", "role", "completed", "paywall-art", "paywall-summary", "paywall-receipt", "paywall-art@dark", "paywall-summary@dark", "paywall-receipt@dark"].filter((name) => !ONLY || ONLY.includes(name));
+// free-start: no card on file, Stripe's form open. free-start-card: a card on file. free-start-consent: Change on it.
+const SCREENS = ["free-start", "free-start-card", "free-start-consent", "free-start@dark", "confirm", "bank-approval", "role", "completed"].filter((name) => !ONLY || ONLY.includes(name));
 const SIZES = [["390", { width: 390, height: 844 }], ["1440", { width: 1440, height: 900 }]];
 const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
 const problems = [];
@@ -96,6 +97,10 @@ for (const screen of SCREENS) {
     page.on("pageerror", (error) => problems.push(`${screen}@${size}: ${error.message}`));
     await page.goto(`${base}/app/recruiter-start?screen=${name}${theme ? `&theme=${theme}` : ""}`, { waitUntil: "networkidle" });
     await page.waitForTimeout(400);
+    if (name === "free-start-consent") {
+      await page.getByRole("button", { name: /^Change payment method/ }).click();
+      await page.waitForTimeout(200);
+    }
     const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     if (wide > 1) problems.push(`${screen}@${size}: ${wide}px wider than the viewport`);
     await page.screenshot({ path: path.join(shots, `${name}${theme ? `-${theme}` : ""}-${size}.png`), fullPage: true });

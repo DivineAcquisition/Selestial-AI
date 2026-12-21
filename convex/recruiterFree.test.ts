@@ -7,7 +7,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { company, NOW, refusal, start, type T } from "../tests/harness";
+import { addMember, company, NOW, refusal, start, type T } from "../tests/harness";
 import { billing } from "../tests/setupBilling";
 import { useCardStandIn } from "../tests/cardStandIn";
 import { api, internal } from "./_generated/api";
@@ -61,6 +61,16 @@ describe("self-serve starts", () => {
   });
 
   describe("Recruiter Free", () => {
+    it("shows the Owner the card on file on the paywall (brand, last four, expiry only), and no one else", async () => {
+      const t = start();
+      const owner = await stranger(t, "owner-card", true);
+      const state = await owner.as.query(api.recruiterOffer.state, { companyId: owner.companyId });
+      expect(state.card).toMatchObject({ status: "valid", details: { last4: expect.any(String), expMonth: expect.any(Number), expYear: expect.any(Number) } });
+      expect(Object.keys(state.card!.details!).sort()).toEqual(["brand", "expMonth", "expYear", "last4"]);
+      const manager = await addMember(t, owner.as, owner.companyId, "manager-card", "manager");
+      expect((await manager.query(api.recruiterOffer.state, { companyId: owner.companyId })).card).toBeNull();
+    });
+
     it("starts with no charge (after the card check), opens Recruiter's guided setup, and only once", async () => {
       const t = start();
       const owner = await stranger(t, "owner-free");

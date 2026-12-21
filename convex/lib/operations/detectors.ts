@@ -1194,9 +1194,34 @@ const planPayments: Detector = {
       .query("billingRequests")
       .withIndex("by_status_updated", (q) => q.eq("status", "processing").lt("updatedAt", now - PAYMENT_PROCESSING_AFTER))
       .take(50);
-    return [...unknown, ...slow].filter((row) => row.kind === "pay_invoice").map((row) => ref("billingRequests", row._id));
+    // Credit packs and messaging funds left reconciling: two identical purchases and paid invoices nobody can tell apart.
+    const ambiguous = await ctx.db
+      .query("billingIntents")
+      .withIndex("by_reconcile", (q) => q.eq("reconcile", "ambiguous"))
+      .take(50);
+    return [...[...unknown, ...slow].filter((row) => row.kind === "pay_invoice").map((row) => ref("billingRequests", row._id)), ...ambiguous.map((row) => ref("billingIntents", row._id))];
   },
   async evaluate(ctx, source, now) {
+    if (source.table === "billingIntents") {
+      const intent = await load(ctx, "billingIntents", source);
+      if (!intent || intent.reconcile !== "ambiguous" || intent.paidAt !== undefined) return null;
+      return {
+        key: `purchase_reconcile_ambiguous:${intent.companyId}`,
+        kind: "purchase_reconcile_ambiguous",
+        area: "billing",
+        companyId: intent.companyId,
+        provider: "autumn",
+        severity: "high",
+        state: "needs_staff",
+        title: "A purchase can't be matched to one payment",
+        impact: "Two identical purchases and their paid invoices can't be told apart, so neither was marked paid or granted from Selestial's side. The Owner sees “Checking your payment” and is asked not to buy again.",
+        nextAction: "In Autumn and Stripe, compare the company's invoices and credit grants with its purchases in Staff › Finance. Credits are Autumn's balance: correct the balance there only if a payment has no grant, never twice.",
+        diagnostics: `purchase ${intent._id}, ${intent.kind}${intent.quantity ? ` × ${intent.quantity}` : ""}, created ${new Date(intent.createdAt).toISOString()}`,
+        source,
+        since: intent.updatedAt,
+        attempts: 0,
+      };
+    }
     const row = await load(ctx, "billingRequests", source);
     if (!row || row.kind !== "pay_invoice") return null;
     if (row.status === "unconfirmed" && row.updatedAt < now - PAYMENT_UNKNOWN_AFTER) {

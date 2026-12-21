@@ -511,6 +511,66 @@ await check("preview dialog: named and described, Tab stays inside, the close bu
   truthy(await opener.evaluate((node) => node === document.activeElement), "focus should return after the close button");
 });
 
+// --- Buy AI credits ------------------------------------------------------------------------------------
+
+await check("credit checkout: named, Tab stays inside, a new card becomes the default only after agreeing, Pay sends what was shown", async (page) => {
+  await page.goto(`${base}?screen=credit-checkout`);
+  const dialog = page.getByRole("dialog", { name: "Buy AI credits" });
+  await dialog.waitFor();
+  const described = await dialog.evaluate((node) => document.getElementById(node.getAttribute("aria-describedby") ?? "")?.textContent);
+  same(described, "Alpha Cleaning · One-time purchase", "the dialog's description");
+  for (let i = 0; i < 8; i += 1) {
+    await tab(page, i >= 4);
+    truthy(await dialog.evaluate((node) => node.contains(document.activeElement)), `Tab ${i + 1} left the dialog`);
+  }
+  // Exactly what billing charges, and the pack chosen.
+  truthy(await dialog.getByText("Visa •••• 4242").isVisible(), "the method on file is shown");
+  same(await dialog.getByRole("button", { pressed: true }).innerText(), "1,000 credits\n$50.00", "the selected pack");
+  // Change asks first: nothing is opened or saved until the Owner agrees the card becomes the default.
+  await dialog.getByRole("button", { name: /Change payment method/ }).click();
+  truthy(await dialog.getByText(/becomes the default for renewals, messaging funds, texting fees, automatic reloads and future purchases/).isVisible(), "the consequence is said first");
+  same((await calls(page)).filter((call) => call.name.startsWith("billingCardUpdate")).length, 0, "card calls before agreeing");
+  await dialog.getByRole("button", { name: "Keep Visa •••• 4242" }).click();
+  same((await calls(page)).filter((call) => call.name.startsWith("billingCardUpdate")).length, 0, "card calls after keeping the card");
+  await dialog.getByRole("button", { name: /Change payment method/ }).click();
+  await dialog.getByRole("button", { name: "Make a new card my default" }).click();
+  await settles(async () => (await calls(page)).filter((call) => call.name === "billingCardUpdate:start").length, 1, "the card form opens once agreed");
+  // Pay sends the total and method that were on screen, so a change since is refused with nothing charged.
+  await dialog.getByRole("button", { name: "Pay $50.00" }).click();
+  await settles(async () => (await calls(page)).filter((call) => call.name === "billing:confirmIntent").map((call) => [call.args.expectedTotalCents, call.args.expectedMethod]), [[5000, "visa:4242"]], "what Pay sends");
+  await page.keyboard.press("Escape");
+  await settles(() => page.evaluate(() => document.body.getAttribute("data-closed")), "1", "Escape closes the checkout");
+});
+
+await check("credit checkout: a phone gets the whole screen without sideways scrolling, and a pack is chosen by keyboard", async (page) => {
+  await page.goto(`${base}?screen=credit-checkout`);
+  const dialog = page.getByRole("dialog", { name: "Buy AI credits" });
+  await dialog.waitFor();
+  const box = await dialog.boundingBox();
+  same([Math.round(box.width), Math.round(box.height)], [320, 640], "the sheet's size");
+  same(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "no sideways scrolling");
+  await dialog.getByRole("button", { name: /480 credits/ }).focus();
+  await page.keyboard.press("Enter");
+  await settles(async () => (await calls(page)).filter((call) => call.name === "billing:switchTopUp").map((call) => call.args.credits), [480], "the pack switch sent");
+}, { viewport: { width: 320, height: 640 }, reducedMotion: "reduce" });
+
+await check("credit checkout with no card: Stripe's form is announced, saved as the default in words, and Continue asks for it once; a card can be saved first instead", async (page) => {
+  await page.goto(`${base}?screen=credit-checkout-form`);
+  const dialog = page.getByRole("dialog", { name: "Buy AI credits" });
+  await dialog.waitFor();
+  const method = dialog.getByRole("region", { name: "Payment method" });
+  truthy((await method.innerText()).includes("Stripe’s secure payment form"), "where the card is entered is said");
+  truthy((await method.innerText()).includes("saved as your default for renewals, messaging funds, texting fees, automatic reloads and future purchases"), "that it becomes the default is said");
+  // Nothing is asked of billing until the Owner continues: no session, no card form.
+  same((await calls(page)).filter((call) => call.name === "billing:confirmIntent" || call.name.startsWith("billingCardUpdate")).length, 0, "calls before Continue");
+  await dialog.getByRole("button", { name: "Continue to payment" }).click();
+  await settles(async () => (await calls(page)).filter((call) => call.name === "billing:confirmIntent").map((call) => [call.args.expectedTotalCents, call.args.expectedMethod, call.args.payInForm]), [[5000, "none", true]], "what Continue sends");
+  // "Save a card first" keeps Selestial's card form (Stripe's Payment Element), which opens on its own with no card.
+  await dialog.getByRole("button", { name: "Save a card first instead" }).click();
+  await settles(async () => (await calls(page)).filter((call) => call.name === "billingCardUpdate:start").length, 1, "the card form opens");
+  truthy(await dialog.getByRole("button", { name: "Pay $50.00" }).isDisabled(), "Pay waits for the card");
+});
+
 // --- Forms: retries, money, choices, stored numbers ---------------------------------------------------
 
 await check("calendar task: an empty task sends nothing; a retry after a failure reuses its key; the next task gets a new one", async (page) => {
@@ -753,7 +813,10 @@ await check("builder canvas: a phone gets the Outline, with every step's setting
   await open(page, "sales", "#workflows");
   const panel = page.locator('[role="tabpanel"]:not([hidden])');
   await panel.getByRole("list", { name: "The builder’s steps" }).waitFor();
-  same(await page.getByTestId("builder-canvas").count(), 0, "no canvas on a phone");
+  // The canvas may still load inside its hidden column (the column is display: none below @3xl), so what is checked is
+  // that none is shown, not that none was mounted: counting nodes raced the lazily loaded canvas.
+  await page.waitForTimeout(300);
+  same(await page.getByTestId("builder-canvas").filter({ visible: true }).count(), 0, "no canvas on a phone");
   truthy(await panel.getByRole("textbox", { name: "Wait before reminder 1" }).isVisible(), "a wait's time in the Outline");
   truthy(await page.getByRole("button", { name: "Add Wait" }).isVisible(), "the palette on a phone");
   same(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, "fits the phone's width");
