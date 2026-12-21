@@ -1,6 +1,7 @@
 # Recruiter: several roles at once
 
-**Status: built December 21, 2026 on `claude/sharp-edison-nq44na`. Local only: not previewed or deployed.** Backend and
+**Status: built December 21, 2026 on `claude/sharp-edison-nq44na` and released to `main` at `487406f` the same day
+(production deployment of the site at 17:35 UTC; see docs/agents/ownership-reliability-review.md, Release).** Backend and
 component behavior are tested against simulated providers. No email went through a real provider, and the screen
 has not been exercised in a signed-in browser.
 

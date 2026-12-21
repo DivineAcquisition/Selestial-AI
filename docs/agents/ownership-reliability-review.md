@@ -1,8 +1,23 @@
 # Agent ownership and reliability review
 
 Branch `claude/sharp-edison-nq44na`, starting at `5d88eea` (Billing: confirm purchases from Autumn's invoice list).
-Everything here was verified with local tests against simulated providers. No production data, deployment, campaign or
-recipient was touched, and no production flag was read or changed.
+Everything here was verified with local tests against simulated providers. While the work was done, no production data,
+deployment, campaign or recipient was touched, and no production flag was read or changed.
+
+## Release
+
+On the owner's instruction, the branch was fast-forwarded to `main` at `487406f` on December 21, 2026 (PR #377, recorded
+as merged). That was before the holds in the per-agent table below were cleared.
+
+- CI passed on the commit, both on the pull request and on `main`.
+- Vercel deployed it to production at 17:35 UTC. The post-deployment probe reported the backend, public site and sign-in
+  as fine. The probe checks availability only; none of this branch's behavior was exercised in production.
+- Whether the Convex backend was deployed with the site depends on `CONVEX_DEPLOY_KEY` in the production build, which
+  was not checked here. The production build log answers it: `scripts/build.mjs` prints "The backend is not deployed"
+  when the key is missing. Until the backend is deployed, the new schema and functions are not live.
+- Not run in production: `internal.activation.repairMissingWork`. Run it per company, dry run first.
+- Still unverified in production: delivery through a real email or SMS provider, the Recruiter role list in a
+  signed-in browser, and the owner-facing wording of the emergency stop.
 
 ## What changed
 
@@ -24,7 +39,7 @@ recipient was touched, and no production flag was read or changed.
 - No new flags. Existing names involved: `AGENT_RUNTIME_PAUSED`, `AGENT_EVENTS_DEFAULT`, `AGENT_RUNTIME_PROSPECTOR`;
   `UPDATE_CAPABILITY_MATRIX` is a test-only regeneration switch.
 - Migration left for review: `internal.activation.repairMissingWork` per company, dry run first, then `dryRun: false`.
-- Rollback: revert the commits; the optional fields can stay. The stop changes mean a stopped company sends no agent
+- Rollback: revert the commits on `main` (`5d88eea..487406f`); the optional fields and the `hiringRoleSets` table can stay. The stop changes mean a stopped company sends no agent
   message from any path. Confirm that with the owner-facing copy before release.
 
 ## Reconciliation
@@ -37,6 +52,8 @@ recipient was touched, and no production flag was read or changed.
 - 39 actions are taken over by the runtime; none is orphaned, no runtime tool names an action outside the catalog or an unavailable action.
 
 ## Per agent
+
+Release decisions below were made before the push to `main`. The holds are still open checks, not blocks.
 
 | Agent | Direct | Delegated | Draft | Approval every time | Unavailable | Verified here | Release decision |
 |---|---|---|---|---|---|---|---|
