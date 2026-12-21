@@ -263,6 +263,18 @@ export const start = ownerMutation({
   },
 });
 
+/** The test running on a workflow now, or null. At most one runs per workflow. */
+export async function runningTestOf(ctx: QueryCtx, companyId: Id<"companies">, key: Doc<"workflowTests">["workflowKey"]) {
+  const [running] = (await testsOf(ctx, companyId, key, 6)).filter((row) => row.status === "running");
+  return running ?? null;
+}
+
+/** Ends a running test as stopped by this person: the screen's Stop button and chat's approved stop both come here. */
+export async function stopTest(ctx: MutationCtx, test: Doc<"workflowTests">, by: Id<"members">) {
+  if (test.status !== "running") throw userError("That test has already ended.");
+  await endTest(ctx, test, "stopped", { by });
+}
+
 /** Stops a running test. New records follow what is live; records already on a side finish on it. */
 export const stop = managerMutation({
   args: { workflow: v.string(), testId: v.id("workflowTests") },
@@ -270,8 +282,7 @@ export const stop = managerMutation({
     const testing = testingFor(ctx, args.workflow);
     const test = await ctx.db.get(args.testId);
     if (!test || test.companyId !== ctx.companyId || test.workflowKey !== testing.entry.def.key) throw userError("That test isn't this workflow's.");
-    if (test.status !== "running") throw userError("That test has already ended.");
-    await endTest(ctx, test, "stopped", { by: ctx.member._id });
+    await stopTest(ctx, test, ctx.member._id);
     return null;
   },
 });

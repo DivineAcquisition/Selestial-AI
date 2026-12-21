@@ -84,7 +84,18 @@ only the records pinned to the test.
 | `workflowsRetention.test.ts` | End to end: what can't be tested; Owner-only start bound to the revision; the customer pinned to a side with that side's follow-up; a Manager's stop; Owner-only promotion to the draft with nothing published; the guard ending a test when a new revision is published |
 | Harness, "workflow tests" | Start only after the confirmation, sent once with the draft version and revision; a running test's two sides; Stop and Make the draft sent as asked |
 
-## Not done
+## From chat
 
-Agents can draft the change from chat, as before, but cannot start, stop or promote a test from chat. Starting
-stays a signed-in Owner's control.
+Agents can draft the change from chat, as before, and can **stop** a running test: `stop_test_<workflow>` (for
+example `stop_test_quote_follow_up`), for an Owner or Manager, entitled to the workflow's own agent.
+
+- `read_workflow` with a workflow names the running test as `oneSettingTest`, with the `testId` stopping needs.
+- The stop waits on the chat approval card and is carried out only from its exact preview, bound to that test. A
+  different or ended test is refused with the reason; nothing in a model's reply counts as approval.
+- It calls the same path as the Stop button (`workflowsTests.stopTest`): new work follows what is live, work already on
+  a side finishes on it, the results are kept, nothing is published and the change doesn't become the draft.
+
+Starting a test and making its change the draft are **not** chat tools. They stay signed-in Owner buttons in the
+Workflows section, like publishing from the screen, because each one commits the company to a change.
+
+Tested in `workflowsChat.test.ts` ("stops a one-setting test from chat …").

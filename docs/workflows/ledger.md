@@ -2,6 +2,16 @@
 
 A short record so a later session can resume accurately. Newest entry first.
 
+## 21 December 2026, Phase 6 (part 3): stopping a test from chat
+
+- **Choice:** chat can stop a running test; starting and promoting stay Owner-only buttons. This was my
+  recommendation, taken when the user said "continue".
+- **Done:** `stop_test_<workflow>` for all five workflows (`lib/actions/workflows.ts`), approved from its exact
+  preview, Manager or Owner. `read_workflow` shows `oneSettingTest`. `workflowsTests.ts` exports `runningTestOf` and
+  `stopTest`, which the screen's `stop` now uses too. Docs: [15-one-setting-tests.md](15-one-setting-tests.md#from-chat).
+- **Tests:** one new test in `workflowsChat.test.ts`; `chatToolCoverage.test.ts` classifies the five new tools.
+- **Not done:** per record, editing an unsent message and skipping an optional step.
+
 ## 15 December 2026, Phase 6 (part 2): one-setting tests
 
 - **Owner's choice:** one setting at a time, records split half and half, each record keeps its side, a guardrail,
