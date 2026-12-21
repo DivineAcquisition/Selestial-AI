@@ -15,10 +15,14 @@ import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { isOwner } from "./lib/roles";
 import { verifiedPlan } from "./lib/billing/access";
-import { isFullPlan } from "./lib/billing/catalog";
+import { AGENT_IDS, isFullPlan, PLANS, type AgentId } from "./lib/billing/catalog";
+import { accessContextFor, eligiblePlanFor, entitlementsOf } from "./lib/billing/entitlements";
+import { buildable, outcomeAccess, outcomeOf, selectable, OUTCOMES, type OutcomeAccess } from "./lib/setup/outcomes";
+import { fulfilledOf, resolveOutcomes } from "./lib/activation/outcomes";
+import { MAX_TASKS } from "./lib/activation/plan";
 import { CATEGORY_CHOICES, FACTS, factsOf, isFactKey, stateFact } from "./lib/setup/facts";
 import { checkedNeed } from "./hiringNeeds";
-import { allowedQuestions, contextFor, outcomesFor, isKnownStep, KEPT_ANSWERS, normalizeStep, progress, stepsFor, unanswered, type Known } from "./lib/setup/path";
+import { allowedQuestions, checkAnswer, contextFor, isKnownStep, QUESTIONS, UNSURE, KEPT_ANSWERS, normalizeStep, progress, stepsFor, unanswered, type Known } from "./lib/setup/path";
 import { buildPlan, buildSentence, fromCard, fromTask, leadHeadline, missingConnections, ordered, planSummary, summarize, type BuildItem } from "./lib/setup/build";
 import { safeSetupPath, setupDestination } from "./lib/setup/routes";
 import { snapshotOf } from "./lib/activation/snapshot";
@@ -115,7 +119,7 @@ export const state = companyQuery({
         }
       : null;
     const prepared = setup?.prepared ? await preparedView(ctx, ctx.companyId, setup.prepared) : { service: null, agreement: null, booking: null, hiringBrief: null };
-    const scope = scopeOf(ctx.company);
+    const scope = await scopeOf(ctx, ctx.company);
     // A company on the Recruiter path has its own guided setup (convex/recruiterOnboarding.ts): the general
     // setup is never forced on it, and entering the workspace there never counts as Recruiter being set up.
     const found = await onboardingOf(ctx, ctx.companyId);
@@ -145,10 +149,24 @@ export const state = companyQuery({
   },
 });
 
-function scopeOf(company: Doc<"companies">) {
+/**
+ * What the company's plan opens, outcome by outcome, resolved here on the server from the verified plan, bonuses, the
+ * release state of each plan and the paused agents (lib/setup/outcomes.ts). Read again by every write and by Build, so
+ * a stale tab, a URL or a role switch never widens it. `outcomes` lists the priorities that may be chosen.
+ */
+export async function scopeOf(ctx: QueryCtx | MutationCtx, company: Doc<"companies">): Promise<{ recruiterOnly: boolean; outcomes: Priority[]; access: OutcomeAccess[] }> {
   const plan = verifiedPlan(company);
   const recruiterOnly = plan !== null && !isFullPlan(plan);
-  return { recruiterOnly, outcomes: outcomesFor(recruiterOnly) };
+  const context = await accessContextFor(ctx, company);
+  const entitlements = entitlementsOf(company, {}, context);
+  const proposed: Partial<Record<AgentId, OutcomeAccess["plan"]>> = {};
+  for (const agent of AGENT_IDS) {
+    const target = eligiblePlanFor(agent, context.releases);
+    if (target) proposed[agent] = { id: target, name: PLANS[target].name, monthlyCents: PLANS[target].monthlyCents };
+  }
+  const access = outcomeAccess(entitlements.agents, company.pausedAgents ?? [], proposed);
+  const outcomes = (["sales", "pricing", "booking", ...Object.keys(OUTCOMES).filter((id) => id !== "sales")] as Priority[]).filter((priority) => selectable(access, priority));
+  return { recruiterOnly, outcomes, access };
 }
 
 /**
@@ -213,12 +231,14 @@ export const save = ownerMutation({
 
     // Everything is checked before anything is written.
     const priority = args.priority ?? setup.priority;
-    const secondary = [...new Set(args.secondary ?? setup.secondary)].filter((value) => value !== priority).slice(0, 5);
-    // A plan that does not include an outcome cannot start with it: its first result would only say "Choose a plan".
-    const { outcomes } = scopeOf(ctx.company);
-    if (args.priority !== undefined && !outcomes.includes(args.priority)) throw userError("Your plan includes Recruiter only. Choose hiring, or change your plan first.");
-    // Additional priorities outside the plan stay allowed: they wait as "not in your plan" and the Owner can start
-    // them after an upgrade (recruiterUpgrade.test.ts). Only the first result must be one the plan can produce.
+    // Every outcome card can be chosen at once: a selection is never cut short (it was five before December 2026).
+    const secondary = [...new Set(args.secondary ?? setup.secondary)].filter((value) => value !== priority).slice(0, 9);
+    // Checked again here, on the server, from the verified plan: an outcome no plan you can buy today includes (waitlisted,
+    // unreleased) can't be chosen at all. One your plan leaves out but a plan on sale includes can be chosen: it waits as
+    // "needs <plan>" and is never built until that plan is verified (recruiterUpgrade.test.ts).
+    const { access } = await scopeOf(ctx, ctx.company);
+    const refused = [...(args.priority !== undefined ? [args.priority] : []), ...(args.secondary ?? [])].find((value) => !selectable(access, value));
+    if (refused) throw userError(`${access.find((row) => row.id === outcomeOf(refused))?.words ?? "That isn't available on a plan you can choose today."} Choose another outcome.`);
     // Older screens may still send an earlier step id; it is saved as the stage that now holds it.
     if (!isKnownStep(args.step)) throw userError("That step is not part of your setup.");
     const step = normalizeStep(args.step);
@@ -227,6 +247,15 @@ export const save = ownerMutation({
     for (const [id, value] of Object.entries(args.answers ?? {})) {
       if (!allowed.has(id)) throw userError("That question is not part of your setup.");
       answers[id] = Array.isArray(value) ? [...new Set(value)].slice(0, 20).map((item) => text(item, "The answer", 80)) : text(value, "The answer", 80);
+    }
+    // Counts and amounts are checked on the server, against the question's range and the unit chosen with it. "I'm not
+    // sure" is always an answer. An amount whose unit changed is checked again, so a dollar rate never reads as a share.
+    for (const question of QUESTIONS) {
+      const value = answers[question.id];
+      const touched = args.answers?.[question.id] !== undefined || (question.unitFrom !== undefined && args.answers?.[question.unitFrom] !== undefined);
+      if (value === undefined || value === UNSURE || !touched) continue;
+      const problem = checkAnswer(question, value, answers);
+      if (problem) throw userError(problem);
     }
     const stated: [keyof typeof FACTS, string | string[]][] = [];
     for (const [key, value] of Object.entries(args.facts ?? {})) {
@@ -329,7 +358,12 @@ export const build = ownerMutation({
     const outcome = setup.priority;
     if (!outcome) throw userError("Choose what you'd like Selestial to help with first.");
     // A priority saved before the plan changed is not built: it would only prepare locked work.
-    if (!scopeOf(ctx.company).outcomes.includes(outcome)) throw userError("Your plan includes Recruiter only. Choose hiring as your first outcome.");
+    // Only work the verified plan opens is built. The rest of the selection stays recorded and is shown as needing a plan.
+    const { access } = await scopeOf(ctx, ctx.company);
+    if (!buildable(access, outcome)) {
+      const row = access.find((item) => item.id === outcomeOf(outcome));
+      throw userError(row?.state === "paused" ? `${row.words}` : `${row?.agentName ?? "This outcome"} isn't on your plan yet${row?.plan ? `: it needs ${row.plan.name}` : ""}. Choose an outcome your plan includes to build first, or change your plan.`);
+    }
     const { known } = await knownOf(ctx, ctx.company, setup);
     const categories = known.facts["services.categories"];
     const plan = buildPlan(outcome, Array.isArray(categories) && categories.length > 0, setup.secondary);
@@ -432,14 +466,25 @@ export const buildStatus = companyQuery({
       }
     }
     const { lead, rest } = ordered(outcome, items);
-    const { known } = await knownOf(ctx, ctx.company, setup);
+    const { known, snapshot } = await knownOf(ctx, ctx.company, setup);
+    const mine = activation && activation.companyId === ctx.companyId ? activation : null;
+    const batch = mine ? await ctx.db.query("activationTasks").withIndex("by_activation", (q) => q.eq("activationId", mine._id)).take(40) : [];
+    const { access } = await scopeOf(ctx, ctx.company);
+    // One answer per requested outcome, from the tasks that exist: asked for is never shown as done.
+    const planned = planFor(outcome, setup.secondary, snapshot).map((row) => ({ template: row.template, state: row.state, blocker: row.blocker ?? null }));
+    const outcomes = resolveOutcomes({ focus: outcome, secondary: setup.secondary, access, snapshot, tasks: batch.map((task) => ({ template: task.template, state: task.state, blocker: task.blocker ?? null })), batchFull: batch.length >= MAX_TASKS, planned });
     return {
       started: true as const,
       outcome,
       requestedAt: setup.build.requestedAt,
       outdated: setup.build.outcome !== outcome || cards.some((card) => card.changed),
-      /** Additional priorities already part of the workspace's work; any others are added when the owner asks. */
-      included: activation && activation.companyId === ctx.companyId ? activation.secondary : [],
+      /**
+       * Additional priorities with work in the batch (a task exists for each). Before December 2026 this listed what the
+       * Owner asked for, so an outcome with no task read as included.
+       */
+      included: fulfilledOf(outcomes).filter((value) => value !== outcome),
+      /** Every outcome the Owner asked for, each resolved to ready, working, waiting, not added, set up later or needs a plan. */
+      outcomes,
       headline: leadHeadline(outcome, lead),
       counts: summarize(items),
       plan: planSummary(items, missingConnections(outcome, setup.secondary, known.records.hiringInbox)),

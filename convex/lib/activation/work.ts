@@ -294,8 +294,22 @@ async function summarizeInquiries(env: Env, runs: Doc<"salesRuns">[], steps: Ste
 // ── Recruiter ───────────────────────────────────────────────────────────────────────────────────────
 
 /** The role draft, from templates and the Owner's confirmed facts. Pay is never set here. */
+/** Role titles setup offers, as the role is named. */
+const ROLE_TITLES: Record<string, string> = { residential_cleaner: "Residential cleaner", commercial_cleaner: "Commercial cleaner", turnover_cleaner: "Turnover cleaner", team_lead: "Cleaning team lead" };
+const DAY_WORDS: Record<string, string> = { weekdays: "weekdays", weekends: "weekends", evenings: "evenings", overnight: "overnight" };
+
+/**
+ * The first role, drafted from what the Owner stated in setup (lib/activation/snapshot.ts role). Employee or contractor is
+ * taken only from the Owner's choice for this role: a business that uses both, a subcontractor company and "I haven't
+ * decided" all leave it unchosen. hiringNeeds needs a stored value, so the draft stores one, and its provenance says
+ * whether the Owner chose it; Recruiter reads that (lib/recruiter/onboarding.ts engagementChosen) and asks before any
+ * agreement is prepared. Before December 2026 every setup role was "Cleaner", one opening, and a mixed team was an employee.
+ */
 export function roleDraftFor(s: Snapshot) {
-  const contractor = s.facts.workforce.includes("contractors") && !s.facts.workforce.includes("employees");
+  const role = s.role ?? { title: null, openings: null, engagement: null, days: [], pay: null, payFrequency: null };
+  const chosen = role.engagement === "employee" || role.engagement === "contractor" ? role.engagement : null;
+  // Without a choice for the role, the business-wide mix decides only the stored placeholder, never the provenance.
+  const contractor = chosen ? chosen === "contractor" : s.facts.workforce.includes("contractors") && !s.facts.workforce.includes("employees");
   const kinds = s.facts.categories.length ? s.facts.categories : ["residential"];
   const what = kinds.map((value) => CATEGORY_CHOICES.find((c) => c.value === value)?.label.toLowerCase() ?? value).join(", ");
   const questions = [
@@ -304,13 +318,23 @@ export function roleDraftFor(s: Snapshot) {
     ...(kinds.includes("short_term_rental") ? [{ key: "same_day", label: "Can you work same-day turnovers between guest check-out and check-in?", kind: "yes_no" as const, required: false }] : []),
     ...(kinds.includes("commercial") ? [{ key: "evenings", label: "Can you work evenings after business hours?", kind: "yes_no" as const, required: false }] : []),
   ];
+  const days = role.days.map((day) => DAY_WORDS[day]).filter(Boolean);
+  const provenance = [
+    ...(role.title ? [{ field: "title", source: "owner" as const }] : []),
+    ...(role.openings !== null ? [{ field: "openings", source: "owner" as const, ...(role.openings === 0 ? { note: "No current opening: a pipeline of applicants." } : {}) }] : []),
+    ...(chosen ? [{ field: "engagement", source: "owner" as const }] : [{ field: "engagement_unchosen", source: "suggested" as const, note: role.engagement === "subcontractor_company" ? "The Owner named a subcontractor company: decide how this role is engaged." : "The Owner hasn't chosen employee or independent contractor for this role." }]),
+    ...(days.length ? [{ field: "requiredAvailability", source: "owner" as const }] : []),
+    ...(role.pay ? [{ field: "pay", source: "owner" as const, note: `${role.pay}${role.payFrequency ? `, paid ${role.payFrequency}` : ""}. Not an approved rate until pay is approved for the role.` }] : []),
+  ];
   return {
-    title: "Cleaner",
+    title: role.title ? (ROLE_TITLES[role.title] ?? "Cleaner") : "Cleaner",
     responsibilities: `Clean ${what} for ${s.companyName} to the company's checklist, arrive on time, and report anything unusual at a visit.`,
     location: s.facts.location ?? s.facts.areas ?? "Your service area",
-    requiredAvailability: "Tell us the days and hours you can usually work.",
+    requiredAvailability: days.length ? `Available ${days.join(", ")}. Tell us the days and hours you can usually work.` : "Tell us the days and hours you can usually work.",
     engagement: contractor ? ("contractor" as const) : ("employee" as const),
-    openings: 1,
+    // A pipeline without a current opening is stored as one opening (a role always has at least one); provenance says so.
+    openings: role.openings && role.openings > 0 ? role.openings : 1,
+    provenance,
     questions,
     criteria: [
       { key: "experience", label: "Paid cleaning experience", field: "experienceYears", test: { kind: "person_reviews" as const }, fixed: false },
@@ -336,8 +360,10 @@ async function roleDraft(env: Env): Promise<Result> {
       };
     }
   }
-  const draft = roleDraftFor(s);
+  const { provenance, ...draft } = roleDraftFor(s);
   const needId = await draftNeed(ctx, env.company._id, env.access.member, draft, agentActor("recruiter"));
+  // What the Owner stated, and that employee or contractor is still theirs to choose when they didn't (engagementChosen).
+  await ctx.db.patch(needId, { provenance });
   await notePrepared(ctx, env.company._id, { hiringNeedId: needId });
   return {
     kind: "done",

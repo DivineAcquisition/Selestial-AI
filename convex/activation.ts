@@ -27,7 +27,8 @@ import { companyQuery, ownerMutation } from "./lib/builders";
 import { notFound, userError } from "./lib/errors";
 import { recordEvent, type Actor } from "./lib/events";
 import { kindFor, noticeInApp } from "./lib/activation/notices";
-import { FOCUS, MAX_TASKS, NOT_BUILT, planFor, regate, STATE_WORDS, type TemplateId } from "./lib/activation/plan";
+import { FOCUS, MAX_TASKS, NOT_BUILT, planFor, regate, STATE_WORDS, type Snapshot, type TemplateId } from "./lib/activation/plan";
+import { templatesFor } from "./lib/activation/outcomes";
 import { BLOCKED_STATES, FINAL_STATES, type Blocker, type Output, type TaskState } from "./lib/activation/schema";
 import { contextOf, planVerdicts, snapshotOf } from "./lib/activation/snapshot";
 import { accessFor, runStep, type Result } from "./lib/activation/work";
@@ -200,7 +201,10 @@ export async function startActivation(
     noticed: {},
     updatedAt: now,
   });
-  await insertTasks(ctx, activationId, planned, args.exclude, now);
+  await insertTasks(ctx, ctx.companyId, activationId, planned, args.exclude, now);
+  // What was asked for and couldn't be added now is recorded, so a later wake or rebuild adds it (extendActivation).
+  const outstanding = outstandingIn(focus, secondary, new Set(planned.map((t) => t.template)), args.exclude, snapshot);
+  if (outstanding.length) await ctx.db.patch(activationId, { outstanding });
   // Work that can't start yet is told once, with the one thing that unblocks it.
   for (const row of await tasksOf(ctx, activationId)) if (row.state === "waiting_info" || row.state === "waiting_connection") await noticeTask(ctx, (await ctx.db.get(activationId))!, row);
   await recordEvent(ctx, { companyId: ctx.companyId, type: "activation.started", actor: { kind: "member", memberId: ctx.member._id }, subject: { table: "companies", id: ctx.companyId }, data: { focus, tasks: planned.length, source: args.source, version } });
@@ -208,10 +212,10 @@ export async function startActivation(
   return { kind: "started", activationId };
 }
 
-async function insertTasks(ctx: MutationCtx & { companyId: Id<"companies"> }, activationId: Id<"activations">, planned: ReturnType<typeof planFor>, exclude: string[], now: number) {
+async function insertTasks(ctx: MutationCtx, companyId: Id<"companies">, activationId: Id<"activations">, planned: ReturnType<typeof planFor>, exclude: string[], now: number) {
   for (const t of planned) {
     await ctx.db.insert("activationTasks", {
-      companyId: ctx.companyId,
+      companyId,
       activationId,
       template: t.template,
       agent: t.agent,
@@ -242,9 +246,15 @@ async function insertTasks(ctx: MutationCtx & { companyId: Id<"companies"> }, ac
 }
 
 /**
- * Adds the supporting work for priorities the Owner added after starting, to the same batch: only tasks
- * it doesn't already have, only ones that can start now (or wait on something the owner can give), and
- * never past MAX_TASKS. A finished batch starts running again for them; nothing already done is redone.
+ * Adds the work for priorities the Owner asked for to the same batch: only tasks it doesn't already have, only ones
+ * that can start now, and never past MAX_TASKS. A finished batch starts running again for them; nothing already done
+ * is redone.
+ *
+ * Asked for and done are kept apart: `secondary` is what the Owner asked for, and `outstanding` is what the planner
+ * could serve but the batch holds no task for yet (no room, or it couldn't start then). Every call re-checks the
+ * outstanding work, even when the selection is unchanged, so a prerequisite that has since cleared (a resumed agent,
+ * an imported record, room after earlier work) gets its task. Before December 2026 a secondary priority was saved even
+ * when no task was inserted, and asking again with the same selection returned at once, so its work never came.
  */
 export async function extendActivation(
   ctx: MutationCtx & { companyId: Id<"companies">; company: Doc<"companies">; member: Doc<"members"> },
@@ -254,20 +264,40 @@ export async function extendActivation(
 ): Promise<string[]> {
   const activation = await ctx.db.get(activationId);
   if (!activation || activation.companyId !== ctx.companyId || activation.status === "canceled") return [];
-  const wanted = [...new Set([...activation.secondary, ...secondary])].filter((value) => value !== activation.focus).slice(0, 5);
-  if (wanted.length === activation.secondary.length && wanted.every((value) => activation.secondary.includes(value))) return [];
+  const wanted = [...new Set([...activation.secondary, ...secondary])].filter((value) => value !== activation.focus).slice(0, MAX_REQUESTED);
+  return addRequested(ctx, ctx.company, ctx.member._id, activation, wanted, exclude);
+}
+
+/** At most this many priorities beside the focus: every other outcome card, so a selection is never cut short. */
+const MAX_REQUESTED = 9;
+
+/** The requested priorities the planner serves that the batch has no task for (and that configuration doesn't make). */
+function outstandingIn(focus: Priority, requested: readonly Priority[], have: ReadonlySet<string>, exclude: readonly string[], snapshot: Snapshot): Priority[] {
+  return [focus, ...requested].filter((priority, index) => {
+    const templates = templatesFor(priority, index === 0, snapshot).filter((id) => !exclude.includes(id));
+    return templates.length > 0 && !templates.some((id) => have.has(id));
+  });
+}
+
+async function addRequested(ctx: MutationCtx, company: Doc<"companies">, memberId: Id<"members">, activation: Doc<"activations">, wanted: Priority[], exclude: string[]): Promise<string[]> {
   const existing = await tasksOf(ctx, activation._id);
   const have = new Set(existing.map((t) => t.template));
   const now = Date.now();
-  const snapshot = await snapshotOf(ctx, ctx.company, now);
+  const snapshot = await snapshotOf(ctx, company, now);
   const room = Math.max(0, MAX_TASKS - existing.length);
   const added = planFor(activation.focus, wanted, snapshot)
     .filter((t) => !have.has(t.template) && !exclude.includes(t.template) && t.state === "queued")
     .slice(0, room);
-  await ctx.db.patch(activation._id, { secondary: wanted, ...(added.length && activation.status !== "running" ? { status: "running", finishedAt: undefined } : {}), updatedAt: now });
+  for (const t of added) have.add(t.template);
+  const outstanding = outstandingIn(activation.focus, wanted, have, exclude, snapshot);
+  const changed = wanted.length !== activation.secondary.length || wanted.some((value) => !activation.secondary.includes(value));
+  const sameOutstanding = (activation.outstanding ?? []).length === outstanding.length && outstanding.every((value) => (activation.outstanding ?? []).includes(value));
+  if (changed || !sameOutstanding || added.length) {
+    await ctx.db.patch(activation._id, { secondary: wanted, outstanding, ...(added.length && activation.status !== "running" ? { status: "running", finishedAt: undefined } : {}), updatedAt: now });
+  }
   if (!added.length) return [];
-  await insertTasks(ctx, activation._id, added, exclude, now);
-  await recordEvent(ctx, { companyId: ctx.companyId, type: "activation.extended", actor: { kind: "member", memberId: ctx.member._id }, subject: { table: "companies", id: ctx.companyId }, data: { added: added.map((t) => t.template).join(", "), secondary: wanted.join(", ") } });
+  await insertTasks(ctx, company._id, activation._id, added, exclude, now);
+  await recordEvent(ctx, { companyId: company._id, type: "activation.extended", actor: { kind: "member", memberId }, subject: { table: "companies", id: company._id }, data: { added: added.map((t) => t.template).join(", "), secondary: wanted.join(", "), outstanding: outstanding.join(", ") } });
   await ctx.scheduler.runAfter(0, internal.activation.tick, { activationId: activation._id });
   return added.map((t) => t.template);
 }
@@ -535,9 +565,16 @@ export const reevaluate = internalMutation({
     const tasks = await tasksOf(ctx, activation._id);
     const blocked = tasks.filter((t) => BLOCKED_STATES.includes(t.state));
     const offPlan = tasks.filter(blockedByPlan);
-    if (!blocked.length && !offPlan.length) return null;
+    const outstanding = activation.outstanding ?? [];
+    if (!blocked.length && !offPlan.length && !outstanding.length) return null;
     const starter = await ctx.db.get(activation.startedBy);
     if (!starter || starter.status !== "active" || roleOf(starter.role) !== "owner") return null;
+    // Work that was asked for but had no task: added now if it can start (an agent resumed, a record arrived, room freed).
+    if (outstanding.length) {
+      const setup = await ctx.db.query("companySetups").withIndex("by_company", (q) => q.eq("companyId", company._id)).first();
+      const exclude = setup?.build?.activationId === activation._id ? setup.build.exclude : [];
+      await addRequested(ctx, company, starter._id, activation, activation.secondary, exclude);
+    }
     const snapshot = await snapshotOf(ctx, company, Date.now());
     // Work the plan left out: only its words follow the plan. It is never queued from here (blockedByPlan).
     for (const task of offPlan) {

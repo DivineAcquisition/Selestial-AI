@@ -10,7 +10,12 @@
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
 
-export const PRIORITIES = ["sales", "dispatch", "recruiter", "retention", "pricing", "booking"] as const;
+/**
+ * The outcomes setup can record. "pricing" and "booking" are older ids, kept so saved setups still read; new choices use
+ * the outcome cards (lib/setup/outcomes.ts), which hold them under Sales. Added in December 2026: the four agents
+ * that had no setup outcome before (Marketing, Prospector, Care, Quality).
+ */
+export const PRIORITIES = ["sales", "dispatch", "recruiter", "retention", "pricing", "booking", "marketing", "prospector", "care", "quality"] as const;
 export type Priority = (typeof PRIORITIES)[number];
 export const priorityValidator = v.union(...PRIORITIES.map((value) => v.literal(value)));
 

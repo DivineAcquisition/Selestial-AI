@@ -271,7 +271,11 @@ describe("Activation", () => {
     expect(["queued", "working"]).toContain(resumed.state);
     expect(resumed.steps.filter((row) => row.words.startsWith("What it was waiting for is in place")).length).toBe(1);
 
-    // Publishing is a separate, explicit act; a published role is never turned back into a draft.
+    // Publishing is a separate, explicit act. A business-wide "contractors" is not a choice for this role, and the Owner
+    // never said how many: the role can't open until they do (setup asks both, for each role).
+    expect(await refusal(as.mutation(api.hiringNeeds.setStatus, { companyId, needId: needs[0]._id, status: "open" }))).toContain("Choose contractor or employee");
+    await t.run(async (ctx) => ctx.db.patch(needs[0]._id, { provenance: [{ field: "engagement", source: "owner" }, { field: "openings", source: "owner" }] }));
+    // A published role is never turned back into a draft.
     await as.mutation(api.hiringNeeds.setStatus, { companyId, needId: needs[0]._id, status: "open" });
     expect(await refusal(as.mutation(api.hiringNeeds.setStatus, { companyId, needId: needs[0]._id, status: "draft" }))).toContain("not turned back into a draft");
   });
