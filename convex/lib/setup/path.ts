@@ -27,7 +27,7 @@ export type PriorityInfo = {
   /** One line under the choice: what it leads to. */
   hint: string;
   /** The launch agent that does this work, or null for setup the owner does with Selestial's help. */
-  agent: "sales" | "dispatch" | "recruiter" | "retention" | null;
+  agent: "sales" | "dispatch" | "recruiter" | "retention" | "marketing" | "prospector" | "customer-care" | "quality" | null;
   /** What the owner gets first, in one sentence. */
   first: string;
 };
@@ -39,6 +39,12 @@ export const PRIORITY_INFO: PriorityInfo[] = [
   { id: "retention", title: "Keep customers coming back", hint: "Follow-up opportunities found in your customer history.", agent: "retention", first: "Retention reviews your customers and past visits for real follow-up opportunities." },
   { id: "pricing", title: "Set up services and pricing", hint: "Service drafts with your prices, or help working them out.", agent: null, first: "We prepare your service drafts, with your prices or clearly marked examples." },
   { id: "booking", title: "Launch my booking form", hint: "A booking form preview, and what it needs to go live.", agent: null, first: "We prepare a booking form preview and show exactly what it needs before it can be published." },
+  // The four outcomes added in December 2026 (lib/setup/outcomes.ts). Setup records them; their first draft is made in
+  // their own workspace, so `first` says exactly that and promises nothing setup doesn't prepare.
+  { id: "marketing", title: "Plan a campaign", hint: "A campaign brief and copy for one of your services.", agent: "marketing", first: "Marketing's campaign brief is started in Marketing. Nothing is launched or posted." },
+  { id: "prospector", title: "Find commercial clients", hint: "A commercial targeting strategy and an outreach preview.", agent: "prospector", first: "Prospector's targeting strategy is started in Prospector. No list is bought and nothing is sent." },
+  { id: "care", title: "Handle customer requests", hint: "Answers from your approved policies, and when to bring you in.", agent: "customer-care", first: "Care's answers are drafted in Care, from policies you approve. No refund is automatic." },
+  { id: "quality", title: "Check completed cleans", hint: "An inspection checklist for each service.", agent: "quality", first: "Quality's checklists are proposed in Quality › Standards for you to adjust. No job is marked approved." },
 ];
 
 /**
