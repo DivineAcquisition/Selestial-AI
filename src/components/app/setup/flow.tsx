@@ -552,7 +552,7 @@ const RESOLUTION_WORDS: Record<Resolution["state"], string> = {
  * choice itself (setup.buildStatus outcomes). Outcomes are chosen before the build now; changing them goes back to the
  * first screen, and building again adds only what's new.
  */
-function OutcomeStatus({ outcomes, onChange, onRebuild, busy }: { outcomes: Resolution[]; onChange: () => void; onRebuild: () => void; busy: boolean }) {
+export function OutcomeStatus({ outcomes, onChange, onRebuild, busy }: { outcomes: Resolution[]; onChange: () => void; onRebuild: () => void; busy: boolean }) {
   const others = outcomes.filter((row) => !row.primary);
   const addable = others.some((row) => row.state === "not_added");
   return (
@@ -569,7 +569,7 @@ function OutcomeStatus({ outcomes, onChange, onRebuild, busy }: { outcomes: Reso
                 {row.primary ? <span className="ml-2 rounded-full bg-[#eee8ff] px-2 py-0.5 text-2xs font-semibold text-[#5126c7]">First</span> : null}
               </p>
               <p className="text-muted-foreground">
-                <span className={cn("font-medium", row.state === "ready" ? "text-success" : row.state === "waiting" || row.state === "needs_plan" || row.state === "failed" ? "text-strong" : "text-muted-foreground")}>{RESOLUTION_WORDS[row.state]}.</span> {row.words}
+                <span className={cn("font-medium", row.state === "ready" ? "text-success" : row.state === "waiting" || row.state === "needs_plan" || row.state === "failed" ? "text-strong" : "text-muted-foreground")}>{RESOLUTION_WORDS[row.state]}.</span> {row.state === "ready" || row.state === "working" ? null : row.words}
               </p>
             </div>
             {row.action ? (

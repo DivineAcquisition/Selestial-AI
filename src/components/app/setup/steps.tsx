@@ -161,7 +161,9 @@ export function OutcomeStep({ form, update, access, onLater }: { form: Form; upd
  */
 function RequestBox({ form, update, selectable }: { form: Form; update: (patch: Patch) => void; selectable: OutcomeId[] }) {
   const [used, setUsed] = useState<string[]>([]);
-  const suggestions = suggestionsFrom(form.firstRequest).filter((row) => !used.includes(row.key) && (!row.apply.outcome || selectable.includes(outcomeOf(row.apply.outcome))));
+  const chosen = chosenOutcomes(form);
+  // An outcome already chosen isn't suggested again, and one no plan on sale includes isn't suggested at all.
+  const suggestions = suggestionsFrom(form.firstRequest).filter((row) => !used.includes(row.key) && (!row.apply.outcome || (selectable.includes(outcomeOf(row.apply.outcome)) && !chosen.includes(outcomeOf(row.apply.outcome)))));
   const confirm = (rows: Suggestion[]) => {
     let priority = form.priority;
     const secondary = [...form.secondary];
