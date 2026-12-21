@@ -46,6 +46,8 @@ export function fakeStripe() {
     /** Invoices on the platform's own account (the Selestial plan), by id: what `GET /v1/invoices/:id` answers. */
     invoices: new Map<string, { id: string; status: "draft" | "open" | "paid" | "void" | "uncollectible"; customer: string; created?: number; total?: number; amount_remaining?: number; number?: string; lines?: { data: { description: string; amount: number; quantity?: number }[] }; invoice_pdf?: string; hosted_invoice_url?: string; billing_reason?: string; post_payment_credit_notes_amount?: number; total_discount_amounts?: { amount: number }[]; tax?: number; subtotal?: number; amount_paid?: number; paidWith?: string; payBehavior?: "decline" | "requires_action" | "processing" | "lost_answer"; pi?: { id: string; status: string; client_secret: string } }>(),
     replies: new Map<string, { status: number; body: unknown }>(),
+    /** Stripe has no default customer portal configuration in this mode, so a portal session without one is refused. */
+    portalUnconfigured: false,
     calls: [] as { method: string; path: string; key: string | null; account: string | null }[],
     losses: [] as Loss[],
     /**
@@ -59,6 +61,8 @@ export function fakeStripe() {
       subscriptions: new Map<string, PlatformSub>(),
       /** SetupIntents for changing the card on file (convex/billingCardUpdate.ts). */
       setupIntents: new Map<string, { id: string; customer: string; status: "requires_payment_method" | "succeeded"; client_secret: string; payment_method: string | null; metadata: Record<string, string> }>(),
+      /** Customer billing portal sessions Selestial opened (convex/billing.ts runIntent, "portal"). */
+      portalSessions: [] as { id: string; customer: string; returnUrl: string | null; configuration: string | null }[],
       /** Checkout Sessions Autumn made for Stripe's embedded form (lib/billing/checkoutForm.ts), read only by Selestial. */
       checkoutSessions: new Map<string, { id: string; customer: string; status: "open" | "complete" | "expired"; payment_status: "paid" | "unpaid"; livemode: boolean; expires_at: number; invoice: string | null }>(),
       /** Card-check holds on Selestial's own account (convex/billingCardCheck.ts): manual-capture payment intents. */
@@ -251,6 +255,14 @@ export function fakeStripe() {
         customer.defaultPaymentMethod = card;
       }
       return { status: 200, body: { id: customer.id, object: "customer" } };
+    }
+    if (method === "POST" && path === "/v1/billing_portal/sessions") {
+      const customer = form.get("customer") ?? "";
+      if (!p.customers.has(customer)) return { status: 400, body: { error: { code: "resource_missing", message: "No such customer" } } };
+      if (state.portalUnconfigured) return { status: 400, body: { error: { code: "invalid_request_error", message: "No configuration provided and your live mode default configuration has not been created." } } };
+      const id = next("bps");
+      p.portalSessions.push({ id, customer, returnUrl: form.get("return_url") ?? null, configuration: form.get("configuration") ?? null });
+      return { status: 200, body: { id, object: "billing_portal.session", customer, url: `https://billing.stripe.com/p/session/test_${id}` } };
     }
     if (method === "POST" && path === "/v1/setup_intents") {
       const customer = form.get("customer") ?? "";

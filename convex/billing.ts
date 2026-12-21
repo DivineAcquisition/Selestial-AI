@@ -36,7 +36,8 @@ import type { Projection } from "./lib/billing/projection";
 import { TASKS } from "./lib/billing/rateCards";
 import { AUTO_TOP_UP_BELOW, AUTO_TOP_UP_MAX_PER_MONTH, creditAutoTopUpWording, monthStart } from "./lib/billing/autoTopUp";
 import { cardReadable, cardStatus } from "./lib/billing/card";
-import { stripeConfig } from "./lib/finance/stripe";
+import { createPlatformPortalSession, stripeConfig } from "./lib/finance/stripe";
+import { portalConfiguration, stripePortalUrl } from "./lib/billing/portal";
 import { checkoutFormAvailable, formOpen } from "./lib/billing/checkoutForm";
 import { reserveExecution, syncAccount } from "./lib/billing/reserve";
 import { purchaseReturnUrl, returnPageFor, type CheckoutOrigin, type ReturnPage } from "./lib/billing/returns";
@@ -380,8 +381,11 @@ async function subscriptionNotices(ctx: MutationCtx, companyId: Id<"companies">,
   }
 }
 
-/** A payment page stays open for a day at most; a purchase older than that is not waiting on one. */
-const PAYMENT_WINDOW = 24 * 60 * MINUTE;
+/**
+ * How far back purchases are still matched to their invoices: as far back as Billing lists them as open
+ * (`openPurchases`). An invoice that shows up late, or was missed by an earlier sync, still closes its purchase.
+ */
+const OPEN_PURCHASE_WINDOW = 7 * 24 * 60 * MINUTE;
 
 /**
  * Purchases that left for the payment page, or whose outcome billing never confirmed, are closed here once
@@ -393,9 +397,9 @@ async function closePaidIntents(ctx: MutationCtx, companyId: Id<"companies">, en
   const recent = (
     await ctx.db
       .query("billingIntents")
-      .withIndex("by_company_created", (q) => q.eq("companyId", companyId).gt("createdAt", now - PAYMENT_WINDOW))
+      .withIndex("by_company_created", (q) => q.eq("companyId", companyId).gt("createdAt", now - OPEN_PURCHASE_WINDOW))
       .order("desc")
-      .take(30)
+      .take(60)
   )
     .filter((row) => row.env === env)
     .reverse();
@@ -889,7 +893,7 @@ export const intentFor = internalQuery({
     if (!intent) return null;
     const account = await accountFor(ctx, intent.companyId, intent.env);
     const company = await ctx.db.get(intent.companyId);
-    return { intent, plan: account?.plan ?? null, bonuses: company?.agentBonuses ?? [] };
+    return { intent, plan: account?.plan ?? null, bonuses: company?.agentBonuses ?? [], stripeCustomerId: account?.stripeCustomerId ?? null };
   },
 });
 
@@ -979,7 +983,7 @@ export const runIntent = internalAction({
   handler: async (ctx, args): Promise<void> => {
     const found = await ctx.runQuery(internal.billing.intentFor, { intentId: args.intentId });
     if (!found) return;
-    const { intent, plan, bonuses } = found;
+    const { intent, plan, bonuses, stripeCustomerId } = found;
     const customerId = customerIdFor(intent.companyId);
     // A fixed Selestial page chosen on the server (lib/billing/returns.ts); a browser never supplies the address.
     // A Recruiter purchase returns to Recruiter's own page, for the same company, which waits for billing to
@@ -1000,8 +1004,21 @@ export const runIntent = internalAction({
     // The customer must exist in Autumn before anything is attached to it.
     if (!(await syncAccount(ctx, intent.companyId))) return intent.stage === "submitting" && (intent.attempts ?? 0) > 0 ? unknown() : failed({ kind: "unavailable" });
 
-    if (intent.kind === "portal" || intent.kind === "payment_method") {
-      const answer = intent.kind === "portal" ? await openPortal(customerId, returnUrl) : await setupPayment(customerId, returnUrl);
+    if (intent.kind === "portal") {
+      // Stripe's billing portal for the company's own Stripe customer on Selestial's account, opened by Selestial with
+      // the secret key that matches this environment. Autumn's portal link is the fallback (no customer known yet,
+      // keys of another mode, or Stripe refusing, for example with no portal configuration saved for this mode).
+      const configuration = portalConfiguration();
+      if (stripeCustomerId && cardReadable(intent.env)) {
+        const direct = await createPlatformPortalSession({ customerId: stripeCustomerId, returnUrl, configuration });
+        if (direct.kind === "ok" && stripePortalUrl(direct.data.url)) return answered("done", { url: direct.data.url });
+        console.warn(`billing: Stripe's portal could not be opened directly (${direct.kind === "ok" ? "unexpected link" : direct.kind}); using Autumn's`);
+      }
+      const answer = await openPortal(customerId, returnUrl, configuration);
+      return answer.kind === "ok" ? answered("done", { url: answer.data.url }) : failed(answer as never);
+    }
+    if (intent.kind === "payment_method") {
+      const answer = await setupPayment(customerId, returnUrl);
       return answer.kind === "ok" ? answered("done", { url: answer.data.url }) : failed(answer as never);
     }
     if (intent.kind === "cancel" || intent.kind === "uncancel") {
@@ -1089,6 +1106,9 @@ export const runIntent = internalAction({
       // Recorded before the sync, which marks it paid once the invoice is found: never paid on the answer alone.
       if (intent.kind === "messaging_top_up") await ctx.runMutation(internal.messagingFunds.purchaseAnswered, { intentId: intent._id, paid: false, confirming: !answer.data.payment_url, url: answer.data.payment_url ?? answer.data.invoice?.hosted_invoice_url ?? undefined });
       await syncAccount(ctx, intent.companyId);
+      // Charged without a payment page: Autumn's invoice can land after this read, so it is read again. A purchase sent
+      // to Stripe's page is read when the Owner comes back from it, and by billing's webhook.
+      if (topUp && !answer.data.payment_url) await ctx.scheduler.runAfter(PURCHASE_CHECKS[0], internal.billing.checkPurchase, { intentId: intent._id, step: 0 });
       return;
     }
     if (answer.kind === "replayed") {
@@ -1098,12 +1118,44 @@ export const runIntent = internalAction({
       await answered("payment_needed", { problem: "Billing already has this purchase. It shows here as soon as the payment is confirmed." });
       if (intent.kind === "messaging_top_up") await ctx.runMutation(internal.messagingFunds.purchaseAnswered, { intentId: intent._id, paid: false, confirming: true });
       await syncAccount(ctx, intent.companyId);
+      await ctx.scheduler.runAfter(PURCHASE_CHECKS[0], internal.billing.checkPurchase, { intentId: intent._id, step: 0 });
       return;
     }
     // A timeout, 429 or 5xx after the purchase was sent: it may have gone through.
     if (answer.kind === "unavailable") return unknown();
     if (intent.kind === "messaging_top_up") await ctx.runMutation(internal.messagingFunds.purchaseAnswered, { intentId: intent._id, paid: false, problem: "The purchase was refused. Nothing was charged." });
     return failed(answer as never);
+  },
+});
+
+/**
+ * After a purchase is sent, Autumn's record is read again at these waits until the purchase is confirmed (or plainly
+ * not paid): Autumn writes the paid invoice and the credits only once Stripe reports the payment, which can lag the
+ * attach. Each check only reads; nothing is sent to billing again.
+ */
+const PURCHASE_CHECKS = [1, 3, 10, 30, 120].map((minutes) => minutes * MINUTE);
+
+/** A purchase still waiting on evidence of payment or of its credits, or null when there is nothing left to check. */
+export const purchaseAwaiting = internalQuery({
+  args: { intentId: v.id("billingIntents") },
+  handler: async (ctx, args) => {
+    const row = await ctx.db.get(args.intentId);
+    if (!row || (row.kind !== "top_up" && row.kind !== "messaging_top_up")) return null;
+    if (row.fulfilledAt !== undefined || (row.stage === "failed" && !row.unconfirmed)) return null;
+    if (row.stage !== "done" && row.stage !== "payment_needed" && row.stage !== "failed") return null;
+    return { companyId: row.companyId };
+  },
+});
+
+export const checkPurchase = internalAction({
+  args: { intentId: v.id("billingIntents"), step: v.number() },
+  handler: async (ctx, args): Promise<void> => {
+    const before = await ctx.runQuery(internal.billing.purchaseAwaiting, { intentId: args.intentId });
+    if (!before) return;
+    await syncAccount(ctx, before.companyId);
+    const after = await ctx.runQuery(internal.billing.purchaseAwaiting, { intentId: args.intentId });
+    const next = args.step + 1;
+    if (after && next < PURCHASE_CHECKS.length) await ctx.scheduler.runAfter(PURCHASE_CHECKS[next], internal.billing.checkPurchase, { intentId: args.intentId, step: next });
   },
 });
 
@@ -1407,7 +1459,7 @@ export const openPurchases = ownerQuery({
     const account = await accountFor(ctx, ctx.companyId, state.env);
     const rows = await ctx.db
       .query("billingIntents")
-      .withIndex("by_company_created", (q) => q.eq("companyId", ctx.companyId).gt("createdAt", now - 7 * 24 * 60 * MINUTE))
+      .withIndex("by_company_created", (q) => q.eq("companyId", ctx.companyId).gt("createdAt", now - OPEN_PURCHASE_WINDOW))
       .order("desc")
       .take(50);
     const out = [];

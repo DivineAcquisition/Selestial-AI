@@ -283,6 +283,15 @@ export function createPlatformSetupIntent(input: { customerId: string; setupId: 
   );
 }
 
+/**
+ * Stripe's customer billing portal for a customer on Selestial's own account: cards, billing details, invoices and
+ * receipts, under Selestial's portal settings and branding in Stripe. `configuration` is a portal configuration made in
+ * Stripe's dashboard; without one, Stripe's default for the mode is used.
+ */
+export function createPlatformPortalSession(input: { customerId: string; returnUrl: string; configuration?: string | null }) {
+  return call<{ id: string; url: string; livemode?: boolean }>("POST", "/v1/billing_portal/sessions", { customer: input.customerId, return_url: input.returnUrl, ...(input.configuration ? { configuration: input.configuration } : {}) });
+}
+
 export type RawCheckoutSession = {
   id: string;
   livemode?: boolean;

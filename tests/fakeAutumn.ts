@@ -77,6 +77,8 @@ export function fakeAutumn() {
     /** Autumn accepts a credit or messaging purchase but its invoice and balance appear only on `land()` (Stripe's webhooks lag). */
     deferCredits: false,
     deferred: [] as (() => void)[],
+    /** Autumn's invoice list can't be read (an older API): the invoices on the customer record are all there is. */
+    invoiceListMissing: false,
     /** Leave the attach metadata off invoices, as Autumn did before it echoed it (the heuristic match is tested this way). */
     untaggedInvoices: false,
     /** Billing controls set per customer (automatic top-ups). */
@@ -131,7 +133,8 @@ export function fakeAutumn() {
       ],
     };
   };
-  const view = (customer: Customer) => ({
+  /** Autumn's record. Its invoices only when asked for (`expand`), and without the attach metadata, which only the invoice list carries. */
+  const view = (customer: Customer, expand: readonly unknown[] = []) => ({
     id: customer.id,
     env: "sandbox",
     stripe_id: customer.stripeId ?? null,
@@ -140,7 +143,7 @@ export function fakeAutumn() {
       ...(customer.scheduled ? [{ plan_id: customer.scheduled, status: "scheduled", past_due: false, canceled_at: null, expires_at: null, started_at: customer.periodEnd, current_period_start: null, current_period_end: null }] : []),
     ],
     balances: { selestial_credits: customer.plan || customer.purchased ? balance(customer) : null, messaging_balance: messagingBalance(customer) },
-    invoices: customer.invoices,
+    ...(expand.includes("invoices") ? { invoices: customer.invoices.map((row) => ({ ...row, metadata: undefined })) } : {}),
   });
   const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
   /** Spends credits: included first, then purchased (Autumn's documented order). */
@@ -261,7 +264,12 @@ export function fakeAutumn() {
     switch (path) {
       case "/v1/customers.get_or_create":
       case "/v1/customers.get":
-        return json(200, view(customerFor(customerId)));
+        return json(200, view(customerFor(customerId), Array.isArray(body.expand) ? body.expand : []));
+      case "/v1/invoices.list": {
+        if (state.invoiceListMissing) return json(404, { code: "not_found", message: "Not found" });
+        const limit = Number(body.limit ?? 50);
+        return json(200, { list: [...customerFor(customerId).invoices].reverse().slice(0, limit), next_cursor: null });
+      }
       case "/v1/balances.check": {
         const customer = customerFor(customerId);
         if (body.feature_id === "messaging_balance") {
