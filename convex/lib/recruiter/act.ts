@@ -28,6 +28,7 @@ import { applicationMessages, queueApplicantMessage, type ApplicantPurpose } fro
 import type { PreparedKind } from "./schema";
 import { DAY, recruiterSettings } from "./settings";
 import { AI_MODES } from "../workflows/messageDesign";
+import { applicationOwnedBy } from "../workflows/ownership";
 import { reminderDesignFor } from "./reminderRule";
 
 export const REPLY_INQUIRY = "recruiter.reply_inquiry";
@@ -169,12 +170,14 @@ export async function mayAutomate(ctx: MutationCtx, finding: Doc<"recruiterFindi
   if (finding.draft?.state === "drafting") return { ok: false };
   const key = AUTOMATION[prepared.kind];
   if (!key) return { ok: false };
-  const authority = await authorityFor(ctx, finding.companyId, key);
-  if (authority.kind !== "level" || authority.level === "off" || authority.level === "propose") return { ok: false };
   const application = await ctx.db.get(finding.applicationId);
   const applicant = application ? await ctx.db.get(application.applicantId) : null;
   const company = application ? await ctx.db.get(application.companyId) : null;
   if (!application || !applicant || !company) return { ok: false };
+  // A reminder under a published revision is this path's to send, on that revision's schedule (lib/workflows/ownership.ts).
+  const under = prepared.kind === "reminder" ? applicationOwnedBy(company, application) : null;
+  const authority = await authorityFor(ctx, finding.companyId, key, Date.now(), under);
+  if (authority.kind !== "level" || authority.level === "off" || authority.level === "propose") return { ok: false };
   if (prepared.kind === "application_link") {
     // As before: application links go by themselves only with automatic invitations on, and only when nothing about the application needs a look.
     if (recruiterSettings(company).invitationMode !== "auto") return { ok: false };

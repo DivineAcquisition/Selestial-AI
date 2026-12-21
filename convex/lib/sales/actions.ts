@@ -16,10 +16,11 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { requestApproval } from "../approvalQueue";
-import { authorityFor } from "../authority";
+import { authorityFor, type Authority } from "../authority";
 import type { Channel } from "../compliance/schema";
 import { recordEvent, type Actor } from "../events";
 import { liveTaskByKey, openTask, setTaskState } from "../taskState";
+import { followUpOwnedBy } from "../workflows/ownership";
 import { requestFromAgent } from "../../bookings";
 import { planFollowUp, stopFollowUps } from "./agentFollowUps";
 import { isOpen, load, SALES, setNext, setStage, type Opp } from "./agentOpportunity";
@@ -103,10 +104,16 @@ export type NewAction = {
   writtenBy?: string;
 };
 
+/** What Sales may do with this action now. A quote reminder under a published revision is this path's to send (lib/workflows/ownership.ts). */
+async function actionAuthority(ctx: MutationCtx, company: Doc<"companies">, action: Pick<Doc<"salesActions">, "permission" | "followUpId">): Promise<Authority> {
+  const followUp = action.followUpId ? await ctx.db.get(action.followUpId) : null;
+  return authorityFor(ctx, company._id, action.permission, Date.now(), followUpOwnedBy(company, followUp));
+}
+
 /** Writes one action. An older open action for the same opportunity is replaced, not duplicated. */
 export async function prepareAction(ctx: MutationCtx, company: Doc<"companies">, opportunity: Opp, input: NewAction): Promise<Doc<"salesActions">> {
   for (const older of await openActions(ctx, opportunity)) if (older.kind === input.kind || older.kind !== "escalation") await retire(ctx, older, "Replaced by newer work on this opportunity.");
-  const authority = await authorityFor(ctx, company._id, input.permission);
+  const authority = await actionAuthority(ctx, company, input);
   const now = Date.now();
   const actionId = await ctx.db.insert("salesActions", {
     companyId: company._id,
@@ -178,7 +185,7 @@ export async function sendAction(ctx: MutationCtx, company: Doc<"companies">, op
   // A person's approval is the authority for this one message, but only for something Sales may do at all:
   // an action the Owner has since switched off, or one that is a person's decision, is not sent. (A pause is
   // checked by the send itself, which holds the message instead of dropping it.)
-  const authority = await authorityFor(ctx, company._id, action.permission);
+  const authority = await actionAuthority(ctx, company, action);
   if (authority.kind === "person_only" || authority.kind === "unknown" || (authority.kind === "level" && authority.level === "off")) {
     const why = authority.kind === "level" ? "This kind of message is switched off in Sales's permissions." : "This is a decision for a person, not something Sales may send.";
     await retire(ctx, action, why);
@@ -315,7 +322,7 @@ export async function routeAction(ctx: MutationCtx, company: Doc<"companies">, o
     await setNext(ctx, opportunity, { what: action.summary, by: "owner", dueAt: now + 4 * HOUR });
     return "for_person";
   }
-  const authority = await authorityFor(ctx, company._id, action.permission);
+  const authority = await actionAuthority(ctx, company, action);
   if (authority.kind === "paused") {
     await ctx.db.patch(action._id, { result: "Sales is paused, so this was prepared and not sent. It can go when Sales is resumed, or you can send it yourself.", updatedAt: now });
     await setNext(ctx, opportunity, { what: `Sales is paused. A ${ACTION_WORDS[action.kind].toLowerCase()} for ${name} is prepared and waiting.`, by: "owner", dueAt: now + DAY });

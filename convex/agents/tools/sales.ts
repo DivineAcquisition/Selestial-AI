@@ -16,7 +16,11 @@ import { FOLLOW_UP_PURPOSES, type ActionKind, type FollowUpPurpose } from "../..
 import { salesSettings } from "../../lib/sales/settings";
 import { formatCents } from "../../lib/services/words";
 import { defineTool, type AgentTool, type Review, type ToolCtx } from "../runtime/tool";
-import { idField, isRunEntity, own, refuse, sendProblem } from "./common";
+import { quoteOwnedBy } from "../../lib/workflows/ownership";
+import { idField, isRunEntity, own, refuse, sendProblem, workflowHas } from "./common";
+
+/** What the runtime is told when a published workflow follows up on the quote. */
+const QUOTE_FOLLOW_UPS = "follows up on this quote on its own schedule";
 
 const opportunityInput = { type: "object" as const, properties: { opportunityId: idField("opportunity") } };
 
@@ -268,6 +272,8 @@ export const SALES_TOOLS: AgentTool[] = [
     async execute(ctx, input) {
       const opportunity = await opportunityOf(ctx, input.opportunityId);
       if (!opportunity) return { ok: false, why: "There is no such opportunity." };
+      const owned = input.purpose === "quote" ? workflowHas(ctx, await quoteOwnedBy(ctx, ctx.company, opportunity), QUOTE_FOLLOW_UPS) : null;
+      if (owned) return { ok: false, why: owned };
       const planned = await planFollowUp(ctx, ctx.company, opportunity, { purpose: input.purpose as FollowUpPurpose, attempt: Number(input.attempt), reason: String(input.reason), preview: String(input.preview), quoteId: opportunity.quoteId, at: input.at as number | undefined, actor: SALES });
       return planned ? { ok: true, summary: `Follow-up planned for ${whenWords({ startsAt: planned.dueAt }, ctx.company.timezone)}.`, result: { followUpId: planned._id, dueAt: planned.dueAt } } : { ok: false, why: "The owner's follow-up timing allows no more follow-ups of this kind." };
     },
@@ -320,7 +326,10 @@ export const SALES_TOOLS: AgentTool[] = [
     action: FOLLOW_UP,
     input: { type: "object", properties: { opportunityId: idField("opportunity"), body: { type: "string", max: 1500 } } },
     async review(ctx, input) {
-      return customerSend(ctx, await opportunityOf(ctx, input.opportunityId), [String(input.body)], (first) => `Follow up with ${first}: "${String(input.body).slice(0, 300)}"`);
+      const opportunity = await opportunityOf(ctx, input.opportunityId);
+      const owned = opportunity ? workflowHas(ctx, await quoteOwnedBy(ctx, ctx.company, opportunity), QUOTE_FOLLOW_UPS) : null;
+      if (owned) return refuse("Follow up", owned);
+      return customerSend(ctx, opportunity, [String(input.body)], (first) => `Follow up with ${first}: "${String(input.body).slice(0, 300)}"`);
     },
     async execute(ctx, input) {
       const opportunity = (await opportunityOf(ctx, input.opportunityId))!;

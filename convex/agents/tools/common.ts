@@ -4,8 +4,10 @@
  */
 import type { Doc, Id, TableNames } from "../../_generated/dataModel";
 import type { Category, Channel, Recipient } from "../../lib/compliance/schema";
+import { ownedWords, type Owned } from "../../lib/workflows/ownership";
 import { outboundProblem } from "../runtime/safety";
 import { consentProblem } from "../runtime/send";
+import { forPerson } from "../runtime/settings";
 import type { Review, ToolCtx } from "../runtime/tool";
 
 type CompanyTable = { [K in TableNames]: Doc<K> extends { companyId: Id<"companies"> } ? K : never }[TableNames];
@@ -41,6 +43,14 @@ export async function sendProblem(ctx: ToolCtx, input: { channel: Channel; to: s
   }
   if (!input.to) return "There is no address on the record to send to.";
   return consentProblem(ctx, { companyId: ctx.run.companyId, channel: input.channel, to: input.to, recipient: input.recipient, category: input.category, agent: ctx.run.agent });
+}
+
+/**
+ * Why the runtime leaves this work alone: a published workflow does it, on its own revision and timing
+ * (lib/workflows/ownership.ts). Work a person asked for in this run, or approved, is theirs to do.
+ */
+export function workflowHas(ctx: ToolCtx, owned: Owned | null, what: string): string | null {
+  return owned && !forPerson(ctx.run) && ctx.approvedBy === undefined ? ownedWords(owned, what) : null;
 }
 
 export function refuse(summary: string, why: string): Review {

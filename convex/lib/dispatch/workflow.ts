@@ -16,6 +16,7 @@ import { authorityFor } from "../authority";
 import { agentMayAct, planEnded } from "../billing/access";
 import { recordEvent, type Actor } from "../events";
 import { liveTaskByKey, openTask, setTaskState } from "../taskState";
+import { coverOwnedBy } from "../workflows/ownership";
 import { jobCoverageRequests, settleCoverage } from "./coverage";
 import { askLimit, attemptsLeft, careUpdateDraft, careUpdateKey, coverAttempts, exhaustedWords, inCoverWindow, outcomeWords, respondByFor, ruleForRequest, type PinnedRule } from "./coverRule";
 import { nextRole, requiredCrew, staffing } from "./crew";
@@ -404,7 +405,8 @@ export async function coverJob(ctx: MutationCtx, jobId: Id<"jobs">): Promise<Cov
   }
 
   const action = coverAction(assignments, backup);
-  const authority = await authorityFor(ctx, company._id, action);
+  // Cover under a published revision is this sequence's to run (lib/workflows/ownership.ts).
+  const authority = await authorityFor(ctx, company._id, action, now, backup ? coverOwnedBy(company, openRequests) : null);
   if (authority.kind === "paused") {
     await setTaskState(ctx, task, "open", { nextAction: "Dispatch is paused. Resume Dispatch, or offer this visit to a cleaner yourself.", dueAt: taskDeadline(job, settings, now) }, DISPATCH, same);
     return "paused";
