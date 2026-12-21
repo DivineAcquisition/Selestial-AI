@@ -66,7 +66,14 @@ export const activationTables = {
     companyId: v.id("companies"),
     /** What the owner chose to focus on. */
     focus: priorityValidator,
+    /** What the Owner asked for beside the focus. Asked for, not done: `outstanding` and the tasks say what exists. */
     secondary: v.array(priorityValidator),
+    /**
+     * Requested priorities the planner serves but the batch holds no task for yet (no room, or it couldn't start then).
+     * Re-checked on every rebuild and whenever something that could unblock it happens (lib/activation/wake.ts).
+     * Absent on batches made before December 2026: read as "not recorded", and re-checked the same way.
+     */
+    outstanding: v.optional(v.array(priorityValidator)),
     /** Where the owner pressed Start. */
     source: literals(["setup", "workspace"] as const),
     /** A hash of the context the plan was made from: setup answers, confirmed facts and the records counted. */

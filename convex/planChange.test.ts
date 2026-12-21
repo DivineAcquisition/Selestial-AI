@@ -30,10 +30,11 @@ describe("what a move down changes", () => {
   });
 
   it("lists only what the company can use today", () => {
-    // Prospector is on Operate and Expand (December 18, 2026): moving from Expand to Operate keeps it.
-    expect(lostOnChange("expand", "operate").agents).toEqual(["Quality"]);
-    // The early-user Quality grant stays with the company on Operate.
-    expect(lostOnChange("expand", "operate", [{ agent: "quality" }]).agents).toEqual([]);
+    // Prospector (December 18, 2026) and Quality (December 19, 2026) are on Operate and Expand: moving from Expand to Operate keeps both.
+    expect(lostOnChange("expand", "operate").agents).toEqual([]);
+    // Moving from Operate to Launch gives Quality up, unless an early-user Quality grant keeps it.
+    expect(lostOnChange("operate", "essentials").agents).toContain("Quality");
+    expect(lostOnChange("operate", "essentials", [{ agent: "quality" }]).agents).not.toContain("Quality");
     // Moving to Launch gives Prospector up; an agent that isn't released is nothing to lose.
     expect(lostOnChange("operate", "essentials").agents).toContain("Prospector");
     releaseAgentForTests("prospector", false);
@@ -60,6 +61,7 @@ describe("what a move down changes", () => {
     expect(effects!.agents.map((row) => [row.name, row.openTasks])).toEqual([
       ["Retention", 2],
       ["Marketing", 0],
+      ["Quality", 0],
       ["Care", 0],
       ["Prospector", 0],
     ]);

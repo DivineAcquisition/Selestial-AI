@@ -17,6 +17,7 @@ import { useQuietly } from "@/lib/app/report-failure";
 
 import { api } from "../../../../convex/_generated/api";
 import { PRIORITY_INFO } from "../../../../convex/lib/setup/path";
+import { OUTCOMES } from "../../../../convex/lib/setup/outcomes";
 import { countWords } from "./business";
 import { StateBadge } from "./build-panel";
 
@@ -54,7 +55,12 @@ export function SetupContinuation() {
         : list?.items[0]
           ? { label: list.items[0].words, href: list.items[0].href }
           : null;
-  const others = (list?.items ?? []).filter((item) => item.href !== next?.href).slice(0, 3);
+  // The other outcomes the Owner chose that need them (a plan, a resumed agent, an answer, their own workspace), from the
+  // same answer setup shows, so Home never says an outcome is handled when it has no work.
+  const outcomeItems = (started?.outcomes ?? [])
+    .filter((row) => !row.primary && row.action && row.state !== "ready" && row.state !== "working")
+    .map((row) => ({ words: `${OUTCOMES[row.outcome].title}: ${row.action!.label}`, href: row.action!.href }));
+  const others = [...outcomeItems, ...(list?.items ?? [])].filter((item, index, all) => item.href !== next?.href && all.findIndex((other) => other.words === item.words) === index).slice(0, 4);
   return (
     <section className="grid gap-3 rounded-2xl border border-[#6838ef]/25 bg-white p-4 sm:p-5" aria-labelledby="setup-continue">
       <div className="flex items-start gap-3">

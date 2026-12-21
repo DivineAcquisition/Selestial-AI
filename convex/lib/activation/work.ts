@@ -32,7 +32,7 @@ import { createDraft } from "../services/workflow";
 import { TEMPLATES as SERVICE_TEMPLATES } from "../services/templates";
 import { liveTaskByKey, openTask, setTaskState } from "../taskState";
 import type { Agent } from "../statuses";
-import { BATCH_LIMIT, type Snapshot, type TemplateId } from "./plan";
+import { BATCH_LIMIT, roleAsk, type Snapshot, type TemplateId } from "./plan";
 import type { Blocker, Output } from "./schema";
 import { engagementFromFacts, UNCONFIRMED_PROVENANCE } from "../recruiter/roleDefinition";
 
@@ -294,19 +294,30 @@ async function summarizeInquiries(env: Env, runs: Doc<"salesRuns">[], steps: Ste
 
 // ── Recruiter ───────────────────────────────────────────────────────────────────────────────────────
 
-/**
- * The role draft, from templates and the Owner's confirmed facts, or why the Owner must say first. Pay is never set
- * here. A company with both employees and contractors, or one that hasn't said, is asked to describe each role
- * (lib/recruiter/roleDefinition.ts): a mixed workforce is never turned into a single employee vacancy.
- */
-/** What the Owner must say before a role can be drafted from facts, or null when the facts are enough. */
-export function roleQuestionFor(s: Snapshot): string | null {
-  const known = engagementFromFacts(s.facts.workforce);
-  return "ask" in known ? known.ask : null;
+/** Role titles setup offers, as the role is named. */
+const ROLE_TITLES: Record<string, string> = { residential_cleaner: "Residential cleaner", commercial_cleaner: "Commercial cleaner", turnover_cleaner: "Turnover cleaner", team_lead: "Cleaning team lead" };
+const DAY_WORDS: Record<string, string> = { weekdays: "weekdays", weekends: "weekends", evenings: "evenings", overnight: "overnight" };
+
+/** Employee or contractor as the Owner chose it for this role in setup (lib/setup/path.ts hiring.engagement), if they did. */
+function chosenEngagement(s: Snapshot): "employee" | "contractor" | null {
+  const value = s.role?.engagement;
+  return value === "employee" || value === "contractor" ? value : null;
 }
 
+/** What the Owner must say before a role can be drafted, or null: the planner's own rule (lib/activation/plan.ts roleAsk). */
+export function roleQuestionFor(s: Snapshot): string | null {
+  return roleAsk(s);
+}
+
+/**
+ * The role draft, from templates, the Owner's answers for this role in setup (title, openings, days, pay as words in
+ * provenance; never an approved rate) and their confirmed facts. Before December 2026 every setup role was "Cleaner"
+ * with one opening.
+ */
 export function roleDraftFor(s: Snapshot) {
-  const known = engagementFromFacts(s.facts.workforce);
+  const role = s.role ?? { title: null, openings: null, engagement: null, days: [], pay: null, payFrequency: null };
+  const chosen = chosenEngagement(s);
+  const known = chosen ? { engagement: chosen, confirmed: true } : engagementFromFacts(s.facts.workforce);
   if ("ask" in known) throw new Error("roleDraftFor needs a known engagement: ask the Owner first (roleQuestionFor).");
   const contractor = known.engagement === "contractor";
   const confirmed = known.confirmed;
@@ -318,14 +329,28 @@ export function roleDraftFor(s: Snapshot) {
     ...(kinds.includes("short_term_rental") ? [{ key: "same_day", label: "Can you work same-day turnovers between guest check-out and check-in?", kind: "yes_no" as const, required: false }] : []),
     ...(kinds.includes("commercial") ? [{ key: "evenings", label: "Can you work evenings after business hours?", kind: "yes_no" as const, required: false }] : []),
   ];
+  const days = role.days.map((day) => DAY_WORDS[day]).filter(Boolean);
+  // Recorded only when the Owner chose this role's engagement in setup: what they stated, field by field. Openings they
+  // didn't state stay unrecorded, so the role can't be opened until they say (lib/recruiter/setup.ts roleBlockers).
+  const provenance = chosen
+    ? [
+        ...(role.title ? [{ field: "title", source: "owner" as const }] : [{ field: "title", source: "suggested" as const, note: "Prepared by setup. Rename it if it isn't right." }]),
+        ...(role.openings !== null ? [{ field: "openings", source: "owner" as const, ...(role.openings === 0 ? { note: "No current opening: a pipeline of applicants." } : {}) }] : []),
+        { field: "engagement", source: "owner" as const },
+        ...(days.length ? [{ field: "requiredAvailability", source: "owner" as const }] : []),
+        ...(role.pay ? [{ field: "pay", source: "owner" as const, note: `${role.pay}${role.payFrequency ? `, paid ${role.payFrequency}` : ""}. Not an approved rate until pay is approved for the role.` }] : []),
+      ]
+    : null;
   return {
-    title: "Cleaner",
+    title: role.title ? (ROLE_TITLES[role.title] ?? "Cleaner") : "Cleaner",
     responsibilities: `Clean ${what} for ${s.companyName} to the company's checklist, arrive on time, and report anything unusual at a visit.`,
     location: s.facts.location ?? s.facts.areas ?? "Your service area",
-    requiredAvailability: "Tell us the days and hours you can usually work.",
+    requiredAvailability: days.length ? `Available ${days.join(", ")}. Tell us the days and hours you can usually work.` : "Tell us the days and hours you can usually work.",
     engagement: contractor ? ("contractor" as const) : ("employee" as const),
-    openings: 1,
+    // A pipeline without a current opening is stored as one opening (a role always has at least one); provenance says so.
+    openings: role.openings && role.openings > 0 ? role.openings : 1,
     confirmed,
+    provenance,
     questions,
     criteria: [
       { key: "experience", label: "Paid cleaning experience", field: "experienceYears", test: { kind: "person_reviews" as const }, fixed: false },
@@ -362,9 +387,11 @@ async function roleDraft(env: Env): Promise<Result> {
       outputs: [],
     };
   }
-  const draft = roleDraftFor(s);
+  const { provenance, ...draft } = roleDraftFor(s);
   const needId = await draftNeed(ctx, env.company._id, env.access.member, draft, agentActor("recruiter"));
-  if (!draft.confirmed) await ctx.db.patch(needId, { provenance: UNCONFIRMED_PROVENANCE });
+  // What the Owner stated for this role; without an answer and without confirmed facts, the choice stays open on the role.
+  if (provenance) await ctx.db.patch(needId, { provenance });
+  else if (!draft.confirmed) await ctx.db.patch(needId, { provenance: UNCONFIRMED_PROVENANCE });
   await notePrepared(ctx, env.company._id, { hiringNeedId: needId });
   return {
     kind: "done",

@@ -10,7 +10,12 @@
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
 
-export const PRIORITIES = ["sales", "dispatch", "recruiter", "retention", "pricing", "booking"] as const;
+/**
+ * The outcomes setup can record. "pricing" and "booking" are older ids, kept so saved setups still read; new choices use
+ * the outcome cards (lib/setup/outcomes.ts), which hold them under Sales. Added in December 2026: the four agents
+ * that had no setup outcome before (Marketing, Prospector, Care, Quality).
+ */
+export const PRIORITIES = ["sales", "dispatch", "recruiter", "retention", "pricing", "booking", "marketing", "prospector", "care", "quality"] as const;
 export type Priority = (typeof PRIORITIES)[number];
 export const priorityValidator = v.union(...PRIORITIES.map((value) => v.literal(value)));
 
@@ -62,6 +67,23 @@ export const setupTables = {
     /** Counts saves, so an older tab or device cannot overwrite a newer one. */
     revision: v.number(),
     /** When each point of the journey was first reached. Measured, never estimated. */
+    /**
+     * The private preview the Owner saw before building (lib/setup/preview.ts): which revision of the answers it showed,
+     * when it stops being offered as current, and its one conversion into real drafts (setup.build) once the plan was
+     * verified. The preview itself is recomputed from the answers; nothing here is a business record.
+     */
+    preview: v.optional(
+      v.object({
+        revision: v.number(),
+        createdAt: v.number(),
+        expiresAt: v.number(),
+        /** The plan the preview needed activated first, if any, and the purchase started from setup for it. */
+        plan: v.optional(v.string()),
+        intentId: v.optional(v.id("billingIntents")),
+        convertedAt: v.optional(v.number()),
+        activationId: v.optional(v.id("activations")),
+      }),
+    ),
     milestones: v.object({
       startedAt: v.number(),
       contextConfirmedAt: v.optional(v.number()),
