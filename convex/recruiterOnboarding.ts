@@ -28,8 +28,9 @@ import { areaBuilders, type MemberAccess } from "./lib/builders";
 import { normalizeHandle, RESERVED, settingsRow, slugify, defaultSettings } from "./lib/booking/settings";
 import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
-import { notifyMembers } from "./lib/notify/route";
-import { agreementGaps, appliesTo, beginOnboarding, claim, noticeFacts, effectiveStatus, fail, finish, nextAtOf, onboardingOf, ownerFor, prepareAgreement, prepareApplication, prepareMessages, queueAll, queueOne, readyWords, recruiterVerified, settled, type Outcome } from "./lib/recruiter/onboarding";
+import { noticeKey, notifyMembers } from "./lib/notify/route";
+import { roleOf } from "./lib/roles";
+import { agreementGaps, agreementTypeFor, appliesTo, beginOnboarding, claim, engagementChosen, isPayFrequency, isStateCode, noticeFacts, draftRoleAgreement, effectiveStatus, fail, finish, nextAtOf, onboardingOf, ownerFor, prepareAgreement, prepareApplication, prepareMessages, queueAll, queueOne, readyWords, recruiterVerified, routeVerified, settled, type Outcome } from "./lib/recruiter/onboarding";
 import { ONBOARDING_STAGES, PREP_KEYS, type OnboardingStage, type PrepKey } from "./lib/recruiter/onboardingSchema";
 import { fieldsFor, sectionsFor } from "./lib/recruiter/form";
 import { fill } from "./lib/recruiter/formDefinition";
@@ -107,7 +108,8 @@ export const state = companyQuery({
       ...(handle ? [] : ["Choose your application address."]),
       ...(need && need.status !== "draft" && need.status !== "open" ? [`"${need.title}" is ${need.status}. Reopen it in Recruiter first.`] : []),
     ];
-    const live_ = need?.status === "open" && Boolean(link.url);
+    // "Live" only when the address really opens the published application, never from a saved stage.
+    const live_ = need?.status === "open" && routeVerified(link.url, form);
     const decisions = [
       ...(need && !need.compensation && !row.answers.payWords ? ["Set the pay for this role. Applicants can apply first; no offer goes out until you approve pay."] : []),
       ...(gaps.decisions.length ? [`Agreement terms to decide: ${gaps.decisions.join(", ")}.`] : []),
@@ -125,7 +127,7 @@ export const state = companyQuery({
       tasks,
       settled: settled(row.tasks, row.version),
       checklist: {
-        application: { live: live_, url: link.url, words: live_ ? "Application live" : form ? "Draft prepared" : "Not prepared yet", formId: form?._id ?? null },
+        application: { live: live_, url: live_ ? link.url : null, words: live_ ? "Application live" : form ? "Draft prepared" : "Not prepared yet", formId: form?._id ?? null },
         agreement: agreement && agreement.companyId === ctx.companyId ? { agreementId: agreement._id, title: agreement.title, workflow: agreement.workflow, words: tasks.find((t) => t.key === "agreement")!.words, perHire: gaps.perHire, decisions: gaps.decisions } : null,
         messages: { words: tasks.find((t) => t.key === "messages")!.words, ready: tasks.find((t) => t.key === "messages")!.state === "ready" },
         inbox,
@@ -149,7 +151,8 @@ export const state = companyQuery({
               rev: need.rev ?? 0,
               status: need.status,
               title: need.title,
-              engagement: need.engagement,
+              // Null until the Owner chose: a stored default is not a choice, and the screen must not preselect it.
+              engagement: engagementChosen(need) ? need.engagement : null,
               openings: need.openings,
               location: need.location,
               requiredAvailability: need.requiredAvailability,
@@ -161,7 +164,7 @@ export const state = companyQuery({
               missing: roleMissing,
             }
           : null,
-        answers: { payWords: row.answers.payWords ?? null, payFrequency: row.answers.payFrequency ?? null, later: row.answers.later },
+        answers: { payWords: row.answers.payWords ?? null, payFrequency: row.answers.payFrequency ?? null, governingState: row.answers.governingState ?? null, later: row.answers.later },
         handle: { current: handle, suggestion },
         application: form && need ? { formId: form._id, title: fill(form.draft.copy.title, { role: need.title, company: ctx.company.name }), intro: fill(form.draft.copy.intro, { role: need.title, company: ctx.company.name }), publishedVersion: form.publishedVersion ?? null, sections: sections.map((section) => ({ ...section, fields: fields.filter((field) => field.section === section.id) })) } : null,
         agreement: agreementCheck && agreement ? { missing: agreementCheck.missing, unresolved: agreementCheck.unresolved.length, warnings: agreementCheck.warnings } : null,
@@ -277,7 +280,10 @@ export const saveRole = ownerMutation({
     equipment: v.optional(v.string()),
     pay: v.optional(payArg),
     payWords: v.optional(v.string()),
+    /** weekly, biweekly, semimonthly or monthly; "" clears it (decide later). */
     payFrequency: v.optional(v.string()),
+    /** The two-letter state whose law governs the agreement; "" leaves it for later. */
+    governingState: v.optional(v.string()),
     later: v.optional(v.array(v.string())),
     /** Keep a role that is already open as it is, and continue. */
     keep: v.optional(v.boolean()),
@@ -298,17 +304,23 @@ export const saveRole = ownerMutation({
       const saved = result.need;
       need = saved;
       if (pay) {
+        if (!engagementChosen(saved)) throw userError("Choose employee or independent contractor before setting pay.");
         if (pay.kind === "share" && (!Number.isInteger(pay.shareBps) || pay.shareBps <= 0 || pay.shareBps > 10_000)) throw userError("The share must be between 0 and 100 percent.");
         if (pay.kind === "hourly" && (!Number.isSafeInteger(pay.hourlyCents) || pay.hourlyCents <= 0)) throw userError("Enter the hourly rate.");
         if ((pay.kind === "share") !== (saved.engagement === "contractor")) throw userError(saved.engagement === "contractor" ? "A contractor role is paid a share of the job. Describe other arrangements in your own words." : "An employee role is paid by the hour. Describe other arrangements in your own words.");
         await ctx.db.patch(saved._id, { compensation: { pay, approvedBy: ctx.member._id, approvedAt: now }, rev: (saved.rev ?? 0) + 1 });
       }
     }
+    const payFrequency = args.payFrequency?.trim();
+    if (payFrequency && !isPayFrequency(payFrequency)) throw userError("Choose how often the person is paid: weekly, every two weeks, twice a month or monthly. Anything else, write in the document yourself.");
+    const governingState = args.governingState?.trim().toUpperCase();
+    if (governingState && !isStateCode(governingState)) throw userError("Choose the state by its two-letter code, like TX, or decide later.");
     row = (await ctx.db.get(row._id))!;
     const answers = {
       ...row.answers,
       payWords: args.payWords !== undefined ? clean(args.payWords, 300, "The pay description") : row.answers.payWords,
-      payFrequency: args.payFrequency !== undefined ? clean(args.payFrequency, 120, "The pay schedule") : row.answers.payFrequency,
+      payFrequency: args.payFrequency !== undefined ? payFrequency || undefined : row.answers.payFrequency,
+      governingState: args.governingState !== undefined ? governingState || undefined : row.answers.governingState,
       later: args.later ? [...new Set(args.later.map((x) => x.trim().slice(0, 60)).filter(Boolean))].slice(0, 10) : row.answers.later,
     };
     await ctx.db.patch(row._id, { answers, ...stagePatch(row, "inbox"), version: row.version + 1, revision: row.revision + 1, milestones: { ...row.milestones, roleAt: row.milestones.roleAt ?? now }, updatedAt: now });
@@ -384,6 +396,47 @@ export const retry = ownerMutation({
     if (task.state === "queued" || (task.state === "working" && (task.leaseUntil ?? 0) > Date.now())) return { already: true };
     await queueWork(ctx, row, Date.now(), args.key);
     return { already: false };
+  },
+});
+
+/**
+ * Prepares the workforce document for one role the company already has, however it was created (the Hiring
+ * page, Company Chat's approved role, the guided setup). For a company that already has Recruiter: adding or
+ * preparing a role never charges, checks a card or changes the plan, and nothing is sent, approved or signed.
+ * The same role, revision and answers never make a second document; the guided setup's own role reuses the
+ * document setup made.
+ */
+export const prepareRole = ownerMutation({
+  args: { needId: v.id("hiringNeeds"), governingState: v.optional(v.string()), payFrequency: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    assertVerified(ctx.company);
+    const need = await ctx.db.get(args.needId);
+    if (!need || need.companyId !== ctx.companyId) throw userError("That role isn't in this company.");
+    if (!need.title.trim()) throw userError("Give the role a title first.");
+    const governingState = args.governingState?.trim().toUpperCase() || undefined;
+    if (governingState && !isStateCode(governingState)) throw userError("Choose the state by its two-letter code, like TX, or decide later.");
+    const payFrequency = args.payFrequency?.trim() || undefined;
+    if (payFrequency && !isPayFrequency(payFrequency)) throw userError("Choose how often the person is paid: weekly, every two weeks, twice a month or monthly.");
+    const row = await onboardingOf(ctx, ctx.companyId);
+    const setup = row?.setupId ? await ctx.db.get(row.setupId) : null;
+    const ownRole = setup ? (await activeOf(ctx, setup)).need?._id === need._id : false;
+    const answers = { payWords: ownRole ? row?.answers.payWords : undefined, payFrequency: payFrequency ?? (ownRole ? row?.answers.payFrequency : undefined), governingState: governingState ?? (ownRole ? row?.answers.governingState : undefined) };
+    const inputKey = [need._id, need.rev ?? 0, need.engagement, engagementChosen(need) ? "chosen" : "undecided", answers.governingState ?? "-", answers.payFrequency ?? "-"].join(":");
+    const existingId = need.roleAgreement?.agreementId ?? (ownRole ? (row?.agreementId ?? null) : null);
+    if (need.roleAgreement && need.roleAgreement.inputKey === inputKey) {
+      const agreement = await ctx.db.get(need.roleAgreement.agreementId);
+      if (agreement && agreement.companyId === ctx.companyId && agreement.archivedAt === undefined) return { reused: true as const, agreementId: agreement._id, state: need.roleAgreement.state, missing: [] as string[] };
+    }
+    const outcome = await draftRoleAgreement(ctx, need, answers, existingId, "role preparation");
+    const now = Date.now();
+    if (outcome.agreementId) await ctx.db.patch(need._id, { roleAgreement: { agreementId: outcome.agreementId, inputKey, state: outcome.state, preparedAt: now } });
+    // The guided setup's own role: its record points at the same document, and a delayed document gets its one follow-up.
+    if (ownRole && row && outcome.agreementId && row.agreementId !== outcome.agreementId) {
+      await ctx.db.patch(row._id, { agreementId: outcome.agreementId, updatedAt: now });
+      await maybeNotify(ctx, row._id);
+    }
+    await recordEvent(ctx, { companyId: ctx.companyId, type: "recruiter.role_document_prepared", actor: byMember(ctx), subject: { table: "hiringNeeds", id: need._id }, data: { prepared: Boolean(outcome.agreementId), state: outcome.state } });
+    return { reused: false as const, agreementId: outcome.agreementId ?? null, state: outcome.state, missing: outcome.missing };
   },
 });
 
@@ -543,18 +596,116 @@ export const sweep = internalMutation({
 
 /**
  * The one notice when the work has settled and the application is published: in the app for Owners and
- * Managers, and a branded email to the Owner. Sent once (`noticedVersion`); a retry or a duplicate run sends
- * nothing more. It is a Selestial service message: free, never charged as outreach.
+ * Managers, and a branded email to the Owner. Planned once (`noticedVersion`); a retry or a duplicate run plans
+ * nothing more. When the role's document wasn't ready then and is ready later, one follow-up is planned, once.
+ * Planning is not delivery: what happened to the email is read from its message row (emailStatus). It is a
+ * Selestial service message: free, never charged as outreach.
  */
 async function maybeNotify(ctx: MutationCtx, onboardingId: Id<"recruiterOnboardings">) {
   const row = await ctx.db.get(onboardingId);
-  if (!row || row.status !== "complete" || row.noticedVersion !== undefined || !settled(row.tasks, row.version)) return;
+  if (!row || row.status !== "complete" || !settled(row.tasks, row.version)) return;
   const facts = await noticeFacts(ctx, row);
-  const words = readyWords(facts);
-  await ctx.db.patch(row._id, { noticedVersion: row.version });
-  await noticeInApp(ctx, { companyId: row.companyId, kind: "batch_finished", agent: "recruiter", headline: words.headline, summary: words.body, target: { table: "companies", id: row.companyId, label: "Recruiter", href: "/app/agents/recruiter" }, key: `recruiter_ready:${row._id}` });
-  await notifyMembers(ctx, { companyId: row.companyId, event: "recruiter_ready", ref: row._id, key: "ready", also: [row.startedBy] });
+  const withDocument = Boolean(facts.agreement && facts.agreementReady);
+  if (row.noticedVersion === undefined) {
+    const words = readyWords(facts);
+    await ctx.db.patch(row._id, { noticedVersion: row.version, noticedWithDocument: withDocument });
+    await noticeInApp(ctx, { companyId: row.companyId, kind: "batch_finished", agent: "recruiter", headline: words.headline, summary: words.body, target: { table: "companies", id: row.companyId, label: "Recruiter", href: "/app/agents/recruiter" }, key: `recruiter_ready:${row._id}` });
+    await notifyMembers(ctx, { companyId: row.companyId, event: "recruiter_ready", ref: row._id, key: "ready", also: [row.startedBy] });
+    return;
+  }
+  // Only a notice planned without the document (false, never an older row's absent value) earns a follow-up.
+  if (row.noticedWithDocument === false && withDocument && row.documentNoticedAt === undefined) {
+    await ctx.db.patch(row._id, { documentNoticedAt: Date.now() });
+    await notifyMembers(ctx, { companyId: row.companyId, event: "recruiter_ready", ref: row._id, key: "document", facts: { followUp: "document" }, also: [row.startedBy] });
+  }
 }
+
+const RESEND_GAP_MS = 10 * 60 * 1000;
+const RESEND_MAX = 3;
+const PENDING_EMAIL: readonly string[] = ["queued", "held", "sending"];
+
+/** The setup email's statuses in words. "Sent" is the provider's acceptance; only "Delivered" is delivery. */
+const EMAIL_STATUS_WORDS: Record<string, string> = {
+  queued: "Waiting to send",
+  held: "Waiting until morning in your time zone",
+  sending: "Sending",
+  sent: "Sent, delivery not confirmed yet",
+  delivered: "Delivered",
+  failed: "Not delivered",
+  unconfirmed: "Sending wasn't confirmed",
+  not_sent: "Not sent",
+};
+
+/** An address shown as a hint only: the first letter and the domain. */
+function maskAddress(address: string): string {
+  const [user, domain] = address.split("@");
+  return domain ? `${user.slice(0, 1)}•••@${domain}` : "•••";
+}
+
+/**
+ * What happened to the calling Owner's own copies of the setup email, from the message rows themselves. Never
+ * another member's address, and never the words of the email.
+ */
+export const emailStatus = companyQuery({
+  args: {},
+  handler: async (ctx) => {
+    const row = await onboardingOf(ctx, ctx.companyId);
+    if (!row || roleOf(ctx.member.role) !== "owner") return null;
+    const keys = ["ready", "document", ...Array.from({ length: row.resends?.count ?? 0 }, (_, i) => `resend:${i + 1}`)];
+    const emails = [];
+    for (const key of keys) {
+      const message = await ctx.db
+        .query("messages")
+        .withIndex("by_company_dedupe", (q) => q.eq("companyId", ctx.companyId).eq("dedupeKey", noticeKey({ event: "recruiter_ready", ref: row._id, key }, ctx.member._id)))
+        .first();
+      if (!message) continue;
+      emails.push({
+        kind: key === "document" ? ("document" as const) : key === "ready" ? ("setup" as const) : ("resend" as const),
+        status: message.status,
+        words: message.status === "not_sent" && message.problem ? `Not sent: ${message.problem}` : (EMAIL_STATUS_WORDS[message.status] ?? message.status),
+        to: maskAddress(message.to ?? ""),
+        queuedAt: message.queuedAt,
+        sentAt: message.sentAt ?? null,
+        deliveredAt: message.deliveredAt ?? null,
+      });
+    }
+    const last = emails.at(-1);
+    const waitUntil = row.resends ? row.resends.lastAt + RESEND_GAP_MS : 0;
+    return {
+      planned: row.noticedVersion !== undefined,
+      emails,
+      canResend: row.status === "complete" && row.noticedVersion !== undefined && (row.resends?.count ?? 0) < RESEND_MAX && !(last && PENDING_EMAIL.includes(last.status)),
+      resendAfter: waitUntil > Date.now() ? waitUntil : null,
+    };
+  },
+});
+
+/**
+ * Sends the setup email again, to the Owner who asks only. Written from the records as they are now. Spaced
+ * out and limited, and refused while an earlier copy is still on its way, so it can never become a mass email.
+ */
+export const resendEmail = ownerMutation({
+  args: {},
+  handler: async (ctx) => {
+    assertVerified(ctx.company);
+    const row = await mustRow(ctx);
+    if (row.status !== "complete" || row.noticedVersion === undefined) throw userError("The setup email goes when you publish. Publish your application first.");
+    const now = Date.now();
+    const count = row.resends?.count ?? 0;
+    if (count >= RESEND_MAX) throw userError("This email was already sent again a few times. Everything it links to is in Recruiter.");
+    if (row.resends && now - row.resends.lastAt < RESEND_GAP_MS) throw userError("It was just sent again. Give it a few minutes to arrive before asking again.");
+    const keys = ["ready", ...Array.from({ length: count }, (_, i) => `resend:${i + 1}`)];
+    for (const key of keys) {
+      const message = await ctx.db.query("messages").withIndex("by_company_dedupe", (q) => q.eq("companyId", ctx.companyId).eq("dedupeKey", noticeKey({ event: "recruiter_ready", ref: row._id, key }, ctx.member._id))).first();
+      if (message && PENDING_EMAIL.includes(message.status)) throw userError("The email is still on its way. You can send it again once it has gone.");
+    }
+    const key = `resend:${count + 1}`;
+    await ctx.db.patch(row._id, { resends: { count: count + 1, lastAt: now } });
+    const result = await notifyMembers(ctx, { companyId: ctx.companyId, event: "recruiter_ready", ref: row._id, key, only: [ctx.member._id] });
+    await recordEvent(ctx, { companyId: ctx.companyId, type: "recruiter_onboarding.email_resent", actor: byMember(ctx), subject: { table: "companies", id: ctx.companyId }, data: { planned: result.planned.length, skipped: result.skipped.map((row) => row.why).join(",") || null } });
+    return { planned: result.planned.length > 0, skipped: result.skipped.map((row) => row.why) };
+  },
+});
 
 /** The notice's facts at the moment it is written (convex/lib/notify/compose.ts). */
 export const noticeContext = internalQuery({
@@ -619,6 +770,88 @@ export const repairReport = internalQuery({
       counts: { scanned: page.page.length, needRepair: plans.length, alreadyLive: plans.filter((p) => p.openRoles > 0 && p.handleSet).length, withRoles: plans.filter((p) => p.roles > 0).length, withAgreements: plans.filter((p) => p.workforceAgreements > 0).length, inboxConnected: plans.filter((p) => p.inboxConnected).length },
       plans,
       cursor: page.isDone ? null : page.continueCursor,
+    };
+  },
+});
+
+/**
+ * Read-only diagnostics for one company's Recruiter activation (docs/recruiter/14-activation-repairs.md):
+ * opaque ids, stages, statuses, versions and counts only. Never an email address, a card's details, a client
+ * secret, a document's words or an answer the Owner typed. It changes nothing and sends nothing; the safe next
+ * steps it lists are the Owner's own actions (retry, prepareRole, resendEmail) or a support review.
+ */
+export const diagnose = internalQuery({
+  args: { companyId: v.id("companies") },
+  handler: async (ctx, args) => {
+    const company = await ctx.db.get(args.companyId);
+    if (!company) return null;
+    const intents = await ctx.db.query("billingIntents").withIndex("by_company_created", (q) => q.eq("companyId", args.companyId)).order("desc").take(10);
+    const starts = [];
+    for (const intent of intents) {
+      if (intent.kind !== "plan_change") continue;
+      const check = intent.cardCheckId ? await ctx.db.get(intent.cardCheckId) : null;
+      starts.push({
+        intentId: intent._id,
+        planId: intent.planId ?? null,
+        offer: intent.offer ?? null,
+        stage: intent.stage,
+        attempts: intent.attempts ?? 0,
+        env: intent.env,
+        createdAt: intent.createdAt,
+        cardCheck: check ? { checkId: check._id, status: check.status, strict: check.strict === true, releaseOutcome: check.releaseOutcome ?? null, releaseAttempts: check.releaseAttempts ?? 0, hasPaymentMethod: Boolean(check.paymentMethodId), awaitingBank: check.status === "authenticating" } : null,
+      });
+    }
+    const row = await onboardingOf(ctx, args.companyId);
+    const setup = row?.setupId ? await ctx.db.get(row.setupId) : null;
+    const { need, form } = setup ? await activeOf(ctx, setup) : { need: null, form: null };
+    const link = need ? await publicLink(ctx, company, need) : { url: null };
+    let agreement = row?.agreementId ? await ctx.db.get(row.agreementId) : null;
+    if (agreement && agreement.companyId !== args.companyId) agreement = null;
+    const notices = [];
+    if (row) {
+      const messages = await ctx.db.query("messages").withIndex("by_company_queued", (q) => q.eq("companyId", args.companyId)).order("desc").take(200);
+      for (const message of messages) {
+        if (message.notice?.event !== "recruiter_ready" || message.notice.ref !== row._id) continue;
+        notices.push({ messageId: message._id, key: message.dedupeKey?.split(":")[3] ?? null, status: message.status, attempts: message.attempts, queuedAt: message.queuedAt, sentAt: message.sentAt ?? null, deliveredAt: message.deliveredAt ?? null });
+      }
+    }
+    const verified = recruiterVerified(company);
+    const expectedDoc = need && engagementChosen(need) ? agreementTypeFor(need.engagement) : null;
+    const live = Boolean(need?.status === "open" && routeVerified(link.url, form));
+    const next: string[] = [];
+    if (starts[0]?.cardCheck?.awaitingBank) next.push("The Owner's bank approval is pending; it ends by itself and the authorization is released.");
+    if (starts.some((s) => s.cardCheck?.releaseOutcome === "unconfirmed")) next.push("A $1 authorization's release isn't confirmed yet; it is retried hourly. Check it in Stripe test or live mode before any manual action.");
+    if (!verified && starts[0]?.stage === "done") next.push("Billing says the start finished but the plan isn't verified yet: run billing.syncCompany for this company (read-then-write, no charge).");
+    if (row && need && !engagementChosen(need)) next.push("The Owner hasn't chosen employee or contractor; no document can be prepared until they do.");
+    if (row && expectedDoc && agreement && agreement.docType !== expectedDoc) next.push("The prepared document doesn't match the role's engagement: the Owner can run Prepare documents for the role (recruiterOnboarding.prepareRole); an edited document is kept.");
+    if (row && expectedDoc && !agreement) next.push("No document for the role yet: the Owner can retry it (recruiterOnboarding.retry agreement) or prepare it for the role (prepareRole).");
+    if (row?.status === "complete" && !live) next.push("Setup is complete but the application address doesn't open a published form: check the handle, the role's public setting and the form's publication.");
+    if (row?.status === "complete" && row.noticedVersion !== undefined && !notices.length) next.push("The recap was planned but no email record exists for it: the Owner may have had email off, or had no address. The Owner can ask for it again (resendEmail).");
+    if (notices.some((n) => n.status === "failed" || n.status === "not_sent")) next.push("The recap email wasn't delivered: see its message row's problem. The Owner can ask for it again once the cause is fixed.");
+    return {
+      companyId: company._id,
+      plan: { verifiedPlan: verifiedPlan(company), recruiterVerified: verified },
+      starts,
+      onboarding: row
+        ? {
+            onboardingId: row._id,
+            status: row.status,
+            effectiveStatus: effectiveStatus(row, company),
+            stage: row.stage,
+            version: row.version,
+            revision: row.revision,
+            tasks: row.tasks.map((task) => ({ key: task.key, state: task.state, version: task.version, attempts: task.attempts, missingCount: task.missing?.length ?? 0 })),
+            noticedVersion: row.noticedVersion ?? null,
+            noticedWithDocument: row.noticedWithDocument ?? null,
+            documentNoticedAt: row.documentNoticedAt ?? null,
+            resends: row.resends?.count ?? 0,
+          }
+        : null,
+      role: need ? { needId: need._id, status: need.status, rev: need.rev ?? 0, engagement: need.engagement, engagementChosen: engagementChosen(need), publicApply: need.publicApply === true, hasPay: Boolean(need.compensation?.pay) } : null,
+      application: { formId: form?._id ?? null, publishedVersion: form?.publishedVersion ?? null, routeVerified: live },
+      agreement: agreement ? { agreementId: agreement._id, docType: agreement.docType, expectedDocType: expectedDoc, matches: expectedDoc === null || agreement.docType === expectedDoc, workflow: agreement.workflow, governingStateSet: Boolean(agreement.governingState), currentVersion: agreement.currentVersion } : null,
+      notices,
+      next,
     };
   },
 });

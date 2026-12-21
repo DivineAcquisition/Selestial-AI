@@ -410,11 +410,30 @@ export const billingTables = {
       v.literal("needs_authentication"), // the bank wants the Owner present (3-D Secure)
       v.literal("skipped"), // the saved payment method can't take a hold (a bank account), or there is none
       v.literal("unverified"), // Stripe couldn't be reached after every try
+      v.literal("authenticating"), // a new Recruiter start: the bank asked the Owner to approve the hold, on the page, now
     ),
     cents: v.number(),
     paymentIntentId: v.optional(v.string()),
     attempts: v.number(),
     problem: v.optional(v.string()),
+    /**
+     * A new Recruiter start (docs/recruiter/14-activation-repairs.md): the hold is placed with the Owner present, the bank
+     * may ask them to approve it on the page, and only an approved hold starts the plan (no "the first payment asks the
+     * bank" exception). Absent on older rows and on other plans.
+     */
+    strict: v.optional(v.boolean()),
+    /** The saved payment method the hold was placed on (a Stripe id, never card data). */
+    paymentMethodId: v.optional(v.string()),
+    /** The card on file when the check opened ("visa 4242 08/30"): a different card later means a new check. */
+    cardKey: v.optional(v.string()),
+    /** While `authenticating`: Stripe's client secret for the bank's step, shown only to the Owner, cleared after. */
+    clientSecret: v.optional(v.string()),
+    /** While `authenticating`: when the wait for the bank's approval ends and the hold is cancelled. */
+    authExpiresAt: v.optional(v.number()),
+    /** What became of the hold after the check: released, already released, or not confirmed yet (tried again later). */
+    releaseOutcome: v.optional(v.union(v.literal("released"), v.literal("already_released"), v.literal("unconfirmed"))),
+    releaseAttempts: v.optional(v.number()),
+    releasedAt: v.optional(v.number()),
     createdAt: v.number(),
     updatedAt: v.number(),
   })

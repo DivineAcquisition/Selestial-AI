@@ -11,6 +11,8 @@ describe("returning after sign-in", () => {
   it("keeps the query of a checkout or onboarding return", () => {
     expect(returnTo("/app/settings", "?billing=returned&purchase=bi_123")).toBe("/app/settings?billing=returned&purchase=bi_123");
     expect(returnTo("/app/recruiter-start", "?company=abc&checkout=done")).toBe("/app/recruiter-start?company=abc&checkout=done");
+    // The setup email's link to one agreement, in its own company, survives signing in.
+    expect(returnTo("/app/agreements/k57abc", "?company=j97def")).toBe("/app/agreements/k57abc?company=j97def");
   });
 
   it("never returns somewhere outside the app, and drops a query too long to keep", () => {

@@ -23,7 +23,7 @@ import { offerFor, onAccountSynced, releasePlace, reservePlace } from "./lib/bil
 import { returnAllowance } from "./lib/billing/allowance";
 import { HOLD_MS, noteExecution } from "./lib/billing/executions";
 import { changedOfferWords, offerKey, operateOffer, sameOffer } from "./lib/billing/operateOffer";
-import { CARD_WAIT_MS, cardCheckRequired, latestCardCheck, resumeCardWaits } from "./billingCardCheck";
+import { CARD_WAIT_MS, CHECK_UNAVAILABLE_WORDS, cardCheckRequired, coveredStart, latestCardCheck, resumeCardWaits } from "./billingCardCheck";
 import { openTeamSetup } from "./teamSetup";
 import { remaining as remainingRenewals } from "./lib/billing/retention";
 import { introFor, onRecruiterSynced, recruiterCredits, releaseIntro, reserveIntro } from "./lib/demo/intro";
@@ -1075,9 +1075,13 @@ export const runIntent = internalAction({
     }
     // Every plan start, free ones included, needs a card on file that takes a $1.00 hold, released at once, before
     // Autumn attaches anything (convex/billingCardCheck.ts). A move down at renewal charges nothing now and isn't checked.
-    // A purchase sent again because its answer was lost was checked before it was first sent.
-    if (intent.kind === "plan_change" && !downgrade && !(intent.attempts ?? 0) && cardCheckRequired(intent.env)) {
-      const gate = await ctx.runMutation(internal.billingCardCheck.gate, { intentId: intent._id });
+    // A purchase sent again because its answer was lost goes through the gate again: the gate answers from the check it
+    // already passed (never a second hold), so a retry count is never a way past it.
+    // A new Recruiter start (coveredStart) is never attached unchecked: where the check can't run here, it is refused.
+    const strict = coveredStart(intent, plan);
+    if (strict && !cardCheckRequired(intent.env)) return answered("failed", { problem: CHECK_UNAVAILABLE_WORDS });
+    if (intent.kind === "plan_change" && !downgrade && cardCheckRequired(intent.env)) {
+      const gate = await ctx.runMutation(internal.billingCardCheck.gate, { intentId: intent._id, strict });
       if (gate.kind === "stop") return;
       if (gate.kind === "fail") return answered("failed", { problem: gate.problem });
       if (gate.kind === "card_needed") {
@@ -1393,12 +1397,17 @@ export const intent = ownerQuery({
     const account = state.connected ? await accountFor(ctx, ctx.companyId, state.env) : null;
     const now = Date.now();
     const card = account ? { status: cardStatus(account.card, now), details: account.card ? { brand: account.card.brand, last4: account.card.last4, expMonth: account.card.expMonth, expYear: account.card.expYear } : null } : null;
+    // The $1.00 check this purchase waits on, in words the dialog can act on: never the secret itself (billingCardCheck.authentication).
+    const check = row.cardCheckId ? await ctx.db.get(row.cardCheckId) : null;
+    const cardCheck = check && check.companyId === ctx.companyId ? { status: check.status, strict: check.strict === true, authExpiresAt: check.status === "authenticating" ? (check.authExpiresAt ?? null) : null } : null;
+    // A new Recruiter start needs the check before anything is attached, and says so before the Owner confirms.
+    const strictStart = coveredStart(row, account?.plan ?? null);
     const payInvoiceId = row.stage === "payment_needed" && row.stripeInvoiceId && cardReadable(row.env) ? row.stripeInvoiceId : null;
     // Stripe's embedded form for Autumn's Checkout Session: its client secret only while the session is open, and only
     // while every key is still the sandbox's. The publishable key comes from the server, matched to the secret key's mode.
     const publishableKey = stripeConfig()?.publishableKey ?? null;
     const form = formOpen(row, now) && checkoutFormAvailable(row.env) && publishableKey ? { clientSecret: row.form!.clientSecret!, publishableKey, submitted: row.form!.submittedAt !== undefined } : null;
-    return { id: row._id, kind: row.kind, planId: row.kind === "top_up" ? null : (row.planId ?? null), quantity: row.quantity ?? null, stage: row.stage, preview: row.preview ?? null, url: row.url ?? null, problem: row.problem ?? null, offer: row.offer ?? null, trialDays: row.trialDays ?? null, promo: row.promo ?? null, terms, change, card, payInvoiceId, form, checkout: await checkoutView(ctx, row, account, payInvoiceId !== null, now) };
+    return { id: row._id, kind: row.kind, planId: row.kind === "top_up" ? null : (row.planId ?? null), quantity: row.quantity ?? null, stage: row.stage, preview: row.preview ?? null, url: row.url ?? null, problem: row.problem ?? null, offer: row.offer ?? null, trialDays: row.trialDays ?? null, promo: row.promo ?? null, terms, change, card, cardCheck, cardCheckDisclosure: strictStart, payInvoiceId, form, checkout: await checkoutView(ctx, row, account, payInvoiceId !== null, now) };
   },
 });
 

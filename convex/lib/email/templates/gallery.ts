@@ -4,7 +4,7 @@
  * Owner looks at is exactly what the tests check.
  */
 import { applicantInvitationEmail, bookingConfirmationEmail, proposalDeliveryEmail, type CompanyBrand } from "./company";
-import { agentActedEmail, agentApprovalEmail, dispatchEscalationEmail, inboxReconnectEmail, memberInvitationEmail, paymentFailureEmail, securityEmail, weeklyDigestEmail, welcomeEmail } from "./platform";
+import { agentActedEmail, agentApprovalEmail, dispatchEscalationEmail, inboxReconnectEmail, memberInvitationEmail, paymentFailureEmail, recruiterReadyEmail, securityEmail, weeklyDigestEmail, welcomeEmail } from "./platform";
 import type { Email } from "./shared";
 
 export type PreviewKind = "platform" | "company";
@@ -266,6 +266,27 @@ export const PREVIEWS: readonly Preview[] = [
     when: "When the Owner invites someone to the company.",
     category: "Sent to the invitee",
     render: (origin) => memberInvitationEmail({ origin, companyName: COMPANY, inviterName: "Maria Lopez", role: "office", url: "https://app.selestial.io/invite/sample", expiresAt: NOW + 7 * DAY, timezone: TZ }),
+  },
+  {
+    id: "recruiter-ready",
+    name: "Recruiter: application live",
+    kind: "platform",
+    from: "Selestial <notify@notify.selestial.io>",
+    when: "Once, when the Recruiter setup an Owner started has finished; again only if they ask.",
+    category: "Agent activity",
+    render: (origin) =>
+      recruiterReadyEmail({
+        ...member(origin),
+        subject: "Your Residential Cleaner application is live",
+        heading: "Your Residential Cleaner application is live",
+        body: "Your application is ready to share, and your contractor agreement draft is ready for review. Connect your hiring inbox to collect applicants who contact you by email.",
+        applicationUrl: "https://apply.example/apply/sparkle-shine/residential-cleaner",
+        document: { label: "Contractor agreement", path: "/app/agreements/sample-agreement?company=sample-company", status: "Draft ready for review. Nothing is signed or sent until you choose." },
+        recruiterPath: "/app/agents/recruiter?company=sample-company",
+        finished: true,
+        inboxConnected: false,
+        because: "you started this Recruiter setup (sent once when it finishes, and again only when you ask)",
+      }),
   },
 ];
 

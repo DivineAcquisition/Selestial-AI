@@ -13,7 +13,7 @@ import { fakeStripe } from "../tests/fakeStripe";
 import { billing } from "../tests/setupBilling";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import { AUTHENTICATION_WORDS, CARD_WAIT_ENDED_WORDS, CARD_WAIT_MS, DECLINED_WORDS } from "./billingCardCheck";
+import { CARD_WAIT_ENDED_WORDS, CARD_WAIT_MS, DECLINED_WORDS, STRICT_AUTHENTICATION_WORDS } from "./billingCardCheck";
 import { setStripeTransportForTests } from "./lib/finance/stripe";
 
 let stripe = fakeStripe();
@@ -152,6 +152,9 @@ describe("the $1.00 card check before a plan starts", () => {
     await ok.as.mutation(api.recruiterOffer.enter, { companyId: ok.companyId });
     const okIntent = await ok.as.mutation(api.recruiterOffer.startFree, { companyId: ok.companyId });
     await settle(t);
+    // Previewed first: the Owner confirms $0 due now and the card check before anything happens.
+    await ok.as.mutation(api.billing.confirmIntent, { companyId: ok.companyId, intentId: okIntent });
+    await settle(t);
     expect(await intentOf(ok, okIntent)).toMatchObject({ stage: "done", offer: "recruiter_free" });
     expect((await checks(t))[0]).toMatchObject({ status: "passed", intentId: okIntent });
     expect(attaches().map((call) => call.body.plan_id)).toEqual(["recruiter_free"]);
@@ -161,7 +164,11 @@ describe("the $1.00 card check before a plan starts", () => {
     await strict.as.mutation(api.recruiterOffer.enter, { companyId: strict.companyId });
     const strictIntent = await strict.as.mutation(api.recruiterOffer.startFree, { companyId: strict.companyId });
     await settle(t);
-    expect(await intentOf(strict, strictIntent)).toMatchObject({ stage: "failed", problem: AUTHENTICATION_WORDS });
+    // Previewed first: the Owner confirms $0 due now and the card check before anything happens.
+    await strict.as.mutation(api.billing.confirmIntent, { companyId: strict.companyId, intentId: strictIntent });
+    await settle(t);
+    // A new Recruiter start asks the Owner to approve the hold on the page; left unapproved, the wait ends and nothing starts.
+    expect(await intentOf(strict, strictIntent)).toMatchObject({ stage: "failed", problem: STRICT_AUTHENTICATION_WORDS });
     expect(attaches()).toHaveLength(1);
   });
 
