@@ -61,7 +61,7 @@ describe("the staff side of a sales call's messages", () => {
       const step = (await stepOf(t, "prep"))!;
       await as.mutation(api.demoFollowUp.approve, { stepId: step._id, subject: step.draft!.subject, body: step.draft!.body });
       await until(t, CALL);
-      const founder = mailTo().filter((row) => row.from.includes("Malik @"));
+      const founder = mailTo().filter((row) => row.from?.includes("Malik @"));
       expect(founder.map((row) => row.subject)).toEqual(["Evening shifts at Harbor Pine Cleaning"]);
     }, LONG);
 
@@ -81,7 +81,7 @@ describe("the staff side of a sales call's messages", () => {
       await wait(t, 12 * MINUTE);
       expect(subjects()[1]).toBe("Evening shifts at Harbor Pine Cleaning");
       await until(t, CALL);
-      expect(mailTo().filter((row) => row.from.includes("Malik @"))).toHaveLength(1);
+      expect(mailTo().filter((row) => row.from?.includes("Malik @"))).toHaveLength(1);
     }, LONG);
 
     it("drops the researched words when the answer behind them changes, or staff discard them", async () => {

@@ -11,7 +11,8 @@ import { join, resolve } from "node:path";
 import { build } from "esbuild";
 
 const root = resolve(import.meta.dirname, "..");
-const out = join(root, "docs/sales/demo-follow-up");
+// Written, never read back.
+const out = join(root, "docs", "sales", "demo-follow-up");
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 

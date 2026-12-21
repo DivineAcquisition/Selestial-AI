@@ -6,10 +6,11 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { bookings, cal, calBooking, chains, DAY, delivery, emailReply, flush, HOUR, JORDAN, mailTo, MINUTE, on, openTasks, post, sequenceEnv, stepOf, steps, subjects, TUESDAY_10AM, turnOn, until, wait } from "../tests/demoSequenceHarness";
+import { bookings, cal, calBooking, chains, DAY, delivery, emailReply, flush, FORM_SECRET, HOUR, JORDAN, mailTo, MINUTE, on, openTasks, post, sequenceEnv, stepOf, steps, subjects, TUESDAY_10AM, turnOn, until, wait } from "../tests/demoSequenceHarness";
 import { refusal, start } from "../tests/harness";
 import { api, internal } from "./_generated/api";
 import { mockEmails } from "./lib/messaging/email";
+import { setMetaTransportForTests } from "./lib/meta/capi";
 
 const THURSDAY_2PM = Date.UTC(2027, 2, 4, 19, 0);
 const LONG = 60_000;
@@ -69,12 +70,29 @@ describe("messages around a booked sales call", () => {
       expect(JSON.stringify(mockEmails)).not.toMatch(/5550142|sam@|Sam Guest|2–5/);
     }, LONG);
 
-    it("never lets a broken send of these emails touch the advertising event, or the other way round", async () => {
-      const { t } = await on();
-      await cal(t, "BOOKING_CREATED", calBooking("bk_ads", THURSDAY_2PM));
-      // No Meta consent was given, so no Schedule is queued; the confirmation went all the same.
-      expect(await t.run((ctx) => ctx.db.query("metaServerEvents").collect())).toEqual([]);
-      expect(mailTo()).toHaveLength(1);
+    it("keeps one advertising event and one set of emails, neither depending on the other", async () => {
+      const names = ["META_PIXEL_ID", "META_CONVERSIONS_API_ACCESS_TOKEN", "META_CONVERSIONS_API_ENABLED", "META_TEST_EVENT_CODE", "SITE_ORIGIN"];
+      Object.assign(process.env, { META_PIXEL_ID: "1177194188060448", META_CONVERSIONS_API_ACCESS_TOKEN: "EAAtest_only_not_a_real_token_0123456789", META_CONVERSIONS_API_ENABLED: "1", META_TEST_EVENT_CODE: "TEST123", SITE_ORIGIN: "https://www.selestial.io" });
+      setMetaTransportForTests((async () => new Response(JSON.stringify({ events_received: 1 }), { status: 200 })) as typeof fetch);
+      try {
+        const { t } = await on();
+        const events = () => t.run((ctx) => ctx.db.query("metaEvents").collect());
+        const created = delivery("BOOKING_CREATED", calBooking("bk_ads_none", THURSDAY_2PM));
+        await post(t, created);
+        await post(t, created);
+        // No advertising choice was made, so there is no event. The email goes all the same, once.
+        expect(await events()).toHaveLength(0);
+        expect(mailTo()).toHaveLength(1);
+        // Saying yes on the page queues the one event, and no second email.
+        await t.mutation(api.demoBookings.confirm, { secret: FORM_SECRET, uid: "bk_ads_none", visitorKey: "v", journey: { consent: { ads: true, at: Date.now() }, userAgent: "Mozilla/5.0" } });
+        await flush(t);
+        await post(t, created);
+        expect((await events()).map((row) => row.eventName)).toEqual(["Schedule"]);
+        expect(mailTo()).toHaveLength(1);
+      } finally {
+        setMetaTransportForTests(null);
+        for (const name of names) delete process.env[name];
+      }
     });
   });
 
@@ -343,7 +361,7 @@ describe("messages around a booked sales call", () => {
       expect(await openTasks(t)).toContain("They picked a different topic from the one staff set");
       await cal(t, "BOOKING_RESCHEDULED", calBooking("bk_staff_2", THURSDAY_2PM + DAY, { extra: { rescheduleUid: "bk_staff" } }));
       await wait(t, 12 * MINUTE);
-      expect(mailTo().find((mail) => mail.from.startsWith('"Malik'))!.subject).toBe("When a cleaner calls out");
+      expect(mailTo().find((mail) => mail.from?.startsWith('"Malik'))!.subject).toBe("When a cleaner calls out");
       const moved = (await bookings(t)).find((item) => item.uid === "bk_staff_2")!;
       expect(moved).toMatchObject({ focus: "team", focusSource: "staff", prep: { company: { value: "Harbor Pine Cleaning Co.", source: "staff" }, teamSize: { value: "2–5" } } });
     });
@@ -371,7 +389,7 @@ describe("messages around a booked sales call", () => {
       await cal(t, "BOOKING_CREATED", calBooking("bk_reply", THURSDAY_2PM));
       expect(await emailReply(t, "Looking forward to it! Could you show the interview part?")).toEqual({ taken: true, why: "demo" });
       await until(t, THURSDAY_2PM);
-      expect(mailTo().every((row) => !row.from.includes("Malik @"))).toBe(true);
+      expect(mailTo().every((row) => !row.from?.includes("Malik @"))).toBe(true);
       expect(mailTo()).toHaveLength(3);
       expect(await stepOf(t, "prep")).toMatchObject({ state: "canceled", reason: "They replied first" });
     }, LONG);
@@ -409,7 +427,7 @@ describe("messages around a booked sales call", () => {
       await cal(t, "BOOKING_CREATED", calBooking("bk_optout", THURSDAY_2PM));
       await until(t, THURSDAY_2PM);
       expect(mailTo()).toHaveLength(3);
-      expect(mailTo().every((row) => !row.from.includes("Malik @"))).toBe(true);
+      expect(mailTo().every((row) => !row.from?.includes("Malik @"))).toBe(true);
       expect(await stepOf(t, "prep")).toMatchObject({ state: "suppressed" });
     }, LONG);
 

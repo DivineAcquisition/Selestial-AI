@@ -395,7 +395,7 @@ describe("appointment texts", () => {
       expect(JSON.stringify(detail)).not.toContain(JORDAN_MOBILE);
       expect(await openTasks(t)).toContain("They asked for another time by text");
       await until(t, CALL);
-      expect(mailTo().every((row) => !row.from.includes("Malik @"))).toBe(true);
+      expect(mailTo().every((row) => !row.from?.includes("Malik @"))).toBe(true);
       expect(telnyx.sent).toEqual([]);
     }, LONG);
 
