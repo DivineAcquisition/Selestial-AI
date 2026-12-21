@@ -87,6 +87,7 @@ import { noticeEventValidator, noticeFactsValidator } from "./lib/notify/catalog
 import { notifyTables } from "./lib/notify/schema";
 import { quoTables } from "./lib/quo/schema";
 import { inboxTables } from "./lib/inbox/schema";
+import { workflowPowerValidator } from "./lib/workflows/powers";
 import { areaValidator } from "./lib/areas";
 import {
   agentValidator,
@@ -630,6 +631,8 @@ export default defineSchema({
      * as before areas existed. Owners are never limited.
      */
     areas: v.optional(v.array(areaValidator)),
+    /** What this member may do with workflows (convex/lib/workflows/powers.ts). Absent: what their role always could. */
+    workflowPowers: v.optional(v.array(workflowPowerValidator)),
     createdAt: v.number(),
   })
     .index("by_company_user", ["companyId", "userId"])

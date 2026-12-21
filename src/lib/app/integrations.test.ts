@@ -1,7 +1,7 @@
 /**
  * Integrations and migration sources are two catalogs that never overlap. An integration is something Selestial
  * connects to and keeps working with. A migration source is software a company is leaving: it is named only in
- * the signed-in Company › Move to Selestial flow, with export guides, and is never offered as a connection.
+ * the signed-in Move to Selestial flow, with export guides, and is never offered as a connection.
  */
 import { describe, expect, it } from "vitest";
 

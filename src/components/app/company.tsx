@@ -3,10 +3,11 @@
 import { createContext, useContext } from "react";
 
 import type { Id } from "../../../convex/_generated/dataModel";
+import { ROLE_POWERS, type WorkflowPower } from "../../../convex/lib/workflows/powers";
 
 export type Role = "owner" | "manager" | "office";
 /** `userId` is the signed-in person, so what this browser keeps (unsaved drafts) is kept per person and company. */
-export type Company = { companyId: Id<"companies">; name: string; timezone: string; role: Role; userId?: string };
+export type Company = { companyId: Id<"companies">; name: string; timezone: string; role: Role; userId?: string; /** What this person may do with workflows; absent, what their role always could (convex/lib/workflows/powers.ts). */ workflowPowers?: readonly WorkflowPower[] };
 
 const CompanyContext = createContext<Company | null>(null);
 
@@ -25,5 +26,8 @@ export function useCompany(): Company {
 export function useOptionalCompany(): Company | null {
   return useContext(CompanyContext);
 }
+
+/** Whether the signed-in person may do this with workflows. A courtesy for the screen: Convex checks every call. */
+export const mayDo = (company: Pick<Company, "role" | "workflowPowers">, power: WorkflowPower) => (company.role === "owner" ? true : (company.workflowPowers ?? ROLE_POWERS[company.role]).includes(power));
 
 export const canManage = (role: Role) => role === "owner" || role === "manager";

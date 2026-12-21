@@ -31,6 +31,7 @@ import { check, InputError, type Field } from "../chat/fields";
 import type { IntegrationId } from "../integrations";
 import type { Role } from "../roles";
 import type { Agent } from "../statuses";
+import { mayWorkflow, POWER_WORDS, type WorkflowPower } from "../workflows/powers";
 
 export type Domain = "recruiter" | "services" | "booking" | "agreements" | "communications" | "dispatch" | "knowledge" | "workflows";
 
@@ -101,6 +102,8 @@ export type AppAction = {
   minimumRole: Role;
   /** A higher least role for some inputs (an Owner-only agreement type). Never lower than minimumRole. */
   minimumRoleFor?: (input: Record<string, unknown>) => Role;
+  /** Workflows: who may do this is the Owner's choice (lib/workflows/powers.ts), and it decides instead of the role. */
+  power?: WorkflowPower;
   /** The plan entitlement, read with the same verdict the agent's own screens use. Null: any plan. */
   entitlement: Agent | null;
   area?: Area;
@@ -189,7 +192,9 @@ export function authorize(ctx: Pick<ActionCtx, "company" | "member" | "role" | "
   if (agent && !action.agents.includes(agent)) return "That isn't part of this agent's work.";
   if ((ctx.origin.kind === "company_chat" || (ctx.origin.kind === "plan" && !agent)) && !action.companyChat) return "Company Chat doesn't do this.";
   const least = leastRole(action, input);
-  if (!options.ignoreRole && ROLE_RANK[ctx.role] < ROLE_RANK[least]) return ONLY_WORDS[least];
+  if (!options.ignoreRole && action.power) {
+    if (!mayWorkflow(ctx.member, ctx.role, action.power)) return POWER_WORDS[action.power].refused;
+  } else if (!options.ignoreRole && ROLE_RANK[ctx.role] < ROLE_RANK[least]) return ONLY_WORDS[least];
   if (action.area && !memberMayUse(ctx.member, ctx.role, action.area)) return outsideAreaWords(action.area);
   if (action.fullPlan) {
     const plan = verifiedPlan(ctx.company);

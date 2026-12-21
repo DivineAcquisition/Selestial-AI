@@ -32,6 +32,7 @@ import { linkForStatementToken } from "./finance/statementLinks";
 import { linkAllows, notePortalAction, portalLinkForToken, portalLinkState, type PortalAction, type PortalLinkState } from "./cleaners/portal";
 import { isManager, isOwner, roleOf, type Role } from "./roles";
 import { memberMayUse, outsideAreaWords, type Area } from "./areas";
+import { mayWorkflow, POWER_WORDS, type WorkflowPower } from "./workflows/powers";
 import { publicIdFor, type LinkKind } from "./sales/links";
 import { withFactorEvidence } from "./signInFactors";
 import { manageBasisHolds, recordSupportChange, redactingDb, requireStaffSecondFactor, requireSupport, type StaffVerification, type SupportContext, type SupportUse } from "./support/access";
@@ -237,6 +238,44 @@ export function companyMutation<V extends AnyValidators, R>(def: MutationDef<V, 
       return def.handler({ ...ctx, ...access, role: roleOf(access.member.role), support: null }, rest as ObjectType<V>);
     },
   } as any) as RegisteredMutation<"public", CompanyArgs<V>, R>;
+}
+
+/**
+ * Workflow functions, by what they let someone do (lib/workflows/powers.ts): a role's own powers, or the list the
+ * Owner set for that member. Inside a support session the role is the preview role or Manager, as everywhere else.
+ */
+export function workflowBuilders(area?: Area) {
+  const refuse = (ctx: MemberAccess, power: WorkflowPower) => {
+    if (!mayWorkflow(ctx.member, ctx.role, power)) throw userError(POWER_WORDS[power].refused, "not_allowed");
+  };
+  const write =
+    (power: WorkflowPower) =>
+    <V extends AnyValidators, R>(def: MutationDef<V, R>) =>
+      companyMutation({
+        ...def,
+        area,
+        handler: async (ctx, args) => {
+          refuse(ctx, power);
+          return def.handler(ctx, args);
+        },
+      });
+  return {
+    workflowQuery: <V extends AnyValidators, R>(def: QueryDef<V, R>) =>
+      companyQuery({
+        ...def,
+        area,
+        handler: async (ctx, args) => {
+          refuse(ctx, "view");
+          return def.handler(ctx, args);
+        },
+      }),
+    draftMutation: write("draft"),
+    testMutation: write("test"),
+    publishMutation: write("publish"),
+    controlMutation: write("control"),
+    resumeMutation: write("resume"),
+    deleteMutation: write("delete"),
+  };
 }
 
 /** Operations and approvals: Owners and Managers. */

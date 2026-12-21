@@ -10,7 +10,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
 import { memberMayUse } from "./lib/areas";
 import { agentAccessFor } from "./lib/billing/entitlements";
-import { managerQuery, type MemberAccess } from "./lib/builders";
+import { workflowBuilders, type MemberAccess } from "./lib/builders";
 import { coverKey } from "./lib/dispatch/workflow";
 import { liveTaskByKey } from "./lib/taskState";
 import { IN_FLIGHT_LIMIT, pauseOf, workflowState } from "./lib/workflows/store";
@@ -22,6 +22,8 @@ import { COMPLAINT_AUTHORING } from "./workflowsCare";
 import { RETURN_OFFER_AUTHORING } from "./workflowsRetention";
 import { OPEN_STATUSES } from "./lib/clientCare/schema";
 import type { WorkflowAuthoring } from "./lib/workflows/authoring";
+
+const { workflowQuery } = workflowBuilders();
 
 /** How many records of each kind the page lists. The count above each list says when there are more. */
 const SHOWN = 50;
@@ -160,7 +162,7 @@ function visible(ctx: QueryCtx & MemberAccess, entry: Entry): boolean {
   return included(ctx.company, entry.contract.agent) && memberMayUse(ctx.member, ctx.role, entry.area);
 }
 
-export const overview = managerQuery({
+export const overview = workflowQuery({
   args: {},
   handler: async (ctx) => {
     const company = ctx.company;

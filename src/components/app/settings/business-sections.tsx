@@ -1,6 +1,5 @@
 "use client";
 
-import { MigrationEntry } from "@/components/app/migration/entry";
 import { useId, useMemo, useState } from "react";
 
 import { CoverageSection } from "@/components/app/settings/coverage";
@@ -223,7 +222,6 @@ export function BusinessSection() {
   const timezoneChanged = draft.timezone !== saved.timezone;
   return (
     <div className="grid gap-5">
-      <MigrationEntry />
       <Panel title="Company">
         <div className="grid gap-4 @lg:grid-cols-2">
           <Field label="Company name" error={canEdit && !draft.name.trim() ? "Enter your company name." : null}>

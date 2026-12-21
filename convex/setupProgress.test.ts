@@ -92,7 +92,7 @@ describe("setup progress", () => {
   it("lists no platform a company moves from as an integration, and Google Sheets with its real state", async () => {
     const { as, companyId } = await company(t, "owner", "Alpha");
     let live = (await as.query(api.integrations.overview, { companyId })).live as Record<string, { state: string; detail: string | null }>;
-    // Places to move from are migration sources (Company › Move to Selestial), never integrations.
+    // Places to move from are migration sources (Settings › Import & Migration), never integrations.
     for (const id of ["jobber", "housecall-pro", "zenmaid", "launch27", "bookingkoala"]) expect(live[id], id).toBeUndefined();
     await refusal(as.mutation(api.integrations.request, { companyId, integrationId: "jobber" }));
     // No Google app or sealing key on this deployment: Selestial still has to switch it on.

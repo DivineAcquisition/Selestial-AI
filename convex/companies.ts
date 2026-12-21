@@ -23,6 +23,7 @@ import { currentVersion } from "./lib/trust/documents";
 import { reconnectAfterSignInMove } from "./lib/reconnect";
 import { presenterEnvironment } from "./lib/presenter/identity";
 import { queueSignupAlert } from "./signupAlerts";
+import { powersOf, type WorkflowPower } from "./lib/workflows/powers";
 
 function timezone(value: string): string {
   const zone = value.trim();
@@ -124,13 +125,13 @@ export const mine = signedInQuery({
       .query("members")
       .withIndex("by_user", (q) => q.eq("userId", ctx.userId))
       .take(50);
-    const out: { companyId: string; name: string; role: string; locked: boolean; closing?: true }[] = [];
+    const out: { companyId: string; name: string; role: string; locked: boolean; closing?: true; workflowPowers: WorkflowPower[] }[] = [];
     for (const row of rows) {
       if (row.status !== "active") continue;
       const company = await ctx.db.get(row.companyId);
       // `locked`: the plan is unpaid 7 days after the first failed payment (convex/billingLock.ts); the app shows the payment screen instead.
       // `closing`: Selestial is deleting the company (convex/companyDeletion.ts); the app shows its status instead.
-      if (company) out.push({ companyId: company._id, name: company.name, role: roleOf(row.role), locked: company.billingLockedAt !== undefined, ...(company.closingAt !== undefined || company.deletedAt !== undefined ? { closing: true as const } : {}) });
+      if (company) out.push({ companyId: company._id, name: company.name, role: roleOf(row.role), locked: company.billingLockedAt !== undefined, workflowPowers: [...powersOf(row, roleOf(row.role))], ...(company.closingAt !== undefined || company.deletedAt !== undefined ? { closing: true as const } : {}) });
     }
     return out;
   },

@@ -176,7 +176,7 @@ export type PauseState = { revision: number; at: number; by: string | null } | n
  * Paused or deleted, new work follows the agent's Playbook; work already started keeps its revision. Delete asks
  * once more before it goes, and says the revisions stay in the history.
  */
-export function RunningControls({ agent, liveRevision, paused, inFlight, enabled, canPause, canOwn, busy, error, timezone, onPause, onResume, onDelete }: { agent: string; liveRevision: number; paused: PauseState; inFlight?: { words: string } | null; enabled: boolean; canPause: boolean; canOwn: boolean; busy: boolean; error: string | null; timezone: string; onPause: () => void; onResume: () => void; onDelete: () => void }) {
+export function RunningControls({ agent, liveRevision, paused, inFlight, enabled, canPause, canResume, canDelete, busy, error, timezone, onPause, onResume, onDelete }: { agent: string; liveRevision: number; paused: PauseState; inFlight?: { words: string } | null; enabled: boolean; canPause: boolean; canResume: boolean; canDelete: boolean; busy: boolean; error: string | null; timezone: string; onPause: () => void; onResume: () => void; onDelete: () => void }) {
   const [confirming, setConfirming] = useState(false);
   if (liveRevision === 0) return null;
   return (
@@ -189,8 +189,8 @@ export function RunningControls({ agent, liveRevision, paused, inFlight, enabled
       {inFlight ? (
         <p className="text-xs text-muted-foreground">
           {inFlight.words}{" "}
-          <Link href="/app/agents/workflows" className="font-medium text-strong underline underline-offset-2">
-            See each one in All workflows
+          <Link href="/app/workflows" className="font-medium text-strong underline underline-offset-2">
+            See each one in Workflows
           </Link>
         </p>
       ) : null}
@@ -208,19 +208,19 @@ export function RunningControls({ agent, liveRevision, paused, inFlight, enabled
       ) : (
         <div className="flex flex-wrap items-center gap-2">
           {paused ? (
-            canOwn ? (
+            canResume ? (
               <Button size="xs" variant="outline" loading={busy} disabled={!enabled} onClick={onResume}>
                 Resume revision {paused.revision}
               </Button>
             ) : (
-              <span className="text-xs text-muted-foreground">Only the Owner resumes it.</span>
+              <span className="text-xs text-muted-foreground">The Owner decides who can resume it.</span>
             )
           ) : canPause ? (
             <Button size="xs" variant="outline" loading={busy} onClick={onPause}>
               Pause
             </Button>
           ) : null}
-          {canOwn ? (
+          {canDelete ? (
             <Button size="xs" variant="ghost" disabled={busy} onClick={() => setConfirming(true)}>
               Delete…
             </Button>

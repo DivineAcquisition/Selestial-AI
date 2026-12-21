@@ -129,6 +129,7 @@ import {
   ThumbsUp as PhThumbsUp,
   Trash as PhTrash,
   TrendUp as PhTrendUp,
+  TreeStructure as PhTreeStructure,
   UploadSimple as PhUploadSimple,
   User as PhUser,
   UserMinus as PhUserMinus,
@@ -360,6 +361,7 @@ export const User = wrap(PhUser, "User", true);
 export const UserX = wrap(PhUserMinus, "UserX", true);
 export const Users = wrap(PhUsers, "Users", true);
 export const Wallet = wrap(PhWallet, "Wallet", true);
+export const Workflow = wrap(PhTreeStructure, "Workflow", true);
 export const GiftIcon = wrap(PhGift, "GiftIcon", true);
 export const WifiOff = wrap(PhWifiSlash, "WifiOff", true);
 export const WifiOffIcon = wrap(PhWifiSlash, "WifiOffIcon", true);

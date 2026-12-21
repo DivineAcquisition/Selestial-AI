@@ -6,6 +6,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { createContext, useContext, useEffect, useId, useRef, useState } from "react";
 
+import { mayDo, useOptionalCompany } from "@/components/app/company";
 import { useHelp } from "@/components/app/help/context";
 import { useNavOwner } from "@/components/app/nav-owner";
 
@@ -33,8 +34,8 @@ import {
   Search,
   SirenIcon,
   Sparkles,
-  Upload,
   Wallet,
+  Workflow,
   type LucideIcon,
 } from "@/components/icons";
 import { agentBadge, approvalsBadge, tabBadge, type SidebarFacts } from "@/lib/app/badges";
@@ -71,7 +72,7 @@ const ITEM_ICON: Record<NavItemId, LucideIcon> = {
   knowledge: BookOpen,
   cleaners: BroomIcon,
   finance: Wallet,
-  migration: Upload,
+  workflows: Workflow,
   reports: InsightsIcon,
   help: LifeBuoy,
   referrals: GiftIcon,
@@ -661,7 +662,9 @@ export function Sidebar({
   const scroller = useRef<HTMLDivElement>(null);
   useActiveInView(scroller, pathname);
   // Showing a link is a courtesy. Whether a person may read or change anything is decided in Convex.
-  const shown = (items: readonly NavItem[]) => items.filter((item) => mayShow(item, role));
+  const powers = useOptionalCompany()?.workflowPowers;
+  // Workflows follows what the Owner let this person do with them, which may differ from their role.
+  const shown = (items: readonly NavItem[]) => items.filter((item) => (item.id === "workflows" ? mayDo({ role, workflowPowers: powers }, "view") : mayShow(item, role)));
 
   return (
     <div className="flex h-full min-h-0 flex-col">

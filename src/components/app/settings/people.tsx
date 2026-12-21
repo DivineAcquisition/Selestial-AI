@@ -13,6 +13,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 import { api } from "../../../../convex/_generated/api";
 import { useConfirm } from "@/components/ui/fields/confirm";
+import { WorkflowAccess } from "./workflow-access";
 
 const ROLE_WORDS: Record<string, string> = {
   owner: "Everything, including people, authority, rules and billing.",
@@ -87,6 +88,7 @@ export function PeopleAccess() {
         {!owner ? <p className="mt-3 text-xs text-muted-foreground">Only the Owner invites people, changes roles and removes access.</p> : <p className="mt-3 text-xs text-muted-foreground">The Owner cannot be removed or demoted here.</p>}
         {owner ? <Invitations /> : null}
       </Panel>
+      <WorkflowAccess />
       <Panel title="What each role can do">
         <dl className="grid gap-3 text-sm sm:grid-cols-3">
           {Object.entries(ROLE_WORDS).map(([name, words]) => (

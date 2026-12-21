@@ -9,7 +9,7 @@
 import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
 
-import { useCompany } from "@/components/app/company";
+import { mayDo, useCompany } from "@/components/app/company";
 import { FormError, useRun } from "@/components/app/form";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -150,13 +150,15 @@ function WorkflowCard({ row, timezone }: { row: Workflow; timezone: string }) {
 }
 
 export function AllWorkflows() {
-  const { companyId, timezone, role } = useCompany();
-  const data = useQuery(api.workflowsActivity.overview, role === "office" ? "skip" : { companyId });
-  if (role === "office") return <p className="p-6 text-sm text-muted-foreground">Owners and Managers see all workflows.</p>;
+  const company = useCompany();
+  const { companyId, timezone } = company;
+  const allowed = mayDo(company, "view");
+  const data = useQuery(api.workflowsActivity.overview, allowed ? { companyId } : "skip");
+  if (!allowed) return <p className="p-6 text-sm text-muted-foreground">You don’t have access to Workflows. Ask the Owner if you need it.</p>;
   return (
     <main className="mx-auto grid w-full max-w-4xl gap-4 px-4 py-6 sm:px-6">
       <div className="grid gap-1">
-        <h1 className="font-heading text-2xl tracking-tight text-strong">All workflows</h1>
+        <h1 className="font-heading text-2xl tracking-tight text-strong">Workflows</h1>
         <p className="text-sm text-muted-foreground">Every workflow, where it stands, and the work running under it. Each one is built in its agent’s Playbook.</p>
       </div>
       {data === undefined ? (

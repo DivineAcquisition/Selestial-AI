@@ -238,7 +238,7 @@ export const LIBRARY_GUIDES: Tutorial[] = [
     role: "The Owner or a Manager imports. Only the Owner turns workflows on or undoes an import.",
     plan: "Operate. On the Recruiter plan, records can be viewed and exported but not imported.",
     steps: [
-      "Open Company › Move to Selestial. Under Where is your data now?, choose the software you use, or Other software or CSV.",
+      "Open Settings › Import & Migration. Under Where is your data now?, choose the software you use, or Other software or CSV.",
       "Drop your CSV files on the page, or download a template to fill in.",
       "In Organize your information, check each Selestial field against the column in your file and its first values. Choose Not in my file where it isn't. Say how your files write dates, confirm your time zone and match your services.",
       "In Review & fix, work through possible duplicates, records that need your review and records that need correction. You can keep a duplicate as is, create it as a separate record, import anyway, skip, or undo your choice.",

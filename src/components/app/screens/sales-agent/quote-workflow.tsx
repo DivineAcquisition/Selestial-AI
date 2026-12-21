@@ -481,8 +481,9 @@ function Workflow({ data, published, onPublished }: { data: Data; published: num
         paused={data.paused}
         inFlight={data.inFlight}
         enabled={data.enabled}
-        canPause={data.canEdit}
-        canOwn={data.canPublish}
+        canPause={data.canControl}
+        canResume={data.canResume}
+        canDelete={data.canDelete}
         busy={running.busy}
         error={running.error}
         timezone={timezone}
