@@ -19,6 +19,8 @@ recipient was touched, and no production flag was read or changed.
 
 - Additive optional fields only: `agentRunSteps.toolAgent`, `agentRunSteps.recipientKey`, `agentDailyUsage.borrowedSends`.
   Older rows read as before; an approval on an older step is held to a stricter match (same action and risk).
+- Recruiter multi-role setup adds optional `hiringNeeds.roleKey`, `hiringNeeds.schedule`, `hiringNeeds.payBasis` and a new
+  `hiringRoleSets` table (in the company export and deletion plan). Existing roles are not migrated or changed.
 - No new flags. Existing names involved: `AGENT_RUNTIME_PAUSED`, `AGENT_EVENTS_DEFAULT`, `AGENT_RUNTIME_PROSPECTOR`;
   `UPDATE_CAPABILITY_MATRIX` is a test-only regeneration switch.
 - Migration left for review: `internal.activation.repairMissingWork` per company, dry run first, then `dryRun: false`.
@@ -39,7 +41,7 @@ recipient was touched, and no production flag was read or changed.
 | Agent | Direct | Delegated | Draft | Approval every time | Unavailable | Verified here | Release decision |
 |---|---|---|---|---|---|---|---|
 | Sales | 6 | 0 | 1 | 1 | 2 | Opt-out reading, stop, shared approval path | Hold for a live provider check |
-| Recruiter | 12 | 0 | 0 | 3 | 1 | Added-priority activation, stop at send time | Hold: multi-role setup not changed in this branch |
+| Recruiter | 12 | 0 | 0 | 3 | 1 | Added-priority activation, stop at send time, multi-role setup (docs/recruiter/14-multi-role-setup.md) | Hold for a live email check and a browser pass of the role list |
 | Dispatch | 8 | 2 | 0 | 0 | 4 | Shared gate, stop | Hold for a live SMS check |
 | Retention | 9 | 1 | 1 | 0 | 1 | Borrowed `send_check_in`, caps, revalidation | Ready for review behind existing controls |
 | Customer Care | 13 | 1 | 0 | 0 | 1 | Shared gate, stop | Hold for a live provider check |
@@ -51,8 +53,9 @@ recipient was touched, and no production flag was read or changed.
 
 ## Not done here
 
-- Section 6's department-by-department live verification, section 7's owner UI wording, Recruiter multi-role setup,
-  campaign UX, and browser journeys.
+- Section 6's department-by-department live verification, section 7's owner UI wording, campaign UX, and browser
+  journeys.
+- Recruiter's standalone guided setup still prepares one role; further roles are added in Hiring setup's role list.
 - The older workflows' own approval kinds each carry out their work separately; the send-time stop covers their
   messages, but each was not re-audited for the revalidation added to runtime approvals.
 - Prospector suppressions use the existing `marketing` scope.
