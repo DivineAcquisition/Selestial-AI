@@ -4,6 +4,7 @@
  *   node videos/intro/render.mjs                        the film (score.py must have written build/score.wav)
  *   node videos/intro/render.mjs --stills 1,5.5,12      single frames, into build/stills
  *   node videos/intro/render.mjs --sound                a new score.wav on the finished film, without drawing it again
+ *   add --tall to any of these                          the 9:16 cut for Reels and TikTok
  *   node videos/intro/render.mjs --cues                 only build/cues.json, which score.py reads
  */
 import { execFileSync, spawn } from "node:child_process";
@@ -21,6 +22,8 @@ const arg = (name, fallback) => {
   const i = process.argv.indexOf(`--${name}`);
   return i < 0 ? fallback : (process.argv[i + 1] ?? true);
 };
+const TALL = process.argv.includes("--tall");
+const [WIDTH, HEIGHT] = TALL ? [1080, 1920] : [1920, 1080];
 const FPS = Number(arg("fps", 60));
 // Full-range JPEG to video-range BT.709, once only: a second pass turns white grey.
 const TO_VIDEO = "scale=in_range=pc:out_range=tv:in_color_matrix=bt601:out_color_matrix=bt709,format=yuv444p";
@@ -28,7 +31,7 @@ const BT709 = ["-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace"
 mkdirSync(build, { recursive: true });
 
 const score = path.join(build, "score.wav");
-const out = path.join(here, "dist", "selestial-intro.mp4");
+const out = path.join(here, "dist", TALL ? "selestial-intro-vertical.mp4" : "selestial-intro.mp4");
 const AAC = ["-c:a", "aac", "-b:a", "256k"];
 
 if (process.argv.includes("--sound")) {
@@ -42,12 +45,12 @@ if (process.argv.includes("--sound")) {
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--allow-file-access-from-files", "--force-color-profile=srgb"] });
 
 async function open() {
-  const page = await browser.newPage({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1 });
+  const page = await browser.newPage({ viewport: { width: WIDTH, height: HEIGHT }, deviceScaleFactor: 1 });
   page.on("pageerror", (error) => {
     console.error(error);
     process.exit(1);
   });
-  await page.goto(pathToFileURL(path.join(here, "film.html")).href);
+  await page.goto(pathToFileURL(path.join(here, "film.html")).href + (TALL ? "?tall" : ""));
   await page.evaluate(async () => {
     await document.fonts.load("600 40px Inter");
     await document.fonts.ready;
@@ -105,7 +108,7 @@ if (process.argv.includes("--cues")) {
     ["-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", path.join(build, "parts.txt"), ...(sound ? ["-i", score] : []), "-pix_fmt", "yuv420p", "-c:v", "libx264", "-preset", "slow", "-crf", String(arg("crf", 17)), "-profile:v", "high", ...BT709, ...(sound ? AAC : []), "-t", String(duration), "-movflags", "+faststart", out],
     { stdio: "inherit" },
   );
-  execFileSync("ffmpeg", ["-v", "error", "-y", "-ss", "62", "-i", out, "-frames:v", "1", "-q:v", "2", path.join(here, "dist", "poster.jpg")]);
+  execFileSync("ffmpeg", ["-v", "error", "-y", "-ss", "62", "-i", out, "-frames:v", "1", "-q:v", "2", path.join(here, "dist", TALL ? "poster-vertical.jpg" : "poster.jpg")]);
   parts.forEach((_, i) => rmSync(path.join(build, `part-${i}.mkv`)));
   console.log(`${out}${sound ? "" : " (silent: run score.py first)"}`);
 }

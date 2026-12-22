@@ -1,7 +1,8 @@
 # The Selestial intro film
 
 A 64-second launch film, 1920×1080 at 60 fps, with a voiceover and an original score. The finished file is
-`dist/selestial-intro.mp4`; `dist/poster.jpg` is its closing frame. Nothing on the site uses it yet.
+`dist/selestial-intro.mp4`; `dist/poster.jpg` is its closing frame. `dist/selestial-intro-vertical.mp4` is the same film
+laid out for Reels and TikTok, 1080×1920. Nothing on the site uses them yet.
 
 | Seconds | What happens |
 |---|---|
@@ -32,6 +33,10 @@ node videos/intro/render.mjs                   # about 7 minutes on 4 cores
 node videos/intro/render.mjs --sound           # or only new sound on the finished film
 node videos/intro/render.mjs --stills 24.6,38  # single frames, to check a change
 ```
+
+Add `--tall` to any `render.mjs` command for the vertical cut (`?tall` in the browser). Both share the timeline and the sound; in
+`film.js`, `v(wide, tall)` picks a position for each. Keep what matters in the tall frame between y 250 and 1520 and left
+of x 980, clear of the apps' own buttons and captions.
 
 Needs ffmpeg and Playwright's Chromium (or set `CHROMIUM_PATH` to another one). To watch it without rendering, serve the repository (`npx serve .`) and open
 `/videos/intro/film.html?play` (add `&t=30` to start later). There is no sound in that view.

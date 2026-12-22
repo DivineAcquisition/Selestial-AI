@@ -28,7 +28,7 @@ window.PARTS = (() => {
   const note = ({ kind, who, text, when = "now" }, cls = "") =>
     `<div class="note ${cls}"><span class="ic" style="background:${COLORS[kind][0]}">${icon(kind, 26, COLORS[kind][1])}</span><div class="grow"><b>${who}<span>${when}</span></b><p>${text}</p></div></div>`;
 
-  const chat = () => `<div class="card chat" style="width:850px">
+  const chat = () => `<div class="card chat">
     <div class="head">${face("sales")}<div class="grow">Sales <span class="sub">· Erin L., new customer</span></div><span class="tag">Example</span></div>
     <div style="display:grid;gap:19px;padding:28px;height:520px;align-content:start">
       <div class="msg in m1">Hi! How much for a three-bedroom, two-bath home in 78701? Friday would be great.</div>
@@ -39,13 +39,13 @@ window.PARTS = (() => {
     </div></div>`;
 
   const line = (label, value, cls) => `<div class="${cls}" style="display:flex;justify-content:space-between;font-size:25px;padding:9px 0"><span style="color:#4d4862">${label}</span><b style="font-weight:600;font-variant-numeric:tabular-nums">${value}</b></div>`;
-  const quote = () => `<div class="card quote" style="width:440px;padding:26px 30px 24px">
+  const quote = () => `<div class="card quote" style="padding:26px 30px 24px">
     <div style="font-size:21px;font-weight:620;color:#5126c7;margin-bottom:8px">From your price list</div>
     ${line("Standard clean", "$120", "q q1")}${line("2 extra bedrooms", "$40", "q q2")}${line("1 extra bathroom", "$25", "q q3")}
     <div class="q4" style="display:flex;justify-content:space-between;align-items:baseline;border-top:1.5px solid #eeeaf7;margin-top:10px;padding-top:12px"><span style="font-weight:620">A visit</span><b class="total" style="font-size:58px;font-weight:680;letter-spacing:-.045em;line-height:1.1;font-variant-numeric:tabular-nums">$185</b></div></div>`;
 
   const cand = (n, name, detail, chips, cls) => `<div class="row ${cls}"><span class="wash" ${n === 1 ? "" : 'style="display:none"'}></span><span class="num">${n}</span><div class="grow"><b>${name}</b><small>${detail}</small></div><div class="stack">${chips}</div></div>`;
-  const board = () => `<div class="card board" style="width:980px">
+  const board = () => `<div class="card board">
     <div class="head">${icon("cal", 32, "#5e5872")}<div class="grow">214 Oak Street <span class="sub">· Thursday, 9 AM</span></div><div class="stack">${chip("needs", "Uncovered", "s1")}${chip("sent", "Offer sent", "s2")}${chip("done", "Covered", "s3")}</div></div>
     <div class="row r0"><span class="num round">J</span><div class="grow"><b>Jo called out</b><small>“So sorry — I can’t make Thursday’s 9 AM at Oak Street.”</small></div>${chip("wait", "Released")}</div>
     ${cand(1, "Priya S.", "Available · 6 miles · cleared for this service", chip("wait", "First in your order", "p1") + chip("sent", "Offered", "p2") + chip("done", "Accepted", "p3"), "r1")}
@@ -66,20 +66,20 @@ window.PARTS = (() => {
       <div class="of3" style="display:flex;align-items:center;gap:13px;margin-top:17px;padding:18px 20px;border-radius:24px;background:#e9f8f1;color:#06603f;font-weight:620;font-size:23px"><span style="width:38px;height:38px;border-radius:50%;background:#0a8f5f;display:grid;place-items:center">${icon("check", 22, "#fff", 3.4)}</span>It’s yours, Priya.</div>
     </div></div></div>`;
 
-  const decision = () => `<div class="card decision" style="width:1010px">
+  const decision = () => `<div class="card decision">
     <div class="head">${face("sales")}<div class="grow">Sales</div><div class="stack">${chip("needs", "Waits for you", "d1")}${chip("done", "You decided", "d2")}</div></div>
-    <div style="padding:32px 34px 34px"><div style="font-size:39px;font-weight:640;letter-spacing:-.034em;line-height:1.22">Maria asked for 20% off a recurring clean.</div>
+    <div style="padding:32px 34px 34px"><div style="font-size:39px;font-weight:640;letter-spacing:-.034em;line-height:1.22;text-wrap:balance">Maria asked for 20% off a recurring clean.</div>
       <div style="font-size:28px;color:#5e5872;margin-top:9px">Your limit is 10%.</div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:28px"><div class="btn fill ten" style="height:80px;font-size:28px">Offer 10%</div><div class="btn line keep" style="height:80px;font-size:28px">Keep my price</div></div></div></div>`;
 
   const srow = (agent, kind, text, tone, label) => `<div class="row w" style="padding:15px 28px;${tone === "needs" ? "background:#fffaf0" : ""}">${face(agent, 50)}<div class="grow"><b>${kind}</b><small>${text}</small></div>${chip(tone, label)}</div>`;
-  const summary = () => `<div class="card summary" style="width:900px"><div class="head">${icon("mail", 32, "#5e5872")}<div class="grow">Your weekly summary</div><span class="tag">Example</span></div>
+  const summary = () => `<div class="card summary"><div class="head">${icon("mail", 32, "#5e5872")}<div class="grow">Your weekly summary</div><span class="tag">Example</span></div>
     <div class="gname am w">Needs you</div>${srow("recruiter", "Hiring decision", "Dana K. finished her interview", "needs", "Your call")}
     <div class="gname w">Done</div>${srow("sales", "Visit booked", "Erin L. · Friday, 9 AM", "done", "Booked")}${srow("dispatch", "Visit covered", "Oak Street · Thursday, 9 AM · Priya", "done", "Covered")}${srow("dispatch", "Job completed", "Oak Street · Priya sent her checklist and photos", "done", "Completed")}
     <div class="gname w">Waiting on someone else</div>${srow("sales", "Quote follow-up", "Monday’s quote has no reply yet. Sales follows up tomorrow.", "wait", "Waiting")}</div>`;
 
-  const activity = () => `<div class="card" style="width:900px"><div class="head">Activity</div>${srow("sales", "Quote sent", "Erin L. · $185 standard clean", "done", "Sent")}${srow("dispatch", "Offer accepted", "Priya S. · from her text link", "done", "Accepted")}${srow("recruiter", "Application finished", "Dana K. · after one reminder", "done", "Complete")}</div>`;
-  const review = () => `<div class="card" style="width:640px"><div class="head">${face("quality")}<div class="grow">Quality <span class="sub">· 214 Oak Street</span></div></div>${["Checklist", "Kitchen photos", "Bathroom photos"].map((item) => `<div class="row" style="padding:17px 28px"><b class="grow">${item}</b>${chip("done", "In")}</div>`).join("")}</div>`;
+  const activity = () => `<div class="card activity"><div class="head">Activity</div>${srow("sales", "Quote sent", "Erin L. · $185 standard clean", "done", "Sent")}${srow("dispatch", "Offer accepted", "Priya S. · from her text link", "done", "Accepted")}${srow("recruiter", "Application finished", "Dana K. · after one reminder", "done", "Complete")}</div>`;
+  const review = () => `<div class="card review"><div class="head">${face("quality")}<div class="grow">Quality <span class="sub">· 214 Oak Street</span></div></div>${["Checklist", "Kitchen photos", "Bathroom photos"].map((item) => `<div class="row" style="padding:17px 28px"><b class="grow">${item}</b>${chip("done", "In")}</div>`).join("")}</div>`;
 
   return { activity, review, mark, word, face, icon, chip, note, chat, quote, board, offer, decision, summary };
 })();

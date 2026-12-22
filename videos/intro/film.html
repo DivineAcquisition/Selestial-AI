@@ -11,6 +11,13 @@
     <div id="stage"></div>
     <p id="fict">Example with fictional records</p>
     <canvas id="front" width="1920" height="1080"></canvas>
+    <script>
+      // ?tall draws the vertical cut, 1080×1920.
+      if (new URLSearchParams(location.search).has("tall")) {
+        document.documentElement.classList.add("tall");
+        for (const canvas of document.querySelectorAll("canvas")) [canvas.width, canvas.height] = [1080, 1920];
+      }
+    </script>
     <script src="engine.js"></script>
     <script src="sky.js"></script>
     <script src="parts.js"></script>

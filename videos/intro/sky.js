@@ -8,13 +8,13 @@ window.Sky = (() => {
   if (!gl) throw new Error("WebGL is needed to draw the sky");
   const vs = "attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}";
   const fs = `precision highp float;
-uniform float t,day,glow,hue;uniform vec2 c;
+uniform float t,day,glow,hue;uniform vec2 c,size;
 float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
 float fbm(vec2 p){float a=.5,s=0.;for(int i=0;i<4;i++){s+=a*n(p);p=p*2.03+7.1;a*=.5;}return s;}
 float blob(vec2 p,vec2 q,vec2 r){vec2 d=(p-q)/r;return exp(-dot(d,d));}
 void main(){
-  vec2 uv=gl_FragCoord.xy/vec2(1920.,1080.);uv.y=1.-uv.y;
+  vec2 uv=gl_FragCoord.xy/size;uv.y=1.-uv.y;
   vec2 p=vec2(uv.x*1.7778,uv.y);
   vec2 q=p+.22*vec2(fbm(p*1.3+t*.045),fbm(p*1.3+9.-t*.04))-.11;
   vec3 night=mix(vec3(.018,.015,.082),vec3(.066,.050,.205),smoothstep(.0,1.9,q.x));
@@ -28,7 +28,7 @@ void main(){
   dayc=mix(dayc,vec3(.885,.845,1.),.80*blob(q,vec2(1.42+.10*sin(t*.23+hue),.36),vec2(.62,.50)));
   dayc=mix(dayc,vec3(.930,.915,1.),.85*blob(q,vec2(.24,.92+.05*sin(t*.3)),vec2(.60,.42)));
   dayc=mix(dayc,vec3(.985,.930,.965),.55*blob(q,vec2(1.70,1.02),vec2(.40,.30)));
-  float d=distance(gl_FragCoord.xy,vec2(c.x,1080.-c.y));
+  float d=distance(gl_FragCoord.xy,vec2(c.x,size.y-c.y));
   float edge=60.+day*.10;
   float m=day<=0.?0.:smoothstep(day+edge*.35,day-edge*.65,d);
   vec3 col=mix(night,dayc,m);
@@ -55,14 +55,15 @@ void main(){
   gl.bindAttribLocation(prog, 0, "p");
   gl.vertexAttribPointer(gl.getAttribLocation(prog, "p"), 2, gl.FLOAT, false, 0, 0);
   const u = (name) => gl.getUniformLocation(prog, name);
-  const loc = { t: u("t"), day: u("day"), glow: u("glow"), hue: u("hue"), c: u("c") };
+  const loc = { t: u("t"), day: u("day"), glow: u("glow"), hue: u("hue"), c: u("c"), size: u("size") };
   return {
-    draw(t, { day, glow, hue = 0, cx = 960, cy = 540 }) {
+    draw(t, { day, glow, hue, cx, cy }) {
       gl.uniform1f(loc.t, t);
       gl.uniform1f(loc.day, day);
       gl.uniform1f(loc.glow, glow);
       gl.uniform1f(loc.hue, hue);
       gl.uniform2f(loc.c, cx, cy);
+      gl.uniform2f(loc.size, canvas.width, canvas.height);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.finish();
     },
