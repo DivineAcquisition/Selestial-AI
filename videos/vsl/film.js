@@ -53,7 +53,7 @@ hook((t) => { room.style.transform = `translate(${-val(panel, "l", t)}px,${-val(
   hook((t) => { const on = Math.max(clamp((t - 8) / .6) * (1 - clamp((t - 15.7) / .4)), clamp((t - 58.4) / .6) * (1 - clamp((t - 65.7) / .4)), clamp((t - 74.4) / .8)); box.style.opacity = on; box.style.visibility = on ? "inherit" : "hidden"; if (!on) return; for (const p of L) { const y = (((p.y - t * p.v) % (H + 320)) + H + 320) % (H + 320) - 160; p.el.style.transform = `translate(${(p.x + 46 * Math.sin(t * .35 + p.a)).toFixed(2)}px,${y.toFixed(2)}px)`; p.el.style.opacity = .55 + .45 * Math.sin(t * 1.3 + p.a * 3); } });
 }
 const tag = add(`<div class="tag" style="z-index:30;right:64px;top:17px">Example company, sample data</div>`); set(tag, { o: 0 }); to(tag, 13.4, .4, { o: 1 }, "linear"); to(tag, 73.8, .3, { o: 0 }, "linear");
-hook((t) => { const k = clamp((40 - val(panel, "t", t)) / 30); tag.style.color = `rgb(${[134, 129, 156].map((v) => Math.round(lerp(v, 232, k))).join()})`; }); // grey on paper, light on the full panel
+hook((t) => { const k = clamp((40 - val(panel, "t", t)) / 30); const on = t < 30 ? [58, 30, 140] : [232, 232, 232]; tag.style.color = `rgb(${[122, 117, 146].map((v, i) => Math.round(lerp(v, on[i], k))).join()})`; }); // grey on paper; on the full panel, what reads on its corner
 
 /** Headline that rises line by line. The last line is violet, or lavender on dark. */
 function head(t0, t1, { x = 96, y, size = 84, lines, eyebrow, sub, subAt, white, align = "left", w = 660, at: when = [] }) {
