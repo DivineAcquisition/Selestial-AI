@@ -320,7 +320,7 @@ export const renameOperator = internalMutation({
     const legalEntity = SEED.settings.legalEntity;
     await ctx.db.patch(before._id, { legalEntity, updatedAt: Date.now(), updatedBy: "owner-request" });
     const after = await settingsRow(ctx);
-    await logTrustChange(ctx, { table: "trustSettings", key: SETTINGS_KEY, before: content(before), after: content(after), by: { name: "Owner's request" }, note: "The owner asked on 2026-12-22 to replace Divine Agency LLC with Selestial LLC and keep the mailing address." });
+    await logTrustChange(ctx, { table: "trustSettings", key: SETTINGS_KEY, before: content(before), after: content(after), by: { name: "Owner's request" }, note: `The owner asked on 2026-12-22 to replace ${before.legalEntity} with ${legalEntity} and keep the mailing address.` });
     return { changed: true, legalEntity };
   },
 });
