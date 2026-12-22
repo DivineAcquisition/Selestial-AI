@@ -126,7 +126,7 @@ const chip = (tone, words, ic, size = 27) => `<span class="chip ${tone}" style="
 {
   const img = $("#photo img"), shade = $("#shade"), FACE = [428, 318]; // where the face is in the 720x1280 frame
   const cam = add("<i></i>"); set(cam, { o: 1, x: 612, y: 984, s: 1.57 }); cam.style.display = "none";
-  to(cam, 0, 5.9, { s: 1.5 }, "out"); to(cam, 6.04, .9, { x: 648, y: 474, s: 1.62 }, "expo"); to(cam, 7.2, 9.8, { s: 1.74, y: 486 }, "soft");
+  to(cam, 0, 6, { s: 1.47 }, "linear"); to(cam, 6.04, .9, { x: 648, y: 474, s: 1.62 }, "expo"); to(cam, 7.2, 9.8, { s: 1.74, y: 486 }, "soft");
   hook((t) => {
     const on = t < 17.05; img.style.visibility = shade.style.visibility = on ? "inherit" : "hidden"; if (!on) return;
     const s = val(cam, "s", t), x = val(cam, "x", t) - FACE[0] * s - val(panel, "l", t), y = val(cam, "y", t) - FACE[1] * s - val(panel, "t", t);
