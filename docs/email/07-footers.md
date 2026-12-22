@@ -84,7 +84,7 @@ Email footers say "Selestial LLC" since 2026-12-22, when the owner asked for it 
 `FUTURE_LEGAL_NAME` in `lib/email/platformIdentity.ts`: with either flag false, footers say "Selestial". Nothing reads revenue. The Terms,
 Privacy Notice, EULA and Messaging Practices have `*-2026-12-22` versions naming it; earlier versions keep the old name.
 
-The live trust record is data, so a deploy doesn't change it: set the legal name in Staff › Trust. Until then the public site's
+The live trust record is data, so a deploy doesn't change it: run `npx convex run trust:renameOperator` once, or set the legal name in Staff › Trust. Until then the public site's
 footer shows the old one.
 
 **Open:** the public documents give 7404 Executive Place, Lanham, MD 20706. Growth email gives the same street with

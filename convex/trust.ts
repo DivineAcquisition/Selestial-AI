@@ -305,6 +305,26 @@ export const setPublication = staffMutation({
   },
 });
 
+// ── Change of operator ───────────────────────────────────────────────────────────────────────────
+
+/**
+ * Puts the operator's new name (SEED) in a record that still holds the former one, as the owner asked on
+ * 2026-12-22. Nothing else changes, any other name staff set is left alone, and running it again does nothing.
+ * `npx convex run trust:renameOperator`.
+ */
+export const renameOperator = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    const before = await settingsRow(ctx);
+    if (!before || before.legalEntity !== "Divine Agency LLC") return { changed: false, legalEntity: before?.legalEntity ?? null };
+    const legalEntity = SEED.settings.legalEntity;
+    await ctx.db.patch(before._id, { legalEntity, updatedAt: Date.now(), updatedBy: "owner-request" });
+    const after = await settingsRow(ctx);
+    await logTrustChange(ctx, { table: "trustSettings", key: SETTINGS_KEY, before: content(before), after: content(after), by: { name: "Owner's request" }, note: "The owner asked on 2026-12-22 to replace Divine Agency LLC with Selestial LLC and keep the mailing address." });
+    return { changed: true, legalEntity };
+  },
+});
+
 // ── Seed ──────────────────────────────────────────────────────────────────────────────────────────
 
 /**

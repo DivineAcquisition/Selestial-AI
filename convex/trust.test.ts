@@ -66,6 +66,20 @@ describe("the trust registry", () => {
     }
   });
 
+  it("renames the former operator once, logged, and leaves every other setting and any other name alone", async () => {
+    const { t, admin } = await staffSetup();
+    await admin.mutation(api.trust.updateSettings, { legalEntity: "Divine Agency LLC", note: "The name before December 22." });
+    const before = await t.query(api.trust.publicSnapshot, {});
+    expect(await t.mutation(internal.trust.renameOperator, {})).toEqual({ changed: true, legalEntity: "Selestial LLC" });
+    const after = await t.query(api.trust.publicSnapshot, {});
+    expect(after.settings).toEqual({ ...before.settings, legalEntity: "Selestial LLC" });
+    const [change] = await admin.query(api.trust.changes, { limit: 1 });
+    expect(change).toMatchObject({ table: "trustSettings", fields: [{ field: "legalEntity", before: "Divine Agency LLC", after: "Selestial LLC" }] });
+    expect(await t.mutation(internal.trust.renameOperator, {})).toEqual({ changed: false, legalEntity: "Selestial LLC" });
+    await admin.mutation(api.trust.updateSettings, { legalEntity: "Another Name LLC", note: "Staff's own choice." });
+    expect(await t.mutation(internal.trust.renameOperator, {})).toEqual({ changed: false, legalEntity: "Another Name LLC" });
+  });
+
   it("shows the public only verified contacts, live providers and public verified claims, and never evidence", async () => {
     const { t, admin } = await staffSetup();
     // Before anything changes, the record and the website's fallback say the same.
