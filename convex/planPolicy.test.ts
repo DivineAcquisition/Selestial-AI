@@ -22,15 +22,18 @@ const LAUNCHED: Releases = { essentials: "public", operate: "public", expand: "w
 const BEFORE_LAUNCH: Releases = { essentials: "internal_testing", operate: "public", expand: "waitlist", enterprise: "waitlist" };
 
 type Row = Partial<Record<AgentId, AgentState>>;
-/** Each plan's answer for every agent, with Launch on sale and Expand waitlisted (December 14, 2026). Prospector is released on Operate and Expand (December 18, 2026). */
+/**
+ * Each plan's answer for every agent, with Launch on sale and Expand waitlisted (December 14, 2026). Prospector is released on
+ * Operate and Expand (December 18, 2026), and Quality joined Operate (the Owner's decision of December 19, 2026).
+ */
 const EXPECTED: Record<PlanId, Row> = {
-  recruiter: { recruiter: "included", sales: "upgrade", dispatch: "upgrade", retention: "upgrade", "customer-care": "upgrade", marketing: "upgrade", quality: "waitlist", prospector: "upgrade" },
-  essentials: { recruiter: "included", sales: "included", dispatch: "included", retention: "upgrade", "customer-care": "upgrade", marketing: "upgrade", quality: "waitlist", prospector: "upgrade" },
-  operate: { recruiter: "included", sales: "included", dispatch: "included", retention: "included", "customer-care": "included", marketing: "included", quality: "waitlist", prospector: "included" },
+  recruiter: { recruiter: "included", sales: "upgrade", dispatch: "upgrade", retention: "upgrade", "customer-care": "upgrade", marketing: "upgrade", quality: "upgrade", prospector: "upgrade" },
+  essentials: { recruiter: "included", sales: "included", dispatch: "included", retention: "upgrade", "customer-care": "upgrade", marketing: "upgrade", quality: "upgrade", prospector: "upgrade" },
+  operate: { recruiter: "included", sales: "included", dispatch: "included", retention: "included", "customer-care": "included", marketing: "included", quality: "included", prospector: "included" },
   expand: { recruiter: "included", sales: "included", dispatch: "included", retention: "included", "customer-care": "included", marketing: "included", quality: "included", prospector: "included" },
 };
 /** The plan named for each "upgrade" or "waitlist" answer, by hand. */
-const TARGET: Partial<Record<AgentId, string>> = { sales: "essentials", dispatch: "essentials", retention: "operate", "customer-care": "operate", marketing: "operate", quality: "expand", prospector: "operate" };
+const TARGET: Partial<Record<AgentId, string>> = { sales: "essentials", dispatch: "essentials", retention: "operate", "customer-care": "operate", marketing: "operate", quality: "operate", prospector: "operate" };
 
 describe("what each agent is on each plan", () => {
   for (const plan of Object.keys(EXPECTED) as PlanId[]) {
@@ -54,16 +57,19 @@ describe("what each agent is on each plan", () => {
   });
 
   it("sends a waitlisted plan with no price, and Expand's internal price never leaves the server", () => {
-    const access = agentAccessFor({ plan: "operate" }, "quality", true, { releases: LAUNCHED });
-    expect(access).toMatchObject({ state: "waitlist", executable: false, plan: { id: "expand", name: "Expand", monthlyCents: null } });
+    // No released agent is waitlist-only today, so the waitlist is exercised by taking Operate off sale.
+    const access = agentAccessFor({ plan: "essentials" }, "quality", true, { releases: { ...LAUNCHED, operate: "waitlist" } });
+    expect(access).toMatchObject({ state: "waitlist", executable: false, plan: { id: "operate", name: "Operate", monthlyCents: null } });
     const everything = JSON.stringify(entitlementsOf({ plan: "essentials" }, {}, { releases: LAUNCHED }));
     expect(everything).not.toContain("49900");
     expect(everything).not.toContain("499");
   });
 
   it("opens Expand's agents by plan once Expand is public, never by price", () => {
-    expect(agentAccessFor({ plan: "operate" }, "quality", true, { releases: { ...LAUNCHED, expand: "public" } }).state).toBe("upgrade");
-    expect(agentAccessFor({ plan: "operate" }, "quality", true, { releases: { ...LAUNCHED, expand: "retired" } }).state).toBe("unavailable");
+    const noOperate = { ...LAUNCHED, operate: "retired" } as Releases;
+    expect(agentAccessFor({ plan: "essentials" }, "quality", true, { releases: noOperate }).state).toBe("waitlist");
+    expect(agentAccessFor({ plan: "essentials" }, "quality", true, { releases: { ...noOperate, expand: "public" } }).plan?.id).toBe("expand");
+    expect(agentAccessFor({ plan: "essentials" }, "quality", true, { releases: { ...noOperate, expand: "retired" } }).state).toBe("unavailable");
   });
 
   it("gives no plan nothing where a plan is required, and keeps local development open", () => {
@@ -152,7 +158,7 @@ describe("the entitlement answer every screen reads", () => {
     const after = await as.query(api.billing.entitlements, { companyId });
     expect(after.agents.find((row) => row.agent === "dispatch")).toMatchObject({ state: "upgrade", plan: { id: "essentials", name: "Launch", monthlyCents: 149_00 } });
     expect(after.agents.find((row) => row.agent === "retention")).toMatchObject({ state: "upgrade", plan: { id: "operate" } });
-    expect(after.agents.find((row) => row.agent === "quality")).toMatchObject({ state: "waitlist", plan: { id: "expand", monthlyCents: null } });
+    expect(after.agents.find((row) => row.agent === "quality")).toMatchObject({ state: "upgrade", plan: { id: "operate" } });
     expect(JSON.stringify(after)).not.toContain("49900");
   });
 

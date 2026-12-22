@@ -8,7 +8,9 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import { carryOut, careChannel, prepareAction } from "../../lib/retention/actions";
 import { openCase, openCasesFor, RETENTION } from "../../lib/retention/cases";
+import { NEVER_OFFERED } from "../../lib/retention/returnOfferRule";
 import { runCaseTool } from "../../lib/retention/tools";
+import { RETENTION_KIND } from "../../lib/objectives/retention";
 import { defineTool, type AgentTool, type Review, type ToolCtx } from "../runtime/tool";
 import { idField, isRunEntity, own, refuse, sendProblem } from "./common";
 
@@ -54,6 +56,18 @@ async function openCaseOf(ctx: ToolCtx, id: unknown): Promise<Doc<"retentionCase
 
 const addressOf = (customer: Doc<"customers">, channel: "sms" | "email") => (channel === "email" ? customer.email : customer.phone) ?? null;
 
+/** Why a message written for an objective can't go: it names a price, a discount or something free. */
+export async function objectivePricingProblem(ctx: Pick<ToolCtx, "db" | "run">, body: string): Promise<string | null> {
+  if (!ctx.run.objective || !NEVER_OFFERED.test(body)) return null;
+  const { objectiveId, revision } = ctx.run.objective;
+  const plan = await ctx.db
+    .query("objectiveRevisions")
+    .withIndex("by_objective_revision", (q) => q.eq("objectiveId", objectiveId).eq("revision", revision))
+    .unique();
+  const ceiling = plan?.scope.kind === RETENTION_KIND ? plan.scope.discountCeiling : null;
+  return `This message names a price, a discount or something free. Work for an objective doesn't: offers follow the company's approved pricing${ceiling ? `, and a discount up to ${ceiling}% is given by Sales or a person when booking` : ""}.`;
+}
+
 async function checkInReview(ctx: ToolCtx, input: Record<string, unknown>): Promise<Review> {
   const body = String(input.body);
   const summary = `Write to the customer: "${body.slice(0, 300)}"`;
@@ -68,6 +82,11 @@ async function checkInReview(ctx: ToolCtx, input: Record<string, unknown>): Prom
   const to = addressOf(customer, channel);
   const problem = await sendProblem(ctx, { channel, to, recipient: { kind: "customer", id: customer._id }, category: "operational", words: [body] });
   if (problem) return refuse(summary, problem);
+  // Work for an objective never names a price, a discount or anything free: Retention's offers follow the company's
+  // approved pricing, and a discount (within the objective's ceiling) is given by Sales or a person when booking. Read
+  // again when an approval is carried out, so an approved message can't carry one either.
+  const pricing = await objectivePricingProblem(ctx, body);
+  if (pricing) return refuse(summary, pricing);
   return { summary, recipient: to ?? undefined, recipientOnRecord: isRunEntity(ctx.run, "retentionCases", row._id) || isRunEntity(ctx.run, "customers", customer._id) };
 }
 

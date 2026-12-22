@@ -22,15 +22,16 @@ const escaped = (text: string) => text.replace(/&/g, "&amp;").replace(/'/g, "&#x
 describe("what the holiday offer gives", () => {
   const html = renderToStaticMarkup(<HolidayOffer holiday={holiday} signupHref="/signup" page="site" talk={null} />);
 
-  it("shows every agent the plan includes, and the early-user bonus", () => {
+  it("shows every agent the plan includes, and no separate bonus while the plan includes every bonus agent", () => {
     expect(included.length).toBeGreaterThan(4);
     expect(html).toContain("What you get");
     for (const id of included) {
       expect(html, id).toContain(`data-agent-avatar="${id}"`);
       expect(html, id).toContain(escaped(AGENT_PROFILES[id].name));
     }
+    // Quality, the early-user bonus, is part of Operate since December 19, 2026: shown with the plan's agents, not as a bonus.
     for (const id of EARLY_BONUS_AGENTS) expect(html).toContain(`data-agent-avatar="${id}"`);
-    expect(html).toContain("Early-user bonus");
+    expect(html).not.toContain("Early-user bonus");
     expect(html).toContain("Also included");
     expect(html).toContain("A monthly allowance of Selestial Credits for AI work");
   });

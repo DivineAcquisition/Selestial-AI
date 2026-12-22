@@ -34,7 +34,7 @@ function WhatYouGet({ id }: { id: string }) {
         What you get
       </h3>
       <p className="mt-1 text-sm text-muted-foreground">
-        The {PLAN.name} plan: {PLAN.agents.length} AI agents working in one workspace, plus {PLAN.bonus.name} for early users.
+        The {PLAN.name} plan: {PLAN.agents.length} AI agents working in one workspace{PLAN.bonus ? `, plus ${PLAN.bonus.name} for early users` : ""}.
       </p>
       <ul aria-labelledby={`${id}-get`} className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {PLAN.agents.map((agent) => (
@@ -46,16 +46,18 @@ function WhatYouGet({ id }: { id: string }) {
             </div>
           </li>
         ))}
-        <li className="flex gap-3 rounded-2xl border border-[#6838ef]/35 bg-[#f7f3ff] p-4">
-          <AgentMark id={PLAN.bonus.id} size="md" />
-          <div className="min-w-0">
-            <p className="flex flex-wrap items-center gap-x-2 gap-y-1 font-medium text-strong">
-              {PLAN.bonus.name}
-              <span className="rounded-full bg-[#6838ef] px-2 py-px text-[10px] font-semibold tracking-[0.08em] text-white uppercase">{PLAN.bonus.title}</span>
-            </p>
-            <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{PLAN.bonus.does}</p>
-          </div>
-        </li>
+        {PLAN.bonus ? (
+          <li className="flex gap-3 rounded-2xl border border-[#6838ef]/35 bg-[#f7f3ff] p-4">
+            <AgentMark id={PLAN.bonus.id} size="md" />
+            <div className="min-w-0">
+              <p className="flex flex-wrap items-center gap-x-2 gap-y-1 font-medium text-strong">
+                {PLAN.bonus.name}
+                <span className="rounded-full bg-[#6838ef] px-2 py-px text-[10px] font-semibold tracking-[0.08em] text-white uppercase">{PLAN.bonus.title}</span>
+              </p>
+              <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{PLAN.bonus.does}</p>
+            </div>
+          </li>
+        ) : null}
       </ul>
       <p className="mt-6 text-[11px] font-semibold tracking-[0.14em] text-[#5126c7] uppercase">Also included</p>
       <ul className="mt-3 grid gap-2.5 sm:grid-cols-2">

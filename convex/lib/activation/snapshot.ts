@@ -2,6 +2,7 @@
  * Reading the company's records for the activation plan (lib/activation/plan.ts). Counted from indexes,
  * capped, and read again before every step, so a plan never acts on what was true an hour ago.
  */
+import { payWords } from "../setup/path";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { authorityFor } from "../authority";
@@ -167,6 +168,7 @@ export async function snapshotOf(ctx: Ctx, company: Doc<"companies">, now: numbe
     plan: await planVerdicts(ctx, company),
     paused: company.pausedAgents as Agent[],
     facts: { areas: one("company.areas"), categories: many("services.categories"), phone: one("contact.phone"), email: one("contact.email"), location: one("company.location"), workforce: many("workforce.arrangement") },
+    role: roleAnswers(setup?.answers ?? {}),
     sales: {
       activeServices: active.length,
       draftServiceId: preparedService?.status === "draft" ? preparedService._id : (drafts[0]?._id ?? null),
@@ -241,4 +243,18 @@ export async function contextOf(ctx: Ctx, company: Doc<"companies">, focus: stri
   const day = new Date(snapshot.now).toISOString().slice(0, 10);
   const version = fingerprint(JSON.stringify([focus, [...secondary].sort(), context.map((row) => [row.key, row.value, row.state]).sort(), counts, company.name, day]));
   return { version, context: [...context.filter((row) => row.state === "confirmed" || row.state === "found"), ...records] as { key: string; value: string; state: "confirmed" | "found" | "record"; source: string }[] };
+}
+
+/** The first role as the Owner described it in setup, by question id (lib/setup/path.ts). Only stated answers: nothing is filled in. */
+function roleAnswers(answers: Record<string, string | string[]>): Snapshot["role"] {
+  const str = (id: string) => (typeof answers[id] === "string" && answers[id] !== "unsure" ? (answers[id] as string) : null);
+  const openings = str("hiring.openings");
+  return {
+    title: str("hiring.role"),
+    openings: openings !== null && /^\d+$/.test(openings) ? Number(openings) : null,
+    engagement: str("hiring.engagement"),
+    days: Array.isArray(answers["hiring.days"]) ? (answers["hiring.days"] as string[]) : [],
+    pay: payWords(answers),
+    payFrequency: str("hiring.payFrequency") === "later" ? null : str("hiring.payFrequency"),
+  };
 }

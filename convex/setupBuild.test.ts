@@ -114,7 +114,8 @@ describe("Build my workspace", () => {
 
   it("gives every outcome a first result made from real records, and says exactly what is missing", async () => {
     const t = start();
-    const expected: Record<Priority, { lead: string; state?: string }> = {
+    // The six outcomes the planner prepares first work for. The four added in December 2026 are covered in setupOutcomes.test.ts.
+    const expected: Partial<Record<Priority, { lead: string; state?: string }>> = {
       sales: { lead: "configure:booking" },
       pricing: { lead: "configure:services" },
       booking: { lead: "configure:booking" },
@@ -124,7 +125,7 @@ describe("Build my workspace", () => {
       // No customers: the follow-up setup leads, and the review says what it needs.
       retention: { lead: "activation:retention.care_setup" },
     };
-    const answers: Record<Priority, Record<string, string | string[]>> = {
+    const answers: Partial<Record<Priority, Record<string, string | string[]>>> = {
       sales: { "pricing.path": "assist", "inquiries.channels": ["email"] },
       pricing: { "pricing.path": "assist" },
       booking: { "pricing.path": "later" },
@@ -134,13 +135,13 @@ describe("Build my workspace", () => {
     };
     for (const [index, outcome] of (Object.keys(expected) as Priority[]).entries()) {
       const { as, companyId } = await company(t, `owner-${index}`, `Company ${index}`);
-      await essentials(as, companyId, outcome, answers[outcome], outcome === "recruiter" ? { "workforce.arrangement": ["employees"] } : {});
+      await essentials(as, companyId, outcome, answers[outcome]!, outcome === "recruiter" ? { "workforce.arrangement": ["employees"] } : {});
       await as.mutation(api.setup.build, { companyId });
       await drain(t);
       const status = (await as.query(api.setup.buildStatus, { companyId }))!;
       if (!status.started) throw new Error(`${outcome}: expected started`);
-      expect(status.lead?.key, outcome).toBe(expected[outcome].lead);
-      if (expected[outcome].state) expect(status.lead?.state, outcome).toBe(expected[outcome].state);
+      expect(status.lead?.key, outcome).toBe(expected[outcome]!.lead);
+      if (expected[outcome]!.state) expect(status.lead?.state, outcome).toBe(expected[outcome]!.state);
       if (status.lead?.state === "needs_input") expect(status.lead.action, outcome).not.toBeNull();
       // Each item appears once.
       const keys = [status.lead, ...status.rest].filter(Boolean).map((item) => item!.key);

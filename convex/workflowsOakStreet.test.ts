@@ -404,4 +404,53 @@ describe("Workflows: the Oak Street callout through Dispatch's own functions", (
     expect(view.enabled).toBe(false);
     expect(view.revisions.map((row) => row.revision)).toEqual([2, 1]);
   });
+  it("rehearses a rollback: restoring revision 1 publishes it as 3, work under 2 keeps 2, and the platform stop halts it all", async () => {
+    const s = await oakStreet();
+    await s.drop();
+    // 4:02: the Owner rolls back to revision 1 (ten minutes, no Care update): restore it as a draft, test it, publish.
+    await s.advance(2 * MINUTE);
+    const restored = await s.as.mutation(api.workflows.restoreRevision, { companyId: s.companyId, revision: 1, expectedVersion: null });
+    const run = await s.as.mutation(api.workflows.testRun, { companyId: s.companyId, draftVersion: restored.version });
+    expect(run.runs.every((row) => row.passed)).toBe(true);
+    expect(await s.as.mutation(api.workflows.publish, { companyId: s.companyId, draftVersion: restored.version, note: "Rollback rehearsal (test)." })).toEqual({ revision: 3 });
+    const view = await s.as.query(api.workflows.callout, { companyId: s.companyId });
+    expect(view.live).toMatchObject({ revision: 3, settings: FIRST });
+    expect(view.revisions.map((row) => [row.revision, row.restoredFrom])).toEqual([[3, 1], [2, null], [1, null]]);
+    // The cover that started under revision 2 finishes on it: Priya's five minutes run out at 4:05 and Mia gets five.
+    await s.advance(3 * MINUTE + 1);
+    let offers = await s.offers();
+    expect(offers.map((row) => [s.nameOf(row.cleanerId), row.status, row.windowMinutes])).toEqual([
+      ["Priya", "expired", 5],
+      ["Mia", "offered", 5],
+    ]);
+    expect((await s.requests())[0].rule).toMatchObject({ revision: 2, offerMinutes: 5 });
+    // Results count that cover under revision 2, still running; revision 3 has started nothing yet.
+    const results = await s.as.query(api.workflowsResults.results, { companyId: s.companyId, workflow: "callout_cover" });
+    expect(results?.revisions).toEqual([expect.objectContaining({ revision: 2, starts: 1, open: 1 })]);
+
+    let diagnostics = await s.staffAs.query(api.workflowsStaff.diagnostics, { companyId: s.companyId });
+    expect(diagnostics.workflows.find((row) => row.name === "callout_cover")).toMatchObject({ runState: "running", liveRevision: 3, revisions: 3, lastRun: { passed: true, matchesLive: true } });
+
+    // The platform stop: every company's published workflows halt at their next step, its own switch untouched.
+    process.env.WORKFLOWS_STOPPED = "on";
+    try {
+      await s.advance(5 * MINUTE + 1);
+      offers = await s.offers();
+      expect(offers.map((row) => [s.nameOf(row.cleanerId), row.status])).toEqual([
+        ["Priya", "expired"],
+        ["Mia", "offered"],
+      ]);
+      expect(await s.staffAs.query(api.workflows.staffStatus, { companyId: s.companyId })).toMatchObject({ enabled: true, platformStopped: true });
+      diagnostics = await s.staffAs.query(api.workflowsStaff.diagnostics, { companyId: s.companyId });
+      expect(diagnostics).toMatchObject({ platformStopped: true, companyOn: true });
+      expect(new Set(diagnostics.workflows.map((row) => row.runState))).toEqual(new Set(["platform_stopped"]));
+      expect((await s.as.query(api.workflows.callout, { companyId: s.companyId })).enabled).toBe(false);
+    } finally {
+      delete process.env.WORKFLOWS_STOPPED;
+    }
+    // Lifted: the company is as its own switch says, revision 3 live, and nothing was lost.
+    diagnostics = await s.staffAs.query(api.workflowsStaff.diagnostics, { companyId: s.companyId });
+    expect(diagnostics.workflows.find((row) => row.name === "callout_cover")).toMatchObject({ runState: "running", liveRevision: 3 });
+    expect(diagnostics.workflows.find((row) => row.name === "quote_follow_up")).toMatchObject({ runState: "nothing_published", liveRevision: 0 });
+  }, 30_000);
 });

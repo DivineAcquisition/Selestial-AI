@@ -54,6 +54,27 @@ and `access/recruiter` has no robots meta and is not in the sitemap.
 
 ## 3. DNS and the Cloudflare proxy: keep as it is
 
+Cloudflare account, as read (no change) on December 15, 2026 through the Developer Platform connector: no Workers,
+no KV namespaces, no D1 databases, and R2 not enabled. Nothing in this plan needs any of them.
+
+Created on December 15, 2026 at the Owner's request, in the **Selestial** account (`e302bf25…`) through the API with a
+scoped token (nothing else in the account was changed):
+
+| What | Settings | Public identifier |
+|---|---|---|
+| Turnstile widget "Selestial public forms" | Managed, `www.selestial.io` only, region world, pre-clearance off, no clearance cookie | site key `0x4AAAAAAGwAxQuPnGMbQjjk` |
+| AI Gateway `selestial-dev` | Authentication required, cache TTL 0, logs kept (100,000, oldest deleted), no rate limit, no Logpush, no retries set | — |
+
+The widget's secret key was never printed, stored or committed: copy it from the dashboard (Turnstile › the widget ›
+Settings) straight into Vercel. The gateway's `wholesale` (Unified Billing) flag could not be turned off by API, so
+every pilot request sends `cf-aig-no-wholesale: true`.
+
+Vercel, Preview, **branch `feat/cloudflare-infrastructure` only**: `TURNSTILE_MODE=observe`, `TURNSTILE_FORMS=waitlist`
+and Cloudflare's published always-pass test keys. Production settings were not changed. (Seen while doing this, not
+changed: `NEXT_PUBLIC_CONVEX_URL` is the same for Production and Preview, so previews read the live backend; their form
+submissions can't write to it because `PUBLIC_FORM_SECRET` is Production-only. `BLOB_READ_WRITE_TOKEN` is readable in
+every environment, previews included.)
+
 Vercel recommends pointing domains straight at Vercel, and treats a Cloudflare proxy in front as unsupported for
 most setups: two caches to purge, the visitor's address replaced by Cloudflare's, Vercel's bot protection rules not
 working behind it, and redirect loops under Flexible TLS. Nothing in this work needs the proxy:
@@ -161,8 +182,8 @@ week before. Cloudflare's own Turnstile analytics show solve and challenge rates
 - `secret_rejected` or `misconfigured` in enforce refuses every submission: roll back first, then fix the keys.
 
 In enforce, a Cloudflare outage refuses submissions ("couldn't verify, try again"); the answers stay in the form.
-Observe never refuses. Whether enforce should instead let submissions through when Cloudflare does not answer is the
-Owner's decision before step 5.
+Observe never refuses. The Owner chose this on December 15, 2026: in enforce, a submission Cloudflare could not
+verify is refused, never let through, and the visitor keeps their answers to try again.
 
 ### 4.6 The other public forms (second rollout, not done here)
 
@@ -222,6 +243,7 @@ stand-in and everything else pass through untouched. Each moved request carries:
 | `cf-aig-skip-cache` | `true` | No answer is read from or written to the gateway cache |
 | `cf-aig-collect-log-payload` | `false` | The gateway keeps metadata (model, tokens, status, duration), never prompts or answers |
 | `cf-aig-max-attempts` | `1` | The SDK is the one owner of retries |
+| `cf-aig-no-wholesale` | `true` | Never Cloudflare's Unified Billing; the gateway's `wholesale` setting stayed on when turned off by API |
 
 Nothing that names a company, person or case is added (no `cf-aig-metadata`, no cache key), any `Authorization`
 header and any `cf-aig-*` header from the caller are dropped, and `redirect: "error"` stops both keys from following
@@ -249,7 +271,8 @@ so they are not written to `aiUsage`; the result carries the token counts.
 1. **(Owner)** Cloudflare dashboard › AI › AI Gateway › Create gateway `selestial-dev`. Turn on **Authenticated
    Gateway**; leave caching off; under logging, keep logs but turn payload storage off at the gateway too; no rate
    limiting, no guardrails, no DLP, no Bring-Your-Own-Keys (the provider key stays in Convex), no Unified Billing
-   (its requests are always logged).
+   (its requests are always logged). Leave the gateway's own **Retry Requests** default off; the pilot's
+   `cf-aig-max-attempts: 1` overrides it per request either way.
 2. **(Owner)** Create an API token with **AI Gateway: Run** only. AI Gateway permissions can't be limited to one
    gateway: the token can use every gateway in the account, so keep the account's other gateways (if any) free of
    stored provider keys, give the token a short expiry, and revoke it after the pilot. Never a Global API Key.

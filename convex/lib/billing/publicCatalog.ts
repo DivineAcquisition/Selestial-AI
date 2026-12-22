@@ -46,8 +46,8 @@ export const PLAN_WORDS: Record<PlanId, { name: string; positioning: string; sum
   },
   operate: {
     name: "Operate",
-    positioning: "Delegate your daily operations with six AI agents.",
-    summary: "Sales, hiring, scheduling, customer care, retention and marketing, handled by your AI team while you keep control.",
+    positioning: "Delegate your daily operations with eight AI agents.",
+    summary: "Sales, hiring, scheduling, customer care, retention, marketing, commercial prospecting and quality checks, handled by your AI team while you keep control.",
   },
   recruiter: {
     name: "Recruiter",
@@ -56,7 +56,7 @@ export const PLAN_WORDS: Record<PlanId, { name: string; positioning: string; sum
   },
   expand: {
     name: "Expand",
-    positioning: "Everything in Operate, with Quality, advanced approval routing and template governance.",
+    positioning: "Everything in Operate, with advanced approval routing and template governance.",
     summary: "Waitlist only: not open to new companies yet.",
   },
 };
@@ -95,7 +95,9 @@ export const AGENT_CATALOG: Record<AgentId, { name: string; department: "growth"
   dispatch: { name: "Dispatch", department: "operations", plans: ["essentials", "operate", "expand"] },
   // Operate and Expand, by the Owner's decision of December 5, 2026 (docs/marketing/00-architecture.md).
   marketing: { name: "Marketing", department: "growth", plans: ["operate", "expand"] },
-  quality: { name: "Quality", department: "operations", plans: ["expand"] },
+  // Operate and Expand (the Owner's decision of December 19, 2026: "Put Quality on Operate", for every Operate company,
+  // existing ones included; the matching Autumn change is the Owner's). Launch and Recruiter don't include it.
+  quality: { name: "Quality", department: "operations", plans: ["operate", "expand"] },
   // The front door for clients' requests on every full plan (the Owner's decision of November 25, 2026,
   // docs/care/00-architecture.md). On Essentials that front door is client inbox triage (PLAN_FEATURES.client_triage,
   // the Owner's decision of December 12, 2026), not the Care agent: full Care stays on Operate and Expand.
@@ -124,7 +126,7 @@ const RELEASED: Record<AgentId, boolean> = {
   sales: AGENT_PROFILES.sales.built,
   retention: AGENT_PROFILES.retention.built,
   marketing: AGENT_PROFILES.marketing.built,
-  // Released with its workflows. Plan access is unchanged: the catalog above still puts Quality on Expand only.
+  // Released with its workflows. Plan access is in the catalog above: Operate and Expand.
   quality: AGENT_PROFILES.quality.built,
   // Released with its workflows on November 25, 2026 (docs/care/00-architecture.md).
   "customer-care": AGENT_PROFILES["customer-care"].built,

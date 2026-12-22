@@ -18,7 +18,6 @@ import { FormError, messageOf, useRun } from "@/components/app/form";
 import { Modal } from "@/components/app/modal";
 import { ArrowLeft, ArrowRight, Check, ChevronDown, Rocket, Sparkles } from "@/components/icons";
 import { Button } from "@/components/ui/button";
-import { ChoiceChips } from "@/components/ui/selection";
 import { Skeleton } from "@/components/ui/skeleton";
 import { localDraftKey } from "@/lib/app/local-drafts";
 import { LANDING_PATH } from "@/lib/app/navigation";
@@ -30,12 +29,16 @@ import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../../convex/_generated/api";
 import { CATEGORY_CHOICES } from "../../../../convex/lib/setup/facts";
 import { PRIORITY_INFO, STAGES, type StageId } from "../../../../convex/lib/setup/path";
+import { OUTCOMES, outcomeOf } from "../../../../convex/lib/setup/outcomes";
 import { safeSetupPath } from "../../../../convex/lib/setup/routes";
 import type { Priority } from "../../../../convex/lib/setup/schema";
 import { STATUS_WORDS, useAutosave, type Patch } from "./autosave";
 import { compareRows } from "./compare";
 import { ResultPanel } from "./build-panel";
-import { BuildStep, ContextStep, contextBlocked, contextNeeded, EssentialsStep, OutcomeStep, StepHeading, type Form } from "./steps";
+import { BuildStep, ContextStep, contextBlocked, contextNeeded, EssentialsStep, OutcomeStep, PlanStep, StepHeading, TeamPreviewPanel, type Form } from "./steps";
+import { IntentDialog } from "@/components/app/settings/billing";
+import { useConfirmationPolling } from "@/components/app/billing/use-billing-refresh";
+import type { Id } from "../../../../convex/_generated/dataModel";
 import { dropFirstRequest, readFirstRequest } from "@/lib/app/first-request";
 
 type View = FunctionReturnType<typeof api.setup.state>;
@@ -132,6 +135,20 @@ function Flow({ view, setup, onReload }: { view: View; setup: Setup; onReload: (
   const handoff = useMutation(api.setup.handoff);
   const questions = useQuery(api.setup.questions, { companyId });
   const status = useQuery(api.setup.buildStatus, { companyId });
+  const teamPreview = useQuery(api.setup.preview, { companyId });
+  const openPreview = useMutation(api.setup.openPreview);
+  const startPlan = useMutation(api.setup.startPlan);
+  const [intentId, setIntentId] = useState<Id<"billingIntents"> | null>(null);
+  // Back from a payment page: the return proves nothing, so setup waits for billing to confirm, then builds once.
+  const [returnedFromCheckout] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("checkout") === "returned");
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("checkout") !== "returned") return;
+    for (const key of ["checkout", "billing", "purchase", "company"]) params.delete(key);
+    const rest = params.toString();
+    window.history.replaceState(null, "", `${window.location.pathname}${rest ? `?${rest}` : ""}`);
+  }, []);
+  const confirming = useConfirmationPolling(companyId, returnedFromCheckout && teamPreview?.ready === false);
 
   // A link can open a stage directly ("Return to setup", Home); otherwise setup resumes where it was.
   const [stepId, setStepId] = useState<StageId>(() => {
@@ -230,6 +247,14 @@ function Flow({ view, setup, onReload }: { view: View; setup: Setup; onReload: (
     document.getElementById("step-heading")?.focus();
   }, [stepId]);
 
+  // The preview is recorded once per revision of the answers when the Owner reaches it (setup.openPreview).
+  const previewSeen = useRef<number | null>(null);
+  useEffect(() => {
+    if (stepId !== "build" || status?.started || !teamPreview || previewSeen.current === setup.revision) return;
+    previewSeen.current = setup.revision;
+    quietly(openPreview({ companyId }), "setup.openPreview");
+  }, [stepId, status?.started, teamPreview, setup.revision, openPreview, companyId, quietly]);
+
   const records = questions?.records ?? null;
   const index = ORDER.indexOf(stepId);
   const info = PRIORITY_INFO.find((item) => item.id === form.priority);
@@ -240,6 +265,49 @@ function Flow({ view, setup, onReload }: { view: View; setup: Setup; onReload: (
     const ok = await autosave.flush({ step: to, ...extra, ...(outcomePatch ? { patch: outcomePatch } : {}) });
     if (ok) setStepId(to);
     return ok;
+  }
+
+  // After a plan started from setup is verified, the build runs once by itself (a second tab finds it built).
+  const activatedKey = `selestial:setup-activated:${companyId}`;
+  const autoBuilt = useRef(false);
+  useEffect(() => {
+    if (autoBuilt.current || status === undefined || status?.started || teamPreview?.ready !== true) return;
+    let pending = false;
+    try {
+      pending = window.sessionStorage.getItem(activatedKey) !== null;
+    } catch {
+      pending = returnedFromCheckout;
+    }
+    if (!pending && !returnedFromCheckout) return;
+    autoBuilt.current = true;
+    try {
+      window.sessionStorage.removeItem(activatedKey);
+    } catch {
+      // Nothing to clear.
+    }
+    void startBuild();
+    // startBuild is stable enough for a one-time call; the ref keeps it to one.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status, teamPreview?.ready, returnedFromCheckout, activatedKey]);
+
+  async function activate() {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      if (!(await autosave.flush({ step: "build", confirmContext: true }))) return;
+      const id = await startPlan({ companyId });
+      try {
+        window.sessionStorage.setItem(activatedKey, String(Date.now()));
+      } catch {
+        // Without storage, the return from checkout still builds once (?checkout=returned).
+      }
+      setIntentId(id);
+    } catch (caught) {
+      setError(messageOf(caught));
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function startBuild() {
@@ -316,6 +384,11 @@ function Flow({ view, setup, onReload }: { view: View; setup: Setup; onReload: (
           ? contextBlocked(form.priority, form, records)
           : null;
 
+  // "Set up the rest later": only the main focus goes on; the other outcomes are cleared here and can be chosen again.
+  const later = () => {
+    update({ secondary: [] });
+    return go("essentials");
+  };
   const next = (): Promise<boolean> | void => {
     if (stepId === "outcome") return go("essentials");
     if (stepId === "essentials") return contextNeeded(form.priority, form, records, Boolean(view.prepared.service)) ? go("context") : go(built ? "result" : "build", { skip: "context" });
@@ -421,7 +494,7 @@ function Flow({ view, setup, onReload }: { view: View; setup: Setup; onReload: (
       <div className={cn("mx-auto grid w-full flex-1 gap-6 px-4 py-6 pb-28 sm:px-6", wide ? "max-w-3xl" : "max-w-6xl lg:grid-cols-[minmax(0,1fr)_20rem]")}>
         <main className="min-w-0" aria-labelledby="step-heading">
           <div className="grid gap-5 rounded-2xl border border-border bg-white p-5 shadow-[0_1px_2px_rgba(33,26,53,0.04)] sm:p-7">
-            {stepId === "outcome" ? <OutcomeStep form={form} update={update} outcomes={view.scope.outcomes} /> : null}
+            {stepId === "outcome" ? <OutcomeStep form={form} update={update} access={view.scope.access} onLater={() => void later()} /> : null}
             {stepId === "essentials" ? <EssentialsStep view={view} form={form} update={update} /> : null}
             {stepId === "context" ? <ContextStep view={view} form={form} update={update} records={records} onLeave={(href) => void leaveTo(href)} /> : null}
             {stepId === "build" && form.priority ? (
@@ -435,14 +508,18 @@ function Flow({ view, setup, onReload }: { view: View; setup: Setup; onReload: (
                   ) : null}
                 </>
               ) : (
-                <BuildStep preview={status && !status.started ? status : undefined} outcome={form.priority} />
+                <>
+                  <TeamPreviewPanel preview={teamPreview} onEdit={() => void go(contextNeeded(form.priority, form, records, Boolean(view.prepared.service)) ? "context" : "essentials")} />
+                  {teamPreview?.activate && !teamPreview.ready ? <PlanStep plan={teamPreview.activate} returning={returnedFromCheckout && !confirming.exhausted} /> : null}
+                  {teamPreview?.activate && !teamPreview.ready ? null : <BuildStep preview={status && !status.started ? status : undefined} outcome={form.priority} />}
+                </>
               )
             ) : null}
             {stepId === "result" && form.priority ? (
               <>
                 <StepHeading id="step-heading" eyebrow={info ? `Your first result · ${info.title}` : "Your first result"} title={status?.started ? (status.counts.preparing && !status.counts.usable ? "Your workspace is being prepared" : "Here's what Selestial prepared") : "Preparing your workspace"} lead={status?.started && status.counts.preparing ? "Results appear here as they're ready. You can leave: the work keeps going." : undefined} />
                 {status?.started ? <ResultPanel status={status} onEdit={() => void go(contextNeeded(form.priority, form, records, Boolean(view.prepared.service)) ? "context" : "essentials")} onFinishLater={() => setLeaving(true)} beforeLeave={() => autosave.flush()} /> : <Skeleton className="h-48 rounded-2xl" />}
-                <MorePriorities form={form} update={update} onAdd={() => void startBuild()} busy={busy} included={status?.started ? status.included : []} />
+                {status?.started ? <OutcomeStatus outcomes={status.outcomes} onChange={() => void go("outcome")} onRebuild={() => void startBuild()} busy={busy} /> : null}
               </>
             ) : null}
 
@@ -494,6 +571,11 @@ function Flow({ view, setup, onReload }: { view: View; setup: Setup; onReload: (
               Open my workspace
               <ArrowRight aria-hidden />
             </Button>
+          ) : stepId === "build" && !built && teamPreview?.activate && !teamPreview.ready ? (
+            <Button variant="primary" size="lg" onClick={() => void activate()} disabled={busy || !form.priority} loading={busy}>
+              Activate {teamPreview.activate.name}
+              <ArrowRight aria-hidden />
+            </Button>
           ) : stepId === "build" && !built ? (
             <Button variant="primary" size="lg" onClick={() => void startBuild()} disabled={busy || !form.priority} loading={busy}>
               <Rocket aria-hidden />
@@ -507,6 +589,8 @@ function Flow({ view, setup, onReload }: { view: View; setup: Setup; onReload: (
           )}
         </div>
       </footer>
+
+      {intentId ? <IntentDialog intentId={intentId} onClose={() => setIntentId(null)} /> : null}
 
       <Modal open={leaving} onClose={() => setLeaving(false)} title="Save and exit setup?" description="Everything you entered is saved.">
         <div className="grid gap-3 text-sm">
@@ -529,33 +613,63 @@ function Flow({ view, setup, onReload }: { view: View; setup: Setup; onReload: (
   );
 }
 
-/** Additional priorities, after the first result: optional, and added to the workspace only when the owner asks. */
-function MorePriorities({ form, update, onAdd, busy, included }: { form: Form; update: (patch: Patch) => void; onAdd: () => void; busy: boolean; included: Priority[] }) {
-  const others = PRIORITY_INFO.filter((item) => item.id !== form.priority);
-  const waiting = form.secondary.filter((value) => !included.includes(value));
+type Resolution = Extract<NonNullable<FunctionReturnType<typeof api.setup.buildStatus>>, { started: true }>["outcomes"][number];
+
+const RESOLUTION_WORDS: Record<Resolution["state"], string> = {
+  ready: "Ready to review",
+  working: "Being prepared",
+  waiting: "Needs you",
+  not_added: "Not added yet",
+  set_up_later: "Set up in its workspace",
+  needs_plan: "Needs a plan",
+  paused: "Paused",
+  failed: "Couldn't be prepared",
+};
+
+/**
+ * Every outcome the Owner chose, each with what really happened to it: read from the tasks that exist, never from the
+ * choice itself (setup.buildStatus outcomes). Outcomes are chosen before the build now; changing them goes back to the
+ * first screen, and building again adds only what's new.
+ */
+export function OutcomeStatus({ outcomes, onChange, onRebuild, busy }: { outcomes: Resolution[]; onChange: () => void; onRebuild: () => void; busy: boolean }) {
+  const others = outcomes.filter((row) => !row.primary);
+  const addable = others.some((row) => row.state === "not_added");
   return (
-    <details className="group rounded-2xl border border-border bg-white" open={included.length > 0 || undefined}>
-      <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 px-4 text-sm font-medium text-strong focus-visible:outline-2 focus-visible:outline-brand-500">
-        Add more priorities (optional)
-        <ChevronDown className="ml-auto size-4 text-muted-foreground transition-transform group-open:rotate-180 motion-reduce:transition-none" aria-hidden />
-      </summary>
-      <div className="grid gap-3 border-t border-border p-4">
-        <p id="more-priorities" className="text-sm text-muted-foreground">
-          Choose anything else Selestial should help with. Nothing changes until you add it, and only its own work is added: nothing already prepared is redone.
-        </p>
-        <ChoiceChips aria-labelledby="more-priorities" options={others.map((item) => ({ value: item.id, label: item.title }))} value={form.secondary} onValueChange={(next) => update({ secondary: next })} />
-        <div className="flex flex-wrap items-center gap-2">
-          <Button variant="outline" size="sm" disabled={!waiting.length || busy} loading={busy} onClick={onAdd}>
-            {waiting.length ? `Add ${waiting.length === 1 ? "it" : `these ${waiting.length}`} to my workspace` : "Add to my workspace"}
+    <section className="grid gap-3 rounded-2xl border border-border bg-white p-4" aria-labelledby="outcome-status">
+      <h2 id="outcome-status" className="text-base font-semibold text-strong">
+        Everything you asked for
+      </h2>
+      <ul className="grid gap-2">
+        {outcomes.map((row) => (
+          <li key={row.priority} className="grid gap-1 rounded-xl border border-border px-3.5 py-3 text-sm sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+            <div className="min-w-0">
+              <p className="font-medium text-strong">
+                {OUTCOMES[row.outcome].title}
+                {row.primary ? <span className="ml-2 rounded-full bg-[#eee8ff] px-2 py-0.5 text-2xs font-semibold text-[#5126c7]">First</span> : null}
+              </p>
+              <p className="text-muted-foreground">
+                <span className={cn("font-medium", row.state === "ready" ? "text-success" : row.state === "waiting" || row.state === "needs_plan" || row.state === "failed" ? "text-strong" : "text-muted-foreground")}>{RESOLUTION_WORDS[row.state]}.</span> {row.state === "ready" || row.state === "working" ? null : row.words}
+              </p>
+            </div>
+            {row.action ? (
+              <a href={row.action.href} className="inline-flex min-h-11 items-center gap-1 justify-self-start rounded-lg px-2 text-sm font-medium text-[#5126c7] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-brand-500 sm:justify-self-end">
+                {row.action.label}
+              </a>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+      <div className="flex flex-wrap gap-2">
+        {addable ? (
+          <Button variant="outline" size="sm" loading={busy} disabled={busy} onClick={onRebuild}>
+            Check again for what’s not added
           </Button>
-          {included.length ? (
-            <span className="text-xs text-muted-foreground" role="status">
-              In your workspace: {included.map((value) => PRIORITY_INFO.find((item) => item.id === value)?.title.toLowerCase()).join("; ")}.
-            </span>
-          ) : null}
-        </div>
+        ) : null}
+        <Button variant="ghost" size="sm" onClick={onChange}>
+          Change what you want help with
+        </Button>
       </div>
-    </details>
+    </section>
   );
 }
 
@@ -575,6 +689,7 @@ function Summary({ form }: { form: Form }) {
         <p className="text-xs font-medium text-[#5126c7]">First outcome</p>
         <p className="text-strong">{first ? first.title : "Not chosen yet"}</p>
         {first ? <p className="mt-0.5 text-xs text-muted-foreground">{first.first}</p> : null}
+        {form.secondary.length ? <p className="mt-1.5 text-xs text-strong">Also: {[...new Set(form.secondary.map((value) => OUTCOMES[outcomeOf(value)].title))].join(", ")}</p> : null}
       </div>
       <dl className="grid gap-2 text-sm">
         {rows.map(([label, value]) => (

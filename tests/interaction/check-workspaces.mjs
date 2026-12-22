@@ -17,6 +17,14 @@ export async function checkWorkspaces({ check, base, shots }) {
     ["quality", "reviews?review="],
     ["marketing", "campaigns/"],
   ];
+  const evidence = {
+    sales: "Email consent missing",
+    dispatch: "Jo Park",
+    retention: "Service frequency changed",
+    "customer-care": "Open the request to retry delivery.",
+    quality: "Sink photo missing",
+    marketing: "Make moving day easier",
+  };
   for (const [agent, destination] of destinations) {
     await check(agent + " shows its record and hands off without executing", async (page) => {
       page.setDefaultTimeout(12000);
@@ -31,7 +39,18 @@ export async function checkWorkspaces({ check, base, shots }) {
       const panel = page.getByRole("complementary", { name: "Work preview" });
       await panel.locator('a[href="' + href + '"]').waitFor();
       if (agent === "dispatch") assert.match(await panel.innerText(), /1 of 2 accepted · Offer pending/);
+      assert.equal(await panel.getByText(evidence[agent], { exact: false }).count(), 0);
+      await panel.getByRole("button", { name: "View details" }).click();
+      await panel.getByText(evidence[agent], { exact: false }).first().waitFor();
+      if (agent === "dispatch") {
+        await panel.locator("summary").click();
+        await panel.getByText(/Schedule conflict/).waitFor();
+      }
+      if (agent === "customer-care") assert.doesNotMatch(await panel.innerText(), /private text/);
+      if (agent === "retention") assert.match(await panel.innerText(), /No consent/);
       await capture(page, agent + "-work");
+      await panel.getByRole("button", { name: "Hide details" }).click();
+      await panel.getByText(evidence[agent], { exact: false }).first().waitFor({ state: "detached" });
       await panel.getByRole("button", { name: /Ask / }).click();
       await page.waitForFunction(() => document.querySelector("textarea")?.value.length > 0);
       assert.equal(await page.evaluate(() => window.__calls.length), 0);

@@ -20,7 +20,7 @@ import { careModel } from "./lib/clientCare/model";
 import { deliveryWords, heldBy } from "./lib/clientCare/outbox";
 import { changeRules } from "./lib/clientCare/policy";
 import { addEntry, closeRequest, entriesOf, isOpen, moveRequest, reopenRequest, resolveRequest, STATUS_WORDS, type Request } from "./lib/clientCare/requests";
-import { CARE_CATEGORIES, careCategoryValidator, careSettingsValidator, OPEN_STATUSES, REQUEST_STATUSES, requestStatusValidator, type CareCategory } from "./lib/clientCare/schema";
+import { CALL_OUTCOME_WORDS, CARE_CATEGORIES, careCategoryValidator, careSettingsValidator, OPEN_STATUSES, REQUEST_STATUSES, requestStatusValidator, type CareCategory } from "./lib/clientCare/schema";
 import { careSettings, CATEGORY_WORDS } from "./lib/clientCare/settings";
 import { retryMessage, stepsOf } from "./lib/clientCare/steps";
 import { advance } from "./lib/clientCare/workflows";
@@ -55,6 +55,9 @@ const STEP_WORDS: Record<Doc<"careSteps">["status"], string> = {
   uncertain: "Not known",
   cancelled: "Set aside",
 };
+
+/** The permission a person's own logged step carries: no agent permission was used. */
+const LOGGED_BY_PERSON = "person.logged";
 
 const PART_WORDS: Record<string, string> = { change: "Change", notify: "Client message", record: "Record", handoff: "Hand-off" };
 
@@ -284,7 +287,7 @@ export const detail = companyQuery({
       visit: job ? { id: job._id, when: `${dayName(job.startsAt, tz)} at ${clock(job.startsAt, tz)}`, service: job.serviceSnapshot?.name ?? job.serviceType, status: job.status, held: Boolean(job.migration?.held) } : null,
       facts: row.facts.filter((f) => !(billing && f.key === "invoice")).map((f) => ({ key: f.key, value: f.value, basis: f.basis, source: f.source ?? null, at: f.at })),
       policy: { noticeHours: rules.noticeHours, source: rules.source },
-      steps: steps.map((s) => ({ id: s._id, kind: s.kind, summary: s.summary, status: s.status, statusWords: STEP_WORDS[s.status], permission: actionDef(s.permission)?.label ?? s.permission, result: s.result ?? null, message: s.message ? (billing && s.kind === "invoice_link" ? "A message with the invoice and its payment link. Billing details are the Owner's." : s.message.body.replace(/\{link\}/g, "[secure link]")) : null, parts: s.parts.map((p) => ({ name: PART_WORDS[p.name] ?? p.name, state: p.state, detail: p.detail ?? null, at: p.at })), approvalId: s.approvalId ?? null, at: s.createdAt, retry: (s.status === "partial" || s.status === "failed") && s.parts.find((p) => p.name === "notify")?.state === "failed" && s.parts.find((p) => p.name === "change")?.state !== "failed" })),
+      steps: steps.map((s) => ({ id: s._id, kind: s.kind, summary: s.summary, status: s.status, statusWords: STEP_WORDS[s.status], permission: s.permission === LOGGED_BY_PERSON ? "Logged by a person" : (actionDef(s.permission)?.label ?? s.permission), result: s.result ?? null, message: s.message ? (billing && s.kind === "invoice_link" ? "A message with the invoice and its payment link. Billing details are the Owner's." : s.message.body.replace(/\{link\}/g, "[secure link]")) : null, parts: s.parts.map((p) => ({ name: PART_WORDS[p.name] ?? p.name, state: p.state, detail: p.detail ?? null, at: p.at })), approvalId: s.approvalId ?? null, at: s.createdAt, retry: (s.status === "partial" || s.status === "failed") && s.parts.find((p) => p.name === "notify")?.state === "failed" && s.parts.find((p) => p.name === "change")?.state !== "failed" })),
       entries: entries.map((e) => ({ id: e._id, kind: e.kind, text: e.text, at: e.at, by: e.actor.kind === "member" ? (names.get(e.actor.memberId) ?? "A team member") : e.actor.kind === "agent" ? (e.actor.agent === "customer-care" ? "Care" : e.actor.agent) : "Selestial", source: e.source ?? null })),
       thread,
       linked,
@@ -494,6 +497,57 @@ export const note = companyMutation({
     const row = await owned(ctx, args.requestId);
     await addEntry(ctx, row, { kind: "note", text: text(args.body, "The note", 800), actor: byMember(ctx) });
     return null;
+  },
+});
+
+const CALL_LOOKBACK_MINUTES = 7 * 24 * 60;
+
+/**
+ * A person logs a phone call they made on this request: how it went and how long ago. It is kept as a Care step
+ * (the history of what was done on the request) and in the request's history. A call where they spoke with the
+ * client is a reply to them, for the first-response standard; a voicemail or no answer is kept but isn't. Nothing is
+ * sent and nothing on the request changes: the person resolves or hands it back as they would after any call.
+ */
+export const logCall = companyMutation({
+  windDown: true,
+  fullPlan: true,
+  args: { requestId: v.id("careRequests"), outcome: v.union(v.literal("reached"), v.literal("voicemail"), v.literal("no_answer")), minutesAgo: v.number(), note: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    const row = await owned(ctx, args.requestId);
+    if (!Number.isInteger(args.minutesAgo) || args.minutesAgo < 0 || args.minutesAgo > CALL_LOOKBACK_MINUTES) throw userError("Choose when the call was, within the last week.");
+    const now = Date.now();
+    // To the minute: a second click on the same call finds the first instead of logging it twice.
+    const at = Math.floor((now - args.minutesAgo * 60_000) / 60_000) * 60_000;
+    if (at < Math.floor(row.createdAt / 60_000) * 60_000) throw userError("That's before the client wrote. Log the call on the request it answered.");
+    const note = optionalText(args.note, "The note", 400);
+    const key = `${row._id}:call:${ctx.member._id}:${at}:${args.outcome}`;
+    const existing = await ctx.db
+      .query("careSteps")
+      .withIndex("by_company_key", (q) => q.eq("companyId", ctx.companyId).eq("key", key))
+      .first();
+    if (existing) return existing._id;
+    const words = CALL_OUTCOME_WORDS[args.outcome];
+    const summary = `${ctx.member.name} called: ${words}.`;
+    const stepId = await ctx.db.insert("careSteps", {
+      companyId: ctx.companyId,
+      requestId: row._id,
+      key,
+      kind: "call",
+      permission: LOGGED_BY_PERSON,
+      status: "done",
+      summary,
+      stamp: `${row.version}|call`,
+      payload: { call: { at, outcome: args.outcome } },
+      attempts: 1,
+      parts: [{ name: "record", state: "done", detail: args.minutesAgo ? `logged ${args.minutesAgo} minutes after the call` : undefined, at: now }],
+      result: note,
+      createdBy: byMember(ctx),
+      createdAt: now,
+      updatedAt: now,
+    });
+    await addEntry(ctx, row, { kind: "did", text: note ? `${summary} ${note}` : summary, actor: byMember(ctx), at });
+    await recordEvent(ctx, { companyId: ctx.companyId, type: "care_request.call_logged", actor: byMember(ctx), subject: { table: "careRequests", id: row._id }, data: { outcome: args.outcome } });
+    return stepId;
   },
 });
 

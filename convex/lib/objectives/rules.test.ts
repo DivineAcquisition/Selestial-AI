@@ -1,8 +1,15 @@
 import { describe, expect, it } from "vitest";
+import { CARE_ACTIONS } from "./care";
+import { DISPATCH_ACTIONS } from "./dispatch";
+import { MARKETING_ACTIONS } from "./marketing";
+import { PROSPECTOR_ACTIONS } from "./prospector";
+import { QUALITY_ACTIONS } from "./quality";
+import { RETENTION_ACTIONS } from "./retention";
+import { SALES_ACTIONS } from "./sales";
 
 import { deadlineWords, resolveDeadline } from "./dates";
 import { healthOf, mayMove, mayWork, resultAtDeadline } from "./lifecycle";
-import { inScope, measure, newlyReady, weekdaysCovered, type CleanerFact } from "./recruiter";
+import { inScope, measure, newlyReady, RECRUITER_ACTIONS, weekdaysCovered, type CleanerFact } from "./recruiter";
 
 const TZ = "America/New_York";
 const DAY = 86_400_000;
@@ -78,3 +85,13 @@ describe("Recruiter measure", () => {
     expect(newlyReady(m, ["base"]).map((f) => f.id)).toEqual(["new"]);
   });
 });
+
+describe("what work for an objective may do", () => {
+  it("never includes Selestial's own actions, so it can't plan, start or change an objective, and never sets a price", () => {
+    const all: readonly string[] = [...RECRUITER_ACTIONS, ...DISPATCH_ACTIONS, ...SALES_ACTIONS, ...RETENTION_ACTIONS, ...CARE_ACTIONS, ...QUALITY_ACTIONS, ...MARKETING_ACTIONS, ...PROSPECTOR_ACTIONS];
+    expect(all.filter((action) => action.endsWith(".app_action"))).toEqual([]);
+    // Prices and discounts stay with the company's approved pricing and with people.
+    expect(all.filter((action) => /price|discount|refund|credit/.test(action))).toEqual([]);
+  });
+});
+

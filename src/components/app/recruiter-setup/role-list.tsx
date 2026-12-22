@@ -87,7 +87,10 @@ export function RoleList() {
   const revision = data.revision;
   const drafts = edits && edits.revision === revision ? edits.rows : saved;
   const setDrafts = (next: (rows: Draft[]) => Draft[]) => setEdits({ revision, rows: next(drafts) });
-  const published = data.roles.filter((r) => !r.editable);
+  // A role keeps its place in the list above (the saved order, which saving keeps); one added here and not saved yet
+  // comes after every saved role, as saving appends it.
+  const savedAt = new Map(data.roles.map((r, at) => [r.key, at + 1]));
+  const numberOf = (key: string) => savedAt.get(key) ?? data.roles.length + drafts.filter((row) => !savedAt.has(row.key)).findIndex((row) => row.key === key) + 1;
   const update = (key: string, patch: Partial<Draft>) => setDrafts((rows) => rows.map((row) => (row.key === key ? { ...row, ...patch } : row)));
 
   async function onSave() {
@@ -174,9 +177,9 @@ export function RoleList() {
 
       {owner ? (
         <div className="grid gap-4">
-          {drafts.map((row, index) => (
+          {drafts.map((row) => (
             <fieldset key={row.key} className="grid gap-3 rounded-md border border-border p-3">
-              <legend className="px-1 text-sm font-medium text-strong">Role {published.length + index + 1}</legend>
+              <legend className="px-1 text-sm font-medium text-strong">Role {numberOf(row.key)}</legend>
               <div className="grid gap-3 sm:grid-cols-2">
                 <Field label="Role name" required>
                   <TextInput value={row.title} maxLength={120} onChange={(e) => update(row.key, { title: e.target.value })} placeholder="Evening office cleaner" />
