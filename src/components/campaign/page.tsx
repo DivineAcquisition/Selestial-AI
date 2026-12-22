@@ -260,7 +260,8 @@ function HolidaySection({ holiday }: { holiday: NonNullable<HolidayView> }) {
 }
 
 /**
- * /ai-team. One goal: a booked call. Every booking action scrolls to the one booking section, which ends the page.
+ * /ai-team. One goal: a booked call. Every booking action scrolls to the one booking section, straight
+ * after the hero and its VSL.
  * While the holiday offer runs, its card adds the free trial as the other way to start.
  */
 export function AiTeamPage({ holiday = null }: { holiday?: HolidayView }) {
@@ -272,6 +273,7 @@ export function AiTeamPage({ holiday = null }: { holiday?: HolidayView }) {
       <CampaignHeader />
       <main id="content">
         <Hero holiday={holiday} />
+        <BookingSection />
         <CaseStudySection />
         {holiday ? <HolidaySection holiday={holiday} /> : null}
         <Section id={LIMIT.id} title={LIMIT.headline} intro={LIMIT.intro} className="bg-white">
@@ -320,7 +322,6 @@ export function AiTeamPage({ holiday = null }: { holiday?: HolidayView }) {
         <Section id={FAQ.id} title={FAQ.headline} className="bg-white">
           <CampaignFaq />
         </Section>
-        <BookingSection />
       </main>
       <CampaignFooter final={false} />
       <CampaignStickyCta />

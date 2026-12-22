@@ -356,7 +356,7 @@ export const FOOTER = {
 } as const;
 
 /**
- * A customer story, shown straight after the hero's video, and ONLY while `approved` is true.
+ * A customer story, shown straight after the booking section, and ONLY while `approved` is true.
  *
  * Approved by the owner on December 8, 2026 (relayed by the coordinator), with these confirmed facts: Will Cole,
  * Mean Cleaning & Restoration, an early Selestial user; $16K in NEW monthly recurring revenue in 42 days, using
