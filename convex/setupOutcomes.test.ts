@@ -1,5 +1,5 @@
 /**
- * Multi-agent setup: every outcome the Owner asks for resolves to real work, a named wait, its own workspace, or the
+ * Multi-agent setup: every outcome the Owner asks for resolves to real work, a named wait, or the
  * plan it needs; asked for is never reported as done; and what the plan opens is decided on the server at every write.
  *
  * Regression tests for the December 2026 baseline (docs/setup/multi-agent-onboarding.md):
@@ -130,19 +130,14 @@ describe("multi-agent setup outcomes", () => {
     expect(Object.keys(by).sort()).toEqual(["marketing", "quality", "recruiter", "sales"]);
     expect(by.recruiter.primary).toBe(true);
     expect(["ready", "working", "waiting"]).toContain(by.recruiter.state);
-    // Marketing and Quality have no first-work template yet: their own workspace is the next step, and nothing is promised.
-    expect(by.marketing).toMatchObject({
-      state: "set_up_later",
-      templates: [],
-      action: { label: "Open Marketing", href: "/app/agents/marketing" },
-    });
-    expect(by.quality).toMatchObject({
-      state: "set_up_later",
-      action: { href: "/app/agents/quality/standards" },
-    });
-    expect(status.included).not.toContain("marketing");
-    expect(status.included).not.toContain("quality");
-    expect(status.included).toContain("sales");
+    // Marketing and Quality each get a first draft in their own workspace (Phase 4): included because a task made it.
+    expect(by.marketing).toMatchObject({ state: "ready", templates: ["marketing.campaign_draft"], hasTask: true });
+    expect(by.quality).toMatchObject({ state: "ready", templates: ["quality.standard_draft"], hasTask: true });
+    expect(status.included).toEqual(expect.arrayContaining(["marketing", "quality", "sales"]));
+    const campaigns = (await t.run((ctx) => ctx.db.query("marketingCampaigns").collect())).filter((row) => row.companyId === companyId);
+    expect(campaigns.map((row) => row.state)).toEqual(["draft"]);
+    const standards = (await t.run((ctx) => ctx.db.query("qualityStandards").collect())).filter((row) => row.companyId === companyId);
+    expect(standards.map((row) => [row.level, row.status])).toEqual([["company", "draft"]]);
     // Nothing reached a customer, applicant or cleaner.
     const outbound = (await t.run((ctx) => ctx.db.query("messages").collect())).filter((row) => row.companyId === companyId && row.purpose !== "member_notice");
     expect(outbound).toEqual([]);
@@ -406,19 +401,14 @@ describe("outcome resolution, without a database", () => {
     expect(operate.every((row) => row.state === "included")).toBe(true);
   });
 
-  it("says a full first batch is full, never that the work is coming soon", () => {
-    const rows = resolveOutcomes({
-      focus: "sales",
-      secondary: ["retention"],
-      access: operate,
-      snapshot,
-      tasks: [{ template: "sales.service_draft", state: "queued" }],
-      batchFull: true,
-    });
-    const retention = rows.find((row) => row.priority === "retention")!;
-    expect(retention.state).toBe("not_added");
-    expect(retention.words).toMatch(/already holds its 8 tasks/);
-    expect(retention.words).not.toMatch(/soon/i);
+  it("says work waiting for the follow-on round is next in line, and a batch at its limit is full", () => {
+    const resolve = (batchFull: "next_round" | "full") =>
+      resolveOutcomes({ focus: "sales", secondary: ["retention"], access: operate, snapshot, tasks: [{ template: "sales.service_draft", state: "queued" }], batchFull }).find((row) => row.priority === "retention")!;
+    expect(resolve("next_round")).toMatchObject({ state: "not_added", hasTask: false });
+    expect(resolve("next_round").words).toMatch(/^Next in line: it's added as soon as the work already underway finishes/);
+    expect(resolve("full")).toMatchObject({ state: "not_added", hasTask: false });
+    expect(resolve("full").words).toMatch(/already holds all the work one batch can/);
+    expect(resolve("full").words).not.toMatch(/soon/i);
   });
 
   it("treats a paused agent as paused, and a waitlisted or unreleased one as needing a plan", () => {
@@ -592,7 +582,7 @@ describe("the preview without a database", () => {
     expect(text).toContain("Employee or contractor: your decision");
     expect(text).not.toMatch(/Independent contractor agreement|Employee offer letter/);
     expect(undecided.primary?.decisions).toEqual(expect.arrayContaining(["Employee or independent contractor, for this role", "How this role is paid, and how much"]));
-    expect(undecided.others.find((row) => row.outcome === "marketing")).toMatchObject({ state: "set_up_later" });
+    expect(undecided.others.find((row) => row.outcome === "marketing")).toMatchObject({ state: "prepared" });
     const sales = previewFor({ company: "Novara Cleaning", priority: "sales", secondary: [], answers: {}, facts: { "services.categories": ["commercial"] }, access: operate });
     expect(sales.primary?.title).toBe("Commercial quote request");
     expect(JSON.stringify(sales)).not.toMatch(/\$\d/);

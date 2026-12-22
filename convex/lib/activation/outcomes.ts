@@ -6,9 +6,9 @@
  *   ready        a task for it finished with something to open (shared tasks count for every outcome they serve)
  *   working      a task for it is queued or running
  *   waiting      every task for it waits on something named (an answer, a connection, a resumed agent)
- *   not_added    the planner has work for it, but none is in the batch yet (no room, or it couldn't start then):
- *                re-checked whenever setup is built again or a prerequisite changes
- *   set_up_later the planner has no first-work template for it yet: its own workspace is the next step
+ *   not_added    the planner has work for it, but none is in the batch yet (waiting for the follow-on round, at the
+ *                batch's limit, or it couldn't start then): re-checked when the round settles, setup is built again
+ *                or a prerequisite changes
  *   needs_plan   the verified plan doesn't open it (or no plan yet): nothing is prepared, nothing is promised
  *   paused       its agent is paused
  *   failed       its tasks failed and can be retried
@@ -18,7 +18,7 @@
  */
 import type { Priority } from "../setup/schema";
 import { OUTCOMES, outcomeOf, type OutcomeAccess, type OutcomeId } from "../setup/outcomes";
-import { plannerCovers, supporting, wantedFor, type Snapshot, type TemplateId } from "./plan";
+import { supporting, wantedFor, type Snapshot, type TemplateId } from "./plan";
 import type { TaskState } from "./schema";
 
 export type OutcomeResolution = {
@@ -26,7 +26,7 @@ export type OutcomeResolution = {
   outcome: OutcomeId;
   /** True for the outcome setup leads with. */
   primary: boolean;
-  state: "ready" | "working" | "waiting" | "not_added" | "set_up_later" | "needs_plan" | "paused" | "failed";
+  state: "ready" | "working" | "waiting" | "not_added" | "needs_plan" | "paused" | "failed";
   /** The tasks that serve it, by template. A task shared by two outcomes is listed under both. */
   templates: string[];
   /** One line in the Owner's words. */
@@ -45,7 +45,6 @@ export type TaskLike = {
 
 /** The templates that serve a priority: the focus's own work, or the one supporting task a secondary priority adds. */
 export function templatesFor(priority: Priority, primary: boolean, s: Snapshot): TemplateId[] {
-  if (!plannerCovers(priority)) return [];
   if (primary) return wantedFor(priority, s).map(([id]) => id);
   const id = supporting(priority, s);
   return id ? [id] : [];
@@ -66,13 +65,13 @@ export function resolveOutcomes(input: {
   access: readonly OutcomeAccess[];
   snapshot: Snapshot;
   tasks: readonly TaskLike[];
-  batchFull?: boolean;
+  /** The batch has no room now: "next_round" until its first tasks settle, "full" at its limit (lib/activation/followOn.ts). */
+  batchFull?: boolean | "next_round" | "full";
   planned?: readonly TaskLike[];
 }): OutcomeResolution[] {
   const requested = [...new Set([input.focus, ...input.secondary].filter((value): value is Priority => value !== null && value !== undefined))];
   return requested.map((priority): OutcomeResolution => {
     const outcome = outcomeOf(priority);
-    const info = OUTCOMES[outcome];
     const primary = priority === input.focus;
     const access = input.access.find((row) => row.id === outcome);
     const base = { priority, outcome, primary, hasTask: false };
@@ -107,15 +106,6 @@ export function resolveOutcomes(input: {
           href: "/app/settings/agents",
         },
       };
-    if (!plannerCovers(priority)) {
-      return {
-        ...base,
-        state: "set_up_later",
-        templates: [],
-        words: `Setup doesn't prepare ${access.agentName}'s first draft yet. Start it in ${access.agentName}.`,
-        action: { label: `Open ${access.agentName}`, href: info.href },
-      };
-    }
     const templates = templatesFor(priority, primary, input.snapshot);
     const mine = input.tasks.filter((task) => (templates as string[]).includes(task.template));
     if (!mine.length) {
@@ -131,9 +121,12 @@ export function resolveOutcomes(input: {
           action: waits.blocker.action,
         };
       // Never "soon": a full first batch has no room until follow-on batches exist, and nothing says otherwise.
-      const words = input.batchFull
-        ? "Not added: your first batch already holds its 8 tasks. Nothing was dropped silently; it's listed here until it has a task."
-        : "Not added yet: it couldn't start when the batch was made. It's added as soon as what it needs is in place.";
+      const words =
+        input.batchFull === "full"
+          ? "Not added: this setup already holds all the work one batch can. Start it from its own workspace; nothing was dropped silently."
+          : input.batchFull
+            ? "Next in line: it's added as soon as the work already underway finishes."
+            : "Not added yet: it couldn't start when the batch was made. It's added as soon as what it needs is in place.";
       return { ...base, state: "not_added", templates, words, action: null };
     }
     const names = mine.map((task) => task.template);

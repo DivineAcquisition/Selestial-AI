@@ -10,6 +10,7 @@ import type { Agent } from "../statuses";
 import type { Priority } from "../setup/schema";
 import type { Blocker, TaskState } from "./schema";
 import { engagementFromFacts } from "../recruiter/roleDefinition";
+import { AGENT_PROFILES } from "../departments";
 
 /** The owner's focus in their own terms. Setup's priorities map onto these. */
 export const FOCUS: Record<Priority, { words: string; agent: Agent; lead: string }> = {
@@ -19,18 +20,13 @@ export const FOCUS: Record<Priority, { words: string; agent: Agent; lead: string
   recruiter: { words: "Hire cleaners", agent: "recruiter", lead: "Recruiter drafts your role and application, and looks for applicants where you've authorized it. Dispatch supplies real coverage needs." },
   dispatch: { words: "Stop chasing cleaners", agent: "dispatch", lead: "Dispatch checks coverage for upcoming appointments and what's missing for cleaners to be offered work." },
   retention: { words: "Keep more customers", agent: "retention", lead: "Retention reviews completed services, recurring plans and open concerns, and prepares your feedback and recovery steps." },
-  // The four outcomes setup records since December 2026. They have no first-work template in this planner yet: setup
-  // resolves each to an explicit "set up in its workspace" step (lib/activation/outcomes.ts), never to queued work.
-  marketing: { words: "Plan a campaign", agent: "marketing", lead: "Marketing prepares a campaign brief and copy for one of your services, for your review. Nothing is launched or posted." },
-  prospector: { words: "Find commercial clients", agent: "prospector", lead: "Prospector saves your commercial targeting strategy and an outreach preview. No list is bought and nothing is sent." },
-  care: { words: "Handle customer requests", agent: "customer-care", lead: "Care drafts answers from your approved policies, and flags what only you can decide." },
-  quality: { words: "Check completed cleans", agent: "quality", lead: "Quality proposes an inspection checklist for each service, for you to adjust. No job is marked approved." },
+  // The four outcomes setup records since December 2026. Each first draft is made in the agent's own workspace, from
+  // templates and the Owner's answers: no AI credits, no paid research, nothing launched, bought or sent.
+  marketing: { words: "Plan a campaign", agent: "marketing", lead: "Marketing starts a campaign brief for one of your services in its own workspace, for your review. Copy is written when you ask. Nothing is launched or posted." },
+  prospector: { words: "Find commercial clients", agent: "prospector", lead: "Prospector saves a draft targeting strategy from your answers and records. No list is bought, nothing is researched and nothing is sent until you confirm it." },
+  care: { words: "Handle customer requests", agent: "customer-care", lead: "Care checks its Playbook and lists what only you can decide, like your change notice and who it brings in. Nothing is sent to a customer." },
+  quality: { words: "Check completed cleans", agent: "quality", lead: "Quality drafts your quality standard from a starting template, for you to adjust and publish. No visit is judged against it until you publish." },
 };
-
-/** Whether the planner has first-work templates for a priority. The rest are set up in their own workspace. */
-export function plannerCovers(priority: Priority): boolean {
-  return priority !== "marketing" && priority !== "prospector" && priority !== "care" && priority !== "quality";
-}
 
 /** What the plan reads from the company's records. Counted, never estimated. */
 export type Snapshot = {
@@ -50,7 +46,32 @@ export type Snapshot = {
    * only. Absent in older snapshots and fixtures: read as nothing stated.
    */
   role?: { title: string | null; openings: number | null; engagement: string | null; days: string[]; pay: string | null; payFrequency: string | null };
+  /**
+   * What the four workspace agents already hold, and what the Owner said for them in setup (stated answers only). Absent in
+   * older snapshots and fixtures: read as nothing there and nothing said (workspacesOf).
+   */
+  workspaces?: Workspaces;
 };
+
+export type Workspaces = {
+  /** The newest campaign that isn't archived: a first draft is never made beside one. */
+  marketing: { campaignId: string | null; campaignName: string | null; offer: string | null; channels: string[] };
+  prospector: { settingsId: string | null; status: "none" | "not_started" | "draft" | "active"; segments: string[] };
+  care: { changePolicy: boolean; escalationContacts: number; escalate: string[]; playbookSaved: boolean };
+  /** The newest standard at any level that hasn't ended: a first draft is never made beside one. */
+  quality: { standardId: string | null; standardName: string | null; standardStatus: "draft" | "published" | null; evidence: string | null };
+};
+
+export function workspacesOf(s: Snapshot): Workspaces {
+  return (
+    s.workspaces ?? {
+      marketing: { campaignId: null, campaignName: null, offer: null, channels: [] },
+      prospector: { settingsId: null, status: "none", segments: [] },
+      care: { changePolicy: false, escalationContacts: 0, escalate: [], playbookSaved: false },
+      quality: { standardId: null, standardName: null, standardStatus: null, evidence: null },
+    }
+  );
+}
 
 export type TemplateId =
   | "sales.service_draft"
@@ -63,7 +84,11 @@ export type TemplateId =
   | "dispatch.coverage_review"
   | "dispatch.readiness"
   | "retention.review"
-  | "retention.care_setup";
+  | "retention.care_setup"
+  | "marketing.campaign_draft"
+  | "prospector.strategy_draft"
+  | "care.playbook_check"
+  | "quality.standard_draft";
 
 export type Planned = {
   template: TemplateId;
@@ -88,6 +113,12 @@ export type Planned = {
 
 /** The most a first batch holds, so a company never gets every possible task just because an agent exists. */
 export const MAX_TASKS = 8;
+/**
+ * The most one batch ever holds, over its follow-on round: when the first MAX_TASKS have settled (nothing queued or
+ * working), work the Owner asked for that had no room gets up to MAX_TASKS more, once. Bounded, so a batch never grows
+ * without end however many outcomes are chosen (lib/activation/followOn.ts).
+ */
+export const MAX_BATCH_TASKS = 2 * MAX_TASKS;
 /** The most inquiries or visits one task works through; the agents' own routines pick up the rest. */
 export const BATCH_LIMIT = { inquiries: 10, jobs: 25 } as const;
 
@@ -329,6 +360,61 @@ export const TEMPLATES: Record<TemplateId, Template> = {
     gate: () => null,
     queuedLine: "Waiting to prepare your feedback and recovery steps.",
   },
+  "marketing.campaign_draft": {
+    agent: "marketing",
+    kind: "preparation",
+    title: "Start a campaign brief",
+    objective: (s) => {
+      const offer = workspacesOf(s).marketing.offer;
+      return offer ? `Give Marketing a campaign brief to promote ${offer}, from your records.` : "Give Marketing a campaign brief for one of your services, from your records.";
+    },
+    expectedOutput: (s) => (workspacesOf(s).marketing.campaignId ? "Your existing campaign, kept as you left it." : "A draft campaign in Marketing with its goal, audience and tracking filled in from your records. Copy is written when you ask."),
+    completion: "A draft campaign exists in Marketing. Nothing is launched, posted or spent until you approve and launch it.",
+    sources: (s) => [{ label: "Service areas and services on record", count: s.sales.activeServices }],
+    authority: () => ({ action: null, words: "Internal preparation. Launching, posting and ad spend are always yours to approve." }),
+    estimate: () => NONE,
+    gate: () => null,
+    queuedLine: "Waiting to start your campaign brief.",
+  },
+  "prospector.strategy_draft": {
+    agent: "prospector",
+    kind: "preparation",
+    title: "Draft your commercial targeting strategy",
+    objective: () => "Give Prospector a targeting strategy to confirm: the businesses it approaches and the services it may offer.",
+    expectedOutput: (s) => (workspacesOf(s).prospector.status === "none" ? "A draft strategy in Prospector, from your answers and published services." : "Your existing Prospector strategy, kept as you left it."),
+    completion: "A draft strategy exists in Prospector. No list is bought, nothing is researched and nothing is sent until you confirm it there.",
+    sources: (s) => [{ label: "Kinds of business you chose", count: workspacesOf(s).prospector.segments.length }],
+    authority: () => ({ action: null, words: "Internal preparation. Prospector does no research and sends nothing until you confirm its strategy and approve a first email." }),
+    estimate: () => ({ credits: 0, externalCents: 0, words: "No AI credits or paid research: this saves a draft from your answers." }),
+    gate: () => null,
+    queuedLine: "Waiting to draft your targeting strategy.",
+  },
+  "care.playbook_check": {
+    agent: "customer-care",
+    kind: "preparation",
+    title: "Check Care's Playbook",
+    objective: () => "Make sure Care answers only from policies you set, and knows when to bring you in.",
+    expectedOutput: () => "Care's Playbook, with a checklist item for each policy only you can decide.",
+    completion: "Each missing policy is an open item in Care's queue, or Care has what it needs.",
+    sources: (s) => [{ label: "Customers on record", count: s.retention.customers, href: "/app/clients" }],
+    authority: () => ({ action: null, words: "Internal preparation. Nothing is sent to a customer, and no refund or credit is ever made automatically." }),
+    estimate: () => NONE,
+    gate: () => null,
+    queuedLine: "Waiting to check Care's Playbook.",
+  },
+  "quality.standard_draft": {
+    agent: "quality",
+    kind: "preparation",
+    title: "Draft your quality standard",
+    objective: () => "Give Quality one standard for what a finished clean must show, for you to adjust.",
+    expectedOutput: (s) => (workspacesOf(s).quality.standardId ? "Your existing quality standard, kept as you left it." : "A draft company standard in Quality, from the starting template that fits who you clean for."),
+    completion: "A draft standard exists in Quality. No visit is reviewed against it until you publish it.",
+    sources: (s) => [{ label: "Who you clean for (confirmed)", count: s.facts.categories.length }],
+    authority: () => ({ action: null, words: "Internal preparation. Publishing a standard is always yours, and no job is marked approved by it." }),
+    estimate: () => NONE,
+    gate: () => null,
+    queuedLine: "Waiting to draft your quality standard.",
+  },
 };
 
 /** Which templates serve each focus, in order, and at what priority. Supporting work is a higher number. */
@@ -374,10 +460,13 @@ function wanted(focus: Priority, s: Snapshot): [TemplateId, number][] {
         ["retention.care_setup", 1],
       ];
     case "marketing":
+      return [["marketing.campaign_draft", 1]];
     case "prospector":
+      return [["prospector.strategy_draft", 1]];
     case "care":
+      return [["care.playbook_check", 1]];
     case "quality":
-      return [];
+      return [["quality.standard_draft", 1]];
   }
 }
 
@@ -402,15 +491,21 @@ export function supporting(priority: Priority, s: Snapshot): TemplateId | null {
     case "retention":
       return s.retention.completedJobs + s.retention.activePlans > 0 ? "retention.review" : "retention.care_setup";
     case "marketing":
+      return "marketing.campaign_draft";
     case "prospector":
+      return "prospector.strategy_draft";
     case "care":
+      return "care.playbook_check";
     case "quality":
-      return null;
+      return "quality.standard_draft";
   }
 }
 
-/** The plan for this focus and these records. The same inputs always give the same plan. */
-export function planFor(focus: Priority, secondary: Priority[], s: Snapshot): Planned[] {
+/**
+ * The plan for this focus and these records. The same inputs always give the same plan. A first batch takes MAX_TASKS;
+ * its follow-on round reads the plan up to MAX_BATCH_TASKS, so work past the first eight can be found (activation.ts).
+ */
+export function planFor(focus: Priority, secondary: Priority[], s: Snapshot, limit: number = MAX_TASKS): Planned[] {
   const chosen = new Map<TemplateId, number>();
   for (const [id, priority] of wanted(focus, s)) if (!chosen.has(id)) chosen.set(id, priority);
   for (const extra of secondary.filter((value) => value !== focus)) {
@@ -422,7 +517,7 @@ export function planFor(focus: Priority, secondary: Priority[], s: Snapshot): Pl
 
   const rows = [...chosen.entries()]
     .sort((a, b) => a[1] - b[1])
-    .slice(0, MAX_TASKS)
+    .slice(0, limit)
     .map(([id, priority]) => describe(id, priority, s));
   // A dependency cut by the cap takes what depends on it with it.
   const kept = new Set(rows.map((row) => row.template));
@@ -456,7 +551,8 @@ function describe(id: TemplateId, priority: number, s: Snapshot): Planned {
   return { ...base, prerequisites, state: "queued", statusLine: t.queuedLine };
 }
 
-const cap = (agent: Agent) => agent.charAt(0).toUpperCase() + agent.slice(1);
+/** The agent's name as the Owner sees it ("Care", not "customer-care"). */
+const cap = (agent: Agent) => AGENT_PROFILES[agent].name;
 
 /** Each prerequisite as the owner can check it: the condition, and whether the record meets it now. */
 export function prerequisitesFor(id: TemplateId, s: Snapshot): { words: string; met: boolean }[] {
@@ -506,10 +602,7 @@ export const STATE_WORDS: Record<TaskState, string> = {
 };
 
 /** Agents that exist in the catalog but whose own work is not built: named in the plan, never run. */
-export const NOT_BUILT = [
-  { name: "Quality", words: "Inspection checklists are not built as an agent workflow yet." },
-  { name: "Business Development", words: "Account research is not built yet." },
-];
+export const NOT_BUILT = [{ name: "Business Development", words: "Account research is not built yet." }];
 
 /**
  * What the Owner must say before the first role can be drafted, or null when what they said is enough. Their choice for

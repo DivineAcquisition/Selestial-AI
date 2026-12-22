@@ -34,8 +34,8 @@ export type OtherPreview = {
   outcome: OutcomeId;
   title: string;
   agentName: string;
-  /** prepared: drafted with the build. set_up_later: started in its own workspace. needs_plan: waits for the named plan. */
-  state: "prepared" | "set_up_later" | "needs_plan" | "paused";
+  /** prepared: drafted with the build. needs_plan: waits for the named plan. */
+  state: "prepared" | "needs_plan" | "paused";
   line: string;
 };
 
@@ -56,8 +56,6 @@ const list = (value: string | string[] | undefined) => (Array.isArray(value) ? v
 const ROLE_TITLES: Record<string, string> = { residential_cleaner: "Residential cleaner", commercial_cleaner: "Commercial cleaner", turnover_cleaner: "Turnover cleaner", team_lead: "Cleaning team lead" };
 const DAY_WORDS: Record<string, string> = { weekdays: "Weekdays", weekends: "Weekends", evenings: "Evenings", overnight: "Overnight" };
 const FREQUENCY_WORDS: Record<string, string> = { weekly: "weekly", biweekly: "every two weeks", semimonthly: "twice a month", monthly: "monthly" };
-// Planner-covered outcomes: drafted with the build. The rest start in their own workspace (lib/activation/plan.ts plannerCovers).
-const PREPARED: readonly OutcomeId[] = ["sales", "recruiter", "dispatch", "retention"];
 
 function recruiterPreview(input: Inputs): Omit<PrimaryPreview, "outcome" | "label" | "after"> {
   const a = input.answers;
@@ -134,7 +132,6 @@ export function previewFor(input: Inputs): Preview {
       if (access?.state === "paused") return { outcome: id, title: OUTCOMES[id].title, agentName: name, state: "paused", line: access.words };
       if (access && access.state !== "included" && access.state !== "proposed" && access.state !== "upgrade") return { outcome: id, title: OUTCOMES[id].title, agentName: name, state: "needs_plan", line: access.words };
       if (access && (access.state === "upgrade" || access.state === "proposed") && !plannedWith(input.access, primaryOutcome, access)) return { outcome: id, title: OUTCOMES[id].title, agentName: name, state: "needs_plan", line: `Needs ${access.plan?.name ?? "a plan"}.` };
-      if (!PREPARED.includes(id)) return { outcome: id, title: OUTCOMES[id].title, agentName: name, state: "set_up_later", line: `In ${name}: ${OUTCOMES[id].promise.charAt(0).toLowerCase()}${OUTCOMES[id].promise.slice(1)}` };
       // Quotes beside another first outcome still get their own short preview: what the form asks for.
       if (id === "sales") {
         const sales = salesPreview(input);

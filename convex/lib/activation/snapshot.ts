@@ -9,6 +9,7 @@ import { authorityFor } from "../authority";
 import { accountFor, agentVerdict, billingState, verifiedPlan } from "../billing/access";
 import { readiness as complianceReadiness } from "../compliance/readiness";
 import { purposesOf } from "../inbox/mailboxes";
+import { careSettings } from "../clientCare/settings";
 import { retentionSettings } from "../retention/settings";
 import { wantsWork } from "../sales/agent";
 import { view as opportunityView } from "../sales/agentOpportunity";
@@ -17,7 +18,7 @@ import { OPEN_STAGES } from "../sales/agentSchema";
 import { activeRun } from "../sales/runs";
 import { factsOf } from "../setup/facts";
 import { AGENTS, type Agent } from "../statuses";
-import type { Snapshot } from "./plan";
+import type { Snapshot, Workspaces } from "./plan";
 
 type Ctx = QueryCtx | MutationCtx;
 const DAY = 86_400_000;
@@ -163,6 +164,7 @@ export async function snapshotOf(ctx: Ctx, company: Doc<"companies">, now: numbe
   const retention = retentionSettings(company);
 
   return {
+    workspaces: await workspacesOf(ctx, company, setup?.answers ?? {}),
     now,
     companyName: company.name,
     plan: await planVerdicts(ctx, company),
@@ -243,6 +245,40 @@ export async function contextOf(ctx: Ctx, company: Doc<"companies">, focus: stri
   const day = new Date(snapshot.now).toISOString().slice(0, 10);
   const version = fingerprint(JSON.stringify([focus, [...secondary].sort(), context.map((row) => [row.key, row.value, row.state]).sort(), counts, company.name, day]));
   return { version, context: [...context.filter((row) => row.state === "confirmed" || row.state === "found"), ...records] as { key: string; value: string; state: "confirmed" | "found" | "record"; source: string }[] };
+}
+
+/** What Marketing, Prospector, Care and Quality already hold, and what the Owner said for each in setup. Read, never written. */
+async function workspacesOf(ctx: Ctx, company: Doc<"companies">, answers: Record<string, string | string[]>): Promise<Workspaces> {
+  const companyId = company._id;
+  const text = (id: string) => (typeof answers[id] === "string" && (answers[id] as string).trim() && answers[id] !== "unsure" ? (answers[id] as string).trim().slice(0, 80) : null);
+  const many = (id: string) => (Array.isArray(answers[id]) ? (answers[id] as string[]) : []);
+  const campaign = (
+    await ctx.db
+      .query("marketingCampaigns")
+      .withIndex("by_company_updated", (q) => q.eq("companyId", companyId))
+      .order("desc")
+      .take(50)
+  ).find((row) => row.state !== "archived");
+  const prospector = await ctx.db
+    .query("prospectorSettings")
+    .withIndex("by_company", (q) => q.eq("companyId", companyId))
+    .first();
+  const care = careSettings(company);
+  let standard: Doc<"qualityStandards"> | null = null;
+  for (const status of ["published", "draft"] as const) {
+    const row = await ctx.db
+      .query("qualityStandards")
+      .withIndex("by_company_status", (q) => q.eq("companyId", companyId).eq("status", status))
+      .order("desc")
+      .first();
+    if (row && (!standard || row.updatedAt > standard.updatedAt)) standard = row;
+  }
+  return {
+    marketing: { campaignId: campaign?._id ?? null, campaignName: campaign?.name ?? null, offer: text("marketing.offer"), channels: many("marketing.channels") },
+    prospector: { settingsId: prospector?._id ?? null, status: prospector?.status ?? "none", segments: many("prospector.segments") },
+    care: { changePolicy: care.policy.changeNoticeHours !== null, escalationContacts: care.escalationMemberIds.length, escalate: many("care.escalate"), playbookSaved: care.revision > 0 },
+    quality: { standardId: standard?._id ?? null, standardName: standard?.name ?? null, standardStatus: standard ? (standard.status === "published" ? "published" : "draft") : null, evidence: text("quality.evidence") },
+  };
 }
 
 /** The first role as the Owner described it in setup, by question id (lib/setup/path.ts). Only stated answers: nothing is filled in. */

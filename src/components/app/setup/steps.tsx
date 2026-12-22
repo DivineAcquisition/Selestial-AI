@@ -721,7 +721,7 @@ const KIND_WORDS: Record<string, string> = { services: "Service drafts", booking
 
 type TeamPreview = NonNullable<FunctionReturnType<typeof api.setup.preview>>;
 
-const OTHER_WORDS: Record<TeamPreview["others"][number]["state"], string> = { prepared: "Prepared with your build", set_up_later: "Set up later", needs_plan: "Needs a plan", paused: "Paused" };
+const OTHER_WORDS: Record<TeamPreview["others"][number]["state"], string> = { prepared: "Prepared with your build", needs_plan: "Needs a plan", paused: "Paused" };
 
 /**
  * Screen 5, "Here's what your team can prepare": the first outcome's private preview, made from the Owner's own

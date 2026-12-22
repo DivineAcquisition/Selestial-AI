@@ -349,7 +349,7 @@ export const QUESTIONS: Question[] = [
     id: "marketing.offer",
     for: ["marketing"],
     title: "Which service should a first campaign promote?",
-    why: "Marketing drafts a brief and copy for one service you already offer. Nothing is launched or posted.",
+    why: "Marketing starts a campaign brief for one service you already offer. Nothing is launched or posted.",
     kind: "text",
     choices: [],
     optional: true,
@@ -415,7 +415,7 @@ export const QUESTIONS: Question[] = [
     id: "quality.evidence",
     for: ["quality"],
     title: "What should a cleaner show when a clean is done?",
-    why: "Quality proposes a checklist for each service. Photos are only asked for if you choose them here.",
+    why: "Quality drafts your standard for a finished clean. Photos are only required if you choose them here.",
     kind: "single",
     choices: [
       { value: "checklist", label: "The completed checklist" },
