@@ -56,8 +56,13 @@ export function coverRuleOf(company: Pick<Doc<"companies">, "coverRule" | "workf
  */
 export type PinnedRule = CoverRule & { revision: number; offerMinutes?: number };
 
+/**
+ * Whether published workflows run for this company. What Selestial staff set for the company always wins; a company
+ * nobody has set follows WORKFLOWS_DEFAULT ("on" releases them to everyone, anything else keeps them off). On with
+ * nothing published changes nothing: every agent follows its Playbook.
+ */
 export function workflowsOn(company: Pick<Doc<"companies">, "workflows">): boolean {
-  return company.workflows?.enabled === true;
+  return company.workflows ? company.workflows.enabled === true : process.env.WORKFLOWS_DEFAULT === "on";
 }
 
 /**

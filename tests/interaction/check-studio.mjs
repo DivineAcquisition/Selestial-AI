@@ -154,6 +154,39 @@ export async function checkStudio({ check, base, shots }) {
     assert.equal((await calls(page, "workflowStudio:publish")).length, 1);
   }, wide);
 
+  await check("studio: the quote demo tries just under, at and just over the limit, and shows what each version did", async (page) => {
+    await page.goto(`${root}&open=wf2`);
+    await node(page, "first").waitFor();
+    await page.getByRole("button", { name: "Test run" }).click();
+    const panel = page.getByTestId("test-panel");
+    await panel.getByRole("heading", { name: "Passed" }).waitFor();
+    for (const amount of ["$1,999.99, just under your limit", "$2,000, exactly your limit", "$2,000.01, just over your limit"]) await panel.getByText(`The amount is ${amount}`).first().waitFor({ state: "attached" });
+    await panel.getByText("The amount is $2,000.01, just over your limit").first().click();
+    await shot(page, "quote-limit");
+    await page.getByRole("button", { name: "Results and versions" }).click();
+    const sheet = page.getByRole("dialog", { name: "Results and versions" });
+    await sheet.getByText("Only real records are counted, never tests.", { exact: false }).waitFor();
+    assert.match(await sheet.textContent(), /confirmed delivered/);
+    assert.doesNotMatch(await sheet.textContent(), /\$|revenue|saved you/i, "no money is claimed");
+    await shot(page, "results");
+  }, wide);
+
+  await check("studio: the call-out demo starts from its template, is tested on every way it can go, and is published", async (page) => {
+    await page.goto(`${root}&view=templates`);
+    await page.getByRole("button", { name: "Use the template “Find replacement coverage”" }).click();
+    await node(page, "find").waitFor();
+    await shot(page, "callout");
+    await page.getByRole("button", { name: "Test run" }).click();
+    await page.getByTestId("test-panel").getByRole("heading", { name: "Passed" }).waitFor();
+    await page.getByRole("button", { name: "Review and publish" }).click();
+    const sheet = page.getByTestId("review-sheet");
+    await sheet.getByText("Every step is complete").waitFor();
+    await shot(page, "callout-review");
+    await sheet.getByRole("button", { name: /^Publish/ }).click();
+    await page.getByText(/is live\./).first().waitFor();
+    assert.equal((await calls(page, "workflowStudio:publish")).length, 1);
+  }, wide);
+
   await check("studio: run history opens one record's real path and why it was skipped", async (page) => {
     await page.goto(`${root}&view=runs`);
     await page.getByText("Skipped at 10:02 am because the application was submitted at 9:57 am.").first().click();

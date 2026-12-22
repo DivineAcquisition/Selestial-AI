@@ -22,7 +22,7 @@ import { claimsOf } from "./check";
 import { keeps } from "./claims";
 import { groupTruth, settle, startState, type Outcome, type Trail } from "./engine";
 import { loadRecord, type Loaded } from "./records";
-import { OPEN_RUNS } from "./schema";
+import { OPEN_RUNS, type Tally } from "./schema";
 import { type Definition } from "./types";
 import { wakeRunsFor } from "./wake";
 
@@ -54,6 +54,22 @@ export type Evidence = Partial<Pick<Doc<"customWorkflowSteps">, "opKey" | "messa
 
 export async function note(ctx: MutationCtx, run: Pick<Run, "_id" | "companyId" | "workflowId">, row: { stepId: string | null; kind: string; words: string; at: number } & Evidence): Promise<void> {
   await ctx.db.insert("customWorkflowSteps", { companyId: run.companyId, runId: run._id, workflowId: run.workflowId, ...row, words: row.words.slice(0, 600) });
+  if (row.kind === "started_wait") await count(ctx, run._id, "waits");
+  if (row.kind === "person") await count(ctx, run._id, "people");
+}
+
+/** Counts one thing that happened to a run, for its results (results.ts). */
+export async function count(ctx: MutationCtx, runId: Id<"customWorkflowRuns">, key: Tally, by = 1): Promise<void> {
+  const run = await ctx.db.get(runId);
+  if (run) await ctx.db.patch(runId, { tally: { ...run.tally, [key]: (run.tally?.[key] ?? 0) + by } });
+}
+
+/** Whether what this kind of record is worked for has happened. Null: not known, or there is no one thing. */
+export function goalOf(loaded: Pick<Loaded, "kind" | "facts"> | null): boolean | null {
+  const goal = loaded ? RECORD_TYPES[loaded.kind].goal : undefined;
+  if (!goal || !loaded) return null;
+  if (goal.facts.some((key) => loaded.facts[key] === true)) return true;
+  return goal.facts.some((key) => typeof loaded.facts[key] !== "boolean") ? null : false;
 }
 
 export async function keep(ctx: MutationCtx, run: Run, trail: Trail[], evidence: Evidence = {}): Promise<void> {
@@ -126,7 +142,9 @@ export async function closeAttention(ctx: MutationCtx, run: Run, outcome: string
 /** The record is finished with this workflow. Nothing is sent for it again unless it starts again. */
 export async function finish(ctx: MutationCtx, run: Run, status: "completed" | "stopped", words: string, by?: Id<"members">, keepTask = false): Promise<void> {
   const now = Date.now();
-  await ctx.db.patch(run._id, { status, words: words.slice(0, 500), doing: undefined, pending: undefined, nextAt: undefined, epoch: run.epoch + 1, endedAt: now, updatedAt: now });
+  const company = await ctx.db.get(run.companyId);
+  const goal = company ? goalOf(await loadRecord(ctx, company, run.record.kind, run.record.id, run.startedAt, now)) : null;
+  await ctx.db.patch(run._id, { status, words: words.slice(0, 500), doing: undefined, pending: undefined, nextAt: undefined, epoch: run.epoch + 1, endedAt: now, updatedAt: now, ...(goal === null ? {} : { goal }) });
   // Taken back after the run has ended, so what comes of it can't move the run again.
   await withdraw(ctx, run, words);
   for (const row of await ctx.db.query("customWorkflowWatches").withIndex("by_run", (q) => q.eq("runId", run._id)).take(100)) await ctx.db.delete(row._id);
@@ -210,6 +228,7 @@ async function startRuns(ctx: MutationCtx, company: Doc<"companies">, event: Hea
         epoch: 0,
         ...(taken ? {} : { nextAt: now }),
         agent: RECORD_TYPES[trigger.record].agent,
+        ...(goalOf(loaded) ? { goalBefore: true } : {}),
         startedAt: now,
         updatedAt: now,
         ...(taken ? { endedAt: now } : {}),
@@ -271,6 +290,7 @@ export async function settleRun(ctx: MutationCtx, given: Pick<Run, "_id">, opKey
   const workflow = await ctx.db.get(run.workflowId);
   if (!revision || !workflow) return finish(ctx, run, "stopped", "The workflow was removed.");
   const now = Date.now();
+  if (outcome.kind === "failed") await count(ctx, run._id, "failed");
   const settled = settle(revision.definition, run.state, outcome, now);
   await keep(ctx, run, settled.trail, { opKey, ...(run.pending.approvalId ? { approvalId: run.pending.approvalId } : {}), ...(run.pending.messageId ? { messageId: run.pending.messageId } : {}), ...evidence });
   await withdraw(ctx, { ...run, pending: { ...run.pending, messageId: undefined } }, settled.trail.at(-1)?.words ?? "The workflow moved on.");
@@ -300,6 +320,8 @@ async function heardMessage(ctx: MutationCtx, type: string, messageId: Id<"messa
   const message = await ctx.db.get(messageId);
   const run = message?.workflowRunId ? await ctx.db.get(message.workflowRunId) : null;
   if (!message || !run) return;
+  if (type === "message.delivered") await count(ctx, run._id, "delivered");
+  if (type === "message.unconfirmed" || type === "message.delivery_unconfirmed") await count(ctx, run._id, "uncertain");
   const opKey = message.dedupeKey.slice(operationKey(run._id, "").length);
   const channel = (message.channel ?? "sms") === "email" ? "Email" : "Text";
   if (run.pending?.opKey !== opKey || run.pending.messageId !== messageId) {

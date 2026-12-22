@@ -241,6 +241,7 @@ describe("Every company function is bound to the support session", () => {
     // Staff console: switching Selestial Workflows on or off for one company (convex/workflows.ts). Staff admin only, audited.
     outsideWorkspace.add("./workflows.ts:setEnabled");
     outsideWorkspace.add("./workflows.ts:staffStatus");
+    outsideWorkspace.add("./workflows.ts:staffResults");
     // Staff console: marking a company as one of Selestial's own internal test companies (convex/intelligence/internal.ts). Staff admin only, kept.
     outsideWorkspace.add("./intelligence/api.ts:internalStatus");
     outsideWorkspace.add("./intelligence/api.ts:setInternal");

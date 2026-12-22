@@ -23,6 +23,7 @@ import { editValidator } from "./lib/workflows/custom/edit";
 import { loadRecord } from "./lib/workflows/custom/records";
 import { decideRun, hold as holdRun, resume as resumeRun } from "./lib/workflows/custom/runner";
 import { note, revisionOf } from "./lib/workflows/custom/runs";
+import { workflowResults } from "./lib/workflows/custom/results";
 import { RUN_STATUSES } from "./lib/workflows/custom/schema";
 import * as store from "./lib/workflows/custom/store";
 import { templateOf } from "./lib/workflows/custom/templates";
@@ -267,34 +268,21 @@ export const revisions = workflowQuery({
         at: row.publishedAt,
         restoredFrom: row.restoredFrom ?? null,
         definition: row.definition,
-        ...(await countsFor(ctx, workflow._id, row.revision)),
       })),
     );
   },
 });
 
-/** How many records went through a revision, and how they came out. Counted from the runs themselves, up to a limit it admits to. */
-const COUNTED = 500;
-async function countsFor(ctx: Reader, workflowId: Id<"customWorkflows">, revision: number) {
-  const rows = await ctx.db
-    .query("customWorkflowRuns")
-    .withIndex("by_workflow_started", (q) => q.eq("workflowId", workflowId))
-    .order("desc")
-    .filter((q) => q.eq(q.field("revision"), revision))
-    .take(COUNTED + 1);
-  const of = (status: Run["status"]) => rows.slice(0, COUNTED).filter((row) => row.status === status).length;
-  return {
-    counts: {
-      started: rows.slice(0, COUNTED).filter((row) => row.status !== "skipped").length,
-      inside: of("active") + of("held") + of("needs_person"),
-      completed: of("completed"),
-      stopped: of("stopped"),
-      skipped: of("skipped"),
-      messages: rows.slice(0, COUNTED).reduce((sum, row) => sum + row.state.messages, 0),
-      more: rows.length > COUNTED,
-    },
-  };
-}
+const DAY = 24 * 60 * 60 * 1000;
+
+/** What a workflow did over a stretch of time, all together and by version. lib/workflows/custom/results.ts says what each number means. */
+export const results = workflowQuery({
+  args: { workflowId: v.string(), days: literals(["30", "90", "365"] as const) },
+  handler: async (ctx, args) => {
+    const workflow = await store.workflowFor(ctx, args.workflowId);
+    return workflowResults(ctx, workflow, Date.now() - Number(args.days) * DAY);
+  },
+});
 
 /** Puts an earlier revision back as the draft. Nothing live changes until it is tested and published. */
 export const restore = draftMutation({

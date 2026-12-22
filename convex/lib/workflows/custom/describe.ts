@@ -106,7 +106,7 @@ export function publicationOf(def: Definition): Publication | null {
   const ai = actions.filter(({ step, action }) => action.cost === "ai" || step.message?.mode === "personalize" || step.message?.mode === "instructions").length;
   return {
     starts: `${trigger.label}${def.trigger.only ? groupWords(def.trigger.only, record, ", only when ") : ""}. It starts for new ones from the moment you publish; ${RECORD_TYPES[record].plural} from before are not added.`,
-    contacts: [...new Set(actions.filter(({ step, action }) => action.message && step.control !== "manual").map(({ action }) => action.message!.to))],
+    contacts: [...new Set(actions.filter(({ step }) => step.control !== "manual").flatMap(({ action }) => [...(action.message ? [action.message.to] : []), ...(action.alsoContacts ? [action.alsoContacts] : [])]))],
     mostMessages: most,
     hours: windowWords(def.settings.window),
     stops: [...stopsOf(record, "always"), ...stopsOf(record, "offered").filter((fact) => def.settings.stopWhen.includes(fact.key))].map((fact) => fact.stopWords ?? fact.label),

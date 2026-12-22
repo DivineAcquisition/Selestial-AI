@@ -50,6 +50,11 @@ export const runStateValidator = v.object({
   own: v.optional(v.array(v.string())),
 });
 
+/** What a run's results are counted from (results.ts). Written as each thing happens, never worked out afterwards. */
+export const TALLY = ["waits", "failed", "asked", "approved", "declined", "people", "delivered", "uncertain", "credits"] as const;
+export type Tally = (typeof TALLY)[number];
+export const tallyValidator = v.object(Object.fromEntries(TALLY.map((key) => [key, v.optional(v.number())])) as Record<Tally, ReturnType<typeof v.optional<ReturnType<typeof v.number>>>>);
+
 /** The one operation a run has handed over and not heard back about. */
 export const pendingValidator = v.object({
   opKey: v.string(),
@@ -154,6 +159,10 @@ export const customWorkflowTables = {
     epoch: v.number(),
     /** Set when this one record was put on hold by a person, apart from its workflow. */
     heldAlone: v.optional(v.boolean()),
+    tally: v.optional(tallyValidator),
+    /** What the workflow is for (catalog.ts `goal`): true already when it started, and true when it ended. */
+    goalBefore: v.optional(v.boolean()),
+    goal: v.optional(v.boolean()),
     /** Whom it belongs to for filters: the agent of its record. */
     agent: agentValidator,
     startedAt: v.number(),

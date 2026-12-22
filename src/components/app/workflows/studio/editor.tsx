@@ -317,7 +317,7 @@ export function WorkflowEditor({ view, back, startAsking = false }: { view: Work
               </Button>
             </>
           ) : null}
-          <Button size="icon-sm" variant="ghost" aria-label="Version history" title="Version history" onClick={() => setHistory(true)}>
+          <Button size="icon-sm" variant="ghost" aria-label="Results and versions" title="Results and versions" onClick={() => setHistory(true)}>
             <HistoryIcon aria-hidden />
           </Button>
           {wide ? (

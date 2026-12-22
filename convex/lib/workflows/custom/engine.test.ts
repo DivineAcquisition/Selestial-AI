@@ -168,6 +168,7 @@ describe("checks before publishing", () => {
     expect(claimsOf(RECRUITER_REMINDER)).toEqual(["application.reminders"]);
     expect(claimsOf(CALLOUT_COVER)).toEqual(["cover.search", "visit.client_updates"]);
     expect(mostMessages(COMMERCIAL_FOLLOW_UP)).toBe(2);
+    expect(publicationOf(CALLOUT_COVER)!.contacts).toEqual(["your cleaners, to offer the visit", "the client"]);
     expect(publicationOf(COMMERCIAL_FOLLOW_UP)).toMatchObject({ contacts: ["the customer"], mostMessages: 2, hours: "9am to 5pm, Monday to Friday, on your company's clock", approvals: ["Follow up on the proposal: above $2,000"] });
   });
 

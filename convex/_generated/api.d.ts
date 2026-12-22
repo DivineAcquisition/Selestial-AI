@@ -1143,6 +1143,7 @@ import type * as lib_workflows_custom_effects from "../lib/workflows/custom/effe
 import type * as lib_workflows_custom_engine from "../lib/workflows/custom/engine.js";
 import type * as lib_workflows_custom_fixtures from "../lib/workflows/custom/fixtures.js";
 import type * as lib_workflows_custom_records from "../lib/workflows/custom/records.js";
+import type * as lib_workflows_custom_results from "../lib/workflows/custom/results.js";
 import type * as lib_workflows_custom_runner from "../lib/workflows/custom/runner.js";
 import type * as lib_workflows_custom_runs from "../lib/workflows/custom/runs.js";
 import type * as lib_workflows_custom_schema from "../lib/workflows/custom/schema.js";
@@ -2485,6 +2486,7 @@ declare const fullApi: ApiFromModules<{
   "lib/workflows/custom/engine": typeof lib_workflows_custom_engine;
   "lib/workflows/custom/fixtures": typeof lib_workflows_custom_fixtures;
   "lib/workflows/custom/records": typeof lib_workflows_custom_records;
+  "lib/workflows/custom/results": typeof lib_workflows_custom_results;
   "lib/workflows/custom/runner": typeof lib_workflows_custom_runner;
   "lib/workflows/custom/runs": typeof lib_workflows_custom_runs;
   "lib/workflows/custom/schema": typeof lib_workflows_custom_schema;

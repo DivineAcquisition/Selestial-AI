@@ -26,7 +26,7 @@ import { stepWords } from "./describe";
 import { aiPart, carryOut, RECORD_PERMISSION, taskFor, wordsFor, type AiPart, type Words } from "./effects";
 import { advance, stopAnswer, windowOpens } from "./engine";
 import { loadRecord, type Loaded } from "./records";
-import { actorFor, attentionTask, CHANGED, closeAttention, contextOf, DAY, finish, HOUR, keep, MINUTE, needsPerson, note, OFF_WORDS, ON_HOLD, park, rearm, revisionOf, schedule, settleRun, STOPPED, SYSTEM, watch, type Evidence, type Run } from "./runs";
+import { actorFor, attentionTask, CHANGED, closeAttention, contextOf, count, DAY, finish, HOUR, keep, MINUTE, needsPerson, note, OFF_WORDS, ON_HOLD, park, rearm, revisionOf, schedule, settleRun, STOPPED, SYSTEM, watch, type Evidence, type Run } from "./runs";
 import { OPEN_RUNS } from "./schema";
 import { stepById, type Definition, type StepOf } from "./types";
 
@@ -130,6 +130,7 @@ async function ask(ctx: MutationCtx, env: Env, step: StepOf<"ask">, opKey: strin
     proposal: { kind: "workflow_step", runId: run._id, stepId: step.id, opKey },
     ...(loaded.about ? { about: loaded.about as never } : {}),
   });
+  await count(ctx, run._id, "asked");
   await schedule(ctx, run, { state: run.state, record: run.record, doing: "question", words: `Waiting for your answer: ${step.question}`, pending: { opKey, stepId: step.id, kind: "ask", approvalId, at: now } }, until);
 }
 
@@ -209,6 +210,7 @@ async function decide(ctx: MutationCtx, env: Env, step: StepOf<"action">, action
       proposal: { kind: "workflow_step", runId: run._id, stepId: step.id, opKey: pending.opKey },
       ...(loaded.about ? { about: loaded.about as never } : {}),
     });
+    await count(ctx, run._id, "asked");
     return park(ctx, run, { doing: "approval", words: `Waiting for your approval: ${titleOf(step, record)}`, pending: { ...pending, approvalId, ...(words ? { words } : {}), ...(amountCents !== undefined ? { amountCents } : {}) } });
   }
   // An answer that came at night waits for the workflow's own hours, with its words and its approval kept.
@@ -361,6 +363,8 @@ export async function decided(ctx: MutationCtx, approval: Doc<"approvals">, deci
   const { opKey } = run.pending;
   const who = member?.name ?? "A person";
   const evidence: Evidence = { approvalId: approval._id, ...(member ? { by: member._id } : {}) };
+  if (decision === "approved") await count(ctx, run._id, "approved");
+  if (decision === "skipped") await count(ctx, run._id, "declined");
   if (run.pending.kind === "ask") {
     const answer = decision === "approved" ? "approved" : decision === "expired" ? "timedOut" : "declined";
     await settleRun(ctx, run, opKey, { kind: "answered", answer, words: answer === "approved" ? `${who} said yes` : answer === "declined" ? `${who} said no` : "Nobody answered in time" }, evidence);

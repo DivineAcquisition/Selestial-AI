@@ -30,6 +30,7 @@ import { ObjectivesSwitch } from "@/components/staff/objectives-switch";
 import { StaffShell } from "@/components/staff/shell";
 import { SecondFactor } from "@/components/app/support/verify";
 import { Detail, EmptyState, FilterTabs, ListSkeleton, Monogram, QueueCard, StatTile, ago } from "@/components/staff/ui";
+import { WorkflowResults } from "./workflow-results";
 
 /**
  * Selestial's own staff console: the public request queues, the trust records the public pages are
@@ -1084,7 +1085,7 @@ function WorkflowsSwitch({ companyId }: { companyId: Id<"companies"> }) {
               {status.enabled ? "On" : "Off"}
             </Badge>
             <span className="text-muted-foreground">
-              {status.changedAt ? `${status.enabled ? "Switched on" : "Switched off"} ${ago(status.changedAt, now)}${status.by ? ` by ${status.by}` : ""}${status.note ? `: “${status.note}”` : ""}.` : "Never switched on."}
+              {status.byDefault && status.enabled ? "On, as for every company nobody has set." : status.changedAt ? `${status.enabled ? "Switched on" : "Switched off"} ${ago(status.changedAt, now)}${status.by ? ` by ${status.by}` : ""}${status.note ? `: “${status.note}”` : ""}.` : "Never switched on."}
               {status.liveRevision > 0 ? ` Callout cover revision ${status.liveRevision} is published.` : " Nothing published yet."}
             </span>
           </p>
@@ -1107,6 +1108,7 @@ function WorkflowsSwitch({ companyId }: { companyId: Id<"companies"> }) {
           </p>
           {done ? <p role="status" className="text-sm text-success-foreground">{done}</p> : null}
           <FormError message={error} />
+          <WorkflowResults companyId={companyId} />
         </div>
       )}
     </section>

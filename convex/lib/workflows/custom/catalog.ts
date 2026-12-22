@@ -37,7 +37,7 @@ export type Fact = {
   sample: string | number | boolean;
 };
 
-export type RecordType = { label: string; plural: string; agent: Agent; facts: readonly Fact[]; /** The fact that holds an amount, for "ask first above". */ amount?: string };
+export type RecordType = { label: string; plural: string; agent: Agent; facts: readonly Fact[]; /** The fact that holds an amount, for "ask first above". */ amount?: string; /** What counts as this having worked: any one of these facts, first true while the record was in the workflow. Absent: no single outcome says so. */ goal?: { facts: readonly string[]; done: string; label: string } };
 
 const yes = (key: string, label: string, stop?: Fact["stop"], stopWords?: string): Fact => ({ key, label, type: "yes_no", sample: false, ...(stop ? { stop, stopWords } : {}) });
 const TAKEN = (what: string) => yes("with_person", `A person has taken over the ${what}`, "always", "A person took it over");
@@ -71,6 +71,7 @@ export const RECORD_TYPES: Record<RecordKind, RecordType> = {
     label: "Application",
     plural: "applications",
     agent: "recruiter",
+    goal: { facts: ["submitted"], done: "finished applying", label: "Finished applying" },
     facts: [
       yes("submitted", "The application was submitted", "always", "The application was submitted"),
       yes("started", "They started the application form"),
@@ -91,6 +92,7 @@ export const RECORD_TYPES: Record<RecordKind, RecordType> = {
     label: "Quote",
     plural: "quotes",
     agent: "sales",
+    goal: { facts: ["accepted", "booked"], done: "accepted or booked", label: "Accepted or booked" },
     amount: "amount",
     facts: [
       { key: "amount", label: "Quote amount", type: "money", sample: 180_00 },
@@ -111,6 +113,7 @@ export const RECORD_TYPES: Record<RecordKind, RecordType> = {
     label: "Proposal",
     plural: "proposals",
     agent: "sales",
+    goal: { facts: ["accepted"], done: "accepted", label: "Accepted" },
     amount: "amount",
     facts: [
       { key: "amount", label: "Proposal amount", type: "money", sample: 1_450_00 },
@@ -131,6 +134,7 @@ export const RECORD_TYPES: Record<RecordKind, RecordType> = {
     label: "Inquiry",
     plural: "inquiries",
     agent: "sales",
+    goal: { facts: ["won"], done: "booked", label: "Booked" },
     amount: "estimate",
     facts: [
       { key: "work_kind", label: "Kind of client", type: "choice", choices: CLIENT_KINDS, sample: "home" },
@@ -169,6 +173,7 @@ export const RECORD_TYPES: Record<RecordKind, RecordType> = {
     label: "Call-out",
     plural: "call-outs",
     agent: "dispatch",
+    goal: { facts: ["covered"], done: "covered", label: "Covered" },
     amount: "price",
     facts: [
       { key: "work_kind", label: "Kind of client", type: "choice", choices: CLIENT_KINDS, sample: "home" },
@@ -185,6 +190,7 @@ export const RECORD_TYPES: Record<RecordKind, RecordType> = {
     label: "Client",
     plural: "clients",
     agent: "retention",
+    goal: { facts: ["visit_ahead"], done: "booked a visit", label: "Booked a visit" },
     facts: [
       { key: "work_kind", label: "Kind of client", type: "choice", choices: CLIENT_KINDS, sample: "home" },
       yes("visit_ahead", "They have a visit coming up", "offered", "They booked a visit"),
@@ -200,6 +206,7 @@ export const RECORD_TYPES: Record<RecordKind, RecordType> = {
     label: "Client request",
     plural: "client requests",
     agent: "customer-care",
+    goal: { facts: ["resolved"], done: "resolved or closed", label: "Resolved or closed" },
     facts: [
       { key: "category", label: "What it is about", type: "choice", choices: CARE_KINDS, sample: "complaint" },
       yes("urgent", "It is urgent"),
@@ -212,6 +219,7 @@ export const RECORD_TYPES: Record<RecordKind, RecordType> = {
     label: "Prospect",
     plural: "prospects",
     agent: "prospector",
+    goal: { facts: ["with_sales"], done: "went to Sales", label: "Went to Sales" },
     facts: [
       yes("interested", "They replied with interest"),
       yes("asked_to_stop", "They asked not to be contacted", "always", "They asked not to be contacted"),
@@ -278,6 +286,8 @@ export type ActionDef = {
   status: ActionStatus;
   /** Why it can't be used, when it can't. */
   why?: string;
+  /** Whom the agent contacts itself while doing it, besides any message the step names, for the review before publishing. */
+  alsoContacts?: string;
   /** The permission that decides (lib/permissionCatalog.ts). Null: it reaches nobody outside and changes nothing they see. */
   permission: string | null;
   inputs: readonly ActionInput[];
@@ -385,6 +395,7 @@ export const ACTIONS: readonly ActionDef[] = [
     ],
     claim: "cover.search",
     replaces: "Dispatch's own search for cover",
+    alsoContacts: "your cleaners, to offer the visit",
     cost: "message",
     writer: "lib/dispatch/workflow.ts coverJob",
     retry: "safe",

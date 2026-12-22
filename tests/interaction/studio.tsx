@@ -17,6 +17,7 @@ import { checkDefinition } from "../../convex/lib/workflows/custom/check";
 import { agentsOf, changesBetween, publicationOf } from "../../convex/lib/workflows/custom/describe";
 import { applyEdits, EMPTY, type Edit } from "../../convex/lib/workflows/custom/edit";
 import { COMMERCIAL_FOLLOW_UP, RECRUITER_REMINDER } from "../../convex/lib/workflows/custom/fixtures";
+import { draftingOf, resultsOf, type RunFacts } from "../../convex/lib/workflows/custom/results";
 import { testWorkflow } from "../../convex/lib/workflows/custom/simulate";
 import { templateOf } from "../../convex/lib/workflows/custom/templates";
 import { definitionKey, type Definition, type Layout } from "../../convex/lib/workflows/custom/types";
@@ -115,11 +116,45 @@ function sync() {
     const wrong = problems.find((one) => one.level === "error");
     const next = wrong ? wrong.words : live && live.key === definitionKey(row.draft) ? "Nothing has changed since you published." : !test ? "Run the test on this version." : !test.passed ? "The test found something to fix." : null;
     answers["workflowStudio:review"] = { version: row.version, name: row.name, problems, publication: publicationOf(row.draft), prerequisites: [], overlaps: row.name === "Remind unfinished applicants" ? [{ blocks: false, words: "Recruiter's Playbook reminders stand aside for applicants in this workflow.", workflowId: null }] : [], changes: changesBetween(live?.definition ?? null, row.draft), firstPublish: !live, inside: row.runs.active, aiCredits: null, test: test ? { id: "t", passed: test.passed, at: test.at } : null, ready: next === null, next };
-    answers["workflowStudio:revisions"] = row.revisions.map((one) => ({ revision: one.revision, name: one.name, live: one.revision === row.live, changes: one.changes, note: one.note, by: "Morgan Hale", via: one.via, at: one.at, restoredFrom: null, definition: one.definition, counts: { started: 12, inside: row.runs.active, completed: 6, stopped: 3, skipped: 1, messages: 9, more: false } }));
+    answers["workflowStudio:revisions"] = row.revisions.map((one) => ({ revision: one.revision, name: one.name, live: one.revision === row.live, changes: one.changes, note: one.note, by: "Morgan Hale", via: one.via, at: one.at, restoredFrom: null, definition: one.definition }));
+    answers["workflowStudio:results"] = resultsFor(row);
   }
   const chat = chats.find((one) => one.running) ?? chats.at(-1);
   answers["workflowStudio:madeIn"] = chat?.workflowId ?? null;
   answers["chat:thread"] = chat ? { conversation: { id: chat.id }, modelKey: "m", run: { status: chat.running ? "running" : "completed", stopping: false, error: null, canRetry: false }, messages: chat.messages, steps: {}, artifacts: {}, agreements: {} } : undefined;
+}
+
+/** Made-up records that went through a published workflow, counted by the server's own code. */
+function resultsFor(row: Row) {
+  const kind = triggerOf(row.draft.trigger.key)?.record ?? "application";
+  const ended = kind === "application" ? "They submitted the application" : "The proposal was accepted";
+  const one = (n: number, status: RunFacts["status"], words: string, more: Partial<RunFacts> = {}): RunFacts => ({
+    recordId: `r${n}`,
+    revision: n > 4 ? row.revisions.length : 1,
+    status,
+    words,
+    record: { kind, id: `r${n}`, label: `Record ${n}` },
+    state: { messages: status === "completed" ? 1 : 0 },
+    ...(status === "completed" ? { goal: n % 2 === 0, tally: { delivered: 1, waits: 1 } } : status === "stopped" ? { goal: true, tally: { waits: 1 } } : {}),
+    ...more,
+  });
+  const rows = !row.revisions.length || row.runs === NO_RUNS ? [] : [
+    one(1, "completed", "Finished"),
+    one(2, "completed", "Finished"),
+    one(3, "stopped", `${ended} at 9:57 am`),
+    one(4, "stopped", `${ended} at 4:12 pm`),
+    one(5, "completed", "Finished"),
+    one(6, "completed", "Finished"),
+    one(7, "active", "Waiting"),
+    one(8, "needs_person", "The email was refused", { tally: { failed: 1 } }),
+    one(9, "skipped", "Another workflow has this record"),
+  ];
+  return {
+    more: false,
+    all: resultsOf(rows),
+    versions: [...new Set(rows.map((r) => r.revision))].sort((a, b) => b - a).map((revision) => ({ revision, results: resultsOf(rows.filter((r) => r.revision === revision)) })),
+    drafting: draftingOf({ createdAt: NOW - 90 * HOUR }, [{ passed: false, at: NOW - 89.9 * HOUR }, { passed: true, at: NOW - 89.8 * HOUR }], row.revisions.length),
+  };
 }
 
 const said = (chat: Chat, role: Message["role"], text: string) => chat.messages.push({ messageId: `${chat.id}-${chat.messages.length}`, role, status: "complete", answeredBy: null, text: role === "user" ? text : null, parts: role === "user" ? [] : [{ kind: "text", text }], contextRefs: [], attachments: [], createdAt: NOW });

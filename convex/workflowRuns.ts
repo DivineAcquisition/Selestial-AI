@@ -18,7 +18,8 @@ import { actionOf } from "./lib/workflows/custom/catalog";
 import { writingFor } from "./lib/workflows/custom/effects";
 import { loadRecord } from "./lib/workflows/custom/records";
 import { hold, look, resume, wrote } from "./lib/workflows/custom/runner";
-import { finish, revisionOf } from "./lib/workflows/custom/runs";
+import { WRITING_TASK, writingKey } from "./lib/workflows/custom/results";
+import { count, finish, revisionOf } from "./lib/workflows/custom/runs";
 import { stepById } from "./lib/workflows/custom/types";
 
 const BATCH = 50;
@@ -109,7 +110,7 @@ export const openWriting = internalMutation({
     if (!run || !company) return { executionId: null, why: "The workflow run is gone." };
     const opened = await openExecution(ctx, {
       company,
-      key: `workflow-writing:${run._id}:${args.opKey}`,
+      key: writingKey(run._id, args.opKey),
       agent: args.agent,
       task: "follow_up_draft",
       units: 1,
@@ -128,6 +129,9 @@ export const settleWriting = internalMutation({
   handler: async (ctx, args): Promise<null> => {
     const run = await ctx.db.get(args.runId);
     const used = run ? await wrote(ctx, run, args.opKey, { written: args.written ?? null, why: args.why, executionId: args.executionId }) : false;
+    const charged = args.executionId && used && args.byModel ? await ctx.db.get(args.executionId) : null;
+    // Work a free allowance paid for keeps what it would have cost, which the company never spent.
+    if (run && charged && !charged.allowance && charged.credits) await count(ctx, run._id, "credits", charged.credits);
     if (args.executionId) await finishExecution(ctx, args.executionId, used && args.byModel ? { completedUnits: 1 } : { ended: "failed" });
     return null;
   },
@@ -153,7 +157,7 @@ export const write = internalAction({
     } catch {
       written = { text: null, why: "AI didn't answer in time.", byModel: false };
     }
-    await recordMeter(ctx, meter, { agent: loaded.agent, task: "workflow.message_writing", executionId });
+    await recordMeter(ctx, meter, { agent: loaded.agent, task: WRITING_TASK, executionId });
     // Code decides whether the words may be used: no invented price, link, promise or fact (lib/workflows/messageDesign.ts).
     const problem = written.text ? aiTextProblem(written.text, MESSAGE_SPECS[loaded.input.kind], loaded.input.part, loaded.approved) : (written.why ?? "AI wrote nothing usable.");
     if (!written.text || problem) return without(problem ?? "AI wrote nothing usable.", executionId);

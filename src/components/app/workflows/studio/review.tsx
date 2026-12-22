@@ -122,7 +122,7 @@ export function ReviewSheet({
                   <dl className="grid gap-px overflow-hidden rounded-xl border border-border bg-border text-sm">
                     <Fact label="Starts" lines={[about.starts]} />
                     <Fact label="Can contact" lines={about.contacts.map((who) => who.charAt(0).toUpperCase() + who.slice(1))} none="Nobody outside your company" />
-                    <Fact label="At most" lines={[`${about.mostMessages} ${about.mostMessages === 1 ? "message" : "messages"} to one record, ${about.hours}`]} />
+                    <Fact label="At most" lines={about.mostMessages ? [`${about.mostMessages} ${about.mostMessages === 1 ? "message" : "messages"} from its own steps to one record`, about.hours] : ["No messages from its own steps"]} />
                     <Fact label="Asks you" lines={about.approvals} none="Only when an agent’s own permissions say to" />
                     <Fact label="Stops when" lines={about.stops} none="Its last step is done" />
                     <Fact label="Takes over from" lines={about.replaces} none="Nothing Selestial does today" />

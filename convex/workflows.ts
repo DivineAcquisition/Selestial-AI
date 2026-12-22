@@ -11,7 +11,9 @@ import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { saveDispatchRules } from "./dispatchOps";
+import { requireAdmin } from "./economics";
 import { authorityFor } from "./lib/authority";
+import { isInternalCompany } from "./intelligence/internal";
 import { agentMayAct } from "./lib/billing/access";
 import { companyQuery, staffMutation, staffQuery, workflowBuilders, type MemberAccess } from "./lib/builders";
 import { readProfile } from "./lib/compliance/profile";
@@ -25,6 +27,7 @@ import { testedCases, type WorkflowAuthoring } from "./lib/workflows/authoring";
 import { CALLOUT, CALLOUT_LIMITS, calloutChanges, calloutNotes, calloutSettingsValidator, checkedCallout, FIELD_LABELS, fieldWords, fingerprint, liveCallout, toRule, type CalloutSettings } from "./lib/workflows/callout";
 import { CALLOUT_CONTRACT } from "./lib/workflows/catalog";
 import { calloutScenarios } from "./lib/workflows/scenarios";
+import { workflowResults, WRITING_TASK, writingRunOf } from "./lib/workflows/custom/results";
 import { longestWait, simulate, type Level, type Run } from "./lib/workflows/simulate";
 import { holdWorkflow, resumeRunning, stopWorkflow } from "./lib/workflows/running";
 import * as store from "./lib/workflows/store";
@@ -275,7 +278,51 @@ export const staffStatus = staffQuery({
     if (!company) notFound();
     const state = company.workflows;
     const by = state ? await ctx.db.get(state.changedBy) : null;
-    return { enabled: workflowsOn(company), changedAt: state?.changedAt ?? null, by: by?.name ?? null, note: state?.note ?? null, liveRevision: company.coverRule?.revision ?? 0 };
+    return { enabled: workflowsOn(company), /** Nobody set this company, so it follows the release setting. */ byDefault: state === undefined, changedAt: state?.changedAt ?? null, by: by?.name ?? null, note: state?.note ?? null, liveRevision: company.coverRule?.revision ?? 0 };
+  },
+});
+
+const STAFF_DAYS = 90;
+const COST_ROWS = 2000;
+
+/**
+ * What a company's own workflows did in the last 90 days, by version, with what the AI writing cost Selestial. Admins
+ * only: a company never sees provider costs. `test` marks a demo, staff or internal company, whose numbers are
+ * never to be added to customers'.
+ */
+export const staffResults = staffQuery({
+  args: { companyId: v.id("companies") },
+  handler: async (ctx, args) => {
+    requireAdmin(ctx);
+    const company = await ctx.db.get(args.companyId);
+    if (!company) notFound();
+    const since = Date.now() - STAFF_DAYS * 24 * 60 * 60 * 1000;
+    const workflows = await ctx.db.query("customWorkflows").withIndex("by_company_updated", (q) => q.eq("companyId", company._id)).order("desc").take(50);
+    const usage = await ctx.db.query("aiUsage").withIndex("by_company_feature_at", (q) => q.eq("companyId", company._id).eq("feature", "agent_work").gte("at", since)).order("desc").take(COST_ROWS + 1);
+    /** Keyed by workflow and version. A call with no published rate is counted as unpriced, never as free. */
+    const cost = new Map<string, { calls: number; micros: number; unpriced: number }>();
+    for (const row of usage.slice(0, COST_ROWS)) {
+      if (row.task !== WRITING_TASK || !row.executionId) continue;
+      const execution = await ctx.db.get(row.executionId);
+      const runId = execution ? ctx.db.normalizeId("customWorkflowRuns", writingRunOf(execution.key)) : null;
+      const run = runId ? await ctx.db.get(runId) : null;
+      if (!run) continue;
+      const key = `${run.workflowId}:${run.revision}`;
+      const sum = cost.get(key) ?? { calls: 0, micros: 0, unpriced: 0 };
+      const micros = row.reconciledMicros ?? row.estimatedMicros;
+      cost.set(key, { calls: sum.calls + 1, micros: sum.micros + (micros ?? 0), unpriced: sum.unpriced + (micros === null ? 1 : 0) });
+    }
+    return {
+      days: STAFF_DAYS,
+      test: company.excludeFromCounts === true || (await isInternalCompany(ctx, company._id)),
+      more: workflows.length === 50 || usage.length > COST_ROWS,
+      workflows: await Promise.all(
+        workflows.map(async (workflow) => {
+          const { versions, drafting, more } = await workflowResults(ctx, workflow, since);
+          return { id: workflow._id, name: workflow.name, state: workflow.state, drafting, more, versions: versions.map((row) => ({ ...row, cost: cost.get(`${workflow._id}:${row.revision}`) ?? null })) };
+        }),
+      ),
+    };
   },
 });
 
