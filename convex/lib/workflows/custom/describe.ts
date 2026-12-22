@@ -104,6 +104,9 @@ export function publicationOf(def: Definition): Publication | null {
   const most = Math.min(mostMessages(def), def.settings.maxMessages);
   const approvals = actions.flatMap(({ step, action }) => (step.control === "approval" ? [`${action.label}: every time`] : step.approvalOver ? [`${action.label}: above ${money(step.approvalOver.amountCents)}`] : step.control === "manual" ? [`${action.label}: a person does it`] : []));
   const ai = actions.filter(({ step, action }) => action.cost === "ai" || step.message?.mode === "personalize" || step.message?.mode === "instructions").length;
+  const each = `for each ${RECORD_TYPES[record].label.toLowerCase()}`;
+  // Cover is paid for as Dispatch's own texts, not as this workflow's messages, so the review says so beside them.
+  const asked = actions.filter(({ step, action }) => action.alsoContacts && step.control !== "manual").reduce((sum, { step }) => sum + Number(step.inputs?.max_attempts ?? 0), 0);
   return {
     starts: `${trigger.label}${def.trigger.only ? groupWords(def.trigger.only, record, ", only when ") : ""}. It starts for new ones from the moment you publish; ${RECORD_TYPES[record].plural} from before are not added.`,
     contacts: [...new Set(actions.filter(({ step }) => step.control !== "manual").flatMap(({ action }) => [...(action.message ? [action.message.to] : []), ...(action.alsoContacts ? [action.alsoContacts] : [])]))],
@@ -112,7 +115,11 @@ export function publicationOf(def: Definition): Publication | null {
     stops: [...stopsOf(record, "always"), ...stopsOf(record, "offered").filter((fact) => def.settings.stopWhen.includes(fact.key))].map((fact) => fact.stopWords ?? fact.label),
     approvals: [...new Set(approvals), ...steps.flatMap((step) => (step.kind === "ask" ? [`Asks a person: ${step.question}`] : []))],
     replaces: [...new Set(actions.flatMap(({ action }) => action.replaces ?? []))],
-    usage: [most ? `Up to ${most} ${most === 1 ? "message" : "messages"} for each ${RECORD_TYPES[record].label.toLowerCase()}, at your usual rates` : "No messages", ...(ai ? [`AI writes or works on up to ${ai} ${ai === 1 ? "step" : "steps"} for each ${RECORD_TYPES[record].label.toLowerCase()}, charged in credits when it does`] : [])],
+    usage: [
+      ...(most ? [`Up to ${most} ${most === 1 ? "message" : "messages"} ${each}, at your usual rates`] : asked ? [] : ["No messages"]),
+      ...(asked ? [`Dispatch's texts to up to ${asked} ${asked === 1 ? "cleaner" : "cleaners"} ${each}, at your usual rates`] : []),
+      ...(ai ? [`AI writes or works on up to ${ai} ${ai === 1 ? "step" : "steps"} ${each}, charged in credits when it does`] : []),
+    ],
   };
 }
 

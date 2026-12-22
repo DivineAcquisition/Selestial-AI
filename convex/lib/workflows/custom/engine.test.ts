@@ -169,6 +169,8 @@ describe("checks before publishing", () => {
     expect(claimsOf(CALLOUT_COVER)).toEqual(["cover.search", "visit.client_updates"]);
     expect(mostMessages(COMMERCIAL_FOLLOW_UP)).toBe(2);
     expect(publicationOf(CALLOUT_COVER)!.contacts).toEqual(["your cleaners, to offer the visit", "the client"]);
+    // The texts Dispatch sends to cleaners cost money too, so they are named beside the workflow's own message.
+    expect(publicationOf(CALLOUT_COVER)!.usage).toEqual(["Up to 1 message for each call-out, at your usual rates", "Dispatch's texts to up to 5 cleaners for each call-out, at your usual rates"]);
     expect(publicationOf(COMMERCIAL_FOLLOW_UP)).toMatchObject({ contacts: ["the customer"], mostMessages: 2, hours: "9am to 5pm, Monday to Friday, on your company's clock", approvals: ["Follow up on the proposal: above $2,000"] });
   });
 
