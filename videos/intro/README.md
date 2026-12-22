@@ -1,6 +1,6 @@
 # The Selestial intro film
 
-A 64-second launch film, 1920×1080 at 60 fps, with an original score. The finished file is
+A 64-second launch film, 1920×1080 at 60 fps, with a voiceover and an original score. The finished file is
 `dist/selestial-intro.mp4`; `dist/poster.jpg` is its closing frame. Nothing on the site uses it yet.
 
 | Seconds | What happens |
@@ -25,8 +25,11 @@ result and no time saved, for the reasons in `docs/website/00-refresh-audit.md`.
 ```bash
 npm install
 node videos/intro/render.mjs --cues            # the film's sound cues, into build/
-python3 videos/intro/score.py                  # the score (needs numpy)
+pip install numpy kokoro-onnx
+python3 videos/intro/voice.py                  # the voiceover (downloads a 350 MB voice model once)
+python3 videos/intro/score.py                  # the score, with the voiceover mixed in if there is one
 node videos/intro/render.mjs                   # about 7 minutes on 4 cores
+node videos/intro/render.mjs --sound           # or only new sound on the finished film
 node videos/intro/render.mjs --stills 24.6,38  # single frames, to check a change
 ```
 
@@ -37,3 +40,5 @@ Needs ffmpeg and Playwright's Chromium (or set `CHROMIUM_PATH` to another one). 
 - `parts.js` draws the cards and phones; `film.css` styles them with the app's colours.
 - `engine.js` sets every property from the time alone, so any frame can be drawn on its own.
 - `sky.js` is the background; `score.py` is the music and effects, synthesized with no samples to license.
+- `voice.py` holds the voiceover's words and times. The voice is Kokoro's `af_heart`, an open model (Apache 2.0) that runs
+  on your own computer. For a different reader, put a 48 kHz mono recording at `build/voice.wav` instead.

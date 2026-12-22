@@ -3,10 +3,11 @@
  *
  *   node videos/intro/render.mjs                        the film (score.py must have written build/score.wav)
  *   node videos/intro/render.mjs --stills 1,5.5,12      single frames, into build/stills
+ *   node videos/intro/render.mjs --sound                a new score.wav on the finished film, without drawing it again
  *   node videos/intro/render.mjs --cues                 only build/cues.json, which score.py reads
  */
 import { execFileSync, spawn } from "node:child_process";
-import { mkdirSync, rmSync, writeFileSync, existsSync } from "node:fs";
+import { mkdirSync, renameSync, rmSync, writeFileSync, existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { availableParallelism } from "node:os";
 import path from "node:path";
@@ -25,6 +26,18 @@ const FPS = Number(arg("fps", 60));
 const TO_VIDEO = "scale=in_range=pc:out_range=tv:in_color_matrix=bt601:out_color_matrix=bt709,format=yuv444p";
 const BT709 = ["-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv"];
 mkdirSync(build, { recursive: true });
+
+const score = path.join(build, "score.wav");
+const out = path.join(here, "dist", "selestial-intro.mp4");
+const AAC = ["-c:a", "aac", "-b:a", "256k"];
+
+if (process.argv.includes("--sound")) {
+  const next = path.join(build, "with-sound.mp4");
+  execFileSync("ffmpeg", ["-v", "error", "-y", "-i", out, "-i", score, "-map", "0:v", "-map", "1:a", "-c:v", "copy", ...AAC, "-movflags", "+faststart", next], { stdio: "inherit" });
+  renameSync(next, out);
+  console.log(out);
+  process.exit(0);
+}
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--allow-file-access-from-files", "--force-color-profile=srgb"] });
 
@@ -85,13 +98,11 @@ if (process.argv.includes("--cues")) {
   );
   await browser.close();
   writeFileSync(path.join(build, "parts.txt"), parts.map((_, i) => `file 'part-${i}.mkv'`).join("\n"));
-  const score = path.join(build, "score.wav");
   const sound = existsSync(score);
-  const out = path.join(here, "dist", "selestial-intro.mp4");
   mkdirSync(path.dirname(out), { recursive: true });
   execFileSync(
     "ffmpeg",
-    ["-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", path.join(build, "parts.txt"), ...(sound ? ["-i", score] : []), "-pix_fmt", "yuv420p", "-c:v", "libx264", "-preset", "slow", "-crf", String(arg("crf", 17)), "-profile:v", "high", ...BT709, ...(sound ? ["-c:a", "aac", "-b:a", "256k"] : []), "-t", String(duration), "-movflags", "+faststart", out],
+    ["-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", path.join(build, "parts.txt"), ...(sound ? ["-i", score] : []), "-pix_fmt", "yuv420p", "-c:v", "libx264", "-preset", "slow", "-crf", String(arg("crf", 17)), "-profile:v", "high", ...BT709, ...(sound ? AAC : []), "-t", String(duration), "-movflags", "+faststart", out],
     { stdio: "inherit" },
   );
   execFileSync("ffmpeg", ["-v", "error", "-y", "-ss", "62", "-i", out, "-frames:v", "1", "-q:v", "2", path.join(here, "dist", "poster.jpg")]);

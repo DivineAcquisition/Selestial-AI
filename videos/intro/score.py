@@ -347,6 +347,27 @@ mix *= np.minimum(1, (0.24 / np.maximum(level, 0.24)) ** 0.3)
 mix *= ramp(np.arange(N) / SR, ((0, 0), (0.04, 1), (DUR - 1.4, 1), (DUR, 0)))
 mix *= 0.62 / np.percentile(np.abs(mix), 99.5)
 mix = np.where(np.abs(mix) < 0.6, mix, np.sign(mix) * (0.6 + 0.27 * np.tanh((np.abs(mix) - 0.6) / 0.27)))
+voice_file = HERE / "build" / "voice.wav"
+if voice_file.exists():
+    with wave.open(str(voice_file)) as f:
+        voice = np.frombuffer(f.readframes(N), "<i2") / 32768
+    voice = np.pad(voice, (0, N - len(voice)))
+    voice = band(voice, 85) + band(voice, 2800, 9000) * 0.35  # less rumble, more presence
+    loud = np.sqrt(band(voice**2, None, 12, 1).clip(1e-9))
+    voice *= (0.1 / np.maximum(loud, 0.05)) ** 0.35  # evens out the words
+    voice *= 0.23 / np.sqrt(np.mean(voice[loud > 0.03] ** 2))
+    # The music steps back just before each line and returns after it, most where words are understood.
+    talking = np.convolve(loud[::480] > 0.012, np.ones(60), "same") > 0
+    under = np.interp(np.arange(N), np.arange(talking.size) * 480, np.convolve(np.pad(talking.astype(float), 15, "edge"), np.hanning(33)[1:-1] / 16, "valid"))
+    bed = 0.8 * ramp(time[:N], ((0, 1), (9, 1), (10.5, 0.86), (52, 0.86), (56, 0.74), (72, 0.74)))
+    mix = mix * bed * (1 - 0.6 * under) - band(mix * bed, 700, 5000) * (0.17 * under)
+    mix = mix + pan(voice) + reverb(pan(voice), 1.1, 5000)[:, :N] * 0.05
+    # A look-ahead limiter: turns the loudest moments down smoothly instead of clipping them.
+    step = SR // 1000
+    peak = np.abs(mix).max(axis=0)[: N // step * step].reshape(-1, step).max(axis=1)
+    held = np.lib.stride_tricks.sliding_window_view(np.pad(peak, 12, "edge"), 25).max(axis=1)
+    gain = np.convolve(np.pad(np.minimum(1, 1.02 / held), 10, "edge"), np.hanning(23)[1:-1] / 11, "valid")
+    mix *= 1.12 * np.interp(np.arange(N), np.arange(gain.size) * step, gain)
 mix *= 0.75  # about -14 LUFS, where YouTube and the social sites play it back
 with wave.open(str(HERE / "build" / "score.wav"), "wb") as out:
     out.setnchannels(2)
