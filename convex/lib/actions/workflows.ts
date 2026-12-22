@@ -19,6 +19,7 @@ import { COMPLAINT_AUTHORING } from "../../workflowsCare";
 import { RETURN_OFFER_AUTHORING } from "../../workflowsRetention";
 import { APPLICATION_AUTHORING } from "../../workflowsRecruiter";
 import { QUOTE_AUTHORING } from "../../workflowsSales";
+import { runningTestOf, stopTest } from "../../workflowsTests";
 import { memberMayUse, outsideAreaWords } from "../areas";
 import { agentVerdict, verifiedPlan } from "../billing/access";
 import { isFullPlan } from "../billing/catalog";
@@ -108,6 +109,7 @@ async function detail(ctx: ActionCtx, entry: AnyAuthoring) {
     draftVersion: draft?.version ?? 0,
     paused: pauseOf(company, entry.def.key) ? `Paused: ${PLAYBOOK_WORDS}` : null,
     underWay: (await entry.def.inFlight(ctx, company._id)).words,
+    oneSettingTest: await testWords(ctx, company._id, entry),
     reaches: entry.contract.reaches.words,
     live: { revision: live.revision, settings: entry.words(live.settings) },
     draft: draft
@@ -117,6 +119,19 @@ async function detail(ctx: ActionCtx, entry: AnyAuthoring) {
     goodToKnow: notes,
     alwaysStops: entry.contract.stops,
     readiness,
+  };
+}
+
+/** The one-setting test running on this workflow, for chat: what it compares, and the id stopping it needs. */
+async function testWords(ctx: ActionCtx, companyId: Id<"companies">, entry: AnyAuthoring) {
+  const test = await runningTestOf(ctx, companyId, entry.def.key);
+  if (!test) return null;
+  return {
+    testId: test._id,
+    revision: test.revision,
+    compares: `${test.label}: ${test.before} (what is live) against ${test.after} (the change), on half of new work each.`,
+    startedAt: new Date(test.startedAt).toISOString(),
+    control: `An Owner or Manager can stop it here, from its exact preview, or in the Workflows section. Starting a test and making its change the draft are the Owner's, in the Workflows section only.`,
   };
 }
 
@@ -449,8 +464,82 @@ function controlAction(entry: AnyAuthoring, control: Control, catalogAction: str
   });
 }
 
+/** Why the running test can't be stopped now, or the preview of stopping exactly it. Read again before it is carried out. */
+async function stopTestPreview(ctx: ActionCtx, entry: AnyAuthoring, input: Record<string, unknown>): Promise<{ ok: true; preview: ActionPreview; test: Doc<"workflowTests"> } | { ok: false; why: string }> {
+  const test = await runningTestOf(ctx, ctx.company._id, entry.def.key);
+  if (!test) return { ok: false, why: `No one-setting test is running on “${entry.contract.title}”, so there is nothing to stop.` };
+  if (test._id !== input.testId) return { ok: false, why: "The test running now isn't the one you read. Read the workflow again and stop the one it shows." };
+  return {
+    ok: true,
+    test,
+    preview: {
+      summary: `Stop the one-setting test on “${entry.contract.title}”`,
+      lines: [
+        `It compares ${test.label}: ${test.before} (what is live) against ${test.after} (the change).`,
+        `New work follows what is live (revision ${test.revision}) for everyone from the moment you approve.`,
+        "Work already on either side finishes on it, as it started.",
+        "Its results so far are kept with the test. Nothing is published, and the change doesn't become the draft.",
+      ],
+      effects: { becomesPublic: false, sendsMessages: false, spendsMoney: false, affects: [`Which rule new work under “${entry.contract.title}” follows`], irreversible: ["A stopped test can't be restarted; the Owner can start a new one."] },
+      bindsTo: stableHash({ test: test._id, status: test.status }),
+    },
+  };
+}
+
+/**
+ * Stops the workflow's running one-setting test, for Company Chat and that workflow's agent, approved from its exact
+ * preview. Stopping only narrows what runs back to what is live, so it is a chat control; starting a test and making
+ * its change the draft stay Owner-only buttons in the Workflows section (docs/workflows/15-one-setting-tests.md).
+ */
+function stopTestAction(entry: AnyAuthoring, catalogAction: string): AppAction {
+  const title = entry.contract.title;
+  return defineAction({
+    id: `workflows.${entry.name}.stop_test`,
+    tool: `stop_test_${entry.name}`,
+    domain: "workflows",
+    label: `Stopping the test on “${title}”`,
+    description: `Stop the one-setting test running on ${entry.agentName}'s workflow “${title}”: new work follows what is live again, and work already on a side finishes on it. Pass the testId read_workflow returned (oneSettingTest.testId). Approved from its exact preview. Starting a test or making its change the draft can't be done from chat.`,
+    input: { type: "object", properties: { testId: { type: "string", max: 64, description: "The running test's id (read_workflow's oneSettingTest.testId)." } } },
+    minimumRole: "manager",
+    entitlement: entry.contract.agent,
+    ...(entry.area ? { area: entry.area } : {}),
+    agents: [entry.contract.agent],
+    catalogAction,
+    companyChat: true,
+    connections: [],
+    risk: "live",
+    approval: "exact_preview",
+    idempotency: "request_and_input",
+    reversal: "The Owner can start a new test of the same change in the Workflows section.",
+    scope: () => entry.name,
+    revision: async (ctx) => {
+      const test = await runningTestOf(ctx, ctx.company._id, entry.def.key);
+      return stableHash({ test: test?._id ?? null });
+    },
+    preview: async (ctx, input) => {
+      const checked = await stopTestPreview(ctx, entry, input);
+      return checked.ok ? { ok: true, preview: checked.preview } : checked;
+    },
+    execute: async (ctx, input) => {
+      const checked = await stopTestPreview(ctx, entry, input);
+      if (!checked.ok) return { ok: false, why: checked.why };
+      try {
+        await stopTest(ctx, checked.test, ctx.member._id);
+      } catch (error) {
+        return { ok: false, why: errorWords(error, "The test could not be stopped.") };
+      }
+      return { ok: true, summary: `Stopped the test on “${title}”`, data: { workflow: entry.name, title, next: "New work follows what is live. The results so far stay on the Workflows section's Test one change panel." }, link: { href: entry.href, label: `Open ${entry.agentName}'s Workflows` } };
+    },
+    verify: async (ctx, input) => {
+      const test = await ctx.db.get(input.testId as Id<"workflowTests">);
+      const ok = test !== null && test.status === "ended";
+      return { ok, detail: ok ? "The test reads as ended." : "The test still reads as running." };
+    },
+  });
+}
+
 const CONTROLS: readonly Control[] = ["publish", "pause", "resume", "delete"];
-const controlsOf = (entry: AnyAuthoring, catalogAction: string) => CONTROLS.map((control) => controlAction(entry, control, catalogAction));
+const controlsOf = (entry: AnyAuthoring, catalogAction: string) => [...CONTROLS.map((control) => controlAction(entry, control, catalogAction)), stopTestAction(entry, catalogAction)];
 
 export const DRAFT_CALLOUT_COVER = editAction(CALLOUT_AUTHORING, "dispatch.configure");
 export const DRAFT_QUOTE_FOLLOW_UP = editAction(QUOTE_AUTHORING, "sales.configure");

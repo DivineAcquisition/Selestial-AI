@@ -38,7 +38,7 @@ export async function afterApplicantMessage(ctx: MutationCtx, message: Doc<"mess
       // later revision changes them; or none, and the Playbook's apply (lib/recruiter/reminderRule.ts).
       if (!application.invitedAt) {
         const company = await ctx.db.get(application.companyId);
-        const pin = company ? reminderPinFor(company) : undefined;
+        const pin = company ? reminderPinFor(company, application._id) : undefined;
         if (pin) await ctx.db.patch(application._id, { reminderRule: pin });
       }
     }

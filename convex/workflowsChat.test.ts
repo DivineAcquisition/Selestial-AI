@@ -356,6 +356,46 @@ describe("Workflows from an agent's chat, and why a follow-up didn't go", () => 
     expect(screen.live.revision).toBe(2);
   });
 
+  it("stops a one-setting test from chat only from its approved preview, and never starts or promotes one", async () => {
+    const s = await setup();
+    const view = () => s.as.query(api.workflowsSales.quoteFollowUp, { companyId: s.companyId });
+    const staff = person("staff-ada");
+    await staffWith(s.t, staff, []);
+    await s.t.withIdentity(staff).mutation(api.workflows.setEnabled, { companyId: s.companyId, enabled: true });
+    // Revision 1 is live; the draft changes one setting, and the Owner starts its test on the Workflows screen.
+    const first = await s.as.mutation(api.workflowsSales.saveDraft, { companyId: s.companyId, settings: { ...(await view()).live.settings, ...RESIDENTIAL } as never, expectedVersion: null });
+    await s.as.mutation(api.workflowsSales.testRun, { companyId: s.companyId, draftVersion: first.version });
+    await s.as.mutation(api.workflowsSales.publish, { companyId: s.companyId, draftVersion: first.version });
+    const live = (await view()).live.settings;
+    const change = await s.as.mutation(api.workflowsSales.saveDraft, { companyId: s.companyId, settings: { ...live, steps: [{ wait: 2, unit: "business_days" }, { wait: 3, unit: "days" }] } as never, expectedVersion: null });
+    await s.as.mutation(api.workflowsSales.testRun, { companyId: s.companyId, draftVersion: change.version });
+    const { testId } = await s.as.mutation(api.workflowsTests.start, { companyId: s.companyId, workflow: "quote_follow_up", draftVersion: change.version, expectedRevision: 1 });
+
+    // Reading the workflow names the running test and that stopping is the only test control here.
+    const read = await s.call(s.manager, "read_workflow", { workflow: "quote_follow_up" });
+    expect(read.data.oneSettingTest).toMatchObject({ testId, revision: 1 });
+    expect(mockChat.seen.at(-1)?.tools).toEqual(expect.arrayContaining(["stop_test_quote_follow_up"]));
+    expect(mockChat.seen.at(-1)?.tools.some((name) => /^(start|promote)_test/.test(name))).toBe(false);
+
+    // A test id that isn't the running one is refused; the right one waits for approval and changes nothing until then.
+    expect((await s.call(s.manager, "stop_test_quote_follow_up", { testId: "not-the-test" })).status).toBe("refused");
+    const stop = await s.call(s.manager, "stop_test_quote_follow_up", { testId });
+    expect(stop.status).toBe("awaiting_approval");
+    expect((await s.t.run((ctx) => ctx.db.get(testId)))!.status).toBe("running");
+    await s.manager.mutation(api.chat.decideStep, { companyId: s.companyId, stepId: stop.id, approve: true });
+    await settle(s.t);
+    expect((await s.t.run((ctx) => ctx.db.get(stop.id)))!.status).toBe("done");
+    const ended = (await s.t.run((ctx) => ctx.db.get(testId)))!;
+    expect(ended).toMatchObject({ status: "ended", endReason: "stopped" });
+    expect(ended.promotedAt).toBeUndefined();
+    // New work follows what is live again, and nothing was published or drafted by stopping.
+    expect((await s.t.run(async (ctx) => (await ctx.db.get(s.companyId))!)).workflowTests).toBeUndefined();
+    const after = await view();
+    expect(after.live.revision).toBe(1);
+    expect(after.draft?.version).toBe(change.version);
+    expect((await s.call(s.manager, "stop_test_quote_follow_up", { testId })).summary).toMatch(/^No one-setting test is running/);
+  });
+
   it("explains why Sales didn't send a customer's reminder, from the records, with the rule and a link", async () => {
     const s = await salesCompany();
     const staff = person("staff-ada");
