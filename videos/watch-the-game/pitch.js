@@ -69,7 +69,7 @@
         const f = ph + (m > 0 ? 0 : Math.PI); let hip = .82 * run * Math.sin(f), knee = run * (.32 + 1.15 * Math.max(0, Math.cos(f))) + .04;
         if (kick && m > 0) { const q = kick < .45 ? lerp(0, -1, kick / .45) : kick < .7 ? lerp(-1, 1.25, (kick - .45) / .25) : lerp(1.25, .1, (kick - .7) / .3); hip = q; knee = kick < .45 ? 1.2 * kick / .45 : Math.max(0, 1.2 - (kick - .45) * 8); }
         const h = [m * .085, .6, 0], n = [m * .1, .6 - .29 * Math.cos(hip), .29 * Math.sin(hip)], s = hip - knee, e = [m * .1, n[1] - .29 * Math.cos(s), n[2] + .29 * Math.sin(s)], toe = s + .55 * run, half = [lerp(h[0], n[0], .72), lerp(h[1], n[1], .72), lerp(h[2], n[2], .72)], sk = [lerp(n[0], e[0], .32), lerp(n[1], e[1], .32), lerp(n[2], e[2], .32)];
-        add(n, () => { limb(h, n, .115, p.skin); limb(n, e, .1, p.skin); limb(sk, e, .112, soc); limb([e[0], e[1] - .02, e[2] - .02], [e[0], e[1] - .03 + .12 * Math.sin(toe) * .6, e[2] + .13], .1, p.kit ? rgb("#1f1147") : rgb("#ffffff")); limb([h[0], .61, 0], half, .165, kit.shorts); }, .02);
+        add(n, () => { limb(h, n, .115, p.skin); limb(n, e, .1, p.skin); limb(sk, e, .112, soc); limb([e[0], e[1] - .02, e[2] - .02], [e[0], e[1] - .03 + .12 * Math.sin(toe) * .6, e[2] + .13], .1, p.kit ? rgb("#1f1147") : rgb("#ffffff")); limb([h[0], .61, 0], half, .165, kit.shorts); }, 1); // always under the shirt, whatever the stride
       }
       const sh = (m) => [m * .165, 1.0, body(1.0)];
       for (const m of [-1, 1]) { // arms
