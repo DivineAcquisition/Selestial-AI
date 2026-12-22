@@ -2,8 +2,9 @@
 
 A 64-second launch film, 1920×1080 at 60 fps, with a voiceover and an original score. The finished file is
 `dist/selestial-intro.mp4`; `dist/poster.jpg` is its closing frame. `dist/selestial-intro-vertical.mp4` is the same film
-laid out for Reels and TikTok, 1080×1920. `dist/thumbnail.jpg` is the YouTube thumbnail
-and `dist/cover-vertical.jpg` the Reels cover (`node videos/intro/covers.mjs` draws both). Nothing on the site uses them yet.
+laid out for Reels and TikTok, 1080×1920. `dist/covers` has four
+thumbnails for YouTube and the same four for Shorts, Reels and TikTok, made from the film's scenes; `dist/thumbnail.jpg` is
+a fifth, the star alone (`node videos/intro/covers.mjs` draws them all). Nothing on the site uses them yet.
 
 | Seconds | What happens |
 |---|---|
