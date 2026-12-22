@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * The workflow drawn as steps and lines (docs/workflows/14-workspace-build.md, "The editor"), on the AI Elements
+ * The workflow drawn as steps and lines (docs/workflows/16-workspace-build.md, "The editor"), on the AI Elements
  * canvas over React Flow. Loaded the first time someone opens a workflow on a wide screen.
  *
  * - The + on a line or under an open way out adds a step there. A step can also be dragged in from the drawer.

@@ -30,6 +30,16 @@ export const ACTIVATION_WAKE_TYPES = new Set([
 ]);
 
 export async function wakeActivation(ctx: MutationCtx, companyId: Id<"companies">): Promise<void> {
+  // Work the Owner asked for that has no task yet is re-checked too: what blocked it may be what just changed.
+  const latest = await ctx.db
+    .query("activations")
+    .withIndex("by_company_started", (q) => q.eq("companyId", companyId))
+    .order("desc")
+    .first();
+  if (latest && latest.status !== "canceled" && (latest.outstanding ?? []).length > 0) {
+    await ctx.scheduler.runAfter(0, internal.activation.reevaluate, { companyId });
+    return;
+  }
   for (const state of ["waiting_info", "waiting_connection", "paused"] as const) {
     const blocked = await ctx.db
       .query("activationTasks")

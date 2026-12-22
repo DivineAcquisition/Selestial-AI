@@ -1,4 +1,4 @@
-/** The editor's own logic (docs/workflows/14-workspace-build.md, "The editor"): nothing typed is lost, nobody's work is written over, and drawing never changes what runs. */
+/** The editor's own logic (docs/workflows/16-workspace-build.md, "The editor"): nothing typed is lost, nobody's work is written over, and drawing never changes what runs. */
 import { describe, expect, it } from "vitest";
 
 import { checkDefinition } from "../../../../convex/lib/workflows/custom/check";

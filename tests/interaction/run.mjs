@@ -63,7 +63,31 @@ const agents = { "quality:playbook": quality.playbook, "qualityComms:association
 // The sample company has no paid plan, so Marketing's Playbook answers read-only; the checks that save use it with
 // a plan, and ?answers=no-plan gives the sample company's own answer.
 const marketing = answers["marketing:setup"];
-const variants = { "no-plan": { "marketing:setup": marketing } };
+// ?answers=results: a workflow's Results panel over two revisions with enough finished starts to compare, shaped as
+// workflowsResults.results returns it. Synthetic counts only.
+const resultsSample = {
+  ...answers["workflowsResults:results"],
+  revisions: [
+    { revision: 2, starts: 46, open: 4, finished: 30, stopped: 6, unresolved: 6, outcome: { count: 14, of: 36, rate: 14 / 36 }, replies: { count: 19, of: 42, rate: 19 / 42 }, messages: 58, costCents: 87, approval: { medianHours: 5.5, decisions: 52 } },
+    { revision: 1, starts: 51, open: 0, finished: 33, stopped: 8, unresolved: 10, outcome: { count: 7, of: 43, rate: 7 / 43 }, replies: { count: 15, of: 51, rate: 15 / 51 }, messages: 61, costCents: 92, approval: { medianHours: 30, decisions: 55 } },
+  ],
+  comparison: { newer: 2, older: 1, differencePoints: 22.6, low: 3.2, high: 42, clear: true, words: "Came back: 22.6 points higher under revision 2 than under 1 (14 of 36 against 7 of 43). This is what happened while each ran, not proof that the change caused it." },
+  thin: null,
+};
+// ?answers=tests-ready and ?answers=tests-running: the one-setting tests panel, shaped as workflowsTests.state returns
+// it. Synthetic counts only.
+const side = (starts, open, finished, unresolved, stopped, count, of) => ({ revision: 1, starts, open, finished, stopped, unresolved, outcome: { count, of, rate: of >= 20 ? count / of : null }, replies: null, messages: starts, costCents: starts, approval: null });
+const testsBase = { ...answers["workflowsTests:state"], canOwn: true, canStop: true, liveRevision: 1, draftVersion: 3, blocked: null, candidate: null, running: null, past: [] };
+const runningTest = {
+  id: "test-1", revision: 1, label: "Follow-up", before: "One follow-up after 3 days with no answer", after: "One follow-up after 7 days with no answer", status: "running", startedAt: Date.UTC(2026, 11, 1, 15), startedBy: "Owner A", endedAt: null, endWords: null, guardWords: null, promotedAt: null, days: 60,
+  results: { a: side(30, 4, 20, 4, 2, 5, 24), b: side(28, 3, 21, 2, 2, 9, 23), comparison: { newer: 1, older: 1, differencePoints: 18.3, low: -6.1, high: 42.7, clear: false, words: "Came back: no clear difference between the change and what is live yet (9 of 23 against 5 of 24)." }, guard: null, thin: null },
+};
+const variants = {
+  "no-plan": { "marketing:setup": marketing },
+  results: { "workflowsResults:results": resultsSample },
+  "tests-ready": { "workflowsTests:state": { ...testsBase, candidate: { draftVersion: 3, liveRevision: 1, field: "followUpDays", label: "Follow-up", before: "One follow-up after 3 days with no answer", after: "One follow-up after 7 days with no answer" } } },
+  "tests-running": { "workflowsTests:state": { ...testsBase, running: runningTest } },
+};
 // The built-in workflows (docs/workflows/10-all-workflows.md), shaped as workflowsActivity.overview returns it: synthetic records only.
 const AT = Date.UTC(2027, 2, 4, 15);
 const overview = {
@@ -1391,6 +1415,58 @@ await check("retention Workflows canvas: one follow-up at most, and Delete leave
   if (shots) await page.getByRole("region", { name: "Return offers builder" }).screenshot({ path: path.join(shots, "builder-canvas-retention.png") });
 });
 
+await check("workflow Results: counts by revision, a rate only past the sample size, and a comparison that claims no cause", async (page) => {
+  await open(page, "retention", "#workflows");
+  const panel = page.getByRole("region", { name: "Results" }).or(page.locator("section", { has: page.getByRole("heading", { name: "Results", exact: true }) })).first();
+  truthy(await panel.getByText("Nothing has started under a published revision in this window yet.").isVisible(), "an empty workflow says nothing has started");
+  same(await panel.getByRole("list", { name: "Results by revision" }).count(), 0, "no revision rows before anything started");
+
+  await page.goto(`${base}?screen=retention&answers=results#workflows`);
+  const rows = page.getByRole("list", { name: "Results by revision" });
+  await rows.waitFor();
+  same(await rows.getByRole("listitem").count(), 2, "one row per revision");
+  truthy(await rows.getByRole("listitem").first().getByText("39% (14 of 36)").isVisible(), "the newer revision's rate with its counts");
+  truthy(await rows.getByRole("listitem").first().getByText("6 hours, the middle of 52 decisions").isVisible(), "the time to approve");
+  const verdict = page.getByRole("status").filter({ hasText: "Revision 2 against 1" });
+  truthy(await verdict.getByText("Clear difference").isVisible(), "the comparison says it is clear");
+  truthy(await verdict.getByText(/not proof that the change caused it/).isVisible(), "the comparison claims no cause");
+  truthy(await verdict.getByText("The difference could be anywhere from 3.2 to 42 points (95% interval).").isVisible(), "the uncertainty is shown");
+  same((await calls(page)).length, 0, "reading results sends nothing");
+  if (shots) await page.locator("section", { has: page.getByRole("heading", { name: "Results", exact: true }) }).screenshot({ path: path.join(shots, "workflow-results.png") });
+});
+
+await check("workflow tests: the Owner starts a one-setting test from the tested draft only after saying what it does, once", async (page) => {
+  await open(page, "retention", "#workflows");
+  const panel = page.locator("section", { has: page.getByRole("heading", { name: "Test one change", exact: true }) });
+  truthy(await panel.getByText("Workflows aren’t switched on for your company yet, so nothing can be tested on real work.").isVisible(), "why nothing can be tested");
+
+  await page.goto(`${base}?screen=retention&answers=tests-ready#workflows`);
+  await panel.getByText("Ready to test: Follow-up").waitFor();
+  await panel.getByRole("button", { name: "Test it on half of new former customers" }).click();
+  const confirm = panel.getByRole("group", { name: "Start this test" });
+  truthy(await confirm.getByText(/Starting the test approves no message/).isVisible(), "starting says it approves no message");
+  same((await calls(page)).length, 0, "nothing is sent before the Owner confirms");
+  await confirm.getByRole("button", { name: "Start the test" }).click();
+  await settles(async () => await calls(page), [{ name: "workflowsTests:start", args: { companyId: "c", workflow: "return_offers", draftVersion: 3, expectedRevision: 1 } }], "calls after starting the test");
+});
+
+await check("workflow tests: a running test shows both sides, claims nothing unclear, and Stop and Make the draft are sent as asked", async (page) => {
+  await page.goto(`${base}?screen=retention&answers=tests-running#workflows`);
+  const test = page.getByRole("group", { name: "Test of Follow-up" });
+  await test.waitFor();
+  truthy(await test.getByRole("row", { name: /Came back 21% \(5 of 24\) 39% \(9 of 23\)/ }).isVisible(), "the outcome per side");
+  truthy(await test.getByText(/no clear difference between the change and what is live yet/).isVisible(), "an unclear difference is called unclear");
+  await test.getByRole("button", { name: "Stop the test" }).click();
+  await settles(async () => await calls(page), [{ name: "workflowsTests:stop", args: { companyId: "c", workflow: "return_offers", testId: "test-1" } }], "calls after Stop");
+  await test.getByRole("button", { name: "Make the change the draft" }).click();
+  const confirm = page.getByRole("group", { name: "Make the change the draft" });
+  truthy(await confirm.getByText(/Nothing goes live until you test and publish that draft/).isVisible(), "promoting says nothing goes live");
+  await confirm.getByRole("button", { name: "Make it the draft" }).click();
+  await settles(async () => (await calls(page)).map((c) => c.name), ["workflowsTests:stop", "workflowsTests:promote"], "calls after Make it the draft");
+  same((await calls(page))[1].args, { companyId: "c", workflow: "return_offers", testId: "test-1", expectedDraftVersion: 3 }, "the promotion sent");
+  if (shots) await page.locator("section", { has: page.getByRole("heading", { name: "Test one change", exact: true }) }).screenshot({ path: path.join(shots, "workflow-tests.png") });
+});
+
 await check("workflows: a return offer offers Take over, sent as Retention's own control", async (page) => {
   await page.goto(`${base}?screen=workflows&company=new&view=runs`);
   await page.getByRole("heading", { name: "Workflows", exact: true }).waitFor();
@@ -1823,6 +1899,9 @@ await check("leaving: closing the tab with unsaved edits asks the browser to con
   });
   await openLeave(second);
   await second.getByRole("textbox", { name: "Greeting" }).fill("Unsaved words");
+  // The page tells the browser it now has something to confirm a moment after the edit. A close sent in the same instant,
+  // faster than a person can be, sometimes overtook that on a busy machine and closed without asking.
+  await second.waitForTimeout(100);
   await second.close({ runBeforeUnload: true });
   await settles(() => seen, ["beforeunload"], "the browser's own confirmation");
 });

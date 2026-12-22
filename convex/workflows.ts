@@ -17,7 +17,7 @@ import { isInternalCompany } from "./intelligence/internal";
 import { agentMayAct } from "./lib/billing/access";
 import { companyQuery, staffMutation, staffQuery, workflowBuilders, type MemberAccess } from "./lib/builders";
 import { readProfile } from "./lib/compliance/profile";
-import { workflowsOn } from "./lib/dispatch/coverRule";
+import { companySwitchOn, workflowsOn, workflowsStopped } from "./lib/dispatch/coverRule";
 import { notFound, userError } from "./lib/errors";
 import { recordEvent } from "./lib/events";
 import { mayWorkflow } from "./lib/workflows/powers";
@@ -278,7 +278,7 @@ export const staffStatus = staffQuery({
     if (!company) notFound();
     const state = company.workflows;
     const by = state ? await ctx.db.get(state.changedBy) : null;
-    return { enabled: workflowsOn(company), /** Nobody set this company, so it follows the release setting. */ byDefault: state === undefined, changedAt: state?.changedAt ?? null, by: by?.name ?? null, note: state?.note ?? null, liveRevision: company.coverRule?.revision ?? 0 };
+    return { enabled: companySwitchOn(company), platformStopped: workflowsStopped(), /** Nobody set this company, so it follows the release setting. */ byDefault: state === undefined, changedAt: state?.changedAt ?? null, by: by?.name ?? null, note: state?.note ?? null, liveRevision: company.coverRule?.revision ?? 0 };
   },
 });
 

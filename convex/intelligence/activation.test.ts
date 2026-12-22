@@ -35,9 +35,9 @@ describe("runtime activation after onboarding", () => {
     await finish(t, companyId);
     const on = await enabled(t, companyId);
     expect(on).toContain("dispatch");
-    // Prospector is on Operate since its general release; Quality is Expand's.
+    // Prospector is on Operate since its general release, and Quality since December 19, 2026.
     expect(on).toContain("prospector");
-    expect(on).not.toContain("quality");
+    expect(on).toContain("quality");
     const events = await t.run((ctx) => ctx.db.query("events").collect());
     expect(events.filter((row) => row.type === "agent_runtime.settings_changed")).toHaveLength(on.length);
     // Finishing again changes nothing.

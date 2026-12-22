@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * The workflow editor (docs/workflows/14-workspace-build.md, "The editor"): steps on a canvas, what can be added on the
+ * The workflow editor (docs/workflows/16-workspace-build.md, "The editor"): steps on a canvas, what can be added on the
  * left, the chosen step's settings on the right, and Selestial at the foot. On a phone, or by choice, the same steps
  * are a numbered list that does everything the canvas does.
  */

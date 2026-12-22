@@ -75,7 +75,7 @@ the person looks again before acting. Every control is recorded in the company's
 `workflow.deleted`.
 
 The names above are what each role could always do. The Owner can now choose for each person
-([14-workspace-build.md](14-workspace-build.md)).
+([16-workspace-build.md](16-workspace-build.md)).
 
 ## Where it lives
 
@@ -105,6 +105,8 @@ The names above are what each role could always do. The Owner can now choose for
   - the preview lists exactly what changes, and the step runs only after the approval card is approved
     (`lib/chat/steps.ts` re-runs the preview and checks it is unchanged);
   - `read_workflow` reports whether a workflow is paused.
+  - `stop_test_<workflow>` stops a running one-setting test the same way; starting and promoting a test have no
+    chat tool ([15-one-setting-tests.md](15-one-setting-tests.md#from-chat)).
 
 ## Cutting over from the Playbook
 

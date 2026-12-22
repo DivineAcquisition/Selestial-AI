@@ -1,7 +1,7 @@
 /**
  * @vitest-environment edge-runtime
  *
- * A published workflow owns the work it covers (docs/workflows/14-workspace-build.md, "One owner for each action").
+ * A published workflow owns the work it covers (docs/workflows/16-workspace-build.md, "One owner for each action").
  *
  * In production the agent runtime takes events and schedules by default (agents/runtime/takeover.ts), and the older
  * paths stand down for the actions its tools carry out. The other workflow tests run with that default off

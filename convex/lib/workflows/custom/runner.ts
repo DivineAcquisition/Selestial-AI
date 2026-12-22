@@ -1,5 +1,5 @@
 /**
- * Runs a company's own workflows, one record at a time (docs/workflows/14-workspace-build.md, "How a record moves").
+ * Runs a company's own workflows, one record at a time (docs/workflows/16-workspace-build.md, "How a record moves").
  *
  *   start      an event the company's live workflow listens for: `startRuns`, in the same transaction as the event, so
  *              the record is the workflow's before any other path looks at it

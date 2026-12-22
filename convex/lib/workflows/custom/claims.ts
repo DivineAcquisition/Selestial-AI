@@ -1,6 +1,6 @@
 /**
  * Which records a company's own workflows are looking after, for the paths that do the same work by themselves
- * (docs/workflows/14-workspace-build.md, "One owner for each action"). While a workflow has a record's reminders, the
+ * (docs/workflows/16-workspace-build.md, "One owner for each action"). While a workflow has a record's reminders, the
  * Playbook's reminders for that record stand aside, and so do the agent's own tools; every other record is untouched.
  *
  * A finished or stopped run keeps the record: its owner said how many reminders there are, and a person decides what

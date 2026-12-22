@@ -1,5 +1,5 @@
 /**
- * The rows of a company's own workflows (docs/workflows/14-workspace-build.md, "How a record moves"): starting a run when
+ * The rows of a company's own workflows (docs/workflows/16-workspace-build.md, "How a record moves"): starting a run when
  * something happened, keeping what happened to it, and moving it on once an operation is settled. The other half,
  * which does the work, is runner.ts.
  *

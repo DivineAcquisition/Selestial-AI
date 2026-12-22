@@ -1189,7 +1189,7 @@ describe("Prospector · sending from the company's own mailbox", () => {
     expect(await opportunities()).toHaveLength(1);
   });
 
-  // A company's own workflow takes the hand-off (docs/workflows/14-workspace-build.md, "One owner for each action").
+  // A company's own workflow takes the hand-off (docs/workflows/16-workspace-build.md, "One owner for each action").
   const ROUTE = {
     trigger: { key: "prospect_interested" },
     start: "hand",

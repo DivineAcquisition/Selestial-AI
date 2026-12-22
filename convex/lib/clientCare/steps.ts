@@ -236,6 +236,9 @@ async function doChange(ctx: MutationCtx, company: Doc<"companies">, request: Re
     case "relay":
     case "invoice_link":
       return { ok: true, detail: "A message." };
+    case "call":
+      // A person's logged call is history: it is written done and never carried out.
+      return { ok: false, detail: "A logged call is a record; there is nothing to carry out." };
     case "reschedule": {
       const job = p.jobId ? await ctx.db.get(p.jobId) : null;
       if (!job || job.companyId !== company._id || p.startsAt === undefined || p.endsAt === undefined || !p.moveVersion) return { ok: false, detail: "The visit is no longer on record." };

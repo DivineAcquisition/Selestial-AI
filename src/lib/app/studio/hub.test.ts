@@ -1,4 +1,4 @@
-/** The Workflows page's own logic (docs/workflows/14-workspace-build.md, "The page"): one list, filters that keep their place, and controls that say what happens first. */
+/** The Workflows page's own logic (docs/workflows/16-workspace-build.md, "The page"): one list, filters that keep their place, and controls that say what happens first. */
 import { describe, expect, it } from "vitest";
 
 import { startOfLocalDay } from "../../../../convex/lib/time";

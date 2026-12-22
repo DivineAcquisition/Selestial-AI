@@ -1,5 +1,5 @@
 /**
- * Who owns a piece of work a published workflow covers (docs/workflows/14-workspace-build.md, "One owner for each
+ * Who owns a piece of work a published workflow covers (docs/workflows/16-workspace-build.md, "One owner for each
  * action").
  *
  * Each published workflow is carried out by its agent's own path, on the revision the record was started under: the

@@ -246,7 +246,7 @@ export const SHARED_ITEMS: readonly NavItem[] = [
     path: `${APP_ROOT}/workflows`,
     availability: LIVE,
     minimumRole: "manager",
-    accessNote: "Owners and Managers, and anyone the Owner gave a workflow permission. What each person may draft, test, publish or stop is the Owner's choice, checked in Convex (docs/workflows/14-workspace-build.md).",
+    accessNote: "Owners and Managers, and anyone the Owner gave a workflow permission. What each person may draft, test, publish or stop is the Owner's choice, checked in Convex (docs/workflows/16-workspace-build.md).",
   },
 ];
 

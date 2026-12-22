@@ -60,7 +60,7 @@ export function inFlightOf(read: number, pinned: number, noun: { one: string; ma
 export type StoredCase = Doc<"workflowTestRuns">["cases"][number];
 
 /** A row's settings, as the workflow named by its key stores them. Rows are always read by key, so the shape is known. */
-function settingsOf<S>(row: { settings: unknown }): S {
+export function settingsOf<S>(row: { settings: unknown }): S {
   return row.settings as S;
 }
 
@@ -79,7 +79,7 @@ export async function latestRuns(ctx: Ctx, companyId: Id<"companies">, key: Work
     .take(take);
 }
 
-async function memberName(ctx: Ctx, id: Id<"members"> | undefined): Promise<string | null> {
+export async function memberName(ctx: Ctx, id: Id<"members"> | undefined): Promise<string | null> {
   return id ? ((await ctx.db.get(id))?.name ?? null) : null;
 }
 

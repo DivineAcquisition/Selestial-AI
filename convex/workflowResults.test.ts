@@ -11,7 +11,7 @@ import { person, refusal } from "../tests/harness";
 import { studio } from "../tests/workflowHarness";
 import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import { workflowsOn } from "./lib/dispatch/coverRule";
+import { companySwitchOn, workflowsOn } from "./lib/dispatch/coverRule";
 import { RECRUITER_REMINDER } from "./lib/workflows/custom/fixtures";
 import { WRITING_TASK, writingKey } from "./lib/workflows/custom/results";
 
@@ -115,5 +115,17 @@ describe("Releasing workflows to every company", () => {
     expect(workflowsOn({})).toBe(false);
     process.env.WORKFLOWS_DEFAULT = "on";
     expect([workflowsOn({}), workflowsOn(set(true)), workflowsOn(set(false))]).toEqual([true, true, false]);
+  });
+
+  it("is beaten by the platform stop, which leaves the company's own switch as it reads", () => {
+    process.env.WORKFLOWS_DEFAULT = "on";
+    process.env.WORKFLOWS_STOPPED = "on";
+    try {
+      expect([workflowsOn({}), workflowsOn(set(true))]).toEqual([false, false]);
+      expect([companySwitchOn({}), companySwitchOn(set(true)), companySwitchOn(set(false))]).toEqual([true, true, false]);
+    } finally {
+      delete process.env.WORKFLOWS_STOPPED;
+    }
+    expect(workflowsOn({})).toBe(true);
   });
 });

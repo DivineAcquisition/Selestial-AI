@@ -18,7 +18,7 @@ The simulator's full output is [07-plan-simulation.md](07-plan-simulation.md), g
 | Early-user price | `operate_early`, $199 for 12 months, Operate's entitlements plus the Quality bonus (kept for good). |
 | Recruiter-only | `recruiter` and `recruiter_intro` ($29 first month): Recruiter and nothing else. |
 | Approved allowances | Operate 5,000 and Expand 10,000 credits a month (approved November 16, 2026; `docs/billing/README.md`). Recruiter has no approved allowance. |
-| Agents per plan | Operate: Sales, Retention, Recruiter, Dispatch, Marketing, Care, Prospector (**7**). Expand: those plus Quality (**8**). Prospector joined Operate and Expand on December 7, 2026; Team Coordinator was retired. |
+| Agents per plan | Operate: Sales, Retention, Recruiter, Dispatch, Marketing, Quality, Care, Prospector (**8**). Expand: the same eight. Prospector joined Operate and Expand on December 7, 2026; Quality joined Operate on December 19, 2026 (the Owner's decision; Quality's photo readings now count against Operate's margin, not re-simulated); Team Coordinator was retired. |
 
 Discrepancies with the proposal (computed by `auditProposal()` in `convex/lib/billing/proposedPlans.ts`, checked by tests):
 

@@ -49,6 +49,7 @@ import { setupTables } from "./lib/setup/schema";
 import { activationTables } from "./lib/activation/schema";
 import { acquisitionTables } from "./lib/acquisition/schema";
 import { prospectTables } from "./lib/prospects/schema";
+import { sequenceTables } from "./lib/demo/sequence/schema";
 import { growthTables } from "./lib/growth/schema";
 import { configureTables } from "./lib/configure/schema";
 import { operationsTables } from "./lib/operations/schema";
@@ -68,6 +69,7 @@ import { objectiveTables } from "./lib/objectives/schema";
 import { subscriptionTables } from "./lib/subscriptions/schema";
 import { customWorkflowTables } from "./lib/workflows/custom/schema";
 import { workflowKeyValidator, workflowTables } from "./lib/workflows/schema";
+import { testTagValidator } from "./lib/workflows/testTag";
 import { intelligenceTables } from "./intelligence/schema";
 import { learningTables } from "./lib/learning/schema";
 import { highlevelTables } from "./lib/highlevel/schema";
@@ -263,6 +265,8 @@ export const coverRuleValidator = v.object({
    * place was lost, so the whole cover keeps the version it started under. Never set on the company's rule.
    */
   offerMinutes: v.optional(v.number()),
+  /** On a coverage request only: the one-setting test it was assigned to and which side. */
+  test: v.optional(testTagValidator),
 });
 
 export const dispatchPolicyValidator = v.object({
@@ -409,6 +413,8 @@ export default defineSchema({
   // ── Selestial's own prospects: the user-acquisition pipeline (convex/lib/prospects/schema.ts) ─────────
   ...prospectTables,
   ...growthTables,
+  // ── Selestial's own emails and appointment texts around a booked sales call (convex/lib/demo/sequence/schema.ts) ──
+  ...sequenceTables,
   // ── Subscriptions beyond Autumn: release controls, team limits, waitlists (convex/lib/subscriptions/schema.ts) ──
   ...subscriptionTables,
 
@@ -534,6 +540,12 @@ export default defineSchema({
      * already started was ended, and `ended` counts how much; resuming starts new work only. Absent: only paused.
      */
     pausedWorkflows: v.optional(v.array(v.object({ key: workflowKeyValidator, revision: v.number(), at: v.number(), by: v.id("members"), held: v.optional(v.boolean()), stopped: v.optional(v.object({ ended: v.number() })) }))),
+    /**
+     * One-setting tests running now (docs/workflows/15-one-setting-tests.md), at most one per workflow: the test, the
+     * revision it runs against, and the rule its "b" side follows, as JSON in the shape of that workflow's company rule.
+     * Written only by convex/workflowsTests.ts. Ignored once a new revision is published.
+     */
+    workflowTests: v.optional(v.array(v.object({ key: workflowKeyValidator, testId: v.id("workflowTests"), revision: v.number(), rule: v.string() }))),
     recruiter: v.optional(recruiterSettingsValidator),
     /** How the Cleaners workspace works for this company: follow-up rules and who decides personnel requests. */
     cleaners: v.optional(cleanersSettingsValidator),

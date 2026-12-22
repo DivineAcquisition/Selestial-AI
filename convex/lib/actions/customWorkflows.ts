@@ -1,5 +1,5 @@
 /**
- * A company's own workflows, from any chat (docs/workflows/14-workspace-build.md, "AI"): what a workflow can be made
+ * A company's own workflows, from any chat (docs/workflows/16-workspace-build.md, "AI"): what a workflow can be made
  * of, reading one, building or changing one, and stopping one. The workspace, the editor's Ask Selestial bar, Company
  * Chat and all eight agents' chats use these, on the same draft and through the same functions a person's clicks use
  * (lib/workflows/custom/store.ts).

@@ -1,5 +1,5 @@
 /**
- * What a company's own workflows keep (docs/workflows/14-workspace-build.md, "Data").
+ * What a company's own workflows keep (docs/workflows/16-workspace-build.md, "Data").
  *
  *  - customWorkflows           one row per workflow: its name, state and the one editable draft
  *  - customWorkflowRevisions   every published revision, never edited

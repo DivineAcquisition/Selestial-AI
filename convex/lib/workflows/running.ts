@@ -204,8 +204,8 @@ const ENDERS: Record<WorkflowKey, Ender> = {
   "retention.return_offers": async (ctx, company, actor, why) => {
     const rows = await first(ctx.db.query("retentionCases").withIndex("by_company_kind", (q) => q.eq("companyId", company._id).eq("kind", "reactivation")).order("desc"), (row) => row.status !== "closed" && row.returnOfferRule !== undefined && row.returnOfferRule.endedAt === undefined, BATCH);
     for (const row of rows) {
-      const { revision, afterDays, perWeek } = row.returnOfferRule!;
-      await ctx.db.patch(row._id, { returnOfferRule: { revision, afterDays, perWeek, endedAt: Date.now() } });
+      const { revision, afterDays, perWeek, test } = row.returnOfferRule!;
+      await ctx.db.patch(row._id, { returnOfferRule: { revision, afterDays, perWeek, ...(test ? { test } : {}), endedAt: Date.now() } });
       let went = false;
       for (const action of await actionsOf(ctx, row)) {
         if (action.kind !== "return_offer") continue;

@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Workflows (docs/workflows/14-workspace-build.md, "The page"): build one by asking, from scratch or from a template;
+ * Workflows (docs/workflows/16-workspace-build.md, "The page"): build one by asking, from scratch or from a template;
  * find every one the company has; see what each did, record by record; and settle what is waiting on a person. What is
  * being looked at lives in the address, so coming back from the editor lands on the same list.
  */

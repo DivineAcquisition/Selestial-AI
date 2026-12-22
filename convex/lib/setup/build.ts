@@ -31,6 +31,10 @@ const CONFIGURE_FOR: Record<Priority, OutputKind[]> = {
   dispatch: [],
   recruiter: [],
   retention: [],
+  marketing: [],
+  prospector: [],
+  care: [],
+  quality: [],
 };
 
 /** What configuration makes, by the activation template that would otherwise make it too. */
@@ -56,6 +60,10 @@ export function buildSentence(outcome: Priority, plan: BuildPlan, agentWork: str
     retention: "your first Retention review",
     pricing: "your pricing review",
     booking: "the checks your booking form needs to go live",
+    marketing: "your Marketing setup step",
+    prospector: "your Prospector setup step",
+    care: "your Care setup step",
+    quality: "your Quality setup step",
   };
   if (agentWork.length || outcome === "pricing" || outcome === "booking") parts.push(lead[outcome]);
   const list = parts.length <= 1 ? (parts[0] ?? lead[outcome]) : `${parts.slice(0, -1).join(", ")}, and ${parts[parts.length - 1]}`;
@@ -204,6 +212,10 @@ const LEAD: Record<Priority, string[]> = {
   dispatch: ["activation:dispatch.coverage_review", "activation:dispatch.readiness"],
   recruiter: ["activation:recruiter.role_draft", "activation:recruiter.applicant_review"],
   retention: ["activation:retention.review", "activation:retention.care_setup"],
+  marketing: [],
+  prospector: [],
+  care: [],
+  quality: [],
 };
 
 /**

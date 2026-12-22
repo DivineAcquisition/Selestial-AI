@@ -32,8 +32,12 @@ import { AGENT_CATALOG, AGENT_IDS, APPROVED_INCLUDED_CREDITS, AUTUMN, CREDIT_PAC
  * 2026-12-18.2: the rest of the Owner's Scenario B: "recruiter" $49 and 500 credits (was $39 and 650), "recruiter_intro"
  *   $39 and 500 (was $29 and 650), "expand" $699 and 7,500 (was $499 and 10,000). Made with plans.update, like 2026-12-17.1.
  *   Operate keeps 5,000 credits and the early-user price stays $199 (the Owner's decision of December 17, 2026).
+ * 2026-12-20.1: the Owner's decision of December 19, 2026 puts "agent_quality" on "operate" (and so on its Founding Partner
+ *   variant; the early-user variant already listed it), for every Operate company. No price, allowance or other plan
+ *   changes. **Planned only**, like 2026-12-18.1: the app decides access from its own catalog; the Owner makes the live
+ *   Autumn change, through the drift check (docs/billing/09-catalog-process.md).
  */
-export const CATALOG_VERSION = "2026-12-18.2";
+export const CATALOG_VERSION = "2026-12-20.1";
 
 export type PlannedFeature = { id: string; name: string; type: "boolean" | "metered" };
 export type PlannedItem = { featureId: string; included?: number; reset?: "month"; price?: { amount: number; billingUnits: number; interval: "one_off"; billingMethod: "prepaid" } };

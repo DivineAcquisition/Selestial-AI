@@ -1,5 +1,5 @@
 /**
- * Building workflows by asking (docs/workflows/14-workspace-build.md, "AI"). The model is the scripted mock, so each
+ * Building workflows by asking (docs/workflows/16-workspace-build.md, "AI"). The model is the scripted mock, so each
  * test says exactly what it "answers" and checks what Selestial lets that do: one request builds, tests and publishes
  * for someone allowed to; everything else stays a draft and says why; nothing an outsider wrote ever publishes.
  *

@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * The settings of what is selected (docs/workflows/14-workspace-build.md, "The editor"): one step, or, with nothing
+ * The settings of what is selected (docs/workflows/16-workspace-build.md, "The editor"): one step, or, with nothing
  * selected, what starts the workflow and the rules for the whole of it. The panel beside the canvas and the sheet on
  * a phone are the same. Anything that can be drawn on the canvas can also be done here, so nothing needs dragging.
  */

@@ -1,0 +1,23 @@
+Checkbox (unchecked, optional)
+I agree to receive texts from Selestial about this appointment, including reminders and schedule changes. Message frequency varies. Message and data rates may apply. Reply STOP to opt out or HELP for help. Consent is optional.
+(226 characters)
+
+Confirmation
+Selestial: Your call with Malik is confirmed for Thursday, March 4 at 2:00 PM EST. Details are in your email. Reply STOP to opt out.
+(132 characters)
+
+Join, when the campaign allows links
+Selestial: Your call with Malik starts at 2:00 PM EST. Join here: https://meet.google.com/abc-defg-hij Reply STOP to opt out.
+(125 characters)
+
+Join, when it does not and the invite is verified
+Selestial: Your call with Malik starts at 2:00 PM EST. The link is in your calendar invite. Reply STOP to opt out.
+(114 characters)
+
+New time
+Selestial: Your call with Malik has moved to Thursday, March 4 at 2:00 PM EST. Check your updated invite. Reply STOP to opt out.
+(128 characters)
+
+Canceled
+Selestial: Your call with Malik on Thursday, March 4 has been canceled. No more reminders for this booking.
+(107 characters)

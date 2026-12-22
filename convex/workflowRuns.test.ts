@@ -1,7 +1,7 @@
 /**
  * @vitest-environment edge-runtime
  *
- * A company's own workflows through the real functions (docs/workflows/14-workspace-build.md): built and published in
+ * A company's own workflows through the real functions (docs/workflows/16-workspace-build.md): built and published in
  * the studio, started by what really happened, on a clock the test moves. Each agent's own sender, approvals and
  * checks do the work; email and texting are stand-ins, so nothing leaves the test.
  */
@@ -178,6 +178,28 @@ describe("Own workflows: remind an unfinished applicant", () => {
     await later(s.t, 2 * DAY);
     expect(reminders().length).toBeGreaterThanOrEqual(1);
     expect(await s.w.messages()).toHaveLength(0);
+  });
+
+  it("waits under the platform stop, for a record already inside too, and sends nothing twice once it is lifted", async () => {
+    const s = await setup();
+    await s.w.live("Remind applicants", RECRUITER_REMINDER);
+    await s.arrive();
+    process.env.WORKFLOWS_STOPPED = "on";
+    try {
+      await later(s.t, DAY + HOUR);
+      expect(await s.w.messages()).toHaveLength(0);
+      expect((await s.w.runs())[0].status).toBe("active");
+      // The company's own switch is untouched: only the platform stop holds it.
+      expect((await s.t.run(async (ctx) => (await ctx.db.get(s.companyId))!)).workflows?.enabled).toBe(true);
+    } finally {
+      delete process.env.WORKFLOWS_STOPPED;
+    }
+    const during = reminders().length;
+    await later(s.t, 2 * HOUR);
+    expect((await s.w.runs())[0].status).toBe("completed");
+    // One reminder in all: if Recruiter's Playbook sent it during the stop, the workflow sees that and sends none.
+    expect(during + (await s.w.messages()).length).toBe(1);
+    expect(reminders()).toHaveLength(1);
   });
 });
 

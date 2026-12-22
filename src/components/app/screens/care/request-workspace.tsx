@@ -15,10 +15,11 @@ import { useState } from "react";
 import { useCompany } from "@/components/app/company";
 import { Field, FormError, TextArea, useRun } from "@/components/app/form";
 import { useNow } from "@/components/app/use-now";
-import { AlertTriangle, ArrowUpRight, CheckCircle2, Hand, Hourglass, LightningIcon } from "@/components/icons";
+import { AlertTriangle, ArrowUpRight, CheckCircle2, Hand, Hourglass, LightningIcon, Phone } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Sheet, SheetPopup, SheetTitle } from "@/components/ui/sheet";
+import { RadioGroup, Select } from "@/components/ui/selection";
 import { Skeleton } from "@/components/ui/skeleton";
 import { whenLabel } from "@/lib/app/format";
 import { InputNotice } from "@/lib/app/request-error";
@@ -109,6 +110,59 @@ function Steps({ steps, onRetry, busy }: { steps: CareDetail["steps"]; onRetry: 
   );
 }
 
+type CallOutcome = "reached" | "voicemail" | "no_answer";
+const CALL_OUTCOMES = [
+  { value: "reached", label: "Spoke with the client", description: "Counts as a reply, at the time of the call." },
+  { value: "voicemail", label: "Left a voicemail", description: "Kept on the request; not a reply." },
+  { value: "no_answer", label: "No answer", description: "Kept on the request; not a reply." },
+] as const;
+const CALL_WHEN = [
+  { value: "0", label: "Just now" },
+  { value: "10", label: "10 minutes ago" },
+  { value: "30", label: "30 minutes ago" },
+  { value: "60", label: "An hour ago" },
+  { value: "120", label: "2 hours ago" },
+  { value: "240", label: "4 hours ago" },
+] as const;
+
+/** A person logs a phone call they made on this request. Nothing is sent and the request isn't changed. */
+function LogCall({ requestId, onDone }: { requestId: Id<"careRequests">; onDone: () => void }) {
+  const { companyId } = useCompany();
+  const logCall = useMutation(api.clientCare.logCall);
+  const { busy, error, run } = useRun();
+  const [outcome, setOutcome] = useState<CallOutcome | null>(null);
+  const [when, setWhen] = useState<string>("0");
+  const [note, setNote] = useState("");
+  const save = () =>
+    run(async () => {
+      if (!outcome) throw new InputNotice("Choose how the call went.");
+      await logCall({ companyId, requestId, outcome, minutesAgo: Number(when), note: note.trim() || undefined });
+      onDone();
+    });
+  return (
+    <div className="grid gap-3 rounded-xl border border-border bg-card p-3.5">
+      <Field label="How did the call go?" required>
+        <RadioGroup value={outcome} onValueChange={setOutcome} options={CALL_OUTCOMES} density="compact" />
+      </Field>
+      <Field label="When was the call?">
+        <Select value={when} onValueChange={(next) => setWhen(next ?? "0")} options={CALL_WHEN} density="compact" />
+      </Field>
+      <Field label="What was said (optional, the client never sees it)">
+        <TextArea value={note} onChange={(event) => setNote(event.target.value)} rows={2} maxLength={400} />
+      </Field>
+      <FormError message={error} />
+      <div className="flex gap-2">
+        <Button size="sm" loading={busy} onClick={save}>
+          Log the call
+        </Button>
+        <Button size="sm" variant="ghost" onClick={onDone}>
+          Cancel
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 export function RequestWorkspaceBody({ requestId }: { requestId: Id<"careRequests"> }) {
   const { companyId, timezone } = useCompany();
   const now = useNow();
@@ -124,6 +178,7 @@ export function RequestWorkspaceBody({ requestId }: { requestId: Id<"careRequest
   const { busy, error, run } = useRun();
   const [closing, setClosing] = useState<null | "resolve" | "close" | "reopen" | "note">(null);
   const [words, setWords] = useState("");
+  const [calling, setCalling] = useState(false);
 
   if (detail === undefined) {
     return (
@@ -230,7 +285,12 @@ export function RequestWorkspaceBody({ requestId }: { requestId: Id<"careRequest
           <Button size="sm" variant="ghost" onClick={() => setClosing("note")}>
             Add a note
           </Button>
+          <Button size="sm" variant="ghost" aria-expanded={calling} onClick={() => setCalling((open) => !open)}>
+            <Phone className="size-4" aria-hidden />
+            Log a call
+          </Button>
         </div>
+        {calling ? <LogCall requestId={requestId} onDone={() => setCalling(false)} /> : null}
         {closing ? (
           <div className="grid gap-2 rounded-xl border border-border bg-card p-3.5">
             <Field label={prompts[closing]}>

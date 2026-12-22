@@ -1,5 +1,5 @@
 /**
- * Making, changing, testing, publishing and stopping a company's own workflows (docs/workflows/14-workspace-build.md).
+ * Making, changing, testing, publishing and stopping a company's own workflows (docs/workflows/16-workspace-build.md).
  * The screen (convex/workflowStudio.ts) and AI in chat (lib/actions/customWorkflows.ts) call the same functions, so AI
  * meets every check a person does: the draft it changes must be the version it read, a locked step stays locked, a
  * test must pass on exactly what is published, and what publishing takes over is said first.

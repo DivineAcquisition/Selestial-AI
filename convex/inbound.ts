@@ -31,6 +31,7 @@ import type { Agent } from "./lib/statuses";
 import { liveTaskByKey, openTask, setTaskState } from "./lib/taskState";
 import { ensureConversation } from "./lib/quo/route";
 import { platformNumbers } from "./lib/platform/senders";
+import { receiveDemoSms } from "./lib/demo/sequence/inbound";
 import { receiveGrowthSms } from "./lib/growth/inbound";
 import { answerNoReply } from "./platformSms";
 import { receive as careReceive } from "./lib/clientCare/intake";
@@ -87,7 +88,7 @@ async function reply(ctx: MutationCtx, companyId: Id<"companies">, to: string, b
   return queueReply(ctx, { companyId, to, body, reply: kind, dedupeKey });
 }
 
-type InboundResult = { kind: InboundKind | "unknown_number" | "bad_number" | "duplicate" | "platform_number" | "growth_number"; replied: boolean };
+type InboundResult = { kind: InboundKind | "unknown_number" | "bad_number" | "duplicate" | "platform_number" | "growth_number" | "demo_number"; replied: boolean };
 
 export const sms = internalMutation({
   args: { to: v.string(), from: v.string(), body: v.string(), receivedAt: v.number() },
@@ -99,7 +100,7 @@ export const sms = internalMutation({
  * so a STOP is not confirmed twice and a reply does not open two tasks.
  */
 export const telnyx = internalMutation({
-  args: { eventId: v.string(), to: v.string(), from: v.string(), body: v.string(), receivedAt: v.number(), providerMessageId: v.optional(v.string()), parts: v.optional(v.number()), media: v.optional(v.number()), mediaItems: v.optional(v.array(v.object({ url: v.string(), contentType: v.string(), size: v.union(v.number(), v.null()) }))), autoresponseType: v.optional(v.union(v.literal("stop"), v.literal("start"), v.literal("help"))) },
+  args: { eventId: v.string(), to: v.string(), from: v.string(), body: v.string(), receivedAt: v.number(), providerMessageId: v.optional(v.string()), parts: v.optional(v.number()), media: v.optional(v.number()), mediaItems: v.optional(v.array(v.object({ url: v.string(), contentType: v.string(), size: v.union(v.number(), v.null()) }))), autoresponseType: v.optional(v.union(v.literal("stop"), v.literal("start"), v.literal("help"))), messagingProfileId: v.optional(v.string()) },
   handler: async (ctx, args): Promise<InboundResult> => {
     const seen = await ctx.db
       .query("providerReceipts")
@@ -107,7 +108,7 @@ export const telnyx = internalMutation({
       .first();
     if (seen) return { kind: "duplicate", replied: false };
     await ctx.db.insert("providerReceipts", { provider: "telnyx", eventId: args.eventId, receivedAt: Date.now() });
-    return handleSms(ctx, { to: args.to, from: args.from, body: args.body, receivedAt: args.receivedAt, providerId: `telnyx:${args.eventId}`, billing: { providerMessageId: args.providerMessageId ?? args.eventId, parts: args.parts, mms: (args.media ?? 0) > 0 }, ...(args.mediaItems?.length ? { media: args.mediaItems } : {}), ...(args.autoresponseType ? { answeredBy: args.autoresponseType } : {}) });
+    return handleSms(ctx, { to: args.to, from: args.from, body: args.body, receivedAt: args.receivedAt, providerId: `telnyx:${args.eventId}`, billing: { providerMessageId: args.providerMessageId ?? args.eventId, parts: args.parts, mms: (args.media ?? 0) > 0 }, ...(args.mediaItems?.length ? { media: args.mediaItems } : {}), ...(args.autoresponseType ? { answeredBy: args.autoresponseType } : {}), ...(args.messagingProfileId ? { profileId: args.messagingProfileId } : {}) });
   },
 });
 
@@ -132,6 +133,8 @@ export type ReceiveSms = {
   media?: InboundMedia[];
   /** The provider already answered this STOP, START or HELP itself (Telnyx `autoresponse_type`). Its state is still recorded here. */
   answeredBy?: "stop" | "help" | "start";
+  /** The Telnyx messaging profile it arrived on. */
+  profileId?: string;
 };
 
 /** A text to the company, from either provider. The same handling, whichever carried it. */
@@ -145,6 +148,9 @@ async function handleSms(ctx: MutationCtx, args: ReceiveSms): Promise<InboundRes
     // A text to Selestial's acquisition number is Selestial's own Growth conversation (lib/growth/inbound.ts): never a
     // company's, never charged to a company's balance. Checked only when no trusted connection named a company.
     if (to && !args.companyId && !args.highlevel && !args.quo) {
+      // The number for appointment texts about Selestial's own sales calls (lib/demo/sequence/inbound.ts).
+      const demo = await receiveDemoSms(ctx, { to, from: args.from, body: args.body, receivedAt: args.receivedAt, providerId: args.providerId, profileId: args.profileId, keyword: args.answeredBy ?? classify(args.body), answered: args.answeredBy !== undefined });
+      if (demo) return demo;
       const growth = await receiveGrowthSms(ctx, { to, from: args.from, body: args.body, receivedAt: args.receivedAt, providerId: args.providerId, keyword: args.answeredBy ?? classify(args.body), media: args.billing?.mms ? 1 : 0 });
       if (growth) return growth;
     }

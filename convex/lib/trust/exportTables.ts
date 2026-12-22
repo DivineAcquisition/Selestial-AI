@@ -109,6 +109,7 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   { table: "customWorkflowRuns", index: "by_company_started" },
   { table: "customWorkflowSteps", index: "by_company" },
   { table: "workflowTestRuns", index: "by_company_key_at" },
+  { table: "workflowTests", index: "by_company_key_started" },
   { table: "recruiterOnboardings", index: "by_company" },
   { table: "applicants", index: "by_company_email" },
   { table: "applications", index: "by_company_stage" },

@@ -517,7 +517,7 @@ async function complaint(ctx: Ctx, w: W) {
     return ask(ctx, w, "which_visit", "Which visit was this?", options, compose(w.voice, `I'm sorry to hear that. Which visit was it? ${numbered(options)}.`));
   }
   // The owner's published update schedule ("Handle a client's complaint"), pinned on the request; otherwise Care's Playbook.
-  const rule = complaintPinFor(company);
+  const rule = complaintPinFor(company, request._id);
   const playbook = playbookComplaint(company);
   const promise = w.now + (serious ? (rule?.seriousHours ?? playbook.seriousHours) : (rule?.waits[0] ?? playbook.waits[0])) * HOUR;
   const fresh = await moveRequest(ctx, request, {

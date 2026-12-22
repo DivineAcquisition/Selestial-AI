@@ -156,6 +156,7 @@ Code: `convex/lib/workflows/custom/results.ts`.
 
 | Switch | Where | What it does |
 | --- | --- | --- |
+| `WORKFLOWS_STOPPED` | Convex environment | `on` stops every company's workflows at their next step, built-in and their own. Wins over everything below ([14](14-results-and-rollout.md#switches-and-stops)) |
 | Workflows for one company | Staff console, admin, with a reason | On or off for that company. Wins over the setting below |
 | `WORKFLOWS_DEFAULT` | Convex environment | `on` releases Workflows to every company nobody has set. Unset or anything else: off, as today |
 | Expand | The plan | Needed to publish and run a company's own workflows |
@@ -166,10 +167,10 @@ set `WORKFLOWS_DEFAULT=on`. Releasing alone changes nothing for a company that h
 One thing to know first: a company that published a built-in workflow while its switch was never set doesn't exist,
 because publishing needs the switch. So the setting can't wake up an old rule.
 
-**To roll back:** switch the company off, or remove `WORKFLOWS_DEFAULT`. New work follows the Playbooks at once, and a
+**To roll back:** set `WORKFLOWS_STOPPED=on` for everyone, or switch one company off, or remove `WORKFLOWS_DEFAULT`. New work follows the Playbooks at once, and a
 message from a workflow is refused at its last check. Drafts, versions and history stay.
 
-**To roll back the code:** the older schema doesn't know the new optional fields. Before pushing it, resume or clear
+**To roll back the code:** set `WORKFLOWS_STOPPED=on` first. The older schema doesn't know the new optional fields. Before pushing it, resume or clear
 held and stopped built-in workflows, or the push is refused. The new tables can stay.
 
 ## Risks

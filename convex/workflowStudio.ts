@@ -1,6 +1,6 @@
 /**
  * The company's own workflows: making, changing, testing, publishing and stopping them, and seeing what they did
- * (docs/workflows/14-workspace-build.md). Everything a change has to pass is in lib/workflows/custom/store.ts, which
+ * (docs/workflows/16-workspace-build.md). Everything a change has to pass is in lib/workflows/custom/store.ts, which
  * AI in chat goes through as well; this file is the screens' way in, with who may use each one on every function
  * (lib/workflows/powers.ts, checked by `workflowBuilders`).
  *

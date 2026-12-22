@@ -57,12 +57,30 @@ export function coverRuleOf(company: Pick<Doc<"companies">, "coverRule" | "workf
 export type PinnedRule = CoverRule & { revision: number; offerMinutes?: number };
 
 /**
- * Whether published workflows run for this company. What Selestial staff set for the company always wins; a company
- * nobody has set follows WORKFLOWS_DEFAULT ("on" releases them to everyone, anything else keeps them off). On with
- * nothing published changes nothing: every agent follows its Playbook.
+ * The platform stop (docs/workflows/14-results-and-rollout.md): the deployment setting WORKFLOWS_STOPPED=on halts every
+ * published workflow for every company at its next step, the same as switching each company off, without touching a
+ * company's own switch, drafts or revisions. Unset it and each company is as its own switch says.
+ */
+export function workflowsStopped(env: Record<string, string | undefined> = typeof process === "undefined" ? {} : process.env): boolean {
+  const value = env.WORKFLOWS_STOPPED?.trim().toLowerCase();
+  return value === "1" || value === "true" || value === "on";
+}
+
+/**
+ * The company's own switch, leaving the platform stop aside: what the staff console shows and changes. What Selestial
+ * staff set for the company always wins; a company nobody has set follows WORKFLOWS_DEFAULT ("on" releases Workflows to
+ * everyone, anything else keeps them off).
+ */
+export function companySwitchOn(company: Pick<Doc<"companies">, "workflows">): boolean {
+  return company.workflows ? company.workflows.enabled === true : process.env.WORKFLOWS_DEFAULT === "on";
+}
+
+/**
+ * Whether published workflows run for this company, built-in and its own: its switch is on and the platform stop is
+ * off. On with nothing published changes nothing: every agent follows its Playbook.
  */
 export function workflowsOn(company: Pick<Doc<"companies">, "workflows">): boolean {
-  return company.workflows ? company.workflows.enabled === true : process.env.WORKFLOWS_DEFAULT === "on";
+  return companySwitchOn(company) && !workflowsStopped();
 }
 
 /**

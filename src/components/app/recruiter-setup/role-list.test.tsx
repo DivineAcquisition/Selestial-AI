@@ -64,10 +64,27 @@ describe("role list", () => {
     expect(html).toContain(`inputMode="numeric"`);
     // The published role is listed, not offered for editing.
     expect(html.match(/>Role \d+<\/legend>/g)?.length).toBe(1);
+    // It keeps its place in the list above: the draft listed first is Role 1, whatever is published after it.
+    expect(html).toContain(">Role 1</legend>");
     // A failed email can be sent again by the Owner; no pay amount appears anywhere.
     expect(html).toContain("Send the email again");
     expect(html).toContain("The email provider refused it.");
     expect(html).not.toContain("$");
+  });
+
+  it("numbers a draft by its place in the list, after a published role listed before it", () => {
+    data["recruiterRoles:list"] = {
+      revision: 3,
+      owner: true,
+      roles: [
+        role({ key: "daytime", needId: "n2", title: "House Cleaner", status: "open", editable: false, definition: { ...role({}).definition, key: "daytime", title: "House Cleaner" } }),
+        role({}),
+      ],
+      notice: { state: "not_sent_yet", problem: null, canRetry: false, attempt: 0 },
+    };
+    const html = render("owner");
+    expect(html).toContain(">Role 2</legend>");
+    expect(html).not.toContain(">Role 1</legend>");
   });
 
   it("is read-only for a Manager", () => {

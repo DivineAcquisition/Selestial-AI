@@ -299,6 +299,7 @@ export const DELETION_PLAN: readonly TablePlan[] = [
   del("customWorkflows", "Workflows the company made, and their drafts."),
   del("workflowRevisions", "Published workflow revisions: who published what, when, and what it changed."),
   del("workflowTestRuns", "Workflow Test runs: the settings tested and how each fictional case ended."),
+  del("workflowTests", "One-setting tests: the change tried, who started and ended it, and why it ended."),
   del("recruiterOnboardings", "Recruiter's guided setup: answers, milestones and preparation status."),
   del("mailboxConnections", "Connected inboxes, disconnected and revoked first."),
   // Quo (convex/quo.ts): the company's own phone account. What was sent is kept in messages.
@@ -639,6 +640,7 @@ export const COMPANY_TOMBSTONE_CLEARS = [
   "complaintRule",
   "returnOfferRule",
   "pausedWorkflows",
+  "workflowTests",
   "workflows",
   "recruiter",
   "cleaners",

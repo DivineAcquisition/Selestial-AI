@@ -325,7 +325,8 @@ batch changes only what is still there to change.
 **Not covered**: copies held by providers (iClosed, GoHighLevel, Stripe, the email and SMS providers: delete the
 person there too, or a later sync brings them back), rows of an uncommitted import that matched no record, words about
 the person on a record where they are neither the prospect nor a stakeholder, early-access requests, demo and setup
-bookings, help and privacy requests, a company workspace, and backups.
+bookings (the messages, replies, research and text permission around a demo are deleted; the appointment stays), help
+and privacy requests, a company workspace, and backups.
 
 ## Schema
 

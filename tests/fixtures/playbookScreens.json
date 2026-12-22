@@ -4790,6 +4790,36 @@
   "recent": [],
   "revisions": []
  },
+ "workflowsResults:results": {
+  "comparison": null,
+  "definitions": {
+   "cost": "An estimate: messages sent times today's price of one text. Emails and longer texts can cost more.",
+   "dedupe": "One case per former customer; the follow-up is part of the same case.",
+   "outcome": "Came back (a service completed after the offer), out of the offers that finished. Associated with the offer, not proof it caused the return.",
+   "starts": "Former customers Retention prepared an offer for while a revision was live: one per case.",
+   "window": "Offers prepared in the last 90 days."
+  },
+  "outcomeWords": "Came back",
+  "partial": false,
+  "revisions": [],
+  "since": 1796126400001,
+  "thin": "Nothing has started under a published revision in this window yet.",
+  "title": "Invite former customers back",
+  "windowDays": 90
+ },
+ "workflowsTests:state": {
+  "blocked": "Workflows aren’t switched on for your company yet, so nothing can be tested on real work.",
+  "canOwn": true,
+  "canStop": true,
+  "candidate": null,
+  "draftVersion": null,
+  "liveRevision": 0,
+  "maxDays": 60,
+  "outcomeWords": "Came back",
+  "past": [],
+  "running": null,
+  "unit": "former customers"
+ },
  "marketingResearch:list": {
   "agent": {
    "code": "plan",

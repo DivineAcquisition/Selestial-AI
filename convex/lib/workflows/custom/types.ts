@@ -1,5 +1,5 @@
 /**
- * A workflow a company makes itself (docs/workflows/14-workspace-build.md). The five workflows Selestial built each
+ * A workflow a company makes itself (docs/workflows/16-workspace-build.md). The five workflows Selestial built each
  * compile to one setting; these are real paths: steps joined by connections, each step naming one thing Selestial can
  * do (catalog.ts). The same definition is checked (check.ts), tested (simulate.ts) and run (runner.ts), always through
  * the same evaluator (engine.ts), so a test and the live work can't disagree about what comes next.

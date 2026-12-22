@@ -1,5 +1,5 @@
 /**
- * What a workflow did, by version (docs/workflows/14-workspace-build.md, "Results"). Counted from the runs of real
+ * What a workflow did, by version (docs/workflows/16-workspace-build.md, "Results"). Counted from the runs of real
  * records only: a test makes no run, so none can be in here. Pure, except for the two readers at the end.
  *
  * What the words mean, everywhere they are shown:

@@ -81,6 +81,7 @@ describe("the gateway's fetch", () => {
     expect(seen[0].headers.get("cf-aig-skip-cache")).toBe("true");
     expect(seen[0].headers.get("cf-aig-collect-log-payload")).toBe("false");
     expect(seen[0].headers.get("cf-aig-max-attempts")).toBe("1");
+    expect(seen[0].headers.get("cf-aig-no-wholesale")).toBe("true");
     expect(seen[0].headers.get("cf-aig-cache-ttl")).toBeNull();
     expect(seen[0].headers.get("cf-aig-metadata")).toBeNull();
     expect(seen[0].redirect).toBe("error");
