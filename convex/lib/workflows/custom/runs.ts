@@ -24,6 +24,7 @@ import { groupTruth, settle, startState, type Outcome, type Trail } from "./engi
 import { loadRecord, type Loaded } from "./records";
 import { OPEN_RUNS } from "./schema";
 import { type Definition } from "./types";
+import { wakeRunsFor } from "./wake";
 
 /** Names one operation of one run, on the message or task that carries it out: asked for twice, it is done once. */
 export const operationKey = (runId: string, opKey: string): string => `wf:${runId}:${opKey}`;
@@ -252,11 +253,7 @@ export async function noticeCustomWorkflows(ctx: MutationCtx, event: Heard): Pro
   // A run listening for this record looks at it again, once this has been saved.
   const refs = new Set<string>([event.subject.id]);
   for (const [key, value] of Object.entries(event.data ?? {})) if (key.endsWith("Id") && typeof value === "string" && refs.size < 8) refs.add(value);
-  const poked = new Set<Id<"customWorkflowRuns">>();
-  for (const ref of refs) {
-    for (const row of await ctx.db.query("customWorkflowWatches").withIndex("by_company_ref", (q) => q.eq("companyId", event.companyId).eq("ref", ref)).take(50)) poked.add(row.runId);
-  }
-  for (const runId of poked) await ctx.scheduler.runAfter(0, internal.workflowRuns.poke, { runId });
+  await wakeRunsFor(ctx, event.companyId, refs);
 }
 
 // ── What became of the work ────────────────────────────────────────────────────────────────────────

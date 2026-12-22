@@ -25,6 +25,7 @@ import { useCompany } from "../company";
 import { Modal } from "../modal";
 import { useNow } from "../use-now";
 import { FormError, useRun } from "../form";
+import { ViewWorkflows } from "../workflows/view-workflows";
 import { domains } from "./domains";
 import { RecruiterBrief } from "./briefing";
 import { ArtifactFrame, SplitHandle, useSplit, type ArtifactKind } from "./artifact";
@@ -250,6 +251,7 @@ function Desk({ agent, id, root, records }: { records: boolean; agent: Released;
           </LiveStatus>
         </span>
         <div className="ml-auto flex items-center gap-1">
+          <ViewWorkflows agent={agent} variant="ghost" />
           <Button size="sm" variant="ghost" aria-label="Operations" title="Operations" render={<Link href={operations} />}>
             <ListChecks aria-hidden />
             <span className="hidden sm:inline">Operations</span>

@@ -38,6 +38,8 @@ export type RunState = {
   visits: Record<string, number>;
   /** Messages that were handed to the outbox. */
   messages: number;
+  /** Reasons to stop that a step of this same record brought about (catalog `makes`), so they don't end it. */
+  own?: string[];
 };
 
 export const startState = (def: Definition, now: number): RunState => ({ at: def.start, phase: "arrive", arrivedAt: now, since: now, moves: 0, visits: {}, messages: 0 });
@@ -146,11 +148,11 @@ export function stopFacts(def: Definition, record: RecordKind): string[] {
 
 export type StopAnswer = { kind: "clear" } | { kind: "stop"; fact: string; words: string } | { kind: "unknown"; words: string };
 
-export function stopAnswer(def: Definition, record: RecordKind, facts: Facts): StopAnswer {
+export function stopAnswer(def: Definition, record: RecordKind, facts: Facts, own: readonly string[] = []): StopAnswer {
   let unknown: string | null = null;
   for (const key of stopFacts(def, record)) {
     const fact = factOf(record, key);
-    if (!fact) continue;
+    if (!fact || own.includes(key)) continue;
     const known = facts[key];
     if (known === true) return { kind: "stop", fact: key, words: fact.stopWords ?? fact.label };
     if (known === null || known === undefined) unknown ??= fact.label;
@@ -189,7 +191,7 @@ export function advance(def: Definition, record: RecordKind, before: RunState, k
   for (let i = 0; i <= LIMITS.moves; i += 1) {
     // Live, the facts are one reading of the record. A test may say what is true at each step it reaches.
     const facts = typeof known === "function" ? known(stepById(def, state.at)) : known;
-    const stop = stopAnswer(def, record, facts);
+    const stop = stopAnswer(def, record, facts, state.own);
     if (stop.kind === "stop") {
       trail.push({ stepId: state.at, at: now, kind: "stopped", words: stop.words });
       return done({ kind: "stop", fact: stop.fact, words: stop.words });
@@ -301,6 +303,8 @@ export function settle(def: Definition, before: RunState, outcome: Outcome, now:
     if (step.onFailure === "continue") return { state: { ...state, at: step.next }, trail, person: null, ended: null };
     return { state: { ...state, phase: "acting" }, trail, person: step.onFailure === "person" ? outcome.words : null, ended: step.onFailure === "stop" ? outcome.words : null };
   }
+  const makes = step.control === "manual" ? undefined : actionOf(step.action)?.makes;
+  if (makes && !state.own?.includes(makes)) state.own = [...(state.own ?? []), makes];
   state.at = step.next;
   return { state, trail: [{ stepId: step.id, at: now, kind: "arrived", words: outcome.words, exit: "next" }], person: null, ended: null };
 }

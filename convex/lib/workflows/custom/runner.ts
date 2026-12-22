@@ -60,7 +60,7 @@ export async function look(ctx: MutationCtx, runId: Id<"customWorkflowRuns">, ep
   await watch(ctx, run, loaded.watch);
 
   // A reason to stop ends it whatever it was doing, on hold and waiting for a person included.
-  const stop = stopAnswer(def, record, loaded.facts);
+  const stop = stopAnswer(def, record, loaded.facts, run.state.own);
   if (stop.kind === "stop") {
     await note(ctx, run, { stepId: run.state.at, kind: "stopped", words: stop.words, at: now });
     return finish(ctx, run, "stopped", stop.words);
@@ -240,7 +240,7 @@ export async function wrote(ctx: MutationCtx, run: Run, opKey: string, input: { 
   const step = stepById(env.def, run.pending.stepId);
   const action = step?.kind === "action" ? actionOf(step.action) : undefined;
   if (step?.kind !== "action" || !action) return false;
-  const stop = stopAnswer(env.def, env.record, env.loaded.facts);
+  const stop = stopAnswer(env.def, env.record, env.loaded.facts, run.state.own);
   if (stop.kind === "stop") {
     await note(ctx, run, { stepId: step.id, kind: "stopped", words: stop.words, at: env.now });
     await finish(ctx, run, "stopped", stop.words);
@@ -272,7 +272,7 @@ export async function atSend(ctx: MutationCtx, message: Doc<"messages">): Promis
   if (message.reconcile && run) {
     const env = await envOf(ctx, run, Date.now());
     if ("gone" in env) return no("workflow_ended", env.gone);
-    const stop = stopAnswer(env.def, env.record, env.loaded.facts);
+    const stop = stopAnswer(env.def, env.record, env.loaded.facts, run.state.own);
     return stop.kind === "clear" ? { ok: true } : no(STOPPED, stop.words);
   }
   if (!run || !OPEN_RUNS.includes(run.status) || run.pending?.messageId !== message._id) return no("workflow_ended", "The workflow ended before this went out.");
@@ -281,7 +281,7 @@ export async function atSend(ctx: MutationCtx, message: Doc<"messages">): Promis
   if (!workflowsOn(env.company)) return no(ON_HOLD, OFF_WORDS);
   if (run.status === "held" || run.heldAlone || env.workflow.state === "held") return no(ON_HOLD, "The workflow was put on hold before this went out.");
   if (env.workflow.state === "stopped" || env.workflow.state === "deleted") return no("workflow_ended", "The workflow was stopped before this went out.");
-  const stop = stopAnswer(env.def, env.record, env.loaded.facts);
+  const stop = stopAnswer(env.def, env.record, env.loaded.facts, run.state.own);
   if (stop.kind === "stop") return no(STOPPED, stop.words);
   if (stop.kind === "unknown") return no("workflow_unknown", stop.words);
   const amountFact = RECORD_TYPES[env.record].amount;
@@ -383,7 +383,7 @@ export async function decided(ctx: MutationCtx, approval: Doc<"approvals">, deci
     await finish(ctx, run, "stopped", env.gone);
     return say(false, env.gone);
   }
-  const stop = stopAnswer(env.def, env.record, env.loaded.facts);
+  const stop = stopAnswer(env.def, env.record, env.loaded.facts, run.state.own);
   if (stop.kind === "stop") {
     await note(ctx, run, { stepId: run.state.at, kind: "stopped", words: stop.words, at: now, ...evidence });
     await finish(ctx, run, "stopped", stop.words);

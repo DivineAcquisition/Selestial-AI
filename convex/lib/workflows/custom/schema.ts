@@ -47,6 +47,7 @@ export const runStateValidator = v.object({
   moves: v.number(),
   visits: v.record(v.string(), v.number()),
   messages: v.number(),
+  own: v.optional(v.array(v.string())),
 });
 
 /** The one operation a run has handed over and not heard back about. */

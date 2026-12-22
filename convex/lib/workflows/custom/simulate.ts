@@ -139,7 +139,7 @@ function runWorld(def: Definition, record: RecordKind, world: World, env: Env): 
   const pending = [...(world.changes ?? [])].sort((a, b) => a.afterMs - b.afterMs);
   const applyChanges = () => {
     while (pending.length && env.startAt + pending[0].afterMs <= now) setFacts(pending.shift()!.facts);
-    if (stoppedAt === null && [...stopsOf(record, "always").map((fact) => fact.key), ...def.settings.stopWhen].some((key) => base[key] === true)) stoppedAt = now;
+    if (stoppedAt === null && [...stopsOf(record, "always").map((fact) => fact.key), ...def.settings.stopWhen].some((key) => base[key] === true && !state.own?.includes(key))) stoppedAt = now;
   };
   /** Before a scripted step decides, what it needs is made true. */
   const at = (step: Step | undefined): Facts => {
@@ -257,6 +257,8 @@ function runWorld(def: Definition, record: RecordKind, world: World, env: Env): 
     trail.push(...settled.trail);
     if (move.kind === "ask") seen.set(move.step.id, (seen.get(move.step.id) ?? 0) + 1);
     state = settled.state;
+    // What the step itself brings about is true from here on, as it is live.
+    for (const made of state.own ?? []) if (base[made] !== true) setFacts({ [made]: true });
     if (settled.person) return finish("person", settled.person);
     if (settled.ended) return finish("finished", settled.ended);
   }

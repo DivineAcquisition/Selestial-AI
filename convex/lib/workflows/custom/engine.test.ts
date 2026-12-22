@@ -36,6 +36,35 @@ describe("conditions", () => {
   });
 });
 
+describe("stops", () => {
+  it("don't end a workflow for what its own step did, and end it for the same thing done by someone else", () => {
+    const def: Definition = {
+      trigger: { key: "prospect_interested" },
+      start: "hand",
+      steps: [
+        { id: "hand", kind: "action", action: "prospector.hand_to_sales", control: "automatic", next: "call", onFailure: "person" },
+        { id: "call", kind: "action", action: "team.open_task", inputs: { title: "Call them", note: "Today.", due_hours: 8 }, control: "automatic", next: "done", onFailure: "person" },
+        { id: "done", kind: "end", outcome: "done" },
+      ],
+      settings: { stopWhen: [], maxMessages: 0, endAfterDays: 7, again: false },
+    };
+    const facts = { ...ordinaryFacts("prospect"), with_sales: false };
+    const ctx = { now: TUESDAY, timezone: TZ, hours: [] };
+    const first = advance(def, "prospect", startState(def, TUESDAY), facts, ctx);
+    expect(first.move).toMatchObject({ kind: "act", step: { id: "hand" } });
+    const handed = settle(def, first.state, { kind: "done", words: "Handed to Sales." }, TUESDAY);
+    expect(advance(def, "prospect", handed.state, { ...facts, with_sales: true }, ctx).move).toMatchObject({ kind: "act", step: { id: "call" } });
+    // Someone else handed it over first.
+    expect(advance(def, "prospect", startState(def, TUESDAY), { ...facts, with_sales: true }, ctx).move).toMatchObject({ kind: "stop", fact: "with_sales" });
+    // They asked not to be contacted: nothing excuses that.
+    expect(advance(def, "prospect", handed.state, { ...facts, with_sales: true, asked_to_stop: true }, ctx).move).toMatchObject({ kind: "stop", fact: "asked_to_stop" });
+    // The test tells the same story as the live run.
+    const run = testWorkflow(def, "Route interested businesses", { startAt: TUESDAY, timezone: TZ, company: "Alpha Cleaning" });
+    expect(run.passed).toBe(true);
+    expect(run.cases.find((one) => one.kind === "path")!.trail.map((row) => row.stepId)).toEqual(expect.arrayContaining(["hand", "call", "done"]));
+  });
+});
+
 describe("waits", () => {
   it("keeps the clock time over both clock changes, and counts hours exactly", () => {
     // Clocks go forward on March 14, 2027 and back on November 7, 2027.

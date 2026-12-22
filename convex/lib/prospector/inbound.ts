@@ -122,7 +122,7 @@ export async function receiveReply(ctx: MutationCtx, input: Arrival): Promise<Re
     createdAt: now,
   });
   const message = (await ctx.db.get(messageId))!;
-  await recordEvent(ctx, { companyId: sequence.companyId, type: "prospector.reply_received", actor: PROSPECTOR, subject: { table: "prospectorMessages", id: messageId }, data: { category: reading.category, via: input.via } });
+  await recordEvent(ctx, { companyId: sequence.companyId, type: "prospector.reply_received", actor: PROSPECTOR, subject: { table: "prospectorMessages", id: messageId }, data: { category: reading.category, via: input.via, organizationId: org._id } });
 
   // Sales owns the business now: the reply belongs to its conversation. An opt-out or a complaint is honoured on the
   // address Prospector wrote to first, whoever owns the conversation, so suppression never waits on Sales's reading.

@@ -207,6 +207,25 @@ describe("Building workflows by asking", () => {
     expect((await s.rows()).map((one) => [one.name, one.state])).toEqual([["Commercial follow-up", "live"], ["Second", "draft"]]);
   });
 
+  it("keeps the workflow a chat from the Workflows page made, for the person who asked and nobody else", async () => {
+    const s = await setup();
+    const manager = await addMember(s.t, s.as, s.companyId, "manager-a", "manager");
+    mockChat.script = [{ toolCalls: [{ name: "build_workflow", input: COMMERCIAL }] }, { text: "Done." }];
+    const { conversationId } = await s.as.mutation(api.chat.send, { companyId: s.companyId, text: ASK, clientKey: "workflow-key-page", origin: { kind: "workflow" } });
+    await s.settle();
+    const [row] = await s.rows();
+    const id = conversationId as string;
+    expect(await s.as.query(api.workflowStudio.madeIn, { companyId: s.companyId, conversationId: id })).toBe(row._id);
+    // The editor opens the same conversation, and its next question is about this workflow.
+    expect(await s.as.query(api.workflowStudio.assistant, { companyId: s.companyId, workflowId: row._id })).toEqual({ conversationId: id });
+    expect(await manager.query(api.workflowStudio.madeIn, { companyId: s.companyId, conversationId: id })).toBeNull();
+    expect(await manager.query(api.workflowStudio.assistant, { companyId: s.companyId, workflowId: row._id })).toEqual({ conversationId: null });
+    // Another company's page can't be pointed at it.
+    const other = await company(s.t, "owner-b", "Beta Cleaning");
+    expect(await other.as.query(api.workflowStudio.madeIn, { companyId: other.companyId, conversationId: id })).toBeNull();
+    await expect(other.as.query(api.workflowStudio.assistant, { companyId: other.companyId, workflowId: row._id })).rejects.toThrow();
+  });
+
   it("is never a step of a configuration plan", () => {
     const mine = CONFIGURATION_ACTIONS.filter((action) => action.id.startsWith("workflows.custom.") && action.risk !== "read");
     expect(mine.map((action) => action.tool)).toEqual(["build_workflow", "control_workflow"]);

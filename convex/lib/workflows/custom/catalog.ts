@@ -4,7 +4,7 @@
  * of them can offer something another doesn't know.
  *
  * A step can be published only when its action is `supported`: carried out by code that exists, through the same
- * writer that agent already uses, and covered by tests (convex/workflowsCustom*.test.ts). Everything else is listed
+ * writer that agent already uses, and covered by tests (convex/workflowRuns*.test.ts). Everything else is listed
  * with why it can't be used yet, so a person or AI is told instead of guessing. `status` is about Selestial; what
  * this company has connected and allowed is read when it is used (records.ts, effects.ts).
  *
@@ -288,6 +288,8 @@ export type ActionDef = {
    * Playbook's own version of it stands aside while a workflow has it.
    */
   claim?: string;
+  /** A reason to stop that this step itself brings about. It ends every other workflow for the record, not the one that did it. */
+  makes?: string;
   /** What Selestial already does by itself for this, and what happens to it while a workflow has the record. */
   replaces?: string;
   /** What may be charged. Words for the review; the ledger decides (lib/billing). */
@@ -430,6 +432,7 @@ export const ACTIONS: readonly ActionDef[] = [
     permission: "prospector.hand_off",
     inputs: [],
     claim: "prospect.hand_off",
+    makes: "with_sales",
     replaces: "Prospector's own hand-off, which does the same once",
     cost: "none",
     writer: "lib/prospector/handoff.ts handOff",
