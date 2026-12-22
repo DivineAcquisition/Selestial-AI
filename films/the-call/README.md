@@ -8,7 +8,7 @@ takes to get started. The look and the timeline engine follow `films/hand-it-off
 
 - It promises only what the booking page promises: `BOOKING.session` and `BOOK_PAGE` in `src/lib/campaign/ai-team.ts`, and the
   30-minute event in `CAL_COM`. If the call's length, host or topics change, change the ad.
-- It never says "you opened the calendar". Meta doesn't allow ads that imply they know something about the viewer.
+- It never says "you opened the calendar". That would make people feel watched, which is a poor way to ask for a call.
 - Nothing looks like a working control: the card has no buttons, dates or time slots to press.
 - Agents act alone only where the owner allows it, and a discount past the limit always asks first.
 - Everything that has to be read sits between y 268 and y 1248, clear of Facebook's own interface.

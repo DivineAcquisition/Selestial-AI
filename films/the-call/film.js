@@ -1,7 +1,7 @@
 /* "What happens on the call", a 25 s retargeting ad for people who looked at the calendar and didn't book. 1080x1920 at 60 fps.
    Times are seconds on a 120 BPM grid. What it promises is what the booking page promises: BOOKING.session and BOOK_PAGE in
-   src/lib/campaign/ai-team.ts, and the 30-minute event in CAL_COM. It never says "you opened the calendar": Meta bars ads that
-   imply they know something about the viewer. Everything that has to be read sits inside SAFE, clear of Facebook's interface. */
+   src/lib/campaign/ai-team.ts, and the 30-minute event in CAL_COM. It never says "you opened the calendar", which would make
+   people feel watched. Everything that has to be read sits inside SAFE, clear of Facebook's interface. */
 const { set, to, from, hook, val, E: Ez, clamp, lerp } = TL;
 const DURATION = 25, W = 1080, H = 1920, CX = W / 2, SAFE = { l: 65, r: 1015, t: 268, b: 1248 };
 document.body.style.cssText = `width:${W}px;height:${H}px`; document.body.classList.add("reel");
