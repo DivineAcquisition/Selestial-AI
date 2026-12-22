@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * The customer story straight after the hero (src/lib/campaign/ai-team.ts CASE_STUDY). Renders nothing unless the
+ * The customer story straight after the booking section (src/lib/campaign/ai-team.ts CASE_STUDY). Renders nothing unless the
  * story is approved. The testimonial is a 9:16 phone video: shown at its own shape in a narrow column, never
  * stretched to 16:9, and its player loads only when the section comes near the screen.
  */
