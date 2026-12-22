@@ -68,10 +68,10 @@ const COVERS = {
     html: '<div class="t white a">It’s 9 PM.</div><div class="t b">And it’s all<br class="w" /> waiting on you.</div>',
     css: ".b { color: #c3b3ff; }",
     wide: `
-      #phone1 { zoom: 1.27; margin: 14px 0 0 -206px; }
-      #stars { mask-image: linear-gradient(90deg, transparent 1040px, #000 1100px); }
-      .a { left: 104px; top: 262px; font-size: 232px; }
-      .b { left: 116px; top: 556px; font-size: 104px; font-weight: 580; line-height: 1.08; }`,
+      #phone1 { margin-left: 40px; }
+      #stars { mask-image: linear-gradient(90deg, transparent 960px, #000 1040px); }
+      .a { left: 150px; top: 300px; font-size: 204px; }
+      .b { left: 160px; top: 560px; font-size: 90px; font-weight: 580; line-height: 1.1; }`,
     tall: `
       br.w { display: none; }
       #phone1 { margin-top: 150px; }
@@ -92,10 +92,10 @@ const COVERS = {
       .faces img { width: var(--d) !important; height: var(--d) !important; border: 9px solid #fff; box-shadow: 0 34px 60px -26px rgba(58, 38, 176, 0.55); }`,
     wide: `
       br.n { display: none; }
-      .a { top: 172px; font-size: 200px; }
-      .faces { --d: 236px; left: 0; right: 0; top: 486px; }
-      .faces img + img { margin-left: -26px; }
-      .b { top: 816px; font-size: 76px; }`,
+      .a { top: 232px; font-size: 168px; }
+      .faces { --d: 196px; left: 0; right: 0; top: 500px; }
+      .faces img + img { margin-left: -20px; }
+      .b { top: 776px; font-size: 64px; }`,
     tall: `
       .a { top: 280px; font-size: 176px; }
       .faces { --d: 254px; left: 40px; right: 40px; top: 706px; gap: 24px 32px; }
@@ -110,10 +110,10 @@ const COVERS = {
       #stars { display: none; }
       .pill { display: flex; align-items: center; color: #06603f; background: #dcf6e9; border: 5px solid #8fdcbb; font-weight: 660; letter-spacing: -0.045em; line-height: 1; box-shadow: 0 50px 80px -44px rgba(6, 96, 63, 0.5); }`,
     wide: `
-      #offer { zoom: 1.2; margin: 6px 0 0 -330px; }
-      .a { left: 104px; top: 176px; font-size: 206px; }
-      .pill { left: 112px; top: 674px; font-size: 150px; padding: 44px 74px 52px 56px; gap: 34px; border-radius: 60px; }
-      .pill svg { width: 132px; height: 132px; }`,
+      #offer { margin-left: -140px; }
+      .a { left: 150px; top: 232px; font-size: 178px; }
+      .pill { left: 158px; top: 664px; font-size: 122px; padding: 36px 62px 42px 46px; gap: 28px; border-radius: 50px; }
+      .pill svg { width: 108px; height: 108px; }`,
     tall: `
       #offer { zoom: 1.0; margin-top: 90px; }
       .a { width: 100%; text-align: center; top: 270px; font-size: 180px; }
@@ -131,10 +131,10 @@ const COVERS = {
       .ask .card { box-shadow: 0 70px 130px -40px rgba(4, 2, 24, 0.9); }`,
     wide: `
       br.n { display: none; }
-      #stars { transform: translateX(-70px); mask-image: linear-gradient(transparent 330px, #000 400px 830px, transparent 860px); }
-      .a { top: 104px; font-size: 186px; }
-      .ask { left: 50%; top: 340px; transform: translateX(-50%); zoom: 1.12; }
-      .b { top: 874px; font-size: 100px; }`,
+      #stars { transform: translateX(-60px); mask-image: linear-gradient(transparent 380px, #000 440px 780px, transparent 820px); }
+      .a { top: 164px; font-size: 158px; }
+      .ask { left: 50%; top: 402px; transform: translateX(-50%); }
+      .b { top: 848px; font-size: 84px; }`,
     tall: `
       #stars { mask-image: linear-gradient(#000 250px, transparent 300px 830px, #000 880px 1400px, transparent 1440px 1600px, #000 1660px); }
       .a { top: 304px; font-size: 176px; }

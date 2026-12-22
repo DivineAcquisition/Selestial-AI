@@ -7,8 +7,8 @@
     <link rel="stylesheet" href="film.css" />
     <style>
       html { --w: 1280px; --h: 720px; }
-      h1 { position: absolute; left: 88px; top: 180px; font-size: 124px; font-weight: 640; letter-spacing: -0.04em; line-height: 1.02; color: #fff; }
-      p { position: absolute; left: 89px; top: 472px; font-size: 46px; font-weight: 460; letter-spacing: -0.022em; line-height: 1; color: #b9a8ff; }
+      h1 { position: absolute; left: 104px; top: 206px; font-size: 110px; font-weight: 640; letter-spacing: -0.04em; line-height: 1.02; color: #fff; }
+      p { position: absolute; left: 105px; top: 464px; font-size: 41px; font-weight: 460; letter-spacing: -0.022em; line-height: 1; color: #b9a8ff; }
     </style>
   </head>
   <body>
@@ -24,7 +24,7 @@
       const mix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
 
       // The star's middle and height, in the 1280×720 frame.
-      const STAR = { x: 1010, y: 352, h: 560 };
+      const STAR = { x: 1010, y: 354, h: 490 };
 
       const art = document.getElementById("art");
       [art.width, art.height] = [W, H];
