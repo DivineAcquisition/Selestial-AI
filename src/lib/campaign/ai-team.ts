@@ -19,8 +19,13 @@ const INCLUDED_COUNT = COUNT_WORDS[INCLUDED_AGENTS.length] ?? String(INCLUDED_AG
 const BONUS = listNames(BONUS_AGENTS.map(agentDisplayName));
 
 export const AI_TEAM_PATH = "/ai-team";
-/** The booking section every primary button scrolls to. */
+/** The booking section. */
 export const BOOKING_ANCHOR = "book";
+/**
+ * The calendar card inside it, where every booking button lands: below the xl breakpoint the section's words come
+ * first, about a phone screen of them, so landing on the section would leave the calendar out of sight.
+ */
+export const CALENDAR_ANCHOR = `${BOOKING_ANCHOR}-calendar`;
 
 /**
  * Cal.com booking calendar configuration (replaced iClosed December 9, 2026).

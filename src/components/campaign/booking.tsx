@@ -10,7 +10,7 @@
  */
 import { useRef } from "react";
 
-import { BOOKING, BOOKING_ANCHOR, CAL_COM } from "@/lib/campaign/ai-team";
+import { BOOKING, BOOKING_ANCHOR, CAL_COM, CALENDAR_ANCHOR } from "@/lib/campaign/ai-team";
 import { trackCampaign, trackCalendarEngaged } from "@/lib/campaign/analytics";
 import { cn } from "@/lib/utils";
 
@@ -74,8 +74,8 @@ export function CalendarPanel({ heading = BOOKING.calendar.heading, copy = BOOKI
     trackCampaign(state === "ready" ? "ai_team_calendar_shown" : "ai_team_calendar_failed", { provider });
   };
   return (
-    <div className={cn(panel, "p-4 sm:p-6")} data-calendar-provider={provider}>
-      <h2 id={`${BOOKING_ANCHOR}-calendar-title`} tabIndex={-1} className="font-heading text-[22px] leading-tight tracking-tight text-strong outline-none sm:text-[26px]">
+    <div id={CALENDAR_ANCHOR} className={cn(panel, "p-4 sm:p-6")} data-calendar-provider={provider}>
+      <h2 id={`${CALENDAR_ANCHOR}-title`} tabIndex={-1} className="font-heading text-[22px] leading-tight tracking-tight text-strong outline-none sm:text-[26px]">
         {heading}
       </h2>
       <p className="mt-2 text-[15px] leading-relaxed text-muted-foreground">{copy}</p>

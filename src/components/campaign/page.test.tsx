@@ -1,6 +1,6 @@
 /**
  * The access root (/ai-team) and its customer story: the hero keeps the owner's order (qualifier, headline, VSL,
- * subhead, CTA, supporting line, proof strip), every booking button targets the booking section straight after the hero,
+ * subhead, CTA, supporting line, proof strip), every booking button targets the calendar straight after the hero,
  * and the case study shows only while approved and says "using Selestial" only when Selestial is the attribution.
  */
 import { existsSync, writeFileSync } from "node:fs";
@@ -9,7 +9,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { WelcomeVideo } from "@/components/media/welcome-video";
-import { BOOKING_ANCHOR, CASE_STUDY, caseStudyHeadline, CONTROL, HERO, MOVING, QUALIFIERS, WALKTHROUGH, type CaseStudy } from "@/lib/campaign/ai-team";
+import { BOOKING_ANCHOR, CALENDAR_ANCHOR, CASE_STUDY, caseStudyHeadline, CONTROL, HERO, MOVING, QUALIFIERS, WALKTHROUGH, type CaseStudy } from "@/lib/campaign/ai-team";
 import { AI_TEAM_VSL } from "@/lib/demo/video";
 
 import { CaseStudySection } from "./case-study";
@@ -45,13 +45,20 @@ describe("access hero", () => {
     expect(hero).toContain("Map Out My AI Team");
   });
 
-  it("points every booking button at the booking section, which holds the calendar and comes straight after the hero", () => {
+  it("points every booking button at the calendar, in the booking section straight after the hero", () => {
     const hrefs = [...html.matchAll(/<a href="([^"]*)"[^>]*data-cta-position="([^"]+)"/g)].map((m) => m[1]);
     expect(hrefs.length).toBeGreaterThan(2);
-    expect(new Set(hrefs)).toEqual(new Set([`#${BOOKING_ANCHOR}`]));
+    expect(new Set(hrefs)).toEqual(new Set([`#${CALENDAR_ANCHOR}`]));
     expect(afterHero.startsWith(`<section id="${BOOKING_ANCHOR}"`)).toBe(true);
     expect(afterHero.slice(0, afterHero.indexOf("</section>"))).toContain('data-calendar-provider="cal"');
-    expect(html.split(`id="${BOOKING_ANCHOR}"`)).toHaveLength(2);
+    expect(afterHero.slice(0, afterHero.indexOf("</section>"))).toContain(`id="${CALENDAR_ANCHOR}"`);
+    for (const id of [BOOKING_ANCHOR, CALENDAR_ANCHOR]) expect(html.split(`id="${id}"`)).toHaveLength(2);
+  });
+
+  it("closes the page with one more booking button, after the questions", () => {
+    const final = html.indexOf('data-cta-position="final"');
+    expect(final).toBeGreaterThan(html.indexOf('id="questions"'));
+    expect(html.indexOf('data-cta-position="final"', final + 1)).toBe(-1);
   });
 
   it("never names a setup time in days", () => {
