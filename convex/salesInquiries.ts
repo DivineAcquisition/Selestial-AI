@@ -209,6 +209,8 @@ export const overview = companyQuery({
         open: cards.length,
       },
       attention: attention.slice(0, 12),
+      // Reuse the pipeline cards already loaded above. Only the expanded row reads message details.
+      openQuotes: cards.filter((card) => card.stage === "quote_sent").slice(0, 50).map(({ opportunityId, customer, stageWords, followUpAt }) => ({ opportunityId, customer, stageWords, followUpAt })),
       recentBookings,
       recentActions,
       measures: {

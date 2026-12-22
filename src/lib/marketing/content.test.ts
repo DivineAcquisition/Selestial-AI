@@ -102,11 +102,13 @@ describe("pricing", () => {
     expect(publicCopy).not.toMatch(/\d+ (of \d+ )?(places|spots|seats) left|countdown|ends in \d|hurry|only \d+ left/i);
   });
 
-  it("lists exactly the included agents, and the bonus agent apart from them", () => {
+  it("lists exactly the included agents, and no bonus agent while the plan on sale includes them all", () => {
     expect(plan.agents.map((agent) => agent.id)).toEqual([...INCLUDED_AGENTS]);
-    expect([plan.bonus.id]).toEqual([...BONUS_AGENTS]);
-    // The early-user bonus is named where the agents are explained, not in the section lead (which covers every plan).
-    expect(PRICING.faqs[0].a).toContain(AGENT_PROFILES[BONUS_AGENTS[0]].name);
+    // Quality, the only early-user bonus, joined Operate on December 19, 2026: nothing is promised as a bonus.
+    expect(BONUS_AGENTS).toEqual([]);
+    expect(INCLUDED_AGENTS).toContain("quality");
+    expect(plan.bonus).toBeNull();
+    expect(PRICING.faqs[0].a).not.toContain("Early users on the");
   });
 
   it("uses only dollar amounts the catalog has", () => {
@@ -154,15 +156,13 @@ describe("the announcement and the hero label", () => {
     expect(ANNOUNCEMENT.id).toContain(dollars(EARLY_OFFER.monthlyCents));
   });
 
-  it("names the early-user bonus agent and links to its page", () => {
-    expect(BONUS_AGENTS.length).toBeGreaterThan(0);
+  it("shows no early-user bonus badge while the plan on sale includes every bonus agent", () => {
+    expect(BONUS_AGENTS).toEqual([]);
     // The companies named as using Selestial each show their own logo, which is in public/.
     expect(HERO.usedBy.companies.map((company) => company.name)).toEqual(["Bay Area Cleaning Pros", "NovaraCleaning"]);
     for (const company of HERO.usedBy.companies) expect(existsSync(join(process.cwd(), "public", company.logo)), company.logo).toBe(true);
-    expect(HERO.badge.href).toBe(`/agents/${BONUS_AGENTS[0]}`);
-    expect(HERO.badge.text).toContain(AGENT_PROFILES[BONUS_AGENTS[0]].name);
-    expect(HERO.badge.short).toContain(AGENT_PROFILES[BONUS_AGENTS[0]].name);
-    expect(availabilityOf(BONUS_AGENTS[0]).kind).toBe("early_bonus");
+    expect(HERO.badge).toBeNull();
+    expect(availabilityOf("quality").kind).toBe("included");
   });
 
   it("lets the owner choose between two distinct replies, one inside the limit and one at the standard price", () => {

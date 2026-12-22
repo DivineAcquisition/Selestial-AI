@@ -9,6 +9,7 @@ import { recordEvent, type Actor } from "../events";
 import type { CoverageCause } from "../statuses";
 import { coverRuleOf } from "./coverRule";
 import { dispatchPolicy } from "./policy";
+import { applyTest } from "../workflows/tests";
 
 export async function jobCoverageRequests(ctx: QueryCtx | MutationCtx, job: Pick<Doc<"jobs">, "_id" | "companyId">): Promise<Doc<"coverageRequests">[]> {
   return ctx.db
@@ -28,7 +29,10 @@ export async function openCoverageRequest(
   // The owner's callout rule in force now stays with this place until it is covered (convex/lib/dispatch/coverRule.ts).
   const company = await ctx.db.get(job.companyId);
   const live = company ? coverRuleOf(company) : null;
-  const rule = company && live ? { ...live, offerMinutes: dispatchPolicy(company).backupOfferWindowMinutes } : null;
+  // A one-setting test on this workflow assigns this lost place a side (lib/workflows/tests.ts); the "b" side may carry
+  // its own answer window.
+  const tested = company && live ? applyTest(company, "dispatch.callout_cover", live, `${job._id}:${from._id}`) : null;
+  const rule = company && tested ? { ...tested, offerMinutes: tested.offerMinutes ?? dispatchPolicy(company).backupOfferWindowMinutes } : null;
   const requestId = await ctx.db.insert("coverageRequests", {
     companyId: job.companyId,
     jobId: job._id,

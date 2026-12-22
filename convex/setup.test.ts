@@ -13,18 +13,27 @@ import { NOT_ALLOWED, NOT_FOUND } from "./lib/errors";
 import { answeredBy, NO_RECORDS, normalizeStep, pricingPath, progress, stepsFor, toAsk, unanswered, type Known } from "./lib/setup/path";
 
 describe("Company setup", () => {
-  it("offers a Recruiter-only plan hiring alone, and refuses outcomes the plan does not include", async () => {
+  it("offers a Recruiter-only plan every outcome as an upgrade, and builds only what the plan opens", async () => {
     const t = start();
     const { as, companyId } = await company(t, "owner-r", "Roster Cleaning");
-    // Without a verified plan every outcome is still offered.
-    expect((await as.query(api.setup.state, { companyId })).scope).toEqual({ recruiterOnly: false, outcomes: ["sales", "dispatch", "recruiter", "retention", "pricing", "booking"] });
+    // Without a verified plan where none is required (local development and the sandbox), every outcome is open.
+    let scope = (await as.query(api.setup.state, { companyId })).scope;
+    expect(scope.recruiterOnly).toBe(false);
+    expect(scope.outcomes).toEqual(["sales", "pricing", "booking", "recruiter", "dispatch", "retention", "marketing", "prospector", "care", "quality"]);
+    expect(scope.access.every((row) => row.state === "included")).toBe(true);
     // A Sales priority chosen before the plan was known is not built once the plan is Recruiter only.
     const { revision } = await as.mutation(api.setup.save, { companyId, expectedRevision: 0, step: "outcome", priority: "sales" });
     await t.run(async (ctx) => ctx.db.patch(companyId, { plan: "recruiter" }));
-    expect((await as.query(api.setup.state, { companyId })).scope).toEqual({ recruiterOnly: true, outcomes: ["recruiter"] });
-    expect(await refusal(as.mutation(api.setup.build, { companyId, expectedRevision: revision }))).toContain("Recruiter only");
-    expect(await refusal(as.mutation(api.setup.save, { companyId, expectedRevision: revision, step: "outcome", priority: "dispatch" }))).toContain("Recruiter only");
-    await as.mutation(api.setup.save, { companyId, expectedRevision: revision, step: "essentials", priority: "recruiter", secondary: [] });
+    scope = (await as.query(api.setup.state, { companyId })).scope;
+    expect(scope.recruiterOnly).toBe(true);
+    expect(scope.access.find((row) => row.id === "recruiter")?.state).toBe("included");
+    // Every other outcome is an inline upgrade (the Owner's decision of December 19, 2026), named by the plan on sale.
+    for (const row of scope.access.filter((item) => item.id !== "recruiter")) expect(row, row.id).toMatchObject({ state: "upgrade", plan: { id: "operate" } });
+    expect(await refusal(as.mutation(api.setup.build, { companyId, expectedRevision: revision }))).toContain("Sales isn't on your plan yet: it needs Operate");
+    // Choosing it is allowed (it waits for the plan); building it first is not.
+    const saved = await as.mutation(api.setup.save, { companyId, expectedRevision: revision, step: "outcome", priority: "dispatch" });
+    expect(await refusal(as.mutation(api.setup.build, { companyId, expectedRevision: saved.revision }))).toContain("needs Operate");
+    await as.mutation(api.setup.save, { companyId, expectedRevision: saved.revision, step: "essentials", priority: "recruiter", secondary: [] });
     const questions = (await as.query(api.setup.questions, { companyId }))!;
     // Only hiring questions: nothing about pricing, booking or the schedule.
     expect(questions.questions.map((row) => row.id).every((id) => id.startsWith("hiring.") || id.startsWith("workforce."))).toBe(true);
@@ -173,7 +182,8 @@ describe("Company setup", () => {
     expect(toAsk("retention", known({ records: { ...NO_RECORDS, customers: 12 } }))).toEqual([]);
     expect(unanswered("recruiter", known({ records: { ...NO_RECORDS, openRoles: 1 }, facts: { "workforce.arrangement": ["employees"] } }))).toEqual([]);
     // A fact merely found on a website answers nothing: only confirmed facts are passed in as known.
-    expect(unanswered("recruiter", known()).map((question) => question.id)).toEqual(["hiring.now", "workforce.arrangement"]);
+    // Each role chooses its own engagement (never defaulted), and how many openings; the business-wide mix is optional.
+    expect(unanswered("recruiter", known()).map((question) => question.id)).toEqual(["hiring.now", "hiring.openings", "hiring.engagement"]);
     // The stages never change with the outcome, so progress never moves backward.
     expect(stepsFor().map((step) => step.id)).toEqual(["outcome", "essentials", "context", "build", "result"]);
     expect(progress({ step: "q:hiring.now" })).toEqual({ done: 2, total: 5, stage: "context" });

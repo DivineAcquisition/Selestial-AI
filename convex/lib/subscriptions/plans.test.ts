@@ -15,7 +15,7 @@ describe("the commercial catalog reads the billing catalog", () => {
 
   it("counts released agents only, from the agent catalog", () => {
     expect(releasedAgentCount("essentials")).toBe(3);
-    expect(releasedAgentCount("operate")).toBe(7);
+    expect(releasedAgentCount("operate")).toBe(8);
     for (const plan of CORE_PLANS) expect(releasedAgentCount(plan)).toBe(AGENT_IDS.filter((agent) => planIncludesAgent(plan, agent) && agentReleased(agent)).length);
     // Prospector is released on Operate and Expand (the Owner's decision of December 18, 2026): nothing is coming soon.
     expect(comingSoonAgents("essentials")).toEqual([]);
@@ -26,7 +26,7 @@ describe("the commercial catalog reads the billing catalog", () => {
     const essentials = cardHighlights("essentials").map((row) => row.text);
     expect(essentials).toEqual(["3 AI agents", "1,500 monthly AI credits", "Up to 5 active cleaners", "Booking and client management", "Three active objectives"]);
     const operate = cardHighlights("operate").map((row) => row.text);
-    expect(operate).toEqual(["7 AI agents", "5,000 monthly AI credits", "Up to 25 active cleaners", "Cross-agent coordination", "Ten active objectives", "Guided setup"]);
+    expect(operate).toEqual(["8 AI agents", "5,000 monthly AI credits", "Up to 25 active cleaners", "Cross-agent coordination", "Ten active objectives", "Guided setup"]);
     expect(cardHighlights("expand").map((row) => row.text)[0]).toBe(`All ${AGENT_IDS.filter((agent) => planIncludesAgent("expand", agent)).length} AI agents`);
     for (const plan of CORE_PLANS) expect(copy).toContain(APPROVED_INCLUDED_CREDITS[plan].toLocaleString("en-US"));
   });
@@ -70,9 +70,8 @@ describe("the comparison never promises what a server check refuses", () => {
     const byId = Object.fromEntries(rows.map((row) => [row.id, row]));
     // Prospector is on Operate and Expand (the Owner's decision of December 18, 2026), not on Launch.
     expect(byId["agent:prospector"].cells).toEqual({ essentials: { kind: "not_included" }, operate: { kind: "included" }, expand: { kind: "included" } });
-    expect(byId["agent:quality"].cells.essentials).toEqual({ kind: "not_included" });
-    expect(byId["agent:quality"].cells.operate).toEqual({ kind: "not_included", note: "Included for early-user companies" });
-    expect(byId["agent:quality"].cells.expand).toEqual({ kind: "included" });
+    // Quality is on Operate and Expand (the Owner's decision of December 19, 2026), not on Launch.
+    expect(byId["agent:quality"].cells).toEqual({ essentials: { kind: "not_included" }, operate: { kind: "included" }, expand: { kind: "included" } });
     expect(EARLY_BONUS_AGENTS).toContain("quality");
     for (const agent of ["sales", "recruiter", "dispatch"]) expect(Object.values(byId[`agent:${agent}`].cells).every((cell) => cell.kind === "included"), agent).toBe(true);
     for (const agent of ["retention", "customer-care", "marketing"]) expect(byId[`agent:${agent}`].cells).toMatchObject({ essentials: { kind: "not_included" }, operate: { kind: "included" }, expand: { kind: "included" } });

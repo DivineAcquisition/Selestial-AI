@@ -600,7 +600,7 @@ export function Comparison({ catalog, current, canBuy, trialDays, holiday, free,
   }, [canBuy, current, upgrading, chosen, catalog.plans, companyId, change, run]);
   return (
     <Panel title="Plans">
-      <p className="mb-3 text-sm text-muted-foreground">{catalog.plans.length > 1 ? "Your plan, and the plan Selestial offers today." : "One plan, with six agents that work today."}</p>
+      <p className="mb-3 text-sm text-muted-foreground">{catalog.plans.length > 1 ? "Your plan, and the plan Selestial offers today." : `One plan, with ${catalog.agents.filter((row) => row.released && includedIn(row, catalog.plans[0]?.id ?? "operate")).length} agents that work today.`}</p>
       {intentId ? <IntentDialog intentId={intentId} onClose={() => setIntentId(null)} /> : null}
       <div className={catalog.plans.length > 1 ? "grid gap-4 md:grid-cols-2" : "grid max-w-2xl gap-4"}>
         {catalog.plans.map((plan) => {

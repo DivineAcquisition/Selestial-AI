@@ -9,8 +9,10 @@ Discovery base `24bd2750` (main, #341), refreshed to `8eab61e4` (#340 and #328) 
 - [x] Reference briefing, embedded conversation, history, operations and Recruiter application
 - [x] Recruiter journey and responsive visual review
 - [x] Six remaining live agents, gate and feature regression
-- [ ] Type check, lint, tests, browser evidence and isolated production build
-- [ ] Rollout notes and draft PR
+- [x] #342 · Type check, lint, tests, browser evidence and isolated production build
+- [x] Rollout notes and draft PR #342. Approved and released as `fa7a8006`. [Main checks](https://github.com/DivineAcquisition/Selestial-AI/actions/runs/49441051183) and Vercel passed.
+- [x] Follow-up · Expand one record at a time in the other six agents. Reuse existing detail queries. Test closing each detail and editing a prompt without sending.
+- [ ] Follow-up · Check the separate PR and review for release.
 
 ## Preservation ledger
 
@@ -28,3 +30,21 @@ Each former root below moves intact to **Operations** on the same root. This als
 | Prospector · Accounts, Conversations, Activity, Playbook | Coming-soon root and existing notices only. Retired Team Coordinator redirects and links stay separate. | Availability and navigation tests. |
 
 Agent chat uses agentChat.agents, threads/thread, unread/read, openFeed, remove, send/stop, uploadUrl/registerUpload and the existing user-bound runs. Tool wrappers, permission ceilings, person checks, metering, inspection, consent and inline approvals own execution. Company Chat, customer messages and the hiring inbox remain distinct. An agent result can only use the native display types or authorized domain records.
+
+## Verification and rollback
+
+Use the normal review and release pipeline after approval. Keep the additive agentThreads fields and index when rolling back the UI. There is no data migration. Existing threads, role drafts, form versions and approvals stay in their original tables. To temporarily restore the prior behavior for all roots, return the existing operations fragment directly at the AgentWorkspace branch in AgentLockGate. Leave locked record and support handling intact. For one screen, use its existing root with `?view=operations`.
+
+| Surface | Record and owner of state | Review and manual handoff |
+| --- | --- | --- |
+| Recruiter | Thread reference to hiring need and optional form. Recruiter setup owns the selected role, application forms own draft revisions. | Reopen role, edit fields, review again after a revision change, owner publishes. Application forms keeps full editing and version history. Sharing is separate. |
+| Sales | Opportunity ID and quoted amount from the pipeline. | Check the opportunity and quote before choosing recipients and approving outreach in Sales. |
+| Dispatch | Job ID on the board, crew acceptances and pending offers kept separate. | Use the visit and board to check conflicts, assign cleaners or approve an offer. |
+| Retention | Case and customer IDs from recovery and visit history. | Review the customer and recovery case. Use Re-engagement for eligibility, consent and discount controls. |
+| Care | Request ID, promised updates and failed steps. | Open the request for the conversation, reply review and recovery. |
+| Quality | Review ID or case ID and authorized visit evidence. | Inspect evidence, record requirements and decide corrections in the existing review or case. |
+| Marketing | Campaign ID and draft version, content calendar for posts. | Edit campaign versions and creative in the existing screens. The owner controls launch and spend. |
+
+Only the current thread's supported displays move beside chat. Configuration plans retain their answer context inside chat. Data loads through existing permission-checked reads. Missing threads show a recovery message. The shared boundary supports explicit retry. Unsent text and retry keys live in memory for this signed-in member and business. Refresh restores saved conversations and server drafts. Unsent text and pending attachments are not persisted to disk.
+
+Browser evidence uses local fixtures and router stand-ins. Reproduce with `node tests/interaction/run.mjs /tmp/sel-shots`. The before view shows the retained overview via Operations. Browser checks assert the handoff URLs and that editing a prompt does not execute it. Use the domain suites for the destination actions. No live applicant outreach, client messages, bookings, ads, charges or production writes are needed.

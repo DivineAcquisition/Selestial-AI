@@ -103,6 +103,20 @@ describe("Care screens", () => {
     honest(partial + pending + answered);
   });
 
+  it("shows a call a person logged as a step of its own, and offers to log one on any request", () => {
+    detail = sample.details.complaint;
+    const called = html(<RequestWorkspaceBody requestId={"r" as never} />);
+    keep("05-request-called", called);
+    const words = text(called);
+    expect(words).toContain("called: spoke with the client.");
+    expect(words).toContain("Permission: Logged by a person");
+    expect(words).toContain("Apologized. Quality is looking into it.");
+    expect(words).toContain("Log a call");
+    detail = sample.details.answered;
+    expect(text(html(<RequestWorkspaceBody requestId={"r" as never} />))).toContain("Log a call");
+    honest(called);
+  });
+
   it("shows each follow-up's waiting party, promise, next step and whether it runs on its own", () => {
     const page = html(<CareFollowUpsScreen />);
     keep("05-follow-ups", page);

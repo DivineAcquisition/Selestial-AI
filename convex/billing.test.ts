@@ -277,9 +277,10 @@ describe("billing", () => {
       expect(agentVerdict({ plan: "recruiter" }, "marketing")).toMatchObject({ ok: false, block: "plan" });
       // Care is released with its workflows, on every plan (the Owner's decision of November 25, 2026).
       expect(agentVerdict(company, "customer-care")).toEqual({ ok: true });
-      // Quality is released with its workflows, and is part of Expand only: its plan access did not change.
+      // Quality is released with its workflows, and is on Operate and Expand (the Owner's decision of December 19, 2026).
       expect(agentVerdict(company, "quality")).toEqual({ ok: true });
-      expect(agentVerdict({ plan: "operate" }, "quality")).toMatchObject({ ok: false, block: "plan" });
+      expect(agentVerdict({ plan: "operate" }, "quality")).toEqual({ ok: true });
+      expect(agentVerdict({ plan: "essentials" }, "quality")).toMatchObject({ ok: false, block: "plan" });
       // Team Coordinator was retired: it is not an agent any plan names, and its work is in Recruiter and Dispatch, in both plans.
       for (const agent of ["dispatch", "recruiter", "sales", "retention", "customer-care"] as const) expect(agentVerdict(company, agent)).toEqual({ ok: true });
       expect(agentVerdict({ plan: "operate" }, "customer-care")).toEqual({ ok: true });
@@ -362,8 +363,8 @@ describe("billing", () => {
       const preview = (await s.as.query(api.billing.intent, { companyId: s.companyId, intentId }))!.preview!;
       // Nothing Recruiter or Dispatch does is lost on Operate: onboarding and visit coordination are theirs.
       // Care is on Operate too, so moving down loses nothing of it.
-      // Only what the company can use today and Operate leaves out: Quality. Prospector is on Operate too.
-      expect(preview.lostAgents).toEqual(["Quality"]);
+      // Prospector and Quality are on Operate too, so moving down from Expand loses no agent.
+      expect(preview.lostAgents).toEqual([]);
       // Marketing and Creative Studio are on Operate too (December 5, 2026), so moving down loses neither.
       expect(preview.lostFeatures).not.toContain("Creative Studio");
       expect(preview.effectiveAt).toBe(billing.customerFor(`company_${s.companyId}`).periodEnd);
@@ -416,9 +417,10 @@ describe("billing", () => {
       expect(billing.customerFor(`company_${s.companyId}`).purchased).toBe(480);
       const view = await s.as.query(api.billing.planAndUsage, { companyId: s.companyId });
       expect(view.connected && view.account?.credits).toMatchObject({ purchased: { granted: 480, remaining: 480 }, included: { granted: 1000 } });
-      // A top-up adds credits, never an agent.
+      // A top-up adds credits, never an agent: Operate's agents are what the plan gives, and nothing else is added.
       const company = await s.t.run(async (ctx) => (await ctx.db.get(s.companyId))!);
-      expect(agentVerdict(company, "quality")).toMatchObject({ ok: false });
+      expect(company.agentBonuses ?? []).toEqual([]);
+      expect(company.plan).toBe("operate");
     });
 
     it("sell only the approved packs, each at exactly its approved price", async () => {
@@ -935,7 +937,9 @@ describe("billing", () => {
       for (const agent of ["dispatch", "recruiter", "sales", "retention", "marketing"] as const) expect(agentVerdict(company, agent)).toEqual(agentVerdict({ plan: "operate" }, agent));
       expect(company.agentBonuses).toEqual([{ agent: "quality", reason: "early_user", since: row.claimedAt }]);
       expect(agentVerdict(company, "quality")).toEqual({ ok: true });
-      expect(agentVerdict({ plan: "operate" }, "quality")).toMatchObject({ ok: false, block: "plan" });
+      // Operate includes Quality since December 19, 2026; the grant is what keeps it on a plan that doesn't (Launch).
+      expect(agentVerdict({ plan: "essentials", agentBonuses: company.agentBonuses }, "quality")).toEqual({ ok: true });
+      expect(agentVerdict({ plan: "essentials" }, "quality")).toMatchObject({ ok: false, block: "plan" });
       // A bonus still needs an active plan.
       expect(agentVerdict({ plan: undefined, agentBonuses: company.agentBonuses }, "quality")).toMatchObject({ ok: false, block: "plan" });
       // Creative Studio comes with Marketing on Operate (December 5, 2026): no plan refusal.

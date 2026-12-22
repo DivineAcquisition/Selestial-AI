@@ -80,6 +80,11 @@ const SHARED: Record<string, string> = {
   pause_return_offers: "Workflow controls: entitled to the workflow's own agent, checked again by that workflow's own function.",
   resume_return_offers: "Workflow controls: entitled to the workflow's own agent, checked again by that workflow's own function.",
   delete_return_offers: "Workflow controls: entitled to the workflow's own agent, checked again by that workflow's own function.",
+  stop_test_callout_cover: "Workflow controls: stops the workflow's running one-setting test; entitled to the workflow's own agent (lib/actions/workflows.ts).",
+  stop_test_quote_follow_up: "Workflow controls: stops the workflow's running one-setting test; entitled to the workflow's own agent (lib/actions/workflows.ts).",
+  stop_test_application_reminders: "Workflow controls: stops the workflow's running one-setting test; entitled to the workflow's own agent (lib/actions/workflows.ts).",
+  stop_test_complaint_handling: "Workflow controls: stops the workflow's running one-setting test; entitled to the workflow's own agent (lib/actions/workflows.ts).",
+  stop_test_return_offers: "Workflow controls: stops the workflow's running one-setting test; entitled to the workflow's own agent (lib/actions/workflows.ts).",
   prepare_configuration_plan: "A configuration plan; each change it applies is checked by its own function.",
   hand_to_agent: "Opens a chat with the named agent, refused unless the plan includes it (agents/chat/start.ts availability).",
   plan_objective: "Objectives: each objective's steps are limited to the agents on the plan (lib/objectives/plan.ts authorityFor).",
@@ -108,9 +113,8 @@ describe("Company Chat tools are classified", () => {
     const offered = toolsFor("owner", { plan: "essentials" }).map((tool) => tool.name);
     for (const tools of Object.values(lanes)) for (const tool of tools) expect(offered, tool.name).not.toContain(tool.name);
     for (const tools of Object.values(lanes)) for (const tool of tools) expect(specialistBlock({ plan: "essentials" }, tool), tool.name).not.toBeNull();
-    // Operate gets Retention, Care, Marketing and (since its general release) Prospector; Quality stays Expand's.
+    // Operate gets Retention, Care, Marketing, Prospector (since its general release) and Quality (December 19, 2026).
     const operate = toolsFor("owner", { plan: "operate" }).map((tool) => tool.name);
-    for (const tool of [...RETENTION_TOOLS, ...CARE_TOOLS, ...MARKETING_TOOLS, ...PROSPECTOR_TOOLS]) expect(operate, tool.name).toContain(tool.name);
-    for (const tool of QUALITY_TOOLS) expect(operate, tool.name).not.toContain(tool.name);
+    for (const tool of [...RETENTION_TOOLS, ...CARE_TOOLS, ...MARKETING_TOOLS, ...PROSPECTOR_TOOLS, ...QUALITY_TOOLS]) expect(operate, tool.name).toContain(tool.name);
   });
 });

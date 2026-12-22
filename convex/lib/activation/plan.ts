@@ -19,7 +19,18 @@ export const FOCUS: Record<Priority, { words: string; agent: Agent; lead: string
   recruiter: { words: "Hire cleaners", agent: "recruiter", lead: "Recruiter drafts your role and application, and looks for applicants where you've authorized it. Dispatch supplies real coverage needs." },
   dispatch: { words: "Stop chasing cleaners", agent: "dispatch", lead: "Dispatch checks coverage for upcoming appointments and what's missing for cleaners to be offered work." },
   retention: { words: "Keep more customers", agent: "retention", lead: "Retention reviews completed services, recurring plans and open concerns, and prepares your feedback and recovery steps." },
+  // The four outcomes setup records since December 2026. They have no first-work template in this planner yet: setup
+  // resolves each to an explicit "set up in its workspace" step (lib/activation/outcomes.ts), never to queued work.
+  marketing: { words: "Plan a campaign", agent: "marketing", lead: "Marketing prepares a campaign brief and copy for one of your services, for your review. Nothing is launched or posted." },
+  prospector: { words: "Find commercial clients", agent: "prospector", lead: "Prospector saves your commercial targeting strategy and an outreach preview. No list is bought and nothing is sent." },
+  care: { words: "Handle customer requests", agent: "customer-care", lead: "Care drafts answers from your approved policies, and flags what only you can decide." },
+  quality: { words: "Check completed cleans", agent: "quality", lead: "Quality proposes an inspection checklist for each service, for you to adjust. No job is marked approved." },
 };
+
+/** Whether the planner has first-work templates for a priority. The rest are set up in their own workspace. */
+export function plannerCovers(priority: Priority): boolean {
+  return priority !== "marketing" && priority !== "prospector" && priority !== "care" && priority !== "quality";
+}
 
 /** What the plan reads from the company's records. Counted, never estimated. */
 export type Snapshot = {
@@ -34,6 +45,11 @@ export type Snapshot = {
   dispatch: { upcomingJobs: number; uncoveredJobs: number; uncoveredJobIds: string[]; readyCleaners: number; cleanersWithoutAvailability: number; canText: boolean; offerLevel: string };
   retention: { completedJobs: number; activePlans: number; customers: number; openCases: number; guaranteeWritten: boolean; reviewLink: boolean; feedbackAfterFirst: boolean; feedbackLevel: string };
   canEmail: boolean;
+  /**
+   * The first role as the Owner described it in setup (title, openings, how the role is engaged, days, pay), stated answers
+   * only. Absent in older snapshots and fixtures: read as nothing stated.
+   */
+  role?: { title: string | null; openings: number | null; engagement: string | null; days: string[]; pay: string | null; payFrequency: string | null };
 };
 
 export type TemplateId =
@@ -204,10 +220,11 @@ export const TEMPLATES: Record<TemplateId, Template> = {
     estimate: () => NONE,
     // A role already on record is kept as it is. Without one, a mixed or unknown workforce is the Owner's to describe,
     // role by role (lib/recruiter/roleDefinition.ts); saving the roles wakes this (convex/recruiterRoles.ts).
+    // The Owner's choice for this role in setup comes first (roleAsk).
     gate: (s) => {
       if (s.recruiter.openNeedId || s.recruiter.draftNeedId) return null;
-      const known = engagementFromFacts(s.facts.workforce);
-      return "ask" in known ? { state: "waiting_info" as const, statusLine: "Recruiter needs to know who you're hiring.", blocker: { kind: "information" as const, words: known.ask, action: { label: "Describe your roles", href: "/app/agents/recruiter/hiring-setup#roles" } } } : null;
+      const ask = roleAsk(s);
+      return ask ? { state: "waiting_info" as const, statusLine: "Recruiter needs to know who you're hiring.", blocker: { kind: "information" as const, words: ask, action: { label: "Describe your roles", href: "/app/agents/recruiter/hiring-setup#roles" } } } : null;
     },
     queuedLine: "Waiting to draft your role.",
   },
@@ -356,11 +373,21 @@ function wanted(focus: Priority, s: Snapshot): [TemplateId, number][] {
         ["retention.review", 1],
         ["retention.care_setup", 1],
       ];
+    case "marketing":
+    case "prospector":
+    case "care":
+    case "quality":
+      return [];
   }
 }
 
+/** The templates that serve a focus, in order, with their priority: the planner's own list, for resolving outcomes. */
+export function wantedFor(focus: Priority, s: Snapshot): [TemplateId, number][] {
+  return wanted(focus, s);
+}
+
 /** The one task each secondary priority adds, as supporting work: the most useful one for the records there are. */
-function supporting(priority: Priority, s: Snapshot): TemplateId {
+export function supporting(priority: Priority, s: Snapshot): TemplateId | null {
   switch (priority) {
     case "sales":
       return s.sales.openInquiries > 0 ? "sales.inquiry_follow_through" : "sales.faq_answers";
@@ -374,6 +401,11 @@ function supporting(priority: Priority, s: Snapshot): TemplateId {
       return "dispatch.coverage_review";
     case "retention":
       return s.retention.completedJobs + s.retention.activePlans > 0 ? "retention.review" : "retention.care_setup";
+    case "marketing":
+    case "prospector":
+    case "care":
+    case "quality":
+      return null;
   }
 }
 
@@ -383,7 +415,7 @@ export function planFor(focus: Priority, secondary: Priority[], s: Snapshot): Pl
   for (const [id, priority] of wanted(focus, s)) if (!chosen.has(id)) chosen.set(id, priority);
   for (const extra of secondary.filter((value) => value !== focus)) {
     const id = supporting(extra, s);
-    if (!chosen.has(id)) chosen.set(id, 2);
+    if (id && !chosen.has(id)) chosen.set(id, 2);
   }
   // A dependency is always in the plan with what depends on it.
   for (const id of [...chosen.keys()]) for (const dep of TEMPLATES[id].dependsOn ?? []) if (!chosen.has(dep)) chosen.set(dep, chosen.get(id)!);
@@ -478,3 +510,18 @@ export const NOT_BUILT = [
   { name: "Quality", words: "Inspection checklists are not built as an agent workflow yet." },
   { name: "Business Development", words: "Account research is not built yet." },
 ];
+
+/**
+ * What the Owner must say before the first role can be drafted, or null when what they said is enough. Their choice for
+ * this role in setup (hiring.engagement) comes first; "a subcontractor company" and "I haven't decided" are asked about,
+ * never drafted as either. Otherwise the business-wide facts decide (lib/recruiter/roleDefinition.ts engagementFromFacts):
+ * a mixed workforce describes each role, and is never turned into a single employee vacancy.
+ */
+export function roleAsk(s: Snapshot): string | null {
+  const chosen = s.role?.engagement;
+  if (chosen === "employee" || chosen === "contractor") return null;
+  if (chosen === "subcontractor_company") return "You said this role is filled by a subcontractor company. Tell Recruiter whether it's for employees or independent contractors, so it gets the right application and agreement.";
+  if (chosen === "undecided") return "Choose employee or independent contractor for this role, so it gets the right application and agreement.";
+  const known = engagementFromFacts(s.facts.workforce);
+  return "ask" in known ? known.ask : null;
+}

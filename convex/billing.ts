@@ -580,8 +580,14 @@ export async function startIntent(ctx: MutationCtx & { companyId: Id<"companies"
 
 export const startPlanChange = ownerMutation({
   // Essentials and Expand are known plans; whether this company may start one is decided below, on the server.
-  args: { plan: v.union(v.literal("essentials"), v.literal("operate"), v.literal("expand")) },
-  handler: async (ctx, args) => {
+  // `from: "setup"` only decides where a hosted payment page returns (setup, which waits for billing to confirm);
+  // the price, offer, card check and every rule below are the same for every route.
+  args: { plan: v.union(v.literal("essentials"), v.literal("operate"), v.literal("expand")), from: v.optional(v.literal("setup")) },
+  handler: async (ctx, args) => startPlanChangeFor(ctx, args),
+});
+
+/** The plan purchase every route shares (Plan & Usage, setup's plan step): one set of rules, decided on the server. */
+export async function startPlanChangeFor(ctx: MutationCtx & { companyId: Id<"companies">; company: Doc<"companies">; member: Doc<"members"> }, args: { plan: "essentials" | "operate" | "expand"; from?: "setup" }): Promise<Id<"billingIntents">> {
     const state = connectedOrRefuse();
     const account = await accountFor(ctx, ctx.companyId, state.env);
     // A complimentary Founding Partner grant reads as Operate; choosing Operate itself is the Owner's explicit move to paying.
@@ -595,9 +601,8 @@ export const startPlanChange = ownerMutation({
     // The one Operate offer calculation (lib/billing/operateOffer.ts): the early-user price, the trial and the holiday
     // offer, exactly as the plan card showed them. Nothing is reserved yet: that happens when the Owner confirms.
     const offer = args.plan === "operate" ? await operateOffer(ctx, { companyId: ctx.companyId, env: state.env, account, now: Date.now() }) : null;
-    return startIntent(ctx, { kind: "plan_change", planId: args.plan, stage: "previewing", ...(offer?.offer ? { offer: offer.offer } : {}), ...(offer?.trialDays ? { trialDays: offer.trialDays } : {}), ...(offer?.promo ? { promo: offer.promo } : {}) });
-  },
-});
+    return startIntent(ctx, { kind: "plan_change", planId: args.plan, stage: "previewing", ...(offer?.offer ? { offer: offer.offer } : {}), ...(offer?.trialDays ? { trialDays: offer.trialDays } : {}), ...(offer?.promo ? { promo: offer.promo } : {}), ...(args.from === "setup" ? { returnTo: "setup" as const, origin: "plan" as const } : {}) });
+}
 
 /** The company's Owner accepts the Enterprise offer staff made: the same confirmed request as any plan, at the contract's price. */
 export const acceptEnterprise = ownerMutation({
