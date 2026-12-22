@@ -14,7 +14,7 @@ calendar shows its failure state with "Try again").
 | `www.selestial.io/` and every main-site page | The main site | Buttons go to `www.selestial.io/book-a-call`: the **GHL** calendar |
 | `access.selestial.io/` | The Meta ads platform page (`/ai-team`), with Meta's disclaimer in the footer | Embedded **iClosed** |
 | `access.selestial.io/book-a-call` | The access booking page (`/ai-team/book`) | **iClosed** |
-| `access.selestial.io/recruiter` | The Recruiter-only offer; its "Book a call" goes to `access.selestial.io/book-a-call` | iClosed |
+| `access.selestial.io/recruiter` | The Recruiter-only offer: start free while one of the 15 places is left, then paid. No call is offered (December 22, 2026) | Online start |
 | `access.selestial.io/founding` | Founding Access, kept at its own path (no longer the root) | — |
 | `www.selestial.io/demo/confirmed` | **The one pre-call page** for every booking, GHL or iClosed | — |
 

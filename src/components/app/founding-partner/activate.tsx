@@ -50,7 +50,7 @@ function Offer({ months, credits }: { months: number; credits: number }) {
     <div className="overflow-hidden rounded-2xl bg-gradient-to-br from-[#5126c7] to-[#6838ef] p-6 text-white shadow-sm">
       <p className="text-xs font-semibold tracking-[0.12em] text-[#d9ccff] uppercase">Your Founding Partner access</p>
       <p className="mt-2 font-heading text-3xl tracking-tight">{months} months of Selestial Operate</p>
-      <p className="mt-1 text-[15px] text-[#ede7ff]">Complimentary · No credit card required</p>
+      <p className="mt-1 text-[15px] text-[#ede7ff]">Complimentary · Card required to verify</p>
       <ul className="mt-5 grid gap-2 text-[15px] text-white/95">
         <li>✓ The full Operate plan: every Operate agent and platform feature</li>
         <li>✓ {credits.toLocaleString("en-US")} Selestial Credits included every month</li>
@@ -123,7 +123,7 @@ export function FoundingPartnerActivation() {
             {status.companyName === name ? name : `${name}`} has the full Operate plan, with {status.monthlyCredits.toLocaleString("en-US")} credits included every month, at no charge
             {status.activatedAt && status.endsAt ? ` from ${day(status.activatedAt)} until ${day(status.endsAt)}` : ""}.
           </p>
-          <p className="text-sm">No card is on file and nothing is charged. Before your access ends we&apos;ll remind you; nothing renews unless you choose a plan yourself.</p>
+          <p className="text-sm">Nothing is charged to your card during your access. Before your access ends we&apos;ll remind you; nothing renews unless you choose a plan yourself.</p>
           <div className="flex flex-wrap gap-3">
             <Button variant="primary" render={<Link href={next.href} onClick={forget} />}>
               {next.label}
@@ -177,7 +177,7 @@ export function FoundingPartnerActivation() {
         ) : null}
         <section className="grid gap-3 rounded-2xl border border-border bg-card p-6">
           <h2 className="font-heading text-xl tracking-tight text-strong">Activate for {name}</h2>
-          <p className="text-[15px] leading-relaxed text-muted-foreground">Your {preview.months} months start now, when you activate. There&apos;s nothing to pay and no card to add.</p>
+          <p className="text-[15px] leading-relaxed text-muted-foreground">Your {preview.months} months start now, when you activate. There&apos;s nothing to pay. A card is required to verify: we place a temporary $1 hold and release it right away.</p>
           <p className="text-sm leading-relaxed text-muted-foreground">
             Activating also sets up your Selestial Partners referral account straight away: you earn 25% on the subscriptions of cleaning companies you refer. By activating you agree to the{" "}
             <a href="/partners/terms" target="_blank" rel="noreferrer" className="text-brand-300 underline">

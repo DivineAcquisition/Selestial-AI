@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { RECRUITER_FREE_CTA, RECRUITER_PRICE } from "@/lib/recruiter-offer/content";
 
 import { RecruiterCta } from "./cta";
+import { useFreeWords } from "./free-counter";
 
 /**
  * Phones only: keeps the primary action reachable after the hero scrolls away. Hidden while the hero,
@@ -14,6 +15,7 @@ export function RecruiterStickyCta({ ctaHref, free }: { ctaHref: string; free: b
   const [clear, setClear] = useState(false);
   const [consentOpen, setConsentOpen] = useState(false);
   const show = clear && !consentOpen;
+  const left = useFreeWords();
   useEffect(() => {
     const check = () => setConsentOpen(document.querySelector('[aria-label="Cookie notice"], [aria-label="Cookie choices"]') !== null);
     check();
@@ -39,7 +41,7 @@ export function RecruiterStickyCta({ ctaHref, free }: { ctaHref: string; free: b
       <div className="flex items-center gap-3">
         <p className="min-w-0 flex-1 text-xs leading-snug text-muted-foreground">
           <span className="block font-heading text-base text-strong">{free ? "Free" : `${RECRUITER_PRICE}/month`}</span>
-          {free ? "No card" : "Cancel any time"}
+          {free ? (left ?? "No charge today") : "Cancel any time"}
         </p>
         <RecruiterCta href={ctaHref} position="sticky" className="h-11 min-w-0 flex-[1.6] px-3 text-center text-sm whitespace-normal" label={free ? RECRUITER_FREE_CTA : undefined} />
       </div>

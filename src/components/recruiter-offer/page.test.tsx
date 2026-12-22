@@ -56,12 +56,31 @@ describe("recruiter hero", () => {
   });
 });
 
+it("never offers a call", () => {
+  expect(html).not.toMatch(/book a call|book-a-call|ai-team\/book/i);
+});
+
 describe("recruiter offer while Recruiter Free is on", () => {
   const previous = process.env.RECRUITER_FREE;
   process.env.RECRUITER_FREE = "on";
   const freeHtml = renderToStaticMarkup(<RecruiterOfferPage />);
+  const countedHtml = renderToStaticMarkup(<RecruiterOfferPage places={{ places: 15, used: 6 }} />);
+  const fullHtml = renderToStaticMarkup(<RecruiterOfferPage places={{ places: 15, used: 15 }} />);
   if (previous === undefined) delete process.env.RECRUITER_FREE;
   else process.env.RECRUITER_FREE = previous;
+
+  it("shows the real count of free places, and none when it can't be read", () => {
+    expect(countedHtml).toContain("9 of 15 free spots left");
+    expect(freeHtml).not.toContain("free spots left");
+    expect(freeHtml + countedHtml).not.toMatch(/book a call/i);
+  });
+
+  it("becomes the paid offer once every place is taken", () => {
+    expect(fullHtml).not.toContain(RECRUITER_FREE_CTA);
+    expect(fullHtml).not.toContain("offer%3Dfree");
+    expect(fullHtml).toContain("Get My AI Recruiter");
+    expect(fullHtml).toContain("$49");
+  });
 
   it("leads with free access and does not show the monthly price", () => {
     const hero = freeHtml.slice(freeHtml.indexOf('id="recruiter-hero"'), freeHtml.indexOf('id="problem"'));
@@ -71,13 +90,15 @@ describe("recruiter offer while Recruiter Free is on", () => {
     expect(freeHtml).toContain(">Free<");
     expect(freeHtml).not.toContain("$49");
     expect(freeHtml).not.toContain("$39");
-    expect(freeHtml).toContain("150 Selestial Credits a month, no card.");
+    expect(freeHtml).toContain("150 Selestial Credits a month.");
+    // A free start needs a card that takes a $1 hold (convex/billingCardCheck.ts): never promised otherwise.
+    expect(freeHtml).toContain("No charge today. Card required to verify");
+    expect(freeHtml).not.toMatch(/no (credit )?card/i);
   });
 
   it("uses the free wording on every action button", () => {
     const labels = [...freeHtml.matchAll(/data-cta-position="([^"]+)"[^>]*>([^<]*)/g)].map((match) => [match[1], match[2]?.trim()]);
-    const actions = labels.filter(([position]) => position !== "hero-book");
-    expect(actions.length).toBeGreaterThan(0);
-    for (const [, label] of actions) expect(label).toBe(RECRUITER_FREE_CTA);
+    expect(labels.length).toBeGreaterThan(0);
+    for (const [, label] of labels) expect(label).toBe(RECRUITER_FREE_CTA);
   });
 });

@@ -74,7 +74,7 @@ function Grants() {
           </div>
         )}
         <p className="mt-3 text-xs text-muted-foreground">
-          Terms {data.terms.version}: {data.terms.months} months of Operate, {data.terms.credits.toLocaleString("en-US")} credits a month, no card, no charge. The months start when billing shows the plan active; at the end the plan is cancelled and nothing renews.
+          Terms {data.terms.version}: {data.terms.months} months of Operate, {data.terms.credits.toLocaleString("en-US")} credits a month, no charge, card required to verify ($1 hold, released). The months start when billing shows the plan active; at the end the plan is cancelled and nothing renews.
         </p>
       </Panel>
     </div>
@@ -227,7 +227,7 @@ function Invite({ blocked, terms }: { blocked: string | null; terms: { months: n
   return (
     <Panel title="Invite a Founding Partner">
       <p className="mb-4 text-sm text-muted-foreground">
-        Operate at no charge for the months you choose ({terms.minMonths} to {terms.maxMonths}), {terms.credits.toLocaleString("en-US")} credits a month, no card. On activation they also get a Selestial Partners referral account, active at once, earning {terms.partnerRateBps / 100}% on companies they refer. One invitation per email address. Only the invited address can activate it.
+        Operate at no charge for the months you choose ({terms.minMonths} to {terms.maxMonths}), {terms.credits.toLocaleString("en-US")} credits a month. A card is required to verify ($1 hold, released). On activation they also get a Selestial Partners referral account, active at once, earning {terms.partnerRateBps / 100}% on companies they refer. One invitation per email address. Only the invited address can activate it.
       </p>
       {blocked ? <p className="mb-4 rounded-xl border border-warning/50 bg-warning/10 px-3 py-2 text-sm">{blocked}</p> : null}
       <div className="grid gap-3 md:grid-cols-3">
