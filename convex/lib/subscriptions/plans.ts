@@ -184,7 +184,7 @@ export const TIER_COPY: Record<TierId, TierCopy> = {
     tagline: "Start hiring free.",
     positioning: "For owners who want help hiring cleaners before anything else.",
     outcome: "Applications, screening and interview scheduling handled by your own AI Recruiter.",
-    description: `Your AI Recruiter, with ${RECRUITER_FREE.credits} AI credits a month. No card needed.`,
+    description: `Your AI Recruiter, with ${RECRUITER_FREE.credits} AI credits a month. No charge; a card is required to verify.`,
     badge: null,
     cta: { label: "Start free", kind: "recruiter" },
   },

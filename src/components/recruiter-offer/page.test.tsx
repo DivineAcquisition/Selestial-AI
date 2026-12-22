@@ -90,7 +90,10 @@ describe("recruiter offer while Recruiter Free is on", () => {
     expect(freeHtml).toContain(">Free<");
     expect(freeHtml).not.toContain("$49");
     expect(freeHtml).not.toContain("$39");
-    expect(freeHtml).toContain("150 Selestial Credits a month, no card.");
+    expect(freeHtml).toContain("150 Selestial Credits a month.");
+    // A free start needs a card that takes a $1 hold (convex/billingCardCheck.ts): never promised otherwise.
+    expect(freeHtml).toContain("No charge today. Card required to verify");
+    expect(freeHtml).not.toMatch(/no (credit )?card/i);
   });
 
   it("uses the free wording on every action button", () => {
