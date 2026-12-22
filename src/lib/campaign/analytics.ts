@@ -4,15 +4,18 @@
  * loaded does nothing. Events carry fixed words only, never a name, email, phone, answer or booking id.
  *
  *   landing view          PageView + ViewContent(platform), sent by Trackers on /ai-team
- *   CTA click             ai_team_cta_clicked { position }            analytics only, never a conversion
+ *   CTA click             ai_team_cta_clicked { position, watched }   analytics only, never a conversion
  *   holiday trial click   ai_team_trial_clicked { position }          analytics only; the trial itself is counted
  *                         on the server (StartTrial, convex/acquisition.ts) once Autumn shows it running
  *   calendar shown        ai_team_calendar_shown { provider }          analytics only
  *   calendar failed       ai_team_calendar_failed { provider }         analytics only
- *   calendar engaged      calendar_engaged { provider } + Meta custom "CalendarEngaged", once per page view, when
+ *   calendar engaged      calendar_engaged { provider, watched } + Meta custom "CalendarEngaged", once per page view, when
  *                         the visitor first moves into the calendar (focus enters its frame; nothing in the frame is
  *                         read). Engagement only: never Schedule, never a conversion.
- *   video                 ai_team_video_started / _completed           from the campaign video's player
+ *   video                 ai_team_video_started / _completed { video }  from the page's two players: "film" under the
+ *                         headline, "walkthrough" further down
+ *   watch time            ai_team_video_progress { video, percent }    at 25, 50, 75 and 90% watched, once each
+ *   `watched` is how much of the film this page load had played by then: none, started, 25, 50, 75 or 90.
  *   confirmed booking     Meta Pixel "Schedule" + booking_confirmed     ONLY from the pre-call page, once the
  *                         calendar's own webhook has confirmed the booking (api.demoBookings.view). A click, a
  *                         calendar load or answered questions never count. eventID = schedule_<opaque ref>, the
@@ -21,9 +24,10 @@
  * "Booking started" is not measured: neither iClosed's widget.js nor GoHighLevel's embed tells the page when a
  * visitor begins (we never read their frames), so no reliable signal exists.
  */
+import type { WatchMark } from "@/lib/media/watch";
 import { trackPixel, trackPixelCustom } from "@/lib/meta/pixel";
 
-export type CampaignEvent = "ai_team_cta_clicked" | "ai_team_trial_clicked" | "ai_team_calendar_shown" | "ai_team_calendar_failed" | "calendar_engaged" | "ai_team_video_started" | "ai_team_video_completed" | "booking_confirmed";
+export type CampaignEvent = "ai_team_cta_clicked" | "ai_team_trial_clicked" | "ai_team_calendar_shown" | "ai_team_calendar_failed" | "calendar_engaged" | "ai_team_video_started" | "ai_team_video_progress" | "ai_team_video_completed" | "booking_confirmed";
 
 type Win = Window & { va?: (...args: unknown[]) => void; gtag?: (...args: unknown[]) => void };
 
@@ -39,6 +43,24 @@ export function trackCampaign(event: CampaignEvent, detail?: Record<string, stri
   } catch {
     // Measurement never breaks the page.
   }
+}
+
+let watched: "none" | "started" | `${WatchMark}` = "none";
+
+/** The film was started, or passed a watch mark. Kept for this page load only, for the two events below. */
+export function trackVideoWatched(step: "started" | WatchMark) {
+  if (step === "started") {
+    if (watched === "none") watched = "started";
+    trackCampaign("ai_team_video_started", { video: "film" });
+    return;
+  }
+  watched = `${step}`;
+  trackCampaign("ai_team_video_progress", { video: "film", percent: watched });
+}
+
+/** A click on a booking button. */
+export function trackBookingClick(position: string) {
+  trackCampaign("ai_team_cta_clicked", { position, watched });
 }
 
 const COUNTED = "selestial.booking.counted.";
@@ -76,6 +98,6 @@ export function trackConfirmedBooking(input: { ref: string; provider: string }):
 export function trackCalendarEngaged(provider: string) {
   if (typeof window === "undefined") return;
   const page = window.location.pathname.replace(/[^A-Za-z0-9/_-]/g, "").slice(0, 60) || "/";
-  trackCampaign("calendar_engaged", { provider });
+  trackCampaign("calendar_engaged", { provider, watched });
   trackPixelCustom("CalendarEngaged", { once: page, data: { content_name: "selestial_call", content_category: "sales_call", booking_provider: provider } });
 }

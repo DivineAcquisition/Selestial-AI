@@ -1,13 +1,12 @@
 "use client";
 
 /**
- * The customer story straight after the hero (src/lib/campaign/ai-team.ts CASE_STUDY). Renders nothing unless the
+ * The customer story straight after the booking section (src/lib/campaign/ai-team.ts CASE_STUDY). Renders nothing unless the
  * story is approved. The testimonial is a 9:16 phone video: shown at its own shape in a narrow column, never
  * stretched to 16:9, and its player loads only when the section comes near the screen.
  */
-import { useEffect, useRef, useState } from "react";
-
 import { WelcomeVideo } from "@/components/media/welcome-video";
+import { WhenNear } from "@/components/media/when-near";
 import { CASE_STUDY, caseStudyHeadline, type CaseStudy } from "@/lib/campaign/ai-team";
 import { cn } from "@/lib/utils";
 
@@ -62,32 +61,12 @@ export function CaseStudySection({ study = CASE_STUDY }: { study?: CaseStudy }) 
             <p className="mt-5 max-w-2xl text-xs leading-relaxed text-muted-foreground">{study.disclaimer}</p>
           </div>
           <div data-case-study-video className="mx-auto w-full max-w-[300px] md:max-w-none">
-            <WhenNear>
+            <WhenNear portrait>
               <WelcomeVideo source={study.video} fallback={null} />
             </WhenNear>
           </div>
         </div>
       </div>
     </section>
-  );
-}
-
-/** Mounts its children (the player and its scripts) once the box is within a screen of the viewport. Holds 9:16 until then. */
-function WhenNear({ children }: { children: React.ReactNode }) {
-  const box = useRef<HTMLDivElement>(null);
-  const [near, setNear] = useState(false);
-  useEffect(() => {
-    const el = box.current;
-    if (!el || near) return;
-    const observer = new IntersectionObserver((entries) => {
-      if (entries.some((entry) => entry.isIntersecting)) setNear(true);
-    }, { rootMargin: "100% 0px" });
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [near]);
-  return (
-    <div ref={box}>
-      {near ? children : <div aria-hidden className="aspect-[9/16] w-full rounded-2xl border border-border bg-[radial-gradient(120%_80%_at_30%_0%,#eee8ff_0%,#f8f9fc_70%)]" />}
-    </div>
   );
 }
