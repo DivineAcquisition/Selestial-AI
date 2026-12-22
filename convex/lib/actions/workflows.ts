@@ -132,7 +132,7 @@ export const READ_WORKFLOW = defineAction({
   domain: "workflows",
   label: "Reading Workflows",
   description:
-    "Selestial Workflows: the operating rules owners publish for their agents (Dispatch › Cover a cleaner callout, Sales › Follow up a sent quote, Recruiter › Remind applicants to finish, Customer Care › Handle a client's complaint, Retention › Invite former customers back). Without a workflow: every workflow, who each can message, whether it has a draft, and what always stops it, for questions like which workflows can contact a customer (and how Retention's win-back waits on an open complaint). With a workflow: what is live and the draft, setting by setting, what the draft changes, its last Test run, what to know before publishing, and the draft version to pass to an edit. Read before you explain or change a workflow.",
+    "The five built-in Selestial Workflows (a company's own ones have their own tools): the operating rules owners publish for their agents (Dispatch › Cover a cleaner callout, Sales › Follow up a sent quote, Recruiter › Remind applicants to finish, Customer Care › Handle a client's complaint, Retention › Invite former customers back). Without a workflow: every workflow, who each can message, whether it has a draft, and what always stops it, for questions like which workflows can contact a customer (and how Retention's win-back waits on an open complaint). With a workflow: what is live and the draft, setting by setting, what the draft changes, its last Test run, what to know before publishing, and the draft version to pass to an edit. Read before you explain or change a workflow.",
   input: { type: "object", properties: { workflow: { type: "string", optional: true, enum: WORKFLOW_NAMES, description: "callout_cover, quote_follow_up, application_reminders, complaint_handling or return_offers. Leave out for the overview." } } },
   minimumRole: "office",
   entitlement: null,
@@ -181,7 +181,7 @@ export const READ_WORKFLOW = defineAction({
         switchedOn: workflowsOn(company),
         workflows,
         notWorkflowsYet:
-          "Quality, Marketing and Prospector aren't Workflows yet: their messages follow each agent's own Playbook and permissions, not a workflow here. Customer Care's complaint updates are a workflow (complaint_handling); Care's other answers follow Care Setup. Retention's return offers are a workflow (return_offers); its other work follows Retention's Playbook.",
+          "Quality, Marketing and Prospector have no built-in workflow: their messages follow each agent's own Playbook and permissions. A workflow the company makes itself can include them: workflow_building_blocks says how. Customer Care's complaint updates are a workflow (complaint_handling); Care's other answers follow Care Setup. Retention's return offers are a workflow (return_offers); its other work follows Retention's Playbook.",
         winBackAndComplaints:
           "Retention's win-back message (a return offer) already waits while a complaint is open, for every company: it can't be prepared for a customer with an open concern, and one waiting for approval is held, not sent, if a concern opens before it goes. That hold is built in, not a setting, so there is nothing to change or publish for it. A held offer goes back to prepared and can be submitted again once the complaint is resolved.",
       },

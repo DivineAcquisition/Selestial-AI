@@ -2,6 +2,25 @@
 
 A short record so a later session can resume accurately. Newest entry first.
 
+## 22 December 2026: the Workflows workspace, and workflows a company makes itself
+
+- **Owner's choices:** broad workflows across all eight agents; AI may build and publish in one request; the Owner sets
+  each person's permissions; Pause keeps its meaning, with Hold and Stop beside it; released to all eligible companies.
+- **Done:** [14-workspace-build.md](14-workspace-build.md). The page and the editor, workflows run on the server,
+  building by asking in every chat, Hold and Stop on the five built-in workflows, 15 ready templates, results by version.
+- **Off by default:** nothing runs until staff switch a company on, or `WORKFLOWS_DEFAULT=on` is set. Nothing was deployed.
+- **Fixed on the way, found by the new tests:**
+  - a workflow that handed a business to Sales ended itself before its own next step;
+  - a client's reply or opt-out ended a waiting workflow only at its next look. It now ends at once;
+  - the review before publishing didn't say that finding cover texts cleaners.
+- **Tests, on stand-ins for every provider:**
+  - Full vitest, in four shards: 706 files passed and 2 skipped; 6,153 tests passed and 25 skipped. The first run had one
+    failure, the generated capability list, which lacked the new Hold and Stop tools. It was regenerated and passes.
+  - Browser checks: 103 of 103 (14 for the new page and editor). They run the real screens without signing in.
+  - Lint: 0 errors, 15 warnings. Both typechecks pass. Build: compiled; see the handoff.
+- **Next:** one test company with a test phone and mailbox, and the Recruiter reminder once for real. It sends, so it needs
+  the Owner's go-ahead.
+
 ## 15 December 2026, Phase 5 (part 5): Retention's return offers on the canvas
 
 - **Owner's choice:** Retention drafts each return offer for approval, with an optional single follow-up.

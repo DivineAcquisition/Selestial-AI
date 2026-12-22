@@ -192,7 +192,7 @@ describe("Workflows from chat", () => {
     expect(rows[3].reaches).toMatch(/holds any return offer until the complaint is resolved/);
     expect(rows[1].reaches).toMatch(/a complaint included, stops the next reminder/);
     expect(rows[0].reaches).toMatch(/never messages the customer itself/);
-    expect(String(overview.data.notWorkflowsYet)).toMatch(/^Quality, Marketing and Prospector aren't Workflows yet/);
+    expect(String(overview.data.notWorkflowsYet)).toMatch(/^Quality, Marketing and Prospector have no built-in workflow.*makes itself can include them/);
     // "Hold win-back messages while a complaint is open": already Retention's rule, held again at sending
     // (retentionAgent.test.ts, "holds a return offer waiting for approval when a concern opens before it goes").
     expect(String(overview.data.winBackAndComplaints)).toMatch(/already waits while a complaint is open.*nothing to change or publish/);
