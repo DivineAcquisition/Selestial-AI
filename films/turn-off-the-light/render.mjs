@@ -3,7 +3,7 @@
  *   node render.mjs still <out-dir> 3.2 15.4 ...      chosen moments, as PNG
  *   node render.mjs video <out.mkv> [scale] [workers] every frame, split across browsers, then joined
  *   node render.mjs cover <out.jpg> [scale]           the thumbnail, 1280x720 at scale 1
- * Add --tall to any of them for the 9:16 version, 1080x1920 at scale 1.
+ * Add --tall to any of them for the 9:16 version, 1080x1920 at scale 1, and --film=<folder> for another film.
  */
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -13,10 +13,11 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const { chromium } = createRequire(import.meta.url)("playwright");
-const here = dirname(fileURLToPath(import.meta.url));
+const film = process.argv.find((a) => a.startsWith("--film="))?.slice(7);
+const here = film ? resolve(film) : dirname(fileURLToPath(import.meta.url));
 const cues = JSON.parse(readFileSync(join(here, "cues.json"), "utf8"));
 const captions = readFileSync(join(here, "captions.vtt"), "utf8");
-const args = process.argv.slice(2), tall = args.includes("--tall"), [mode, out, ...rest] = args.filter((a) => a !== "--tall");
+const args = process.argv.slice(2), tall = args.includes("--tall"), [mode, out, ...rest] = args.filter((a) => !a.startsWith("--"));
 const [width, height] = tall ? [1080, 1920] : [1920, 1080];
 
 async function open(scale) {
