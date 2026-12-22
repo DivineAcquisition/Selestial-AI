@@ -12,7 +12,18 @@
  */
 export type VideoSource =
   | { kind: "none" }
-  | { kind: "wistia"; mediaId: string; title: string; transcript?: readonly string[]; /** A 9:16 video (a phone testimonial). Default 16:9. */ portrait?: boolean }
+  | {
+      kind: "wistia";
+      mediaId: string;
+      title: string;
+      transcript?: readonly string[];
+      /** A 9:16 video (a phone testimonial). Default 16:9. */
+      portrait?: boolean;
+      /** Our own thumbnail, in place of the one saved in Wistia: a file in /public. */
+      poster?: string;
+      /** False hides Wistia's chapters, which it writes by itself from what it hears. */
+      chapters?: false;
+    }
   | { kind: "file"; src: string; poster?: string; title: string; captions?: readonly { src: string; srclang: string; label: string }[]; transcript?: readonly string[] };
 
 /** /demo/confirmed: the pre-call welcome video (Wistia media liyugmddy3, from the embed code supplied on December 1, 2026). */
@@ -22,8 +33,14 @@ export const DEMO_WELCOME_VIDEO: VideoSource = { kind: "wistia", mediaId: "liyug
 export const RECRUITER_VIDEO: VideoSource = { kind: "wistia", mediaId: "2er6m6dxoj", title: "Selestial Recruiter in two minutes" };
 
 /**
- * /ai-team: the campaign's sales video (Wistia media 5lrpfxz8cn, from the embed code supplied on December 7, 2026),
- * Malik's VSL with the app walkthroughs cut in. Never set this to the pre-call video (liyugmddy3): that one is for
- * people who have already booked.
+ * /ai-team, under the headline: the 86-second product film (Wistia media aiq17lltt1, from the embed code supplied on
+ * December 22, 2026; its source is videos/vsl, its thumbnail videos/vsl/thumbnail.mjs). Never set this to the pre-call
+ * video (liyugmddy3): that one is for people who have already booked.
  */
-export const AI_TEAM_VSL: VideoSource = { kind: "wistia", mediaId: "5lrpfxz8cn", title: "Automate your cleaning business with an AI team" };
+export const AI_TEAM_VSL: VideoSource = { kind: "wistia", mediaId: "aiq17lltt1", title: "Selestial in 86 seconds: your office, on one screen", poster: "/videos/selestial-product-film.webp", chapters: false };
+
+/**
+ * /ai-team, further down: Malik's 5:26 sales video with the app walkthroughs cut in (Wistia media 5lrpfxz8cn, from the
+ * embed code supplied on December 7, 2026). It was the video under the headline until the film replaced it there.
+ */
+export const AI_TEAM_WALKTHROUGH: VideoSource = { kind: "wistia", mediaId: "5lrpfxz8cn", title: "Automate your cleaning business with an AI team" };

@@ -12,9 +12,10 @@
  *   calendar engaged      calendar_engaged { provider, watched } + Meta custom "CalendarEngaged", once per page view, when
  *                         the visitor first moves into the calendar (focus enters its frame; nothing in the frame is
  *                         read). Engagement only: never Schedule, never a conversion.
- *   video                 ai_team_video_started / _completed           from the campaign video's player
- *   watch time            ai_team_video_progress { percent }           at 25, 50, 75 and 90% watched, once each
- *   `watched` is how much of that video this page load had played by then: none, started, 25, 50, 75 or 90.
+ *   video                 ai_team_video_started / _completed { video }  from the page's two players: "film" under the
+ *                         headline, "walkthrough" further down
+ *   watch time            ai_team_video_progress { video, percent }    at 25, 50, 75 and 90% watched, once each
+ *   `watched` is how much of the film this page load had played by then: none, started, 25, 50, 75 or 90.
  *   confirmed booking     Meta Pixel "Schedule" + booking_confirmed     ONLY from the pre-call page, once the
  *                         calendar's own webhook has confirmed the booking (api.demoBookings.view). A click, a
  *                         calendar load or answered questions never count. eventID = schedule_<opaque ref>, the
@@ -46,15 +47,15 @@ export function trackCampaign(event: CampaignEvent, detail?: Record<string, stri
 
 let watched: "none" | "started" | `${WatchMark}` = "none";
 
-/** The campaign video was started, or passed a watch mark. Kept for this page load only, for the two events below. */
+/** The film was started, or passed a watch mark. Kept for this page load only, for the two events below. */
 export function trackVideoWatched(step: "started" | WatchMark) {
   if (step === "started") {
     if (watched === "none") watched = "started";
-    trackCampaign("ai_team_video_started");
+    trackCampaign("ai_team_video_started", { video: "film" });
     return;
   }
   watched = `${step}`;
-  trackCampaign("ai_team_video_progress", { percent: watched });
+  trackCampaign("ai_team_video_progress", { video: "film", percent: watched });
 }
 
 /** A click on a booking button. */

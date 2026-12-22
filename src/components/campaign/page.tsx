@@ -16,6 +16,7 @@ import { MetaDisclaimer } from "./meta-disclaimer";
 import { BurdenCards, CampaignFaq, PermissionsPanel, SetupSteps, WorkMoving } from "./sections";
 import { CampaignStickyCta } from "./sticky-cta";
 import { CampaignVsl } from "./vsl";
+import { WalkthroughSection } from "./walkthrough";
 
 const gutter = "px-4 sm:px-6 lg:px-8";
 const shell = "mx-auto max-w-[1240px]";
@@ -282,6 +283,7 @@ export function AiTeamPage({ holiday = null }: { holiday?: HolidayView }) {
         <Section id={MOVING.id} title={MOVING.headline} intro={MOVING.intro}>
           <WorkMoving />
         </Section>
+        <WalkthroughSection />
         <Section id={CONTROL.id} title={CONTROL.headline} intro={CONTROL.copy} className="bg-white">
           <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
             <PermissionsPanel />

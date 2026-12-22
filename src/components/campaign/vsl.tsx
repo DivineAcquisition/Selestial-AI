@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * The campaign VSL (src/lib/demo/video.ts AI_TEAM_VSL), right under the hero's headline. Never autoplays; its start,
+ * The product film (src/lib/demo/video.ts AI_TEAM_VSL), right under the hero's headline. Never autoplays; its start,
  * watch time and completion are supporting signals only (src/lib/campaign/analytics.ts), never a conversion.
  */
 import { AgentMark } from "@/components/marketing/agent-mark";
@@ -11,7 +11,7 @@ import { trackCampaign, trackVideoWatched } from "@/lib/campaign/analytics";
 import { AI_TEAM_VSL } from "@/lib/demo/video";
 
 const started = () => trackVideoWatched("started");
-const completed = () => trackCampaign("ai_team_video_completed");
+const completed = () => trackCampaign("ai_team_video_completed", { video: "film" });
 
 export function CampaignVsl() {
   return <WelcomeVideo source={AI_TEAM_VSL} onStart={started} onProgress={trackVideoWatched} onComplete={completed} fallback={<VideoPreview />} />;

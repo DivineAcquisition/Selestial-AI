@@ -51,7 +51,7 @@ type Props = {
   className?: string;
 };
 
-type WistiaWindow = Window & { _wq?: ((wistia: { consent: (allow: boolean) => void }) => void)[] };
+type WistiaWindow = Window & { wistiaOptions?: Record<string, unknown>; _wq?: ((wistia: { consent: (allow: boolean) => void }) => void)[] };
 
 /** Gives Wistia the visitor's Analytics choice, before its script loads and again whenever the choice changes. */
 function useWistiaConsent() {
@@ -84,7 +84,7 @@ export function WelcomeVideo({ source, fallback, onStart, onProgress, onComplete
   if (source.kind === "none") return <>{fallback}</>;
   return (
     <figure className={cn("grid gap-3", className)}>
-      {source.kind === "wistia" ? <WistiaPlayer mediaId={source.mediaId} title={source.title} portrait={source.portrait} onStart={onStart} onProgress={onProgress} onComplete={onComplete} /> : <FilePlayer source={source} onStart={onStart} onProgress={onProgress} onComplete={onComplete} />}
+      {source.kind === "wistia" ? <WistiaPlayer source={source} onStart={onStart} onProgress={onProgress} onComplete={onComplete} /> : <FilePlayer source={source} onStart={onStart} onProgress={onProgress} onComplete={onComplete} />}
       {source.transcript?.length ? (
         <details className="group rounded-xl border border-border bg-white px-4 py-3 text-sm">
           <summary className="cursor-pointer font-medium text-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef]">Read the transcript</summary>
@@ -115,16 +115,21 @@ function Problem({ children }: { children: React.ReactNode }) {
   );
 }
 
-function WistiaPlayer({ mediaId, title, portrait = false, onStart, onProgress, onComplete }: { mediaId: string; title: string; portrait?: boolean } & Pick<Props, "onStart" | "onProgress" | "onComplete">) {
+function WistiaPlayer({ source, onStart, onProgress, onComplete }: { source: Extract<VideoSource, { kind: "wistia" }> } & Pick<Props, "onStart" | "onProgress" | "onComplete">) {
+  const { title, portrait = false, poster, chapters } = source;
   const box = useRef<HTMLDivElement>(null);
   const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
   const started = useRef(false);
   const watched = useWatchMarks(onProgress);
-  const id = mediaId.replace(/[^a-z0-9]/gi, "");
+  const id = source.mediaId.replace(/[^a-z0-9]/gi, "");
   useWistiaConsent();
 
   useEffect(() => {
     let alive = true;
+    if (chapters === false) {
+      const win = window as WistiaWindow;
+      win.wistiaOptions = { ...win.wistiaOptions, [id]: { plugin: { chapters: { on: false } } } };
+    }
     Promise.all([script("https://fast.wistia.com/player.js"), script(`https://fast.wistia.com/embed/${id}.js`, true)])
       .then(() => customElements.whenDefined("wistia-player"))
       .then(() => alive && setState("ready"))
@@ -134,7 +139,7 @@ function WistiaPlayer({ mediaId, title, portrait = false, onStart, onProgress, o
       alive = false;
       window.clearTimeout(timer);
     };
-  }, [id]);
+  }, [id, chapters]);
 
   // Only once the player is defined: it can't remove a listener added before that, so each event would count twice.
   useEffect(() => {
@@ -162,11 +167,12 @@ function WistiaPlayer({ mediaId, title, portrait = false, onStart, onProgress, o
       {/*
         Wistia's pre-initialization style, scoped to this one media id: until <wistia-player> is defined it shows
         the swatch, centered and contained, blurred 5px, holding the 16:9 space (the frame is already 16:9, so
-        the 56.25% padding fallback is only needed outside it). Once defined, the player draws itself.
+        the 56.25% padding fallback is only needed outside it). Once defined, the player draws itself. With our own
+        poster, that shows instead, sharp, so the thumbnail is there from the first paint.
       */}
-      <style>{`wistia-player[media-id='${id}']:not(:defined){background:center / contain no-repeat url('https://fast.wistia.com/embed/medias/${id}/swatch');display:block;filter:blur(5px);height:100%}`}</style>
+      <style>{`wistia-player[media-id='${id}']:not(:defined){background:center / contain no-repeat url('${poster ?? `https://fast.wistia.com/embed/medias/${id}/swatch`}');display:block;${poster ? "" : "filter:blur(5px);"}height:100%}`}</style>
       <div ref={box} className="absolute inset-0">
-        {createElement("wistia-player", { "media-id": id, aspect: portrait ? "0.5625" : "1.7777777777777777", title, class: "block h-full w-full" })}
+        {createElement("wistia-player", { "media-id": id, aspect: portrait ? "0.5625" : "1.7777777777777777", title, ...(poster ? { poster } : {}), class: "block h-full w-full" })}
       </div>
       {state === "loading" ? (
         <div role="status" className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-white/90 to-transparent px-4 pt-8 pb-3 text-center text-xs text-muted-foreground">

@@ -11,6 +11,7 @@ up to 3840×2160, in the same look as `../intro`.
 | `voice.py`, `score.py` | The voiceover script (Kokoro, voice `af_heart`), and the music, effects and mix. Writes `audio/mix.wav` at −14 LUFS. |
 | `captions.py` | `captions.vtt`, for the player. |
 | `capture/snap.mjs` | Makes a screen from a page of the running app. |
+| `thumbnail.mjs` | The thumbnail. The page serves it as `public/videos/selestial-product-film.webp`, 1600 px wide. |
 | `../intro/engine.js`, `../intro/render.mjs`, `../sound.py` | The timeline, the renderer and the instruments, shared with the intro film. |
 
 ```bash

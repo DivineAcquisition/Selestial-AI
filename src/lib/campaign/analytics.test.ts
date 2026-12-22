@@ -57,11 +57,11 @@ describe("watch time", () => {
     trackCalendarEngaged("cal");
     expect(va.mock.calls.map(([, event]) => event)).toEqual([
       { name: "ai_team_cta_clicked", data: { position: "header", watched: "none" } },
-      { name: "ai_team_video_started" },
+      { name: "ai_team_video_started", data: { video: "film" } },
       { name: "ai_team_cta_clicked", data: { position: "hero", watched: "started" } },
-      { name: "ai_team_video_progress", data: { percent: "25" } },
-      { name: "ai_team_video_progress", data: { percent: "50" } },
-      { name: "ai_team_video_started" },
+      { name: "ai_team_video_progress", data: { video: "film", percent: "25" } },
+      { name: "ai_team_video_progress", data: { video: "film", percent: "50" } },
+      { name: "ai_team_video_started", data: { video: "film" } },
       { name: "ai_team_cta_clicked", data: { position: "sticky", watched: "50" } },
       { name: "calendar_engaged", data: { provider: "cal", watched: "50" } },
     ]);
