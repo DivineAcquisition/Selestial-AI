@@ -19,6 +19,9 @@ export async function checkSidebar({ check, base, shots }) {
     await page.waitForFunction((want) => Math.round(document.querySelector('[aria-label="Navigation"]').getBoundingClientRect().width) === want, expected);
     assert.equal(Math.round((await page.getByTestId("bar").boundingBox()).x), expected, "the bottom bar starts where the sidebar ends");
   };
+  // A menu is on screen a moment before the focus moves into it. A key pressed in that moment still goes to its button,
+  // where Enter closes the menu again, so the next key waits for the focus, as a person's does.
+  const focusInMenu = (page) => page.waitForFunction(() => document.activeElement?.closest('[role="menu"]') != null);
   const collapse = async (page) => {
     await page.getByRole("button", { name: "Collapse sidebar" }).click();
     await rail(page).waitFor();
@@ -103,6 +106,7 @@ export async function checkSidebar({ check, base, shots }) {
     await dispatch.focus();
     await page.keyboard.press("ArrowDown");
     await page.getByRole("menuitem", { name: "Overview" }).waitFor();
+    await focusInMenu(page);
     await page.keyboard.press("Escape");
     await page.getByRole("menu").waitFor({ state: "detached" });
     assert.equal(await dispatch.evaluate((node) => node === document.activeElement), true, "Escape gives the focus back");
@@ -111,6 +115,7 @@ export async function checkSidebar({ check, base, shots }) {
     await rail(page).getByRole("button", { name: "Library" }).focus();
     await page.keyboard.press("Enter");
     await page.getByRole("menuitem", { name: "Agreements" }).waitFor();
+    await focusInMenu(page);
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("Enter");
     await page.waitForFunction(() => location.pathname === "/app/agreements" || location.pathname === "/app/knowledge");
