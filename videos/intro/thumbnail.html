@@ -1,5 +1,8 @@
 <!doctype html>
-<!-- The YouTube thumbnail, 1280×720: node videos/intro/thumbnail.mjs. Keep the bottom right corner empty, YouTube puts the length there. -->
+<!--
+  The YouTube thumbnail, 1280×720, and with ?tall the Reels cover, 1080×1920: node videos/intro/thumbnail.mjs draws both.
+  YouTube puts the length in the bottom right corner. Profile grids crop the cover, so all of it sits in the middle square.
+-->
 <html lang="en">
   <head>
     <meta charset="utf-8" />
@@ -9,7 +12,14 @@
       html { --w: 1280px; --h: 720px; }
       h1 { position: absolute; left: 88px; top: 180px; font-size: 124px; font-weight: 640; letter-spacing: -0.04em; line-height: 1.02; color: #fff; }
       p { position: absolute; left: 89px; top: 472px; font-size: 46px; font-weight: 460; letter-spacing: -0.022em; line-height: 1; color: #b9a8ff; }
+      html.tall { --w: 1080px; --h: 1920px; }
+      .tall h1, .tall p { left: 0; width: 100%; text-align: center; }
+      .tall h1 { top: 1038px; font-size: 160px; }
+      .tall p { top: 1398px; font-size: 58px; }
     </style>
+    <script>
+      if (new URLSearchParams(location.search).has("tall")) document.documentElement.classList.add("tall");
+    </script>
   </head>
   <body>
     <canvas id="art"></canvas>
@@ -18,13 +28,14 @@
     <script src="parts.js"></script>
     <script>
       const SCALE = window.devicePixelRatio;
-      const [W, H] = [1280 * SCALE, 720 * SCALE];
+      const TALL = document.documentElement.classList.contains("tall");
+      const [W, H] = (TALL ? [1080, 1920] : [1280, 720]).map((n) => n * SCALE);
       const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
       const step = (a, b, x) => ((x = clamp((x - a) / (b - a))), x * x * (3 - 2 * x));
       const mix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
 
-      // The star's middle and height, in the 1280×720 frame.
-      const STAR = { x: 1010, y: 352, h: 560 };
+      // The star's middle and height.
+      const STAR = TALL ? { x: 540, y: 728, h: 530 } : { x: 1010, y: 352, h: 560 };
 
       const art = document.getElementById("art");
       [art.width, art.height] = [W, H];
@@ -50,7 +61,7 @@
       ctx.putImageData(room, 0, 0);
 
       /* The star, cut like a stone: height is the distance to the outline, so its ridges fall where the shape says. */
-      const SS = 2;
+      const SS = 4 / SCALE;
       const k = (STAR.h / 100) * SCALE * SS;
       const [w, h] = [Math.ceil(66 * k), Math.ceil(108 * k)];
       const shape = new OffscreenCanvas(w, h);
