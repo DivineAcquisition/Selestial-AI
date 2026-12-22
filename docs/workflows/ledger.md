@@ -17,7 +17,7 @@ A short record so a later session can resume accurately. Newest entry first.
   - Full vitest, in four shards: 706 files passed and 2 skipped; 6,153 tests passed and 25 skipped. The first run had one
     failure, the generated capability list, which lacked the new Hold and Stop tools. It was regenerated and passes.
   - Browser checks: 103 of 103 (14 for the new page and editor). They run the real screens without signing in.
-  - Lint: 0 errors, 15 warnings. Both typechecks pass. Build: compiled; see the handoff.
+  - Lint: 0 errors, 15 warnings. Both typechecks pass. The production build passes.
 - **Next:** one test company with a test phone and mailbox, and the Recruiter reminder once for real. It sends, so it needs
   the Owner's go-ahead.
 
