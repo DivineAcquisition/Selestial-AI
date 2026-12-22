@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { Logo } from "@/components/brand/logo";
 import { CookiePreferencesLink } from "@/components/consent/banner";
 import { HolidayOffer } from "@/components/holiday/offer";
-import { BOOKING_ANCHOR, COMPARE, CONTROL, FAQ, FINAL, FOOTER, HERO, LIMIT, MOVING, SETUP } from "@/lib/campaign/ai-team";
+import { CALENDAR_ANCHOR, COMPARE, CONTROL, FAQ, FINAL, FOOTER, HERO, LIMIT, MOVING, SETUP } from "@/lib/campaign/ai-team";
 import { HOLIDAY_ANCHOR, holidayCopy, TRIAL_SIGNUP_PATH } from "@/lib/holiday/content";
 import { hostMap, hrefFor } from "@/lib/hosts";
 import { cn } from "@/lib/utils";
@@ -245,7 +245,7 @@ function HolidaySection({ holiday }: { holiday: NonNullable<HolidayView> }) {
           page="ai_team"
           signupHref={hrefFor(TRIAL_SIGNUP_PATH, hostMap(process.env))}
           talk={
-            <a href={`#${BOOKING_ANCHOR}`} data-cta-position="holiday" className="inline-flex items-center gap-1.5 font-medium text-[#5126c7] underline-offset-4 hover:underline">
+            <a href={`#${CALENDAR_ANCHOR}`} data-cta-position="holiday" className="inline-flex items-center gap-1.5 font-medium text-[#5126c7] underline-offset-4 hover:underline">
               {copy.talk}
               <svg aria-hidden viewBox="0 0 16 16" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M3 8h10M9 4l4 4-4 4" />
@@ -259,8 +259,8 @@ function HolidaySection({ holiday }: { holiday: NonNullable<HolidayView> }) {
 }
 
 /**
- * /ai-team. One goal: a booked call. Every booking action scrolls to the one booking section, straight
- * after the hero and its VSL.
+ * /ai-team. One goal: a booked call. Every booking action scrolls to the one calendar, in the booking section
+ * straight after the hero and its VSL; the final call to action closes the page.
  * While the holiday offer runs, its card adds the free trial as the other way to start.
  */
 export function AiTeamPage({ holiday = null }: { holiday?: HolidayView }) {
@@ -321,7 +321,7 @@ export function AiTeamPage({ holiday = null }: { holiday?: HolidayView }) {
           <CampaignFaq />
         </Section>
       </main>
-      <CampaignFooter final={false} />
+      <CampaignFooter />
       <CampaignStickyCta />
     </div>
   );
