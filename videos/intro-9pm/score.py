@@ -1,8 +1,8 @@
 """
 The film's score and sound effects, synthesized from scratch (numpy only, no samples and nothing to license).
 
-    node videos/intro/render.mjs --cues     writes build/cues.json from the film
-    python3 videos/intro/score.py           writes build/score.wav
+    node videos/intro-9pm/render.mjs --cues     writes build/cues.json from the film
+    python3 videos/intro-9pm/score.py           writes build/score.wav
 
 120 BPM in D major. The music follows the film's bars; every effect sits on a cue the film itself declares.
 """

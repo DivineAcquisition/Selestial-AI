@@ -4,8 +4,8 @@
  *   dist/covers/shorts-*.jpg    1080×1920, for Shorts, Reels and TikTok; profile grids show the middle, y 240 to 1680
  *   dist/thumbnail.jpg          2560×1440, the star on its own, from thumbnail.html
  *
- *   node videos/intro/covers.mjs          all of them
- *   node videos/intro/covers.mjs team     only those with "team" in the name
+ *   node videos/intro-9pm/covers.mjs          all of them
+ *   node videos/intro-9pm/covers.mjs team     only those with "team" in the name
  */
 import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";

@@ -4,7 +4,9 @@ A 64-second launch film, 1920×1080 at 60 fps, with a voiceover and an original 
 `dist/selestial-intro.mp4`; `dist/poster.jpg` is its closing frame. `dist/selestial-intro-vertical.mp4` is the same film
 laid out for Reels and TikTok, 1080×1920. `dist/covers` has four
 thumbnails for YouTube and the same four for Shorts, Reels and TikTok, made from the film's scenes; `dist/thumbnail.jpg` is
-a fifth, the star alone (`node videos/intro/covers.mjs` draws them all). Nothing on the site uses them yet.
+a fifth, the star alone (`node videos/intro-9pm/covers.mjs` draws them all). Nothing on the site uses them yet.
+
+This is a separate film from the one in `videos/intro`; the two share no code.
 
 | Seconds | What happens |
 |---|---|
@@ -27,13 +29,13 @@ result and no time saved, for the reasons in `docs/website/00-refresh-audit.md`.
 
 ```bash
 npm install
-node videos/intro/render.mjs --cues            # the film's sound cues, into build/
+node videos/intro-9pm/render.mjs --cues            # the film's sound cues, into build/
 pip install numpy kokoro-onnx
-python3 videos/intro/voice.py                  # the voiceover (downloads a 350 MB voice model once)
-python3 videos/intro/score.py                  # the score, with the voiceover mixed in if there is one
-node videos/intro/render.mjs                   # about 7 minutes on 4 cores
-node videos/intro/render.mjs --sound           # or only new sound on the finished film
-node videos/intro/render.mjs --stills 24.6,38  # single frames, to check a change
+python3 videos/intro-9pm/voice.py                  # the voiceover (downloads a 350 MB voice model once)
+python3 videos/intro-9pm/score.py                  # the score, with the voiceover mixed in if there is one
+node videos/intro-9pm/render.mjs                   # about 7 minutes on 4 cores
+node videos/intro-9pm/render.mjs --sound           # or only new sound on the finished film
+node videos/intro-9pm/render.mjs --stills 24.6,38  # single frames, to check a change
 ```
 
 Add `--tall` to any `render.mjs` command for the vertical cut (`?tall` in the browser). Both share the timeline and the sound; in
@@ -41,7 +43,7 @@ Add `--tall` to any `render.mjs` command for the vertical cut (`?tall` in the br
 of x 980, clear of the apps' own buttons and captions.
 
 Needs ffmpeg and Playwright's Chromium (or set `CHROMIUM_PATH` to another one). To watch it without rendering, serve the repository (`npx serve .`) and open
-`/videos/intro/film.html?play` (add `&t=30` to start later). There is no sound in that view.
+`/videos/intro-9pm/film.html?play` (add `&t=30` to start later). There is no sound in that view.
 
 - `film.js` is the timeline: scenes, then every move with its time. Cuts fall on the beat (0.5s).
 - `parts.js` draws the cards and phones; `film.css` styles them with the app's colours.

@@ -1,11 +1,11 @@
 /*
  * Renders film.html frame by frame, then joins the picture and the score.
  *
- *   node videos/intro/render.mjs                        the film (score.py must have written build/score.wav)
- *   node videos/intro/render.mjs --stills 1,5.5,12      single frames, into build/stills
- *   node videos/intro/render.mjs --sound                a new score.wav on the finished film, without drawing it again
+ *   node videos/intro-9pm/render.mjs                        the film (score.py must have written build/score.wav)
+ *   node videos/intro-9pm/render.mjs --stills 1,5.5,12      single frames, into build/stills
+ *   node videos/intro-9pm/render.mjs --sound                a new score.wav on the finished film, without drawing it again
  *   add --tall to any of these                          the 9:16 cut for Reels and TikTok
- *   node videos/intro/render.mjs --cues                 only build/cues.json, which score.py reads
+ *   node videos/intro-9pm/render.mjs --cues                 only build/cues.json, which score.py reads
  */
 import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync, renameSync, rmSync, writeFileSync, existsSync } from "node:fs";

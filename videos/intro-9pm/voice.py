@@ -2,7 +2,7 @@
 The voiceover, spoken by Kokoro (an open voice model, Apache 2.0) on this machine.
 
     pip install kokoro-onnx numpy
-    python3 videos/intro/voice.py      writes build/voice.wav; score.py mixes it in
+    python3 videos/intro-9pm/voice.py      writes build/voice.wav; score.py mixes it in
 
 The first run downloads the model (350 MB) into build/model.
 """
