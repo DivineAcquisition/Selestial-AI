@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * The booking section that ends the access host's root: what the working session covers and what to think about
+ * The booking section straight after the hero (and its VSL) on the access host's root: what the working session covers and what to think about
  * beforehand on the left, the Cal.com calendar on the right (stacked below the xl breakpoint so the calendar never
  * gets cramped). Booking happens here; after a booking Cal.com redirects to the pre-call page.
  * The campaign video now sits in the hero (src/components/campaign/vsl.tsx).

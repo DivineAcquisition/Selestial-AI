@@ -39,11 +39,12 @@ The pre-call video is never used on `/ai-team`. Until the campaign video is supp
 
 One goal: a booked call. Compact header (logo + **Map Out My AI Team**). Since December 8, 2026 the hero runs, in
 the owner's order: qualifier badge (`QUALIFIERS` / `ACTIVE_QUALIFIER`, one constant to swap), headline, **the VSL
-right under the headline**, subhead, CTA, supporting line, proof strip (product facts only). Then the approved
+right under the headline**, subhead, CTA, supporting line, proof strip (product facts only). Straight after
+the hero comes the booking section (moved up from the end of the page on December 22, 2026): what the working session
+covers, the three questions to think about, and the Cal.com calendar. Then the approved
 customer story (`CASE_STUDY`, hidden when `approved` is false; its 9:16 testimonial loads only near the screen),
 capacity, four example workflows, control, setup (the timeline is agreed on the call: nothing in the code commits
-to one), questions, and the booking section last: what the working session covers, the three questions to think
-about, and the iClosed calendar. Every **Map Out My AI Team** button scrolls to the
+to one), and questions. Every **Map Out My AI Team** button scrolls to the
 booking section (`#book`) without a route change or a new history entry, and moves focus to the calendar heading.
 On phones a sticky button appears only when neither the hero, the booking section nor the final CTA is on screen,
 so it never covers the calendar; it sits above the safe-area inset and hides while the cookie notice is open.
