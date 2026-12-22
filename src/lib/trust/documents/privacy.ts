@@ -1,4 +1,4 @@
-import { FACTS, FORMER_ENTITY, underNewOperator, type DocumentText } from "./types";
+import { FACTS, FORMER_ADDRESS, FORMER_ENTITY, underNewOperator, withFullAddress, type DocumentText } from "./types";
 
 const OLD_RETENTION_LINE = `A company's records: while the company uses ${FACTS.product}. When a company leaves, we delete its records within 90 days.`;
 const NEW_RETENTION_LINE = `A company's records: while the company has an account with ${FACTS.product}, including after its plan ends, so it can come back or export them. When the company's Owner asks us to delete the company, or its plan is cancelled for non-payment, we delete its records within 90 days, except the records this section says we keep.`;
@@ -13,7 +13,7 @@ export const PRIVACY: DocumentText = {
       heading: "Who we are",
       blocks: [
         {
-          p: `${FACTS.product} (at ${FACTS.site}) is an operating platform for cleaning companies in the United States and Canada. It is run by ${FORMER_ENTITY}, ${FACTS.address}. In this notice, "we" and "us" mean ${FORMER_ENTITY}.`,
+          p: `${FACTS.product} (at ${FACTS.site}) is an operating platform for cleaning companies in the United States and Canada. It is run by ${FORMER_ENTITY}, ${FORMER_ADDRESS}. In this notice, "we" and "us" mean ${FORMER_ENTITY}.`,
         },
         {
           p: `${FACTS.product} is in early access and still being built. This notice describes what the service does today. Where something is not in use yet, we say so.`,
@@ -252,7 +252,7 @@ export const PRIVACY: DocumentText = {
           p: `Privacy questions and requests: [${FACTS.privacyEmail}](mailto:${FACTS.privacyEmail}).`,
         },
         {
-          p: `By post: ${FORMER_ENTITY}, ${FACTS.address}.`,
+          p: `By post: ${FORMER_ENTITY}, ${FORMER_ADDRESS}.`,
         },
       ],
     },
@@ -322,3 +322,6 @@ export const PRIVACY_2026_12_10: DocumentText = {
 
 /** Names Selestial LLC as the operator. */
 export const PRIVACY_2026_12_22 = underNewOperator(PRIVACY_2026_12_10, "privacy-2026-12-22");
+
+/** Gives the address with its suite. */
+export const PRIVACY_2026_12_22_B = withFullAddress(PRIVACY_2026_12_22, "privacy-2026-12-22b");

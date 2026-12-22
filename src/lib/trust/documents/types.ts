@@ -19,11 +19,13 @@ export type DocumentText = {
 
 /** The operator named in every version before December 22, 2026. Those texts never change: acceptances point at them. */
 export const FORMER_ENTITY = "Divine Agency LLC";
+/** The address, without its suite, in every version up to the first of December 22, 2026. */
+export const FORMER_ADDRESS = "7404 Executive Place, Lanham, MD 20706, United States";
 
 /** Facts every document may use. Change them here, not in a document. */
 export const FACTS = {
   entity: "Selestial LLC",
-  address: "7404 Executive Place, Lanham, MD 20706, United States",
+  address: "7404 Executive Place, Suite 400 #1014, Lanham, MD 20706, United States",
   governingPlace: "the State of Maryland, United States",
   product: "Selestial",
   site: "selestial.io",
@@ -35,4 +37,9 @@ export const FACTS = {
 /** The same document under a new version id, naming the operator since December 22, 2026. Nothing else in it changes. */
 export function underNewOperator(previous: DocumentText, versionId: string): DocumentText {
   return { ...(JSON.parse(JSON.stringify(previous).replaceAll(FORMER_ENTITY, FACTS.entity)) as DocumentText), versionId };
+}
+
+/** The same document under a new version id, with the suite in the address. Nothing else in it changes. */
+export function withFullAddress(previous: DocumentText, versionId: string): DocumentText {
+  return { ...(JSON.parse(JSON.stringify(previous).replaceAll(FORMER_ADDRESS, FACTS.address)) as DocumentText), versionId };
 }

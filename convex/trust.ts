@@ -305,23 +305,23 @@ export const setPublication = staffMutation({
   },
 });
 
-// ── Change of operator ───────────────────────────────────────────────────────────────────────────
+// ── Change of address ────────────────────────────────────────────────────────────────────────────
 
 /**
- * Puts the operator's new name (SEED) in a record that still holds the former one, as the owner asked on
- * 2026-12-22. Nothing else changes, any other name staff set is left alone, and running it again does nothing.
- * `npx convex run trust:renameOperator`.
+ * Puts the full mailing address (SEED, with its suite) in a record that still holds it without one, as the owner
+ * asked on 2026-12-22. Nothing else changes, any other address staff set is left alone, and running it again does
+ * nothing. `npx convex run trust:completeAddress`.
  */
-export const renameOperator = internalMutation({
+export const completeAddress = internalMutation({
   args: {},
   handler: async (ctx) => {
     const before = await settingsRow(ctx);
-    if (!before || before.legalEntity !== "Divine Agency LLC") return { changed: false, legalEntity: before?.legalEntity ?? null };
-    const legalEntity = SEED.settings.legalEntity;
-    await ctx.db.patch(before._id, { legalEntity, updatedAt: Date.now(), updatedBy: "owner-request" });
+    if (!before || before.mailingAddress !== "7404 Executive Place, Lanham, MD 20706") return { changed: false, mailingAddress: before?.mailingAddress ?? null };
+    const mailingAddress = SEED.settings.mailingAddress;
+    await ctx.db.patch(before._id, { mailingAddress, updatedAt: Date.now(), updatedBy: "owner-request" });
     const after = await settingsRow(ctx);
-    await logTrustChange(ctx, { table: "trustSettings", key: SETTINGS_KEY, before: content(before), after: content(after), by: { name: "Owner's request" }, note: `The owner asked on 2026-12-22 to replace ${before.legalEntity} with ${legalEntity} and keep the mailing address.` });
-    return { changed: true, legalEntity };
+    await logTrustChange(ctx, { table: "trustSettings", key: SETTINGS_KEY, before: content(before), after: content(after), by: { name: "Owner's request" }, note: "The owner asked on 2026-12-22 to use the Suite 400 #1014 address everywhere." });
+    return { changed: true, mailingAddress };
   },
 });
 

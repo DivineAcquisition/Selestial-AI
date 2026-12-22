@@ -17,14 +17,21 @@ describe("the public documents", () => {
     for (const kind of DOCUMENT_KINDS) expect(pageExists(`/${kind}`), kind).toBe(true);
   });
 
-  it("names Selestial LLC in every current text, and leaves the earlier versions as people accepted them", () => {
+  it("names Selestial LLC and gives the full address in every current text, and leaves earlier versions as people accepted them", () => {
+    const short = "7404 Executive Place, Lanham, MD 20706";
+    const full = "7404 Executive Place, Suite 400 #1014, Lanham, MD 20706";
+    const before = { terms: "terms-2026-11-16", privacy: "privacy-2026-12-10", messaging: "messaging-2026-12-10", eula: "eula-2026-11-24" };
+    const text = (id: string) => JSON.stringify({ ...DOCUMENT_TEXTS[id], versionId: "" });
     for (const kind of ["terms", "privacy", "messaging", "eula"] as const) {
-      const now = JSON.stringify(textFor(kind));
-      expect(now, kind).toContain("Selestial LLC");
-      expect(now, kind).not.toContain("Divine Agency LLC");
-      expect(textFor(kind).versionId).toBe(`${kind}-2026-12-22`);
-      const before = DOCUMENT_VERSIONS.filter((row) => row.kind === kind).at(-2)!;
-      expect(JSON.stringify(DOCUMENT_TEXTS[before.id]).replaceAll("Divine Agency LLC", "Selestial LLC").replace(before.id, `${kind}-2026-12-22`)).toBe(now);
+      const renamed = text(`${kind}-2026-12-22`);
+      expect(text(before[kind]), kind).not.toMatch(/Selestial LLC|Suite 400/);
+      expect(renamed, kind).toBe(text(before[kind]).replaceAll("Divine Agency LLC", "Selestial LLC"));
+      const now = text(textFor(kind).versionId);
+      expect(now, kind).toBe(renamed.replaceAll(short, full));
+      expect(now, kind).not.toContain(short);
+      // Messaging Practices gives no address, so it has no second version.
+      expect(textFor(kind).versionId, kind).toBe(kind === "messaging" ? "messaging-2026-12-22" : `${kind}-2026-12-22b`);
+      if (kind !== "messaging") expect(now, kind).toContain(full);
     }
   });
 

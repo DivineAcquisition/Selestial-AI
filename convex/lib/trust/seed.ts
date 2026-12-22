@@ -63,7 +63,7 @@ export const SEED_APPROVAL_NOTE = "Approved by the owner on 2026-11-16; no outsi
 
 const settings: TrustSettingsData = {
   legalEntity: "Selestial LLC",
-  mailingAddress: "7404 Executive Place, Lanham, MD 20706",
+  mailingAddress: "7404 Executive Place, Suite 400 #1014, Lanham, MD 20706",
   governingPlace: "Maryland, United States",
   contacts: { security: "security@selestial.io", privacy: "privacy@selestial.io", support: "support@selestial.io" },
   // security.txt asks for an expiry less than a year ahead. This is Selestial's choice, renewed by staff.

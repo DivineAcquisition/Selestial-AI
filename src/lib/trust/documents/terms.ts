@@ -1,4 +1,4 @@
-import { FACTS, FORMER_ENTITY, underNewOperator, type DocumentText } from "./types";
+import { FACTS, FORMER_ADDRESS, FORMER_ENTITY, underNewOperator, withFullAddress, type DocumentText } from "./types";
 
 export const TERMS: DocumentText = {
   versionId: "terms-2026-11-16",
@@ -10,7 +10,7 @@ export const TERMS: DocumentText = {
       heading: "About these terms",
       blocks: [
         {
-          p: `${FACTS.product} (at ${FACTS.site}) is an operating platform for cleaning companies. It is run by ${FORMER_ENTITY}, ${FACTS.address}. In these terms, "${FACTS.product}", "we" and "us" mean ${FORMER_ENTITY}. "You" means the business that signs up, and "your people" means the members you invite to its workspace.`,
+          p: `${FACTS.product} (at ${FACTS.site}) is an operating platform for cleaning companies. It is run by ${FORMER_ENTITY}, ${FORMER_ADDRESS}. In these terms, "${FACTS.product}", "we" and "us" mean ${FORMER_ENTITY}. "You" means the business that signs up, and "your people" means the members you invite to its workspace.`,
         },
         {
           p: `These terms apply together with the [Privacy Notice](/privacy), the [Messaging Practices](/messaging), the [Cookies and Tracking](/cookies) page and the [Security Overview](/security). When you accept these terms, ${FACTS.product} records which version you accepted and when.`,
@@ -249,7 +249,7 @@ export const TERMS: DocumentText = {
           p: "These terms, with the documents they refer to, are the whole agreement about the service, unless a separate written agreement signed by both sides says otherwise. If a part of these terms cannot be enforced, the rest still applies. Not enforcing a term is not a waiver of it. You may not transfer these terms without our written agreement; we may transfer them as part of a merger, acquisition or sale of the business. Neither side is liable for a delay caused by events beyond its reasonable control.",
         },
         {
-          p: `Questions about these terms: [${FACTS.supportEmail}](mailto:${FACTS.supportEmail}). Formal notices: ${FORMER_ENTITY}, ${FACTS.address}.`,
+          p: `Questions about these terms: [${FACTS.supportEmail}](mailto:${FACTS.supportEmail}). Formal notices: ${FORMER_ENTITY}, ${FORMER_ADDRESS}.`,
         },
       ],
     },
@@ -258,3 +258,6 @@ export const TERMS: DocumentText = {
 
 /** Names Selestial LLC as the operator. */
 export const TERMS_2026_12_22 = underNewOperator(TERMS, "terms-2026-12-22");
+
+/** Gives the address with its suite. */
+export const TERMS_2026_12_22_B = withFullAddress(TERMS_2026_12_22, "terms-2026-12-22b");

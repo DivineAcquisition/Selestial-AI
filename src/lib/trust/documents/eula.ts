@@ -1,4 +1,4 @@
-import { FACTS, FORMER_ENTITY, underNewOperator, type DocumentText } from "./types";
+import { FACTS, FORMER_ADDRESS, FORMER_ENTITY, underNewOperator, withFullAddress, type DocumentText } from "./types";
 
 /**
  * The End-User License Agreement: the license to use the software, set out on its own for reviewers
@@ -16,7 +16,7 @@ export const EULA: DocumentText = {
       heading: "About this agreement",
       blocks: [
         {
-          p: `${FACTS.product} (at ${FACTS.site}) is software for running a cleaning company, provided by ${FORMER_ENTITY}, ${FACTS.address}. In this agreement, "${FACTS.product}", "we" and "us" mean ${FORMER_ENTITY}. "You" means the business that signs up. "Authorized users" means the people your business invites to its workspace as Owner, Manager or Office.`,
+          p: `${FACTS.product} (at ${FACTS.site}) is software for running a cleaning company, provided by ${FORMER_ENTITY}, ${FORMER_ADDRESS}. In this agreement, "${FACTS.product}", "we" and "us" mean ${FORMER_ENTITY}. "You" means the business that signs up. "Authorized users" means the people your business invites to its workspace as Owner, Manager or Office.`,
         },
         {
           p: `This agreement applies together with the [Terms of Service](/terms), the [Privacy Notice](/privacy) and the other documents the Terms refer to. By using ${FACTS.product} under the Terms, you also agree to this agreement. If this agreement and the Terms of Service conflict, the Terms of Service apply, unless this agreement says it applies instead.`,
@@ -159,7 +159,7 @@ export const EULA: DocumentText = {
           p: "When we change this agreement, we publish a new version with a new date, and earlier versions are listed on this page. Changes take effect as the Terms of Service describe for changes to them.",
         },
         {
-          p: `Questions about this agreement: [${FACTS.supportEmail}](mailto:${FACTS.supportEmail}). Formal notices: ${FORMER_ENTITY}, ${FACTS.address}.`,
+          p: `Questions about this agreement: [${FACTS.supportEmail}](mailto:${FACTS.supportEmail}). Formal notices: ${FORMER_ENTITY}, ${FORMER_ADDRESS}.`,
         },
       ],
     },
@@ -168,3 +168,6 @@ export const EULA: DocumentText = {
 
 /** Names Selestial LLC as the operator. */
 export const EULA_2026_12_22 = underNewOperator(EULA, "eula-2026-12-22");
+
+/** Gives the address with its suite. */
+export const EULA_2026_12_22_B = withFullAddress(EULA_2026_12_22, "eula-2026-12-22b");

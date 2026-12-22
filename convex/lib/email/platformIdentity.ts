@@ -42,9 +42,9 @@ export const PLATFORM_HELP = `Questions? Contact ${PLATFORM.supportEmail}.`;
 export const platformClosing = (more: readonly { label: string; url: string }[] = []) => ({ help: PLATFORM_HELP, links: [...more, ...PLATFORM_POLICIES], sender: platformSenderLine() });
 
 /**
- * The postal address on Selestial's own promotional email, as on its Stripe account's public details. The verified
- * trust record gives the same building without the suite, so the two don't agree yet: promotionalAddressProblem
- * (convex/lib/growth/address.ts) keeps new email campaigns from being turned on until they do.
+ * The postal address on Selestial's own promotional email, the same as in the verified trust record, the public documents
+ * and its Stripe account's public details. If the record ever differs, promotionalAddressProblem
+ * (convex/lib/growth/address.ts) keeps new email campaigns from being turned on until the two agree.
  */
 export const SELESTIAL_POSTAL_ADDRESS = "7404 Executive Place, Suite 400 #1014, Lanham, MD 20706";
 
