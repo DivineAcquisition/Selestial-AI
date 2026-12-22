@@ -20,10 +20,12 @@ const having = (pattern: RegExp) => FILES.filter((f) => pattern.test(f.code)).ma
 
 /** Who hands an email to a provider, and where its footer comes from. */
 const SENDERS: Record<string, string> = {
+  "convex/demoSequence.ts": "kit for the appointment; Malik's notes carry the address, the reason and reply to stop; alerts go to the host only",
   "convex/emailInbound.ts": "reads received email only",
   "convex/emailDomains.ts": "manages sending domains; sends nothing",
   "convex/foundingPartners.ts": "kit, with opt-out on the invitation",
   "convex/growthInbox.ts": "growthEmail: address, reason and opt-out",
+  "convex/hiringOffers.ts": "a signing service, not email",
   "convex/invitations.ts": "kit",
   "convex/lib/email/provider.ts": "the provider itself",
   "convex/lib/keyHealth.ts": "checks a key; sends nothing",
@@ -31,6 +33,7 @@ const SENDERS: Record<string, string> = {
   "convex/messaging.ts": "the outbox: kit, or the company's frame",
   "convex/messagingNotices.ts": "layout with the closing",
   "convex/partnerNotices.ts": "layout with the closing",
+  "convex/platformSms.ts": "texts only",
   "convex/prospectorSend.ts": "Prospector's own footer (lib/prospector/write.ts)",
   "convex/requests.ts": "Selestial staff only",
   "convex/salesInbound.ts": "reads received email only",
@@ -42,6 +45,7 @@ const SENDERS: Record<string, string> = {
 
 /** Who writes a whole email page, rather than using the kit. */
 const PAGES: Record<string, string> = {
+  "convex/lib/demo/sequence/copy.ts": "Malik's plain sales-call notes",
   "convex/lib/email/kit.ts": "the kit",
   "convex/lib/email/layout.ts": "the older frame",
   "convex/lib/growth/unsubscribe.ts": "Growth's plain letter",
@@ -52,7 +56,7 @@ const PAGES: Record<string, string> = {
 
 describe("every email goes through the shared footer", () => {
   it("knows every file that hands an email to a provider", () => {
-    const found = having(/\bprovider\.send\(\s*\{[^}]*\bsubject\b|\bsendFromGmail\(|api\.resend\.com\/(emails|domains)/).filter((path) => path !== "convex/lib/recruiter/gmail.ts" && !path.startsWith("convex/lib/presenter/"));
+    const found = having(/\bprovider\.send\(|\bsendFromGmail\(|api\.resend\.com\/(emails|domains)/).filter((path) => path !== "convex/lib/recruiter/gmail.ts" && !path.startsWith("convex/lib/presenter/"));
     expect(found.filter((path) => !(path in SENDERS))).toEqual([]);
   });
 
@@ -62,7 +66,7 @@ describe("every email goes through the shared footer", () => {
   });
 
   it("sets the older frame's closing wherever someone outside Selestial's staff reads it", () => {
-    const staffOnly = new Set(["convex/lib/email/layout.ts", "convex/lib/email/trustRequest.ts", "convex/lib/operations/alerts.ts", "convex/signupAlerts.ts", "convex/teamSetup.ts"]);
+    const staffOnly = new Set(["convex/demoSequence.ts", "convex/lib/email/layout.ts", "convex/lib/email/trustRequest.ts", "convex/lib/operations/alerts.ts", "convex/signupAlerts.ts", "convex/teamSetup.ts"]);
     const without = having(/\bemailLayout\(/).filter((path) => !staffOnly.has(path) && !/closing/.test(FILES.find((f) => f.path === path)!.code));
     expect(without).toEqual([]);
   });

@@ -43,7 +43,8 @@ takes the same closing. The purpose of a message is its recorded category (`send
 | Founding Partner invitation | Selestial | `foundingPartners` → kit | Promotional invitation, staff-sent | Postal address, unsubscribe, one-click, suppression | New controls in this change |
 | Founding Partner access ending | Selestial | `foundingPartners` → kit | Service | None | |
 | Growth journeys and staff messages | Selestial | `growthInbox` → `growthEmail` | Promotional | Postal address, reply or link, one-click, suppression | The reason follows the recorded source; a business Selestial found is never told it signed up |
-| Demo bookings | None from this code | Booked and confirmed by the calendar provider | | | See section 4 |
+| Sales-call appointment | Selestial | `demoSequence` → kit | Service | None | Off by default. Until it is on, Cal.com sends these (section 4) |
+| Malik's sales-call notes | Selestial | `demoSequence` → `demo/sequence/copy` | Follow-up to a booked call | Postal address, reply "unsubscribe", mailto List-Unsubscribe, suppression before each send | Off by default. No link or one-click button |
 | Prospector | The company | `prospectorSend` → `prospector/write` → its own Gmail | Outreach | Its own footer, address, unsubscribe | Unchanged |
 | Applications, interviews, offers, portal | The company | `recruiter/outbox` → outbox → `companyMail` | Recruiting | Recruiting permission rules | |
 | Cleaner offers, reminders, statements | The company | `dispatch/*`, `finance/cleanerOutbox` → outbox | Service | None | |
@@ -60,7 +61,7 @@ mailbox. Marketing email there still gets the full text footer and, through Gmai
 doesn't pass those headers through HighLevel, so there the visible link is the control.
 
 **Exceptions, on purpose.** Internal alerts to Selestial staff carry no public footer: `signupAlerts`, `teamSetup`,
-`requests`, `lib/operations/alerts`, and the staff alert in `supportMail`.
+`requests`, `lib/operations/alerts`, the host alert in `demoSequence`, and the staff alert in `supportMail`.
 
 `lib/email/bypass.test.ts` fails when a new file hands email to a provider or writes its own email page without being
 added to its list with a reason.
@@ -74,7 +75,7 @@ None of these change with a deploy. Each needs a person signed in to that servic
 | Clerk | Sign-in code, password reset and change, address change, new device, locked account | The six templates now carry the closing. Compare with `node scripts/auth-emails.mjs --check`, install with `--apply --app-origin https://app.selestial.io`, adding `--live` for production |
 | Stripe (Selestial's account) | Subscription receipts and invoices | Settings › Business › Public details: check the support email, privacy and terms links. The address there must match the confirmed one |
 | Stripe (each company's account) | Receipts to customers | The company's own Stripe public details |
-| Calendar provider for demos | Confirmation, reminder, change | Check the sender name, support address and policy links in its email templates |
+| Cal.com (sales calls) | Confirmation, reminder, change | Check the sender name, support address and policy links in its email templates |
 | Google | Permission and security notices | Google's own; the consent screen should name Selestial with the same policy links |
 
 ## 5. The legal name
