@@ -55,9 +55,11 @@ export async function quoteOwnedBy(ctx: Ctx, company: Pick<Doc<"companies">, "_i
 }
 
 /** Finding cover for these lost places: owned when one of them opened under a published revision. */
-export function coverOwnedBy(company: Pick<Doc<"companies">, "workflows">, requests: readonly Pick<Doc<"coverageRequests">, "rule" | "status">[]): Owned | null {
+export function coverOwnedBy(company: Pick<Doc<"companies">, "workflows">, requests: readonly Pick<Doc<"coverageRequests">, "rule" | "status" | "workflowRunId">[]): Owned | null {
   for (const request of requests) {
     if (request.status !== "open" && request.status !== "unresolved") continue;
+    // One of the company's own workflows has it: before its search as much as during it.
+    if (request.workflowRunId && workflowsOn(company)) return { workflow: "Your cover workflow", revision: request.rule?.revision ?? 1 };
     const rule = ruleForRequest(company, request);
     if (rule) return { workflow: "Cover a cleaner callout", revision: rule.revision };
   }

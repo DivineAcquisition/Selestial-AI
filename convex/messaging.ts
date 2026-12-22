@@ -63,6 +63,7 @@ import { reserveCharge } from "./messagingBilling";
 import { admit as admitToProvider, MAX_HOLD_MS, noteOutcome } from "./lib/providerBreaker";
 import { blocksExternal, DEMO_UNSAFE, isPresenterDemo } from "./lib/presenter/identity";
 import { applyGrantReceipt } from "./lib/foundingPartners/grants";
+import { atSend } from "./lib/workflows/custom/runner";
 
 const MAX_ATTEMPTS = 3;
 const SPREAD_MS = 30_000;
@@ -147,6 +148,23 @@ export const claim = internalMutation({
     if (message.reconcile) {
       const stop = await reconcileStop(ctx, message);
       if (stop) return backToUnconfirmed(ctx, message, stop);
+    }
+    // A step of the company's own workflow is asked again whether its record still wants it (lib/workflows/custom/runner.ts).
+    if (message.workflowRunId) {
+      const wanted = await atSend(ctx, message);
+      if (!wanted.ok) {
+        if (message.reconcile) return backToUnconfirmed(ctx, message, `Not checked with the provider: ${wanted.problem}`);
+        if ("retryAt" in wanted) {
+          await ctx.db.patch(message._id, { status: "held", problem: wanted.problem, refusal: wanted.code });
+          await ctx.scheduler.runAt(wanted.retryAt, internal.messaging.deliver, { messageId: message._id });
+          await logStep(ctx, message, { type: "message.held", data: { purpose: message.purpose, policy: wanted.code, retryAt: wanted.retryAt } });
+          return null;
+        }
+        // The workflow says what this means for the record, so no agent is told that a message failed.
+        await ctx.db.patch(message._id, { status: "not_sent", problem: wanted.problem, refusal: wanted.code });
+        await logStep(ctx, message, { type: "message.not_sent", data: { purpose: message.purpose, policy: wanted.code } });
+        return null;
+      }
     }
     // A notice to a member of the company is Selestial's own mail: its checks are the member's, not a contact's.
     if (message.purpose === "member_notice") return claimNotice(ctx, message);
@@ -247,7 +265,7 @@ export const claim = internalMutation({
       const token = link ? await tokenFor(link) : null;
       let problem: string | null = null;
       if (!application || !applicant || !company) problem = "The application no longer exists.";
-      else problem = await sendProblem(ctx, application, applicant, message.purpose as ApplicantPurpose, recruiterSettings(company));
+      else problem = await sendProblem(ctx, application, applicant, message.purpose as ApplicantPurpose, recruiterSettings(company), message.workflowRunId !== undefined);
       // A reminder names one interview time. If that time was cancelled or moved while it waited (quiet hours, sending
       // hours), it does not go (platform review P2-035).
       // The same for a confirmation held for quiet hours (platform review).

@@ -103,6 +103,11 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
   // Selestial Workflows: drafts, published revisions and Test runs (convex/lib/workflows/schema.ts).
   { table: "workflowDrafts", index: "by_company_key" },
   { table: "workflowRevisions", index: "by_company_key_revision" },
+  { table: "customWorkflows", index: "by_company_updated" },
+  { table: "customWorkflowRevisions", index: "by_company" },
+  { table: "customWorkflowTests", index: "by_company" },
+  { table: "customWorkflowRuns", index: "by_company_started" },
+  { table: "customWorkflowSteps", index: "by_company" },
   { table: "workflowTestRuns", index: "by_company_key_at" },
   { table: "recruiterOnboardings", index: "by_company" },
   { table: "applicants", index: "by_company_email" },
@@ -488,6 +493,7 @@ export const EXPORT_TABLES: readonly ExportTable[] = [
 
 /** Company tables kept out of the export, and why. */
 export const NOT_EXPORTED: Readonly<Record<string, string>> = {
+  customWorkflowWatches: "An internal index of which records a workflow run is listening to. The runs and their steps are in the file.",
   inboxPresence: "Who has an Inbox conversation open this minute. It lapses on its own within a minute and says nothing once it has.",
   partnerReferrals: "Selestial Partners: which partner referred the company. Selestial's commission record about a third party (the partner), not the company's own data.",
   partnerCommissions: "Selestial Partners: commissions Selestial paid a partner on the company's payments. Selestial's accounting with the partner, not the company's data.",

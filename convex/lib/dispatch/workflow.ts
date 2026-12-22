@@ -18,7 +18,8 @@ import { recordEvent, type Actor } from "../events";
 import { liveTaskByKey, openTask, setTaskState } from "../taskState";
 import { coverOwnedBy } from "../workflows/ownership";
 import { jobCoverageRequests, settleCoverage } from "./coverage";
-import { askLimit, attemptsLeft, careUpdateDraft, careUpdateKey, coverAttempts, exhaustedWords, inCoverWindow, outcomeWords, respondByFor, ruleForRequest, type PinnedRule } from "./coverRule";
+import { askLimit, attemptsLeft, careUpdateDraft, careUpdateKey, coverAttempts, exhaustedWords, inCoverWindow, outcomeWords, respondByFor, ruleForRequest, workflowsOn, type PinnedRule } from "./coverRule";
+import { OPEN_RUNS } from "../workflows/custom/schema";
 import { nextRole, requiredCrew, staffing } from "./crew";
 import { DISPATCH_RULES, isStaffingGap, rankCleaners, type Candidate, type Excluded } from "./eligibility";
 import { jobAssignments, jobFacts, jobHistory, readyCleanerFacts } from "./facts";
@@ -388,6 +389,20 @@ export async function coverJob(ctx: MutationCtx, jobId: Id<"jobs">): Promise<Cov
   // A place lost outside the owner's callout window is offered like any open visit (convex/lib/dispatch/coverRule.ts).
   const openRequests = coverNow(company, job, requests);
   const backup = openRequests.length > 0;
+  // The company's own workflow says when to look for cover. Until its step runs nobody is asked; if it ended without
+  // that step, a person decides, so a visit is never left with nobody looking at it.
+  const waiting = workflowsOn(company) ? openRequests.filter((row) => row.workflowRunId && !row.workflowSearch) : [];
+  if (backup && waiting.length === openRequests.length) {
+    const run = await ctx.db.get(waiting[0].workflowRunId!);
+    const name = (run ? await ctx.db.get(run.workflowId) : null)?.name ?? "Your workflow";
+    if (run && OPEN_RUNS.includes(run.status)) {
+      await setTaskState(ctx, task, "open", { nextAction: `“${name}” has this visit. Dispatch asks cleaners when it says so.`, dueAt: taskDeadline(job, settings, now) }, DISPATCH, same);
+      return "paused";
+    }
+    for (const row of waiting) await ctx.db.patch(row._id, { workflowRunId: undefined });
+    await setTaskState(ctx, task, "needs_decision", { openQuestion: `“${name}” ended before Dispatch looked for cover${run ? `: ${run.words.replace(/[.]$/, "")}` : ""}. Offer this visit to a cleaner yourself, or hand it back to Dispatch.`.slice(0, 1000), dueAt: job.startsAt, withPersonSince: now }, DISPATCH, same);
+    return "with_person";
+  }
   const rules: (PinnedRule | null)[] = openRequests.map((row) => ruleForRequest(company, row));
   const ruled = rules.some((rule) => rule !== null);
   // A place that lost its cleaner is still worth covering after the start time, until the job would have ended.

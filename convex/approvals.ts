@@ -22,6 +22,7 @@ import { afterSalesDecision, afterSalesExpiry } from "./bookings";
 import { afterAgentDecision, afterAgentExpiry, isAgentProposal } from "./lib/sales/agentApprovals";
 import { afterPlanDecision } from "./plans";
 import { afterProposalDecision } from "./proposals";
+import { decided as workflowDecided } from "./lib/workflows/custom/runner";
 import { afterRecruiterDecision, afterRecruiterExpiry, isRecruiterProposal } from "./lib/recruiter/approvals";
 import { afterFollowUpDecision, afterFollowUpExpiry } from "./lib/cleaners/followUps";
 import { afterRetentionDecision, afterRetentionExpiry, isRetentionProposal, ownerOnly } from "./lib/retention/approvals";
@@ -170,6 +171,12 @@ async function applyDecision(ctx: MutationCtx & MemberAccess, approval: Doc<"app
   if (isProspectorProposal(approval)) return { carriedOut: await afterProspectorDecision(ctx, decidedApproval, args.decision, byMember(ctx)) };
   if (isJobberProposal(approval)) return { carriedOut: await afterJobberDecision(ctx, decidedApproval, args.decision, byMember(ctx)) };
   if (isMarketingProposal(approval)) return { carriedOut: await afterMarketingDecision(ctx, decidedApproval, args.decision, byMember(ctx)) };
+  // A step of the company's own workflow: what was shown is what goes, if nothing about the record has changed since.
+  if (kind === "workflow_step") {
+    const carriedOut = await workflowDecided(ctx, decidedApproval, args.decision, ctx.member);
+    await ctx.db.patch(approval._id, { carriedOut });
+    return { carriedOut };
+  }
   if (kind === "sales_payment_link" || kind === "sales_price_override" || kind === "plan_change" || kind === "proposal_rates") {
     const carriedOut = kind === "plan_change" ? await afterPlanDecision(ctx, decidedApproval, args.decision) : kind === "proposal_rates" ? await afterProposalDecision(ctx, decidedApproval, args.decision) : await afterSalesDecision(ctx, decidedApproval, args.decision);
     await ctx.db.patch(approval._id, { carriedOut });
@@ -307,6 +314,7 @@ export const expireDue = internalMutation({
       else if (isProspectorProposal(approval)) await afterProspectorExpiry(ctx, { ...approval, status: "expired" });
       else if (isJobberProposal(approval)) await afterJobberExpiry(ctx, { ...approval, status: "expired" });
       else if (isMarketingProposal(approval)) await afterMarketingExpiry(ctx, { ...approval, status: "expired" });
+      else if (approval.proposal?.kind === "workflow_step") await workflowDecided(ctx, { ...approval, status: "expired" }, "expired", null);
       else await afterExpiry(ctx, { ...approval, status: "expired" });
     }
     return due.length;

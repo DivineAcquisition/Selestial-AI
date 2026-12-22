@@ -21,7 +21,7 @@ import { v } from "convex/values";
 
 import { returnOfferPinValidator } from "./returnOfferPin";
 
-import { actorValidator } from "../events";
+import { actorValidator } from "../eventShapes";
 import { literals } from "../statuses";
 
 /** How a relationship is served. Each has its own meaning of "continued" and its own rules. */

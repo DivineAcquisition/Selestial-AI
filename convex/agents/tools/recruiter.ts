@@ -16,6 +16,7 @@ import { createHandoff } from "../../lib/recruiter/handoff";
 import { sendInformationRequest } from "../../lib/recruiter/screening";
 import { runTool, type ToolName } from "../../lib/recruiter/tools";
 import { defineTool, type AgentTool, type Review, type ToolCtx } from "../runtime/tool";
+import { claimedBy } from "../../lib/workflows/custom/claims";
 import { applicationOwnedBy } from "../../lib/workflows/ownership";
 import { idField, isRunEntity, own, refuse, sendProblem, workflowHas } from "./common";
 
@@ -151,7 +152,7 @@ export const RECRUITER_TOOLS: AgentTool[] = [
     input: applicationInput,
     async review(ctx, args) {
       const application = await own(ctx, "applications", args.applicationId);
-      const owned = application ? workflowHas(ctx, applicationOwnedBy(ctx.company, application), "sends this applicant's reminders on its own schedule") : null;
+      const owned = application ? workflowHas(ctx, (await claimedBy(ctx, ctx.company, application._id, "application.reminders")) ?? applicationOwnedBy(ctx.company, application), "sends this applicant's reminders on its own schedule") : null;
       return owned ? refuse("Reminder", owned) : applicantSend(ctx, args.applicationId, [], (name) => `Remind ${name} to finish their application`);
     },
     async execute(ctx, args) {

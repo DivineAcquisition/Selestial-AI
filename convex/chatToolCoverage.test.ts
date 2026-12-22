@@ -55,6 +55,8 @@ const SHARED: Record<string, string> = {
   set_messaging_rules: "Company settings.",
   set_email_names_and_signature: "Company settings.",
   set_dispatch_rules: "Company settings for Dispatch, on every full plan.",
+  build_workflow: "A company's own workflows span agents: each step is checked against its own agent's plan and permission (lib/workflows/custom/store.ts).",
+  control_workflow: "A company's own workflows: the Owner's per-person workflow permissions decide.",
   draft_callout_cover: "Workflow drafts; publishing and running answer to the workflow's own agent (lib/workflows/catalog.ts).",
   draft_quote_follow_up: "Workflow drafts.",
   draft_application_reminders: "Workflow drafts.",

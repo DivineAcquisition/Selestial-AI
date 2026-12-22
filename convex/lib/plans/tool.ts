@@ -18,7 +18,7 @@ export const PLAN_DESCRIPTION =
 
 /** The actions a plan from this context may hold: an agent's own (its lane), or Company Chat's. Reads are never steps. */
 export function planActionsFor(context: { agent: Agent } | { companyChat: true }): AppAction[] {
-  return CONFIGURATION_ACTIONS.filter((action) => action.risk !== "read" && ("agent" in context ? action.agents.includes(context.agent) : action.companyChat));
+  return CONFIGURATION_ACTIONS.filter((action) => action.risk !== "read" && action.inPlans !== false && ("agent" in context ? action.agents.includes(context.agent) : action.companyChat));
 }
 
 function withoutRevision(input: Extract<Field, { type: "object" }>): Extract<Field, { type: "object" }> {

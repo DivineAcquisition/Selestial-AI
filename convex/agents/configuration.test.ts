@@ -17,6 +17,7 @@ import { RECRUITER_SETUP_ALLOWANCE } from "../lib/billing/allowance";
 import { RECRUITER_SETUP_ACTIONS } from "../lib/actions/recruiterSetup";
 import { CONFIGURATION_ACTIONS } from "../lib/actions/registry";
 import { authorize, defineAction } from "../lib/actions/contract";
+import { actionDef } from "../lib/permissionCatalog";
 import { ALL_TOOLS } from "../lib/chat/tools";
 import { STALE_SETUP } from "../lib/recruiter/setupWork";
 import { STALE_APPROVAL } from "./runtime/approvals";
@@ -89,7 +90,7 @@ describe("configuration from Recruiter's chat", () => {
     // Every change an agent may ask for names a catalog action, so the Owner's level for it applies; nothing changes live
     // without its exact preview. Services are Sales's own setup; Sales publishes booking forms with its own tool.
     for (const action of CONFIGURATION_ACTIONS) {
-      if (action.risk !== "read" && action.agents.length) expect(action.catalogAction).toBeTruthy();
+      if (action.risk !== "read" && action.agents.length) for (const agent of action.agents) expect(actionDef(action.catalogActionFor?.(agent) ?? action.catalogAction!), action.id).toBeTruthy();
       if (action.domain === "booking" && action.risk !== "read") expect(action.agents).toEqual([]);
       if (action.domain === "services" && action.risk !== "read") expect(action.agents).toEqual(["sales"]);
       if (action.risk === "live") expect(action.approval).toBe("exact_preview");

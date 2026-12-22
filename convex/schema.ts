@@ -34,7 +34,7 @@ import { foundingPartnerTables } from "./lib/foundingPartners/schema";
 import { managedEmailTables } from "./lib/email/managedSchema";
 import { v } from "convex/values";
 
-import { actorValidator, eventDataValidator, subjectValidator } from "./lib/events";
+import { actorValidator, eventDataValidator, subjectValidator } from "./lib/eventShapes";
 import { levelValidator } from "./lib/permissionCatalog";
 import { recruiterSettingsValidator, recruiterTables } from "./lib/recruiter/schema";
 import { applicantBriefTables } from "./lib/recruiter/briefSchema";
@@ -66,6 +66,7 @@ import { agentRuntimeTables } from "./agents/runtime/schema";
 import { planTables } from "./lib/plans/schema";
 import { objectiveTables } from "./lib/objectives/schema";
 import { subscriptionTables } from "./lib/subscriptions/schema";
+import { customWorkflowTables } from "./lib/workflows/custom/schema";
 import { workflowKeyValidator, workflowTables } from "./lib/workflows/schema";
 import { intelligenceTables } from "./intelligence/schema";
 import { learningTables } from "./lib/learning/schema";
@@ -220,6 +221,9 @@ export const proposalValidator = v.union(
   v.object({ kind: v.literal("prospector_outreach"), sequenceId: v.id("prospectorSequences"), stamp: v.string(), firstReview: v.optional(v.boolean()) }),
   /** Hand one interested business to Sales with everything Prospector learned, if it is still Prospector's. */
   v.object({ kind: v.literal("prospector_handoff"), organizationId: v.id("prospectorOrganizations"), sequenceId: v.id("prospectorSequences") }),
+  // The company's own workflows (convex/lib/workflows/custom/approvals.ts carries these out).
+  /** Carry out one step of a workflow for one record exactly as shown, or answer its question, if nothing about the record has changed since. */
+  v.object({ kind: v.literal("workflow_step"), runId: v.id("customWorkflowRuns"), stepId: v.string(), opKey: v.string() }),
   // Marketing (convex/marketingExecution.ts carries it out).
   /**
    * Carry out one external step Marketing prepared (publish a post, create a paused campaign, turn one on or off,
@@ -519,6 +523,8 @@ export default defineSchema({
      * pilot company; switching it off stops every behaviour a published workflow added, and the agents carry on as before.
      */
     workflows: v.optional(v.object({ enabled: v.boolean(), changedAt: v.number(), changedBy: v.id("staff"), note: v.optional(v.string()) })),
+    /** Set when the company first publishes a workflow of its own, so everyone else is asked nothing about them (lib/workflows/custom/claims.ts). */
+    customWorkflows: v.optional(v.boolean()),
     /**
      * Published workflows paused for this company (docs/workflows/08-running-work.md). A paused workflow's rule stays
      * stored, but new work follows the agent's Playbook as if nothing were published; work already started keeps the
@@ -1214,6 +1220,8 @@ export default defineSchema({
     careStepId: v.optional(v.id("careSteps")),
     /** A message in a Sales conversation: the opportunity it belongs to. */
     opportunityId: v.optional(v.id("salesOpportunities")),
+    /** Sent by a step of the company's own workflow (convex/lib/workflows/custom): asked again, at the moment of sending, whether the record still wants it. */
+    workflowRunId: v.optional(v.id("customWorkflowRuns")),
     /** Finance messages: the customer and the invoice whose pay link the message carries as "{link}". */
     customerId: v.optional(v.id("customers")),
     invoiceId: v.optional(v.id("invoices")),
@@ -1394,6 +1402,9 @@ export default defineSchema({
      * already under way. Absent: Dispatch's standard cover. Read only while workflows are on for the company.
      */
     rule: v.optional(coverRuleValidator),
+    /** The company's own workflow that has this place (convex/lib/workflows/custom). Dispatch asks nobody until its "Find replacement cover" step runs, which sets workflowSearch. */
+    workflowRunId: v.optional(v.id("customWorkflowRuns")),
+    workflowSearch: v.optional(v.boolean()),
     /** When Care's update for the customer was prepared for review, once cover was confirmed. Set once. */
     careUpdateAt: v.optional(v.number()),
   })
@@ -1553,6 +1564,7 @@ export default defineSchema({
   ...agentRuntimeTables,
   // ── Selestial Workflows: drafts, published revisions and Test runs (convex/lib/workflows/schema.ts) ──
   ...workflowTables,
+  ...customWorkflowTables,
   ...planTables,
   ...objectiveTables,
   ...intelligenceTables,

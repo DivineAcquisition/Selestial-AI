@@ -18,7 +18,7 @@ import { userError } from "./lib/errors";
 import { byMember, recordEvent } from "./lib/events";
 import { literals } from "./lib/statuses";
 import { openTask } from "./lib/taskState";
-import { quiet } from "./lib/sales/actions";
+import { quiet } from "./lib/sales/quiet";
 import { entryProblem, handBackConversation, setStage, takeOverConversation, view } from "./lib/sales/agentOpportunity";
 import { MILESTONES, segmentValidator, STAGES } from "./lib/sales/schema";
 import { cents, optionalText, text } from "./lib/text";

@@ -55,7 +55,7 @@ async function covers(ctx: QueryCtx, companyId: Id<"companies">): Promise<Runnin
     .withIndex("by_company_status", (q) => q.eq("companyId", companyId).eq("status", "open"))
     .take(IN_FLIGHT_LIMIT + 1);
   const out: Running[] = [];
-  for (const row of open.filter((one) => one.rule).slice(0, SHOWN)) {
+  for (const row of open.filter((one) => one.rule && !one.workflowRunId).slice(0, SHOWN)) {
     const job = await ctx.db.get(row.jobId);
     if (!job) continue;
     const task = await liveTaskByKey(ctx, companyId, coverKey(job._id));
