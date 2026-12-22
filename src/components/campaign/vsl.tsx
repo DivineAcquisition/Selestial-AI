@@ -1,17 +1,20 @@
 "use client";
 
 /**
- * The campaign VSL (src/lib/demo/video.ts AI_TEAM_VSL), right under the hero's headline. Never autoplays; its start
- * and completion are supporting signals only (src/lib/campaign/analytics.ts), never a conversion.
+ * The campaign VSL (src/lib/demo/video.ts AI_TEAM_VSL), right under the hero's headline. Never autoplays; its start,
+ * watch time and completion are supporting signals only (src/lib/campaign/analytics.ts), never a conversion.
  */
 import { AgentMark } from "@/components/marketing/agent-mark";
 import { WelcomeVideo } from "@/components/media/welcome-video";
 import { BOOKING, BURDEN } from "@/lib/campaign/ai-team";
-import { trackCampaign } from "@/lib/campaign/analytics";
+import { trackCampaign, trackVideoWatched } from "@/lib/campaign/analytics";
 import { AI_TEAM_VSL } from "@/lib/demo/video";
 
+const started = () => trackVideoWatched("started");
+const completed = () => trackCampaign("ai_team_video_completed");
+
 export function CampaignVsl() {
-  return <WelcomeVideo source={AI_TEAM_VSL} onStart={() => trackCampaign("ai_team_video_started")} onComplete={() => trackCampaign("ai_team_video_completed")} fallback={<VideoPreview />} />;
+  return <WelcomeVideo source={AI_TEAM_VSL} onStart={started} onProgress={trackVideoWatched} onComplete={completed} fallback={<VideoPreview />} />;
 }
 
 /** The unpublished state if the campaign video is ever unset: honest, no play button, no borrowed footage. */

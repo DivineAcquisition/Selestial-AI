@@ -8,10 +8,17 @@
  *   - A fixed 16:9 box from the first paint, so nothing below moves when the player arrives.
  *   - Never autoplays. Loading and failure are said in words; the rest of the page keeps working.
  *   - With no video configured, the `fallback` is shown instead: no play button that does nothing.
+ *   - Watch time: `onProgress` reports each mark in WATCH_MARKS once, counting only seconds that were played, so
+ *     skipping ahead doesn't count. `onComplete` is the video reaching its end, even after a skip.
+ *   - Wistia follows the visitor's Analytics choice (src/lib/consent). Without it Wistia still counts plays and
+ *     watch time, but keeps no visitor id in the browser and no history of one viewer.
  */
-import { createElement, useEffect, useRef, useState } from "react";
+import { createElement, useCallback, useEffect, useRef, useState } from "react";
 
+import { useConsent } from "@/components/consent/store";
+import { allowed } from "@/lib/consent/model";
 import type { VideoSource } from "@/lib/demo/video";
+import { marksReached, playedShare, type WatchMark } from "@/lib/media/watch";
 import { cn } from "@/lib/utils";
 
 const loaded = new Map<string, Promise<void>>();
@@ -39,15 +46,45 @@ type Props = {
   /** Shown when no video is configured. */
   fallback: React.ReactNode;
   onStart?: () => void;
+  onProgress?: (percent: WatchMark) => void;
   onComplete?: () => void;
   className?: string;
 };
 
-export function WelcomeVideo({ source, fallback, onStart, onComplete, className }: Props) {
+type WistiaWindow = Window & { _wq?: ((wistia: { consent: (allow: boolean) => void }) => void)[] };
+
+/** Gives Wistia the visitor's Analytics choice, before its script loads and again whenever the choice changes. */
+function useWistiaConsent() {
+  const { ready, choice, gpc } = useConsent();
+  useEffect(() => {
+    if (!ready) return;
+    const win = window as WistiaWindow;
+    const allow = allowed("analytics", choice, gpc, Date.now());
+    win._wq = win._wq ?? [];
+    win._wq.push((wistia) => wistia.consent(allow));
+  }, [ready, choice, gpc]);
+}
+
+/** Calls `onProgress` once for each mark the watched share (0 to 1) has passed. */
+function useWatchMarks(onProgress?: (percent: WatchMark) => void) {
+  const reached = useRef(new Set<WatchMark>());
+  return useCallback(
+    (share: number) => {
+      for (const mark of marksReached(share)) {
+        if (reached.current.has(mark)) continue;
+        reached.current.add(mark);
+        onProgress?.(mark);
+      }
+    },
+    [onProgress],
+  );
+}
+
+export function WelcomeVideo({ source, fallback, onStart, onProgress, onComplete, className }: Props) {
   if (source.kind === "none") return <>{fallback}</>;
   return (
     <figure className={cn("grid gap-3", className)}>
-      {source.kind === "wistia" ? <WistiaPlayer mediaId={source.mediaId} title={source.title} portrait={source.portrait} onStart={onStart} onComplete={onComplete} /> : <FilePlayer source={source} onStart={onStart} onComplete={onComplete} />}
+      {source.kind === "wistia" ? <WistiaPlayer mediaId={source.mediaId} title={source.title} portrait={source.portrait} onStart={onStart} onProgress={onProgress} onComplete={onComplete} /> : <FilePlayer source={source} onStart={onStart} onProgress={onProgress} onComplete={onComplete} />}
       {source.transcript?.length ? (
         <details className="group rounded-xl border border-border bg-white px-4 py-3 text-sm">
           <summary className="cursor-pointer font-medium text-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6838ef]">Read the transcript</summary>
@@ -78,11 +115,13 @@ function Problem({ children }: { children: React.ReactNode }) {
   );
 }
 
-function WistiaPlayer({ mediaId, title, portrait = false, onStart, onComplete }: { mediaId: string; title: string; portrait?: boolean; onStart?: () => void; onComplete?: () => void }) {
+function WistiaPlayer({ mediaId, title, portrait = false, onStart, onProgress, onComplete }: { mediaId: string; title: string; portrait?: boolean } & Pick<Props, "onStart" | "onProgress" | "onComplete">) {
   const box = useRef<HTMLDivElement>(null);
   const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
   const started = useRef(false);
+  const watched = useWatchMarks(onProgress);
   const id = mediaId.replace(/[^a-z0-9]/gi, "");
+  useWistiaConsent();
 
   useEffect(() => {
     let alive = true;
@@ -97,22 +136,26 @@ function WistiaPlayer({ mediaId, title, portrait = false, onStart, onComplete }:
     };
   }, [id]);
 
+  // Only once the player is defined: it can't remove a listener added before that, so each event would count twice.
   useEffect(() => {
-    const player = box.current?.querySelector("wistia-player");
+    const player = state === "ready" ? box.current?.querySelector("wistia-player") : null;
     if (!player) return;
     const play = () => {
       if (started.current) return;
       started.current = true;
       onStart?.();
     };
+    const progress = () => watched((player as Element & { percentWatched?: number }).percentWatched ?? 0);
     const end = () => onComplete?.();
     player.addEventListener("play", play);
-    player.addEventListener("end", end);
+    player.addEventListener("percent-watched-change", progress);
+    player.addEventListener("ended", end);
     return () => {
       player.removeEventListener("play", play);
-      player.removeEventListener("end", end);
+      player.removeEventListener("percent-watched-change", progress);
+      player.removeEventListener("ended", end);
     };
-  }, [state, onStart, onComplete]);
+  }, [state, onStart, onComplete, watched]);
 
   return (
     <Frame label={title} portrait={portrait}>
@@ -135,9 +178,10 @@ function WistiaPlayer({ mediaId, title, portrait = false, onStart, onComplete }:
   );
 }
 
-function FilePlayer({ source, onStart, onComplete }: { source: Extract<VideoSource, { kind: "file" }>; onStart?: () => void; onComplete?: () => void }) {
+function FilePlayer({ source, onStart, onProgress, onComplete }: { source: Extract<VideoSource, { kind: "file" }> } & Pick<Props, "onStart" | "onProgress" | "onComplete">) {
   const [failed, setFailed] = useState(false);
   const started = useRef(false);
+  const watched = useWatchMarks(onProgress);
   return (
     <Frame label={source.title}>
       {failed ? (
@@ -155,6 +199,7 @@ function FilePlayer({ source, onStart, onComplete }: { source: Extract<VideoSour
             started.current = true;
             onStart?.();
           }}
+          onTimeUpdate={(event) => watched(playedShare(event.currentTarget.played, event.currentTarget.duration))}
           onEnded={() => onComplete?.()}
           onError={() => setFailed(true)}
         >

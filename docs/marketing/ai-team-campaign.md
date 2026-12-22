@@ -158,9 +158,11 @@ see it in Staff › Setup funnel › Demo bookings. Never shown to prospects; no
 | Event | Where | Counts as conversion |
 |---|---|---|
 | PageView + ViewContent(platform) | `/ai-team`, Pixel via `Trackers` | No |
-| `ai_team_cta_clicked {position}` | every Map Out My AI Team button (header, hero, control, setup, sticky) | No |
+| `ai_team_cta_clicked {position, watched}` | every Map Out My AI Team button (header, hero, control, setup, sticky) | No |
+| `calendar_engaged {provider, watched}` | the visitor moves into the calendar, once per page view | No |
 | `ai_team_calendar_shown / _failed {provider}` | booking section | No |
 | `ai_team_video_started / _completed` | the VSL player | No |
+| `ai_team_video_progress {percent}` | the VSL player, at 25, 50, 75 and 90% watched (skipped parts don't count) | No |
 | Booking started | **not measured** — no reliable provider signal | — |
 | Pixel `Schedule`, eventID `schedule_<ref>` + `booking_confirmed` | `/demo/confirmed`, only when the calendar's webhook confirmed the booking, within 48 h | **Yes** |
 

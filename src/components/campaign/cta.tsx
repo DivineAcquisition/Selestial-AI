@@ -2,7 +2,7 @@
 
 import { buttonVariants } from "@/components/ui/button-variants";
 import { BOOKING_ANCHOR, CTA } from "@/lib/campaign/ai-team";
-import { trackCampaign } from "@/lib/campaign/analytics";
+import { trackBookingClick } from "@/lib/campaign/analytics";
 import { cn } from "@/lib/utils";
 
 const focus = "outline-none focus-visible:ring-2 focus-visible:ring-[#6838ef]/60 focus-visible:ring-offset-2";
@@ -38,7 +38,7 @@ export function BookingCta({ position, variant = "primary", className, onDone }:
       data-cta-position={position}
       onClick={(event) => {
         event.preventDefault();
-        trackCampaign("ai_team_cta_clicked", { position });
+        trackBookingClick(position);
         scrollToBooking();
         onDone?.();
       }}
