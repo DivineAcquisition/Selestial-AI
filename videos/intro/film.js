@@ -449,16 +449,6 @@
   cue("pop", 60.5, { n: 5 });
   tw("#e4", 61.0, 0.8, { o: [0, 1], y: [20, 0] });
 
-  tw("#fict", 21.6, 0.6, { o: [0, 1] }, "out3");
-  if (TALL) {
-    // Work crosses the caption as the camera moves up, and again as it pulls back.
-    tw("#fict", 39.5, 0.12, { o: 0 }, "out3");
-    tw("#fict", 40.15, 0.4, { o: 1 }, "out3");
-    tw("#fict", 50.75, 0.2, { o: 0 }, "out3");
-    tw("#fict", 51.9, 0.4, { o: 1 }, "out3");
-  }
-  tw("#fict", 52.8, 0.3, { o: 0 }, "out3");
-
   /* ---------- Sky, stars, and the star that carries work from place to place ---------- */
   const dayAt = (t) => {
     if (t < 10) return 0;

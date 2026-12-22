@@ -18,7 +18,7 @@ laid out for Reels and TikTok, 1080×1920. Nothing on the site uses them yet.
 ## What it may say
 
 The examples and most of the lines come from `src/lib/marketing` (`content.ts`, `scenarios.ts`); keep them in step.
-Records are fictional, and the film says so while they are on screen. It states no price for Selestial, no customer
+Records are fictional; the chat and the weekly summary carry an "Example" tag. It states no price for Selestial, no customer
 result and no time saved, for the reasons in `docs/website/00-refresh-audit.md`.
 
 ## Making it again
