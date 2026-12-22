@@ -37,8 +37,8 @@ const liveAgents = (plan: PlanId): AgentId[] => AGENT_IDS.filter((agent) => AGEN
 export const PROPOSED_PLANS: readonly ProposedPlan[] = [
   // Sales, Recruiter and Dispatch (the Owner's pricing brief, December 2026), with client inbox triage as a plan feature.
   { id: "essentials", name: "Launch", monthlyCents: PLANS.essentials.monthlyCents, agentCount: 3, agents: liveAgents("essentials"), monthlyCredits: 1_500, creditsStatus: "approved", liveCredits: LIVE_CREDITS.essentials ?? null },
-  // Seven released agents: Prospector joined Operate at its general release (the Owner's decision of December 18, 2026).
-  { id: "operate", name: "Operate", monthlyCents: PLANS.operate.monthlyCents, agentCount: 7, agents: liveAgents("operate"), monthlyCredits: APPROVED_INCLUDED_CREDITS.operate, creditsStatus: "approved", liveCredits: LIVE_CREDITS.operate ?? null },
+  // Eight released agents: Prospector joined Operate at its general release (December 18, 2026), Quality on December 19, 2026.
+  { id: "operate", name: "Operate", monthlyCents: PLANS.operate.monthlyCents, agentCount: 8, agents: liveAgents("operate"), monthlyCredits: APPROVED_INCLUDED_CREDITS.operate, creditsStatus: "approved", liveCredits: LIVE_CREDITS.operate ?? null },
   // Every agent: eight released, Prospector since December 17, 2026. 7,500 credits (December 18, 2026), kept provisionally.
   { id: "expand", name: "Expand", monthlyCents: PLANS.expand.monthlyCents, agentCount: 8, agents: liveAgents("expand"), monthlyCredits: APPROVED_INCLUDED_CREDITS.expand, creditsStatus: "provisional", liveCredits: LIVE_CREDITS.expand ?? null },
 ];

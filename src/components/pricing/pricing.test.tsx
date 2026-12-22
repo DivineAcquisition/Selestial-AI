@@ -91,7 +91,8 @@ describe("the pricing page", () => {
     const page = html(launched);
     expect(page.match(/<details/g)).toHaveLength(12);
     expect(page).toContain("AI workforce");
-    expect(page).toContain("Included for early-user companies");
+    // Quality joined Operate (December 19, 2026), so no row needs an early-user note.
+    expect(page).not.toContain("Included for early-user companies");
     expect(page).toContain("Client inbox triage");
     expect(page).toContain("Coming soon");
     // The homepage version leaves the comparison to the pricing page.

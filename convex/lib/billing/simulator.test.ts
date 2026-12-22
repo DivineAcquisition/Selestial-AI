@@ -18,8 +18,9 @@ describe("proposed plans", () => {
     const operate = PROPOSED_PLANS.find((plan) => plan.id === "operate")!;
     expect(operate).toMatchObject({ monthlyCredits: 5_000, creditsStatus: "approved", liveCredits: 5_000 });
     // Operate's agents are what it sells today, never a list made up to match the proposal.
-    // Prospector is on Operate and Expand since its general release (the Owner's decision of December 18, 2026).
-    expect(operate.agents?.map((agent) => AGENT_CATALOG[agent].name)).toEqual(["Sales", "Retention", "Recruiter", "Dispatch", "Marketing", "Care", "Prospector"]);
+    // Prospector is on Operate and Expand since its general release (the Owner's decision of December 18, 2026), and Quality
+    // since the Owner's decision of December 19, 2026.
+    expect(operate.agents?.map((agent) => AGENT_CATALOG[agent].name)).toEqual(["Sales", "Retention", "Recruiter", "Dispatch", "Marketing", "Quality", "Care", "Prospector"]);
   });
 
   it("takes entitlements from the live catalog: Essentials' three agents, Expand's eight with Prospector released", () => {
@@ -32,7 +33,7 @@ describe("proposed plans", () => {
     const rows = auditProposal();
     const words = rows.map((row) => `${row.plan}|${row.severity}|${row.words}`);
     // Absorbed by the live catalog: Essentials exists and its agents are decided; Expand's allowance is the live 7,500;
-    // Operate counts seven released agents, Prospector included; nothing says "four AI agents" any more.
+    // Operate counts eight released agents, Prospector and Quality included; nothing says "four AI agents" any more.
     expect(rows.filter((row) => row.severity === "blocking")).toEqual([]);
     expect(rows.filter((row) => row.severity === "decision")).toEqual([]);
     expect(words.some((w) => w.includes("four AI agents"))).toBe(false);
