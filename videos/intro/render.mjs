@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 /**
  * Renders a film. Frames are pure functions of time, so workers draw short segments in parallel.
- *   node render.mjs <out.mp4> [--film ../vsl] [--scale 1|2] [--jobs 4] [--from s --to s] [--draft] [--reel] [--crf 16]
+ *   node render.mjs <out.mp4> [--film ../vsl] [--scale 1|2] [--jobs 4] [--from s --to s] [--draft] [--reel] [--crf 16] [--resume <folder>]
  * --film is the folder of the film, from here: its page may set window.DURATION and window.FAST. The default is this one.
+ * --resume takes the film-* folder a stopped render left in the temp folder and draws only what is missing (same options, unchanged film).
  * Fast passages are drawn at SUB samples a frame over a half-frame shutter and averaged: real motion blur.
  */
-import { createRequire } from "node:module"; import { spawn } from "node:child_process"; import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module"; import { spawn, spawnSync } from "node:child_process"; import { fileURLToPath } from "node:url";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs"; import { tmpdir } from "node:os"; import { join } from "node:path";
 const { chromium } = createRequire(import.meta.url)("playwright");
 const arg = (k, d) => { const i = process.argv.indexOf("--" + k); return i < 0 ? d : Number(process.argv[i + 1]); };
@@ -18,8 +19,12 @@ const F0 = Math.round(arg("from", 0) * FPS), F1 = Math.round(arg("to", about.d) 
 const FAST = about.fast ?? [[.7, 1.4], [2.3, 2.9], [3.9, 4.5], [5.3, 9.8], [11.7, 13.1], [14.2, 14.7], [17.7, 19], [19.7, 20.4], [22, 22.5], [24, 24.6], [25.4, 27.1], [28.2, 29.1], [29.7, 30.4], [30.9, 31.6], [33.5, 35.4], [35.7, 36.7], [37.6, 39.4], [40, 40.5], [41.6, 43.1], [43.4, 44.3], [45, 45.9], [46.1, 46.8], [47.5, 49.2], [51.6, 53], [53.8, 54.5], [55.5, 58.7]];
 const subs = (f) => (FAST.some(([a, b]) => f / FPS >= a && f / FPS < b) ? SUB : 1);
 const segs = []; for (let f = F0; f < F1; ) { const s = subs(f); let e = f + 1; while (e < F1 && e - f < (s > 1 ? 24 : 60) && subs(e) === s) e++; segs.push({ f, e, s, i: segs.length }); f = e; }
-const dir = mkdtempSync(join(tmpdir(), "film-")), started = Date.now(); let done = 0, shots = 0; const total = segs.reduce((n, g) => n + (g.e - g.f) * g.s, 0);
-const queue = [...segs].sort((a, b) => (b.e - b.f) * b.s - (a.e - a.f) * a.s);
+const resume = process.argv.includes("--resume") ? process.argv[process.argv.indexOf("--resume") + 1] : null;
+const dir = resume ?? mkdtempSync(join(tmpdir(), "film-")), started = Date.now(); let done = 0, shots = 0;
+const drawn = (g) => Number(spawnSync("ffprobe", ["-v", "error", "-count_packets", "-select_streams", "v", "-show_entries", "stream=nb_read_packets", "-of", "csv=p=0", join(dir, `${g.i}.mkv`)]).stdout) === g.e - g.f;
+const left = resume ? segs.filter((g) => !drawn(g)) : segs, total = left.reduce((n, g) => n + (g.e - g.f) * g.s, 0);
+if (resume) console.log(`${left.length} of ${segs.length} segments left`);
+const queue = [...left].sort((a, b) => (b.e - b.f) * b.s - (a.e - a.f) * a.s);
 const ff = (args, input) => new Promise((ok, no) => { const p = spawn("ffmpeg", ["-y", "-v", "error", ...args], { stdio: [input ? "pipe" : "ignore", "inherit", "inherit"] }); p.on("close", (c) => (c ? no(new Error("ffmpeg " + c)) : ok())); if (input) input(p.stdin); });
 async function worker() {
   const b = await launch();
