@@ -1923,6 +1923,8 @@ const { checkWorkspaces } = await import("./check-workspaces.mjs");
 await checkWorkspaces({check,base,shots});
 const { checkStudio } = await import("./check-studio.mjs");
 await checkStudio({ check, base, shots });
+const { checkSidebar } = await import("./check-sidebar.mjs");
+await checkSidebar({ check, base, shots });
 await browser.close();
 server.close();
 console.log(results.join("\n"));

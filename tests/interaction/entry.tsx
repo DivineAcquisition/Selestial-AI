@@ -27,6 +27,7 @@ import { SalesPlaybookScreen } from "@/components/app/screens/sales-agent/playbo
 import { Button } from "@/components/ui/button";
 import { CentsField, Disclosure, PhoneInput, StoredNumberField } from "@/components/ui/fields";
 import { LeaveDemo, RecoveryDemo } from "./recovery-demo";
+import { prepareSidebar, SidebarDemo } from "./sidebar";
 import { prepareStudio, StudioDemo } from "./studio";
 
 /** A button that asks for a reason the way the real screens do, and shows what came back. */
@@ -137,6 +138,7 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   "payments-setup": () => <PaymentsSetup />,
   standards: () => <QualityStandardsScreen />,
   workflows: () => <StudioDemo />,
+  sidebar: () => <SidebarDemo />,
   reason: () => <ReasonDemo />,
   modal: () => <ModalDemo />,
   recovery: () => <RecoveryDemo />,
@@ -156,6 +158,10 @@ if (!host || !render) throw new Error(`No screen called ${screen}`);
 if (screen === "workflows") {
   document.body.replaceChildren(host);
   prepareStudio();
+}
+if (screen === "sidebar") {
+  document.body.replaceChildren(host);
+  prepareSidebar();
 }
 if (screen === "workspace") {
   document.body.replaceChildren(host);

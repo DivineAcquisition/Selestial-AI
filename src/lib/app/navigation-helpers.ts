@@ -197,6 +197,8 @@ export type SidebarState = {
   expanded: AgentId[];
   /** The department was picked by the person, or by a page they opened, rather than left at the default. */
   chosen?: true;
+  /** The sidebar is folded to its strip of icons. Only on a desk: the phone's drawer is always the full list. */
+  collapsed?: true;
 };
 
 export function initialSidebarState(): SidebarState {
@@ -213,10 +215,10 @@ export function parseSidebarState(raw: string | null | undefined): SidebarState 
   const fallback = initialSidebarState();
   if (!raw) return fallback;
   try {
-    const value = JSON.parse(raw) as { department?: unknown; expanded?: unknown; chosen?: unknown };
+    const value = JSON.parse(raw) as { department?: unknown; expanded?: unknown; chosen?: unknown; collapsed?: unknown };
     const department = (DEPARTMENT_IDS as readonly unknown[]).includes(value.department) ? (value.department as DepartmentId) : fallback.department;
     const expanded = Array.isArray(value.expanded) ? AGENT_IDS.filter((id) => (value.expanded as unknown[]).includes(id)) : [];
-    return { department, expanded, ...(value.chosen === true ? { chosen: true as const } : {}) };
+    return { department, expanded, ...(value.chosen === true ? { chosen: true as const } : {}), ...(value.collapsed === true ? { collapsed: true as const } : {}) };
   } catch {
     return fallback;
   }
@@ -251,6 +253,12 @@ export function toggleAgent(state: SidebarState, agent: AgentId): SidebarState {
   return { ...state, expanded: open ? state.expanded.filter((id) => id !== agent) : AGENT_IDS.filter((id) => id === agent || state.expanded.includes(id)) };
 }
 
+/** Folding the sidebar to its strip of icons, or opening it again. The department and the open agents are kept. */
+export function toggleCollapsed(state: SidebarState): SidebarState {
+  const { collapsed, ...rest } = state;
+  return collapsed ? rest : { ...rest, collapsed: true };
+}
+
 /**
  * Arriving at a page, by a click or a deep link. If the page belongs to an agent, that agent's
  * department is selected and the agent is opened, so the active tab is on screen. Any other page leaves
@@ -260,7 +268,7 @@ export function syncToPath(state: SidebarState, pathname: string): SidebarState 
   const { agent, department } = activeFor(pathname);
   if (!agent || !department) return state;
   if (state.department === department && state.expanded.includes(agent)) return state;
-  return { department, expanded: AGENT_IDS.filter((id) => id === agent || state.expanded.includes(id)), chosen: true };
+  return { ...state, department, expanded: AGENT_IDS.filter((id) => id === agent || state.expanded.includes(id)), chosen: true };
 }
 
 // ── Badges ──────────────────────────────────────────────────────────────────────────────────────────

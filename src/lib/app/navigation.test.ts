@@ -24,6 +24,7 @@ import {
   serializeSidebarState,
   sidebarStorageKey,
   syncToPath,
+  toggleCollapsed,
   toggleAgent,
   topBadge,
 } from "./navigation-helpers";
@@ -301,6 +302,17 @@ describe("navigation behavior", () => {
     // Stored state that is missing, broken or names something that no longer exists falls back safely.
     for (const raw of [null, "", "not json", "{}", '{"department":"sales","expanded":"dispatch"}']) expect(parseSidebarState(raw)).toEqual(initialSidebarState());
     expect(parseSidebarState('{"department":"growth","expanded":["sales","books","sales"]}')).toEqual({ department: "growth", expanded: ["sales"] });
+  });
+
+  it("remembers that the sidebar is collapsed, through choosing a department and opening an agent's page", () => {
+    const folded = toggleCollapsed({ department: "growth", expanded: ["sales"], chosen: true });
+    expect(folded).toEqual({ department: "growth", expanded: ["sales"], chosen: true, collapsed: true });
+    expect(parseSidebarState(serializeSidebarState(folded))).toEqual(folded);
+    expect(selectDepartment(folded, "team").collapsed).toBe(true);
+    expect(syncToPath(folded, "/app/agents/recruiter/hiring-setup")).toEqual({ department: "team", expanded: ["sales", "recruiter"], chosen: true, collapsed: true });
+    expect(toggleCollapsed(folded)).toEqual({ department: "growth", expanded: ["sales"], chosen: true });
+    // Only a clear yes collapses it.
+    expect(parseSidebarState('{"department":"growth","expanded":[],"collapsed":"yes"}')).toEqual({ department: "growth", expanded: [] });
   });
 
   it("changes only the listed agents when a department is chosen", () => {
