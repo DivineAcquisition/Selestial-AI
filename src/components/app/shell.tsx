@@ -114,9 +114,10 @@ export function AppShell({
           The page is a size container (@container/main): a layout chooses its columns from the room left
           after the sidebar and any open panel, not from the width of the screen.
         */}
-        <main className="@container/main mx-auto w-full max-w-(--app-width-wide) flex-1 px-app-gutter pt-5 pb-[calc(var(--app-dock-clearance)+var(--app-bottom-bar))] sm:pt-6">{children}</main>
+        <main className="@container/main mx-auto w-full max-w-(--app-width-wide) flex-1 has-data-[page=full]:max-w-none px-app-gutter pt-5 pb-[calc(var(--app-dock-clearance)+var(--app-bottom-bar))] sm:pt-6">{children}</main>
       </div>
-      <div data-rec="dock" className="contents">{dock}</div>
+      {/* A page that fills the screen (the workflow editor) has its own bar at the foot, where the team console would sit. */}
+      <div data-rec="dock" className="contents in-[:has([data-page=full])]:hidden">{dock}</div>
       {panel}
     </div>
   );

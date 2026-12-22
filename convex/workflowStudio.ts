@@ -515,7 +515,7 @@ export const attention = workflowQuery({
     // Each waiting approval is its own decision, made where every approval is made.
     for (const row of active.filter((one) => one.doing === "approval" || one.doing === "question").slice(0, 50)) {
       const workflow = await workflowOf(row.workflowId);
-      if (workflow && row.pending?.approvalId) out.push({ key: `approval:${row._id}`, kind: "approval", workflowId: workflow._id, workflow: workflow.name, words: row.words, who: "Owners and Managers", records: 1, more: false, runs: [{ id: row._id, label: row.record.label }], next: { label: "Review it", href: `/app/approvals?open=${row.pending.approvalId}` } });
+      if (workflow && row.pending?.approvalId) out.push({ key: `approval:${row._id}`, kind: "approval", workflowId: workflow._id, workflow: workflow.name, words: row.words, who: "Owners and Managers", records: 1, more: false, runs: [{ id: row._id, label: row.record.label }], next: { label: "Review it", href: `/app/approvals?open=approval:${row.pending.approvalId}` } });
     }
     await group(active.filter((row) => row.doing === "paused_agent"), LIMIT, "waiting_agent", "The Owner, in Agent Controls", (row) => ({ label: `Open ${AGENT_LABELS[row.agent] ?? "the agent"}`, href: `/app/agents/${row.agent}/playbook` }));
 

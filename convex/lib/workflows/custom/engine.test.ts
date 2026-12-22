@@ -139,7 +139,7 @@ describe("checks before publishing", () => {
     expect(claimsOf(RECRUITER_REMINDER)).toEqual(["application.reminders"]);
     expect(claimsOf(CALLOUT_COVER)).toEqual(["cover.search", "visit.client_updates"]);
     expect(mostMessages(COMMERCIAL_FOLLOW_UP)).toBe(2);
-    expect(publicationOf(COMMERCIAL_FOLLOW_UP)).toMatchObject({ contacts: ["the customer"], mostMessages: 2, hours: "9am to 5pm, Monday to Friday, on your company's clock", approvals: ["Follow up on the proposal: above $2,000", "Follow up on the proposal: above $2,000"] });
+    expect(publicationOf(COMMERCIAL_FOLLOW_UP)).toMatchObject({ contacts: ["the customer"], mostMessages: 2, hours: "9am to 5pm, Monday to Friday, on your company's clock", approvals: ["Follow up on the proposal: above $2,000"] });
   });
 
   it("refuses made-up actions, actions a person must do, wrong records, loose ends and unknown facts", () => {
@@ -163,7 +163,7 @@ describe("checks before publishing", () => {
     expect(definitionKey(edit(RECRUITER_REMINDER, (d) => d.steps.reverse()))).toBe(key);
     expect(definitionKey(edit(RECRUITER_REMINDER, (d) => (step<"check">(d, "ready").no = "person")))).not.toBe(key);
     expect(definitionKey(edit(RECRUITER_REMINDER, (d) => (step<"wait">(d, "wait").wait.amount = 25)))).not.toBe(key);
-    expect(changesBetween(RECRUITER_REMINDER, edit(RECRUITER_REMINDER, (d) => (step<"wait">(d, "wait").wait.amount = 48)))[0]).toMatchObject({ label: "Wait 48 hours" });
+    expect(changesBetween(RECRUITER_REMINDER, edit(RECRUITER_REMINDER, (d) => (step<"wait">(d, "wait").wait.amount = 48)))[0]).toMatchObject({ label: "Changed" });
     expect(changesBetween(RECRUITER_REMINDER, RECRUITER_REMINDER)).toEqual([]);
   });
 });

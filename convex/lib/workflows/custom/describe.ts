@@ -16,7 +16,12 @@ export function conditionWords(condition: Condition, record: RecordKind): string
   return `${fact.label} ${OP_WORDS[condition.op]} ${Array.isArray(condition.value) ? condition.value.map(one).join(" or ") : one(condition.value)}`;
 }
 
-export const groupWords = (group: Group, record: RecordKind): string => group.conditions.map((condition) => conditionWords(condition, record)).join(group.match === "all" ? ", and " : ", or ");
+const lower = (words: string): string => (/^[A-Z][a-z' ]/.test(words) ? words.charAt(0).toLowerCase() + words.slice(1) : words);
+/** Conditions as one sentence, starting with a capital. `lead`: what comes before it, so it goes on from there. */
+export const groupWords = (group: Group, record: RecordKind, lead = ""): string => {
+  const words = group.conditions.map((condition, index) => (index || lead ? lower(conditionWords(condition, record)) : conditionWords(condition, record))).join(group.match === "all" ? ", and " : ", or ");
+  return words && `${lead}${words}`;
+};
 
 const clock = (minute: number): string => {
   const hour = Math.floor(minute / 60) % 24;
@@ -100,12 +105,12 @@ export function publicationOf(def: Definition): Publication | null {
   const approvals = actions.flatMap(({ step, action }) => (step.control === "approval" ? [`${action.label}: every time`] : step.approvalOver ? [`${action.label}: above ${money(step.approvalOver.amountCents)}`] : step.control === "manual" ? [`${action.label}: a person does it`] : []));
   const ai = actions.filter(({ step, action }) => action.cost === "ai" || step.message?.mode === "personalize" || step.message?.mode === "instructions").length;
   return {
-    starts: `${trigger.label}${def.trigger.only ? `, only when ${groupWords(def.trigger.only, record).charAt(0).toLowerCase()}${groupWords(def.trigger.only, record).slice(1)}` : ""}. It starts for new ones from the moment you publish; ${RECORD_TYPES[record].plural} from before are not added.`,
+    starts: `${trigger.label}${def.trigger.only ? groupWords(def.trigger.only, record, ", only when ") : ""}. It starts for new ones from the moment you publish; ${RECORD_TYPES[record].plural} from before are not added.`,
     contacts: [...new Set(actions.filter(({ step, action }) => action.message && step.control !== "manual").map(({ action }) => action.message!.to))],
     mostMessages: most,
     hours: windowWords(def.settings.window),
     stops: [...stopsOf(record, "always"), ...stopsOf(record, "offered").filter((fact) => def.settings.stopWhen.includes(fact.key))].map((fact) => fact.stopWords ?? fact.label),
-    approvals: [...approvals, ...steps.flatMap((step) => (step.kind === "ask" ? [`Asks a person: ${step.question}`] : []))],
+    approvals: [...new Set(approvals), ...steps.flatMap((step) => (step.kind === "ask" ? [`Asks a person: ${step.question}`] : []))],
     replaces: [...new Set(actions.flatMap(({ action }) => action.replaces ?? []))],
     usage: [most ? `Up to ${most} ${most === 1 ? "message" : "messages"} for each ${RECORD_TYPES[record].label.toLowerCase()}, at your usual rates` : "No messages", ...(ai ? [`AI writes or works on up to ${ai} ${ai === 1 ? "step" : "steps"} for each ${RECORD_TYPES[record].label.toLowerCase()}, charged in credits when it does`] : [])],
   };
@@ -123,26 +128,32 @@ export function changesBetween(before: Definition | null, after: Definition): Ch
   };
   const start = (def: Definition) => {
     const trigger = triggerOf(def.trigger.key);
-    return `${trigger?.label ?? "Nothing"}${def.trigger.only && trigger ? `, only when ${groupWords(def.trigger.only, trigger.record)}` : ""}`;
+    return `${trigger?.label ?? "Nothing"}${def.trigger.only && trigger ? groupWords(def.trigger.only, trigger.record, ", only when ") : ""}`;
   };
   add("Starts when", start(before), start(after));
   const name = (def: Definition, id: string | null) => {
     const step = stepById(def, id);
     return step ? stepWords(step, record).title : id === null ? "Nothing" : "A missing step";
   };
-  const full = (def: Definition, step: Step) => {
+  /** What a step says, a line for each part. `same` is what decides whether that part changed: a way out by where it leads, not by that step's name. */
+  const parts = (def: Definition, step: Step): { words: string; same: string }[] => {
     const words = stepWords(step, record);
     const extra = step.kind === "action" ? [step.message && step.message.mode !== "standard" ? [step.message.subject, step.message.body, step.message.instructions].filter(Boolean).join("\n") : "", Object.entries(step.inputs ?? {}).map(([key, value]) => `${key}: ${value}`).join(", "), `if it fails: ${step.onFailure}`].filter(Boolean).join(" · ") : "";
-    const exits = exitsOf(step).map((exit) => `${exit.label || "Then"}: ${name(def, exit.to)}`).join("; ");
-    return [words.title, words.detail, extra, exits].filter(Boolean).join(" — ");
+    return [...[words.title, words.detail, extra].map((one) => ({ words: one, same: one })), { words: exitsOf(step).map((exit) => `${exit.label || "Then"}: ${name(def, exit.to)}`).join("; "), same: exitsOf(step).map((exit) => `${exit.label}|${exit.to}`).join() }];
   };
+  const lines = (all: { words: string }[]) => all.map((part) => part.words).filter(Boolean).join("\n");
+  const full = (def: Definition, step: Step) => lines(parts(def, step));
   for (const step of after.steps) {
     const old = stepById(before, step.id);
     if (!old) out.push({ label: "Added", before: "None", after: full(after, step) });
-    else add(stepWords(step, record).title, full(before, old), full(after, step));
+    else {
+      const [was, is] = [parts(before, old), parts(after, step)];
+      const differs = is.map((part, index) => part.same !== was[index].same);
+      if (differs.some(Boolean)) out.push({ label: differs[0] ? "Changed" : stepWords(step, record).title, before: lines(was.filter((_, index) => differs[index])) || "None", after: lines(is.filter((_, index) => differs[index])) || "None" });
+    }
   }
   for (const step of before.steps) if (!stepById(after, step.id)) out.push({ label: "Removed", before: full(before, step), after: "None" });
-  add("First step", name(before, before.start), name(after, after.start));
+  if (before.start !== after.start) out.push({ label: "First step", before: name(before, before.start), after: name(after, after.start) });
   add("Sending hours", windowWords(before.settings.window), windowWords(after.settings.window));
   add("Most messages", String(before.settings.maxMessages), String(after.settings.maxMessages));
   add("Ends after", `${before.settings.endAfterDays} days`, `${after.settings.endAfterDays} days`);

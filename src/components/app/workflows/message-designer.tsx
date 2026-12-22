@@ -108,6 +108,7 @@ export function MessageDesigner({
   smsFooter,
   problem,
   recordPreview,
+  part = "all",
 }: {
   spec: MessageSpec;
   design: MessageDesign;
@@ -124,6 +125,8 @@ export function MessageDesigner({
   problem: string | null;
   /** The screen's preview with one real record, sending nothing. */
   recordPreview?: React.ReactNode;
+  /** The wording and its preview together, or one of them where the screen shows them apart. */
+  part?: "all" | "wording" | "preview";
 }) {
   const subjectRef = useRef<HTMLInputElement>(null);
   const bodyRef = useRef<HTMLTextAreaElement>(null);
@@ -156,9 +159,37 @@ export function MessageDesigner({
   const segments = facts.channel !== "email" ? countSegments(`${words.body}${smsFooter ? `\n${smsFooter}` : ""}`.split(LINK).join(SAMPLE_LINK)) : null;
   const fields = spec.fields.filter((field) => !(mode === "instructions" && field.token === LINK));
 
+  const preview = (
+    <section aria-labelledby={ids.preview} className={cn("grid gap-2", part === "all" && "border-t border-border pt-3")}>
+      <p id={ids.preview} className="flex flex-wrap items-center gap-2 text-sm font-medium text-strong">
+        {facts.channel === "email" ? <Mail aria-hidden className="size-4" /> : <MessageSquareText aria-hidden className="size-4" />}
+        Preview with a fictional {spec.audience}
+      </p>
+      {facts.channel !== "email" ? <SmsPreview body={words.body} example={words.example} footer={smsFooter ?? undefined} /> : null}
+      {facts.channel !== "sms" ? <EmailPreview facts={facts} subject={words.subject} body={words.body} example={words.example} footer={footer} /> : null}
+      <p className="text-xs text-muted-foreground">
+        {words.example ? "The highlighted words are a labeled example. AI writes each person’s own when the message is due, and code checks them first. " : ""}
+        {segments ? `${segments.segments} SMS ${segments.segments === 1 ? "segment" : "segments"} with a typical link${segments.encoding === "ucs2" ? " (special characters make each segment shorter)" : ""}. ` : `${words.body.length} of ${spec.limits.body} characters. `}
+        {facts.cost}
+      </p>
+      {spec.locked.length ? (
+        <ul className="grid gap-0.5 text-xs text-muted-foreground">
+          {spec.locked.map((line) => (
+            <li key={line} className="flex items-start gap-1.5">
+              <Lock aria-hidden className="mt-0.5 size-3 shrink-0" />
+              {line}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {recordPreview}
+    </section>
+  );
+  if (part === "preview") return preview;
+
   return (
-    <fieldset className="grid gap-3 rounded-xl border border-border bg-background p-3" disabled={disabled}>
-      <legend className="px-1 text-sm font-medium text-strong">The {spec.label}’s wording</legend>
+    <fieldset className={cn("grid gap-3", part === "all" && "rounded-xl border border-border bg-background p-3")} disabled={disabled}>
+      <legend className={cn("text-sm font-medium text-strong", part === "all" ? "px-1" : "mb-3")}>The {spec.label}’s wording</legend>
       <Field label="How it’s written">
         <RadioGroup<MessageMode> value={mode} onValueChange={(next) => onChange(switchMode(clean, next, spec))} options={modeOptions} disabled={disabled} density="compact" />
       </Field>
@@ -231,30 +262,7 @@ export function MessageDesigner({
         </div>
       )}
 
-      <section aria-labelledby={ids.preview} className="grid gap-2 border-t border-border pt-3">
-        <p id={ids.preview} className="flex flex-wrap items-center gap-2 text-sm font-medium text-strong">
-          {facts.channel === "email" ? <Mail aria-hidden className="size-4" /> : <MessageSquareText aria-hidden className="size-4" />}
-          Preview with a fictional {spec.audience}
-        </p>
-        {facts.channel !== "email" ? <SmsPreview body={words.body} example={words.example} footer={smsFooter ?? undefined} /> : null}
-        {facts.channel !== "sms" ? <EmailPreview facts={facts} subject={words.subject} body={words.body} example={words.example} footer={footer} /> : null}
-        <p className="text-xs text-muted-foreground">
-          {words.example ? "The highlighted words are a labeled example. AI writes each person’s own when the message is due, and code checks them first. " : ""}
-          {segments ? `${segments.segments} SMS ${segments.segments === 1 ? "segment" : "segments"} with a typical link${segments.encoding === "ucs2" ? " (special characters make each segment shorter)" : ""}. ` : `${words.body.length} of ${spec.limits.body} characters. `}
-          {facts.cost}
-        </p>
-        {spec.locked.length ? (
-          <ul className="grid gap-0.5 text-xs text-muted-foreground">
-            {spec.locked.map((line) => (
-              <li key={line} className="flex items-start gap-1.5">
-                <Lock aria-hidden className="mt-0.5 size-3 shrink-0" />
-                {line}
-              </li>
-            ))}
-          </ul>
-        ) : null}
-        {recordPreview}
-      </section>
+      {part === "all" ? preview : null}
     </fieldset>
   );
 }
