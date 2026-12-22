@@ -366,7 +366,10 @@ const DARK_CSS = `
  * A whole email. `blocks` is the card's content in order; empty blocks are skipped. The plain-text
  * version is built from the same blocks.
  */
-export function renderEmail(input: { identity: Identity; preheader: string; blocks: Block[]; footer: Footer; lang?: string }): { html: string; text: string } {
+export function renderEmail(input: { identity: Identity; preheader: string; blocks: Block[]; footer: Footer; lang?: string; surface?: "tinted" | "white" }): { html: string; text: string } {
+  // "white": one white page with no card around the words, for a plain appointment notice.
+  const white = input.surface === "white";
+  const page = white ? TOKENS.card : TOKENS.page;
   const head = header(input.identity);
   const foot = footer(input.identity, input.footer);
   const blocks = input.blocks.filter((b) => b.html);
@@ -384,14 +387,14 @@ export function renderEmail(input: { identity: Identity; preheader: string; bloc
 <!--[if mso]><noscript><xml><o:OfficeDocumentSettings><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml></noscript><![endif]-->
 <style>${DARK_CSS}</style>
 </head>
-<body style="margin:0;padding:0;background-color:${TOKENS.page};" class="sx-page">
-<div style="display:none;max-height:0;max-width:0;overflow:hidden;opacity:0;mso-hide:all;font-size:1px;line-height:1px;color:${TOKENS.page};">${preheader}${"&#8199;&#65279;&#847; ".repeat(40)}</div>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${TOKENS.page}" style="background-color:${TOKENS.page};" class="sx-page">
+<body style="margin:0;padding:0;background-color:${page};" class="sx-page">
+<div style="display:none;max-height:0;max-width:0;overflow:hidden;opacity:0;mso-hide:all;font-size:1px;line-height:1px;color:${page};">${preheader}${"&#8199;&#65279;&#847; ".repeat(40)}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${page}" style="background-color:${page};" class="sx-page">
   <tr><td align="center" style="padding:32px 16px;" class="sx-outer">
     <!--[if mso]><table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;">
       <tr><td style="padding:0 4px 18px 4px;">${head.html}</td></tr>
-      <tr><td bgcolor="${TOKENS.card}" style="background-color:${TOKENS.card};border:1px solid ${TOKENS.border};border-radius:14px;padding:32px 36px;" class="sx-card sx-pad">
+      <tr><td bgcolor="${TOKENS.card}" style="background-color:${TOKENS.card};${white ? "padding:8px 4px 24px 4px;" : `border:1px solid ${TOKENS.border};border-radius:14px;padding:32px 36px;`}" class="${white ? "sx-card" : "sx-card sx-pad"}">
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${body}</table>
       </td></tr>
       <tr><td style="padding:20px 8px 0 8px;">${foot.html}</td></tr>

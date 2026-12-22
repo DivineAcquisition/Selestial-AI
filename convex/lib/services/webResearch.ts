@@ -16,7 +16,7 @@ import { claudeClient, claudeKey } from "../ai/claude";
 
 export class ResearchError extends Error {}
 
-export async function searchAndWrite(input: { question: string; geography: string; service: string | null }, meter?: UsageMeter): Promise<{ text: string; pages: FoundPage[]; usage: { inputTokens: number; outputTokens: number }; model: string }> {
+export async function searchAndWrite(input: { question: string; geography: string; service: string | null; maxSearches?: number }, meter?: UsageMeter): Promise<{ text: string; pages: FoundPage[]; usage: { inputTokens: number; outputTokens: number }; model: string }> {
   const resolved = resolve("chat");
   if (!resolved.ready) throw new ResearchError("Web research isn't available right now: no AI model is connected.");
   const apiKey = claudeKey();
@@ -37,7 +37,7 @@ export async function searchAndWrite(input: { question: string; geography: strin
         model: resolved.model.model,
         max_tokens: 8000,
         system: RESEARCH_RULES,
-        tools: [{ type: "web_search_20260209", name: "web_search", max_uses: 5 }],
+        tools: [{ type: "web_search_20260209", name: "web_search", max_uses: Math.min(5, input.maxSearches ?? 5) }],
         messages,
       });
     } catch (error) {

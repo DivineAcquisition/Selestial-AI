@@ -105,6 +105,9 @@ crons.interval("growth: deliver due messages and settle stuck sends", { minutes:
 crons.interval("growth: run due journey steps", { minutes: 5 }, internal.growthJourneys.kick, {});
 crons.interval("growth: observe paid accounts' onboarding, migration and activation", { hours: 1 }, internal.growthLifecycle.sweep, {});
 crons.daily("growth: record changes in recurring revenue", { hourUTC: 6, minuteUTC: 17 }, internal.growthRevenue.mrrSweepAll, {});
+// Booked sales calls (docs/sales/demo-follow-up.md): late or interrupted messages, calls with no outcome recorded, and old records.
+crons.interval("demo follow-up: settle due messages", { minutes: 5 }, internal.demoSequence.sweep, {});
+crons.daily("demo follow-up: delete old records", { hourUTC: 8, minuteUTC: 41 }, internal.demoSequence.purge, {});
 crons.interval("meta conversions outbox", { minutes: 10 }, internal.metaConversions.sweep, {});
 // Marketing reads what Google and Meta report for launched campaigns (read-only calls), and reviews each one weekly.
 // The sweep publishes posts at their scheduled time (each checked again first) and pauses a campaign Selestial runs

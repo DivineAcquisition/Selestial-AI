@@ -420,6 +420,31 @@ export function findOwnedNumber(fetcher: Fetcher, phoneNumber: string): Promise<
   }).then((answer) => (answer.ok ? { ok: true as const, value: answer.value.found } : answer));
 }
 
+/** What the account says about one of its numbers: its state, kind, messaging profile and 10DLC campaign. Null when it isn't there. Read-only (shape checked against the live API, 2026-12-21). */
+export type NumberFacts = { status: string | null; tollFree: boolean; profileId: string | null; campaignId: string | null };
+export function getNumberFacts(fetcher: Fetcher, phoneNumber: string): Promise<Answer<NumberFacts | null>> {
+  const query = new URLSearchParams({ "filter[phone_number]": phoneNumber });
+  return call(fetcher, "GET", `/phone_numbers?${query}`, null, (json) => {
+    const rows = (json as { data?: unknown } | null)?.data;
+    if (!Array.isArray(rows)) return null;
+    const mine = rows.filter((row): row is Record<string, unknown> => !!row && typeof row === "object").find((row) => row.phone_number === phoneNumber);
+    return { found: mine ? { status: str(mine.status), tollFree: str(mine.phone_number_type) === "toll_free" || /^\+18(00|33|44|55|66|77|88)/.test(phoneNumber), profileId: str(mine.messaging_profile_id), campaignId: str(mine.messaging_campaign_id) } : null };
+  }).then((answer) => (answer.ok ? { ok: true as const, value: answer.value.found } : answer));
+}
+
+/** A toll-free number's verification ("Verified", "In Progress", "Rejected", …), or null when none was ever filed. */
+export function getTollFreeStatus(fetcher: Fetcher, phoneNumber: string): Promise<Answer<string | null>> {
+  const query = new URLSearchParams({ page: "1", page_size: "20", phone_number: phoneNumber });
+  return call(fetcher, "GET", `/messaging_tollfree/verification/requests?${query}`, null, (json) => {
+    const row = json as { records?: unknown } | null;
+    if (!Array.isArray(row?.records)) return null;
+    const states = records(json)
+      .filter((item) => Array.isArray(item.phoneNumbers) && item.phoneNumbers.some((entry) => (entry as { phoneNumber?: unknown } | null)?.phoneNumber === phoneNumber))
+      .map((item) => str(item.verificationStatus));
+    return { status: states.find((state) => state === "Verified") ?? states[0] ?? null };
+  }).then((answer) => (answer.ok ? { ok: true as const, value: answer.value.status } : answer));
+}
+
 /** Takes a number off its 10DLC campaign. Texts from it stop being registered traffic at once. */
 export function unassignNumber(fetcher: Fetcher, phoneNumber: string): Promise<Answer<true>> {
   return call(fetcher, "DELETE", `/10dlc/phone_number_campaigns/${encodeURIComponent(phoneNumber)}`, null, () => true);
