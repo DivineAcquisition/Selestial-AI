@@ -630,7 +630,7 @@ export const NOT_COVERED: readonly string[] = [
   "Copies held by providers: iClosed and GoHighLevel (contacts and calls), Stripe (a partner's payout account and bank details), and the email and SMS providers' delivery logs. Delete those at each provider.",
   "Import rows of an import that was never committed and matched no record.",
   "Words about the person on someone else's Growth record where they are not a stakeholder.",
-  "Early-access requests, demo and setup bookings, help and privacy requests, and anything in a Selestial company workspace: those have their own records and data-rights tools.",
+  "Early-access requests, demo and setup bookings (erasure does delete the messages, replies, research and text permission around a demo, but not the appointment), help and privacy requests, and anything in a Selestial company workspace: those have their own records and data-rights tools.",
   "Backups, which age out on their own schedule.",
 ];
 

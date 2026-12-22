@@ -307,6 +307,11 @@ the code has a safe default.
 | `ICLOSED_API_KEY`, `ICLOSED_WEBHOOK_SECRET` | Selestial's own call bookings (iClosed) | Secret | Prod only |
 | `HUNTER_API_KEY`, `HUNTER_PLATFORM_USE`, `HUNTER_CREDIT_COST_MICROS` | Prospector's data source (Hunter). No paid call until `HUNTER_PLATFORM_USE=approved`; Key health reads the free account endpoint for plan and credits left | Secret (the key) | Prod only |
 | `CAL_WEBHOOK_SECRET`, `CALENDAR_PROVIDER` | Selestial's own demo bookings (Cal.com); interview calendars | Secret / Config | Optional |
+| `DEMO_CAL_EVENT_TYPE_IDS`, `DEMO_CAL_ORGANIZERS`, `DEMO_CAL_FIELDS` | Which Cal.com events are Selestial's sales calls, and extra question identifiers (docs/sales/demo-follow-up.md) | Config | Prod only |
+| `DEMO_SEQUENCE_SENDING`, `DEMO_SEQUENCE_TEST_INBOX`, `DEMO_SEQUENCE_TEST_HANDSET` | Whether emails and texts around sales calls really send (unset: never), and the one inbox and phone for tests | Config | Prod only |
+| `DEMO_FOUNDER_EMAIL_FROM`, `DEMO_HOST_EMAIL` | Malik's verified sending address, and where Malik is told something is waiting | Config | Prod only |
+| `DEMO_SMS_FROM`, `DEMO_SMS_PROFILE_ID` | The dedicated number and messaging profile for sales call texts. Never the sign-in code, notice, Growth or a company's number | Config | Prod only |
+| `DEMO_RESEARCH_SEARCH` | `on` allows web searches when reading up on a company before its call | Config | Prod only |
 | `ACQUISITION_MESSAGES_LIVE`, `ACQUISITION_BOOKING_GRACE_MINUTES` | Whether acquisition follow-ups really send | Config | Prod only |
 | `SIGNATURE_PROVIDER`, `SIGNATURE_WEBHOOK_SECRET` | E-signature provider | Config / Secret | Optional |
 | `META_PIXEL_ID`, `META_CONVERSIONS_API_ACCESS_TOKEN`, `META_CONVERSIONS_API_ENABLED`, `META_GRAPH_API_VERSION`, `META_TEST_EVENT_CODE` | Meta Conversions API (docs/marketing/meta-conversions.md) | Token: Secret · others Config | Prod; `META_TEST_EVENT_CODE` required on a test backend |

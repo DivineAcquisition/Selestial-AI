@@ -87,6 +87,18 @@ export async function saveFocus(key: string, focus: DemoFocus): Promise<{ status
   }
 }
 
+/** The optional box for appointment texts. The number is checked against the booking on the backend and is never logged or kept here. */
+export async function chooseTexts(key: string, agreed: boolean, phone: string): Promise<{ status: "on" | "off" | "different_number" | "failed" }> {
+  const backend = client();
+  if (!backend) return { status: "failed" };
+  try {
+    const result = await within(backend.client.mutation(api.demoTexts.choose, { secret: backend.secret, key: String(key).slice(0, 80), agreed: agreed === true, ...(agreed ? { phone: String(phone).slice(0, 40) } : {}), visitorKey: await visitorKey() }));
+    return { status: result.status === "invalid" || result.status === "limited" ? "failed" : result.status };
+  } catch {
+    return { status: "failed" };
+  }
+}
+
 /**
  * "Start Recruiter for $39": a short-lived handoff key for this booking, and where to go with it: account
  * creation or sign-in, then /app/recruiter-start, which links the booking and checks everything on the server.

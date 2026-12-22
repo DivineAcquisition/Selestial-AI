@@ -15,6 +15,8 @@
 import { sendBlocked } from "../environment";
 import type { MessagingProvider, SendInput, SendResult } from "./provider";
 
+/** The one refusal that isn't one: the text may have gone (convex/demoSequence.ts never sends another way after it). */
+export const NO_MESSAGE_ID = "Telnyx answered without a message id, so it is not known whether the text went.";
 const API = "https://api.telnyx.com/v2/messages";
 const FIVE_MINUTES = 5 * 60;
 /**
@@ -87,7 +89,7 @@ export function telnyxProvider(fetcher: typeof fetch = fetch): MessagingProvider
       }
       if (response.ok) {
         const data = (json as { data?: { id?: unknown; parts?: unknown; to?: { status?: unknown }[] } } | null)?.data;
-        if (typeof data?.id !== "string") return { ok: false, retryable: false, problem: "Telnyx answered without a message id, so it is not known whether the text went." };
+        if (typeof data?.id !== "string") return { ok: false, retryable: false, problem: NO_MESSAGE_ID };
         // Telnyx takes the message here. Whether the phone got it arrives later, by webhook.
         // `parts` is Telnyx's billable segment count for this text, after any smart encoding. It is what the text is charged on.
         const parts = typeof data.parts === "number" && Number.isInteger(data.parts) && data.parts > 0 ? data.parts : undefined;
@@ -151,6 +153,8 @@ export type TelnyxEvent =
   | { kind: "inbound"; eventId: string; from: string; to: string; text: string; receivedAt: number; providerMessageId: string | null; parts: number | null; media: number; mediaItems: InboundMedia[]; autoresponseType: "stop" | "start" | "help" | null; messagingProfileId: string | null }
   /** A 10DLC brand, campaign or number update. Only a hint: the registration's state is always read back from Telnyx. */
   | { kind: "registration"; eventId: string; type: string; brandId: string | null; campaignId: string | null; phoneNumber: string | null }
+  /** It left for the carrier. Not a delivery: only Selestial's own appointment texts show it. */
+  | { kind: "sent"; eventId: string; providerMessageId: string }
   | { kind: "ignored" };
 
 const s = (value: unknown) => (typeof value === "string" && value.length > 0 && value.length < 200 ? value : null);
@@ -201,6 +205,7 @@ export function telnyxEvent(body: string): TelnyxEvent {
   const costUnits = Number.isFinite(costAmount) ? Math.round(costAmount * 10_000) : null;
   const firstCode = payload.errors?.[0]?.code;
   const errorCode = typeof firstCode === "string" ? firstCode.slice(0, 20) : null;
+  if (data.event_type === "message.sent" && typeof payload.id === "string") return { kind: "sent", eventId: data.id, providerMessageId: payload.id };
   if (data.event_type === "message.finalized") {
     const status = payload.to?.[0]?.status;
     if (typeof payload.id !== "string") return { kind: "ignored" };

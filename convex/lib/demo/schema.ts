@@ -12,6 +12,11 @@ import { DEMO_FOCUS } from "./booking";
 
 export const demoFocusValidator = literals(DEMO_FOCUS);
 
+/** Whose word an answer is: the booking form, the confirmation page, or a staff correction (convex/lib/demo/answers.ts). */
+export const answerSourceValidator = v.union(v.literal("booking"), v.literal("page"), v.literal("staff"));
+const answerValidator = v.object({ value: v.string(), source: answerSourceValidator, at: v.number() });
+export const demoTopicValidator = v.union(v.literal("commercial"), v.literal("quality"));
+
 export const fitValidator = v.object({
   version: v.string(),
   complete: v.boolean(),
@@ -51,8 +56,33 @@ export const demoTables = {
     rescheduledFrom: v.optional(v.string()),
     /** "What would you most like Selestial to help with?" One answer per booking chain, changeable. */
     focus: v.optional(demoFocusValidator),
-    focusSource: v.optional(v.union(v.literal("booking"), v.literal("page"))),
+    focusSource: v.optional(answerSourceValidator),
     focusAt: v.optional(v.number()),
+    /**
+     * The booking form's other answers, cleaned (convex/lib/demo/answers.ts). Staff and the follow-up emails only: never
+     * on the public page, in an address, in analytics or in a log. `interest` is their own words; `focus` above is what
+     * they mean. `phoneRef` is a one-way reference, to compare with a number given later for texts; the number itself
+     * is not kept here.
+     */
+    prep: v.optional(
+      v.object({
+        company: v.optional(answerValidator),
+        teamSize: v.optional(answerValidator),
+        tools: v.optional(answerValidator),
+        interest: v.optional(answerValidator),
+        topic: v.optional(demoTopicValidator),
+        conflicts: v.optional(v.array(v.string())),
+        phoneRef: v.optional(v.string()),
+      }),
+    ),
+    /** Cal.com's event type and host for this booking (convex/lib/demo/sequence/settings.ts, `notASalesCall`). */
+    eventTypeId: v.optional(v.number()),
+    organizerId: v.optional(v.number()),
+    organizerUsername: v.optional(v.string()),
+    /** When Cal.com says the newest applied delivery happened. An older one arriving late never replaces newer facts. */
+    lastEventAt: v.optional(v.number()),
+    /** Why the person wasn't there, when staff know. `attended: false` alone never says whose absence it was. */
+    absence: v.optional(v.union(v.literal("attendee"), v.literal("host"), v.literal("unknown"))),
     /** The company the booking was linked to by its Owner, through the confirmation page's handoff. */
     companyId: v.optional(v.id("companies")),
     linkedBy: v.optional(v.string()),
@@ -88,6 +118,7 @@ export const demoTables = {
   })
     .index("by_uid", ["uid"])
     .index("by_company", ["companyId"])
+    .index("by_attendee_email", ["attendeeEmail"])
     .index("by_first_seen", ["firstSeenAt"]),
 
   /**

@@ -17,6 +17,7 @@ import { internalMutation, type MutationCtx, type QueryCtx } from "./_generated/
 import { accountFor, billingState } from "./lib/billing/access";
 import { AUTUMN, isFullPlan } from "./lib/billing/catalog";
 import { publicQuery, serverMutation, staffMutation, staffQuery } from "./lib/builders";
+import { phoneRef, strongest, type Answer } from "./lib/demo/answers";
 import { CONFIRM_KEY_LIFE_MS, DEMO_FOCUS, DEMO_FOCUS_WORDS, HANDOFF_KEY_LIFE_MS, keyHash, manageLinks, newKey, phaseOf, type CalEvent, type DemoFocus } from "./lib/demo/booking";
 import { FIT_FLAG_WORDS, FIT_TIER_WORDS, type FitResult } from "./lib/demo/fit";
 import { isIclosedUid, type IclosedEvent } from "./lib/demo/iclosed";
@@ -26,10 +27,13 @@ import { introEligibility, introFor, recruiterCheckoutOn } from "./lib/demo/intr
 import { checkedJourney, journeyArg, type JourneyArg } from "./lib/acquisition/journey";
 import { chainTo, conversionRef, firstVerifiedAt, providerOf } from "./lib/demo/chain";
 import { queueBookingSchedule } from "./lib/demo/schedule";
+import { bookingDelivered, bookingOutcome, focusChanged, textOffer } from "./lib/demo/sequence/engine";
 import { recordEvent } from "./lib/events";
+import { normalPhone } from "./lib/growth/policy";
 import { ghlAppointment } from "./prospects";
 import { allow, allowShared } from "./lib/rateLimit";
 import { recruiterProgress, recruiterTerms } from "./recruiterOffer";
+import { capabilitiesOf } from "./lib/support/catalog";
 
 const HOUR = 3_600_000;
 const UID = /^[A-Za-z0-9_-]{6,120}$/;
@@ -67,6 +71,32 @@ async function keyFor(ctx: QueryCtx | MutationCtx, key: string, kind: "confirm" 
 
 // ── Cal.com's webhook ────────────────────────────────────────────────────────────────────────────
 
+type Prep = NonNullable<Doc<"demoBookings">["prep"]>;
+
+/** The booking form's answers as the row keeps them. */
+function formPrep(event: CalEvent, at: number): Prep | null {
+  const a = event.answers;
+  if (!a) return null;
+  const answer = (value: string | null): Answer | undefined => (value ? { value, source: "booking", at } : undefined);
+  const phone = normalPhone(a.phone);
+  const prep = { company: answer(a.company), teamSize: answer(a.teamSize), tools: answer(a.tools), interest: answer(a.interest), topic: a.topic ?? undefined, conflicts: a.conflicts.length ? a.conflicts : undefined, phoneRef: phone ? phoneRef(phone) : undefined };
+  return Object.values(prep).some((value) => value !== undefined) ? prep : null;
+}
+
+/** Two sets of answers for one booking chain: field by field, whoever's word counts most (lib/demo/answers.ts). */
+function mergePrep(old: Prep | undefined, next: Prep | null): Prep | undefined {
+  if (!old || !next) return old ?? next ?? undefined;
+  return {
+    company: strongest(old.company, next.company),
+    teamSize: strongest(old.teamSize, next.teamSize),
+    tools: strongest(old.tools, next.tools),
+    interest: strongest(old.interest, next.interest),
+    topic: next.interest ? next.topic : old.topic,
+    conflicts: next.conflicts,
+    phoneRef: next.phoneRef ?? old.phoneRef,
+  };
+}
+
 /**
  * A verified Cal.com webhook (convex/http.ts). Applied once per delivery. A reschedule makes the new booking
  * current and marks the old one; a cancellation marks the booking. Deliveries can arrive in any order: a
@@ -78,11 +108,14 @@ export const webhookReceived = internalMutation({
   handler: async (ctx, args) => {
     const event = args.event as CalEvent;
     const now = Date.now();
-    const facts = {
+    const given = {
       ...(event.title ? { title: event.title } : {}),
       ...(event.startTime !== null ? { startTime: event.startTime } : {}),
       ...(event.endTime !== null ? { endTime: event.endTime } : {}),
       ...(event.timeZone ? { timeZone: event.timeZone } : {}),
+      ...(event.eventTypeId ? { eventTypeId: event.eventTypeId } : {}),
+      ...(event.organizer?.id ? { organizerId: event.organizer.id } : {}),
+      ...(event.organizer?.username ? { organizerUsername: event.organizer.username } : {}),
       ...(event.hostName ? { hostName: event.hostName } : {}),
       ...(event.location ? { location: event.location } : {}),
       ...(event.meetingUrl ? { meetingUrl: event.meetingUrl } : {}),
@@ -91,21 +124,36 @@ export const webhookReceived = internalMutation({
     };
     let row = await rowFor(ctx, event.uid);
     if (row?.events.includes(event.key)) return;
+    const known = row;
+    // Cal.com can deliver late: a delivery older than the newest one applied only fills in what isn't known yet.
+    const late = known?.lastEventAt !== undefined && event.occurredAt !== null && event.occurredAt !== undefined && event.occurredAt < known.lastEventAt;
+    const facts = late ? (Object.fromEntries(Object.entries(given).filter(([name]) => known[name as keyof typeof given] === undefined)) as Partial<typeof given>) : given;
+    const prep = mergePrep(known?.prep, formPrep(event, now));
+    const arrival = { ...(prep ? { prep } : {}), ...(event.occurredAt && !late ? { lastEventAt: event.occurredAt } : {}) };
+    // A new meeting place says nothing about whether the booking is on: only its facts change, and only for a known one.
+    if (event.trigger === "updated") {
+      if (!row) return;
+      await ctx.db.patch(row._id, { ...facts, ...arrival, events: [...row.events, event.key].slice(-30), updatedAt: now });
+      await bookingDelivered(ctx, (await ctx.db.get(row._id))!, { trigger: "updated", occurredAt: event.occurredAt ?? null, organizerEmail: event.organizer?.email ?? null, sms: null });
+      return;
+    }
     const status: Doc<"demoBookings">["status"] = event.trigger === "cancelled" || event.trigger === "rejected" ? "cancelled" : event.trigger === "requested" ? "requested" : "accepted";
     // A booking that was cancelled or replaced stays so: only its own facts are refreshed.
     const keep = row && (row.status === "cancelled" || row.status === "rescheduled") && status !== "cancelled";
-    const fields = { ...facts, ...(keep ? {} : { status }), ...(status !== "cancelled" && !keep ? { verifiedAt: row?.verifiedAt ?? now } : {}), updatedAt: now };
+    const fields = { ...facts, ...arrival, ...(keep ? {} : { status }), ...(status !== "cancelled" && !keep ? { verifiedAt: row?.verifiedAt ?? now } : {}), updatedAt: now };
     if (row) {
       await ctx.db.patch(row._id, { ...fields, events: [...row.events, event.key].slice(-30), ...(row.focus === undefined && event.focus ? { focus: event.focus, focusSource: "booking" as const, focusAt: now } : {}) });
     } else {
-      const id = await ctx.db.insert("demoBookings", { uid: event.uid, status, ...facts, ...(status !== "cancelled" ? { verifiedAt: now } : {}), events: [event.key], firstSeenAt: now, updatedAt: now, ...(event.focus ? { focus: event.focus, focusSource: "booking" as const, focusAt: now } : {}) });
+      const id = await ctx.db.insert("demoBookings", { uid: event.uid, status, ...facts, ...arrival, ...(status !== "cancelled" ? { verifiedAt: now } : {}), events: [event.key], firstSeenAt: now, updatedAt: now, ...(event.focus ? { focus: event.focus, focusSource: "booking" as const, focusAt: now } : {}) });
       row = await ctx.db.get(id);
     }
     if (event.trigger === "rescheduled" && event.rescheduleUid && event.rescheduleUid !== event.uid) {
       const old = await rowFor(ctx, event.rescheduleUid);
       const carried = {
         ...(old?.companyId ? { companyId: old.companyId, linkedBy: old.linkedBy, linkedAt: old.linkedAt } : {}),
-        ...(old?.focus && !row?.focus ? { focus: old.focus, focusSource: old.focusSource, focusAt: old.focusAt } : {}),
+        // What they chose on the prep page (or staff corrected) isn't undone by the booking form answered again.
+        ...(old?.focus && (!row?.focus || (old.focusSource !== "booking" && row.focusSource === "booking")) ? { focus: old.focus, focusSource: old.focusSource, focusAt: old.focusAt } : {}),
+        ...(old?.prep ? { prep: mergePrep(old.prep, row?.prep ?? null) } : {}),
         // The acquisition relationship stays with the first booking's campaign and choice.
         ...(old?.attribution ? { attribution: old.attribution } : {}),
         ...(old?.touches ? { touches: old.touches } : {}),
@@ -118,6 +166,9 @@ export const webhookReceived = internalMutation({
     // Meta's "Schedule", once per booking chain, when the visitor's choice allows it (convex/lib/demo/schedule.ts).
     const latest = await rowFor(ctx, event.uid);
     if (latest) await queueBookingSchedule(ctx, latest);
+    // Selestial's own booking emails and Malik's follow-up (convex/demoSequence.ts): a separate decision from the
+    // advertising one above, made only here, from a signed delivery.
+    if (latest) await bookingDelivered(ctx, latest, { trigger: event.trigger, occurredAt: event.occurredAt ?? null, organizerEmail: event.organizer?.email ?? null, sms: event.answers?.smsOptIn ? event.answers.phone : null });
   },
 });
 
@@ -429,6 +480,8 @@ export const view = publicQuery({
       conversion: phase === "confirmed" && row.verifiedAt !== undefined ? await conversionOf(ctx, row, now) : null,
       focus: row.focus ?? null,
       offer: await offerView(ctx, row, now),
+      /** Whether this page may ask for permission to text about the appointment, and the answer so far. Never a number. */
+      texts: phase === "confirmed" ? await textOffer(ctx, row) : null,
     };
   },
 });
@@ -483,7 +536,16 @@ export const saveFocus = serverMutation({
     if (!key || key === "expired") return { status: "invalid" };
     const found = await current(ctx, key.uid);
     if (!found || found.row.status === "pending") return { status: "invalid" };
-    if (found.row.focus !== args.focus) await ctx.db.patch(found.row._id, { focus: args.focus, focusSource: "page", focusAt: now, updatedAt: now });
+    // A staff correction stands until staff change it. The person's choice is still written down for them to see.
+    if (found.row.focusSource === "staff") {
+      if (found.row.focus !== args.focus) await focusChanged(ctx, found.row, args.focus, "page", false);
+      return { status: "saved", focus: args.focus };
+    }
+    if (found.row.focus !== args.focus || found.row.focusSource !== "page") {
+      const topicless = found.row.prep ? { prep: { ...found.row.prep, topic: found.row.focus === args.focus ? found.row.prep.topic : undefined } } : {};
+      await ctx.db.patch(found.row._id, { focus: args.focus, focusSource: "page", focusAt: now, updatedAt: now, ...topicless });
+      await focusChanged(ctx, found.row, args.focus, "page", true);
+    }
     return { status: "saved", focus: args.focus };
   },
 });
@@ -541,6 +603,7 @@ export const staffList = staffQuery({
         company: company?.name ?? null,
         recruiterIntro: intro?.state ?? null,
         attended: row.attended ?? null,
+        absence: row.absence ?? null,
         rescheduled: row.rescheduledFrom !== undefined,
         /** The call's time has come: attendance can be recorded. */
         past: row.startTime !== undefined && row.startTime < now,
@@ -558,18 +621,25 @@ export const staffList = staffQuery({
           : null,
       });
     }
-    return { rows: out, focusOptions: DEMO_FOCUS.map((code) => ({ code, label: DEMO_FOCUS_WORDS[code] })) };
+    /** Whether this person may see the messages around each call (convex/demoFollowUp.ts). */
+    return { followUp: capabilitiesOf(ctx.staff).has("growth.read"), rows: out, focusOptions: DEMO_FOCUS.map((code) => ({ code, label: DEMO_FOCUS_WORDS[code] })) };
   },
 });
 
 /** The person who ran the call records whether it happened. The only source of "attended". */
 export const markAttended = staffMutation({
-  args: { bookingId: v.id("demoBookings"), attended: v.boolean() },
+  args: {
+    bookingId: v.id("demoBookings"),
+    attended: v.boolean(),
+    /** Whose absence it was. Only "attendee", said by a person, lets Malik's missed-call note go. */
+    absence: v.optional(v.union(v.literal("attendee"), v.literal("host"), v.literal("unknown"))),
+  },
   handler: async (ctx, args) => {
     const row = await ctx.db.get(args.bookingId);
     if (!row) return null;
     const now = Date.now();
-    await ctx.db.patch(row._id, { attended: args.attended, attendedBy: ctx.staff._id, attendedAt: now, updatedAt: now });
+    await ctx.db.patch(row._id, { attended: args.attended, absence: args.attended ? undefined : (args.absence ?? "unknown"), attendedBy: ctx.staff._id, attendedAt: now, updatedAt: now });
+    await bookingOutcome(ctx, (await ctx.db.get(row._id))!, ctx.staff._id);
     if (row.companyId) await recordEvent(ctx, { companyId: row.companyId, type: args.attended ? "demo.attended" : "demo.no_show", actor: { kind: "system" }, subject: { table: "companies", id: row.companyId }, data: { source: "host" } });
     return null;
   },
