@@ -23,8 +23,10 @@ async function worker() {
   const p = await b.newPage({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: scale }); p.on("pageerror", (e) => { throw e; });
   await p.goto("file://" + here("index.html")); await p.evaluate(() => window.ready); const cdp = await p.context().newCDPSession(p);
   for (let g; (g = queue.shift()); ) {
-    let pipe; const vf = g.s > 1 ? ["-vf", `tmix=frames=${g.s},select='eq(mod(n\\,${g.s})\\,${g.s - 1})',setpts=N/${FPS}/TB`] : [];
-    const enc = ff(["-f", "image2pipe", "-c:v", "mjpeg", "-framerate", String(FPS * g.s), "-i", "-", ...vf, "-r", String(FPS), "-frames:v", String(g.e - g.f), "-c:v", "libx264", "-preset", "ultrafast", "-qp", "6", "-pix_fmt", "yuv444p", join(dir, `${g.i}.mkv`)], (s) => (pipe = s));
+    let pipe; // Screenshots are full-range BT.601 JPEGs; the film is limited-range BT.709. Say so once, here, or whites turn grey.
+    const colour = "scale=in_range=full:in_color_matrix=bt601:out_range=tv:out_color_matrix=bt709,format=yuv444p";
+    const vf = ["-vf", (g.s > 1 ? `tmix=frames=${g.s},select='eq(mod(n\\,${g.s})\\,${g.s - 1})',setpts=N/${FPS}/TB,` : "") + colour];
+    const enc = ff(["-f", "image2pipe", "-c:v", "mjpeg", "-framerate", String(FPS * g.s), "-i", "-", ...vf, "-r", String(FPS), "-frames:v", String(g.e - g.f), "-c:v", "libx264", "-preset", "ultrafast", "-qp", "6", "-color_range", "tv", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", join(dir, `${g.i}.mkv`)], (s) => (pipe = s));
     for (let f = g.f; f < g.e; f++) for (let s = 0; s < g.s; s++) {
       await p.evaluate((t) => { seek(t); }, f / FPS + s / (g.s * 2 * FPS));
       const { data } = await cdp.send("Page.captureScreenshot", { format: "jpeg", quality: 97, optimizeForSpeed: true }); shots++;
@@ -38,5 +40,5 @@ async function worker() {
 await Promise.all(Array.from({ length: jobs }, worker));
 writeFileSync(join(dir, "list"), segs.map((g) => `file '${g.i}.mkv'`).join("\n"));
 const whole = F0 === 0;
-await ff(["-f", "concat", "-safe", "0", "-i", join(dir, "list"), ...(whole ? ["-i", here("audio/mix.wav"), "-c:a", "aac", "-b:a", "256k"] : []), "-vf", "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p", "-c:v", "libx264", "-preset", "slow", "-crf", "16", "-profile:v", "high", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-movflags", "+faststart", "-shortest", out]);
+await ff(["-f", "concat", "-safe", "0", "-i", join(dir, "list"), ...(whole ? ["-i", here("audio/mix.wav"), "-c:a", "aac", "-b:a", "256k"] : []), "-pix_fmt", "yuv420p", "-c:v", "libx264", "-preset", "slow", "-crf", "16", "-profile:v", "high", "-color_range", "tv", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-movflags", "+faststart", "-shortest", out]);
 rmSync(dir, { recursive: true }); console.log(`${out}: ${segs.length} segments, ${shots} drawings, ${Math.round((Date.now() - started) / 1000)}s`);

@@ -22,11 +22,14 @@ const pop = (el, t, dur = 0.55, s = 0.5) => { set(el, { o: 0, s }); to(el, t, 0.
 const leave = (el, t, { y = -36, x = 0, dur = 0.4, s } = {}) => { const p = { y, x }; if (s) p.s = s; to(el, t, dur, p, "in"); to(el, t + dur * 0.35, dur * 0.65, { o: 0 }, "linear"); };
 
 /* ---------- the violet panel: one element that becomes every scene ---------- */
+const paper = add(`<canvas width="1920" height="1200" style="left:0;top:0"></canvas>`); // a whisper of the same grain, so the off-white never bands
 const panel = add(`<div id="panel"><canvas width="160" height="90"></canvas><canvas id="grain" width="1920" height="1200"></canvas></div>`);
 {
   const g = $("#grain"), c = g.getContext("2d"), im = c.createImageData(1920, 1200); let s = 7;
   for (let i = 0; i < im.data.length; i += 4) { s = (s * 16807) % 2147483647; const v = (s / 2147483647) * 2 - 1; im.data[i] = im.data[i + 1] = im.data[i + 2] = v > 0 ? 255 : 0; im.data[i + 3] = Math.abs(v) * 10; }
   c.putImageData(im, 0, 0);
+  for (let i = 3; i < im.data.length; i += 4) im.data[i] = Math.round(im.data[i] * .4);
+  paper.getContext("2d").putImageData(im, 0, 0);
 }
 const hex = (h) => [1, 3, 5].map((i) => Math.pow(parseInt(h.slice(i, i + 2), 16) / 255, 2.2));
 // Each look: colour points [x, y, colour, weight].
@@ -333,7 +336,7 @@ const endL = add(`<div class="layer"></div>`);
 Object.keys(ROLES).forEach((id, i) => { const c = role(id, endL); c.style.cssText += `left:${[210, 606, 1002, 1398][i] - 45}px;top:${[754, 716, 716, 754][i]}px`; set(c, { o: 1, y: 620, r: [-12, -5, 5, 12][i] }); to(c, 57.0 + i * .09, 1.3, { y: 0, r: [-4, -1.4, 1.4, 4][i] }, "expo"); hook((t) => { if (t > 57) c.style.top = [754, 716, 716, 754][i] + 7 * Math.sin((t - 57) * 1.1 + i * 1.3) * clamp((t - 57.5) / 2) + "px"; }); });
 
 /* a slow breath on the big windows, so held shots are never frozen */
-[[chat, 0, 18, 26], [quote, 2, 19, 26], [visit, 1, 26, 34], [phone, 3, 28, 34], [st, 0, 48, 53], [sc, 2, 48, 53], [wk, 1, 52, 57], [mail, 3, 53, 57], [ask, 0, 43, 48], [hire, 0, 34, 39], [cal, 2, 34, 39], [R.r2, 4, 34, 39], [cw, 0, 37, 43], [rec, 2, 37, 43], [R.c2, 4, 37, 43], [R.sales, 0, 10, 26], [R.dispatch, 1.3, 10, 18.6], [R.recruiter, 2.6, 10, 18.6], [R["customer-care"], 3.9, 10, 18.6]].forEach(([el, ph, a, b]) => {
+[...N.map(([el], i) => [el, i * 1.4, 0, 8]), ...small.map((el, i) => [el, i * 1.1, 0, 8]), [chat, 0, 18, 26], [quote, 2, 19, 26], [visit, 1, 26, 34], [phone, 3, 28, 34], [st, 0, 48, 53], [sc, 2, 48, 53], [wk, 1, 52, 57], [mail, 3, 53, 57], [ask, 0, 43, 48], [hire, 0, 34, 39], [cal, 2, 34, 39], [R.r2, 4, 34, 39], [cw, 0, 37, 43], [rec, 2, 37, 43], [R.c2, 4, 37, 43], [R.sales, 0, 10, 26], [R.dispatch, 1.3, 10, 18.6], [R.recruiter, 2.6, 10, 18.6], [R["customer-care"], 3.9, 10, 18.6]].forEach(([el, ph, a, b]) => {
   hook((t) => { if (t >= a - .1 && t <= b) el.style.translate = `${(3 * Math.sin(t * .8 + ph)).toFixed(3)}px ${(6 * Math.sin(t * 1.05 + ph * 1.4)).toFixed(3)}px`; });
 });
 
