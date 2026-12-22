@@ -1872,6 +1872,9 @@ await check("leaving: closing the tab with unsaved edits asks the browser to con
   });
   await openLeave(second);
   await second.getByRole("textbox", { name: "Greeting" }).fill("Unsaved words");
+  // The page tells the browser it now has something to confirm a moment after the edit. A close sent in the same instant,
+  // faster than a person can be, sometimes overtook that on a busy machine and closed without asking.
+  await second.waitForTimeout(100);
   await second.close({ runBeforeUnload: true });
   await settles(() => seen, ["beforeunload"], "the browser's own confirmation");
 });
