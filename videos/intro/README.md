@@ -9,7 +9,7 @@ single-storey *a*, the violet gradient panel with fine grain, white cards, role 
 | `engine.js` | The timeline: each property is a pure function of time, so any frame can be drawn in any order. |
 | `style.css`, `index.html`, `assets.js` | The stage, the components, Phosphor icons and the logo paths. |
 | `voice.py` | Voiceover lines (Kokoro, voice `af_heart`), written to `audio/voice/`. |
-| `score.py` | Music, sound effects and the mix, all synthesised. Writes `audio/mix.wav` at −14 LUFS. |
+| `score.py` | Music, sound effects and the mix, all synthesised with `../sound.py`. Writes `audio/mix.wav` at −14 LUFS. |
 | `captions.py` | `captions.vtt`, and `captions.js`: the Reel’s on-screen words, timed one by one with Whisper. |
 | `stills.mjs`, `render.mjs` | Contact sheets for review, and the final render. |
 | `covers.mjs` | The YouTube thumbnail and the Reel cover. |
