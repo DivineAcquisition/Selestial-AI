@@ -2,7 +2,8 @@
  * Renders the film's frames with headless Chromium and pipes them to ffmpeg.
  *   node render.mjs still <out-dir> 3.2 15.4 ...      chosen moments, as PNG
  *   node render.mjs video <out.mkv> [scale] [workers] every frame, split across browsers, then joined
- * Add --tall to either for the 9:16 version, 1080x1920 at scale 1.
+ *   node render.mjs cover <out.jpg> [scale]           the thumbnail, 1280x720 at scale 1
+ * Add --tall to any of them for the 9:16 version, 1080x1920 at scale 1.
  */
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -44,6 +45,13 @@ if (mode === "still") {
   mkdirSync(out, { recursive: true });
   const { browser, shot } = await open(1);
   for (const t of rest) writeFileSync(join(out, `${String(t).padStart(6, "0")}.png`), await shot(+t, "png"));
+  await browser.close();
+} else if (mode === "cover") {
+  const browser = await chromium.launch({ args: ["--allow-file-access-from-files"] });
+  const page = await browser.newPage({ viewport: tall ? { width, height } : { width: 1280, height: 720 }, deviceScaleFactor: +(rest[0] ?? 1) });
+  await page.goto(`file://${join(here, "cover.html")}${tall ? "?tall" : ""}`);
+  await page.evaluate(() => document.fonts.ready);
+  await page.screenshot({ path: out, type: "jpeg", quality: 95 });
   await browser.close();
 } else {
   const scale = +(rest[0] ?? 1), workers = +(rest[1] ?? 4), total = Math.round(cues.duration * cues.fps), tmp = resolve(`${out}.parts`);

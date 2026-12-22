@@ -18,6 +18,7 @@ fictional records"). It makes no claim about customers or results.
 | --- | --- |
 | `cues.json` | Timing for picture and sound. Narration starts, on-screen events, length, tempo |
 | `index.html`, `film.js`, `street.js`, `logo.js` | The picture. `seek(t)` draws any moment on its own |
+| `cover.html` | The YouTube thumbnail and, with `?tall`, the Reel cover |
 | `render.mjs` | Renders stills or the whole film with headless Chromium and ffmpeg |
 | `voice.py` | The narration |
 | `sound.py` | The score, effects and final mix |
@@ -49,6 +50,8 @@ ffmpeg -i frames.mkv -i mix.wav \
 ```
 
 For 9:16, add `--tall` to the `render.mjs` command and use `scale=1080:1920` in the ffmpeg one.
+
+The covers: `node render.mjs cover youtube.jpg 1.5` and `node render.mjs cover reel.jpg --tall`.
 
 The rendered videos are not in the repository because of their size (about 42 MB at 1080p).
 
