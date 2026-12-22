@@ -17,9 +17,12 @@ export type DocumentText = {
   sections: Section[];
 };
 
+/** The operator named in every version before December 22, 2026. Those texts never change: acceptances point at them. */
+export const FORMER_ENTITY = "Divine Agency LLC";
+
 /** Facts every document may use. Change them here, not in a document. */
 export const FACTS = {
-  entity: "Divine Agency LLC",
+  entity: "Selestial LLC",
   address: "7404 Executive Place, Lanham, MD 20706, United States",
   governingPlace: "the State of Maryland, United States",
   product: "Selestial",
@@ -28,3 +31,8 @@ export const FACTS = {
   securityEmail: "security@selestial.io",
   supportEmail: "support@selestial.io",
 } as const;
+
+/** The same document under a new version id, naming the operator since December 22, 2026. Nothing else in it changes. */
+export function underNewOperator(previous: DocumentText, versionId: string): DocumentText {
+  return { ...(JSON.parse(JSON.stringify(previous).replaceAll(FORMER_ENTITY, FACTS.entity)) as DocumentText), versionId };
+}

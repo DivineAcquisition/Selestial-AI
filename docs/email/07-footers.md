@@ -9,7 +9,7 @@ certification, and this page doesn't claim one.
 
 | Sender | Source | Footer |
 |---|---|---|
-| Selestial | `lib/email/platformIdentity.ts` | Reason, `support@selestial.io`, Privacy Notice, Terms, "Selestial · Software for cleaning companies" |
+| Selestial | `lib/email/platformIdentity.ts` | Reason, `support@selestial.io`, Privacy Notice, Terms, "Selestial LLC · Software for cleaning companies" |
 | A company | Its own public profile (`bookingSettings.profile`), read by `companyBrand` in `lib/messaging/companyMail.ts` | Reason, its public email, its privacy page, its name and mailing address. Missing details are left out; nothing is borrowed from Selestial or another company |
 
 `lib/email/kit.ts` builds the HTML and the text footer from the same lines. `lib/email/layout.ts` is the older frame and
@@ -80,13 +80,12 @@ None of these change with a deploy. Each needs a person signed in to that servic
 
 ## 5. The legal name
 
-Email says "Selestial". "Selestial LLC" is prepared in `FUTURE_LEGAL_NAME` (`lib/email/platformIdentity.ts`) and off. To turn it on,
-after the owner confirms the company is formed:
+Email footers say "Selestial LLC" since 2026-12-22, when the owner asked for it in place of Divine Agency LLC. The switch is
+`FUTURE_LEGAL_NAME` in `lib/email/platformIdentity.ts`: with either flag false, footers say "Selestial". Nothing reads revenue. The Terms,
+Privacy Notice, EULA and Messaging Practices have `*-2026-12-22` versions naming it; earlier versions keep the old name.
 
-1. Update the public Privacy Notice, Terms and the trust record to the new operator.
-2. Set `formationConfirmed: true` and `policiesMatch: true`, in a reviewed change.
-
-Both must be true. Nothing reads revenue. The operator named in the public documents today (Divine Agency LLC) is unchanged.
+The live trust record is data, so a deploy doesn't change it: set the legal name in Staff › Trust. Until then the public site's
+footer shows the old one.
 
 **Open:** the public documents give 7404 Executive Place, Lanham, MD 20706. Growth email gives the same street with
 "Suite 400 #1014". Until the trust record and `SELESTIAL_POSTAL_ADDRESS` agree, new Growth email can't be turned on.

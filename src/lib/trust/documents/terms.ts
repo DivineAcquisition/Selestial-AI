@@ -1,16 +1,16 @@
-import { FACTS, type DocumentText } from "./types";
+import { FACTS, FORMER_ENTITY, underNewOperator, type DocumentText } from "./types";
 
 export const TERMS: DocumentText = {
   versionId: "terms-2026-11-16",
   kind: "terms",
-  lead: `These terms are the agreement between your business and ${FACTS.entity}, which runs ${FACTS.product}. They say who may use ${FACTS.product}, what each side is responsible for, and what happens when something goes wrong.`,
+  lead: `These terms are the agreement between your business and ${FORMER_ENTITY}, which runs ${FACTS.product}. They say who may use ${FACTS.product}, what each side is responsible for, and what happens when something goes wrong.`,
   sections: [
     {
       id: "about-these-terms",
       heading: "About these terms",
       blocks: [
         {
-          p: `${FACTS.product} (at ${FACTS.site}) is an operating platform for cleaning companies. It is run by ${FACTS.entity}, ${FACTS.address}. In these terms, "${FACTS.product}", "we" and "us" mean ${FACTS.entity}. "You" means the business that signs up, and "your people" means the members you invite to its workspace.`,
+          p: `${FACTS.product} (at ${FACTS.site}) is an operating platform for cleaning companies. It is run by ${FORMER_ENTITY}, ${FACTS.address}. In these terms, "${FACTS.product}", "we" and "us" mean ${FORMER_ENTITY}. "You" means the business that signs up, and "your people" means the members you invite to its workspace.`,
         },
         {
           p: `These terms apply together with the [Privacy Notice](/privacy), the [Messaging Practices](/messaging), the [Cookies and Tracking](/cookies) page and the [Security Overview](/security). When you accept these terms, ${FACTS.product} records which version you accepted and when.`,
@@ -167,7 +167,7 @@ export const TERMS: DocumentText = {
           p: "If you send us suggestions or feedback, we may use them without owing you anything.",
         },
         {
-          p: `${FACTS.product}, its software and its content belong to ${FACTS.entity}. These terms let you use the service while they apply. They do not transfer any ownership of it.`,
+          p: `${FACTS.product}, its software and its content belong to ${FORMER_ENTITY}. These terms let you use the service while they apply. They do not transfer any ownership of it.`,
         },
       ],
     },
@@ -207,7 +207,7 @@ export const TERMS: DocumentText = {
           p: "To the extent the law allows, neither side is liable to the other for indirect, incidental, special, consequential or punitive damages, or for lost profits, revenue, goodwill or data, even if it was told they were possible.",
         },
         {
-          p: `To the extent the law allows, ${FACTS.entity}'s total liability arising out of or relating to these terms or the service is limited to the greater of the fees you paid us in the 12 months before the event that gave rise to the claim, or US$100.`,
+          p: `To the extent the law allows, ${FORMER_ENTITY}'s total liability arising out of or relating to these terms or the service is limited to the greater of the fees you paid us in the 12 months before the event that gave rise to the claim, or US$100.`,
         },
         {
           p: "Nothing in these terms limits liability that the law does not allow to be limited, or your obligations under the next section.",
@@ -219,7 +219,7 @@ export const TERMS: DocumentText = {
       heading: "Indemnity",
       blocks: [
         {
-          p: `You will defend ${FACTS.entity} against claims by third parties, and pay the losses, fines and reasonable costs that result, to the extent they arise from: the messages your business sends or authorizes through ${FACTS.product}; the records you put into the service, or your right to put them there; your business's hiring and work decisions; or your breach of these terms or of the law.`,
+          p: `You will defend ${FORMER_ENTITY} against claims by third parties, and pay the losses, fines and reasonable costs that result, to the extent they arise from: the messages your business sends or authorizes through ${FACTS.product}; the records you put into the service, or your right to put them there; your business's hiring and work decisions; or your breach of these terms or of the law.`,
         },
         {
           p: "We will tell you promptly about a claim covered here, let you control its defence, and give reasonable help at your cost. You will not settle a claim in a way that admits fault for us or binds us without our written agreement.",
@@ -249,9 +249,12 @@ export const TERMS: DocumentText = {
           p: "These terms, with the documents they refer to, are the whole agreement about the service, unless a separate written agreement signed by both sides says otherwise. If a part of these terms cannot be enforced, the rest still applies. Not enforcing a term is not a waiver of it. You may not transfer these terms without our written agreement; we may transfer them as part of a merger, acquisition or sale of the business. Neither side is liable for a delay caused by events beyond its reasonable control.",
         },
         {
-          p: `Questions about these terms: [${FACTS.supportEmail}](mailto:${FACTS.supportEmail}). Formal notices: ${FACTS.entity}, ${FACTS.address}.`,
+          p: `Questions about these terms: [${FACTS.supportEmail}](mailto:${FACTS.supportEmail}). Formal notices: ${FORMER_ENTITY}, ${FACTS.address}.`,
         },
       ],
     },
   ],
 };
+
+/** Names Selestial LLC as the operator. */
+export const TERMS_2026_12_22 = underNewOperator(TERMS, "terms-2026-12-22");

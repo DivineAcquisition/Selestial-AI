@@ -20,7 +20,7 @@ export const PLATFORM_POLICIES = [
 ] as const;
 
 /**
- * The legal name Selestial may use later. INACTIVE. Both facts are set by a person, in code review, and never worked
+ * The legal name in footers. ON since 2026-12-22, when the owner asked for Selestial LLC in place of the former operator. Both facts are set by a person, in code review, and never worked
  * out from revenue or anything else:
  *   formationConfirmed  the Owner confirmed the company is formed.
  *   policiesMatch       the public Privacy Notice, Terms and trust record already name it.
@@ -28,7 +28,7 @@ export const PLATFORM_POLICIES = [
  * (src/lib/trust/documents/types.ts and the trust record).
  */
 export type FutureLegalName = { name: string; formationConfirmed: boolean; policiesMatch: boolean };
-export const FUTURE_LEGAL_NAME: FutureLegalName = { name: "Selestial LLC", formationConfirmed: false, policiesMatch: false };
+export const FUTURE_LEGAL_NAME: FutureLegalName = { name: "Selestial LLC", formationConfirmed: true, policiesMatch: true };
 
 export function platformSenderName(future: FutureLegalName = FUTURE_LEGAL_NAME): string {
   return future.formationConfirmed === true && future.policiesMatch === true ? future.name : PLATFORM.brand;

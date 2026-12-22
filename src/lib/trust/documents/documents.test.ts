@@ -17,6 +17,17 @@ describe("the public documents", () => {
     for (const kind of DOCUMENT_KINDS) expect(pageExists(`/${kind}`), kind).toBe(true);
   });
 
+  it("names Selestial LLC in every current text, and leaves the earlier versions as people accepted them", () => {
+    for (const kind of ["terms", "privacy", "messaging", "eula"] as const) {
+      const now = JSON.stringify(textFor(kind));
+      expect(now, kind).toContain("Selestial LLC");
+      expect(now, kind).not.toContain("Divine Agency LLC");
+      expect(textFor(kind).versionId).toBe(`${kind}-2026-12-22`);
+      const before = DOCUMENT_VERSIONS.filter((row) => row.kind === kind).at(-2)!;
+      expect(JSON.stringify(DOCUMENT_TEXTS[before.id]).replaceAll("Divine Agency LLC", "Selestial LLC").replace(before.id, `${kind}-2026-12-22`)).toBe(now);
+    }
+  });
+
   it("keeps links out of the lead, where they are not turned into links", () => {
     for (const kind of DOCUMENT_KINDS) expect(textFor(kind).lead, kind).not.toMatch(LINK);
   });

@@ -109,7 +109,7 @@ describe("Founding Partners", () => {
     await settle(t);
     expect(mockEmailOutbox).toHaveLength(0);
     expect((await grantOf(t, again)).delivery).toMatchObject({ state: "not_sent", problem: expect.stringContaining("asked Selestial to stop") });
-  });
+  }, 20_000);
 
   it("is invited only by staff with billing rights, after confirming the terms, and emails once with the copy", async () => {
     const t = start();

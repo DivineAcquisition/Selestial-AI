@@ -62,7 +62,7 @@ export const SEED_PUBLISHED_AT = Date.UTC(2026, 10, 16);
 export const SEED_APPROVAL_NOTE = "Approved by the owner on 2026-11-16; no outside legal review.";
 
 const settings: TrustSettingsData = {
-  legalEntity: "Divine Agency LLC",
+  legalEntity: "Selestial LLC",
   mailingAddress: "7404 Executive Place, Lanham, MD 20706",
   governingPlace: "Maryland, United States",
   contacts: { security: "security@selestial.io", privacy: "privacy@selestial.io", support: "support@selestial.io" },

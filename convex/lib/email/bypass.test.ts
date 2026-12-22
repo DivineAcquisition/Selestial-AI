@@ -73,7 +73,7 @@ describe("every email goes through the shared footer", () => {
 
   it("writes Selestial's address, policies and legal name in one place", () => {
     const home = "convex/lib/email/platformIdentity.ts";
-    expect(having(/Selestial LLC/).filter((path) => path.startsWith("convex/") && path !== home)).toEqual([]);
+    expect(having(/Selestial LLC/).filter((path) => path.startsWith("convex/") && path !== home && !/lib\/trust\//.test(path))).toEqual([]);
     // The verified trust record is the public legal record: it keeps its own copy, compared before promotional email is turned on.
     expect(having(/7404 Executive/).filter((path) => path !== home && !/trust/.test(path))).toEqual([]);
   });

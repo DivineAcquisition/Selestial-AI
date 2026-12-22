@@ -78,7 +78,7 @@ describe("the trust registry", () => {
 
     const snapshot = await t.query(api.trust.publicSnapshot, {});
     expect(snapshot.settings).toEqual({
-      legalEntity: "Divine Agency LLC",
+      legalEntity: "Selestial LLC",
       mailingAddress: null,
       governingPlace: "Maryland, United States",
       contacts: { security: "security@selestial.io", privacy: null, support: "support@selestial.io" },

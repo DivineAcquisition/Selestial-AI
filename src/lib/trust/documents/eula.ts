@@ -1,4 +1,4 @@
-import { FACTS, type DocumentText } from "./types";
+import { FACTS, FORMER_ENTITY, underNewOperator, type DocumentText } from "./types";
 
 /**
  * The End-User License Agreement: the license to use the software, set out on its own for reviewers
@@ -9,14 +9,14 @@ import { FACTS, type DocumentText } from "./types";
 export const EULA: DocumentText = {
   versionId: "eula-2026-11-24",
   kind: "eula",
-  lead: `This agreement is the license that lets your business and its people use the ${FACTS.product} software. It supplements the Terms of Service between your business and ${FACTS.entity}.`,
+  lead: `This agreement is the license that lets your business and its people use the ${FACTS.product} software. It supplements the Terms of Service between your business and ${FORMER_ENTITY}.`,
   sections: [
     {
       id: "about-this-agreement",
       heading: "About this agreement",
       blocks: [
         {
-          p: `${FACTS.product} (at ${FACTS.site}) is software for running a cleaning company, provided by ${FACTS.entity}, ${FACTS.address}. In this agreement, "${FACTS.product}", "we" and "us" mean ${FACTS.entity}. "You" means the business that signs up. "Authorized users" means the people your business invites to its workspace as Owner, Manager or Office.`,
+          p: `${FACTS.product} (at ${FACTS.site}) is software for running a cleaning company, provided by ${FORMER_ENTITY}, ${FACTS.address}. In this agreement, "${FACTS.product}", "we" and "us" mean ${FORMER_ENTITY}. "You" means the business that signs up. "Authorized users" means the people your business invites to its workspace as Owner, Manager or Office.`,
         },
         {
           p: `This agreement applies together with the [Terms of Service](/terms), the [Privacy Notice](/privacy) and the other documents the Terms refer to. By using ${FACTS.product} under the Terms, you also agree to this agreement. If this agreement and the Terms of Service conflict, the Terms of Service apply, unless this agreement says it applies instead.`,
@@ -99,7 +99,7 @@ export const EULA: DocumentText = {
       heading: "What belongs to us, and feedback",
       blocks: [
         {
-          p: `${FACTS.product}, its software, design, models, templates, documentation and other content, and the ${FACTS.product} name and logo, belong to ${FACTS.entity} and its licensors and are protected by law. This agreement does not transfer any ownership of them to you.`,
+          p: `${FACTS.product}, its software, design, models, templates, documentation and other content, and the ${FACTS.product} name and logo, belong to ${FORMER_ENTITY} and its licensors and are protected by law. This agreement does not transfer any ownership of them to you.`,
         },
         {
           p: `If you or your authorized users send us suggestions, ideas or other feedback about ${FACTS.product}, you grant us a perpetual, irrevocable, worldwide, royalty-free license to use, change and build on that feedback for any purpose, without owing you anything. We will not publish your business's name or confidential information with it without your permission.`,
@@ -159,9 +159,12 @@ export const EULA: DocumentText = {
           p: "When we change this agreement, we publish a new version with a new date, and earlier versions are listed on this page. Changes take effect as the Terms of Service describe for changes to them.",
         },
         {
-          p: `Questions about this agreement: [${FACTS.supportEmail}](mailto:${FACTS.supportEmail}). Formal notices: ${FACTS.entity}, ${FACTS.address}.`,
+          p: `Questions about this agreement: [${FACTS.supportEmail}](mailto:${FACTS.supportEmail}). Formal notices: ${FORMER_ENTITY}, ${FACTS.address}.`,
         },
       ],
     },
   ],
 };
+
+/** Names Selestial LLC as the operator. */
+export const EULA_2026_12_22 = underNewOperator(EULA, "eula-2026-12-22");

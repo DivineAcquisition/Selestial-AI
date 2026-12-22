@@ -76,7 +76,7 @@ describe("Selestial's own email", () => {
     }
     expect(mail.text).toContain("support@selestial.io");
     expect(mail.text).toContain("Gamma Cleaning");
-    expect(mail.text).not.toMatch(/unsubscribe|Selestial LLC/i);
+    expect(mail.text).not.toMatch(/unsubscribe/i);
     // The first test loads every module: slow on a busy machine.
   }, 30_000);
 
@@ -103,8 +103,8 @@ describe("Selestial's own email", () => {
     expect(mail.text).toContain("Nothing is signed or sent until you choose.");
   });
 
-  it("keeps the future legal name off until formation and policies are both confirmed", () => {
-    expect(platformSenderName()).toBe("Selestial");
+  it("uses the legal name only while formation and policies are both confirmed", () => {
+    expect(platformSenderName()).toBe("Selestial LLC");
     expect(platformSenderName({ name: "Selestial LLC", formationConfirmed: true, policiesMatch: false })).toBe("Selestial");
     expect(platformSenderName({ name: "Selestial LLC", formationConfirmed: false, policiesMatch: true })).toBe("Selestial");
     expect(platformSenderName({ name: "Selestial LLC", formationConfirmed: true, policiesMatch: true })).toBe("Selestial LLC");
