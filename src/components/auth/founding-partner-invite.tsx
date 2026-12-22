@@ -38,7 +38,7 @@ export function FoundingPartnerInviteScreen({ token }: { token: string }) {
     { key: "check", label: "Check the invitation", detail: "The link is checked on the server: who it's for, and whether it still stands.", state: preview === undefined ? "active" : live ? "done" : "failed" },
     { key: "account", label: "Sign in or create your account", detail: "Use the email address the invitation was sent to.", state: !live ? "todo" : signedIn ? "done" : "needs_you" },
     { key: "company", label: "Set up your company", detail: "Name your company and confirm a few details, as every Selestial company does.", state: "todo" },
-    { key: "activate", label: "Activate your Founding Partner access", detail: "Operate starts at once, at no charge. No card is asked for.", state: "todo" },
+    { key: "activate", label: "Activate your Founding Partner access", detail: "Operate starts at once, at no charge. A card is required to verify: a temporary $1 hold, released right away.", state: "todo" },
   ];
 
   if (preview === undefined || !isLoaded) {
@@ -64,7 +64,7 @@ export function FoundingPartnerInviteScreen({ token }: { token: string }) {
     <div className="overflow-hidden rounded-2xl bg-gradient-to-br from-[#5126c7] to-[#6838ef] p-5 text-white">
       <p className="text-[11px] font-semibold tracking-[0.12em] text-[#d9ccff] uppercase">Your Founding Partner access</p>
       <p className="mt-1.5 text-2xl font-semibold tracking-tight">{preview.months} months of Selestial Operate</p>
-      <p className="mt-0.5 text-sm text-[#ede7ff]">Complimentary · No credit card required</p>
+      <p className="mt-0.5 text-sm text-[#ede7ff]">Complimentary · Card required to verify</p>
       <ul className="mt-4 grid gap-1.5 text-sm text-white/95">
         <li>✓ The full Operate plan and every Operate agent</li>
         <li>✓ {preview.monthlyCredits.toLocaleString("en-US")} credits included every month</li>

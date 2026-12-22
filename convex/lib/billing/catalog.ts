@@ -47,7 +47,7 @@ export const AUTUMN = {
   /**
    * Founding Partner: Operate at no charge, granted by Selestial staff to a named company by a signed invitation
    * (convex/foundingPartners.ts; FOUNDING_PARTNER below). Same group and items as "operate", Operate's monthly credits,
-   * and no price at all, so no card is ever asked for and nothing can be billed on it. The app reads it as Operate for
+   * and no price at all, so nothing can be billed on it (its start still needs a card for the $1.00 check). The app reads it as Operate for
    * every entitlement. It is ended by Selestial when the grant's months are over (cancelled at once, as a free plan is);
    * continuing on Operate is a separate purchase the Owner confirms. Never counted as recurring revenue.
    */
@@ -85,7 +85,7 @@ export function isFreeAutumnPlan(autumnPlanId: string | null | undefined): boole
 
 /**
  * The Founding Partner grant (the Owner's decision of December 14, 2026): six months of Operate at no charge, with Operate's
- * full entitlements and included monthly credits, for a company Selestial invites by name. No card. The months start when
+ * full entitlements and included monthly credits, for a company Selestial invites by name. A card is needed for the $1.00 check. The months start when
  * Autumn shows the plan active on the company (activation), not when the invitation is sent. When they end the plan is
  * cancelled; nothing renews or charges unless the Owner chooses a plan themselves. One grant per email and per company.
  */

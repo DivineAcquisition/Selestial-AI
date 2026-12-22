@@ -51,13 +51,13 @@ export function foundingPartnerInvitationEmail(input: FoundingPartnerInvite): Em
       paragraph(
         `Selestial is being built around how cleaning companies actually operate: bookings, scheduling, hiring, client care and the hundred small decisions in between. As a Founding Partner, the way ${company} works day to day will directly inform what we build next. Your feedback goes straight to the people building it.`,
       ),
-      spotlight({ kicker: "Your Founding Partner access", headline: `${months} of Selestial Operate`, detail: "Complimentary · No credit card required" }),
+      spotlight({ kicker: "Your Founding Partner access", headline: `${months} of Selestial Operate`, detail: "Complimentary · Card required to verify" }),
       checklist({
         heading: "What's included",
         items: [
           { text: "The full Operate plan: every Operate agent and platform feature" },
           { text: `${credits} Selestial Credits included every month` },
-          { text: "No credit card required, now or at any point during your access" },
+          { text: "A card is required to verify when you activate: we place a temporary $1 hold and release it right away" },
           { text: `Your ${months} begin the day you activate, not the day this email arrived` },
           { text: "No automatic charges: when your access ends, nothing renews unless you choose a plan yourself" },
         ],
