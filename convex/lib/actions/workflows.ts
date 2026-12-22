@@ -29,7 +29,8 @@ import { FOLLOW_UP_STATUSES, type FollowUpPurpose } from "../sales/agentSchema";
 import { actionDef } from "../permissionCatalog";
 import { AGENT_NAMES } from "../texting/businessState";
 import type { WorkflowAuthoring } from "../workflows/authoring";
-import { deleteWorkflow, draftOf, latestRuns, pauseOf, pauseWorkflow, resumeWorkflow, writeDraft, type Change } from "../workflows/store";
+import { holdWorkflow, resumeRunning, stopWorkflow } from "../workflows/running";
+import { deleteWorkflow, draftOf, latestRuns, pauseOf, pauseWorkflow, writeDraft, type Change } from "../workflows/store";
 import { asMemberAccess, defineAction, errorWords, type ActionCtx, type ActionPreview, type AppAction, type Described } from "./contract";
 
 // Each workflow's settings type differs; the actions only pass a workflow's settings back to its own functions.
@@ -40,7 +41,8 @@ export const AUTHORING: readonly AnyAuthoring[] = [CALLOUT_AUTHORING, QUOTE_AUTH
 
 const BY_NAME: ReadonlyMap<string, AnyAuthoring> = new Map(AUTHORING.map((entry) => [entry.name, entry]));
 
-const PLAYBOOK_WORDS = "New work follows the agent's Playbook as if nothing were published; work already started keeps the revision it started under.";
+const NEW_WORK_WORDS = "New work follows the agent's Playbook as if nothing were published.";
+const PLAYBOOK_WORDS = `${NEW_WORK_WORDS.slice(0, -1)}; work already started keeps the revision it started under.`;
 
 const NOTHING_LIVE_WORDS = "Nothing anyone receives changes until the Owner publishes it, after a passing Test run of exactly this draft: in the Workflows section, or by approving the exact change here.";
 
@@ -101,13 +103,15 @@ async function detail(ctx: ActionCtx, entry: AnyAuthoring) {
     ...(stale ? ["What is live changed since this draft started: bring the draft up to date in the Workflows section before publishing."] : []),
     "Only the Owner publishes: in the Workflows section, or by approving the exact change in chat.",
   ];
+  const pause = pauseOf(company, entry.def.key);
+  const flight = await entry.def.inFlight(ctx, company._id);
   return {
     workflow: entry.name,
     title: entry.contract.title,
     agent: entry.agentName,
     draftVersion: draft?.version ?? 0,
-    paused: pauseOf(company, entry.def.key) ? `Paused: ${PLAYBOOK_WORDS}` : null,
-    underWay: (await entry.def.inFlight(ctx, company._id)).words,
+    paused: pause ? `${pause.stopped ? "Stopped: the work it had started was ended." : pause.held ? "On hold: the work it had started waits until it is resumed." : "Paused: the work it had started finishes on its revision."} ${NEW_WORK_WORDS}` : null,
+    underWay: pause?.held && flight.count ? `${flight.what} ${pause.stopped ? "being ended" : "on hold"}.` : flight.words,
     reaches: entry.contract.reaches.words,
     live: { revision: live.revision, settings: entry.words(live.settings) },
     draft: draft
@@ -308,13 +312,15 @@ function editAction(entry: AnyAuthoring, catalogAction: string): AppAction {
   });
 }
 
-// ── Running the builder for people: publish, pause, resume, delete (docs/workflows/08-running-work.md) ──────────
+// ── Running the builder for people: publish, pause, hold, stop, resume, delete (docs/workflows/08-running-work.md) ──────────
 
-type Control = "publish" | "pause" | "resume" | "delete";
+type Control = "publish" | "pause" | "hold" | "stop" | "resume" | "delete";
 
 const CONTROL_WORDS: Record<Control, { verb: string; label: string; role: "owner" | "manager" }> = {
   publish: { verb: "Publish", label: "Publishing", role: "owner" },
   pause: { verb: "Pause", label: "Pausing", role: "manager" },
+  hold: { verb: "Hold", label: "Putting on hold", role: "manager" },
+  stop: { verb: "Stop", label: "Stopping", role: "manager" },
   resume: { verb: "Resume", label: "Resuming", role: "owner" },
   delete: { verb: "Delete", label: "Deleting", role: "owner" },
 };
@@ -357,16 +363,25 @@ async function controlPreview(ctx: ActionCtx, entry: AnyAuthoring, control: Cont
   const revision = input.revision as number;
   if (live.revision === 0) return { ok: false, why: `“${title}” isn't published, so ${entry.agentName} already follows its Playbook. There is nothing to ${control}.` };
   if (live.revision !== revision) return { ok: false, why: `Revision ${live.revision} is published now. Read the workflow again before you ${control} it.` };
-  if (control === "pause" && pause) return { ok: false, why: "This workflow is already paused." };
-  if (control === "resume" && !pause) return { ok: false, why: "This workflow isn't paused." };
+  if (control === "pause" && pause) return { ok: false, why: `This workflow is already ${pause.stopped ? "stopped" : pause.held ? "on hold" : "paused"}.` };
+  if (control === "hold" && (pause?.held || pause?.stopped)) return { ok: false, why: pause.stopped ? "This workflow is stopped, so there is nothing under way to hold." : "This workflow is already on hold." };
+  if (control === "stop" && pause?.stopped) return { ok: false, why: "This workflow is already stopped." };
+  if (control === "resume" && !pause) return { ok: false, why: "This workflow isn't paused, on hold or stopped." };
+  if (control === "delete" && pause?.held) return { ok: false, why: "This workflow is on hold. Resume it to let the work on hold carry on, or stop it to end that work. Then delete it." };
   if (control === "resume" && !on) return { ok: false, why: "Workflows aren't switched on for this company yet, so a resumed workflow would still not run." };
   const what =
     control === "pause"
       ? [`Pause “${title}” (revision ${revision}).`, PLAYBOOK_WORDS, "Resuming later brings back this same revision."]
+      : control === "hold"
+        ? [`Put “${title}” (revision ${revision}) on hold.`, NEW_WORK_WORDS, "Work already started waits where it is, and a message already prepared doesn't go, until it is resumed."]
+        : control === "stop"
+          ? [`Stop “${title}” (revision ${revision}).`, NEW_WORK_WORDS, "Work already started ends now and can't be restarted. What still needs doing comes to a person."]
       : control === "resume"
-        ? [`Resume “${title}”: revision ${revision}, already published, applies to new work again.`, "Nothing new is published."]
+        ? [`Resume “${title}”: revision ${revision}, already published, applies to new work again.`, ...(pause?.held ? ["The work on hold carries on. Each step is checked again first, and the time on hold doesn't count toward its waits."] : pause?.stopped ? ["Work that was ended stays ended."] : []), "Nothing new is published."]
         : [`Delete “${title}” (revision ${revision}).`, PLAYBOOK_WORDS, ...(draft ? [`Its draft (version ${draft.version}) is discarded too.`] : []), "Every published revision stays in the history and can be restored as a draft, tested and published again."];
-  return { ok: true, preview: { summary: `${CONTROL_WORDS[control].verb} “${title}”`, lines: [...what, flight.words], effects: controlEffects(entry), bindsTo: stableHash({ control, revision, paused: pause?.at ?? null, draft: draft?.version ?? null }) } };
+  const flightWords = control === "hold" && flight.count ? `${flight.what} would wait.` : control === "stop" && flight.count ? `${flight.what} would end now.` : control === "resume" && pause?.held && flight.count ? `${flight.what} would carry on.` : pause?.held && flight.count ? `${flight.what} on hold.` : flight.words;
+  const verb = control === "hold" ? `Put “${title}” on hold` : `${CONTROL_WORDS[control].verb} “${title}”`;
+  return { ok: true, preview: { summary: verb, lines: [...what, flightWords], effects: controlEffects(entry), bindsTo: stableHash({ control, revision, paused: pause?.at ?? null, draft: draft?.version ?? null }) } };
 }
 
 /** One control of one workflow, for Company Chat and that workflow's agent: approved from its exact preview. */
@@ -380,7 +395,9 @@ function controlAction(entry: AnyAuthoring, control: Control, catalogAction: str
   const descriptions: Record<Control, string> = {
     publish: `Publish the reviewed draft of ${entry.agentName}'s workflow “${title}”. It needs a passing Test run of exactly that draft version; the Owner approves the exact change before it applies to new work.`,
     pause: `Pause ${entry.agentName}'s published workflow “${title}”. ${PLAYBOOK_WORDS} Approved from its exact preview.`,
-    resume: `Resume ${entry.agentName}'s paused workflow “${title}”: the revision already published applies to new work again. The Owner approves it from its exact preview.`,
+    hold: `Put ${entry.agentName}'s published workflow “${title}” on hold. ${NEW_WORK_WORDS} Work already started waits, and nothing it prepared goes, until it is resumed. For "stop everything for now". Approved from its exact preview.`,
+    stop: `Stop ${entry.agentName}'s published workflow “${title}” and end the work already started under it. It can't be restarted; what still needs doing comes to a person. Approved from its exact preview.`,
+    resume: `Resume ${entry.agentName}'s paused, held or stopped workflow “${title}”: the revision already published applies to new work again. The Owner approves it from its exact preview.`,
     delete: `Delete ${entry.agentName}'s published workflow “${title}”. ${PLAYBOOK_WORDS} The revisions stay in the history. The Owner approves it from its exact preview.`,
   };
   return defineAction({
@@ -391,7 +408,7 @@ function controlAction(entry: AnyAuthoring, control: Control, catalogAction: str
     description: descriptions[control],
     input,
     minimumRole: words.role,
-    power: control === "pause" ? "control" : control,
+    power: control === "pause" || control === "hold" || control === "stop" ? "control" : control,
     entitlement: entry.contract.agent,
     ...(entry.area ? { area: entry.area } : {}),
     ...(entry.fullPlan ? { fullPlan: true } : {}),
@@ -407,6 +424,10 @@ function controlAction(entry: AnyAuthoring, control: Control, catalogAction: str
         ? "Restore the previous revision as a draft and publish it, or pause or delete the workflow. Work already started keeps its revision."
         : control === "pause"
           ? "Resume it: the same revision applies again."
+          : control === "hold"
+            ? "Resume it: new work and the work on hold carry on."
+            : control === "stop"
+              ? "Resume it for new work. Work that was ended stays ended."
           : control === "resume"
             ? "Pause it again."
             : "Restore a revision from the history as a draft, test it and publish it.",
@@ -427,31 +448,38 @@ function controlAction(entry: AnyAuthoring, control: Control, catalogAction: str
             ? await entry.publish(member, input.draftVersion as number, input.note as string | undefined)
             : control === "pause"
               ? await pauseWorkflow(member, entry.def, input.revision as number)
+              : control === "hold"
+                ? await holdWorkflow(member, entry.def, input.revision as number)
+                : control === "stop"
+                  ? await stopWorkflow(member, entry.def, input.revision as number)
               : control === "resume"
-                ? await resumeWorkflow(member, entry.def, input.revision as number, workflowsOn(company))
+                ? await resumeRunning(member, entry.def, input.revision as number, workflowsOn(company))
                 : await deleteWorkflow(member, entry.def, input.revision as number, { [entry.rule]: undefined });
         const said: Record<Control, string> = {
           publish: `Published revision ${done.revision} of “${title}”`,
           pause: `Paused “${title}”`,
+          hold: `Put “${title}” on hold`,
+          stop: `Stopped “${title}”`,
           resume: `Resumed “${title}” at revision ${done.revision}`,
           delete: `Deleted “${title}”`,
         };
-        return { ok: true, summary: said[control], data: { workflow: entry.name, title, revision: done.revision, ...(control === "publish" ? {} : { next: control === "resume" ? "New work follows the published revision again." : PLAYBOOK_WORDS }) }, link: { href: entry.href, label: `Open ${entry.agentName}'s Workflows` } };
+        return { ok: true, summary: said[control], data: { workflow: entry.name, title, revision: done.revision, ...(control === "publish" ? {} : { next: control === "resume" ? "New work follows the published revision again." : control === "hold" ? `${NEW_WORK_WORDS} Work already started waits until it is resumed.` : control === "stop" ? `${NEW_WORK_WORDS} Work already started was ended; what still needs doing is with a person.` : PLAYBOOK_WORDS }) }, link: { href: entry.href, label: `Open ${entry.agentName}'s Workflows` } };
       } catch (error) {
-        return { ok: false, why: errorWords(error, `The workflow could not be ${control === "delete" ? "deleted" : `${control}d`}.`) };
+        return { ok: false, why: errorWords(error, `The workflow could not be ${{ publish: "published", pause: "paused", hold: "put on hold", stop: "stopped", resume: "resumed", delete: "deleted" }[control]}.`) };
       }
     },
     verify: async (ctx) => {
       const company = (await ctx.db.get(ctx.company._id))!;
       const live = entry.def.live(company);
       const paused = pauseOf(company, entry.def.key) !== null;
-      const ok = control === "pause" ? paused : control === "resume" ? !paused && live.revision > 0 : control === "delete" ? live.revision === 0 && !paused : live.revision > 0;
+      const state = pauseOf(company, entry.def.key);
+      const ok = control === "pause" ? paused : control === "hold" ? state?.held === true : control === "stop" ? Boolean(state?.stopped) : control === "resume" ? !paused && live.revision > 0 : control === "delete" ? live.revision === 0 && !paused : live.revision > 0;
       return { ok, detail: ok ? "The workflow's state reads as expected." : "The workflow's state isn't what this reported." };
     },
   });
 }
 
-const CONTROLS: readonly Control[] = ["publish", "pause", "resume", "delete"];
+const CONTROLS: readonly Control[] = ["publish", "pause", "hold", "stop", "resume", "delete"];
 const controlsOf = (entry: AnyAuthoring, catalogAction: string) => CONTROLS.map((control) => controlAction(entry, control, catalogAction));
 
 export const DRAFT_CALLOUT_COVER = editAction(CALLOUT_AUTHORING, "dispatch.configure");

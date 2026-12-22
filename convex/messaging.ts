@@ -64,6 +64,7 @@ import { admit as admitToProvider, MAX_HOLD_MS, noteOutcome } from "./lib/provid
 import { blocksExternal, DEMO_UNSAFE, isPresenterDemo } from "./lib/presenter/identity";
 import { applyGrantReceipt } from "./lib/foundingPartners/grants";
 import { atSend } from "./lib/workflows/custom/runner";
+import { heldFor, ON_HOLD } from "./lib/workflows/held";
 
 const MAX_ATTEMPTS = 3;
 const SPREAD_MS = 30_000;
@@ -165,6 +166,15 @@ export const claim = internalMutation({
         await logStep(ctx, message, { type: "message.not_sent", data: { purpose: message.purpose, policy: wanted.code } });
         return null;
       }
+    }
+    // Prepared under a built-in workflow the company put on hold: it waits, with its words kept, until that is resumed.
+    const onHold = await heldFor(ctx, message);
+    if (onHold) {
+      const problem = `“${onHold}” is on hold. When it is resumed, this is checked again and goes if it still should.`;
+      if (message.reconcile) return backToUnconfirmed(ctx, message, `Not checked with the provider: ${problem}`);
+      await ctx.db.patch(message._id, { status: "held", problem, refusal: ON_HOLD, holdReason: ON_HOLD, heldAt: message.heldAt ?? Date.now() });
+      await logStep(ctx, message, { type: "message.held", data: { purpose: message.purpose, policy: ON_HOLD } });
+      return null;
     }
     // A notice to a member of the company is Selestial's own mail: its checks are the member's, not a contact's.
     if (message.purpose === "member_notice") return claimNotice(ctx, message);

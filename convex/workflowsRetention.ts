@@ -22,6 +22,7 @@ import { testedCases, type WorkflowAuthoring } from "./lib/workflows/authoring";
 import { RETURN_OFFER_CONTRACT } from "./lib/workflows/catalog";
 import { afterWords, checkedReturnOffers, followUpWordsFor, liveReturnOffers, perWeekWords, RETURN_OFFERS, returnOfferChanges, returnOfferNotes, returnOffersFingerprint, type ReturnOfferFacts } from "./lib/workflows/returnOffers";
 import { returnOfferScenarios, simulateReturnOffer } from "./lib/workflows/returnOffersSim";
+import { holdWorkflow, resumeRunning, stopWorkflow } from "./lib/workflows/running";
 import * as store from "./lib/workflows/store";
 
 const { draftMutation, testMutation, publishMutation, controlMutation, resumeMutation, deleteMutation } = workflowBuilders();
@@ -40,7 +41,7 @@ const DEF: store.WorkflowDef<ReturnOfferSettings> = {
       .order("desc")
       .take(store.IN_FLIGHT_LIMIT + 1);
     const open = rows.filter((row) => row.status !== "closed");
-    return store.inFlightOf(open.length, open.filter((row) => row.returnOfferRule).length, { one: "return offer in progress", many: "return offers in progress" });
+    return store.inFlightOf(open.length, open.filter((row) => row.returnOfferRule && !row.returnOfferRule.endedAt).length, { one: "return offer in progress", many: "return offers in progress" });
   },
 };
 
@@ -121,10 +122,22 @@ export const pause = controlMutation({
   handler: async (ctx, args) => store.pauseWorkflow(ctx, DEF, args.expectedRevision),
 });
 
+/** Puts the workflow on hold: new work follows the Playbook, and work already started waits until it is resumed (lib/workflows/running.ts). */
+export const hold = controlMutation({
+  args: { expectedRevision: v.number() },
+  handler: async (ctx, args) => holdWorkflow(ctx, DEF, args.expectedRevision),
+});
+
+/** Stops the workflow: new work follows the Playbook, and work already started under it ends now. */
+export const stop = controlMutation({
+  args: { expectedRevision: v.number() },
+  handler: async (ctx, args) => stopWorkflow(ctx, DEF, args.expectedRevision),
+});
+
 /** Resumes the paused workflow: the revision already published applies again from the next daily look. */
 export const resume = resumeMutation({
   args: { expectedRevision: v.number() },
-  handler: async (ctx, args) => store.resumeWorkflow(ctx, DEF, args.expectedRevision, workflowsOn(ctx.company)),
+  handler: async (ctx, args) => resumeRunning(ctx, DEF, args.expectedRevision, workflowsOn(ctx.company)),
 });
 
 /** Deletes the published workflow: a person writes each offer again; the revisions stay in the history. */

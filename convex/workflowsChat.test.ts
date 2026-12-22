@@ -300,7 +300,7 @@ describe("Workflows from an agent's chat, and why a follow-up didn't go", () => 
     expect((await s.as.query(api.workflowsSales.quoteFollowUp, { companyId: s.companyId })).draft).toMatchObject({ version: 1, settings: { kinds: ["residential"] } });
   });
 
-  it("runs the builder for the owner: publish, pause, resume and delete, each carried out only from its approved preview", async () => {
+  it("runs the builder for the owner: publish, pause, hold, stop, resume and delete, each carried out only from its approved preview", async () => {
     const s = await setup();
     const view = () => s.as.query(api.workflowsSales.quoteFollowUp, { companyId: s.companyId });
     const company = () => s.t.run(async (ctx) => (await ctx.db.get(s.companyId))!);
@@ -334,12 +334,29 @@ describe("Workflows from an agent's chat, and why a follow-up didn't go", () => 
     await settle(s.t);
     expect((await view()).paused).toMatchObject({ revision: 1, by: "manager-a" });
     expect(quoteRuleFor(await company(), "residential")).toBeNull();
-    expect((await s.call(s.as, "read_workflow", { workflow: "quote_follow_up" })).data.paused).toMatch(/^Paused: New work follows the agent's Playbook/);
+    expect((await s.call(s.as, "read_workflow", { workflow: "quote_follow_up" })).data.paused).toMatch(/^Paused: the work it had started finishes on its revision\. New work follows the agent's Playbook/);
     // Resuming and deleting are the Owner's.
     expect((await s.call(s.manager, "resume_quote_follow_up", { revision: 1 })).status).toBe("refused");
     expect((await approve(await s.call(s.as, "resume_quote_follow_up", { revision: 1 }))).status).toBe("done");
     expect((await view()).paused).toBeNull();
     expect(quoteRuleFor(await company(), "residential")).toMatchObject({ revision: 1 });
+
+    // Hold and Stop, by a Manager: the preview says what happens to work already started, and nothing changes before it is approved.
+    const approveAs = async (step: { id: string }) => {
+      await s.manager.mutation(api.chat.decideStep, { companyId: s.companyId, stepId: step.id as typeof pause.id, approve: true });
+      await settle(s.t);
+    };
+    const hold = await s.call(s.manager, "hold_quote_follow_up", { revision: 1 });
+    const card = await s.t.run((ctx) => ctx.db.get(hold.id as typeof pause.id));
+    expect(JSON.stringify(card)).toMatch(/Work already started waits where it is/);
+    expect((await view()).paused).toBeNull();
+    await approveAs(hold);
+    expect((await view()).paused).toMatchObject({ held: true, stopped: null });
+    expect((await s.call(s.as, "delete_quote_follow_up", { revision: 1 })).summary).toMatch(/on hold\. Resume it/);
+    await approveAs(await s.call(s.manager, "stop_quote_follow_up", { revision: 1 }));
+    expect((await view()).paused).toMatchObject({ held: false, stopped: { ended: 0 } });
+    expect((await approve(await s.call(s.as, "resume_quote_follow_up", { revision: 1 }))).status).toBe("done");
+    expect((await view()).paused).toBeNull();
 
     // Delete: back to the Playbook, the history kept; a restored revision publishes again as revision 2.
     expect((await approve(await s.call(s.as, "delete_quote_follow_up", { revision: 1 }))).status).toBe("done");
@@ -348,7 +365,7 @@ describe("Workflows from an agent's chat, and why a follow-up didn't go", () => 
     expect(screen.revisions.map((row) => row.revision)).toEqual([1]);
     expect((await company()).quoteRule).toBeUndefined();
     const types = (await s.t.run((ctx) => ctx.db.query("events").collect())).map((row) => row.type).filter((type) => type.startsWith("workflow."));
-    expect(types).toEqual(expect.arrayContaining(["workflow.published", "workflow.paused", "workflow.resumed", "workflow.deleted"]));
+    expect(types).toEqual(expect.arrayContaining(["workflow.published", "workflow.paused", "workflow.held", "workflow.stopped", "workflow.resumed", "workflow.deleted"]));
     const { version } = await s.as.mutation(api.workflowsSales.restoreRevision, { companyId: s.companyId, revision: 1, expectedVersion: null });
     await s.as.mutation(api.workflowsSales.testRun, { companyId: s.companyId, draftVersion: version });
     await s.as.mutation(api.workflowsSales.publish, { companyId: s.companyId, draftVersion: version });

@@ -69,6 +69,14 @@ export function workflowPaused(company: Pick<Doc<"companies">, "pausedWorkflows"
 }
 
 /**
+ * Whether the company put this workflow on hold: work already started waits where it is, and nothing it prepared goes,
+ * until it is resumed (lib/workflows/running.ts). New work follows the Playbook, as when it is paused.
+ */
+export function workflowHeld(company: Pick<Doc<"companies">, "pausedWorkflows">, key: Doc<"workflowDrafts">["workflowKey"]): boolean {
+  return (company.pausedWorkflows ?? []).some((row) => row.key === key && row.held === true);
+}
+
+/**
  * The rule a lost place is covered under: the one in force when it was lost, so publishing a new revision never
  * changes cover already under way. Workflows switched off for the company means none, at once.
  */

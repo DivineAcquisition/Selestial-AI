@@ -26,6 +26,7 @@ import { CALLOUT, CALLOUT_LIMITS, calloutChanges, calloutNotes, calloutSettingsV
 import { CALLOUT_CONTRACT } from "./lib/workflows/catalog";
 import { calloutScenarios } from "./lib/workflows/scenarios";
 import { longestWait, simulate, type Level, type Run } from "./lib/workflows/simulate";
+import { holdWorkflow, resumeRunning, stopWorkflow } from "./lib/workflows/running";
 import * as store from "./lib/workflows/store";
 
 const { draftMutation, testMutation, publishMutation, controlMutation, resumeMutation, deleteMutation } = workflowBuilders();
@@ -150,11 +151,25 @@ export const pause = controlMutation({
   handler: async (ctx, args) => store.pauseWorkflow(ctx, CALLOUT_DEF, args.expectedRevision),
 });
 
+/** Puts the workflow on hold: new work follows the Playbook, and work already started waits until it is resumed (lib/workflows/running.ts). */
+export const hold = controlMutation({
+  fullPlan: true,
+  args: { expectedRevision: v.number() },
+  handler: async (ctx, args) => holdWorkflow(ctx, CALLOUT_DEF, args.expectedRevision),
+});
+
+/** Stops the workflow: new work follows the Playbook, and work already started under it ends now. */
+export const stop = controlMutation({
+  fullPlan: true,
+  args: { expectedRevision: v.number() },
+  handler: async (ctx, args) => stopWorkflow(ctx, CALLOUT_DEF, args.expectedRevision),
+});
+
 /** Resumes the paused workflow: the revision already published applies to new work again. */
 export const resume = resumeMutation({
   fullPlan: true,
   args: { expectedRevision: v.number() },
-  handler: async (ctx, args) => store.resumeWorkflow(ctx, CALLOUT_DEF, args.expectedRevision, workflowsOn(ctx.company)),
+  handler: async (ctx, args) => resumeRunning(ctx, CALLOUT_DEF, args.expectedRevision, workflowsOn(ctx.company)),
 });
 
 /** Deletes the published workflow: the agent follows its Playbook for new work; the revisions stay in the history. */

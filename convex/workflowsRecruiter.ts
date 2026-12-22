@@ -44,6 +44,7 @@ import { APPLICATION_REMINDER_SPEC, cleanDesign, compose, designSummary, forDisp
 import { aiWriting } from "./lib/workflows/messageWriter";
 import { editedMessage, MESSAGE_EDIT, testedCases, type WorkflowAuthoring } from "./lib/workflows/authoring";
 import { APPLICATION_CONTRACT } from "./lib/workflows/catalog";
+import { holdWorkflow, resumeRunning, stopWorkflow } from "./lib/workflows/running";
 import * as store from "./lib/workflows/store";
 
 /** Recruiting area (convex/lib/areas.ts): refused to a member whose areas leave it out. */
@@ -62,7 +63,7 @@ const DEF: store.WorkflowDef<ApplicationReminderSettings> = {
       .query("applications")
       .withIndex("by_company_stage", (q) => q.eq("companyId", companyId).eq("stage", "invited"))
       .take(store.IN_FLIGHT_LIMIT + 1);
-    return store.inFlightOf(invited.length, invited.filter((row) => row.reminderRule).length, { one: "applicant's reminders", many: "applicants' reminders" });
+    return store.inFlightOf(invited.length, invited.filter((row) => row.reminderRule && !row.reminderRule.endedAt).length, { one: "applicant's reminders", many: "applicants' reminders" });
   },
 };
 
@@ -215,10 +216,22 @@ export const pause = controlMutation({
   handler: async (ctx, args) => store.pauseWorkflow(ctx, DEF, args.expectedRevision),
 });
 
+/** Puts the workflow on hold: new work follows the Playbook, and work already started waits until it is resumed (lib/workflows/running.ts). */
+export const hold = controlMutation({
+  args: { expectedRevision: v.number() },
+  handler: async (ctx, args) => holdWorkflow(ctx, DEF, args.expectedRevision),
+});
+
+/** Stops the workflow: new work follows the Playbook, and work already started under it ends now. */
+export const stop = controlMutation({
+  args: { expectedRevision: v.number() },
+  handler: async (ctx, args) => stopWorkflow(ctx, DEF, args.expectedRevision),
+});
+
 /** Resumes the paused workflow: the revision already published applies to new work again. */
 export const resume = resumeMutation({
   args: { expectedRevision: v.number() },
-  handler: async (ctx, args) => store.resumeWorkflow(ctx, DEF, args.expectedRevision, workflowsOn(ctx.company)),
+  handler: async (ctx, args) => resumeRunning(ctx, DEF, args.expectedRevision, workflowsOn(ctx.company)),
 });
 
 /** Deletes the published workflow: the agent follows its Playbook for new work; the revisions stay in the history. */

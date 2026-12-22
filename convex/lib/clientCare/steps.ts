@@ -28,6 +28,7 @@ import { checkCapacity } from "../sales/capacity";
 import { businessSettingsOf, checkArea, checkHours } from "../settings/business";
 import { openTask } from "../taskState";
 import { complaintOwnedBy } from "../workflows/ownership";
+import { COMPLAINT_ACTIONS } from "./complaintRule";
 import { careReplyClaimable, queueCareReply } from "./outbox";
 import { addExtra } from "./extras";
 import { changeRules } from "./policy";
@@ -115,9 +116,6 @@ async function patchStep(ctx: MutationCtx, step: Step, patch: Partial<Step>): Pr
   await ctx.db.patch(step._id, { ...patch, updatedAt: Date.now() });
   return (await ctx.db.get(step._id))!;
 }
-
-/** What a published complaint schedule covers: the acknowledgment and the promised updates. */
-const COMPLAINT_ACTIONS: ReadonlySet<string> = new Set(["care.complaint_intake", "care.send_update"]);
 
 export type Routed = { status: "carried_out" | "awaiting_approval" | "blocked" | "failed"; detail: string };
 

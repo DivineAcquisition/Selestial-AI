@@ -17,7 +17,7 @@ import { useUnsavedWarning } from "@/components/app/settings/save-bar";
 import { Panel } from "@/components/app/shell";
 import { useNow } from "@/components/app/use-now";
 import { WorkflowBuilder } from "@/components/app/workflows/builder/workflow-builder";
-import { RevisionList, RunResults, RunningControls, type Outcomes } from "@/components/app/workflows/parts";
+import { RevisionList, RunResults, offLabel, RunningControls, type Outcomes } from "@/components/app/workflows/parts";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { NumberField } from "@/components/ui/fields";
@@ -130,6 +130,8 @@ function Workflow({ data, published, onPublished }: { data: Callout; published: 
   const testRun = useMutation(api.workflows.testRun);
   const publish = useMutation(api.workflows.publish);
   const pauseWorkflow = useMutation(api.workflows.pause);
+  const holdWorkflow = useMutation(api.workflows.hold);
+  const stopWorkflow = useMutation(api.workflows.stop);
   const resumeWorkflow = useMutation(api.workflows.resume);
   const removeWorkflow = useMutation(api.workflows.remove);
   const editing = useRun();
@@ -175,7 +177,7 @@ function Workflow({ data, published, onPublished }: { data: Callout; published: 
         action={
           <span className="flex flex-wrap items-center gap-1.5">
             <Badge variant={data.enabled ? "success" : "outline"} size="sm">
-              {data.paused ? `Paused · revision ${data.paused.revision}` : data.enabled ? (data.live.revision > 0 ? `Live · revision ${data.live.revision}` : "Live · Selestial’s standard") : "Not switched on yet"}
+              {data.paused ? offLabel(data.paused) : data.enabled ? (data.live.revision > 0 ? `Live · revision ${data.live.revision}` : "Live · Selestial’s standard") : "Not switched on yet"}
             </Badge>
             {data.draft ? (
               <Badge variant="info" size="sm">
@@ -411,6 +413,8 @@ function Workflow({ data, published, onPublished }: { data: Callout; published: 
         error={running.error}
         timezone={timezone}
         onPause={() => void running.run(() => pauseWorkflow({ companyId, expectedRevision: data.live.revision }))}
+        onHold={() => void running.run(() => holdWorkflow({ companyId, expectedRevision: data.live.revision }))}
+        onStop={() => void running.run(() => stopWorkflow({ companyId, expectedRevision: data.live.revision }))}
         onResume={() => void running.run(() => resumeWorkflow({ companyId, expectedRevision: data.live.revision }))}
         onDelete={() => void running.run(() => removeWorkflow({ companyId, expectedRevision: data.live.revision }))}
       />

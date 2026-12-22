@@ -16,6 +16,7 @@
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { readProfile } from "../compliance/profile";
+import { workflowHeld } from "../dispatch/coverRule";
 import { money } from "../dispatch/pay";
 import { planMove } from "../dispatch/reschedule";
 import { invoiceState, STATE_WORDS } from "../finance/invoiceState";
@@ -684,6 +685,12 @@ export async function followThrough(ctx: Ctx, company: Doc<"companies">, request
       return "The team finished their part; a person tells the client.";
     }
   }
+  // A complaint acknowledged under the owner's published schedule: its check-ins and hand-off follow that revision.
+  const complaintRule = complaintRuleForRequest(company, request);
+  if (complaintRule && workflowHeld(company, "care.complaint_handling")) {
+    await ctx.db.patch(request._id, { nextCheckAt: now + HOUR });
+    return "“Handle a client's complaint” is on hold, so Care writes nothing about it until it is resumed.";
+  }
   if (request.pending && request.pending.expiresAt <= now) {
     if (!request.pending.reminded) {
       request = await moveRequest(ctx, request, { pending: { ...request.pending, reminded: true, expiresAt: now + DAY }, nextCheckAt: now + DAY });
@@ -693,8 +700,6 @@ export async function followThrough(ctx: Ctx, company: Doc<"companies">, request
     await moveRequest(ctx, request, { status: "waiting_owner", clear: ["pending"], waiting: { on: "owner", reason: "The client hasn't answered Care's question, even after one reminder.", since: now }, blocker: "The client hasn't answered. Call them, or close the request.", nextAction: "Reach the client another way, or close the request." });
     return "The client didn't answer after one reminder; a person has it.";
   }
-  // A complaint acknowledged under the owner's published schedule: its check-ins and hand-off follow that revision.
-  const complaintRule = complaintRuleForRequest(company, request);
   if (complaintRule && request.promised && request.promised.by <= now && request.status === "waiting_team") {
     const sent = request.complaintCheckIns ?? 0;
     if (sent >= complaintRule.waits.length - 1) {

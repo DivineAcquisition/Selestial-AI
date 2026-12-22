@@ -28,6 +28,7 @@ import { applicationMessages, queueApplicantMessage, type ApplicantPurpose } fro
 import type { PreparedKind } from "./schema";
 import { DAY, recruiterSettings } from "./settings";
 import { AI_MODES } from "../workflows/messageDesign";
+import { workflowHeld } from "../dispatch/coverRule";
 import { applicationOwnedBy } from "../workflows/ownership";
 import { reminderDesignFor } from "./reminderRule";
 
@@ -176,6 +177,7 @@ export async function mayAutomate(ctx: MutationCtx, finding: Doc<"recruiterFindi
   if (!application || !applicant || !company) return { ok: false };
   // A reminder under a published revision is this path's to send, on that revision's schedule (lib/workflows/ownership.ts).
   const under = prepared.kind === "reminder" ? applicationOwnedBy(company, application) : null;
+  if (under && workflowHeld(company, "recruiter.application_reminders")) return { ok: false };
   const authority = await authorityFor(ctx, finding.companyId, key, Date.now(), under);
   if (authority.kind !== "level" || authority.level === "off" || authority.level === "propose") return { ok: false };
   if (prepared.kind === "application_link") {

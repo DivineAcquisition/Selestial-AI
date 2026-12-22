@@ -6,11 +6,11 @@
  * review; these read only what the backend returned.
  */
 import Link from "next/link";
-import { useState } from "react";
 
 import { MessagePreview, StatusPill, type StatusTone } from "@/components/app/agentic";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/fields";
 import { clock, dayName, money } from "@/lib/app/format";
 import { cn } from "@/lib/utils";
 
@@ -169,64 +169,80 @@ export function RevisionList({ revisions, liveRevision, enabled, canRestore, dis
   );
 }
 
-export type PauseState = { revision: number; at: number; by: string | null } | null;
+/** Not live: paused, on hold (work already started waits too), or stopped (work already started was ended). */
+export type PauseState = { revision: number; at: number; by: string | null; held?: boolean; stopped?: { ended: number } | null } | null;
+
+/** The state in a workflow's header badge: "Paused · revision 3". */
+export function offLabel(paused: NonNullable<PauseState>): string {
+  return `${paused.stopped ? "Stopped" : paused.held ? "On hold" : "Paused"} · revision ${paused.revision}`;
+}
+
+function stateWords(agent: string, paused: NonNullable<PauseState>, timezone: string): string {
+  const who = `${paused.by ? ` by ${paused.by}` : ""} · ${dayName(paused.at, timezone)}. ${agent} follows your Playbook for new work`;
+  if (paused.stopped) return `Stopped${who}. ${paused.held ? "The work it had started is being ended now." : paused.stopped.ended > 0 ? `The work it had started was ended (${paused.stopped.ended}).` : "Nothing was under way."}`;
+  if (paused.held) return `On hold${who}. Work already started waits, and nothing it prepared goes, until it is resumed.`;
+  return `Paused${who}; work already started finishes on the revision it started with.`;
+}
 
 /**
- * Controls for a published workflow that is running (docs/workflows/08-running-work.md): pause, resume and delete.
- * Paused or deleted, new work follows the agent's Playbook; work already started keeps its revision. Delete asks
- * once more before it goes, and says the revisions stay in the history.
+ * Controls for a published workflow that is running (docs/workflows/08-running-work.md). Paused, on hold, stopped or
+ * deleted, new work follows the agent's Playbook; the controls differ in what happens to work already started: it
+ * finishes, waits, or ends. Hold, Stop and Delete say that, with how much there is, before anything changes.
  */
-export function RunningControls({ agent, liveRevision, paused, inFlight, enabled, canPause, canResume, canDelete, busy, error, timezone, onPause, onResume, onDelete }: { agent: string; liveRevision: number; paused: PauseState; inFlight?: { words: string } | null; enabled: boolean; canPause: boolean; canResume: boolean; canDelete: boolean; busy: boolean; error: string | null; timezone: string; onPause: () => void; onResume: () => void; onDelete: () => void }) {
-  const [confirming, setConfirming] = useState(false);
+export function RunningControls({ agent, liveRevision, paused, inFlight, enabled, canPause, canResume, canDelete, busy, error, timezone, onPause, onHold, onStop, onResume, onDelete }: { agent: string; liveRevision: number; paused: PauseState; inFlight?: { count?: number; what?: string; words: string } | null; enabled: boolean; canPause: boolean; canResume: boolean; canDelete: boolean; busy: boolean; error: string | null; timezone: string; onPause: () => void; onHold: () => void; onStop: () => void; onResume: () => void; onDelete: () => void }) {
+  const { ask, element } = useConfirm();
   if (liveRevision === 0) return null;
+  const some = inFlight?.count ? inFlight.what : null;
+  const ending = paused?.stopped && paused.held;
+  const playbook = `${agent} follows your Playbook for new work.`;
+  const hold = () => void ask({ title: "Hold everything?", body: `${some ? `${some} would wait where they are. ` : "Nothing is under way now. "}Nothing this workflow prepared goes out until someone resumes it. ${playbook}`, confirmLabel: "Hold everything", cancelLabel: "Keep it running", action: async () => onHold() });
+  const stop = () => void ask({ title: "Stop and end active work?", body: `${some ? `${some} would end now and won't start again. What still needs doing comes to you. ` : "Nothing is under way now. "}${playbook} What was already sent can't be taken back.`, confirmLabel: some ? "Stop and end active work" : "Stop it", cancelLabel: "Keep it", tone: "danger", action: async () => onStop() });
+  const remove = () => void ask({ title: "Delete this workflow?", body: `${playbook} Work already started finishes on its revision. Every revision stays in the history, so you can restore one later.`, confirmLabel: "Delete workflow", cancelLabel: "Keep it", tone: "danger", action: async () => onDelete() });
   return (
     <section aria-label="Running" className="grid gap-2 rounded-xl border border-border bg-card px-4 py-3 text-sm">
       <p role="status" className="text-strong">
-        {paused
-          ? `Paused${paused.by ? ` by ${paused.by}` : ""} · ${dayName(paused.at, timezone)}. ${agent} follows your Playbook for new work; work already started finishes on the revision it started with.`
-          : `Revision ${liveRevision} ${enabled ? "is running" : "is published"}. Pausing hands new work back to ${agent}’s Playbook until you resume it.`}
+        {paused ? stateWords(agent, paused, timezone) : `Revision ${liveRevision} ${enabled ? "is running" : "is published"}.`}
       </p>
       {inFlight ? (
         <p className="text-xs text-muted-foreground">
           {inFlight.words}{" "}
-          <Link href="/app/workflows" className="font-medium text-strong underline underline-offset-2">
+          <Link href="/app/workflows?view=runs" className="font-medium text-strong underline underline-offset-2">
             See each one in Workflows
           </Link>
         </p>
       ) : null}
       {error ? <p role="alert" className="text-xs text-destructive-foreground">{error}</p> : null}
-      {confirming ? (
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs text-muted-foreground">Delete this workflow? {agent} goes back to its Playbook. Every revision stays below, so you can restore one later.</span>
-          <Button size="xs" variant="destructive" loading={busy} onClick={() => { setConfirming(false); onDelete(); }}>
-            Delete workflow
-          </Button>
-          <Button size="xs" variant="ghost" disabled={busy} onClick={() => setConfirming(false)}>
-            Keep it
-          </Button>
-        </div>
-      ) : (
-        <div className="flex flex-wrap items-center gap-2">
-          {paused ? (
-            canResume ? (
-              <Button size="xs" variant="outline" loading={busy} disabled={!enabled} onClick={onResume}>
-                Resume revision {paused.revision}
-              </Button>
-            ) : (
-              <span className="text-xs text-muted-foreground">The Owner decides who can resume it.</span>
-            )
-          ) : canPause ? (
-            <Button size="xs" variant="outline" loading={busy} onClick={onPause}>
-              Pause
+      <div className="flex flex-wrap items-center gap-2">
+        {paused ? (
+          canResume ? (
+            <Button size="xs" variant="outline" loading={busy} disabled={!enabled || Boolean(ending)} onClick={onResume}>
+              Resume revision {paused.revision}
             </Button>
-          ) : null}
-          {canDelete ? (
-            <Button size="xs" variant="ghost" disabled={busy} onClick={() => setConfirming(true)}>
-              Delete…
-            </Button>
-          ) : null}
-        </div>
-      )}
+          ) : (
+            <span className="text-xs text-muted-foreground">The Owner decides who can resume it.</span>
+          )
+        ) : canPause ? (
+          <Button size="xs" variant="outline" loading={busy} onClick={onPause}>
+            Use Playbook for new work
+          </Button>
+        ) : null}
+        {canPause && !paused?.held && !paused?.stopped ? (
+          <Button size="xs" variant="outline" disabled={busy} onClick={hold}>
+            Hold everything
+          </Button>
+        ) : null}
+        {canPause && !paused?.stopped ? (
+          <Button size="xs" variant="ghost" disabled={busy} onClick={stop}>
+            Stop and end active work
+          </Button>
+        ) : null}
+        {canDelete && !paused?.held ? (
+          <Button size="xs" variant="ghost" disabled={busy} onClick={remove}>
+            Delete…
+          </Button>
+        ) : null}
+      </div>
+      {element}
     </section>
   );
 }

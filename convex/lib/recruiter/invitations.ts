@@ -12,6 +12,7 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { authorityFor } from "../authority";
 import type { CarriedOut } from "../dispatch/workflow";
+import { workflowHeld } from "../dispatch/coverRule";
 import type { Actor } from "../events";
 import { messageByKey } from "../messaging/outbox";
 import { askPerson, firstName, isActive, RECRUITER, setNextAction, setStage, settleTask, SYSTEM } from "./applications";
@@ -26,6 +27,7 @@ import { invitationWords } from "./forms";
 import { designedFollowUpEmail, followUpText, invitationText, partsFor } from "./words";
 import { claimedRun } from "../workflows/custom/claims";
 import { OPEN_RUNS } from "../workflows/custom/schema";
+import { applicationOwnedBy } from "../workflows/ownership";
 
 export const SEND_INVITATION = "recruiter.send_invitation";
 export const FOLLOW_UP = "recruiter.follow_up";
@@ -263,6 +265,8 @@ export async function followUpSweep(ctx: MutationCtx, now: number): Promise<numb
       // The company's own workflow has these reminders. Once it is finished, silence still comes to a person here.
       const own = await claimedRun(ctx, company, application._id, "application.reminders");
       if (own && OPEN_RUNS.includes(own.status)) continue;
+      // On hold under the published workflow: nothing goes, and nobody is told the reminders ran out, until it is resumed.
+      if (applicationOwnedBy(company, application) && workflowHeld(company, "recruiter.application_reminders")) continue;
       const settings = recruiterSettings(company);
       // The Playbook's reminder times, or the published workflow's this application was invited under.
       const hours = own ? [] : remindersFor(company, application).hours;

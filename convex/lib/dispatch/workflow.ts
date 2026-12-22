@@ -18,7 +18,7 @@ import { recordEvent, type Actor } from "../events";
 import { liveTaskByKey, openTask, setTaskState } from "../taskState";
 import { coverOwnedBy } from "../workflows/ownership";
 import { jobCoverageRequests, settleCoverage } from "./coverage";
-import { askLimit, attemptsLeft, careUpdateDraft, careUpdateKey, coverAttempts, exhaustedWords, inCoverWindow, outcomeWords, respondByFor, ruleForRequest, workflowsOn, type PinnedRule } from "./coverRule";
+import { askLimit, attemptsLeft, careUpdateDraft, careUpdateKey, coverAttempts, exhaustedWords, inCoverWindow, outcomeWords, respondByFor, ruleForRequest, workflowHeld, workflowsOn, type PinnedRule } from "./coverRule";
 import { OPEN_RUNS } from "../workflows/custom/schema";
 import { nextRole, requiredCrew, staffing } from "./crew";
 import { DISPATCH_RULES, isStaffingGap, rankCleaners, type Candidate, type Excluded } from "./eligibility";
@@ -417,6 +417,11 @@ export async function coverJob(ctx: MutationCtx, jobId: Id<"jobs">): Promise<Cov
     const days = settings.lookAheadDays;
     await setTaskState(ctx, task, "open", { nextAction: `Find a cleaner once the visit is within ${days} ${days === 1 ? "day" : "days"}`, dueAt: opensAt }, DISPATCH, same);
     return "too_early";
+  }
+
+  if (ruled && workflowHeld(company, "dispatch.callout_cover")) {
+    await setTaskState(ctx, task, "open", { nextAction: "“Cover a cleaner callout” is on hold, so Dispatch asks nobody new for this visit. Resume it, or offer the visit to a cleaner yourself.", dueAt: taskDeadline(job, settings, now) }, DISPATCH, same);
+    return "paused";
   }
 
   const action = coverAction(assignments, backup);
