@@ -3,13 +3,14 @@
  * subhead, CTA, supporting line, proof strip), every booking button targets the calendar straight after the hero,
  * and the case study shows only while approved and says "using Selestial" only when Selestial is the attribution.
  */
-import { writeFileSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { WelcomeVideo } from "@/components/media/welcome-video";
-import { BOOKING_ANCHOR, CALENDAR_ANCHOR, CASE_STUDY, caseStudyHeadline, HERO, QUALIFIERS, type CaseStudy } from "@/lib/campaign/ai-team";
+import { BOOKING_ANCHOR, CALENDAR_ANCHOR, CASE_STUDY, caseStudyHeadline, CONTROL, HERO, MOVING, QUALIFIERS, WALKTHROUGH, type CaseStudy } from "@/lib/campaign/ai-team";
+import { AI_TEAM_VSL } from "@/lib/demo/video";
 
 import { CaseStudySection } from "./case-study";
 import { AiTeamPage } from "./page";
@@ -63,6 +64,19 @@ describe("access hero", () => {
   it("never names a setup time in days", () => {
     expect(html).not.toMatch(/\b\d+\s*(?:business\s+)?days? (?:to set up|setup|to go live)/i);
     expect(html).toContain("agreed with you on the call");
+  });
+});
+
+describe("the two videos", () => {
+  it("puts the product film, with its own thumbnail, in the hero and the longer video once, further down", () => {
+    expect(AI_TEAM_VSL).toMatchObject({ kind: "wistia", mediaId: "aiq17lltt1" });
+    expect(hero).toContain('media-id="aiq17lltt1"');
+    const poster = AI_TEAM_VSL.kind === "wistia" ? AI_TEAM_VSL.poster : undefined;
+    expect(hero).toContain(`poster="${poster}"`);
+    expect(existsSync(`public${poster}`)).toBe(true);
+    expect(hero).not.toContain("5lrpfxz8cn");
+    expect(html.indexOf(`id="${WALKTHROUGH.id}"`)).toBeGreaterThan(html.indexOf(`id="${MOVING.id}"`));
+    expect(html.indexOf(`id="${WALKTHROUGH.id}"`)).toBeLessThan(html.indexOf(`id="${CONTROL.id}"`));
   });
 });
 

@@ -28,7 +28,7 @@ copy of the main site, which is what it did on December 2, 2026. Set in producti
 | | `/ai-team` (new campaign page) | `/demo/confirmed` (existing pre-call page) |
 |---|---|---|
 | For | Cleaning company owners who haven't booked | People who have booked |
-| Video | The campaign sales VSL, Wistia `5lrpfxz8cn` (`AI_TEAM_VSL`) | The Wistia pre-call video `liyugmddy3` (`DEMO_WELCOME_VIDEO`) |
+| Video | The 86-second product film, Wistia `aiq17lltt1` (`AI_TEAM_VSL`), and further down the 5:26 sales video, Wistia `5lrpfxz8cn` (`AI_TEAM_WALKTHROUGH`) | The Wistia pre-call video `liyugmddy3` (`DEMO_WELCOME_VIDEO`) |
 | Calendar | iClosed, always | None |
 | Booking details | — | iClosed's call-details widget (iClosed bookings) and Selestial's appointment card (webhook-verified) |
 
@@ -43,9 +43,11 @@ right under the headline**, subhead, CTA, supporting line, proof strip (product 
 the hero comes the booking section (moved up from the end of the page on December 22, 2026): what the working session
 covers, the three questions to think about, and the Cal.com calendar. Then the approved
 customer story (`CASE_STUDY`, hidden when `approved` is false; its 9:16 testimonial loads only near the screen),
-capacity, four example workflows, control, setup (the timeline is agreed on the call: nothing in the code commits
-to one), questions, and a closing banner with the same button (`FINAL`). Every **Map Out My AI Team** button scrolls to the
-calendar itself (`#book-calendar`, inside the `#book` section, whose words come first on phones) without a route change or a new history entry, and moves focus to the calendar heading.
+capacity, four example workflows, the longer sales video (`WALKTHROUGH`, loaded only near the screen), control, setup
+(the timeline is agreed on the call: nothing in the code commits to one), questions, and a closing banner with the same
+button (`FINAL`). Every **Map Out My AI Team** button scrolls to the calendar itself (`#book-calendar`, inside the
+`#book` section, whose words come first on phones) without a route change or a new history entry, and moves focus to the
+calendar heading.
 On phones a sticky button appears only when neither the hero, the booking section nor the final CTA is on screen,
 so it never covers the calendar; it sits above the safe-area inset and hides while the cookie notice is open.
 No site navigation; footer keeps Privacy, Terms, Cookies, Security, Contact and Cookie preferences. The page is
@@ -159,9 +161,11 @@ see it in Staff › Setup funnel › Demo bookings. Never shown to prospects; no
 | Event | Where | Counts as conversion |
 |---|---|---|
 | PageView + ViewContent(platform) | `/ai-team`, Pixel via `Trackers` | No |
-| `ai_team_cta_clicked {position}` | every Map Out My AI Team button (header, hero, compare, control, setup, final, sticky) | No |
+| `ai_team_cta_clicked {position, watched}` | every Map Out My AI Team button (header, hero, compare, walkthrough, control, setup, final, sticky). `watched` is about the film only | No |
+| `calendar_engaged {provider, watched}` | the visitor moves into the calendar, once per page view | No |
 | `ai_team_calendar_shown / _failed {provider}` | booking section | No |
-| `ai_team_video_started / _completed` | the VSL player | No |
+| `ai_team_video_started / _completed {video}` | both players: `film` under the headline, `walkthrough` further down | No |
+| `ai_team_video_progress {video, percent}` | both players, at 25, 50, 75 and 90% watched (skipped parts don't count) | No |
 | Booking started | **not measured** — no reliable provider signal | — |
 | Pixel `Schedule`, eventID `schedule_<ref>` + `booking_confirmed` | `/demo/confirmed`, only when the calendar's webhook confirmed the booking, within 48 h | **Yes** |
 
@@ -173,7 +177,7 @@ consent record captured at booking time. Lead-score sync back to iClosed/GHL is 
 
 ## Launch checklist
 
-- [x] Supply the campaign VSL and set `AI_TEAM_VSL` in `src/lib/demo/video.ts` (never `liyugmddy3`): Wistia `5lrpfxz8cn`, December 7, 2026.
+- [x] Supply the campaign VSL and set `AI_TEAM_VSL` in `src/lib/demo/video.ts` (never `liyugmddy3`): Wistia `5lrpfxz8cn`, December 7, 2026; the product film `aiq17lltt1` since December 22, 2026. Its thumbnail is `public/videos/selestial-product-film.webp`, made by `videos/vsl/thumbnail.mjs`.
 - [x] Set `FOUNDING_ORIGIN=https://access.selestial.io` in Vercel production (December 2, 2026).
 - [ ] iClosed steps 1–5 above; `ICLOSED_WEBHOOK_SECRET` on Convex.
 - [ ] Optional: GHL questions and webhook body, to score main-site bookings too.

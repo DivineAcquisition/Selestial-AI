@@ -235,6 +235,17 @@ export const MOVING = {
   ],
 } as const;
 
+/**
+ * The longer sales video, after the examples (src/components/campaign/walkthrough.tsx). The copy says only what the
+ * video itself covers: who Malik is, the work each agent takes on, and the owner's standards and approvals.
+ */
+export const WALKTHROUGH = {
+  id: "walkthrough",
+  label: "The longer walkthrough",
+  headline: "Built by someone who runs a cleaning company.",
+  copy: "Malik built Selestial after running his own cleaning company. In five and a half minutes he covers what Sales, Recruiter, Dispatch and Quality take on, and how you choose what runs on its own and what waits for you.",
+} as const;
+
 /** The section before the work: why growth runs into the owner's own time. Uses BURDEN's cards. */
 /**
  * The comparison (the positioning of December 12, 2026): what software usually promises next to the responsibility
