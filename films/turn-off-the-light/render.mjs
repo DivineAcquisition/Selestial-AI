@@ -1,7 +1,8 @@
 /**
  * Renders the film's frames with headless Chromium and pipes them to ffmpeg.
  *   node render.mjs still <out-dir> 3.2 15.4 ...      chosen moments, as PNG
- *   node render.mjs video <out.mp4> [scale] [workers] every frame, split across browsers, then joined
+ *   node render.mjs video <out.mkv> [scale] [workers] every frame, split across browsers, then joined
+ * Add --tall to either for the 9:16 version, 1080x1920 at scale 1.
  */
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -13,18 +14,20 @@ import { fileURLToPath } from "node:url";
 const { chromium } = createRequire(import.meta.url)("playwright");
 const here = dirname(fileURLToPath(import.meta.url));
 const cues = JSON.parse(readFileSync(join(here, "cues.json"), "utf8"));
-const [mode, out, ...rest] = process.argv.slice(2);
+const captions = readFileSync(join(here, "captions.vtt"), "utf8");
+const args = process.argv.slice(2), tall = args.includes("--tall"), [mode, out, ...rest] = args.filter((a) => a !== "--tall");
+const [width, height] = tall ? [1080, 1920] : [1920, 1080];
 
 async function open(scale) {
   const browser = await chromium.launch({ args: ["--allow-file-access-from-files"] });
-  const page = await browser.newPage({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: scale });
+  const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: scale });
   page.on("pageerror", (e) => { console.error(e); process.exit(1); });
-  await page.goto(`file://${join(here, "index.html")}`);
-  await page.evaluate((c) => window.start(c), cues);
+  await page.goto(`file://${join(here, "index.html")}${tall ? "?tall" : ""}`);
+  await page.evaluate((x) => window.start(...x), [cues, captions]);
   const cdp = await page.context().newCDPSession(page);
   const shot = async (t, format = "jpeg") => {
     await page.evaluate((x) => { window.seek(x); return new Promise((r) => requestAnimationFrame(() => r())); }, t);
-    const { data } = await cdp.send("Page.captureScreenshot", { format, ...(format === "jpeg" ? { quality: 96 } : {}), clip: { x: 0, y: 0, width: 1920, height: 1080, scale }, optimizeForSpeed: true });
+    const { data } = await cdp.send("Page.captureScreenshot", { format, ...(format === "jpeg" ? { quality: 96 } : {}), clip: { x: 0, y: 0, width, height, scale }, optimizeForSpeed: true });
     return Buffer.from(data, "base64");
   };
   return { browser, shot };

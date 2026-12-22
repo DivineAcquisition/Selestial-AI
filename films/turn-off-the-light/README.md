@@ -1,6 +1,7 @@
 # Turn off the light
 
-Selestial's brand film. 78 seconds, 16:9, 60 fps, narrated.
+Selestial's brand film. 78 seconds, 60 fps, narrated. It comes in two frames: 16:9, and 9:16 for
+Instagram and TikTok.
 
 At 8:52 PM one window on the street is still lit: the owner of a cleaning business is answering
 texts. A cleaner can't make Thursday, a new customer wants a price, a regular wants a discount.
@@ -20,10 +21,17 @@ fictional records"). It makes no claim about customers or results.
 | `render.mjs` | Renders stills or the whole film with headless Chromium and ffmpeg |
 | `voice.py` | The narration |
 | `sound.py` | The score, effects and final mix |
-| `captions.vtt` | Captions |
+| `captions.vtt` | Captions, also drawn into the 9:16 version |
 
 To preview the picture without sound, serve this folder (`npx serve .`) and open `/?play`, or
-`/?t=31.9` for one moment.
+`/?t=31.9` for one moment. Add `&tall` for the 9:16 version.
+
+## The 9:16 version
+
+It is laid out for a phone, not cropped: one script draws both, and `fit(wide, tall)` in `film.js` picks
+the value for each. Timing and sound are the same. Words stay between y 220 and 1550 and, in the lower half,
+left of x 960, because the apps put their own buttons and text outside that area. Captions are part of the
+picture, so turn off the app's automatic ones. A line that is already on screen as a headline gets no caption.
 
 ## Render it again
 
@@ -40,7 +48,9 @@ ffmpeg -i frames.mkv -i mix.wav \
   -c:v libx264 -preset medium -crf 18 -color_primaries bt709 -color_trc bt709 -colorspace bt709 -c:a aac -b:a 320k -movflags +faststart turn-off-the-light.mp4
 ```
 
-The rendered video is not in the repository because of its size (about 42 MB at 1080p).
+For 9:16, add `--tall` to the `render.mjs` command and use `scale=1080:1920` in the ffmpeg one.
+
+The rendered videos are not in the repository because of their size (about 42 MB at 1080p).
 
 To change the timing, edit `cues.json` and rebuild both picture and sound. Events sit on a 96 BPM grid (one
 beat is 0.625 s), so move them by whole or half beats.
