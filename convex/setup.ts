@@ -22,7 +22,7 @@ import { fulfilledOf, resolveOutcomes } from "./lib/activation/outcomes";
 import { planToActivate, previewFor } from "./lib/setup/preview";
 import { startPlanChangeFor } from "./billing";
 import { roleOf } from "./lib/roles";
-import { MAX_TASKS } from "./lib/activation/plan";
+import { roomState } from "./lib/activation/followOn";
 import { CATEGORY_CHOICES, FACTS, factsOf, isFactKey, stateFact } from "./lib/setup/facts";
 import { checkedNeed } from "./hiringNeeds";
 import { engagementFromFacts, UNCONFIRMED_PROVENANCE } from "./lib/recruiter/roleDefinition";
@@ -479,7 +479,8 @@ export const buildStatus = companyQuery({
     const { access } = await scopeOf(ctx, ctx.company);
     // One answer per requested outcome, from the tasks that exist: asked for is never shown as done.
     const planned = planFor(outcome, setup.secondary, snapshot).map((row) => ({ template: row.template, state: row.state, blocker: row.blocker ?? null }));
-    const outcomes = resolveOutcomes({ focus: outcome, secondary: setup.secondary, access, snapshot, tasks: batch.map((task) => ({ template: task.template, state: task.state, blocker: task.blocker ?? null })), batchFull: batch.length >= MAX_TASKS, planned });
+    const room = roomState(batch);
+    const outcomes = resolveOutcomes({ focus: outcome, secondary: setup.secondary, access, snapshot, tasks: batch.map((task) => ({ template: task.template, state: task.state, blocker: task.blocker ?? null })), batchFull: room === "open" ? false : room, planned });
     return {
       started: true as const,
       outcome,

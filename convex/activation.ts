@@ -27,7 +27,8 @@ import { companyQuery, ownerMutation } from "./lib/builders";
 import { notFound, userError } from "./lib/errors";
 import { recordEvent, type Actor } from "./lib/events";
 import { kindFor, noticeInApp } from "./lib/activation/notices";
-import { FOCUS, MAX_TASKS, NOT_BUILT, planFor, regate, STATE_WORDS, type Snapshot, type TemplateId } from "./lib/activation/plan";
+import { FOCUS, MAX_BATCH_TASKS, NOT_BUILT, planFor, regate, STATE_WORDS, type Snapshot, type TemplateId } from "./lib/activation/plan";
+import { roomIn } from "./lib/activation/followOn";
 import { templatesFor } from "./lib/activation/outcomes";
 import { BLOCKED_STATES, FINAL_STATES, type Blocker, type Output, type TaskState } from "./lib/activation/schema";
 import { contextOf, planVerdicts, snapshotOf } from "./lib/activation/snapshot";
@@ -93,13 +94,16 @@ async function tasksOf(ctx: Ctx, activationId: Id<"activations">): Promise<Doc<"
     .take(20);
 }
 
+/** At most this many priorities beside the focus: every other outcome card, so a selection is never cut short. */
+const MAX_REQUESTED = 9;
+
 async function focusOf(ctx: Ctx, companyId: Id<"companies">, args: { focus?: Priority; secondary?: Priority[] }) {
   const setup = await ctx.db
     .query("companySetups")
     .withIndex("by_company", (q) => q.eq("companyId", companyId))
     .first();
   const focus = args.focus ?? setup?.priority ?? null;
-  const secondary = (args.secondary ?? setup?.secondary ?? []).filter((value) => value !== focus).slice(0, 5);
+  const secondary = (args.secondary ?? setup?.secondary ?? []).filter((value) => value !== focus).slice(0, MAX_REQUESTED);
   return { focus, secondary, setup };
 }
 
@@ -249,7 +253,7 @@ async function insertTasks(ctx: MutationCtx, companyId: Id<"companies">, activat
  * Adds the work for priorities the Owner asked for to the same batch, and reconciles what the batch has against what
  * its priorities need: every call, whether or not the priorities changed, so a retry after the Owner supplied what was
  * missing adds what an earlier call could not. Only tasks it doesn't already have, never a template another worker
- * makes (`exclude`), never past MAX_TASKS. Work that can start now is queued; work that waits on something the Owner
+ * makes (`exclude`), never past the batch's room (lib/activation/followOn.ts roomIn). Work that can start now is queued; work that waits on something the Owner
  * can give (information, a connection, resuming a paused agent) is added as waiting, with its one next step, so it
  * shows and is woken when that arrives (reevaluate). A finished batch starts running again for queued work; nothing
  * already done is redone, and blocked tasks already in the batch are checked again.
@@ -272,9 +276,6 @@ export async function extendActivation(
   await ctx.scheduler.runAfter(0, internal.activation.reevaluate, { companyId: ctx.companyId });
   return added;
 }
-
-/** At most this many priorities beside the focus: every other outcome card, so a selection is never cut short. */
-const MAX_REQUESTED = 9;
 
 /** The requested priorities the planner serves that the batch has no task for (and that configuration doesn't make). */
 function outstandingIn(focus: Priority, requested: readonly Priority[], have: ReadonlySet<string>, exclude: readonly string[], snapshot: Snapshot): Priority[] {
@@ -321,9 +322,10 @@ async function missingWork(ctx: MutationCtx, company: Doc<"companies">, activati
   const existing = await tasksOf(ctx, activation._id);
   const have = new Set(existing.map((t) => t.template));
   const snapshot = await snapshotOf(ctx, company, now);
-  const room = Math.max(0, MAX_TASKS - existing.length);
+  // The first round's MAX_TASKS, then one bounded follow-on round once it has settled (lib/activation/followOn.ts).
+  const room = roomIn(existing);
   const focusOnly = new Set(planFor(activation.focus, [], snapshot).map((t) => t.template));
-  return planFor(activation.focus, wanted, snapshot)
+  return planFor(activation.focus, wanted, snapshot, MAX_BATCH_TASKS)
     .filter((t) => !have.has(t.template) && !exclude.includes(t.template) && (t.state === "queued" || (BLOCKED_STATES.includes(t.state) && !focusOnly.has(t.template))))
     .slice(0, room);
 }
@@ -404,6 +406,10 @@ function workingLine(template: TemplateId): string {
     "dispatch.readiness": "Checking what Dispatch needs to offer work.",
     "retention.review": "Reviewing completed services and recurring plans.",
     "retention.care_setup": "Preparing your feedback and recovery steps.",
+    "marketing.campaign_draft": "Starting your campaign brief.",
+    "prospector.strategy_draft": "Drafting your targeting strategy.",
+    "care.playbook_check": "Checking Care's Playbook.",
+    "quality.standard_draft": "Drafting your quality standard.",
   };
   return lines[template] ?? "Working on it.";
 }
@@ -668,6 +674,8 @@ async function settle(ctx: MutationCtx, activation: Doc<"activations">) {
   const clean = tasks.every((t) => t.state === "completed" || t.state === "ready_for_review" || t.state === "unavailable");
   const status = clean ? "completed" : "partial";
   await ctx.db.patch(activation._id, { status, finishedAt: now, updatedAt: now, ...(activation.noticed.summaryAt === undefined ? { noticed: { ...activation.noticed, summaryAt: now } } : {}) });
+  // Work the Owner asked for that had no room: the round has settled, so its follow-on round is added now (bounded).
+  if ((activation.outstanding ?? []).length) await ctx.scheduler.runAfter(0, internal.activation.reevaluate, { companyId: activation.companyId });
   if (activation.noticed.summaryAt !== undefined) return;
   const made = tasks.reduce((sum, t) => sum + t.outputs.length, 0);
   const waiting = tasks.filter((t) => BLOCKED_STATES.includes(t.state)).length;

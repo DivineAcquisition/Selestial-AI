@@ -620,7 +620,6 @@ const RESOLUTION_WORDS: Record<Resolution["state"], string> = {
   working: "Being prepared",
   waiting: "Needs you",
   not_added: "Not added yet",
-  set_up_later: "Set up in its workspace",
   needs_plan: "Needs a plan",
   paused: "Paused",
   failed: "Couldn't be prepared",
