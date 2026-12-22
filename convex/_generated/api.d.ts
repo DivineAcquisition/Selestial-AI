@@ -338,6 +338,7 @@ import type * as lib_billing_enterprise from "../lib/billing/enterprise.js";
 import type * as lib_billing_entitledModules from "../lib/billing/entitledModules.js";
 import type * as lib_billing_entitlements from "../lib/billing/entitlements.js";
 import type * as lib_billing_executions from "../lib/billing/executions.js";
+import type * as lib_billing_freePlaces from "../lib/billing/freePlaces.js";
 import type * as lib_billing_lock from "../lib/billing/lock.js";
 import type * as lib_billing_operateOffer from "../lib/billing/operateOffer.js";
 import type * as lib_billing_pace from "../lib/billing/pace.js";
@@ -1670,6 +1671,7 @@ declare const fullApi: ApiFromModules<{
   "lib/billing/entitledModules": typeof lib_billing_entitledModules;
   "lib/billing/entitlements": typeof lib_billing_entitlements;
   "lib/billing/executions": typeof lib_billing_executions;
+  "lib/billing/freePlaces": typeof lib_billing_freePlaces;
   "lib/billing/lock": typeof lib_billing_lock;
   "lib/billing/operateOffer": typeof lib_billing_operateOffer;
   "lib/billing/pace": typeof lib_billing_pace;

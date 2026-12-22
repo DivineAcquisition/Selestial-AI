@@ -308,7 +308,7 @@ export function CurrentPlan({ data, onIntent }: { data: Connected; onIntent: (id
               <p className="mt-1 text-sm text-muted-foreground">
                 {sub?.pastDue ? "Update your payment method on the Billing tab to keep agents working. " : ""}
                 {free
-                  ? `No card, no charge. Your free credits reset ${day(credits?.nextResetAt ?? sub?.periodEnd)}; when they run out, upgrade to keep Recruiter working.`
+                  ? `No charge. Your free credits reset ${day(credits?.nextResetAt ?? sub?.periodEnd)}; when they run out, upgrade to keep Recruiter working.`
                   : trialEndsAt && !sub?.endsAt
                     ? `Your free trial ends ${day(trialEndsAt)}. ${name.name} is ${money(offer?.kind === "trial" ? offer.monthlyCents : name.monthlyCents)} a month from then, charged to your card, unless you cancel before.${account?.cardCheck?.status === "passed" ? " Your card was checked with a $1.00 hold that was released straight away." : ""}${data.teamSetup?.state === "waiting" ? " Selestial's team will reach out to set up your company with you." : ""}`
                     : sub?.endsAt

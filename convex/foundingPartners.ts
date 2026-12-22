@@ -6,8 +6,8 @@
  *      terms. One live invitation per email address: a second is refused. The email goes once, under one idempotency key.
  *   2. The link opens /partner/<token>. The person signs in or creates an account with the invited address, sets up their
  *      company through the usual onboarding, and activates as its Owner. The verified email must be the invited one.
- *   3. Activation attaches Autumn's "operate_founding_partner" plan: Operate's items and credits with no price, so no card
- *      is asked for and nothing can be billed. The months start when billing sync shows the plan active, not before.
+ *   3. Activation attaches Autumn's "operate_founding_partner" plan: Operate's items and credits with no price, so nothing
+ *      can be billed. Like every plan start it needs a card that takes a $1.00 hold (convex/billingCardCheck.ts). The months start when billing sync shows the plan active, not before.
  *   4. Thirty days before the end, one reminder. At the end Selestial cancels the plan; nothing renews or charges. The Owner
  *      continues on Operate only by choosing it in Plan & Usage, a purchase they see and confirm (convex/billing.ts).
  *

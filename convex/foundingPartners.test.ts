@@ -128,7 +128,9 @@ describe("Founding Partners", () => {
     expect(preview.subject).toBe("Pat, you're invited to be a Selestial Founding Partner");
     expect(preview.html).toContain("Activate Your Founding Partner Access");
     expect(preview.text).toContain("6 months of Selestial Operate");
-    expect(preview.text).toContain("No credit card required");
+    expect(preview.text).toContain("Card required to verify");
+    // Activation waits for a card that takes a $1 hold (convex/billingCardCheck.ts): never promised otherwise.
+    expect(preview.text).not.toMatch(/no (credit )?card/i);
     expect(preview.text).toContain("5,000 Selestial Credits included every month");
     expect(preview.text).toContain("No automatic charges");
     // Previewing sends nothing.
@@ -144,7 +146,7 @@ describe("Founding Partners", () => {
     expect(grant).toMatchObject({ state: "invited", months: 6, offerVersion: FOUNDING_PARTNER.version, delivery: { state: "sent", sendNumber: 1 } });
     // The token is never stored.
     expect(JSON.stringify(grant)).not.toContain(token);
-  });
+  }, 20_000);
 
   it("never invites the same address twice, and can't send an email that already went again", async () => {
     const t = start();

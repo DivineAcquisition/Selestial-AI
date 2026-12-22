@@ -44,7 +44,7 @@ const carryCampaign = (href: string) => (event: SyntheticEvent<HTMLAnchorElement
   event.currentTarget.href = withCampaign(href);
 };
 
-export function RecruiterCta({ href, position, variant = "primary", className, onNavigate, label }: { href: string; position: string; variant?: keyof typeof STYLES; className?: string; onNavigate?: () => void; /** Wording that isn't the mode's, for a button whose destination is fixed (the hero's "Book a call"). */ label?: string }) {
+export function RecruiterCta({ href, position, variant = "primary", className, onNavigate, label }: { href: string; position: string; variant?: keyof typeof STYLES; className?: string; onNavigate?: () => void; /** Wording that isn't the mode's, for a button whose destination is fixed. */ label?: string }) {
   const labels = CTA_LABELS[RECRUITER_CTA.mode];
   const carry = carryCampaign(href);
   return (
