@@ -119,7 +119,11 @@ for t, m in ((23.95, (81, 86)), (30.97, (78, 81, 86)), (46.12, (78, 81, 86))): p
 for i in range(4): put(FX, ding([74, 78, 81, 86][i], d=.7), 49.0 + i * .5, .26, -.3 + .2 * i); put(FX, popfx(560 + 70 * i), 53 + i * .25, .24)
 for i in range(4): put(FX, popfx(640 + 60 * i), (35.1, 35.35, 35.6, 35.85)[i], .16)
 put(FX, ding(81, 86), 36.15, .20); put(FX, ding(81, 88), 36.55, .20); put(FX, ding(78, 83), 53.92, .26)
-put(FX, rise(1.0), 47, .2); put(FX, rise(1.4), 54.6, .28); put(FX, boom(), 56.0, .7); put(FX, shimmer(), 57.9, .7); put(FX, popfx(520), 59.0, .3)
+put(FX, rise(1.0), 47, .2); put(FX, rise(1.4), 54.6, .28); put(FX, boom(), 56.0, .7); put(FX, shimmer(), 57.0, .7); put(FX, popfx(520), 59.0, .3)
+
+for t in (24.02, 31.02, 36.2, 46.18): put(FX, shimmer(1.5), t, .5); put(FX, popfx(980, 1.5, .08), t, .14)  # confetti
+for t in (24.0, 31.05, 51.0, 54.05, 60.0): put(FX, whoosh(.9, 1800, 9000, .45), t, .10)  # light sweeps
+for t in (26.6, 34.5, 38.4): put(FX, popfx(700, 1.25, .08), t, .14, -.3)  # the team ring moves on
 
 # ---- voice
 VO = {"s1a": .85, "s1b": 2.4, "s1c": 4.0, "s1d": 5.72, "s2": 8.5, "s3a": 12.55, "s3b": 14.3, "s4": 18.75, "s5a": 26.4, "s5b": 30.38, "s6a": 34.5, "s6b": 38.3, "s7a": 42.45, "s7b": 43.95, "s8a": 48.4, "s8b": 52.3, "s9": 57.2}

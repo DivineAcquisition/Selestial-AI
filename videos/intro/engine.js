@@ -39,6 +39,7 @@
     const p = of(el), fn = typeof ease === "function" ? ease : E[ease];
     for (const [k, v] of Object.entries(props)) {
       if (!p[k]) p[k] = { init: DEFAULTS[k] ?? 0, segs: [] };
+      if (p[k].segs.length && p[k].segs.at(-1).t0 > t0 + 1e-6) throw new Error(`Out of order: ${k} at ${t0}`);
       p[k].segs.push({ t0, dur: Math.max(dur, 1e-4), from: valueAt(p[k], t0), to: v, ease: fn });
     }
     return el;
