@@ -1,0 +1,39 @@
+# The Selestial intro film
+
+A 64-second launch film, 1920×1080 at 60 fps, with an original score. The finished file is
+`dist/selestial-intro.mp4`; `dist/poster.jpg` is its closing frame. Nothing on the site uses it yet.
+
+| Seconds | What happens |
+|---|---|
+| 0–10 | It's 9 PM. Every message is waiting on the owner. |
+| 10–15 | It all falls into one star, which opens into Selestial. |
+| 15–21 | Eight agents, one shared system. |
+| 21–30 | Sales prices Erin's request from the owner's list ($120 + $40 + $25 = $185) and books it. |
+| 30–40 | Jo calls out of Oak Street. Dispatch offers it to Priya, and she accepts. |
+| 40–48 | The owner sets the permission, then decides on a discount past the limit. |
+| 48–54 | The Monday summary, then everything on one wall. |
+| 54–64 | "You set the standards. Selestial carries the work forward." Logo, Book a call, selestial.io. |
+
+## What it may say
+
+The examples and most of the lines come from `src/lib/marketing` (`content.ts`, `scenarios.ts`); keep them in step.
+Records are fictional, and the film says so while they are on screen. It states no price for Selestial, no customer
+result and no time saved, for the reasons in `docs/website/00-refresh-audit.md`.
+
+## Making it again
+
+```bash
+npm install
+node videos/intro/render.mjs --cues            # the film's sound cues, into build/
+python3 videos/intro/score.py                  # the score (needs numpy)
+node videos/intro/render.mjs                   # about 7 minutes on 4 cores
+node videos/intro/render.mjs --stills 24.6,38  # single frames, to check a change
+```
+
+Needs ffmpeg and Playwright's Chromium (or set `CHROMIUM_PATH` to another one). To watch it without rendering, serve the repository (`npx serve .`) and open
+`/videos/intro/film.html?play` (add `&t=30` to start later). There is no sound in that view.
+
+- `film.js` is the timeline: scenes, then every move with its time. Cuts fall on the beat (0.5s).
+- `parts.js` draws the cards and phones; `film.css` styles them with the app's colours.
+- `engine.js` sets every property from the time alone, so any frame can be drawn on its own.
+- `sky.js` is the background; `score.py` is the music and effects, synthesized with no samples to license.
